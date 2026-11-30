@@ -72,6 +72,8 @@ rust_library(
 rust_library(
     name = "compile",
     srcs = [
+        "adapt.rs",
+        "adapt_tests.rs",
         "gradient.rs",
         "leaves_tests.rs",
         "lib.rs",
@@ -170,7 +172,9 @@ rust_binary(
         ":compare_rust_proto",
         ":compile",
         ":compile_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:external_spice_rust",
+        "//ledare/quantity:quantity_rust_proto",
         "@crates//:buffa",
     ],
 )

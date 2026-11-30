@@ -1,0 +1,1436 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Unit tests for `adapt.rs` (`condition_of`, `_simulator` mapping, eager
+//! reachability validation + four per-field annotation walks, `driven`, and
+//! `simulation_of`).
+
+use std::fs;
+use std::path::PathBuf;
+
+use buffa::{EnumValue, Message, MessageField};
+use circuit::canonical;
+use circuit_rust_proto::ledare::{
+    CurrentSource, Device, IdealResistor, Instance, Module, Netlist, Package, PiecewiseLinear,
+    Port, Pulse, SourceValue, VoltageSource, device, module, piecewise_linear, port, source_value,
+};
+use compile_rust_proto::ledare::sim as compile;
+use pdk_rust_proto::ledare::Pdk;
+use quantity_rust_proto::ledare::Quantity;
+
+use crate::adapt::{
+    Analysis, Condition, Drive, IntegrationMethod, NOISE_MAX_HZ, NOISE_MIN_HZ, condition_of,
+    driven, extract_fixture, simulation_of,
+};
+use crate::gradient::{Gradient, Parameter, Place, Polarity};
+use crate::mismatch::{Estimated, Unit};
+
+fn load_pdk(env_var: &str) -> Pdk {
+    let r = runfiles::Runfiles::create().expect("runfiles");
+    let rlocation = std::env::var(env_var).expect("PDK env var set");
+    let path: PathBuf = runfiles::rlocation!(r, rlocation).expect("rlocation");
+    let bytes = fs::read(&path).expect("read PDK binpb");
+    Pdk::decode_from_slice(&bytes).expect("decode Pdk")
+}
+
+fn qty(value: f64, unit: &str) -> Quantity {
+    Quantity {
+        value: Some(value),
+        unit: Some(unit.to_string()),
+        ..Default::default()
+    }
+}
+
+fn nominal_condition_proto() -> compile::Condition {
+    compile::Condition {
+        corner: "tt".to_string(),
+        passive_corner: "tt".to_string(),
+        temperature: MessageField::some(qty(27.0, "degC")),
+        supply_scale: MessageField::some(qty(1.0, "1")),
+        supply_class: "core".to_string(),
+        ..Default::default()
+    }
+}
+
+fn vsource_device(name: &str, p: &str, n: &str, dc: f64) -> Device {
+    Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::VoltageSource(Box::new(VoltageSource {
+            p: p.to_string(),
+            n: n.to_string(),
+            value: MessageField::some(SourceValue {
+                dc,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn isource_device(name: &str, p: &str, n: &str, dc: f64) -> Device {
+    Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::CurrentSource(Box::new(CurrentSource {
+            p: p.to_string(),
+            n: n.to_string(),
+            value: MessageField::some(SourceValue {
+                dc,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn resistor_device(name: &str, a: &str, b: &str, ohms: f64) -> Device {
+    Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::IdealResistor(Box::new(IdealResistor {
+            a: a.to_string(),
+            b: b.to_string(),
+            ohms,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn ground_port(name: &str) -> Port {
+    Port {
+        name: name.to_string(),
+        direction: EnumValue::Known(port::Direction::INOUT),
+        role: EnumValue::Known(port::Role::GROUND),
+        ..Default::default()
+    }
+}
+
+fn netlist_module(
+    name: &str,
+    kind: module::Kind,
+    ports: Vec<Port>,
+    nets: Vec<&str>,
+    devices: Vec<Device>,
+    instances: Vec<(&str, &str)>,
+) -> Module {
+    Module {
+        name: name.to_string(),
+        kind: EnumValue::Known(kind),
+        ports,
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: nets.into_iter().map(str::to_string).collect(),
+            devices,
+            instances: instances
+                .into_iter()
+                .map(|(iname, mname)| Instance {
+                    name: iname.to_string(),
+                    module: mname.to_string(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn place_proto(device: &str, polarity: &str, x: Quantity, y: Quantity) -> compile::Place {
+    compile::Place {
+        device: device.to_string(),
+        polarity: polarity.to_string(),
+        x: MessageField::some(x),
+        y: MessageField::some(y),
+        ..Default::default()
+    }
+}
+
+fn simple_schematic(name: &str) -> Package {
+    Package {
+        top: name.to_string(),
+        modules: vec![netlist_module(
+            name,
+            module::Kind::MANUFACTURABLE,
+            vec![],
+            vec!["a", "mid"],
+            vec![],
+            vec![],
+        )],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn condition_of_converts_quantities_swept_gradients_and_estimate_presence() {
+    let mut msg = nominal_condition_proto();
+    msg.corner = "ss".to_string();
+    msg.passive_corner = "hl".to_string();
+    msg.temperature = MessageField::some(qty(125.0000001, "degC"));
+    msg.supply_scale = MessageField::some(qty(90.0, "%"));
+    msg.sample = 3;
+    msg.mismatch = true;
+    msg.process = true;
+    msg.swept = vec![
+        compile::Swept {
+            name: "iin".to_string(),
+            quantity: MessageField::some(qty(2e-5, "A")),
+            ..Default::default()
+        },
+        compile::Swept {
+            name: "code".to_string(),
+            quantity: MessageField::some(qty(7.0, "1")),
+            ..Default::default()
+        },
+    ];
+    msg.gradient = MessageField::some(compile::Gradient {
+        polarity: "nmos".to_string(),
+        dx: 0.6,
+        dy: 0.8,
+        size: Some(compile::gradient::Size::Threshold(Box::new(qty(
+            10_000.0, "mV/m",
+        )))),
+        ..Default::default()
+    });
+    // Three estimates: active non-zero, active explicit 0.0, and declined (None).
+    msg.estimated = vec![
+        compile::Estimate {
+            name: "res_est".to_string(),
+            cell: "ppolyf_u_1k".to_string(),
+            parameter: "rsh".to_string(),
+            parallel: "par".to_string(),
+            scale: Some(3.47e-8),
+            ..Default::default()
+        },
+        compile::Estimate {
+            name: "zero_est".to_string(),
+            cell: "ppolyf_u_2k".to_string(),
+            parameter: "rsh".to_string(),
+            parallel: "par".to_string(),
+            scale: Some(0.0),
+            ..Default::default()
+        },
+        compile::Estimate {
+            name: "declined_est".to_string(),
+            cell: "cap_mim".to_string(),
+            parameter: "c".to_string(),
+            parallel: "m".to_string(),
+            scale: None,
+            ..Default::default()
+        },
+    ];
+
+    let cond = condition_of(&msg).expect("valid condition");
+    assert_eq!(cond.corner, "ss");
+    assert_eq!(cond.passive_corner, "hl");
+    assert_eq!(cond.temperature_c, 125.0000001);
+    assert!((cond.supply_scale - 0.9).abs() < 1e-15);
+    assert_eq!(cond.sample, 3);
+    assert!(cond.mismatch);
+    assert!(cond.process);
+    assert_eq!(
+        cond.values,
+        vec![
+            ("iin".to_string(), 2e-5, "A".to_string()),
+            ("code".to_string(), 7.0, "1".to_string()),
+        ]
+    );
+    let grad = cond.gradient.expect("gradient");
+    assert_eq!(grad.parameter, Parameter::Threshold);
+    assert_eq!(grad.polarity, Polarity::Nmos);
+    assert!((grad.size - 10.0).abs() < 1e-12);
+
+    // Crucial: explicit presence distinguishes Some(0.0) from None.
+    assert_eq!(
+        cond.estimated,
+        vec![
+            Estimated {
+                name: "res_est".to_string(),
+                cell: "ppolyf_u_1k".to_string(),
+                parameter: "rsh".to_string(),
+                parallel: "par".to_string(),
+                scale: Some(3.47e-8),
+            },
+            Estimated {
+                name: "zero_est".to_string(),
+                cell: "ppolyf_u_2k".to_string(),
+                parameter: "rsh".to_string(),
+                parallel: "par".to_string(),
+                scale: Some(0.0),
+            },
+            Estimated {
+                name: "declined_est".to_string(),
+                cell: "cap_mim".to_string(),
+                parameter: "c".to_string(),
+                parallel: "m".to_string(),
+                scale: None,
+            },
+        ]
+    );
+}
+
+#[test]
+fn condition_of_converts_current_factor_gradient_and_refuses_invalid() {
+    let mut msg = nominal_condition_proto();
+    msg.gradient = MessageField::some(compile::Gradient {
+        polarity: "pmos".to_string(),
+        dx: -1.0,
+        dy: 0.0,
+        size: Some(compile::gradient::Size::CurrentFactor(Box::new(qty(
+            0.005, "1/mm",
+        )))),
+        ..Default::default()
+    });
+    let cond = condition_of(&msg).expect("valid current_factor gradient");
+    let grad = cond.gradient.expect("gradient");
+    assert_eq!(grad.parameter, Parameter::CurrentFactor);
+    assert_eq!(grad.polarity, Polarity::Pmos);
+    assert!((grad.size - 5.0).abs() < 1e-12);
+
+    // Missing gradient size.
+    let mut no_size = nominal_condition_proto();
+    no_size.gradient = MessageField::some(compile::Gradient {
+        polarity: "nmos".to_string(),
+        dx: 1.0,
+        dy: 0.0,
+        size: None,
+        ..Default::default()
+    });
+    assert_eq!(
+        condition_of(&no_size).unwrap_err(),
+        "a gradient without its size"
+    );
+
+    // Invalid polarity.
+    no_size.gradient.get_or_insert_default().polarity = "cmos".to_string();
+    assert_eq!(
+        condition_of(&no_size).unwrap_err(),
+        "a polarity of 'cmos', neither nmos nor pmos"
+    );
+
+    // Wrong temperature unit (K != degC dimension).
+    let mut bad_temp = nominal_condition_proto();
+    bad_temp.temperature = MessageField::some(qty(300.0, "K"));
+    assert_eq!(
+        condition_of(&bad_temp).unwrap_err(),
+        "\"K\" doesn't convert to \"degC\": degC alone is an absolute temperature, which converts to no other unit; its differences are in K"
+    );
+
+    // Wrong supply_scale unit.
+    let mut bad_scale = nominal_condition_proto();
+    bad_scale.supply_scale = MessageField::some(qty(1.8, "V"));
+    assert_eq!(
+        condition_of(&bad_scale).unwrap_err(),
+        "\"V\" doesn't convert to \"1\": they are of different dimensions"
+    );
+
+    // Missing temperature quantity.
+    let mut unset_temp = nominal_condition_proto();
+    unset_temp.temperature = MessageField::none();
+    assert_eq!(
+        condition_of(&unset_temp).unwrap_err(),
+        "a quantity without its value"
+    );
+}
+
+#[test]
+fn simulator_config_maps_params_and_monte_carlo_sessions_on_both_pdks() {
+    for env_var in ["GF180MCUD_PDK", "SKY130A_PDK"] {
+        let pdk = load_pdk(env_var);
+        let session_size = if pdk.simulation.monte_carlo_session == 0 {
+            1u32
+        } else {
+            pdk.simulation.monte_carlo_session as u32
+        };
+
+        // Nominal (sample == 0): mismatch/estimated stay off even if set on condition,
+        // while params reflect mismatch/process flags exactly as conditions.py does.
+        let nom = Condition {
+            corner: "ff".to_string(),
+            passive_corner: "hl".to_string(),
+            temperature_c: -40.0,
+            supply_scale: 1.0,
+            supply_class: "core".to_string(),
+            sample: 0,
+            mismatch: false,
+            process: true,
+            values: vec![],
+            gradient: None,
+            estimated: vec![Estimated {
+                name: "e".to_string(),
+                cell: "c".to_string(),
+                parameter: "p".to_string(),
+                parallel: "m".to_string(),
+                scale: Some(1.0),
+            }],
+        };
+        assert_eq!(nom.monte_carlo_session(&pdk).unwrap(), (0, 0));
+        let cfg = nom.simulator_config(&pdk).unwrap();
+        assert_eq!(cfg.seed, 0);
+        assert!(cfg.session_seeds.is_empty());
+        assert_eq!(cfg.seeds().unwrap(), vec![0]);
+        assert!(!cfg.mismatch);
+        assert!(!cfg.mismatch_models);
+        assert!(cfg.estimated.is_empty());
+        let expected_proc: Vec<(String, String)> = pdk
+            .simulation
+            .process_params
+            .iter()
+            .map(|p| (p.name.clone(), p.value.clone()))
+            .collect();
+        assert_eq!(cfg.params, expected_proc);
+
+        // Monte Carlo sample in second chunk: sample = session_size + 2.
+        let sample = session_size + 2;
+        let mc = Condition {
+            sample,
+            mismatch: true,
+            process: true,
+            ..nom.clone()
+        };
+        assert_eq!(mc.monte_carlo_session(&pdk).unwrap(), (1, 1));
+        let mc_cfg = mc.simulator_config(&pdk).unwrap();
+        assert_eq!(mc_cfg.seed, sample);
+        let expected_seeds: Vec<u32> = ((session_size + 1)..=(2 * session_size)).collect();
+        assert_eq!(mc_cfg.session_seeds, expected_seeds);
+        assert_eq!(mc_cfg.seeds().unwrap(), expected_seeds);
+        assert!(mc_cfg.mismatch);
+        assert!(mc_cfg.mismatch_models);
+        assert_eq!(mc_cfg.estimated, nom.estimated);
+
+        let mut expected_params: Vec<(String, String)> = pdk
+            .simulation
+            .mismatch_params
+            .iter()
+            .map(|p| (p.name.clone(), p.value.clone()))
+            .collect();
+        expected_params.extend(expected_proc);
+        assert_eq!(mc_cfg.params, expected_params);
+
+        // Process-only MC sample has mismatch_models == false.
+        let proc_mc = Condition {
+            sample: 1,
+            mismatch: false,
+            process: true,
+            ..nom.clone()
+        };
+        let proc_cfg = proc_mc.simulator_config(&pdk).unwrap();
+        assert!(!proc_cfg.mismatch_models);
+        assert_eq!(proc_cfg.seed, 1);
+
+        // Bad seed not in session_seeds refused.
+        let mut bad_cfg = mc_cfg.clone();
+        bad_cfg.seed = 99999;
+        assert_eq!(
+            bad_cfg.seeds().unwrap_err(),
+            "seed 99999 is not in its session"
+        );
+    }
+
+    // Zero monte_carlo_session defaults to 1; negative refused.
+    let mut custom_pdk = Pdk::default();
+    custom_pdk
+        .simulation
+        .get_or_insert_default()
+        .monte_carlo_session = 0;
+    let cond = condition_of(&compile::Condition {
+        sample: 4,
+        ..nominal_condition_proto()
+    })
+    .unwrap();
+    assert_eq!(cond.monte_carlo_session(&custom_pdk).unwrap(), (3, 0));
+    assert_eq!(
+        cond.simulator_config(&custom_pdk).unwrap().session_seeds,
+        vec![4]
+    );
+    custom_pdk
+        .simulation
+        .get_or_insert_default()
+        .monte_carlo_session = -2;
+    assert!(cond.simulator_config(&custom_pdk).is_err());
+}
+
+#[test]
+fn extract_fixture_independent_per_field_pruning_walks() {
+    // Hierarchy: tb -> X1(parent) -> Y1(child).
+    // Parent carries `places`; child carries `places`, `units`, `stress_scale`, `schematic`.
+    // Each of the four walks must prune ONLY on its own field:
+    // - `places` stops at `parent` (child's places are masked);
+    // - `units`, `stress_scale`, and `schematic` descend through `parent` and collect `child`'s.
+    let child_schem = simple_schematic("child_src");
+    let fixture = compile::Fixture {
+        testbench: MessageField::some(Package {
+            top: "tb".to_string(),
+            modules: vec![
+                netlist_module(
+                    "tb",
+                    module::Kind::TESTBENCH,
+                    vec![ground_port("gnd")],
+                    vec!["gnd", "vdd"],
+                    vec![vsource_device("VDD", "vdd", "gnd", 1.8)],
+                    vec![("X1", "parent")],
+                ),
+                netlist_module(
+                    "parent",
+                    module::Kind::MANUFACTURABLE,
+                    vec![],
+                    vec!["a"],
+                    vec![],
+                    vec![("Y1", "child")],
+                ),
+                netlist_module(
+                    "child",
+                    module::Kind::MANUFACTURABLE,
+                    vec![],
+                    vec!["b"],
+                    vec![],
+                    vec![],
+                ),
+            ],
+            ..Default::default()
+        }),
+        annotated: vec![
+            compile::Annotated {
+                module: "parent".to_string(),
+                places: MessageField::some(compile::Places {
+                    places: vec![place_proto("M1", "nmos", qty(1.5, "um"), qty(-250.0, "nm"))],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            compile::Annotated {
+                module: "child".to_string(),
+                places: MessageField::some(compile::Places {
+                    places: vec![place_proto(
+                        "M2",
+                        "pmos",
+                        qty(100.0, "nm"),
+                        qty(200.0, "nm"),
+                    )],
+                    ..Default::default()
+                }),
+                units: MessageField::some(compile::Units {
+                    units: vec![compile::Unit {
+                        instance: "XM2".to_string(),
+                        device: "M2".to_string(),
+                        index: 0,
+                        cell: "pfet_03v3".to_string(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }),
+                stress_scale: Some(0.0),
+                schematic: MessageField::some(child_schem.clone()),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    let extracted = extract_fixture(&fixture).expect("valid fixture");
+    assert_eq!(extracted.places.len(), 1);
+    assert_eq!(extracted.places[0].0, "parent");
+    assert_eq!(
+        extracted.places[0].1,
+        vec![Place {
+            device: "M1".to_string(),
+            polarity: Polarity::Nmos,
+            x: 1500.0,
+            y: -250.0,
+            instance: String::new(),
+        }]
+    );
+    assert_eq!(
+        extracted.units.get("child"),
+        Some(&vec![Unit {
+            instance: "XM2".to_string(),
+            device: "M2".to_string(),
+            index: 0,
+            cell: "pfet_03v3".to_string(),
+        }])
+    );
+    assert_eq!(extracted.stress_scales.get("child"), Some(&0.0));
+    assert_eq!(extracted.schematics.get("child"), Some(&child_schem));
+    assert!(extracted.places_for_gradient().is_ok());
+}
+
+#[test]
+fn extract_fixture_eagerly_rejects_invalid_child_beneath_annotated_parent() {
+    let base_fixture = |child_ann: compile::Annotated| compile::Fixture {
+        testbench: MessageField::some(Package {
+            top: "tb".to_string(),
+            modules: vec![
+                netlist_module(
+                    "tb",
+                    module::Kind::TESTBENCH,
+                    vec![ground_port("gnd")],
+                    vec!["gnd"],
+                    vec![],
+                    vec![("X1", "parent")],
+                ),
+                netlist_module(
+                    "parent",
+                    module::Kind::MANUFACTURABLE,
+                    vec![],
+                    vec![],
+                    vec![],
+                    vec![("Y1", "child")],
+                ),
+                netlist_module(
+                    "child",
+                    module::Kind::MANUFACTURABLE,
+                    vec![],
+                    vec![],
+                    vec![],
+                    vec![],
+                ),
+            ],
+            ..Default::default()
+        }),
+        annotated: vec![
+            compile::Annotated {
+                module: "parent".to_string(),
+                places: MessageField::some(compile::Places {
+                    places: vec![place_proto("M1", "nmos", qty(0.0, "nm"), qty(0.0, "nm"))],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            child_ann,
+        ],
+        ..Default::default()
+    };
+
+    // 1. Invalid child polarity beneath parent carrying `places`.
+    let bad_polarity = base_fixture(compile::Annotated {
+        module: "child".to_string(),
+        places: MessageField::some(compile::Places {
+            places: vec![place_proto("M2", "cmos", qty(0.0, "nm"), qty(0.0, "nm"))],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    assert_eq!(
+        extract_fixture(&bad_polarity).unwrap_err(),
+        "a polarity of 'cmos', neither nmos nor pmos"
+    );
+
+    // 2. Invalid child length unit beneath parent carrying `places`.
+    let bad_unit = base_fixture(compile::Annotated {
+        module: "child".to_string(),
+        places: MessageField::some(compile::Places {
+            places: vec![place_proto("M2", "pmos", qty(1.0, "V"), qty(0.0, "nm"))],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    assert_eq!(
+        extract_fixture(&bad_unit).unwrap_err(),
+        "\"V\" doesn't convert to \"nm\": they are of different dimensions"
+    );
+
+    // 3. Invalid child schematic (empty top) beneath parent carrying `places`.
+    let bad_schem_empty = base_fixture(compile::Annotated {
+        module: "child".to_string(),
+        schematic: MessageField::some(Package::default()),
+        ..Default::default()
+    });
+    assert_eq!(
+        extract_fixture(&bad_schem_empty).unwrap_err(),
+        "annotated schematic for module 'child' has no top module"
+    );
+
+    // 4. Invalid child schematic (top missing from modules) beneath parent carrying `places`.
+    let bad_schem_missing = base_fixture(compile::Annotated {
+        module: "child".to_string(),
+        schematic: MessageField::some(Package {
+            top: "ghost".to_string(),
+            modules: vec![],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    assert_eq!(
+        extract_fixture(&bad_schem_missing).unwrap_err(),
+        "annotated schematic for module 'child' has no module 'ghost'"
+    );
+
+    // 5. Missing child module referenced by an annotated parent carrying `places`.
+    let missing_grandchild = compile::Fixture {
+        testbench: MessageField::some(Package {
+            top: "tb".to_string(),
+            modules: vec![
+                netlist_module(
+                    "tb",
+                    module::Kind::TESTBENCH,
+                    vec![ground_port("gnd")],
+                    vec!["gnd"],
+                    vec![],
+                    vec![("X1", "parent")],
+                ),
+                netlist_module(
+                    "parent",
+                    module::Kind::MANUFACTURABLE,
+                    vec![],
+                    vec![],
+                    vec![],
+                    vec![("Y1", "missing_child")],
+                ),
+            ],
+            ..Default::default()
+        }),
+        annotated: vec![compile::Annotated {
+            module: "parent".to_string(),
+            places: MessageField::some(compile::Places::default()),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    assert_eq!(
+        extract_fixture(&missing_grandchild).unwrap_err(),
+        "the testbench has no module 'missing_child'"
+    );
+
+    // 6. Refusal order matches Python `protocol.py:257`: a child whose first
+    // instance has an invalid `cmos` place and whose second instance references
+    // a missing module validates the child's package closure first, reporting
+    // the missing module rather than the first instance's polarity.
+    let closure_before_annotations = compile::Fixture {
+        testbench: MessageField::some(Package {
+            top: "tb".to_string(),
+            modules: vec![
+                netlist_module(
+                    "tb",
+                    module::Kind::TESTBENCH,
+                    vec![ground_port("gnd")],
+                    vec!["gnd"],
+                    vec![],
+                    vec![("X1", "child")],
+                ),
+                netlist_module(
+                    "child",
+                    module::Kind::MANUFACTURABLE,
+                    vec![],
+                    vec![],
+                    vec![],
+                    vec![("I1", "bad_place_leaf"), ("I2", "missing")],
+                ),
+                netlist_module(
+                    "bad_place_leaf",
+                    module::Kind::MANUFACTURABLE,
+                    vec![],
+                    vec![],
+                    vec![],
+                    vec![],
+                ),
+            ],
+            ..Default::default()
+        }),
+        annotated: vec![compile::Annotated {
+            module: "bad_place_leaf".to_string(),
+            places: MessageField::some(compile::Places {
+                places: vec![place_proto("M1", "cmos", qty(0.0, "nm"), qty(0.0, "nm"))],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    assert_eq!(
+        extract_fixture(&closure_before_annotations).unwrap_err(),
+        "the testbench has no module 'missing'"
+    );
+
+    // 7. An annotated schematic whose `top` is present but references a missing
+    // inner child passes adaptation (matching Python `protocol.py:292`); the
+    // missing child is deferred until the schematic is actually read.
+    let schem_with_missing_child = Package {
+        top: "schem_top".to_string(),
+        modules: vec![netlist_module(
+            "schem_top",
+            module::Kind::MANUFACTURABLE,
+            vec![],
+            vec!["a"],
+            vec![],
+            vec![("XINNER", "missing_schem_child")],
+        )],
+        ..Default::default()
+    };
+    let deferred_schem_fixture = base_fixture(compile::Annotated {
+        module: "child".to_string(),
+        schematic: MessageField::some(schem_with_missing_child.clone()),
+        ..Default::default()
+    });
+    let extracted_deferred =
+        extract_fixture(&deferred_schem_fixture).expect("deferred schematic child passes adapt");
+    assert_eq!(
+        extracted_deferred.schematics.get("child"),
+        Some(&schem_with_missing_child)
+    );
+}
+
+#[test]
+fn extract_fixture_handles_empty_fixture_order_and_unreachable_modules() {
+    assert_eq!(
+        extract_fixture(&compile::Fixture::default()).unwrap_err(),
+        "a fixture without its testbench"
+    );
+
+    // Sibling order preserved; diamond deduplicated; unreachable bad annotation ignored.
+    let fixture = compile::Fixture {
+        testbench: MessageField::some(Package {
+            top: "tb".to_string(),
+            modules: vec![
+                netlist_module(
+                    "tb",
+                    module::Kind::TESTBENCH,
+                    vec![ground_port("gnd")],
+                    vec!["gnd"],
+                    vec![],
+                    vec![("X2", "b_mod"), ("X1", "a_mod"), ("X3", "b_mod")],
+                ),
+                netlist_module(
+                    "a_mod",
+                    module::Kind::MANUFACTURABLE,
+                    vec![],
+                    vec![],
+                    vec![],
+                    vec![],
+                ),
+                netlist_module(
+                    "b_mod",
+                    module::Kind::MANUFACTURABLE,
+                    vec![],
+                    vec![],
+                    vec![],
+                    vec![],
+                ),
+                netlist_module(
+                    "unreachable",
+                    module::Kind::MANUFACTURABLE,
+                    vec![],
+                    vec![],
+                    vec![],
+                    vec![],
+                ),
+            ],
+            ..Default::default()
+        }),
+        annotated: vec![
+            compile::Annotated {
+                module: "a_mod".to_string(),
+                places: MessageField::some(compile::Places::default()),
+                ..Default::default()
+            },
+            compile::Annotated {
+                module: "b_mod".to_string(),
+                places: MessageField::some(compile::Places::default()),
+                ..Default::default()
+            },
+            compile::Annotated {
+                module: "unreachable".to_string(),
+                places: MessageField::some(compile::Places {
+                    places: vec![place_proto("M", "invalid", qty(0.0, "V"), qty(0.0, "V"))],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let extracted = extract_fixture(&fixture).expect("valid reachable graph");
+    let names: Vec<&str> = extracted.places.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(names, vec!["b_mod", "a_mod"]);
+
+    // Fixture with no places fails `places_for_gradient`.
+    let no_places = compile::Fixture {
+        testbench: MessageField::some(Package {
+            top: "tb_empty".to_string(),
+            modules: vec![netlist_module(
+                "tb_empty",
+                module::Kind::TESTBENCH,
+                vec![ground_port("gnd")],
+                vec!["gnd"],
+                vec![],
+                vec![],
+            )],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let extracted_empty = extract_fixture(&no_places).unwrap();
+    assert_eq!(
+        extracted_empty.places_for_gradient().unwrap_err(),
+        "tb_empty is simulated under a gradient, but no block in it has the places of its fingers: \
+         they come from a block's layout generator, before and after layout"
+    );
+}
+
+#[test]
+fn driven_updates_sources_renames_canonicalizes_and_refuses_invalid() {
+    let fixture_proto = compile::Fixture {
+        testbench: MessageField::some(Package {
+            top: "tb_oldhash".to_string(),
+            modules: vec![netlist_module(
+                "tb_oldhash",
+                module::Kind::TESTBENCH,
+                vec![ground_port("gnd")],
+                vec!["gnd", "in", "vdd"],
+                vec![
+                    vsource_device("VIN", "in", "gnd", 0.0),
+                    isource_device("IB", "vdd", "gnd", 1e-6),
+                    resistor_device("R1", "vdd", "in", 1e3),
+                    Device {
+                        name: "EMPTY".to_string(),
+                        kind: None,
+                        ..Default::default()
+                    },
+                ],
+                vec![],
+            )],
+            ..Default::default()
+        }),
+        annotated: vec![compile::Annotated {
+            module: "tb_oldhash".to_string(),
+            places: MessageField::some(compile::Places {
+                places: vec![place_proto("M1", "nmos", qty(10.0, "nm"), qty(20.0, "nm"))],
+                ..Default::default()
+            }),
+            units: MessageField::some(compile::Units::default()),
+            stress_scale: Some(0.5),
+            schematic: MessageField::some(simple_schematic("tb_src")),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let base = extract_fixture(&fixture_proto).unwrap();
+
+    // Empty drives returns identical fixture (including schematic on top).
+    let unchanged = driven(&base, &[]).unwrap();
+    assert_eq!(unchanged, base);
+
+    // Valid drives of voltage + current source.
+    let new_v = SourceValue {
+        dc: 0.75,
+        ac_magnitude: 1.0,
+        transient: Some(source_value::Transient::Pulse(Box::new(Pulse {
+            initial: 0.0,
+            pulsed: 1.8,
+            rise_s: 1e-9,
+            fall_s: 1e-9,
+            width_s: 1e-6,
+            period_s: 2e-6,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let new_i = SourceValue {
+        dc: 2e-5,
+        transient: Some(source_value::Transient::Pwl(Box::new(PiecewiseLinear {
+            points: vec![
+                piecewise_linear::Point {
+                    time_s: 0.0,
+                    value: 0.0,
+                    ..Default::default()
+                },
+                piecewise_linear::Point {
+                    time_s: 1e-9,
+                    value: 2e-5,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let updated = driven(
+        &base,
+        &[
+            Drive {
+                source: "VIN".to_string(),
+                value: new_v.clone(),
+            },
+            Drive {
+                source: "IB".to_string(),
+                value: new_i.clone(),
+            },
+        ],
+    )
+    .expect("valid drives");
+
+    assert!(updated.testbench.top.starts_with("tb_"));
+    assert_ne!(updated.testbench.top, "tb_oldhash");
+
+    // Verify the driven sources' values (DC, AC, and waveforms) directly against literals.
+    let updated_top = updated
+        .testbench
+        .modules
+        .iter()
+        .find(|m| m.name == updated.testbench.top)
+        .expect("top module");
+    let Some(module::Body::Netlist(updated_netlist)) = &updated_top.body else {
+        panic!("expected netlist top module");
+    };
+    let updated_vin = updated_netlist
+        .devices
+        .iter()
+        .find(|d| d.name == "VIN")
+        .expect("VIN device");
+    match &updated_vin.kind {
+        Some(device::Kind::VoltageSource(vs)) => {
+            let val = vs.value.as_option().expect("VIN value present");
+            assert_eq!(val.dc, 0.75);
+            assert_eq!(val.ac_magnitude, 1.0);
+            match &val.transient {
+                Some(source_value::Transient::Pulse(pulse)) => {
+                    assert_eq!(pulse.initial, 0.0);
+                    assert_eq!(pulse.pulsed, 1.8);
+                    assert_eq!(pulse.rise_s, 1e-9);
+                    assert_eq!(pulse.fall_s, 1e-9);
+                    assert_eq!(pulse.width_s, 1e-6);
+                    assert_eq!(pulse.period_s, 2e-6);
+                }
+                other => panic!("expected Pulse waveform on VIN, got {other:?}"),
+            }
+        }
+        other => panic!("expected VoltageSource VIN, got {other:?}"),
+    }
+    let updated_ib = updated_netlist
+        .devices
+        .iter()
+        .find(|d| d.name == "IB")
+        .expect("IB device");
+    match &updated_ib.kind {
+        Some(device::Kind::CurrentSource(is)) => {
+            let val = is.value.as_option().expect("IB value present");
+            assert_eq!(val.dc, 2e-5);
+            match &val.transient {
+                Some(source_value::Transient::Pwl(pwl)) => {
+                    assert_eq!(pwl.points.len(), 2);
+                    assert_eq!((pwl.points[0].time_s, pwl.points[0].value), (0.0, 0.0));
+                    assert_eq!((pwl.points[1].time_s, pwl.points[1].value), (1e-9, 2e-5));
+                }
+                other => panic!("expected Pwl waveform on IB, got {other:?}"),
+            }
+        }
+        other => panic!("expected CurrentSource IB, got {other:?}"),
+    }
+    let updated_r1 = updated_netlist
+        .devices
+        .iter()
+        .find(|d| d.name == "R1")
+        .expect("R1 device");
+    match &updated_r1.kind {
+        Some(device::Kind::IdealResistor(r)) => assert_eq!(r.ohms, 1e3),
+        other => panic!("expected IdealResistor R1, got {other:?}"),
+    }
+
+    // Build an independent expected Package from literals and verify exact hash
+    // and canonicalized package equality.
+    let mut expected_pkg = Package {
+        top: "tb_oldhash".to_string(),
+        modules: vec![netlist_module(
+            "tb_oldhash",
+            module::Kind::TESTBENCH,
+            vec![ground_port("gnd")],
+            vec!["gnd", "in", "vdd"],
+            vec![
+                Device {
+                    name: "VIN".to_string(),
+                    kind: Some(device::Kind::VoltageSource(Box::new(VoltageSource {
+                        p: "in".to_string(),
+                        n: "gnd".to_string(),
+                        value: MessageField::some(new_v.clone()),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                Device {
+                    name: "IB".to_string(),
+                    kind: Some(device::Kind::CurrentSource(Box::new(CurrentSource {
+                        p: "vdd".to_string(),
+                        n: "gnd".to_string(),
+                        value: MessageField::some(new_i.clone()),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                resistor_device("R1", "vdd", "in", 1e3),
+                Device {
+                    name: "EMPTY".to_string(),
+                    kind: None,
+                    ..Default::default()
+                },
+            ],
+            vec![],
+        )],
+        ..Default::default()
+    };
+    let expected_hash = canonical::module_hash(&expected_pkg, "tb_oldhash").unwrap();
+    let expected_top = format!("tb_{}", &expected_hash[..12]);
+    expected_pkg.modules[0].name = expected_top.clone();
+    expected_pkg.top = expected_top.clone();
+    let expected_pkg = canonical::canonicalize(&expected_pkg).unwrap();
+    assert_eq!(updated.testbench.top, expected_top);
+    assert_eq!(updated.testbench, expected_pkg);
+    // Top annotations remapped to new top name; top schematic dropped (protocol.py:380-386).
+    assert_eq!(updated.places[0].0, updated.testbench.top);
+    assert!(updated.units.contains_key(&updated.testbench.top));
+    assert_eq!(
+        updated.stress_scales.get(&updated.testbench.top),
+        Some(&0.5)
+    );
+    assert!(!updated.schematics.contains_key(&updated.testbench.top));
+
+    // Refusals: duplicate, missing, non-independent, unset device kind.
+    assert_eq!(
+        driven(
+            &base,
+            &[
+                Drive {
+                    source: "VIN".to_string(),
+                    value: SourceValue::default(),
+                },
+                Drive {
+                    source: "VIN".to_string(),
+                    value: SourceValue::default(),
+                },
+            ]
+        )
+        .unwrap_err(),
+        "a simulation drives VIN twice"
+    );
+    assert_eq!(
+        driven(
+            &base,
+            &[Drive {
+                source: "VNOPE".to_string(),
+                value: SourceValue::default(),
+            }]
+        )
+        .unwrap_err(),
+        "a simulation drives VNOPE, which the fixture lacks"
+    );
+    assert_eq!(
+        driven(
+            &base,
+            &[Drive {
+                source: "R1".to_string(),
+                value: SourceValue::default(),
+            }]
+        )
+        .unwrap_err(),
+        "a simulation drives the fixture's R1, a ideal_resistor, which is no independent source"
+    );
+    assert_eq!(
+        driven(
+            &base,
+            &[Drive {
+                source: "EMPTY".to_string(),
+                value: SourceValue::default(),
+            }]
+        )
+        .unwrap_err(),
+        "a simulation drives the fixture's EMPTY, a None, which is no independent source"
+    );
+}
+
+#[test]
+fn simulation_of_converts_all_analyses_and_refuses_invalid() {
+    let sim_proto = compile::Simulation {
+        analyses: vec![
+            compile::Analysis {
+                kind: Some(compile::analysis::Kind::Op(Box::default())),
+                ..Default::default()
+            },
+            compile::Analysis {
+                kind: Some(compile::analysis::Kind::Dc(Box::new(compile::Dc {
+                    source: "VIN".to_string(),
+                    start: MessageField::some(qty(-100.0, "mV")),
+                    stop: MessageField::some(qty(1.0, "V")),
+                    step: MessageField::some(qty(1.0, "mV")),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            compile::Analysis {
+                kind: Some(compile::analysis::Kind::Ac(Box::new(compile::Ac {
+                    start: MessageField::some(qty(1.0, "kHz")),
+                    stop: MessageField::some(qty(1.0, "GHz")),
+                    points_per_decade: 25,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            compile::Analysis {
+                kind: Some(compile::analysis::Kind::Tran(Box::new(compile::Tran {
+                    step: MessageField::some(qty(1.0, "ns")),
+                    stop: MessageField::some(qty(1.0, "us")),
+                    max_step: MessageField::none(),
+                    method: EnumValue::Known(compile::tran::Method::TRAPEZOIDAL),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            compile::Analysis {
+                kind: Some(compile::analysis::Kind::Tran(Box::new(compile::Tran {
+                    step: MessageField::some(qty(2.0, "ns")),
+                    stop: MessageField::some(qty(5.0, "us")),
+                    max_step: MessageField::some(qty(500.0, "ps")),
+                    method: EnumValue::Known(compile::tran::Method::GEAR),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            compile::Analysis {
+                kind: Some(compile::analysis::Kind::Noise(Box::new(compile::Noise {
+                    output: "out".to_string(),
+                    source: "VIN".to_string(),
+                    start: MessageField::some(qty(10.0, "Hz")),
+                    stop: MessageField::some(qty(100.0, "MHz")),
+                    points_per_decade: 15,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        probes: vec!["X1.mid".to_string()],
+        drives: vec![compile::Drive {
+            source: "VIN".to_string(),
+            value: MessageField::some(SourceValue {
+                dc: 0.5,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let sim = simulation_of(&sim_proto).expect("valid simulation");
+    assert_eq!(sim.analyses.len(), 6);
+    assert_eq!(sim.analyses[0], Analysis::Op);
+    match &sim.analyses[1] {
+        Analysis::Dc {
+            source,
+            start,
+            stop,
+            step,
+        } => {
+            assert_eq!(source, "VIN");
+            assert!((*start - (-0.1)).abs() < 1e-15);
+            assert_eq!(*stop, 1.0);
+            assert!((*step - 1e-3).abs() < 1e-18);
+        }
+        other => panic!("unexpected {other:?}"),
+    }
+    match &sim.analyses[2] {
+        Analysis::Ac {
+            start_hz,
+            stop_hz,
+            points_per_decade,
+        } => {
+            assert_eq!(*start_hz, 1e3);
+            assert_eq!(*stop_hz, 1e9);
+            assert_eq!(*points_per_decade, 25);
+        }
+        other => panic!("unexpected {other:?}"),
+    }
+    match &sim.analyses[3] {
+        Analysis::Tran {
+            max_step_s, method, ..
+        } => {
+            assert_eq!(*max_step_s, None);
+            assert_eq!(*method, IntegrationMethod::Trapezoidal);
+        }
+        other => panic!("unexpected {other:?}"),
+    }
+    match &sim.analyses[4] {
+        Analysis::Tran {
+            max_step_s, method, ..
+        } => {
+            assert!((max_step_s.unwrap() - 5e-10).abs() < 1e-24);
+            assert_eq!(*method, IntegrationMethod::Gear);
+        }
+        other => panic!("unexpected {other:?}"),
+    }
+    assert_eq!(sim.probes, vec!["X1.mid"]);
+    assert_eq!(sim.drives.len(), 1);
+    assert_eq!(sim.drives[0].source, "VIN");
+    assert_eq!(sim.drives[0].value.dc, 0.5);
+
+    // Refusals.
+    assert_eq!(
+        simulation_of(&compile::Simulation::default()).unwrap_err(),
+        "a simulation needs at least one analysis"
+    );
+    assert_eq!(
+        simulation_of(&compile::Simulation {
+            analyses: vec![compile::Analysis::default()],
+            ..Default::default()
+        })
+        .unwrap_err(),
+        "an analysis with no kind"
+    );
+    assert_eq!(
+        simulation_of(&compile::Simulation {
+            analyses: vec![compile::Analysis {
+                kind: Some(compile::analysis::Kind::Dc(Box::new(compile::Dc {
+                    source: "VIN".to_string(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        })
+        .unwrap_err(),
+        "a DC sweep's start is unset"
+    );
+    assert_eq!(
+        simulation_of(&compile::Simulation {
+            analyses: vec![compile::Analysis {
+                kind: Some(compile::analysis::Kind::Tran(Box::new(compile::Tran {
+                    step: MessageField::some(qty(1e-9, "s")),
+                    stop: MessageField::some(qty(1e-6, "s")),
+                    method: EnumValue::Known(compile::tran::Method::METHOD_UNSPECIFIED),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        })
+        .unwrap_err(),
+        "a transient's method 0 is unspecified or unknown"
+    );
+    assert_eq!(
+        simulation_of(&compile::Simulation {
+            analyses: vec![compile::Analysis {
+                kind: Some(compile::analysis::Kind::Tran(Box::new(compile::Tran {
+                    step: MessageField::some(qty(1e-9, "s")),
+                    stop: MessageField::some(qty(1e-6, "s")),
+                    method: EnumValue::Unknown(99),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        })
+        .unwrap_err(),
+        "a transient's method 99 is unspecified or unknown"
+    );
+
+    // Noise validation edge cases.
+    let bad_noise = |output: &str, source: &str, start: f64, stop: f64, ppd: u32| {
+        simulation_of(&compile::Simulation {
+            analyses: vec![compile::Analysis {
+                kind: Some(compile::analysis::Kind::Noise(Box::new(compile::Noise {
+                    output: output.to_string(),
+                    source: source.to_string(),
+                    start: MessageField::some(qty(start, "Hz")),
+                    stop: MessageField::some(qty(stop, "Hz")),
+                    points_per_decade: ppd,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        })
+        .unwrap_err()
+    };
+    assert_eq!(
+        bad_noise("1bad", "VIN", 1.0, 10.0, 10),
+        "invalid noise output net name '1bad'"
+    );
+    assert_eq!(
+        bad_noise("out", "V.IN", 1.0, 10.0, 10),
+        "invalid noise source name 'V.IN'"
+    );
+    assert_eq!(
+        bad_noise("out", "VIN", 0.0, 10.0, 10),
+        "noise start_hz must be a positive finite real number between 1e-100 and 1e+100 Hz"
+    );
+    assert_eq!(
+        bad_noise("out", "VIN", NOISE_MIN_HZ / 10.0, 10.0, 10),
+        "noise start_hz must be a positive finite real number between 1e-100 and 1e+100 Hz"
+    );
+    assert_eq!(
+        bad_noise("out", "VIN", 1.0, NOISE_MAX_HZ * 10.0, 10),
+        "noise stop_hz must be a positive finite real number between 1e-100 and 1e+100 Hz"
+    );
+    assert_eq!(
+        bad_noise("out", "VIN", f64::NAN, 10.0, 10),
+        "noise start_hz must be a positive finite real number between 1e-100 and 1e+100 Hz"
+    );
+    assert_eq!(
+        bad_noise("out", "VIN", 100.0, 100.0, 10),
+        "noise stop_hz (100.0) must exceed start_hz (100.0) by at least a relative span of 1e-12"
+    );
+    assert_eq!(
+        bad_noise("out", "VIN", 1.0, 10.0, 0),
+        "noise points_per_decade must be between 1 and 2147483647"
+    );
+    assert_eq!(
+        bad_noise("out", "VIN", 1.0, 10.0, u32::MAX),
+        "noise points_per_decade must be between 1 and 2147483647"
+    );
+    // Gradient struct sanity check imported cleanly.
+    assert!(Gradient::new(Parameter::Threshold, Polarity::Nmos, 1.0, 0.0, 1.0).is_ok());
+}
+
+#[test]
+fn driven_top_schematic_drop_uncovers_child_schematic() {
+    let top_schem = simple_schematic("top_src");
+    let child_schem = simple_schematic("child_src");
+    let fixture_proto = compile::Fixture {
+        testbench: MessageField::some(Package {
+            top: "tb_old".to_string(),
+            modules: vec![
+                netlist_module(
+                    "tb_old",
+                    module::Kind::TESTBENCH,
+                    vec![ground_port("gnd")],
+                    vec!["gnd", "in"],
+                    vec![vsource_device("VIN", "in", "gnd", 0.0)],
+                    vec![("X1", "child")],
+                ),
+                netlist_module(
+                    "child",
+                    module::Kind::MANUFACTURABLE,
+                    vec![],
+                    vec!["a"],
+                    vec![],
+                    vec![],
+                ),
+            ],
+            ..Default::default()
+        }),
+        annotated: vec![
+            compile::Annotated {
+                module: "tb_old".to_string(),
+                schematic: MessageField::some(top_schem.clone()),
+                ..Default::default()
+            },
+            compile::Annotated {
+                module: "child".to_string(),
+                schematic: MessageField::some(child_schem.clone()),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let extracted = extract_fixture(&fixture_proto).unwrap();
+    assert_eq!(extracted.schematics.len(), 1);
+    assert_eq!(extracted.schematics.get("tb_old"), Some(&top_schem));
+
+    let updated = driven(
+        &extracted,
+        &[Drive {
+            source: "VIN".to_string(),
+            value: SourceValue {
+                dc: 1.0,
+                ..Default::default()
+            },
+        }],
+    )
+    .unwrap();
+    assert_eq!(updated.schematics.len(), 1);
+    assert_eq!(updated.schematics.get("child"), Some(&child_schem));
+}
