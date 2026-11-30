@@ -1375,19 +1375,19 @@ placement is ported to Rust and held to Python's answers
 "Exactness"), so its Python uses only what Rust computes alike. A distance
 compared with a length compares squares (`Rect.squared_distance`), exact at any
 length, where the float's square root rounds to a length that it is short of
-from 2^26 nm (67 mm, spacing_test.py); a ceiling square root is `math.isqrt` and
-a correction; a ratio that a search ranks is a whole number over a denominator
-that the search shares (rows/planning.rs's `scale`), not a `Fraction`. The tap
-distance (rows/taps/taps.py, computed by taps.rs) sums lengths that are no whole
-nm: a length is the square root of the sum of the squares, as is
-`Rect.distance`; no array of floats is summed in an order that a library
-chooses, as NumPy's was; a selection orders its ties by index, as Dijkstra's
-queue does; and the whole nm that the rows take of a distance is its floor. The
-rows' words are Python's too: the crate writes a str as Python's repr does and
-splits a row's string at `str.split`'s whitespace (by tables of the hermetic
-interpreter's Unicode that placement_extension_test holds to it over every
-character), while reading a frame's name after its leading ASCII letter or `_`
-by Rust's `char::is_alphanumeric() || '_'` rather than CPython 3.12's frozen
+from 2^26 nm (67 mm, spacing_tests.rs); a ceiling square root is `math.isqrt`
+and a correction; a ratio that a search ranks is a whole number over a
+denominator that the search shares (rows/planning.rs's `scale`), not a
+`Fraction`. The tap distance (rows/taps/taps.py, computed by taps.rs) sums
+lengths that are no whole nm: a length is the square root of the sum of the
+squares, as is `Rect.distance`; no array of floats is summed in an order that a
+library chooses, as NumPy's was; a selection orders its ties by index, as
+Dijkstra's queue does; and the whole nm that the rows take of a distance is its
+floor. The rows' words are Python's too: the crate writes a str as Python's repr
+does and splits a row's string at `str.split`'s whitespace (by tables of the
+hermetic interpreter's Unicode that placement_extension_test holds to it over
+every character), while reading a frame's name after its leading ASCII letter or
+`_` by Rust's `char::is_alphanumeric() || '_'` rather than CPython 3.12's frozen
 Unicode 15.0.0 `\w` table (so no frame name accepted before is refused apart
 from Unicode-version deltas, without carrying a CPython character table); and a
 row's widths are checked as sorted unique widths (`building::Widths::of`), so

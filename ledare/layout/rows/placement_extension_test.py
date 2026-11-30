@@ -36,7 +36,10 @@ class PlacementExtensionTest(unittest.TestCase):
     def test_both_extensions_run_in_one_process(self) -> None:
         """Each is a library of its own, and no Rust value crosses between
         them."""
-        self.assertEqual(_core.node_layers(), ["diff", "tap", "poly"])
+        boxes = [_core.Rect(0, 0, 10, 10), _core.Rect(200, 0, 210, 10)]
+        self.assertEqual(
+            _core.regions([*boxes, _core.Rect(5, 0, 20, 10)]), [[0, 2], [1]]
+        )
         self.assertEqual(_placement.located(None, "M1"), "M1")
         self.assertIn("ledare.layout._core", sys.modules)
         self.assertIn("ledare.layout.rows._placement", sys.modules)

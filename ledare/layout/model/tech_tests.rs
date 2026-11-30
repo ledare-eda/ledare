@@ -534,6 +534,9 @@ fn an_end_pad_reaches_the_cuts_end_enclosure() {
     // test, since F-1c's review.
     for layer in ["m1", "m2"] {
         assert_eq!(gf180.end_pad_reach(layer, "via1"), Ok(Some(60)), "{layer}");
+        // And the enclosure that the Python compared it with (F-2a's review).
+        let ends = gf180.enclosure(layer, "via1").expect("an enclosure").ends;
+        assert_eq!(ends, 60, "{layer}");
     }
     assert_eq!(gf180.end_pad_reach("m1", "contact"), Ok(None));
     assert_eq!(gf180.end_pad_reach("m3", "via1"), Ok(None));
@@ -923,4 +926,12 @@ fn the_inverter_rows_tap_limits_at_their_well_spaces() {
             "{pdk} {asked:?}"
         );
     }
+}
+
+#[test]
+fn the_node_layers_are_diffusion_taps_and_poly() {
+    // rows/placement_extension_test.py's `_core.node_layers()`, since F-2a:
+    // the value that tech.py's `NODE_LAYERS` reads through that binding,
+    // which F-2 deletes, the conductors below every contact, in order.
+    assert_eq!(NODE_LAYERS, ["diff", "tap", "poly"]);
 }

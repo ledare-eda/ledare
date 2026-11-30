@@ -7,17 +7,14 @@ descriptor for what the layout code needs."""
 from __future__ import annotations
 
 import math
-import typing
 import unittest
 from collections.abc import Callable
 
 from google.protobuf import text_format
 
 from ledare.layout.tech import (
-    NODE_LAYERS,
     RESISTANCES,
     Enclosure,
-    Reversing,
     Tech,
     TechError,
 )
@@ -168,20 +165,6 @@ signoff {
 """
 
 
-def _check_limit(
-    test: unittest.TestCase, tech: Tech, layer: str, celsius: float, below: str = ""
-) -> None:
-    """A limit of a steady current, and of a reversing one's average and of
-    the RMS current no lower, where the source gives those."""
-    steady = tech.current_limit(layer, celsius, below)
-    test.assertGreater(steady, 0)
-    for figure in typing.get_args(Reversing):
-        if tech.gives(layer, celsius, figure, below):
-            test.assertLessEqual(
-                steady, tech.reversing_limit(layer, celsius, figure, below)
-            )
-
-
 def _toy() -> Tech:
     return Tech(pdk_lib.Pdk(text_format.Parse(_TOY, pdk_pb2.Pdk())))
 
@@ -200,19 +183,6 @@ class PdkTest(unittest.TestCase):
         for tech in (self.gf180, self.sky130):
             self.assertEqual(tech.metals, metals)
 
-    def test_stack_of_cuts(self) -> None:
-        def names(tech: Tech, bottom: str, top: str) -> list[str]:
-            return [cut.name for cut in tech.stack(bottom, top)]
-
-        self.assertEqual(names(self.gf180, "diff", "m2"), ["contact", "via1"])
-        self.assertEqual(names(self.sky130, "diff", "m2"), ["contact", "mcon", "via1"])
-        self.assertEqual(names(self.sky130, "poly", "li"), ["contact"])
-        self.assertEqual(names(self.sky130, "li", "m1"), ["mcon"])
-        self.assertEqual(names(self.gf180, "m2", "m5"), ["via2", "via3", "via4"])
-        self.assertEqual(names(self.gf180, "m3", "m3"), [])
-        with self.assertRaisesRegex(TechError, "gf180mcuD has no way from m3 up to m1"):
-            self.gf180.stack("m3", "m1")
-
     def test_cut_between(self) -> None:
         self.assertEqual(self.sky130.cut_between("li", "m1").name, "mcon")
         self.assertEqual(self.sky130.cut_between("tap", "li").name, "contact")
@@ -222,30 +192,6 @@ class PdkTest(unittest.TestCase):
             self.gf180.cut_between("li", "m1")
         with self.assertRaisesRegex(TechError, "sky130A has no cut from diff to m1"):
             self.sky130.cut_between("diff", "m1")
-
-    def test_connects(self) -> None:
-        self.assertEqual(self.sky130.connects("contact"), ("diff", "tap", "poly", "li"))
-        self.assertEqual(self.sky130.connects("mcon"), ("li", "m1"))
-        self.assertEqual(self.gf180.connects("contact"), ("diff", "tap", "poly", "m1"))
-        self.assertEqual(self.gf180.connects("via4"), ("m4", "m5"))
-        with self.assertRaisesRegex(TechError, "gf180mcuD has no cut layer 'mcon'"):
-            self.gf180.connects("mcon")
-
-    def test_relaxed_widths(self) -> None:
-        """G13's width: gf180mcuD's 10 % of a metal's least width, the
-        increase rounded up to the 5 nm grid: 23 nm to 25 on m1, 28 to
-        30 on m3, 44 to 45 on m5; none off the metals, nor on sky130A,
-        whose descriptor gives no figure."""
-        for layer, least, increase in (
-            ("m1", 230, 25),
-            ("m3", 280, 30),
-            ("m5", 440, 45),
-        ):
-            with self.subTest(layer=layer):
-                self.assertEqual(self.gf180.width(layer), least)
-                self.assertEqual(self.gf180.relaxed_width(layer), least + increase)
-        self.assertIsNone(self.gf180.relaxed_width("poly"))
-        self.assertIsNone(self.sky130.relaxed_width("m3"))
 
     def test_relaxed_and_drawn_spaces(self) -> None:
         """Ledare's drawn space beyond the PDK's least, which stays the
@@ -294,54 +240,17 @@ class PdkTest(unittest.TestCase):
         for cut in self.sky130.rules.cuts:
             self.assertEqual(self.sky130.end_pad_layers(cut.name), (), cut.name)
 
-    def test_end_pad_reach(self) -> None:
-        """A pad reaches the cut's end enclosure past a narrow line's sides
-        and past the cut, on the conductors that the guideline names; none
-        elsewhere, nor on sky130A."""
-        for layer in ("m1", "m2"):
-            self.assertEqual(
-                self.gf180.end_pad_reach(layer, "via1"),
-                self.gf180.enclosure(layer, "via1").ends,
-            )
-        self.assertIsNone(self.gf180.end_pad_reach("m1", "contact"))
-        self.assertIsNone(self.gf180.end_pad_reach("m3", "via1"))
-        for cut in self.sky130.rules.cuts:
-            for layer in self.sky130.connects(cut.name):
-                self.assertIsNone(self.sky130.end_pad_reach(layer, cut.name))
-
-    def test_end_room_growth(self) -> None:
-        """A room reaches past its pad by half the relaxed width's increase,
-        rounded up to the grid: 15 nm on gf180mcuD's m2 to m4, whose 0.28 um
-        lines G13 widens by 30 nm, and 25 nm on its m5, by 45 nm; none on
-        sky130A, which gives no relaxed width."""
-        for layer, increase, growth in (
-            ("m2", 30, 15),
-            ("m3", 30, 15),
-            ("m4", 30, 15),
-            ("m5", 45, 25),
-        ):
-            relaxed = self.gf180.relaxed_width(layer)
-            assert relaxed is not None
-            self.assertEqual(relaxed - self.gf180.width(layer), increase, layer)
-            self.assertEqual(self.gf180.end_room_growth(layer), growth, layer)
-        self.assertEqual(self.sky130.end_room_growth("m2"), 0)
-
     def test_kinds_of_layers(self) -> None:
         for tech in (self.gf180, self.sky130):
             with self.subTest(tech.name):
                 for layer in ("diff", "tap", "poly", "m1", "m5"):
-                    self.assertTrue(tech.is_conductor(layer), layer)
                     self.assertFalse(tech.is_cut(layer), layer)
                 for layer in ("contact", "via1", "via4"):
                     self.assertTrue(tech.is_cut(layer), layer)
-                    self.assertFalse(tech.is_conductor(layer), layer)
                 for layer in ("nwell", "nplus", "pplus", "npc"):
-                    self.assertFalse(tech.is_conductor(layer), layer)
                     self.assertFalse(tech.is_cut(layer), layer)
-        self.assertTrue(self.sky130.is_conductor("li"))
         self.assertTrue(self.sky130.is_cut("mcon"))
         self.assertTrue(self.sky130.has("npc"))
-        self.assertFalse(self.gf180.is_conductor("li"))
         self.assertFalse(self.gf180.is_cut("mcon"))
         self.assertFalse(self.gf180.has("li"))
         self.assertFalse(self.gf180.has("npc"))
@@ -407,110 +316,33 @@ class PdkTest(unittest.TestCase):
         self.assertEqual(asked, [])
 
     def test_current_limits(self) -> None:
-        """The design manual's tables 14.3 and 14.4 at 125 and 110 C: thin
-        metal and MetalTop 11 kA (gf180mcuD's m5), per um of drawn width;
-        the COMP and POLY2 contacts and a via, per cut. A temperature takes
-        the coolest column at or above it."""
+        """gf180mcuD's limits: a temperature takes the coolest column at or
+        above it, and the MIM top plate is unlimited. The figures, the
+        reversing currents' and the refusals are the crate `tech`'s
+        (model/tech_tests.rs's `gf180mcuds_current_limits_by_temperature`)."""
         gf180 = self.gf180
-
-        def limit(layer: str, celsius: float, below: str = "") -> float:
-            return gf180.current_limit(layer, celsius, below)
-
-        self.assertEqual(limit("m1", 125), 0.67)
-        self.assertEqual(limit("m4", 125), 0.67)
-        self.assertEqual(limit("m5", 125), 1.5)
-        self.assertEqual(limit("contact", 125, "diff"), 0.18)
-        self.assertEqual(limit("contact", 125, "tap"), 0.18)
-        self.assertEqual(limit("contact", 125, "poly"), 0.14)
-        self.assertEqual(limit("via2", 125), 0.18)
-        self.assertEqual(limit("capm_via", 125), 0.18)
-        self.assertEqual(limit("m3", 110), 1.0)
-        self.assertEqual(limit("via1", 110), 0.28)
-        self.assertEqual(gf180.reversing_limit("m2", 125, "bidirectional"), 1.0)
-        self.assertEqual(gf180.reversing_limit("via1", 110, "bidirectional"), 0.42)
-        self.assertEqual(
-            gf180.reversing_limit("contact", 125, "bidirectional", "poly"), 0.21
-        )
-        self.assertTrue(gf180.gives("m5", 125, "bidirectional"))
-        self.assertFalse(gf180.gives("m1", 125, "rms"))
-        with self.assertRaisesRegex(
-            TechError,
-            "gf180mcuD's electromigration limits at 125 °C give no rms figure of m1",
-        ):
-            gf180.reversing_limit("m1", 125, "rms")
-        self.assertEqual(limit("m1", 111), 0.67)
-        self.assertEqual(limit("m1", 100), 1.0)
-        self.assertEqual(limit("m1", 27), 2.09)
         self.assertEqual(value_in(gf180.limit_column(-40).temperature, "degC"), 85)
-        with self.assertRaisesRegex(
-            TechError,
-            "no source covers gf180mcuD at 130 °C: its electromigration limits "
-            "are tabulated at 85, 110, 125 °C",
-        ):
-            gf180.current_limit("m1", 130)
         self.assertEqual(gf180.unlimited, {"capm"})
-        with self.assertRaisesRegex(TechError, "limits no current of capm"):
-            gf180.current_limit("capm", 125)
         self.assertTrue(gf180.current_limits)
 
     def test_sky130_current_limits(self) -> None:
-        """The standard cells' tech LEF at 90 C, its only column: met1 to
-        met5 per um of drawn width, with their RMS figures; mcon and the
-        vias per cut, as its comments read them, the top plate's vias via3's;
-        no bidirectional figure, which the LEF doesn't give; li, its
-        contacts and the MIM top plate unlimited. A use hotter than 90 C has
-        no limits."""
+        """The standard cells' tech LEF at 90 C, its only column: li, its
+        contacts and the MIM top plate unlimited. The figures, the RMS
+        currents' and the refusals are the crate `tech`'s
+        (model/tech_tests.rs's `sky130as_current_limits_at_its_one_column`)."""
         sky130 = self.sky130
-
-        def limit(layer: str, celsius: float = 90) -> float:
-            return sky130.current_limit(layer, celsius)
-
         self.assertTrue(sky130.current_limits)
-        self.assertEqual(limit("m1"), 2.8)
-        self.assertEqual(limit("m2"), 2.8)
-        self.assertEqual(limit("m3"), 6.8)
-        self.assertEqual(limit("m4"), 6.8)
-        self.assertEqual(limit("m5"), 10.17)
-        self.assertEqual(limit("mcon"), 0.36)
-        self.assertEqual(limit("via1"), 0.29)
-        self.assertEqual(limit("via2"), 0.48)
-        self.assertEqual(limit("via3"), 0.48)
-        self.assertEqual(limit("via4"), 2.49)
-        self.assertEqual(limit("capm_via"), 0.48)
-        self.assertEqual(limit("m1", 27), 2.8)
-        self.assertEqual(sky130.reversing_limit("m1", 90, "rms"), 6.1)
-        self.assertEqual(sky130.reversing_limit("m5", 90, "rms"), 22.34)
-        self.assertFalse(sky130.gives("via1", 90, "rms"))
-        self.assertFalse(sky130.gives("m3", 90, "bidirectional"))
-        # A figure that the descriptor doesn't give, 0, is no limit.
-        with self.assertRaisesRegex(
-            TechError,
-            "sky130A's electromigration limits at 90 °C give no bidirectional "
-            "figure of m3",
-        ):
-            sky130.reversing_limit("m3", 90, "bidirectional")
-        with self.assertRaisesRegex(TechError, "give no rms figure of via1"):
-            sky130.reversing_limit("via1", 90, "rms")
         self.assertEqual(sky130.unlimited, {"li", "contact", "capm"})
-        with self.assertRaisesRegex(TechError, "limits no current of li"):
-            sky130.current_limit("li", 90)
-        with self.assertRaisesRegex(
-            TechError,
-            "no source covers sky130A at 125 °C: its electromigration limits "
-            "are tabulated at 90 °C",
-        ):
-            sky130.current_limit("m1", 125)
 
     def test_a_descriptor_without_limits(self) -> None:
+        """No limits, and no limit of a layer, which the crate `tech`
+        refuses (model/tech_tests.rs's
+        `a_descriptor_without_limits_gives_no_current_limit`)."""
         bare = pdk_pb2.Pdk()
         bare.CopyFrom(self.sky130.pdk.descriptor)
         bare.signoff.electromigration.unchecked.reason = "a test's"
         tech = Tech(pdk_lib.Pdk(bare))
         self.assertFalse(tech.current_limits)
-        with self.assertRaisesRegex(
-            TechError, "sky130A's descriptor gives no electromigration limits"
-        ):
-            tech.current_limit("m1", 90)
 
     def test_resistances(self) -> None:
         """The Magic tech files' resistances, per square and per cut: typical,
@@ -574,8 +406,6 @@ class ErrorTest(unittest.TestCase):
             self.tech.cut("via2")
         with self.assertRaisesRegex(TechError, "toy has no cut from m2 to m3"):
             self.tech.cut_between("m2", "m3")
-        with self.assertRaisesRegex(TechError, "toy has no way from diff up to m3"):
-            self.tech.stack("diff", "m3")
 
     def test_missing_layer_rules(self) -> None:
         with self.assertRaisesRegex(
@@ -616,11 +446,7 @@ class ErrorTest(unittest.TestCase):
             Tech(pdk_lib.Pdk(pdk_pb2.Pdk(name="bare", grid_nm=5)))
 
     def test_conductors(self) -> None:
-        tech = self.tech
-        self.assertEqual(tech.conductors, ("m1", "m2"))
-        self.assertEqual(tech.connects("contact"), ("diff", "poly", "m1"))
-        self.assertTrue(tech.is_conductor("poly"))
-        self.assertFalse(tech.is_conductor("via1"))
+        self.assertEqual(self.tech.conductors, ("m1", "m2"))
 
     def test_tap_distances_by_device_class(self) -> None:
         """The least distance that the class's rules allow at the well
@@ -641,44 +467,6 @@ class ErrorTest(unittest.TestCase):
                 ),
             ):
                 self.tech.tap_distance(device_class, lambda _: 0)
-
-    def test_tap_limits_by_the_steps_that_a_wider_space_reaches(self) -> None:
-        """What the class's rules allow at the space, and at each wider space
-        at which a rule's step allows more, with the space that it needs by
-        the rule's reach, none where the space has reached the last step;
-        of two rules of several steps, their steps' combinations, but those
-        whose spaces cover another's that allows as much."""
-        for space, limits in (
-            (0, [(15_000, ()), (20_000, ((30_000, 1000),))]),
-            (999, [(15_000, ()), (20_000, ((30_000, 1000),))]),
-            (1000, [(20_000, ())]),
-            (math.inf, [(20_000, ())]),
-        ):
-            with self.subTest(space=space):
-                self.assertEqual(
-                    self.tech.tap_limits("core", lambda _, s=space: s), limits
-                )
-        descriptor = pdk_pb2.Pdk()
-        descriptor.CopyFrom(self.tech.pdk.descriptor)
-        rules = descriptor.signoff.tap_distance.limits.rules
-        del rules[:]
-        for within, (low, high, space) in (
-            (5000, (10_000, 20_000, 1000)),
-            (9000, (15_000, 30_000, 2000)),
-        ):
-            rule = rules.add(device_class="core", well_space_within_nm=within)
-            rule.steps.add(distance_nm=low)
-            rule.steps.add(well_space_nm=space, distance_nm=high)
-        # The second rule's step alone allows no more than the first rule's
-        # 10 um: it is left out.
-        self.assertEqual(
-            Tech(pdk_lib.Pdk(descriptor)).tap_limits("core", lambda _: 0),
-            [
-                (10_000, ()),
-                (15_000, ((5000, 1000),)),
-                (20_000, ((5000, 1000), (9000, 2000))),
-            ],
-        )
 
     def test_a_tap_distance_whose_steps_dont_start_at_0_is_refused(self) -> None:
         """A rule must say what it allows at every well space."""
@@ -725,29 +513,6 @@ class ErrorTest(unittest.TestCase):
             tech = Tech(pdk_lib.Pdk(descriptor))
             with self.subTest(answer), self.assertRaisesRegex(TechError, error):
                 tech.tap_distance("core", lambda _: 0)
-
-    def test_current_limits_by_temperature_and_conductor(self) -> None:
-        tech = self.tech
-        self.assertEqual(tech.current_limit("m1", 50), 2)
-        self.assertEqual(tech.current_limit("m1", 60), 1)
-        self.assertEqual(tech.reversing_limit("m1", 60, "bidirectional"), 1.5)
-        self.assertFalse(tech.gives("m1", 60, "rms"))
-        # The entry for a contact's conductor, else the one for any.
-        self.assertEqual(tech.current_limit("contact", 60, "poly"), 0.1)
-        with self.assertRaisesRegex(TechError, "toy limits no current of m2"):
-            tech.gives("m2", 60, "rms")
-        with self.assertRaisesRegex(
-            TechError, "limits at 100 °C give no one limit of contact on diff"
-        ):
-            tech.current_limit("contact", 60, "diff")
-        with self.assertRaisesRegex(
-            TechError, "limits at 50 °C give no one limit of contact on poly"
-        ):
-            tech.current_limit("contact", 40, "poly")
-        with self.assertRaisesRegex(TechError, "toy limits no current of m2"):
-            tech.current_limit("m2", 60)
-        with self.assertRaisesRegex(TechError, "no source covers toy at 101 °C"):
-            tech.current_limit("m1", 101)
 
     def test_resistances_by_conductor_and_implant(self) -> None:
         tech = self.tech
@@ -824,24 +589,19 @@ class DescriptorTest(unittest.TestCase):
                     self.assertTrue(layer.HasField("label"))
 
     def test_cuts(self) -> None:
-        """Cuts have sizes, start at diffusion and poly, and join each
-        conductor to the next."""
+        """Cuts have sizes and join each conductor to the next. That they
+        start at diffusion and poly, and that a cut's end pads are on what
+        it joins, is the crate `tech`'s (model/tech_tests.rs's
+        `every_descriptors_cuts_join_the_conductors_that_the_layout_looks_up`)."""
         for name in _PDKS:
             tech = Tech(pdk_lib.load(name))
             with self.subTest(pdk=name):
-                self.assertEqual(
-                    sorted(tech.connects("contact")[:-1]), ["diff", "poly", "tap"]
-                )
                 for cut in tech.rules.cuts:
                     self.assertGreater(cut.size_nm, 0, cut.name)
                     self.assertGreater(cut.space_nm, 0, cut.name)
                 conductors = tech.conductors
                 for below, above in zip(conductors, conductors[1:]):
                     tech.cut_between(below, above)
-                for cut in tech.rules.cuts:
-                    self.assertLessEqual(
-                        set(cut.end_pad_layers), set(tech.connects(cut.name)), cut.name
-                    )
 
     def test_rules_the_layout_code_looks_up(self) -> None:
         for name in _PDKS:
@@ -850,10 +610,9 @@ class DescriptorTest(unittest.TestCase):
                 with self.subTest(pdk=name, layer=layer):
                     tech.width(layer)
                     tech.space(layer)
-            for cut in tech.rules.cuts:
-                for layer in tech.connects(cut.name):
-                    with self.subTest(pdk=name, cut=cut.name, layer=layer):
-                        tech.enclosure(layer, cut.name)
+            # Each cut's enclosure by each conductor that it joins is the
+            # crate `tech`'s (model/tech_tests.rs's
+            # `every_descriptors_cuts_join_the_conductors_that_the_layout_looks_up`).
             for layer, other in _ENCLOSURES:
                 with self.subTest(pdk=name, enclosure=(layer, other)):
                     tech.enclosure(layer, other)
@@ -1058,15 +817,15 @@ class DescriptorTest(unittest.TestCase):
         of its layout and each conductor that the cut joins once, at least
         the descriptor's own enclosure of the cut by it, on its sides and its
         ends, so that the rows can draw it; one that answers it unchecked
-        has the rows draw a matched transistor's cuts as any other's."""
+        has the rows draw a matched transistor's cuts as any other's. That
+        both descriptors answer it by their figures, each of a conductor
+        that its cut joins, is the crate `tech`'s (model/tech_tests.rs's
+        `every_descriptors_cuts_join_the_conductors_that_the_layout_looks_up`)."""
         for name in _PDKS:
             pdk = pdk_lib.load(name)
             answer = signoff_lib.load(pdk).matched_cuts
             tech = Tech(pdk)
             with self.subTest(pdk=name):
-                self.assertEqual(
-                    tech.holds_matched_cuts(), answer.WhichOneof("answer") == "limits"
-                )
                 if answer.WhichOneof("answer") != "limits":
                     self.assertEqual(tech.matched_enclosure("m1", "contact"), 0)
                     continue
@@ -1074,7 +833,6 @@ class DescriptorTest(unittest.TestCase):
                 self.assertTrue(pairs)
                 self.assertEqual(len(pairs), len(set(pairs)))
                 for e in answer.limits.enclosures:
-                    self.assertIn(e.layer, tech.connects(e.cut))
                     enclosure = tech.enclosure(e.layer, e.cut)
                     self.assertGreaterEqual(e.enclosure_nm, enclosure.sides)
                     self.assertGreaterEqual(e.enclosure_nm, enclosure.ends)
@@ -1341,32 +1099,19 @@ class DescriptorTest(unittest.TestCase):
 
     def test_electromigration_limits(self) -> None:
         """Every descriptor gives limits, which the electromigration check
-        fails without, and in every column one for every wire and cut of the
-        check's network that isn't unlimited, for a contact on each
-        conductor below it, a steady current's no more than a reversing
-        one's or the RMS current's, where the source gives those
-        (`_check_limit`); and every unlimited layer is one of those."""
+        fails without, every unlimited layer a wire or a cut of the check's
+        network, each column at a temperature of its own. That every column
+        gives one for every wire and cut that isn't unlimited, for a contact
+        on each conductor below it, a steady current's no more than a
+        reversing one's or the RMS current's, is the crate `tech`'s
+        (model/tech_tests.rs's
+        `every_descriptors_steady_limit_is_no_more_than_a_reversing_ones`)."""
         for name in _PDKS:
             tech = Tech(pdk_lib.load(name))
             rules = tech.pdk.descriptor.signoff.electromigration.limits
             self.assertTrue(tech.current_limits, f"{name} gives no limits")
             cuts = [cut.name for cut in tech.rules.cuts]
             self.assertLessEqual(tech.unlimited, {*tech.wires, *cuts}, name)
-            for column in rules.columns:
-                celsius = value_in(column.temperature, "degC")
-                for layer in tech.wires:
-                    if layer in tech.unlimited:
-                        continue
-                    with self.subTest(pdk=name, celsius=celsius, layer=layer):
-                        _check_limit(self, tech, layer, celsius)
-                for cut in tech.rules.cuts:
-                    if cut.name in tech.unlimited:
-                        continue
-                    for below in cut.below:
-                        with self.subTest(
-                            pdk=name, celsius=celsius, cut=cut.name, below=below
-                        ):
-                            _check_limit(self, tech, cut.name, celsius, below)
             temperatures = [
                 value_in(column.temperature, "degC") for column in rules.columns
             ]
@@ -1423,7 +1168,6 @@ class DescriptorTest(unittest.TestCase):
                     self.assertGreater(low, 0)
                     self.assertLessEqual(low, typical)
                     self.assertLessEqual(typical, high)
-            self.assertTrue(set(NODE_LAYERS) <= set(tech.connects("contact")), name)
 
 
 if __name__ == "__main__":

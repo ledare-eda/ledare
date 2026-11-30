@@ -3,9 +3,12 @@
 
 """DRC of shapes of one net that meet at a corner (corner_cases.py), on
 each routing conductor of a PDK: the PDK's decks find, on each layer, the
-rules of the kinds that `connectivity.cornered` finds there, a width inside
-the metal or a space outside it, and `connectivity.notches`, which
-`Layout.finish` runs, names each, conductor by conductor."""
+rules of the kinds that corner_cases.py lists for the case, a width inside
+the metal or a space outside it, and no others. That the crate
+`connectivity`'s `cornered` finds those kinds, and `notch_sites`, which
+`finish` runs, names each, conductor by conductor, is the crate's own test
+(finish/connectivity_tests.rs's
+`every_routing_conductors_corners_by_the_decks_kinds`)."""
 
 from __future__ import annotations
 
@@ -15,7 +18,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ledare.layout import connectivity, corner_cases, gds
+from ledare.layout import corner_cases, gds
 from ledare.layout.cell import Cell
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
@@ -47,7 +50,7 @@ _RULES = {
 
 
 class CornerCheckTest(unittest.TestCase):
-    def test_finish_finds_what_the_decks_find(self) -> None:
+    def test_the_decks_find_the_kinds_of_each_case(self) -> None:
         pdk = pdks.load(PDK)
         tech = Tech(pdk)
         root = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp())
@@ -57,19 +60,9 @@ class CornerCheckTest(unittest.TestCase):
             with self.subTest(case=name):
                 # Each layer's shapes far from the others'.
                 cell = Cell(name)
-                found: set[tuple[str, str]] = set()
                 for k, layer in enumerate(layers):
-                    shapes = corner_cases.shapes(tech, name, layer, k * 40_000)
-                    for shape in shapes:
+                    for shape in corner_cases.shapes(tech, name, layer, k * 40_000):
                         cell.add(shape.layer, shape.rect, shape.net)
-                    found |= {
-                        (layer, meeting.kind)
-                        for meeting in connectivity.cornered(
-                            [s.rect for s in shapes],
-                            tech.width(layer),
-                            tech.space(layer),
-                        )
-                    }
                 directory = root / name
                 directory.mkdir(parents=True, exist_ok=True)
                 drawing = directory / "layout.gds"
@@ -82,10 +75,7 @@ class CornerCheckTest(unittest.TestCase):
                     if rule.violations
                 }
                 expected = {(layer, kind) for layer in layers for kind in kinds}
-                self.assertEqual(found, expected)
                 self.assertEqual(broken, {rules[key] for key in expected})
-                problems = connectivity.notches(cell.shapes, tech)
-                self.assertEqual(len(problems), len(expected))
 
 
 if __name__ == "__main__":

@@ -17,13 +17,9 @@ from typing import Any
 
 from ledare.layout.geometry import (
     Rect,
-    Region,
     Transform,
-    covered,
-    joined,
     regions,
     regions_by,
-    union_area,
 )
 
 _ORIENTATIONS = [
@@ -81,18 +77,6 @@ class RectTest(unittest.TestCase):
         self.assertEqual(
             Rect(0, 0, 10, 10).union(Rect(20, -5, 30, 5)), Rect(0, -5, 30, 10)
         )
-
-    def test_union_area_counts_each_point_once(self) -> None:
-        a, b = Rect(0, 0, 10, 10), Rect(5, 5, 15, 15)
-        self.assertEqual(union_area([]), 0)
-        self.assertEqual(union_area([a]), 100)
-        self.assertEqual(union_area([a, a]), 100)
-        self.assertEqual(union_area([a, b]), 175)
-        self.assertEqual(union_area([a, Rect(2, 2, 3, 3)]), 100)
-        self.assertEqual(union_area([a, Rect(10, 0, 20, 10)]), 200)
-        # A cross: two bars over each other, and a third under both.
-        bars = [Rect(0, 4, 10, 6), Rect(4, 0, 6, 10), Rect(3, 3, 7, 7)]
-        self.assertEqual(union_area(bars), 20 + 20 - 4 + 16 - 12)
 
     def test_overlaps_and_touches(self) -> None:
         a = Rect(0, 0, 10, 10)
@@ -155,13 +139,6 @@ class RectTest(unittest.TestCase):
 
 
 class ConductorTest(unittest.TestCase):
-    def test_covered_by_fractured_or_coalesced_rects(self) -> None:
-        rect = Rect(0, 0, 100, 100)
-        self.assertTrue(covered(rect, [Rect(-10, -10, 110, 110)]))
-        self.assertTrue(covered(rect, [Rect(0, 0, 60, 100), Rect(50, 0, 100, 100)]))
-        self.assertFalse(covered(rect, [Rect(0, 0, 60, 100), Rect(70, 0, 100, 100)]))
-        self.assertFalse(covered(rect, []))
-
     def test_regions_join_what_touches(self) -> None:
         """Rectangles that overlap or share a stretch of edge join, through
         others too; a corner alone or a gap doesn't."""
@@ -186,30 +163,6 @@ class ConductorTest(unittest.TestCase):
         ]
         keys = ["a", "b", "a", None, "a"]
         self.assertEqual(regions_by(rects, keys), [0, 1, 2, 3, 0])
-
-    def test_the_part_of_a_region_that_holds_a_rectangle(self) -> None:
-        wells = Region(
-            [Rect(0, 0, 50, 100), Rect(50, 0, 100, 100), Rect(200, 0, 300, 100)]
-        )
-        self.assertEqual(wells.lying(Rect(40, 10, 60, 20)), ("in", 0))
-        self.assertEqual(wells.lying(Rect(60, 10, 70, 20)), ("in", 0))
-        self.assertEqual(wells.lying(Rect(210, 10, 220, 20)), ("in", 2))
-        self.assertEqual(wells.lying(Rect(90, 10, 210, 20)), ("across", None))
-        self.assertEqual(wells.lying(Rect(120, 10, 130, 20)), ("out", None))
-
-    def test_filled_facing_gap_is_a_join_but_unfilled_notch_is_not(self) -> None:
-        arm = Rect(0, 0, 1000, 200)
-        strap = Rect(1100, 100, 1300, 2000)
-        rail = Rect(0, 0, 1500, 200)
-        self.assertTrue(joined(arm, strap, [arm, strap, rail]))
-        self.assertTrue(joined(strap, arm, [arm, strap, rail]))
-        self.assertFalse(joined(arm, strap, [arm, strap]))
-        # The same relation rotated through 90 degrees.
-        vertical = Rect(0, 0, 200, 1000)
-        horizontal = Rect(100, 1100, 2000, 1300)
-        bridge = Rect(0, 0, 200, 1500)
-        self.assertTrue(joined(vertical, horizontal, [vertical, horizontal, bridge]))
-        self.assertFalse(joined(vertical, horizontal, [vertical, horizontal]))
 
 
 class TransformTest(unittest.TestCase):

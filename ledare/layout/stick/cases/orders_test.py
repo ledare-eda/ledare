@@ -34,7 +34,7 @@ from pathlib import Path
 from ledare.layout import statements_pb2
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.drawers.diagram_edits import TestEdits, drawn_with_test_edits
-from ledare.layout.geometry import Rect, union_area
+from ledare.layout.geometry import Rect
 from ledare.layout.routing import graph as core
 from ledare.layout.routing import graph_messages
 from ledare.layout.routing.lowering import lower_stand_in, lowering_pb2, messages
@@ -66,6 +66,21 @@ n = len(list(record_dir.glob("*.request.binpb")))
 (record_dir / f"{n}.request.binpb").write_bytes(sys.stdin.buffer.read())
 sys.stdout.buffer.write(result_path.read_bytes())
 """
+
+
+def _union_area(rects: Sequence[Rect]) -> int:
+    """The area of the union of `rects`, each point once: the cells of the
+    grid of their edges that one of them covers, summed. An oracle apart
+    from the crate `geometry`'s sweep, which geometry.py's `union_area`
+    called until F-2 deleted it."""
+    xs = sorted({x for r in rects for x in (r.x0, r.x1)})
+    ys = sorted({y for r in rects for y in (r.y0, r.y1)})
+    return sum(
+        (x1 - x0) * (y1 - y0)
+        for x0, x1 in zip(xs, xs[1:])
+        for y0, y1 in zip(ys, ys[1:])
+        if any(r.x0 <= x0 and x1 <= r.x1 and r.y0 <= y0 and y1 <= r.y1 for r in rects)
+    )
 
 
 def _program(
@@ -533,7 +548,7 @@ class PadsTest(unittest.TestCase):
                     ]
                     self.assertEqual(len(pads), 2)
                     self.assertGreaterEqual(
-                        union_area([*pads.values(), *run]), tech.area("m2")
+                        _union_area([*pads.values(), *run]), tech.area("m2")
                     )
                     self.assertGreaterEqual(pads[column].area, tech.area("m2"))
                     if beside is not None:

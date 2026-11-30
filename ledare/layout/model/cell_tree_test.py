@@ -21,7 +21,6 @@ import random
 import sys
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any, cast
 
 from google.protobuf.descriptor import Descriptor, FieldDescriptor
@@ -32,11 +31,9 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, CellError, Nets, from_library
 from ledare.layout.child_cells import ChildCell, ChildCells
-from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Transform
 from ledare.layout.model import _cell_tree_testing
 from ledare.layout.names import flat_name
-from ledare.pdk.pdk import Pdk
 
 Outcome = tuple[Any, ...]
 
@@ -1025,14 +1022,60 @@ def _by_path(path: str, net: str) -> str:
     return f"{path}/{net}" if path else net
 
 
+def _found_by_module(
+    given: list[tuple[bytes, str]], name: str, module: str, pdk: str
+) -> tuple[str, ...]:
+    """What finding instance `name`'s module, `module`, among the cells
+    `given`, by their module alone, on the PDK named `pdk`, gives, as
+    child_cells.py's `ChildCells.of_module` gave it until F-2 deleted it:
+    ("found", its source, top and PDK), or ("refused", its words). An
+    oracle apart from the crate: each child kept once, of a source and a
+    library that protobuf's own equality tells apart; the first of each
+    library of the module found; and the refusals' literal words."""
+    kept: list[tuple[cell_pb2.Library, str]] = []
+    for data, source in given:
+        child = (cell_pb2.Library.FromString(data), source)
+        if child not in kept:
+            kept.append(child)
+    found: list[tuple[cell_pb2.Library, str]] = []
+    for library, source in kept:
+        if library.top == module and library not in [f for f, _ in found]:
+            found.append((library, source))
+    if not found:
+        return (
+            "refused",
+            f"{name}: no cells of its module, {module}, are given. A layout places a "
+            "block as the cell that the block's own layout drew, given to it as "
+            "data, found by its module's name in a row of cells: name the block's "
+            "target in the parent's `children` (ledare_block), whose layout's cells "
+            "the build then gives the parent's layout",
+        )
+    if len(found) > 1:
+        return (
+            "refused",
+            f"{name}: the cells given of its module, {module}, differ, from "
+            f"{' and from '.join(source for _, source in found)}, and a layout holds "
+            f"one cell of a name: two different cells are named {module}",
+        )
+    ((library, source),) = found
+    if library.pdk != pdk:
+        return (
+            "refused",
+            f"{name} ({module}): the cells given of it, from {source}, are drawn on "
+            f"{library.pdk}, not on {pdk}",
+        )
+    return ("found", source, library.top, library.pdk)
+
+
 class ChildrenTest(unittest.TestCase):
     """`child_cells::Children` against child_cells.py's `ChildCells` of
     cells given by their module alone (`ChildCell.of_library`), and its
-    `of_module`, on seeded children: of libraries that differ, are written
-    alike, or are equal as protobuf compares them but written apart, with
-    unknown fields in another order, or of one field in place of another
-    where upb's sort of them copies one over another, and of a double that
-    is a NaN, -0.0 or 0.0."""
+    module's cells found as `_found_by_module` finds them, on seeded
+    children: of libraries that differ, are written alike, or are equal as
+    protobuf compares them but written apart, with unknown fields in
+    another order, or of one field in place of another where upb's sort of
+    them copies one over another, and of a double that is a NaN, -0.0 or
+    0.0."""
 
     def test_children_are_found_by_their_module_as_child_cells_py_found_them(
         self,
@@ -1080,17 +1123,7 @@ class ChildrenTest(unittest.TestCase):
                 ChildCell.of_library(cell_pb2.Library.FromString(data), source)
                 for data, source in given
             )
-            pdk = cast(Pdk, SimpleNamespace(name="sky130A"))
-            try:
-                child = children.of_module("X1", module, pdk)
-                expected: tuple[str, ...] = (
-                    "found",
-                    child.source,
-                    child.library.top,
-                    child.library.pdk,
-                )
-            except LayoutError as error:
-                expected = ("refused", str(error))
+            expected = _found_by_module(given, "X1", module, "sky130A")
             found, kept = _cell_tree_testing.of_module(given, "X1", module, "sky130A")
             self.assertEqual((tuple(found), kept), (expected, len(children)), given)
             words = expected[1] if expected[0] == "refused" else ""
