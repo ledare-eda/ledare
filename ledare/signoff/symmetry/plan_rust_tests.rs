@@ -1,0 +1,244 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! plan_rust.rs's tests: its command line read strictly, and plan.py's
+//! order of refusals of its files: an extracted netlist that doesn't name
+//! its nets as the schematic does, before the calibration; and, at the
+//! last stage, a calibration that isn't done.
+
+use std::path::{Path, PathBuf};
+
+use buffa::{EnumValue, Message};
+use circuit_rust_proto::ledare::match_group::Electrical;
+use circuit_rust_proto::ledare::{
+    Device, Intent, MatchGroup, Module, Netlist, Package, PdkCapacitor, Port, device, intent,
+    module, port,
+};
+
+use super::*;
+
+fn argv(words: &[&str]) -> Vec<OsString> {
+    words.iter().map(OsString::from).collect()
+}
+
+/// The options that the program requires.
+const REQUIRED: [&str; 8] = [
+    "--block=//b:b",
+    "--pdk=gf180mcuD",
+    "--descriptor=d",
+    "--extracted=e",
+    "--circuit=c",
+    "--parameters-file=p",
+    "--simulation-plan-out=o",
+    "--simulation-requests-out=r",
+];
+
+/// The last line of the refusal of `words`, why it was refused.
+fn why(words: &[&str]) -> String {
+    let refused = arguments(&argv(words)).unwrap_err().printed();
+    assert!(
+        refused.starts_with("usage: plan_rust --block=BLOCK"),
+        "{refused}"
+    );
+    refused.lines().last().unwrap().to_string()
+}
+
+#[test]
+fn its_command_line_is_read_strictly() {
+    let mut words = REQUIRED.to_vec();
+    words.extend([
+        "--spec-file=s",
+        "--requirements-file=q",
+        "--estimate=x",
+        "--estimate=y",
+        "--declined-estimate=a",
+        "--estimate-override=b|1.5",
+        "--stress-coefficients=z",
+        "--simulation-previous=v",
+        "--simulation-results=r0",
+        "--simulation-results=r1",
+        "--simulation-mismatch-results=m0",
+        "--simulation-stages=4",
+        "--simulation-final",
+    ]);
+    let path = PathBuf::from;
+    assert_eq!(
+        arguments(&argv(&words)).unwrap(),
+        Given {
+            files: Files {
+                block: "//b:b".to_string(),
+                pdk: "gf180mcuD".to_string(),
+                descriptor: path("d"),
+                extracted: path("e"),
+                circuit: path("c"),
+                parameters: path("p"),
+                spec: Some(path("s")),
+                requirements: Some(path("q")),
+                estimates: vec![path("x"), path("y")],
+                declined: vec!["a".to_string()],
+                overrides: vec!["b|1.5".to_string()],
+                stress: vec![path("z")],
+                results: vec![path("r0"), path("r1")],
+                mismatch_results: vec![path("m0")],
+            },
+            plan: path("o"),
+            requests: path("r"),
+            previous: Some(path("v")),
+            stages: 4,
+            last: true,
+        }
+    );
+    // Three stages unless the pool allows another number.
+    assert_eq!(arguments(&argv(&REQUIRED)).unwrap().stages, MAX_STAGES);
+    assert_eq!(why(&REQUIRED[1..]), "plan_rust: error: missing --block");
+    assert_eq!(
+        why(&[&REQUIRED[..], &["--spec-file=s"]].concat()),
+        "plan_rust: error: --spec-file and --requirements-file go together"
+    );
+    assert_eq!(
+        why(&[&REQUIRED[..], &["--simulation-stages=three"]].concat()),
+        "plan_rust: error: --simulation-stages=\"three\" isn't a number of stages"
+    );
+    assert_eq!(
+        why(&[&REQUIRED[..], &["--pdk=sky130A"]].concat()),
+        "plan_rust: error: --pdk given twice"
+    );
+    assert_eq!(
+        why(&[&REQUIRED[..], &["--input-paths"]].concat()),
+        "plan_rust: error: unexpected option \"--input-paths\""
+    );
+}
+
+/// The bytes of the runfile that the environment's `variable` names.
+fn runfile(variable: &str) -> Vec<u8> {
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var(variable).expect("the runfile's path");
+    std::fs::read(runfiles.rlocation(&path).expect("the runfile")).expect("its bytes")
+}
+
+/// A directory of the test's own, `name`.
+fn directory(name: &str) -> PathBuf {
+    let found = std::env::var_os("TEST_TMPDIR")
+        .map_or_else(std::env::temp_dir, PathBuf::from)
+        .join(name);
+    std::fs::create_dir_all(&found).unwrap();
+    found
+}
+
+/// A MIM capacitor of gf180mcuD, `name`, of `multiplier` units, from `a` to
+/// `b`.
+fn mim(name: &str, a: &str, b: &str, multiplier: i32) -> Device {
+    Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::PdkCapacitor(Box::new(PdkCapacitor {
+            a: a.to_string(),
+            b: b.to_string(),
+            cell: "cap_mim_2f0fF".to_string(),
+            device_class: "mim".to_string(),
+            width_nm: 5000,
+            length_nm: 5000,
+            multiplier,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+/// calibration_test.py's array of gf180mcuD's MIM capacitors, matched for
+/// their coupling, whose units the pool samples at once; and its extracted
+/// netlist.
+fn array() -> (Package, String) {
+    let port = |name: &str| Port {
+        name: name.to_string(),
+        direction: EnumValue::from(port::Direction::INOUT),
+        role: EnumValue::from(port::Role::SIGNAL),
+        ..Default::default()
+    };
+    let found = Package {
+        top: "array".to_string(),
+        modules: vec![Module {
+            name: "array".to_string(),
+            kind: EnumValue::from(module::Kind::MANUFACTURABLE),
+            ports: vec![port("top"), port("b1"), port("b2")],
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: ["b1", "b2", "top"].map(String::from).to_vec(),
+                devices: vec![mim("C1", "top", "b1", 1), mim("C2", "top", "b2", 2)],
+                intents: vec![Intent {
+                    kind: Some(intent::Kind::Match(Box::new(MatchGroup {
+                        members: vec!["C1".to_string(), "C2".to_string()],
+                        electrical: vec![EnumValue::from(Electrical::EQUAL_COUPLING_PER_UNIT)],
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let spice = ".subckt array top b1 b2\nXC10 top b1 cap_mim_2f0fF\n\
+                 XC20 top b2 cap_mim_2f0fF\nXC21 top b2 cap_mim_2f0fF\n.ends\n";
+    (found, spice.to_string())
+}
+
+/// The planning of the array in `here`, its extracted netlist `spice`, at
+/// the stage `last` or not.
+fn planned(here: &Path, spice: &str, last: bool) -> Given {
+    let (array, _) = array();
+    let file = |name: &str, bytes: &[u8]| {
+        let path = here.join(name);
+        std::fs::write(&path, bytes).unwrap();
+        path
+    };
+    Given {
+        files: Files {
+            block: "//tests:array".to_string(),
+            pdk: "gf180mcuD".to_string(),
+            descriptor: file("descriptor.binpb", &runfile("GF180MCUD_DESCRIPTOR")),
+            extracted: file("extracted.spice", spice.as_bytes()),
+            circuit: file("circuit.binpb", &array.encode_to_vec()),
+            parameters: file("parameters.binpb", b""),
+            ..Default::default()
+        },
+        plan: here.join("plan.binpb"),
+        requests: here.join("requests"),
+        previous: None,
+        stages: MAX_STAGES,
+        last,
+    }
+}
+
+/// plan.py's order: an extracted netlist that doesn't name its nets as the
+/// schematic does is refused, in the extraction's words, before anything
+/// is planned or written; of one that does, the first stage plans the
+/// capacitors' unit's samples, and, as the last, refuses them.
+#[test]
+fn a_netlist_not_named_is_refused_and_the_last_stage_is_done() {
+    let (_, spice) = array();
+    let here = directory("unnamed");
+    // The extraction's marks follow its first line.
+    let unnamed = format!(
+        "* ledare: extracted from the GDS with sha256 123\n\
+         * ledare: not named as the schematic: net top is missing\n{spice}"
+    );
+    assert_eq!(
+        plan(&planned(&here, &unnamed, false)).unwrap_err(),
+        value_error("net top is missing")
+    );
+    assert!(!here.join("plan.binpb").exists());
+    let here = directory("first");
+    plan(&planned(&here, &spice, false)).unwrap();
+    let found =
+        Preparation::decode_from_slice(&std::fs::read(here.join("plan.binpb")).unwrap()).unwrap();
+    assert_eq!(found.invocations.len(), 1);
+    assert_eq!(found.invocations[0].sessions.len(), 100);
+    // Four sessions of 32 seeds, each a request.
+    assert_eq!(std::fs::read_dir(here.join("requests")).unwrap().count(), 4);
+    let here = directory("last");
+    assert_eq!(
+        plan(&planned(&here, &spice, true)).unwrap_err(),
+        value_error("symmetry calibration exceeded its allocated stages")
+    );
+    assert!(!here.join("plan.binpb").exists());
+}

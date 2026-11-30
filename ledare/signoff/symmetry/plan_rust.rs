@@ -1,0 +1,175 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! The planner of the symmetry check's pool in Rust, one program for every
+//! block and PDK (proposals/measurement_api.md, step 7, 7d), which plan.py
+//! is, of the crate `symmetry_measure`:
+//!
+//!     plan_rust --block=<target> --pdk=<name> --descriptor=<path>
+//!         --extracted=<path> --circuit=<path> --parameters-file=<path>
+//!         [--spec-file=<path> --requirements-file=<path>]
+//!         [--estimate=<path> ...] [--declined-estimate=<estimate> ...]
+//!         [--estimate-override=<estimate>|<value> ...]
+//!         [--stress-coefficients=<path> ...]
+//!         --simulation-plan-out=<path> --simulation-requests-out=<path>
+//!         [--simulation-previous=<path>] [--simulation-results=<path> ...]
+//!         [--simulation-mismatch-results=<path> ...]
+//!         [--simulation-stages=<n>] [--simulation-final]
+//!
+//! It plans a stage of the calibration of the drops at the typical DC
+//! state that the block's spec of data declares, and of the passive units
+//! of its groups of resistors and capacitors, whose samples deal Ledare's
+//! estimates of a mismatch as the block takes them, after the stage before,
+//! `--simulation-previous`, whose results it reads, each session held to
+//! what it read back of Ledare's estimate of each finger's stress by the
+//! coefficients of the PDK's estimates of it; it writes the stage's plan and
+//! the requests that no earlier stage simulated, each named by its digest.
+//! At the last stage, `--simulation-final`, it refuses a calibration that
+//! isn't done. It reads the PDK's descriptor, which its action gives, so
+//! that the program carries none. What it fails with it writes to stderr,
+//! `<class>: <words>`, and exits 1; a command line that it doesn't read,
+//! its usage, exiting 2.
+
+mod calibration_files;
+
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+
+use buffa::Message;
+use calibration_files::{Files, block_options, files};
+use preparation_rust_proto::ledare::spec::Preparation;
+use signoff_command::{Help, Option_, Program, Refused, Stored, Style, parse_with, refusal};
+use signoff_prepared::{Fault, decoded, last_stage, plan_stage, value_error, write_requests};
+use symmetry_measure::symmetry_plan::{Calibration, MAX_STAGES, text};
+
+/// The program's options: the block's and its pool's (`block_options`),
+/// and the stage's.
+const PLAN: Program = Program {
+    commands: &[],
+    options,
+};
+
+/// No help; each stored option once.
+const STYLE: Style = Style {
+    help: Help::None,
+    stored: Stored::Once,
+};
+
+fn options(_: &str) -> Vec<Option_> {
+    let path = |name: &'static str, required: bool| Option_::stored(name, required).path();
+    let mut found = block_options();
+    found.extend([
+        path("--simulation-plan-out", true),
+        path("--simulation-requests-out", true),
+        path("--simulation-previous", false),
+        Option_::stored("--simulation-stages", false),
+        Option_::flag("--simulation-final"),
+    ]);
+    found
+}
+
+/// The command line's files, and the stage's: where its plan and its
+/// requests go, the plan of the stage before, the stages that the pool
+/// allows a measurement, and whether this is the last.
+#[derive(Debug, Default, PartialEq)]
+struct Given {
+    files: Files,
+    plan: PathBuf,
+    requests: PathBuf,
+    previous: Option<PathBuf>,
+    stages: u32,
+    last: bool,
+}
+
+/// The options of `argv`; why not, its two lines.
+fn arguments(argv: &[OsString]) -> Result<Given, Refused> {
+    let given = parse_with("plan_rust", PLAN, STYLE, argv)?;
+    let path = |name: &str| given.path(name).map(PathBuf::from);
+    let stages = match given.one("--simulation-stages") {
+        "" => MAX_STAGES,
+        words => words.parse().map_err(|_| {
+            refusal(
+                "plan_rust",
+                PLAN,
+                STYLE,
+                "",
+                format!("--simulation-stages={words:?} isn't a number of stages"),
+            )
+        })?,
+    };
+    Ok(Given {
+        files: files(&given),
+        plan: path("--simulation-plan-out").unwrap_or_default(),
+        requests: path("--simulation-requests-out").unwrap_or_default(),
+        previous: path("--simulation-previous"),
+        stages,
+        last: given.given("--simulation-final"),
+    })
+}
+
+/// Writes `data` to the file at `path`, the system's error where it can't.
+fn write(path: &Path, data: &[u8]) -> Result<(), Fault> {
+    std::fs::write(path, data).map_err(|error| Fault::Io(format!("{}: {error}", path.display())))
+}
+
+/// What the planner says where its last stage would plan more.
+const EXCEEDED: &str = "symmetry calibration exceeded its allocated stages";
+
+/// What the action writes of `given`'s files, in plan.py's order: the PDK,
+/// the circuit, the extracted netlist and its naming, the calibration and
+/// its catalog, then the stage after the previous one.
+fn plan(given: &Given) -> Result<(), Fault> {
+    let files = &given.files;
+    let (pdk, pdk_bytes) = calibration_files::pdk(files)?;
+    let (package, circuit) = calibration_files::circuit(files)?;
+    let spice = text(&calibration_files::read(&files.extracted)?)?;
+    if let Some(problem) = extraction::marks::naming_error(&spice) {
+        return Err(value_error(problem));
+    }
+    let found = calibration_files::given(files, pdk_bytes, circuit, &spice)?;
+    let calibration = Calibration::new(&found, pdk.clone(), package, spice)?;
+    let previous: Option<Preparation> = match &given.previous {
+        Some(path) => Some(decoded(&calibration_files::read(path)?)?),
+        None => None,
+    };
+    let mut results = calibration_files::results(
+        files,
+        previous
+            .as_ref()
+            .map_or(&[][..], |found| &found.combined[..]),
+    );
+    let cells = calibration_files::coefficients(files, &pdk)?;
+    let stage = plan_stage(
+        &calibration,
+        &calibration.identity,
+        &pdk,
+        previous.as_ref(),
+        &mut results,
+        &cells,
+        given.stages,
+    )?;
+    write_requests(&stage.requests, &given.requests)?;
+    if given.last {
+        last_stage(&stage.plan, &given.requests, EXCEEDED)?;
+    }
+    write(&given.plan, &stage.plan.encode_to_vec())
+}
+
+fn main() {
+    let argv: Vec<OsString> = std::env::args_os().skip(1).collect();
+    let given = match arguments(&argv) {
+        Ok(given) => given,
+        Err(refused) => {
+            eprint!("{}", refused.printed());
+            std::process::exit(2);
+        }
+    };
+    if let Err(fault) = plan(&given) {
+        eprintln!("{fault}");
+        std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+#[path = "plan_rust_tests.rs"]
+mod tests;

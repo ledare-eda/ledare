@@ -5759,6 +5759,73 @@ _symmetry_parity_inputs = rule(
     },
 )
 
+def _symmetry_comparison_inputs_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    layout = ctx.attr.layout[LedareLayoutInfo]
+    pdk = layout_process(ctx.label, info, layout)
+    pool = ctx.attr.simulations
+    found = pool[SimulationsInfo]
+    extracted = extracted_netlist(ctx.label, layout, ctx.attr.extraction[LedareExtractionInfo])
+    files = [ctx.file.descriptor, extracted, layout.circuit, info.parameters_files[pdk]]
+    files += ctx.files.estimates + ctx.files.stress
+    lines = [
+        "--block=" + str(ctx.attr.block.label),
+        "--pdk=" + pdk,
+        "--descriptor=" + ctx.file.descriptor.path,
+        "--extracted=" + extracted.path,
+        "--circuit=" + layout.circuit.path,
+        "--parameters-file=" + info.parameters_files[pdk].path,
+    ]
+    if info.spec:
+        files += [info.spec_file, info.requirements_files[pdk]]
+        lines += [
+            "--spec-file=" + info.spec_file.path,
+            "--requirements-file=" + info.requirements_files[pdk].path,
+        ]
+    lines += ["--estimate=" + file.path for file in ctx.files.estimates]
+    lines += estimate_arguments(info.declined_estimates, info.estimate_overrides, pdk, "mismatch")
+    lines += ["--stress-coefficients=" + file.path for file in ctx.files.stress]
+
+    # The Python pool's merged stages and their requests, by their names,
+    # its results, and the readings that the Python's program wrote of it.
+    artifacts = pool[OutputGroupInfo].gate_artifacts.to_list()
+    files += artifacts + found.results + found.mismatch_results + ctx.files.readings
+    lines += ["python=" + file.path for file in artifacts]
+    lines += ["results=" + file.path for file in found.results]
+    lines += ["mismatch_results=" + file.path for file in found.mismatch_results]
+    lines += ["readings=" + file.path for file in ctx.files.readings]
+    listed = ctx.actions.declare_file(ctx.label.name + ".txt")
+    ctx.actions.write(listed, "".join([line + "\n" for line in lines]))
+    return [DefaultInfo(files = depset([listed] + files))]
+
+# Step 7d's temporary comparison scaffold, which 7h removes
+# (proposals/measurement_api.md, step 7): of the symmetry check's pool, what
+# its planner and its readings' writer in Rust are given, one argument a
+# line, each a file's path in the execution root, and the Python pool's
+# merged stages, their requests and its results, and its readings, each a
+# line `<kind>=<path>`, the file that
+# //framework_tests/private:signoff_symmetry_comparison reads to hold the
+# Rust programs to the Python's on every block, as no other package may
+# use the pool, the layout or the extraction. It writes that file alone.
+_symmetry_comparison_inputs = rule(
+    implementation = _symmetry_comparison_inputs_impl,
+    attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # The PDK's descriptor, `<pdk>_descriptor_binpb`.
+        "descriptor": attr.label(mandatory = True, allow_single_file = [".binpb"]),
+        # Ledare's estimates of a mismatch on the process, each the part
+        # that programs read, in the order of their names.
+        "estimates": attr.label_list(allow_files = [".binpb"]),
+        "extraction": attr.label(mandatory = True, providers = [LedareExtractionInfo]),
+        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
+        # The block's `name_<pdk>_symmetry_readings`.
+        "readings": attr.label(mandatory = True),
+        "simulations": attr.label(mandatory = True, providers = [SimulationsInfo]),
+        # The coefficients of the PDK's estimates of each finger's stress.
+        "stress": attr.label_list(allow_files = [".binpb"]),
+    },
+)
+
 def _electromigration_parity_inputs_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     layout = ctx.attr.layout[LedareLayoutInfo]
@@ -7001,6 +7068,26 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
         layout = layout,
         extraction = extraction,
         simulations = ":" + pool,
+        tags = ["manual"],
+        visibility = ["//framework_tests/private:__pkg__"],
+    )
+    _symmetry_comparison_inputs(
+        name = symmetry + "_step7d_comparison_inputs",
+        testonly = True,
+        block = block,
+        descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk,
+        estimates = [
+            "//ledare/pdk:%s_%s_read_binpb" % (pdk, estimate)
+            for estimate in estimates_of(pdk, "mismatch")
+        ],
+        extraction = extraction,
+        layout = layout,
+        readings = ":" + symmetry + "_readings",
+        simulations = ":" + pool,
+        stress = [
+            "//ledare/pdk:%s_%s_coefficients_binpb" % (pdk, estimate)
+            for estimate in estimates_of(pdk, "stress")
+        ],
         tags = ["manual"],
         visibility = ["//framework_tests/private:__pkg__"],
     )

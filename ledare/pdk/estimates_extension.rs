@@ -4,8 +4,9 @@
 //! `ledare.pdk._estimates`: what a block takes of Ledare's estimates, of the
 //! crate `estimates` (estimates.rs), the one implementation of
 //! estimates.py's `taken`, `own_figure`, `dealt` and `resting`, which
-//! estimates.py wraps, an extension of its own, private to its package, so
-//! that estimates.py's importers, ledare/spec/dut and the sweep among them,
+//! estimates.py wraps, and of stress_estimates.py's `cells`, which it
+//! wraps; an extension of its own, private to its package, so that
+//! estimates.py's importers, ledare/spec/dut and the sweep among them,
 //! load no other's (proposals/measurement_api.md, "Passive units'
 //! estimates"). An estimate crosses as its `ledare.EstimatePart`'s bytes, a
 //! PDK as its descriptor's, the names that a block declines as strs, and its
@@ -21,22 +22,29 @@ mod _estimates {
     use std::collections::{BTreeMap, BTreeSet};
 
     use buffa::Message;
-    use estimate_part_rust_proto::ledare::EstimatePart;
+    use estimate_part_rust_proto::ledare::{DiffusionStress, EstimatePart};
     use estimates::Error;
     use pdk_rust_proto::ledare::Pdk;
     use pyo3::exceptions::PyValueError;
     use pyo3::prelude::*;
     use pyo3::types::{PyBytes, PyType};
 
+    /// An exception of `class`, the caller's, of `words`.
+    fn of_class(class: &Bound<'_, PyType>, words: String) -> PyErr {
+        match class.call1((words,)) {
+            Ok(made) => PyErr::from_value(made),
+            Err(failed) => failed,
+        }
+    }
+
     /// The Python error of `error`: the caller's `quantity_error` of a
     /// quantity, a `ValueError` of every other.
     fn raised(quantity_error: &Bound<'_, PyType>, error: Error) -> PyErr {
         match error {
-            Error::Quantity(words) => match quantity_error.call1((words,)) {
-                Ok(made) => PyErr::from_value(made),
-                Err(failed) => failed,
-            },
-            Error::Estimate(words) => PyValueError::new_err(words),
+            Error::Quantity(words) => of_class(quantity_error, words),
+            Error::Estimate(words) | Error::Pdk(words) | Error::Decode(words) => {
+                PyValueError::new_err(words)
+            }
         }
     }
 
@@ -131,6 +139,50 @@ mod _estimates {
                     dealt.parameter,
                     dealt.parallel,
                     dealt.scale,
+                )
+            })
+            .collect())
+    }
+
+    /// The cells of the descriptor `pdk`'s MOSFETs, of its bytes, that
+    /// `stresses` shift, each an estimate's name and its `stress`'s bytes,
+    /// each cell with its polarity, "nmos" or "pmos", and its coefficients,
+    /// KVTH0, KU0, WKVTH0, WKU0 and SAREF, in the order of the estimates'
+    /// names and of their classes; raises `pdk_error` of a class that the
+    /// descriptor doesn't have, `ValueError` of a polarity of neither MOSFET
+    /// and of a cell that two shift, and `quantity_error` of a coefficient
+    /// of another dimension.
+    #[pyfunction]
+    #[allow(clippy::type_complexity)]
+    fn stress_cells(
+        pdk: Bound<'_, PyBytes>,
+        stresses: Vec<(String, Bound<'_, PyBytes>)>,
+        pdk_error: &Bound<'_, PyType>,
+        quantity_error: &Bound<'_, PyType>,
+    ) -> PyResult<Vec<(String, &'static str, f64, f64, f64, f64, f64)>> {
+        let pdk = Pdk::decode_from_slice(pdk.as_bytes())
+            .map_err(|e| PyValueError::new_err(format!("the descriptor doesn't decode: {e}")))?;
+        let mut given = BTreeMap::new();
+        for (name, stress) in stresses {
+            let stress = DiffusionStress::decode_from_slice(stress.as_bytes())
+                .map_err(|e| PyValueError::new_err(format!("a stress doesn't decode: {e}")))?;
+            given.insert(name, stress);
+        }
+        let found = estimates::stress_cells(&pdk, &given).map_err(|error| match error {
+            Error::Pdk(words) => of_class(pdk_error, words),
+            other => raised(quantity_error, other),
+        })?;
+        Ok(found
+            .into_iter()
+            .map(|(cell, polarity, c)| {
+                (
+                    cell,
+                    polarity.name(),
+                    c.kvth0,
+                    c.ku0,
+                    c.wkvth0,
+                    c.wku0,
+                    c.reference,
                 )
             })
             .collect())

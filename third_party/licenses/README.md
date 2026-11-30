@@ -124,6 +124,11 @@ a test generates from the interpreter, and translate none of its code:
   Geometric Predicates," *Discrete & Computational Geometry* 18(3), 1997, pp.
   305–363, with exact IEEE-754 round-to-nearest-even extraction; none of
   CPython's `math_fsum` translated.
+- ledare/signoff/measure/symmetry_plan.rs, `text`: a file's text as CPython's
+  `Path.read_text` reads it, UTF-8 with its universal newlines, and the words of
+  its `UnicodeDecodeError`, written anew from what the codec is observed to
+  give; none of CPython's source translated. Its plan's maps are written in
+  upb's order by upb_maps.rs (below).
 - ledare/signoff/measure/extract.rs, `interpolated`, `sign` and
   `python_complex`: NumPy's `interp` at a period's start, written anew from the
   definition of linear interpolation in point-slope form, its cases at a sample,
@@ -133,7 +138,7 @@ a test generates from the interpreter, and translate none of its code:
   of NumPy's source translated.
 - ledare/signoff/measure/upb_maps.rs: the order in which protobuf's Python (upb)
   writes a map's string keys when it serializes deterministically, by their
-  bytes but a key before any key that it begins, written anew from what upb is
+  bytes but a key that extends another before it, written anew from what upb is
   observed to write in the pools' plans of the build, which a test holds a
   Python-written state to, with protobuf's wire format; none of upb's source
   translated.

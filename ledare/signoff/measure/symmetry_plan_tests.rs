@@ -1,0 +1,1165 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! symmetry_plan.rs's tests, each naming the Python case that it replaces:
+//! calibration_test.py's planning cases, operating_point_test.py's
+//! calibration conditions, chunks and DC state, and mirror_test.py's
+//! `PlannerTest`. Every result is asserted whole, against what the fixture
+//! states, and every refusal by its class and words.
+//!
+//! calibration_test.py's `test_only_this_batchs_samples_are_simulated`
+//! retires with calibration.py's `batch`: a pool simulates each session
+//! once, in a solver action of its own, and no action owns a batch of
+//! samples. The reduction's cases are symmetry_readings_tests.rs's.
+
+use std::collections::BTreeMap;
+
+use buffa::{Message, MessageField};
+use calibration_rust_proto::ledare::calibration_batch::Difference;
+use calibration_rust_proto::ledare::calibration_plan::{
+    Calibration as Requested, TerminalCurrents, TerminalVoltages,
+};
+use calibration_rust_proto::ledare::{CalibrationBatch, CalibrationPlan, CalibrationState};
+use circuit_rust_proto::ledare::match_group::Electrical;
+use circuit_rust_proto::ledare::{Device, Package, module};
+use compile_rust_proto::ledare::sim as compile;
+use pdk_rust_proto::ledare::Pdk;
+use preparation_rust_proto::ledare::spec::WorkflowState;
+use quantity_rust_proto::ledare::Quantity;
+use spec_decode::results::Results;
+use symmetry_readings_rust_proto::ledare::SymmetryReadings;
+
+use super::{
+    Calibration, Catalog, STATE, calibration_state, identity_digest, nominal, op, plan_bytes,
+    plan_digest, session_seeds, session_size, state_bytes,
+};
+use crate::symmetry_readings::{calibration_part, reduce};
+use crate::symmetry_testing::{
+    Fixed, Hooks, a_sample_a_session, array, bank, bank_currents, chain, fed, given, lower, mirror,
+    mirror_bank, operating_point, pdk, poly, raw, runfile, terminals, unit_of_member, words,
+};
+use signoff_prepared::upb_maps::upb_order;
+use signoff_prepared::{Cells, Measurement, Next, Simulation, Stage, Start, data_of, plan_stage};
+
+/// The calibration of `package`, extracted as `spice`, on `pdk`, of the
+/// spec's `hooks`, `samples` samples a unit, Ledare's estimates `estimates`.
+fn calibration(
+    pdk: &Pdk,
+    package: &Package,
+    spice: &str,
+    hooks: Option<Hooks>,
+    samples: u32,
+    estimates: Vec<Vec<u8>>,
+) -> Calibration {
+    Calibration::of(
+        &given(pdk, package, spice, estimates),
+        pdk.clone(),
+        package.clone(),
+        spice.to_string(),
+        hooks.map(|hooks| Box::new(hooks) as Box<dyn signoff_measure::hooks::HooksSource>),
+        samples,
+    )
+    .expect("the calibration")
+}
+
+/// gf180mcuD's estimates of a mismatch, each the part that programs read.
+fn gf180_estimates() -> Vec<Vec<u8>> {
+    vec![runfile("GF180MCUD_ESTIMATED_RESISTOR_MISMATCH")]
+}
+
+/// The first stage of `next` on `pdk`.
+fn first_stage(next: Next, pdk: &Pdk) -> Stage {
+    plan_stage(
+        &Fixed(next),
+        "identity",
+        pdk,
+        None,
+        &mut Results::new(vec![], vec![], &[]),
+        &Cells(None),
+        3,
+    )
+    .expect("the stage")
+}
+
+/// The first stage's simulations, of a Step.
+fn started(start: &Start) -> &[Simulation] {
+    match start {
+        Start::Step { simulations, .. } => simulations,
+        Start::Once(_) => panic!("once, not a step"),
+    }
+}
+
+/// The steps' simulations, of a Step.
+fn simulations(next: &Next) -> &[Simulation] {
+    match next {
+        Next::Step { simulations, .. } => simulations,
+        Next::Done { .. } => panic!("done, not a step"),
+    }
+}
+
+/// A unit of `member`, a resistor or a capacitor (mirror.py's `unit_of`).
+fn unit_of(member: &Device) -> Device {
+    signoff_symmetry::groups::unit_of(member)
+}
+
+/// A plan's state at `phase`, of `plan`.
+fn state(phase: u32, plan: &CalibrationPlan) -> CalibrationState {
+    CalibrationState {
+        phase,
+        plan: MessageField::some(plan.clone()),
+        ..Default::default()
+    }
+}
+
+/// Replaces calibration_test.py's
+/// `test_requests_are_deduplicated_and_comparisons_are_unchanged`: the four
+/// MOSFETs of two groups, each at 5 uA, ask for one unit's spread, once; the
+/// samples' differences, reduced, are the spread that the report's
+/// comparison of the groups holds the drops to, the lower bound of the
+/// population's.
+#[test]
+fn requests_are_deduplicated_and_comparisons_are_unchanged() {
+    let pdk = a_sample_a_session(&pdk("gf180mcuD"));
+    let (bank, spice) = bank(&pdk);
+    let found = calibration(
+        &pdk,
+        &bank,
+        &spice,
+        Some(Hooks::typical("biased", bank.clone())),
+        19,
+        vec![],
+    );
+    let currents = terminals(&bank_currents(5e-6));
+    let voltages = terminals(&BTreeMap::new());
+    let plan = found.plan(Some((&currents, &voltages))).unwrap();
+    let unit = unit_of_member(&pdk, 2000);
+    let mut expected = CalibrationPlan {
+        identity_digest: identity_digest(&pdk, &bank, &spice),
+        samples: 19,
+        has_operating_point: true,
+        calibrations: vec![Requested {
+            unit: MessageField::some(unit.clone()),
+            amperes: 5e-6,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    for (device, amperes) in bank_currents(5e-6) {
+        expected.currents.insert(
+            device,
+            TerminalCurrents {
+                amperes,
+                ..Default::default()
+            },
+        );
+    }
+    assert_eq!(plan, expected);
+    // Each sample's difference, k^2 * 10 uV, reduced to the lower 95 % bound
+    // of their spread.
+    let volts: Vec<f64> = (1..=19).map(|k| f64::from(k * k) * 1e-5).collect();
+    let batch = CalibrationBatch {
+        plan_digest: plan_digest(&plan),
+        batch_count: 1,
+        differences: (1..=19)
+            .map(|k| Difference {
+                calibration_index: 0,
+                sample: k,
+                volts: volts[k as usize - 1],
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let reduced = reduce(&plan, &[batch], &pdk, &bank, &spice).unwrap();
+    let samples: Vec<Quantity> = volts
+        .iter()
+        .map(|&v| Quantity {
+            value: Some(v),
+            unit: Some("V".to_string()),
+            ..Default::default()
+        })
+        .collect();
+    let bound = expectations::statistics::sigma(&samples, None)
+        .unwrap()
+        .0
+        .lower;
+    assert_eq!(reduced.sigmas, vec![((unit.encode_to_vec(), 5e-6), bound)]);
+    // The report's comparison of the groups at that calibration.
+    let mut readings = SymmetryReadings {
+        netlist: MessageField::some(found.netlist().unwrap()),
+        ..Default::default()
+    };
+    calibration_part(&reduced, &mut readings);
+    let report =
+        signoff_symmetry::report::report(&bank, &pdk.name, &found.cells, &readings, None).unwrap();
+    let held: Vec<(String, f64, f64)> = report
+        .groups
+        .iter()
+        .flat_map(|group| {
+            group
+                .rules
+                .iter()
+                .map(|rule| (group.group.clone(), rule.finger_current, rule.unit_sigma))
+        })
+        .collect();
+    assert_eq!(
+        held,
+        vec![
+            ("M0/M1".to_string(), 5e-6, bound),
+            ("M2/M3".to_string(), 5e-6, bound),
+        ]
+    );
+}
+
+/// Replaces calibration_test.py's
+/// `test_declared_and_serial_calibration_requests_match`, on both PDKs: the
+/// samples of a MOSFET's units and a resistor's, 35 each, are the nominal
+/// condition's with each sample and its complete session of 32 seeds,
+/// 1..32 and 33..64, a session's samples one request; the units' requests
+/// four, each dealt mismatch.
+#[test]
+fn declared_requests_use_complete_32_seed_chunks() {
+    for name in ["sky130A", "gf180mcuD"] {
+        let pdk = pdk(name);
+        let (bank, spice) = bank(&pdk);
+        let found = calibration(
+            &pdk,
+            &bank,
+            &spice,
+            Some(Hooks::typical("biased", bank.clone())),
+            35,
+            vec![],
+        );
+        let currents = terminals(&bank_currents(5e-6));
+        let voltages = terminals(&BTreeMap::new());
+        let mut plan = found.plan(Some((&currents, &voltages))).unwrap();
+        let resistor = unit_of(&poly(&pdk, "R", ["a", "b", "body"], 6000));
+        plan.calibrations.push(Requested {
+            passive: MessageField::some(resistor.clone()),
+            ..Default::default()
+        });
+        let next = found.samples_of(plan.clone()).unwrap();
+        let expected: Vec<Simulation> = [
+            (
+                unit_of_member(&pdk, 2000),
+                signoff_measure::transform::unit_bench(&unit_of_member(&pdk, 2000), 5e-6).unwrap(),
+            ),
+            (
+                unit_of_member(&pdk, 2000),
+                signoff_measure::transform::passive_bench(&resistor).unwrap(),
+            ),
+        ]
+        .into_iter()
+        .flat_map(|(_, testbench)| {
+            (1..=35).map(move |sample| {
+                let first = if sample <= 32 { 1 } else { 33 };
+                Simulation {
+                    fixture: compile::Fixture {
+                        testbench: MessageField::some(testbench.clone()),
+                        ..Default::default()
+                    },
+                    condition: compile::Condition {
+                        sample,
+                        mismatch: true,
+                        session_seeds: (first..first + 32).collect(),
+                        ..nominal()
+                    },
+                    plan: compile::Simulation {
+                        analyses: vec![op()],
+                        probes: vec![],
+                        ..Default::default()
+                    },
+                }
+            })
+        })
+        .collect();
+        assert_eq!(
+            next,
+            Next::Step {
+                simulations: expected,
+                state: state_bytes(&state(2, &plan)),
+            },
+            "{name}"
+        );
+        let stage = first_stage(next, &pdk);
+        let sessions = &stage.plan.invocations[0].sessions;
+        let seeds: Vec<u32> = sessions.iter().map(|s| s.seed).collect();
+        assert_eq!(
+            seeds,
+            [(1..=35).collect::<Vec<_>>(), (1..=35).collect()].concat()
+        );
+        assert!(sessions.iter().all(|s| s.mismatch_models), "{name}");
+        // One request for each unit's session.
+        let digests: Vec<&str> = sessions.iter().map(|s| s.digest.as_str()).collect();
+        for unit in [&digests[..35], &digests[35..]] {
+            assert!(unit[..32].iter().all(|d| *d == unit[0]), "{name}");
+            assert!(unit[32..].iter().all(|d| *d == unit[32]), "{name}");
+            assert_ne!(unit[0], unit[32], "{name}");
+        }
+        assert_eq!(stage.requests.len(), 4, "{name}");
+        for (digest, first) in [(digests[0], 1), (digests[32], 33)] {
+            let request: session_buffa_proto::ledare::sim::SessionRequest =
+                Message::decode_from_slice(&stage.requests[digest]).unwrap();
+            let seeds: Vec<u32> = request
+                .deck
+                .lines()
+                .filter_map(|line| line.strip_prefix("setseed "))
+                .map(|seed| seed.parse().unwrap())
+                .collect();
+            assert_eq!(seeds, (first..first + 32).collect::<Vec<_>>(), "{name}");
+        }
+    }
+}
+
+/// Sample k's gate voltage of a unit's first device, against the second's
+/// 0.5 V: k^2 * 10 uV above it, of the population's samples; NaN of a seed
+/// past them, which a reduction that read it would carry.
+fn gate(seed: u32) -> f64 {
+    if seed > 67 {
+        return f64::NAN;
+    }
+    0.5 + f64::from(seed * seed) * 1e-5
+}
+
+/// Replaces calibration_test.py's `test_sky130_sessions_stay_in_one_action`:
+/// 67 samples on sky130A are three complete sessions of 32 seeds, 1..32,
+/// 33..64 and 65..96, their requests three; each session's result read,
+/// the last of its 32 seeds the first 3 alone, as the Python's last batch
+/// measured 3 samples, the calibration is done, its batch whole, and its
+/// reduction the population's.
+#[test]
+fn sky130_samples_are_three_complete_sessions() {
+    let pdk = pdk("sky130A");
+    for (sample, first) in [(1, 1), (32, 1), (33, 33), (64, 33), (65, 65), (67, 65)] {
+        assert_eq!(
+            session_seeds(&pdk, sample),
+            (first..first + 32).collect::<Vec<u32>>()
+        );
+    }
+    let (bank, spice) = bank(&pdk);
+    let found = calibration(
+        &pdk,
+        &bank,
+        &spice,
+        Some(Hooks::typical("biased", bank.clone())),
+        67,
+        vec![],
+    );
+    let currents = terminals(&bank_currents(5e-6));
+    let voltages = terminals(&BTreeMap::new());
+    let next = found.planned(Some((&currents, &voltages))).unwrap();
+    assert_eq!(simulations(&next).len(), 67);
+    let Next::Step { state, .. } = &next else {
+        unreachable!("the samples' step");
+    };
+    let samples_state = WorkflowState {
+        type_name: STATE.to_string(),
+        payload: state.clone(),
+        ..Default::default()
+    };
+    let stage = first_stage(next, &pdk);
+    assert_eq!(stage.requests.len(), 3);
+    // Each request's result, as the solver writes it, of each of its 32
+    // seeds.
+    let invocation = &stage.plan.invocations[0];
+    let mut firsts: BTreeMap<&str, u32> = BTreeMap::new();
+    for session in &invocation.sessions {
+        let first = firsts
+            .entry(session.digest.as_str())
+            .or_insert(session.seed);
+        *first = (*first).min(session.seed);
+    }
+    let mut starts: Vec<u32> = firsts.values().copied().collect();
+    starts.sort_unstable();
+    assert_eq!(starts, vec![1, 33, 65]);
+    let results = std::env::var_os("TEST_TMPDIR")
+        .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
+        .join("sky130_sessions");
+    let _ = std::fs::remove_dir_all(&results);
+    std::fs::create_dir_all(&results).unwrap();
+    for (digest, first) in &firsts {
+        let result = session_buffa_proto::ledare::sim::SessionResult {
+            request_digest: digest.to_string(),
+            waveforms: (*first..first + 32)
+                .map(|seed| session_buffa_proto::ledare::sim::Waveform {
+                    name: format!("{seed}_0.raw"),
+                    raw: raw(
+                        "Operating Point",
+                        &[("v(g1)", &[gate(seed)]), ("v(g2)", &[0.5])],
+                    ),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        };
+        std::fs::write(
+            results.join(format!("{digest}.binpb")),
+            result.encode_to_vec(),
+        )
+        .unwrap();
+    }
+    let sessions = data_of(
+        invocation,
+        &mut Results::new(vec![], vec![results], &[]),
+        &Cells(None),
+    )
+    .unwrap();
+    assert_eq!(sessions.len(), 67);
+    let Next::Done { state } = found.advance("bench/0", &samples_state, sessions).unwrap() else {
+        panic!("the calibration done");
+    };
+    let terminal = calibration_state(&WorkflowState {
+        type_name: STATE.to_string(),
+        payload: state,
+        ..Default::default()
+    })
+    .unwrap();
+    let plan = terminal.plan.as_option().expect("the plan").clone();
+    assert_eq!(plan.samples, 67);
+    let volts: Vec<f64> = (1..=67).map(|k| gate(k) - 0.5).collect();
+    assert_eq!(
+        terminal,
+        CalibrationState {
+            phase: 3,
+            plan: MessageField::some(plan.clone()),
+            batch: MessageField::some(CalibrationBatch {
+                plan_digest: plan_digest(&plan),
+                batch_count: 1,
+                differences: (1..=67u32)
+                    .map(|k| Difference {
+                        calibration_index: 0,
+                        sample: k,
+                        volts: volts[k as usize - 1],
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    );
+    let reduced = reduce(
+        &plan,
+        &[terminal.batch.as_option().unwrap().clone()],
+        &pdk,
+        &bank,
+        &spice,
+    )
+    .unwrap();
+    let unit = plan.calibrations[0].unit.as_option().unwrap();
+    assert_eq!(
+        reduced.sigmas,
+        vec![((unit.encode_to_vec(), 5e-6), lower(&volts, "V"))]
+    );
+}
+
+/// Replaces calibration_test.py's
+/// `test_no_operating_point_and_off_groups_need_no_samples`: without a spec,
+/// or of a spec that refuses DC states, the MOSFETs' groups need no
+/// operating point that the pool measures, and the pool is empty; at a DC
+/// state where every member is off, the plan asks for no unit, and the
+/// calibration is done with its operating point and an empty batch.
+#[test]
+fn no_operating_point_and_off_groups_need_no_samples() {
+    let pdk = pdk("gf180mcuD");
+    let (bank, spice) = bank(&pdk);
+    for hooks in [
+        None,
+        Some(Hooks::unbiased(
+            "a fixture of the calibration: its block is never biased",
+        )),
+    ] {
+        let found = calibration(&pdk, &bank, &spice, hooks, 19, vec![]);
+        assert_eq!(found.catalog, Catalog::Empty);
+        assert_eq!(found.ids(), Vec::<String>::new());
+        assert_eq!(
+            found.plan(None).unwrap(),
+            CalibrationPlan {
+                identity_digest: identity_digest(&pdk, &bank, &spice),
+                samples: 19,
+                ..Default::default()
+            }
+        );
+    }
+    let found = calibration(
+        &pdk,
+        &bank,
+        &spice,
+        Some(Hooks::typical("biased", bank.clone())),
+        19,
+        vec![],
+    );
+    let off = bank_currents(0.0);
+    let (currents, voltages) = (terminals(&off), terminals(&BTreeMap::new()));
+    let next = found.planned(Some((&currents, &voltages))).unwrap();
+    let mut plan = CalibrationPlan {
+        identity_digest: identity_digest(&pdk, &bank, &spice),
+        samples: 19,
+        has_operating_point: true,
+        ..Default::default()
+    };
+    for (device, amperes) in off.clone() {
+        plan.currents.insert(
+            device,
+            TerminalCurrents {
+                amperes,
+                ..Default::default()
+            },
+        );
+    }
+    let batch = CalibrationBatch {
+        plan_digest: plan_digest(&plan),
+        batch_count: 1,
+        ..Default::default()
+    };
+    assert_eq!(
+        next,
+        Next::Done {
+            state: state_bytes(&CalibrationState {
+                batch: MessageField::some(batch.clone()),
+                ..state(2, &plan)
+            }),
+        }
+    );
+    let reduced = reduce(&plan, &[batch], &pdk, &bank, &spice).unwrap();
+    assert!(reduced.has_operating_point);
+    assert_eq!(reduced.currents, off);
+    assert!(reduced.sigmas.is_empty() && reduced.units.is_empty());
+}
+
+/// Replaces calibration_test.py's
+/// `test_capacitors_units_without_an_operating_point`: a group of MIM
+/// capacitors asks for its units' spread for its coupling without a DC
+/// state, once for its one unit, which the pool samples at once, dealing
+/// the estimates, its spread resting on the mismatch that Ledare reads from
+/// the PDK's documented matching.
+#[test]
+fn capacitors_units_without_an_operating_point() {
+    let pdk = pdk("gf180mcuD");
+    let both = [
+        Electrical::WIRING_DROP_MATCH,
+        Electrical::EQUAL_COUPLING_PER_UNIT,
+    ];
+    let (array, spice) = array(&pdk, &both);
+    let found = calibration(&pdk, &array, &spice, None, 19, gf180_estimates());
+    assert_eq!(found.catalog, Catalog::Bench(None));
+    let capacitor = match &array.modules[0].body {
+        Some(module::Body::Netlist(netlist)) => netlist.devices[0].clone(),
+        _ => unreachable!("a netlist"),
+    };
+    let plan = CalibrationPlan {
+        identity_digest: identity_digest(&pdk, &array, &spice),
+        samples: 19,
+        calibrations: vec![Requested {
+            passive: MessageField::some(unit_of(&capacitor)),
+            resting: "with the `mim` mismatch that Ledare reads from the PDK's documented \
+                      matching"
+                .to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    assert_eq!(found.plan(None).unwrap(), plan);
+    let next = found.start("bench/0").unwrap();
+    let simulations = started(&next);
+    assert_eq!(simulations.len(), 19);
+    // gf180mcuD's estimate of its poly resistors' mismatch, 3.47 % um, in
+    // the netlists' unit of length.
+    let dealt = vec![compile::Estimate {
+        name: "estimated_resistor_mismatch".to_string(),
+        cell: "ppolyf_u_1k".to_string(),
+        parameter: "r_rsh0".to_string(),
+        parallel: "par".to_string(),
+        scale: Some(3.47 / 100.0 * 1e-6 / pdk.simulation.length_unit_m),
+        ..Default::default()
+    }];
+    assert_eq!(
+        simulations[18],
+        Simulation {
+            fixture: compile::Fixture {
+                testbench: MessageField::some(
+                    signoff_measure::transform::passive_bench(&unit_of(&capacitor)).unwrap()
+                ),
+                ..Default::default()
+            },
+            condition: compile::Condition {
+                sample: 19,
+                mismatch: true,
+                estimated: dealt,
+                session_seeds: (1..=32).collect(),
+                ..nominal()
+            },
+            plan: compile::Simulation {
+                analyses: signoff_measure::transform::passive_analyses(&unit_of(&capacitor))
+                    .unwrap(),
+                probes: vec![],
+                ..Default::default()
+            },
+        }
+    );
+}
+
+/// Replaces calibration_test.py's `test_capacitors_in_series_plan_no_units`:
+/// three capacitors in series share no net that every member is on, so
+/// their coupling compares nothing; without a DC state, the plan asks for
+/// no unit and the pool is empty.
+#[test]
+fn capacitors_in_series_plan_no_units() {
+    let pdk = pdk("gf180mcuD");
+    let (chain, spice) = chain(&pdk);
+    let found = calibration(&pdk, &chain, &spice, None, 19, gf180_estimates());
+    assert_eq!(found.plan(None).unwrap().calibrations, vec![]);
+    assert_eq!(found.catalog, Catalog::Empty);
+}
+
+/// Replaces calibration_test.py's
+/// `test_the_specs_declarations_are_read_of_its_class`, both outcomes apart,
+/// of its group of capacitors whose coupling alone is matched, which asks
+/// for no DC state: of a block without a spec, the capacitors' coupling
+/// plans their unit; and a spec of data that doesn't decode or read is
+/// refused as its hooks refuse it, never taken for a block without a spec.
+/// A spec that declares a typical DC state measures none of the array, and
+/// plans the same unit.
+#[test]
+fn the_specs_declarations_are_read_of_its_class() {
+    let pdk = pdk("gf180mcuD");
+    let (array, spice) = array(&pdk, &[Electrical::EQUAL_COUPLING_PER_UNIT]);
+    let found = calibration(&pdk, &array, &spice, None, 19, gf180_estimates());
+    let plan = found.plan(None).unwrap();
+    assert_eq!(plan.calibrations.len(), 1);
+    assert!(plan.calibrations[0].passive.is_set());
+    let declaring = calibration(
+        &pdk,
+        &array,
+        &spice,
+        Some(Hooks::typical("biased", array.clone())),
+        19,
+        gf180_estimates(),
+    );
+    assert_eq!(declaring.catalog, Catalog::Bench(None));
+    assert_eq!(declaring.plan(None).unwrap(), plan);
+    let mut given = given(&pdk, &array, &spice, gf180_estimates());
+    given.spec = Some(b"\xff\xff".to_vec());
+    let refused = Calibration::new(&given, pdk.clone(), array.clone(), spice.clone())
+        .err()
+        .expect("a refusal");
+    assert_eq!(
+        words(&refused),
+        (
+            "DecodeError",
+            "Error parsing message with type 'ledare.spec.DataSpec'"
+        )
+    );
+    // A spec of data that doesn't read: its hooks' refusal, as it is.
+    let unread = data_spec_rust_proto::ledare::spec::DataSpec {
+        spec_path: "array.spec".to_string(),
+        spec: "this is no spec\n".to_string(),
+        ..Default::default()
+    };
+    given.spec = Some(unread.encode_to_vec());
+    let hooks = super::data_spec_hooks(&unread.encode_to_vec(), &pdk, &array, &given)
+        .err()
+        .expect("the hooks' refusal");
+    let (class, said) = words(&hooks);
+    assert_eq!(class, "ValueError");
+    assert!(said.starts_with("array.spec:"), "{said}");
+    let refused = Calibration::new(&given, pdk.clone(), array.clone(), spice.clone())
+        .err()
+        .expect("a refusal");
+    assert_eq!(refused, hooks);
+    // Of a block whose groups the comparison asks nothing of, the spec is
+    // never read, as calibration.py's `plan` returned before it read it.
+    let (off, spice) = crate::symmetry_testing::array(&pdk, &[]);
+    let unasked = Calibration::new(&given, pdk.clone(), off, spice).expect("no refusal");
+    assert!(unasked.hooks.is_none());
+    assert_eq!(unasked.catalog, Catalog::Empty);
+}
+
+/// Replaces calibration_test.py's `test_simulator_errors_fail_the_action`,
+/// of a result that isn't there: a session without its result fails the
+/// next stage's planning, in the words of the pool's results. A solver's
+/// invocation that failed is symmetry_physics_tests.rs's
+/// `physics_a_failed_solver_invocation_fails_its_action`.
+#[test]
+fn a_session_without_its_result_fails_the_stage_after() {
+    let pdk = pdk("gf180mcuD");
+    let (array, spice) = array(&pdk, &[Electrical::EQUAL_COUPLING_PER_UNIT]);
+    let found = calibration(&pdk, &array, &spice, None, 19, gf180_estimates());
+    let cells = Cells(None);
+    let first = plan_stage(
+        &found,
+        &found.identity,
+        &pdk,
+        None,
+        &mut Results::new(vec![], vec![], &[]),
+        &cells,
+        3,
+    )
+    .unwrap();
+    let digest = first.plan.invocations[0].sessions[0].digest.clone();
+    let refused = plan_stage(
+        &found,
+        &found.identity,
+        &pdk,
+        Some(&first.plan),
+        &mut Results::new(vec![], vec![], &[]),
+        &cells,
+        3,
+    )
+    .expect_err("a refusal");
+    assert_eq!(
+        words(&refused),
+        (
+            "ValueError",
+            format!("missing simulation result {digest} with the models that deal mismatch")
+                .as_str()
+        )
+    );
+}
+
+/// Replaces operating_point_test.py's `CalibrationConditionTest
+/// .test_preserves_dimensions_and_the_original_condition`: a sample's
+/// condition is the nominal condition's every field, with its sample, its
+/// mismatch and its session, sample 34 the second of 33..64 and sample 32
+/// the last of 1..32.
+#[test]
+fn a_samples_condition_is_the_nominal_ones_with_its_session() {
+    for name in ["sky130A", "gf180mcuD"] {
+        let pdk = pdk(name);
+        let (array, spice) = array(&pdk, &[Electrical::EQUAL_COUPLING_PER_UNIT]);
+        let found = calibration(&pdk, &array, &spice, None, 34, vec![]);
+        let next = found.start("bench/0").unwrap();
+        let conditions: Vec<&compile::Condition> =
+            started(&next).iter().map(|s| &s.condition).collect();
+        for (sample, first) in [(34, 33), (32, 1)] {
+            assert_eq!(
+                *conditions[sample as usize - 1],
+                compile::Condition {
+                    sample,
+                    mismatch: true,
+                    session_seeds: (first..first + 32).collect(),
+                    ..nominal()
+                },
+                "{name}"
+            );
+        }
+        assert_eq!(
+            nominal(),
+            compile::Condition {
+                corner: "tt".to_string(),
+                passive_corner: "tt".to_string(),
+                temperature: MessageField::some(Quantity {
+                    value: Some(27.0),
+                    unit: Some("degC".to_string()),
+                    ..Default::default()
+                }),
+                supply_scale: MessageField::some(Quantity {
+                    value: Some(1.0),
+                    unit: Some("1".to_string()),
+                    ..Default::default()
+                }),
+                supply_class: "core".to_string(),
+                ..Default::default()
+            }
+        );
+    }
+}
+
+/// Replaces operating_point_test.py's `CalibrationConditionTest
+/// .test_respects_unbatched_and_larger_pdk_sessions`: a PDK that batches
+/// no Monte Carlo keeps each sample alone, and a larger batch than 32 is
+/// the PDK's own; sample 65's session of each.
+#[test]
+fn unbatched_and_larger_pdk_sessions_are_kept() {
+    let base = pdk("gf180mcuD");
+    for (size, expected, seeds) in [
+        (0, 1, 65..=65),
+        (1, 1, 65..=65),
+        (8, 32, 65..=96),
+        (64, 64, 65..=128),
+    ] {
+        let mut pdk = base.clone();
+        pdk.simulation.get_or_insert_default().monte_carlo_session = size;
+        assert_eq!(session_size(&pdk), expected, "{size}");
+        assert_eq!(
+            session_seeds(&pdk, 65),
+            seeds.collect::<Vec<u32>>(),
+            "{size}"
+        );
+    }
+}
+
+/// Replaces operating_point_test.py's `CalibrationSchedulingTest`'s
+/// canonical chunks, of both kinds of unit: a population of 8 samples is
+/// the first chunk's of one of 35, its requests among the larger
+/// population's, so that it simulates nothing anew.
+#[test]
+fn fewer_samples_reuse_the_larger_populations_sessions() {
+    for name in ["sky130A", "gf180mcuD"] {
+        let pdk = pdk(name);
+        let resistor = unit_of(&poly(&pdk, "R", ["a", "b", "body"], 6000));
+        let (array, spice) = array(&pdk, &[Electrical::EQUAL_COUPLING_PER_UNIT]);
+        let requested = |samples: u32| {
+            let found = calibration(&pdk, &array, &spice, None, samples, vec![]);
+            let plan = CalibrationPlan {
+                samples,
+                calibrations: vec![
+                    Requested {
+                        unit: MessageField::some(unit_of_member(&pdk, 2000)),
+                        amperes: 5e-6,
+                        ..Default::default()
+                    },
+                    Requested {
+                        passive: MessageField::some(resistor.clone()),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            };
+            first_stage(found.samples_of(plan).unwrap(), &pdk)
+        };
+        let fewer = requested(8);
+        let more = requested(35);
+        assert_eq!(fewer.requests.len(), 2, "{name}");
+        assert_eq!(more.requests.len(), 4, "{name}");
+        for (digest, request) in &fewer.requests {
+            assert_eq!(more.requests.get(digest), Some(request), "{name}");
+        }
+    }
+}
+
+/// Replaces operating_point_test.py's `MeasureTest
+/// .test_the_specs_operating_point`: the mirror's typical DC state, its
+/// testbench simulated at the nominal condition; then each device held at
+/// its terminals' voltages there; then each unit sampled at the current per
+/// finger that the held devices drew, M1's 10 uA and M2's 20 uA over its
+/// two units, 10 uA a finger.
+#[test]
+fn the_specs_operating_point_is_measured_in_two_stages() {
+    let pdk = pdk("gf180mcuD");
+    let mirror = mirror(&pdk);
+    let bench = fed(&mirror);
+    let spice = format!(
+        ".subckt mirror iin iout vss\nX1 iin iin vss vss {0}\nX2 iout iin vss vss {0}\n\
+         X3 iout iin vss vss {0}\n.ends\n",
+        crate::symmetry_testing::nmos_cell(&pdk)
+    );
+    let found = calibration(
+        &pdk,
+        &mirror,
+        &spice,
+        Some(Hooks::typical("fed", bench.clone())),
+        100,
+        vec![],
+    );
+    let fixture = compile::Fixture {
+        testbench: MessageField::some(bench.clone()),
+        ..Default::default()
+    };
+    assert_eq!(found.catalog, Catalog::Bench(Some(fixture.clone())));
+    // Phase 0: the operating point, probing nothing inside the block, whose
+    // devices are its own module's.
+    assert_eq!(
+        found.start("bench/0").unwrap(),
+        Start::Step {
+            simulations: vec![Simulation {
+                fixture,
+                condition: nominal(),
+                plan: compile::Simulation {
+                    analyses: vec![op()],
+                    probes: vec![],
+                    ..Default::default()
+                },
+            }],
+            state: vec![],
+        }
+    );
+    let point = operating_point(&[("v(iin)", &[0.8]), ("v(iout)", &[1.65])]);
+    let held = signoff_measure::transform::held_devices(&bench, &mirror, &point).unwrap();
+    let state0 = WorkflowState {
+        type_name: STATE.to_string(),
+        ..Default::default()
+    };
+    assert_eq!(
+        found
+            .advance("bench/0", &state0, vec![vec![point]])
+            .unwrap(),
+        Next::Step {
+            simulations: vec![Simulation {
+                fixture: compile::Fixture {
+                    testbench: MessageField::some(held),
+                    ..Default::default()
+                },
+                condition: nominal(),
+                plan: compile::Simulation {
+                    analyses: vec![op()],
+                    probes: vec![],
+                    ..Default::default()
+                },
+            }],
+            state: vec![8, 1],
+        }
+    );
+    // Phase 1: the held devices' currents, out of each source, and the
+    // voltages of their nets.
+    let mut vectors: Vec<(String, Vec<f64>)> = Vec::new();
+    for (k, amperes, drain) in [(0, 10e-6, 0.8), (1, 20e-6, 1.65)] {
+        for (terminal, current, volts) in [
+            ("d", -amperes, drain),
+            ("g", 0.0, 0.8),
+            ("s", amperes, 0.0),
+            ("b", 0.0, 0.0),
+        ] {
+            vectors.push((format!("i(vv{k}_{terminal})"), vec![current]));
+            vectors.push((format!("v(n{k}_{terminal})"), vec![volts]));
+        }
+    }
+    let named: Vec<(&str, &[f64])> = vectors
+        .iter()
+        .map(|(name, values)| (name.as_str(), values.as_slice()))
+        .collect();
+    let state1 = WorkflowState {
+        type_name: STATE.to_string(),
+        payload: vec![8, 1],
+        ..Default::default()
+    };
+    let next = found
+        .advance("bench/0", &state1, vec![vec![operating_point(&named)]])
+        .unwrap();
+    let Next::Step { simulations, state } = &next else {
+        panic!("the samples' step");
+    };
+    assert_eq!(simulations.len(), 100);
+    let planned = calibration_state(&WorkflowState {
+        type_name: STATE.to_string(),
+        payload: state.clone(),
+        ..Default::default()
+    })
+    .unwrap();
+    let plan = planned.plan.as_option().unwrap();
+    assert!(plan.has_operating_point);
+    // The members' drains' currents over their three units.
+    assert_eq!(
+        plan.calibrations,
+        vec![Requested {
+            unit: MessageField::some(unit_of_member(&pdk, 2000)),
+            amperes: (10e-6 + 20e-6) / 3.0,
+            ..Default::default()
+        }]
+    );
+    let terminal = |values: [(&str, f64); 4]| -> BTreeMap<String, f64> {
+        values
+            .into_iter()
+            .map(|(t, v)| (t.to_string(), v))
+            .collect()
+    };
+    assert_eq!(
+        plan.currents["M1"],
+        TerminalCurrents {
+            amperes: terminal([("d", 10e-6), ("g", -0.0), ("s", -10e-6), ("b", -0.0)]),
+            ..Default::default()
+        }
+    );
+    assert_eq!(
+        plan.voltages["M2"],
+        TerminalVoltages {
+            volts: terminal([("d", 1.65), ("g", 0.8), ("s", 0.0), ("b", 0.0)]),
+            ..Default::default()
+        }
+    );
+}
+
+/// Replaces operating_point_test.py's `MeasureTest
+/// .test_a_spec_that_declares_none`: of a spec that refuses DC states, the
+/// mirror's pool measures none, and its plan has no operating point.
+#[test]
+fn a_spec_that_declares_no_dc_state_measures_none() {
+    let pdk = pdk("gf180mcuD");
+    let mirror = mirror(&pdk);
+    let found = calibration(
+        &pdk,
+        &mirror,
+        "",
+        Some(Hooks::unbiased(
+            "a fixture of the mirror whose spec declares no DC state",
+        )),
+        100,
+        vec![],
+    );
+    assert_eq!(found.catalog, Catalog::Empty);
+    assert!(!found.plan(None).unwrap().has_operating_point);
+}
+
+/// The bank of mirror_test.py's `PlannerTest`, `first` its M1's name, and
+/// its calibration at every member's 10 uA a unit.
+fn planner_bank(first: &str, spice: Option<String>) -> (Package, String, CalibrationPlan) {
+    let pdk = pdk("gf180mcuD");
+    let (bank, connected) = mirror_bank(first);
+    let spice = spice.unwrap_or(connected);
+    let found = calibration(
+        &pdk,
+        &bank,
+        &spice,
+        Some(Hooks::typical("biased", bank.clone())),
+        100,
+        vec![],
+    );
+    let currents: BTreeMap<String, BTreeMap<String, f64>> =
+        [("M0", 1e-5), (first, 1e-5), ("M2", 1e-5), ("M3", 2e-5)]
+            .into_iter()
+            .map(|(name, i)| {
+                (
+                    name.to_string(),
+                    [("d", i), ("g", 0.0), ("s", -i), ("b", 0.0)]
+                        .into_iter()
+                        .map(|(t, v)| (t.to_string(), v))
+                        .collect(),
+                )
+            })
+            .collect();
+    let plan = found
+        .plan(Some((&terminals(&currents), &terminals(&BTreeMap::new()))))
+        .unwrap();
+    (bank, spice, plan)
+}
+
+/// The report of `bank`, extracted as `spice`, at `plan`'s operating point,
+/// each unit's spread 5 mV, as mirror_test.py's `_operating` gives it.
+fn planner_report(
+    bank: &Package,
+    spice: &str,
+    plan: &CalibrationPlan,
+) -> Result<symmetry_report_rust_proto::ledare::SymmetryReport, signoff_prepared::Fault> {
+    let pdk = pdk("gf180mcuD");
+    let found = calibration(&pdk, bank, spice, None, 100, vec![]);
+    let mut readings = SymmetryReadings {
+        netlist: MessageField::some(found.netlist().unwrap()),
+        spec: true,
+        typical_state: Some("biased".to_string()),
+        ..Default::default()
+    };
+    let mut reduced = crate::symmetry_readings::Reduced {
+        has_operating_point: true,
+        currents: plan
+            .currents
+            .iter()
+            .map(|(d, t)| (d.clone(), t.amperes.clone()))
+            .collect(),
+        ..Default::default()
+    };
+    for item in &plan.calibrations {
+        reduced
+            .sigmas
+            .push(((item.unit.encode_to_vec(), item.amperes), 5e-3));
+    }
+    calibration_part(&reduced, &mut readings);
+    signoff_symmetry::report::report(bank, &pdk.name, &found.cells, &readings, None)
+        .map_err(crate::of_symmetry)
+}
+
+/// Replaces mirror_test.py's `PlannerTest.test_what_the_pairs_refuse_is_the_reports`:
+/// of M1's drain cut from its net's pin, the planner asks what the groups'
+/// comparison asks, one unit's spread at 10 uA, and the report, at that
+/// spread, refuses the pairs; connected, the same request, and a report.
+#[test]
+fn what_the_pairs_refuse_is_the_reports() {
+    let (_, connected) = mirror_bank("M1");
+    let cut: String = connected
+        .lines()
+        .filter(|line| {
+            line.split_whitespace().skip(1).take(2).collect::<Vec<_>>() != ["o1", "o1.d0"]
+        })
+        .map(|line| format!("{line}\n"))
+        .collect();
+    let (bank, spice, planned) = planner_bank("M1", Some(cut));
+    let pdk = pdk("gf180mcuD");
+    assert!(planned.has_operating_point);
+    assert_eq!(
+        planned.calibrations,
+        vec![Requested {
+            unit: MessageField::some(unit_of_member(&pdk, 1000)),
+            amperes: 1e-5,
+            ..Default::default()
+        }]
+    );
+    let refused = planner_report(&bank, &spice, &planned).expect_err("the pairs' refusal");
+    assert_eq!(
+        words(&refused),
+        (
+            "MirrorError",
+            "o1 and o1.d0 aren't connected in the network of o1"
+        )
+    );
+    let (bank, spice, connected) = planner_bank("M1", None);
+    assert_eq!(connected.calibrations, planned.calibrations);
+    planner_report(&bank, &spice, &connected).unwrap();
+}
+
+/// Replaces mirror_test.py's
+/// `PlannerTest.test_a_member_with_non_ascii_superscript_orders_as_text`:
+/// M1 renamed M1²2, "²" plain text under the names' order, and both the
+/// planner and the report take the group's name.
+#[test]
+fn a_member_with_a_non_ascii_superscript_orders_as_text() {
+    let (bank, spice, planned) = planner_bank("M1²2", None);
+    let report = planner_report(&bank, &spice, &planned).unwrap();
+    assert!(
+        report.groups.iter().any(|group| group.group == "M1²2/M2"),
+        "{:?}",
+        report.groups.iter().map(|g| &g.group).collect::<Vec<_>>()
+    );
+}
+
+/// A plan's maps encode as Python's protobuf (upb) writes them: their
+/// keys' bytes' order, but a key that extends another sorts before it, so
+/// that a resistor's terminals are "a", "body", "b"; which the plan's
+/// digest binds.
+#[test]
+fn a_plans_maps_encode_as_upb_writes_them() {
+    assert_eq!(upb_order("a", "b"), std::cmp::Ordering::Less);
+    assert_eq!(upb_order("body", "b"), std::cmp::Ordering::Less);
+    assert_eq!(upb_order("M10", "M1"), std::cmp::Ordering::Less);
+    assert_eq!(upb_order("M1", "M2"), std::cmp::Ordering::Less);
+    assert_eq!(upb_order("x", "x"), std::cmp::Ordering::Equal);
+    let mut plan = CalibrationPlan {
+        samples: 2,
+        ..Default::default()
+    };
+    plan.currents.insert(
+        "R0".to_string(),
+        TerminalCurrents {
+            amperes: [("a", 1.0), ("b", -1.0), ("body", 0.0)]
+                .into_iter()
+                .map(|(t, v)| (t.to_string(), v))
+                .collect(),
+            ..Default::default()
+        },
+    );
+    // Written out by hand: samples 2, then the entry of R0, its terminals
+    // a, body and b, each a key and a double.
+    let mut entry = Vec::new();
+    for (key, value) in [("a", 1.0f64), ("body", 0.0), ("b", -1.0)] {
+        let mut item = vec![0x0a, key.len() as u8];
+        item.extend_from_slice(key.as_bytes());
+        item.push(0x11);
+        item.extend_from_slice(&value.to_le_bytes());
+        entry.push(0x0a);
+        entry.push(item.len() as u8);
+        entry.extend(item);
+    }
+    let mut map = vec![0x0a, 2, b'R', b'0', 0x12, entry.len() as u8];
+    map.extend(entry);
+    let mut expected = vec![0x10, 2, 0x22, map.len() as u8];
+    expected.extend(map);
+    assert_eq!(plan_bytes(&plan), expected);
+    assert_ne!(plan.encode_to_vec(), expected);
+    assert_eq!(
+        plan_digest(&plan),
+        <sha2::Sha256 as sha2::Digest>::digest(&expected).to_vec()
+    );
+    // A state of the plan carries its bytes.
+    let found = state_bytes(&state(2, &plan));
+    let mut wanted = vec![0x08, 2, 0x12, expected.len() as u8];
+    wanted.extend(expected);
+    assert_eq!(found, wanted);
+}

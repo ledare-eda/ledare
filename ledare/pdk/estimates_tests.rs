@@ -1,19 +1,24 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The crate `estimates`, of which estimates.py's `taken`, `own_figure` and
-//! `dealt`, and operating_point.py's `resting`, were the Python: each case
-//! names the function whose behaviour it holds, whole results and every
-//! refusal's words; estimates_extension_test.py holds the same through
-//! estimates.py.
+//! The crate `estimates`, of which estimates.py's `taken`, `own_figure`,
+//! `dealt` and `parsed`, operating_point.py's `resting` and
+//! stress_estimates.py's `cells` were the Python: each case names the
+//! function whose behaviour it holds, whole results and every refusal's
+//! words; estimates_extension_test.py holds the same through estimates.py
+//! and stress_estimates.py.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use buffa::{EnumValue, MessageField};
+use buffa::{EnumValue, Message, MessageField};
 use estimate_part_rust_proto::ledare::estimate_part::Fills;
-use estimate_part_rust_proto::ledare::{EstimatePart, Firmness, MismatchEstimate};
+use estimate_part_rust_proto::ledare::{
+    ClassStress, DiffusionStress, EstimatePart, Firmness, MismatchEstimate,
+};
 use pdk_rust_proto::ledare::mismatch_cell::Form;
-use pdk_rust_proto::ledare::{CapacitorClass, MismatchCell, Pdk, Simulation};
+use pdk_rust_proto::ledare::{
+    CapacitorClass, DeviceClass, MismatchCell, MosfetCell, Pdk, Simulation,
+};
 use quantity_rust_proto::ledare::Quantity;
 
 use super::*;
@@ -582,4 +587,226 @@ fn resting_of_a_cell_refuses_an_estimate_without_a_firmness() {
             "estimated_unstated states no firmness, which its words name"
         ))
     );
+}
+
+/// Field 999, a varint, which no message of an estimate's part has.
+const UNKNOWN: [u8; 3] = [0xb8, 0x3e, 0x01];
+
+const UNCARRIED: &str = "test's estimate estimated_resistor_mismatch has fields that a \
+                         EstimatePart doesn't carry: read it as a PdkEstimate, in a program \
+                         that loads the sign-off file";
+
+/// estimates.py's `parsed`: a part's bytes read as the part, whole.
+#[test]
+fn parsed_reads_an_estimates_part() {
+    let part = mismatch(
+        "estimated_resistor_mismatch",
+        "ppolyf_u_1k",
+        quantity(3.47, "%*um"),
+    );
+    assert_eq!(parsed("test", &part.encode_to_vec()), Ok(part));
+}
+
+/// estimates.py's `parsed` refused a part with a field that it doesn't
+/// carry, at its top and in a message that it holds alike, as its unknown
+/// fields discarded change its size; and bytes that don't decode are
+/// protobuf's DecodeError.
+#[test]
+fn parsed_refuses_a_field_that_the_part_doesnt_carry() {
+    let part = mismatch(
+        "estimated_resistor_mismatch",
+        "ppolyf_u_1k",
+        quantity(3.47, "%*um"),
+    );
+    let mut top = part.encode_to_vec();
+    top.extend(UNKNOWN);
+    assert_eq!(
+        parsed("test", &top),
+        Err(Error::Estimate(UNCARRIED.to_string()))
+    );
+    let Some(Fills::Mismatch(form)) = &part.fills else {
+        unreachable!("a mismatch's part");
+    };
+    let mut inner = form.encode_to_vec();
+    inner.extend(UNKNOWN);
+    let mut nested = part.clone();
+    nested.fills = Some(Fills::Mismatch(Box::new(
+        MismatchEstimate::decode_from_slice(&inner).unwrap(),
+    )));
+    let nested = nested.encode_to_vec();
+    assert!(EstimatePart::decode_from_slice(&nested).is_ok());
+    assert_eq!(
+        parsed("test", &nested),
+        Err(Error::Estimate(UNCARRIED.to_string()))
+    );
+    assert_eq!(
+        parsed("test", &[0xff]),
+        Err(Error::Decode(
+            "Error parsing message with type 'ledare.EstimatePart'".to_string()
+        ))
+    );
+}
+
+fn mosfets() -> Pdk {
+    let class = |name: &str, nmos: &str, pmos: &str| DeviceClass {
+        name: name.to_string(),
+        nmos: MessageField::some(MosfetCell {
+            cell: nmos.to_string(),
+            ..Default::default()
+        }),
+        pmos: MessageField::some(MosfetCell {
+            cell: pmos.to_string(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    Pdk {
+        name: "test".to_string(),
+        device_classes: vec![
+            class("core", "nfet_03v3", "pfet_03v3"),
+            class("io", "nfet_06v0", "pfet_06v0"),
+        ],
+        ..Default::default()
+    }
+}
+
+fn shifted(device_class: &str, polarity: &str, kvth0: f64) -> ClassStress {
+    ClassStress {
+        device_class: device_class.to_string(),
+        polarity: polarity.to_string(),
+        kvth0: MessageField::some(quantity(kvth0, "V*m")),
+        ku0: MessageField::some(quantity(2.0, "m")),
+        wkvth0: MessageField::some(quantity(3.0, "m")),
+        wku0: MessageField::some(quantity(4.0, "m")),
+        reference: MessageField::some(quantity(5.0, "m")),
+        ..Default::default()
+    }
+}
+
+fn stresses(of: Vec<(&str, Vec<ClassStress>)>) -> BTreeMap<String, DiffusionStress> {
+    of.into_iter()
+        .map(|(name, classes)| {
+            (
+                name.to_string(),
+                DiffusionStress {
+                    classes,
+                    ..Default::default()
+                },
+            )
+        })
+        .collect()
+}
+
+fn coefficients(kvth0: f64) -> StressCoefficients {
+    StressCoefficients {
+        kvth0,
+        ku0: 2.0,
+        wkvth0: 3.0,
+        wku0: 4.0,
+        reference: 5.0,
+    }
+}
+
+/// stress_estimates.py's `cells`: of each class by its role, the
+/// descriptor's cell of the polarity, in the order of the estimates' names
+/// and of each one's classes, each coefficient in its field's unit; an
+/// estimate of no classes shifts nothing.
+#[test]
+fn stress_cells_by_their_classes_roles() {
+    let mut reference = shifted("io", "nmos", 1.5);
+    reference.reference = MessageField::some(quantity(5.0e6, "um"));
+    let given = stresses(vec![
+        ("estimated_b", vec![shifted("core", "pmos", 2.5)]),
+        ("estimated_a", vec![shifted("core", "nmos", 1.0), reference]),
+        ("estimated_c", vec![]),
+    ]);
+    assert_eq!(
+        stress_cells(&mosfets(), &given),
+        Ok(vec![
+            ("nfet_03v3".to_string(), Polarity::Nmos, coefficients(1.0)),
+            ("nfet_06v0".to_string(), Polarity::Nmos, coefficients(1.5)),
+            ("pfet_03v3".to_string(), Polarity::Pmos, coefficients(2.5)),
+        ])
+    );
+    assert_eq!(Polarity::Nmos.name(), "nmos");
+    assert_eq!(Polarity::Pmos.name(), "pmos");
+    assert_eq!(stress_cells(&mosfets(), &BTreeMap::new()), Ok(vec![]));
+}
+
+/// stress_estimates.py's `cells` refused, in this order, a class that the
+/// descriptor doesn't have (pdk.py's PdkError), a polarity of neither
+/// MOSFET, a cell that two shift, and a coefficient of another dimension.
+#[test]
+fn stress_cells_refuses_in_the_pythons_order() {
+    let refused = |of: Vec<(&str, Vec<ClassStress>)>| stress_cells(&mosfets(), &stresses(of));
+    let pdk_error = Error::Pdk("test has no device class 'hv' (it has: core, io)".to_string());
+    assert_eq!(
+        refused(vec![("estimated_a", vec![shifted("hv", "nmos", 1.0)])]),
+        Err(pdk_error.clone())
+    );
+    // Before its polarity, as the class is looked up first.
+    assert_eq!(
+        refused(vec![("estimated_a", vec![shifted("hv", "NMOS", 1.0)])]),
+        Err(pdk_error)
+    );
+    assert_eq!(
+        refused(vec![("estimated_a", vec![shifted("core", "NMOS", 1.0)])]),
+        Err(estimate_error(
+            "estimated_a: 'NMOS' is no polarity, nmos or pmos"
+        ))
+    );
+    let mut wrong = shifted("core", "nmos", 1.0);
+    wrong.ku0 = MessageField::some(quantity(2.0, "V"));
+    // The cell that a later estimate shifts again, before its coefficients.
+    assert_eq!(
+        refused(vec![
+            ("estimated_a", vec![shifted("core", "nmos", 1.0)]),
+            ("estimated_b", vec![wrong.clone()]),
+        ]),
+        Err(estimate_error("estimated_b: nfet_03v3 is shifted twice"))
+    );
+    assert_eq!(
+        refused(vec![("estimated_a", vec![wrong])]),
+        Err(Error::Quantity(
+            quantity::value_in(&quantity(2.0, "V"), "m")
+                .unwrap_err()
+                .to_string()
+        ))
+    );
+    let mut unset = shifted("core", "nmos", 1.0);
+    unset.reference = MessageField::none();
+    assert_eq!(
+        refused(vec![("estimated_a", vec![unset])]),
+        Err(Error::Quantity("a quantity without its value".to_string()))
+    );
+}
+
+/// stress_estimates.py's `coefficients`, `{part.name: part.stress for part
+/// in loaded}`, which main's Python gave `cells`: of a stress estimate's part
+/// and one of another kind of its name after it, the other's empty stress,
+/// which shifts nothing; the other way round, the stress.
+#[test]
+fn stresses_of_parts_by_their_names_the_last_of_a_name() {
+    let mut given = stress("s");
+    given.fills = Some(Fills::Stress(Box::new(DiffusionStress {
+        classes: vec![shifted("core", "nmos", 1.0)],
+        ..Default::default()
+    })));
+    let other = mismatch("s", "ppolyf_u_1k", quantity(3.47, "%*um"));
+    let empty: BTreeMap<String, DiffusionStress> =
+        [("s".to_string(), DiffusionStress::default())].into();
+    assert_eq!(super::stresses(&[given.clone(), other.clone()]), empty);
+    assert_eq!(stress_cells(&mosfets(), &empty), Ok(vec![]));
+    let found = super::stresses(&[other, given]);
+    assert_eq!(
+        stress_cells(&mosfets(), &found),
+        Ok(vec![(
+            "nfet_03v3".to_string(),
+            Polarity::Nmos,
+            coefficients(1.0)
+        )])
+    );
+    // One of each name, in their names' order.
+    let more = super::stresses(&[stress("b"), stress("a")]);
+    assert_eq!(more.keys().collect::<Vec<_>>(), ["a", "b"]);
 }

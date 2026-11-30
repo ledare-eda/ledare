@@ -104,7 +104,10 @@ fn stress(name: &str, classes: &[(&str, &str)]) -> EstimatePart {
 
 /// Replaces stress_estimates.py's `cells`' cases: each class's cell of its
 /// polarity, its coefficients in V m and m; refused, in its words, a class
-/// that the PDK lacks, a polarity of neither kind, and a cell shifted twice.
+/// that the PDK lacks, a polarity of neither kind, a cell shifted twice and
+/// a coefficient of another dimension, each of its Python class, as the
+/// crate `estimates`' lookup refuses them (estimates_tests.rs holds its
+/// words and order).
 #[test]
 fn the_coefficients_by_the_cells_that_they_shift() {
     let pdk = gf180();
@@ -148,8 +151,31 @@ fn the_coefficients_by_the_cells_that_they_shift() {
             "b: nfet_03v3 is shifted twice"
         ))
     );
-    // A part of another estimate's kind shifts nothing.
+    let mut volts = stress("s", &[("core", "nmos")]);
+    if let Some(Fills::Stress(given)) = &mut volts.fills {
+        given.classes[0].ku0 = metres(2.0, "V");
+    }
+    assert_eq!(
+        cells(&pdk, &[volts]).err().map(|r| r.class),
+        Some(Class::QuantityError)
+    );
+    // A part of another estimate's kind shifts nothing, and given after a
+    // stress part of its name, replaces its stress, as main's
+    // stress_estimates.py's `coefficients` did (`{part.name: part.stress
+    // for part in loaded}`); before it, the stress shifts its cell.
     assert_eq!(cells(&pdk, &[EstimatePart::default()]), Ok(BTreeMap::new()));
+    let replaced = EstimatePart {
+        name: "s".to_string(),
+        ..Default::default()
+    };
+    assert_eq!(
+        cells(&pdk, &[stress("s", &[("core", "nmos")]), replaced.clone()]),
+        Ok(BTreeMap::new())
+    );
+    assert_eq!(
+        cells(&pdk, &[replaced, stress("s", &[("core", "nmos")])]),
+        Ok([("nfet_03v3".to_string(), coefficients)].into())
+    );
 }
 
 /// Replaces preparation_test.py's `check_read_back` cases, of a session of

@@ -344,6 +344,55 @@ fn members<'a>(
         .then_some((kind, found))
 }
 
+/// The devices of `package`'s top module by their names, the last of a name
+/// given twice, as a dict built of them kept it, and none of a module of
+/// SPICE text, whose netlist protobuf reads as empty (mirror.py's
+/// `{d.name: d for d in _top(package).netlist.devices}`).
+fn top_devices(package: &Package) -> Result<HashMap<&str, &Device>, Raised> {
+    Ok(match &compare::top(package)?.body {
+        Some(Body::Netlist(netlist)) => netlist
+            .devices
+            .iter()
+            .map(|d| (d.name.as_str(), d))
+            .collect(),
+        _ => HashMap::new(),
+    })
+}
+
+/// Whether `group` asks for `rule`, one of its explicit electrical intents.
+fn asks(group: &MatchGroup, rule: Electrical) -> bool {
+    group.electrical.iter().any(|e| e.to_i32() == rule as i32)
+}
+
+/// Whether a matched group of `package`'s top module asks for the same
+/// drops, which are compared at the block's typical DC state: a group of
+/// MOSFETs, resistors or capacitors with an explicit WiringDropMatch intent
+/// (mirror.py's `needs_operating_point`).
+pub fn needs_operating_point(package: &Package) -> Result<bool, Raised> {
+    let devices = top_devices(package)?;
+    Ok(groups(package)?.into_iter().any(|group| {
+        asks(group, Electrical::WIRING_DROP_MATCH) && members(group, &devices).is_some()
+    }))
+}
+
+/// Whether a matched group of `package`'s top module may need the spread of
+/// two of its units: a group of resistors that asks for the same drops, or
+/// of capacitors that asks for any electrical intent. Which units it needs,
+/// the comparison finds (mirror.py's `needs_units`).
+pub fn needs_units(package: &Package) -> Result<bool, Raised> {
+    let devices = top_devices(package)?;
+    for group in groups(package)? {
+        match members(group, &devices) {
+            Some((Compared::Resistor, _)) if asks(group, Electrical::WIRING_DROP_MATCH) => {
+                return Ok(true);
+            }
+            Some((Compared::Capacitor, _)) if !group.electrical.is_empty() => return Ok(true),
+            Some((Compared::Mosfet | Compared::Resistor | Compared::Capacitor, _)) | None => {}
+        }
+    }
+    Ok(false)
+}
+
 /// A member's MOSFET.
 fn mosfet(member: &Device) -> &Mosfet {
     match &member.kind {

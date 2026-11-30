@@ -231,6 +231,14 @@ class EventsTest(unittest.TestCase):
                 "not the comparison's m"
             ],
         )
+        # Another comparison's key: its own nonce under it, not this one's.
+        self.assertEqual(
+            gate.unbound(build, log, events, "n", key="SIGNOFF_SYMMETRY_COMPARISON"),
+            [
+                "invocation u-1 is of the metadata {'SIGNOFF_EM_COMPARISON': 'n'}, "
+                "not the comparison's n"
+            ],
+        )
         for option in ("--nobuild", "--build=false", "--check_up_to_date"):
             nothing = gate.build_of(self.events(*own, option))
             self.assertEqual(

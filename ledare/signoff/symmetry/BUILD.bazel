@@ -115,6 +115,7 @@ rust_library(
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:net_names_rust",
+        "//ledare/pdk:pdk_rust_proto",
         "//ledare/signoff:items_rust",
         "//ledare/signoff/sparse",
         "//third_party/cpython:math",
@@ -135,7 +136,6 @@ rust_binary(
         ":symmetry_readings_rust_proto",
         ":symmetry_rust",
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/pdk:pdk_rust_proto",
         "//ledare/signoff:pool_program_rust",
         "//ledare/signoff/command",
         "@crates//:buffa",
@@ -156,6 +156,76 @@ rust_test(
 exec_program(
     name = "symmetry_report_program",
     program = ":symmetry_report",
+)
+
+# The symmetry calibration's programs in Rust, one each for every block and
+# PDK (proposals/measurement_api.md, step 7, 7d), of the crate
+# `symmetry_measure` (ledare/signoff/measure): the pool's planner, which
+# plan.py is (plan_rust.rs), and the readings' writer, which read.py is
+# (read_rust.rs), each reading its command line and its files alike
+# (calibration_files.rs). The planner links the extraction's crate for the
+# netlist's naming (marks.rs), as splitting it out would change the
+# extraction's program and rerun every block's extraction.
+_CALIBRATION_PROGRAM_DEPS = [
+    ":symmetry_readings_rust_proto",
+    "//ledare/circuit:circuit_rust_proto",
+    "//ledare/layout/extraction",
+    "//ledare/pdk:pdk_rust_proto",
+    "//ledare/signoff:pool_program_rust",
+    "//ledare/signoff:readings_rust",
+    "//ledare/pdk:estimate_part_rust_proto",
+    "//ledare/signoff/command",
+    "//ledare/signoff/measure:prepared_rust",
+    "//ledare/signoff/measure:symmetry_measure_rust",
+    "//ledare/spec/runner:decode",
+    "//ledare/spec/runner:preparation_rust_proto",
+    "@crates//:buffa",
+]
+
+rust_binary(
+    name = "plan_rust",
+    srcs = [
+        "calibration_files.rs",
+        "plan_rust.rs",
+        "plan_rust_tests.rs",
+    ],
+    crate_root = "plan_rust.rs",
+    deps = _CALIBRATION_PROGRAM_DEPS,
+)
+
+rust_test(
+    name = "plan_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":plan_rust",
+    data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    env = {"GF180MCUD_DESCRIPTOR": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)"},
+    deps = ["@rules_rust//rust/runfiles"],
+)
+
+rust_binary(
+    name = "read_rust",
+    srcs = [
+        "calibration_files.rs",
+        "read_rust.rs",
+        "read_rust_tests.rs",
+    ],
+    crate_root = "read_rust.rs",
+    deps = _CALIBRATION_PROGRAM_DEPS,
+)
+
+rust_test(
+    name = "read_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":read_rust",
+    data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    env = {"GF180MCUD_DESCRIPTOR": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)"},
+    deps = ["@rules_rust//rust/runfiles"],
 )
 
 # The program as a sweep and a test measure a block with it, run as a
@@ -435,6 +505,17 @@ proto_library(
 py_proto_library(
     name = "calibration_py_pb2",
     deps = [":calibration_proto"],
+)
+
+# The calibration's plan and state in Rust, of the planner and the readings'
+# writer in Rust (ledare/signoff/measure, proposals/measurement_api.md, step
+# 7): its maps BTreeMaps, which encode their entries in their keys' order,
+# as Python's deterministic encoding of a pool's state wrote them.
+buffa_rust_library(
+    name = "calibration_rust_proto",
+    ordered_maps = True,
+    proto = ":calibration_proto",
+    deps = ["//ledare/circuit:circuit_rust_proto"],
 )
 
 py_library(
