@@ -4,7 +4,8 @@
 //! transform.rs's tests: each testbench whole, written out from the
 //! fixture's devices apart from the transforms, and each refusal by its
 //! words. They replace operating_point_test.py's transformation cases,
-//! whose simulations the parity tests and the planners' own hold.
+//! whose simulations the planners' own tests and the Python-baseline
+//! tests (framework_tests/private/python_baselines.py) hold.
 
 use buffa::{EnumValue, MessageField};
 use circuit::canonical;

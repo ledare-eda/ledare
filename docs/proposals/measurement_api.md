@@ -11,7 +11,11 @@ details
 ([Step 4: the deck compiler in Rust](#step-4-the-deck-compiler-in-rust)): the
 build has compiled every deck in Rust since 4h, which changed no request, so
 nothing simulated again, and the deck compilation stays its own action
-(decisions/specs.md, "The runner"). It plans what a measurement type's program
+(decisions/specs.md, "The runner"). Step 7 is merged
+([Step 7: sign-off's measuring in Rust](#step-7-sign-offs-measuring-in-rust)):
+sign-off's pools and their readings run on Rust programs since 7f and 7g, and 7h
+deleted the parity and comparison scaffold that 7a to 7d added; step 8 deletes
+the Python that step 7 replaced. It plans what a measurement type's program
 reads and writes, so that a type is a Python program of data in and data out, on
 an API that uses nothing else of Ledare's; the simulator's work, the compilation
 of a plan into a deck and the reading of ngspice's plots, as steps of their own,
@@ -1155,6 +1159,15 @@ exception that Decided 4 names, for every spec check and sign-off pool of
    - pool.py, pool_measuring.py and programs.py, by which the sweep and the
      tests launch the checks' Rust programs, without their binding to benches
      (pool_simulations.py goes).
+
+   Also in this step: `_pool` (ledare/spec/simulation.bzl) still passes
+   `--input-paths` to every sign-off planner, which the Rust planners accept and
+   ignore. Dropping it changes every sign-off `LedarePlan` command line and key,
+   so every sign-off pool replans; its pool identities, plans and requests stay
+   the same, so a strict `pool_gate` still passes, and its execution log must
+   show 0 `LedareSimulate`. Before deleting the Python sign-off files, retire or
+   migrate their remaining test callers, such as `local_pool_test.py`'s Python
+   oracles (`calibration.catalog`, `preparation.local`, `read.main`).
 
    This proposal moves to `proposals/done`.
 
@@ -2767,7 +2780,7 @@ flowchart LR
 | MR | Scope | Approx. size | Comparison target (`manual`) | Depends on |
 | -- | -- | -- | -- | -- |
 | **7a** | `compile.proto` (`session_seeds`, `device_currents`) + `sim_compile`; `//ledare/pdk:estimates_rust` (sole implementation of `taken`, `own_figure`, `dealt` + shared `resting_words`/`resting_of_cell` reused by `ledare/spec/words.rs:223`) + private `//ledare/pdk:estimates_extension` (`ledare.pdk._estimates`) wrapped by `estimates.py` + `pdks_and_tools.md`; `marks::naming_error`; `spec_decode` uncached/1-entry-bounded `raw_plots`; `signoff_symmetry` single-pass `Spreads::Collecting` | ~650–850 lines | `//ledare/signoff/measure:step7a_parity_test` vs Python `operating_point.resting`, `channels.channel_deck`, `extracted_marks.naming_error`, `symmetry_program.planned` + strict `pool_gate` across all 1,143 pools (including all 476 spec pools fed by `estimates.py` -> `ledare/spec/dut`: **0** request diffs, **0 `LedareSimulate`**) | Main `e57cd53f6` |
-| **7b** | `signoff_measure` core: `identity.proto` (shared `PoolIdentity` contract incl. empty pools), `transform.rs` (reusing `signoff_devices::flat_devices`), `extract.rs` (`period` + uncached channel/terminal readers), `hooks.rs` (`HooksSource`, `DataSpecHooks`, `use_of`, `conditions_of`) + ported unit tests | ~850–1,050 lines + ~600 test | `//ledare/signoff/measure:transform_parity_test` vs Python on real blocks (`ota`, `double_tail`, `cdac`, `voltage_divider`, `folded_cascode`, `dac_comparator`, `resistor_preamp`) (invoked explicitly in gate) | 7a |
+| **7b** | `signoff_measure` core: `identity.proto` (shared `PoolIdentity` contract incl. empty pools), `transform.rs` (reusing `signoff_devices::flat_devices`), `extract.rs` (`period` + uncached channel/terminal readers), `hooks.rs` (`HooksSource`, `DataSpecHooks`, `use_of`, `conditions_of`) + ported unit tests | ~850–1,050 lines + ~600 test | `//ledare/signoff/measure:step7b_parity_test` on Ledare's fixtures and `//framework_tests/private:step7b_transform_parity_test` vs Python on real blocks (`ota`, `double_tail`, `cdac`, `voltage_divider`, `folded_cascode`, `dac_comparator`, `resistor_preamp`) (invoked explicitly in gate) | 7a |
 | **7c** | EM 2-stage & channel 1-stage Rust planners + `pool_readings_rust` binary (`children_of` via `declarations.binpb`) + ported `simulation_test`/`channels_test`/`readings_test`/`channel_readings_test` cases + peak-RSS measurement on large post-layout transient | ~700–900 lines + ~450 test | Full-repo comparison across independently queried **223** EM pools (`stage_0..=2`), **223** channel pools (`stage_0..=1`) and **223** `_pool_readings` targets queried by rule kind (×9 checks = 2,007 files): whole manifests (terminal stage included), all requests, and all readings **byte-identical** | 7b |
 | **7d** | Symmetry 3-stage calibration Rust planner + `symmetry:read_rust` binary linking `signoff_symmetry` + 1-to-1 Rust port of `calibration_test.py`'s 10 cases & `operating_point_test.py`'s surviving physics/chunking cases | ~800–1,000 lines + ~650 test | Strict full-repo comparison across independently queried **221** live `symmetry_simulations` pools (`stage_0..=3`, terminal stage included) & **221** `_symmetry_readings` targets queried by rule kind: whole manifests (ignoring only `Preparation.identity`), all requests, and all readings **byte-identical**, **0 `LedareSimulate`** | 7b |
 | **7e** | Decided 8 `.bench`/`.spec` conversions (all 11 shared fixture `Spec`s + mirror specs); `local_pool.py` (per-variant `Loaded` inputs, `preparation_merge`, direct terminal manifest write carrying `combined`, model roots, worker limits, finite timeout, session reuse, failure isolation); swap `sweep.py`, all 5 simulating fixture generators, `layout/check_test.py`, `sweep_test.py`, `pool_checks_test.py`, `readings_test.py`, `poly_currents_test.py`, `channel_readings_test.py`; land Python-baseline `framework_tests/private` smoke tests | ~750–1,050 lines | All 5 `recordings_held` suites exact (0 golden edits) + Python-baseline whole-report sweep comparison (schematic-only, post-layout, overridden parameter, failed pool) + `framework_tests/private` smoke tests | 7c, 7d |
@@ -2838,21 +2851,22 @@ flowchart LR
       `Spreads::Collecting` and `report::plan_calibrations` collecting unique
       MOSFET `(unit, amperes)` and passive `Device` requests in one pass over
       `groups::compare_groups`.
-  - *Comparison target (`manual`):*
-    `//ledare/signoff/measure:step7a_parity_test` (temporary parity scaffold
-    removed in **7h**) comparing `estimates_rust::resting_of_cell` vs
+  - *Comparison targets (`manual`, temporary parity scaffold, both deleted in
+    **7h**; historical):* `//ledare/signoff/measure:step7a_parity_test` on
+    Ledare's own fixtures, comparing `estimates_rust::resting_of_cell` vs
     `operating_point.resting`, `device_currents` decks vs
-    `channels.channel_deck`, `marks::naming_error` vs `extracted_marks`, and
+    `channels.channel_deck` and `marks::naming_error` vs `extracted_marks`; and
+    `//framework_tests/private:step7a_calibration_parity_test`, comparing
     `report::plan_calibrations` request order vs `symmetry_program.planned` on
-    `folded_cascode`, `cdac`, `resistor_preamp` and `voltage_divider`.
-  - *Gate:* explicitly invoke
-    `bazel test //ledare/signoff/measure:step7a_parity_test`; run two-pass
-    warmed-cache **strict `pool_gate`** across all **1,143 pools** (explicitly
-    verifying all **476 `spec_simulations`** pools alongside sign-off pools,
-    since `estimates.py` now delegates `taken`/`dealt` to `estimates_rust` and
-    feeds `ledare/spec/dut` -> the deck compiler) in one output base with
-    identical flags and invocation-bound execution log (**0 diffs, 0 identity
-    diffs, 0 `LedareSimulate`** \[`0 cache_hit, 0 executed`\];
+    the real blocks, as `ledare` may not depend on `blocks`.
+  - *Gate (historical; the targets are gone after 7h):* explicitly invoke
+    `bazel test //ledare/signoff/measure:step7a_parity_test //framework_tests/private:step7a_calibration_parity_test`;
+    run two-pass warmed-cache **strict `pool_gate`** across all **1,143 pools**
+    (explicitly verifying all **476 `spec_simulations`** pools alongside
+    sign-off pools, since `estimates.py` now delegates `taken`/`dealt` to
+    `estimates_rust` and feeds `ledare/spec/dut` -> the deck compiler) in one
+    output base with identical flags and invocation-bound execution log (**0
+    diffs, 0 identity diffs, 0 `LedareSimulate`** \[`0 cache_hit, 0 executed`\];
     `LedareMeasurementCompile` and `LedarePlan` rerun once to identical bytes);
     `//ledare/pdk:{estimates_rust_test,estimates_extension_test,estimates_test,estimates_imports_test,estimate_part_imports_test}`,
     `//ledare/spec:{reading_rust_test,reading_imports_test}`,
@@ -2893,12 +2907,14 @@ flowchart LR
       cases), and `channels_test.py` (`PartsTest`, `ChannelsTest`), naming each
       replaced Python case.
   - *Comparison target (`manual`):*
-    `//ledare/signoff/measure:transform_parity_test` (temporary scaffold removed
-    in **7h**) comparing Rust vs Python transformations, `conditions_of`, and
-    readers on real block packages (`ota`, `double_tail`, `cdac`,
-    `voltage_divider`, `folded_cascode`, `dac_comparator`, `resistor_preamp`).
+    `//ledare/signoff/measure:step7b_parity_test`, on Ledare's fixtures, and
+    `//framework_tests/private:step7b_transform_parity_test` (temporary scaffold
+    removed in **7h**) comparing Rust vs Python transformations,
+    `conditions_of`, and readers on real block packages (`ota`, `double_tail`,
+    `cdac`, `voltage_divider`, `folded_cascode`, `dac_comparator`,
+    `resistor_preamp`).
   - *Gate:* explicitly invoke
-    `bazel test //ledare/signoff/measure:transform_parity_test`,
+    `bazel test //ledare/signoff/measure:step7b_parity_test //framework_tests/private:step7b_transform_parity_test`,
     `//ledare/sim:kernel_closure_test`, `bazel test //...` (no production build
     rules touched).
   - *Depends on:* 7a.
@@ -3184,13 +3200,27 @@ flowchart LR
 
 - **7h. Delete step 7's temporary parity and comparison scaffold.**
 
-  - *Scope, files and size (~-900 lines):* delete all temporary parity and
-    comparison targets added during step 7:
+  - *Scope, files and size (~-900 lines planned; -5,900 as done):* delete all
+    temporary parity and comparison targets added during step 7, with what only
+    they used:
 
-    - **7a**'s `//ledare/signoff/measure:step7a_parity_test` parity scaffold;
-    - **7b**'s `//ledare/signoff/measure:transform_parity_test`;
-    - **7c**'s `//framework_tests/private:signoff_em_comparison`;
-    - **7d**'s `//framework_tests/private:signoff_symmetry_comparison`.
+    - **7a**'s `//ledare/signoff/measure:step7a_parity_test`, its
+      `step7a_parity_extension` and `step7a_oracle` (operating_point.py's old
+      `resting`), and `//framework_tests/private:step7a_calibration_parity_test`
+      with ledare.bzl's `_symmetry_parity_inputs`;
+    - **7b**'s `//ledare/signoff/measure:step7b_parity_test`, its
+      `step7b_parity_extension` and `step7b_compare`, and
+      `//framework_tests/private:step7b_transform_parity_test` with ledare.bzl's
+      `_electromigration_parity_inputs`;
+    - **7c**'s `//framework_tests/private:signoff_em_comparison`, its checks
+      `signoff_em_gate` and their test, and `_pool`'s `planner_artifacts` output
+      group (ledare/spec/simulation.bzl);
+    - **7d**'s `//framework_tests/private:signoff_symmetry_comparison` with
+      ledare.bzl's `_symmetry_comparison_inputs`, whose lines **7e**'s
+      `_pool_inputs` shared through `_pool_files`, now inlined there.
+
+    **7e**'s Python-baseline tests, their `_pool_inputs` export and their
+    readings' aliases stay: they gate step 8.
 
     Deletion of the 14 replaced Python sign-off measuring files (**4,662 gross
     lines**:
@@ -3202,8 +3232,12 @@ flowchart LR
     (`Simulations`, `simulations_of`), and extraction of the tiny surviving
     helpers (`flat_devices`, `use_of`/`conditions_of`/`declared`,
     `limits_test.py`) — **estimated ~4,200 lines net** — remain in **step 8**
-    per [The steps](#the-steps) item 8, where every one of those files arrives
-    with zero live callers and full Rust + Python-baseline smoke-test coverage.
+    per [The steps](#the-steps) item 8. Every production pool action has moved
+    to Rust, and Rust plus the Python-baseline smoke tests cover them; but some
+    files still have test callers that step 8 must retire or migrate first:
+    `ledare/signoff/local_pool_test.py` runs `calibration.catalog`,
+    `preparation.local` and `read.main` as Python oracles, with the BUILD
+    dependencies they need.
 
   - *Gate:* two-pass warmed-cache strict `pool_gate` against **7g** (**0 diffs
     of any kind, 0 identity diffs, 0 `LedareSimulate`**, invocation-bound log),
