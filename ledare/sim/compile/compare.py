@@ -16,11 +16,12 @@ from __future__ import annotations
 import argparse
 import hashlib
 import math
+import re
 import struct
 import subprocess
 import sys
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TypeVar
 from unittest import mock
@@ -33,7 +34,7 @@ from ledare.pdk import pdk_pb2
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.sim import gradient as gradient_lib
 from ledare.sim import mismatch as mismatch_lib
-from ledare.sim import netlister, simulator, spice_writer, stress
+from ledare.sim import netlister, session_pb2, simulator, spice_writer, stress
 from ledare.sim import readback as readback_lib
 from ledare.sim.compile import compare_pb2, compile_pb2
 from ledare.spec import preparation_pb2
@@ -564,6 +565,29 @@ class _CircuitOutcome:
 
 
 @dataclass(frozen=True)
+class _DeckRecord:
+    """Per-planned-simulation Rust-verified full deck compilation record."""
+
+    digest: str
+    rust_digest: str
+    seed: int
+    commands: tuple[str, ...]
+    plot_prefixes: tuple[str, ...]
+    mismatch_models: bool
+    shared: int
+    seams: tuple[int, ...]
+    estimates: tuple[str, ...]
+    added: tuple[str, ...]
+    read_back: str
+    mosfets: int
+    fingers: int
+    probes: tuple[str, ...]
+    stressed: preparation_pb2.StressedSession | None
+    differing_mc: bool
+    request_bytes: int
+
+
+@dataclass(frozen=True)
 class _PlannedCircuitRecord:
     """Per-planned-simulation verified record keyed by `(call_id, stage, plan_index)`."""
 
@@ -578,6 +602,7 @@ class _PlannedCircuitRecord:
     with_devices: bool = False
     is_driven: bool = False
     is_shared: bool = False
+    deck_record: _DeckRecord | None = None
 
 
 @dataclass
@@ -595,6 +620,18 @@ class _AdaptStats:
 
 
 @dataclass
+class _DeckStats:
+    """Aggregated 4f-1b full deck compilation comparison counts across one pool."""
+
+    planned_simulations: int = 0
+    unique_calls: int = 0
+    byte_identical: int = 0
+    mc_mismatch: int = 0
+    differing_mc_sims: int = 0
+    total_request_bytes: int = 0
+
+
+@dataclass
 class _MismatchStats:
     """Aggregated comparison statistics across real calls in one pool."""
 
@@ -606,6 +643,7 @@ class _MismatchStats:
     module_lines: _ModuleLinesStats = field(default_factory=_ModuleLinesStats)
     circuit: _CircuitStats = field(default_factory=_CircuitStats)
     adapt: _AdaptStats = field(default_factory=_AdaptStats)
+    deck: _DeckStats = field(default_factory=_DeckStats)
 
 
 @dataclass
@@ -1784,6 +1822,814 @@ def _compare_circuit(
     )
 
 
+_DEALT_FLOAT_RE = re.compile(
+    r"^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$"
+)
+
+
+def _parse_canonical_u32(text: str) -> int | None:
+    """Canonical base-10 non-negative 32-bit integer with no leading zeros
+    (except '0'), matching `pool_gate::parse_canonical_u32` (Step 4g)."""
+    if not text or not text.isascii() or not text.isdigit():
+        return None
+    if len(text) > 1 and text.startswith("0"):
+        return None
+    val = int(text)
+    return val if val <= 0xFFFFFFFF else None
+
+
+def _parse_output_seeds(req: session_pb2.SessionRequest) -> set[int] | None:
+    """Extracts the positive Monte Carlo seed set from `req.outputs`'s
+    `<seed>_0.raw` analysis outputs (`pool_gate::parse_output_seeds`)."""
+    seeds: set[int] = set()
+    for out in req.outputs:
+        if out.name.endswith("_0.raw"):
+            seed = _parse_canonical_u32(out.name[: -len("_0.raw")])
+            if seed is not None:
+                if seed == 0:
+                    return None
+                seeds.add(seed)
+    return seeds or None
+
+
+def _strip_dealt_mc_request(
+    req: session_pb2.SessionRequest, shared: int, seams: Sequence[int]
+) -> tuple[bytes, str, int, tuple[int, ...], int] | None:
+    """Structural Decided 4 normalization for a dealt Monte Carlo
+    `SessionRequest` (matching `pool_gate::analyze_mismatch_member`, Step 4g).
+
+    Replaces ONLY numeric values on compiler-emitted
+    `alterparam ledare_mm_<k>=<val_k>` lines inside verified `setseed <seed>`
+    blocks matching `<seed>_0.raw` outputs and contiguous
+    `.param ledare_sign=1` + `.param ledare_mm_0..N-1=0` declarations before
+    `.control`, adjusts `shared`/`seams` Unicode character offsets, and returns
+    the complete deterministically encoded normalized `SessionRequest` bytes
+    (preserving all top-level and unknown protobuf fields). Returns `None` if
+    ineligible."""
+    output_seeds = _parse_output_seeds(req)
+    if output_seeds is None:
+        return None
+
+    deck = req.deck
+    # Split strictly on `\n` (matching Rust `str::split_inclusive('\n')`).
+    raw_lines: list[tuple[str, str, bool, int]] = []
+    char_pos = 0
+    pos = 0
+    while pos < len(deck):
+        nl = deck.find("\n", pos)
+        if nl == -1:
+            raw = deck[pos:]
+            raw_lines.append((raw, raw, False, char_pos))
+            char_pos += len(raw)
+            break
+        raw = deck[pos : nl + 1]
+        raw_lines.append((raw, deck[pos:nl], True, char_pos))
+        char_pos += len(raw)
+        pos = nl + 1
+    deck_chars = char_pos
+
+    control_idx: int | None = None
+    endc_idx: int | None = None
+    for idx, (_raw, text, _nl, _pos) in enumerate(raw_lines):
+        if text == ".control":
+            if control_idx is not None:
+                return None
+            control_idx = idx
+        elif text == ".endc":
+            if endc_idx is not None:
+                return None
+            endc_idx = idx
+    if control_idx is None or endc_idx is None or control_idx >= endc_idx:
+        return None
+
+    sign_idx: int | None = None
+    for idx, (_raw, text, _nl, _pos) in enumerate(raw_lines):
+        if text == ".param ledare_sign=1":
+            if idx >= control_idx or sign_idx is not None:
+                return None
+            sign_idx = idx
+        elif text.startswith(".param ledare_sign"):
+            return None
+    if sign_idx is None:
+        return None
+
+    declared_count = 0
+    while sign_idx + 1 + declared_count < control_idx:
+        if raw_lines[sign_idx + 1 + declared_count][1] == (
+            f".param ledare_mm_{declared_count}=0"
+        ):
+            declared_count += 1
+        else:
+            break
+    if declared_count == 0:
+        return None
+    decl_start = sign_idx + 1
+    decl_end = decl_start + declared_count
+    for idx, (_raw, text, _nl, _pos) in enumerate(raw_lines):
+        if (idx < decl_start or idx >= decl_end) and text.startswith(
+            ".param ledare_mm_"
+        ):
+            return None
+
+    control = raw_lines[control_idx + 1 : endc_idx]
+    if (
+        len(control) < 2
+        or control[0][1] != "set filetype=binary"
+        or not control[1][1].startswith("setseed ")
+    ):
+        return None
+
+    seen_draw_seeds: set[int] = set()
+    strip_line_prefixes: dict[int, int] = {}
+    i = 1
+    while i < len(control):
+        line_text = control[i][1]
+        if not line_text.startswith("setseed "):
+            i += 1
+            continue
+        seed = _parse_canonical_u32(line_text[len("setseed ") :])
+        if (
+            seed is None
+            or seed == 0
+            or seed not in output_seeds
+            or seed in seen_draw_seeds
+        ):
+            return None
+        seen_draw_seeds.add(seed)
+        if (
+            i + 3 + declared_count >= len(control)
+            or control[i + 1][1] != "alterparam ledare_sign=1"
+            or control[i + 2 + declared_count][1] != "mc_source"
+            or not control[i + 3 + declared_count][1].startswith("save ")
+        ):
+            return None
+        for k in range(declared_count):
+            assign = control[i + 2 + k][1]
+            prefix = f"alterparam ledare_mm_{k}="
+            if not assign.startswith(prefix):
+                return None
+            val_str = assign[len(prefix) :]
+            if _DEALT_FLOAT_RE.match(val_str) is None:
+                return None
+            try:
+                parsed = float(val_str)
+            except ValueError:
+                return None
+            if not math.isfinite(parsed):
+                return None
+            global_idx = control_idx + 1 + i + 2 + k
+            strip_line_prefixes[global_idx] = len(prefix)
+        i += 3 + declared_count
+
+    if seen_draw_seeds != output_seeds or not strip_line_prefixes:
+        return None
+
+    stripped_spans: list[tuple[int, int]] = []
+    out_parts: list[str] = []
+    for global_idx, (raw, text, has_nl, char_start) in enumerate(raw_lines):
+        prefix_len = strip_line_prefixes.get(global_idx)
+        if prefix_len is not None:
+            val_start = char_start + prefix_len
+            val_end = val_start + len(text) - prefix_len
+            stripped_spans.append((val_start, val_end))
+            out_parts.append(text[:prefix_len] + ("\n" if has_nl else ""))
+        else:
+            out_parts.append(raw)
+
+    if shared == 0 and seams:
+        return None
+
+    def _adjust_offset(off: int) -> int | None:
+        if off == 0:
+            return 0
+        if off < 0 or off > deck_chars:
+            return None
+        removed = 0
+        for val_start, val_end in stripped_spans:
+            if val_start < off <= val_end:
+                return None
+            if val_end < off:
+                removed += val_end - val_start
+        return off - removed
+
+    norm_shared = _adjust_offset(shared)
+    if norm_shared is None:
+        return None
+    norm_seams_list: list[int] = []
+    for seam in seams:
+        norm_seam = _adjust_offset(seam)
+        if norm_seam is None:
+            return None
+        norm_seams_list.append(norm_seam)
+
+    stripped_deck = "".join(out_parts)
+    norm_req = session_pb2.SessionRequest()
+    norm_req.CopyFrom(req)
+    norm_req.deck = stripped_deck
+    return (
+        norm_req.SerializeToString(deterministic=True),
+        stripped_deck,
+        norm_shared,
+        tuple(norm_seams_list),
+        len(strip_line_prefixes),
+    )
+
+
+def _register_context(
+    worker: _Worker,
+    *,
+    pdk_key: bytes = b"",
+    pdk: pdk_pb2.Pdk | None = None,
+    fixture_key: bytes = b"",
+    fixture: compile_pb2.Fixture | None = None,
+    cell_devices_key: bytes = b"",
+    cell_devices: Mapping[str, Sequence[str]] | None = None,
+) -> None:
+    """Registers immutable PDK/fixture/cell_devices artifacts once in
+    `compare_main`'s session cache so per-simulation requests stay small."""
+    req = compare_pb2.RegisterContextRequest()
+    if pdk_key and pdk is not None:
+        req.pdk_key = pdk_key
+        req.pdk.CopyFrom(pdk)
+    if fixture_key and fixture is not None:
+        req.fixture_key = fixture_key
+        req.fixture.CopyFrom(fixture)
+    if cell_devices_key and cell_devices is not None:
+        req.cell_devices_key = cell_devices_key
+        for cell, devs in sorted(cell_devices.items()):
+            req.cell_devices.add(cell=cell, devices=list(devs))
+    resp = worker.call(compare_pb2.Request(register_context=req)).register_context
+    if resp.error:
+        raise AssertionError(f"register_context failed: {resp.error}")
+
+
+def _assert_compiled_metadata_parity(
+    context: str,
+    resp: compare_pb2.CompileSimulationResponse,
+    *,
+    expected_seed: int,
+    expected_commands: Sequence[str],
+    expected_plot_prefixes: Sequence[str],
+    expected_mismatch_models: bool,
+    expected_estimates: Sequence[str],
+    expected_added: Sequence[str],
+    expected_read_back: str,
+    expected_mosfets: int,
+    expected_fingers: int,
+    expected_probes: Sequence[str],
+    expected_stressed: preparation_pb2.StressedSession | None,
+) -> None:
+    """Checks every non-request metadata field of `CompileSimulationResponse`
+    against the expected Python `PlannedSimulation` fields."""
+    if resp.seed != expected_seed:
+        raise AssertionError(
+            f"{context}: compile_simulation seed mismatch: "
+            f"python={expected_seed}, rust={resp.seed}"
+        )
+    if list(resp.commands) != list(expected_commands):
+        raise AssertionError(
+            f"{context}: compile_simulation commands mismatch: "
+            f"python={list(expected_commands)!r}, rust={list(resp.commands)!r}"
+        )
+    if list(resp.plot_prefixes) != list(expected_plot_prefixes):
+        raise AssertionError(
+            f"{context}: compile_simulation plot_prefixes mismatch: "
+            f"python={list(expected_plot_prefixes)!r}, rust={list(resp.plot_prefixes)!r}"
+        )
+    if resp.mismatch_models != expected_mismatch_models:
+        raise AssertionError(
+            f"{context}: compile_simulation mismatch_models mismatch: "
+            f"python={expected_mismatch_models}, rust={resp.mismatch_models}"
+        )
+    if list(resp.estimates) != list(expected_estimates):
+        raise AssertionError(
+            f"{context}: compile_simulation estimates mismatch: "
+            f"python={list(expected_estimates)!r}, rust={list(resp.estimates)!r}"
+        )
+    if list(resp.added) != list(expected_added):
+        raise AssertionError(
+            f"{context}: compile_simulation added mismatch: "
+            f"python={list(expected_added)!r}, rust={list(resp.added)!r}"
+        )
+    if resp.read_back != expected_read_back:
+        raise AssertionError(
+            f"{context}: compile_simulation read_back mismatch: "
+            f"python={expected_read_back!r}, rust={resp.read_back!r}"
+        )
+    if (resp.mosfets, resp.fingers) != (expected_mosfets, expected_fingers):
+        raise AssertionError(
+            f"{context}: compile_simulation mosfets/fingers mismatch: "
+            f"python=({expected_mosfets}, {expected_fingers}), "
+            f"rust=({resp.mosfets}, {resp.fingers})"
+        )
+    if list(resp.probes) != list(expected_probes):
+        raise AssertionError(
+            f"{context}: compile_simulation probes mismatch: "
+            f"python={list(expected_probes)!r}, rust={list(resp.probes)!r}"
+        )
+    py_has_stressed = expected_stressed is not None
+    rs_has_stressed = bool(resp.stressed)
+    if rs_has_stressed != py_has_stressed:
+        raise AssertionError(
+            f"{context}: compile_simulation StressedSession presence mismatch: "
+            f"python={py_has_stressed}, rust={rs_has_stressed}"
+        )
+    if expected_stressed is not None:
+        if len(resp.stressed) != len(expected_stressed.modules):
+            raise AssertionError(
+                f"{context}: compile_simulation StressedSession module count mismatch: "
+                f"python={len(expected_stressed.modules)}, rust={len(resp.stressed)}"
+            )
+        for idx, (py_mod, rs_mod) in enumerate(
+            zip(expected_stressed.modules, resp.stressed, strict=True)
+        ):
+            if (
+                rs_mod.module != py_mod.module
+                or rs_mod.instances != py_mod.instances
+                or rs_mod.scaled != py_mod.scaled
+                or [_float_bits(x) for x in rs_mod.scales]
+                != [_float_bits(x) for x in py_mod.scales]
+            ):
+                raise AssertionError(
+                    f"{context}: compile_simulation StressedSession[{idx}] mismatch: "
+                    f"python={py_mod!r}, rust={rs_mod!r}"
+                )
+
+
+def _build_compile_simulation_request(
+    condition_msg: compile_pb2.Condition,
+    plan_msg: compile_pb2.Simulation,
+    *,
+    read_back_name: str,
+    expected_request_sha256: str = "",
+    fixture_msg: compile_pb2.Fixture | None = None,
+    fixture_key: bytes = b"",
+    pdk_msg: pdk_pb2.Pdk | None = None,
+    pdk_key: bytes = b"",
+    cell_devices: Mapping[str, Sequence[str]] | None = None,
+    cell_devices_key: bytes = b"",
+) -> compare_pb2.CompileSimulationRequest:
+    req = compare_pb2.CompileSimulationRequest(
+        condition=condition_msg,
+        simulation=plan_msg,
+        read_back=read_back_name,
+        expected_request_sha256=expected_request_sha256,
+    )
+    if fixture_key:
+        req.fixture_key = fixture_key
+    elif fixture_msg is not None:
+        req.fixture.CopyFrom(fixture_msg)
+    if pdk_key:
+        req.pdk_key = pdk_key
+    elif pdk_msg is not None:
+        req.pdk.CopyFrom(pdk_msg)
+    if cell_devices_key:
+        req.cell_devices_key = cell_devices_key
+        req.has_cell_devices = True
+    elif cell_devices is not None:
+        req.has_cell_devices = True
+        for cell, devs in sorted(cell_devices.items()):
+            req.cell_devices.add(cell=cell, devices=list(devs))
+    return req
+
+
+def _compare_compiled_simulation_against_cached(
+    worker: _Worker,
+    context: str,
+    condition_msg: compile_pb2.Condition,
+    plan_msg: compile_pb2.Simulation,
+    cached: _DeckRecord,
+    *,
+    expected_seed: int,
+    read_back_name: str,
+    fixture_key: bytes,
+    pdk_key: bytes,
+    cell_devices_key: bytes,
+) -> _DeckRecord | None:
+    """Invokes Rust `deck::compile_simulation` for a distinct `(fixture,
+    condition, plan)` whose Python `PlannedSimulation` is identical to `cached`
+    apart from `session.seed = expected_seed` (for example, another sample in
+    the same Monte Carlo session chunk). Returns the verified `_DeckRecord`
+    when Rust matches `cached.digest` byte-for-byte, or `None` so the caller
+    falls back to full Python `protocol.planned` + Decided 4 / diff reporting."""
+    req = _build_compile_simulation_request(
+        condition_msg,
+        plan_msg,
+        read_back_name=read_back_name,
+        expected_request_sha256=cached.digest,
+        fixture_key=fixture_key,
+        pdk_key=pdk_key,
+        cell_devices_key=cell_devices_key,
+    )
+    resp = worker.call(compare_pb2.Request(compile_simulation=req)).compile_simulation
+    if resp.error:
+        raise AssertionError(
+            f"{context}: unexpected Rust compile_simulation error: {resp.error}"
+        )
+    if not resp.request_matched:
+        return None
+    if resp.digest != cached.digest:
+        raise AssertionError(
+            f"{context}: Rust returned request_matched=True with mismatched digest "
+            f"{resp.digest!r} != {cached.digest!r}"
+        )
+    _assert_compiled_metadata_parity(
+        context,
+        resp,
+        expected_seed=expected_seed,
+        expected_commands=cached.commands,
+        expected_plot_prefixes=cached.plot_prefixes,
+        expected_mismatch_models=cached.mismatch_models,
+        expected_estimates=cached.estimates,
+        expected_added=cached.added,
+        expected_read_back=cached.read_back,
+        expected_mosfets=cached.mosfets,
+        expected_fingers=cached.fingers,
+        expected_probes=cached.probes,
+        expected_stressed=cached.stressed,
+    )
+    if resp.shared != cached.shared:
+        raise AssertionError(
+            f"{context}: compile_simulation shared length mismatch: "
+            f"python={cached.shared}, rust={resp.shared}"
+        )
+    if tuple(resp.seams) != cached.seams:
+        raise AssertionError(
+            f"{context}: compile_simulation seams mismatch: "
+            f"python={list(cached.seams)!r}, rust={list(resp.seams)!r}"
+        )
+    return replace(cached, seed=expected_seed, rust_digest=resp.digest)
+
+
+def _compare_compiled_simulation(
+    worker: _Worker,
+    context: str,
+    condition_msg: compile_pb2.Condition,
+    plan_msg: compile_pb2.Simulation,
+    py_planned: protocol_pb2.PlannedSimulation,
+    *,
+    read_back_name: str,
+    fixture_msg: compile_pb2.Fixture | None = None,
+    fixture_key: bytes = b"",
+    pdk_msg: pdk_pb2.Pdk | None = None,
+    pdk_key: bytes = b"",
+    cell_devices: Mapping[str, Sequence[str]] | None = None,
+    cell_devices_key: bytes = b"",
+    omit_matching_request: bool = False,
+) -> _DeckRecord:
+    """Compares Rust `deck::compile_simulation` against Python's
+    `framework.protocol.planned` output (`PlannedSimulation`).
+
+    Requires byte-for-byte identical `SessionRequest`, `PreparedSession`, and
+    `StressedSession` on every non-MC-mismatch simulation, and Decided 4 paired
+    equality on any dealt Monte Carlo mismatch simulation."""
+    py_req = py_planned.request
+    py_sess = py_planned.session
+    py_req_bytes = py_req.SerializeToString(deterministic=True)
+    expected_py_digest = hashlib.sha256(py_req_bytes).hexdigest()
+    if py_sess.digest != expected_py_digest:
+        raise AssertionError(
+            f"{context}: Python PlannedSimulation digest {py_sess.digest!r} != "
+            f"sha256(request) {expected_py_digest!r}"
+        )
+
+    req = _build_compile_simulation_request(
+        condition_msg,
+        plan_msg,
+        read_back_name=read_back_name,
+        expected_request_sha256=expected_py_digest if omit_matching_request else "",
+        fixture_msg=fixture_msg,
+        fixture_key=fixture_key,
+        pdk_msg=pdk_msg,
+        pdk_key=pdk_key,
+        cell_devices=cell_devices,
+        cell_devices_key=cell_devices_key,
+    )
+
+    resp = worker.call(compare_pb2.Request(compile_simulation=req)).compile_simulation
+    if resp.error:
+        raise AssertionError(
+            f"{context}: unexpected Rust compile_simulation error: {resp.error}"
+        )
+
+    if resp.request_matched:
+        if not omit_matching_request:
+            raise AssertionError(
+                f"{context}: Rust returned request_matched=True when full request was required"
+            )
+        if resp.digest != expected_py_digest:
+            raise AssertionError(
+                f"{context}: Rust returned request_matched=True with mismatched digest "
+                f"{resp.digest!r} != {expected_py_digest!r}"
+            )
+        rs_req = py_req
+        rs_req_bytes = py_req_bytes
+    else:
+        rs_req = resp.request
+        rs_req_bytes = rs_req.SerializeToString(deterministic=True)
+        expected_rs_digest = hashlib.sha256(rs_req_bytes).hexdigest()
+        if resp.digest != expected_rs_digest:
+            raise AssertionError(
+                f"{context}: Rust compile_simulation digest {resp.digest!r} != "
+                f"sha256(request) {expected_rs_digest!r}"
+            )
+
+    py_stressed_opt: preparation_pb2.StressedSession | None = None
+    if py_planned.HasField("stressed"):
+        py_st = py_planned.stressed
+        if (
+            py_st.digest != py_sess.digest
+            or py_st.mismatch_models != py_sess.mismatch_models
+            or py_st.read_back != py_sess.read_back
+            or py_st.mosfets != py_sess.mosfets
+            or py_st.fingers != py_sess.fingers
+        ):
+            raise AssertionError(
+                f"{context}: Python StressedSession metadata inconsistent with session"
+            )
+        py_stressed_opt = preparation_pb2.StressedSession()
+        py_stressed_opt.CopyFrom(py_st)
+
+    _assert_compiled_metadata_parity(
+        context,
+        resp,
+        expected_seed=py_sess.seed,
+        expected_commands=py_sess.commands,
+        expected_plot_prefixes=py_sess.plot_prefixes,
+        expected_mismatch_models=py_sess.mismatch_models,
+        expected_estimates=py_sess.estimates,
+        expected_added=py_sess.added,
+        expected_read_back=py_sess.read_back,
+        expected_mosfets=py_sess.mosfets,
+        expected_fingers=py_sess.fingers,
+        expected_probes=py_planned.probes,
+        expected_stressed=py_stressed_opt,
+    )
+    stressed_copy = py_stressed_opt
+
+    # Check SessionRequest bytes, digest, shared, and seams.
+    differing_mc = False
+    if rs_req_bytes == py_req_bytes:
+        if resp.digest != py_sess.digest:
+            raise AssertionError(
+                f"{context}: compile_simulation digest mismatch on identical bytes: "
+                f"python={py_sess.digest!r}, rust={resp.digest!r}"
+            )
+        if resp.shared != py_sess.shared:
+            raise AssertionError(
+                f"{context}: compile_simulation shared length mismatch: "
+                f"python={py_sess.shared}, rust={resp.shared}"
+            )
+        if list(resp.seams) != list(py_sess.seams):
+            raise AssertionError(
+                f"{context}: compile_simulation seams mismatch: "
+                f"python={list(py_sess.seams)!r}, rust={list(resp.seams)!r}"
+            )
+    else:
+        if not py_sess.mismatch_models or py_sess.seed == 0:
+            raise AssertionError(
+                f"{context}: non-MC-mismatch SessionRequest bytes differ "
+                f"(python {len(py_req_bytes)} bytes digest={py_sess.digest[:12]} vs "
+                f"rust {len(rs_req_bytes)} bytes digest={resp.digest[:12]})"
+            )
+        # Decided 4 paired comparison for dealt Monte Carlo mismatch sessions:
+        # strip only compiler-emitted dealt values inside verified `setseed`
+        # blocks, then compare the COMPLETE deterministically encoded
+        # `SessionRequest` bytes (preserving any extra/unknown top-level fields).
+        if list(rs_req.spiceinit) != list(py_req.spiceinit):
+            raise AssertionError(
+                f"{context}: MC-mismatch SessionRequest spiceinit mismatch: "
+                f"python={list(py_req.spiceinit)!r}, rust={list(rs_req.spiceinit)!r}"
+            )
+        py_outs = [o.SerializeToString(deterministic=True) for o in py_req.outputs]
+        rs_outs = [o.SerializeToString(deterministic=True) for o in rs_req.outputs]
+        if rs_outs != py_outs:
+            raise AssertionError(
+                f"{context}: MC-mismatch SessionRequest outputs mismatch: "
+                f"python={[o.name for o in py_req.outputs]!r}, "
+                f"rust={[o.name for o in rs_req.outputs]!r}"
+            )
+        py_norm = _strip_dealt_mc_request(py_req, py_sess.shared, py_sess.seams)
+        rs_norm = _strip_dealt_mc_request(rs_req, resp.shared, resp.seams)
+        if py_norm is None or rs_norm is None:
+            raise AssertionError(
+                f"{context}: MC-mismatch SessionRequest differs without positive "
+                f"dealt-MC eligibility (python_eligible={py_norm is not None}, "
+                f"rust_eligible={rs_norm is not None})"
+            )
+        py_norm_bytes, py_stripped, py_nshared, py_nseams, py_scount = py_norm
+        rs_norm_bytes, rs_stripped, rs_nshared, rs_nseams, rs_scount = rs_norm
+        if rs_stripped != py_stripped:
+            raise AssertionError(
+                f"{context}: MC-mismatch stripped deck differs outside dealt values"
+            )
+        if rs_scount != py_scount:
+            raise AssertionError(
+                f"{context}: MC-mismatch stripped value count differs: "
+                f"python={py_scount}, rust={rs_scount}"
+            )
+        if rs_nshared != py_nshared or rs_nseams != py_nseams:
+            raise AssertionError(
+                f"{context}: MC-mismatch normalized shared/seams mismatch: "
+                f"python=({py_nshared}, {py_nseams!r}), "
+                f"rust=({rs_nshared}, {rs_nseams!r})"
+            )
+        if rs_norm_bytes != py_norm_bytes:
+            raise AssertionError(
+                f"{context}: MC-mismatch normalized SessionRequest bytes differ "
+                f"(python {len(py_norm_bytes)} bytes vs rust {len(rs_norm_bytes)} bytes; "
+                "extra or unknown top-level protobuf fields are forbidden)"
+            )
+        differing_mc = True
+
+    return _DeckRecord(
+        digest=py_sess.digest,
+        rust_digest=resp.digest,
+        seed=py_sess.seed,
+        commands=tuple(py_sess.commands),
+        plot_prefixes=tuple(py_sess.plot_prefixes),
+        mismatch_models=py_sess.mismatch_models,
+        shared=py_sess.shared,
+        seams=tuple(py_sess.seams),
+        estimates=tuple(py_sess.estimates),
+        added=tuple(py_sess.added),
+        read_back=py_sess.read_back,
+        mosfets=py_sess.mosfets,
+        fingers=py_sess.fingers,
+        probes=tuple(py_planned.probes),
+        stressed=stressed_copy,
+        differing_mc=differing_mc,
+        request_bytes=len(py_req_bytes),
+    )
+
+
+def _record_deck_stats(record: _DeckRecord, deck_stats: _DeckStats) -> None:
+    deck_stats.planned_simulations += 1
+    if record.mismatch_models:
+        deck_stats.mc_mismatch += 1
+    if record.differing_mc:
+        deck_stats.differing_mc_sims += 1
+    else:
+        deck_stats.byte_identical += 1
+
+
+def _verify_deck_coverage(
+    invocations: Mapping[str, preparation_pb2.PreparedInvocation],
+    required_plans: set[tuple[str, int, int]],
+    compared_decks: Mapping[tuple[str, int, int], _DeckRecord],
+) -> None:
+    """Ensures every planned simulation across all rounds `0..=stages` was
+    compiled and compared through Rust `sim_compile::deck::compile_simulation`,
+    and matches every manifest `PreparedSession` field (`digest`, `seed`,
+    `commands`, `plot_prefixes`, `mismatch_models`, `shared`, `seams`,
+    `estimates`, `added`, `read_back`, `mosfets`, `fingers`) and every stage's
+    `StressedSession` records."""
+    got_keys = set(compared_decks)
+    missing = sorted(required_plans - got_keys)
+    extra = sorted(got_keys - required_plans)
+    if missing:
+        raise AssertionError(
+            f"deck coverage mismatch: missing {len(missing)} planned "
+            f"simulation(s) (e.g. {missing[:5]!r})"
+        )
+    if extra:
+        raise AssertionError(
+            f"deck coverage mismatch: unexpected {len(extra)} planned "
+            f"simulation(s) (e.g. {extra[:5]!r})"
+        )
+
+    by_inv: dict[str, dict[int, dict[int, _DeckRecord]]] = {}
+    for (inv_id, stage, plan_idx), rec in compared_decks.items():
+        by_inv.setdefault(inv_id, {}).setdefault(stage, {})[plan_idx] = rec
+
+    if set(by_inv) != set(invocations):
+        missing_calls = sorted(set(invocations) - set(by_inv))
+        extra_calls = sorted(set(by_inv) - set(invocations))
+        raise AssertionError(
+            f"deck invocation coverage mismatch: missing={missing_calls[:5]!r}, "
+            f"extra={extra_calls[:5]!r}"
+        )
+
+    # Enforce Decided 4's one-to-one Python <-> Rust digest bijection across ALL
+    # compared simulations in the pool (both unchanged and differing_mc pairs),
+    # preventing a shared Monte Carlo session from splitting across digests or
+    # distinct sessions from colliding onto one digest.
+    py_to_rs: dict[str, tuple[str, tuple[str, int, int]]] = {}
+    rs_to_py: dict[str, tuple[str, tuple[str, int, int]]] = {}
+    for plan_key, rec in sorted(compared_decks.items()):
+        if (not rec.mismatch_models or rec.seed == 0) and rec.rust_digest != rec.digest:
+            raise AssertionError(
+                f"non-MC-mismatch simulation {plan_key!r} has distinct Rust digest "
+                f"{rec.rust_digest!r} != Python {rec.digest!r}"
+            )
+        prev_rs = py_to_rs.get(rec.digest)
+        if prev_rs is not None and prev_rs[0] != rec.rust_digest:
+            raise AssertionError(
+                f"Decided 4 digest bijection split: Python digest {rec.digest!r} "
+                f"mapped to both Rust {prev_rs[0]!r} (at {prev_rs[1]!r}) and "
+                f"{rec.rust_digest!r} (at {plan_key!r})"
+            )
+        py_to_rs[rec.digest] = (rec.rust_digest, plan_key)
+        prev_py = rs_to_py.get(rec.rust_digest)
+        if prev_py is not None and prev_py[0] != rec.digest:
+            raise AssertionError(
+                f"Decided 4 digest bijection collision: Rust digest {rec.rust_digest!r} "
+                f"mapped from both Python {prev_py[0]!r} (at {prev_py[1]!r}) and "
+                f"{rec.digest!r} (at {plan_key!r})"
+            )
+        rs_to_py[rec.rust_digest] = (rec.digest, plan_key)
+
+    for inv_id, inv in sorted(invocations.items()):
+        stage_map = by_inv[inv_id]
+        expected_stages = set(range(inv.stages))
+        got_stages = set(stage_map)
+        if got_stages != expected_stages:
+            raise AssertionError(
+                f"deck stage coverage mismatch for invocation {inv_id!r}: "
+                f"expected stages {sorted(expected_stages)!r}, compared "
+                f"{sorted(got_stages)!r}"
+            )
+        stage_records: dict[int, list[_DeckRecord]] = {}
+        for stage in range(inv.stages):
+            indexed = stage_map[stage]
+            expected_indices = list(range(len(indexed)))
+            if not indexed or sorted(indexed) != expected_indices:
+                raise AssertionError(
+                    f"deck plan index mismatch for invocation {inv_id!r} "
+                    f"stage {stage}: indices={sorted(indexed)!r}"
+                )
+            stage_records[stage] = [indexed[i] for i in expected_indices]
+
+        last_records = stage_records[inv.stages - 1]
+        if len(last_records) != len(inv.sessions):
+            raise AssertionError(
+                f"deck session count mismatch for invocation {inv_id!r}: "
+                f"compared {len(last_records)}, manifest has {len(inv.sessions)}"
+            )
+        for idx, (rec, session) in enumerate(
+            zip(last_records, inv.sessions, strict=True)
+        ):
+            if (
+                rec.digest != session.digest
+                or (not rec.differing_mc and rec.rust_digest != session.digest)
+                or rec.seed != session.seed
+                or list(rec.commands) != list(session.commands)
+                or list(rec.plot_prefixes) != list(session.plot_prefixes)
+                or rec.mismatch_models != session.mismatch_models
+                or rec.shared != session.shared
+                or list(rec.seams) != list(session.seams)
+                or list(rec.estimates) != list(session.estimates)
+                or list(rec.added) != list(session.added)
+                or rec.read_back != session.read_back
+                or rec.mosfets != session.mosfets
+                or rec.fingers != session.fingers
+            ):
+                raise AssertionError(
+                    f"deck PreparedSession[{idx}] mismatch against manifest for "
+                    f"invocation {inv_id!r}: compared={rec!r}, manifest={session!r}"
+                )
+
+        expected_stressed: list[preparation_pb2.StressedSession] = []
+        for stage in range(inv.stages):
+            for rec in stage_records[stage]:
+                if rec.stressed is not None:
+                    expected_stressed.append(rec.stressed)
+        if len(inv.stressed) != len(expected_stressed):
+            raise AssertionError(
+                f"deck StressedSession count mismatch for invocation {inv_id!r}: "
+                f"expected {len(expected_stressed)} record(s) across {inv.stages} "
+                f"stage(s), manifest has {len(inv.stressed)}"
+            )
+        for idx, (exp_st, man_st) in enumerate(
+            zip(expected_stressed, inv.stressed, strict=True)
+        ):
+            if (
+                exp_st.digest != man_st.digest
+                or exp_st.mismatch_models != man_st.mismatch_models
+                or exp_st.read_back != man_st.read_back
+                or (exp_st.mosfets, exp_st.fingers) != (man_st.mosfets, man_st.fingers)
+                or len(exp_st.modules) != len(man_st.modules)
+            ):
+                raise AssertionError(
+                    f"deck StressedSession[{idx}] mismatch for invocation {inv_id!r}: "
+                    f"expected={exp_st!r}, manifest={man_st!r}"
+                )
+            for mod_idx, (exp_mod, man_mod) in enumerate(
+                zip(exp_st.modules, man_st.modules, strict=True)
+            ):
+                if (
+                    exp_mod.module != man_mod.module
+                    or exp_mod.instances != man_mod.instances
+                    or exp_mod.scaled != man_mod.scaled
+                    or [_float_bits(x) for x in exp_mod.scales]
+                    != [_float_bits(x) for x in man_mod.scales]
+                ):
+                    raise AssertionError(
+                        f"deck StressedSession[{idx}] module[{mod_idx}] mismatch for "
+                        f"invocation {inv_id!r}: expected={exp_mod!r}, manifest={man_mod!r}"
+                    )
+
+
 def _planned_session_key(
     fixture_name: str,
     condition: Condition,
@@ -1846,14 +2692,35 @@ def _record_planned_stats(
         circuit_stats.shared_calls += 1
 
 
+def _rust_deck_key(
+    pdk_digest: bytes,
+    fixture_key: bytes,
+    condition_proto: compile_pb2.Condition,
+    plan: compile_pb2.Simulation,
+) -> bytes:
+    """Content key over the exact Rust `compile_simulation` inputs (including
+    `condition.sample` and every field of `condition_proto`)."""
+    h = hashlib.sha256()
+    h.update(pdk_digest)
+    h.update(b"\0")
+    h.update(fixture_key)
+    h.update(b"\0")
+    h.update(condition_proto.SerializeToString(deterministic=True))
+    h.update(b"\0")
+    h.update(plan.SerializeToString(deterministic=True))
+    return h.digest()
+
+
 def _compare_planned_circuit(
     worker: _Worker,
     context: str,
     fixture_name: str,
     built: protocol_lib.BuiltFixture,
     condition: Condition,
+    condition_proto: compile_pb2.Condition,
     plan: compile_pb2.Simulation,
     *,
+    fixture_key: bytes,
     read_back_source: readback_lib.Source,
     cell_devices: Mapping[str, tuple[str, ...]],
     loaded_cell_devices_digest: bytes,
@@ -1861,23 +2728,54 @@ def _compare_planned_circuit(
     pdk_digest: bytes,
     seen_circuits: dict[bytes, _CircuitOutcome],
     seen_planned: dict[bytes, _PlannedCircuitRecord],
+    seen_rust_decks: dict[bytes, _DeckRecord],
     circuit_stats: _CircuitStats,
+    deck_stats: _DeckStats,
 ) -> _PlannedCircuitRecord:
     """Runs Python's own `protocol_lib.planned` on one planned simulation,
     captures the exact arguments of its `netlister.circuit` call (driven
     fixture, source-zeroed `_structure` package where `shares` applies, and
-    `devices`/`cell_devices` set only for noise analyses), and feeds those
-    exact inputs to Rust `netlister::circuit`.
+    `devices`/`cell_devices` set only for noise analyses), feeds those exact
+    inputs to Rust `netlister::circuit`, and compares the full
+    `PlannedSimulation` against Rust `deck::compile_simulation`.
 
     Deduplicates identical `netlister.circuit` inputs across codes (such as
-    source-zeroed Op sweeps that share one `_structure` package) and identical
-    Monte Carlo session chunks (`sim._seeds`) without skipping any distinct
-    circuit input or manifest verification."""
+    source-zeroed Op sweeps that share one `_structure` package) and skips
+    redundant Python `protocol_lib.planned` recomputation across samples of the
+    same Monte Carlo session chunk, while still invoking Rust
+    `deck::compile_simulation` on every distinct `(pdk, fixture,
+    condition_proto, plan)` tuple."""
     plan_key = _planned_session_key(fixture_name, condition, plan)
+    rust_deck_key = _rust_deck_key(pdk_digest, fixture_key, condition_proto, plan)
     cached_plan = seen_planned.get(plan_key)
     if cached_plan is not None:
-        _record_planned_stats(cached_plan, circuit_stats)
-        return cached_plan
+        if cached_plan.deck_record is None:
+            raise AssertionError(f"{context}: cached plan missing deck_record")
+        cached_rust_deck = seen_rust_decks.get(rust_deck_key)
+        if cached_rust_deck is not None:
+            _record_planned_stats(cached_plan, circuit_stats)
+            _record_deck_stats(cached_rust_deck, deck_stats)
+            return replace(cached_plan, deck_record=cached_rust_deck)
+        if not cached_plan.deck_record.differing_mc:
+            verified_deck = _compare_compiled_simulation_against_cached(
+                worker,
+                f"{context}/deck",
+                condition_proto,
+                plan,
+                cached_plan.deck_record,
+                expected_seed=condition.sample,
+                read_back_name=read_back_source.name,
+                fixture_key=fixture_key,
+                pdk_key=pdk_digest,
+                cell_devices_key=loaded_cell_devices_digest,
+            )
+            if verified_deck is not None:
+                seen_rust_decks[rust_deck_key] = verified_deck
+                deck_stats.unique_calls += 1
+                deck_stats.total_request_bytes += verified_deck.request_bytes
+                _record_planned_stats(cached_plan, circuit_stats)
+                _record_deck_stats(verified_deck, deck_stats)
+                return replace(cached_plan, deck_record=verified_deck)
 
     orig_circuit = netlister.circuit
     verified_calls: list[tuple[_CircuitOutcome, bool, bool]] = []
@@ -2054,6 +2952,23 @@ def _compare_planned_circuit(
             )
         stressed_session = None
 
+    deck_record = _compare_compiled_simulation(
+        worker,
+        f"{context}/deck",
+        condition_proto,
+        plan,
+        planned_sim,
+        read_back_name=read_back_source.name,
+        fixture_key=fixture_key,
+        pdk_key=pdk_digest,
+        cell_devices_key=loaded_cell_devices_digest,
+        omit_matching_request=True,
+    )
+    seen_rust_decks[rust_deck_key] = deck_record
+    deck_stats.unique_calls += 1
+    deck_stats.total_request_bytes += deck_record.request_bytes
+    _record_deck_stats(deck_record, deck_stats)
+
     record = _PlannedCircuitRecord(
         digest=planned_sim.session.digest,
         mismatch_models=planned_sim.session.mismatch_models,
@@ -2062,6 +2977,7 @@ def _compare_planned_circuit(
         dealer_estimates=outcome.dealer_estimates,
         dealer_added=outcome.dealer_added,
         stressed=stressed_session,
+        deck_record=deck_record,
         has_gradient=has_gradient,
         with_devices=with_devices,
         is_driven=bool(plan.drives),
@@ -3297,6 +4213,13 @@ def compare_pool(
     loaded_cell_devices_digest = _cell_devices_digest(loaded_cell_devices)
     empty_cell_devices_digest = _cell_devices_digest({})
     read_back_source = readback_lib.named("show")
+    _register_context(
+        worker,
+        cell_devices_key=loaded_cell_devices_digest,
+        cell_devices=loaded_cell_devices,
+    )
+    registered_pdks: set[bytes] = set()
+    registered_fixtures: set[bytes] = set()
 
     # Always check readback baseline (`show` on nominal & negated MC, plus refusal).
     seen_readback: set[tuple[int, bool]] = {(0, False), (1, True)}
@@ -3308,6 +4231,7 @@ def compare_pool(
     seen_subcircuits: dict[tuple[bytes, str | None], str] = {}
     seen_module_lines: set[bytes] = set()
     seen_circuits: dict[bytes, _CircuitOutcome] = {}
+    seen_rust_decks: dict[bytes, _DeckRecord] = {}
     seen_adapt_conditions: set[bytes] = set()
     seen_adapt_fixtures: set[bytes] = set()
     seen_adapt_simulations: set[bytes] = set()
@@ -3326,6 +4250,7 @@ def compare_pool(
         plans_by_stage, final_plans_by_type, ordered_types, stages
     )
     compared_circuit_plans: dict[tuple[str, int, int], _PlannedCircuitRecord] = {}
+    compared_deck_plans: dict[tuple[str, int, int], _DeckRecord] = {}
     required_circuit_probes: set[tuple[str, str, int]] = set()
     compared_circuit_probes: set[tuple[str, str, int]] = set()
     compared_adapt_conditions: set[str] = set()
@@ -3345,6 +4270,7 @@ def compare_pool(
     module_lines_stats = mismatch_stats.module_lines
     circuit_stats = mismatch_stats.circuit
     adapt_stats = mismatch_stats.adapt
+    deck_stats = mismatch_stats.deck
 
     for type_name in ordered_types:
         compile_inputs = protocol_pb2.CompileInputs.FromString(
@@ -3358,6 +4284,9 @@ def compare_pool(
             if pdk_proto is not None
             else b""
         )
+        if pdk_proto is not None and pdk_digest not in registered_pdks:
+            _register_context(worker, pdk_key=pdk_digest, pdk=pdk_proto)
+            registered_pdks.add(pdk_digest)
         inputs = compile_lib._CompileInputs(compile_inputs)
 
         conditions_by_id: dict[str, Condition] = {}
@@ -3396,6 +4325,9 @@ def compare_pool(
                 fixture.SerializeToString(deterministic=True)
             ).digest()
             fixture_digests[fixture_name] = fix_digest
+            if fix_digest not in registered_fixtures:
+                _register_context(worker, fixture_key=fix_digest, fixture=fixture)
+                registered_fixtures.add(fix_digest)
             built_fix = inputs.fixture(fixture_name)
             if fix_digest not in seen_adapt_fixtures:
                 _compare_adapt_fixture(
@@ -3716,13 +4648,15 @@ def compare_pool(
                     adapt_stats.driven += 1
                     compared_adapt_driven.add(plan_key)
 
-                    compared_circuit_plans[plan_key] = _compare_planned_circuit(
+                    planned_rec = _compare_planned_circuit(
                         worker,
                         plan_ctx,
                         call.fixture,
                         built,
                         condition,
+                        call.condition,
                         plan,
+                        fixture_key=fix_digest,
                         read_back_source=read_back_source,
                         cell_devices=loaded_cell_devices,
                         loaded_cell_devices_digest=loaded_cell_devices_digest,
@@ -3730,8 +4664,16 @@ def compare_pool(
                         pdk_digest=pdk_digest,
                         seen_circuits=seen_circuits,
                         seen_planned=seen_planned,
+                        seen_rust_decks=seen_rust_decks,
                         circuit_stats=circuit_stats,
+                        deck_stats=deck_stats,
                     )
+                    compared_circuit_plans[plan_key] = planned_rec
+                    if planned_rec.deck_record is None:
+                        raise AssertionError(
+                            f"{plan_ctx}: planned record missing deck_record"
+                        )
+                    compared_deck_plans[plan_key] = planned_rec.deck_record
             del plan_responses
 
         # 3. Compare Monte Carlo mismatch dealing & draws across every real
@@ -3953,6 +4895,11 @@ def compare_pool(
         compared_adapt_simulations,
         compared_adapt_driven,
     )
+    _verify_deck_coverage(
+        invocations,
+        required_circuit_plans,
+        compared_deck_plans,
+    )
 
     # 4. Compare readback leaves on every collected (seed, negated) pair.
     for seed, negated in sorted(seen_readback):
@@ -4055,6 +5002,14 @@ def main(argv: Sequence[str] | None = None) -> None:
         f"unique_simulations={stats.adapt.unique_simulations} "
         f"driven={stats.adapt.driven} "
         f"unique_driven={stats.adapt.unique_driven}"
+    )
+    print(
+        f"DECK_SUMMARY: planned_simulations={stats.deck.planned_simulations} "
+        f"unique_calls={stats.deck.unique_calls} "
+        f"byte_identical={stats.deck.byte_identical} "
+        f"mc_mismatch={stats.deck.mc_mismatch} "
+        f"differing_mc_sims={stats.deck.differing_mc_sims} "
+        f"total_request_bytes={stats.deck.total_request_bytes}"
     )
 
 

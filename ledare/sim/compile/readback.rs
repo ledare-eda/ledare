@@ -62,22 +62,36 @@ impl Source {
 }
 
 /// Joins `directory` and `file` as Python's `pathlib.PurePosixPath(directory) / file`
-/// does: collapses repeated `/`, preserves a POSIX `//` root (exactly two leading
-/// slashes), and drops `.` parts without resolving `..`.
-fn join_posix(directory: &str, file: &str) -> String {
-    let root = if directory.starts_with("//") && !directory.starts_with("///") {
-        "//"
-    } else if directory.starts_with('/') {
-        "/"
+/// does: if `file` starts with `/`, it replaces `directory`; otherwise joins
+/// their non-empty non-`.` segments while preserving a POSIX `//` root (exactly
+/// two leading slashes) and without resolving `..`.
+pub(crate) fn join_posix(directory: &str, file: &str) -> String {
+    fn normalize(path: &str) -> (&'static str, Vec<&str>) {
+        let root = if path.starts_with("//") && !path.starts_with("///") {
+            "//"
+        } else if path.starts_with('/') {
+            "/"
+        } else {
+            ""
+        };
+        let parts: Vec<&str> = path
+            .trim_start_matches('/')
+            .split('/')
+            .filter(|part| !part.is_empty() && *part != ".")
+            .collect();
+        (root, parts)
+    }
+    let (file_root, file_parts) = normalize(file);
+    let (root, parts) = if !file_root.is_empty() {
+        (file_root, file_parts)
     } else {
-        ""
+        let (dir_root, mut dir_parts) = normalize(directory);
+        dir_parts.extend(file_parts);
+        (dir_root, dir_parts)
     };
-    let rest = directory.trim_start_matches('/');
-    let mut parts: Vec<&str> = rest
-        .split('/')
-        .filter(|part| !part.is_empty() && *part != ".")
-        .collect();
-    parts.push(file);
+    if root.is_empty() && parts.is_empty() {
+        return ".".to_string();
+    }
     format!("{root}{}", parts.join("/"))
 }
 

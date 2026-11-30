@@ -3382,20 +3382,22 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
         testonly = True,
         pool = ":" + pool,
         cell_devices = "//ledare/pdk:" + pdk + "_cell_devices_binpb",
+        compare_rust = "//ledare/sim/compile:compare_main",
         tags = ["manual"],
     )
+
+    # Test sizes hold 4x low-load runtime (decisions/netlists_and_simulation.md,
+    # "Test sizes"): slowest pre-layout is current_dac_sky130A (4.4 s, 4x =
+    # 17.6 s <= 60 s -> small); slowest post-layout is
+    # current_dac_sky130A_postlayout (42.8 s in a full 476-target run, 49.15 s
+    # standalone, peak RSS ~115 MiB on 1.33 GB of request bytes, 4x <= 300 s ->
+    # medium).
     py_test(
         name = name + "_compile_comparison",
-        size = "small",
+        size = "medium" if extracted else "small",
         main_module = "ledare.sim.compile.compare",
-        args = [
-            "@$(rlocationpath :" + comparison_args + ")",
-            "--compare-rust=$(rlocationpath //ledare/sim/compile:compare_main)",
-        ],
-        data = [
-            ":" + comparison_args,
-            "//ledare/sim/compile:compare_main",
-        ],
+        args = ["@$(rlocationpath :" + comparison_args + ")"],
+        data = [":" + comparison_args],
         deps = ["//ledare/sim/compile:compare_lib"],
         tags = ["manual", "compile_comparison"],
     )
@@ -3458,6 +3460,7 @@ def _compile_comparison_arguments_impl(ctx):
     pool = ctx.attr.pool[RunnerPoolInfo]
     manifest = ctx.attr.pool[SimulationsInfo].manifest
     cell_devices = ctx.file.cell_devices
+    compare_rust = ctx.executable.compare_rust
     types = sorted(pool.first_inputs)
     stages = len(pool.plans)
     if stages < 1:
@@ -3469,11 +3472,12 @@ def _compile_comparison_arguments_impl(ctx):
         )
 
     args = [
+        "--compare-rust=" + _rlocationpath(ctx, compare_rust),
         "--cell-devices=" + _rlocationpath(ctx, cell_devices),
         "--manifest=" + _rlocationpath(ctx, manifest),
         "--stages=%d" % stages,
     ]
-    files = [cell_devices, manifest]
+    files = [cell_devices, manifest, compare_rust]
     if not types:
         args.append("--empty-pool")
     else:
@@ -3521,17 +3525,21 @@ def _compile_comparison_arguments_impl(ctx):
     out = _arguments_file(ctx, args)
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out] + files),
+        runfiles = ctx.runfiles(files = [out] + files).merge(
+            ctx.attr.compare_rust[DefaultInfo].default_runfiles,
+        ),
     )]
 
 # Arguments file for `<name>_compile_comparison` (proposals/measurement_api.md,
 # Step 4b): binds a spec pool's `SimulationsInfo.manifest`,
-# `RunnerPoolInfo.{first_inputs, plans, final_plans}`, and the PDK's compiled
-# cell-devices file in runfiles without changing any pool action.
+# `RunnerPoolInfo.{first_inputs, plans, final_plans}`, the PDK's compiled
+# cell-devices file, and the exec-built Rust comparison worker in runfiles
+# without changing any pool action.
 _compile_comparison_arguments = rule(
     implementation = _compile_comparison_arguments_impl,
     attrs = {
         "cell_devices": attr.label(allow_single_file = [".binpb"], mandatory = True),
+        "compare_rust": attr.label(cfg = "exec", executable = True, mandatory = True),
         "pool": attr.label(mandatory = True, providers = [RunnerPoolInfo, SimulationsInfo]),
     },
 )

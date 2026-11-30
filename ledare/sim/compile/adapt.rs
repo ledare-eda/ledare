@@ -601,7 +601,7 @@ pub fn extract_fixture(fixture: &compile::Fixture) -> Result<ExtractedFixture, S
 /// Returns the Python `device.WhichOneof("kind")` spelling for a device
 /// (`None` for an unset kind), matching every variant of `device::Kind`
 /// exhaustively (decisions/schematics.md).
-fn device_kind_label(kind: Option<&device::Kind>) -> &'static str {
+pub(crate) fn device_kind_label(kind: Option<&device::Kind>) -> &'static str {
     match kind {
         Some(device::Kind::Mosfet(_)) => DeviceKind::Mosfet.name(),
         Some(device::Kind::PdkResistor(_)) => DeviceKind::PdkResistor.name(),
