@@ -5,8 +5,8 @@
 (layout/extraction/marks.rs), field for field: each mark written by
 //ledare/layout/extraction:marks_lines of fields that the test chooses, and
 read back by its reader, with no binding; and the two marks that
-extracted_marks.py's `own_fill_line` and `estimated_squares_line` write
-too, as the lines that they write, which F-2 deletes."""
+extracted_marks.py's `own_fill_line` and `estimated_squares_line` wrote
+too, until deletion F, as the lines that they wrote."""
 
 from __future__ import annotations
 

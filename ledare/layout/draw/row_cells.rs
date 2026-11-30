@@ -77,7 +77,7 @@ fn stands_alone(part: &part_rust_proto::ledare::stick::Part, module: &Module) ->
 /// `declarations` declare, the layout's module `module`'s, named `name`, as
 /// `_row_children` found it: refused where a subcell that stands alone
 /// stands among other cells, or where an instance's cells aren't given as
-/// `ChildCells.of_module` takes them, each after the row's source, in its
+/// `Children::of_module` takes them, each after the row's source, in its
 /// words; the Libraries of the cells of each instance that the rows place,
 /// each top's once, in the order found; and, where any row of cells is,
 /// the modules below the circuit's top and every subcell given.

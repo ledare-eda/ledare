@@ -99,7 +99,7 @@ class Corner:
     layer: str
     net: str
     distance: int
-    # "width" or "space", as `connectivity.cornered` gives it.
+    # "width" or "space", as the crate `cornered` gives it.
     kind: str
     figure: int
 

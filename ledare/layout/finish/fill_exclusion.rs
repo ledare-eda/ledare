@@ -109,7 +109,7 @@ pub struct Flat<'a> {
 }
 
 /// Whether the union of `rects` covers `rect`, of those that overlap it, in
-/// their order (`geometry.covered`).
+/// their order (the crate `geometry`'s `covered`).
 fn covered_by<'a>(rect: &Rect, rects: impl IntoIterator<Item = &'a Rect>) -> bool {
     let near = rects
         .into_iter()

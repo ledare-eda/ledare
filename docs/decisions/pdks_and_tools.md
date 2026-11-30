@@ -1075,7 +1075,7 @@ Its sign-off file names no guideline of the package's deck for it
 compared with the check's; a coded guideline left unnamed doesn't pass unseen,
 as its deck's findings, unjudged, fail the DRC test. The answer is in the
 descriptor, with the tap distance's (`IN_DESCRIPTOR`), as the rows and the
-lowering read it (`Tech.matched_enclosure`, `Tech.holds_matched_cuts`; rows.md,
+lowering read it (`Tech.matched_enclosure`, `Tech::holds_matched_cuts`; rows.md,
 "A matched device's contacts are enclosed by the PDK's figure on every side,
 ..."; routing.md, "A matched device's first vias, ..."), so that its edit reruns
 every layout; a descriptor that leaves it unanswered or answers it by a deck

@@ -173,9 +173,9 @@ buffa_rust_library(
 # both read of native rows, in Rust (proposals/done/rows_in_rust.md, step 12):
 # the gaps, the latch-up reaches and steps and what both read of the gaps
 # and the frames (placed.py), which shapes of frames side by side face
-# each other (facing.py), and a pin's landing window (native_ports.py's
-# `vertical_window`), which ledare.layout._core calls, as the lowering
-# may import it, and the rows' crate links. Built with overflow checks, as
+# each other (facing.py), and a pin's landing window (the old
+# native_ports.py's `vertical_window`), which rows/native.rs calls, as the
+# lowering may import it, and the rows' crate links. Built with overflow checks, as
 # the rows' crate is.
 rust_library(
     name = "placed_rust",

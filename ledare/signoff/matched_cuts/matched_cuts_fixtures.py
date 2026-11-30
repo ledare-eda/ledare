@@ -190,7 +190,7 @@ def _drawn(
     elif via == "rail":
         # Half a um in from the rail's end, clear of the sources' straps: a
         # um in, its m1 pad, taller than the rail, stood 15 nm from M1's
-        # source strap, a notch that finish finds (connectivity.notches).
+        # source strap, a notch that finish finds (the crate connectivity's notch_sites).
         rail_rect = drawing.pins["ground.rail"].rect
         drawn += finish_placed.via(
             tech, "b", rail_rect.x0 + 500, rail_rect.cy, "m1", "m2"

@@ -19,7 +19,7 @@ the schematic's are told of them:
   `swap`, devices/turned.rs). LVS then
   checks the dummies as it checks every device, by their connections and
   sizes, in the netlist that Magic extracts, which stays as extracted.
-* The extraction's names check (`names.check`) takes an extracted device
+* The extraction's names check (the crate `net_names`' `check`) takes an extracted device
   on a reported dummy's nets as that dummy, with the dummies of the flat
   netlist (`names.dummy_devices`) from those of each module (`by_module`).
 * The fingers' recognition (`fingers.py`) reads each cell's dummies from

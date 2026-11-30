@@ -286,15 +286,16 @@ them in an array under its space that those drawn before alone don't make so,
 read as the decks read them, not as the lowering's stricter rule does
 (`array_rule::unspaced_arrays`, "Where the lowering's cuts make a cluster ..."),
 alike. `finish` names where one net's merged metal meets itself corner to corner
-as the decks find it (`connectivity.notches`), which the test reads with the
-rest of `finish`. Not the rest of DRC: a hole that DRC alone would see, as the
-wide metal's space between one net's shapes, it misses. *Rejected:* the golden
-tests alone (they pin what today's preferences draw, not what the proof allows);
-DRC on every size variant (minutes a variant, and it finds what the drawing
-breaks, not that the proof let it); a parameter of `lower` or `draw` that sets
-the rule (a public option that only a test passes); an environment variable
-(block code reads none); perturbing the objective's terms (they are
-lexicographic, and a reordering would test other objectives, not the proof).
+as the decks find it (the crate `connectivity`'s `notch_sites`), which the test
+reads with the rest of `finish`. Not the rest of DRC: a hole that DRC alone
+would see, as the wide metal's space between one net's shapes, it misses.
+*Rejected:* the golden tests alone (they pin what today's preferences draw, not
+what the proof allows); DRC on every size variant (minutes a variant, and it
+finds what the drawing breaks, not that the proof let it); a parameter of
+`lower` or `draw` that sets the rule (a public option that only a test passes);
+an environment variable (block code reads none); perturbing the objective's
+terms (they are lexicographic, and a reordering would test other objectives, not
+the proof).
 
 **The IR fixes what is discrete; the lowering chooses what is continuous, and
 the discrete choices that the IR marks open.** Topology, layers, connectivity
@@ -1881,24 +1882,25 @@ reading the layer from the shapes that the row draws (`facing::held_layer`), as
 the lowering keeps it from the row's bound (next entry). Stacking keeps those
 shapes on the no-straddle layers below or above each top plate, meeting it at
 most (`stacking::plates_clear`, sky130A's capm.10), as the plate's projection
-keeps them in a seam and between frames (`spacing.plate_obstacles`). A row of
-transistors or a tap stands by the rules alone, its well and implant reaching
-past its diffusion by their enclosures, which may stand within the capacitor's
-box. The decks hold no other rule between a MIM capacitor's layers and the
-rows': on sky130A capm.8 keeps `via2` 0.14 um from the top plate, which `m3`'s
-enclosure of `via2` holds once `m3` keeps the plate's space, and gf180mcuD's
-NDMY keeps DE.4's space from another as the rules keep it; every layout that
-moved, stacked or beside another frame, passes DRC and LVS. A resistor's
-clearance, its markers' largest space, stands for rules that the descriptors
-don't give between the markers and other layers, so every shape keeps it, above,
-below and beside, as before. *Rejected:* the clearance kept from its box on
-every layer, as `Layout`'s own `Devices.clearance`, since deleted, asked of
-other devices and as stacking and the frames first kept it (rows stood 1.2 to
-1.4 um from a capacitor where no rule asks it); the plate's space kept from the
-drawn bottom plate alone, as `spacing.obstacles_of` keeps it (a unit's leg is of
-the plate as gf180mcuD's decks grow it, which the box holds); the capacitor's
-layer carried with each row through facing.py's frames and the lowering's
-messages (the shapes that the row owns name it already, as stacking reads them).
+keeps them in a seam and between frames (the crate `spacing`'s
+`plate_obstacles`). A row of transistors or a tap stands by the rules alone, its
+well and implant reaching past its diffusion by their enclosures, which may
+stand within the capacitor's box. The decks hold no other rule between a MIM
+capacitor's layers and the rows': on sky130A capm.8 keeps `via2` 0.14 um from
+the top plate, which `m3`'s enclosure of `via2` holds once `m3` keeps the
+plate's space, and gf180mcuD's NDMY keeps DE.4's space from another as the rules
+keep it; every layout that moved, stacked or beside another frame, passes DRC
+and LVS. A resistor's clearance, its markers' largest space, stands for rules
+that the descriptors don't give between the markers and other layers, so every
+shape keeps it, above, below and beside, as before. *Rejected:* the clearance
+kept from its box on every layer, as `Layout`'s own `Devices.clearance`, since
+deleted, asked of other devices and as stacking and the frames first kept it
+(rows stood 1.2 to 1.4 um from a capacitor where no rule asks it); the plate's
+space kept from the drawn bottom plate alone, as the crate `spacing`'s
+`obstacles_of` keeps it (a unit's leg is of the plate as gf180mcuD's decks grow
+it, which the box holds); the capacitor's layer carried with each row through
+facing.py's frames and the lowering's messages (the shapes that the row owns
+name it already, as stacking reads them).
 
 **A row of a capacitor's bound keeps other metal of its bottom plate's layer the
 plate's space, and the proof keeps unrelated metal that far from the plate.**
@@ -1912,16 +1914,16 @@ layer, which its record that `lower` (and `room`) takes holds as it holds its
 layers (`Object.spaces`, `objects_of`), and the drawing program's request passes
 (draw/lowering_request.rs): an order keeps an item's shapes on that layer at
 least that far from the bound. The proof keeps it too, from the plate drawn
-before the routing, as `spacing.obstacles_of` gives it to the clearance, for
-another net; its own net's metal, which may join the plate (layout_library.md,
-"Capacitor arrays place their units one at a time"), keeps the layer's space
-from it unless the proof takes the two as one conductor ("The lowering fills the
-gap between two shapes of one net ..."), as no pin of the routing is on the
-plate's layer: a via at terminal b down onto the plate is refused. Where the
-capacitor states how far its decks' plate reaches, the proof holds the plate so
-grown from every routed shape of its layer, its own net's too ("The proof holds
-a MIM capacitor's bottom plate as its decks grow it ..."). A lowering given no
-spaces fails where the proof lacks the space to another net;
+before the routing, as the crate `spacing`'s `obstacles_of` gives it to the
+clearance, for another net; its own net's metal, which may join the plate
+(layout_library.md, "Capacitor arrays place their units one at a time"), keeps
+the layer's space from it unless the proof takes the two as one conductor ("The
+lowering fills the gap between two shapes of one net ..."), as no pin of the
+routing is on the plate's layer: a via at terminal b down onto the plate is
+refused. Where the capacitor states how far its decks' plate reaches, the proof
+holds the plate so grown from every routed shape of its layer, its own net's too
+("The proof holds a MIM capacitor's bottom plate as its decks grow it ..."). A
+lowering given no spaces fails where the proof lacks the space to another net;
 `capacitor_terminals_test` checks both. *Rejected:* inferring the bound's space
 in the lowering from the shapes inside it (objects are names for bounds, as the
 entry on a row's layers says of its layers); the spaces as part of
@@ -3070,28 +3072,28 @@ Two shapes, `a` of an earlier frame and `b` of a later one, each where the
 solve's offsets put it, face each other where neither stands above the other by
 their space `s`: `b.y0 < a.y1 + s` and `a.y0 < b.y1 + s`, both vertical
 separations failing; at `s` = 0, where their y-ranges overlap. Their space is
-the rules' (`spacing.obstacles_of`): between two layers the PDK's space between
-them, and on one layer the larger of that and each shape's own space, its
-layer's drawn space, a wide metal's or a capacitor's bottom plate's; a passive
-row's drawing's clearance between its envelope and the other frame's shapes, a
-resistor's every one, a capacitor's those on its bottom plate's layer, as the
-rows above and below it keep it ("Frames of rows stand side by side, ..."); and
-0 for an n+ and a p+ implant, and for a MIM capacitor's top plate's projection
-and metal of its layer, which keep apart by not overlapping, the projection kept
-too where the metal encloses it whole. The required gap at frame `k`'s left edge
-is the least gap between its envelope and frame `k − 1`'s at which every two
-facing shapes of frame `k` and of any earlier frame, each earlier frame at its
-solved place, stand their space apart across, `b.x0 ≥ a.x1 + s`, 0 where none
-face; every earlier frame, not only the one before, as a well can reach past the
-next. The solve's coordinates and the gaps are on the grid, and each distance
-rounds up to it, as placement snaps a frame's offset up. A gap between frames
-that the layout lets widen, `auto` or `at_least(n)`, holds two inequalities: at
-least the stated least between the frames' envelopes, and at least the required
-gap; not at least as placed, which is the rules' at the heights as first placed.
-A pinned gap between frames keeps its meaning, as `place_frames` places it: the
-larger of the stated gap and the required gap, which the solve holds by a
-choice, the stated gap or a pair of facing shapes that asks more and then sets
-it.
+the rules' (the crate `spacing`'s `obstacles_of`): between two layers the PDK's
+space between them, and on one layer the larger of that and each shape's own
+space, its layer's drawn space, a wide metal's or a capacitor's bottom plate's;
+a passive row's drawing's clearance between its envelope and the other frame's
+shapes, a resistor's every one, a capacitor's those on its bottom plate's layer,
+as the rows above and below it keep it ("Frames of rows stand side by side,
+..."); and 0 for an n+ and a p+ implant, and for a MIM capacitor's top plate's
+projection and metal of its layer, which keep apart by not overlapping, the
+projection kept too where the metal encloses it whole. The required gap at frame
+`k`'s left edge is the least gap between its envelope and frame `k − 1`'s at
+which every two facing shapes of frame `k` and of any earlier frame, each
+earlier frame at its solved place, stand their space apart across,
+`b.x0 ≥ a.x1 + s`, 0 where none face; every earlier frame, not only the one
+before, as a well can reach past the next. The solve's coordinates and the gaps
+are on the grid, and each distance rounds up to it, as placement snaps a frame's
+offset up. A gap between frames that the layout lets widen, `auto` or
+`at_least(n)`, holds two inequalities: at least the stated least between the
+frames' envelopes, and at least the required gap; not at least as placed, which
+is the rules' at the heights as first placed. A pinned gap between frames keeps
+its meaning, as `place_frames` places it: the larger of the stated gap and the
+required gap, which the solve holds by a choice, the stated gap or a pair of
+facing shapes that asks more and then sets it.
 
 The rules between two frames' shapes are placement's ("Frames of rows stand side
 by side, ..."), between every two frames, the later right of the earlier, as
@@ -3824,20 +3826,19 @@ space outside it or the least width inside it: a corner gap, a neck between two
 concave corners, or a corner that it touches at a point, which both PDKs' decks
 find by a space and a width check with a euclidean metric on the merged layer,
 on every routing conductor (`corner_check_test`, on corner_cases.py's shapes).
-It reads them as the decks' engine finds them, which a test holds it to
-(`connectivity.cornered`, the crate `cornered`: layout_library.md, "Every shape
-has a net, ..."), the edge pairs of KLayout's checks whose projections on each
-other don't overlap, the facing ones being the gaps above; the lack names the
-two shapes whose corners meet there, a fill's its objects. It judges the merged
-metal, not two shapes: a third shape can move a concave corner of two without
-widening their junction, which each pair's own geometry holds. No fill closes
-such a meeting: it would stand beyond the shapes, where nothing of the solve's
-keeps room. No layout of the blocks, their size variants or Ledare's fixtures
-draws one (!499); the two pairs of one conductor corner to corner that !491
-found, the buck stage's on sky130A and the `widths wide` fixture's on gf180mcuD,
-have the net's metal between their corners. What the lowering doesn't see,
-native metal and direct drawing, `finish` names (layout_library.md, "Every shape
-has a net, ...").
+It reads them as the decks' engine finds them, which a test holds it to (the
+crate `cornered`: layout_library.md, "Every shape has a net, ..."), the edge
+pairs of KLayout's checks whose projections on each other don't overlap, the
+facing ones being the gaps above; the lack names the two shapes whose corners
+meet there, a fill's its objects. It judges the merged metal, not two shapes: a
+third shape can move a concave corner of two without widening their junction,
+which each pair's own geometry holds. No fill closes such a meeting: it would
+stand beyond the shapes, where nothing of the solve's keeps room. No layout of
+the blocks, their size variants or Ledare's fixtures draws one (!499); the two
+pairs of one conductor corner to corner that !491 found, the buck stage's on
+sky130A and the `widths wide` fixture's on gf180mcuD, have the net's metal
+between their corners. What the lowering doesn't see, native metal and direct
+drawing, `finish` names (layout_library.md, "Every shape has a net, ...").
 
 Holding a routed shape apart from its net's metal drawn before the routing only
 where their nets differed let the solve reach a gap that `finish` refuses, a
@@ -5660,23 +5661,23 @@ in Rust that G13 calls (the crate `end_pads`, through the finish's
 `relaxed_fill`) and the room calls (`via_rows::end_room`): the end of a line at
 most twice the cut's width, its span 500 nm past the cut on one side alone,
 through the cut's centre, its pad that span across the line and the cut along
-it, each grown by the cut's end enclosure (`Tech.end_pad_reach`). The room reads
-it on the via's pads, the wires that the IR says leave the via, from its point
-on as the lowering draws them (half their width past it), as drawn and as G13
-widens a least-wide one, and, at the far station of a side where a wire leaves,
-every metal that the routing the wire leads to may stand there wherever the
-solve sets it (`Leaving.far`, `open`; `graph_footprints::reached`): each subset
-of the spans about the line of the pads of the vias along its line, in every way
-and option of their cuts, and of the wires at its points, and, where a wire
-turns off the line or native metal (a pin's, a rail's, a track's) stands there,
-a span from the line as far as the reading pads, twice the cut's width from the
-lower of the cut's centre and the narrowest drawn wire's edge, as every metal
-through the cut's centre at the station holds the line and with it that edge,
-the lowering drawing a wire past its ends by half its width. So a run's end is
-one, and the far cut of two along a pad that no wire leaves, which G13 reads as
-a line of its own; a run through a via, or a wide one, none; and a run's end
-whose wire turns off 630 nm on, which G13 pads as far as the turn's span
-reaches, its room on gf180mcuD's m2 reaching 0.455 um from the line on the
+it, each grown by the cut's end enclosure (`Tech::end_pad_reach`). The room
+reads it on the via's pads, the wires that the IR says leave the via, from its
+point on as the lowering draws them (half their width past it), as drawn and as
+G13 widens a least-wide one, and, at the far station of a side where a wire
+leaves, every metal that the routing the wire leads to may stand there wherever
+the solve sets it (`Leaving.far`, `open`; `graph_footprints::reached`): each
+subset of the spans about the line of the pads of the vias along its line, in
+every way and option of their cuts, and of the wires at its points, and, where a
+wire turns off the line or native metal (a pin's, a rail's, a track's) stands
+there, a span from the line as far as the reading pads, twice the cut's width
+from the lower of the cut's centre and the narrowest drawn wire's edge, as every
+metal through the cut's centre at the station holds the line and with it that
+edge, the lowering drawing a wire past its ends by half its width. So a run's
+end is one, and the far cut of two along a pad that no wire leaves, which G13
+reads as a line of its own; a run through a via, or a wide one, none; and a
+run's end whose wire turns off 630 nm on, which G13 pads as far as the turn's
+span reaches, its room on gf180mcuD's m2 reaching 0.455 um from the line on the
 turn's side rather than the run's 0.23 um: before the room read the far station,
 a wall of another net 0.54 um from such a line held its room and took G13's pad.
 Metal of the net's that no wire of the via leads to, a loop of its routing back
@@ -5684,9 +5685,9 @@ to a station or a shape drawn before the routing, isn't read; nor are two vias
 of one line nearer than their cuts' space. The room is that box grown on every
 side by what G13's width pass, which runs before it reads the pads, widens each
 edge of a least-wide line, half the relaxed width's increase rounded up to the
-grid (`Tech.end_room_growth`: 15 nm on m2 to m4, 25 nm on m5), so that a line of
-another net that it widens toward the pad leaves the pad its space: without it,
-the current DAC's diagram kept 25 of its 27 pads at via2 blocked, each by a
+grid (`Tech::end_room_growth`: 15 nm on m2 to m4, 25 nm on m5), so that a line
+of another net that it widens toward the pad leaves the pad its space: without
+it, the current DAC's diagram kept 25 of its 27 pads at via2 blocked, each by a
 neighbouring column widened 15 nm into the pad's space. It is known before the
 solve, from the IR and each option's pads, once every via's pads are known. The
 decide pass reads it, and its decision carries each via's at the option that the
@@ -6403,16 +6404,16 @@ what metal over a gate does to its channel's stress and hydrogen passivation.
   gate (`li`, the metals and a MIM capacitor's top plate,
   `statements::COVERING`, which a test holds to `matching.METALS`), of any net,
   the members' own included, over each member's channels, as the fingers'
-  recognition finds them (`fingers.channels`). Held, each member has 0 % on
-  every layer, which passes the same metal, no unrelated conductors and no MIM
-  above alike. **It is the finished group's coverage, the union of every
-  drawing's metal over its gates**, the subcells' and the placed blocks' with
-  the layout's own, not the statement's drawing's routing alone, as the matching
-  test measures the group on the finished cell: a subcell's metal over a gate
-  that the block's routing never crosses fails `"none"`, and `finish` refuses
-  it. Waivers are another matter: a drawing's `allow_unrelated_conductors`
-  covers its own drawing alone ("Waivers of a matched group across a cut", under
-  the subcells' entry).
+  recognition finds them (the crate `fingers`' `channels`). Held, each member
+  has 0 % on every layer, which passes the same metal, no unrelated conductors
+  and no MIM above alike. **It is the finished group's coverage, the union of
+  every drawing's metal over its gates**, the subcells' and the placed blocks'
+  with the layout's own, not the statement's drawing's routing alone, as the
+  matching test measures the group on the finished cell: a subcell's metal over
+  a gate that the block's routing never crosses fails `"none"`, and `finish`
+  refuses it. Waivers are another matter: a drawing's
+  `allow_unrelated_conductors` covers its own drawing alone ("Waivers of a
+  matched group across a cut", under the subcells' entry).
 - **Each gate recognised in the drawing that drew it.** `finish`'s check and
   G13's keep-off, for this statement and for a group that asks for no unrelated
   conductors, find the gates of the layout's own drawings, the cell's and each

@@ -20,13 +20,13 @@ shapes alone, so that they recognise the same devices alike.
   area are all of one net; they need not enclose it (the fill's exclusion
   checks its own containment).
 
-`strips` and `plates` return what they find, by the shapes' indices in
-the sequence given, with what is wrong with every other body and top
-plate, for each reader to report in its own words.
+Both are the crate `passive_shapes`' (devices/passive_shapes.rs), whose
+`strips` the Rust's readers call. `plates` returns what it finds, by the
+shapes' indices in the sequence given, with what is wrong with every other
+top plate, for each reader to report in its own words.
 
-They are the crate `passive_shapes` (devices/passive_shapes.rs), which this
-module calls through ledare.layout._core (proposals/layout_in_rust.md, step
-3). They take exactly what they state: `shapes` a list or a tuple of
+It calls the crate through ledare.layout._core (proposals/layout_in_rust.md,
+step 3), and takes exactly what it states: `shapes` a list or a tuple of
 `Shape`s, each a list, tuple and `Shape` itself, read whole, and `rules` a
 pdk_pb2 `LayoutRules`, as protobuf's serializer writes it (one whose bytes
 don't decode and encode back to themselves is a ValueError); anything else
@@ -66,31 +66,12 @@ NAMES: dict[Side, str] = {
 
 
 @dataclass(frozen=True)
-class Strip:
-    """A resistor's strip, by its shapes' indices: its body, and the heads
-    on its start and on its end (`ENDS`), each end's of one net."""
-
-    body: int
-    direction: Direction
-    start: tuple[int, ...]
-    end: tuple[int, ...]
-
-
-@dataclass(frozen=True)
 class Plate:
     """A MIM capacitor's top plate and the shapes of its bottom plate under
     it, of one net, by their indices, the first lowest."""
 
     top: int
     bottoms: tuple[int, ...]
-
-
-def strips(
-    shapes: list[Shape] | tuple[Shape, ...], rules: pdk_pb2.LayoutRules
-) -> tuple[list[Strip], list[tuple[int, str]]]:
-    """Each strip of `shapes`, by the resistor layouts of `rules`, and each
-    other body, by its index, with what is wrong with it."""
-    return _core.passive_strips(shapes, rules)
 
 
 def plates(

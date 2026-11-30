@@ -34,7 +34,7 @@ pub struct Flat {
 }
 
 /// A pin of a block placed in the cell, at any depth, where it stands in
-/// the cell, as `_flattened` gives it (connectivity.py's `PlacedPin`): the
+/// the cell, as `_flattened` gives it (the crate `connectivity`'s `PlacedPin`): the
 /// path of the block's instance, the pin's port, its net as the cell
 /// names it, its layer and its rectangle, and whether the block was drawn
 /// elsewhere.

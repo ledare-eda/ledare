@@ -166,7 +166,7 @@ fn a_pad_that_a_withdrawn_pad_covered_goes_without_too() {
         ]
     );
     // The drawing has no notch, which `Layout.finish` refuses and DRC
-    // finds (the Python's `connectivity.notches`).
+    // finds (the crate's `notch_sites`).
     let mut drawn: Vec<Kept> = obstacles.iter().map(|o| o.shape.clone()).collect();
     for o in &found {
         drawn.extend(o.pad.iter().map(|p| p.shape.clone()));

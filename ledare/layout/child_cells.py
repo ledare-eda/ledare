@@ -14,7 +14,8 @@ and the parameters that made the instance's block (`Block.origin`), for a
 test's fixture that places it by the cell's own `Cell.place`. A row
 of cells that the rows' placement places (`Layout.place_rows`'s
 `instances`) finds each instance's cell by its module's name instead, the
-Library's `top`, which needs no origin: a stick diagram's parent, whose
+Library's `top`, which needs no origin (the crate `child_cells`, in the
+drawing program): a stick diagram's parent, whose
 schematic the draw step reads from its circuit, is given its children's
 Libraries alone (`ChildCell.of_library`).
 
@@ -30,15 +31,12 @@ target declares its children, and theirs in turn.
 
 from __future__ import annotations
 
-import importlib
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any, Protocol
 
 from google.protobuf.message import Message
 
-from ledare import parameters
 from ledare.layout import cell_pb2, golden_pb2
 from ledare.layout.cell import Cell, from_library
 from ledare.layout.errors import LayoutError
@@ -84,12 +82,13 @@ def _key(generator: Generator[Any], parameters: Message) -> tuple[int, bytes]:
 
 
 class ChildCells:
-    """The cells of the blocks that a layout places, each a `ChildCell`:
+    """The cells of the blocks that a layout places, each a `ChildCell`,
     found by the generator and the parameters that made an instance's block
-    (`cell`, for a fixture that places it by `Cell.place`), or by the
-    module that the instance names (`of_module`, for a row of cells). Each
-    library is made into a `Cell` once, when first placed, so that the
-    instances of one child share it, however they found it."""
+    (`cell`, for a fixture that places it by `Cell.place`). A row of cells
+    finds them by the module that the instance names instead, in the drawing
+    program (the crate `child_cells`' `Children::of_module`). Each library is
+    made into a `Cell` once, when first placed, so that the instances of one
+    child share it."""
 
     def __init__(self, cells: Iterable[ChildCell] = ()) -> None:
         self._cells: dict[tuple[int, bytes], ChildCell] = {}
@@ -150,48 +149,6 @@ class ChildCells:
             )
         return self._made_of(child)
 
-    def of_module(self, name: str, module: str, pdk: Pdk) -> ChildCell:
-        """The cells given of instance `name`'s module, `module`, on `pdk`,
-        found by the module's name, their Library's `top`, as a row of
-        cells finds them (decisions/layout_library.md, "A placed block's
-        cell is the one that its own layout drew, ..."), however they were
-        given: a LayoutError, naming the instance, the module and the fix,
-        where none are, where two given are different, as a layout holds
-        one cell of a name, or where they are drawn on another PDK."""
-        found: list[ChildCell] = []
-        for child in self:
-            if child.library.top == module and child.library not in (
-                f.library for f in found
-            ):
-                found.append(child)
-        if not found:
-            raise LayoutError(
-                f"{name}: no cells of its module, {module}, are given. A layout "
-                "places a block as the cell that the block's own layout drew, "
-                "given to it as data, found by its module's name in a row of "
-                "cells: name the block's target in the parent's `children` "
-                "(ledare_block), whose layout's cells the build then gives the "
-                "parent's layout"
-            )
-        if len(found) > 1:
-            raise LayoutError(
-                f"{name}: the cells given of its module, {module}, differ, from "
-                f"{' and from '.join(f.source for f in found)}, and a layout holds "
-                f"one cell of a name: two different cells are named {module}"
-            )
-        (child,) = found
-        if child.library.pdk != pdk.name:
-            raise LayoutError(
-                f"{name} ({module}): the cells given of it, from {child.source}, "
-                f"are drawn on {child.library.pdk}, not on {pdk.name}"
-            )
-        return child
-
-    def cell_of(self, child: ChildCell) -> Cell:
-        """The `Cell` of `child`, one of these cells (`of_module`), made
-        once, as `cell` makes it."""
-        return self._made_of(child)
-
     def _missing(self, name: str, block: Block, origin: Origin) -> str:
         others = sorted(
             {c.source for c in self._cells.values() if c.generator is origin.generator}
@@ -212,56 +169,6 @@ class ChildCells:
             "to the layout (ledare.layout.child_cells.drawn, a layout's "
             "`draw`'s `children`)"
         )
-
-
-def read(
-    children: Sequence[str],
-    cells: Sequence[str],
-    locate: Callable[[str], Path] = Path,
-) -> ChildCells:
-    """The cells that a parent's children's own layout actions drew, as the
-    build gives them to a program that draws the parent: each child as a
-    `--child` argument, "<field>|<target>|<module:function>|<path>", the
-    field of the parent's parameters that it fills in, its target, its
-    schematic generator and its built parameter file (ledare/child.py), and
-    its cells as a `--child-cells` argument, "<field>|<path>", the binary
-    Library that its layout action wrote; each file found by `locate` (a
-    runfile's, for a program that `bazel run` runs). A ValueError for cells
-    of no child's field, a field's cells given twice, or a child without
-    them."""
-    paths: dict[str, str] = {}
-    for argument in cells:
-        field, _, path = argument.partition("|")
-        if field in paths:
-            raise ValueError(f"--child-cells gives {field}'s cells twice")
-        paths[field] = path
-    found: list[ChildCell] = []
-    for argument in children:
-        field, target, reference, path = argument.split("|")
-        if field not in paths:
-            raise ValueError(f"--child-cells gives no cells of {field} ({target})")
-        generator = _generator(reference)
-        found.append(
-            ChildCell(
-                generator,
-                parameters.read_file(locate(path), generator.parameters_type, path),
-                cell_pb2.Library.FromString(locate(paths.pop(field)).read_bytes()),
-                f"{target}'s layout",
-            )
-        )
-    if paths:
-        raise ValueError(f"--child-cells names no child's field: {', '.join(paths)}")
-    return ChildCells(found)
-
-
-def _generator(reference: str) -> Generator[Message]:
-    """The schematic generator that `reference`, "module:function", names."""
-    module, _, attribute = reference.partition(":")
-    imported = getattr(importlib.import_module(module), attribute)
-    if not isinstance(imported, Generator):
-        raise TypeError(f"{reference} is not a schematic generator")
-    found: Generator[Message] = imported
-    return found
 
 
 class Drawing(Protocol):
@@ -501,8 +408,8 @@ def _unplaced(
     that it places, drawn at the parameters of their fields of `block`'s,
     each given by its module alone, where it is one that `block` places.
     The build gives a parent's draw step every declared child's cells, and
-    a row of cells refuses two different cells of one module
-    (`ChildCells.of_module`): a child declared at parameters that draw a
+    a row of cells refuses two different cells of one module (the crate
+    `child_cells`' `Children::of_module`): a child declared at parameters that draw a
     module's other cells, beside the one that the schematic places, is
     refused in a tool's process too, as the build refuses it."""
     given = block.origin.parameters if block.origin is not None else None

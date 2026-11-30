@@ -491,89 +491,88 @@ the extension's own, whose Rust value it reads without a call of Python's (any
 other object by its four ints), and of a `Shape` it reads the layer, rectangle
 and net; it reads a row's `Group`, its MOSFET and the schematic's devices'
 fields by their attributes, once each, and returns ints, indices, strs and
-tuples of them, of which the wrapper makes Python's values, such as spacing's
-`Obstacle`s of the shapes that it was given or the devices' own dataclasses, a
-dummy's MOSFET among them. The statements' checks (statements.py) read a
-statement's dataclass so, by `isinstance` against statements.py's own classes,
-each field's value as a block gave it: an exact str, int or bool by its value,
-and any other as the Python object, which the crate reads through Python's own
-operations only where the check reads it (the crate `statements`' `Value` and
-`Object`), so that its own check and its text give the Python's words and
-exceptions on any value; the checks of one statement against others compare them
-by Python's `==`, and read the typed records of the statements that pass their
-own checks (proposals/done/lowering_in_rust.md, Exactness). The statements'
-check is the one implementation (`statements::stating` and its variants, by
-which the drawing program and a procedural layout's host validate statements),
-and its semantics are the crate's, on plain values: the statements' classes are
-final, so that `Layout.state` took a statement of one of statements.py's classes
-itself, its strs `str` itself, in its fields and their items, which `_core`
-refused else with a TypeError that said what it was, as the Python's semantics
-of a subclass, its `isinstance` and `type(...) is` and a str subclass's own
-equality and hash, are no longer anyone's to keep (Python's statement checks,
-used where a statement's message is decoded, statements_messages.py's
-`statement_of_message`, still read a subclass's statement as its class's, as
-statements_test holds). It reads the statements, those stated before and those
-of the call, through a trait (`statements::Given`) that gave, of Python's
-objects, each one's kind, its values as written, its text, by its own `format`,
-and their comparisons by `is`, `==` and `in`, a tuple apart from a list and two
-sets of one value alike, until step 17 deleted `Layout`, and gives of the typed
-records, the drawing program's and a procedural layout's host's, the records'
-(`statements::Typed`). Every check of one statement against the others of the
-call reads their typed records, each where the check first reads their values,
-so that a call whose later statement fails its own check is refused in that
-statement's words when its turn comes; but for two checks that read no values of
-another statement, which read one that its own check would refuse by its kind,
-as the Python did: a second cuts' mode, refused by its text, and another
-statement of matched devices' least enclosures beside one of every matched
-device. A piece with caches holds them in its Rust value: the tap distance's
-`Distances` (rows/taps/taps.py) holds a `taps::Distances`, which keeps each
-region's paths as it finds them; its drawing gives back the `Rect`s that it was
-given. A value's data may be in both languages, and its own methods only as "A
-value type's data may be in both languages, ..." allows (`Group.regions`, which
-the rows' planning reads); every other step is in Rust alone. Where Python
-iterated a set, the wrapper gives its order (a row's widths, which say the first
-too narrow for its contacts). The answers are Python's, as decisions/rows.md's
-"The placement computes as another language can, ..." asks, but where Python's
-float rounded: geometry's `encloses` and the tap distance's regions compare
-doubled midpoints as ints where Python compared float midpoints, the same for
-every edge within 2^52 nm of the origin, and spacing's messages write lengths in
-um as Python does at any length. The devices' crate is built with overflow
-checks: arithmetic past 64 bits, which Python's ints would hold and no layout
-reaches, panics rather than wraps, which Python raises as `PanicException`, a
-`BaseException`, not an `Exception`; the divisions (`floor`, `ceil`), the arrays
-of cuts (`primitives::cuts`), the tap rows (`mos::tap_row`) and a row's gates
-(`mos::mos_row`), the stacks of vias and their rows (`via`, `row_regions`) and
-the pads' growth (`enclose_rects`, `at_least`) refuse it instead, as the rules
-refuse a length past 64 bits, Python's `OverflowError`. `Rect`'s methods check
-their own, as rustc compiles a small method into the crate that calls it, with
-that crate's flags, where it wrapped. The rows' declarations
-(rows/declarations.py) hold a `Declarations` of `_placement`, made with their
-classes and their errors, as `Tech` is made with `TechError`: it reads a
-declaration by its attributes, an argument that a check may find of the wrong
-type as its value, with its repr where it is none of Python's plain values, and
-the circuit's MOSFETs as their messages' bytes, and raises `DeclarationError` or
-`RowsError` with the crate's words. A planned row comes back as each planned
-group's device, fingers, turning and matching, of which native.py makes
-`mos.Group`s with the caller's own MOSFETs, in its own `MosRow`, Python's
-dataclass, whose data the crate's marked struct holds. The words of a well space
-are the crate `taps`'s (`describe_space`), which the rows' check and sign-off's
-tap-distance check write in Rust. On the rows of the blocks' layouts a placement
-takes 0.81 of its time before, 1.08 at worst (the voltage divider's 0.4 ms),
-though a call that read little of many rows cost more than Python's did (the
-stacking's wells, 27 µs against 20). The assembly, of rows or of frames, is the
-crate's too (rows/native.rs's `place` and `place_frames`), on messages
-(rows/placement.proto), so that a placement crosses once and the stages' values
-never leave the crate: native.py's `declared` has the extension write the
-declarations as Python gave them into a `PlaceRequest` (`Requests`, made with
-the declarations' classes: a declaration by its attributes, an argument, a gap
-or an alignment that a check may refuse as its value, an item that is no
-declaration by the name that it has), with the gaps that a lowering found;
-rows/inputs.py has the crate `rows_inputs` fill in the rest of a layout's
-(`_placement.request`): the descriptor, the layout's module and what its
-statements give, the matched devices, the groups and the nets, each crossing as
-its message's bytes, the statements as statements_messages.py writes them;
-`_placement.place` takes its bytes and returns a `PlaceResult`'s, whose `Placed`
-`placed` reads into a `NativeRows` of Python's values that keeps the
+tuples of them, of which the wrapper makes Python's values, such as the devices'
+own dataclasses, a dummy's MOSFET among them. The statements' checks
+(statements.py) read a statement's dataclass so, by `isinstance` against
+statements.py's own classes, each field's value as a block gave it: an exact
+str, int or bool by its value, and any other as the Python object, which the
+crate reads through Python's own operations only where the check reads it (the
+crate `statements`' `Value` and `Object`), so that its own check and its text
+give the Python's words and exceptions on any value; the checks of one statement
+against others compare them by Python's `==`, and read the typed records of the
+statements that pass their own checks (proposals/done/lowering_in_rust.md,
+Exactness). The statements' check is the one implementation
+(`statements::stating` and its variants, by which the drawing program and a
+procedural layout's host validate statements), and its semantics are the
+crate's, on plain values: the statements' classes are final, so that
+`Layout.state` took a statement of one of statements.py's classes itself, its
+strs `str` itself, in its fields and their items, which `_core` refused else
+with a TypeError that said what it was, as the Python's semantics of a subclass,
+its `isinstance` and `type(...) is` and a str subclass's own equality and hash,
+are no longer anyone's to keep (Python's statement checks, used where a
+statement's message is decoded, statements_messages.py's `statement_of_message`,
+still read a subclass's statement as its class's, as statements_test holds). It
+reads the statements, those stated before and those of the call, through a trait
+(`statements::Given`) that gave, of Python's objects, each one's kind, its
+values as written, its text, by its own `format`, and their comparisons by `is`,
+`==` and `in`, a tuple apart from a list and two sets of one value alike, until
+step 17 deleted `Layout`, and gives of the typed records, the drawing program's
+and a procedural layout's host's, the records' (`statements::Typed`). Every
+check of one statement against the others of the call reads their typed records,
+each where the check first reads their values, so that a call whose later
+statement fails its own check is refused in that statement's words when its turn
+comes; but for two checks that read no values of another statement, which read
+one that its own check would refuse by its kind, as the Python did: a second
+cuts' mode, refused by its text, and another statement of matched devices' least
+enclosures beside one of every matched device. A piece with caches holds them in
+its Rust value: the tap distance's `Distances` (rows/taps/taps.py) holds a
+`taps::Distances`, which keeps each region's paths as it finds them; its drawing
+gives back the `Rect`s that it was given. A value's data may be in both
+languages, and its own methods only as "A value type's data may be in both
+languages, ..." allows (`Group.regions`, which the rows' planning reads); every
+other step is in Rust alone. Where Python iterated a set, the wrapper gives its
+order (a row's widths, which say the first too narrow for its contacts). The
+answers are Python's, as decisions/rows.md's "The placement computes as another
+language can, ..." asks, but where Python's float rounded: geometry's `encloses`
+and the tap distance's regions compare doubled midpoints as ints where Python
+compared float midpoints, the same for every edge within 2^52 nm of the origin,
+and spacing's messages write lengths in um as Python does at any length. The
+devices' crate is built with overflow checks: arithmetic past 64 bits, which
+Python's ints would hold and no layout reaches, panics rather than wraps, which
+Python raises as `PanicException`, a `BaseException`, not an `Exception`; the
+divisions (`floor`, `ceil`), the arrays of cuts (`primitives::cuts`), the tap
+rows (`mos::tap_row`) and a row's gates (`mos::mos_row`), the stacks of vias and
+their rows (`via`, `row_regions`) and the pads' growth (`enclose_rects`,
+`at_least`) refuse it instead, as the rules refuse a length past 64 bits,
+Python's `OverflowError`. `Rect`'s methods check their own, as rustc compiles a
+small method into the crate that calls it, with that crate's flags, where it
+wrapped. The rows' declarations (rows/declarations.py) hold a `Declarations` of
+`_placement`, made with their classes and their errors, as `Tech` is made with
+`TechError`: it reads a declaration by its attributes, an argument that a check
+may find of the wrong type as its value, with its repr where it is none of
+Python's plain values, and the circuit's MOSFETs as their messages' bytes, and
+raises `DeclarationError` or `RowsError` with the crate's words. A planned row
+comes back as each planned group's device, fingers, turning and matching, of
+which native.py makes `mos.Group`s with the caller's own MOSFETs, in its own
+`MosRow`, Python's dataclass, whose data the crate's marked struct holds. The
+words of a well space are the crate `taps`'s (`describe_space`), which the rows'
+check and sign-off's tap-distance check write in Rust. On the rows of the
+blocks' layouts a placement takes 0.81 of its time before, 1.08 at worst (the
+voltage divider's 0.4 ms), though a call that read little of many rows cost more
+than Python's did (the stacking's wells, 27 µs against 20). The assembly, of
+rows or of frames, is the crate's too (rows/native.rs's `place` and
+`place_frames`), on messages (rows/placement.proto), so that a placement crosses
+once and the stages' values never leave the crate: native.py's `declared` has
+the extension write the declarations as Python gave them into a `PlaceRequest`
+(`Requests`, made with the declarations' classes: a declaration by its
+attributes, an argument, a gap or an alignment that a check may refuse as its
+value, an item that is no declaration by the name that it has), with the gaps
+that a lowering found; rows/inputs.py has the crate `rows_inputs` fill in the
+rest of a layout's (`_placement.request`): the descriptor, the layout's module
+and what its statements give, the matched devices, the groups and the nets, each
+crossing as its message's bytes, the statements as statements_messages.py writes
+them; `_placement.place` takes its bytes and returns a `PlaceResult`'s, whose
+`Placed` `placed` reads into a `NativeRows` of Python's values that keeps the
 declarations given, each row's found by its name, and the message, or whose
 `Problems` it raises, in the crate's words with the declarations placed
 (`DeclarationError.invalid_native`), or as the class that the failure names. A
@@ -624,20 +623,21 @@ the crate's behaviour tested through PyO3, apart from the crate).
 **A value type's data may be in both languages, but its logic only where a test
 holds the Rust's copy to Python's: a method of the Rust's type, listed and
 tested, which the build checks, and nothing inline, which review checks.**
-Python's own value types (`Obstacle`, `Group`, the devices' other dataclasses,
-the rows' records, the statements, `Cornered`, `Facing`) have Rust structs of
-the same data, which the extension reads Python's values into, each marked where
-it is defined by a doc line among its attributes that names the Python type
-("Mirrored: `ledare.layout.spacing.Obstacle`."); so do the crates' own structs
-of the data of the extension's `Shape` and `Pin` (the spacing's, the devices'
-and the statements'), as a function of Python's on them may have a copy there. A
-method of theirs that the Rust needs, or a function on them, is a method of the
-marked struct, in the file that defines it, never a free function or arithmetic
-written inline on its fields, and is listed in the `mirrored!` of the extension
-that links its crate (the macro is the crate `mirrored`'s): core_extension.rs's,
-or placement_extension.rs's for the rows' crate, which `_core` doesn't link, as
-the lowering may import `_core` but not the placement. It is listed by its path,
-its crate's and module's, and its trait's for a trait's
+Python's own value types (`Group`, the devices' other dataclasses, the rows'
+records, the statements, `Cornered`, `Facing`) have Rust structs of the same
+data, which the extension reads Python's values into, each marked where it is
+defined by a doc line among its attributes that names the Python type
+("Mirrored: `ledare.layout.rows.facing.Facing`."), as is a type whose methods
+are the Rust's alone, as listed below; so do the crates' own structs of the data
+of the extension's `Shape` and `Pin` (the spacing's, the devices' and the
+statements'), as a function of Python's on them may have a copy there. A method
+of theirs that the Rust needs, or a function on them, is a method of the marked
+struct, in the file that defines it, never a free function or arithmetic written
+inline on its fields, and is listed in the `mirrored!` of the extension that
+links its crate (the macro is the crate `mirrored`'s): core_extension.rs's, or
+placement_extension.rs's for the rows' crate, which `_core` doesn't link, as the
+lowering may import `_core` but not the placement. It is listed by its path, its
+crate's and module's, and its trait's for a trait's
 (`devices::mos::Group::region`, `cornered::Cornered::Ord::cmp`,
 `rows::declarations::Taps::on`, whose defaults are `Taps`'), with the Python
 that it copies. mirrored_test.py calls each listed copy through its extension's
@@ -649,10 +649,10 @@ holds, the copy says so, by None or a panic (`Facing::need` past 64 bits), and
 the test holds it to that; where Python raises, by the error's words
 (`Group::region`'s, `Gap::at_least`'s) or a KeyError's key. A method whose
 Python went while the Rust kept it, as `Group::flip`, `MosRow::bulk` and
-`Facing::faces` did in deletion E, is the Rust's alone: listed apart
-(mirrored_test.py's `RUST_ONLY`), as the build checks every method of a marked
-type, with no copy to hold it to, and tested in its crate on the cases that its
-copy had.
+`Facing::faces` did in deletion E, and `Obstacle::clears` with its type's Python
+in deletion F, is the Rust's alone: listed apart (mirrored_test.py's
+`RUST_ONLY`), as the build checks every method of a marked type, with no copy to
+hold it to, and tested in its crate on the cases that its copy had.
 
 `Rect`, `Transform`, `Shape` and `Pin` are no copies: they are the extension's
 types, `_core`'s `Rect` and `Transform` holding `geometry::Rect` and
@@ -700,13 +700,13 @@ is narrower than a dataclass's, as no caller needed more:
 A `Rect` holds its edges twice, the Rust's ints and the Python ints that it was
 given, which its attributes give without a call, as a slot's are read, as
 Python's layout code reads edges in its loops. A function of Python's whose
-answer the Rust has too calls it: connectivity.py's `facing_gap` and
-`Instance.move` (`Transform.moved`). The rows' extension, `_placement`, which
-doesn't link `_core`, reads a `Rect` by its attributes and gives back ints, of
-which the rows' Python makes `_core`'s `Rect`s, so that Python has one `Rect`.
-Drawing every block's layout, its Python with the lowering's results given,
-takes 0.68 of the time that it took with the dataclasses (35.3 s to 23.9 s over
-the 59 layouts of the blocks; no block slower), and the layout's tests 0.95.
+answer the Rust has too calls it, as `Instance.move` does (`Transform.moved`).
+The rows' extension, `_placement`, which doesn't link `_core`, reads a `Rect` by
+its attributes and gives back ints, of which the rows' Python makes `_core`'s
+`Rect`s, so that Python has one `Rect`. Drawing every block's layout, its Python
+with the lowering's results given, takes 0.68 of the time that it took with the
+dataclasses (35.3 s to 23.9 s over the 59 layouts of the blocks; no block
+slower), and the layout's tests 0.95.
 
 The test entry point quiets the panic hook on its calling thread for the call
 alone, including unwinding, while PyO3 still raises the panic for the test to
@@ -1204,25 +1204,25 @@ without one, as the net's metal already covered the room, and 202 of the 244 a
 pad, 138 with a fill; the fill is 410 rectangles, 40 µm². sky130A's descriptor
 names no end pads, so nothing is filled there. A pad that the finished drawing
 leaves in a notch, a gap or a corner meeting of its net's metal that `finish`
-refuses (`connectivity.notch_sites`, the rule that `connectivity.notches` reads)
-goes without, its fill with it, with every pad that mirroring or a matched group
-ties to it and theirs in turn, so that each mirror pair and group stays padded
-alike (the crate `relaxed_pads`' `withdrawn_notches`): the rounds judge each pad
-among what is drawn so far, and a later reading that reads an end again, on the
-line that the pads widened, withdraws its pad where the new line takes none,
-though the pads judged beside it found the room between them and more of their
-net covered by it and took no fill. An inverter with a well tap between its rows
-on gf180mcuD drew such a pad 205 nm from the contact's relaxed enclosure, under
-m1's 230, which `finish` refused; none of the layouts that the golden tests draw
-has one. Last, an end that the pass left without a pad keeps its outcome only
-where the finished drawing still reads it, by the reading that judged it (the
-crate `relaxed_pads`' `still_ends`): a later reading reads again only the ends
-that it finds, so a pad drawn after an end was judged, which covers it or makes
-its line no narrow line's end, as a via2's pad does a via3's end on m3 at the
-same place, left an outcome of an end that the finished cell doesn't have, which
-the DRC test now refuses (verification.md, "G13's check reads the finished cell
-..."). *Rejected:* keeping a withdrawn pad drawn, which the later readings read
-(it added shapes to the cells of 15 golden files, and the inverter's then failed
+refuses (the crate `connectivity`'s `notch_sites`) goes without, its fill with
+it, with every pad that mirroring or a matched group ties to it and theirs in
+turn, so that each mirror pair and group stays padded alike (the crate
+`relaxed_pads`' `withdrawn_notches`): the rounds judge each pad among what is
+drawn so far, and a later reading that reads an end again, on the line that the
+pads widened, withdraws its pad where the new line takes none, though the pads
+judged beside it found the room between them and more of their net covered by it
+and took no fill. An inverter with a well tap between its rows on gf180mcuD drew
+such a pad 205 nm from the contact's relaxed enclosure, under m1's 230, which
+`finish` refused; none of the layouts that the golden tests draw has one. Last,
+an end that the pass left without a pad keeps its outcome only where the
+finished drawing still reads it, by the reading that judged it (the crate
+`relaxed_pads`' `still_ends`): a later reading reads again only the ends that it
+finds, so a pad drawn after an end was judged, which covers it or makes its line
+no narrow line's end, as a via2's pad does a via3's end on m3 at the same place,
+left an outcome of an end that the finished cell doesn't have, which the DRC
+test now refuses (verification.md, "G13's check reads the finished cell ...").
+*Rejected:* keeping a withdrawn pad drawn, which the later readings read (it
+added shapes to the cells of 15 golden files, and the inverter's then failed
 DRC); withdrawing only a pad that faces its net's metal across a gap (a corner
 can meet that metal under the space where no edges face, which `finish` refuses
 too); withdrawing a pad's own mirror images and matched pads but not theirs in
@@ -1373,18 +1373,18 @@ nets' names and where they touch, opens by the net's pieces, a piece that
 reaches no device's terminal and no pin as floating (verification.md, "No
 conductor floats"), and a gap under a conductor's space between two shapes of
 one net, which nothing drawn fills, and a neck under its least width, by the two
-shapes (`connectivity.notches`). It takes milliseconds and points at the code
-that drew the shape; DRC and LVS, which decide, report Magic's and netgen's view
-a minute later. An n-well carries the net of the taps in it, which `finish`
-gives it as its check of shorts through a well ties them
-(`connectivity.well_nets`), named as the cell names it, a placed block's other
-nets by their path; it joins nothing, reaches no label of the GDS, which labels
-metal alone, nor the extraction, and a check that reads a well's net reads it
-there, never again from the taps (verification.md, "A well on a net above the
-PDK's voltage, ..."). An n-well that no tap ties carries no net, whatever net
-its drawing gave it, so that no net stands in for a missing tap. A cell's
-`finish` gives its own n-wells their nets, its subcells' among them, and a
-placed block's carry the net of the taps that the block's own layout draws, as
+shapes (the crate `connectivity`'s `notch_sites`). It takes milliseconds and
+points at the code that drew the shape; DRC and LVS, which decide, report
+Magic's and netgen's view a minute later. An n-well carries the net of the taps
+in it, which `finish` gives it as its check of shorts through a well ties them
+(the crate `connectivity`'s `well_nets`), named as the cell names it, a placed
+block's other nets by their path; it joins nothing, reaches no label of the GDS,
+which labels metal alone, nor the extraction, and a check that reads a well's
+net reads it there, never again from the taps (verification.md, "A well on a net
+above the PDK's voltage, ..."). An n-well that no tap ties carries no net,
+whatever net its drawing gave it, so that no net stands in for a missing tap. A
+cell's `finish` gives its own n-wells their nets, its subcells' among them, and
+a placed block's carry the net of the taps that the block's own layout draws, as
 its cell is data that no parent changes: `finish` refuses a cell whose taps
 alone tie a placed block's n-well, which would reach the checks on no net. The
 gap is one that DRC's space rule finds whatever the nets: a notch where the
@@ -1769,15 +1769,15 @@ violates the rule. This is the decks' reading, including met2 below the met3
 bottom plate, not SkyWater's N/A figure. GF180MCU's option-B manual has no
 counterpart; its MIMTM.10 concerns vias from below, so its list stays empty.
 
-`spacing.plate_obstacles` projects each top plate onto those layers as
-keep-outs, without drawing metal or joining nets. Only the projections apply on
-every net: a bottom plate's `space_nm` keeps unrelated metal away, and its own
-net may join it. The authored lowering proves separation or enclosure of the
-whole plate. `finish` checks explicit drawing and placed children. PDKs without
-restricted layers skip this added work. *Rejected:* treating X wholly inside
-capm as allowed (inverts the deck's rule); a capm.10 spacing margin (the edge
-expression permits abutment); a fix in rc_lowpass alone (other routes could run
-under plates); detours chosen by the authored lowering (its topology is the
+The crate `spacing`'s `plate_obstacles` projects each top plate onto those
+layers as keep-outs, without drawing metal or joining nets. Only the projections
+apply on every net: a bottom plate's `space_nm` keeps unrelated metal away, and
+its own net may join it. The authored lowering proves separation or enclosure of
+the whole plate. `finish` checks explicit drawing and placed children. PDKs
+without restricted layers skip this added work. *Rejected:* treating X wholly
+inside capm as allowed (inverts the deck's rule); a capm.10 spacing margin (the
+edge expression permits abutment); a fix in rc_lowpass alone (other routes could
+run under plates); detours chosen by the authored lowering (its topology is the
 author's).
 
 **MIM capacitors keep the foundry's fill out from under them.** GF180MCU's
@@ -1866,21 +1866,20 @@ drawn without a refusal, before the block's DRC, its backstop, would find it:
 merged and netless as the decks read the layer, they keep the space, measured as
 the deck measures it, Euclidean, notches within one piece included: two shapes
 facing across a gap under the space that the layer doesn't cover
-(`connectivity.facing_gap`) and corners under it (`connectivity.cornered`),
-`finish`'s own notch checks of a net, read on the layer
-(`fill_exclusion::crowded`), naming the statement whose box is one of the two or
-the instance whose marker it is. It doesn't read a block drawn elsewhere, an
-external GDS, whose shapes `Cell.flat` doesn't give: its markers are left to the
-block's DRC at sign-off, which runs DE.4 on the written GDS, the external cell's
-geometry in it. Such a block states no area, so no statement draws a box over
-it, and the rows' placement refuses one, so it waives no space beside it. The
-placement waives the space only where it shows that the layer keeps it, else
-keeping the whole space (routing.md, "At a seam between two cells, ..."). A
-statement whose box would stand near its own cell's devices' exclusion names
-those devices too, as layout/fill's fixture of a MIM capacitor 1.2 um over a
-resistor (testdata/capacitor_over.txtpb; stated in fill_exclusion_test.py's
-`test_passive_rows`) states both rows. The descriptor names the layers:
-`fill_exclusion`, NDMY, the dummy COMP's exclusion, and
+(`Rect::facing_gap`) and corners under it (the crate `cornered`), `finish`'s own
+notch checks of a net, read on the layer (`fill_exclusion::crowded`), naming the
+statement whose box is one of the two or the instance whose marker it is. It
+doesn't read a block drawn elsewhere, an external GDS, whose shapes `Cell.flat`
+doesn't give: its markers are left to the block's DRC at sign-off, which runs
+DE.4 on the written GDS, the external cell's geometry in it. Such a block states
+no area, so no statement draws a box over it, and the rows' placement refuses
+one, so it waives no space beside it. The placement waives the space only where
+it shows that the layer keeps it, else keeping the whole space (routing.md, "At
+a seam between two cells, ..."). A statement whose box would stand near its own
+cell's devices' exclusion names those devices too, as layout/fill's fixture of a
+MIM capacitor 1.2 um over a resistor (testdata/capacitor_over.txtpb; stated in
+fill_exclusion_test.py's `test_passive_rows`) states both rows. The descriptor
+names the layers: `fill_exclusion`, NDMY, the dummy COMP's exclusion, and
 `stated_fill_exclusions`, the others that cover the stated areas alone: on
 GF180MCU PMNDMY, 152/5, "Dummy Poly & Metal Exclude Mark"
 (06_Drawn_layer10.csv), which drm_13.rst's items c and e use for dummy poly2 and
@@ -2192,14 +2191,14 @@ drew it from, by which a test's fixture finds an instance's cell to place by
 `Cell.place` (`ChildCells.cell`); where none is given at the instance's
 parameters, it fails, naming the instance, the block and the fix. A row of cells
 (routing.md, "A row of cells places the schematic's instances ...") finds each
-instance's cell by its module's name instead, the Library's `top`
-(`ChildCells.of_module`), as the rows' placement finds it in its request: a
-stick diagram's parent, whose draw step reads its schematic from the circuit,
-has no generator and no parameters to find a cell by, and the module names the
-cell, as it names the subcircuit that LVS pairs it with; its children's cells
-are given by their module alone (`ChildCell.of_library`), a `--child-cells`
-each, with the child's target, which an error names, and its blocks are its
-circuit's, each instance's its module's closure at any depth
+instance's cell by its module's name instead, the Library's `top` (the crate
+`child_cells`' `Children::of_module`), as the rows' placement finds it in its
+request: a stick diagram's parent, whose draw step reads its schematic from the
+circuit, has no generator and no parameters to find a cell by, and the module
+names the cell, as it names the subcircuit that LVS pairs it with; its
+children's cells are given by their module alone (`ChildCell.of_library`), a
+`--child-cells` each, with the child's target, which an error names, and its
+blocks are its circuit's, each instance's its module's closure at any depth
 (`Block.of_package`), by which the layout reads the nets of a placed cell and of
 the cells placed in it (draw/draw_inputs.rs). Only the modules that the rows of
 cells place are looked up and checked, by the layout and by the rows' placement
@@ -2520,45 +2519,45 @@ that edge, so a default of all four would refuse shapes at edges that no arrow
 reaches), states that the cell abuts its neighbours there: every shape keeps its
 margin from those edges (the crate `margins`), half its layer's spacing, or, for
 a shape that needs more space around it (wide metal, a MIM capacitor's bottom
-plate: `spacing.obstacles_of`), what it needs less the half that a neighbour's
-narrow shape keeps. Exempt are the wires that the routing ends at that edge and
-exports (a wire exported as a port's pin, a strap) or that take a rail on to it,
-and a pin of a port that the schematic joins there, whose extent along the edge
-an allowed shape covers: a wire at the edge that is no pin meets nothing. The
-lowering keeps the margins where it places the edges that its boundaries reach,
-and `finish` checks them from the drawn cell (draw/finishing_techniques.rs's
-`abutment`), and records the sides in the cell (`Geometry.abutting`), so that a
-parent that places it reads from the child's library, as it reads its pins,
-which edges it may place a neighbour against, rather than from the child's
-generator, which a cell drawn from a stick diagram doesn't have. A cell's `abut`
-is its author's promise of that edge, as this entry defines it: its shapes keep
-their margins from the edge but the metal that it exports there, so that the
-rows' placement stands two cells that both abut at facing edges edge to edge
-where the metal that each exports there touches the other's, only of one parent
-net, and every other two of their shapes stand the seam's space apart, but two
-both within their edges, which their margins hold unless either asks more than
-its layer's ordinary space, keeping no rule between their touching metal, side
-by side and, across a gap pinned at 0, one above the other (routing.md, "Two
-cells of a row of cells stand edge to edge where both abut there, ..."); where
-two cells' exported metal meets at the seam, it must be of one parent net and
-aligned, which the rows' placement checks before it abuts them and `finish`'s
-checks of shorts, opens and notches hold of the composed cell. Rules between two
-layers are left to DRC: half of each layer's own spacing covers an n-well
-against diffusion on both PDKs. The rule holds only for cells that state it:
-measured on every block's default layout (31 on the two PDKs; the table is in
-!138's description), every one has shapes within the margins of all four edges,
-and keeping them everywhere would make the cells a median 11 % larger, up to 187
-% where GF180MCU's NDMY keeps 10 um from each edge, put four past their specs'
-area limits and change every golden, for parents that place cells by the
-clearance between their actual shapes, as a row of cells does, and gain nothing
-from it. *Rejected:* enforcing it everywhere (above); half the layer's spacing
-for every shape (wide metal facing a neighbour's narrow shape, or a bottom
-plate, would be too near it); a boundary stored in each cell, wider than its
-shapes (a parent would place by a box that nothing drew, and a side without a
-rail or a pin would have nothing to meet); margins from the rows' own placement
-(the edge is where the routing ends, which only the lowering knows); exempting
-markers whose shapes merge with a neighbour's, such as NDMY (no cell that abuts
-draws one yet).
+plate: the crate `spacing`'s `obstacles_of`), what it needs less the half that a
+neighbour's narrow shape keeps. Exempt are the wires that the routing ends at
+that edge and exports (a wire exported as a port's pin, a strap) or that take a
+rail on to it, and a pin of a port that the schematic joins there, whose extent
+along the edge an allowed shape covers: a wire at the edge that is no pin meets
+nothing. The lowering keeps the margins where it places the edges that its
+boundaries reach, and `finish` checks them from the drawn cell
+(draw/finishing_techniques.rs's `abutment`), and records the sides in the cell
+(`Geometry.abutting`), so that a parent that places it reads from the child's
+library, as it reads its pins, which edges it may place a neighbour against,
+rather than from the child's generator, which a cell drawn from a stick diagram
+doesn't have. A cell's `abut` is its author's promise of that edge, as this
+entry defines it: its shapes keep their margins from the edge but the metal that
+it exports there, so that the rows' placement stands two cells that both abut at
+facing edges edge to edge where the metal that each exports there touches the
+other's, only of one parent net, and every other two of their shapes stand the
+seam's space apart, but two both within their edges, which their margins hold
+unless either asks more than its layer's ordinary space, keeping no rule between
+their touching metal, side by side and, across a gap pinned at 0, one above the
+other (routing.md, "Two cells of a row of cells stand edge to edge where both
+abut there, ..."); where two cells' exported metal meets at the seam, it must be
+of one parent net and aligned, which the rows' placement checks before it abuts
+them and `finish`'s checks of shorts, opens and notches hold of the composed
+cell. Rules between two layers are left to DRC: half of each layer's own spacing
+covers an n-well against diffusion on both PDKs. The rule holds only for cells
+that state it: measured on every block's default layout (31 on the two PDKs; the
+table is in !138's description), every one has shapes within the margins of all
+four edges, and keeping them everywhere would make the cells a median 11 %
+larger, up to 187 % where GF180MCU's NDMY keeps 10 um from each edge, put four
+past their specs' area limits and change every golden, for parents that place
+cells by the clearance between their actual shapes, as a row of cells does, and
+gain nothing from it. *Rejected:* enforcing it everywhere (above); half the
+layer's spacing for every shape (wide metal facing a neighbour's narrow shape,
+or a bottom plate, would be too near it); a boundary stored in each cell, wider
+than its shapes (a parent would place by a box that nothing drew, and a side
+without a rail or a pin would have nothing to meet); margins from the rows' own
+placement (the edge is where the routing ends, which only the lowering knows);
+exempting markers whose shapes merge with a neighbour's, such as NDMY (no cell
+that abuts draws one yet).
 
 **Supplies compose by rails and straps, by a convention of each PDK.** A cell's
 supplies reach its neighbours as its signals do, at its edges, so that a parent

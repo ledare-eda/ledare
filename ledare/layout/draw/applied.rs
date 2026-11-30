@@ -355,7 +355,7 @@ impl Apply for Applying<'_> {
     }
 
     /// Each room that it kept for G13's end pads, less what it keeps for a
-    /// line that G13 widens toward the pad (`Tech.end_room_growth`).
+    /// line that G13 widens toward the pad (`Tech::end_room_growth`).
     fn reserved_pads(&mut self) -> Result<(), Refusal> {
         for room in &self.drawn.end_rooms {
             let shape = room.shape.as_option().cloned().unwrap_or_default();

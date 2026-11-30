@@ -15,7 +15,7 @@ alone, which no copy mirrors (geometry.rs).
 
 ParityTest's named methods select a method, family and half-open range of
 outer rectangles, e.g.
---test_arg=ParityTest.test_spacing__Obstacle__clears__large_0016_0032.
+--test_arg=ParityTest.test_rows__facing__Facing__need__large_0016_0032.
 The structural tests run once across the shards, apart from these units.
 """
 
@@ -54,7 +54,6 @@ from ledare.layout.rows.native import (
 )
 from ledare.layout.rows.placed import AtLeast, Gap
 from ledare.layout.rows.taps.taps import Furthest
-from ledare.layout.spacing import Obstacle
 from ledare.layout.statements import (
     Alike,
     AllowUnrelatedConductors,
@@ -95,12 +94,13 @@ DATA = {
 
 # The methods of the marked types whose Python went while the Rust kept
 # them, the Rust's alone: no copy, each tested in its crate
-# (devices_tests.rs, planning_tests.rs and placed_tests.rs, of the cases that
-# their copies had here).
+# (devices_tests.rs, planning_tests.rs, placed_tests.rs and spacing_tests.rs,
+# of the cases that their copies had here).
 RUST_ONLY = {
     "devices::mos::Group::flip",
     "rows::facing::Facing::faces",
     "rows::planning::MosRow::bulk",
+    "spacing::Obstacle::clears",
 }
 
 # The traits that a type derives whose methods are logic of Python's, and
@@ -165,22 +165,6 @@ def _pairs(
 ) -> Iterator[tuple[Rect, Rect]]:
     for _, rects in _families(family):
         yield from itertools.product(rects[start:stop], rects)
-
-
-def _obstacles(
-    family: str | None = None, start: int = 0, stop: int | None = None
-) -> Iterator[tuple[Obstacle, Rect, int]]:
-    for name, rects in _families(family):
-        if name == "small":
-            for rect, other in itertools.product(rects[start:stop], rects):
-                for space, plate in itertools.product(range(3), (False, True)):
-                    obstacle = Obstacle(Shape("m1", rect), space, not plate, plate)
-                    for least in range(3):
-                        yield obstacle, other, least
-        elif name == "large":
-            for rect, other in itertools.product(rects[start:stop], rects):
-                for space in (0, 2**31, _HIGH):
-                    yield Obstacle(Shape("m1", rect), space, True), other, space
 
 
 def _lengths() -> Iterator[tuple[int]]:
@@ -596,11 +580,6 @@ def _int(found: Any, expected: int) -> None:
 CaseGenerator = Callable[..., Iterator[tuple[Any, ...]]]
 
 CASES: dict[str, tuple[str, CaseGenerator, Callable[..., None]]] = {
-    "spacing::Obstacle::clears": (
-        "Obstacle.clears",
-        _obstacles,
-        lambda o, r, s, f: _equal(f, o.clears(r, s)),
-    ),
     "devices::mos::Group::region": (
         "Group.regions",
         _groups,
@@ -762,11 +741,11 @@ _LISTING = {
 }
 
 
-# Per-method visit inventory (40 methods, 10,172,299 calls). Every path
+# Per-method visit inventory (39 methods, 5,110,123 calls). Every path
 # retains its count from before `Rect`'s and `Transform`'s copies went, with
-# the types (proposals/done/layout_in_rust.md, step 2).
+# the types (proposals/done/layout_in_rust.md, step 2), and from before
+# `Obstacle.clears`' Python went (deletion F).
 VISITS = {
-    "spacing::Obstacle::clears": 5_062_176,
     "devices::mos::Group::region": 100,
     "devices::mos::Group::first": 20,
     "devices::mos::Group::last": 20,
@@ -810,11 +789,10 @@ VISITS = {
 
 
 # Each family's cases per pair; all other generators remain whole. Sixteen
-# large outer rectangles give 62,208 obstacle or facing cases. This is
-# independent of the number of Bazel shards.
+# large outer rectangles give 62,208 facing cases. This is independent of
+# the number of Bazel shards.
 OUTER_SLICE = 16
 _PER_PAIR: dict[CaseGenerator, dict[str, int]] = {
-    _obstacles: {"small": 18, "large": 3},
     _facings: {"small": 3, "large": 3, "random": 3},
 }
 
@@ -1181,8 +1159,8 @@ class MirroredTest(unittest.TestCase):
         for unit in UNITS:
             counts[unit.path] += unit.count
         self.assertEqual(dict(counts), VISITS)
-        self.assertEqual(sum(counts.values()), 10_172_299)
-        self.assertEqual(len(counts), 40)
+        self.assertEqual(sum(counts.values()), 5_110_123)
+        self.assertEqual(len(counts), 39)
 
     def test_each_method_of_a_marked_type_is_a_listed_copy(self) -> None:
         """A method of a Rust type marked as a Python value type's copy,

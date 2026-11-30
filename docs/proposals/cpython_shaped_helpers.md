@@ -74,15 +74,16 @@ which read cells, and in Ledare's words, which tests and goldens hold.
 
 What calls them after MR 10:
 
-- **The Python cell model:** cell.py, geometry.py and tech.py, which 97 Python
-  files other than `*_test.py` ones import directly: 54 in ledare/layout
-  (cell.py and tech.py among them, and the tests' fixtures there), 36 in
-  ledare/signoff, two each in ledare/spec/dut, framework_tests and blocks
-  (bench_calls.py), and ledare/sweep/sweep.py. 28 such files import `_core`
-  itself.
-- **The finishing modules:** connectivity.py, relaxed_rules.py, techniques.py,
-  latchup.py, pinning.py and spacing.py, which only tests and a few tools still
-  import.
+- **The Python cell model:** cell.py, geometry.py and tech.py, which 84 Python
+  files other than `*_test.py` ones import directly, as recounted at deletion F:
+  41 in ledare/layout (cell.py and tech.py among them, and the tests' fixtures
+  there), 36 in ledare/signoff, two each in ledare/spec/dut, framework_tests and
+  blocks (bench_calls.py), and ledare/sweep/sweep.py. 16 such files import
+  `_core` itself.
+- **The finishing modules:** connectivity.py, techniques.py and spacing.py. Only
+  tests, golden/cornered_answers.py (connectivity.py's `Cornered`) and
+  routing/pins.py (techniques.py's) still import them; relaxed_rules.py,
+  latchup.py and pinning.py are gone.
 
 So the Python values that cross are the cell's: its `Rect`s, `Transform`s,
 `Shape`s and `Pin`s, the cell itself (`CellBase`), and the strs of their nets,
@@ -91,18 +92,19 @@ the same way.
 
 ### The mirrored value types' check
 
-- **Who uses it:** `_core`'s `mirrored!` lists 29 Rust copies of Python methods,
-  and `_placement`'s lists 11. Among them are `spacing.Obstacle.clears`,
-  `mos.Group.regions` and rows' `AtLeast(nm)`. mirrored_test.py holds each copy
-  to the Python method, exhaustively over the coordinates' orders, and at 64
-  bits' ends and random values. It also reads every Rust source that the two
-  extensions build from, and fails the build on a marked type's unlisted method
+- **Who uses it:** `_core`'s `mirrored!` lists 28 Rust copies of Python methods,
+  and `_placement`'s lists 11. Among them are `mos.Group.regions`, rows'
+  `Facing.need` and `AtLeast(nm)`. mirrored_test.py holds each copy to the
+  Python method, exhaustively over the coordinates' orders, and at 64 bits' ends
+  and random values. It also reads every Rust source that the two extensions
+  build from, and fails the build on a marked type's unlisted method
   (decisions/layout_library.md, "A value type's data may be in both languages,
   ...").
-- **What crosses:** the Python value types whose methods have copies (spacing's,
-  the devices', the rows' records, the statements').
+- **What crosses:** the Python value types whose methods have copies (the
+  devices', the rows' records, the statements'). Spacing's `Obstacle` went with
+  deletion F, its `clears` now the Rust's alone (`RUST_ONLY`).
 - **For it to go:** each registry goes after its own last mirrored method goes.
-  `_core`'s goes as the Python methods that its 29 copies mirror go, with their
+  `_core`'s goes as the Python methods that its 28 copies mirror go, with their
   callers; `_placement`'s as the devices', the native rows' and the
   declarations' Python methods that its 11 mirror go (`Row.extent`,
   `Drawing.bbox`, `NativeContact.obstacle`, `Resistors.names`, ...), which
