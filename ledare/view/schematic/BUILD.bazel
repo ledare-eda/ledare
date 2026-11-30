@@ -4,8 +4,12 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare/view:bundle.bzl", "view_js_bundle")
+load("//LICENSES:lint.bzl", "license_check")
 
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 view_js_bundle(
     name = "schematic_view_bundle",
@@ -162,3 +166,5 @@ js_test(
         "--test-isolation=none",
     ],
 )
+
+license_check(name = "license_query")

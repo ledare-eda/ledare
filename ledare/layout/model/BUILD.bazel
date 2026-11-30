@@ -6,6 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//ledare/pdk:pdks.bzl", "PDKS")
+load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:descriptor_set.bzl", "descriptor_set")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
@@ -23,7 +24,10 @@ load("//tools/pyo3:defs.bzl", "pyo3_module")
 # it, nor on the package root's `Layout` or extension, which
 # `dependencies_test` holds, on a query of its crates' dependencies. So
 # model/ may depend on gds/, and gds/ never on model/.
-package(default_visibility = [":users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = [":users"],
+)
 
 package_group(
     name = "users",
@@ -709,6 +713,8 @@ rust_test(
         "@rules_rust//rust/runfiles",
     ],
 )
+
+license_check(name = "license_query")
 
 # Every dependency of model/'s crates and their tests, each a rule of this
 # package (`existing_rules`, so that a crate or test added is queried too),

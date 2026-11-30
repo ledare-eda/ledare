@@ -7,8 +7,12 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//LICENSES:lint.bzl", "license_check")
 
-package(default_visibility = ["//blocks:users"])
+package(
+    default_package_metadata = ["//LICENSES:apache_2_0"],
+    default_visibility = ["//blocks:users"],
+)
 
 proto_library(
     name = "voltage_divider_proto",
@@ -351,3 +355,5 @@ alias(
     actual = ":voltage_divider_sky130A_gds_view",
     visibility = ["//framework_tests/private:__pkg__"],
 )
+
+license_check(name = "license_query")

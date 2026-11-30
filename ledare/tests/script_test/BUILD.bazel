@@ -5,8 +5,12 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//LICENSES:lint.bzl", "license_check")
 
-package(default_testonly = True)
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+)
 
 # A fixture of Ledare's own: one circuit as a schematic script, alike.schi.star,
 # and as a Python Netlist generator, alike.py, whose packages alike_test holds
@@ -55,3 +59,5 @@ py_test(
         "@rules_python//python/runfiles",
     ],
 )
+
+license_check(name = "license_query")

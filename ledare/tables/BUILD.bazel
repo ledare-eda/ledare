@@ -4,9 +4,13 @@
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//LICENSES:lint.bzl", "license_check")
 load(":tables.bzl", "ledare_table", "rendered_table_test")
 
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 exports_files(["tables.bzl"])
 
@@ -103,3 +107,5 @@ rendered_table_test(
     path = "ledare/tables/example table.md",
     table = ":example_writer_launcher",
 )
+
+license_check(name = "license_query")

@@ -5,12 +5,16 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//LICENSES:lint.bzl", "license_check")
 load(":pdk_names.bzl", "BLOCK_CODE")
 load(":pdk_names_analysis_test.bzl", "pdk_names_refused_test", "pdk_names_scanned_test")
 load(":quantity_dimensions.bzl", "every_proto")
 load(":quantity_dimensions_analysis_test.bzl", "quantity_dimensions_reached_test")
 
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 py_library(
     name = "purity",
@@ -209,3 +213,5 @@ pdk_names_refused_test(
     name = "pdk_names_refuses_another_kinds_python_test",
     target_under_test = ":pdk_names_fixture_filegroup",
 )
+
+license_check(name = "license_query")

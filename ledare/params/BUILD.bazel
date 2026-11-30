@@ -3,13 +3,17 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//LICENSES:lint.bzl", "license_check")
 load("//tools/proto:descriptor_set.bzl", "descriptor_set")
 
 # Descriptor-driven parameter and requirement validation, merging, clearing,
 # variant/child assembly, lifetime extraction, and deterministic binary
 # serialization. Rust only (zero Python files, avoiding collision with
 # `ledare/parameters.py`).
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 rust_library(
     name = "params_rust",
@@ -111,3 +115,5 @@ rust_test(
         "@rules_rust//rust/runfiles",
     ],
 )
+
+license_check(name = "license_query")

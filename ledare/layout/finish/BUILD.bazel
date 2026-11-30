@@ -3,6 +3,7 @@
 
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//LICENSES:lint.bzl", "license_check")
 
 # What `Layout.finish` runs, each check a crate of its own, a function of
 # plain data, which its Python calls through ledare.layout._core until the
@@ -23,7 +24,10 @@ load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 # dependencies: no target of those directories, nor the root's `Layout` or
 # extension. Each of those directories, as it is made, keeps finish/ out by a
 # group of its own, which then says it too.
-package(default_visibility = [":users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = [":users"],
+)
 
 package_group(
     name = "users",
@@ -651,6 +655,8 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":joined_rust",
 )
+
+license_check(name = "license_query")
 
 # Every dependency of finish/'s crates and their tests, each a rule of this
 # package (`existing_rules`, so that a crate or test added is queried too),

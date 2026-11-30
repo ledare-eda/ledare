@@ -9,10 +9,14 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare/layout:layout.bzl", "layout_drc")
 load("//ledare/signoff:program.bzl", "exec_program")
+load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load(":variants_fixture.bzl", "variants_fixture_layout")
 
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 # The rules that a KLayout DRC deck checked, read from its report, which
 # DRC's tests read, apart from what runs the tools (klayout_report.py).
@@ -232,3 +236,5 @@ exec_program(
     name = "drc_adapt_program",
     program = ":drc_adapt",
 )
+
+license_check(name = "license_query")

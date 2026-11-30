@@ -11,8 +11,12 @@ load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//ledare/tests/turned_passives_test:spec_view_analysis_test.bzl", "spec_view_actions_test")
+load("//LICENSES:lint.bzl", "license_check")
 
-package(default_testonly = True)
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+)
 
 # Blocks whose schematics are scripts, built by the build's actions with no
 # Python of theirs: a chain of resistors, `scripted`, and a block that
@@ -339,3 +343,5 @@ spec_view_actions_test(
     expected_stem = "scripted_sky130A_prelayout_spec_view",
     target_under_test = ":scripted_sky130A_spec_view",
 )
+
+license_check(name = "license_query")

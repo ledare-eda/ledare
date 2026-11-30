@@ -12,12 +12,16 @@ load("//ledare:listing.bzl", "CHECKS", "estimates_of", "estimates_planned", "est
 load("//ledare:threads.bzl", "threads_main")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/pdk:pdks.bzl", "PDKS")
+load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 load(":check_fixtures.bzl", "check_fixtures")
 load(":heavy.bzl", "HEAVY", "MEASURING")
 
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 # The symmetry test's verdict and summary and LVS's words in Rust, the crate
 # `layout_reading` (layout_reading.rs), a judge's (proposals/done/layout_in_rust.md,
@@ -2262,3 +2266,5 @@ py_library(
     )
     for pdk in PDKS
 ]
+
+license_check(name = "license_query")

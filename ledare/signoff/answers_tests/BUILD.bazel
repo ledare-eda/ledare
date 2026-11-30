@@ -3,8 +3,12 @@
 
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//LICENSES:lint.bzl", "license_check")
 
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 # The descriptors of the reports that the program reads and writes as
 # textproto, DRC's and the sign-off checks', and of the PDK's descriptor,
@@ -96,3 +100,5 @@ rust_binary(
         "//ledare/signoff/reading_tests:tests_program_rust",
     ],
 )
+
+license_check(name = "license_query")

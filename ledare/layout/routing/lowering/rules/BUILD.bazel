@@ -4,13 +4,17 @@
 load("//ledare/layout/routing/lowering:directories.bzl", "lowering_directory")
 load("//ledare/layout/routing/lowering:rust.bzl", "rust_library", "rust_test")
 load("//ledare/layout/routing/lowering/testing:request_testing.bzl", "REQUEST_TESTING_DATA", "REQUEST_TESTING_DEPS", "REQUEST_TESTING_ENV")
+load("//LICENSES:lint.bzl", "license_check")
 load("//third_party/ortools:native.bzl", "NATIVE", "native_clippy", "native_test")
 
 # The lowering's rules, fourth of its directories (directories.bzl;
 # proposals/done/layout_in_rust.md, step 9): the spacings, the raster, the
 # cuts' room, the cuts and the vias' choices, which the passes and the
 # program read.
-package(default_visibility = [":users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = [":users"],
+)
 
 # Where cuts fit within the shapes that a cut lands on, by a PDK's
 # enclosures and spaces, the crate `cut_room`, on geometry's `Rect`, which
@@ -251,6 +255,8 @@ rust_test(
     crate = ":raster_rust",
     deps = ["//third_party/cpython:py_random"],
 )
+
+license_check(name = "license_query")
 
 # The lowering's fixtures that the requests' tests read (request_testing.bzl);
 # and the passes, which cuts' own unit tests lower whole requests with

@@ -8,6 +8,9 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(default_package_metadata = ["//LICENSES:gpl_3_0_only"])
 
 proto_library(
     name = "dc_offset_proto",
@@ -61,3 +64,5 @@ py_test(
         "//ledare/spec/measurements:roles_py_pb2",
     ],
 )
+
+license_check(name = "license_query")

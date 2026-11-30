@@ -2,6 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(default_package_metadata = ["//LICENSES:apache_2_0"])
 
 sh_test(
     name = "ngspice_rc_test",
@@ -67,3 +70,5 @@ sh_test(
         "@gf180mcu//:gf180mcuD_klayout_drc",
     ],
 )
+
+license_check(name = "license_query")

@@ -45,6 +45,7 @@ build --@rules_rust//rust/settings:codegen_units=1
 # --build_runfile_links (ledare/tables/render.py).
 build --nobuild_runfile_links
 
+build:lint --aspects=//third_party/lint:license_lint.bzl%license_lint
 build:lint --aspects=//third_party/lint:linters.bzl%ruff
 build:lint --aspects=//third_party/lint:linters.bzl%buildifier
 build:lint --aspects=//third_party/lint:linters.bzl%clang_tidy

@@ -65,7 +65,16 @@ GUARD = "rows_dependencies"
 
 # The calls of a BUILD file that declare no rule of the package.
 NOT_RULES = frozenset(
-    {"exports_files", "glob", "load", "package", "package_group", "select", GUARD}
+    {
+        "exports_files",
+        "glob",
+        "license_check",
+        "load",
+        "package",
+        "package_group",
+        "select",
+        GUARD,
+    }
 )
 
 

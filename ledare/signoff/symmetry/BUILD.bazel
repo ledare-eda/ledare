@@ -10,9 +10,13 @@ load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare:threads.bzl", "threads_main")
 load("//ledare/signoff:program.bzl", "exec_program")
+load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 py_library(
     name = "mirror",
@@ -634,3 +638,5 @@ py_test(
         "//ledare/spec:preparation_py_pb2",
     ],
 )
+
+license_check(name = "license_query")

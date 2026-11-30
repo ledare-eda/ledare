@@ -10,6 +10,7 @@ load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:listing.bzl", "ESTIMATES", "ESTIMATE_READERS", "estimates_of")
 load("//ledare:parallel.bzl", "parallel_py_test")
+load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
@@ -19,7 +20,10 @@ load(":model_bins.bzl", "pdk_model_bins")
 load(":models.bzl", "pdk_models")
 load(":pdks.bzl", "PDKS", "REPOSITORIES")
 
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 py_test(
     name = "guideline_basis_test",
@@ -1871,3 +1875,5 @@ py_library(
     ],
     deps = ["@rules_python//python/runfiles"],
 )
+
+license_check(name = "license_query")

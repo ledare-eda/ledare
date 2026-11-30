@@ -5,10 +5,14 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 
-package(default_visibility = ["//visibility:private"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//visibility:private"],
+)
 
 # A sign-off pool's identity, which the Rust planners of the
 # electromigration, channels' and symmetry pools write as their plans'
@@ -529,3 +533,5 @@ py_test(
         "//ledare/spec/measurements/framework:protocol",
     ],
 )
+
+license_check(name = "license_query")

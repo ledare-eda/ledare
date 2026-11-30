@@ -4,10 +4,14 @@
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare/signoff:heavy.bzl", "HEAVY", "MEASURING")
+load("//LICENSES:lint.bzl", "license_check")
 
 # Validation and extraction for block exceptions files (`ledare.Exceptions` in
 # `ledare/exceptions.proto`, docs/proposals/done/exceptions_file.md).
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 rust_library(
     name = "exceptions",
@@ -65,3 +69,5 @@ rust_test(
         "LISTING_BZL": "$(rlocationpath //ledare:listing.bzl)",
     },
 )
+
+license_check(name = "license_query")

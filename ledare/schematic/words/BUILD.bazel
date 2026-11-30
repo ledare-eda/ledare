@@ -2,8 +2,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//LICENSES:lint.bzl", "license_check")
 
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 # The crate `schematic_words`: the words of a schematic, which a script's
 # host reads and a drawn schematic's front end is to read, and whose group
@@ -47,3 +51,5 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":schematic_words",
 )
+
+license_check(name = "license_query")

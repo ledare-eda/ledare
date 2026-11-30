@@ -7,10 +7,14 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:descriptor_set.bzl", "descriptor_set")
 
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 # golden.proto's descriptors and those of the files that it imports, which
 # golden.rs compiles in to write a Drawing in the text format (`dumped`).
@@ -195,3 +199,5 @@ py_test(
         "@rules_python//python/runfiles",
     ],
 )
+
+license_check(name = "license_query")

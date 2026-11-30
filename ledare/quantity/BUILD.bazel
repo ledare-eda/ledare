@@ -6,6 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
@@ -14,7 +15,10 @@ load("//tools/pyo3:defs.bzl", "pyo3_module")
 # decisions/specs.md, "Quantities and units"): a package that depends on no
 # other package of Ledare's, so that any of Ledare's protos and programs may
 # use it.
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 # `ledare.Quantity` and the option `(ledare.dimension)`.
 proto_library(
@@ -189,3 +193,5 @@ py_test(
         "//third_party/python:protobuf",
     ],
 )
+
+license_check(name = "license_query")

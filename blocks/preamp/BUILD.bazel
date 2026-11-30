@@ -8,8 +8,12 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//LICENSES:lint.bzl", "license_check")
 
-package(default_visibility = ["//blocks:users"])
+package(
+    default_package_metadata = ["//LICENSES:apache_2_0"],
+    default_visibility = ["//blocks:users"],
+)
 
 _PARAMETERS_FILES = {
     "gf180mcuD": "parameters/gf180mcuD.txtpb",
@@ -190,3 +194,5 @@ filegroup(
     srcs = ["preamp.stk"],
     visibility = ["//framework_tests/private:__pkg__"],
 )
+
+license_check(name = "license_query")

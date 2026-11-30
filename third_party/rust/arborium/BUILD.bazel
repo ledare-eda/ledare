@@ -1,6 +1,10 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: Apache-2.0
 
+load("//LICENSES:lint.bzl", "license_check")
+
+package(default_package_metadata = ["//LICENSES:apache_2_0"])
+
 # The lockfiles of @arborium_crates, the crate repository of arborium (with
 # `lang-css`, `lang-javascript`, `lang-jsdoc`, `lang-python`, `lang-rust`, and
 # `lang-starlark`), used by ledare/view/code (MODULE.bazel), which
@@ -12,3 +16,5 @@ exports_files([
     "build_rs_manifest_dir.patch",
     "starlark_highlights.patch",
 ])
+
+license_check(name = "license_query")

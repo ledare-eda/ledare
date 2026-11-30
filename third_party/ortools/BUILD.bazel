@@ -3,7 +3,10 @@
 
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("//LICENSES:lint.bzl", "license_check")
 load(":native.bzl", "NATIVE", "native_test")
+
+package(default_package_metadata = ["//LICENSES:apache_2_0"])
 
 # The patches that MODULE.bazel's archive_override of OR-Tools applies.
 exports_files([
@@ -18,12 +21,14 @@ exports_files([
 bool_flag(
     name = "native",
     build_setting_default = False,
+    package_metadata = ["//LICENSES:no_source"],
     visibility = ["//visibility:public"],
 )
 
 config_setting(
     name = "native_configuration",
     flag_values = {":native": "True"},
+    package_metadata = ["//LICENSES:no_source"],
     visibility = ["//visibility:public"],
 )
 
@@ -62,3 +67,5 @@ native_test(
     size = "small",
     test = ":reproducers",
 )
+
+license_check(name = "license_query")

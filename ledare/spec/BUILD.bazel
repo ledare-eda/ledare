@@ -11,11 +11,15 @@ load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:listing.bzl", "UNSIMULATED", "estimates_of")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 load(":gradient_cases.bzl", "gradient_cases_rust")
 
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 exports_files([
     "gradient_cases.bzl",
@@ -1253,3 +1257,5 @@ py_test(
         "@rules_python//python/runfiles",
     ],
 )
+
+license_check(name = "license_query")

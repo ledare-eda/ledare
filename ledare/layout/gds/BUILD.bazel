@@ -3,8 +3,12 @@
 
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//LICENSES:lint.bzl", "license_check")
 
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 # The crate `gds`: GDS files read into Ledare's values by the format's
 # grammar (records.rs), written from them, and checked for what the tools
@@ -84,3 +88,5 @@ py_binary(
     visibility = ["//visibility:private"],
     deps = ["@pypi//gdstk"],
 )
+
+license_check(name = "license_query")

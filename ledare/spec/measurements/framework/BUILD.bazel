@@ -5,9 +5,13 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
+load("//LICENSES:lint.bzl", "license_check")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 # ledare.spec.measurements.framework._decode: links only the runner's
 # `spec_decode` crate for standalone Python callers (data_run.py, measured.py,
@@ -371,3 +375,5 @@ py_test(
         "@rules_python//python/runfiles",
     ],
 )
+
+license_check(name = "license_query")

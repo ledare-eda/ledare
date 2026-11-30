@@ -3,6 +3,7 @@
 
 load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
 load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//LICENSES:lint.bzl", "license_check")
 
 # The strip widget: an in-cell horizontal strip drawn from a plain-data
 # description (js/strip.mjs) and its stylesheet (strip.css), which a view
@@ -10,7 +11,10 @@ load("@rules_rust//rust:defs.bzl", "rust_library")
 # strips of every view are drawn by the shared widget from a plain-data
 # description"). It builds on the views' shared modules
 # (//ledare/view/common), which know nothing of it.
-package(default_visibility = ["//ledare/view:__subpackages__"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare/view:__subpackages__"],
+)
 
 # The crate `view_strip`: the stylesheet's text, `STRIP_CSS`.
 rust_library(
@@ -45,3 +49,5 @@ js_test(
         "--test-isolation=none",
     ],
 )
+
+license_check(name = "license_query")

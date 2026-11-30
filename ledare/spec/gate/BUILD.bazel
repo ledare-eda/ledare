@@ -3,13 +3,17 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 # The solver-gate tool (docs/simulations.md, "Measuring a pool"): lists every
 # selected simulation pool's merged stage plans (decoded, with
 # Preparation.identity held apart) and solver request files by digest, and
 # compares two listings across commits.
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 proto_library(
     name = "gate_proto",
@@ -72,3 +76,5 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":pool_gate_lib",
 )
+
+license_check(name = "license_query")

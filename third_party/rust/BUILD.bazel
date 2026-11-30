@@ -1,6 +1,10 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: Apache-2.0
 
+load("//LICENSES:lint.bzl", "license_check")
+
+package(default_package_metadata = ["//LICENSES:apache_2_0"])
+
 # The lockfiles of @crates, the crates that MODULE.bazel's first crate_universe
 # usage names, which
 # `CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=crates bazel query @crates//:all`
@@ -9,3 +13,5 @@ exports_files([
     "Cargo.Bazel.lock",
     "Cargo.lock",
 ])
+
+license_check(name = "license_query")

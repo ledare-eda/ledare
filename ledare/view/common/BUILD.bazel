@@ -3,12 +3,16 @@
 
 load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//LICENSES:lint.bzl", "license_check")
 
 # Shared HTML, Shadow DOM fragment, CSS chrome, safe inline-script JSON and
 # the reader's writing of numbers and units (display.rs) for every
 # interactive viewer under `ledare/view/`. The figure renderer is a package
 # of its own beneath it (figure/), which builds on this one.
-package(default_visibility = ["//ledare/view:__subpackages__"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare/view:__subpackages__"],
+)
 
 rust_library(
     name = "view_common",
@@ -125,3 +129,5 @@ js_test(
         "--test-isolation=none",
     ],
 )
+
+license_check(name = "license_query")

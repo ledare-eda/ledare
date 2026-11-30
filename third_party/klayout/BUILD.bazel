@@ -2,9 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//LICENSES:lint.bzl", "license_check")
 load(":defs.bzl", "klayout_binary")
 
-package(default_visibility = ["//visibility:public"])
+package(
+    default_package_metadata = ["//LICENSES:apache_2_0"],
+    default_visibility = ["//visibility:public"],
+)
 
 exports_files([
     "force_link.patch",
@@ -21,6 +25,7 @@ config_setting(
         "@platforms//cpu:x86_64",
         "@platforms//os:linux",
     ],
+    package_metadata = ["//LICENSES:no_source"],
 )
 
 config_setting(
@@ -29,6 +34,7 @@ config_setting(
         "@platforms//cpu:aarch64",
         "@platforms//os:macos",
     ],
+    package_metadata = ["//LICENSES:no_source"],
 )
 
 config_setting(
@@ -37,6 +43,7 @@ config_setting(
         "@platforms//cpu:x86_64",
         "@platforms//os:macos",
     ],
+    package_metadata = ["//LICENSES:no_source"],
 )
 
 # Select for the target platform, so that the headers, library and runtime
@@ -50,11 +57,13 @@ _RUBY_REPOSITORIES = {
 alias(
     name = "ruby",
     actual = select({platform: repository + "//:ruby" for platform, repository in _RUBY_REPOSITORIES.items()}),
+    package_metadata = ["//LICENSES:no_source"],
 )
 
 alias(
     name = "ruby_stdlib",
     actual = select({platform: repository + "//:stdlib" for platform, repository in _RUBY_REPOSITORIES.items()}),
+    package_metadata = ["//LICENSES:no_source"],
 )
 
 klayout_binary(
@@ -78,3 +87,5 @@ sh_test(
         ":strmrun",
     ],
 )
+
+license_check(name = "license_query")

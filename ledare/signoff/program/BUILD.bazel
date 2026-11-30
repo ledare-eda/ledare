@@ -5,8 +5,12 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare/pdk:pdks.bzl", "PDKS")
 load("//ledare/signoff:program.bzl", "exec_program")
+load("//LICENSES:lint.bzl", "license_check")
 
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 # The sign-off checks' program in Rust (program.rs), which writes a
 # layout's sign-off report, and a circuit's alone, as main.py wrote them
@@ -107,3 +111,5 @@ py_test(
         "@rules_python//python/runfiles",
     ],
 )
+
+license_check(name = "license_query")

@@ -8,13 +8,17 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/view:bundle.bzl", "view_js_bundle")
+load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 # A block's bench and spec as a page (decisions/specs.md, "A block's bench
 # and spec are shown by `<block>_<pdk>_bench_view`, ..."): each expectation's
 # limit and how the bench measures it, from what a spec check reads, nothing
 # simulated. `<block>_<pdk>_bench_view` (ledare/ledare.bzl) builds it.
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 # What the view shows, which the program fills and then renders, and which
 # the views of a check's results extend.
@@ -464,3 +468,5 @@ js_library(
         "tabs_test.mjs",
     ]
 ]
+
+license_check(name = "license_query")

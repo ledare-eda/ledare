@@ -2,8 +2,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//LICENSES:lint.bzl", "license_check")
 
-package(default_visibility = ["//ledare:users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:users"],
+)
 
 # The crate `prose_blocks`: long free text written as a `"""` block wrapped
 # at its words, but only where that is lossless (decisions/specs.md, "A long
@@ -29,3 +33,5 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":prose",
 )
+
+license_check(name = "license_query")

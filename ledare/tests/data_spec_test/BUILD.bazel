@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//LICENSES:lint.bzl", "license_check")
 
 # The signoff tests' loaded inverter's bench and spec as data
 # (ledare/signoff/testing.py), in the format of benches and specs
@@ -18,7 +19,10 @@ load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 # the testbench that Python draws. ledare/signoff/measure's crate's tests
 # read the loaded inverter's hooks of the same files through the crate
 # `spec_fixtures`, as sign-off's Rust planners read a block's.
-package(default_testonly = True)
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+)
 
 exports_files([
     "loaded.bench",
@@ -39,3 +43,5 @@ descriptor_set(
         "//ledare/spec:measurement_proto",
     ],
 )
+
+license_check(name = "license_query")

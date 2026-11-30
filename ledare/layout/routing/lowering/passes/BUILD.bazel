@@ -4,6 +4,7 @@
 load("//ledare/layout/routing/lowering:directories.bzl", "lowering_directory")
 load("//ledare/layout/routing/lowering:rust.bzl", "rust_library", "rust_test")
 load("//ledare/layout/routing/lowering/testing:request_testing.bzl", "REQUEST_TESTING_DATA", "REQUEST_TESTING_DEPS", "REQUEST_TESTING_ENV")
+load("//LICENSES:lint.bzl", "license_check")
 load("//third_party/ortools:native.bzl", "NATIVE", "native_clippy", "native_test")
 
 # The lowering's passes, fifth of its directories (directories.bzl;
@@ -11,7 +12,10 @@ load("//third_party/ortools:native.bzl", "NATIVE", "native_clippy", "native_test
 # footprints, the open orders, keeping off, the least gaps, the rows'
 # places, the sides, the via rows, the proofs, the reading, the widths and
 # the array rule, which the program assembles.
-package(default_visibility = [":users"])
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = [":users"],
+)
 
 # A technique, the widths (decisions/routing.md, "A width is a
 # statement on nets, `width(nets, nm)`, ..."): the segments that widths
@@ -884,6 +888,8 @@ rust_test(
         "@rules_rust//rust/runfiles",
     ],
 )
+
+license_check(name = "license_query")
 
 # The lowering's fixtures that the requests' tests read (request_testing.bzl).
 lowering_directory(allow = [

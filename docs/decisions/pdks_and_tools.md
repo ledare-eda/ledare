@@ -1972,6 +1972,33 @@ duplicate the binaries the upstream release already supplies for the supported
 hosts. A check for SPDX identifiers alone would miss incorrect owners and
 comment styles.
 
+**The lint build checks each Bazel rule's effective license and the SPDX notices
+on third-party files.** The root, `blocks/`, `docs/` and `tools/` packages use
+the Lumiary AB Apache-2.0 declaration. `ledare/` and `framework_tests/` use the
+Lumiary AB GPL-3.0-only declaration. Each BUILD explicitly sets its package
+default, because Bazel uses the repository default rather than a parent
+package's default. The repository default is an unassigned marker so that an
+omission shows up in lint.
+
+Each BUILD declares a package-scoped license `genquery`. Its `siblings()`
+expression reads rule labels from the fully loaded package, including aliases
+and private, manual or incompatible rules made by macros and finalizers. The
+source inventory finds every real BUILD, including export-only packages, and the
+pinned Starlark parser checks the top-level query call and first-party defaults.
+External BUILD templates have the suffix `.BUILD.bazel` and are checked as
+files. The lint aspect requests the queries, so the report can run without
+building the audited rules' actions. *Rejected:* a finalizer's
+`existing_rules()` snapshot (misses other finalizers' rules), an aspect on each
+audited target (aliases and manual rules can escape it), checking BUILD text for
+target attributes (would have to reproduce Bazel's macro expansion and
+defaults), and keeping a separate list of audited packages (new packages could
+escape).
+
+Third-party files retain their original holders and license terms. The
+[attribution policy](../../third_party/licenses/README.md#spdx-annotations)
+defines which sources contribute to a rule's metadata and records the known
+provenance gaps.
+
 **Textprotos are formatted by the pinned LLVM toolchain's clang-format, in
 TextProto mode, through `//:format` and `//:format.check`.** The style uses
 two-space indentation and an 80-column limit, reflowing comments and aligning

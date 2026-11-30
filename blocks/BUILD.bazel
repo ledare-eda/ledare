@@ -6,9 +6,13 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:ledare.bzl", "BLOCK_TEST_CHECKS")
 load("//ledare/tables:tables.bzl", "ledare_table")
+load("//LICENSES:lint.bzl", "license_check")
 load(":users.bzl", "USERS")
 
-package(default_visibility = [":users"])
+package(
+    default_package_metadata = ["//LICENSES:apache_2_0"],
+    default_visibility = [":users"],
+)
 
 # What may depend on a block's targets, which each block's package gives as
 # its default visibility (users.bzl).
@@ -132,3 +136,5 @@ py_binary(
     main_module = "ledare.tables.render",
     deps = ["//ledare/tables:render"],
 )
+
+license_check(name = "license_query")
