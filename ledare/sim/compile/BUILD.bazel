@@ -74,6 +74,8 @@ rust_library(
     srcs = [
         "adapt.rs",
         "adapt_tests.rs",
+        "deck.rs",
+        "deck_tests.rs",
         "gradient.rs",
         "leaves_tests.rs",
         "lib.rs",
@@ -85,6 +87,7 @@ rust_library(
         "spice_writer.rs",
         "spice_writer_tests.rs",
         "stress.rs",
+        "tolerances.rs",
     ],
     crate_name = "sim_compile",
     crate_root = "lib.rs",
@@ -101,6 +104,7 @@ rust_library(
         "//ledare/quantity:quantity_rust",
         "//ledare/quantity:quantity_rust_proto",
         "@crates//:buffa",
+        "@crates//:sha2",
         "@sim_crates//:blake2",
     ],
 )
@@ -172,11 +176,23 @@ rust_binary(
         ":compare_rust_proto",
         ":compile",
         ":compile_rust_proto",
+        ":session_buffa_proto",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:external_spice_rust",
+        "//ledare/pdk:pdk_rust_proto",
         "//ledare/quantity:quantity_rust_proto",
         "@crates//:buffa",
+        "@crates//:sha2",
     ],
+)
+
+rust_test(
+    name = "compare_main_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":compare_main",
 )
 
 # Python test driver for `<name>_compile_comparison` manual targets generated
@@ -196,6 +212,7 @@ py_library(
         "//ledare/sim:mismatch",
         "//ledare/sim:netlister",
         "//ledare/sim:readback",
+        "//ledare/sim:session_py_pb2",
         "//ledare/sim:simulator_lib",
         "//ledare/sim:spice_writer",
         "//ledare/sim:stress",
@@ -223,6 +240,7 @@ py_test(
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/quantity",
         "//ledare/sim:mismatch",
+        "//ledare/sim:session_py_pb2",
         "//ledare/sim:simulator_lib",
         "//ledare/spec:preparation_py_pb2",
         "//ledare/spec/measurements",

@@ -26,6 +26,8 @@ message Request {
     ModuleLinesRequest module_lines = 7;
     CircuitRequest circuit = 8;
     AdaptRequest adapt = 9;
+    CompileSimulationRequest compile_simulation = 10;
+    RegisterContextRequest register_context = 11;
   }
 }
 
@@ -40,6 +42,8 @@ message Response {
     ModuleLinesResponse module_lines = 7;
     CircuitResponse circuit = 8;
     AdaptResponse adapt = 9;
+    CompileSimulationResponse compile_simulation = 10;
+    RegisterContextResponse register_context = 11;
   }
 }
 
@@ -411,4 +415,55 @@ message AdaptDrivenResponse {
   repeated ModuleUnits units = 4;
   repeated ModuleStressScale stress_scales = 5;
   repeated ModuleSchematic schematics = 6;
+}
+
+message RegisterContextRequest {
+  bytes pdk_key = 1;
+  ledare.Pdk pdk = 2;
+  bytes fixture_key = 3;
+  ledare.sim.Fixture fixture = 4;
+  bytes cell_devices_key = 5;
+  repeated CellDeviceList cell_devices = 6;
+}
+
+message RegisterContextResponse {
+  string error = 1;
+}
+
+message CompileSimulationRequest {
+  ledare.sim.Fixture fixture = 1;
+  bytes fixture_key = 2;
+  ledare.sim.Condition condition = 3;
+  ledare.sim.Simulation simulation = 4;
+  ledare.Pdk pdk = 5;
+  bytes pdk_key = 6;
+  string read_back = 7;
+  repeated CellDeviceList cell_devices = 8;
+  bytes cell_devices_key = 9;
+  bool has_cell_devices = 10;
+  // Optional SHA-256 hex digest of Python's deterministic `SessionRequest`
+  // bytes. When set and equal to Rust's computed `digest`, `compare_main` sets
+  // `request_matched = true` and omits the redundant `request` payload; on any
+  // mismatch (or when unset), the full `SessionRequest` is returned.
+  string expected_request_sha256 = 11;
+}
+
+message CompileSimulationResponse {
+  string error = 1;
+  ledare.sim.SessionRequest request = 2;
+  string digest = 3;
+  uint32 seed = 4;
+  repeated string commands = 5;
+  repeated string plot_prefixes = 6;
+  bool mismatch_models = 7;
+  uint64 shared = 8;
+  repeated uint64 seams = 9;
+  repeated string estimates = 10;
+  repeated string added = 11;
+  string read_back = 12;
+  uint64 mosfets = 13;
+  uint64 fingers = 14;
+  repeated StressedRecord stressed = 15;
+  repeated string probes = 16;
+  bool request_matched = 17;
 }

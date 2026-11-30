@@ -10,6 +10,7 @@
 //! length frame.
 
 use std::collections::{HashMap, HashSet};
+use std::fmt::Write as _;
 use std::io::{self, Read, Write};
 
 use buffa::{Message, MessageField};
@@ -18,16 +19,21 @@ use compare_rust_proto::ledare::sim::compile_compare::{
     AdaptDrivenRequest, AdaptDrivenResponse, AdaptFixtureRequest, AdaptFixtureResponse,
     AdaptGradient, AdaptNoise, AdaptParam, AdaptRequest, AdaptResponse, AdaptSimulationRequest,
     AdaptSimulationResponse, AdaptSwept, AdaptTran, CardWords, CircuitDraw, CircuitRequest,
-    CircuitResponse, GradientShiftRequest, GradientShiftResponse, GradientShifted,
-    MismatchDealerRequest, MismatchDealerResponse, MismatchDealt, MismatchEvalRequest,
-    MismatchEvalResponse, ModuleLinesRequest, ModuleLinesResponse, ModulePlaces, ModuleSchematic,
-    ModuleStressScale, ModuleUnits, ReadbackRequest, ReadbackResponse, ReadbackWritten, Request,
-    Response, StressModuleRequest, StressModuleResponse, StressedRecord, SubcircuitsRequest,
-    SubcircuitsResponse, adapt_analysis, adapt_request, adapt_response, request, response,
+    CircuitResponse, CompileSimulationRequest, CompileSimulationResponse, GradientShiftRequest,
+    GradientShiftResponse, GradientShifted, MismatchDealerRequest, MismatchDealerResponse,
+    MismatchDealt, MismatchEvalRequest, MismatchEvalResponse, ModuleLinesRequest,
+    ModuleLinesResponse, ModulePlaces, ModuleSchematic, ModuleStressScale, ModuleUnits,
+    ReadbackRequest, ReadbackResponse, ReadbackWritten, RegisterContextRequest,
+    RegisterContextResponse, Request, Response, StressModuleRequest, StressModuleResponse,
+    StressedRecord, SubcircuitsRequest, SubcircuitsResponse, adapt_analysis, adapt_request,
+    adapt_response, request, response,
 };
 use compile_rust_proto::ledare::sim as compile;
+use pdk_rust_proto::ledare::Pdk;
 use quantity_rust_proto::ledare::Quantity;
+use sha2::{Digest as _, Sha256};
 use sim_compile::adapt::{self, Analysis, Drive, ExtractedFixture};
+use sim_compile::deck;
 use sim_compile::gradient::{self, Gradient, Parameter, Place};
 use sim_compile::mismatch::{self, Dealer, Draw, Estimated, Unit};
 use sim_compile::netlister::{self, CircuitContext};
@@ -923,12 +929,209 @@ fn handle_adapt(req: &AdaptRequest) -> Result<AdaptResponse, String> {
     })
 }
 
+#[derive(Default)]
+struct ContextCache {
+    pdks: HashMap<Vec<u8>, Pdk>,
+    fixtures: HashMap<Vec<u8>, ExtractedFixture>,
+    cell_devices: HashMap<Vec<u8>, HashMap<String, Vec<String>>>,
+}
+
+fn handle_register_context(
+    req: &RegisterContextRequest,
+    cache: &mut ContextCache,
+) -> RegisterContextResponse {
+    if !req.pdk_key.is_empty() {
+        let Some(pdk) = req.pdk.as_option() else {
+            return RegisterContextResponse {
+                error: "register_context: pdk_key given without pdk".to_string(),
+                ..Default::default()
+            };
+        };
+        cache.pdks.insert(req.pdk_key.clone(), pdk.clone());
+    }
+    if !req.fixture_key.is_empty() {
+        let Some(fixture) = req.fixture.as_option() else {
+            return RegisterContextResponse {
+                error: "register_context: fixture_key given without fixture".to_string(),
+                ..Default::default()
+            };
+        };
+        match adapt::extract_fixture(fixture) {
+            Ok(extracted) => {
+                cache.fixtures.insert(req.fixture_key.clone(), extracted);
+            }
+            Err(error) => {
+                return RegisterContextResponse {
+                    error,
+                    ..Default::default()
+                };
+            }
+        }
+    }
+    if !req.cell_devices_key.is_empty() {
+        let map: HashMap<String, Vec<String>> = req
+            .cell_devices
+            .iter()
+            .map(|entry| (entry.cell.to_lowercase(), entry.devices.clone()))
+            .collect();
+        cache.cell_devices.insert(req.cell_devices_key.clone(), map);
+    }
+    RegisterContextResponse::default()
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    let hash = Sha256::digest(bytes);
+    let mut out = String::with_capacity(64);
+    for byte in hash {
+        let _ = write!(&mut out, "{byte:02x}");
+    }
+    out
+}
+
+/// Packs `compiled` into a `CompileSimulationResponse`, deciding the
+/// `request_matched` fast path by hashing the **final** encoded
+/// `compiled.request` bytes directly (apart from `compiled.digest`, which is
+/// itself under test) and verifying `compiled.digest` matches that hash. Any
+/// stale/wrong digest or mutated request forces `request_matched = false` and
+/// returns the full `SessionRequest` so Python sees the real bytes and fails.
+fn build_compile_simulation_response(
+    compiled: deck::Compiled,
+    expected_request_sha256: &str,
+) -> CompileSimulationResponse {
+    let actual_request_sha256 = sha256_hex(&compiled.request.encode_to_vec());
+    let request_matched = !expected_request_sha256.is_empty()
+        && actual_request_sha256 == expected_request_sha256
+        && compiled.digest == actual_request_sha256;
+    CompileSimulationResponse {
+        request: if request_matched {
+            MessageField::none()
+        } else {
+            MessageField::some(compiled.request)
+        },
+        digest: compiled.digest,
+        seed: compiled.seed,
+        commands: compiled.commands,
+        plot_prefixes: compiled.plot_prefixes,
+        mismatch_models: compiled.mismatch_models,
+        shared: compiled.shared as u64,
+        seams: compiled.seams.into_iter().map(|s| s as u64).collect(),
+        estimates: compiled.estimates,
+        added: compiled.added,
+        read_back: compiled.read_back,
+        mosfets: compiled.mosfets as u64,
+        fingers: compiled.fingers as u64,
+        stressed: compiled
+            .stressed
+            .into_iter()
+            .map(|s| StressedRecord {
+                module: s.module,
+                instances: s.instances as u64,
+                scaled: s.scaled as u64,
+                scales: s.scales,
+                ..Default::default()
+            })
+            .collect(),
+        probes: compiled.probes,
+        request_matched,
+        ..Default::default()
+    }
+}
+
+fn handle_compile_simulation(
+    req: &CompileSimulationRequest,
+    ctx_cache: &ContextCache,
+    spice_cache: &mut SpiceCache,
+) -> CompileSimulationResponse {
+    let err = |error: String| CompileSimulationResponse {
+        error,
+        ..Default::default()
+    };
+
+    let owned_fixture: Option<ExtractedFixture>;
+    let fixture: &ExtractedFixture = if !req.fixture_key.is_empty() {
+        match ctx_cache.fixtures.get(&req.fixture_key) {
+            Some(found) => found,
+            None => return err("compile_simulation: unknown fixture_key".to_string()),
+        }
+    } else {
+        match adapt::extract_fixture(&req.fixture) {
+            Ok(extracted) => {
+                owned_fixture = Some(extracted);
+                owned_fixture.as_ref().expect("just set")
+            }
+            Err(e) => return err(e),
+        }
+    };
+
+    let pdk: &Pdk = if !req.pdk_key.is_empty() {
+        match ctx_cache.pdks.get(&req.pdk_key) {
+            Some(found) => found,
+            None => return err("compile_simulation: unknown pdk_key".to_string()),
+        }
+    } else {
+        match req.pdk.as_option() {
+            Some(found) => found,
+            None => return err("compile inputs name no PDK".to_string()),
+        }
+    };
+
+    let owned_cd: Option<HashMap<String, Vec<String>>>;
+    let cell_devices: Option<&HashMap<String, Vec<String>>> = if !req.cell_devices_key.is_empty() {
+        match ctx_cache.cell_devices.get(&req.cell_devices_key) {
+            Some(found) => Some(found),
+            None => return err("compile_simulation: unknown cell_devices_key".to_string()),
+        }
+    } else if req.has_cell_devices {
+        owned_cd = Some(
+            req.cell_devices
+                .iter()
+                .map(|entry| (entry.cell.to_lowercase(), entry.devices.clone()))
+                .collect(),
+        );
+        owned_cd.as_ref()
+    } else {
+        None
+    };
+
+    let read_back = if req.read_back.is_empty() {
+        None
+    } else {
+        match readback::named(&req.read_back) {
+            Ok(source) => Some(source),
+            Err(e) => return err(e),
+        }
+    };
+
+    let condition = match adapt::condition_of(&req.condition) {
+        Ok(c) => c,
+        Err(e) => return err(e),
+    };
+    let simulation = match adapt::simulation_of(&req.simulation) {
+        Ok(s) => s,
+        Err(e) => return err(e),
+    };
+
+    match deck::compile_simulation(
+        fixture,
+        &condition,
+        &simulation,
+        pdk,
+        read_back,
+        cell_devices,
+        spice_cache,
+    ) {
+        Ok(compiled) => build_compile_simulation_response(compiled, &req.expected_request_sha256),
+        Err(e) => err(e),
+    }
+}
+
 fn run() -> Result<(), String> {
     let stdin = io::stdin();
     let stdout = io::stdout();
     let mut reader = io::BufReader::new(stdin.lock());
     let mut writer = io::BufWriter::new(stdout.lock());
     let mut spice_cache = SpiceCache::new();
+    let mut ctx_cache = ContextCache::default();
 
     loop {
         let mut len_buf = [0u8; 4];
@@ -997,6 +1200,18 @@ fn run() -> Result<(), String> {
                 kind: Some(response::Kind::Adapt(Box::new(handle_adapt(&r)?))),
                 ..Default::default()
             },
+            Some(request::Kind::CompileSimulation(r)) => Response {
+                kind: Some(response::Kind::CompileSimulation(Box::new(
+                    handle_compile_simulation(&r, &ctx_cache, &mut spice_cache),
+                ))),
+                ..Default::default()
+            },
+            Some(request::Kind::RegisterContext(r)) => Response {
+                kind: Some(response::Kind::RegisterContext(Box::new(
+                    handle_register_context(&r, &mut ctx_cache),
+                ))),
+                ..Default::default()
+            },
             None => return Err("compare request has no kind".to_string()),
         };
         let encoded = resp.encode_to_vec();
@@ -1019,5 +1234,76 @@ fn main() {
     if let Err(err) = run() {
         eprintln!("compare_main: {err}");
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use session_buffa_proto::ledare::sim::SessionRequest;
+
+    fn sample_compiled(deck_text: &str) -> deck::Compiled {
+        let req = SessionRequest {
+            deck: deck_text.to_string(),
+            ..Default::default()
+        };
+        let digest = sha256_hex(&req.encode_to_vec());
+        deck::Compiled {
+            request: req,
+            digest,
+            seed: 0,
+            commands: vec!["option reltol=1e-4\nop".to_string()],
+            plot_prefixes: vec!["operating point".to_string()],
+            mismatch_models: false,
+            shared: 0,
+            seams: Vec::new(),
+            estimates: Vec::new(),
+            added: Vec::new(),
+            read_back: String::new(),
+            mosfets: 0,
+            fingers: 0,
+            stressed: Vec::new(),
+            probes: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn fast_path_hashes_final_request_independently_of_reported_digest() {
+        let ok = sample_compiled("* tb\n.options klu\n.control\nop\n.endc\n.end\n");
+        let expected_sha = ok.digest.clone();
+
+        // 1. Clean match omits request and sets request_matched=true.
+        let matched = build_compile_simulation_response(ok.clone(), &expected_sha);
+        assert!(matched.request_matched);
+        assert!(matched.request.as_option().is_none());
+        assert_eq!(matched.digest, expected_sha);
+
+        // 2. Reviewer P1 injection: deck mutated from `.options klu` to
+        //    `.options sparse` AFTER `compiled.digest` was computed (so
+        //    `compiled.digest` still equals `expected_sha`!). Must NOT set
+        //    `request_matched=true`, and must return the real mutated request.
+        let mut stale = ok.clone();
+        stale.request.deck = stale
+            .request
+            .deck
+            .replace(".options klu", ".options sparse");
+        assert_eq!(stale.digest, expected_sha);
+        let stale_resp = build_compile_simulation_response(stale, &expected_sha);
+        assert!(!stale_resp.request_matched);
+        let returned_req = stale_resp
+            .request
+            .as_option()
+            .expect("mutated request must be returned");
+        assert!(returned_req.deck.contains(".options sparse"));
+        assert_ne!(sha256_hex(&returned_req.encode_to_vec()), stale_resp.digest);
+
+        // 3. Unmodified request with a corrupted `compiled.digest` also fails
+        //    the fast path and returns the full request so the wrong digest fails.
+        let mut wrong_digest = ok;
+        wrong_digest.digest = "0".repeat(64);
+        let wrong_resp = build_compile_simulation_response(wrong_digest, &expected_sha);
+        assert!(!wrong_resp.request_matched);
+        assert!(wrong_resp.request.as_option().is_some());
+        assert_eq!(wrong_resp.digest, "0".repeat(64));
     }
 }

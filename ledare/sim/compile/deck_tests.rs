@@ -1,0 +1,1772 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Unit tests for `tolerances.rs` and `deck.rs` (Step 4f-1b), covering
+//! `simulator_test.py`'s deck/validation/capture/noise/soacheck/gradient cases,
+//! `capture_test.py`'s 500-char limit and extracted inner-net capture, and
+//! `SessionRequest` SHA-256 digest parity with Python `kernel.digest`.
+
+use std::collections::HashMap;
+use std::fs;
+use std::path::PathBuf;
+
+use buffa::{EnumValue, Message, MessageField};
+use circuit_rust_proto::ledare::{
+    Connection, Device, ExternalSpice, IdealCapacitor, IdealResistor, Instance, Module, Mosfet,
+    Netlist, Package, PdkCapacitor, PdkDiode, PdkResistor, Port, SourceValue, VoltageSource,
+    device, module, port,
+};
+use compile_rust_proto::ledare::sim as compile;
+use pdk_rust_proto::ledare::Pdk;
+use quantity_rust_proto::ledare::Quantity;
+use session_buffa_proto::ledare::sim::{Output, SessionRequest};
+
+use crate::adapt::{
+    Analysis, Condition, Drive, ExtractedFixture, IntegrationMethod, Simulation, SimulatorConfig,
+    TYPICAL_PASSIVE_CORNER, extract_fixture,
+};
+use crate::deck::{
+    MODELS_PLACEHOLDER, OUTPUT_PLACEHOLDER, SAVED_LONGEST, SAVED_PER_LINE, check_noise,
+    check_noise_resistors, compile_simulation, converged, corner_sections, emit_deck, inner_nets,
+    load_cell_devices, lowered, noise_totals, pdk_diodes, pdk_passives, request_digest, saves,
+    section_file, shares, structure,
+};
+use crate::gradient::{Gradient, Parameter, Place, Polarity};
+use crate::readback;
+use crate::spice_writer::SpiceCache;
+use crate::tolerances::{
+    DEFAULT_RELTOL_OPTION, DEFAULT_VNTOL_OPTION, GRADIENT_STATIC_OPTIONS, STATIC_RELTOL,
+    STATIC_RELTOL_OPTION, TRANSIENT_RELTOL, VNTOL, reltol,
+};
+
+fn runfile(env_var: &str) -> PathBuf {
+    let r = runfiles::Runfiles::create().expect("runfiles");
+    let rpath = std::env::var(env_var).unwrap_or_else(|e| panic!("missing {env_var}: {e}"));
+    runfiles::rlocation!(r, rpath).expect("rlocation")
+}
+
+fn load_pdk(env_var: &str) -> Pdk {
+    let bytes = fs::read(runfile(env_var)).expect("read pdk");
+    Pdk::decode_from_slice(&bytes).expect("decode pdk")
+}
+
+fn load_cd(env_var: &str) -> HashMap<String, Vec<String>> {
+    let bytes = fs::read(runfile(env_var)).expect("read cell_devices");
+    load_cell_devices(&bytes).expect("decode cell_devices")
+}
+
+fn qty(value: f64, unit: &str) -> Quantity {
+    Quantity {
+        value: Some(value),
+        unit: Some(unit.to_string()),
+        ..Default::default()
+    }
+}
+
+fn ground_port(name: &str) -> Port {
+    Port {
+        name: name.to_string(),
+        direction: EnumValue::Known(port::Direction::INOUT),
+        role: EnumValue::Known(port::Role::GROUND),
+        ..Default::default()
+    }
+}
+
+fn port_io(name: &str, dir: port::Direction) -> Port {
+    Port {
+        name: name.to_string(),
+        direction: EnumValue::Known(dir),
+        role: EnumValue::Known(port::Role::SIGNAL),
+        ..Default::default()
+    }
+}
+
+fn vsource(name: &str, p: &str, n: &str, dc: f64, ac_mag: f64, ac_phase: f64) -> Device {
+    Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::VoltageSource(Box::new(VoltageSource {
+            p: p.to_string(),
+            n: n.to_string(),
+            value: MessageField::some(SourceValue {
+                dc,
+                ac_magnitude: ac_mag,
+                ac_phase_degrees: ac_phase,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn isource(name: &str, p: &str, n: &str, dc: f64, ac_mag: f64) -> Device {
+    Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::CurrentSource(Box::new(
+            circuit_rust_proto::ledare::CurrentSource {
+                p: p.to_string(),
+                n: n.to_string(),
+                value: MessageField::some(SourceValue {
+                    dc,
+                    ac_magnitude: ac_mag,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    }
+}
+
+fn resistor(name: &str, a: &str, b: &str, ohms: f64) -> Device {
+    Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::IdealResistor(Box::new(IdealResistor {
+            a: a.to_string(),
+            b: b.to_string(),
+            ohms,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn capacitor(name: &str, a: &str, b: &str, farads: f64) -> Device {
+    Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::IdealCapacitor(Box::new(IdealCapacitor {
+            a: a.to_string(),
+            b: b.to_string(),
+            farads,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn rc_fixture() -> ExtractedFixture {
+    let fixture = compile::Fixture {
+        testbench: MessageField::some(Package {
+            top: "testbench".to_string(),
+            modules: vec![Module {
+                name: "testbench".to_string(),
+                kind: EnumValue::Known(module::Kind::TESTBENCH),
+                ports: vec![ground_port("gnd")],
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: vec!["gnd".to_string(), "in".to_string(), "out".to_string()],
+                    devices: vec![
+                        capacitor("C1", "out", "gnd", 1e-6),
+                        resistor("R1", "in", "out", 1e3),
+                        vsource("VIN", "in", "gnd", 1.0, 1.0, 0.0),
+                    ],
+                    instances: vec![],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    extract_fixture(&fixture).unwrap()
+}
+
+fn source_fixture(drive: f64, bias: f64) -> ExtractedFixture {
+    let fixture = compile::Fixture {
+        testbench: MessageField::some(Package {
+            top: "sources_abcdef012345".to_string(),
+            modules: vec![Module {
+                name: "sources_abcdef012345".to_string(),
+                kind: EnumValue::Known(module::Kind::TESTBENCH),
+                ports: vec![ground_port("gnd")],
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: vec![
+                        "current".to_string(),
+                        "gnd".to_string(),
+                        "voltage".to_string(),
+                    ],
+                    devices: vec![
+                        isource("bias", "gnd", "current", bias, 1e-3),
+                        resistor("current_load", "current", "gnd", 2e3),
+                        vsource("drive", "voltage", "gnd", drive, 2.0, 90.0),
+                        resistor("voltage_load", "voltage", "gnd", 1e3),
+                    ],
+                    instances: vec![],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    extract_fixture(&fixture).unwrap()
+}
+
+fn default_sim() -> SimulatorConfig {
+    SimulatorConfig {
+        corner: "tt".to_string(),
+        passive_corner: TYPICAL_PASSIVE_CORNER.to_string(),
+        temperature_c: 27.0,
+        params: vec![],
+        seed: 0,
+        session_seeds: vec![],
+        gradient: None,
+        mismatch: false,
+        estimated: vec![],
+        mismatch_models: false,
+    }
+}
+
+fn included_sections(deck: &str) -> Vec<String> {
+    deck.lines()
+        .filter(|l| l.starts_with(".include") && l.ends_with(".section\""))
+        .map(|l| {
+            let trimmed = l.trim_end_matches(".section\"");
+            trimmed.rsplit('.').next().unwrap_or("").to_string()
+        })
+        .collect()
+}
+
+#[test]
+fn tolerances_constants_and_reltol_parsing() {
+    assert_eq!(STATIC_RELTOL_OPTION, "option reltol=1e-6");
+    assert_eq!(DEFAULT_RELTOL_OPTION, "option reltol=1e-3");
+    assert_eq!(
+        GRADIENT_STATIC_OPTIONS,
+        "option reltol=1e-9\noption vntol=1e-12"
+    );
+    assert_eq!(DEFAULT_VNTOL_OPTION, "option vntol=1e-6");
+    assert_eq!(STATIC_RELTOL, 1e-6);
+    assert_eq!(TRANSIENT_RELTOL, 1e-3);
+    assert_eq!(VNTOL, 1e-6);
+
+    assert_eq!(reltol(STATIC_RELTOL_OPTION).unwrap(), 1e-6);
+    assert_eq!(reltol(DEFAULT_RELTOL_OPTION).unwrap(), 1e-3);
+    assert_eq!(
+        reltol("option reltol=1e-6 abstol=1e-12").unwrap_err(),
+        "'option reltol=1e-6 abstol=1e-12' isn't an option that sets reltol alone"
+    );
+    assert_eq!(
+        reltol("option abstol=1e-12").unwrap_err(),
+        "'option abstol=1e-12' isn't an option that sets reltol alone"
+    );
+    assert_eq!(
+        reltol("option reltol=").unwrap_err(),
+        "'option reltol=' isn't an option that sets reltol alone"
+    );
+}
+
+#[test]
+fn analysis_commands_plot_prefixes_converged_and_shares() {
+    assert_eq!(Analysis::Op.command(), "option reltol=1e-6\nop");
+    assert_eq!(Analysis::Op.plot_prefix(), "operating point");
+
+    let dc = Analysis::Dc {
+        source: "VIN".to_string(),
+        start: 0.0,
+        stop: 1.0,
+        step: 0.1,
+    };
+    assert_eq!(dc.command(), "option reltol=1e-6\ndc VVIN 0.0 1.0 0.1");
+    assert_eq!(dc.plot_prefix(), "dc transfer characteristic");
+
+    let ac = Analysis::Ac {
+        start_hz: 1e3,
+        stop_hz: 1e6,
+        points_per_decade: 20,
+    };
+    assert_eq!(
+        ac.command(),
+        "option reltol=1e-3\nac dec 20 1000.0 1000000.0"
+    );
+    assert_eq!(ac.plot_prefix(), "ac analysis");
+
+    let tran_trap = Analysis::Tran {
+        step_s: 0.1,
+        stop_s: 1.0,
+        max_step_s: None,
+        method: IntegrationMethod::Trapezoidal,
+    };
+    assert_eq!(
+        tran_trap.command(),
+        "option reltol=1e-3\noption method=trap\ntran 0.1 1.0"
+    );
+    assert_eq!(tran_trap.plot_prefix(), "transient analysis");
+
+    let tran_gear = Analysis::Tran {
+        step_s: 0.1,
+        stop_s: 1.0,
+        max_step_s: Some(0.2),
+        method: IntegrationMethod::Gear,
+    };
+    assert_eq!(
+        tran_gear.command(),
+        "option reltol=1e-3\noption method=gear\ntran 0.1 1.0 0 0.2"
+    );
+
+    let noise = Analysis::Noise {
+        output: "out".to_string(),
+        source: "VIN".to_string(),
+        start_hz: 1.0,
+        stop_hz: 1e6,
+        points_per_decade: 10,
+    };
+    assert_eq!(
+        noise.command(),
+        "option reltol=1e-3\nunset sqrnoise\noption sparse\n\
+         noise v(out) VVIN dec 10 1.0 1000000.0 1\noption klu\nsetplot previous"
+    );
+    assert_eq!(noise.plot_prefix(), "noise spectral density curves");
+
+    assert_eq!(
+        converged(&Analysis::Op.command()).unwrap(),
+        "option reltol=1e-9\noption vntol=1e-12\nop\noption vntol=1e-6"
+    );
+    assert_eq!(
+        converged(&ac.command()).unwrap_err(),
+        "a static analysis's command starts with 'option reltol=1e-6': \
+         'option reltol=1e-3\\nac dec 20 1000.0 1000000.0'"
+    );
+
+    assert!(shares(&[Analysis::Op, ac.clone()]));
+    assert!(!shares(&[Analysis::Op, dc]));
+    assert!(!shares(&[Analysis::Op, tran_trap]));
+    assert!(!shares(&[noise]));
+}
+
+#[test]
+fn section_files_corners_passives_diodes_and_soacheck() {
+    assert_eq!(
+        section_file("gf180mcuD/libs.tech/ngspice/sm141064.ngspice", "TYPICAL"),
+        "gf180mcuD/libs.tech/ngspice/sm141064.ngspice.typical.section"
+    );
+
+    let gf = load_pdk("GF180MCUD_PDK");
+    let sky = load_pdk("SKY130A_PDK");
+    let mut cache = SpiceCache::new();
+
+    // Unknown corner and passive corner refusals.
+    assert_eq!(
+        corner_sections(&gf, "zz", "tt").unwrap_err(),
+        "gf180mcuD has no corner 'zz'; it has ff, fs, sf, ss, tt"
+    );
+    assert_eq!(
+        corner_sections(&gf, "ff", "ht").unwrap_err(),
+        "gf180mcuD has no passive corner 'ht' with its corner ff; it has hh, hl, lh, ll, tt"
+    );
+
+    // Helper building a bench with an ideal resistor or a PDK resistor.
+    let bench_with_resistor = |pdk: &Pdk, is_pdk: bool| -> ExtractedFixture {
+        let res = if is_pdk {
+            let rc = pdk
+                .resistor_classes
+                .iter()
+                .find(|c| c.name == "poly_high")
+                .unwrap();
+            Device {
+                name: "R".to_string(),
+                kind: Some(device::Kind::PdkResistor(Box::new(PdkResistor {
+                    a: "r".to_string(),
+                    b: "gnd".to_string(),
+                    body: "gnd".to_string(),
+                    cell: rc.cell.clone(),
+                    device_class: rc.name.clone(),
+                    width_nm: rc.min_width_nm,
+                    length_nm: 10_000,
+                    multiplier: 1,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }
+        } else {
+            resistor("R", "r", "gnd", 1e3)
+        };
+        extract_fixture(&compile::Fixture {
+            testbench: MessageField::some(Package {
+                top: "resistor".to_string(),
+                modules: vec![Module {
+                    name: "resistor".to_string(),
+                    kind: EnumValue::Known(module::Kind::TESTBENCH),
+                    ports: vec![ground_port("gnd")],
+                    body: Some(module::Body::Netlist(Box::new(Netlist {
+                        nets: vec!["gnd".to_string(), "r".to_string()],
+                        devices: vec![vsource("VR", "r", "gnd", 1.0, 0.0, 0.0), res],
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+        .unwrap()
+    };
+
+    for (pdk, corner, passive, is_pdk, expected) in [
+        (
+            &gf,
+            "ff",
+            "hl",
+            true,
+            vec!["cap_mim", "ff", "res_ss", "mimcap_ff"],
+        ),
+        (
+            &gf,
+            "tt",
+            "tt",
+            true,
+            vec!["cap_mim", "typical", "res_typical", "mimcap_typical"],
+        ),
+        (&sky, "fs", "hl", true, vec!["sf_hl"]),
+        (&sky, "tt", "lh", true, vec!["lh"]),
+        (&sky, "sf", "tt", true, vec!["fs"]),
+        (
+            &gf,
+            "ff",
+            "hl",
+            false,
+            vec!["cap_mim", "ff", "res_typical", "mimcap_typical"],
+        ),
+        (&sky, "fs", "hl", false, vec!["sf"]),
+    ] {
+        let fix = bench_with_resistor(pdk, is_pdk);
+        assert_eq!(pdk_passives(&fix.testbench), is_pdk);
+        let mut sim = default_sim();
+        sim.corner = corner.to_string();
+        sim.passive_corner = passive.to_string();
+        let rb = if pdk.simulation.stress_subcircuits.is_set() {
+            Some(readback::Source::Shown)
+        } else {
+            None
+        };
+        let low = lowered(
+            &fix,
+            &sim,
+            &[Analysis::Op],
+            &[],
+            Some(pdk),
+            rb,
+            None,
+            &mut cache,
+        )
+        .unwrap();
+        assert_eq!(included_sections(&low.request.deck), expected);
+        assert!(
+            !low.request
+                .deck
+                .lines()
+                .any(|l| l.to_ascii_lowercase().starts_with(".lib "))
+        );
+    }
+
+    // PDK capacitor and external_spice both count as pdk_passives.
+    let cap_pkg = Package {
+        top: "tb".to_string(),
+        modules: vec![Module {
+            name: "tb".to_string(),
+            kind: EnumValue::Known(module::Kind::TESTBENCH),
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                devices: vec![Device {
+                    name: "C".to_string(),
+                    kind: Some(device::Kind::PdkCapacitor(Box::new(PdkCapacitor {
+                        a: "a".to_string(),
+                        b: "gnd".to_string(),
+                        cell: "cap_mim_2f0_m4m5_noshield".to_string(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    assert!(pdk_passives(&cap_pkg));
+
+    // PDK diodes: schematic diode and extracted D card both trigger diode_typical.
+    let diode_class = gf
+        .diode_classes
+        .iter()
+        .find(|d| d.name == "ndiode")
+        .unwrap();
+    let schem_diode_fix = extract_fixture(&compile::Fixture {
+        testbench: MessageField::some(Package {
+            top: "tb".to_string(),
+            modules: vec![Module {
+                name: "tb".to_string(),
+                kind: EnumValue::Known(module::Kind::TESTBENCH),
+                ports: vec![ground_port("gnd")],
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: vec!["gnd".to_string(), "in".to_string()],
+                    devices: vec![
+                        vsource("VIN", "in", "gnd", -0.6, 0.0, 0.0),
+                        Device {
+                            name: "D1".to_string(),
+                            kind: Some(device::Kind::PdkDiode(Box::new(PdkDiode {
+                                a: "gnd".to_string(),
+                                c: "in".to_string(),
+                                cell: diode_class.cell.clone(),
+                                width_nm: 1000,
+                                length_nm: 1000,
+                                ..Default::default()
+                            }))),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    })
+    .unwrap();
+    assert!(pdk_diodes(&schem_diode_fix.testbench, &gf, &mut cache).unwrap());
+    let low_diode = lowered(
+        &schem_diode_fix,
+        &default_sim(),
+        &[Analysis::Op],
+        &[],
+        Some(&gf),
+        Some(readback::Source::Shown),
+        None,
+        &mut cache,
+    )
+    .unwrap();
+    assert_eq!(
+        &included_sections(&low_diode.request.deck)[..2],
+        &["cap_mim", "diode_typical"]
+    );
+
+    let ext_diode_pkg = Package {
+        top: "extracted_diode".to_string(),
+        modules: vec![Module {
+            name: "extracted_diode".to_string(),
+            kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+            ports: vec![
+                port_io("a", port::Direction::INOUT),
+                port_io("y", port::Direction::INOUT),
+            ],
+            body: Some(module::Body::ExternalSpice(Box::new(ExternalSpice {
+                subckt: "extracted_diode".to_string(),
+                spice: format!(
+                    ".subckt extracted_diode a y\nD0 y a {} pj=4u area=1p\n.ends\n",
+                    diode_class.cell
+                ),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    assert!(pdk_passives(&ext_diode_pkg));
+    assert!(pdk_diodes(&ext_diode_pkg, &gf, &mut cache).unwrap());
+
+    // soacheck refusal (Unicode case-insensitive, matching Python's re.IGNORECASE:
+    // ASCII uppercase plus U+017F 'ſ' -> 's' and U+212A 'K' -> 'k'; U+00DF 'ß'
+    // does NOT match).
+    for line in ["set SOACHECK", "set \u{017f}oacheck", "set soachec\u{212a}"] {
+        let mut bad_pdk = gf.clone();
+        bad_pdk
+            .simulation
+            .get_or_insert_default()
+            .spiceinit
+            .push(line.to_string());
+        assert_eq!(
+            lowered(
+                &rc_fixture(),
+                &default_sim(),
+                &[Analysis::Op],
+                &[],
+                Some(&bad_pdk),
+                Some(readback::Source::Shown),
+                None,
+                &mut cache,
+            )
+            .unwrap_err(),
+            "gf180mcuD's spiceinit sets soacheck, which a deck that includes its library \
+             sections' files doesn't honour"
+        );
+    }
+    let mut non_matching_pdk = gf.clone();
+    non_matching_pdk
+        .simulation
+        .get_or_insert_default()
+        .spiceinit
+        .push("set \u{00df}oacheck".to_string());
+    assert!(
+        lowered(
+            &rc_fixture(),
+            &default_sim(),
+            &[Analysis::Op],
+            &[],
+            Some(&non_matching_pdk),
+            Some(readback::Source::Shown),
+            None,
+            &mut cache,
+        )
+        .is_ok()
+    );
+}
+
+#[test]
+fn shared_lines_seams_unicode_char_counts_and_non_shared_analyses() {
+    let mut cache = SpiceCache::new();
+    let analyses = [
+        Analysis::Op,
+        Analysis::Ac {
+            start_hz: 1.0,
+            stop_hz: 10.0,
+            points_per_decade: 20,
+        },
+    ];
+
+    // Nominal shared prefix: identical across different source DC values.
+    let fix1 = source_fixture(1.0, 1e-3);
+    let fix2 = source_fixture(1.25, -2e-3);
+    let low1 = lowered(
+        &fix1,
+        &default_sim(),
+        &analyses,
+        &[],
+        None,
+        None,
+        None,
+        &mut cache,
+    )
+    .unwrap();
+    let low2 = lowered(
+        &fix2,
+        &default_sim(),
+        &analyses,
+        &[],
+        None,
+        None,
+        None,
+        &mut cache,
+    )
+    .unwrap();
+    assert!(low1.shared > 0);
+    assert!(low1.seams.is_empty());
+    assert_eq!(low1.shared, low2.shared);
+    let prefix1: String = low1.request.deck.chars().take(low1.shared).collect();
+    let prefix2: String = low2.request.deck.chars().take(low2.shared).collect();
+    let own1: String = low1.request.deck.chars().skip(low1.shared).collect();
+    let own2: String = low2.request.deck.chars().skip(low2.shared).collect();
+    assert_eq!(prefix1, prefix2);
+    assert!(prefix1.contains("Vdrive voltage 0 DC 0.0 AC 2.0 90.0\n"));
+    assert!(prefix1.contains("Ibias 0 current DC 0.0 AC 0.001 0.0\n"));
+    assert!(!prefix1.contains("sources_abcdef012345"));
+    assert!(own1.starts_with("alter Ibias dc = 0.001\nalter Vdrive dc = 1.0\ndestroy all\n"));
+    assert!(own2.starts_with("alter Ibias dc = -0.002\nalter Vdrive dc = 1.25\ndestroy all\n"));
+
+    // Multi-seed MC seams with seed = 2 in session [1, 2].
+    let mc_sim = SimulatorConfig {
+        seed: 2,
+        session_seeds: vec![1, 2],
+        ..default_sim()
+    };
+    let mc1 = lowered(&fix1, &mc_sim, &analyses, &[], None, None, None, &mut cache).unwrap();
+    let mc2 = lowered(&fix2, &mc_sim, &analyses, &[], None, None, None, &mut cache).unwrap();
+    assert_eq!(mc1.seams.len(), 3);
+    let slice_chars = |s: &str, cuts: &[usize]| -> Vec<String> {
+        let chars: Vec<char> = s.chars().collect();
+        cuts.windows(2)
+            .map(|w| chars[w[0]..w[1]].iter().collect())
+            .collect()
+    };
+    let mut cuts1 = vec![0, mc1.shared];
+    cuts1.extend(&mc1.seams);
+    cuts1.push(mc1.request.deck.chars().count());
+    let mut cuts2 = vec![0, mc2.shared];
+    cuts2.extend(&mc2.seams);
+    cuts2.push(mc2.request.deck.chars().count());
+    let parts1 = slice_chars(&mc1.request.deck, &cuts1);
+    let parts2 = slice_chars(&mc2.request.deck, &cuts2);
+    assert_eq!(parts1[0], parts2[0]);
+    assert_eq!(parts1[2], parts2[2]);
+    assert_eq!(parts1[4], parts2[4]);
+    assert_eq!(parts1[4], ".endc\n.end\n");
+    assert_ne!(parts1[1], parts2[1]);
+    assert_ne!(parts1[3], parts2[3]);
+
+    // Non-ASCII character in module name: `shared` must count Unicode scalar values, not UTF-8 bytes.
+    let uni_fix = extract_fixture(&compile::Fixture {
+        testbench: MessageField::some(Package {
+            top: "tb_µV_orig".to_string(),
+            modules: vec![Module {
+                name: "tb_µV_orig".to_string(),
+                kind: EnumValue::Known(module::Kind::TESTBENCH),
+                ports: vec![ground_port("gnd")],
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: vec!["gnd".to_string(), "in".to_string()],
+                    devices: vec![vsource("VIN", "in", "gnd", 1.0, 0.0, 0.0)],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    })
+    .unwrap();
+    let uni_low = lowered(
+        &uni_fix,
+        &default_sim(),
+        &[Analysis::Op],
+        &[],
+        None,
+        None,
+        None,
+        &mut cache,
+    )
+    .unwrap();
+    let uni_prefix: String = uni_low.request.deck.chars().take(uni_low.shared).collect();
+    assert!(uni_prefix.contains("tb_µV_"));
+    assert!(uni_prefix.ends_with("save v(in) i(VVIN)\n"));
+    assert!(uni_prefix.len() > uni_low.shared);
+
+    // Tran / Dc / Noise share nothing (`shared == 0`, `seams` empty).
+    for non_shared in [
+        vec![
+            Analysis::Op,
+            Analysis::Tran {
+                step_s: 1e-4,
+                stop_s: 1e-3,
+                max_step_s: None,
+                method: IntegrationMethod::Trapezoidal,
+            },
+        ],
+        vec![Analysis::Dc {
+            source: "drive".to_string(),
+            start: 0.0,
+            stop: 1.0,
+            step: 0.5,
+        }],
+        vec![Analysis::Noise {
+            output: "voltage".to_string(),
+            source: "drive".to_string(),
+            start_hz: 1.0,
+            stop_hz: 1e6,
+            points_per_decade: 20,
+        }],
+    ] {
+        let low = lowered(
+            &fix2,
+            &default_sim(),
+            &non_shared,
+            &[],
+            None,
+            None,
+            None,
+            &mut cache,
+        )
+        .unwrap();
+        assert_eq!(low.shared, 0);
+        assert!(low.seams.is_empty());
+        assert!(
+            low.request
+                .deck
+                .contains("* ledare testbench sources_abcdef012345\n")
+        );
+        assert!(
+            low.request
+                .deck
+                .contains("Vdrive voltage 0 DC 1.25 AC 2.0 90.0\n")
+        );
+        assert!(!low.request.deck.contains("alter Vdrive dc = 1.25"));
+    }
+}
+
+#[test]
+fn noise_deck_saves_vectors_and_refuses_invalid_sources_and_resistors() {
+    let mut cache = SpiceCache::new();
+    let fix = rc_fixture();
+    let noise = Analysis::Noise {
+        output: "out".to_string(),
+        source: "VIN".to_string(),
+        start_hz: 1.0,
+        stop_hz: 1e6,
+        points_per_decade: 10,
+    };
+    let mut stressed = Vec::new();
+    let emitted = emit_deck(
+        &fix,
+        &default_sim(),
+        std::slice::from_ref(&noise),
+        &[],
+        "/out",
+        ".",
+        None,
+        None,
+        None,
+        &mut stressed,
+        &mut cache,
+    )
+    .unwrap();
+    let control: Vec<&str> = emitted
+        .text
+        .split_once(".control\n")
+        .unwrap()
+        .1
+        .lines()
+        .collect();
+    assert_eq!(control[0], "set filetype=binary");
+    assert_eq!(
+        control[1],
+        "save v(in) v(out) i(VVIN) onoise_spectrum inoise_spectrum onoise_total inoise_total"
+    );
+    assert_eq!(control[2], "save onoise_total_rr1");
+    assert_eq!(control[3], "destroy all");
+    assert_eq!(control[4], "option reltol=1e-3");
+    assert_eq!(control[5], "unset sqrnoise");
+    assert_eq!(control[6], "option sparse");
+    assert_eq!(control[7], "noise v(out) VVIN dec 10 1.0 1000000.0 1");
+    assert_eq!(control[8], "option klu");
+    assert_eq!(control[9], "setplot previous");
+    assert_eq!(control[10], "write /out/0_0.raw all");
+    assert_eq!(control[11], "setplot next");
+    assert_eq!(control[12], "write /out/0_0_noise.raw all");
+    assert!(
+        emitted.captured.iter().any(|o| {
+            o.name == "0_0_noise.raw" && o.plot_prefix == "integrated noise" && !o.text
+        })
+    );
+
+    // `_check_noise` refusals (exact full strings).
+    let src_fix = source_fixture(1.0, 1e-3);
+    let top = &src_fix.testbench.modules[0];
+    assert_eq!(
+        check_noise(top, "missing", "drive").unwrap_err(),
+        "noise output 'missing' is not a net of sources_abcdef012345"
+    );
+    assert_eq!(
+        check_noise(top, "gnd", "drive").unwrap_err(),
+        "noise output 'gnd' is ground of sources_abcdef012345"
+    );
+    assert_eq!(
+        check_noise(top, "voltage", "missing").unwrap_err(),
+        "noise source 'missing' is not a top-level device of sources_abcdef012345; \
+         use the exact schematic source name"
+    );
+    assert_eq!(
+        check_noise(top, "voltage", "bias").unwrap_err(),
+        "noise source 'bias' of sources_abcdef012345 is current_source, not a voltage source"
+    );
+    assert_eq!(
+        check_noise(top, "voltage", "voltage_load").unwrap_err(),
+        "noise source 'voltage_load' of sources_abcdef012345 is ideal_resistor, not a voltage source"
+    );
+    for (ac, expected) in [
+        (0.0, "0.0"),
+        (f64::NAN, "nan"),
+        (f64::INFINITY, "inf"),
+        (f64::NEG_INFINITY, "-inf"),
+    ] {
+        let bad = Module {
+            name: "bad_ac".to_string(),
+            kind: EnumValue::Known(module::Kind::TESTBENCH),
+            ports: vec![ground_port("gnd")],
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: vec!["gnd".to_string(), "in".to_string(), "out".to_string()],
+                devices: vec![vsource("VIN", "in", "gnd", 1.0, ac, 0.0)],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        assert_eq!(
+            check_noise(&bad, "out", "VIN").unwrap_err(),
+            format!(
+                "noise source 'VIN' of bad_ac needs a nonzero finite AC magnitude, got {expected}"
+            )
+        );
+    }
+
+    // `_check_noise_resistors` on GF180MCU: schematic, extracted X card, unknown class,
+    // plain wiring R allowed, and uninstantiated module ignored.
+    let gf = load_pdk("GF180MCUD_PDK");
+    let poly_high = gf
+        .resistor_classes
+        .iter()
+        .find(|c| c.name == "poly_high")
+        .unwrap();
+    assert!(!poly_high.noise.thermal.unwrap_or(false));
+
+    let res_child = Module {
+        name: "res_stage".to_string(),
+        kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+        ports: vec![
+            port_io("a", port::Direction::INPUT),
+            port_io("y", port::Direction::OUTPUT),
+            ground_port("vss"),
+        ],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["a".to_string(), "y".to_string(), "vss".to_string()],
+            devices: vec![Device {
+                name: "RPDK".to_string(),
+                kind: Some(device::Kind::PdkResistor(Box::new(PdkResistor {
+                    a: "a".to_string(),
+                    b: "y".to_string(),
+                    body: "vss".to_string(),
+                    cell: poly_high.cell.clone(),
+                    device_class: poly_high.name.clone(),
+                    width_nm: poly_high.min_width_nm,
+                    length_nm: 10_000,
+                    multiplier: 1,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let schem_pkg = Package {
+        top: "tb".to_string(),
+        modules: vec![
+            Module {
+                name: "tb".to_string(),
+                kind: EnumValue::Known(module::Kind::TESTBENCH),
+                ports: vec![ground_port("gnd")],
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: vec!["gnd".to_string(), "in".to_string(), "out".to_string()],
+                    devices: vec![vsource("VIN", "in", "gnd", 0.0, 1.0, 0.0)],
+                    instances: vec![Instance {
+                        name: "DUT".to_string(),
+                        module: "res_stage".to_string(),
+                        connections: vec![
+                            Connection {
+                                port: "a".to_string(),
+                                net: "in".to_string(),
+                                ..Default::default()
+                            },
+                            Connection {
+                                port: "y".to_string(),
+                                net: "out".to_string(),
+                                ..Default::default()
+                            },
+                            Connection {
+                                port: "vss".to_string(),
+                                net: "gnd".to_string(),
+                                ..Default::default()
+                            },
+                        ],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            res_child.clone(),
+        ],
+        ..Default::default()
+    };
+    assert_eq!(
+        check_noise_resistors(&schem_pkg, &gf, &mut cache).unwrap_err(),
+        format!(
+            "noise analysis refused: res_stage.RPDK is a resistor of gf180mcuD's class \
+             'poly_high' ({}), whose models do not give its thermal noise",
+            poly_high.cell
+        )
+    );
+
+    // Extracted SPICE with PDK resistor X card refused.
+    let ext_pkg = Package {
+        top: "tb".to_string(),
+        modules: vec![
+            Module {
+                name: "tb".to_string(),
+                kind: EnumValue::Known(module::Kind::TESTBENCH),
+                ports: vec![ground_port("gnd")],
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: vec!["gnd".to_string(), "in".to_string(), "out".to_string()],
+                    instances: vec![Instance {
+                        name: "DUT".to_string(),
+                        module: "ext_res".to_string(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Module {
+                name: "ext_res".to_string(),
+                kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+                ports: vec![
+                    port_io("a", port::Direction::INPUT),
+                    port_io("y", port::Direction::OUTPUT),
+                    ground_port("vss"),
+                ],
+                body: Some(module::Body::ExternalSpice(Box::new(ExternalSpice {
+                    subckt: "ext_res".to_string(),
+                    spice: format!(
+                        ".subckt ext_res a y vss\nXR0 a y vss {} r_width=1u r_length=10u\n.ends\n",
+                        poly_high.cell
+                    ),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    assert_eq!(
+        check_noise_resistors(&ext_pkg, &gf, &mut cache).unwrap_err(),
+        format!(
+            "noise analysis refused: ext_res.XR0 is a resistor of gf180mcuD's class \
+             'poly_high' ({}), whose models do not give its thermal noise",
+            poly_high.cell
+        )
+    );
+
+    // Unknown PDK resistor class refused.
+    let unknown_pkg = Package {
+        top: "tb".to_string(),
+        modules: vec![Module {
+            name: "tb".to_string(),
+            kind: EnumValue::Known(module::Kind::TESTBENCH),
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                devices: vec![Device {
+                    name: "RUK".to_string(),
+                    kind: Some(device::Kind::PdkResistor(Box::new(PdkResistor {
+                        a: "a".to_string(),
+                        b: "b".to_string(),
+                        cell: "mystery_res".to_string(),
+                        device_class: "mystery".to_string(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    assert_eq!(
+        check_noise_resistors(&unknown_pkg, &gf, &mut cache).unwrap_err(),
+        "noise analysis refused: tb.RUK is a PDK resistor of unknown class 'mystery' \
+         (mystery_res) on gf180mcuD, whose thermal noise is not verified"
+    );
+
+    // Plain wiring R card in extracted SPICE AND uninstantiated poly_high module are allowed.
+    let wiring_pkg = Package {
+        top: "tb".to_string(),
+        modules: vec![
+            Module {
+                name: "tb".to_string(),
+                kind: EnumValue::Known(module::Kind::TESTBENCH),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    instances: vec![Instance {
+                        name: "DUT".to_string(),
+                        module: "wiring".to_string(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Module {
+                name: "wiring".to_string(),
+                kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+                ports: vec![
+                    port_io("a", port::Direction::INPUT),
+                    port_io("y", port::Direction::OUTPUT),
+                ],
+                body: Some(module::Body::ExternalSpice(Box::new(ExternalSpice {
+                    subckt: "wiring".to_string(),
+                    spice: ".subckt wiring a y\nR0 a y 1000\n.ends\n".to_string(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            res_child,
+        ],
+        ..Default::default()
+    };
+    check_noise_resistors(&wiring_pkg, &gf, &mut cache).unwrap();
+
+    // `noise_totals` helper formatting.
+    assert_eq!(
+        noise_totals(&[
+            "m.xdut.xmn.m0".to_string(),
+            "rrl".to_string(),
+            "d.xdut.d0".to_string(),
+            "vvin".to_string(),
+        ]),
+        vec![
+            "onoise_total.m.xdut.xmn.m0",
+            "onoise_total.m.xdut.xmn.m0.id",
+            "onoise_total.m.xdut.xmn.m0.1overf",
+            "onoise_total_rrl",
+            "onoise_total_d.xdut.d0",
+        ]
+    );
+}
+
+#[test]
+fn capture_500_char_limit_chunking_and_extracted_inner_nets() {
+    // Exactly 500 Unicode chars kept; 501 dropped.
+    let exact_500 = format!("v({})", "µ".repeat(SAVED_LONGEST - 3));
+    let too_long = format!("v({})", "µ".repeat(SAVED_LONGEST - 2));
+    assert_eq!(exact_500.chars().count(), SAVED_LONGEST);
+    assert_eq!(too_long.chars().count(), SAVED_LONGEST + 1);
+    assert_eq!(
+        saves(&[exact_500.clone(), too_long]),
+        vec![format!("save {exact_500}")]
+    );
+
+    // Chunking by SAVED_PER_LINE (40).
+    let many: Vec<String> = (0..(SAVED_PER_LINE + 3))
+        .map(|i| format!("v(n{i})"))
+        .collect();
+    let lines = saves(&many);
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines[0].split_whitespace().count(), SAVED_PER_LINE + 1);
+    assert_eq!(lines[1].split_whitespace().count(), 4);
+
+    // Extracted module keeps its schematic's nets (not wiring subnodes) in inner_nets
+    // and omits parasitic R cards from noise saves.
+    let schem_pkg = Package {
+        top: "halves".to_string(),
+        modules: vec![
+            Module {
+                name: "halves".to_string(),
+                kind: EnumValue::Known(module::Kind::TESTBENCH),
+                ports: vec![
+                    port_io("a", port::Direction::INPUT),
+                    port_io("y", port::Direction::OUTPUT),
+                ],
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: vec!["a".to_string(), "y".to_string()],
+                    instances: vec![Instance {
+                        name: "X1".to_string(),
+                        module: "pair".to_string(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Module {
+                name: "pair".to_string(),
+                kind: EnumValue::Known(module::Kind::TESTBENCH),
+                ports: vec![
+                    port_io("a", port::Direction::INPUT),
+                    port_io("y", port::Direction::OUTPUT),
+                ],
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: vec!["a".to_string(), "mid".to_string(), "y".to_string()],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let ext_fix = extract_fixture(&compile::Fixture {
+        testbench: MessageField::some(Package {
+            top: "bench".to_string(),
+            modules: vec![
+                Module {
+                    name: "bench".to_string(),
+                    kind: EnumValue::Known(module::Kind::TESTBENCH),
+                    ports: vec![ground_port("gnd")],
+                    body: Some(module::Body::Netlist(Box::new(Netlist {
+                        nets: vec!["gnd".to_string(), "in".to_string(), "out".to_string()],
+                        devices: vec![
+                            vsource("VIN", "in", "gnd", 1.0, 1.0, 0.0),
+                            resistor("RL", "out", "gnd", 1e3),
+                        ],
+                        instances: vec![Instance {
+                            name: "DUT".to_string(),
+                            module: "halves_extracted".to_string(),
+                            connections: vec![
+                                Connection {
+                                    port: "a".to_string(),
+                                    net: "in".to_string(),
+                                    ..Default::default()
+                                },
+                                Connection {
+                                    port: "y".to_string(),
+                                    net: "out".to_string(),
+                                    ..Default::default()
+                                },
+                            ],
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                Module {
+                    name: "halves_extracted".to_string(),
+                    kind: EnumValue::Known(module::Kind::TESTBENCH),
+                    ports: vec![
+                        port_io("a", port::Direction::INPUT),
+                        port_io("y", port::Direction::OUTPUT),
+                    ],
+                    body: Some(module::Body::ExternalSpice(Box::new(ExternalSpice {
+                        subckt: "halves_extracted".to_string(),
+                        spice: ".subckt halves_extracted a y\n\
+                                R0 a XX1.mid.n0 999\n\
+                                R1 XX1.mid.n0 XX1.mid 1\n\
+                                R2 XX1.mid y 1000\n\
+                                .ends\n"
+                            .to_string(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        annotated: vec![compile::Annotated {
+            module: "halves_extracted".to_string(),
+            schematic: MessageField::some(schem_pkg),
+            ..Default::default()
+        }],
+        ..Default::default()
+    })
+    .unwrap();
+    let mut cache = SpiceCache::new();
+    assert_eq!(
+        inner_nets(&ext_fix, None, &mut cache).unwrap(),
+        vec!["v(xDUT.XX1.mid)"]
+    );
+    let low = lowered(
+        &ext_fix,
+        &default_sim(),
+        &[Analysis::Noise {
+            output: "out".to_string(),
+            source: "VIN".to_string(),
+            start_hz: 1.0,
+            stop_hz: 1e3,
+            points_per_decade: 2,
+        }],
+        &[],
+        None,
+        None,
+        None,
+        &mut cache,
+    )
+    .unwrap();
+    assert!(low.request.deck.contains("save v(xDUT.XX1.mid)\n"));
+    assert!(!low.request.deck.contains("XX1.mid.n0)"));
+    assert!(low.request.deck.contains("save onoise_total_rrl\n"));
+    assert!(!low.request.deck.contains("onoise_total_r.xdut"));
+    assert!(low.request.deck.contains("delete all\nsave "));
+
+    // Annotated schematic with valid top referencing a missing child passes
+    // `extract_fixture` and fails only when `inner_nets` reads it.
+    let deferred_fix = extract_fixture(&compile::Fixture {
+        testbench: MessageField::some(Package {
+            top: "tb".to_string(),
+            modules: vec![
+                Module {
+                    name: "tb".to_string(),
+                    kind: EnumValue::Known(module::Kind::TESTBENCH),
+                    ports: vec![ground_port("gnd")],
+                    body: Some(module::Body::Netlist(Box::new(Netlist {
+                        nets: vec!["gnd".to_string()],
+                        instances: vec![Instance {
+                            name: "DUT".to_string(),
+                            module: "dut_ext".to_string(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                Module {
+                    name: "dut_ext".to_string(),
+                    kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+                    body: Some(module::Body::ExternalSpice(Box::new(ExternalSpice {
+                        subckt: "dut_ext".to_string(),
+                        spice: ".subckt dut_ext\n.ends\n".to_string(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        annotated: vec![compile::Annotated {
+            module: "dut_ext".to_string(),
+            schematic: MessageField::some(Package {
+                top: "schem_top".to_string(),
+                modules: vec![Module {
+                    name: "schem_top".to_string(),
+                    kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+                    body: Some(module::Body::Netlist(Box::new(Netlist {
+                        nets: vec!["a".to_string()],
+                        instances: vec![Instance {
+                            name: "XINNER".to_string(),
+                            module: "missing_schem_child".to_string(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    })
+    .expect("deferred schematic child passes extract_fixture");
+    assert_eq!(
+        inner_nets(&deferred_fix, None, &mut cache).unwrap_err(),
+        "KeyError: 'missing_schem_child'"
+    );
+}
+
+#[test]
+fn gradient_tolerances_and_readback_stress_on_both_pdks() {
+    let gf = load_pdk("GF180MCUD_PDK");
+    let sky = load_pdk("SKY130A_PDK");
+    let mut cache = SpiceCache::new();
+
+    // Missing places refused under gradient.
+    let grad = Gradient::new(Parameter::Threshold, Polarity::Nmos, 1.0, 0.0, 10.0).unwrap();
+    let grad_sim = SimulatorConfig {
+        gradient: Some(grad),
+        ..default_sim()
+    };
+    assert_eq!(
+        lowered(
+            &rc_fixture(),
+            &grad_sim,
+            &[Analysis::Op],
+            &[],
+            None,
+            None,
+            None,
+            &mut cache,
+        )
+        .unwrap_err(),
+        "testbench is simulated under a gradient, but no block in it has the places of its \
+         fingers: they come from a block's layout generator, before and after layout"
+    );
+
+    // Pair of MOSFETs on GF180MCU: readback required, negated MC readback emitted,
+    // and undealt mismatch_params refused.
+    let core_nmos = gf
+        .device_classes
+        .iter()
+        .find(|c| c.name == "core")
+        .unwrap()
+        .nmos
+        .cell
+        .clone();
+    let gf_pair = extract_fixture(&compile::Fixture {
+        testbench: MessageField::some(Package {
+            top: "pair_000000000000".to_string(),
+            modules: vec![Module {
+                name: "pair_000000000000".to_string(),
+                kind: EnumValue::Known(module::Kind::TESTBENCH),
+                ports: vec![ground_port("gnd")],
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: vec!["drain".to_string(), "gate".to_string(), "gnd".to_string()],
+                    devices: vec![
+                        vsource("control", "gate", "gnd", 1.0, 0.0, 0.0),
+                        vsource("drain", "drain", "gnd", 1.65, 0.0, 0.0),
+                        Device {
+                            name: "M1".to_string(),
+                            kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+                                d: "drain".to_string(),
+                                g: "gate".to_string(),
+                                s: "gnd".to_string(),
+                                b: "gnd".to_string(),
+                                cell: core_nmos.clone(),
+                                finger_width_nm: 1000,
+                                length_nm: 500,
+                                fingers: 1,
+                                multiplier: 1,
+                                ..Default::default()
+                            }))),
+                            ..Default::default()
+                        },
+                        Device {
+                            name: "M2".to_string(),
+                            kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+                                d: "drain".to_string(),
+                                g: "gate".to_string(),
+                                s: "gnd".to_string(),
+                                b: "gnd".to_string(),
+                                cell: core_nmos,
+                                finger_width_nm: 1000,
+                                length_nm: 500,
+                                fingers: 1,
+                                multiplier: 1,
+                                ..Default::default()
+                            }))),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        annotated: vec![compile::Annotated {
+            module: "pair_000000000000".to_string(),
+            places: MessageField::some(compile::Places {
+                places: vec![
+                    compile::Place {
+                        device: "M1".to_string(),
+                        polarity: "nmos".to_string(),
+                        x: MessageField::some(qty(1e5, "nm")),
+                        y: MessageField::some(qty(0.0, "nm")),
+                        ..Default::default()
+                    },
+                    compile::Place {
+                        device: "M2".to_string(),
+                        polarity: "nmos".to_string(),
+                        x: MessageField::some(qty(1e5, "nm")),
+                        y: MessageField::some(qty(0.0, "nm")),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    })
+    .unwrap();
+
+    // Missing readback refused on GF180MCU, allowed on SKY130A.
+    assert_eq!(
+        lowered(
+            &gf_pair,
+            &default_sim(),
+            &[Analysis::Op],
+            &[],
+            Some(&gf),
+            None,
+            None,
+            &mut cache,
+        )
+        .unwrap_err(),
+        "gf180mcuD's subcircuits take the scale of Ledare's estimate of each finger's stress, \
+         but no source reads back what ngspice simulated of it (readback.SOURCE)"
+    );
+    let sky_low = lowered(
+        &rc_fixture(),
+        &default_sim(),
+        &[Analysis::Op],
+        &[],
+        Some(&sky),
+        None,
+        None,
+        &mut cache,
+    )
+    .unwrap();
+    assert_eq!(sky_low.read_back, "");
+
+    // Undealt mismatch params refused on GF180MCU.
+    let undealt_sim = SimulatorConfig {
+        params: gf
+            .simulation
+            .mismatch_params
+            .iter()
+            .map(|p| (p.name.clone(), p.value.clone()))
+            .collect(),
+        seed: 1,
+        session_seeds: vec![1, 2],
+        mismatch: false,
+        mismatch_models: false,
+        ..default_sim()
+    };
+    assert_eq!(
+        lowered(
+            &gf_pair,
+            &undealt_sim,
+            &[Analysis::Op],
+            &[],
+            Some(&gf),
+            Some(readback::Source::Shown),
+            None,
+            &mut cache,
+        )
+        .unwrap_err(),
+        "on gf180mcuD, whose subcircuits take the scale of Ledare's estimate of each finger's \
+         stress, a sample's mismatch is dealt (mismatch=True), as the read-back of what ngspice \
+         simulated separates it from the stress so: its models' own draws it can't"
+    );
+
+    // Gradient tightens Op & Dc tolerances + capture after Op, restores default vntol.
+    let grad_low = lowered(
+        &gf_pair,
+        &grad_sim,
+        &[
+            Analysis::Op,
+            Analysis::Ac {
+                start_hz: 1e3,
+                stop_hz: 1e6,
+                points_per_decade: 20,
+            },
+            Analysis::Dc {
+                source: "control".to_string(),
+                start: 0.0,
+                stop: 1.8,
+                step: 0.1,
+            },
+            Analysis::Tran {
+                step_s: 1e-9,
+                stop_s: 1e-8,
+                max_step_s: None,
+                method: IntegrationMethod::Trapezoidal,
+            },
+        ],
+        &[],
+        Some(&gf),
+        Some(readback::Source::Shown),
+        None,
+        &mut cache,
+    )
+    .unwrap();
+    let tight = "option reltol=1e-9\noption vntol=1e-12\n";
+    let restored = "option vntol=1e-6\n";
+    assert!(grad_low.request.deck.contains(&format!(
+        "{tight}op\n{restored}write {OUTPUT_PLACEHOLDER}/0_0.raw all\n"
+    )));
+    assert!(
+        grad_low
+            .request
+            .deck
+            .contains(&format!("{tight}dc Vcontrol 0.0 1.8 0.1\n{restored}write "))
+    );
+    assert_eq!(grad_low.request.deck.matches("vntol").count(), 4);
+    assert_eq!(grad_low.mosfets, 2);
+    assert_eq!(grad_low.fingers, 0);
+    assert_eq!(grad_low.read_back, "show");
+
+    // Dealt MC compilation through `compile_simulation` with `sample = 2` in chunk `[1, 2]`:
+    // checks `Compiled.seed == 2`, `stress_<s|sn>.show` outputs, `alterparam ledare_sign=-1`,
+    // drives, and `cell_devices` with Noise.
+    let mut gf_small_chunk = gf.clone();
+    gf_small_chunk
+        .simulation
+        .get_or_insert_default()
+        .monte_carlo_session = 2;
+    let cond = Condition {
+        corner: "tt".to_string(),
+        passive_corner: "tt".to_string(),
+        temperature_c: 27.0,
+        supply_scale: 1.0,
+        supply_class: "core".to_string(),
+        sample: 2,
+        mismatch: true,
+        process: false,
+        values: vec![],
+        gradient: None,
+        estimated: vec![],
+    };
+    let sim_plan = Simulation {
+        analyses: vec![Analysis::Op],
+        probes: vec![],
+        drives: vec![Drive {
+            source: "control".to_string(),
+            value: SourceValue {
+                dc: 1.25,
+                ..Default::default()
+            },
+        }],
+    };
+    let compiled = compile_simulation(
+        &gf_pair,
+        &cond,
+        &sim_plan,
+        &gf_small_chunk,
+        Some(readback::Source::Shown),
+        None,
+        &mut cache,
+    )
+    .unwrap();
+    assert_eq!(compiled.seed, 2);
+    assert!(compiled.mismatch_models);
+    assert_eq!(compiled.read_back, "show");
+    assert_eq!(compiled.mosfets, 2);
+    assert_eq!(compiled.fingers, 0);
+    assert_eq!(compiled.commands, vec!["option reltol=1e-6\nop"]);
+    assert_eq!(compiled.plot_prefixes, vec!["operating point"]);
+    assert!(compiled.request.deck.contains(".param ledare_sign=1\n"));
+    assert!(compiled.request.deck.contains("alter Vcontrol dc = 1.25\n"));
+    assert!(
+        compiled
+            .request
+            .deck
+            .contains("alterparam ledare_sign=-1\nmc_source\n")
+    );
+    let output_names: Vec<&str> = compiled
+        .request
+        .outputs
+        .iter()
+        .map(|o| o.name.as_str())
+        .collect();
+    assert_eq!(
+        output_names,
+        vec![
+            "1_0.raw",
+            "2_0.raw",
+            "1_op.raw",
+            "1_devices.show",
+            "2_op.raw",
+            "2_devices.show",
+            "stress_1.show",
+            "stress_1n.show",
+            "stress_2.show",
+            "stress_2n.show",
+        ]
+    );
+    assert_eq!(compiled.digest, request_digest(&compiled.request));
+    assert!(compiled.request.deck.contains(MODELS_PLACEHOLDER));
+
+    // Noise compilation with real GF180MCU cell_devices succeeds.
+    let gf_cd = load_cd("GF180MCUD_CELL_DEVICES");
+    let noise_plan = Simulation {
+        analyses: vec![Analysis::Noise {
+            output: "drain".to_string(),
+            source: "control".to_string(),
+            start_hz: 1e3,
+            stop_hz: 1e6,
+            points_per_decade: 5,
+        }],
+        probes: vec![],
+        drives: vec![Drive {
+            source: "control".to_string(),
+            value: SourceValue {
+                dc: 1.0,
+                ac_magnitude: 1.0,
+                ..Default::default()
+            },
+        }],
+    };
+    let noise_compiled = compile_simulation(
+        &gf_pair,
+        &Condition {
+            sample: 0,
+            mismatch: false,
+            ..cond.clone()
+        },
+        &noise_plan,
+        &gf_small_chunk,
+        Some(readback::Source::Shown),
+        Some(&gf_cd),
+        &mut cache,
+    )
+    .unwrap();
+    assert!(noise_compiled.request.deck.contains("onoise_total.m.xm1."));
+
+    // Non-testbench and empty-analyses refusals (exact full strings).
+    let mfg_fix = extract_fixture(&compile::Fixture {
+        testbench: MessageField::some(Package {
+            top: "mfg".to_string(),
+            modules: vec![Module {
+                name: "mfg".to_string(),
+                kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+                body: Some(module::Body::Netlist(Box::default())),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    })
+    .unwrap();
+    assert_eq!(
+        lowered(
+            &mfg_fix,
+            &default_sim(),
+            &[Analysis::Op],
+            &[],
+            None,
+            None,
+            None,
+            &mut cache,
+        )
+        .unwrap_err(),
+        "mfg is not a testbench"
+    );
+    assert_eq!(
+        lowered(
+            &rc_fixture(),
+            &default_sim(),
+            &[],
+            &[],
+            None,
+            None,
+            None,
+            &mut cache,
+        )
+        .unwrap_err(),
+        "a simulation needs at least one analysis"
+    );
+    // Sanity check `structure` zeros DC without canonicalizing.
+    let structured = structure(&source_fixture(1.5, 2e-3).testbench).unwrap();
+    assert!(structured.top.starts_with("sources_"));
+    assert_ne!(structured.top, "sources_abcdef012345");
+    // Suppress unused import warning on Place in case only used via proto above.
+    let _ = Place::from_proto;
+}
+
+#[test]
+fn session_request_digest_matches_python_kernel_digest_vector() {
+    // Independent golden vector computed by Python `ledare.sim.kernel.digest`:
+    // SessionRequest(
+    //   deck="* test\n.end\n",
+    //   spiceinit=["set ngbehavior=hsa"],
+    //   outputs=[
+    //     Output(name="0_0.raw", plot_prefix="operating point"),
+    //     Output(name="0_devices.show", text=True),
+    //   ],
+    // )
+    let req = SessionRequest {
+        deck: "* test\n.end\n".to_string(),
+        spiceinit: vec!["set ngbehavior=hsa".to_string()],
+        outputs: vec![
+            Output {
+                name: "0_0.raw".to_string(),
+                plot_prefix: "operating point".to_string(),
+                text: false,
+                ..Default::default()
+            },
+            Output {
+                name: "0_devices.show".to_string(),
+                plot_prefix: String::new(),
+                text: true,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let bytes = req.encode_to_vec();
+    // Deterministic protobuf encoding:
+    // field 1 (deck): 0a 0c "* test\n.end\n"
+    // field 2 (spiceinit): 12 12 "set ngbehavior=hsa"
+    // field 3 (output 0): 1a 1a (0a 07 "0_0.raw" 12 0f "operating point")
+    // field 3 (output 1): 1a 12 (0a 0e "0_devices.show" 18 01)
+    let mut expected = Vec::new();
+    expected.extend_from_slice(&[0x0a, 12]);
+    expected.extend_from_slice(b"* test\n.end\n");
+    expected.extend_from_slice(&[0x12, 18]);
+    expected.extend_from_slice(b"set ngbehavior=hsa");
+    expected.extend_from_slice(&[0x1a, 26, 0x0a, 7]);
+    expected.extend_from_slice(b"0_0.raw");
+    expected.extend_from_slice(&[0x12, 15]);
+    expected.extend_from_slice(b"operating point");
+    expected.extend_from_slice(&[0x1a, 18, 0x0a, 14]);
+    expected.extend_from_slice(b"0_devices.show");
+    expected.extend_from_slice(&[0x18, 0x01]);
+    assert_eq!(bytes, expected);
+    assert_eq!(
+        request_digest(&req),
+        "bd16e75b6761735f9066669cc38275012b7c573b385aac1312f41deee1d40850"
+    );
+}

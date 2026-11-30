@@ -7,9 +7,12 @@ parity, Monte Carlo session seed coverage, and signed-zero stress deduplication.
 
 from __future__ import annotations
 
+import hashlib
+import re
 import tempfile
 import unittest
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
@@ -20,7 +23,7 @@ from ledare.pdk import cell_devices_pb2, pdk_pb2
 from ledare.quantity.quantity import Quantity
 from ledare.sim import mismatch as mismatch_lib
 from ledare.sim import readback as readback_lib
-from ledare.sim import simulator
+from ledare.sim import session_pb2, simulator
 from ledare.sim.compile import compare, compare_pb2, compile_pb2
 from ledare.spec import preparation_pb2
 from ledare.spec.measurements import protocol_pb2
@@ -4781,6 +4784,1219 @@ class CompareTest(unittest.TestCase):
         with self.assertRaises(KeyError) as read_err:
             compare.simulator._inner_nets(py_deferred.testbench, pdk)
         self.assertEqual(read_err.exception.args, ("missing_schem_child",))
+
+    def test_deck_compile_simulation_parity_and_injected_diffs(self) -> None:
+        """Verifies Step 4f-1b `deck::compile_simulation` parity (inline and
+        `RegisterContext`-keyed, `omit_matching_request=False` and `True`,
+        driven/shared/Noise/gradient/multi-seed MC/StressedSession) and
+        catches injected differences on every compared output field."""
+        pdk = _minimal_pdk(mc_session=2)
+        pdk.resistor_classes[0].noise.thermal = True
+        pdk.simulation.spiceinit.append("set ngbehavior=hs")
+
+        dut_ext_spice = (
+            ".subckt dut a y\n"
+            "XM1 mid a y y nfet w=1 l=0.28 sa=0.265 sb=0.265\n"
+            "XC1 y mid cap_mim w=2 l=2\n"
+            "XR1 mid a res_cell w=1 l=2\n"
+            ".ends\n"
+        )
+        dut_schem = circuit_pb2.Package(
+            top="dut",
+            modules=[
+                circuit_pb2.Module(
+                    name="dut",
+                    kind=circuit_pb2.Module.MANUFACTURABLE,
+                    ports=[circuit_pb2.Port(name="a"), circuit_pb2.Port(name="y")],
+                    netlist=circuit_pb2.Netlist(nets=["a", "y", "mid"]),
+                )
+            ],
+        )
+        fixture = compile_pb2.Fixture(
+            testbench=circuit_pb2.Package(
+                top="tb_000000000000",
+                modules=[
+                    circuit_pb2.Module(
+                        name="tb_000000000000",
+                        kind=circuit_pb2.Module.TESTBENCH,
+                        ports=[
+                            circuit_pb2.Port(name="gnd", role=circuit_pb2.Port.GROUND)
+                        ],
+                        netlist=circuit_pb2.Netlist(
+                            nets=["gnd", "in", "out"],
+                            devices=[
+                                circuit_pb2.Device(
+                                    name="VIN",
+                                    voltage_source=circuit_pb2.VoltageSource(
+                                        p="in",
+                                        n="gnd",
+                                        value=circuit_pb2.SourceValue(
+                                            dc=0.6, ac_magnitude=1.0
+                                        ),
+                                    ),
+                                )
+                            ],
+                            instances=[
+                                circuit_pb2.Instance(
+                                    name="DUT",
+                                    module="dut",
+                                    connections=[
+                                        circuit_pb2.Connection(port="a", net="in"),
+                                        circuit_pb2.Connection(port="y", net="out"),
+                                    ],
+                                )
+                            ],
+                        ),
+                    ),
+                    circuit_pb2.Module(
+                        name="dut",
+                        kind=circuit_pb2.Module.MANUFACTURABLE,
+                        ports=[circuit_pb2.Port(name="a"), circuit_pb2.Port(name="y")],
+                        external_spice=circuit_pb2.ExternalSpice(
+                            subckt="dut", spice=dut_ext_spice
+                        ),
+                    ),
+                ],
+            ),
+            annotated=[
+                compile_pb2.Annotated(
+                    module="dut",
+                    places=compile_pb2.Places(
+                        places=[
+                            compile_pb2.Place(
+                                device="M1",
+                                polarity="nmos",
+                                instance="XM1",
+                                x=Quantity(value=1000.0, unit="nm"),
+                                y=Quantity(value=2000.0, unit="nm"),
+                            )
+                        ]
+                    ),
+                    units=compile_pb2.Units(
+                        units=[
+                            compile_pb2.Unit(
+                                instance="XM1", device="M1", index=0, cell="nfet"
+                            )
+                        ]
+                    ),
+                    stress_scale=0.0,
+                    schematic=dut_schem,
+                )
+            ],
+        )
+
+        cd_map = {"nfet": ("m0",), "cap_mim": ("c0",), "res_cell": ("r0",)}
+        rb = readback_lib.named("show")
+        pdk_obj = compare.compile_lib.Pdk(pdk)
+        built = protocol_lib.fixture_of(fixture, pdk)
+
+        op_driven_plan = compile_pb2.Simulation(
+            analyses=[compile_pb2.Analysis(op=compile_pb2.Op())],
+            probes=["DUT.mid"],
+            drives=[
+                compile_pb2.Drive(
+                    source="VIN",
+                    value=circuit_pb2.SourceValue(dc=0.9, ac_magnitude=1.0),
+                )
+            ],
+        )
+        noise_plan = compile_pb2.Simulation(
+            analyses=[
+                compile_pb2.Analysis(
+                    noise=compile_pb2.Noise(
+                        output="out",
+                        source="VIN",
+                        start=Quantity(value=1.0, unit="kHz"),
+                        stop=Quantity(value=1.0, unit="MHz"),
+                        points_per_decade=10,
+                    )
+                )
+            ],
+        )
+        grad = compile_pb2.Gradient(
+            polarity="nmos",
+            dx=1.0,
+            dy=0.0,
+            threshold=Quantity(value=10.0, unit="V/m"),
+        )
+        mc_cond1 = _minimal_condition(sample=1, mismatch=True)
+        mc_cond1.estimated.add(
+            name="est_r", cell="res_cell", parameter="r0", parallel="par", scale=0.01
+        )
+        mc_cond2 = compile_pb2.Condition()
+        mc_cond2.CopyFrom(mc_cond1)
+        mc_cond2.sample = 2
+        grad_cond = _minimal_condition(gradient=grad)
+
+        pdk_key = hashlib.sha256(pdk.SerializeToString(deterministic=True)).digest()
+        fix_key = hashlib.sha256(fixture.SerializeToString(deterministic=True)).digest()
+        cd_key = compare._cell_devices_digest(cd_map)
+
+        with _RecordingWorker(_compare_main_path()) as worker:
+            compare._register_context(
+                worker,
+                pdk_key=pdk_key,
+                pdk=pdk,
+                fixture_key=fix_key,
+                fixture=fixture,
+                cell_devices_key=cd_key,
+                cell_devices=cd_map,
+            )
+
+            # 1a. Parity across driven Op, Noise, gradient, and multi-seed MC
+            #     (both sample=1 and sample=2), inline & keyed, full & omitted request.
+            cases = [
+                ("nominal_op", _minimal_condition(), op_driven_plan, False, False),
+                ("nominal_op_keyed", _minimal_condition(), op_driven_plan, True, True),
+                ("noise", _minimal_condition(), noise_plan, True, False),
+                ("gradient", grad_cond, op_driven_plan, True, True),
+                ("mc_s1", mc_cond1, op_driven_plan, False, False),
+                ("mc_s2", mc_cond2, op_driven_plan, True, True),
+            ]
+            mc1_planned: protocol_pb2.PlannedSimulation | None = None
+            mc1_record: compare._DeckRecord | None = None
+            base_resp: compare_pb2.CompileSimulationResponse | None = None
+            for label, cond_msg, plan_msg, use_keys, omit_req in cases:
+                py_cond = protocol_lib.condition_of(cond_msg, pdk_obj)
+                py_planned = protocol_lib.planned(
+                    built,
+                    py_cond,
+                    protocol_lib.simulation_of(plan_msg),
+                    read_back=rb,
+                    cell_devices=cd_map,
+                )
+                rec = compare._compare_compiled_simulation(
+                    worker,
+                    label,
+                    cond_msg,
+                    plan_msg,
+                    py_planned,
+                    read_back_name=rb.name,
+                    fixture_msg=None if use_keys else fixture,
+                    fixture_key=fix_key if use_keys else b"",
+                    pdk_msg=None if use_keys else pdk,
+                    pdk_key=pdk_key if use_keys else b"",
+                    cell_devices=None if use_keys else cd_map,
+                    cell_devices_key=cd_key if use_keys else b"",
+                    omit_matching_request=omit_req,
+                )
+                self.assertFalse(rec.differing_mc)
+                self.assertEqual(rec.seed, cond_msg.sample)
+                if label == "mc_s1":
+                    mc1_planned = py_planned
+                    mc1_record = rec
+                    base_resp = worker.call(worker.requests[-1]).compile_simulation
+
+            assert mc1_planned is not None
+            assert mc1_record is not None
+            assert base_resp is not None
+
+            # 1b. Cached fast path for sample=2 passes with real Rust worker.
+            cached_s2 = compare._compare_compiled_simulation_against_cached(
+                worker,
+                "mc_s2_cached",
+                mc_cond2,
+                op_driven_plan,
+                mc1_record,
+                expected_seed=2,
+                read_back_name=rb.name,
+                fixture_key=fix_key,
+                pdk_key=pdk_key,
+                cell_devices_key=cd_key,
+            )
+            assert cached_s2 is not None
+            self.assertEqual(cached_s2.seed, 2)
+            self.assertEqual(cached_s2.digest, mc1_record.digest)
+
+        # 2. Injected diffs on EVERY compared field of CompileSimulationResponse.
+        def _run_stub(
+            mutated: compare_pb2.CompileSimulationResponse,
+            *,
+            planned_msg: protocol_pb2.PlannedSimulation = mc1_planned,
+            cond_msg: compile_pb2.Condition = mc_cond1,
+            omit_req: bool = False,
+        ) -> compare._DeckRecord:
+            return compare._compare_compiled_simulation(
+                _StubWorker(compare_pb2.Response(compile_simulation=mutated)),
+                "stub",
+                cond_msg,
+                op_driven_plan,
+                planned_msg,
+                read_back_name=rb.name,
+                fixture_msg=fixture,
+                pdk_msg=pdk,
+                cell_devices=cd_map,
+                omit_matching_request=omit_req,
+            )
+
+        def _clone() -> compare_pb2.CompileSimulationResponse:
+            c = compare_pb2.CompileSimulationResponse()
+            c.CopyFrom(base_resp)
+            return c
+
+        # Error, request_matched misuse, digest mismatch.
+        err_resp = _clone()
+        err_resp.error = "injected rust error"
+        with self.assertRaisesRegex(
+            AssertionError, "unexpected Rust compile_simulation error"
+        ):
+            _run_stub(err_resp)
+
+        bad_matched_unasked = _clone()
+        bad_matched_unasked.request_matched = True
+        with self.assertRaisesRegex(
+            AssertionError, "request_matched=True when full request was required"
+        ):
+            _run_stub(bad_matched_unasked, omit_req=False)
+
+        bad_matched_digest = _clone()
+        bad_matched_digest.request_matched = True
+        bad_matched_digest.digest = "0" * 64
+        with self.assertRaisesRegex(
+            AssertionError, "request_matched=True with mismatched digest"
+        ):
+            _run_stub(bad_matched_digest, omit_req=True)
+
+        bad_digest = _clone()
+        bad_digest.digest = "0" * 64
+        with self.assertRaisesRegex(
+            AssertionError, "Rust compile_simulation digest .* != sha256"
+        ):
+            _run_stub(bad_digest)
+
+        # Reviewer P1 stale-digest injection: deck changed `.options klu` ->
+        # `.options sparse` while `digest` stayed equal to Python's digest.
+        # Because `compare_main` hashes the final request bytes apart from
+        # `compiled.digest`, `request_matched` is False and the real mutated
+        # request is returned; Python MUST fail on the digest mismatch.
+        stale_klu = _clone()
+        stale_klu.request.deck = stale_klu.request.deck.replace(
+            ".options klu", ".options sparse", 1
+        )
+        stale_klu.request_matched = False
+        with self.assertRaisesRegex(
+            AssertionError, "Rust compile_simulation digest .* != sha256"
+        ):
+            _run_stub(stale_klu, omit_req=True)
+
+        # Every scalar/list/stressed metadata field.
+        field_cases: list[
+            tuple[str, Callable[[compare_pb2.CompileSimulationResponse], object], str]
+        ] = [
+            ("seed", lambda r: setattr(r, "seed", 99), "seed mismatch"),
+            (
+                "commands",
+                lambda r: r.commands.__setitem__(0, "op"),
+                "commands mismatch",
+            ),
+            (
+                "plot_prefixes",
+                lambda r: r.plot_prefixes.__setitem__(0, "wrong"),
+                "plot_prefixes mismatch",
+            ),
+            (
+                "mismatch_models",
+                lambda r: setattr(r, "mismatch_models", False),
+                "mismatch_models mismatch",
+            ),
+            ("shared", lambda r: setattr(r, "shared", r.shared + 1), "shared length"),
+            ("seams", lambda r: r.seams.append(123), "seams mismatch"),
+            (
+                "estimates",
+                lambda r: r.estimates.append("bogus"),
+                "estimates mismatch",
+            ),
+            ("added", lambda r: r.added.append("bogus"), "added mismatch"),
+            (
+                "read_back",
+                lambda r: setattr(r, "read_back", "other"),
+                "read_back mismatch",
+            ),
+            (
+                "mosfets",
+                lambda r: setattr(r, "mosfets", r.mosfets + 1),
+                "mosfets/fingers mismatch",
+            ),
+            (
+                "fingers",
+                lambda r: setattr(r, "fingers", r.fingers + 1),
+                "mosfets/fingers mismatch",
+            ),
+            ("probes", lambda r: r.probes.append("DUT.y"), "probes mismatch"),
+            (
+                "stressed_missing",
+                lambda r: r.ClearField("stressed"),
+                "StressedSession presence mismatch",
+            ),
+            (
+                "stressed_count",
+                lambda r: r.stressed.add(module="extra"),
+                "StressedSession module count mismatch",
+            ),
+            (
+                "stressed_scaled",
+                lambda r: setattr(r.stressed[0], "scaled", 0),
+                r"StressedSession\[0\] mismatch",
+            ),
+            (
+                "stressed_neg_zero",
+                lambda r: r.stressed[0].scales.__setitem__(0, -0.0),
+                r"StressedSession\[0\] mismatch",
+            ),
+            (
+                "stressed_nan",
+                lambda r: r.stressed[0].scales.__setitem__(0, float("nan")),
+                r"StressedSession\[0\] mismatch",
+            ),
+        ]
+        for name, mutate, pattern in field_cases:
+            with self.subTest(field=name):
+                mut = _clone()
+                mutate(mut)
+                with self.assertRaisesRegex(AssertionError, pattern):
+                    _run_stub(mut)
+
+        # Cached fast path catches seed=1 when sample=2 (seeds[0] bug) and
+        # returns None on request_matched=False so caller falls back.
+        bad_s2_seed = _clone()
+        bad_s2_seed.request_matched = True
+        bad_s2_seed.ClearField("request")
+        bad_s2_seed.seed = 1
+        with self.assertRaisesRegex(AssertionError, "seed mismatch: python=2, rust=1"):
+            compare._compare_compiled_simulation_against_cached(
+                _StubWorker(compare_pb2.Response(compile_simulation=bad_s2_seed)),
+                "s2_bad_seed",
+                mc_cond2,
+                op_driven_plan,
+                mc1_record,
+                expected_seed=2,
+                read_back_name=rb.name,
+                fixture_key=fix_key,
+                pdk_key=pdk_key,
+                cell_devices_key=cd_key,
+            )
+        unmatched_s2 = _clone()
+        unmatched_s2.request_matched = False
+        self.assertIsNone(
+            compare._compare_compiled_simulation_against_cached(
+                _StubWorker(compare_pb2.Response(compile_simulation=unmatched_s2)),
+                "s2_unmatched",
+                mc_cond2,
+                op_driven_plan,
+                mc1_record,
+                expected_seed=2,
+                read_back_name=rb.name,
+                fixture_key=fix_key,
+                pdk_key=pdk_key,
+                cell_devices_key=cd_key,
+            )
+        )
+
+    def test_deck_decided4_paired_comparison_accepts_dealt_value_and_rejects_else(
+        self,
+    ) -> None:
+        """Verifies Decided 4 paired comparison on dealt Monte Carlo decks:
+        accepts a numeric value difference ONLY on declared
+        `alterparam ledare_mm_<i>=<val>` lines with consistent normalized
+        `shared`/`seams`, and rejects every non-dealt, non-MC, malformed, or
+        offset-mismatched change."""
+        pdk = _minimal_pdk(mc_session=2)
+        pdk.simulation.ClearField("stress_subcircuits")
+        dut_ext = (
+            ".subckt dut a y\nXM1 y a y y nfet w=1 l=0.28 sa=0.265 sb=0.265\n.ends\n"
+        )
+        fixture = _minimal_testbench_fixture(external_spice=dut_ext)
+        fixture.annotated[0].units.units.add(
+            instance="XM1", device="M1", index=0, cell="nfet"
+        )
+        pdk_obj = compare.compile_lib.Pdk(pdk)
+        built = protocol_lib.fixture_of(fixture, pdk)
+        plan_msg = compile_pb2.Simulation(
+            analyses=[compile_pb2.Analysis(op=compile_pb2.Op())]
+        )
+        mc_cond = _minimal_condition(sample=2, mismatch=True)
+        nom_cond = _minimal_condition(sample=0, mismatch=False)
+        py_mc = protocol_lib.planned(
+            built,
+            protocol_lib.condition_of(mc_cond, pdk_obj),
+            protocol_lib.simulation_of(plan_msg),
+        )
+        py_nom = protocol_lib.planned(
+            built,
+            protocol_lib.condition_of(nom_cond, pdk_obj),
+            protocol_lib.simulation_of(plan_msg),
+        )
+
+        with _RecordingWorker(_compare_main_path()) as worker:
+            compare._compare_compiled_simulation(
+                worker,
+                "mc_base",
+                mc_cond,
+                plan_msg,
+                py_mc,
+                read_back_name="",
+                fixture_msg=fixture,
+                pdk_msg=pdk,
+            )
+            mc_base_resp = worker.call(worker.requests[-1]).compile_simulation
+            compare._compare_compiled_simulation(
+                worker,
+                "nom_base",
+                nom_cond,
+                plan_msg,
+                py_nom,
+                read_back_name="",
+                fixture_msg=fixture,
+                pdk_msg=pdk,
+            )
+            nom_base_resp = worker.call(worker.requests[-1]).compile_simulation
+
+        # Ensure fixture actually produced nonzero shared, nonzero seams, and dealt params.
+        self.assertGreater(mc_base_resp.shared, 0)
+        self.assertGreater(len(mc_base_resp.seams), 0)
+        self.assertIn("alterparam ledare_mm_0=", mc_base_resp.request.deck)
+
+        def _recompute_digest(resp: compare_pb2.CompileSimulationResponse) -> None:
+            raw = resp.request.SerializeToString(deterministic=True)
+            resp.digest = hashlib.sha256(raw).hexdigest()
+
+        def _replace_first_dealt_value(
+            resp: compare_pb2.CompileSimulationResponse, new_val: str
+        ) -> int:
+            """Replaces the first `alterparam ledare_mm_0=<old>` value with
+            `new_val` and returns the char-length delta `len(new_val) - len(old)`."""
+            m = re.search(r"(alterparam ledare_mm_0=)([^\r\n]+)", resp.request.deck)
+            assert m is not None
+            old_val = m.group(2)
+            assert old_val != new_val
+            start, end = m.span(2)
+            resp.request.deck = (
+                resp.request.deck[:start] + new_val + resp.request.deck[end:]
+            )
+            return len(new_val) - len(old_val)
+
+        # 1. Positive Decided 4 acceptance: mutating ONLY the first dealt
+        #    numeric value (with a different string length so shared & seams shift)
+        #    MUST pass and report differing_mc=True.
+        ok_mc = compare_pb2.CompileSimulationResponse()
+        ok_mc.CopyFrom(mc_base_resp)
+        delta = _replace_first_dealt_value(ok_mc, "0.123456789012345")
+        self.assertNotEqual(delta, 0)
+        # First alterparam precedes both `shared` and all `seams`.
+        ok_mc.shared = ok_mc.shared + delta
+        ok_mc.seams[:] = [s + delta for s in ok_mc.seams]
+        _recompute_digest(ok_mc)
+        rec = compare._compare_compiled_simulation(
+            _StubWorker(compare_pb2.Response(compile_simulation=ok_mc)),
+            "mc_decided4_ok",
+            mc_cond,
+            plan_msg,
+            py_mc,
+            read_back_name="",
+            fixture_msg=fixture,
+            pdk_msg=pdk,
+        )
+        self.assertTrue(rec.differing_mc)
+        self.assertNotEqual(rec.rust_digest, rec.digest)
+
+        # 2. Non-MC simulation with a 1-byte deck difference MUST fail (no exception).
+        bad_nom = compare_pb2.CompileSimulationResponse()
+        bad_nom.CopyFrom(nom_base_resp)
+        bad_nom.request.deck = bad_nom.request.deck.replace(".temp 27.0", ".temp 27.00")
+        _recompute_digest(bad_nom)
+        with self.assertRaisesRegex(
+            AssertionError, "non-MC-mismatch SessionRequest bytes differ"
+        ):
+            compare._compare_compiled_simulation(
+                _StubWorker(compare_pb2.Response(compile_simulation=bad_nom)),
+                "nom_diff",
+                nom_cond,
+                plan_msg,
+                py_nom,
+                read_back_name="",
+                fixture_msg=fixture,
+                pdk_msg=pdk,
+            )
+
+        # 3. MC spiceinit / outputs / non-dealt line / wrong offset MUST fail.
+        bad_init = compare_pb2.CompileSimulationResponse()
+        bad_init.CopyFrom(ok_mc)
+        bad_init.request.spiceinit.append("set extra=1")
+        _recompute_digest(bad_init)
+        with self.assertRaisesRegex(
+            AssertionError, "MC-mismatch SessionRequest spiceinit mismatch"
+        ):
+            compare._compare_compiled_simulation(
+                _StubWorker(compare_pb2.Response(compile_simulation=bad_init)),
+                "mc_bad_init",
+                mc_cond,
+                plan_msg,
+                py_mc,
+                read_back_name="",
+                fixture_msg=fixture,
+                pdk_msg=pdk,
+            )
+
+        bad_out = compare_pb2.CompileSimulationResponse()
+        bad_out.CopyFrom(ok_mc)
+        bad_out.request.outputs[0].name = "wrong.raw"
+        _recompute_digest(bad_out)
+        with self.assertRaisesRegex(
+            AssertionError, "MC-mismatch SessionRequest outputs mismatch"
+        ):
+            compare._compare_compiled_simulation(
+                _StubWorker(compare_pb2.Response(compile_simulation=bad_out)),
+                "mc_bad_out",
+                mc_cond,
+                plan_msg,
+                py_mc,
+                read_back_name="",
+                fixture_msg=fixture,
+                pdk_msg=pdk,
+            )
+
+        bad_sign = compare_pb2.CompileSimulationResponse()
+        bad_sign.CopyFrom(ok_mc)
+        bad_sign.request.deck = bad_sign.request.deck.replace(
+            "alterparam ledare_sign=1", "alterparam ledare_sign=2", 1
+        )
+        _recompute_digest(bad_sign)
+        with self.assertRaisesRegex(
+            AssertionError, "without positive dealt-MC eligibility"
+        ):
+            compare._compare_compiled_simulation(
+                _StubWorker(compare_pb2.Response(compile_simulation=bad_sign)),
+                "mc_bad_sign",
+                mc_cond,
+                plan_msg,
+                py_mc,
+                read_back_name="",
+                fixture_msg=fixture,
+                pdk_msg=pdk,
+            )
+
+        bad_non_dealt = compare_pb2.CompileSimulationResponse()
+        bad_non_dealt.CopyFrom(ok_mc)
+        bad_non_dealt.request.deck = bad_non_dealt.request.deck.replace(
+            ".temp 27.0", ".temp 28.0", 1
+        )
+        _recompute_digest(bad_non_dealt)
+        with self.assertRaisesRegex(
+            AssertionError, "stripped deck differs outside dealt values"
+        ):
+            compare._compare_compiled_simulation(
+                _StubWorker(compare_pb2.Response(compile_simulation=bad_non_dealt)),
+                "mc_bad_temp",
+                mc_cond,
+                plan_msg,
+                py_mc,
+                read_back_name="",
+                fixture_msg=fixture,
+                pdk_msg=pdk,
+            )
+
+        bad_shared = compare_pb2.CompileSimulationResponse()
+        bad_shared.CopyFrom(ok_mc)
+        bad_shared.shared += 1
+        with self.assertRaisesRegex(AssertionError, "normalized shared/seams mismatch"):
+            compare._compare_compiled_simulation(
+                _StubWorker(compare_pb2.Response(compile_simulation=bad_shared)),
+                "mc_bad_shared",
+                mc_cond,
+                plan_msg,
+                py_mc,
+                read_back_name="",
+                fixture_msg=fixture,
+                pdk_msg=pdk,
+            )
+
+        # 4. Malformed / non-finite / undeclared / unstripped dealt values MUST fail.
+        for bad_val in ("nan", "inf", "1_000", " 0.5", "1u"):
+            with self.subTest(bad_val=bad_val):
+                bad_num = compare_pb2.CompileSimulationResponse()
+                bad_num.CopyFrom(mc_base_resp)
+                _replace_first_dealt_value(bad_num, bad_val)
+                _recompute_digest(bad_num)
+                with self.assertRaisesRegex(
+                    AssertionError, "without positive dealt-MC eligibility"
+                ):
+                    compare._compare_compiled_simulation(
+                        _StubWorker(compare_pb2.Response(compile_simulation=bad_num)),
+                        f"mc_bad_val_{bad_val}",
+                        mc_cond,
+                        plan_msg,
+                        py_mc,
+                        read_back_name="",
+                        fixture_msg=fixture,
+                        pdk_msg=pdk,
+                    )
+
+        bad_undecl = compare_pb2.CompileSimulationResponse()
+        bad_undecl.CopyFrom(mc_base_resp)
+        bad_undecl.request.deck = bad_undecl.request.deck.replace(
+            "alterparam ledare_mm_0=", "alterparam ledare_mm_999=", 1
+        )
+        _recompute_digest(bad_undecl)
+        with self.assertRaisesRegex(
+            AssertionError, "without positive dealt-MC eligibility"
+        ):
+            compare._compare_compiled_simulation(
+                _StubWorker(compare_pb2.Response(compile_simulation=bad_undecl)),
+                "mc_undecl",
+                mc_cond,
+                plan_msg,
+                py_mc,
+                read_back_name="",
+                fixture_msg=fixture,
+                pdk_msg=pdk,
+            )
+
+        # 5. Unknown top-level protobuf field (field 100) on a dealt MC
+        #    SessionRequest MUST fail even when the dealt value difference is valid
+        #    and `digest` is recomputed.
+        unknown_field_resp = compare_pb2.CompileSimulationResponse()
+        unknown_field_resp.CopyFrom(ok_mc)
+        # Field 100, wire type 0 (varint): tag = (100 << 3) | 0 = 800 -> b"\xa0\x06\x01".
+        raw_with_unknown = (
+            unknown_field_resp.request.SerializeToString(deterministic=True)
+            + b"\xa0\x06\x01"
+        )
+        unknown_field_resp.request.Clear()
+        unknown_field_resp.request.ParseFromString(raw_with_unknown)
+        self.assertEqual(
+            unknown_field_resp.request.SerializeToString(deterministic=True),
+            raw_with_unknown,
+        )
+        _recompute_digest(unknown_field_resp)
+        with self.assertRaisesRegex(
+            AssertionError, "MC-mismatch normalized SessionRequest bytes differ"
+        ):
+            compare._compare_compiled_simulation(
+                _StubWorker(
+                    compare_pb2.Response(compile_simulation=unknown_field_resp)
+                ),
+                "mc_unknown_field_100",
+                mc_cond,
+                plan_msg,
+                py_mc,
+                read_back_name="",
+                fixture_msg=fixture,
+                pdk_msg=pdk,
+            )
+
+        # 6. Stray `alterparam ledare_mm_0=...` outside the compiler's `setseed`
+        #    draw block is NEVER stripped and MUST fail.
+        stray_alter = compare_pb2.CompileSimulationResponse()
+        stray_alter.CopyFrom(ok_mc)
+        stray_alter.request.deck = stray_alter.request.deck.replace(
+            ".endc\n", "alterparam ledare_mm_0=0.5\n.endc\n", 1
+        )
+        _recompute_digest(stray_alter)
+        with self.assertRaisesRegex(
+            AssertionError, "stripped deck differs outside dealt values"
+        ):
+            compare._compare_compiled_simulation(
+                _StubWorker(compare_pb2.Response(compile_simulation=stray_alter)),
+                "mc_stray_alter",
+                mc_cond,
+                plan_msg,
+                py_mc,
+                read_back_name="",
+                fixture_msg=fixture,
+                pdk_msg=pdk,
+            )
+
+        # Direct `_strip_dealt_mc_request` unit checks: missing sign, out-of-bounds
+        # offset, and declared param without matching setseed block all return None.
+        out_seed1 = [session_pb2.Output(name="1_0.raw", plot_prefix="operating point")]
+        self.assertIsNone(
+            compare._strip_dealt_mc_request(
+                session_pb2.SessionRequest(
+                    deck=".param ledare_mm_0=0\nalterparam ledare_mm_0=0.5\n",
+                    outputs=out_seed1,
+                ),
+                0,
+                (),
+            )
+        )
+        self.assertIsNone(
+            compare._strip_dealt_mc_request(
+                session_pb2.SessionRequest(
+                    deck=(
+                        ".param ledare_sign=1\n.param ledare_mm_0=0\n"
+                        ".param ledare_mm_1=0\n.control\nset filetype=binary\n"
+                        "setseed 1\nalterparam ledare_sign=1\n"
+                        "alterparam ledare_mm_0=0.5\nmc_source\nsave v(a)\n.endc\n"
+                    ),
+                    outputs=out_seed1,
+                ),
+                0,
+                (),
+            )
+        )
+        self.assertIsNone(
+            compare._strip_dealt_mc_request(
+                session_pb2.SessionRequest(
+                    deck=(
+                        ".param ledare_sign=1\n.param ledare_mm_0=0\n"
+                        ".control\nset filetype=binary\nsetseed 1\n"
+                        "alterparam ledare_sign=1\nalterparam ledare_mm_0=0.5\n"
+                        "mc_source\nsave v(a)\n.endc\n"
+                    ),
+                    outputs=out_seed1,
+                ),
+                9999,
+                (),
+            )
+        )
+
+    def test_deck_coverage_and_compare_pool_sample2_seed_guard(self) -> None:
+        """Verifies `_verify_deck_coverage` checks every round, every
+        `PreparedSession` field, and every stage's `StressedSession`s, AND that
+        `compare_pool` invokes Rust `compile_simulation` on every distinct
+        `(fixture, condition, plan)` including `sample=2` in an MC chunk."""
+        # 1. Direct `_verify_deck_coverage` checks.
+        ok_st = preparation_pb2.StressedSession(
+            digest="d" * 64,
+            mismatch_models=False,
+            read_back="show",
+            mosfets=1,
+            fingers=1,
+            modules=[
+                preparation_pb2.StressedModule(
+                    module="dut", instances=1, scaled=1, scales=[0.0]
+                )
+            ],
+        )
+        ok_deck = compare._DeckRecord(
+            digest="d" * 64,
+            rust_digest="d" * 64,
+            seed=2,
+            commands=("option reltol=1e-4\nop",),
+            plot_prefixes=("operating point",),
+            mismatch_models=False,
+            shared=100,
+            seams=(150,),
+            estimates=(),
+            added=(),
+            read_back="show",
+            mosfets=1,
+            fingers=1,
+            probes=(),
+            stressed=ok_st,
+            differing_mc=False,
+            request_bytes=200,
+        )
+        ok_inv = preparation_pb2.PreparedInvocation(
+            id="c1",
+            complete=True,
+            stages=1,
+            sessions=[
+                preparation_pb2.PreparedSession(
+                    digest="d" * 64,
+                    seed=2,
+                    commands=["option reltol=1e-4\nop"],
+                    plot_prefixes=["operating point"],
+                    mismatch_models=False,
+                    shared=100,
+                    seams=[150],
+                    read_back="show",
+                    mosfets=1,
+                    fingers=1,
+                )
+            ],
+            stressed=[ok_st],
+        )
+        req_keys = {("c1", 0, 0)}
+        compare._verify_deck_coverage({"c1": ok_inv}, req_keys, {("c1", 0, 0): ok_deck})
+
+        # Decided 4 allows rust_digest != session.digest ONLY when
+        # mismatch_models=True, seed > 0, and differing_mc=True.
+        ok_mc_st = preparation_pb2.StressedSession()
+        ok_mc_st.CopyFrom(ok_st)
+        ok_mc_st.mismatch_models = True
+        ok_mc_inv = preparation_pb2.PreparedInvocation()
+        ok_mc_inv.CopyFrom(ok_inv)
+        ok_mc_inv.sessions[0].mismatch_models = True
+        ok_mc_inv.stressed[0].mismatch_models = True
+        diff_mc_ok = replace(
+            ok_deck,
+            mismatch_models=True,
+            stressed=ok_mc_st,
+            rust_digest="e" * 64,
+            differing_mc=True,
+        )
+        compare._verify_deck_coverage(
+            {"c1": ok_mc_inv}, req_keys, {("c1", 0, 0): diff_mc_ok}
+        )
+        diff_non_mc = replace(ok_deck, rust_digest="e" * 64, differing_mc=False)
+        with self.assertRaisesRegex(
+            AssertionError, "non-MC-mismatch simulation .* distinct Rust digest"
+        ):
+            compare._verify_deck_coverage(
+                {"c1": ok_inv}, req_keys, {("c1", 0, 0): diff_non_mc}
+            )
+        # Digest bijection collision: two distinct Python digests mapping to the
+        # same Rust digest MUST fail.
+        inv2 = preparation_pb2.PreparedInvocation()
+        inv2.CopyFrom(ok_mc_inv)
+        inv2.id = "c2"
+        inv2.sessions[0].digest = "f" * 64
+        inv2.stressed[0].digest = "f" * 64
+        st2 = preparation_pb2.StressedSession()
+        st2.CopyFrom(ok_mc_st)
+        st2.digest = "f" * 64
+        colliding = replace(diff_mc_ok, digest="f" * 64, stressed=st2)
+        with self.assertRaisesRegex(
+            AssertionError, "Decided 4 digest bijection collision"
+        ):
+            compare._verify_deck_coverage(
+                {"c1": ok_mc_inv, "c2": inv2},
+                {("c1", 0, 0), ("c2", 0, 0)},
+                {("c1", 0, 0): diff_mc_ok, ("c2", 0, 0): colliding},
+            )
+
+        with self.assertRaisesRegex(AssertionError, "deck coverage mismatch: missing"):
+            compare._verify_deck_coverage({"c1": ok_inv}, req_keys, {})
+
+        bad_seed_inv = preparation_pb2.PreparedInvocation()
+        bad_seed_inv.CopyFrom(ok_inv)
+        bad_seed_inv.sessions[0].seed = 1
+        with self.assertRaisesRegex(AssertionError, "deck PreparedSession"):
+            compare._verify_deck_coverage(
+                {"c1": bad_seed_inv}, req_keys, {("c1", 0, 0): ok_deck}
+            )
+
+        bad_st_inv = preparation_pb2.PreparedInvocation()
+        bad_st_inv.CopyFrom(ok_inv)
+        bad_st_inv.stressed[0].modules[0].scales[:] = [-0.0]
+        with self.assertRaisesRegex(
+            AssertionError, r"deck StressedSession\[0\] module"
+        ):
+            compare._verify_deck_coverage(
+                {"c1": bad_st_inv}, req_keys, {("c1", 0, 0): ok_deck}
+            )
+
+        # 2. End-to-end `compare_pool` on a 2-sample MC chunk (`sample=1` and
+        #    `sample=2` sharing `mc_session=2`): Rust MUST be called for BOTH
+        #    samples, and an injected seed=1 bug on sample=2 MUST fail.
+        pdk = _minimal_pdk(mc_session=2)
+        pdk.simulation.ClearField("stress_subcircuits")
+        dut_ext = (
+            ".subckt dut a y\nXM1 y a y y nfet w=1 l=0.28 sa=0.265 sb=0.265\n.ends\n"
+        )
+        fixture = _minimal_testbench_fixture(external_spice=dut_ext)
+        fixture.annotated[0].units.units.add(
+            instance="XM1", device="M1", index=0, cell="nfet"
+        )
+        ci = protocol_pb2.CompileInputs(
+            pdk=pdk,
+            fixtures={"ext": fixture},
+            calls=[
+                protocol_pb2.CompileCall(
+                    id="mc_1",
+                    fixture="ext",
+                    condition=_minimal_condition(sample=1, mismatch=True),
+                ),
+                protocol_pb2.CompileCall(
+                    id="mc_2",
+                    fixture="ext",
+                    condition=_minimal_condition(sample=2, mismatch=True),
+                ),
+            ],
+        )
+        with tempfile.TemporaryDirectory() as td:
+            cd_path, manifest, inputs, plans, finals = self._write_pool_files(
+                Path(td),
+                compile_inputs=ci,
+                stages=1,
+                type_name="mc_chunk",
+            )
+            with _RecordingWorker(_compare_main_path()) as worker:
+                stats = compare.compare_pool(
+                    worker,
+                    cd_path,
+                    manifest_path=manifest,
+                    stages=1,
+                    expected_types=("mc_chunk",),
+                    empty_pool=False,
+                    inputs_by_type=inputs,
+                    plans_by_stage=plans,
+                    final_plans_by_type=finals,
+                )
+                self.assertEqual(stats.deck.planned_simulations, 2)
+                self.assertEqual(stats.deck.unique_calls, 2)
+                self.assertEqual(stats.deck.byte_identical, 2)
+                self.assertEqual(stats.deck.mc_mismatch, 2)
+                self.assertEqual(stats.deck.differing_mc_sims, 0)
+                cs_reqs = [
+                    r.compile_simulation
+                    for r in worker.requests
+                    if r.WhichOneof("kind") == "compile_simulation"
+                ]
+                self.assertEqual([r.condition.sample for r in cs_reqs], [1, 2])
+
+            # Inject a Rust bug that returns seed=1 on sample=2 -> MUST fail.
+            with _RecordingWorker(_compare_main_path()) as real_worker:
+                orig_call = real_worker.call
+
+                def _bad_s2_seed_call(
+                    req: compare_pb2.Request,
+                ) -> compare_pb2.Response:
+                    resp = orig_call(req)
+                    if (
+                        req.WhichOneof("kind") == "compile_simulation"
+                        and req.compile_simulation.condition.sample == 2
+                    ):
+                        mut = compare_pb2.Response()
+                        mut.CopyFrom(resp)
+                        mut.compile_simulation.seed = 1
+                        return mut
+                    return resp
+
+                with mock.patch.object(
+                    real_worker, "call", side_effect=_bad_s2_seed_call
+                ):
+                    with self.assertRaisesRegex(
+                        AssertionError, "seed mismatch: python=2, rust=1"
+                    ):
+                        compare.compare_pool(
+                            real_worker,
+                            cd_path,
+                            manifest_path=manifest,
+                            stages=1,
+                            expected_types=("mc_chunk",),
+                            empty_pool=False,
+                            inputs_by_type=inputs,
+                            plans_by_stage=plans,
+                            final_plans_by_type=finals,
+                        )
+
+            # Inject a Rust non-dealt deck bug ONLY on sample=2 -> cached fast
+            # path sees request_matched=False, falls back, and MUST fail.
+            with _RecordingWorker(_compare_main_path()) as real_worker:
+                orig_call = real_worker.call
+
+                def _bad_s2_deck_call(
+                    req: compare_pb2.Request,
+                ) -> compare_pb2.Response:
+                    if (
+                        req.WhichOneof("kind") == "compile_simulation"
+                        and req.compile_simulation.condition.sample == 2
+                    ):
+                        # Fetch full request from Rust, mutate non-dealt line.
+                        full_req = compare_pb2.Request()
+                        full_req.CopyFrom(req)
+                        full_req.compile_simulation.expected_request_sha256 = ""
+                        resp = orig_call(full_req)
+                        mut = compare_pb2.Response()
+                        mut.CopyFrom(resp)
+                        mut.compile_simulation.request_matched = False
+                        mut.compile_simulation.request.deck = (
+                            mut.compile_simulation.request.deck.replace(
+                                ".temp 27.0", ".temp 27.00"
+                            )
+                        )
+                        mut.compile_simulation.digest = hashlib.sha256(
+                            mut.compile_simulation.request.SerializeToString(
+                                deterministic=True
+                            )
+                        ).hexdigest()
+                        return mut
+                    return orig_call(req)
+
+                with mock.patch.object(
+                    real_worker, "call", side_effect=_bad_s2_deck_call
+                ):
+                    with self.assertRaisesRegex(
+                        AssertionError, "stripped deck differs outside dealt values"
+                    ):
+                        compare.compare_pool(
+                            real_worker,
+                            cd_path,
+                            manifest_path=manifest,
+                            stages=1,
+                            expected_types=("mc_chunk",),
+                            empty_pool=False,
+                            inputs_by_type=inputs,
+                            plans_by_stage=plans,
+                            final_plans_by_type=finals,
+                        )
+
+            # 3. Reviewer P1 split-session injection: mutating ONE dealt value
+            #    in Rust ONLY for sample=1 (while sample=2 keeps Python's digest)
+            #    splits the shared MC session across two digests and MUST fail
+            #    Decided 4's 1-to-1 bijection check; mutating BOTH samples
+            #    identically MUST pass.
+            def _mutate_dealt_value(
+                orig_fn: Callable[[compare_pb2.Request], compare_pb2.Response],
+                req: compare_pb2.Request,
+                *,
+                samples: set[int],
+            ) -> compare_pb2.Response:
+                if (
+                    req.WhichOneof("kind") == "compile_simulation"
+                    and req.compile_simulation.condition.sample in samples
+                ):
+                    full_req = compare_pb2.Request()
+                    full_req.CopyFrom(req)
+                    full_req.compile_simulation.expected_request_sha256 = ""
+                    resp = orig_fn(full_req)
+                    mut = compare_pb2.Response()
+                    mut.CopyFrom(resp)
+                    cs = mut.compile_simulation
+                    m = re.search(
+                        r"(alterparam ledare_mm_0=)([^\r\n]+)", cs.request.deck
+                    )
+                    assert m is not None
+                    new_val = "0.123456789012345"
+                    delta = len(new_val) - len(m.group(2))
+                    start, end = m.span(2)
+                    cs.request.deck = (
+                        cs.request.deck[:start] + new_val + cs.request.deck[end:]
+                    )
+                    cs.shared += delta
+                    cs.seams[:] = [s + delta for s in cs.seams]
+                    cs.request_matched = False
+                    cs.digest = hashlib.sha256(
+                        cs.request.SerializeToString(deterministic=True)
+                    ).hexdigest()
+                    return mut
+                return orig_fn(req)
+
+            with _RecordingWorker(_compare_main_path()) as real_worker:
+                orig_call = real_worker.call
+                with mock.patch.object(
+                    real_worker,
+                    "call",
+                    side_effect=lambda req: _mutate_dealt_value(
+                        orig_call, req, samples={1}
+                    ),
+                ):
+                    with self.assertRaisesRegex(
+                        AssertionError, "Decided 4 digest bijection split"
+                    ):
+                        compare.compare_pool(
+                            real_worker,
+                            cd_path,
+                            manifest_path=manifest,
+                            stages=1,
+                            expected_types=("mc_chunk",),
+                            empty_pool=False,
+                            inputs_by_type=inputs,
+                            plans_by_stage=plans,
+                            final_plans_by_type=finals,
+                        )
+
+            with _RecordingWorker(_compare_main_path()) as real_worker:
+                orig_call = real_worker.call
+                with mock.patch.object(
+                    real_worker,
+                    "call",
+                    side_effect=lambda req: _mutate_dealt_value(
+                        orig_call, req, samples={1, 2}
+                    ),
+                ):
+                    stats_paired = compare.compare_pool(
+                        real_worker,
+                        cd_path,
+                        manifest_path=manifest,
+                        stages=1,
+                        expected_types=("mc_chunk",),
+                        empty_pool=False,
+                        inputs_by_type=inputs,
+                        plans_by_stage=plans,
+                        final_plans_by_type=finals,
+                    )
+                    self.assertEqual(stats_paired.deck.differing_mc_sims, 2)
+                    self.assertEqual(stats_paired.deck.byte_identical, 0)
+
+    def test_deck_unicode_soacheck_and_missing_schematic_child_refusal_parity(
+        self,
+    ) -> None:
+        """Verifies Step 4f-1b P3 review fixes:
+        1. `set \\u017foacheck` (U+017F) in `spiceinit` is refused by both
+           Python and Rust with identical error text.
+        2. Missing child `'review_missing_schem_child'` in an extracted
+           fixture's annotated schematic raises `KeyError: 'review_missing_schem_child'`
+           in Python and emits exact `KeyError: 'review_missing_schem_child'`
+           in Rust."""
+        pdk_soacheck = _minimal_pdk()
+        pdk_soacheck.simulation.ClearField("stress_subcircuits")
+        pdk_soacheck.simulation.spiceinit.append("set \u017foacheck")
+        fixture = _minimal_testbench_fixture()
+        plan_msg = compile_pb2.Simulation(
+            analyses=[compile_pb2.Analysis(op=compile_pb2.Op())]
+        )
+        cond_msg = _minimal_condition()
+
+        pdk_obj = compare.compile_lib.Pdk(pdk_soacheck)
+        built = protocol_lib.fixture_of(fixture, pdk_soacheck)
+        with self.assertRaises(compare.simulator.SimulationError) as py_soa_err:
+            protocol_lib.planned(
+                built,
+                protocol_lib.condition_of(cond_msg, pdk_obj),
+                protocol_lib.simulation_of(plan_msg),
+            )
+        with _RecordingWorker(_compare_main_path()) as worker:
+            rs_soa = worker.call(
+                compare_pb2.Request(
+                    compile_simulation=compare_pb2.CompileSimulationRequest(
+                        fixture=fixture,
+                        pdk=pdk_soacheck,
+                        condition=cond_msg,
+                        simulation=plan_msg,
+                    )
+                )
+            ).compile_simulation
+        self.assertEqual(rs_soa.error, str(py_soa_err.exception))
+
+        # 2. Missing child in extracted fixture's annotated schematic.
+        pdk_clean = _minimal_pdk()
+        pdk_clean.simulation.ClearField("stress_subcircuits")
+        deferred_schem = circuit_pb2.Package(
+            top="schem_top",
+            modules=[
+                circuit_pb2.Module(
+                    name="schem_top",
+                    kind=circuit_pb2.Module.MANUFACTURABLE,
+                    netlist=circuit_pb2.Netlist(
+                        nets=["a"],
+                        instances=[
+                            circuit_pb2.Instance(
+                                name="XINNER", module="review_missing_schem_child"
+                            )
+                        ],
+                    ),
+                )
+            ],
+        )
+        missing_child_fix = _minimal_testbench_fixture(
+            external_spice=".subckt dut a y\n.ends\n"
+        )
+        missing_child_fix.annotated[0].schematic.CopyFrom(deferred_schem)
+        built_missing = protocol_lib.fixture_of(missing_child_fix, pdk_clean)
+        pdk_clean_obj = compare.compile_lib.Pdk(pdk_clean)
+        with self.assertRaises(KeyError) as py_key_err:
+            protocol_lib.planned(
+                built_missing,
+                protocol_lib.condition_of(cond_msg, pdk_clean_obj),
+                protocol_lib.simulation_of(plan_msg),
+            )
+        py_key_line = f"{type(py_key_err.exception).__name__}: {py_key_err.exception}"
+        self.assertEqual(py_key_line, "KeyError: 'review_missing_schem_child'")
+        with _RecordingWorker(_compare_main_path()) as worker:
+            rs_key = worker.call(
+                compare_pb2.Request(
+                    compile_simulation=compare_pb2.CompileSimulationRequest(
+                        fixture=missing_child_fix,
+                        pdk=pdk_clean,
+                        condition=cond_msg,
+                        simulation=plan_msg,
+                    )
+                )
+            ).compile_simulation
+        self.assertEqual(rs_key.error, py_key_line)
 
 
 if __name__ == "__main__":
