@@ -9,9 +9,8 @@
 //! dates that it writes (`DATES`).
 //!
 //! The extraction's flattening reads them (ledare/layout/extraction). The
-//! fill holds its own copies (layout/fill/fill.rs), which it takes from this
-//! crate when it next changes (proposals/done/layout_in_rust.md, What stays open,
-//! "The fill's copies of gdstk's reading").
+//! fill shares the real-number codec in `//third_party/gdstk:gdsii`, with
+//! its own exponent handling.
 
 use std::collections::HashMap;
 use std::f64::consts::PI;
@@ -27,49 +26,17 @@ mod tests;
 /// 1900.
 pub const DATES: [i16; 12] = [100, 1, 1, 0, 0, 0, 100, 1, 1, 0, 0, 0];
 
-/// What gdstk reads of a GDS real (gdsii.cpp's `gdsii_real_to_double`):
-/// its 56-bit fraction rounded to an `f64`, times its power of 16.
+/// Reads a GDS real with gdstk's rounding.
 #[must_use]
 pub fn real(real: Real) -> f64 {
-    let bits = u64::from_be_bytes(real.bytes());
-    let exponent = ((bits & 0x7F00_0000_0000_0000) >> 54) as i64 - 256;
-    let mantissa = (bits & 0x00FF_FFFF_FFFF_FFFF) as f64 / 72_057_594_037_927_936.0;
-    let result = mantissa * (exponent as f64).exp2();
-    if bits & 0x8000_0000_0000_0000 != 0 {
-        -result
-    } else {
-        result
-    }
+    gdstk_gdsii::real_to_double(real.bytes())
 }
 
-/// The GDS real that gdstk writes of `value` (gdsii.cpp's
-/// `gdsii_real_from_double`): 0 of zero, -0 too; else its power of 16 one
-/// past a quarter of its base-2 logarithm, rounded up, and its fraction
-/// truncated to 56 bits. None where that power is past the seven bits of a
-/// real's exponent, below 16^-64 or above 16^63, as gdstk's logarithm finds
-/// it: gdstk wrapped such an exponent into another byte, a real of another
-/// value or sign.
+/// Writes a GDS real with gdstk's rounding. Returns None where its biased
+/// exponent does not fit in seven bits.
 #[must_use]
 pub fn real_of(value: f64) -> Option<Real> {
-    if value == 0.0 {
-        return Some(Real::from_bytes([0; 8]));
-    }
-    let sign: u64 = if value < 0.0 { 0x80 } else { 0 };
-    let value = value.abs();
-    let fexp = 0.25 * value.log2();
-    let mut exponent = fexp.ceil();
-    if exponent == fexp {
-        exponent += 1.0;
-    }
-    let biased = 64.0 + exponent;
-    if !(0.0..=127.0).contains(&biased) {
-        return None;
-    }
-    let mantissa = (value * 16f64.powf(14.0 - exponent)) as u64;
-    let top = sign + biased as u64;
-    Some(Real::from_bytes(
-        ((top << 56) | (mantissa & 0x00FF_FFFF_FFFF_FFFF)).to_be_bytes(),
-    ))
+    gdstk_gdsii::checked_real_from_double(value).map(Real::from_bytes)
 }
 
 /// A magnification or an angle that no GDS real holds (`real_of`): its

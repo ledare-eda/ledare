@@ -11,7 +11,7 @@
 # rules index answers. One that the extraction doesn't hold is an upstream
 # finding (drc/upstream_bugs.txtpb). The extraction reads a copy of the
 # tech file that tools/pdk/gf180mcu_magic_extraction.patch patches;
-# figures quoted from gf180mcuD-extract.tech are the unmodified installed
+# figures cited from gf180mcuD-extract.tech are the unmodified installed
 # file's nominal ngspice figures, included by gf180mcuD.tech.
 
 # Ledare's tolerance, as SKY130's file states it: 2 %.
@@ -30,7 +30,8 @@ rules {
         value: 5.9
         file: "docs/analog/spice/elec_specs/tables_clear/5_General_Specification2.csv"
         line: 3
-        words: "M1-Poly (salicided),,0.22 x0.22,--,5.9,15"
+        source_line_sha256: "77803026d9a8b97cc23e0f347908fdf443942b6b9a2a7d3237ddd47f9f82590a"
+        source_number: 4
       }
     }
     held: true
@@ -38,7 +39,8 @@ rules {
       value: 8.0
       file: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
       line: 107
-      words: " contact pc\t\t\t  8000"
+      source_line_sha256: "08a33b35aff23631473751685c2e41991b0afd08dbc6e8f39af391176b73115a"
+      source_number: 1
     }
   }
 }
@@ -54,7 +56,8 @@ rules {
         value: 6.3
         file: "docs/analog/spice/elec_specs/tables_clear/5_General_Specification2.csv"
         line: 4
-        words: "M1-N+ (salicided),,0.22 x0.22,--,6.3,15"
+        source_line_sha256: "3a4e025c374feea6c52c9bb27441581b65bda7b99b6fcf3d5b4a7686e56b35c2"
+        source_number: 4
       }
     }
     held: true
@@ -72,7 +75,8 @@ rules {
         value: 5.2
         file: "docs/analog/spice/elec_specs/tables_clear/5_General_Specification2.csv"
         line: 5
-        words: "M1-P+ (salicided),,0.22 x0.22,--,5.2,15"
+        source_line_sha256: "1b6546a3346bafdcffabb58b0f2c1e03b151fd8cb15085f034ef06b5477a48e3"
+        source_number: 4
       }
     }
     held: true
@@ -89,7 +93,8 @@ rules {
         value: 4.5
         file: "docs/analog/spice/elec_specs/tables_clear/5_General_Specification2.csv"
         line: 6
-        words: "Via 1,,0.26 x 0.26,--,4.5,15"
+        source_line_sha256: "cc140f1780c611869fb4a69e8690b405087063a0dade0308baedae3176445146"
+        source_number: 4
       }
     }
     held: true
@@ -105,7 +110,8 @@ rules {
         value: 0.09
         file: "docs/analog/spice/elec_specs/tables_clear/5_General_Specification1.csv"
         line: 12
-        words: "Metal 1,,,76,90,104"
+        source_line_sha256: "6a0455c467db89b9b457f1dbb82abb1b661b3016a343b54079fe107021700563"
+        source_number: 3
       }
     }
     held: true
@@ -124,7 +130,8 @@ rules {
         value: 6.3
         file: "docs/analog/spice/elec_specs/tables_clear/5_General_Specification1.csv"
         line: 3
-        words: "Wide N+ DIF (salicided),,5 um (measured @I=100uA),1,6.3,15"
+        source_line_sha256: "dcd9c3521cdfeedd7f4028fb5460138d0c7bf8278c144de13ff7656c9480df48"
+        source_number: 4
       }
     }
     held: true
@@ -141,13 +148,15 @@ rules {
         value: 6.3
         file: "docs/analog/spice/elec_specs/tables_clear/5_General_Specification1.csv"
         line: 3
-        words: "Wide N+ DIF (salicided),,5 um (measured @I=100uA),1,6.3,15"
+        source_line_sha256: "dcd9c3521cdfeedd7f4028fb5460138d0c7bf8278c144de13ff7656c9480df48"
+        source_number: 4
       }
       model_sheet {
         value: 7
         file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
         line: 885
-        words: "+ rsh=7"
+        source_line_sha256: "1fb7e63e55f2ca834e5de640ccf4ed3a1025b397c18c05a2b54e647ba790b560"
+        source_number: 1
       }
     }
   }
@@ -165,7 +174,8 @@ rules {
         value: 6.8
         file: "docs/analog/spice/elec_specs/tables_clear/5_General_Specification1.csv"
         line: 5
-        words: "Wide N+ Poly (salicided),,5 um (measured @I=100uA),1,6.8,15"
+        source_line_sha256: "98455b26915003e64fafc90cf55a2ac0bb261e465803be4a51fb2443df03a2fa"
+        source_number: 4
       }
     }
     held: true
@@ -173,7 +183,8 @@ rules {
       value: 7.3
       file: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
       line: 77
-      words: " resist (allpolynonres)/active    7300"
+      source_line_sha256: "56a6d54de0d988b31f5010d8cd8e6ba420b5dd239e5ccc4f8e04882c9d2711d4"
+      source_number: 1
     }
   }
 }
@@ -195,13 +206,15 @@ rules {
         value: 33.896
         file: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
         line: 273
-        words: "defaultsidewall    allm1 metal1  33.896 0.034"
+        source_line_sha256: "960424f2fe32d32380a613b031826a5d62e5d5d8714bb086970d5329c8f11c19"
+        source_number: 3
       }
       offset_um {
         value: 0.034
         file: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
         line: 273
-        words: "defaultsidewall    allm1 metal1  33.896 0.034"
+        source_line_sha256: "960424f2fe32d32380a613b031826a5d62e5d5d8714bb086970d5329c8f11c19"
+        source_number: 4
       }
       gap_nm: 1000
     }
@@ -215,13 +228,15 @@ rules {
         value: 33.896
         file: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
         line: 273
-        words: "defaultsidewall    allm1 metal1  33.896 0.034"
+        source_line_sha256: "960424f2fe32d32380a613b031826a5d62e5d5d8714bb086970d5329c8f11c19"
+        source_number: 3
       }
       offset_um {
         value: 0.034
         file: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
         line: 273
-        words: "defaultsidewall    allm1 metal1  33.896 0.034"
+        source_line_sha256: "960424f2fe32d32380a613b031826a5d62e5d5d8714bb086970d5329c8f11c19"
+        source_number: 4
       }
       gap_nm: 2000
     }
@@ -242,13 +257,15 @@ rules {
         value: 11.156
         file: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
         line: 266
-        words: "defaultsidewall    *poly active  11.156 -0.082"
+        source_line_sha256: "92ab39bc66c0d92bdc8ac79d6b814e47f6f4481a49cdbf3de4f7624745653d09"
+        source_number: 1
       }
       offset_um {
         value: -0.082
         file: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
         line: 266
-        words: "defaultsidewall    *poly active  11.156 -0.082"
+        source_line_sha256: "92ab39bc66c0d92bdc8ac79d6b814e47f6f4481a49cdbf3de4f7624745653d09"
+        source_number: 2
       }
       gap_nm: 1000
     }
@@ -262,13 +279,15 @@ rules {
         value: 11.156
         file: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
         line: 266
-        words: "defaultsidewall    *poly active  11.156 -0.082"
+        source_line_sha256: "92ab39bc66c0d92bdc8ac79d6b814e47f6f4481a49cdbf3de4f7624745653d09"
+        source_number: 1
       }
       offset_um {
         value: -0.082
         file: "gf180mcuD/libs.tech/magic/gf180mcuD-extract.tech"
         line: 266
-        words: "defaultsidewall    *poly active  11.156 -0.082"
+        source_line_sha256: "92ab39bc66c0d92bdc8ac79d6b814e47f6f4481a49cdbf3de4f7624745653d09"
+        source_number: 2
       }
       gap_nm: 2000
     }

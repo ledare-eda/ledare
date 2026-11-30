@@ -6,8 +6,9 @@
 //! `along`, `ALONG`), is derived from gdstk 0.9.62's src/reference.cpp
 //! (`Reference::to_gds`), Copyright 2020 Lucas Heitzmann Gabrielli; under
 //! the Boost Software License 1.0, as third_party/licenses/README.md says.
+//! `read_array` follows the AREF branch of `read_gds` in src/library.cpp.
 
-/// A GDS array's lattice in micrometres.
+/// A GDS array's lattice in its points' units.
 pub struct Repetition {
     origin: (f64, f64),
     v1: (f64, f64),
@@ -41,6 +42,25 @@ impl Repetition {
             columns,
             rows,
         }
+    }
+
+    /// Recovers an AREF as gdstk read it, including its rectangular case.
+    pub fn read_array(
+        origin: (f64, f64),
+        columns_end: (f64, f64),
+        rows_end: (f64, f64),
+        columns: i16,
+        rows: i16,
+        angle: f64,
+        reflected: bool,
+    ) -> Self {
+        let (columns_end, rows_end) =
+            if angle == 0.0 && !reflected && columns_end.1 == 0.0 && rows_end.0 == 0.0 {
+                ((columns_end.0, origin.1), (origin.0, rows_end.1))
+            } else {
+                (columns_end, rows_end)
+            };
+        Self::new(origin, columns_end, rows_end, columns, rows)
     }
 
     /// Whether the two vectors lie on the placed cell's axes at `turn` radians.

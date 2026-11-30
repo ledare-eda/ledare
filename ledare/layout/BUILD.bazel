@@ -2000,6 +2000,7 @@ _EXTRACTION_RULE_SOURCES = {
             "//ledare/pdk",
             "//ledare/pdk:" + pdk + "_model_sources",
             "//ledare/pdk:" + pdk + "_verification",
+            "//ledare/pdk:rules_index",
             "//ledare/pdk:rules_py_pb2",
             "//ledare/schematic",
             "//tools/python:protobuf",

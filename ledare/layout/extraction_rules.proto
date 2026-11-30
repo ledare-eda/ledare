@@ -37,14 +37,19 @@ message ExtractionRule {
 }
 
 // A figure of the PDK's sources, `value` in the unit that its fixture
-// reads (ohms, ohms a square, nm, aF/um^2 or aF/um), and `words`, part of
-// `line` of `file`: a path in the PDK's root ("sky130A/libs.tech/...") or
-// in its documentation's sources ("docs/rules/...").
+// reads (ohms, ohms a square, nm, aF/um^2 or aF/um). The test reads the
+// number from `line` of `file`, a path in the PDK's root
+// ("sky130A/libs.tech/...") or its documentation ("docs/rules/...").
 message Figure {
   double value = 1;
   string file = 2;
   uint32 line = 3;
-  string words = 4;
+  reserved 4;
+  reserved "words";
+  // SHA-256 of the UTF-8 source line, excluding its line ending.
+  string source_line_sha256 = 5;
+  // One-based position among the numbers matched on the source line.
+  uint32 source_number = 6;
 }
 
 // One thing that a rule asks of the extraction, and whether Ledare's

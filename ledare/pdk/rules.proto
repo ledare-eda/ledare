@@ -6,8 +6,6 @@ syntax = "proto3";
 
 package ledare;
 
-import "drc/rules.proto";
-
 message RulesIndex {
   string pdk = 1;
   // Guidance rows have parts or a whole answer. Coverage rows have a case.
@@ -25,11 +23,14 @@ message RulesIndex {
   string library_prefix = 6;
 }
 
-// A cell of the inventory's first column, as the section gives it, and the
-// rule IDs that it names; another cell names one, itself.
+// Identifies a cell of the inventory's first column and the rule IDs it names.
+// Another cell names one rule, itself.
 message InventoryGroup {
-  string label = 1;
+  reserved 1;
+  reserved "label";
   repeated string ids = 2;
+  // Hex SHA-256 of the trimmed UTF-8 label in the inventory.
+  string label_sha256 = 3;
 }
 
 // A flagged ledger entry whose published ID isn't its guidance row's, as
@@ -42,22 +43,20 @@ message FlaggedRow {
 }
 
 message RuleAnswer {
+  reserved 3, 7, 8;
+  reserved "words", "source_quote", "purposes";
   // Published ID or, for prose, the source's short name.
   string id = 1;
-  // A ledger source-place key where one exists; otherwise a source path.
+  // A ledger source-place key where one exists, otherwise a file and line.
   string source = 2;
-  string words = 3;
   oneof answer {
     FourParts parts = 4;
     WholeAnswer whole = 5;
     LedgerCase ledger_case = 6;
   }
-  // Exact words of the cited ledger entry, whose package test pins the
-  // published source; for a proposal-only section, its table cell.
-  string source_quote = 7;
-  // A guideline's purpose and the manual or package reading that assigns it.
-  // The coverage test pins these to the ledger's classification.
-  repeated drc.PurposeAttribution purposes = 8;
+  // Hex SHA-256 of a guidance row's source evidence. The coverage test
+  // resolves the reference and checks the fingerprint before using the answer.
+  string source_sha256 = 9;
 }
 
 message FourParts {
@@ -92,6 +91,8 @@ message DocumentHeading {
 }
 
 message LedgerCase {
+  // Ledger entry key. A sha256: reference fingerprints the UTF-8 key when
+  // it contains published prose, such as a manual heading.
   string key = 1;
   string name = 2;
   oneof answer {

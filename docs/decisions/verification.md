@@ -1841,8 +1841,8 @@ and the figures that a PDK publishes beside its rules, which no row answers
 in `ledare/layout/extraction_rules/<pdk>.txtpb`: a small layout drawn from the
 PDK's layout rules (a wire, a chain of cuts, a transistor, plates or a
 resistor), which `extraction_rules_test` extracts as the blocks are
-(`extract_parasitics`), and the figure that the rule predicts, quoted with its
-file and line, which the test finds in the pinned sources. What the extraction
+(`extract_parasitics`), and the rule's figure. Its source file, line, hash and
+number position are checked against the pinned source. What the extraction
 leaves to the models is held through them: GF180MCU's n+ diffusion by the
 model's rsh times the squares that the extraction gives a transistor, against
 the specification's sheet. Each measure says whether the extraction holds it,

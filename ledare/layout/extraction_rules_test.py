@@ -18,6 +18,7 @@ Usage: extraction_rules_test.py <pdk> <magic rlocation> <rules rlocation>
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import subprocess
@@ -46,7 +47,7 @@ from ledare.layout.devices import primitives
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import rules_pb2
+from ledare.pdk import rules_index, rules_pb2
 from ledare.quantity.quantity import value_in
 from ledare.schematic.schematic import Block, Netlist, ground, inout
 
@@ -1401,10 +1402,11 @@ class ExtractionRulesTest(unittest.TestCase):
         return found
 
     def test_figures_are_their_sources(self) -> None:
-        """Each figure is on its line of its source, the PDK's own file or its
-        documentation's, which the test is given: the line has its words, and
-        its words a number that is the figure, in the figure's unit or a
-        thousandth or a thousand times it (milliohms, micrometres)."""
+        """Verify each pinned source line and the selected figure on it.
+
+        The source uses the fixture's unit or a factor of 1,000 in either
+        direction, as with milliohms and micrometres.
+        """
         sources = [_runfile(path) for path in SOURCES]
         for figure in self._figures():
             with self.subTest(file=figure.file, line=figure.line):
@@ -1414,18 +1416,28 @@ class ExtractionRulesTest(unittest.TestCase):
                     (path,) = [
                         p for p in sources if p.as_posix().endswith("/" + figure.file)
                     ]
-                lines = path.read_text().splitlines()
-                self.assertIn(figure.words, lines[figure.line - 1])
-                numbers = [
-                    float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", figure.words)
+                self.assertGreater(figure.line, 0)
+                source_line = path.read_text(encoding="utf-8").splitlines()[
+                    figure.line - 1
                 ]
+                self.assertEqual(
+                    hashlib.sha256(source_line.encode("utf-8")).hexdigest(),
+                    figure.source_line_sha256,
+                    "the pinned source line changed",
+                )
+                numbers = re.findall(r"-?\d+(?:\.\d+)?", source_line)
+                self.assertTrue(
+                    1 <= figure.source_number <= len(numbers),
+                    f"source number {figure.source_number} is outside 1–{len(numbers)}",
+                )
+                number = float(numbers[figure.source_number - 1])
                 self.assertTrue(
                     any(
                         abs(number - figure.value * scale) <= 1e-9 * abs(number)
-                        for number in numbers
                         for scale in (1e-3, 1, 1e3)
                     ),
-                    f"{figure.value} is not in {figure.words!r}",
+                    f"source number {figure.source_number} is {number}, "
+                    f"expected {figure.value} in a compatible unit",
                 )
 
     def test_the_rules_index_answers_each_rule(self) -> None:
@@ -1435,8 +1447,12 @@ class ExtractionRulesTest(unittest.TestCase):
         and names the extraction for no other rule. A published figure and
         a characterization have no answer."""
         index = text_format.Parse(_runfile(INDEX).read_text(), rules_pb2.RulesIndex())
+        keys = {rule.key for rule in self.rules.rules}
+        keys_by_digest = {rules_index.ledger_key_sha256(key): key for key in keys}
         cases = {
-            row.ledger_case.key: row.ledger_case
+            keys_by_digest.get(
+                row.ledger_case.key, row.ledger_case.key
+            ): row.ledger_case
             for row in index.rules
             if row.WhichOneof("answer") == "ledger_case"
         }
@@ -1452,7 +1468,6 @@ class ExtractionRulesTest(unittest.TestCase):
                     self.assertEqual(case.has_check, "extraction")
                 else:
                     self.assertEqual(case.WhichOneof("answer"), "not_yet")
-        keys = {rule.key for rule in self.rules.rules}
         self.assertEqual(
             sorted(
                 key

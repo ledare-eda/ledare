@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import sys
 import tempfile
 import unittest
@@ -235,27 +236,28 @@ class IndexTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing guideline sources"):
             rules_index.validate(index, ledger, descriptor, steps, listing, root)
 
-    def test_guideline_kind_and_purposes_agree(self) -> None:
-        index, ledger, descriptor, steps, listing, root = _inputs()
-        row = next(
-            row
-            for row in index.rules
-            if row.WhichOneof("answer") != "ledger_case" and row.purposes
-        )
-        row.purposes[0].reason = "wrong source of purpose"
-        with self.assertRaisesRegex(ValueError, "guideline purposes differ"):
-            rules_index.validate(index, ledger, descriptor, steps, listing, root)
-        index, ledger, descriptor, steps, listing, root = _inputs()
-        row = next(
-            row
-            for row in index.rules
-            if row.WhichOneof("answer") != "ledger_case" and row.purposes
-        )
-        next(rule for rule in ledger.rules if rule.key == row.source).kind = drc.rule
-        if row.WhichOneof("answer") == "parts":
-            row.parts.check.answer = "Has: package checks geometry"
-        with self.assertRaisesRegex(ValueError, "purposes without guideline kind"):
-            rules_index.validate(index, ledger, descriptor, steps, listing, root)
+    def test_guideline_kind_and_purpose_changes_require_review(self) -> None:
+        for field in ("kind", "purpose"):
+            with self.subTest(field=field):
+                index, ledger, descriptor, steps, listing, root = _inputs()
+                sources = {
+                    rule.key: rule for rule in ledger.rules if rule.purpose_attributions
+                }
+                row = next(
+                    row
+                    for row in index.rules
+                    if row.source in sources
+                    and row.WhichOneof("answer") != "ledger_case"
+                )
+                source = sources[row.source]
+                if field == "kind":
+                    source.kind = drc.rule
+                else:
+                    source.purpose_attributions[0].reason = "changed attribution"
+                with self.assertRaisesRegex(ValueError, "source evidence changed"):
+                    rules_index.validate(
+                        index, ledger, descriptor, steps, listing, root
+                    )
 
     def test_guideline_deck_claim_needs_coded_source(self) -> None:
         index, ledger, descriptor, steps, listing, root = _inputs()
@@ -304,15 +306,21 @@ class IndexTest(unittest.TestCase):
             "### A\n| Rule | Answer |\n| r.1 | x |\n#### B\n| r.2, r.3 | x |\n"
             "```\n### Not a heading in fenced code\n```\n| r.4 | x |\n"
         )
-        groups = [ledare.InventoryGroup(label="r.2, r.3", ids=["r.2", "r.3"])]
+        groups = [
+            ledare.InventoryGroup(
+                label_sha256=hashlib.sha256(b"r.2, r.3").hexdigest(), ids=["r.2", "r.3"]
+            )
+        ]
         self.assertEqual(
             rules_index.inventory_ids(section + "### C\n| r.5 | x |\n", "A", groups),
             {"r.1", "r.2", "r.3", "r.4"},
         )
-        groups.append(ledare.InventoryGroup(label="gone", ids=["r.6"]))
-        with self.assertRaisesRegex(
-            ValueError, r"groups name no cell of ### A: \['gone'\]"
-        ):
+        groups.append(
+            ledare.InventoryGroup(
+                label_sha256=hashlib.sha256(b"gone").hexdigest(), ids=["r.6"]
+            )
+        )
+        with self.assertRaisesRegex(ValueError, "groups name no cell of ### A"):
             rules_index.inventory_ids(section, "A", groups)
         with self.assertRaisesRegex(ValueError, "ends in fenced code"):
             rules_index.inventory_ids("### A\n```\n| r.1 | x |\n", "A", [])
@@ -631,9 +639,19 @@ class IndexTest(unittest.TestCase):
 
     def test_unresolved_source_and_part_fail(self) -> None:
         index, ledger, descriptor, steps, listing, root = _inputs()
-        row = next(row for row in index.rules if row.WhichOneof("answer") == "parts")
-        row.source_quote = "changed source words"
-        with self.assertRaisesRegex(ValueError, "source words changed"):
+        entries = {rule.key: rule for rule in ledger.rules}
+        row = next(
+            row
+            for row in index.rules
+            if row.WhichOneof("answer") == "parts" and row.source in entries
+        )
+        entries[row.source].words = "changed source words"
+        with self.assertRaisesRegex(ValueError, "source evidence changed"):
+            rules_index.validate(index, ledger, descriptor, steps, listing, root)
+        index, ledger, descriptor, steps, listing, root = _inputs()
+        row = next(row for row in index.rules if row.source.startswith("docs/"))
+        row.source_sha256 = hashlib.sha256(b"changed text").hexdigest()
+        with self.assertRaisesRegex(ValueError, "source evidence changed at docs/"):
             rules_index.validate(index, ledger, descriptor, steps, listing, root)
         index, ledger, descriptor, steps, listing, root = _inputs()
         row = next(row for row in index.rules if row.WhichOneof("answer") == "parts")
