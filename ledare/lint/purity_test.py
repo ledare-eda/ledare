@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import unittest
 
-from ledare.lint.purity import check_source
+from ledare.lint.purity import check_source, main
 
 
 class PurityTest(unittest.TestCase):
@@ -218,6 +218,130 @@ class PurityTest(unittest.TestCase):
             with self.subTest(source=source):
                 problems = check_source(source, "t.py")
                 self.assertTrue(any(words in p for p in problems), problems)
+
+    def test_measurement_mode_allows_only_the_measurement_api(self) -> None:
+        """In `--measurement` mode, a measurement type may import the public
+        measurement API, `//ledare/quantity`, `circuit_pb2`, the library's
+        shared helpers, `blocks` (not `*_parameters`), and its own outside-
+        `ledare` package; everything else of Ledare is refused."""
+        allowed = (
+            "import math\n"
+            "import numpy as np\n"
+            "from ledare.circuit import circuit_pb2\n"
+            "from ledare.quantity.quantity import Quantity, value_in\n"
+            "from ledare.spec.measurements import analysis, figure, program, roles_pb2\n"
+            "from ledare.spec.measurements.measurement_type import Fixture, Op, Simulation\n"
+            "from ledare.spec.measurements.library import comparator, gain\n"
+            "from ledare.spec.measurements.library.amplifier_offset_pb2 import (\n"
+            "    AmplifierOffsetParameters,\n"
+            ")\n"
+            "from public_api_tests import helper\n"
+            "from public_api_tests.dc_offset_pb2 import DcOffsetParameters\n"
+            "if __name__ == '__main__':\n"
+            "    program.serve(T())\n"
+        )
+        self.assertEqual(
+            check_source(
+                allowed,
+                "public_api_tests/dc_offset.py",
+                measurement=True,
+                allowed_packages=("public_api_tests",),
+            ),
+            [],
+        )
+
+    def test_measurement_mode_refuses_framework_and_block_only_imports(self) -> None:
+        refused = (
+            "from ledare.sim.simulator import Op\n",
+            "from ledare.spec.conditions import Condition\n",
+            "from ledare.pdk import pdk\n",
+            "from ledare.schematic import parts\n",
+            "from ledare.schematic.schematic import Block\n",
+            "from ledare.schematic.intents import Symmetric\n",
+            "from ledare import units\n",
+            "from ledare.parameters_pb2 import MosfetSize\n",
+            "from ledare.spec.measurements.framework import protocol\n",
+            "from ledare.spec.measurements import harness\n",
+            "from ledare.spec.measurements.protocol import pack\n",
+            "from ledare.layout import layout\n",
+            "from blocks.ota import ota_parameters\n",
+        )
+        for source in refused:
+            with self.subTest(source=source):
+                problems = check_source(source, "t.py", measurement=True)
+                self.assertTrue(problems, f"expected refusal for {source!r}")
+
+    def test_measurement_mode_package_flag_cannot_open_ledare(self) -> None:
+        """`--package` under `ledare/` allows only that package's direct
+        generated `*_pb2` schema modules, never Ledare framework Python or
+        subpackages."""
+        import tempfile
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ok = Path(tmp) / "ok.py"
+            ok.write_text(
+                "from ledare.tests.public_measurement.case_pb2 import Case\n"
+                "from ledare.tests.public_measurement import case_pb2\n"
+            )
+            printed = StringIO()
+            with redirect_stdout(printed):
+                rc = main(
+                    [
+                        "--measurement",
+                        "--package=ledare/tests/public_measurement",
+                        str(ok),
+                    ]
+                )
+            self.assertEqual(rc, 0, printed.getvalue())
+
+            bad = Path(tmp) / "bad.py"
+            bad.write_text(
+                "from ledare.spec.conditions import Condition\n"
+                "from ledare.sim.simulator import Op\n"
+                "from ledare.spec.measurements.framework import protocol\n"
+                "from ledare.tests.public_measurement import unpassed_helper\n"
+                "from ledare.tests.public_measurement.subpackage.schema_pb2 import Schema\n"
+                "from ledare.tests.public_measurement.subpackage import other_pb2\n"
+                "import ledare.tests.public_measurement.subpackage.third_pb2\n"
+            )
+            printed = StringIO()
+            with redirect_stdout(printed):
+                rc = main(
+                    [
+                        "--measurement",
+                        "--package=ledare/spec",
+                        "--package=ledare/tests/public_measurement",
+                        str(bad),
+                    ]
+                )
+            self.assertEqual(rc, 1)
+            output = printed.getvalue()
+            problem_lines = [
+                line
+                for line in output.splitlines()
+                if "block code may not import" in line
+            ]
+            self.assertEqual(len(problem_lines), 7, output)
+            for expected in (
+                "ledare.spec.conditions",
+                "ledare.sim.simulator",
+                "ledare.spec.measurements.framework",
+                "ledare.tests.public_measurement.unpassed_helper",
+                "ledare.tests.public_measurement.subpackage.schema_pb2.Schema",
+                "ledare.tests.public_measurement.subpackage.other_pb2",
+                "ledare.tests.public_measurement.subpackage.third_pb2",
+            ):
+                self.assertIn(expected, output)
+
+    def test_block_mode_still_refuses_quantity_pb2(self) -> None:
+        """`ledare.quantity.quantity_pb2` is allowed in measurement mode only,
+        keeping block-mode purity unchanged."""
+        source = "from ledare.quantity import quantity_pb2\n"
+        self.assertTrue(check_source(source, "block.py"))
+        self.assertEqual(check_source(source, "m.py", measurement=True), [])
 
 
 if __name__ == "__main__":

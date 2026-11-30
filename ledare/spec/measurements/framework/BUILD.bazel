@@ -166,6 +166,14 @@ py_test(
     ],
 )
 
+# Dedicated zero-dependency target in the `framework/` subpackage so
+# `//ledare/spec/measurements:api_allowlist_found_test` proves exact-package
+# matching rejects this subpackage without pulling in other forbidden targets.
+py_library(
+    name = "allowlist_subpackage_fixture",
+    testonly = True,
+)
+
 py_test(
     name = "compile_test",
     size = "small",

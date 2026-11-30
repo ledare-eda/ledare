@@ -6,21 +6,26 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ledare:dependency_test.bzl", "no_dependency_test")
+load("//ledare:dependency_test.bzl", "allowed_dependencies_test", "no_dependency_test")
 
 package(default_visibility = ["//ledare:users"])
 
-exports_files(["measurement.bzl"])
+exports_files(
+    ["measurement.bzl"],
+    visibility = ["//visibility:public"],
+)
 
 # The roles of a measurement type, `ledare.Net` and `ledare.Source`, which
 # the format's type checker knows by their full names.
 proto_library(
     name = "roles_proto",
     srcs = ["roles.proto"],
+    visibility = ["//visibility:public"],
 )
 
 py_proto_library(
     name = "roles_py_pb2",
+    visibility = ["//visibility:public"],
     deps = [":roles_proto"],
 )
 
@@ -33,6 +38,7 @@ proto_library(
 
 py_proto_library(
     name = "figure_py_pb2",
+    visibility = ["//visibility:public"],
     deps = [":figure_proto"],
 )
 
@@ -53,6 +59,7 @@ proto_library(
 
 py_proto_library(
     name = "protocol_py_pb2",
+    visibility = ["//visibility:public"],
     deps = [":protocol_proto"],
 )
 
@@ -67,6 +74,7 @@ proto_library(
 
 py_proto_library(
     name = "description_py_pb2",
+    visibility = ["//visibility:public"],
     deps = [":description_proto"],
 )
 
@@ -74,6 +82,7 @@ py_proto_library(
 py_library(
     name = "analysis",
     srcs = ["analysis.py"],
+    visibility = ["//visibility:public"],
     deps = ["@pypi//numpy"],
 )
 
@@ -98,6 +107,7 @@ py_library(
         "program.py",
         "protocol.py",
     ],
+    visibility = ["//visibility:public"],
     deps = [
         ":description_py_pb2",
         ":figure_py_pb2",
@@ -108,6 +118,84 @@ py_library(
         "//ledare/spec:preparation_py_pb2",
         "//tools/python:protobuf",
         "@pypi//numpy",
+    ],
+)
+
+# Every main-repository target in the transitive closure of the public
+# measurement API (`:measurements`, `:analysis`, `:harness_library`) must be a
+# proto rule, in this exact package (not a subpackage), in `//ledare/quantity`,
+# or an explicitly named build tool (decisions/specs.md, "The measurement
+# API's transitive closure...").
+_API_ALLOWED_KINDS = [
+    "proto_library",
+    "py_proto_library",
+]
+
+_API_ALLOWED_PACKAGES = [
+    "ledare/quantity",
+    "ledare/spec/measurements",
+]
+
+_API_ALLOWED_TARGETS = [
+    # Generates Rust message sources for `//ledare/quantity:quantity_rust_proto`
+    # and `:registry_rust_proto` (linked by `_quantity`).
+    "//tools/buffa:codegen",
+    # Compiles `//ledare/quantity/registry.txtpb` into `:registry_binpb` for
+    # `//ledare/quantity:quantity_rust`.
+    "//tools/proto:binary_proto",
+]
+
+allowed_dependencies_test(
+    name = "api_allowlist_test",
+    size = "small",
+    allowed_kinds = _API_ALLOWED_KINDS,
+    allowed_packages = _API_ALLOWED_PACKAGES,
+    allowed_targets = _API_ALLOWED_TARGETS,
+    programs = [
+        ":analysis",
+        ":harness_library",
+        ":measurements",
+    ],
+    why = "the public measurement API may depend only on its own package, //ledare/quantity, generated proto messages and explicitly listed build tooling",
+)
+
+# Self-test fixtures for `api_allowlist_test`: each adds exactly one
+# zero-dependency disallowed target beside `:measurements` (`//ledare/lint:purity`
+# outside the allowlist, and `framework:allowlist_subpackage_fixture` in a
+# subpackage beneath `//ledare/spec/measurements`), and `expected_disallowed`
+# asserts those two targets alone are reported.
+py_library(
+    name = "api_allowlist_fixture_ledare",
+    testonly = True,
+    deps = [
+        ":measurements",
+        "//ledare/lint:purity",
+    ],
+)
+
+py_library(
+    name = "api_allowlist_fixture_subpackage",
+    testonly = True,
+    deps = [
+        ":measurements",
+        "//ledare/spec/measurements/framework:allowlist_subpackage_fixture",
+    ],
+)
+
+allowed_dependencies_test(
+    name = "api_allowlist_found_test",
+    size = "small",
+    allowed_kinds = _API_ALLOWED_KINDS,
+    allowed_packages = _API_ALLOWED_PACKAGES,
+    allowed_targets = _API_ALLOWED_TARGETS,
+    expected = True,
+    expected_disallowed = [
+        "//ledare/lint:purity",
+        "//ledare/spec/measurements/framework:allowlist_subpackage_fixture",
+    ],
+    programs = [
+        ":api_allowlist_fixture_ledare",
+        ":api_allowlist_fixture_subpackage",
     ],
 )
 
@@ -160,6 +248,7 @@ no_dependency_test(
 py_library(
     name = "harness_library",
     srcs = ["harness.py"],
+    visibility = ["//visibility:public"],
     deps = [
         ":protocol_py_pb2",
         "//tools/python:protobuf",

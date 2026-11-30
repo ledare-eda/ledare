@@ -610,7 +610,7 @@ spec(
         pool: Some(crate::curves::Pool {
             plan: plan_bytes.clone(),
             results: vec![dir.clone()],
-            requests: Vec::new(),
+            compile_inputs: Vec::new(),
         }),
         figures: vec![make_figures(with_panel)],
         block_under_test: None,

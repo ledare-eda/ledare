@@ -91,18 +91,22 @@ def _offset(inp: str = "inp", held: str = "out") -> AmplifierOffsetParameters:
 
 
 def _request(
-    parameters: Message, call: str = "plan", stage: int = 1, **fields: Message
+    parameters: Message,
+    call: str = "plan",
+    stage: int = 1,
+    *,
+    request_id: str | None = None,
+    **fields: Message,
 ) -> protocol_pb2.Request:
     request = protocol_pb2.Request(
-        id=call,
+        id=call if request_id is None else request_id,
         parameters=pack(parameters),
         fixture="divider",
     )
     match call:
         case "plan":
-            request.plan.condition.CopyFrom(condition_proto(_condition()))
+            request.plan.SetInParent()
         case "advance":
-            request.advance.condition.CopyFrom(condition_proto(_condition()))
             request.advance.state.CopyFrom(fields["state"])
             request.advance.stage = stage
         case "extract":
@@ -123,19 +127,30 @@ def _answers(
     compile_plans: bool = False,
 ) -> list[protocol_pb2.Response]:
     """The responses to `requests`, together in one file, with the
-    divider's fixture and view and, unless `pdk` is false, its PDK. With
-    `compile_plans`, passes the responses through the deck compiler."""
+    divider's fixture view. With `compile_plans`, passes the responses
+    through the deck compiler with `CompileInputs` (including PDK unless
+    `pdk` is false)."""
     fixture = fixture_proto(bench or _testbench())
     given = protocol_pb2.Requests(
         requests=requests,
-        fixtures={"divider": fixture},
         views={"divider": fixture_view(fixture, _PDK.descriptor)},
     )
-    if pdk:
-        given.pdk.CopyFrom(_PDK.descriptor)
     responses = program.respond(measurement_type, given)
     if compile_plans:
-        responses = compile_responses(given, responses)
+        compile_inputs = protocol_pb2.CompileInputs(
+            fixtures={"divider": fixture},
+            calls=[
+                protocol_pb2.CompileCall(
+                    id=request.id,
+                    fixture=request.fixture,
+                    condition=condition_proto(_condition()),
+                )
+                for request in requests
+            ],
+        )
+        if pdk:
+            compile_inputs.pdk.CopyFrom(_PDK.descriptor)
+        responses = compile_responses(compile_inputs, responses)
     return list(responses.responses)
 
 
@@ -321,7 +336,7 @@ class RequestTest(unittest.TestCase):
             "the role held: the fixture has no net 'nowhere'": _request(
                 _offset(held="nowhere")
             ),
-            "a plan's requests name no PDK": _request(_offset()),
+            "compile inputs name no PDK": _request(_offset()),
             "a request that names no call": protocol_pb2.Request(
                 parameters=pack(_offset()), fixture="divider"
             ),
@@ -482,22 +497,33 @@ class DriveTest(unittest.TestCase):
         """Requests in one file on one fixture plan as each would alone,
         though a type changes the copy of a source that its fixture gives
         it."""
-        alone = _answer(_Copies(), _request(_offset()), compile_plans=True)
-        first, second = _answers(
-            _Copies(), _request(_offset()), _request(_offset()), compile_plans=True
+        alone_first = _answer(
+            _Copies(), _request(_offset(), request_id="0"), compile_plans=True
         )
-        self.assertEqual(first, alone)
-        self.assertEqual(second, alone)
+        alone_second = _answer(
+            _Copies(), _request(_offset(), request_id="1"), compile_plans=True
+        )
+        first, second = _answers(
+            _Copies(),
+            _request(_offset(), request_id="0"),
+            _request(_offset(), request_id="1"),
+            compile_plans=True,
+        )
+        self.assertEqual(first, alone_first)
+        self.assertEqual(second, alone_second)
         self.assertEqual(
-            alone.planned.simulations[0].request, _undriven(parts.vsource(0.5))
+            alone_first.planned.simulations[0].request, _undriven(parts.vsource(0.5))
         )
 
     def test_a_type_that_changes_its_view_changes_no_request(self) -> None:
         """A type's fixture is its view, and its simulations are compiled from
-        the requests' own: what it changes of its view, during its plan,
-        reaches no request."""
+        `CompileInputs`: what it changes of its view, during its plan, reaches
+        no request."""
         for response in _answers(
-            _Changes(), _request(_offset()), _request(_offset()), compile_plans=True
+            _Changes(),
+            _request(_offset(), request_id="0"),
+            _request(_offset(), request_id="1"),
+            compile_plans=True,
         ):
             self.assertEqual(
                 response.planned.simulations[0].request, _undriven(parts.vsource(1.0))
@@ -519,20 +545,41 @@ class DriveTest(unittest.TestCase):
         requests = [_request(_offset()) for _ in ("A", "B", "A")]
         for index, (request, name) in enumerate(zip(requests, ("A", "B", "A"))):
             request.id, request.fixture = str(index), name
-        batch = protocol_pb2.Requests(
-            pdk=_PDK.descriptor, fixtures=fixtures, views=views, requests=requests
+        batch = protocol_pb2.Requests(views=views, requests=requests)
+        batch_inputs = protocol_pb2.CompileInputs(
+            pdk=_PDK.descriptor,
+            fixtures=fixtures,
+            calls=[
+                protocol_pb2.CompileCall(
+                    id=request.id,
+                    fixture=request.fixture,
+                    condition=condition_proto(_condition()),
+                )
+                for request in requests
+            ],
         )
-        kept = compile_responses(batch, program.respond(_Keeps(), batch)).responses
+        kept = compile_responses(
+            batch_inputs, program.respond(_Keeps(), batch)
+        ).responses
         for request, found in zip(requests, kept):
             with self.subTest(request=request.id, fixture=request.fixture):
                 single = protocol_pb2.Requests(
-                    pdk=_PDK.descriptor,
-                    fixtures={request.fixture: fixtures[request.fixture]},
                     views={request.fixture: views[request.fixture]},
                     requests=[request],
                 )
+                single_inputs = protocol_pb2.CompileInputs(
+                    pdk=_PDK.descriptor,
+                    fixtures={request.fixture: fixtures[request.fixture]},
+                    calls=[
+                        protocol_pb2.CompileCall(
+                            id=request.id,
+                            fixture=request.fixture,
+                            condition=condition_proto(_condition()),
+                        )
+                    ],
+                )
                 (alone,) = compile_responses(
-                    single, program.respond(AmplifierOffset(), single)
+                    single_inputs, program.respond(AmplifierOffset(), single)
                 ).responses
                 self.assertEqual(found, alone)
         self.assertEqual(
@@ -854,8 +901,6 @@ class ServeTest(unittest.TestCase):
     def test_the_responses_are_the_requests_in_their_order(self) -> None:
         fixture = fixture_proto(_testbench())
         requests = protocol_pb2.Requests(
-            pdk=_PDK.descriptor,
-            fixtures={"divider": fixture},
             views={"divider": fixture_view(fixture, _PDK.descriptor)},
             requests=[
                 _request(_offset()),
@@ -865,6 +910,18 @@ class ServeTest(unittest.TestCase):
         )
         for index, request in enumerate(requests.requests):
             request.id = str(index)
+        compile_inputs = protocol_pb2.CompileInputs(
+            pdk=_PDK.descriptor,
+            fixtures={"divider": fixture},
+            calls=[
+                protocol_pb2.CompileCall(
+                    id=request.id,
+                    fixture=request.fixture,
+                    condition=condition_proto(_condition()),
+                )
+                for request in requests.requests
+            ],
+        )
         with tempfile.TemporaryDirectory() as temporary:
             given, taken = Path(temporary, "in.binpb"), Path(temporary, "out.binpb")
             given.write_bytes(requests.SerializeToString())
@@ -889,7 +946,7 @@ class ServeTest(unittest.TestCase):
             found.responses[2].planned.plans,
         )
         self.assertEqual(len(found.responses[0].planned.simulations), 0)
-        compiled = compile_responses(requests, found)
+        compiled = compile_responses(compile_inputs, found)
         self.assertEqual(
             compiled.responses[0].planned.simulations[0].request,
             compiled.responses[2].planned.simulations[0].request,

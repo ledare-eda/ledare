@@ -179,26 +179,30 @@ procedural layouts' size variants are Ledare's tests, of three changes"), a
 sweep of it. Where a fixture of Ledare's own that copies no block serves (the
 Stick cases' crossings, the routing IR's units), the test stays in Ledare.
 Standalone fixture block packages live under `ledare/tests/` to keep the
-framework's top-level directory focused on its implementation. The dependencies
-run from `framework_tests` to `blocks` to `ledare`, tests included. A block's
-package gives its targets the visibility of `//blocks:users` (`//blocks/...`,
-`//framework_tests/...` and `//scratch/...`), and `framework_tests`'s are
-private, so the build refuses a dependency the other way. An unfinished target's
-`name_library`, which no other block can use, is visible here too, as these
-tests rely on none of a block's results (verification.md, "A block that lists
-what a foundry or its use rejects is unfinished, ..."). So the blocks stay
-examples of production blocks, and Ledare's tests stay independent of them. A
-change to a block's diagram, or to Ledare, can then fail a framework test that
-pins what the diagram means, which the change updates. *Rejected:* tests in
-Ledare that depend on blocks, as `ledare/sweep`'s `sweep_inverter_test` did (a
-block's change would fail Ledare's tests, and Ledare would depend on what it is
-the framework of); framework tests in the blocks' packages (a block would carry
-tests that a production block wouldn't, and an example would read as a test of
-the framework); fixtures in Ledare that copy a block's schematic, parameters,
-picture or placement, as the current mirror's did (!141): the copy drifts from
-the block, so the framework is tested on a specimen that no block draws; the
-package inside `blocks` (it would read as a block, and `//blocks/...` would run
-its tests as the blocks').
+framework's top-level directory focused on its implementation. The one narrow
+exception is `public_api_tests/`, a top-level test package outside
+`//ledare:users` and `measurement.bzl`'s `_FRAMEWORK` that verifies declaring,
+purity-checking and running a measurement type through the public measurement
+API alone (which neither `ledare/` nor `framework_tests/` can check because
+`//ledare:users` includes both). The dependencies run from `framework_tests` to
+`blocks` to `ledare`, tests included. A block's package gives its targets the
+visibility of `//blocks:users` (`//blocks/...`, `//framework_tests/...` and
+`//scratch/...`), and `framework_tests`'s are private, so the build refuses a
+dependency the other way. An unfinished target's `name_library`, which no other
+block can use, is visible here too, as these tests rely on none of a block's
+results (verification.md, "A block that lists what a foundry or its use rejects
+is unfinished, ..."). So the blocks stay examples of production blocks, and
+Ledare's tests stay independent of them. A change to a block's diagram, or to
+Ledare, can then fail a framework test that pins what the diagram means, which
+the change updates. *Rejected:* tests in Ledare that depend on blocks, as
+`ledare/sweep`'s `sweep_inverter_test` did (a block's change would fail Ledare's
+tests, and Ledare would depend on what it is the framework of); framework tests
+in the blocks' packages (a block would carry tests that a production block
+wouldn't, and an example would read as a test of the framework); fixtures in
+Ledare that copy a block's schematic, parameters, picture or placement, as the
+current mirror's did (!141): the copy drifts from the block, so the framework is
+tested on a specimen that no block draws; the package inside `blocks` (it would
+read as a block, and `//blocks/...` would run its tests as the blocks').
 
 **Standalone fixture packages under `ledare/tests/` default to `testonly`.**
 Their code and generated targets are for tests, so production targets must not

@@ -41,19 +41,23 @@ response does ([ota.spec](../blocks/ota/ota.spec)):
 ```
 
 The runner plans a check as calls on its instances' types. `spec_runner plan`
-reads the bench and the spec, checks them, and writes each type's calls, one for
-each test, condition, measure and sample, `<test>/<index>/<measure>/<sample>`,
-on the block under test that the check's `dut` program wrote. Each type's
-program answers its calls with the simulations that it plans as data
-(`Planned.plans`): as many independent simulations as its kind of measurement
-needs, or a search's stages, each planned from the stage before
+reads the bench and the spec, checks them, and writes each type's calls
+(`Requests`, holding `FixtureView`s and condition-free `Plan` calls) and its
+separate compilation inputs (`CompileInputs`, holding the PDK, full `Fixture`s
+and per-call conditions, never given to any type's program), one call for each
+test, condition, measure and sample, `<test>/<index>/<measure>/<sample>`, on the
+block under test that the check's `dut` program wrote. Each type's program
+answers its calls with the simulations that it plans as data (`Planned.plans`):
+as many independent simulations as its kind of measurement needs, or a search's
+stages, each planned from the stage before
 ([Adaptive measurements](#adaptive-measurements)). For each type and round, the
 framework's deck compiler (`//ledare/spec/measurements/framework:compile`,
-`LedareMeasurementCompile`) compiles those plans into `PlannedSimulation`s,
-passing `done` and error responses through. The runner gathers each round's
-compiled simulations into the stage's plan and requests, which the pool merges
-and simulates, and after the last round each call's extraction gives its
-figures, which the report's actions hold to the spec's expectations
+`LedareMeasurementCompile`) compiles those plans (`--plans`) against round 0's
+`CompileInputs` (`--inputs`) into `PlannedSimulation`s, passing `done` and error
+responses through. The runner gathers each round's compiled simulations into the
+stage's plan and requests, which the pool merges and simulates, and after the
+last round each call's extraction gives its figures, which the report's actions
+hold to the spec's expectations
 ([decisions/specs.md](decisions/specs.md#the-runner), "The runner plans a spec
 check as calls on its types' programs, ..." and "The runner's pool is ..."). Two
 calls whose requests are the same share one simulation, as the pool simulates
@@ -451,14 +455,15 @@ block's code without its layout's (`<block>_schematic`) and its PDK's descriptor
 `--plans`) for searches' advances and for extractions, and extracts each call's
 figures, each type's program answers its calls in an action of its own
 (`LedareMeasurementCalls`), the framework's deck compiler compiles each type's
-round's plans into solver requests in an action of its own
-(`LedareMeasurementCompile`, taking `--read-back=show` and the PDK's compiled
-`<pdk>_cell_devices.binpb`), and `spec_runner report` writes each shard's
-report. The block under test's program carries neither scipy, whose quantiles
-bound a Monte Carlo statistic, as the expectation core holds them, nor the PDK's
-files, which the block's `name_planner_imports_test` and
-`name_check_imports_test` hold (see "A spec check's simulations and reports are
-rules that read the block's LedareBlockInfo, ..." in
+round's plans (`--plans`) against round 0's `CompileInputs` (`--inputs`) into
+solver requests in an action of its own (`LedareMeasurementCompile`, taking
+`--read-back=show` and the PDK's compiled `<pdk>_cell_devices.binpb`), and
+`spec_runner report` writes each shard's report. The block under test's program
+carries neither scipy, whose quantiles bound a Monte Carlo statistic, as the
+expectation core holds them, nor the PDK's files, which the block's
+`name_planner_imports_test` and `name_check_imports_test` hold (see "A spec
+check's simulations and reports are rules that read the block's LedareBlockInfo,
+..." in
 [decisions/netlists_and_simulation.md](decisions/netlists_and_simulation.md)).
 
 Judge a test alone without adding BUILD targets:

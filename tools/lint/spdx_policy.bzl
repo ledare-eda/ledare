@@ -5,6 +5,7 @@ SPDX_DIRECTORIES = {
     "docs": "Apache-2.0",
     "framework_tests": "GPL-3.0-only",
     "ledare": "GPL-3.0-only",
+    "public_api_tests": "GPL-3.0-only",
 }
 
 SPDX_STYLES = {

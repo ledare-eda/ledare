@@ -27,7 +27,7 @@ use spec_format::{
 
 use crate::BlockUnderTest;
 use crate::conditions::{Condition, gradients, monte_carlo, overridden, resolve, supply_cap};
-use crate::plan::{Check, plan, simulated};
+use crate::plan::{Check, PlannedType, plan, simulated};
 use crate::protocol;
 use crate::scope::{Messages, Scope, evaluated};
 use crate::testbench::{GROUND, built, module_hash, problems};
@@ -444,25 +444,25 @@ pub(crate) fn block() -> BlockUnderTest {
     }
 }
 
-/// The calls that `tests` plans, by the type's name; or why it can't.
+/// The calls and compile inputs that `tests` plans, by the type's name; or why it can't.
 fn planned(
     tests: &str,
     types: &[MeasurementType],
     stages: u32,
     unsimulated: &[String],
-) -> Result<BTreeMap<String, protocol::Requests>, Vec<String>> {
+) -> Result<BTreeMap<String, PlannedType>, Vec<String>> {
     planned_of(BENCH, &spec_text(tests), types, stages, unsimulated)
 }
 
-/// The calls that the bench `bench` and the spec `spec`, files' texts,
-/// plan, by the type's name; or why they can't.
+/// The calls and compile inputs that the bench `bench` and the spec `spec`,
+/// files' texts, plan, by the type's name; or why they can't.
 fn planned_of(
     bench: &str,
     spec: &str,
     types: &[MeasurementType],
     stages: u32,
     unsimulated: &[String],
-) -> Result<BTreeMap<String, protocol::Requests>, Vec<String>> {
+) -> Result<BTreeMap<String, PlannedType>, Vec<String>> {
     let pool = pool();
     let messages = messages(&pool);
     let bench = read_bench(bench).expect("the bench reads");
@@ -1245,8 +1245,9 @@ fn a_spec_check_plans_a_call_for_each_measure_and_sample() {
     let types = [probe(false)];
     let unsimulated: [String; 0] = [];
     let found = planned(TESTS, &types, 1, &unsimulated).expect("a plan");
-    let requests = &found["probe"];
-    assert_eq!(requests.pdk.as_option(), Some(&pdk()));
+    let requests = &found["probe"].requests;
+    let compile_inputs = &found["probe"].compile_inputs;
+    assert_eq!(compile_inputs.pdk.as_option(), Some(&pdk()));
     let ids: Vec<&str> = requests.requests.iter().map(|r| r.id.as_str()).collect();
     // Four conditions of two measures, the open fixture, three samples and
     // sixteen cases; the area measures nothing.
@@ -1272,11 +1273,13 @@ fn a_spec_check_plans_a_call_for_each_measure_and_sample() {
     assert_eq!(ids[27], "slopes/0/gains/15");
     // Each distinct testbench once: the follower at two supplies, the
     // nominal one among them, and the open fixture.
-    assert_eq!(requests.fixtures.len(), 3);
+    assert_eq!(compile_inputs.fixtures.len(), 3);
     assert_eq!(requests.views.len(), 3);
-    for request in &requests.requests {
+    for (request, compile_call) in requests.requests.iter().zip(&compile_inputs.calls) {
+        assert_eq!(request.id, compile_call.id);
+        assert_eq!(request.fixture, compile_call.fixture);
         assert!(
-            requests.fixtures.contains_key(&request.fixture),
+            compile_inputs.fixtures.contains_key(&request.fixture),
             "{}",
             request.id
         );
@@ -1296,11 +1299,12 @@ fn a_spec_check_plans_a_call_for_each_measure_and_sample() {
         .map(|s| s.name.as_str())
         .collect();
     assert_eq!(open_sources, vec!["VDD"]);
-    let condition = |index: usize| match &requests.requests[index].call {
-        Some(protocol::request::Call::Plan(plan)) => {
-            plan.condition.as_option().cloned().expect("a condition")
-        }
-        _ => panic!("no plan"),
+    let condition = |index: usize| {
+        compile_inputs.calls[index]
+            .condition
+            .as_option()
+            .cloned()
+            .expect("a condition")
     };
     assert_eq!(condition(2).corner, "tt");
     // The nominal instance is at its own condition, ss at the nominal
@@ -1345,14 +1349,15 @@ fn a_formula_reads_the_condition_of_each_use_an_instances_own_too() {
     // The half supply of each call's condition: the gain's at its test's,
     // the nominal gain's at its own, `pvt(supply = 1.0)`, whatever its
     // test's supply.
-    let requests = &found["probe"];
+    let requests = &found["probe"].requests;
+    let compile_inputs = &found["probe"].compile_inputs;
     let vin = |id: &str| {
         let request = requests
             .requests
             .iter()
             .find(|request| request.id == id)
             .unwrap_or_else(|| panic!("a call {id}"));
-        let package = requests.fixtures[&request.fixture]
+        let package = compile_inputs.fixtures[&request.fixture]
             .testbench
             .as_option()
             .expect("a package");
@@ -1383,7 +1388,7 @@ fn a_calls_parameters_are_its_instances_evaluated() {
     let types = [probe(false)];
     let unsimulated: [String; 0] = [];
     let found = planned(TESTS, &types, 1, &unsimulated).expect("a plan");
-    let request = &found["probe"].requests[0];
+    let request = &found["probe"].requests.requests[0];
     let packed = request.parameters.as_option().expect("its parameters");
     assert_eq!(packed.type_name, "ledare.runner_test.ProbeParameters");
     let pool = pool();
@@ -1684,7 +1689,8 @@ fn an_instance_that_reads_an_axis_is_planned_at_each_of_its_values() {
     let unsimulated: [String; 0] = [];
     let found =
         planned_of(&swept_bench(), &spec_text(SWEPT), &types, 1, &unsimulated).expect("a plan");
-    let requests = &found["probe"];
+    let requests = &found["probe"].requests;
+    let compile_inputs = &found["probe"].compile_inputs;
     let ids: Vec<&str> = requests.requests.iter().map(|r| r.id.as_str()).collect();
     assert_eq!(
         ids,
@@ -1697,10 +1703,10 @@ fn an_instance_that_reads_an_axis_is_planned_at_each_of_its_values() {
     );
     // Its fixture's level is the axis's at each call's condition, VIN its
     // level over 2 ohm, in A: a testbench a level, at both corners.
-    assert_eq!(requests.fixtures.len(), 2);
+    assert_eq!(compile_inputs.fixtures.len(), 2);
     let vin = |index: usize| {
         let request = &requests.requests[index];
-        let package = requests.fixtures[&request.fixture]
+        let package = compile_inputs.fixtures[&request.fixture]
             .testbench
             .as_option()
             .expect("a package");
@@ -1716,15 +1722,13 @@ fn an_instance_that_reads_an_axis_is_planned_at_each_of_its_values() {
     };
     assert_eq!((vin(0), vin(1), vin(2)), (0.25, 0.45, 0.25));
     // Each call's condition carries the axis, in its sweep's unit.
-    let swept = |index: usize| match &requests.requests[index].call {
-        Some(protocol::request::Call::Plan(plan)) => {
-            plan.condition
-                .as_option()
-                .cloned()
-                .expect("a condition")
-                .swept
-        }
-        _ => panic!("no plan"),
+    let swept = |index: usize| {
+        compile_inputs.calls[index]
+            .condition
+            .as_option()
+            .cloned()
+            .expect("a condition")
+            .swept
     };
     assert_eq!(swept(1)[0].name, "level");
     assert_eq!(swept(1)[0].quantity.as_option(), Some(&q(900.0, "mV")));
@@ -1784,7 +1788,7 @@ fn plan_resolves_and_merges_probes_into_fixture_views_and_refuses_bad_probes() {
         unsimulated: &[],
     })
     .expect("planned");
-    let requests = &found["probe"];
+    let requests = &found["probe"].requests;
     assert_eq!(requests.views.len(), 1);
     let view = requests.views.values().next().expect("view");
     let resolved: Vec<(&str, Vec<&str>, &str)> = view

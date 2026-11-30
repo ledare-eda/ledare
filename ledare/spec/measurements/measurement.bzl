@@ -16,9 +16,8 @@ load("@rules_python//python:py_info.bzl", "PyInfo")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:single_cpu.bzl", "single_cpu_action")
-load("//ledare:users.bzl", "USERS")
 
-visibility(USERS)
+visibility("public")
 
 LedareMeasurementInfo = provider(
     doc = """A measurement type, as a bench names it in its `deps`: what
@@ -157,6 +156,9 @@ and every application's Python source that they depend on.""",
     },
 )
 
+_MEASUREMENTS_API = Label("//ledare/spec/measurements")
+_PURITY = Label("//ledare/lint:purity")
+
 def ledare_measurement(name, src, parameters, result, srcs = [], deps = [], visibility = None, testonly = False, tags = []):
     """A measurement type: its program, its description and its tests.
 
@@ -204,7 +206,7 @@ def ledare_measurement(name, src, parameters, result, srcs = [], deps = [], visi
     )
     library_deps = [
         ":" + name + "_py_pb2",
-        "//ledare/spec/measurements",
+        _MEASUREMENTS_API,
     ] + deps
     py_library(
         name = name + "_library",
@@ -251,8 +253,12 @@ def ledare_measurement(name, src, parameters, result, srcs = [], deps = [], visi
         name = name + "_purity",
         size = "small",
         main_module = "ledare.lint.purity",
-        args = ["$(rootpaths :" + name + "_purity_sources)"],
+        args = [
+            "--measurement",
+            "--package=" + native.package_name(),
+            "$(rootpaths :" + name + "_purity_sources)",
+        ],
         data = [":" + name + "_purity_sources"],
         tags = tags + ["ledare_check_purity"],
-        deps = ["//ledare/lint:purity"],
+        deps = [_PURITY],
     )

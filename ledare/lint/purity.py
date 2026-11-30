@@ -14,7 +14,7 @@ simulations. This check runs as a test of every `ledare_block` and every
 catches mistakes, not determined circumvention. Unseeded numpy randomness is caught by Ruff (NPY002), which
 also runs on block code. Module-level mutable state is not detected.
 
-Usage: purity <file.py>...
+Usage: purity [--measurement] [--package=<pkg>]... <file.py>...
 """
 
 from __future__ import annotations
@@ -24,8 +24,8 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-# Modules block code may import, and their submodules.
-ALLOWED_MODULES = (
+# Modules both block code and measurement types may import, and their submodules.
+_COMMON_ALLOWED_MODULES = (
     "__future__",
     "abc",
     "cmath",
@@ -36,6 +36,39 @@ ALLOWED_MODULES = (
     "functools",
     "google.protobuf.message",
     "blocks",
+    "ledare.circuit.circuit_pb2",
+    # Quantities: `value_in`, by which code reads a figure in the unit that it
+    # names, and `Quantity`.
+    "ledare.quantity.quantity",
+    # The public measurement API (`//ledare/spec/measurements`) and the library's
+    # shared helpers (`gain`, `comparator`).
+    "ledare.spec.measurements.analysis",
+    "ledare.spec.measurements.figure",
+    "ledare.spec.measurements.library.comparator",
+    "ledare.spec.measurements.library.gain",
+    "ledare.spec.measurements.measurement_type",
+    "ledare.spec.measurements.roles_pb2",
+    "itertools",
+    "math",
+    "numpy",
+    "operator",
+    "scipy",
+    "statistics",
+    "typing",
+)
+
+# Modules measurement types may import in `--measurement` mode: only the public
+# measurement API, `//ledare/quantity`, `circuit_pb2`, Ledare's library helpers,
+# pure stdlib, numpy/scipy, `blocks` (without `*_parameters`), plus the type's
+# own package when declared outside `ledare` (or its package's direct generated
+# `*_pb2` schemas when declared under `ledare`).
+MEASUREMENT_ALLOWED_MODULES = _COMMON_ALLOWED_MODULES + (
+    "ledare.quantity.quantity_pb2",
+)
+
+# Modules block code (schematic generators, benches, specs) may import, and
+# their submodules.
+ALLOWED_MODULES = _COMMON_ALLOWED_MODULES + (
     # The blocks of the framework's tests: the shared chain of two
     # stages, the passives that parents place, the known failures, which place
     # each other, the block that reads its requirements' message, the block
@@ -62,37 +95,15 @@ ALLOWED_MODULES = (
     "ledare.tests.transient_figures_test",
     "ledare.tests.turned_passives_test",
     "ledare.tests.variant_test",
-    "ledare.spec.measurements.analysis",
     "ledare.pdk.pdk",
-    "ledare.circuit.circuit_pb2",
     "ledare.parameters_pb2",
-    # Quantities: `value_in`, by which block code reads a figure in the
-    # unit that it names, and `Quantity`.
-    "ledare.quantity.quantity",
     "ledare.schematic.parts",
     "ledare.schematic.intents",
     "ledare.schematic.schematic",
     "ledare.sim.simulator",
     "ledare.spec.conditions",
-    # A measurement type's interface, and its roles' messages; the figure
-    # that it shows of a call's result, which its `show` builds; and what the
-    # types that read a gain from an AC analysis share, and the comparators'
-    # types their clocked fixture, stimulus and readings, which a block's
-    # type may call too.
-    "ledare.spec.measurements.library.comparator",
-    "ledare.spec.measurements.figure",
-    "ledare.spec.measurements.library.gain",
-    "ledare.spec.measurements.measurement_type",
-    "ledare.spec.measurements.roles_pb2",
     "ledare.units",
     "ledare.units_pb2",
-    "itertools",
-    "math",
-    "numpy",
-    "operator",
-    "scipy",
-    "statistics",
-    "typing",
 )
 
 # Names that give access to the outside world.
@@ -171,11 +182,70 @@ ENTRY_MODULE = MEASUREMENTS + ".program"
 ENTRY_POINT = "serve"
 
 
-def _allowed(module: str) -> bool:
-    if module.startswith(MEASUREMENTS + ".") and module.endswith("_pb2"):
+def _split_package(package: str) -> tuple[str | None, str | None]:
+    """Converts a Bazel package path passed to `--package` into
+    `(outside_ledare_package, inside_ledare_generated_package)`.
+
+    Packages outside `ledare/` may import their own modules and schemas;
+    packages under `ledare/` may import only their own direct generated
+    `*_pb2` schema modules, never Ledare framework Python."""
+    cleaned = package.strip("/")
+    if not cleaned:
+        return None, None
+    dotted = cleaned.replace("/", ".")
+    if cleaned == "ledare" or cleaned.startswith("ledare/"):
+        return None, dotted
+    return dotted, None
+
+
+def _path_module(path: str) -> str | None:
+    """Converts a checked relative `.py` path into its dotted Python module
+    name, excluding Ledare's non-test framework modules."""
+    normalized = path.removeprefix("./")
+    if not normalized.endswith(".py") or normalized.startswith(("/", "..")):
+        return None
+    module = normalized.removesuffix(".py").replace("/", ".")
+    if module.endswith(".__init__"):
+        module = module.removesuffix(".__init__")
+    if module == "ledare" or (
+        module.startswith("ledare.")
+        and not module.startswith(
+            ("ledare.tests.", "ledare.spec.measurements.testdata.")
+        )
+    ):
+        return None
+    return module
+
+
+def _direct_generated_in(module: str, package: str) -> bool:
+    """Whether `module` is a direct generated `*_pb2` module of `package`."""
+    prefix = package + "."
+    if not module.startswith(prefix):
+        return False
+    tail = module[len(prefix) :]
+    return "." not in tail and tail.endswith("_pb2")
+
+
+def _allowed(
+    module: str,
+    *,
+    measurement: bool = False,
+    allowed_packages: Sequence[str] = (),
+    allowed_generated_packages: Sequence[str] = (),
+    allowed_modules: Sequence[str] = (),
+) -> bool:
+    if _direct_generated_in(module, MEASUREMENTS) or _direct_generated_in(
+        module, MEASUREMENTS + ".library"
+    ):
         return True
+    if any(_direct_generated_in(module, pkg) for pkg in allowed_generated_packages):
+        return True
+    if module in allowed_modules:
+        return True
+    base = MEASUREMENT_ALLOWED_MODULES if measurement else ALLOWED_MODULES
     return any(
-        module == name or module.startswith(name + ".") for name in ALLOWED_MODULES
+        module == name or module.startswith(name + ".")
+        for name in (*base, *allowed_packages)
     )
 
 
@@ -293,7 +363,15 @@ def _module_aliases(tree: ast.AST) -> dict[str, str]:
     return aliases
 
 
-def check_source(source: str, filename: str) -> list[str]:
+def check_source(
+    source: str,
+    filename: str,
+    *,
+    measurement: bool = False,
+    allowed_packages: Sequence[str] = (),
+    allowed_generated_packages: Sequence[str] = (),
+    allowed_modules: Sequence[str] = (),
+) -> list[str]:
     """Returns the problems found in `source`."""
     problems: list[str] = []
     tree = ast.parse(source, filename)
@@ -307,7 +385,13 @@ def check_source(source: str, filename: str) -> list[str]:
                         f"{where}: import {ENTRY_MODULE}'s {ENTRY_POINT} by name, "
                         f"`from {MEASUREMENTS} import program`"
                     )
-                elif not _allowed(alias.name):
+                elif not _allowed(
+                    alias.name,
+                    measurement=measurement,
+                    allowed_packages=allowed_packages,
+                    allowed_generated_packages=allowed_generated_packages,
+                    allowed_modules=allowed_modules,
+                ):
                     problems.append(f"{where}: block code may not import {alias.name}")
                 elif _parameters_library(alias.name):
                     problems.append(
@@ -327,7 +411,22 @@ def check_source(source: str, filename: str) -> list[str]:
                         module == ENTRY_MODULE and alias.name == ENTRY_POINT
                     ):
                         continue
-                    if not (_allowed(module) or _allowed(f"{module}.{alias.name}")):
+                    if not (
+                        _allowed(
+                            module,
+                            measurement=measurement,
+                            allowed_packages=allowed_packages,
+                            allowed_generated_packages=allowed_generated_packages,
+                            allowed_modules=allowed_modules,
+                        )
+                        or _allowed(
+                            f"{module}.{alias.name}",
+                            measurement=measurement,
+                            allowed_packages=allowed_packages,
+                            allowed_generated_packages=allowed_generated_packages,
+                            allowed_modules=allowed_modules,
+                        )
+                    ):
                         problems.append(
                             f"{where}: block code may not import {module}.{alias.name}"
                         )
@@ -371,11 +470,44 @@ def check_source(source: str, filename: str) -> list[str]:
     return problems + _entry_problems(tree, filename)
 
 
-def main(paths: Sequence[str]) -> int:
+def main(argv: Sequence[str]) -> int:
+    measurement = False
+    allowed_packages: list[str] = []
+    allowed_generated_packages: list[str] = []
+    paths: list[str] = []
+    for arg in argv:
+        if arg == "--measurement":
+            measurement = True
+        elif arg.startswith("--package="):
+            outside, inside_generated = _split_package(arg.removeprefix("--package="))
+            if outside is not None:
+                allowed_packages.append(outside)
+            if inside_generated is not None:
+                allowed_generated_packages.append(inside_generated)
+        elif arg.startswith("-"):
+            print(f"purity: unknown option {arg}")
+            return 2
+        else:
+            paths.append(arg)
+    allowed_modules: list[str] = []
+    if measurement:
+        for path in paths:
+            mod = _path_module(path)
+            if mod is not None:
+                allowed_modules.append(mod)
     problems: list[str] = []
     for path in paths:
         if path.endswith(".py"):
-            problems.extend(check_source(Path(path).read_text(), path))
+            problems.extend(
+                check_source(
+                    Path(path).read_text(),
+                    path,
+                    measurement=measurement,
+                    allowed_packages=allowed_packages,
+                    allowed_generated_packages=allowed_generated_packages,
+                    allowed_modules=allowed_modules,
+                )
+            )
     for problem in problems:
         print(problem)
     if problems:

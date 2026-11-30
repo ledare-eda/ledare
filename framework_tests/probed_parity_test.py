@@ -345,20 +345,35 @@ class ProbedParityTest(unittest.TestCase):
         refused_wrapped_extracted = {cat: 0 for cat in _NEGATIVE_CATEGORIES}
         pdks_by_name: dict[str, pdk_pb2.Pdk] = {}
 
-        for rpath in raw_paths:
+        request_paths = [p for p in raw_paths if p.endswith("_requests.binpb")]
+        inputs_by_prefix = {
+            p.removesuffix("_compile_inputs.binpb"): p
+            for p in raw_paths
+            if p.endswith("_compile_inputs.binpb")
+        }
+        self.assertGreater(len(request_paths), 0)
+
+        for rpath in request_paths:
             resolved_path = located.Rlocation(rpath)
             assert resolved_path is not None, rpath
+            prefix = rpath.removesuffix("_requests.binpb")
+            inputs_rpath = inputs_by_prefix[prefix]
+            resolved_inputs = located.Rlocation(inputs_rpath)
+            assert resolved_inputs is not None, inputs_rpath
             data = Path(resolved_path).read_bytes()
             if not data:
                 continue
             requests = protocol_pb2.Requests.FromString(data)
-            pdk = requests.pdk if requests.HasField("pdk") else None
+            compile_inputs = protocol_pb2.CompileInputs.FromString(
+                Path(resolved_inputs).read_bytes()
+            )
+            pdk = compile_inputs.pdk if compile_inputs.HasField("pdk") else None
             if pdk is not None:
                 pdks_by_name[pdk.name] = pdk
             bound_by_fixture, call_types = _call_probes_by_fixture(requests)
             seen_parameter_types.update(call_types)
 
-            for fixture_name, fixture_msg in sorted(requests.fixtures.items()):
+            for fixture_name, fixture_msg in sorted(compile_inputs.fixtures.items()):
                 checked_fixtures += 1
                 is_extracted = any(
                     m.WhichOneof("body") == "external_spice"

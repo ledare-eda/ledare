@@ -30,7 +30,7 @@ from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
 from ledare.sim import kernel
 from ledare.sim.simulator import _ngspice
-from ledare.spec.conditions import nominal
+from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.figure_pb2 import CurveKind, Figure, Side
 from ledare.spec.measurements.framework.compile import compile_responses
@@ -84,19 +84,34 @@ def _parameters(
     )
 
 
-def _call(testbench: Block, request: protocol_pb2.Request) -> protocol_pb2.Response:
+def _call(
+    testbench: Block,
+    request: protocol_pb2.Request,
+    *,
+    condition: Condition | None = None,
+) -> protocol_pb2.Response:
     """The program's response to `request`, of `testbench` as the fixture,
     compiling `plan` and `advance` responses through the deck compiler."""
     fixture = fixture_proto(testbench)
     requests = protocol_pb2.Requests(
-        pdk=_PDK.descriptor,
-        fixtures={"array": fixture},
         views={"array": fixture_view(fixture, _PDK.descriptor)},
         requests=[request],
     )
     responses = run(program(_PROGRAM), requests)
     if request.WhichOneof("call") in ("plan", "advance"):
-        responses = compile_responses(requests, responses)
+        assert condition is not None
+        compile_inputs = protocol_pb2.CompileInputs(
+            pdk=_PDK.descriptor,
+            fixtures={"array": fixture},
+            calls=[
+                protocol_pb2.CompileCall(
+                    id=request.id,
+                    fixture="array",
+                    condition=condition_proto(condition),
+                )
+            ],
+        )
+        responses = compile_responses(compile_inputs, responses)
     (response,) = responses.responses
     return response
 
@@ -110,8 +125,9 @@ def _shown(testbench: Block) -> tuple[CapacitorWeightsResult, Figure]:
             id="plan",
             parameters=pack(_parameters()),
             fixture="array",
-            plan=protocol_pb2.Plan(condition=condition_proto(condition)),
+            plan=protocol_pb2.Plan(),
         ),
+        condition=condition,
     )
     ngspice, environment = _ngspice()
     fixture = fixture_proto(testbench)

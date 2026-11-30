@@ -156,8 +156,6 @@ def _synthetic_shown(
     (extracted,) = run(
         path,
         protocol_pb2.Requests(
-            pdk=_PDK.descriptor,
-            fixtures={"fixture": fixture},
             views={"fixture": view},
             requests=[
                 protocol_pb2.Request(
@@ -173,8 +171,6 @@ def _synthetic_shown(
     (shown_resp,) = run(
         path,
         protocol_pb2.Requests(
-            pdk=_PDK.descriptor,
-            fixtures={"fixture": fixture},
             views={"fixture": view},
             requests=[
                 protocol_pb2.Request(

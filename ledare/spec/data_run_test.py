@@ -270,7 +270,7 @@ class DataRunTest(unittest.TestCase):
             self.block.SerializeToString(deterministic=True),
             [],
         )
-        calls = runner.plan()
+        calls, compile_inputs = runner.plan()
 
         def errors(answered: list[bytes]) -> list[str]:
             return [
@@ -285,7 +285,7 @@ class DataRunTest(unittest.TestCase):
         types: dict[str, data_run.Made] = {"operating_point": _Noting}
         self.assertEqual(errors(data_run.answered(types, calls)), [])
         self.assertEqual(errors(data_run.answered(types, calls)), [])
-        compiled = data_run.compiled(types, calls)
+        compiled = data_run.compiled(types, calls, compile_inputs)
         self.assertEqual(errors(compiled), [])
         for raw in compiled:
             for response in protocol_pb2.Responses.FromString(raw).responses:
@@ -303,26 +303,30 @@ class DataRunTest(unittest.TestCase):
         found = _found()
         given = data_run.calls(found, self.block, ["test_supply"])
         self.assertEqual(list(given), ["operating_point"])
-        requests = given["operating_point"]
-        (request,) = requests.requests
+        planned = given["operating_point"]
+        (request,) = planned.requests.requests
+        (compile_call,) = planned.compile_inputs.calls
         # At the test's condition, the nominal one, on the fixture that it
         # places the block in.
-        condition = request.plan.condition
+        condition = compile_call.condition
         self.assertEqual(
             (condition.corner, value_in(condition.temperature, "degC")), ("tt", 27)
         )
-        self.assertIn(request.fixture, requests.fixtures)
-        answered = data_run.answered_alone(OperatingPoint, requests, self.pdk)
+        self.assertIn(request.fixture, planned.compile_inputs.fixtures)
+        answered = data_run.answered_alone(OperatingPoint, planned, self.pdk)
         found_current = unpack(answered[request.id].result, OperatingPointResult)
         (measured,) = self._run(["test_supply"]).measurements
         self.assertEqual(value_in(found_current.currents["VDD"], "A"), measured.value)
         # Its parameters changed, it reads what they say; and what a plan
         # refuses, its error.
-        changed = protocol_pb2.Requests()
-        changed.CopyFrom(requests)
+        changed_requests = protocol_pb2.Requests()
+        changed_requests.CopyFrom(planned.requests)
         parameters = unpack(request.parameters, OperatingPointParameters)
         parameters.voltages.append(Net(name="y"))
-        changed.requests[0].parameters.CopyFrom(pack(parameters))
+        changed_requests.requests[0].parameters.CopyFrom(pack(parameters))
+        changed = data_run.PlannedCalls(
+            requests=changed_requests, compile_inputs=planned.compile_inputs
+        )
         voltages = unpack(
             data_run.answered_alone(OperatingPoint, changed, self.pdk)[
                 request.id
@@ -331,36 +335,36 @@ class DataRunTest(unittest.TestCase):
         ).voltages
         self.assertEqual(list(voltages), ["y"])
         parameters.voltages.append(Net(name="none"))
-        changed.requests[0].parameters.CopyFrom(pack(parameters))
+        changed_requests.requests[0].parameters.CopyFrom(pack(parameters))
         refused = data_run.answered_alone(OperatingPoint, changed, self.pdk)
         self.assertIn("none", refused[request.id].error)
         # A search, through its advances, extracted from its last stage's
         # results and its end's state, y's voltage, which its first stage
         # didn't save; and the error of an advance that fails.
         searched = unpack(
-            data_run.answered_alone(_Searching, requests, self.pdk)[request.id].result,
+            data_run.answered_alone(_Searching, planned, self.pdk)[request.id].result,
             OperatingPointResult,
         )
         self.assertEqual(list(searched.voltages), ["y"])
         self.assertEqual(voltages["y"], searched.voltages["y"])
-        stuck = data_run.answered_alone(_Stuck, requests, self.pdk)[request.id]
+        stuck = data_run.answered_alone(_Stuck, planned, self.pdk)[request.id]
         self.assertIn("the search found nothing", stuck.error)
 
     def test_a_test_s_call_is_picked_at_its_condition_and_measured(self) -> None:
         found = _found()
-        requests = data_run.call(found, self.block, "test_supply", self.pdk)
-        (request,) = requests.requests
-        self.assertEqual(list(requests.fixtures), [request.fixture])
+        planned = data_run.call(found, self.block, "test_supply", self.pdk)
+        (request,) = planned.requests.requests
+        self.assertEqual(list(planned.compile_inputs.fixtures), [request.fixture])
         result = data_run.measured(
-            OperatingPoint, requests, self.pdk, OperatingPointResult
+            OperatingPoint, planned, self.pdk, OperatingPointResult
         )
         (measured,) = self._run(["test_supply"]).measurements
         self.assertEqual(value_in(result.currents["VDD"], "A"), measured.value)
         # Its parameters changed, it measures what they say; and what its
         # type refuses, the error.
-        parameters = data_run.parameters_of(requests, OperatingPointParameters)
+        parameters = data_run.parameters_of(planned, OperatingPointParameters)
         parameters.voltages.append(Net(name="y"))
-        changed = data_run.with_parameters(requests, parameters)
+        changed = data_run.with_parameters(planned, parameters)
         voltages = data_run.measured(
             OperatingPoint, changed, self.pdk, OperatingPointResult
         ).voltages
@@ -369,7 +373,7 @@ class DataRunTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "none"):
             data_run.measured(
                 OperatingPoint,
-                data_run.with_parameters(requests, parameters),
+                data_run.with_parameters(planned, parameters),
                 self.pdk,
                 OperatingPointResult,
             )
@@ -379,11 +383,11 @@ class DataRunTest(unittest.TestCase):
 
     def test_with_parameters_rebuilds_fixture_view_for_rebound_probes(self) -> None:
         found = _found()
-        requests = data_run.call(found, self.block, "test_supply", self.pdk)
-        (request,) = requests.requests
+        planned = data_run.call(found, self.block, "test_supply", self.pdk)
+        (request,) = planned.requests.requests
         # Add an internal net to the fixture's DUT module so we can rebind a
         # probe onto a call whose bench bound none.
-        fixture = requests.fixtures[request.fixture]
+        fixture = planned.compile_inputs.fixtures[request.fixture]
         top = next(
             m for m in fixture.testbench.modules if m.name == fixture.testbench.top
         )
@@ -391,10 +395,10 @@ class DataRunTest(unittest.TestCase):
         dut_mod = next(m for m in fixture.testbench.modules if m.name == dut_mod_name)
         dut_mod.netlist.nets.append("mid")
 
-        parameters = data_run.parameters_of(requests, OperatingPointParameters)
+        parameters = data_run.parameters_of(planned, OperatingPointParameters)
         parameters.probes.append(Probe(name="DUT.mid"))
-        rebound = data_run.with_parameters(requests, parameters)
-        view = rebound.views[request.fixture]
+        rebound = data_run.with_parameters(planned, parameters)
+        view = rebound.requests.views[request.fixture]
         self.assertEqual(
             [(p.path, list(p.inside), p.net) for p in view.probes],
             [("DUT.mid", ["DUT"], "mid")],
@@ -403,14 +407,14 @@ class DataRunTest(unittest.TestCase):
         # Clearing the probe drops it from the rebuilt view.
         del parameters.probes[:]
         cleared = data_run.with_parameters(rebound, parameters)
-        self.assertEqual(list(cleared.views[request.fixture].probes), [])
+        self.assertEqual(list(cleared.requests.views[request.fixture].probes), [])
 
         # Rebinding an invalid probe is refused immediately by the resolver.
         parameters.probes.append(Probe(name="DUT.missing"))
         with self.assertRaisesRegex(
             ProtocolError, "has no instance 'missing' or net 'missing'"
         ):
-            data_run.with_parameters(requests, parameters)
+            data_run.with_parameters(planned, parameters)
 
     def test_a_call_answered_alone_is_held_to_what_ngspice_read_back(self) -> None:
         """Of the extracted inverter, whose finger takes Ledare's estimate
@@ -449,9 +453,9 @@ class DataRunTest(unittest.TestCase):
         # reads, as of the schematic itself.
         self.assertEqual(block.schematic, self.schematic.package)
         self.assertEqual(self.block.schematic, self.schematic.package)
-        (requests,) = data_run.calls(_found(), block, ["test_supply"]).values()
-        (request,) = requests.requests
-        answered = data_run.answered_alone(OperatingPoint, requests, self.pdk)
+        (planned,) = data_run.calls(_found(), block, ["test_supply"]).values()
+        (request,) = planned.requests.requests
+        answered = data_run.answered_alone(OperatingPoint, planned, self.pdk)
         self.assertEqual(answered[request.id].WhichOneof("outcome"), "result")
         execute = session_cache.execute
 
@@ -484,7 +488,7 @@ class DataRunTest(unittest.TestCase):
                     with self.assertRaisesRegex(
                         readback.ReadbackError, rf"{request.id}: session "
                     ):
-                        data_run.answered_alone(OperatingPoint, requests, self.pdk)
+                        data_run.answered_alone(OperatingPoint, planned, self.pdk)
 
     def test_a_type_is_made_of_its_module_or_refused(self) -> None:
         (made,) = data_run.measurement_types(_found()).values()

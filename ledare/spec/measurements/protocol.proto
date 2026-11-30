@@ -20,22 +20,39 @@ import "ledare/spec/measurements/figure.proto";
 import "ledare/spec/preparation.proto";
 
 // The calls that one run of a type's program serves, every instance's of
-// its type in an action, on one PDK.
+// its type in an action: its calls and each fixture's view, with no circuit,
+// PDK or condition.
 message Requests {
-  // The descriptor of the PDK that every condition is of, which the deck
-  // compiler compiles plans by, and on which a fixture's SPICE text, an
-  // extracted block's, is read, where a probe finds its net
-  // (`Fixture.pdk`): every call's, an extraction's too.
-  ledare.Pdk pdk = 1;
-  repeated Request requests = 2;
-  // The fixtures on which the requests' instances measure, by the names
-  // that the requests give them, each once, as the samples of a Monte Carlo
-  // population or the cases of the gradients measure on one.
-  map<string, Fixture> fixtures = 3;
+  repeated Request requests = 1;
   // Each fixture's view, by the name that the requests give it: the top
   // module's nets, ground, voltage sources and resolved probes, which a type
   // reads without seeing the circuit or the PDK.
-  map<string, FixtureView> views = 4;
+  map<string, FixtureView> views = 2;
+}
+
+// What the framework's deck compiler (framework/compile.py), the runner's
+// decoder and the spec view read of a type's first round, apart from the
+// calls (`Requests`) that the type's program sees: the PDK, each fixture's
+// circuit and annotations, and each call's fixture name and condition.
+message CompileInputs {
+  // The descriptor of the PDK that every condition is of, which the deck
+  // compiler compiles plans by, and on which a fixture's SPICE text, an
+  // extracted block's, is read, where a probe finds its net.
+  ledare.Pdk pdk = 1;
+  // The fixtures on which the calls' instances measure, by the names that
+  // the calls give them, each once, as the samples of a Monte Carlo
+  // population or the cases of the gradients measure on one.
+  map<string, Fixture> fixtures = 2;
+  // Each call's fixture name and condition, in the first round's order.
+  repeated CompileCall calls = 3;
+}
+
+// What the deck compiler and the spec view read of one call: its id, its
+// fixture's name in `CompileInputs.fixtures`, and its condition.
+message CompileCall {
+  string id = 1;
+  string fixture = 2;
+  Condition condition = 3;
 }
 
 message Request {
@@ -46,7 +63,7 @@ message Request {
   // expressions evaluated at the condition.
   Packed parameters = 2;
   // The fixture on which the instance measures: the name of one of the
-  // requests' `fixtures`.
+  // requests' `views` (and of `CompileInputs.fixtures`).
   string fixture = 3;
   oneof call {
     Plan plan = 4;
@@ -57,22 +74,21 @@ message Request {
 }
 
 // The instance's simulations at a condition: of a search, its first
-// stage's.
-message Plan {
-  Condition condition = 1;
-}
+// stage's. The condition itself lives in `CompileInputs.calls`, which the
+// deck compiler reads and the type's program never sees.
+message Plan {}
 
-// A search's next stage, or its end, from the results of its last stage,
-// at the condition at which it was planned.
+// A search's next stage, or its end, from the results of its last stage.
+// The call's condition lives in `CompileInputs.calls`, which the deck
+// compiler reads and the type's program never sees.
 message Advance {
-  Condition condition = 1;
   // The state that its last stage's plan or advance gave.
-  ledare.spec.WorkflowState state = 2;
+  ledare.spec.WorkflowState state = 1;
   // Its last stage's simulations' results, in their order.
-  repeated SimulationResult results = 3;
+  repeated SimulationResult results = 2;
   // Which stage its last was, from 1, the plan's: an advance from the
   // type's `max_stages` may end the search, and plan no stage after it.
-  uint32 stage = 4;
+  uint32 stage = 3;
 }
 
 // The instance's result, from its last stage's results.
@@ -375,9 +391,9 @@ message Unit {
 }
 
 // A condition, as `ledare.spec.conditions.Condition` holds it, on the PDK
-// of its requests, so that the deck compiler compiles simulations at it as
-// today's planning does (and at step 1 a type's program rebuilds it for the
-// type's `plan` and `advance` calls): every field of it.
+// of its `CompileInputs`, so that the deck compiler compiles simulations at
+// it and the spec view names it: every field of it, never sent to a type's
+// program.
 message Condition {
   // The MOSFETs' corner, and the resistors' and capacitors'.
   string corner = 1;

@@ -708,18 +708,15 @@ fn the_summary_prefers_a_measures_solved_snapshot_and_names_its_call() {
     );
 }
 
-/// The first round's requests of `calls`, each by its id at its condition,
-/// as the runner's plan writes them (plan.rs, `call`).
-fn first_round(calls: Vec<(&str, protocol::Condition)>) -> protocol::Requests {
-    protocol::Requests {
-        requests: calls
+/// The first round's compile inputs of `calls`, each by its id at its
+/// condition, as the runner's plan writes them (plan.rs, `call`).
+fn first_round(calls: Vec<(&str, protocol::Condition)>) -> protocol::CompileInputs {
+    protocol::CompileInputs {
+        calls: calls
             .into_iter()
-            .map(|(id, condition)| protocol::Request {
+            .map(|(id, condition)| protocol::CompileCall {
                 id: id.into(),
-                call: Some(protocol::request::Call::Plan(Box::new(protocol::Plan {
-                    condition: buffa::MessageField::some(condition),
-                    ..Default::default()
-                }))),
+                condition: buffa::MessageField::some(condition),
                 ..Default::default()
             })
             .collect(),
@@ -764,7 +761,7 @@ fn a_calls_condition_is_the_one_its_own_request_ran_at_in_full() {
     let pool = Pool {
         plan: buffa::Message::encode_to_vec(&Preparation::default()),
         results: Vec::new(),
-        requests: vec![
+        compile_inputs: vec![
             first_round(vec![
                 ("t/1/m/0", own),
                 ("t/1/m/1", recorded("ff", "tt", 27.0, 1.0)),

@@ -151,7 +151,7 @@ fn a_calls_plots_are_its_sessions_outputs_its_own_of_a_session_of_several() {
     let pool = Pool {
         plan: plan.encode_to_vec(),
         results: vec![results],
-        requests: Vec::new(),
+        compile_inputs: Vec::new(),
     };
     let calls = vec![call("t", 0, "m"), call("t", 1, "m"), call("t", 2, "m")];
     let found = read(&pool, &calls, &BTreeSet::new(), usize::MAX);
@@ -207,7 +207,7 @@ fn past_the_budget_only_the_kept_conditions_keep_curves() {
         }
         .encode_to_vec(),
         results: vec![results],
-        requests: Vec::new(),
+        compile_inputs: Vec::new(),
     };
     let calls: Vec<Call> = (0..40).map(|i| call("t", i, "m")).collect();
     let first = BTreeSet::from([call("t", 3, "m"), call("t", 7, "m")]);
@@ -349,7 +349,7 @@ fn pool_of(name: &str, sessions: &[(&str, &str, &str)], files: Files) -> Pool {
     Pool {
         plan: plan.encode_to_vec(),
         results: vec![results],
-        requests: Vec::new(),
+        compile_inputs: Vec::new(),
     }
 }
 
@@ -388,7 +388,7 @@ fn a_missing_or_malformed_result_is_a_sentence_of_its_call_and_the_others_read()
     let broken = Pool {
         plan: b"\xff\xff".to_vec(),
         results: Vec::new(),
-        requests: Vec::new(),
+        compile_inputs: Vec::new(),
     };
     assert!(
         read(&broken, &calls, &BTreeSet::new(), usize::MAX)
@@ -553,7 +553,7 @@ fn a_views_check_reads_its_pools_curves_of_each_lines_calls() {
     check.pool = Some(Pool {
         plan: plan.encode_to_vec(),
         results: vec![results],
-        requests: Vec::new(),
+        compile_inputs: Vec::new(),
     });
     let view = crate::testing::made_with(Some(check), None);
     let curves = view
@@ -664,7 +664,7 @@ fn all_curves_lifts_the_budget_for_curves_figures_and_operating_points() {
         check.pool = Some(Pool {
             plan: plan.encode_to_vec(),
             results: vec![results.clone()],
-            requests: Vec::new(),
+            compile_inputs: Vec::new(),
         });
         check.figures = vec![figures.encode_to_vec()];
         check
@@ -806,7 +806,7 @@ fn dropped_list_holds_only_trimmed_calls_never_failed_or_curve_less_calls() {
     let pool = Pool {
         plan: plan.encode_to_vec(),
         results: vec![results],
-        requests: Vec::new(),
+        compile_inputs: Vec::new(),
     };
     let calls: Vec<Call> = (0..6).map(|i| call("t", i, "m")).collect();
     let first = BTreeSet::from([call("t", 0, "m")]);
@@ -918,7 +918,7 @@ fn dropped_list_holds_only_trimmed_calls_never_failed_or_curve_less_calls() {
     check.pool = Some(Pool {
         plan: view_plan.encode_to_vec(),
         results: vec![view_results],
-        requests: Vec::new(),
+        compile_inputs: Vec::new(),
     });
     check.figures = vec![figures.encode_to_vec()];
     let view = crate::testing::made_with(Some(check), None);
@@ -1366,7 +1366,7 @@ spec(
         pool: Some(Pool {
             plan: plan.encode_to_vec(),
             results: vec![results],
-            requests: Vec::new(),
+            compile_inputs: Vec::new(),
         }),
         figures: vec![figures.encode_to_vec()],
         block_under_test: None,
@@ -1451,7 +1451,7 @@ fn omitted_calls_check_headers_only_and_still_respect_used_budget() {
     let pool = Pool {
         plan: plan.encode_to_vec(),
         results: vec![results],
-        requests: Vec::new(),
+        compile_inputs: Vec::new(),
     };
     let calls: Vec<Call> = (0..4).map(|i| call("t", i, "m")).collect();
     let first = BTreeSet::from([call("t", 0, "m")]);
@@ -1522,7 +1522,7 @@ fn curves_budget_charges_embedded_json_and_base64_size() {
         }
         .encode_to_vec(),
         results: vec![results],
-        requests: Vec::new(),
+        compile_inputs: Vec::new(),
     };
     let calls: Vec<Call> = (0..8).map(|i| call("t", i, "m")).collect();
     let first = BTreeSet::from([call("t", 0, "m")]);

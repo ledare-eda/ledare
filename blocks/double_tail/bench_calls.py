@@ -97,42 +97,56 @@ def call(
     block: dut_pb2.BlockUnderTest,
     test: str,
     condition: Condition,
-) -> protocol_pb2.Requests:
+) -> data_run.PlannedCalls:
     """The call of the instance that the spec of data `found`'s test `test`,
     `test_<name>`, measures on `block`, at `condition`: of the test's calls
     at its corner, its supply's scale and its common mode, of Monte Carlo
     sample 0, the first, whose fixture is every one's there, with its
     condition's temperature and gradient `condition`'s; its request alone,
-    with its fixture. Raises ValueError where the test calls none there, or
-    calls them on several fixtures."""
+    with its fixture and compile inputs. Raises ValueError where the test
+    calls none there, or calls them on several fixtures."""
     swept = {name: value for name, value, _ in condition.values}
-    given = [
-        (requests, request)
-        for requests in data_run.calls(found, block, [test]).values()
-        for request in requests.requests
-        if _at(request.plan.condition, condition, swept)
-    ]
-    fixtures = {request.fixture for _, request in given}
+    given: list[
+        tuple[data_run.PlannedCalls, protocol_pb2.Request, protocol_pb2.CompileCall]
+    ] = []
+    for planned_type in data_run.calls(found, block, [test]).values():
+        compile_by_id = {c.id: c for c in planned_type.compile_inputs.calls}
+        for request in planned_type.requests.requests:
+            compile_call = compile_by_id[request.id]
+            if _at(compile_call.condition, condition, swept):
+                given.append((planned_type, request, compile_call))
+    fixtures = {request.fixture for _, request, _ in given}
     if len(fixtures) != 1:
         raise ValueError(
             f"{test} calls instances on {len(fixtures)} fixtures at {condition.corner}, "
             f"the supply's scale {condition.supply_scale:g} and {swept}, not one"
         )
-    requests, request = given[0]
+    planned_type, request, compile_call = given[0]
     picked = protocol_pb2.Request()
     picked.CopyFrom(request)
-    at = picked.plan.condition
+    picked_compile = protocol_pb2.CompileCall()
+    picked_compile.CopyFrom(compile_call)
+    at = picked_compile.condition
     at.temperature.CopyFrom(Quantity(value=condition.temperature_c, unit="degC"))
     at.ClearField("gradient")
     if condition.gradient is not None:
         at.gradient.CopyFrom(condition_proto(condition).gradient)
-    return protocol_pb2.Requests(
-        pdk=requests.pdk,
-        requests=[picked],
-        fixtures={picked.fixture: requests.fixtures[picked.fixture]},
-        views={picked.fixture: requests.views[picked.fixture]}
-        if picked.fixture in requests.views
-        else {},
+    return data_run.PlannedCalls(
+        requests=protocol_pb2.Requests(
+            requests=[picked],
+            views={picked.fixture: planned_type.requests.views[picked.fixture]}
+            if picked.fixture in planned_type.requests.views
+            else {},
+        ),
+        compile_inputs=protocol_pb2.CompileInputs(
+            pdk=planned_type.compile_inputs.pdk
+            if planned_type.compile_inputs.HasField("pdk")
+            else None,
+            fixtures={
+                picked.fixture: planned_type.compile_inputs.fixtures[picked.fixture]
+            },
+            calls=[picked_compile],
+        ),
     )
 
 
@@ -155,26 +169,36 @@ def _at(
 
 
 def on_fixture_of(
-    requests: protocol_pb2.Requests, of: protocol_pb2.Requests
-) -> protocol_pb2.Requests:
-    """`requests`, one call (`call`), its instance's parameters, on the
+    planned_calls: data_run.PlannedCalls, of: data_run.PlannedCalls
+) -> data_run.PlannedCalls:
+    """`planned_calls`, one call (`call`), its instance's parameters, on the
     fixture and at the condition of `of`, another call of the bench, with
     its bound probes resolved freshly against `of`'s fixture and PDK."""
-    (request,) = requests.requests
-    (other,) = of.requests
+    (request,) = planned_calls.requests.requests
+    (other,) = of.requests.requests
+    (other_compile,) = of.compile_inputs.calls
     moved = protocol_pb2.Request()
     moved.CopyFrom(request)
     moved.fixture = other.fixture
-    moved.plan.condition.CopyFrom(other.plan.condition)
-    pdk = of.pdk if of.HasField("pdk") else None
+    moved_compile = protocol_pb2.CompileCall(
+        id=moved.id,
+        fixture=other.fixture,
+        condition=other_compile.condition,
+    )
+    pdk = of.compile_inputs.pdk if of.compile_inputs.HasField("pdk") else None
     view = fixture_view(
-        of.fixtures[other.fixture],
+        of.compile_inputs.fixtures[other.fixture],
         pdk,
         packed_bound_probes(moved.parameters),
     )
-    return protocol_pb2.Requests(
-        pdk=of.pdk,
-        requests=[moved],
-        fixtures={other.fixture: of.fixtures[other.fixture]},
-        views={other.fixture: view},
+    return data_run.PlannedCalls(
+        requests=protocol_pb2.Requests(
+            requests=[moved],
+            views={other.fixture: view},
+        ),
+        compile_inputs=protocol_pb2.CompileInputs(
+            pdk=pdk,
+            fixtures={other.fixture: of.compile_inputs.fixtures[other.fixture]},
+            calls=[moved_compile],
+        ),
     )

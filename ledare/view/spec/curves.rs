@@ -76,11 +76,11 @@ pub fn budget_note() -> String {
 
 /// A check's pool as the view reads it: its last plan, binary, the
 /// directories of its stages' results with the PDK's models, and its first
-/// round's requests, each type's, which record each call's condition.
+/// round's compile inputs, each type's, which record each call's condition.
 pub struct Pool {
     pub plan: Vec<u8>,
     pub results: Vec<PathBuf>,
-    pub requests: Vec<spec_runner::protocol::Requests>,
+    pub compile_inputs: Vec<spec_runner::protocol::CompileInputs>,
 }
 
 /// A call that the view shows: its test, its condition's index on the page

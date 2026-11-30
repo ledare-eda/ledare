@@ -351,14 +351,23 @@ def _run_program_with_results(
 
     def call(request: protocol_pb2.Request) -> protocol_pb2.Response:
         requests = protocol_pb2.Requests(
-            pdk=_PDK.descriptor,
-            fixtures={"dac": fixture},
             views={"dac": view},
             requests=[request],
         )
         responses = run(path, requests)
         if request.WhichOneof("call") in ("plan", "advance"):
-            responses = compile_responses(requests, responses)
+            compile_inputs = protocol_pb2.CompileInputs(
+                pdk=_PDK.descriptor,
+                fixtures={"dac": fixture},
+                calls=[
+                    protocol_pb2.CompileCall(
+                        id=request.id,
+                        fixture="dac",
+                        condition=condition_proto(_CONDITION),
+                    )
+                ],
+            )
+            responses = compile_responses(compile_inputs, responses)
         (response,) = responses.responses
         return response
 
@@ -367,7 +376,7 @@ def _run_program_with_results(
             id="plan",
             parameters=pack(parameters),
             fixture="dac",
-            plan=protocol_pb2.Plan(condition=condition_proto(_CONDITION)),
+            plan=protocol_pb2.Plan(),
         )
     )
     assert planned.WhichOneof("outcome") == "planned", planned

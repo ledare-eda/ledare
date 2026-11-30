@@ -93,44 +93,61 @@ fn bench_fixture() -> protocol::Fixture {
 /// The first round's calls: two of `probe` and one of `scan`, each on its
 /// fixture at its condition, on `pdk()`.
 fn first() -> First {
-    let call = |id: &str, corner: &str| protocol::Request {
-        id: id.to_string(),
-        parameters: MessageField::some(protocol::Packed {
-            type_name: "test.parameters".to_string(),
-            payload: id.as_bytes().to_vec(),
-            ..Default::default()
-        }),
-        fixture: format!("bench_{corner}"),
-        call: Some(Call::Plan(Box::new(protocol::Plan {
-            condition: MessageField::some(protocol::Condition {
-                corner: corner.to_string(),
+    let call = |id: &str, corner: &str| {
+        let fixture_name = format!("bench_{corner}");
+        (
+            protocol::Request {
+                id: id.to_string(),
+                parameters: MessageField::some(protocol::Packed {
+                    type_name: "test.parameters".to_string(),
+                    payload: id.as_bytes().to_vec(),
+                    ..Default::default()
+                }),
+                fixture: fixture_name.clone(),
+                call: Some(Call::Plan(Box::default())),
                 ..Default::default()
-            }),
-            ..Default::default()
-        }))),
-        ..Default::default()
+            },
+            protocol::CompileCall {
+                id: id.to_string(),
+                fixture: fixture_name,
+                condition: MessageField::some(protocol::Condition {
+                    corner: corner.to_string(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        )
     };
-    let requests = |calls: Vec<protocol::Request>| {
-        let mut found = protocol::Requests {
+    let build = |entries: Vec<(protocol::Request, protocol::CompileCall)>| {
+        let mut requests = protocol::Requests::default();
+        let mut inputs = protocol::CompileInputs {
             pdk: MessageField::some(pdk()),
-            requests: calls,
             ..Default::default()
         };
-        for request in &found.requests.clone() {
-            let fixture = bench_fixture();
-            let view = fixture_view(&fixture, None, &[]).expect("a view");
-            found.fixtures.insert(request.fixture.clone(), fixture);
-            found.views.insert(request.fixture.clone(), view);
+        for (req, compile_call) in entries {
+            if !inputs.fixtures.contains_key(&req.fixture) {
+                let fixture = bench_fixture();
+                let view = fixture_view(&fixture, None, &[]).expect("a view");
+                inputs.fixtures.insert(req.fixture.clone(), fixture);
+                requests.views.insert(req.fixture.clone(), view);
+            }
+            requests.requests.push(req);
+            inputs.calls.push(compile_call);
         }
-        found
+        (requests, inputs)
     };
-    First::new(BTreeMap::from([
-        (
-            "probe".to_string(),
-            requests(vec![call("t/0/a/0", "tt"), call("t/1/a/0", "ss")]),
-        ),
-        ("scan".to_string(), requests(vec![call("t/0/s/0", "tt")])),
-    ]))
+    let (probe_reqs, probe_inputs) = build(vec![call("t/0/a/0", "tt"), call("t/1/a/0", "ss")]);
+    let (scan_reqs, scan_inputs) = build(vec![call("t/0/s/0", "tt")]);
+    First::new(
+        BTreeMap::from([
+            ("probe".to_string(), probe_reqs),
+            ("scan".to_string(), scan_reqs),
+        ]),
+        BTreeMap::from([
+            ("probe".to_string(), probe_inputs),
+            ("scan".to_string(), scan_inputs),
+        ]),
+    )
     .expect("a round")
 }
 
@@ -357,17 +374,12 @@ fn a_search_advances_until_it_is_done_and_no_further_than_its_stages() {
         advances(&previous, &first, &plans, &mut found, &BTreeMap::new()).expect("advances");
     assert_eq!(calls.keys().collect::<Vec<_>>(), ["scan"]);
     let scan = &calls["scan"];
-    assert!(scan.fixtures.contains_key("bench_tt"));
     assert_eq!(scan.views["bench_tt"].ground, "gnd");
     assert_eq!(scan.views["bench_tt"].sources[0].name, "VDD");
     let Some(Call::Advance(advance)) = &scan.requests[0].call else {
         panic!("no advance");
     };
     assert_eq!(advance.stage, 1);
-    assert_eq!(
-        advance.condition.as_option().map(|c| c.corner.as_str()),
-        Some("tt")
-    );
     let decoded = &advance.results[0].analyses[0];
     assert_eq!(decoded.ground, "gnd");
     assert_eq!(decoded.voltages.len(), 1);
@@ -430,9 +442,6 @@ fn each_call_is_extracted_or_refused_with_why() {
     let (calls, refused) =
         extractions(&missing, &first, &plans, &mut found, &BTreeMap::new()).expect("extractions");
     assert_eq!(calls["probe"].requests.len(), 1);
-    // On the PDK, on which a fixture's SPICE text is read, where a probe
-    // finds its net.
-    assert_eq!(calls["probe"].pdk.as_option(), Some(&pdk()));
     assert_eq!(calls["probe"].views["bench_tt"].ground, "gnd");
     assert_eq!(calls["scan"].views["bench_tt"].ground, "gnd");
     let Some(Call::Extract(extract)) = &calls["scan"].requests[0].call else {
@@ -570,4 +579,96 @@ fn a_member_reads_its_own_of_its_sessions_outputs() {
         ))
     );
     std::fs::remove_dir_all(directory).expect("removed");
+}
+
+#[test]
+fn identity_covers_both_requests_and_compile_inputs() {
+    let base = first();
+    let mut changed = first();
+    changed
+        .compile_inputs
+        .get_mut("probe")
+        .expect("probe")
+        .calls[0]
+        .condition
+        .as_option_mut()
+        .expect("condition")
+        .corner = "ff".to_string();
+    assert_eq!(base.calls, changed.calls);
+    assert_ne!(base.identity(), changed.identity());
+}
+
+#[test]
+fn first_refuses_inconsistent_call_pairing() {
+    let base = first();
+
+    // Mismatched type sets between requests and compile inputs.
+    let err = First::new(
+        base.calls.clone(),
+        BTreeMap::from([("probe".to_string(), base.compile_inputs["probe"].clone())]),
+    )
+    .err()
+    .expect("mismatched type sets refused");
+    assert_eq!(
+        err,
+        "the first round's requests and compile inputs don't name the same types"
+    );
+
+    // Duplicate request id across types.
+    let mut duplicate_across_types_calls = base.calls.clone();
+    let mut duplicate_across_types_inputs = base.compile_inputs.clone();
+    duplicate_across_types_calls
+        .get_mut("scan")
+        .unwrap()
+        .requests[0]
+        .id = "t/0/a/0".to_string();
+    duplicate_across_types_inputs.get_mut("scan").unwrap().calls[0].id = "t/0/a/0".to_string();
+    let err = First::new(duplicate_across_types_calls, duplicate_across_types_inputs)
+        .err()
+        .expect("duplicate request id across types refused");
+    assert_eq!(err, "t/0/a/0 is called twice");
+
+    // Missing compile input for a request id.
+    let mut missing_input = base.compile_inputs.clone();
+    missing_input.get_mut("probe").unwrap().calls.pop();
+    let err = First::new(base.calls.clone(), missing_input)
+        .err()
+        .expect("missing compile input refused");
+    assert!(err.contains("has no compile input"), "{err}");
+
+    // Extra compile input not present in requests.
+    let mut extra_input = base.compile_inputs.clone();
+    extra_input
+        .get_mut("probe")
+        .unwrap()
+        .calls
+        .push(protocol::CompileCall {
+            id: "t/9/extra/0".to_string(),
+            fixture: "bench_tt".to_string(),
+            ..Default::default()
+        });
+    let err = First::new(base.calls.clone(), extra_input)
+        .err()
+        .expect("extra compile input refused");
+    assert!(err.contains("extra call t/9/extra/0"), "{err}");
+
+    // Duplicate compile input id.
+    let mut duplicate_input = base.compile_inputs.clone();
+    let dup = duplicate_input["probe"].calls[0].clone();
+    duplicate_input.get_mut("probe").unwrap().calls.push(dup);
+    let err = First::new(base.calls.clone(), duplicate_input)
+        .err()
+        .expect("duplicate compile input refused");
+    assert!(err.contains("compile inputs name t/0/a/0 twice"), "{err}");
+
+    // Fixture name mismatch between request and compile input.
+    let mut wrong_fixture = base.compile_inputs.clone();
+    wrong_fixture.get_mut("probe").unwrap().calls[0].fixture = "bench_ss".to_string();
+    let err = First::new(base.calls.clone(), wrong_fixture)
+        .err()
+        .expect("mismatched fixture refused");
+    assert!(
+        err.contains("names fixture bench_tt in requests but bench_ss in compile inputs"),
+        "{err}"
+    );
 }

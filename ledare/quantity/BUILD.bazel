@@ -20,6 +20,7 @@ package(default_visibility = ["//ledare:users"])
 proto_library(
     name = "quantity_proto",
     srcs = ["quantity.proto"],
+    visibility = ["//visibility:public"],
     deps = ["@protobuf//:descriptor_proto"],
 )
 
@@ -154,6 +155,7 @@ py_test(
 py_library(
     name = "quantity",
     srcs = ["quantity.py"],
+    visibility = ["//visibility:public"],
     deps = [
         ":quantity_extension",
         ":quantity_py_pb2",

@@ -109,10 +109,21 @@ pub fn simulated<'s>(spec: &'s Spec, unsimulated: &[String]) -> Result<Vec<&'s T
     Ok(kept)
 }
 
-/// Every type's calls that plan `check`'s tests, by the type's name, each
-/// type of `check.types` with its requests, none where no test reads it;
-/// or every reason that it can't plan them.
-pub fn plan(check: &Check) -> Result<BTreeMap<String, protocol::Requests>, Vec<String>> {
+/// What planning produces for one measurement type: the calls and fixture views
+/// that the type's program sees (`requests`), and the PDK, full fixtures and
+/// per-call conditions that only the deck compiler, decoder and spec view read
+/// (`compile_inputs`).
+#[derive(Debug, PartialEq)]
+pub struct PlannedType {
+    pub requests: protocol::Requests,
+    pub compile_inputs: protocol::CompileInputs,
+}
+
+/// Every type's calls and compile inputs that plan `check`'s tests, by the
+/// type's name, each type of `check.types` with its requests (empty where no
+/// test reads it) and its compile inputs; or every reason that it can't plan
+/// them.
+pub fn plan(check: &Check) -> Result<BTreeMap<String, PlannedType>, Vec<String>> {
     // Each file's formulas, each converted or expanded once.
     let bench_formulas =
         Formulas::of(&check.bench.formulas, check.bench_file).map_err(|why| vec![why])?;
@@ -121,15 +132,18 @@ pub fn plan(check: &Check) -> Result<BTreeMap<String, protocol::Requests>, Vec<S
     let mut planner = Planner {
         check,
         formulas: &bench_formulas,
-        requests: check
+        planned: check
             .types
             .iter()
             .map(|found| {
-                let requests = protocol::Requests {
-                    pdk: check.block.pdk.clone(),
-                    ..Default::default()
+                let entry = PlannedType {
+                    requests: protocol::Requests::default(),
+                    compile_inputs: protocol::CompileInputs {
+                        pdk: check.block.pdk.clone(),
+                        ..Default::default()
+                    },
                 };
-                (found.name.clone(), requests)
+                (found.name.clone(), entry)
             })
             .collect(),
         lookups: LookupCache::new(),
@@ -153,7 +167,7 @@ pub fn plan(check: &Check) -> Result<BTreeMap<String, protocol::Requests>, Vec<S
         }
     }
     if planner.errors.is_empty() {
-        Ok(planner.requests)
+        Ok(planner.planned)
     } else {
         planner.errors.dedup();
         Err(planner.errors)
@@ -164,7 +178,7 @@ struct Planner<'c> {
     check: &'c Check<'c>,
     /// The bench's formulas, which its fixtures and instances read.
     formulas: &'c Formulas,
-    requests: BTreeMap<String, protocol::Requests>,
+    planned: BTreeMap<String, PlannedType>,
     /// Memoized probe resolution across calls that share a fixture.
     lookups: LookupCache,
     errors: Vec<String>,
@@ -266,9 +280,10 @@ impl Planner<'_> {
         let (parameters, call_probes) =
             parameters(check, instance, measurement, fixture, &bench_scope)?;
         if let Some(held) = self
-            .requests
+            .planned
             .get(&measurement.name)
             .ok_or("a type without its requests")?
+            .compile_inputs
             .fixtures
             .get(&fixture_name)
             && held != &testbench
@@ -293,17 +308,21 @@ impl Planner<'_> {
                 ..Default::default()
             });
         }
-        let requests = self
-            .requests
+        let entry = self
+            .planned
             .get_mut(&measurement.name)
             .ok_or("a type without its requests")?;
-        if !requests.fixtures.contains_key(&fixture_name) {
+        if !entry.compile_inputs.fixtures.contains_key(&fixture_name) {
             let view = base_fixture_view(&testbench)?;
-            requests.fixtures.insert(fixture_name.clone(), testbench);
-            requests.views.insert(fixture_name.clone(), view);
+            entry
+                .compile_inputs
+                .fixtures
+                .insert(fixture_name.clone(), testbench);
+            entry.requests.views.insert(fixture_name.clone(), view);
         }
         if !resolved_probes.is_empty() {
-            let view = requests
+            let view = entry
+                .requests
                 .views
                 .get_mut(&fixture_name)
                 .ok_or("a fixture without its view")?;
@@ -311,14 +330,17 @@ impl Planner<'_> {
                 insert_view_probe(view, probe);
             }
         }
-        requests.requests.push(protocol::Request {
+        entry.requests.requests.push(protocol::Request {
             id: id.to_string(),
             parameters: MessageField::some(parameters),
+            fixture: fixture_name.clone(),
+            call: Some(protocol::request::Call::Plan(Box::default())),
+            ..Default::default()
+        });
+        entry.compile_inputs.calls.push(protocol::CompileCall {
+            id: id.to_string(),
             fixture: fixture_name,
-            call: Some(protocol::request::Call::Plan(Box::new(protocol::Plan {
-                condition: MessageField::some(condition.proto(&check.block.estimated)),
-                ..Default::default()
-            }))),
+            condition: MessageField::some(condition.proto(&check.block.estimated)),
             ..Default::default()
         });
         Ok(())

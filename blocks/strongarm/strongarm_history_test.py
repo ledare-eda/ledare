@@ -46,7 +46,6 @@ from ledare.signoff.lvs import lvs_report_pb2
 from ledare.spec import data_run, data_spec
 from ledare.spec.conditions import Condition
 from ledare.spec.dut import block as dut_block
-from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.library.comparator_cycles import ComparatorCycles
 from ledare.spec.measurements.library.comparator_cycles_pb2 import (
     ComparatorCycle,
@@ -175,7 +174,7 @@ class HistoryTest(unittest.TestCase):
 
     def _cycles(
         self,
-        requests: protocol_pb2.Requests,
+        requests: data_run.PlannedCalls,
         parameters: ComparatorCyclesParameters,
         pdk: Pdk,
     ) -> list[ComparatorCycle]:

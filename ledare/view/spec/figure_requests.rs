@@ -10,7 +10,9 @@
 //!
 //! ```text
 //! figure_requests --plan=<plan.binpb> --block=<block_under_test.binpb>
-//!     --first=<type>=<requests.binpb>... --plans=<stage>=<plans.binpb>...
+//!     --first=<type>=<requests.binpb>...
+//!     --first-inputs=<type>=<compile_inputs.binpb>...
+//!     --plans=<stage>=<plans.binpb>...
 //!     [--results=<dir>]... [--mismatch-results=<dir>]...
 //!     --extracted=<extracted.binpb> --type=<type>=<description.binpb>...
 //!     --requests=<type>=<show_requests.binpb>...
@@ -30,7 +32,7 @@ use spec_runner::BlockUnderTest;
 use spec_runner::lookup::StagePlans;
 use spec_runner::protocol::request::Call;
 use spec_runner::protocol::response::Outcome;
-use spec_runner::protocol::{Requests, Responses, Show};
+use spec_runner::protocol::{CompileInputs, Requests, Responses, Show};
 use spec_runner::readback::coefficients;
 use spec_runner::results::Results;
 use spec_runner::rounds::{First, extractions};
@@ -92,6 +94,10 @@ fn run() -> Result<(), String> {
     for (name, path) in named("--first")? {
         calls.insert(name, decoded::<Requests>(&path)?);
     }
+    let mut compile_inputs = BTreeMap::new();
+    for (name, path) in named("--first-inputs")? {
+        compile_inputs.insert(name, decoded::<CompileInputs>(&path)?);
+    }
     let requested = named("--requests")?;
     let mut showing = BTreeSet::new();
     for (name, path) in named("--type")? {
@@ -119,7 +125,7 @@ fn run() -> Result<(), String> {
         let responses: Responses = decoded(path)?;
         plans.add(stage, &responses)?;
     }
-    let first = First::new(calls)?;
+    let first = First::new(calls, compile_inputs)?;
     let mut own = plan.clone();
     own.invocations
         .retain(|invocation| shown.contains(&invocation.id));
@@ -140,8 +146,6 @@ fn run() -> Result<(), String> {
     for (name, path) in &requested {
         let mut out = Requests::default();
         if let Some(found) = extracted_calls.get(name).filter(|_| showing.contains(name)) {
-            out.pdk = found.pdk.clone();
-            out.fixtures = found.fixtures.clone();
             out.views = found.views.clone();
             for request in &found.requests {
                 let (Some(Call::Extract(extract)), Some(Outcome::Result(result))) =

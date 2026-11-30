@@ -34,7 +34,7 @@ from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
 from ledare.sim import kernel
 from ledare.sim.simulator import _ngspice
-from ledare.spec.conditions import nominal
+from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurements import analysis, protocol_pb2
 from ledare.spec.measurements.figure_pb2 import CurveKind, Figure, Side
 from ledare.spec.measurements.framework.compile import compile_responses
@@ -158,7 +158,10 @@ def _parameters(*, periods: int = 12) -> ConverterPeriodParameters:
 
 
 def _call(
-    request: protocol_pb2.Request, testbench: Block | None = None
+    request: protocol_pb2.Request,
+    testbench: Block | None = None,
+    *,
+    condition: Condition | None = None,
 ) -> protocol_pb2.Response:
     """The program's response to `request`, on `testbench` (default: the ideal
     converter), compiling `plan` and `advance` responses through the deck
@@ -166,14 +169,24 @@ def _call(
     bench = _converter() if testbench is None else testbench
     fixture = fixture_proto(bench)
     requests = protocol_pb2.Requests(
-        pdk=_PDK.descriptor,
-        fixtures={"converter": fixture},
         views={"converter": fixture_view(fixture, _PDK.descriptor)},
         requests=[request],
     )
     responses = run(program(_PROGRAM), requests)
     if request.WhichOneof("call") in ("plan", "advance"):
-        responses = compile_responses(requests, responses)
+        assert condition is not None
+        compile_inputs = protocol_pb2.CompileInputs(
+            pdk=_PDK.descriptor,
+            fixtures={"converter": fixture},
+            calls=[
+                protocol_pb2.CompileCall(
+                    id=request.id,
+                    fixture="converter",
+                    condition=condition_proto(condition),
+                )
+            ],
+        )
+        responses = compile_responses(compile_inputs, responses)
     (response,) = responses.responses
     return response
 
@@ -187,9 +200,10 @@ def _planned(
             id="plan",
             parameters=pack(parameters),
             fixture="converter",
-            plan=protocol_pb2.Plan(condition=condition_proto(condition)),
+            plan=protocol_pb2.Plan(),
         ),
         testbench=testbench,
+        condition=condition,
     )
 
 

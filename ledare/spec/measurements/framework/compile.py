@@ -7,18 +7,23 @@ requests (`PlannedSimulation`).
 Called as a program by a spec pool's `LedareMeasurementCompile` action
 (ledare/spec/simulation.bzl):
 
-    compile --requests=<path> --plans=<path> --responses=<path> \
-            --read-back=show --cell-devices=<path>
+    compile --inputs=<path> --plans=<path> --responses=<path> \
+            --read-back=show --cell-devices=<path> [--subset]
 
 and in process (`compile_responses` / `compile_bytes`) by sweeps and standalone
 callers (`ledare/spec/data_run.py`, `ledare/spec/measurements/framework/measured.py` and
 tests).
 
-For each response in `--plans`, in order:
-- `planned`: joins the response to its request in `--requests` by id, compiles
-  each plan in `Planned.plans` with `fixture_of`, `condition_of`,
-  `simulation_of` and `planned`, and writes `Planned.simulations` (with
-  `Planned.plans` unset and `Planned.state` preserved).
+Before compiling, every response in `--plans` (including `done` and `error`
+outcomes) is matched to a unique `CompileCall` in `--inputs` by call id, with
+no duplicate ids in either file; in round 0 (without `--subset`), the response
+ids and input ids must match 1:1, while in later rounds (`--subset`), the
+responses may be a subset of round 0's inputs. Then, for each response in
+`--plans`, in order:
+- `planned`: compiles each plan in `Planned.plans` with `fixture_of`,
+  `condition_of`, `simulation_of` and `planned`, and writes
+  `Planned.simulations` (with `Planned.plans` unset and `Planned.state`
+  preserved).
 - `done` and `error`: passed through unchanged.
 
 An error while compiling one call is recorded on that call's response alone,
@@ -56,13 +61,13 @@ from ledare.spec.measurements.protocol import (
 
 
 class _CompileInputs:
-    """The PDK and fixtures of a `Requests` file, decoded once per fixture name
-    for the deck compiler."""
+    """The PDK and fixtures of a `CompileInputs` file, decoded once per fixture
+    name for the deck compiler."""
 
-    def __init__(self, requests: protocol_pb2.Requests) -> None:
-        self._fixtures = requests.fixtures
+    def __init__(self, compile_inputs: protocol_pb2.CompileInputs) -> None:
+        self._fixtures = compile_inputs.fixtures
         self._descriptor: pdk_pb2.Pdk | None = (
-            requests.pdk if requests.HasField("pdk") else None
+            compile_inputs.pdk if compile_inputs.HasField("pdk") else None
         )
         self._pdk: Pdk | None = (
             Pdk(self._descriptor) if self._descriptor is not None else None
@@ -72,41 +77,55 @@ class _CompileInputs:
     def fixture(self, name: str) -> BuiltFixture:
         if name not in self._built:
             if name not in self._fixtures:
-                raise ProtocolError(f"the requests have no fixture {name!r}")
+                raise ProtocolError(f"the compile inputs have no fixture {name!r}")
             self._built[name] = fixture_of(self._fixtures[name], self._descriptor)
         return self._built[name]
 
-    def condition(self, message: protocol_pb2.Condition, call: str) -> Condition:
+    def condition(self, message: protocol_pb2.Condition) -> Condition:
         if self._pdk is None:
-            raise ProtocolError(f"{call} requests name no PDK")
+            raise ProtocolError("compile inputs name no PDK")
         return condition_of(message, self._pdk)
 
 
 def _paired(
-    requests: protocol_pb2.Requests, plans: protocol_pb2.Responses
-) -> list[tuple[protocol_pb2.Response, protocol_pb2.Request | None]]:
-    """Pairs each response in `plans` with its matching request in `requests`,
-    in `plans`'s order. Joins by unique request id; where a test sends repeated
-    ids aligned 1:1 with `plans`, pairs positionally."""
-    by_id: dict[str, protocol_pb2.Request] = {}
-    duplicate: str | None = None
-    for request in requests.requests:
-        if request.id in by_id and duplicate is None:
-            duplicate = request.id
-        by_id[request.id] = request
-    if duplicate is None:
-        return [(response, by_id.get(response.id)) for response in plans.responses]
-    if len(plans.responses) == len(requests.requests) and all(
-        response.id == request.id
-        for response, request in zip(plans.responses, requests.requests, strict=True)
-    ):
-        return list(zip(plans.responses, requests.requests, strict=True))
-    raise ProtocolError(f"duplicate request id {duplicate!r}")
+    compile_inputs: protocol_pb2.CompileInputs,
+    plans: protocol_pb2.Responses,
+    *,
+    subset: bool = False,
+) -> list[tuple[protocol_pb2.Response, protocol_pb2.CompileCall]]:
+    """Pairs each response in `plans` with its matching `CompileCall` in
+    `compile_inputs`, in `plans`'s order. Refuses duplicate call ids in either
+    file and any response id (including `done` or `error`) absent from
+    `compile_inputs`. When `subset` is False (round 0), also refuses any
+    unmatched surplus call in `compile_inputs`."""
+    by_id: dict[str, protocol_pb2.CompileCall] = {}
+    for call in compile_inputs.calls:
+        if call.id in by_id:
+            raise ProtocolError(f"duplicate compile input call id {call.id!r}")
+        by_id[call.id] = call
+    seen_responses: set[str] = set()
+    pairs: list[tuple[protocol_pb2.Response, protocol_pb2.CompileCall]] = []
+    for response in plans.responses:
+        if response.id in seen_responses:
+            raise ProtocolError(f"duplicate response id {response.id!r}")
+        seen_responses.add(response.id)
+        call = by_id.get(response.id)
+        if call is None:
+            raise ProtocolError(f"no compile input for response id {response.id!r}")
+        pairs.append((response, call))
+    if not subset:
+        unmatched = [
+            call.id for call in compile_inputs.calls if call.id not in seen_responses
+        ]
+        if unmatched:
+            listed = ", ".join(repr(call_id) for call_id in unmatched)
+            raise ProtocolError(f"compile inputs have unmatched call id(s): {listed}")
+    return pairs
 
 
 def _compile_response(
     response: protocol_pb2.Response,
-    request: protocol_pb2.Request | None,
+    call: protocol_pb2.CompileCall,
     inputs: _CompileInputs,
     source: readback.Source,
     cell_devices: Mapping[str, tuple[str, ...]] | None,
@@ -126,28 +145,15 @@ def _compile_response(
                 f"response {response.id!r} has outcome {outcome or 'none'!r}, "
                 "expected planned, done or error"
             )
-        if request is None:
-            raise ProtocolError(f"no request with id {response.id!r}")
-        call = request.WhichOneof("call")
-        match call:
-            case "plan":
-                condition_message = request.plan.condition
-                call_label = "a plan's"
-            case "advance":
-                condition_message = request.advance.condition
-                call_label = "an advance's"
-            case _:
-                raise ProtocolError(
-                    f"request {request.id!r} is a {call or 'call of no kind'}, "
-                    "not a plan or advance"
-                )
+        if not call.HasField("condition"):
+            raise ProtocolError(f"call {call.id!r} has no condition")
         stage = response.planned
         if stage.simulations:
             raise ProtocolError("planned response already holds compiled simulations")
         if not stage.plans:
             raise ProtocolError("a stage must plan simulations")
-        condition = inputs.condition(condition_message, call_label)
-        fixture = inputs.fixture(request.fixture)
+        condition = inputs.condition(call.condition)
+        fixture = inputs.fixture(call.fixture)
         compiled.planned.simulations.extend(
             planned(
                 fixture,
@@ -168,65 +174,80 @@ def _compile_response(
 
 
 def compile_responses(
-    requests: protocol_pb2.Requests,
+    compile_inputs: protocol_pb2.CompileInputs,
     plans: protocol_pb2.Responses,
     *,
     read_back: str = readback.Shown.name,
     cell_devices: Mapping[str, tuple[str, ...]] | Path | None = None,
+    subset: bool = False,
 ) -> protocol_pb2.Responses:
-    """Compiles every planned response in `plans` against `requests` into
+    """Compiles every planned response in `plans` against `compile_inputs` into
     `PlannedSimulation`s, using the explicitly named `read_back` source and
-    optional `cell_devices` map or `.binpb` path."""
+    optional `cell_devices` map or `.binpb` path. Set `subset=True` for later
+    rounds where `plans` holds a subset of round 0's `compile_inputs`."""
     source = readback.named(read_back)
     loaded_cell_devices = (
         simulator.load_cell_devices(cell_devices)
         if isinstance(cell_devices, Path)
         else cell_devices
     )
-    inputs = _CompileInputs(requests)
+    pairs = _paired(compile_inputs, plans, subset=subset)
+    inputs = _CompileInputs(compile_inputs)
     return protocol_pb2.Responses(
         responses=[
-            _compile_response(response, request, inputs, source, loaded_cell_devices)
-            for response, request in _paired(requests, plans)
+            _compile_response(response, call, inputs, source, loaded_cell_devices)
+            for response, call in pairs
         ]
     )
 
 
 def compile_bytes(
-    requests: bytes,
+    compile_inputs: bytes,
     plans: bytes,
     *,
     read_back: str = readback.Shown.name,
     cell_devices: Mapping[str, tuple[str, ...]] | Path | None = None,
+    subset: bool = False,
 ) -> bytes:
     """Byte-in, byte-out deck compilation for CLI and in-process runners."""
     compiled = compile_responses(
-        protocol_pb2.Requests.FromString(requests),
+        protocol_pb2.CompileInputs.FromString(compile_inputs),
         protocol_pb2.Responses.FromString(plans),
         read_back=read_back,
         cell_devices=cell_devices,
+        subset=subset,
     )
     return compiled.SerializeToString(deterministic=True)
 
 
 def main(argv: Sequence[str] | None = None) -> None:
-    """Compiles the plans in `--plans` using `--requests`, `--read-back` and
+    """Compiles the plans in `--plans` using `--inputs`, `--read-back` and
     `--cell-devices`, writing the compiled responses to `--responses`."""
     parser = argparse.ArgumentParser(
         description="Compile measurement type plans into solver requests."
     )
-    parser.add_argument("--requests", type=Path, required=True)
+    parser.add_argument("--inputs", type=Path, required=True)
     parser.add_argument("--plans", type=Path, required=True)
     parser.add_argument("--responses", type=Path, required=True)
     parser.add_argument("--read-back", dest="read_back", required=True)
     parser.add_argument("--cell-devices", dest="cell_devices", type=Path, required=True)
-    arguments = parser.parse_args(sys.argv[1:] if argv is None else argv)
-    compiled = compile_bytes(
-        arguments.requests.read_bytes(),
-        arguments.plans.read_bytes(),
-        read_back=arguments.read_back,
-        cell_devices=arguments.cell_devices,
+    parser.add_argument(
+        "--subset",
+        action="store_true",
+        help="Allow --plans to contain a subset of --inputs' calls (rounds after round 0).",
     )
+    arguments = parser.parse_args(sys.argv[1:] if argv is None else argv)
+    try:
+        compiled = compile_bytes(
+            arguments.inputs.read_bytes(),
+            arguments.plans.read_bytes(),
+            read_back=arguments.read_back,
+            cell_devices=arguments.cell_devices,
+            subset=arguments.subset,
+        )
+    except ProtocolError as error:
+        print(f"compile: {error}", file=sys.stderr)
+        raise SystemExit(1) from None
     arguments.responses.write_bytes(compiled)
 
 
