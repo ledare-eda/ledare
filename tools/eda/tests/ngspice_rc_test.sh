@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 # Checks that ngspice runs, using a resistive divider (no PDK needed).
 set -eu
 # Runfiles paths are relative to the starting directory.

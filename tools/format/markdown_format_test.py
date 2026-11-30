@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Exercise Markdown through rules_lint's real check/fix dispatch in Git."""
 
 import os

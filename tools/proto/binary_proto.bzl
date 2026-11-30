@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Compile a textproto to deterministic binary bytes before expensive actions."""
 
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")

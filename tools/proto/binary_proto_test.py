@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The compiler (binary_proto.cc) against Python's protobuf, whose
 compiler it replaced: that it writes what `text_format.Parse` and
 `SerializeToString(deterministic=True)` write, on random messages of every

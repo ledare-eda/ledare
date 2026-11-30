@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Format .stk files, stick diagrams, with Stick's own formatter, stick_fmt
 (docs/stick_format.md, "Formatting")."""
 

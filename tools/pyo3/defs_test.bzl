@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Tests of `pyo3_module` (defs.bzl) that analyse its targets in a
 configuration of the test's own."""
 

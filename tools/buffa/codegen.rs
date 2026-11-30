@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: Apache-2.0
+
 //! Generates buffa's Rust for a proto_library's own files, as one source file
 //! that is the root of a crate (defs.bzl's `buffa_rust_library`).
 //!

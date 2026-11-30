@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Runfiles launcher for the native, headless netgen build."""
 
 def _runfile_path(ctx, file):

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """`//:format`'s Starlark fix leaves a script's `/` as it is, which its
 check still warns of, through rules_lint's real fix and check dispatch, the
 targets that `//:format` and `//:format.check` run, in a Git repository of

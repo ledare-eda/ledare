@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The files that a formatter of one suffix formats: those that it is given,
 or every file that Git tracks or would track, without those that
 rules_lint's Git attributes exclude."""

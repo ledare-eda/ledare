@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: Apache-2.0
+
 //! That user_rust_proto, the crate of user.proto, which imports base.proto of
 //! another proto_library, holds base_rust_proto's types where user.proto
 //! names base.proto's, and reads and writes a message through both crates,

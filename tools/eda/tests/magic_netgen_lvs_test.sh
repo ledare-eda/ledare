@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 # Generates an nfet with the sky130 Magic device generator, extracts it, and
 # runs netgen LVS against a matching and a mismatching reference netlist.
 set -eu
