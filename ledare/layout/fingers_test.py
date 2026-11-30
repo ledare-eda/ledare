@@ -26,7 +26,7 @@ from typing import Any, cast
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, placed_rows_testing, rows_check_test
 from ledare.layout import fingers as fingers_lib
-from ledare.layout.cell import Cell, Shape, from_library
+from ledare.layout.cell import Cell, from_library
 from ledare.layout.devices import mos
 from ledare.layout.fingers import Edge, Finger, FingerError, Side
 from ledare.layout.geometry import Rect, Transform
@@ -620,24 +620,6 @@ class ShapesTest(unittest.TestCase):
     def setUp(self) -> None:
         self.pdk = pdk_lib.load("gf180mcuD")
 
-    def test_channels_are_the_shapes_own_rectangles(self) -> None:
-        # Two equal channels, each a Rect of its own: each comes back as
-        # itself, in the shapes' order, as Python's `channels` gave them.
-        first, second = Rect(1, 0, 2, 2), Rect(1, 0, 2, 2)
-        self.assertIsNot(first, second)
-        shapes = [
-            Shape("poly", Rect(1, -1, 2, 3), "g"),
-            Shape("diff", Rect(0, 0, 1, 2), "s"),
-            Shape("diff", first),
-            Shape("diff", second),
-            Shape("diff", Rect(2, 0, 3, 2), "d"),
-        ]
-        mosfet = circuit_pb2.Mosfet(d="d", g="g", s="s", b="b")
-        found = fingers_lib.channels(shapes, {"M": mosfet})
-        self.assertEqual([device for device, _ in found], ["M", "M"])
-        self.assertIs(found[0][1], first)
-        self.assertIs(found[1][1], second)
-
     def test_gates_either_way(self) -> None:
         """MA's gate runs along y, its source on the left; MB's along x, its
         source above; MC is a PMOS in an n-well, beside which MB is."""
@@ -1185,9 +1167,21 @@ class PlacedTest(unittest.TestCase):
         )
         # X1's own well's left edge first, 1.9 um away; X2's well's right
         # edge 3.6 um away; the parent's well's lower edge 4 um away.
+        # The outline of the three wells, which stand apart: each one's four
+        # sides, as the crate `fingers`' `edges` gives them (fingers_tests.rs).
         neighbours = own.moved(-8000, 0)
         self.assertEqual(
-            set(x1.wells), set(fingers_lib.edges([own, neighbours, above]))
+            set(x1.wells),
+            {
+                side
+                for r in (own, neighbours, above)
+                for side in (
+                    Edge(r.x0, r.y0, r.x0, r.y1),
+                    Edge(r.x1, r.y0, r.x1, r.y1),
+                    Edge(r.x0, r.y0, r.x1, r.y0),
+                    Edge(r.x0, r.y1, r.x1, r.y1),
+                )
+            },
         )
         self.assertEqual(len(x1.wells), 12)
         self.assertEqual(
@@ -1206,42 +1200,6 @@ class PlacedTest(unittest.TestCase):
         self.assertEqual((x2.source_diffusion, x2.drain_diffusion), (7, 9))
 
 
-class EdgesTest(unittest.TestCase):
-    """The outline of the n-wells."""
-
-    def test_overlapping(self) -> None:
-        found = fingers_lib.edges([Rect(0, 0, 10, 10), Rect(5, 5, 15, 15)])
-        self.assertEqual(
-            sorted(found, key=lambda e: (e.x0, e.y0, e.x1, e.y1)),
-            sorted(
-                [
-                    Edge(0, 0, 0, 10),
-                    Edge(5, 10, 5, 15),
-                    Edge(10, 0, 10, 5),
-                    Edge(15, 5, 15, 15),
-                    Edge(0, 0, 10, 0),
-                    Edge(5, 15, 15, 15),
-                    Edge(0, 10, 5, 10),
-                    Edge(10, 5, 15, 5),
-                ],
-                key=lambda e: (e.x0, e.y0, e.x1, e.y1),
-            ),
-        )
-
-    def test_abutting(self) -> None:
-        """Wells side by side are one, without an edge between them."""
-        found = fingers_lib.edges([Rect(0, 0, 10, 10), Rect(10, 0, 20, 10)])
-        self.assertEqual(
-            set(found),
-            {
-                Edge(0, 0, 0, 10),
-                Edge(20, 0, 20, 10),
-                Edge(0, 0, 20, 0),
-                Edge(0, 10, 20, 10),
-            },
-        )
-
-
 class Unprintable:
     """A value whose repr raises, as a refusal must not call it."""
 
@@ -1251,10 +1209,10 @@ class Unprintable:
 
 class BoundaryTest(unittest.TestCase):
     def test_they_take_exactly_the_types_that_they_state(self) -> None:
-        """A Cell and a Package, as protobuf's serializer writes it, and a
-        list or a tuple of Rects, each refused otherwise with the error
-        that names it, never read another way, nor printed, as its
-        `__repr__` could raise in the TypeError's place."""
+        """A Cell and a Package, as protobuf's serializer writes it, each
+        refused otherwise with the error that names it, never read another
+        way, nor printed, as its `__repr__` could raise in the TypeError's
+        place."""
         cell = Cell("empty")
         cell.freeze()
         package = circuit_pb2.Package(top="empty")
@@ -1284,16 +1242,6 @@ class BoundaryTest(unittest.TestCase):
                     cell, circuit_pb2.Package.FromString(bytes.fromhex("0801"))
                 ),
             ),
-            (
-                TypeError,
-                "rects must be a list or a tuple of Rects, not generator",
-                lambda: fingers_lib.edges(cast(Any, (r for r in [Rect(0, 0, 1, 1)]))),
-            ),
-            (
-                TypeError,
-                "rects must be Rects, not Unprintable",
-                lambda: fingers_lib.edges(cast(Any, [Unprintable()])),
-            ),
         ]
         for error, words, call in refused:
             with self.subTest(words=words):
@@ -1301,7 +1249,6 @@ class BoundaryTest(unittest.TestCase):
                     call()
                 self.assertIn(words, str(raised.exception))
         self.assertEqual(fingers_lib.fingers(cell, package), [])
-        self.assertEqual(fingers_lib.edges(()), [])
 
     def test_a_name_that_no_check_reads_refuses_nothing(self) -> None:
         """A net that the recognition doesn't read, on a layer of none of

@@ -15,7 +15,7 @@ from collections.abc import Callable, Mapping, Sequence
 from ledare.circuit import circuit_pb2
 from ledare.layout.cell import Cell, Shape
 from ledare.layout.devices import mos
-from ledare.layout.geometry import Rect, union_area
+from ledare.layout.geometry import Rect
 from ledare.layout.rows import native, testing
 from ledare.layout.rows.declarations import (
     CellRow,
@@ -54,6 +54,21 @@ _TAP_LIMITS: Mapping[tuple[str, str], tuple[int, ...]] = {
     ("sky130A", "nmos"): (6_000,),
     ("sky130A", "pmos"): (6_000,),
 }
+
+
+def _union_area(rects: Sequence[Rect]) -> int:
+    """The area of the union of `rects`, each point once: the cells of the
+    grid of their edges that one of them covers, summed. An oracle apart
+    from the crate `geometry`'s sweep, which geometry.py's `union_area`
+    called until F-2 deleted it."""
+    xs = sorted({x for r in rects for x in (r.x0, r.x1)})
+    ys = sorted({y for r in rects for y in (r.y0, r.y1)})
+    return sum(
+        (x1 - x0) * (y1 - y0)
+        for x0, x1 in zip(xs, xs[1:])
+        for y0, y1 in zip(ys, ys[1:])
+        if any(r.x0 <= x0 and x1 <= r.x1 and r.y0 <= y0 and y1 <= r.y1 for r in rects)
+    )
 
 
 def _conducts(tech: Tech, layer: str) -> bool:
@@ -1561,7 +1576,7 @@ def _covered(target: Rect, rects: list[Rect]) -> bool:
         for r in rects
         if r.overlaps(target)
     ]
-    return union_area(clipped) == target.width * target.height
+    return _union_area(clipped) == target.width * target.height
 
 
 def _arrays(name: str) -> native.NativeRows:

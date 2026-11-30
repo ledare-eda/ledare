@@ -687,7 +687,7 @@ rust_library(
     ],
 )
 
-# What spacing_test.py and the spacing's callers' tests can't reach: the
+# What the spacing's callers' tests can't reach: the
 # rules read both ways, the orders and words of Python's answers, and
 # lengths past 64 bits, on sky130A's descriptor and changes of it.
 rust_test(

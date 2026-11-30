@@ -2610,3 +2610,25 @@ fn klayout_refuses_the_corners_arguments_in_its_order_and_words() {
         );
     }
 }
+
+#[test]
+fn klayout_answers_the_boundaries_that_it_takes_as_the_crate_does() {
+    // golden/cornered_answers_test.py's
+    // CorneredAnswersTest.test_finish_refuses_where_klayout_did, its two
+    // inputs that KLayout takes (F-2a's review): a rectangle at the ends of
+    // 32 bits, and a width of the most that 32 bits unsigned hold. That
+    // test held `cornered` to KLayout's answer on each, each meeting's
+    // kind, distance and two points, as the binding gave them.
+    let (low, high) = (i64::from(i32::MIN), i64::from(i32::MAX));
+    let meetings = |rects: &[Rect], width: i64, space: i64| {
+        assert_eq!(klayout_refusal(rects, width, space), None);
+        (cornered::cornered(rects, width, space).into_iter())
+            .map(|m| (m.kind, m.distance, m.first, m.second))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        meetings(&[Rect::new(high - 10, low, high, low + 10)], 5, 5),
+        []
+    );
+    assert_eq!(meetings(&[Rect::new(0, 0, 10, 10)], (1 << 32) - 1, 5), []);
+}

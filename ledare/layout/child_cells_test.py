@@ -18,9 +18,7 @@ from __future__ import annotations
 import dataclasses
 import functools
 import sys
-import tempfile
 import unittest
-from pathlib import Path
 
 from ledare import units
 from ledare.layout import cell_pb2, child_cells, references
@@ -239,61 +237,22 @@ class ChildCellsTest(unittest.TestCase):
         # The same cells twice are one child's.
         self.assertEqual(len(ChildCells([_given(2, self.pdk)] * 2)), 1)
 
-    def test_a_row_of_cells_finds_a_cell_by_its_module(self) -> None:
-        """A row of cells finds an instance's cells by its module's name,
-        their Library's top, whether they were given with what drew them
-        or by their module alone, as a diagram parent's are; the one cell
-        made of them is the one that `cell` places."""
+    def test_cells_given_by_their_module_alone_are_kept_without_a_key(self) -> None:
+        """Cells given by their module alone, as a diagram parent's are, have
+        no key of what drew them, and are kept once. Finding them by their
+        module's name, their Library's top, is the crate `child_cells`'
+        (`a_child_given_twice_is_kept_once_and_found_by_its_module` and
+        `the_child_found_by_its_module_holds_the_library_given`)."""
         block = chain(_chain(1, 2, self.pdk), self.pdk)
-        module = block.instance("X2").name
         given = _given(2, self.pdk)
         alone = ChildCell.of_library(given.library, "//test:stage's cells")
         self.assertIsNone(alone.key)
-        for cells in ([given], [alone], [given, alone]):
-            with self.subTest(cells=[c.source for c in cells]):
-                children = ChildCells([_given(1, self.pdk), *cells])
-                found = children.of_module("X2", module, self.pdk)
-                self.assertEqual(found.library, given.library)
-                self.assertIs(children.cell_of(found), children.cell_of(found))
-        children = ChildCells([given])
-        self.assertIs(
-            children.cell_of(children.of_module("X2", module, self.pdk)),
-            children.cell("X2", block.instance("X2"), self.pdk),
-        )
         # Given by their module alone, `cell`, by which a layout drawn on
         # `Layout` places a child, doesn't find them: it finds a block's
         # cells by what made it.
         with self.assertRaisesRegex(LayoutError, "no cells of it are given"):
             ChildCells([alone]).cell("X2", block.instance("X2"), self.pdk)
         self.assertEqual(len(ChildCells([alone, alone])), 1)
-
-    def test_what_finding_a_cell_by_its_module_refuses(self) -> None:
-        block = chain(_chain(1, 2, self.pdk), self.pdk)
-        module = block.instance("X2").name
-        other = _library(3, self.pdk)
-        other.top = module
-        sky130 = pdk_lib.load("sky130A")
-        elsewhere = _library(2, sky130)
-        elsewhere.top = module
-        cases = {
-            f"X2: no cells of its module, {module}, are given": ChildCells(
-                [_given(3, self.pdk)]
-            ),
-            "X2: the cells given of its module, .*, differ, from //test:stage's "
-            "layout and from elsewhere, and a layout holds one cell of a name: two "
-            f"different cells are named {module}": ChildCells(
-                [
-                    _given(2, self.pdk),
-                    ChildCell.of_library(other, "elsewhere"),
-                ]
-            ),
-            "drawn on sky130A, not on gf180mcuD": ChildCells(
-                [ChildCell.of_library(elsewhere, "sky130A's")]
-            ),
-        }
-        for message, given in cases.items():
-            with self.subTest(message), self.assertRaisesRegex(LayoutError, message):
-                given.of_module("X2", module, self.pdk)
 
     def test_drawn_draws_every_level(self) -> None:
         """A tool draws a block of blocks of blocks with its children's
@@ -393,9 +352,11 @@ class ChildCellsTest(unittest.TestCase):
         """A declared child that no instance is drawn from, but whose
         generator made a placed block, is drawn at its field's parameters
         and given by its module, as the build gives a parent every declared
-        child's cells: where it draws a placed module's other cells, a row
-        of cells refuses the module, as the build's does (the review of
-        !928); where it draws another module, it isn't given."""
+        child's cells: where it draws a placed module's other cells, both
+        are given, which a row of cells refuses, as the build's does (the
+        review of !928; the crate `child_cells`'
+        `a_module_of_no_cells_two_different_or_of_another_pdk_is_refused_in_the_pythons_words`);
+        where it draws another module, it isn't given."""
         declared = (
             ChildLayout("first", styled_layout()),
             ChildLayout("second", styled_layout()),
@@ -413,10 +374,14 @@ class ChildCellsTest(unittest.TestCase):
                 f"{styled_layout().name}, drawn in this process (first)",
             ],
         )
-        with self.assertRaisesRegex(
-            LayoutError, r"the cells given of its module, styled\S*, differ"
-        ):
-            cells.of_module("X1", block.instance("X1").name, self.pdk)
+        # Both of X1's module, and different, as protobuf compares them: the
+        # cells that a row of cells refuses to find by the module, which the
+        # crate's test refuses in the Python's words (F-2a's review).
+        libraries = [c.library for c in cells]
+        self.assertEqual(
+            [library.top for library in libraries], [block.instance("X1").name] * 2
+        )
+        self.assertNotEqual(libraries[0], libraries[1])
         # A field that draws another module, or the same cells, adds none.
         for first in (Styled(width=units.um(5), stage=True), Styled(width=width)):
             with self.subTest(first=str(first)):
@@ -493,44 +458,6 @@ class ChildCellsTest(unittest.TestCase):
                 child_cells.child_layouts(arguments, resolve)
         with self.assertRaisesRegex(ValueError, "is no layout's reference"):
             child_cells.child_layouts([f"x|{reference}chains"], resolve)
-
-    def test_read_takes_the_builds_arguments(self) -> None:
-        """Each child as `--child`, its cells as `--child-cells`, by its
-        field, as the build gives them to a layout action."""
-        with tempfile.TemporaryDirectory() as d:
-            directory = Path(d)
-            children, cells = [], []
-            l_nm = self.pdk.device_class("core").min_length_nm
-            for field, um in (("first", 2), ("second", 1)):
-                parameters = directory / f"{field}.txtpb"
-                parameters.write_text(f"w {{ um: {um} }} l {{ nm: {l_nm} }}")
-                children.append(
-                    f"{field}|//test:{field}|ledare.tests.chain_fixture.stage:"
-                    f"stage|{parameters}"
-                )
-                cells.append(
-                    f"{field}|{testing.built(('stage', 'stage_x2')[um - 1], self.pdk.name).cells}"
-                )
-            given = child_cells.read(children, cells)
-            self.assertEqual(
-                sorted(child.source for child in given),
-                ["//test:first's layout", "//test:second's layout"],
-            )
-            chain_layout.draw(testing.parameters(self.pdk.name), self.pdk, given)
-            refused = {
-                "--child-cells gives no cells of second": (children, cells[:1]),
-                "--child-cells gives first's cells twice": (
-                    children,
-                    [cells[0], *cells],
-                ),
-                "--child-cells names no child's field: second": (
-                    children[:1],
-                    cells,
-                ),
-            }
-            for message, (named, drawn) in refused.items():
-                with self.subTest(message), self.assertRaisesRegex(ValueError, message):
-                    child_cells.read(named, drawn)
 
 
 if __name__ == "__main__":

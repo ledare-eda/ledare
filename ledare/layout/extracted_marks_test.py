@@ -69,17 +69,12 @@ class ExtractedMarksTest(unittest.TestCase):
         ):
             with self.subTest(found=found):
                 self.assertEqual(marks.own_fill(line + ".subckt cell a\n"), found)
-        self.assertEqual(
-            marks.own_fill_line(1203, 2, ("m3", "m4")),
-            "* ledare: own fill 1203 squares, 2 stated exclusions, open m3 m4\n",
-        )
         self.assertIsNone(marks.own_fill(".subckt cell a\n.ends\n"))
         with self.assertRaisesRegex(ValueError, "not an own fill's line"):
             marks.own_fill("* ledare: own fill many squares\n")
 
     def test_estimated_squares_are_read_from_the_netlist(self) -> None:
         line = "* ledare: estimated squares 4 of 6, at most 0.0523416 ohms a terminal\n"
-        self.assertEqual(marks.estimated_squares_line(4, 6, 0.0523416), line)
         spice = (
             f"{marks.EXTRACTED_FROM}abc\n* ledare: device X0 at 1 2\n{line}"
             ".subckt cell a y\n.ends\n"

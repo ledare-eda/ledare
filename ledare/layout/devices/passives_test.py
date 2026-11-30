@@ -6,7 +6,9 @@
 DRC, LVS and extraction checks of them are in
 //ledare/tests/passives_fixture:passives_check_test_*.
 `finish`'s passive device-count checks are in
-//ledare/layout/draw:finishing_passive_multipliers_test.
+//ledare/layout/draw:finishing_passive_multipliers_test, and that each
+drawing's shapes connect as their nets say in
+//ledare/layout/finish:passives_connected_test.
 """
 
 from __future__ import annotations
@@ -15,7 +17,6 @@ import unittest
 
 from ledare import units
 from ledare.circuit import circuit_pb2
-from ledare.layout import connectivity
 from ledare.layout.cell import Shape
 from ledare.layout.devices import passives
 from ledare.layout.geometry import Rect, Transform
@@ -79,7 +80,6 @@ class ResistorsTest(unittest.TestCase):
                 self.assertEqual(
                     min(r.y0 for r in heads) - diffusion.y1, rules.tap_space_nm
                 )
-                self.assertEqual(connectivity.check(drawing.shapes, tech), [])
 
     def test_devices_unpack_from_any_pair(self) -> None:
         """A device given as a list of its name and resistor draws as one given
@@ -145,7 +145,6 @@ class ResistorsTest(unittest.TestCase):
                         heights = {(r.y0, r.y1) for r in rects}
                         self.assertEqual(len(heights), len(rects), marker.layer)
                         self.assertGreaterEqual(len(rects), expected)
-                self.assertEqual(connectivity.check(drawing.shapes, tech), [])
 
     def test_multiplier_strips_are_joined(self) -> None:
         for name in _PDKS:
@@ -161,7 +160,6 @@ class ResistorsTest(unittest.TestCase):
                 a = _terminal(drawing, "R", "a")
                 self.assertLess(a.rect.x0, min(r.x1 for r in bodies))
                 self.assertGreater(a.rect.x1, max(r.x0 for r in bodies))
-                self.assertEqual(connectivity.check(drawing.shapes, tech), [])
 
     def test_sky130_strip_space_keeps_slots_and_npc_apart(self) -> None:
         """poly.9, licon.2c and npc.5: separate NPC, merged RPM and PSDM."""
@@ -229,7 +227,6 @@ class CapacitorTest(unittest.TestCase):
                 self.assertGreater(b.rect.x0, 10000)
                 self.assertFalse(drawing.turnable)
                 self.assertEqual(drawing.clearance, rules.space_nm)
-                self.assertEqual(connectivity.check(drawing.shapes, tech), [])
 
     def test_multiplier_shares_the_bottom_plate(self) -> None:
         for name in _PDKS:
@@ -242,7 +239,6 @@ class CapacitorTest(unittest.TestCase):
                 self.assertEqual(plates[1].x0 - plates[0].x1, rules.plate_space_nm)
                 self.assertEqual(len(_layers(drawing, rules.bottom)), 1)
                 self.assertTrue(drawing.turnable)
-                self.assertEqual(connectivity.check(drawing.shapes, tech), [])
 
     def test_fill_is_kept_out_of_the_bottom_plate(self) -> None:
         """GF180MCU's fill exclusion, NDMY, covers the bottom plate, a
@@ -289,7 +285,6 @@ class CapacitorTest(unittest.TestCase):
                 )
                 self.assertFalse(drawing.turnable)
                 self.assertEqual(drawing.clearance, rules.space_nm)
-                self.assertEqual(connectivity.check(drawing.shapes, tech), [])
 
     def test_each_top_plate_marks_its_length(self) -> None:
         """Where the PDK has a length marker (GF180MCU's MIM_L_MK), each
@@ -320,7 +315,6 @@ class CapacitorTest(unittest.TestCase):
                             for p in plates
                         ],
                     )
-                    self.assertEqual(connectivity.check(drawing.shapes, tech), [])
             marked.add(name)
         self.assertIn("gf180mcuD", marked)
 
@@ -415,9 +409,10 @@ class DiodeTest(unittest.TestCase):
         under its class's markers and in its implant, on its cathode's net
         for N+ in the substrate and on its anode's for P+ in an n-well; the
         tap below it, or around it where its class's layout asks for a
-        ring, is on the other terminal's net, its rail that terminal; the
-        well, where its layout draws one, encloses both; and the shapes
-        connect as their nets say."""
+        ring, is on the other terminal's net, its rail that terminal; and
+        the well, where its layout draws one, encloses both. That the
+        shapes connect as their nets say is
+        //ledare/layout/finish:passives_connected_test's."""
         for name in _PDKS:
             pdk = pdk_lib.load(name)
             tech = Tech(pdk)
@@ -457,7 +452,6 @@ class DiodeTest(unittest.TestCase):
                         (d["a"].layer, d["a"].net, d["c"].layer, d["c"].net),
                         ("m1", "an", "m1", "ca"),
                     )
-                    self.assertEqual(connectivity.check(drawing.shapes, tech), [])
 
 
 if __name__ == "__main__":

@@ -606,13 +606,6 @@ py_test(
 )
 
 py_test(
-    name = "spacing_test",
-    size = "small",
-    srcs = ["spacing_test.py"],
-    deps = [":cells"],
-)
-
-py_test(
     name = "cell_test",
     size = "small",
     srcs = ["cell_test.py"],
