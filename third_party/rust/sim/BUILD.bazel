@@ -1,0 +1,8 @@
+# The lockfiles of @sim_crates, the crate repository of blake2 used solely by
+# ledare/sim/compile (MODULE.bazel), which
+# `CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=sim_crates bazel query @sim_crates//:all`
+# writes.
+exports_files([
+    "Cargo.Bazel.lock",
+    "Cargo.lock",
+])

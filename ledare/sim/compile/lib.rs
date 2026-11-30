@@ -7,6 +7,7 @@
 //! `//ledare/spec`.
 
 pub mod gradient;
+pub mod mismatch;
 pub mod readback;
 pub mod stress;
 
@@ -14,3 +15,5 @@ pub use sim_compile_probed as probed;
 
 #[cfg(test)]
 mod leaves_tests;
+#[cfg(test)]
+mod mismatch_tests;
