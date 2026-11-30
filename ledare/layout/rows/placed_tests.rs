@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! What the Python tests, which test the crate through placed.py,
-//! facing.py and native_ports.py, don't reach: the gaps' words, and
+//! What the Python tests, which test the crate through placed.py and
+//! facing.py, don't reach: the gaps' words, and
 //! `aligned`'s answers and errors where its rows hold what no placement
 //! gives.
 

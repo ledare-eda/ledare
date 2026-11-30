@@ -39,7 +39,7 @@ use signoff_rust_proto::ledare::high_voltage_wells::Answer;
 /// The hazard, its field of `Signoff`.
 pub const HAZARD: &str = "high_voltage_wells";
 
-/// Ledare's n-well, the same on every PDK (connectivity.py's `NWELL`).
+/// Ledare's n-well, the same on every PDK (as the old connectivity.py's was).
 pub const NWELL: &str = "nwell";
 
 /// Why the check stopped: an error that its report records (its own, a

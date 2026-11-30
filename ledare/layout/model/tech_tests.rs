@@ -578,6 +578,31 @@ fn an_end_room_grows_by_half_the_relaxed_widths_increase() {
 }
 
 #[test]
+fn the_end_pad_guideline_pads_these_conductors_at_a_cut() {
+    // tech_test.py's PdkTest.test_end_pad_layers, ported (deletion G)
+    // before G deleted tech.py's `end_pad_layers` and its binding, which
+    // only it called: gf180mcuD's DMF.5 pads poly at a contact, not m1 or
+    // diffusion, and both metals at a via; sky130A asks for none.
+    let (gf180, sky130) = (tech("gf180mcuD"), tech("sky130A"));
+    let layers = |tech: &Tech, cut: &str| {
+        (tech.end_pad_layers(cut))
+            .expect("the cut's layers")
+            .to_vec()
+    };
+    assert_eq!(layers(&gf180, "contact"), ["poly"]);
+    assert_eq!(layers(&gf180, "via1"), ["m1", "m2"]);
+    assert_eq!(layers(&gf180, "via4"), ["m4", "m5"]);
+    for cut in &sky130.pdk().layout.cuts {
+        assert_eq!(
+            layers(&sky130, &cut.name),
+            Vec::<String>::new(),
+            "{}",
+            cut.name
+        );
+    }
+}
+
+#[test]
 fn the_conductors_are_the_layers_that_cuts_join() {
     // tech_test.py's PdkTest.test_kinds_of_layers, of `is_conductor`.
     for pdk in ["gf180mcuD", "sky130A"] {

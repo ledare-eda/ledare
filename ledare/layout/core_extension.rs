@@ -27,8 +27,7 @@
 //! its four ints, which its attributes give without a call (`PyRect`), and
 //! gives back ints, of which the rows' Python makes `Rect`s: Python has one
 //! `Rect`, this one's. A sequence of them is read
-//! in its order, as Python's loop read it, and `covered` and `joined` read
-//! no further than to where they have their answer. A row's `Group`, its
+//! in its order, as Python's loop read it. A row's `Group`, its
 //! MOSFET, a `Dimensions` and the schematic's resistors, capacitors and
 //! diodes are read so too, by their attributes, and the devices' drawings
 //! come back as ints, strs, bools and tuples of them, of which the wrapper
@@ -161,20 +160,6 @@ mod _core {
             self.check(py, self.tech.width(layer))
         }
 
-        fn relaxed_end_cap(&self, py: Python<'_>) -> PyResult<Option<i64>> {
-            self.check(py, self.tech.relaxed_end_cap())
-        }
-
-        fn relaxed_enclosure(
-            &self,
-            py: Python<'_>,
-            layer: &str,
-            cut: &str,
-        ) -> PyResult<Option<(i64, i64)>> {
-            let found = self.check(py, self.tech.relaxed_enclosure(layer, cut))?;
-            Ok(found.map(|e| (e.sides, e.ends)))
-        }
-
         fn relaxed_space(
             &self,
             py: Python<'_>,
@@ -228,37 +213,6 @@ mod _core {
 
         fn conductors(&self) -> Vec<&str> {
             self.tech.conductors()
-        }
-
-        fn end_pad_layers(&self, py: Python<'_>, cut: &str) -> PyResult<Vec<&str>> {
-            let found = self.check(py, self.tech.end_pad_layers(cut))?;
-            Ok(found.iter().map(String::as_str).collect())
-        }
-
-        /// The ends of narrow lines of `layer` at the cut `cut` of layer
-        /// `cut_layer` among `connected`, the cut's net's rectangles of
-        /// `layer`, each line's end and its pad as four ints
-        /// (`end_pads::candidates_at_cut`).
-        #[allow(clippy::type_complexity)]
-        fn end_pad_candidates(
-            &self,
-            py: Python<'_>,
-            cut_layer: &str,
-            cut: &Bound<'_, PyAny>,
-            layer: &str,
-            connected: &Bound<'_, PyAny>,
-        ) -> PyResult<Vec<((i64, i64, i64, i64), (i64, i64, i64, i64))>> {
-            let cut = rect(cut)?;
-            let connected = rects(connected)?;
-            let found = self.check(
-                py,
-                end_pads::candidates_at_cut(&self.tech, cut_layer, &cut, layer, &connected),
-            )?;
-            let out = |r: Rect| (r.x0, r.y0, r.x1, r.y1);
-            Ok(found
-                .into_iter()
-                .map(|c| (out(c.line), out(c.pad)))
-                .collect())
         }
 
         fn is_cut(&self, layer: &str) -> bool {

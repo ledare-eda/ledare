@@ -231,15 +231,6 @@ class PdkTest(unittest.TestCase):
                 tech.name,
             )
 
-    def test_end_pad_layers(self) -> None:
-        """gf180mcuD's DMF.5 pads poly at a contact, not m1 or diffusion,
-        and both metals at a via; sky130A asks for none."""
-        self.assertEqual(self.gf180.end_pad_layers("contact"), ("poly",))
-        self.assertEqual(self.gf180.end_pad_layers("via1"), ("m1", "m2"))
-        self.assertEqual(self.gf180.end_pad_layers("via4"), ("m4", "m5"))
-        for cut in self.sky130.rules.cuts:
-            self.assertEqual(self.sky130.end_pad_layers(cut.name), (), cut.name)
-
     def test_kinds_of_layers(self) -> None:
         for tech in (self.gf180, self.sky130):
             with self.subTest(tech.name):

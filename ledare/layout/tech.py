@@ -25,12 +25,11 @@ from __future__ import annotations
 
 import copy
 import functools
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from typing import Literal
 
 from ledare.layout import _core
-from ledare.layout.geometry import Rect
 from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
 
@@ -142,23 +141,6 @@ class Tech:
         """The minimum width of `layer`'s shapes."""
         return self._core.width(layer)
 
-    def relaxed_end_cap(self) -> int | None:
-        """The end cap that G13 draws a gate's poly at past the diffusion,
-        at a finger's free end: the least (`extension` of poly past
-        diffusion) increased by the descriptor's `relaxed_end_cap_percent`
-        of it, the increase rounded up to the grid. None on a PDK whose
-        descriptor gives no such figure."""
-        return self._core.relaxed_end_cap()
-
-    def relaxed_enclosure(self, layer: str, cut: str) -> Enclosure | None:
-        """The enclosure of `cut` by metal `layer` that G13 draws: each of
-        the least enclosure's figures, on the sides and at the ends,
-        increased by the descriptor's `relaxed_enclosure_percent` of it,
-        the increase rounded up to the grid. None for a layer that isn't a
-        metal, or on a PDK whose descriptor gives no such figure."""
-        found = self._core.relaxed_enclosure(layer, cut)
-        return None if found is None else Enclosure(*found)
-
     def relaxed_space(self, layer: str, other: str | None = None) -> int | None:
         """Ledare's drawn space, beyond the PDK's least (`space`), which
         stays the PDK's: between two nets' shapes of a metal `layer`, by
@@ -210,27 +192,6 @@ class Tech:
         """The conductors that cuts join, bottom up, starting with the first
         one above diffusion and poly ("li" or "m1")."""
         return tuple(self._core.conductors())
-
-    def end_pad_layers(self, cut: str) -> tuple[str, ...]:
-        """The conductors on which the PDK's end-pad guideline asks for a
-        pad wider than a narrow line at `cut`'s end (`Cut.end_pad_layers`
-        in pdk.proto): none on a PDK without one."""
-        return tuple(self._core.end_pad_layers(cut))
-
-    def end_pad_candidates(
-        self, cut_layer: str, cut: Rect, layer: str, connected: Sequence[Rect]
-    ) -> list[tuple[Rect, Rect]]:
-        """The ends of narrow lines of `layer` at the cut `cut` of layer
-        `cut_layer`, among `connected`, the cut's net's rectangles of
-        `layer`, as the PDK's end-pad guideline reads them, each with the
-        pad that it asks for there: G13's reading, which the routing
-        lowering's rooms of the end pads read too (the crate `end_pads`)."""
-        return [
-            (Rect(*line), Rect(*pad))
-            for line, pad in self._core.end_pad_candidates(
-                cut_layer, cut, layer, connected
-            )
-        ]
 
     def is_cut(self, layer: str) -> bool:
         return self._is_cut[layer]

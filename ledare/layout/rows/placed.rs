@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The crate `placed`: what the rows' placement and the routing lowering
-//! both read of native rows, apart from the placement (rows/placed.py,
-//! rows/facing.py and native_ports.py's `vertical_window`), which
-//! ledare.layout._core calls, as the lowering may import it but not the
-//! placement (proposals/done/rows_in_rust.md, "The extension"). The rows' crate
-//! links it too.
+//! both read of native rows, apart from the placement (rows/placed.py and
+//! rows/facing.py call it through ledare.layout._core, as the lowering may
+//! import it but not the placement, proposals/done/rows_in_rust.md, "The
+//! extension"; and the old native_ports.py's `vertical_window`, which
+//! rows/native.rs calls). The rows' crate links it too.
 //!
 //! - The gaps as a layout states them ([`Gap`]), the latch-up reaches and
 //!   steps that placement measures ([`Reach`], [`Apart`], [`StepReach`],

@@ -15,8 +15,8 @@ use tech::Tech;
 pub enum Error {
     /// A rule's.
     Tech(tech::Error),
-    /// No native metal covers it: native_ports.py's `CellError`, with its
-    /// words.
+    /// No native metal covers it: the old native_ports.py's `CellError`,
+    /// with its words.
     Uncovered(String),
     /// A window that Python's `Rect` refuses as empty.
     Empty(geometry::Empty),

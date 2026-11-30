@@ -1336,7 +1336,7 @@ computes it:
   join a cluster that the rule doesn't hold, which the drawn cuts' check
   refuses; or the rule must read each via at its pads' capacity.
 - *Line ends.* Where the PDK asks for end pads at a via's cuts (its end-pad
-  guideline's layers, `Tech.end_pad_layers`), the cuts of a room of two that
+  guideline's layers, `Tech::end_pad_layers`), the cuts of a room of two that
   stand across the line that the via lands on, counted: two cuts across a narrow
   line make it a short line that ends at each cut, each end one that the
   guideline asks a pad for, which the two pads' own corner and the shapes beside

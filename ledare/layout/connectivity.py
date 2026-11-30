@@ -49,12 +49,6 @@ from ledare.layout import _core
 from ledare.layout.cell import Pin, Shape
 from ledare.layout.tech import Tech
 
-# Ledare's n-well, the same on every PDK, which the n-taps in it tie to
-# their net: the well that `finish` gives that net (the crate
-# `connectivity`'s `well_nets`), and that the checks that read a well's net,
-# as the high-voltage wells', count.
-NWELL = "nwell"
-
 
 @dataclass(frozen=True)
 class Problem:

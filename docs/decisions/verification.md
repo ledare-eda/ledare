@@ -4976,13 +4976,13 @@ wells' rule is a well layer, a voltage, a marker, ...") and the pool's results:
 
 - a well is the touching shapes of the rule's layer in the cell, flat, on the
   net that they carry, which each cell's `finish` gives its n-wells, the net of
-  the taps in them, as connectivity.py ties a well to its taps
+  the taps in them, as the crate `connectivity` ties a well to its taps
   (layout_library.md, "Every shape has a net, ..."), named as the cell names it
   (`Nets`: `vdd`, a placed block's other nets `X1/mid`), which is the item,
   without `at_most`; a well that no tap ties, or two nets tie, is the report's
-  error. The check reads no tap, and names no layer of its own: it counts
-  Ledare's n-wells by connectivity.py's layer (`NWELL`), whatever the PDK
-  answers;
+  error. The check reads no tap, and asks the PDK for no layer: it counts
+  Ledare's n-wells by Ledare's own n-well layer, the same on every PDK (its
+  `NWELL`), whatever the PDK answers;
 - a net's voltage is any of its devices' terminals' at a DC state, as the pool
   holds each device at its terminals' voltages, or over an activity's period, as
   its activity benches keep them, and its highest over the conditions at the
