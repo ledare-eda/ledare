@@ -53,8 +53,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from google.protobuf.message import Message
-
 from ledare.circuit import circuit_pb2
 from ledare.pdk import (
     check_estimates,
@@ -86,6 +84,10 @@ CALIBRATION_STAGES = 3
 # The check that reads the channels of its own pool.
 _CHANNELS_READER = "hot_carriers"
 
+# The symmetry check's readings' name, beside the checks that read the
+# electromigration check's pool.
+SYMMETRY = "symmetry"
+
 
 @dataclass(frozen=True)
 class Block:
@@ -93,14 +95,14 @@ class Block:
     target, as errors name it; its PDK; its circuit, the layout's, or a
     variant's schematic's; its spec of data, None of a block without one;
     its parameters; and its use's requirements, None of a block without a
-    spec."""
+    spec, each message's bytes, as a pool's action is given its files."""
 
     target: str
     pdk: pdk_lib.Pdk
     package: circuit_pb2.Package
     spec: data_spec_pb2.DataSpec | None
-    parameters: Message
-    requirements: Message | None
+    parameters: bytes
+    requirements: bytes | None
 
     @staticmethod
     def of(spec: Spec[Any, Any], target: str) -> Block:
@@ -120,8 +122,8 @@ class Block:
             spec.pdk,
             spec.dut.package,
             found,
-            spec.parameters,
-            spec.requirements,
+            spec.parameters.SerializeToString(deterministic=True),
+            spec.requirements.SerializeToString(deterministic=True),
         )
 
 
@@ -172,7 +174,7 @@ def _files(block: Block, directory: Path) -> list[str]:
             _written(
                 directory,
                 "parameters.binpb",
-                block.parameters.SerializeToString(deterministic=True),
+                block.parameters,
             )
         ),
     ]
@@ -188,7 +190,7 @@ def _files(block: Block, directory: Path) -> list[str]:
                 _written(
                     directory,
                     "requirements.binpb",
-                    block.requirements.SerializeToString(deterministic=True),
+                    block.requirements,
                 )
             )
         )
@@ -247,14 +249,46 @@ def _results(flag: str, pool: stages.Pool) -> list[str]:
 
 @dataclass(frozen=True)
 class Written:
-    """The readings of a block's pools that the readings' program wrote, by
-    check (`files`), and what kept the hot carrier check's own pool of
-    channels from being planned or simulated, where it failed, which no
-    other check reads (`channels_failure`), so that its readings alone are
-    missing, as a sweep simulated the channels for that check alone."""
+    """Every file that the readings' program wrote in its directory of
+    them, each by its name less `.binpb`, a check's readings by the check
+    (`paths`, `files`), so that a file that it wrote beyond those asked of
+    it is seen; and what kept the hot carrier check's own pool of channels
+    from being planned or simulated, where it failed, which no other check
+    reads (`channels_failure`), so that its readings alone are missing, as
+    a sweep simulated the channels for that check alone."""
 
-    files: dict[str, bytes]
+    paths: dict[str, Path]
     channels_failure: BaseException | None = None
+
+    def files(self) -> dict[str, bytes]:
+        """Each file's bytes, by its name (`paths`)."""
+        return {name: path.read_bytes() for name, path in self.paths.items()}
+
+
+def wrote(program: str, directory: Path, asked: Collection[str]) -> dict[str, Path]:
+    """Every file in `directory`, which `program` wrote, by its name less
+    `.binpb`, in their names' order: each of `asked`, the names of the
+    files that it was asked to write, and any beside them. Raises a
+    ValueError of two files of one name, as `voltages` beside
+    `voltages.binpb`, naming both, and a FileNotFoundError of one of
+    `asked` that it didn't write, naming it, so that no caller reads a
+    part of what it asked for."""
+    found: dict[str, Path] = {}
+    for path in sorted(directory.iterdir()):
+        name = path.name.removesuffix(".binpb")
+        if name in found:
+            raise ValueError(
+                f"{program} wrote {found[name].name} and {path.name} in "
+                f"{directory}, two files of {name}"
+            )
+        found[name] = path
+    missing = [name for name in asked if name not in found]
+    if missing:
+        raise FileNotFoundError(
+            f"{program} wrote no {', '.join(f'{name}.binpb' for name in missing)} "
+            f"in {directory}, which it was asked to write"
+        )
+    return found
 
 
 def readings(
@@ -273,7 +307,8 @@ def readings(
     carrier check is among them, its own pool of channels too; of the first
     `max_conditions` of the use's conditions alone, where given, as a
     fixture's recording simulates them. Each session takes at most
-    `timeout` seconds. Raises what failed, the channels' pool's too
+    `timeout` seconds. Every file that the program wrote is given, by its
+    name (`Written`). Raises what failed, the channels' pool's too
     (`written`)."""
     found = written(
         block,
@@ -285,7 +320,7 @@ def readings(
     )
     if found.channels_failure is not None:
         raise found.channels_failure
-    return found.files
+    return found.files()
 
 
 def written(
@@ -349,9 +384,7 @@ def written(
     out.mkdir()
     reading += [f"--readings={check}={out / check}.binpb" for check in read]
     programs.ran(READINGS, reading)
-    return Written(
-        {check: (out / f"{check}.binpb").read_bytes() for check in read}, failure
-    )
+    return Written(wrote(READINGS, out, read), failure)
 
 
 def readings_of(
@@ -396,6 +429,30 @@ def symmetry(
     and of `overrides`' figures in place of theirs, those of either that
     are of `estimated`, as the block's pool's action is given them. Each
     session takes at most `timeout` seconds."""
+    return symmetry_written(
+        block,
+        extracted,
+        directory,
+        estimated=estimated,
+        declined=declined,
+        overrides=overrides,
+        timeout=timeout,
+    )[SYMMETRY].read_bytes()
+
+
+def symmetry_written(
+    block: Block,
+    extracted: str,
+    directory: Path,
+    *,
+    estimated: Sequence[estimate_part_pb2.EstimatePart],
+    declined: Collection[str] = (),
+    overrides: Mapping[str, float] = {},
+    timeout: int = 3600,
+) -> dict[str, Path]:
+    """`symmetry`, but every file that the readings' program wrote in its
+    directory of them, each by its name less `.binpb`, its readings by
+    `SYMMETRY`, so that a file that it wrote beyond them is seen."""
     inputs = directory / "inputs"
     arguments = _files(block, inputs)
     arguments.append(
@@ -425,7 +482,8 @@ def symmetry(
         block.pdk,
         timeout,
     )
-    out = directory / "symmetry_readings.binpb"
+    out = directory / "symmetry_readings"
+    out.mkdir()
     programs.ran(
         SYMMETRY_READINGS,
         [
@@ -436,7 +494,7 @@ def symmetry(
                 f"--simulation-mismatch-results={path}"
                 for path in pool.mismatch_results
             ),
-            f"--readings={out}",
+            f"--readings={out / SYMMETRY}.binpb",
         ],
     )
-    return out.read_bytes()
+    return wrote(SYMMETRY_READINGS, out, [SYMMETRY])
