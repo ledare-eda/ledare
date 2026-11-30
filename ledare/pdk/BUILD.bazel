@@ -48,7 +48,6 @@ py_test(
 proto_library(
     name = "rules_proto",
     srcs = ["rules.proto"],
-    deps = ["//drc:rules_proto"],
 )
 
 py_proto_library(

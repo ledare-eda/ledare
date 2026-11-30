@@ -1233,6 +1233,10 @@ fn a_transform_is_written_back_as_gdstk_wrote_it() {
         assert_eq!(gdstk_real(gdstk_real_of(value)), value);
     }
     assert_eq!(gdstk_real_of(-0.0), gds::Real::from_bytes([0; 8]));
+    // Fill retains its historical exponent handling on either side of the
+    // seven-bit range.
+    assert_eq!(gdstk_real_of(2f64.powi(252)).bytes()[0], 0x80);
+    assert_eq!(gdstk_real_of(2f64.powi(-264)).bytes()[0], 0);
     // In a whole GDS, a placement turned -0 degrees is written without one.
     let drawn = library(vec![
         structure(

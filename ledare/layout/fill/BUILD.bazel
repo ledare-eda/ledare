@@ -28,6 +28,8 @@ rust_library(
         "//ledare/layout:eda_rust",
         "//ledare/layout/gds",
         "//ledare/pdk:pdk_rust_proto",
+        "//third_party/gdstk:gdsii",
+        "//third_party/gdstk:repetition",
     ],
 )
 

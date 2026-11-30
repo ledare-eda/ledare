@@ -90,29 +90,9 @@ impl Neighbours {
     }
 }
 
-/// Python's `sum` of `values`, floats, in their order, as CPython 3.12 sums
-/// them (bltinmodule.c's `builtin_sum_impl`): the first added to the int 0,
-/// each next by Neumaier's compensated summation, and the compensation
-/// added at the end where it is other than 0 and finite. None of them gives
-/// 0, as `sum([])` is the int 0.
-pub fn python_sum(mut values: impl Iterator<Item = f64>) -> f64 {
-    let Some(first) = values.next() else {
-        return 0.0;
-    };
-    let (mut total, mut compensation) = (0.0 + first, 0.0);
-    for value in values {
-        let next = total + value;
-        if total.abs() >= value.abs() {
-            compensation += (total - next) + value;
-        } else {
-            compensation += (value - next) + total;
-        }
-        total = next;
-    }
-    if compensation != 0.0 && compensation.is_finite() {
-        total += compensation;
-    }
-    total
+/// Python's float sum in input order, with the empty sum converted to a float.
+pub fn python_sum(values: impl Iterator<Item = f64>) -> f64 {
+    cpython_math::builtin_sum(values).unwrap_or(0.0)
 }
 
 /// `nodes` unpacked into two, as Python's `a, b = card.nodes` refused others.

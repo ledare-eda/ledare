@@ -17,9 +17,23 @@ license(
 )
 
 rust_library(
+    name = "gdsii",
+    srcs = ["gdsii.rs"],
+    crate_name = "gdstk_gdsii",
+    visibility = [
+        "//ledare/layout/fill:__pkg__",
+        "//ledare/layout/gds:__pkg__",
+    ],
+)
+
+rust_library(
     name = "repetition",
     srcs = ["repetition.rs"],
     crate_name = "gdstk_repetition",
+    visibility = [
+        "//ledare/layout/fill:__pkg__",
+        "//ledare/layout/model:__pkg__",
+    ],
 )
 
 rust_test(

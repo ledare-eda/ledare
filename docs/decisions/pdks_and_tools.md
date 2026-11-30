@@ -478,21 +478,26 @@ LVS, which every layout passes, and `extraction`, whose fixtures hold the rule
 rules, ..."); a check supplied by the package cites its ledger entry; later work
 names a step in `rules_steps.txtpb`. The per-PDK coverage test requires the
 proposal's guidance rows, each applicable flagged rule's row, every guideline
-ledger source with its purposes and their attribution, and every case of an
-applicable partial or uncovered entry. A claim about the guideline deck must
-cite a coded guideline entry. Applicability uses required GDS pairs and device
-classes, any-of groups, and named areaid/coreid markers; prose scope names alone
-do not prove applicability. An absent answer must name a missing required
-feature or every option of a missing any-of group. The test resolves references
-and rejects stale answers; a resolved `has` key is a reviewed claim, not proof
-of its implementation. The package owns completeness of IDs against the pinned
-manuals and their keyword sweep, so the index owns Ledare's different question:
-what its layouts can reach and what holds it. A figure chosen by Ledare is named
-as its own; lack of a PDK figure alone is no impossible answer. *Rejected:*
-folding these rows into the sign-off file (most are intent, technique or
-outcome, not hazards); a handwritten ID list in Ledare (a missed manual rule
-could stay missed); a shared completeness verdict in the DRC package (other
-users may draw other layers and classes).
+ledger source, and every case of an applicable partial or uncovered entry. The
+index records source keys and fingerprints for guidance. It reads the published
+wording, kind, and purpose attributions from the ledger and reads
+proposal-backed evidence from the cited line. A change to that evidence needs
+review before its fingerprint is updated. A case whose ledger key contains
+published prose cites the key by its fingerprint. Storing a copy in the index
+would duplicate upstream wording in Ledare. A claim about the guideline deck
+must cite a coded guideline entry. Applicability uses required GDS pairs and
+device classes, any-of groups, and named areaid/coreid markers; prose scope
+names alone do not prove applicability. An absent answer must name a missing
+required feature or every option of a missing any-of group. The test resolves
+references and rejects stale answers; a resolved `has` key is a reviewed claim,
+not proof of its implementation. The package owns completeness of IDs against
+the pinned manuals and their keyword sweep, so the index owns Ledare's different
+question: what its layouts can reach and what holds it. A figure chosen by
+Ledare is named as its own; lack of a PDK figure alone is no impossible answer.
+*Rejected:* folding these rows into the sign-off file (most are intent,
+technique or outcome, not hazards); a handwritten ID list in Ledare (a missed
+manual rule could stay missed); a shared completeness verdict in the DRC package
+(other users may draw other layers and classes).
 
 **Every PDK answers every hazard of `Signoff`: by a deck and its rules, by the
 figures that Ledare's generic check reads, each with its source, or as unchecked
@@ -1939,15 +1944,14 @@ and checked by pinned HawkEye.** Files in `blocks/` and `docs/` use
 [Apache-2.0](../../LICENSES/Apache-2.0.txt). Files in `framework_tests/` and
 `ledare/` use [GPL-3.0-only](../../LICENSES/GPL-3.0-only.txt). The policy in
 [`tools/lint/spdx_policy.bzl`](../../tools/lint/spdx_policy.bzl) lists the file
-extensions and excludes the two PDK rule indexes that quote foundry manuals. A
-textproto's two schema lines follow its SPDX notice where present. Layout and
-sign-off report golden writers use the notices supplied by their Bazel
-declarations. Stick expansion goldens use `.stkexp`, which selects HawkEye's
-script style through the shared extension list. `//:format` runs HawkEye after
-the language formatters. `//:format.check` checks the notices using the same
-policy. Building HawkEye with Cargo would duplicate the binaries the upstream
-release already supplies for the supported hosts. A check for SPDX identifiers
-alone would miss incorrect owners and comment styles.
+extensions that HawkEye checks. A textproto's two schema lines follow its SPDX
+notice where present. Layout and sign-off report golden writers use the notices
+supplied by their Bazel declarations. Stick expansion goldens use `.stkexp`,
+which selects HawkEye's script style through the shared extension list.
+`//:format` runs HawkEye after the language formatters. `//:format.check` checks
+the notices using the same policy. Building HawkEye with Cargo would duplicate
+the binaries the upstream release already supplies for the supported hosts. A
+check for SPDX identifiers alone would miss incorrect owners and comment styles.
 
 **Textprotos are formatted by the pinned LLVM toolchain's clang-format, in
 TextProto mode, through `//:format` and `//:format.check`.** The style uses

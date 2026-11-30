@@ -52,7 +52,10 @@ rust_library(
         "gdstk_held_tests.rs",
     ],
     crate_root = "gdstk_held.rs",
-    deps = [":gds"],
+    deps = [
+        ":gds",
+        "//third_party/gdstk:gdsii",
+    ],
 )
 
 rust_test(

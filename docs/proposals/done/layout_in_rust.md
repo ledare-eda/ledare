@@ -4006,18 +4006,18 @@ port are [cpython_shaped_helpers.md](../cpython_shaped_helpers.md)'s.
   provenance, whose Python git keeps; the next MR that edits each Python file or
   proto names the Rust in its place.
 
-- **The fill's copies of gdstk's reading** (11c-1a): layout/fill/fill.rs holds
-  its own `gdstk_real`, `gdstk_real_of`, `held_properties`, `held_transform` and
-  `DATES`, which `//ledare/layout/gds:gdstk_held` holds for the extraction's
-  flattening. An edit of fill.rs reruns every block's fill, its output the same
-  bytes; so the next MR that changes the fill takes them from the crate, and
-  deletes its copies. Its `gdstk_real_of` differs from the crate's `real_of` at
-  a real's edges: it saturates an exponent below 16^-64 to 0, where gdstk
-  wrapped it, and wraps one above 16^63 as gdstk did, where the crate refuses
-  both. So the switch refuses a magnification or an angle that the fill wrote as
-  a corrupt real, which no layout's GDS holds, and its test says so. That MR
-  moves the crate `eda` into `fill/` too (step 9), which reruns the fill's,
-  LVS's and the extraction's programs.
+- **The fill's copies of gdstk's reading** (11c-1a): fill and extraction share
+  the real-number codec in `//third_party/gdstk:gdsii`. layout/fill/fill.rs
+  still holds its own `held_properties`, `held_transform` and `DATES`, which
+  `//ledare/layout/gds:gdstk_held` holds for the extraction's flattening. An
+  edit of fill.rs reruns every block's fill, its output the same bytes. When
+  consolidating those remaining copies, fill's `gdstk_real_of` differs from the
+  crate's `real_of` at a real's edges: it saturates an exponent below 16^-64 to
+  0, where gdstk wrapped it, and wraps one above 16^63 as gdstk did, where the
+  crate refuses both. So the switch refuses a magnification or an angle that the
+  fill wrote as a corrupt real, which no layout's GDS holds, and its test says
+  so. That MR moves the crate `eda` into `fill/` too (step 9), which reruns the
+  fill's, LVS's and the extraction's programs.
 
 - **The fixture generators' simulator kernel** (!1406, Sol's review): seven of
   the 22 checks' fixture generators, conformance's and those of diode_bias,

@@ -28,14 +28,13 @@
 # that scale, not the rule's zero-capacitance expectation.
 #
 # The extraction reads a copy of the tech file that
-# tools/pdk/sky130_magic_extraction.patch patches; figures quoted from
+# tools/pdk/sky130_magic_extraction.patch patches; figures cited from
 # sky130A-extract.tech are the unmodified installed file's nominal
 # ngspice figures, included by sky130A.tech.
 
-# Ledare's tolerance: 2 %, the accuracy that SkyWater asks of its own
-# extraction's resistances a square, "within 2% of the Sheet Rho Calc
-# using deltaW" (SR.X, resistance-rules.csv, record 5), read here for every
-# figure.
+# Ledare uses a 2 % tolerance for every figure. It comes from SkyWater
+# rule SR.X (resistance-rules.csv, record 5), which compares extracted
+# sheet resistance with a calculation that uses the width bias.
 tolerance: 0.02
 
 rules {
@@ -62,13 +61,15 @@ rules {
         value: 12.8
         file: "docs/rules/rcx/resistance-values.tsv"
         line: 3
-        words: "Local interconnect\t12800"
+        source_line_sha256: "ec0bcf4a90e8daefa1ecba0f51e281eafc62a5b431b8f05ec114c4d8e00fb035"
+        source_number: 1
       }
       bias_nm {
         value: 17
         file: "sky130A/libs.tech/ngspice/sky130_fd_pr__model__r+c.model.spice"
         line: 79
-        words: "li_dw = 0.017u"
+        source_line_sha256: "b7c98bc53f99907ffcc8e074335cc7117fbc3c330fd35a937e88b296b43ea74e"
+        source_number: 1
       }
     }
     held: true
@@ -80,13 +81,15 @@ rules {
         value: 0.125
         file: "docs/rules/rcx/resistance-values.tsv"
         line: 4
-        words: "Metal1\t125"
+        source_line_sha256: "b88c7e83a325bfad17bfd88a5602c31a0635d3bb96de4b0e5f35859cb04363b1"
+        source_number: 2
       }
       bias_nm {
         value: -39
         file: "sky130A/libs.tech/ngspice/sky130_fd_pr__model__r+c.model.spice"
         line: 80
-        words: "m1_dw = -0.039u"
+        source_line_sha256: "94ed564e4631add31c53e904b1a8a7d8bd1a4f70a9f61fdc7b7d67423ce3b3bb"
+        source_number: 2
       }
     }
     held: true
@@ -98,13 +101,15 @@ rules {
         value: 0.125
         file: "docs/rules/rcx/resistance-values.tsv"
         line: 5
-        words: "Metal2\t125"
+        source_line_sha256: "84bf34da10faef0bf0b9540919bb747c2fe3a3c77f5f494e7526a5fb4a168b21"
+        source_number: 2
       }
       bias_nm {
         value: -39
         file: "sky130A/libs.tech/ngspice/sky130_fd_pr__model__r+c.model.spice"
         line: 81
-        words: "m2_dw = -0.039u"
+        source_line_sha256: "c5a9668212d3f58e00bf27153c21223e46ee077159a7eb1bee16e2fc20f3473e"
+        source_number: 2
       }
     }
     held: true
@@ -116,13 +121,15 @@ rules {
         value: 0.047
         file: "docs/rules/rcx/resistance-values.tsv"
         line: 6
-        words: "Metal3\t47"
+        source_line_sha256: "504daeddd5744182216b2cf59e82fb1032781c5e1d3f3972b6ee6c5c56f9aeff"
+        source_number: 2
       }
       bias_nm {
         value: -25
         file: "sky130A/libs.tech/ngspice/sky130_fd_pr__model__r+c.model.spice"
         line: 82
-        words: "m3_dw = -0.025u"
+        source_line_sha256: "2d178f3628841dc194b8ce0468b3c1bff078f65eea56477b1e4cf413ccbe4e9f"
+        source_number: 2
       }
     }
     held: true
@@ -137,7 +144,8 @@ rules {
         value: 0.047
         file: "docs/rules/rcx/resistance-values.tsv"
         line: 6
-        words: "Metal3\t47"
+        source_line_sha256: "504daeddd5744182216b2cf59e82fb1032781c5e1d3f3972b6ee6c5c56f9aeff"
+        source_number: 2
       }
     }
     held: true
@@ -152,7 +160,8 @@ rules {
         value: 0.125
         file: "docs/rules/rcx/resistance-values.tsv"
         line: 5
-        words: "Metal2\t125"
+        source_line_sha256: "84bf34da10faef0bf0b9540919bb747c2fe3a3c77f5f494e7526a5fb4a168b21"
+        source_number: 2
       }
     }
     held: true
@@ -167,7 +176,8 @@ rules {
         value: 0.125
         file: "docs/rules/rcx/resistance-values.tsv"
         line: 4
-        words: "Metal1\t125"
+        source_line_sha256: "b88c7e83a325bfad17bfd88a5602c31a0635d3bb96de4b0e5f35859cb04363b1"
+        source_number: 2
       }
     }
     held: true
@@ -182,7 +192,8 @@ rules {
         value: 12.8
         file: "docs/rules/rcx/resistance-values.tsv"
         line: 3
-        words: "Local interconnect\t12800"
+        source_line_sha256: "ec0bcf4a90e8daefa1ecba0f51e281eafc62a5b431b8f05ec114c4d8e00fb035"
+        source_number: 1
       }
     }
     held: true
@@ -191,7 +202,8 @@ rules {
       value: 12.2
       file: "sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical.spice"
       line: 23
-      words: "rl1=12.2"
+      source_line_sha256: "9d99b1dc9f8644b6691db948fff74ed6e6ef6181e6902aefe073df1021aea932"
+      source_number: 2
     }
   }
 }
@@ -203,7 +215,8 @@ rules {
         value: 48.2
         file: "docs/rules/rcx/resistance-values.tsv"
         line: 2
-        words: "Poly\t48200"
+        source_line_sha256: "b3bc8323905ec4d5afeede194d269c7bee1301c0e2034a54dd1dc1e8dd4c5919"
+        source_number: 1
       }
     }
     held: true
@@ -221,7 +234,8 @@ rules {
         value: 120
         file: "docs/rules/rcx/resistance-values.tsv"
         line: 12
-        words: "N-diffusion\t120000"
+        source_line_sha256: "cfa6e50869dcc49b7db1e717eebebb83673ddb5f7eca4b16cda14a38685a6742"
+        source_number: 1
       }
     }
     held: true
@@ -242,19 +256,22 @@ rules {
         value: 182
         file: "sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical.spice"
         line: 15
-        words: "rcn=182"
+        source_line_sha256: "913ba8aae33fdb1da2fdaf6e7a7c58f50e868bffe17063c53a311a1715ff40e1"
+        source_number: 1
       }
       sheet {
         value: 12.8
         file: "docs/rules/rcx/resistance-values.tsv"
         line: 3
-        words: "Local interconnect\t12800"
+        source_line_sha256: "ec0bcf4a90e8daefa1ecba0f51e281eafc62a5b431b8f05ec114c4d8e00fb035"
+        source_number: 1
       }
       bias_nm {
         value: 17
         file: "sky130A/libs.tech/ngspice/sky130_fd_pr__model__r+c.model.spice"
         line: 79
-        words: "li_dw = 0.017u"
+        source_line_sha256: "b7c98bc53f99907ffcc8e074335cc7117fbc3c330fd35a937e88b296b43ea74e"
+        source_number: 1
       }
     }
     recorded: 32.81
@@ -280,7 +297,8 @@ rules {
         value: 4.5
         file: "docs/rules/rcx/resistance-values.tsv"
         line: 20
-        words: "VIA\t4500"
+        source_line_sha256: "75227493f82e5cefd758693ac3ca8d75440595ff47aefbed768d88ccee85b6f5"
+        source_number: 1
       }
     }
     held: true
@@ -296,7 +314,8 @@ rules {
         value: 9.3
         file: "sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical.spice"
         line: 31
-        words: "rcl1=9.3"
+        source_line_sha256: "66e37a7a60105ccdc03dab9a17b93b49bda7d3ef821c1683908a4b80ab186475"
+        source_number: 2
       }
     }
     held: true
@@ -304,7 +323,8 @@ rules {
       value: 152
       file: "docs/rules/rcx/resistance-values.tsv"
       line: 19
-      words: "MCON contact\t152000"
+      source_line_sha256: "3152e84b264ce6150b094f0ace8d64ac9b1c78629d8256ec149b66b0627c5965"
+      source_number: 1
     }
   }
 }
@@ -322,7 +342,8 @@ rules {
         value: 145.28
         file: "sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical.spice"
         line: 30
-        words: "rcp1=145.28"
+        source_line_sha256: "26431450049efc22761969086847daa64d1a4fcc668265a0945dbc7eb53b2f7e"
+        source_number: 2
       }
     }
     held: true
@@ -330,13 +351,15 @@ rules {
       value: 152
       file: "sky130A/libs.tech/magic/sky130A-extract.tech"
       line: 130
-      words: "contact pc,xpc\t\t\t152000"
+      source_line_sha256: "45272b3c7c3b765e89de9a9031bd2651e0a5b29b960f51ead7205a41d1feb5bd"
+      source_number: 1
     }
     disagreeing {
       value: 15
       file: "docs/rules/rcx/resistance-values.tsv"
       line: 18
-      words: "LICON contact\t15000"
+      source_line_sha256: "294dbe695cc37cbcf5f1dd48c68fb68be062d3fda55a4bd35a8cf445d54ce101"
+      source_number: 1
     }
   }
 }
@@ -351,7 +374,8 @@ rules {
         value: 182
         file: "sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical.spice"
         line: 15
-        words: "rcn=182"
+        source_line_sha256: "913ba8aae33fdb1da2fdaf6e7a7c58f50e868bffe17063c53a311a1715ff40e1"
+        source_number: 1
       }
     }
     held: true
@@ -359,13 +383,15 @@ rules {
       value: 185
       file: "sky130A/libs.tech/magic/sky130A-extract.tech"
       line: 124
-      words: "contact ndc,nsc\t\t185000"
+      source_line_sha256: "cb92c93924b2b357b69d63de129692228233b7ed123340c9ec8bf781908f1798"
+      source_number: 1
     }
     disagreeing {
       value: 15
       file: "docs/rules/rcx/resistance-values.tsv"
       line: 18
-      words: "LICON contact\t15000"
+      source_line_sha256: "294dbe695cc37cbcf5f1dd48c68fb68be062d3fda55a4bd35a8cf445d54ce101"
+      source_number: 1
     }
   }
   # The pinned tech file's contact on p+ diffusion is 2.5 % under the
@@ -379,7 +405,8 @@ rules {
         value: 600
         file: "sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical.spice"
         line: 16
-        words: "rcp=600"
+        source_line_sha256: "eee3fbf11483d634f84f1263d8a5006659715e6ae1faba00d9ea86d1a9a98b09"
+        source_number: 1
       }
     }
     held: true
@@ -387,13 +414,15 @@ rules {
       value: 585
       file: "sky130A/libs.tech/magic/sky130A-extract.tech"
       line: 126
-      words: "contact pdc,psc\t\t585000"
+      source_line_sha256: "0344a563dfcdb30aab5f3bdbceea544e9b36b2360ed5fa45fd856167c9a5aef7"
+      source_number: 1
     }
     disagreeing {
       value: 15
       file: "docs/rules/rcx/resistance-values.tsv"
       line: 18
-      words: "LICON contact\t15000"
+      source_line_sha256: "294dbe695cc37cbcf5f1dd48c68fb68be062d3fda55a4bd35a8cf445d54ce101"
+      source_number: 1
     }
   }
 }
@@ -416,7 +445,8 @@ rules {
         value: 105.860
         file: "sky130A/libs.tech/magic/sky130A-extract.tech"
         line: 296
-        words: "defaultareacap     *poly active 105.860"
+        source_line_sha256: "f3d3d398ba5ddbe8d7602ab30533e5bc3d9f83e74d47eb3f2b65e66f9caa1448"
+        source_number: 1
       }
     }
     held: true
@@ -436,7 +466,8 @@ rules {
         value: 51.846
         file: "docs/rules/rcx/capacitance-fringe-downward.tsv"
         line: 2
-        words: "Local interconnect\t51.846"
+        source_line_sha256: "8e3e17eb079d46ec82f096635358aa5cbd8e350bdcffd864b08aeac3cd68b392"
+        source_number: 1
       }
       beyond_nm: 200
     }
@@ -451,7 +482,8 @@ rules {
         value: 10.710
         file: "sky130A/libs.tech/magic/sky130A-extract.tech"
         line: 295
-        words: "defaultsidewall    *poly active 10.710 -0.063"
+        source_line_sha256: "6b233c6abd2be247c46e23ff39bf7423929e3f77a86f24911a160ce176557d0c"
+        source_number: 1
       }
     }
     held: true
@@ -479,13 +511,15 @@ rules {
         value: 105.860
         file: "sky130A/libs.tech/magic/sky130A-extract.tech"
         line: 296
-        words: "defaultareacap     *poly active 105.860"
+        source_line_sha256: "f3d3d398ba5ddbe8d7602ab30533e5bc3d9f83e74d47eb3f2b65e66f9caa1448"
+        source_number: 1
       }
       perimeter_cap {
         value: 47.175
         file: "sky130A/libs.tech/magic/sky130A-extract.tech"
         line: 297
-        words: "defaultperimeter   *poly active 47.175"
+        source_line_sha256: "2aea96d53aa43ad63e2c81ca2aa57359143a89e17bc2c193db0f9f8ad6b6da75"
+        source_number: 1
       }
     }
     held: true
@@ -503,13 +537,15 @@ rules {
         value: 105.860
         file: "sky130A/libs.tech/magic/sky130A-extract.tech"
         line: 296
-        words: "defaultareacap     *poly active 105.860"
+        source_line_sha256: "f3d3d398ba5ddbe8d7602ab30533e5bc3d9f83e74d47eb3f2b65e66f9caa1448"
+        source_number: 1
       }
       perimeter_cap {
         value: 47.175
         file: "sky130A/libs.tech/magic/sky130A-extract.tech"
         line: 297
-        words: "defaultperimeter   *poly active 47.175"
+        source_line_sha256: "2aea96d53aa43ad63e2c81ca2aa57359143a89e17bc2c193db0f9f8ad6b6da75"
+        source_number: 1
       }
     }
     held: true
@@ -527,13 +563,15 @@ rules {
         value: 105.860
         file: "sky130A/libs.tech/magic/sky130A-extract.tech"
         line: 296
-        words: "defaultareacap     *poly active 105.860"
+        source_line_sha256: "f3d3d398ba5ddbe8d7602ab30533e5bc3d9f83e74d47eb3f2b65e66f9caa1448"
+        source_number: 1
       }
       perimeter_cap {
         value: 47.175
         file: "sky130A/libs.tech/magic/sky130A-extract.tech"
         line: 297
-        words: "defaultperimeter   *poly active 47.175"
+        source_line_sha256: "2aea96d53aa43ad63e2c81ca2aa57359143a89e17bc2c193db0f9f8ad6b6da75"
+        source_number: 1
       }
     }
     held: true
@@ -549,13 +587,15 @@ rules {
         value: 105.860
         file: "sky130A/libs.tech/magic/sky130A-extract.tech"
         line: 296
-        words: "defaultareacap     *poly active 105.860"
+        source_line_sha256: "f3d3d398ba5ddbe8d7602ab30533e5bc3d9f83e74d47eb3f2b65e66f9caa1448"
+        source_number: 1
       }
       perimeter_cap {
         value: 47.175
         file: "sky130A/libs.tech/magic/sky130A-extract.tech"
         line: 297
-        words: "defaultperimeter   *poly active 47.175"
+        source_line_sha256: "2aea96d53aa43ad63e2c81ca2aa57359143a89e17bc2c193db0f9f8ad6b6da75"
+        source_number: 1
       }
     }
     held: true
@@ -579,13 +619,15 @@ rules {
         value: 45.560
         file: "sky130A/libs.tech/magic/sky130A-extract.tech"
         line: 318
-        words: "defaultsidewall    allm1 metal1 45.560 0.268"
+        source_line_sha256: "c179fa0eb568a0e9a8628ce5823625964bc2482cc49a246157dc0418248aedd5"
+        source_number: 3
       }
       offset_um {
         value: 0.268
         file: "sky130A/libs.tech/magic/sky130A-extract.tech"
         line: 318
-        words: "defaultsidewall    allm1 metal1 45.560 0.268"
+        source_line_sha256: "c179fa0eb568a0e9a8628ce5823625964bc2482cc49a246157dc0418248aedd5"
+        source_number: 4
       }
       gap_nm: 1000
     }
@@ -599,13 +641,15 @@ rules {
         value: 45.560
         file: "sky130A/libs.tech/magic/sky130A-extract.tech"
         line: 318
-        words: "defaultsidewall    allm1 metal1 45.560 0.268"
+        source_line_sha256: "c179fa0eb568a0e9a8628ce5823625964bc2482cc49a246157dc0418248aedd5"
+        source_number: 3
       }
       offset_um {
         value: 0.268
         file: "sky130A/libs.tech/magic/sky130A-extract.tech"
         line: 318
-        words: "defaultsidewall    allm1 metal1 45.560 0.268"
+        source_line_sha256: "c179fa0eb568a0e9a8628ce5823625964bc2482cc49a246157dc0418248aedd5"
+        source_number: 4
       }
       gap_nm: 2000
     }

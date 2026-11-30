@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 # proto-file: ledare/pdk/rules.proto
 # proto-message: ledare.RulesIndex
 
@@ -6,23 +9,23 @@ inventory: "SKY130"
 # The inventory's cells that name several rows, each a cell as the
 # section gives it and the IDs that it names.
 groups {
-  label: "denmos.9a, denmos.9b, depmos.9a, depmos.9b"
+  label_sha256: "eb7abfed7a847114b10e54d1a6db541b95e7653f44c9a8ccc1a800a4a2b89483"
   ids: [ "denmos.9a", "denmos.9b", "depmos.9a", "depmos.9b" ]
 }
 groups {
-  label: "vhvi.vhv.1, vhvi.vhv.2, vhvi.vhv.3, vhvi.vhv.4, vhvi.vhv.6"
+  label_sha256: "268e606a69357ed4740965d068c7ebd3f965e2b4a6942cb5177a20038e4d96a1"
   ids: [ "vhvi.vhv.1", "vhvi.vhv.2", "vhvi.vhv.3", "vhvi.vhv.4", "vhvi.vhv.6" ]
 }
 groups {
-  label: "m1.X.1, m2.X.1, m3.X.1, m4.X.1 (rendered \"m1.-\" to \"m4.-\")"
+  label_sha256: "d2192a08932dca30f2485be06a9f978027801e9b17b599fe34453161b06675c0"
   ids: [ "m1.X.1", "m2.X.1", "m3.X.1", "m4.X.1" ]
 }
 groups {
-  label: "m1.pd.1, m2.pd.1, m3.pd.1, m4.pd.1"
+  label_sha256: "cd07fd42a0a5abab9b52fa7d6b98f900e862d687d3d853a66928a22e9823e63f"
   ids: [ "m1.pd.1", "m2.pd.1", "m3.pd.1", "m4.pd.1" ]
 }
 groups {
-  label: "m1.pd.2a to m4.pd.2b (8 rows, A)"
+  label_sha256: "8885fdce45902b9736e5f234fcf470b610305e2fa1ddd5a22554e353fe24893c"
   ids: [
     "m1.pd.2a",
     "m1.pd.2b",
@@ -35,51 +38,38 @@ groups {
   ]
 }
 groups {
-  label: "POLYRCD, POLYRSPC"
+  label_sha256: "966055e0fa547ed710f35e3fa60200513c6c0923108a91e394f601c2b98c836a"
   ids: [ "POLYRCD", "POLYRSPC" ]
 }
 groups {
-  label: "areaid.sf, areaid.sl (81:7), areaid.sr"
+  label_sha256: "7bde00594de1e655fa939f31ee1426a7276023531b59df71eeb0c4604572a54b"
   ids: [ "areaid.sf", "areaid.sl", "areaid.sr" ]
 }
 rules {
   id: "pwres.1.-"
   source: "p056-pwres_dotdash_dotdash.csv:2"
-  words: "Pwell resistor has to be enclosed by the res layer"
   whole {
     absent {
       reason: "The descriptor has no pwell resistor device class."
       classes: "sky130_fd_pr__res_iso_pw"
     }
   }
-  source_quote: "Pwell resistor has to be enclosed by the res layer"
-  purposes {
-    purpose: electrical_performance
-    source: package_reading
-    reason: "Res enclosure gives extraction an unambiguous pwell resistor body, so modeled resistance follows the intended geometry."
-  }
+  source_sha256: "2682cf7231e1ff4991c65f850f669d18b24fdb26aad7c3d689f69fe12fc14329"
 }
 rules {
   id: "areaid.1"
   source: "errors.csv:areaid.1"
-  words: "r1132: Unapproved cells contain areaid.ce layer"
   whole {
     absent {
       reason: "The descriptor has no areaid.ce layer or coreid area."
       layers { name: "areaid.ce" gds_layer: 81 gds_datatype: 2 }
     }
   }
-  source_quote: "r1132: Unapproved cells contain areaid.ce layer"
-  purposes {
-    purpose: other_purpose
-    source: package_reading
-    reason: "Restricting areaid.ce to approved cells enforces the technology-approval condition."
-  }
+  source_sha256: "b87a1fe42264103a550cef7211bfae60c45776d1cc378a7f4d77842916b7b1c9"
 }
 rules {
   id: "li.2.-"
   source: "p035-li_dotdash_dotdash.csv:4"
-  words: "Maximum LI length-to-width ratio without licon or mcon: 10"
   parts {
     intent { answer: "All LI drawn by Ledare" }
     technique {
@@ -91,17 +81,11 @@ rules {
     }
     outcome { answer: "Has: an excessive uncontacted stretch is reported" }
   }
-  source_quote: "Max ratio of length to width of LI without licon or mcon"
-  purposes {
-    purpose: electrical_performance
-    source: package_reading
-    reason: "Limiting unsupported LI length relative to width encourages contact coverage and limits the path resistance."
-  }
+  source_sha256: "15818b6f062f2a5864032bcd7f40ad7563a4392f16502ca2a8d96be7c96d65a7"
 }
 rules {
   id: "x.4"
   source: "p018-x_dotdash.csv:12"
-  words: "\"Electrical DR cover layout guidelines for electromigration\""
   parts {
     intent { answer: "All" }
     technique { answer: "Has: `width` and via arrays" }
@@ -112,17 +96,11 @@ rules {
     }
     outcome { answer: "Has: the pool\'s currents" }
   }
-  source_quote: "Electrical DR cover layout guidelines for electromigration"
-  purposes {
-    purpose: reliability
-    source: stated
-    manual_words: "electromigration"
-  }
+  source_sha256: "df5c4870bbe72b3f102c2242594640996583086af511bcc379e67e8eac195e0f"
 }
 rules {
   id: "licon.12"
   source: "p034-licon_dotdash.csv:25"
-  words: "\"Max SD width without licon\": 5.7 µm"
   parts {
     intent { answer: "All" }
     technique {
@@ -136,17 +114,11 @@ rules {
       answer: "Has: as DMF.4, at sky130A\'s rsh of 1.0 Ω a square (nfet_01v8): the squares that the extraction writes, which SkyWater\'s extraction rules ask for (rcx, SR.diff.2) by equations that aren\'t in the pinned sources, count the spreading along a stretch of the gate without a licon, Ledare\'s estimate in BSIM4\'s geometry forms"
     }
   }
-  source_quote: "Max SD width without licon"
-  purposes {
-    purpose: electrical_performance
-    source: package_reading
-    reason: "The contact-coverage limit keeps wide source/drain regions connected through licon."
-  }
+  source_sha256: "d4b8e3b0a85977b23a0eee880e3f9a30344506e0f71df83042cae3d9edb6f2f5"
 }
 rules {
   id: "li.2"
   source: "docs/proposals/done/pdk_rules.md:1199"
-  words: "\"Max ratio of length to width of LI without licon or mcon\": 10"
   parts {
     intent { answer: "All" }
     technique { answer: "Has: the rows\' and the lowering\'s li" }
@@ -156,257 +128,166 @@ rules {
     }
     outcome { answer: "Has: the extraction\'s li resistance" }
   }
-  source_quote: "\"Max ratio of length to width of LI without licon or mcon\": 10"
+  source_sha256: "bb18e72d18b0d140235c9ad47d109bb66fdbb6ad8bf9da55ad26b275dc9e4776"
 }
 rules {
   id: "x.7"
   source: "p018-x_dotdash.csv:15"
-  words: "\"Mask layer line and space checks must be done on all layers (checked with s.x rules)\""
   whole { chip: "The chip\'s: the foundry\'s checks of the mask data" }
-  source_quote: "Mask layer line and space checks must be done on all layers (checked with s.x rules)"
-  purposes {
-    purpose: manufacturing_yield
-    source: package_reading
-    reason: "Applying line and space checks across mask layers avoids unmanufacturable features."
-  }
+  source_sha256: "31a40a6c716bd87b546715389d28c537a84ce0262ee96d83b0c265f5ea3607ab"
 }
 rules {
   id: "x.8"
   source: "p018-x_dotdash.csv:16"
-  words: "\"Use of areaid \"core\" layer (\"coreid\") must be approved by technology\""
   whole {
     absent {
       reason: "The descriptor lacks a prerequisite of this rule."
       layers { name: "areaid.ce" gds_layer: 81 gds_datatype: 2 }
     }
   }
-  source_quote: "Use of areaid \"core\" layer (\"coreid\") must be approved by technology"
-  purposes {
-    purpose: other_purpose
-    source: package_reading
-    reason: "Technology approval of coreid use is a design-authorization condition, not a stated physical purpose."
-  }
+  source_sha256: "f80e059594db4fe251c50b2aae6fbce92df91d64b43432be3e4b1e860b16dc1b"
 }
 rules {
   id: "difftap.12"
   source: "p026-difftap_dotdash.csv:15"
-  words: "\"ESD_nwell_tap is considered shorted to the abutting diff\""
   whole {
     absent {
       reason: "Ledare's descriptor cannot draw areaid.ed (81/19)."
       layers { name: "areaid.ed" gds_layer: 81 gds_datatype: 19 }
     }
   }
-  source_quote: "ESD_nwell_tap is considered shorted to the abutting diff"
-  purposes {
-    purpose: other_purpose
-    source: package_reading
-    reason: "This row supplies a net-equivalence convention for connectivity review; it gives no device-performance target."
-  }
+  source_sha256: "3bf2f26140e57d62092777f2768a20dd84284aea3817465bfdaf96c433673845"
 }
 rules {
   id: "m1.11"
   source: "p038-m1_dotdash.csv:15"
-  words: "\"Max width of metal1after slotting\", flagged CU"
   whole { no_requirement: "Doesn\'t apply: a copper back end\'s" }
-  source_quote: "Max width of metal1after slotting"
-  purposes {
-    purpose: manufacturing_yield
-    source: package_reading
-    reason: "The copper metal width after slotting is a pattern manufacturability limit."
-  }
+  source_sha256: "c7f66fc3792c1f3210f15c1b71da835a01cfd80e034105aa3e51b7cca7193005"
 }
 rules {
   id: "mf.17"
   source: "p046-mf_dotdash.csv:18"
-  words: "\"Offset between fuse_shields center and fuse center\""
   whole {
     absent {
       reason: "Doesn\'t apply: no metal fuse"
       layers { name: "met4.fuse" gds_layer: 71 gds_datatype: 17 }
     }
   }
-  source_quote: "Offset between fuse_shields center and fuse center"
-  purposes {
-    purpose: manufacturing_yield
-    source: package_reading
-    reason: "Centering fuse shields on the fuse controls alignment of the patterned fuse structure."
-  }
+  source_sha256: "1804886796113d49ba953e7788a9b357b2bc0c436538567ec31f18172a346d3c"
 }
 rules {
   id: "hvdifftap.25"
   source: "p048-hvdifftap_dotdash.csv:15"
-  words: "\"Min space of N+ Hdiff inside HVI across non-abutting P+_tap\""
   whole {
     absent {
-      reason: "Doesn\'t apply: no `hvi` in the descriptor\'s layout, which defines \"thick oxide for high voltage devices\", so no block draws a 5 V device"
+      reason: "Doesn't apply: no `hvi` in the descriptor's layout, so no block draws a 5 V device"
       layers { name: "hvi" gds_layer: 75 gds_datatype: 20 }
     }
   }
-  source_quote: "Min space of N+ Hdiff inside HVI across non-abutting P+_tap"
-  purposes {
-    purpose: reliability
-    source: package_reading
-    reason: "Spacing high-voltage diffusion from the opposing tap protects high-voltage isolation."
-  }
+  source_sha256: "3d8fd8527a70e5428277b732dfead11039dc83062689225a5e75a4c84062d762"
 }
 rules {
   id: "denmos.9a"
   source: "p050-denmos_dotdash.csv:10"
-  words: "Bevels of drain-extended devices"
   whole {
     absent {
       reason: "The descriptor lacks a prerequisite of this rule."
       classes: "sky130_fd_pr__nfet_g5v0d16v0"
     }
   }
-  source_quote: "All bevels on nwell are 45 degree, 0.43 µm from corners"
-  purposes {
-    purpose: reliability
-    source: package_reading
-    reason: "Beveling corners on this 16 V drain-extended device reduces electric-field crowding and the risk of breakdown."
-  }
+  source_sha256: "64e5df6e850d98a0b7caa535c5dd4d68272db7b45b77808563239034a0b7058d"
 }
 rules {
   id: "denmos.9b"
   source: "p050-denmos_dotdash.csv:11"
-  words: "Bevels of drain-extended devices"
   whole {
     absent {
       reason: "The descriptor lacks a prerequisite of this rule."
       classes: "sky130_fd_pr__nfet_g5v0d16v0"
     }
   }
-  source_quote: "All bevels on de_nFet_drain are 45 degree, 0.05 µm from corners"
-  purposes {
-    purpose: reliability
-    source: package_reading
-    reason: "Beveling corners on this 16 V drain-extended device reduces electric-field crowding and the risk of breakdown."
-  }
+  source_sha256: "af7d78e904e7c935b971e4f1a4c356315e762f762be5f33b37b3782b69b478cf"
 }
 rules {
   id: "depmos.9a"
   source: "p051-depmos_dotdash.csv:10"
-  words: "Bevels of drain-extended devices"
   whole {
     absent {
       reason: "The descriptor lacks a prerequisite of this rule."
       classes: "sky130_fd_pr__pfet_g5v0d16v0"
     }
   }
-  source_quote: "All bevels on nwell hole are 45 degree, 0.43 µm from corners"
-  purposes {
-    purpose: reliability
-    source: package_reading
-    reason: "Beveling corners on this 16 V drain-extended device reduces electric-field crowding and the risk of breakdown."
-  }
+  source_sha256: "776d33e15d23da835c7360d07b86758adeb692ee07ecdb6ee832951f2600f8c3"
 }
 rules {
   id: "depmos.9b"
   source: "p051-depmos_dotdash.csv:11"
-  words: "Bevels of drain-extended devices"
   whole {
     absent {
       reason: "The descriptor lacks a prerequisite of this rule."
       classes: "sky130_fd_pr__pfet_g5v0d16v0"
     }
   }
-  source_quote: "All bevels on de_pFet_drain are 45 degree, 0.05 µm from corners"
-  purposes {
-    purpose: reliability
-    source: package_reading
-    reason: "Beveling corners on this 16 V drain-extended device reduces electric-field crowding and the risk of breakdown."
-  }
+  source_sha256: "119601a3ac69a713b2321190f2c4b6a307f73b8189a283d42f6dc6fab414d8ee"
 }
 rules {
   id: "hv.X.6"
   source: "p054-hv_dotdash_dotdash.csv:6"
-  words: "\"Nwell biased at voltages >= 7.2V must be tagged with text \'shv_nwell\'\""
   whole {
     absent {
       reason: "Doesn\'t apply: no `hvi`, so no block draws a 5 V device, whose well could reach 7.2 V; the core devices\' ranges end at 1.95 V"
       layers { name: "text" gds_layer: 83 gds_datatype: 44 }
     }
   }
-  source_quote: "Nwell biased at voltages >= 7.2V must be tagged with text \"shv_nwell\""
-  purposes {
-    purpose: reliability
-    source: package_reading
-    reason: "Without the high-voltage tag, a highly biased nwell can miss the isolation checks intended to prevent breakdown."
-  }
+  source_sha256: "818ada5f4a7be4ce929e8adcde4592613c16502c0b160197e924f983e2970e70"
 }
 rules {
   id: "vhvi.vhv.1"
   source: "p055-vhvi_dotdash_dotdash.csv:2"
-  words: "Terminals at 12 V (16 V most) tagged by vhvi"
   whole {
     absent {
       reason: "Doesn\'t apply: no vhvi"
       layers { name: "vhvi" gds_layer: 74 gds_datatype: 21 }
     }
   }
-  source_quote: "Terminals operating at nominal 12V (maximum 16V) bias must be tagged as Very-High-Voltage (VHV) using vhvi:dg layer"
-  purposes {
-    purpose: reliability
-    source: package_reading
-    reason: "Without the VHV tag, nominal 12 V terminals and their connected features can miss high-voltage isolation review, increasing breakdown risk."
-  }
+  source_sha256: "ab59be66fae6415c11e3657ec387e04997b6554f1e09ee7ba0e014e5657ec761"
 }
 rules {
   id: "vhvi.vhv.2"
   source: "p055-vhvi_dotdash_dotdash.csv:3"
-  words: "Terminals at 12 V (16 V most) tagged by vhvi"
   whole {
     absent {
       reason: "Doesn\'t apply: no vhvi"
       layers { name: "vhvi" gds_layer: 74 gds_datatype: 21 }
     }
   }
-  source_quote: "A source or drain of a drain-extended device can be tagged by vhvi:dg. A device with either source or drain (not both) tagged with vhvi:dg serves as a VHV propagation stopper"
-  purposes {
-    purpose: reliability
-    source: package_reading
-    reason: "Tagging a single drain-extended terminal defines where VHV propagation must stop."
-  }
+  source_sha256: "539173b06e1e07718aefec1bfb7f9e7367046c5d711ddcf4f9f12d04355c0b5e"
 }
 rules {
   id: "vhvi.vhv.3"
   source: "p055-vhvi_dotdash_dotdash.csv:4"
-  words: "Terminals at 12 V (16 V most) tagged by vhvi"
   whole {
     absent {
       reason: "Doesn\'t apply: no vhvi"
       layers { name: "vhvi" gds_layer: 74 gds_datatype: 21 }
     }
   }
-  source_quote: "Any feature connected to VHVSourceDrain becomes a very-high-voltage feature"
-  purposes {
-    purpose: reliability
-    source: package_reading
-    reason: "Propagating VHV status along source/drain connections identifies features needing high-voltage treatment."
-  }
+  source_sha256: "8423d008aa1ae5fa9bc514929bde5eaa7705c6ddd17d0bf8298638f79a190f82"
 }
 rules {
   id: "vhvi.vhv.4"
   source: "p055-vhvi_dotdash_dotdash.csv:5"
-  words: "Terminals at 12 V (16 V most) tagged by vhvi"
   whole {
     absent {
       reason: "Doesn\'t apply: no vhvi"
       layers { name: "vhvi" gds_layer: 74 gds_datatype: 21 }
     }
   }
-  source_quote: "Any feature connected to VHVPoly becomes a very-high-voltage feature"
-  purposes {
-    purpose: reliability
-    source: package_reading
-    reason: "Propagating VHV status along poly connections identifies features needing high-voltage treatment."
-  }
+  source_sha256: "c2aa20ae3ab0aae16433fecb6fb32d926b144c37e6e8adb8f0b88526201edd7e"
 }
 rules {
   id: "vhvi.vhv.6"
   source: "p055-vhvi_dotdash_dotdash.csv:7"
-  words: "Terminals at 12 V (16 V most) tagged by vhvi"
   whole {
     absent {
       reason: "Doesn\'t apply: no vhvi"
@@ -414,26 +295,19 @@ rules {
       layers { name: "vhvi" gds_layer: 74 gds_datatype: 21 }
     }
   }
-  source_quote: "Poly resistor can act as a VHV propagation stopper. For this, it should be tagged with text \"vhv_block\""
-  purposes {
-    purpose: reliability
-    source: package_reading
-    reason: "The resistor stopper tag defines where VHV propagation must stop."
-  }
+  source_sha256: "70faeb15598e2b6c484324f7140097cb3d35df2dbf6703996eb8de77b8867fb7"
 }
 rules {
   id: "pwres.1"
   source: "docs/proposals/done/pdk_rules.md:1214"
-  words: "\"Pwell resistor has to be enclosed by the res layer\""
   whole {
     absent { reason: "Doesn\'t apply: no p-well resistor class" classes: "p" }
   }
-  source_quote: "\"Pwell resistor has to be enclosed by the res layer\""
+  source_sha256: "ec654e15e84114970bce7e2488f6ef3c3148797b2542926515e2fdddc3747b20"
 }
 rules {
   id: "x.22"
   source: "p018-x_dotdash.csv:38"
-  words: "\"No floating interconnects (poly, li1, met1-met5) or capm allowed\""
   parts {
     intent { answer: "All" }
     technique { answer: "Has: every shape has a net" }
@@ -443,48 +317,43 @@ rules {
     }
     outcome { answer: "No: cause unstated, as the legend\'s" }
   }
-  source_quote: "| No floating interconnects (poly, li1, met1-met5) or capm allowed; Rule flags interconnects with no path to poly, difftap or metal pins. Exempt floating layers can be excluded using poly_float, li1_float, m1_float, m2_float, m3_float, m4_float and m5_float text labels. Also flags an error if these text labels are placed on connected layers (not floating) and if the labels are not over the appropriate metal layer. | If floating interconnects need to be connected at a higher level (Parent IP or Full chip), such floating interconnects can be exempted using poly_tie, li1_tie, m1_tie, m2_tie, m3_tie, m4_tie and m5_tie text labels. | It is the responsibility of the IP owner and chip/product owner to communicate and agree to the node each of these texted lines is connected to, if there is any risk to how a line is tied, and to what node. | Only metals outside :drc_tag:`areaid.stdcell` are checked. | The following are exempt from x.22 violations: _techCD_ , inductor.dg, modulecut, capacitors and s8blerf The \'notPublicCell\' switch will deactivate this rule"
+  source_sha256: "fd11e10021c79c440f0343b032d9bd5f5cd0b6c9b44b71cd38ac619c3a2f6840"
 }
 rules {
   id: "m1.X.1"
   source: "docs/proposals/done/pdk_rules.md:1224"
-  words: "Errors where a 700 × 700 µm window\'s metal density falls short under waffle drops; \"Exclude cells whose area is below 40Kum2\""
   whole {
     chip: "The chip\'s: windows of 700 µm under waffle drops, which every block\'s box carries over its own fill (G30). By its own words it excludes every block: the largest, the DAC comparator, is 10,212.5 µm² on gf180mcuD (!317) and 4,727 µm² on sky130A (its golden\'s bounding box, 76.12 × 62.1 µm)"
   }
-  source_quote: "Errors where a 700 × 700 µm window\'s metal density falls short under waffle drops; \"Exclude cells whose area is below 40Kum2\""
+  source_sha256: "00ae984da42b261378773fb2ee88dcff7bc7534137ac2bad8c97759f969befa2"
 }
 rules {
   id: "m2.X.1"
   source: "docs/proposals/done/pdk_rules.md:1224"
-  words: "Errors where a 700 × 700 µm window\'s metal density falls short under waffle drops; \"Exclude cells whose area is below 40Kum2\""
   whole {
     chip: "The chip\'s: windows of 700 µm under waffle drops, which every block\'s box carries over its own fill (G30). By its own words it excludes every block: the largest, the DAC comparator, is 10,212.5 µm² on gf180mcuD (!317) and 4,727 µm² on sky130A (its golden\'s bounding box, 76.12 × 62.1 µm)"
   }
-  source_quote: "Errors where a 700 × 700 µm window\'s metal density falls short under waffle drops; \"Exclude cells whose area is below 40Kum2\""
+  source_sha256: "00ae984da42b261378773fb2ee88dcff7bc7534137ac2bad8c97759f969befa2"
 }
 rules {
   id: "m3.X.1"
   source: "docs/proposals/done/pdk_rules.md:1224"
-  words: "Errors where a 700 × 700 µm window\'s metal density falls short under waffle drops; \"Exclude cells whose area is below 40Kum2\""
   whole {
     chip: "The chip\'s: windows of 700 µm under waffle drops, which every block\'s box carries over its own fill (G30). By its own words it excludes every block: the largest, the DAC comparator, is 10,212.5 µm² on gf180mcuD (!317) and 4,727 µm² on sky130A (its golden\'s bounding box, 76.12 × 62.1 µm)"
   }
-  source_quote: "Errors where a 700 × 700 µm window\'s metal density falls short under waffle drops; \"Exclude cells whose area is below 40Kum2\""
+  source_sha256: "00ae984da42b261378773fb2ee88dcff7bc7534137ac2bad8c97759f969befa2"
 }
 rules {
   id: "m4.X.1"
   source: "docs/proposals/done/pdk_rules.md:1224"
-  words: "Errors where a 700 × 700 µm window\'s metal density falls short under waffle drops; \"Exclude cells whose area is below 40Kum2\""
   whole {
     chip: "The chip\'s: windows of 700 µm under waffle drops, which every block\'s box carries over its own fill (G30). By its own words it excludes every block: the largest, the DAC comparator, is 10,212.5 µm² on gf180mcuD (!317) and 4,727 µm² on sky130A (its golden\'s bounding box, 76.12 × 62.1 µm)"
   }
-  source_quote: "Errors where a 700 × 700 µm window\'s metal density falls short under waffle drops; \"Exclude cells whose area is below 40Kum2\""
+  source_sha256: "00ae984da42b261378773fb2ee88dcff7bc7534137ac2bad8c97759f969befa2"
 }
 rules {
   id: "x.18"
   source: "p018-x_dotdash.csv:34"
-  words: "\"Use redundant mcon, via, via2, via3 and via4\""
   parts {
     intent { answer: "All" }
     technique {
@@ -499,22 +368,11 @@ rules {
       answer: "Has: the electromigration check per cut; opens: No, yield"
     }
   }
-  source_quote: "| Use redundant mcon, via, via2, via3 and via4 (Locations where additional vias/contacts can be added to existing single vias/contacts will be identified by this rule). | Single via under :drc_tag:`areaid.core` and :drc_tag:`areaid.standarc` are excluded from the single via check"
-  purposes {
-    purpose: manufacturing_yield
-    source: package_reading
-    reason: "The package assigns manufacturing yield from the x source context; this entry does not state that purpose."
-  }
-  purposes {
-    purpose: reliability
-    source: package_reading
-    reason: "The package assigns reliability from the x source context; this entry does not state that purpose."
-  }
+  source_sha256: "ac7373ebe7c50d7431b86f860dcfc08ebf8444c38cca8697cc05ffed055e443f"
 }
 rules {
   id: "m2.3c"
   source: "p040-m2_dotdash.csv:7"
-  words: "\"Min spacing between floating_met2 with AR_met2_A >= 0.05 and AR_met2_B =< 0.032, outside areaid:sc\", 0.145 µm"
   parts {
     intent { answer: "All" }
     technique { answer: "Has: every shape has a net" }
@@ -526,102 +384,60 @@ rules {
       answer: "No: cause unstated, as the legend\'s. Its terms are net area ratios, a net\'s via2 area against its met2\'s area and perimeter (Table C3), which resemble an antenna rule\'s, but the source doesn\'t say what the rule guards against"
     }
   }
-  source_quote: "Min spacing between floating_met2 with AR_met2_A >= 0.05 and AR_met2_B =< 0.032, outside areaid:sc must be greater than"
-  purposes {
-    purpose: electrical_performance
-    source: package_reading
-    reason: "The package assigns electrical performance from the m2 source context; this entry does not state that purpose."
-  }
+  source_sha256: "fc66e4cea4b76a1bc13e59c3097127c497405b7d6167a6618c1aa2f4aea27a10"
 }
 rules {
   id: "x.23f"
   source: "p018-x_dotdash.csv:44"
-  words: "\"areaid:SubstrateCut (areaid.st, local_sub) must not straddle p+ tap\""
   whole {
     absent {
       reason: "Doesn\'t apply: no areaid.st in the descriptor\'s layout. The package guideline deck checks layouts with this feature."
       layers { name: "areaid.st" gds_layer: 81 gds_datatype: 53 }
     }
   }
-  source_quote: "areaid:SubstrateCut (:drc_tag:`areaid.st`, local_sub) must not straddle p+ tap"
-  purposes {
-    purpose: reliability
-    source: package_reading
-    reason: "The package assigns reliability from the x source context; this entry does not state that purpose."
-  }
+  source_sha256: "1689bcc25af03af1cadbd3a11da290fa8bd7acd9e0d231e7f89880759e8fb638"
 }
 rules {
   id: "x.27"
   source: "p018-x_dotdash.csv:48"
-  words: "\"If the sealring is present, then partnum is required\""
   whole { chip: "The chip\'s: the seal ring" }
-  source_quote: "| If the sealring is present, then partnum is required. To exempt the requirement, place text.dg saying \"partnum_not_necessary\". | \"partnum*block\" pcell should be used instead of \"partnum*\" pcells"
-  purposes {
-    purpose: other_purpose
-    source: package_reading
-    reason: "The package assigns other purpose from the x source context; this entry does not state that purpose."
-  }
+  source_sha256: "6aaaa7a21602516685d74eaecbe40883850b636ffdaf2613776ab0389a8f69e3"
 }
 rules {
   id: "m1.pd.1"
   source: "p038-m1_dotdash.csv:12"
-  words: "Minimum metal pattern density"
   whole {
     chip: "The chip\'s: density in 700 µm windows, which neither deck as run checks (`left_out`)"
   }
-  source_quote: "Min MM1_oxide_Pattern_density"
-  purposes {
-    purpose: manufacturing_yield
-    source: package_reading
-    reason: "The package assigns manufacturing yield from the m1 source context; this entry does not state that purpose."
-  }
+  source_sha256: "aa0809fc02fadca8ddef602f3f5af30d15ffa6b4b9253b79c4ba69c2735b9336"
 }
 rules {
   id: "m2.pd.1"
   source: "p040-m2_dotdash.csv:12"
-  words: "Minimum metal pattern density"
   whole {
     chip: "The chip\'s: density in 700 µm windows, which neither deck as run checks (`left_out`)"
   }
-  source_quote: "Min MM2_oxide_Pattern_density"
-  purposes {
-    purpose: manufacturing_yield
-    source: package_reading
-    reason: "The package assigns manufacturing yield from the m2 source context; this entry does not state that purpose."
-  }
+  source_sha256: "75121c59be0a1d62923e290111600a02c3f83cbf1fbee4c835045d4d79125066"
 }
 rules {
   id: "m3.pd.1"
   source: "p042-m3_dotdash.csv:14"
-  words: "Minimum metal pattern density"
   whole {
     chip: "The chip\'s: density in 700 µm windows, which neither deck as run checks (`left_out`)"
   }
-  source_quote: "Min MM3_oxide_Pattern_density"
-  purposes {
-    purpose: manufacturing_yield
-    source: package_reading
-    reason: "The package assigns manufacturing yield from the m3 source context; this entry does not state that purpose."
-  }
+  source_sha256: "7c20f05f8272163884b0ef356113d06e0b7d8b5f005d59514769e0b54099d676"
 }
 rules {
   id: "m4.pd.1"
   source: "p044-m4_dotdash.csv:11"
-  words: "Minimum metal pattern density"
   whole {
     chip: "The chip\'s: density in 700 µm windows, which neither deck as run checks (`left_out`)"
   }
-  source_quote: "Min MM4_oxide_Pattern_density"
-  purposes {
-    purpose: manufacturing_yield
-    source: package_reading
-    reason: "The package assigns manufacturing yield from the m4 source context; this entry does not state that purpose."
-  }
+  source_sha256: "22114e4400df54de6a272c6639d9817a58981ca227a446382e2a5b0db0cc002d"
 }
 rules {
   id: "hvnwell, its note"
   source: "docs/proposals/done/pdk_rules.md:1243"
-  words: "\"All nwell connected to voltages greater than 1.8V must be enclosed by hvi\" (periphery-rules.rst, the function line of the `(hvnwell.-)` table)"
   parts {
     intent { answer: "All" }
     technique {
@@ -633,12 +449,11 @@ rules {
     }
     outcome { answer: "Has: the DC states and activities\' well voltages" }
   }
-  source_quote: "\"All nwell connected to voltages greater than 1.8V must be enclosed by hvi\" (periphery-rules.rst, the function line of the `(hvnwell.-)` table)"
+  source_sha256: "825c72663c8ec0236d46a2ae9125f97cd11dde36b274dcd7ab34d60e49017306"
 }
 rules {
   id: "Device details, operating ranges"
   source: "docs/proposals/done/pdk_rules.md:1244"
-  words: "Each device\'s \"Operating Voltages where SPICE models are valid\" (nfet_01v8) or \"Operating ranges where SPICE models are valid\" (res_high): nfet_01v8\'s V_DS and V_GS 0 to 1.95 V, V_BS +0.3 to −1.95 V; cap_mim 0 to 5.0 V; res_high_po 0 to 5.0 V"
   parts {
     intent { answer: "All" }
     technique { answer: "Has: sizes and bias" }
@@ -648,12 +463,11 @@ rules {
     }
     outcome { answer: "Has: the DC states and activities" }
   }
-  source_quote: "Each device\'s \"Operating Voltages where SPICE models are valid\" (nfet_01v8) or \"Operating ranges where SPICE models are valid\" (res_high): nfet_01v8\'s V_DS and V_GS 0 to 1.95 V, V_BS +0.3 to −1.95 V; cap_mim 0 to 5.0 V; res_high_po 0 to 5.0 V"
+  source_sha256: "8a8e455153fff48cb714d3d13e59bc4a115f3228b8b33fad6bb1dd45bc213e59"
 }
 rules {
   id: "res_high_po, current"
   source: "docs/proposals/done/pdk_rules.md:1245"
-  words: "\"Currents up to 500 µA/µm of width\""
   parts {
     intent { answer: "All" }
     technique { answer: "Has: width and strips" }
@@ -663,12 +477,11 @@ rules {
     }
     outcome { answer: "Has: the pool\'s DC currents" }
   }
-  source_quote: "\"Currents up to 500 µA/µm of width\""
+  source_sha256: "5f655b29847e835083c3c448a7b580f79daa8196dd72963af8e23e9092b1ccb1"
 }
 rules {
   id: "res_high_po, preferred use"
   source: "docs/proposals/done/pdk_rules.md:1246"
-  words: "\"(preferred use ≤ 100 µA/µm)\""
   parts {
     intent { answer: "All" }
     technique { answer: "Has: width and strips" }
@@ -678,12 +491,11 @@ rules {
     }
     outcome { answer: "Has: as above" }
   }
-  source_quote: "\"(preferred use ≤ 100 µA/µm)\""
+  source_sha256: "950d30d6822c06a3afb34bf8b1b45736e23d71b45d4871e639770e49777a55de"
 }
 rules {
   id: "res_high_po, fixed widths"
   source: "docs/proposals/done/pdk_rules.md:1247"
-  words: "\"The fixed-width resistors may only be used in the above configurations\""
   parts {
     intent { answer: "All" }
     technique {
@@ -694,12 +506,11 @@ rules {
     }
     outcome { answer: "Has: its model" }
   }
-  source_quote: "\"The fixed-width resistors may only be used in the above configurations\""
+  source_sha256: "37586ae9ffa5a227be29f23f465966afabc230df9a9f71d341887638aec6ae9c"
 }
 rules {
   id: "rcx.rst"
   source: "docs/proposals/done/pdk_rules.md:1248"
-  words: "\"Routing and placement of devices over or under Precision resistors (xhrpoly_X_X) should be avoided\": the periphery rules\' rpm.1b to rpm.1f name res_high_po\'s five widths so"
   parts {
     intent {
       answer: "All: every res_high_po, sky130A\'s only resistor class, matched or not"
@@ -708,22 +519,21 @@ rules {
       answer: "Has: a block\'s placement and pictures choose what crosses a res_high_po or stands under it, which the check holds"
     }
     check {
-      answer: "Has: `routing_over_resistors` (G4), no area of any `poly_high` strip\'s body, matched or not, under or over another net\'s conductor, the guideline\'s \"should be avoided\" read strictly, with no figure. The DRC package\'s guideline deck reads the page\'s xhrpoly, under urpm, which Ledare doesn\'t draw (PRECISION_ROUTING)"
+      answer: "Has: `routing_over_resistors` (G4), no area of any `poly_high` strip's body, matched or not, under or over another net's conductor, a conservative interpretation of the extraction guideline, with no figure. The DRC package's guideline deck reads the page's xhrpoly, under urpm, which Ledare doesn't draw (PRECISION_ROUTING)"
       refs { check: "routing_over_resistors" }
       refs {
         ledger_key: "docs/rules/rcx.rst:precision-resistor routing line 19"
       }
     }
     outcome {
-      answer: "No, by decision (decisions/verification.md, \"Another net\'s conductor over or under a resistor\'s body ...\"): G4 keeps every other net\'s conductor off and from under each body, so the coupling beside it is what is left, which neither extraction models (the page: \"not included in layout RCX\"; Magic\'s tech file removes resistor types \"from all parasitic capacitance calculations\", sky130A.tech, lines 5259 to 5262), and for which no sky130A block\'s spec shows a need. A basis exists if one is wanted: Magic\'s poly overlap and fringe figures, and the res_high_po_0p35 model\'s split of the body\'s capacitance half to each terminal (sky130_fd_pr__res_high_po_0p35.model.spice, lines 57 and 58), the split that Magic\'s comment is unsure of (lines 5261 and 5262)"
+      answer: "No, by decision (decisions/verification.md, \"Another net's conductor over or under a resistor's body ...\"): G4 keeps every other net's conductor off and from under each body, so the coupling beside it is what is left, which neither extraction models (the RCX guidance omits this coupling, and sky130A.tech excludes the resistor types from its parasitic extraction, lines 5259 to 5262), and for which no sky130A block's spec shows a need. A basis exists if one is wanted: Magic's poly overlap and fringe figures, and the res_high_po_0p35 model's split of the body's capacitance half to each terminal (sky130_fd_pr__res_high_po_0p35.model.spice, lines 57 and 58), the split that Magic's comment is unsure of (lines 5261 and 5262)"
     }
   }
-  source_quote: "\"Routing and placement of devices over or under Precision resistors (xhrpoly_X_X) should be avoided\": the periphery rules\' rpm.1b to rpm.1f name res_high_po\'s five widths so"
+  source_sha256: "d6ff38f6e4e878fa12fbf68b1471a96ae98172be39e6b28068acc89a0b8beebd"
 }
 rules {
   id: "TCONOVLP"
   source: "docs/proposals/done/pdk_rules.md:1249"
-  words: "\"Minimum mcon overlap onto LI for reproducible contact resistance\", 0.12 µm (the criteria page, Table 4, assumptions/04-physical.csv, line 45)"
   parts {
     intent {
       answer: "Has: groups, matched devices\' mcons, as decision 15 reads GF180MCU\'s CO.6iii ([Decisions](#decisions), 10), and those of each device that carries a net that a block states resistance-critical (`ResistanceCritical`; G9). Others: No, as CO.6iii\'s other nets"
@@ -737,12 +547,11 @@ rules {
     }
     outcome { answer: "No: as CO.6iii" }
   }
-  source_quote: "\"Minimum mcon overlap onto LI for reproducible contact resistance\", 0.12 µm (the criteria page, Table 4, assumptions/04-physical.csv, line 45)"
+  source_sha256: "5d5432d43a4852bce4e8acf1b323673eb149bae6e0d0ca1e87246c549db6dc89"
 }
 rules {
   id: "POLYRCD"
   source: "docs/proposals/done/pdk_rules.md:1250"
-  words: "\"Poly resistor width and spacing to reduce CD variation (um)\", 0.33 and 0.48 µm (04-physical.csv, lines 60 and 61), read as of res_high_po (below)"
   parts {
     intent { answer: "All: every res_high_po" }
     technique {
@@ -756,12 +565,11 @@ rules {
       answer: "Has in part: the width: sky130A\'s Monte Carlo varies a res_high_po strip\'s sheet resistance by body_pelgrom/sqrt(w l) (`res_match`, sky130_fd_pr__res_high_po.model.spice), so that a wider strip spreads less, as 5.4 item 4 counts. The rest of a strip\'s CD: No: lithography, a strip\'s CD by its neighbours, as the legend\'s"
     }
   }
-  source_quote: "\"Poly resistor width and spacing to reduce CD variation (um)\", 0.33 and 0.48 µm (04-physical.csv, lines 60 and 61), read as of res_high_po (below)"
+  source_sha256: "5cca3da0605b0549990c150c686186694a545332b7147db051a32f1e4e02df07"
 }
 rules {
   id: "POLYRSPC"
   source: "docs/proposals/done/pdk_rules.md:1250"
-  words: "\"Poly resistor width and spacing to reduce CD variation (um)\", 0.33 and 0.48 µm (04-physical.csv, lines 60 and 61), read as of res_high_po (below)"
   parts {
     intent { answer: "All: every res_high_po" }
     technique {
@@ -775,12 +583,11 @@ rules {
       answer: "No: lithography, a strip\'s CD by its neighbours, as the legend\'s"
     }
   }
-  source_quote: "\"Poly resistor width and spacing to reduce CD variation (um)\", 0.33 and 0.48 µm (04-physical.csv, lines 60 and 61), read as of res_high_po (below)"
+  source_sha256: "5cca3da0605b0549990c150c686186694a545332b7147db051a32f1e4e02df07"
 }
 rules {
   id: "MiM_AR"
   source: "docs/proposals/done/pdk_rules.md:1251"
-  words: "\"MiM Capacitor aspect ration\", 20 (07-other.csv, line 35), the figure that capm.6, \"Maximum Aspect Ratio (Length/Width)\", leaves N/A"
   parts {
     intent { answer: "All" }
     technique {
@@ -792,12 +599,11 @@ rules {
     }
     outcome { answer: "No: cause unstated, as the legend\'s" }
   }
-  source_quote: "\"MiM Capacitor aspect ration\", 20 (07-other.csv, line 35), the figure that capm.6, \"Maximum Aspect Ratio (Length/Width)\", leaves N/A"
+  source_sha256: "ff53ab84cea9feef775a2cb2cca44dbb41fdfa505288ec62187c49b5ffe29f22"
 }
 rules {
   id: "known_issues"
   source: "docs/proposals/done/pdk_rules.md:1252"
-  words: "\"Latchup and soft design rules\", among the files for Mentor Calibre that the first publication lacks, of which \"manually created files which provide similar functionality are available from SkyWater directly under NDA\" (known_issues.rst, lines 48 to 57): SkyWater publishes no latch-up rules"
   parts {
     intent { answer: "All" }
     technique { answer: "Has: tap rows, as for the tap distance" }
@@ -808,197 +614,175 @@ rules {
     }
     outcome { answer: "No: latch-up, as the legend\'s" }
   }
-  source_quote: "\"Latchup and soft design rules\", among the files for Mentor Calibre that the first publication lacks, of which \"manually created files which provide similar functionality are available from SkyWater directly under NDA\" (known_issues.rst, lines 48 to 57): SkyWater publishes no latch-up rules"
+  source_sha256: "e41c778e0e0e1015adf787cb9023dee3e6940b1440ca87665e6373a642887ea1"
 }
 rules {
   id: "m1.pd.2a"
   source: "p038-m1_dotdash.csv:13"
-  words: "How the density rules\' windows are stepped"
   whole { chip: "The chip\'s: density" }
-  source_quote: "Rule m1.pd.1 has to be checked by dividing the chip into square regions of width and length equal to …"
+  source_sha256: "ca76b1266af02e097dd91170919382814144d42b8ca20923940a1ebc95138a0c"
 }
 rules {
   id: "m1.pd.2b"
   source: "p038-m1_dotdash.csv:14"
-  words: "How the density rules\' windows are stepped"
   whole { chip: "The chip\'s: density" }
-  source_quote: "Rule m1.pd.1 has to be checked by dividing the chip into steps of …"
+  source_sha256: "17fe91cbbeafa24f5be684e8b08e0d2ed8e007cbd7b49a1a00c0e22137e851d8"
 }
 rules {
   id: "m2.pd.2a"
   source: "p040-m2_dotdash.csv:13"
-  words: "How the density rules\' windows are stepped"
   whole { chip: "The chip\'s: density" }
-  source_quote: "Rule m2.pd.1 has to be checked by dividing the chip into square regions of width and length equal to …"
+  source_sha256: "ad5272af9ebeeed821ec6b3cecdbb7705de1821ac1653c265b061c8e9121ed13"
 }
 rules {
   id: "m2.pd.2b"
   source: "p040-m2_dotdash.csv:14"
-  words: "How the density rules\' windows are stepped"
   whole { chip: "The chip\'s: density" }
-  source_quote: "Rule m2.pd.1 has to be checked by dividing the chip into steps of …"
+  source_sha256: "834f36602b00e370cf54541d78cd980b8bb52db06de2010cacfbae05a577d76d"
 }
 rules {
   id: "m3.pd.2a"
   source: "p042-m3_dotdash.csv:15"
-  words: "How the density rules\' windows are stepped"
   whole { chip: "The chip\'s: density" }
-  source_quote: "Rule m3.pd.1 has to be checked by dividing the chip into square regions of width and length equal to …"
+  source_sha256: "6b2742028bd7308a5aa5b894ea259ee5872fb2846eb45a57aaf8e04e8173bb38"
 }
 rules {
   id: "m3.pd.2b"
   source: "p042-m3_dotdash.csv:16"
-  words: "How the density rules\' windows are stepped"
   whole { chip: "The chip\'s: density" }
-  source_quote: "Rule m3.pd.1 has to be checked by dividing the chip into steps of …"
+  source_sha256: "3ef22d39bcd2096c65687a009691e22ae5b9bb89c39fb49cca54470387a4bc88"
 }
 rules {
   id: "m4.pd.2a"
   source: "p044-m4_dotdash.csv:12"
-  words: "How the density rules\' windows are stepped"
   whole { chip: "The chip\'s: density" }
-  source_quote: "Rule m4.pd.1 has to be checked by dividing the chip into square regions of width and length equal to …"
+  source_sha256: "fbcd14e29aefe1ce1151453f24e6aa81f6b6c849cc9941075f549ad55c24e348"
 }
 rules {
   id: "m4.pd.2b"
   source: "p044-m4_dotdash.csv:13"
-  words: "How the density rules\' windows are stepped"
   whole { chip: "The chip\'s: density" }
-  source_quote: "Rule m4.pd.1 has to be checked by dividing the chip into steps of …"
+  source_sha256: "f78aafe8d67245d9a274883d963b8ab67e47c648bd1efdb975e0144512128358"
 }
 rules {
   id: "hv.X.3"
   source: "p054-hv_dotdash_dotdash.csv:3"
-  words: "High-voltage poly over diffusions that are all reverse-biased by 300 mV, \"existence of reverse-bias is not checked by the CAD flow\""
   whole {
     absent {
-      reason: "Doesn\'t apply: no `hvi`, so no high-voltage poly; and the high-voltage rules \"apply for an operating voltage range of 5.5 - 12V\" (periphery-rules.rst, the `(hv.-.-)` note)"
+      reason: "Doesn't apply: no `hvi`, so no high-voltage poly; the cited high-voltage note covers operation from 5.5 to 12 V (periphery-rules.rst, the `(hv.-.-)` note)"
       layers { name: "text" gds_layer: 83 gds_datatype: 44 }
     }
   }
-  source_quote: "High voltage poly can be drawn over multiple diff regions that are ALL reverse-biased by at least 300 mV (existence of reverse-bias is not checked by the CAD flow). It can also be drawn over multiple diffs when all sources and all drain are shorted together. In these case, the high voltage poly can be tagged with the text:dg label with a value “hv_bb”. Exceptions to this use of the hv_bb label must be approved by technology. Under certain bias conditions, high voltage poly tagged with hv_bb can cross an nwell boundary. The poly of the drain extended device crosses nwell by construction and can be tagged with the \"hv_bb\" label. Use of the hv_bb label on high voltage poly crossing an nwell boundary must be approved by technology. All high voltage poly tagged with hv_bb will not be checked to hv.poly.1, hv.poly.2, hv.poly.3 and hv.poly.4."
+  source_sha256: "5d171b18475074faff45d26cf311d5e9b257615baa07d0c54dbe9e3ec1b9b7c8"
 }
 rules {
   id: "hvnwell.11"
   source: "p047-hvnwell_dotdash.csv:5"
-  words: "Nwell on a \"Power_Net_Hv\" net enclosed by hvi: \"The rule will be checked in the latchup run\""
   whole {
     absent {
       reason: "The descriptor lacks a prerequisite of this rule."
       layers { name: "hvi" gds_layer: 75 gds_datatype: 20 }
     }
   }
-  source_quote: "Nwell connected to the nets mentioned in the \"Power_Net_Hv\" field of the latcup GUI must be enclosed by hvi (exempt nwell inside :drc_tag:`areaid.hl`). Also for the purposes of this check, short the connectivity through resistors. The rule will be checked in the latchup run and exempted for cells \"s8tsg5_tx_ibias_gen\" and \"s8bbcnv_psoc3p_top_18\", \"rainier_top, indus_top*\", \"rainier_top, manas_top, ccg3_top\""
+  source_sha256: "a7cdfae43c25a1956017647cd06765304494f7f9d4d35966016a98fce883fe5e"
 }
 rules {
   id: "hvnwell, its lv_net note"
   source: "docs/proposals/done/pdk_rules.md:1259"
-  words: "LV nets in an hvi well \"should be tagged \'lv_net\'\""
   whole { absent { reason: "Doesn\'t apply: no `hvi`" classes: "hvi" } }
-  source_quote: "LV nets in an hvi well \"should be tagged \'lv_net\'\""
+  source_sha256: "3c88a195889064e8b3120fb18e2422d1330cf686833cfd2561ad459dbd0e38ad"
 }
 rules {
   id: "device details, generic resistors"
   source: "docs/proposals/done/pdk_rules.md:1260"
-  words: "\"Generic resistors are supported in the PDK but are not recommended for analog applications\""
   whole {
     absent { reason: "Doesn\'t apply: no class of them" classes: "class" }
   }
-  source_quote: "\"Generic resistors are supported in the PDK but are not recommended for analog applications\""
+  source_sha256: "a1f61717e2f4d1e686269885cb88561493aedb6490a6dd67cb9aa603dfac8245"
 }
 rules {
   id: "device details, NPN and PNP"
   source: "docs/proposals/done/pdk_rules.md:1261"
-  words: "\"Using this device must be done in conjunction with the correct guard rings\"; the NPN \"must be used in the forward-active mode\""
   whole { absent { reason: "Doesn\'t apply: no BJT class" classes: "BJT" } }
-  source_quote: "\"Using this device must be done in conjunction with the correct guard rings\"; the NPN \"must be used in the forward-active mode\""
+  source_sha256: "a07f80c493893d5fea29b60bcc0f8fdc09561eeff5ada96513b3ea57c2194d38"
 }
 rules {
   id: "device details, cap_vpp"
   source: "docs/proposals/done/pdk_rules.md:1262"
-  words: "\"The capacitors are fixed-size elements and must be used as-is\""
   whole {
     absent { reason: "Doesn\'t apply: no class of them" classes: "class" }
   }
-  source_quote: "\"The capacitors are fixed-size elements and must be used as-is\""
+  source_sha256: "466611363d5edbb9a26b3a77dd68f9ccb8c9978a79b365b8f31f8ee8844361df"
 }
 rules {
   id: "device details, cap_var"
   source: "docs/proposals/done/pdk_rules.md:1263"
-  words: "\"There is no equivalent varactor for 5V operation. The NHV or PHV devices should be connected as capacitors for use at 5V\""
   whole {
     absent {
       reason: "Doesn\'t apply: no varactor class, no 5 V device"
       classes: "varactor"
     }
   }
-  source_quote: "\"There is no equivalent varactor for 5V operation. The NHV or PHV devices should be connected as capacitors for use at 5V\""
+  source_sha256: "17265c4773fb2cd2cf229790121d282def037bbc7ebbb453ab00c2060cf4fe30"
 }
 rules {
   id: "device details, nfet_03v3_nvt"
   source: "docs/proposals/done/pdk_rules.md:1264"
-  words: "\"the minimum gate length for 3V operation is 0.5 µm\""
   whole {
     absent {
       reason: "Doesn\'t apply: no native device class"
       classes: "native"
     }
   }
-  source_quote: "\"the minimum gate length for 3V operation is 0.5 µm\""
+  source_sha256: "0d4d73fa7755b0088347838f77d5b064b7c3116e38a39c6cac14bb5265d49225"
 }
 rules {
   id: "hv.rst"
   source: "docs/proposals/done/pdk_rules.md:1265"
-  words: "The high-voltage devices\' gate and junction stress limits, \"points of failure\", ring devices for hv p-channel FETs, 0.5 µm channels, hv poly, and the very-high-voltage rules"
   whole {
     absent {
       reason: "Doesn\'t apply: no `hvi`, so no block draws a 5 V or higher device"
       classes: "hvi"
     }
   }
-  source_quote: "The high-voltage devices\' gate and junction stress limits, \"points of failure\", ring devices for hv p-channel FETs, 0.5 µm channels, hv poly, and the very-high-voltage rules"
+  source_sha256: "0faca9125ac793d96518afafebd1a7b0e96856093b6d7827c0657421fb9b1af0"
 }
 rules {
   id: "areaid.ld"
   source: "docs/proposals/done/pdk_rules.md:1266"
-  words: "\"Low tap density\": \"Should be used sparingly ... This layer is not to be used if a tapping solution can be found\" (layers, table C4b)"
   whole {
     absent {
       reason: "Doesn\'t apply: the descriptor\'s layout has no areaid.ld; the rows keep the tap distance"
       classes: "areaid.ld"
     }
   }
-  source_quote: "\"Low tap density\": \"Should be used sparingly ... This layer is not to be used if a tapping solution can be found\" (layers, table C4b)"
+  source_sha256: "4bb5dba2eb3e6e2e2fa50903158deec7a88f898f5251f050b6f1cb62c676cc1f"
 }
 rules {
   id: "areaid.sf"
   source: "docs/proposals/done/pdk_rules.md:1267"
-  words: "Signal pads\' diffusions, wells and metal, \"for latchup DRC checks\" (gds_layers.csv)"
   whole { chip: "The chip\'s: pads and I/O latch-up" }
-  source_quote: "Signal pads\' diffusions, wells and metal, \"for latchup DRC checks\" (gds_layers.csv)"
+  source_sha256: "ff361fe7ce3d6a5543a7f0786eddf328ac6b2eb08e63c92d70de3acabc919b46"
 }
 rules {
   id: "areaid.sl"
   source: "docs/proposals/done/pdk_rules.md:1267"
-  words: "Signal pads\' diffusions, wells and metal, \"for latchup DRC checks\" (gds_layers.csv)"
   whole { chip: "The chip\'s: pads and I/O latch-up" }
-  source_quote: "Signal pads\' diffusions, wells and metal, \"for latchup DRC checks\" (gds_layers.csv)"
+  source_sha256: "ff361fe7ce3d6a5543a7f0786eddf328ac6b2eb08e63c92d70de3acabc919b46"
 }
 rules {
   id: "areaid.sr"
   source: "docs/proposals/done/pdk_rules.md:1267"
-  words: "Signal pads\' diffusions, wells and metal, \"for latchup DRC checks\" (gds_layers.csv)"
   whole { chip: "The chip\'s: pads and I/O latch-up" }
-  source_quote: "Signal pads\' diffusions, wells and metal, \"for latchup DRC checks\" (gds_layers.csv)"
+  source_sha256: "ff361fe7ce3d6a5543a7f0786eddf328ac6b2eb08e63c92d70de3acabc919b46"
 }
 rules {
   id: "areaid.hl"
   source: "docs/proposals/done/pdk_rules.md:1268"
-  words: "\"HV nwell. Identifies nwells with thin oxide devices connected to high voltage\""
   whole {
     absent { reason: "Doesn\'t apply: no high-voltage nets" classes: "high" }
   }
-  source_quote: "\"HV nwell. Identifies nwells with thin oxide devices connected to high voltage\""
+  source_sha256: "2402dfbd47248d566d139006c36a4400d1626a5654cc9648ea87ce2801335b7a"
 }
 rules {
   id: "x.1a"
@@ -1229,7 +1013,7 @@ rules {
     key: "p018-x_dotdash.csv:26"
     name: "chip_context"
     whole {
-      chip: "The chip\'s: Enclosure of huge_metX by :drc_tag:`areaid.mt` (Exempt met3.dg)"
+      chip: "The enclosing mark belongs to the assembled chip. This case concerns the metal-3 exception."
     }
   }
 }
@@ -1240,7 +1024,7 @@ rules {
     key: "p018-x_dotdash.csv:27"
     name: "chip_context"
     whole {
-      chip: "The chip\'s: Enclosure of huge_metX by :drc_tag:`areaid.mt` (Exempt met5.dg)"
+      chip: "The enclosing mark belongs to the assembled chip. This case concerns the metal-5 exception."
     }
   }
 }
@@ -2167,7 +1951,7 @@ rules {
     key: "p028-poly_dotdash.csv:2"
     name: "unpublished_figure"
     whole {
-      unchecked: "Can\'t: spec 001-02735, the MRGA, isn\'t in the pinned sources, and it is the list that SkyWater\'s deck holds every FET\'s W and L to, Ledare\'s nfet_01v8 and pfet_01v8 likely among them. The pinned errors.csv has 93 poly.x.1 lines and gives no list: an invalid nfet or pfet (r543, r544), an nhvnative outside the FGR (r545), an invalid W/L of 13 other devices with \"Please see MRGA\" (r569 to r644), and 77 RF FETs named by cells whose names carry their W and L (sky130rf_*), which the descriptor doesn\'t have. The models\' bins, the one basis found, are what the package\'s own deck reads of rectangular gates (fet_bins.drc)."
+      unchecked: "Can't: spec 001-02735, the MRGA, isn't in the pinned sources, and it is the list that SkyWater's deck holds every FET's W and L to, Ledare's nfet_01v8 and pfet_01v8 likely among them. The pinned errors.csv has 93 poly.x.1 lines and gives no list: an invalid nfet or pfet (r543, r544), an nhvnative outside the FGR (r545), an invalid W/L of 13 other devices that refer the reader to MRGA (r569 to r644), and 77 RF FETs named by cells whose names carry their W and L (sky130rf_*), which the descriptor doesn't have. The models' bins, the one basis found, are what the package's own deck reads of rectangular gates (fet_bins.drc)."
     }
   }
 }
@@ -2235,7 +2019,6 @@ rules {
 rules {
   id: "rpm.1b"
   source: "p029-rpm_dotdash.csv:3"
-  words: "Min/Max prec_resistor width xhrpoly_0p35"
   parts {
     intent { answer: "Ledare's poly_high resistor class" }
     technique {
@@ -2253,7 +2036,7 @@ rules {
       refs { check: "device_sizes" }
     }
   }
-  source_quote: "Min/Max prec_resistor width xhrpoly_0p35"
+  source_sha256: "9767b3b6a3c648d3aa995fb65e999769b16c896c182c2f40a99ac861e8cce41b"
 }
 rules {
   id: "rpm.1c"
@@ -3114,7 +2897,7 @@ rules {
     key: "p043-nsm_dotdash.csv:5"
     name: "requirement"
     whole {
-      chip: "The chip\'s: Min enclosure of diff.dg, tap.dg, fom.dy, cfom.dg, cfom.mk, poly.dg, p1m.mk, li1.dg, cli1m.mk, metX.dg (X=1 to 5) and cmmX.mk (X=1 to 5) by :drc_tag:`areaid.ft`. Exempt the following from the check: (a) cell name \"s8Fab_crntic*\" (b) blankings in the frame (rule uses :drc_tag:`areaid.dt` for exemption)"
+      chip: "This enclosure depends on the assembled die frame. The die integrator also handles the excluded frame openings and cell family."
     }
   }
 }
@@ -8494,7 +8277,7 @@ rules {
     key: "docs/rules/assumptions/02-mins.csv:CSV record 55"
     name: "requirement"
     whole {
-      chip: "Process and wafer dimensions are not a cell-level geometry check: No configured deck implements: Minimum critical dimensions (feature size, space size): Polyimide | 5 | 15 | PMMCD | PMMCDSP"
+      chip: "This process or wafer criterion belongs to chip sign-off. The configured decks leave it unchecked."
     }
   }
 }
@@ -8505,7 +8288,7 @@ rules {
     key: "docs/rules/assumptions/02-mins.csv:CSV record 56"
     name: "requirement"
     whole {
-      chip: "Process and wafer dimensions are not a cell-level geometry check: No configured deck implements: Minimum critical dimensions (feature size, space size): Polyimide_ExtFab | 5 | 15 | PMM[E]CD | PMM[E]CDSP"
+      chip: "This process or wafer criterion belongs to chip sign-off. The configured decks leave it unchecked."
     }
   }
 }
@@ -8516,7 +8299,7 @@ rules {
     key: "docs/rules/assumptions/02-mins.csv:CSV record 57"
     name: "requirement"
     whole {
-      chip: "Process and wafer dimensions are not a cell-level geometry check: No configured deck implements: Minimum critical dimensions (feature size, space size): DECA PBO | 10 | 10 | PBOCD | PBOCDSP"
+      chip: "This process or wafer criterion belongs to chip sign-off. The configured decks leave it unchecked."
     }
   }
 }
@@ -8541,7 +8324,7 @@ rules {
     key: "docs/rules/assumptions/02-mins.csv:CSV record 59"
     name: "requirement"
     whole {
-      chip: "Process and wafer dimensions are not a cell-level geometry check: No configured deck implements: Minimum critical dimensions (feature size, space size): Serifs | 0.1 | 0.1 | SERCD | SERCDSP"
+      chip: "This process or wafer criterion belongs to chip sign-off. The configured decks leave it unchecked."
     }
   }
 }
@@ -8647,7 +8430,7 @@ rules {
     key: "docs/rules/assumptions/04-physical.csv:CSV record 53"
     name: "requirement"
     whole {
-      chip: "Process and wafer dimensions are not a cell-level geometry check: No configured deck implements: Min MM* PD range | 0.3 | MMPDrange"
+      chip: "This process or wafer criterion belongs to chip sign-off. The configured decks leave it unchecked."
     }
   }
 }
@@ -8712,7 +8495,7 @@ rules {
     key: "docs/rules/assumptions/04-physical.csv:CSV record 71"
     name: "requirement"
     whole {
-      chip: "Process and wafer dimensions are not a cell-level geometry check: No configured deck implements: Min/Max enclosure of nwell by deep nwell (for photo diode) | 1.08 | PDNwmDnwEnc"
+      chip: "This process or wafer criterion belongs to chip sign-off. The configured decks leave it unchecked."
     }
   }
 }
@@ -8723,7 +8506,7 @@ rules {
     key: "docs/rules/assumptions/04-physical.csv:CSV record 72"
     name: "requirement"
     whole {
-      chip: "Process and wafer dimensions are not a cell-level geometry check: No configured deck implements: Min/Max width of tap inside deep nwell (for photo diode) | 0.41 | PDTapCD"
+      chip: "This process or wafer criterion belongs to chip sign-off. The configured decks leave it unchecked."
     }
   }
 }
@@ -8734,7 +8517,7 @@ rules {
     key: "docs/rules/assumptions/04-physical.csv:CSV record 73"
     name: "requirement"
     whole {
-      chip: "Process and wafer dimensions are not a cell-level geometry check: No configured deck implements: Min/Max enclosure of tap by nwell inside deep nwell (for photo diode) | 0.215 | PDTapNwmEnc"
+      chip: "This process or wafer criterion belongs to chip sign-off. The configured decks leave it unchecked."
     }
   }
 }
@@ -8787,7 +8570,7 @@ rules {
     key: "docs/rules/assumptions/05-laser-fuse.csv:CSV record 5"
     name: "requirement"
     whole {
-      chip: "Process and wafer dimensions are not a cell-level geometry check: No configured deck implements: Max. extension of met2 beyond fuse boundary | 0.005 | FEXT"
+      chip: "This process or wafer criterion belongs to chip sign-off. The configured decks leave it unchecked."
     }
   }
 }
@@ -8812,7 +8595,7 @@ rules {
     key: "docs/rules/assumptions/05-laser-fuse.csv:CSV record 10"
     name: "requirement"
     whole {
-      chip: "Process and wafer dimensions are not a cell-level geometry check: No configured deck implements: Max. increase in spot diameter at max. distance from focus (3 s) | 0.9 | LASCDTOL"
+      chip: "This process or wafer criterion belongs to chip sign-off. The configured decks leave it unchecked."
     }
   }
 }
@@ -8851,7 +8634,7 @@ rules {
     key: "docs/rules/assumptions/07-other.csv:CSV record 10"
     name: "requirement"
     whole {
-      chip: "Process and wafer dimensions are not a cell-level geometry check: No configured deck implements: Huge metal X min. W and L | 3 | HugeM"
+      chip: "This process or wafer criterion belongs to chip sign-off. The configured decks leave it unchecked."
     }
   }
 }
@@ -8862,7 +8645,7 @@ rules {
     key: "docs/rules/assumptions/07-other.csv:CSV record 11"
     name: "requirement"
     whole {
-      chip: "Process and wafer dimensions are not a cell-level geometry check: No configured deck implements: Min Nsdm area | 0.265 | MinNsdmArea"
+      chip: "This process or wafer criterion belongs to chip sign-off. The configured decks leave it unchecked."
     }
   }
 }
@@ -8873,7 +8656,7 @@ rules {
     key: "docs/rules/assumptions/07-other.csv:CSV record 12"
     name: "requirement"
     whole {
-      chip: "Process and wafer dimensions are not a cell-level geometry check: No configured deck implements: Min Psdm area | 0.255 | MinPsdmArea"
+      chip: "This process or wafer criterion belongs to chip sign-off. The configured decks leave it unchecked."
     }
   }
 }
@@ -8884,7 +8667,7 @@ rules {
     key: "docs/rules/assumptions/07-other.csv:CSV record 13"
     name: "requirement"
     whole {
-      chip: "Process and wafer dimensions are not a cell-level geometry check: No configured deck implements: Min N/Psdm hole area | 0.265 | MinNPsdmHole"
+      chip: "This process or wafer criterion belongs to chip sign-off. The configured decks leave it unchecked."
     }
   }
 }
@@ -8895,7 +8678,7 @@ rules {
     key: "docs/rules/assumptions/07-other.csv:CSV record 14"
     name: "requirement"
     whole {
-      chip: "Process and wafer dimensions are not a cell-level geometry check: No configured deck implements: Large waffle size must be divisible by 4 | 7.2 | waffle_large"
+      chip: "This process or wafer criterion belongs to chip sign-off. The configured decks leave it unchecked."
     }
   }
 }
@@ -8935,7 +8718,7 @@ rules {
     key: "docs/rules/assumptions/07-other.csv:CSV record 22"
     name: "requirement"
     whole {
-      chip: "Process and wafer dimensions are not a cell-level geometry check: No configured deck implements: Min enclosure of pbo by cu1m per DECA 000348 Rev S | 10 | pboCu1mEnc"
+      chip: "This process or wafer criterion belongs to chip sign-off. The configured decks leave it unchecked."
     }
   }
 }
@@ -8946,7 +8729,7 @@ rules {
     key: "docs/rules/assumptions/07-other.csv:CSV record 23"
     name: "requirement"
     whole {
-      chip: "Process and wafer dimensions are not a cell-level geometry check: No configured deck implements: Min enclosure of pmm by pmm2 for radio flow in the die (JNET-80) | 13 | pmmPmm2EncInd"
+      chip: "This process or wafer criterion belongs to chip sign-off. The configured decks leave it unchecked."
     }
   }
 }
@@ -8957,7 +8740,7 @@ rules {
     key: "docs/rules/assumptions/07-other.csv:CSV record 24"
     name: "requirement"
     whole {
-      chip: "Process and wafer dimensions are not a cell-level geometry check: No configured deck implements: Min enclosure of pmm by pmm2 inside frame | 7.5 | pmmPmm2EncIndFrame"
+      chip: "This process or wafer criterion belongs to chip sign-off. The configured decks leave it unchecked."
     }
   }
 }
@@ -8982,7 +8765,7 @@ rules {
     key: "docs/rules/assumptions/07-other.csv:CSV record 26"
     name: "requirement"
     whole {
-      chip: "Process and wafer dimensions are not a cell-level geometry check: No configured deck implements: Min cu1m PD across full chip | 0.35 | MinCU1Mpd"
+      chip: "This process or wafer criterion belongs to chip sign-off. The configured decks leave it unchecked."
     }
   }
 }
@@ -8993,7 +8776,7 @@ rules {
     key: "docs/rules/assumptions/07-other.csv:CSV record 27"
     name: "requirement"
     whole {
-      chip: "Process and wafer dimensions are not a cell-level geometry check: No configured deck implements: Max cu1m PD across full chip | 0.45 | MaxCU1Mpd"
+      chip: "This process or wafer criterion belongs to chip sign-off. The configured decks leave it unchecked."
     }
   }
 }
@@ -9004,7 +8787,7 @@ rules {
     key: "docs/rules/assumptions/07-other.csv:CSV record 30"
     name: "requirement"
     whole {
-      chip: "Process and wafer dimensions are not a cell-level geometry check: No configured deck implements: Enclosure of etest module in die by cpmm2 | 0 | EtestCpmm2Enc"
+      chip: "This process or wafer criterion belongs to chip sign-off. The configured decks leave it unchecked."
     }
   }
 }
@@ -9086,7 +8869,7 @@ rules {
     key: "docs/rules/assumptions/07-other.csv:CSV record 39"
     name: "requirement"
     whole {
-      chip: "Process and wafer dimensions are not a cell-level geometry check: No configured deck implements: Minimum scribe width | 50 | scribew"
+      chip: "This process or wafer criterion belongs to chip sign-off. The configured decks leave it unchecked."
     }
   }
 }
@@ -9126,7 +8909,7 @@ rules {
     key: "docs/rules/assumptions/08-hv.csv:CSV record 6"
     name: "requirement"
     whole {
-      chip: "Process and wafer dimensions are not a cell-level geometry check: No configured deck implements: Min space between HV poly | 0.28 | HVPoly_SP"
+      chip: "This process or wafer criterion belongs to chip sign-off. The configured decks leave it unchecked."
     }
   }
 }
@@ -9166,7 +8949,7 @@ rules {
     key: "docs/rules/assumptions/09-polyimide.csv:CSV record 3"
     name: "requirement"
     whole {
-      chip: "Process and wafer dimensions are not a cell-level geometry check: No configured deck implements: Enclosure of bondpad by polyimide (YUY-165) | 0.5 | PimPadEnc"
+      chip: "This process or wafer criterion belongs to chip sign-off. The configured decks leave it unchecked."
     }
   }
 }
@@ -9260,7 +9043,7 @@ rules {
     key: "docs/rules/assumptions/09-polyimide.csv:CSV record 13"
     name: "requirement"
     whole {
-      chip: "Process and wafer dimensions are not a cell-level geometry check: No configured deck implements: Enclosure of laser targets in the die by polyimide | 30 | PimLaserEnc"
+      chip: "This process or wafer criterion belongs to chip sign-off. The configured decks leave it unchecked."
     }
   }
 }
@@ -11173,19 +10956,19 @@ rules {
   }
 }
 rules {
-  id: "docs/rules/hv.rst:HV Transistor Performance Degradation under HV Gate Stress (Section 2.2.2 of EDR) line 16"
-  source: "docs/rules/hv.rst:HV Transistor Performance Degradation under HV Gate Stress (Section 2.2.2 of EDR) line 16"
+  id: "docs/rules/hv.rst:line 16"
+  source: "docs/rules/hv.rst:line 16"
   ledger_case {
-    key: "docs/rules/hv.rst:HV Transistor Performance Degradation under HV Gate Stress (Section 2.2.2 of EDR) line 16"
+    key: "sha256:2cca320f6e1350fd2147c37768b7ad7cdaa67818e2a4ddb65310fc6a379594a1"
     name: "requirement"
     has_check: "voltages"
   }
 }
 rules {
-  id: "docs/rules/hv.rst:HV Transistor Performance Degradation under HV Gate Stress (Section 2.2.2 of EDR) line 17"
-  source: "docs/rules/hv.rst:HV Transistor Performance Degradation under HV Gate Stress (Section 2.2.2 of EDR) line 17"
+  id: "docs/rules/hv.rst:line 17"
+  source: "docs/rules/hv.rst:line 17"
   ledger_case {
-    key: "docs/rules/hv.rst:HV Transistor Performance Degradation under HV Gate Stress (Section 2.2.2 of EDR) line 17"
+    key: "sha256:f533bd2e5805d2332f9886d112dfd27ca732bae7165385d618ef01d0f6f743e6"
     name: "requirement"
     has_check: "voltages"
   }
@@ -13193,41 +12976,28 @@ rules {
 rules {
   id: "docs/rules/assumptions/04-physical.csv:CSV record 60"
   source: "docs/rules/assumptions/04-physical.csv:CSV record 60"
-  words: "Poly resistor width and spacing to reduce CD variation (um) | 0.33 | POLYRCD"
   whole {
     absent {
       reason: "The descriptor lacks a prerequisite of this guideline."
       layers { name: "urpm" gds_layer: 79 gds_datatype: 20 }
     }
   }
-  source_quote: "Poly resistor width and spacing to reduce CD variation (um) | 0.33 | POLYRCD"
-  purposes {
-    purpose: matching_variation
-    source: stated
-    manual_words: "CD variation"
-  }
+  source_sha256: "cc2dfea6a294e80b9da224535eb76947d92832699e1f22a87bc6f5d1bbd947b3"
 }
 rules {
   id: "docs/rules/assumptions/04-physical.csv:CSV record 61"
   source: "docs/rules/assumptions/04-physical.csv:CSV record 61"
-  words: "Poly resistor width and spacing to reduce CD variation (um) | 0.48 | POLYRSPC"
   whole {
     absent {
       reason: "The descriptor lacks a prerequisite of this guideline."
       layers { name: "urpm" gds_layer: 79 gds_datatype: 20 }
     }
   }
-  source_quote: "Poly resistor width and spacing to reduce CD variation (um) | 0.48 | POLYRSPC"
-  purposes {
-    purpose: matching_variation
-    source: stated
-    manual_words: "CD variation"
-  }
+  source_sha256: "89c45408cb98712df53e55a86e03314363f3b0f1b03ca4fe4be5e843e83a8a3f"
 }
 rules {
   id: "docs/rules/device-details/cap_var/index.rst:usage line 30"
   source: "docs/rules/device-details/cap_var/index.rst:usage line 30"
-  words: "There is no equivalent varactor for 5V operation. The NHV or PHV devices should be connected as capacitors for use at 5V."
   whole {
     absent {
       reason: "The descriptor has none of this guideline\'s required alternatives."
@@ -13235,95 +13005,55 @@ rules {
       classes: "sky130_fd_pr__cap_var_hvt"
     }
   }
-  source_quote: "There is no equivalent varactor for 5V operation. The NHV or PHV devices should be connected as capacitors for use at 5V."
-  purposes {
-    purpose: electrical_performance
-    source: package_reading
-    reason: "The package assigns electrical performance from the cap_var source context; this entry does not state that purpose."
-  }
+  source_sha256: "e845f63214bc6534606a6916379837f156532cc14ea96965196eb9561fac2a58"
 }
 rules {
   id: "docs/rules/device-details/res_generic/index.rst:usage line 4"
   source: "docs/rules/device-details/res_generic/index.rst:usage line 4"
-  words: "Generic resistors are supported in the PDK but are not recommended for analog applications. Resistor values will be extracted from the layout as long as the resistor layer is utilized, for LVS against schematic elements."
   whole {
     absent {
       reason: "The descriptor lacks a prerequisite of this guideline."
       classes: "sky130_fd_pr__res_generic_po"
     }
   }
-  source_quote: "Generic resistors are supported in the PDK but are not recommended for analog applications. Resistor values will be extracted from the layout as long as the resistor layer is utilized, for LVS against schematic elements."
-  purposes {
-    purpose: electrical_performance
-    source: package_reading
-    reason: "The package assigns electrical performance from the res_generic source context; this entry does not state that purpose."
-  }
+  source_sha256: "9a5990da5c33659f26ab60c48a36ef647f3fb09467062c6a3d77537be9fe1aca"
 }
 rules {
   id: "docs/rules/device-details/res_high/index.rst:operating range line 13"
   source: "docs/rules/device-details/res_high/index.rst:operating range line 13"
-  words: "Currents up to 500 µA/µm of width (preferred use ≤ 100 µA/µm)"
   whole {
     absent {
       reason: "The descriptor lacks a prerequisite of this guideline."
       classes: "sky130_fd_pr__res_high_po"
     }
   }
-  source_quote: "Currents up to 500 µA/µm of width (preferred use ≤ 100 µA/µm)"
-  purposes {
-    purpose: reliability
-    source: package_reading
-    reason: "The package assigns reliability from the res_high source context; this entry does not state that purpose."
-  }
-  purposes {
-    purpose: electrical_performance
-    source: package_reading
-    reason: "The package assigns electrical performance from the res_high source context; this entry does not state that purpose."
-  }
+  source_sha256: "4ad0aafae6aff03e2e5e2e3917c4dc972cb8e228082bf185a8aad2c1b37a6f0f"
 }
 rules {
   id: "docs/rules/device-details/res_xhigh/index.rst:operating range line 13"
   source: "docs/rules/device-details/res_xhigh/index.rst:operating range line 13"
-  words: "Currents up to 500 µA/µm of width (preferred use ≤ 100 µA/µm)"
   whole {
     absent {
       reason: "The descriptor lacks a prerequisite of this guideline."
       classes: "sky130_fd_pr__res_xhigh_po"
     }
   }
-  source_quote: "Currents up to 500 µA/µm of width (preferred use ≤ 100 µA/µm)"
-  purposes {
-    purpose: reliability
-    source: package_reading
-    reason: "The package assigns reliability from the res_xhigh source context; this entry does not state that purpose."
-  }
-  purposes {
-    purpose: electrical_performance
-    source: package_reading
-    reason: "The package assigns electrical performance from the res_xhigh source context; this entry does not state that purpose."
-  }
+  source_sha256: "84d4c32960da1213e5aabbb25d555050399113f8f33ac55113e03be9fe10c3d8"
 }
 rules {
   id: "docs/rules/rcx.rst:precision-resistor routing line 19"
   source: "docs/rules/rcx.rst:precision-resistor routing line 19"
-  words: "Routing and placement of devices over or under Precision resistors (xhrpoly_X_X) should be avoided."
   whole {
     absent {
       reason: "The descriptor lacks a prerequisite of this guideline. The package guideline deck checks layouts with this feature."
       layers { name: "urpm" gds_layer: 79 gds_datatype: 20 }
     }
   }
-  source_quote: "Routing and placement of devices over or under Precision resistors (xhrpoly_X_X) should be avoided."
-  purposes {
-    purpose: matching_variation
-    source: package_reading
-    reason: "The package assigns matching variation from the rules source context; this entry does not state that purpose."
-  }
+  source_sha256: "88feb6438422f668a2705ab5a7d59d1586c408c868e5197413fd7024e99724a5"
 }
 rules {
   id: "docs/known_issues.rst:RF library choice line 70"
   source: "docs/known_issues.rst:RF library choice line 70"
-  words: "The :lib:`sky130_fd_pr_rf` library is provided for references purposes only, all new designs should be based on the :lib:`sky130_fd_pr_rf2` library."
   whole {
     absent {
       reason: "The descriptor has none of this guideline\'s required alternatives."
@@ -13331,31 +13061,19 @@ rules {
       classes: "sky130_fd_pr_rf2"
     }
   }
-  source_quote: "The :lib:`sky130_fd_pr_rf` library is provided for references purposes only, all new designs should be based on the :lib:`sky130_fd_pr_rf2` library."
-  purposes {
-    purpose: other_purpose
-    source: package_reading
-    reason: "The package assigns other purpose from the docs source context; this entry does not state that purpose."
-  }
+  source_sha256: "57ca21cf7638d02965e684904c2d418d3ac6d414ff2824b05522216433adaaf0"
 }
 rules {
   id: "docs/known_issues.rst:verification recommendation line 124"
   source: "docs/known_issues.rst:verification recommendation line 124"
-  words: "At the moment, if you are required to use Calibre as part of your design flow, it is recommended that you also use the open source tool Magic to check for errors and fix any issues reported."
   whole {
     unchecked: "Asks nothing of a layout: it recommends Magic\'s checks beside Calibre\'s to flows that use Calibre, which Ledare\'s doesn\'t. Ledare\'s DRC runs the package\'s decks, which took over Magic\'s DRC on sky130A (D6), and the package\'s own Table Ig antenna check."
   }
-  source_quote: "At the moment, if you are required to use Calibre as part of your design flow, it is recommended that you also use the open source tool Magic to check for errors and fix any issues reported."
-  purposes {
-    purpose: other_purpose
-    source: package_reading
-    reason: "The package assigns other purpose from the docs source context; this entry does not state that purpose."
-  }
+  source_sha256: "78b3e445359edd6b2899142f17b088e47fd1c5e148caf0601f8eacfec0f1e504"
 }
 rules {
   id: "docs/rules/wlcsp/deca.csv:CSV record 8"
   source: "docs/rules/wlcsp/deca.csv:CSV record 8"
-  words: "(rdl.-): x.1 | Polymer 1 via and RDL1 capture pad should be designed as large as possible. The shape can be a circle, octagon, oblong, or a square with rounded corners. The via is not required to be centered within the passivation opening. Any offset is acceptable as long as the minimum overlap design rules are met | exempt x.3a"
   whole {
     absent {
       reason: "The descriptor lacks a prerequisite of this guideline."
@@ -13363,17 +13081,11 @@ rules {
       layers { name: "rdl" gds_layer: 74 gds_datatype: 20 }
     }
   }
-  source_quote: "(rdl.-): x.1 | Polymer 1 via and RDL1 capture pad should be designed as large as possible. The shape can be a circle, octagon, oblong, or a square with rounded corners. The via is not required to be centered within the passivation opening. Any offset is acceptable as long as the minimum overlap design rules are met | exempt x.3a"
-  purposes {
-    purpose: manufacturing_yield
-    source: package_reading
-    reason: "The package assigns manufacturing yield from the wlcsp source context; this entry does not state that purpose."
-  }
+  source_sha256: "1ff50f8556da2e162af0642280b7afbd505b6fcd48b1c44cf6fc8944ac5f63a7"
 }
 rules {
   id: "docs/rules/wlcsp/deca.csv:CSV record 10"
   source: "docs/rules/wlcsp/deca.csv:CSV record 10"
-  words: "(rdl.-): x.3 | Trace width and spacing shall be made equal and maximized where possible for optimized manufacturability, reliability and improved electrical performance (minimum width and spacing shall be limited to a localized area). | Best practice"
   whole {
     absent {
       reason: "The descriptor lacks a prerequisite of this guideline."
@@ -13381,35 +13093,18 @@ rules {
       layers { name: "rdl" gds_layer: 74 gds_datatype: 20 }
     }
   }
-  source_quote: "(rdl.-): x.3 | Trace width and spacing shall be made equal and maximized where possible for optimized manufacturability, reliability and improved electrical performance (minimum width and spacing shall be limited to a localized area). | Best practice"
-  purposes {
-    purpose: manufacturing_yield
-    source: stated
-    manual_words: "manufacturability"
-  }
-  purposes { purpose: reliability source: stated manual_words: "reliability" }
-  purposes {
-    purpose: electrical_performance
-    source: package_reading
-    reason: "The package assigns electrical performance from the wlcsp source context; this entry does not state that purpose."
-  }
+  source_sha256: "75d90e44d416dbd5cbedde439501189f9a9683ccff91131a0bf2cae965b62425"
 }
 rules {
   id: "docs/rules/layers/table-c4b-layer-description.csv:CSV record 31"
   source: "docs/rules/layers/table-c4b-layer-description.csv:CSV record 31"
-  words: "areaid.cr{81:51} | areaid critCorner | areaid.cri* | For portions of layout that are not to be put in the critical side do to stress constraints. Should be used sparingly and only over the portion of the layout to remove DRC violations. Avoid using a blanket polygon over the entire layout. This layer is to be used instead of using the noCritSideReg verification option in Stress.\\n“critical corner” area in the DieSealR pcell (Seal Ring) for metal stress relief rule checks | Tech | Stress"
   whole {
     absent {
       reason: "The descriptor lacks a prerequisite of this guideline."
       layers { name: "areaid.cr" gds_layer: 81 gds_datatype: 51 }
     }
   }
-  source_quote: "areaid.cr{81:51} | areaid critCorner | areaid.cri* | For portions of layout that are not to be put in the critical side do to stress constraints. Should be used sparingly and only over the portion of the layout to remove DRC violations. Avoid using a blanket polygon over the entire layout. This layer is to be used instead of using the noCritSideReg verification option in Stress.\\n“critical corner” area in the DieSealR pcell (Seal Ring) for metal stress relief rule checks | Tech | Stress"
-  purposes {
-    purpose: reliability
-    source: package_reading
-    reason: "The package assigns reliability from the layers source context; this entry does not state that purpose."
-  }
+  source_sha256: "083d42b1a1c7b7676ae852d2f93957052d775eba2a6857b8255fd5e719538eb8"
 }
 
 rules {

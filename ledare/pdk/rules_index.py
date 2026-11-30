@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 from collections.abc import Sequence
 from pathlib import Path
@@ -35,8 +36,8 @@ def inventory_ids(
             break
         section.append(line)
     _require(not fenced, f"pdk_rules.md's ### {heading} ends in fenced code")
-    named = {group.label: tuple(group.ids) for group in groups}
-    _require(len(named) == len(groups), f"{heading}: a group's label repeats")
+    named = {group.label_sha256: tuple(group.ids) for group in groups}
+    _require(len(named) == len(groups), f"{heading}: a group's fingerprint repeats")
     result: set[str] = set()
     labels: set[str] = set()
     for line in section:
@@ -45,11 +46,13 @@ def inventory_ids(
         label = line.split("|", 2)[1].strip()
         if label in ("Rule", "Rules", "---") or set(label) == {"-"}:
             continue
-        labels.add(label)
-        result.update(named.get(label, (label,)))
+        label_sha256 = hashlib.sha256(label.encode("utf-8")).hexdigest()
+        labels.add(label_sha256)
+        result.update(named.get(label_sha256, (label,)))
     _require(
         set(named) <= labels,
-        f"groups name no cell of ### {heading}: {sorted(set(named) - labels)}",
+        f"groups name no cell of ### {heading}: "
+        f"{sorted(ids for key, ids in named.items() if key not in labels)}",
     )
     return result
 
@@ -335,6 +338,30 @@ def _parts(
         )
 
 
+def ledger_key_sha256(key: str) -> str:
+    """Cite a ledger key containing published text without repeating it."""
+    return "sha256:" + hashlib.sha256(key.encode("utf-8")).hexdigest()
+
+
+def _source_sha256(source: drc.RuleEntry | None, reference: str, root: Path) -> str:
+    """Fingerprint the ledger's words and classification, or the cited line."""
+    if source is not None:
+        evidence = drc.RuleEntry(
+            words=source.words,
+            kind=source.kind,
+            purpose_attributions=source.purpose_attributions,
+        ).SerializeToString(deterministic=True)
+    else:
+        path, separator, line = reference.rpartition(":")
+        _require(separator and line.isdigit(), f"unknown source {reference}")
+        file = root / path
+        _require(file.is_file(), f"missing source file {path}")
+        lines = file.read_text(encoding="utf-8").splitlines()
+        _require(0 < int(line) <= len(lines), f"source line moved: {reference}")
+        evidence = lines[int(line) - 1].strip().encode("utf-8")
+    return hashlib.sha256(evidence).hexdigest()
+
+
 def validate(
     index: ledare.RulesIndex,
     ledger: drc.RuleLedger,
@@ -355,6 +382,9 @@ def validate(
     )
     entries = {rule.key: rule for rule in ledger.rules}
     _require(len(entries) == len(ledger.rules), "duplicate ledger source key")
+    case_entries = entries | {
+        ledger_key_sha256(key): entry for key, entry in entries.items()
+    }
     steps = {step.id: step for step in steps_file.steps}
     _require(len(steps) == len(steps_file.steps), "duplicate step")
     step_ids = set(steps)
@@ -386,8 +416,8 @@ def validate(
         if kind == "ledger_case":
             case = row.ledger_case
             label = f"{case.key}/{case.name}"
-            _require(case.key in entries, f"{label}: unknown ledger rule")
-            rule = entries[case.key]
+            _require(case.key in case_entries, f"{label}: unknown ledger rule")
+            rule = case_entries[case.key]
             _require(
                 rule.coverage not in (drc.full, drc.not_applicable),
                 f"{label}: package now holds this in full",
@@ -396,8 +426,9 @@ def validate(
                 (item for item in rule.cases if item.name == case.name), None
             )
             _require(source_case is not None, f"{label}: unknown case")
-            _require((case.key, case.name) not in cases, f"{label}: duplicate answer")
-            cases.add((case.key, case.name))
+            identity = (rule.key, case.name)
+            _require(identity not in cases, f"{label}: duplicate answer")
+            cases.add(identity)
             answer = case.WhichOneof("answer")
             _require(answer is not None, f"{label}: unanswered case")
             if answer == "has_check":
@@ -426,8 +457,7 @@ def validate(
         label = row.id
         _require(label, "empty guidance ID")
         guidance.add(label)
-        _require(row.source and row.words, f"{label}: missing source or words")
-        _require(row.source_quote, f"{label}: missing source quote")
+        _require(row.source, f"{label}: missing source")
         source = entries.get(row.source)
         if source is not None:
             _require(
@@ -435,32 +465,14 @@ def validate(
                 f"{label}: duplicate guidance source {row.source}",
             )
             guidance_sources.add(row.source)
-        if source is None:
-            path, separator, line = row.source.rpartition(":")
-            _require(
-                separator and line.isdigit(), f"{label}: unknown source {row.source}"
-            )
-            file = root / path
-            _require(file.is_file(), f"{label}: missing source file {path}")
-            _require(
-                int(line) <= len(file.read_text().splitlines()),
-                f"{label}: source line moved",
-            )
-            _require(
-                row.source_quote in file.read_text().splitlines()[int(line) - 1],
-                f"{label}: source quote changed",
-            )
-        elif source.id:
+        if source is not None and source.id:
             _require(source.id == label, f"{label}: source ID is {source.id}")
-            _require(
-                row.source_quote == source.words,
-                f"{label}: ledger source words changed",
-            )
-        else:
-            _require(
-                row.source_quote == source.words,
-                f"{label}: ledger source words changed",
-            )
+        source_sha256 = _source_sha256(source, row.source, root)
+        _require(
+            row.source_sha256 == source_sha256,
+            f"{label}: source evidence changed at {row.source}; "
+            f"current fingerprint is {source_sha256}",
+        )
         if kind == "parts":
             _parts(row.parts, label, source, checks, steps, entries, root)
             if "guideline deck" in row.parts.check.answer.lower():
@@ -487,13 +499,7 @@ def validate(
                 step_ids,
                 source.needs if source is not None else None,
             )
-        if source is None or source.kind != drc.guideline:
-            _require(not row.purposes, f"{label}: purposes without guideline kind")
-        else:
-            _require(
-                list(row.purposes) == list(source.purpose_attributions),
-                f"{label}: guideline purposes differ from ledger",
-            )
+        if source is not None and source.kind == drc.guideline:
             deck = next((d for d in source.decks if d.deck == "guidelines"), None)
             if deck is not None and deck.coverage in (drc.full, drc.partial):
                 check_answer = (

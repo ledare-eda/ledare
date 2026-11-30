@@ -51,6 +51,7 @@ use gds::{
     Boundary, Element, ElementKind, Library, Point, Real, Reference, Structure, Text, Transform,
     Units,
 };
+use gdstk_repetition::Repetition;
 use pdk_rust_proto::ledare::{
     Fill, FillLayer, FillMark, KlayoutFill, MagicFill, Pdk, fill as generator,
 };
@@ -454,67 +455,37 @@ fn as_gdstk_wrote(mut drawn: Library, name: &str) -> Result<Library, FillError> 
     Ok(drawn)
 }
 
-/// How near ±1 the dot of an array's vector, normalized, and an axis must
-/// be for the vector to lie along the axis, as gdstk judged it
-/// (`GDSTK_REFERENCE_REPETITION_TOLERANCE`).
-const ALONG: f64 = 1e-12;
-
 /// Whether gdstk wrote `reference`, of the array `array`, as the file has
-/// it, as ledare/layout/model/cell_gds_externals.rs gives gdstk's reading and
-/// writing of an array (`references`): of a column and a row at least, its
-/// vectors as gdstk read them, which took a column end of y 0 and a row
-/// end of x 0 of an array unturned and unreflected as lying along the axes,
-/// whatever its origin, lying along the placed cell's axes, the x axis
-/// turned by its angle, so that gdstk wrote it as an array, its points,
-/// each rounded, where the file has them. Where it did, the vectors are
-/// the format's.
+/// it: its vectors as gdstk read them lie along the placed cell's axes,
+/// and the endpoints round back to their file coordinates.
 fn gdstk_kept(reference: &Reference, array: gds::Array) -> bool {
     use std::f64::consts::PI;
     if array.columns < 1 || array.rows < 1 {
         return false;
     }
-    let (ox, oy) = (f64::from(reference.origin.x), f64::from(reference.origin.y));
-    let (columns, rows) = (f64::from(array.columns), f64::from(array.rows));
-    let (x2, y2) = (
-        f64::from(array.columns_end.x),
-        f64::from(array.columns_end.y),
-    );
-    let (x3, y3) = (f64::from(array.rows_end.x), f64::from(array.rows_end.y));
+    let coordinates = |point: Point| (f64::from(point.x), f64::from(point.y));
+    let columns_end = coordinates(array.columns_end);
+    let rows_end = coordinates(array.rows_end);
     let angle = (reference.transform)
         .and_then(|transform| transform.angle)
         .map_or(0.0, Real::to_f64);
     let reflected = reference
         .transform
         .is_some_and(|transform| transform.reflected());
-    let (v1, v2) = if angle == 0.0 && !reflected && y2 == 0.0 && x3 == 0.0 {
-        (((x2 - ox) / columns, 0.0), (0.0, (y3 - oy) / rows))
-    } else {
-        (
-            ((x2 - ox) / columns, (y2 - oy) / columns),
-            ((x3 - ox) / rows, (y3 - oy) / rows),
-        )
-    };
-    let normalized = |(x, y): (f64, f64)| {
-        let length = (x * x + y * y).sqrt();
-        if length > 0.0 {
-            ((x / length, y / length), length)
-        } else {
-            ((x, y), length)
-        }
-    };
-    let along = |(unit, length): ((f64, f64), f64), axis: (f64, f64)| {
-        length == 0.0 || ((unit.0 * axis.0 + unit.1 * axis.1).abs() - 1.0).abs() < ALONG
-    };
-    let turn = (PI / 180.0) * angle;
-    let (sa, ca) = (turn.sin(), turn.cos());
-    let (x, y) = ((ca, sa), (-sa, ca));
-    let (n1, n2) = (normalized(v1), normalized(v2));
-    let lying = (along(n1, x) && along(n2, y)) || (along(n1, y) && along(n2, x));
-    lying
-        && (ox + columns * v1.0).round() == x2
-        && (oy + columns * v1.1).round() == y2
-        && (ox + rows * v2.0).round() == x3
-        && (oy + rows * v2.1).round() == y3
+    let repetition = Repetition::read_array(
+        coordinates(reference.origin),
+        columns_end,
+        rows_end,
+        array.columns,
+        array.rows,
+        angle,
+        reflected,
+    );
+    let [_, written_columns_end, written_rows_end] = repetition.array_points();
+    let rounded = |(x, y): (f64, f64)| (x.round(), y.round());
+    repetition.lies_on_axes((PI / 180.0) * angle)
+        && rounded(written_columns_end) == columns_end
+        && rounded(written_rows_end) == rows_end
 }
 
 /// The FillError of a path in the structure `name`.
@@ -592,38 +563,14 @@ fn held_transform(transform: &Transform) -> Option<Transform> {
     })
 }
 
-/// What gdstk reads of a GDS real (gdsii.cpp's `gdsii_real_to_double`):
-/// its 56-bit fraction rounded to an `f64`, times its power of 16.
+/// Reads a GDS real with gdstk's rounding.
 fn gdstk_real(real: Real) -> f64 {
-    let bits = u64::from_be_bytes(real.bytes());
-    let exponent = ((bits & 0x7F00_0000_0000_0000) >> 54) as i64 - 256;
-    let mantissa = (bits & 0x00FF_FFFF_FFFF_FFFF) as f64 / 72_057_594_037_927_936.0;
-    let result = mantissa * (exponent as f64).exp2();
-    if bits & 0x8000_0000_0000_0000 != 0 {
-        -result
-    } else {
-        result
-    }
+    gdstk_gdsii::real_to_double(real.bytes())
 }
 
-/// The GDS real that gdstk writes of `value` (gdsii.cpp's
-/// `gdsii_real_from_double`): 0 of zero, -0 too; else its power of 16 one
-/// past a quarter of its base-2 logarithm, rounded up, and its fraction
-/// truncated to 56 bits.
+/// Writes a GDS real with the fill's existing exponent behavior.
 fn gdstk_real_of(value: f64) -> Real {
-    if value == 0.0 {
-        return Real::from_bytes([0; 8]);
-    }
-    let sign: u64 = if value < 0.0 { 0x80 } else { 0 };
-    let value = value.abs();
-    let fexp = 0.25 * value.log2();
-    let mut exponent = fexp.ceil();
-    if exponent == fexp {
-        exponent += 1.0;
-    }
-    let mantissa = (value * 16f64.powf(14.0 - exponent)) as u64;
-    let top = (sign + (64.0 + exponent) as u64) & 0xFF;
-    Real::from_bytes(((top << 56) | (mantissa & 0x00FF_FFFF_FFFF_FFFF)).to_be_bytes())
+    Real::from_bytes(gdstk_gdsii::real_from_double(value))
 }
 
 /// The points of the rectangle from (x0, y0) to (x1, y1), from its lower
