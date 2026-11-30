@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import tempfile
 import unittest
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from unittest import mock
 
@@ -3953,6 +3953,834 @@ class CompareTest(unittest.TestCase):
                         plans_by_stage=plans,
                         final_plans_by_type=finals,
                     )
+
+    def test_adapt_condition_fixture_simulation_driven_and_injected_diffs(
+        self,
+    ) -> None:
+        """Verifies Step 4f-1a input-adaptation comparison (`condition_of` +
+        `_simulator`, eager validation + 4 independent per-field walks,
+        `simulation_of`, and `driven`) and injected-diff failure paths for
+        every compared output."""
+        pdk = _minimal_pdk(mc_session=4)
+        pdk.simulation.mismatch_params.add(name="mc_mm", value="1")
+        pdk.simulation.process_params.add(name="mc_pr", value="1")
+
+        # 1. Condition + _simulator with swept, gradient, active/zero/declined estimates.
+        cond_msg = _minimal_condition(
+            sample=6,
+            mismatch=True,
+            gradient=compile_pb2.Gradient(
+                polarity="nmos",
+                dx=0.6,
+                dy=0.8,
+                threshold=Quantity(value=10.0, unit="V/m"),
+            ),
+        )
+        cond_msg.process = True
+        cond_msg.swept.add(name="iin", quantity=Quantity(value=2e-5, unit="A"))
+        cond_msg.estimated.add(
+            name="est_nz",
+            cell="res_cell",
+            parameter="r",
+            parallel="par",
+            scale=3.47e-8,
+        )
+        cond_msg.estimated.add(
+            name="est_zero",
+            cell="res_zero",
+            parameter="r",
+            parallel="par",
+            scale=0.0,
+        )
+        cond_msg.estimated.add(
+            name="est_decl",
+            cell="res_decl",
+            parameter="r",
+            parallel="par",
+        )
+        pdk_obj = compare.compile_lib.Pdk(pdk)
+        py_cond = protocol_lib.condition_of(cond_msg, pdk_obj)
+
+        with _RecordingWorker(_compare_main_path()) as worker:
+            compare._compare_adapt_condition(worker, "cond_ok", cond_msg, pdk, py_cond)
+            cond_base = worker.call(
+                compare_pb2.Request(
+                    adapt=compare_pb2.AdaptRequest(
+                        condition=compare_pb2.AdaptConditionRequest(
+                            condition=cond_msg, pdk=pdk
+                        )
+                    )
+                )
+            ).adapt.condition
+
+        # Injected diffs on AdaptConditionResponse.
+        cond_mutations: list[
+            tuple[str, Callable[[compare_pb2.AdaptConditionResponse], object], str]
+        ] = [
+            ("corner", lambda r: setattr(r, "corner", "ff"), "scalar mismatch"),
+            (
+                "temp_nan",
+                lambda r: setattr(r, "temperature_c", float("nan")),
+                "scalar mismatch",
+            ),
+            (
+                "swept_val",
+                lambda r: setattr(r.values[0], "value", 3e-5),
+                "swept\\[0\\] mismatch",
+            ),
+            (
+                "grad_pol",
+                lambda r: setattr(r.gradient, "polarity", "pmos"),
+                "gradient mismatch",
+            ),
+            (
+                "est_zero_vs_decl",
+                lambda r: r.estimated[1].ClearField("scale"),
+                "scale presence mismatch",
+            ),
+            (
+                "est_scale_bits",
+                lambda r: setattr(r.estimated[1], "scale", -0.0),
+                "scale bits mismatch",
+            ),
+            (
+                "sim_corner",
+                lambda r: setattr(r, "sim_corner", "ss"),
+                "simulator corner/temp mismatch",
+            ),
+            (
+                "sim_passive_corner",
+                lambda r: setattr(r, "sim_passive_corner", "hh"),
+                "simulator corner/temp mismatch",
+            ),
+            (
+                "sim_temp",
+                lambda r: setattr(r, "sim_temperature_c", 125.0),
+                "simulator corner/temp mismatch",
+            ),
+            (
+                "sim_grad_size",
+                lambda r: setattr(r.sim_gradient, "size", 99.0),
+                "simulator gradient mismatch",
+            ),
+            (
+                "sim_params",
+                lambda r: r.sim_params.pop(),
+                "simulator params mismatch",
+            ),
+            (
+                "sim_seeds",
+                lambda r: r.sim_seeds.pop(),
+                "simulator config mismatch",
+            ),
+            (
+                "sim_mismatch_models",
+                lambda r: setattr(r, "sim_mismatch_models", False),
+                "simulator config mismatch",
+            ),
+            (
+                "mc_session_idx",
+                lambda r: setattr(r, "mc_session_index", 9),
+                "simulator config mismatch",
+            ),
+            (
+                "rust_error",
+                lambda r: setattr(r, "error", "boom"),
+                "unexpected Rust adapt condition error",
+            ),
+        ]
+        for label, mutate, pattern in cond_mutations:
+            mut = compare_pb2.AdaptConditionResponse()
+            mut.CopyFrom(cond_base)
+            mutate(mut)
+            with self.subTest(cond_mutation=label):
+                with self.assertRaisesRegex(AssertionError, pattern):
+                    compare._compare_adapt_condition(
+                        _StubWorker(
+                            compare_pb2.Response(
+                                adapt=compare_pb2.AdaptResponse(condition=mut)
+                            )
+                        ),
+                        label,
+                        cond_msg,
+                        pdk,
+                        py_cond,
+                    )
+
+        # 2. Fixture with parent `places` above child `units`/`stress_scale`/`schematic`.
+        child_schem = circuit_pb2.Package(
+            top="child_src",
+            modules=[
+                circuit_pb2.Module(
+                    name="child_src",
+                    kind=circuit_pb2.Module.MANUFACTURABLE,
+                    netlist=circuit_pb2.Netlist(nets=["a", "mid"]),
+                )
+            ],
+        )
+        hier_fixture = compile_pb2.Fixture(
+            testbench=circuit_pb2.Package(
+                top="tb_orig",
+                modules=[
+                    circuit_pb2.Module(
+                        name="tb_orig",
+                        kind=circuit_pb2.Module.TESTBENCH,
+                        ports=[
+                            circuit_pb2.Port(name="gnd", role=circuit_pb2.Port.GROUND)
+                        ],
+                        netlist=circuit_pb2.Netlist(
+                            nets=["gnd", "in"],
+                            devices=[
+                                circuit_pb2.Device(
+                                    name="VIN",
+                                    voltage_source=circuit_pb2.VoltageSource(
+                                        p="in",
+                                        n="gnd",
+                                        value=circuit_pb2.SourceValue(dc=0.5),
+                                    ),
+                                )
+                            ],
+                            instances=[
+                                circuit_pb2.Instance(name="X1", module="parent")
+                            ],
+                        ),
+                    ),
+                    circuit_pb2.Module(
+                        name="parent",
+                        kind=circuit_pb2.Module.MANUFACTURABLE,
+                        netlist=circuit_pb2.Netlist(
+                            instances=[circuit_pb2.Instance(name="Y1", module="child")]
+                        ),
+                    ),
+                    circuit_pb2.Module(
+                        name="child",
+                        kind=circuit_pb2.Module.MANUFACTURABLE,
+                        netlist=circuit_pb2.Netlist(),
+                    ),
+                ],
+            ),
+            annotated=[
+                compile_pb2.Annotated(
+                    module="parent",
+                    places=compile_pb2.Places(
+                        places=[
+                            compile_pb2.Place(
+                                device="M1",
+                                polarity="nmos",
+                                x=Quantity(value=1.5, unit="um"),
+                                y=Quantity(value=-250.0, unit="nm"),
+                            )
+                        ]
+                    ),
+                ),
+                compile_pb2.Annotated(
+                    module="child",
+                    units=compile_pb2.Units(
+                        units=[
+                            compile_pb2.Unit(
+                                instance="X0", device="M2", index=0, cell="nfet"
+                            )
+                        ]
+                    ),
+                    stress_scale=0.0,
+                    schematic=child_schem,
+                ),
+            ],
+        )
+        py_built = protocol_lib.fixture_of(hier_fixture, pdk)
+
+        with _RecordingWorker(_compare_main_path()) as worker:
+            compare._compare_adapt_fixture(worker, "fix_ok", hier_fixture, py_built)
+            fix_base = worker.call(
+                compare_pb2.Request(
+                    adapt=compare_pb2.AdaptRequest(
+                        fixture=compare_pb2.AdaptFixtureRequest(fixture=hier_fixture)
+                    )
+                )
+            ).adapt.fixture
+
+        self.assertEqual([p.module for p in fix_base.places], ["parent"])
+        self.assertEqual([u.module for u in fix_base.units], ["child"])
+        self.assertEqual([s.module for s in fix_base.stress_scales], ["child"])
+        self.assertEqual([s.module for s in fix_base.schematics], ["child"])
+
+        fix_mutations: list[
+            tuple[str, Callable[[compare_pb2.AdaptFixtureResponse], object], str]
+        ] = [
+            (
+                "tb_top",
+                lambda r: setattr(r.testbench, "top", "other"),
+                "testbench Package bytes differ",
+            ),
+            (
+                "places_mod",
+                lambda r: setattr(r.places[0], "module", "child"),
+                "places module order mismatch",
+            ),
+            (
+                "place_x_bits",
+                lambda r: setattr(r.places[0].places[0].x, "value", 1500.5),
+                "places\\['parent'\\]\\[0\\] mismatch",
+            ),
+            (
+                "place_unit",
+                lambda r: setattr(r.places[0].places[0].x, "unit", "um"),
+                "places\\['parent'\\]\\[0\\] mismatch",
+            ),
+            (
+                "units_diff",
+                lambda r: r.units.pop(),
+                "units mismatch",
+            ),
+            (
+                "stress_signed_zero",
+                lambda r: setattr(r.stress_scales[0], "scale", -0.0),
+                "stress_scales\\['child'\\] bits mismatch",
+            ),
+            (
+                "schem_bytes",
+                lambda r: setattr(r.schematics[0].package, "top", "other"),
+                "schematics\\['child'\\] Package bytes differ",
+            ),
+            (
+                "rust_error",
+                lambda r: setattr(r, "error", "fix boom"),
+                "unexpected Rust adapt fixture error",
+            ),
+        ]
+        for label, mutate, pattern in fix_mutations:
+            mut = compare_pb2.AdaptFixtureResponse()
+            mut.CopyFrom(fix_base)
+            mutate(mut)
+            with self.subTest(fix_mutation=label):
+                with self.assertRaisesRegex(AssertionError, pattern):
+                    compare._compare_adapt_fixture(
+                        _StubWorker(
+                            compare_pb2.Response(
+                                adapt=compare_pb2.AdaptResponse(fixture=mut)
+                            )
+                        ),
+                        label,
+                        hier_fixture,
+                        py_built,
+                    )
+
+        # 3. Simulation covering all 5 analysis kinds + probes + drives.
+        plan_msg = compile_pb2.Simulation(
+            analyses=[
+                compile_pb2.Analysis(op=compile_pb2.Op()),
+                compile_pb2.Analysis(
+                    dc=compile_pb2.Dc(
+                        source="VIN",
+                        start=Quantity(value=-100.0, unit="mV"),
+                        stop=Quantity(value=1.0, unit="V"),
+                        step=Quantity(value=10.0, unit="mV"),
+                    )
+                ),
+                compile_pb2.Analysis(
+                    ac=compile_pb2.Ac(
+                        start=Quantity(value=1.0, unit="kHz"),
+                        stop=Quantity(value=1.0, unit="GHz"),
+                        points_per_decade=25,
+                    )
+                ),
+                compile_pb2.Analysis(
+                    tran=compile_pb2.Tran(
+                        step=Quantity(value=1.0, unit="ns"),
+                        stop=Quantity(value=1.0, unit="us"),
+                        max_step=Quantity(value=500.0, unit="ps"),
+                        method=compile_pb2.Tran.GEAR,
+                    )
+                ),
+                compile_pb2.Analysis(
+                    noise=compile_pb2.Noise(
+                        output="in",
+                        source="VIN",
+                        start=Quantity(value=10.0, unit="Hz"),
+                        stop=Quantity(value=1.0, unit="MHz"),
+                        points_per_decade=10,
+                    )
+                ),
+            ],
+            probes=["X1.Y1.a"],
+            drives=[
+                compile_pb2.Drive(
+                    source="VIN",
+                    value=circuit_pb2.SourceValue(dc=1.2, ac_magnitude=1.0),
+                )
+            ],
+        )
+        py_sim = protocol_lib.simulation_of(plan_msg)
+
+        with _RecordingWorker(_compare_main_path()) as worker:
+            compare._compare_adapt_simulation(worker, "sim_ok", plan_msg, py_sim)
+            sim_base = worker.call(
+                compare_pb2.Request(
+                    adapt=compare_pb2.AdaptRequest(
+                        simulation=compare_pb2.AdaptSimulationRequest(
+                            simulation=plan_msg
+                        )
+                    )
+                )
+            ).adapt.simulation
+
+        sim_mutations: list[
+            tuple[str, Callable[[compare_pb2.AdaptSimulationResponse], object], str]
+        ] = [
+            (
+                "dc_start",
+                lambda r: setattr(r.analyses[1].dc, "start", -0.2),
+                "analysis\\[1\\] Dc mismatch",
+            ),
+            (
+                "ac_ppd",
+                lambda r: setattr(r.analyses[2].ac, "points_per_decade", 10),
+                "analysis\\[2\\] Ac mismatch",
+            ),
+            (
+                "tran_clear_max",
+                lambda r: r.analyses[3].tran.ClearField("max_step_s"),
+                "analysis\\[3\\] Tran mismatch",
+            ),
+            (
+                "tran_method",
+                lambda r: setattr(r.analyses[3].tran, "method", "trapezoidal"),
+                "analysis\\[3\\] Tran mismatch",
+            ),
+            (
+                "noise_out",
+                lambda r: setattr(r.analyses[4].noise, "output", "other"),
+                "analysis\\[4\\] Noise mismatch",
+            ),
+            ("probes", lambda r: r.probes.pop(), "probes mismatch"),
+            (
+                "drive_dc",
+                lambda r: setattr(r.drives[0].value, "dc", 0.0),
+                "drives\\[0\\] mismatch",
+            ),
+            (
+                "rust_error",
+                lambda r: setattr(r, "error", "sim boom"),
+                "unexpected Rust adapt simulation error",
+            ),
+        ]
+        for label, mutate, pattern in sim_mutations:
+            mut = compare_pb2.AdaptSimulationResponse()
+            mut.CopyFrom(sim_base)
+            mutate(mut)
+            with self.subTest(sim_mutation=label):
+                with self.assertRaisesRegex(AssertionError, pattern):
+                    compare._compare_adapt_simulation(
+                        _StubWorker(
+                            compare_pb2.Response(
+                                adapt=compare_pb2.AdaptResponse(simulation=mut)
+                            )
+                        ),
+                        label,
+                        plan_msg,
+                        py_sim,
+                    )
+
+        # 4. Driven fixture (non-empty drives -> canonicalized, renamed, remapped).
+        py_driven = protocol_lib.driven(py_built, py_sim.drives)
+        with _RecordingWorker(_compare_main_path()) as worker:
+            compare._compare_adapt_driven(
+                worker, "drv_ok", hier_fixture, plan_msg.drives, py_driven
+            )
+            drv_base = worker.call(
+                compare_pb2.Request(
+                    adapt=compare_pb2.AdaptRequest(
+                        driven=compare_pb2.AdaptDrivenRequest(
+                            fixture=hier_fixture, drives=list(plan_msg.drives)
+                        )
+                    )
+                )
+            ).adapt.driven
+
+        self.assertEqual(drv_base.testbench.top, py_driven.testbench.package.top)
+        bad_drv = compare_pb2.AdaptDrivenResponse()
+        bad_drv.CopyFrom(drv_base)
+        bad_drv.testbench.top = "tb_tampered"
+        with self.assertRaisesRegex(AssertionError, "testbench Package bytes differ"):
+            compare._compare_adapt_driven(
+                _StubWorker(
+                    compare_pb2.Response(
+                        adapt=compare_pb2.AdaptResponse(driven=bad_drv)
+                    )
+                ),
+                "drv_tampered",
+                hier_fixture,
+                plan_msg.drives,
+                py_driven,
+            )
+
+        # 5. `_verify_adapt_coverage` catches every missing/extra set independently.
+        ok_inv = preparation_pb2.PreparedInvocation(id="c1", complete=True, stages=1)
+        compare._verify_adapt_coverage(
+            {"c1": ok_inv},
+            {"c1"},
+            {("t", "f")},
+            {("t", "f")},
+            {("c1", 0, 0)},
+            {("c1", 0, 0)},
+            {("c1", 0, 0)},
+        )
+        with self.assertRaisesRegex(
+            AssertionError, "adapt condition coverage mismatch"
+        ):
+            compare._verify_adapt_coverage(
+                {"c1": ok_inv},
+                set(),
+                {("t", "f")},
+                {("t", "f")},
+                {("c1", 0, 0)},
+                {("c1", 0, 0)},
+                {("c1", 0, 0)},
+            )
+        with self.assertRaisesRegex(AssertionError, "adapt fixture coverage mismatch"):
+            compare._verify_adapt_coverage(
+                {"c1": ok_inv},
+                {"c1"},
+                {("t", "f")},
+                set(),
+                {("c1", 0, 0)},
+                {("c1", 0, 0)},
+                {("c1", 0, 0)},
+            )
+        with self.assertRaisesRegex(
+            AssertionError, "adapt simulation coverage mismatch"
+        ):
+            compare._verify_adapt_coverage(
+                {"c1": ok_inv},
+                {"c1"},
+                {("t", "f")},
+                {("t", "f")},
+                {("c1", 0, 0)},
+                set(),
+                {("c1", 0, 0)},
+            )
+        with self.assertRaisesRegex(AssertionError, "adapt driven coverage mismatch"):
+            compare._verify_adapt_coverage(
+                {"c1": ok_inv},
+                {"c1"},
+                {("t", "f")},
+                {("t", "f")},
+                {("c1", 0, 0)},
+                {("c1", 0, 0)},
+                set(),
+            )
+        with self.assertRaisesRegex(
+            AssertionError, "adapt fixture coverage mismatch: unexpected"
+        ):
+            compare._verify_adapt_coverage(
+                {"c1": ok_inv},
+                {"c1"},
+                {("t", "f")},
+                {("t", "f"), ("t", "extra")},
+                {("c1", 0, 0)},
+                {("c1", 0, 0)},
+                {("c1", 0, 0)},
+            )
+
+    def test_adapt_early_round_omission_unreferenced_fixture_and_validation_parity(
+        self,
+    ) -> None:
+        """Verifies Step 4f-1a review fixes:
+        1. An omitted early-round plan in a multi-stage search fails `compare_pool`
+           (required plans come independently from the decoded round files).
+        2. An unreferenced fixture in `CompileInputs.fixtures` is compared and
+           fails `compare_pool` if omitted.
+        3. Closure-before-annotations refusal matches Python `protocol.fixture_of`.
+        4. An annotated schematic with a valid top referencing a missing child
+           passes adaptation in both Python and Rust and fails only when read."""
+        pdk = _minimal_pdk()
+        fixture = _minimal_testbench_fixture()
+        unused_fixture = _minimal_testbench_fixture()
+        unused_fixture.testbench.top = "tb_unused"
+        unused_fixture.testbench.modules[0].name = "tb_unused"
+
+        r0_plan0 = compile_pb2.Simulation(
+            analyses=[
+                compile_pb2.Analysis(
+                    tran=compile_pb2.Tran(
+                        step=Quantity(value=1.0, unit="ns"),
+                        stop=Quantity(value=10.0, unit="ns"),
+                        method=compile_pb2.Tran.TRAPEZOIDAL,
+                    )
+                )
+            ]
+        )
+        r0_plan1 = compile_pb2.Simulation(
+            analyses=[
+                compile_pb2.Analysis(
+                    tran=compile_pb2.Tran(
+                        step=Quantity(value=1.0, unit="ns"),
+                        stop=Quantity(value=20.0, unit="ns"),
+                        method=compile_pb2.Tran.TRAPEZOIDAL,
+                    )
+                )
+            ]
+        )
+        r1_plan0 = compile_pb2.Simulation(
+            analyses=[compile_pb2.Analysis(op=compile_pb2.Op())]
+        )
+
+        ci = protocol_pb2.CompileInputs(
+            pdk=pdk,
+            fixtures={"main": fixture, "unused": unused_fixture},
+            calls=[
+                protocol_pb2.CompileCall(
+                    id="search_0",
+                    fixture="main",
+                    condition=_minimal_condition(),
+                )
+            ],
+        )
+
+        with tempfile.TemporaryDirectory() as td:
+            cd_path, manifest, inputs, plans, finals = self._write_pool_files(
+                Path(td),
+                compile_inputs=ci,
+                stages=2,
+                search_stages=2,
+                type_name="offset",
+                plans_by_call_stage={
+                    ("search_0", 0): [r0_plan0, r0_plan1],
+                    ("search_0", 1): [r1_plan0],
+                },
+            )
+
+            # Baseline: all 3 plans across rounds 0..1 and both fixtures (including
+            # unreferenced `unused`) are compared and pass.
+            with _RecordingWorker(_compare_main_path()) as worker:
+                stats = compare.compare_pool(
+                    worker,
+                    cd_path,
+                    manifest_path=manifest,
+                    stages=2,
+                    expected_types=("offset",),
+                    empty_pool=False,
+                    inputs_by_type=inputs,
+                    plans_by_stage=plans,
+                    final_plans_by_type=finals,
+                )
+                self.assertEqual(stats.adapt.fixtures, 2)
+                self.assertEqual(stats.adapt.simulations, 3)
+                self.assertEqual(stats.adapt.driven, 3)
+
+            # 1. Filtering out round 0's second plan during the comparison loop
+            #    MUST fail because required plans are derived independently from
+            #    the raw round files beforehand.
+            orig_paired = compare.compile_lib._paired
+
+            def _drop_round0_second_plan(
+                compile_inputs: protocol_pb2.CompileInputs,
+                plan_responses: protocol_pb2.Responses,
+                *,
+                subset: bool = False,
+            ) -> list[tuple[protocol_pb2.Response, protocol_pb2.CompileCall]]:
+                pairs = orig_paired(compile_inputs, plan_responses, subset=subset)
+                if not subset:
+                    filtered: list[
+                        tuple[protocol_pb2.Response, protocol_pb2.CompileCall]
+                    ] = []
+                    for resp, call in pairs:
+                        copy = protocol_pb2.Response()
+                        copy.CopyFrom(resp)
+                        if (
+                            copy.WhichOneof("outcome") == "planned"
+                            and len(copy.planned.plans) > 1
+                        ):
+                            del copy.planned.plans[1:]
+                        filtered.append((copy, call))
+                    return filtered
+                return pairs
+
+            with (
+                mock.patch.object(
+                    compare.compile_lib, "_paired", _drop_round0_second_plan
+                ),
+                _RecordingWorker(_compare_main_path()) as worker,
+            ):
+                with self.assertRaisesRegex(
+                    AssertionError,
+                    r"coverage mismatch: missing 1 planned simulation\(s\) "
+                    r"\(e\.g\. \[\('search_0', 0, 1\)\]\)",
+                ):
+                    compare.compare_pool(
+                        worker,
+                        cd_path,
+                        manifest_path=manifest,
+                        stages=2,
+                        expected_types=("offset",),
+                        empty_pool=False,
+                        inputs_by_type=inputs,
+                        plans_by_stage=plans,
+                        final_plans_by_type=finals,
+                    )
+
+            # 2. Omitting the unreferenced fixture `unused` from the comparison
+            #    loop MUST fail because `_required_adapt_fixtures` reads every
+            #    `CompileInputs.fixtures` entry independently.
+            orig_from_string = protocol_pb2.CompileInputs.FromString
+            ci_reads = 0
+
+            def _drop_unused_in_loop(data: bytes) -> protocol_pb2.CompileInputs:
+                nonlocal ci_reads
+                ci_reads += 1
+                parsed = orig_from_string(data)
+                # Read 1 is `_required_adapt_fixtures`; read 2 is the main loop.
+                if ci_reads >= 2 and "unused" in parsed.fixtures:
+                    del parsed.fixtures["unused"]
+                return parsed
+
+            with (
+                mock.patch.object(
+                    protocol_pb2.CompileInputs, "FromString", _drop_unused_in_loop
+                ),
+                _RecordingWorker(_compare_main_path()) as worker,
+            ):
+                with self.assertRaisesRegex(
+                    AssertionError,
+                    r"adapt fixture coverage mismatch: missing fixture\(s\) "
+                    r"\[\('offset', 'unused'\)\]",
+                ):
+                    compare.compare_pool(
+                        worker,
+                        cd_path,
+                        manifest_path=manifest,
+                        stages=2,
+                        expected_types=("offset",),
+                        empty_pool=False,
+                        inputs_by_type=inputs,
+                        plans_by_stage=plans,
+                        final_plans_by_type=finals,
+                    )
+
+        # 3. Closure-before-annotations refusal parity with Python: a child whose
+        #    first instance carries a `cmos` place and whose second instance
+        #    references a missing module reports `the testbench has no module 'missing'`
+        #    in both Python and Rust.
+        closure_bad = compile_pb2.Fixture(
+            testbench=circuit_pb2.Package(
+                top="tb",
+                modules=[
+                    circuit_pb2.Module(
+                        name="tb",
+                        kind=circuit_pb2.Module.TESTBENCH,
+                        ports=[
+                            circuit_pb2.Port(name="gnd", role=circuit_pb2.Port.GROUND)
+                        ],
+                        netlist=circuit_pb2.Netlist(
+                            nets=["gnd"],
+                            instances=[circuit_pb2.Instance(name="X1", module="child")],
+                        ),
+                    ),
+                    circuit_pb2.Module(
+                        name="child",
+                        kind=circuit_pb2.Module.MANUFACTURABLE,
+                        netlist=circuit_pb2.Netlist(
+                            instances=[
+                                circuit_pb2.Instance(name="I1", module="bad_leaf"),
+                                circuit_pb2.Instance(name="I2", module="missing"),
+                            ]
+                        ),
+                    ),
+                    circuit_pb2.Module(
+                        name="bad_leaf",
+                        kind=circuit_pb2.Module.MANUFACTURABLE,
+                        netlist=circuit_pb2.Netlist(),
+                    ),
+                ],
+            ),
+            annotated=[
+                compile_pb2.Annotated(
+                    module="bad_leaf",
+                    places=compile_pb2.Places(
+                        places=[
+                            compile_pb2.Place(
+                                device="M1",
+                                polarity="cmos",
+                                x=Quantity(value=0.0, unit="nm"),
+                                y=Quantity(value=0.0, unit="nm"),
+                            )
+                        ]
+                    ),
+                )
+            ],
+        )
+        with self.assertRaises(compare.ProtocolError) as py_err:
+            protocol_lib.fixture_of(closure_bad, pdk)
+        self.assertEqual(str(py_err.exception), "the testbench has no module 'missing'")
+        with _RecordingWorker(_compare_main_path()) as worker:
+            rs_resp = worker.call(
+                compare_pb2.Request(
+                    adapt=compare_pb2.AdaptRequest(
+                        fixture=compare_pb2.AdaptFixtureRequest(fixture=closure_bad)
+                    )
+                )
+            ).adapt.fixture
+            self.assertEqual(rs_resp.error, str(py_err.exception))
+
+        # 4. Annotated schematic whose top is present but references a missing
+        #    child passes adaptation in both Python and Rust and fails only when
+        #    the schematic is actually read (`simulator._inner_nets`).
+        deferred_schem = circuit_pb2.Package(
+            top="schem_top",
+            modules=[
+                circuit_pb2.Module(
+                    name="schem_top",
+                    kind=circuit_pb2.Module.MANUFACTURABLE,
+                    netlist=circuit_pb2.Netlist(
+                        nets=["a"],
+                        instances=[
+                            circuit_pb2.Instance(
+                                name="XINNER", module="missing_schem_child"
+                            )
+                        ],
+                    ),
+                )
+            ],
+        )
+        deferred_fix = compile_pb2.Fixture(
+            testbench=circuit_pb2.Package(
+                top="tb",
+                modules=[
+                    circuit_pb2.Module(
+                        name="tb",
+                        kind=circuit_pb2.Module.TESTBENCH,
+                        ports=[
+                            circuit_pb2.Port(name="gnd", role=circuit_pb2.Port.GROUND)
+                        ],
+                        netlist=circuit_pb2.Netlist(
+                            nets=["gnd"],
+                            instances=[
+                                circuit_pb2.Instance(name="DUT", module="dut_ext")
+                            ],
+                        ),
+                    ),
+                    circuit_pb2.Module(
+                        name="dut_ext",
+                        kind=circuit_pb2.Module.MANUFACTURABLE,
+                        external_spice=circuit_pb2.ExternalSpice(
+                            subckt="dut_ext",
+                            spice=".subckt dut_ext\n.ends\n",
+                        ),
+                    ),
+                ],
+            ),
+            annotated=[
+                compile_pb2.Annotated(module="dut_ext", schematic=deferred_schem)
+            ],
+        )
+        py_deferred = protocol_lib.fixture_of(deferred_fix, pdk)
+        with _RecordingWorker(_compare_main_path()) as worker:
+            compare._compare_adapt_fixture(
+                worker, "deferred", deferred_fix, py_deferred
+            )
+        with self.assertRaises(KeyError) as read_err:
+            compare.simulator._inner_nets(py_deferred.testbench, pdk)
+        self.assertEqual(read_err.exception.args, ("missing_schem_child",))
 
 
 if __name__ == "__main__":

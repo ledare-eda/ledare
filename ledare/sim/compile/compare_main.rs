@@ -12,17 +12,23 @@
 use std::collections::{HashMap, HashSet};
 use std::io::{self, Read, Write};
 
-use buffa::Message;
+use buffa::{Message, MessageField};
 use compare_rust_proto::ledare::sim::compile_compare::{
-    CardWords, CircuitDraw, CircuitRequest, CircuitResponse, GradientShiftRequest,
-    GradientShiftResponse, GradientShifted, MismatchDealerRequest, MismatchDealerResponse,
-    MismatchDealt, MismatchEvalRequest, MismatchEvalResponse, ModuleLinesRequest,
-    ModuleLinesResponse, ReadbackRequest, ReadbackResponse, ReadbackWritten, Request, Response,
-    StressModuleRequest, StressModuleResponse, StressedRecord, SubcircuitsRequest,
-    SubcircuitsResponse, request, response,
+    AdaptAc, AdaptAnalysis, AdaptConditionRequest, AdaptConditionResponse, AdaptDc,
+    AdaptDrivenRequest, AdaptDrivenResponse, AdaptFixtureRequest, AdaptFixtureResponse,
+    AdaptGradient, AdaptNoise, AdaptParam, AdaptRequest, AdaptResponse, AdaptSimulationRequest,
+    AdaptSimulationResponse, AdaptSwept, AdaptTran, CardWords, CircuitDraw, CircuitRequest,
+    CircuitResponse, GradientShiftRequest, GradientShiftResponse, GradientShifted,
+    MismatchDealerRequest, MismatchDealerResponse, MismatchDealt, MismatchEvalRequest,
+    MismatchEvalResponse, ModuleLinesRequest, ModuleLinesResponse, ModulePlaces, ModuleSchematic,
+    ModuleStressScale, ModuleUnits, ReadbackRequest, ReadbackResponse, ReadbackWritten, Request,
+    Response, StressModuleRequest, StressModuleResponse, StressedRecord, SubcircuitsRequest,
+    SubcircuitsResponse, adapt_analysis, adapt_request, adapt_response, request, response,
 };
 use compile_rust_proto::ledare::sim as compile;
-use sim_compile::gradient::{self, Gradient, Place};
+use quantity_rust_proto::ledare::Quantity;
+use sim_compile::adapt::{self, Analysis, Drive, ExtractedFixture};
+use sim_compile::gradient::{self, Gradient, Parameter, Place};
 use sim_compile::mismatch::{self, Dealer, Draw, Estimated, Unit};
 use sim_compile::netlister::{self, CircuitContext};
 use sim_compile::readback;
@@ -538,6 +544,385 @@ fn handle_circuit(req: &CircuitRequest, cache: &mut SpiceCache) -> CircuitRespon
     }
 }
 
+fn estimate_to_proto(est: &Estimated) -> compile::Estimate {
+    compile::Estimate {
+        name: est.name.clone(),
+        cell: est.cell.clone(),
+        parameter: est.parameter.clone(),
+        parallel: est.parallel.clone(),
+        scale: est.scale,
+        ..Default::default()
+    }
+}
+
+fn place_to_proto(p: &Place) -> compile::Place {
+    compile::Place {
+        device: p.device.clone(),
+        polarity: p.polarity.as_str().to_string(),
+        x: MessageField::some(Quantity {
+            value: Some(p.x),
+            unit: Some("nm".to_string()),
+            ..Default::default()
+        }),
+        y: MessageField::some(Quantity {
+            value: Some(p.y),
+            unit: Some("nm".to_string()),
+            ..Default::default()
+        }),
+        instance: p.instance.clone(),
+        ..Default::default()
+    }
+}
+
+fn unit_to_proto(u: &Unit) -> compile::Unit {
+    compile::Unit {
+        instance: u.instance.clone(),
+        device: u.device.clone(),
+        index: u.index,
+        cell: u.cell.clone(),
+        ..Default::default()
+    }
+}
+
+fn extracted_fixture_parts(
+    extracted: ExtractedFixture,
+) -> (
+    circuit_rust_proto::ledare::Package,
+    Vec<ModulePlaces>,
+    Vec<ModuleUnits>,
+    Vec<ModuleStressScale>,
+    Vec<ModuleSchematic>,
+) {
+    let places = extracted
+        .places
+        .iter()
+        .map(|(module, list)| ModulePlaces {
+            module: module.clone(),
+            places: list.iter().map(place_to_proto).collect(),
+            ..Default::default()
+        })
+        .collect();
+
+    let mut unit_entries: Vec<(String, Vec<Unit>)> = extracted.units.into_iter().collect();
+    unit_entries.sort_by(|a, b| a.0.cmp(&b.0));
+    let units = unit_entries
+        .into_iter()
+        .map(|(module, list)| ModuleUnits {
+            module,
+            units: list.iter().map(unit_to_proto).collect(),
+            ..Default::default()
+        })
+        .collect();
+
+    let mut scale_entries: Vec<(String, f64)> = extracted.stress_scales.into_iter().collect();
+    scale_entries.sort_by(|a, b| a.0.cmp(&b.0));
+    let stress_scales = scale_entries
+        .into_iter()
+        .map(|(module, scale)| ModuleStressScale {
+            module,
+            scale,
+            ..Default::default()
+        })
+        .collect();
+
+    let mut schem_entries: Vec<(String, circuit_rust_proto::ledare::Package)> =
+        extracted.schematics.into_iter().collect();
+    schem_entries.sort_by(|a, b| a.0.cmp(&b.0));
+    let schematics = schem_entries
+        .into_iter()
+        .map(|(module, package)| ModuleSchematic {
+            module,
+            package: MessageField::some(package),
+            ..Default::default()
+        })
+        .collect();
+
+    (
+        extracted.testbench,
+        places,
+        units,
+        stress_scales,
+        schematics,
+    )
+}
+
+fn handle_adapt_condition(req: &AdaptConditionRequest) -> AdaptConditionResponse {
+    let cond = match adapt::condition_of(&req.condition) {
+        Ok(c) => c,
+        Err(error) => {
+            return AdaptConditionResponse {
+                error,
+                ..Default::default()
+            };
+        }
+    };
+    let gradient = cond.gradient.map(|g| AdaptGradient {
+        parameter: match g.parameter {
+            Parameter::Threshold => "threshold".to_string(),
+            Parameter::CurrentFactor => "current_factor".to_string(),
+        },
+        polarity: g.polarity.as_str().to_string(),
+        dx: g.dx,
+        dy: g.dy,
+        size: g.size,
+        ..Default::default()
+    });
+    let mut resp = AdaptConditionResponse {
+        corner: cond.corner.clone(),
+        passive_corner: cond.passive_corner.clone(),
+        temperature_c: cond.temperature_c,
+        supply_scale: cond.supply_scale,
+        supply_class: cond.supply_class.clone(),
+        sample: cond.sample,
+        mismatch: cond.mismatch,
+        process: cond.process,
+        values: cond
+            .values
+            .iter()
+            .map(|(name, value, unit)| AdaptSwept {
+                name: name.clone(),
+                value: *value,
+                unit: unit.clone(),
+                ..Default::default()
+            })
+            .collect(),
+        gradient: MessageField::from(gradient),
+        estimated: cond.estimated.iter().map(estimate_to_proto).collect(),
+        ..Default::default()
+    };
+    if let Some(pdk) = req.pdk.as_option() {
+        let (sess_idx, sess_pos) = match cond.monte_carlo_session(pdk) {
+            Ok(pair) => pair,
+            Err(error) => {
+                return AdaptConditionResponse {
+                    error,
+                    ..Default::default()
+                };
+            }
+        };
+        let sim = match cond.simulator_config(pdk) {
+            Ok(s) => s,
+            Err(error) => {
+                return AdaptConditionResponse {
+                    error,
+                    ..Default::default()
+                };
+            }
+        };
+        let seeds = match sim.seeds() {
+            Ok(s) => s,
+            Err(error) => {
+                return AdaptConditionResponse {
+                    error,
+                    ..Default::default()
+                };
+            }
+        };
+        resp.has_simulator = true;
+        resp.sim_corner = sim.corner;
+        resp.sim_passive_corner = sim.passive_corner;
+        resp.sim_temperature_c = sim.temperature_c;
+        resp.sim_gradient = MessageField::from(sim.gradient.map(|g| AdaptGradient {
+            parameter: match g.parameter {
+                Parameter::Threshold => "threshold".to_string(),
+                Parameter::CurrentFactor => "current_factor".to_string(),
+            },
+            polarity: g.polarity.as_str().to_string(),
+            dx: g.dx,
+            dy: g.dy,
+            size: g.size,
+            ..Default::default()
+        }));
+        resp.sim_params = sim
+            .params
+            .into_iter()
+            .map(|(name, value)| AdaptParam {
+                name,
+                value,
+                ..Default::default()
+            })
+            .collect();
+        resp.sim_seed = sim.seed;
+        resp.sim_session_seeds = sim.session_seeds;
+        resp.sim_seeds = seeds;
+        resp.sim_mismatch = sim.mismatch;
+        resp.sim_mismatch_models = sim.mismatch_models;
+        resp.sim_estimated = sim.estimated.iter().map(estimate_to_proto).collect();
+        resp.mc_session_index = sess_idx;
+        resp.mc_session_position = sess_pos;
+    }
+    resp
+}
+
+fn handle_adapt_fixture(req: &AdaptFixtureRequest) -> AdaptFixtureResponse {
+    match adapt::extract_fixture(&req.fixture) {
+        Ok(extracted) => {
+            let (testbench, places, units, stress_scales, schematics) =
+                extracted_fixture_parts(extracted);
+            AdaptFixtureResponse {
+                testbench: MessageField::some(testbench),
+                places,
+                units,
+                stress_scales,
+                schematics,
+                ..Default::default()
+            }
+        }
+        Err(error) => AdaptFixtureResponse {
+            error,
+            ..Default::default()
+        },
+    }
+}
+
+fn handle_adapt_simulation(req: &AdaptSimulationRequest) -> AdaptSimulationResponse {
+    let sim = match adapt::simulation_of(&req.simulation) {
+        Ok(s) => s,
+        Err(error) => {
+            return AdaptSimulationResponse {
+                error,
+                ..Default::default()
+            };
+        }
+    };
+    let analyses = sim
+        .analyses
+        .into_iter()
+        .map(|analysis| {
+            let kind = match analysis {
+                Analysis::Op => adapt_analysis::Kind::Op(Box::default()),
+                Analysis::Dc {
+                    source,
+                    start,
+                    stop,
+                    step,
+                } => adapt_analysis::Kind::Dc(Box::new(AdaptDc {
+                    source,
+                    start,
+                    stop,
+                    step,
+                    ..Default::default()
+                })),
+                Analysis::Ac {
+                    start_hz,
+                    stop_hz,
+                    points_per_decade,
+                } => adapt_analysis::Kind::Ac(Box::new(AdaptAc {
+                    start_hz,
+                    stop_hz,
+                    points_per_decade,
+                    ..Default::default()
+                })),
+                Analysis::Tran {
+                    step_s,
+                    stop_s,
+                    max_step_s,
+                    method,
+                } => adapt_analysis::Kind::Tran(Box::new(AdaptTran {
+                    step_s,
+                    stop_s,
+                    max_step_s,
+                    method: method.as_str().to_string(),
+                    ..Default::default()
+                })),
+                Analysis::Noise {
+                    output,
+                    source,
+                    start_hz,
+                    stop_hz,
+                    points_per_decade,
+                } => adapt_analysis::Kind::Noise(Box::new(AdaptNoise {
+                    output,
+                    source,
+                    start_hz,
+                    stop_hz,
+                    points_per_decade,
+                    ..Default::default()
+                })),
+            };
+            AdaptAnalysis {
+                kind: Some(kind),
+                ..Default::default()
+            }
+        })
+        .collect();
+    let drives = sim
+        .drives
+        .into_iter()
+        .map(|d| compile::Drive {
+            source: d.source,
+            value: MessageField::some(d.value),
+            ..Default::default()
+        })
+        .collect();
+    AdaptSimulationResponse {
+        analyses,
+        probes: sim.probes,
+        drives,
+        ..Default::default()
+    }
+}
+
+fn handle_adapt_driven(req: &AdaptDrivenRequest) -> AdaptDrivenResponse {
+    let extracted = match adapt::extract_fixture(&req.fixture) {
+        Ok(f) => f,
+        Err(error) => {
+            return AdaptDrivenResponse {
+                error,
+                ..Default::default()
+            };
+        }
+    };
+    let drives: Vec<Drive> = req
+        .drives
+        .iter()
+        .map(|d| Drive {
+            source: d.source.clone(),
+            value: d.value.as_option().cloned().unwrap_or_default(),
+        })
+        .collect();
+    match adapt::driven(&extracted, &drives) {
+        Ok(updated) => {
+            let (testbench, places, units, stress_scales, schematics) =
+                extracted_fixture_parts(updated);
+            AdaptDrivenResponse {
+                testbench: MessageField::some(testbench),
+                places,
+                units,
+                stress_scales,
+                schematics,
+                ..Default::default()
+            }
+        }
+        Err(error) => AdaptDrivenResponse {
+            error,
+            ..Default::default()
+        },
+    }
+}
+
+fn handle_adapt(req: &AdaptRequest) -> Result<AdaptResponse, String> {
+    let kind = match &req.kind {
+        Some(adapt_request::Kind::Condition(r)) => {
+            adapt_response::Kind::Condition(Box::new(handle_adapt_condition(r)))
+        }
+        Some(adapt_request::Kind::Fixture(r)) => {
+            adapt_response::Kind::Fixture(Box::new(handle_adapt_fixture(r)))
+        }
+        Some(adapt_request::Kind::Simulation(r)) => {
+            adapt_response::Kind::Simulation(Box::new(handle_adapt_simulation(r)))
+        }
+        Some(adapt_request::Kind::Driven(r)) => {
+            adapt_response::Kind::Driven(Box::new(handle_adapt_driven(r)))
+        }
+        None => return Err("adapt request has no kind".to_string()),
+    };
+    Ok(AdaptResponse {
+        kind: Some(kind),
+        ..Default::default()
+    })
+}
+
 fn run() -> Result<(), String> {
     let stdin = io::stdin();
     let stdout = io::stdout();
@@ -606,6 +991,10 @@ fn run() -> Result<(), String> {
                     &r,
                     &mut spice_cache,
                 )))),
+                ..Default::default()
+            },
+            Some(request::Kind::Adapt(r)) => Response {
+                kind: Some(response::Kind::Adapt(Box::new(handle_adapt(&r)?))),
                 ..Default::default()
             },
             None => return Err("compare request has no kind".to_string()),

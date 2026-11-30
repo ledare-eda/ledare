@@ -6,6 +6,7 @@
 //! read-back deck commands, SPICE module writing, and the shared probe walk,
 //! carrying no dependency on `//ledare/spec`.
 
+pub mod adapt;
 pub mod gradient;
 pub mod mismatch;
 pub mod netlister;
@@ -15,6 +16,8 @@ pub mod stress;
 
 pub use sim_compile_probed as probed;
 
+#[cfg(test)]
+mod adapt_tests;
 #[cfg(test)]
 mod leaves_tests;
 #[cfg(test)]

@@ -38,6 +38,7 @@ from ledare.sim import readback as readback_lib
 from ledare.sim.compile import compare_pb2, compile_pb2
 from ledare.spec import preparation_pb2
 from ledare.spec.conditions import Condition
+from ledare.spec.measurements import measurement_type as mt_lib
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.framework import compile as compile_lib
 from ledare.spec.measurements.framework import protocol as protocol_lib
@@ -580,6 +581,20 @@ class _PlannedCircuitRecord:
 
 
 @dataclass
+class _AdaptStats:
+    """Aggregated 4f-1a input-adaptation comparison counts across one pool."""
+
+    conditions: int = 0
+    unique_conditions: int = 0
+    fixtures: int = 0
+    unique_fixtures: int = 0
+    simulations: int = 0
+    unique_simulations: int = 0
+    driven: int = 0
+    unique_driven: int = 0
+
+
+@dataclass
 class _MismatchStats:
     """Aggregated comparison statistics across real calls in one pool."""
 
@@ -590,6 +605,7 @@ class _MismatchStats:
     subcircuits: _SubcircuitsStats = field(default_factory=_SubcircuitsStats)
     module_lines: _ModuleLinesStats = field(default_factory=_ModuleLinesStats)
     circuit: _CircuitStats = field(default_factory=_CircuitStats)
+    adapt: _AdaptStats = field(default_factory=_AdaptStats)
 
 
 @dataclass
@@ -2246,6 +2262,615 @@ def _verify_circuit_coverage(
         )
 
 
+def _py_block_places_optional(
+    bench: simulator.Block,
+) -> dict[str, tuple[gradient_lib.Place, ...]]:
+    """Python's `places` walk (`simulator._places` without its empty-places
+    gradient error), preserving DFS insertion order."""
+    found: dict[str, tuple[gradient_lib.Place, ...]] = {}
+
+    def walk(block: simulator.Block) -> None:
+        if block.places is not None:
+            own = block.places()
+            found.setdefault(block.name, own)
+            return
+        for inner in block.blocks.values():
+            walk(inner)
+
+    walk(bench)
+    if found:
+        # Cross-check against `simulator._places` directly whenever non-empty.
+        assert found == simulator._places(bench)
+    return found
+
+
+def _py_block_schematics(bench: simulator.Block) -> dict[str, circuit_pb2.Package]:
+    """Python's `schematic` walk (`simulator._inner_nets`'s `extracted`)."""
+    found: dict[str, circuit_pb2.Package] = {}
+
+    def walk(block: simulator.Block) -> None:
+        if block.schematic is not None:
+            found[block.name] = block.schematic.package
+            return
+        for inner in block.blocks.values():
+            walk(inner)
+
+    walk(bench)
+    return found
+
+
+def _check_estimates_parity(
+    context: str,
+    label: str,
+    py_estimates: Sequence[mismatch_lib.Estimated],
+    rs_estimates: Sequence[compile_pb2.Estimate],
+) -> None:
+    if len(rs_estimates) != len(py_estimates):
+        raise AssertionError(
+            f"{context}: {label} count mismatch: "
+            f"python={len(py_estimates)}, rust={len(rs_estimates)}"
+        )
+    for idx, (py_est, rs_est) in enumerate(
+        zip(py_estimates, rs_estimates, strict=True)
+    ):
+        if (
+            rs_est.name != py_est.name
+            or rs_est.cell != py_est.cell
+            or rs_est.parameter != py_est.parameter
+            or rs_est.parallel != py_est.parallel
+        ):
+            raise AssertionError(
+                f"{context}: {label}[{idx}] metadata mismatch: "
+                f"python={py_est!r}, rust={rs_est!r}"
+            )
+        py_has = py_est.scale is not None
+        rs_has = rs_est.HasField("scale")
+        if py_has != rs_has:
+            raise AssertionError(
+                f"{context}: {label}[{idx}] scale presence mismatch: "
+                f"python={py_est.scale!r}, rust HasField={rs_has}"
+            )
+        if py_est.scale is not None and _float_bits(py_est.scale) != _float_bits(
+            rs_est.scale
+        ):
+            raise AssertionError(
+                f"{context}: {label}[{idx}] scale bits mismatch: "
+                f"python={py_est.scale!r}, rust={rs_est.scale!r}"
+            )
+
+
+def _check_extracted_fixture_parity(
+    context: str,
+    py_bench: simulator.Block,
+    rs_testbench: circuit_pb2.Package,
+    rs_places: Sequence[compare_pb2.ModulePlaces],
+    rs_units: Sequence[compare_pb2.ModuleUnits],
+    rs_stress_scales: Sequence[compare_pb2.ModuleStressScale],
+    rs_schematics: Sequence[compare_pb2.ModuleSchematic],
+) -> None:
+    py_pkg_bytes = py_bench.package.SerializeToString(deterministic=True)
+    rs_pkg_bytes = rs_testbench.SerializeToString(deterministic=True)
+    if rs_pkg_bytes != py_pkg_bytes:
+        raise AssertionError(
+            f"{context}: testbench Package bytes differ "
+            f"(python top={py_bench.package.top!r} {len(py_pkg_bytes)} bytes vs "
+            f"rust top={rs_testbench.top!r} {len(rs_pkg_bytes)} bytes)"
+        )
+
+    # 1. `places` walk: exact DFS module insertion order + exact Place values & nm bits.
+    py_places = _py_block_places_optional(py_bench)
+    py_place_order = list(py_places.keys())
+    rs_place_order = [entry.module for entry in rs_places]
+    if rs_place_order != py_place_order:
+        raise AssertionError(
+            f"{context}: places module order mismatch: "
+            f"python={py_place_order!r}, rust={rs_place_order!r}"
+        )
+    for mod_name, rs_entry in zip(py_place_order, rs_places, strict=True):
+        py_list = py_places[mod_name]
+        if len(rs_entry.places) != len(py_list):
+            raise AssertionError(
+                f"{context}: places[{mod_name!r}] count mismatch: "
+                f"python={len(py_list)}, rust={len(rs_entry.places)}"
+            )
+        for idx, (py_p, rs_p) in enumerate(zip(py_list, rs_entry.places, strict=True)):
+            if (
+                rs_p.device != py_p.device
+                or rs_p.polarity != py_p.polarity
+                or rs_p.instance != py_p.instance
+                or rs_p.x.unit != "nm"
+                or rs_p.y.unit != "nm"
+                or _float_bits(rs_p.x.value) != _float_bits(py_p.x)
+                or _float_bits(rs_p.y.value) != _float_bits(py_p.y)
+            ):
+                raise AssertionError(
+                    f"{context}: places[{mod_name!r}][{idx}] mismatch: "
+                    f"python={py_p!r}, rust={rs_p!r}"
+                )
+
+    # 2. `units` walk: exact module set & Unit tuples.
+    py_units = simulator._units(py_bench)
+    rs_units_map = {
+        entry.module: tuple(
+            mismatch_lib.Unit(
+                instance=u.instance, device=u.device, index=u.index, cell=u.cell
+            )
+            for u in entry.units
+        )
+        for entry in rs_units
+    }
+    if len(rs_units_map) != len(rs_units):
+        raise AssertionError(f"{context}: duplicate module in Rust units")
+    if rs_units_map != py_units:
+        raise AssertionError(
+            f"{context}: units mismatch: python keys={sorted(py_units)!r}, "
+            f"rust keys={sorted(rs_units_map)!r}"
+        )
+
+    # 3. `stress_scale` walk: exact module set & IEEE-754 bits.
+    py_scales = simulator._stress_scales(py_bench)
+    rs_scales_map = {entry.module: entry.scale for entry in rs_stress_scales}
+    if len(rs_scales_map) != len(rs_stress_scales):
+        raise AssertionError(f"{context}: duplicate module in Rust stress_scales")
+    if set(rs_scales_map) != set(py_scales):
+        raise AssertionError(
+            f"{context}: stress_scales keys mismatch: "
+            f"python={sorted(py_scales)!r}, rust={sorted(rs_scales_map)!r}"
+        )
+    for mod_name, py_scale in sorted(py_scales.items()):
+        if _float_bits(rs_scales_map[mod_name]) != _float_bits(py_scale):
+            raise AssertionError(
+                f"{context}: stress_scales[{mod_name!r}] bits mismatch: "
+                f"python={py_scale!r}, rust={rs_scales_map[mod_name]!r}"
+            )
+
+    # 4. `schematic` walk: exact module set & deterministic Package bytes.
+    py_schems = _py_block_schematics(py_bench)
+    rs_schems_map = {
+        entry.module: entry.package.SerializeToString(deterministic=True)
+        for entry in rs_schematics
+    }
+    if len(rs_schems_map) != len(rs_schematics):
+        raise AssertionError(f"{context}: duplicate module in Rust schematics")
+    if set(rs_schems_map) != set(py_schems):
+        raise AssertionError(
+            f"{context}: schematics keys mismatch: "
+            f"python={sorted(py_schems)!r}, rust={sorted(rs_schems_map)!r}"
+        )
+    for mod_name, py_pkg in sorted(py_schems.items()):
+        if rs_schems_map[mod_name] != py_pkg.SerializeToString(deterministic=True):
+            raise AssertionError(
+                f"{context}: schematics[{mod_name!r}] Package bytes differ"
+            )
+
+
+def _compare_adapt_condition(
+    worker: _Worker,
+    context: str,
+    cond_msg: compile_pb2.Condition,
+    pdk_proto: pdk_pb2.Pdk | None,
+    py_condition: Condition,
+) -> None:
+    """Compares Rust `adapt::condition_of` + `Condition::simulator_config`
+    against Python `protocol.condition_of` + `Condition._simulator`."""
+    req = compare_pb2.AdaptConditionRequest(condition=cond_msg)
+    if pdk_proto is not None:
+        req.pdk.CopyFrom(pdk_proto)
+    resp = worker.call(
+        compare_pb2.Request(adapt=compare_pb2.AdaptRequest(condition=req))
+    ).adapt.condition
+    if resp.error:
+        raise AssertionError(
+            f"{context}: unexpected Rust adapt condition error: {resp.error}"
+        )
+
+    if (
+        resp.corner != py_condition.corner
+        or resp.passive_corner != py_condition.passive_corner
+        or _float_bits(resp.temperature_c) != _float_bits(py_condition.temperature_c)
+        or _float_bits(resp.supply_scale) != _float_bits(py_condition.supply_scale)
+        or resp.supply_class != py_condition.supply_class
+        or resp.sample != py_condition.sample
+        or resp.mismatch != py_condition.mismatch
+        or resp.process != py_condition.process
+    ):
+        raise AssertionError(
+            f"{context}: adapt condition scalar mismatch: "
+            f"python=({py_condition.corner!r}, {py_condition.passive_corner!r}, "
+            f"{py_condition.temperature_c!r}, {py_condition.supply_scale!r}, "
+            f"{py_condition.supply_class!r}, {py_condition.sample}, "
+            f"{py_condition.mismatch}, {py_condition.process}), "
+            f"rust=({resp.corner!r}, {resp.passive_corner!r}, "
+            f"{resp.temperature_c!r}, {resp.supply_scale!r}, "
+            f"{resp.supply_class!r}, {resp.sample}, {resp.mismatch}, {resp.process})"
+        )
+
+    if len(resp.values) != len(py_condition.values):
+        raise AssertionError(
+            f"{context}: adapt condition swept count mismatch: "
+            f"python={len(py_condition.values)}, rust={len(resp.values)}"
+        )
+    for idx, ((py_name, py_val, py_unit), rs_v) in enumerate(
+        zip(py_condition.values, resp.values, strict=True)
+    ):
+        if (
+            rs_v.name != py_name
+            or _float_bits(rs_v.value) != _float_bits(py_val)
+            or rs_v.unit != py_unit
+        ):
+            raise AssertionError(
+                f"{context}: adapt condition swept[{idx}] mismatch: "
+                f"python=({py_name!r}, {py_val!r}, {py_unit!r}), "
+                f"rust=({rs_v.name!r}, {rs_v.value!r}, {rs_v.unit!r})"
+            )
+
+    py_grad = py_condition.gradient
+    if (py_grad is not None) != resp.HasField("gradient"):
+        raise AssertionError(
+            f"{context}: adapt condition gradient presence mismatch: "
+            f"python={py_grad!r}, rust HasField={resp.HasField('gradient')}"
+        )
+    if py_grad is not None:
+        rs_g = resp.gradient
+        if (
+            rs_g.parameter != py_grad.parameter
+            or rs_g.polarity != py_grad.polarity
+            or _float_bits(rs_g.dx) != _float_bits(py_grad.dx)
+            or _float_bits(rs_g.dy) != _float_bits(py_grad.dy)
+            or _float_bits(rs_g.size) != _float_bits(py_grad.size)
+        ):
+            raise AssertionError(
+                f"{context}: adapt condition gradient mismatch: "
+                f"python={py_grad!r}, rust={rs_g!r}"
+            )
+
+    _check_estimates_parity(
+        context, "adapt condition estimated", py_condition.estimated, resp.estimated
+    )
+
+    if pdk_proto is not None:
+        if not resp.has_simulator:
+            raise AssertionError(
+                f"{context}: Rust adapt condition missing simulator_config"
+            )
+        py_sim = py_condition._simulator
+        if (
+            resp.sim_corner != py_sim.corner
+            or resp.sim_passive_corner != py_sim.passive_corner
+            or _float_bits(resp.sim_temperature_c) != _float_bits(py_sim.temperature_c)
+        ):
+            raise AssertionError(
+                f"{context}: adapt simulator corner/temp mismatch: "
+                f"python=({py_sim.corner!r}, {py_sim.passive_corner!r}, "
+                f"{py_sim.temperature_c!r}), "
+                f"rust=({resp.sim_corner!r}, {resp.sim_passive_corner!r}, "
+                f"{resp.sim_temperature_c!r})"
+            )
+        if (py_sim.gradient is not None) != resp.HasField("sim_gradient"):
+            raise AssertionError(
+                f"{context}: adapt simulator gradient presence mismatch: "
+                f"python={py_sim.gradient!r}, rust HasField={resp.HasField('sim_gradient')}"
+            )
+        if py_sim.gradient is not None:
+            rs_sg = resp.sim_gradient
+            if (
+                rs_sg.parameter != py_sim.gradient.parameter
+                or rs_sg.polarity != py_sim.gradient.polarity
+                or _float_bits(rs_sg.dx) != _float_bits(py_sim.gradient.dx)
+                or _float_bits(rs_sg.dy) != _float_bits(py_sim.gradient.dy)
+                or _float_bits(rs_sg.size) != _float_bits(py_sim.gradient.size)
+            ):
+                raise AssertionError(
+                    f"{context}: adapt simulator gradient mismatch: "
+                    f"python={py_sim.gradient!r}, rust={rs_sg!r}"
+                )
+        rs_params = tuple((p.name, p.value) for p in resp.sim_params)
+        if rs_params != py_sim.params:
+            raise AssertionError(
+                f"{context}: adapt simulator params mismatch: "
+                f"python={py_sim.params!r}, rust={rs_params!r}"
+            )
+        if (
+            resp.sim_seed != py_sim.seed
+            or tuple(resp.sim_session_seeds) != py_sim.session_seeds
+            or tuple(resp.sim_seeds) != py_sim._seeds
+            or resp.sim_mismatch != py_sim.mismatch
+            or resp.sim_mismatch_models != py_sim.mismatch_models
+            or (resp.mc_session_index, resp.mc_session_position)
+            != py_condition.monte_carlo_session
+        ):
+            raise AssertionError(
+                f"{context}: adapt simulator config mismatch: "
+                f"python=(seed={py_sim.seed}, session_seeds={py_sim.session_seeds!r}, "
+                f"seeds={py_sim._seeds!r}, mismatch={py_sim.mismatch}, "
+                f"mismatch_models={py_sim.mismatch_models}, "
+                f"mc_session={py_condition.monte_carlo_session!r}), "
+                f"rust=(seed={resp.sim_seed}, "
+                f"session_seeds={tuple(resp.sim_session_seeds)!r}, "
+                f"seeds={tuple(resp.sim_seeds)!r}, mismatch={resp.sim_mismatch}, "
+                f"mismatch_models={resp.sim_mismatch_models}, "
+                f"mc_session={(resp.mc_session_index, resp.mc_session_position)!r})"
+            )
+        _check_estimates_parity(
+            context, "adapt simulator estimated", py_sim.estimated, resp.sim_estimated
+        )
+
+
+def _compare_adapt_fixture(
+    worker: _Worker,
+    context: str,
+    fixture_msg: compile_pb2.Fixture,
+    py_built: protocol_lib.BuiltFixture,
+) -> None:
+    """Compares Rust `adapt::extract_fixture` (eager validation + four
+    independent per-field pruning walks) against Python `protocol.fixture_of`."""
+    resp = worker.call(
+        compare_pb2.Request(
+            adapt=compare_pb2.AdaptRequest(
+                fixture=compare_pb2.AdaptFixtureRequest(fixture=fixture_msg)
+            )
+        )
+    ).adapt.fixture
+    if resp.error:
+        raise AssertionError(
+            f"{context}: unexpected Rust adapt fixture error: {resp.error}"
+        )
+    _check_extracted_fixture_parity(
+        context,
+        py_built.testbench,
+        resp.testbench,
+        resp.places,
+        resp.units,
+        resp.stress_scales,
+        resp.schematics,
+    )
+
+
+def _compare_adapt_simulation(
+    worker: _Worker,
+    context: str,
+    plan_msg: compile_pb2.Simulation,
+    py_sim: mt_lib.Simulation,
+) -> None:
+    """Compares Rust `adapt::simulation_of` against Python `protocol.simulation_of`."""
+    resp = worker.call(
+        compare_pb2.Request(
+            adapt=compare_pb2.AdaptRequest(
+                simulation=compare_pb2.AdaptSimulationRequest(simulation=plan_msg)
+            )
+        )
+    ).adapt.simulation
+    if resp.error:
+        raise AssertionError(
+            f"{context}: unexpected Rust adapt simulation error: {resp.error}"
+        )
+    if len(resp.analyses) != len(py_sim.analyses):
+        raise AssertionError(
+            f"{context}: adapt simulation analyses count mismatch: "
+            f"python={len(py_sim.analyses)}, rust={len(resp.analyses)}"
+        )
+    for idx, (py_a, rs_a) in enumerate(
+        zip(py_sim.analyses, resp.analyses, strict=True)
+    ):
+        kind = rs_a.WhichOneof("kind")
+        if isinstance(py_a, mt_lib.Op):
+            if kind != "op":
+                raise AssertionError(
+                    f"{context}: analysis[{idx}] kind mismatch: python=op, rust={kind!r}"
+                )
+        elif isinstance(py_a, mt_lib.Dc):
+            if (
+                kind != "dc"
+                or rs_a.dc.source != py_a.source
+                or _float_bits(rs_a.dc.start) != _float_bits(py_a.start)
+                or _float_bits(rs_a.dc.stop) != _float_bits(py_a.stop)
+                or _float_bits(rs_a.dc.step) != _float_bits(py_a.step)
+            ):
+                raise AssertionError(
+                    f"{context}: analysis[{idx}] Dc mismatch: "
+                    f"python={py_a!r}, rust={rs_a!r}"
+                )
+        elif isinstance(py_a, mt_lib.Ac):
+            if (
+                kind != "ac"
+                or _float_bits(rs_a.ac.start_hz) != _float_bits(py_a.start_hz)
+                or _float_bits(rs_a.ac.stop_hz) != _float_bits(py_a.stop_hz)
+                or rs_a.ac.points_per_decade != py_a.points_per_decade
+            ):
+                raise AssertionError(
+                    f"{context}: analysis[{idx}] Ac mismatch: "
+                    f"python={py_a!r}, rust={rs_a!r}"
+                )
+        elif isinstance(py_a, mt_lib.Tran):
+            py_has_max = py_a.max_step_s is not None
+            rs_has_max = kind == "tran" and rs_a.tran.HasField("max_step_s")
+            if (
+                kind != "tran"
+                or _float_bits(rs_a.tran.step_s) != _float_bits(py_a.step_s)
+                or _float_bits(rs_a.tran.stop_s) != _float_bits(py_a.stop_s)
+                or py_has_max != rs_has_max
+                or (
+                    py_a.max_step_s is not None
+                    and _float_bits(rs_a.tran.max_step_s)
+                    != _float_bits(py_a.max_step_s)
+                )
+                or rs_a.tran.method != py_a.method
+            ):
+                raise AssertionError(
+                    f"{context}: analysis[{idx}] Tran mismatch: "
+                    f"python={py_a!r}, rust={rs_a!r}"
+                )
+        elif isinstance(py_a, mt_lib.Noise):
+            if (
+                kind != "noise"
+                or rs_a.noise.output != py_a.output
+                or rs_a.noise.source != py_a.source
+                or _float_bits(rs_a.noise.start_hz) != _float_bits(py_a.start_hz)
+                or _float_bits(rs_a.noise.stop_hz) != _float_bits(py_a.stop_hz)
+                or rs_a.noise.points_per_decade != py_a.points_per_decade
+            ):
+                raise AssertionError(
+                    f"{context}: analysis[{idx}] Noise mismatch: "
+                    f"python={py_a!r}, rust={rs_a!r}"
+                )
+        else:
+            raise AssertionError(f"{context}: unknown analysis type {type(py_a)!r}")
+
+    if tuple(resp.probes) != py_sim.probes:
+        raise AssertionError(
+            f"{context}: adapt simulation probes mismatch: "
+            f"python={py_sim.probes!r}, rust={tuple(resp.probes)!r}"
+        )
+    if len(resp.drives) != len(py_sim.drives):
+        raise AssertionError(
+            f"{context}: adapt simulation drives count mismatch: "
+            f"python={len(py_sim.drives)}, rust={len(resp.drives)}"
+        )
+    for idx, (py_d, rs_d) in enumerate(zip(py_sim.drives, resp.drives, strict=True)):
+        if rs_d.source != py_d.source or rs_d.value.SerializeToString(
+            deterministic=True
+        ) != py_d.value.SerializeToString(deterministic=True):
+            raise AssertionError(
+                f"{context}: adapt simulation drives[{idx}] mismatch: "
+                f"python=({py_d.source!r}, {py_d.value!r}), "
+                f"rust=({rs_d.source!r}, {rs_d.value!r})"
+            )
+
+
+def _compare_adapt_driven(
+    worker: _Worker,
+    context: str,
+    fixture_msg: compile_pb2.Fixture,
+    drives_protos: Sequence[compile_pb2.Drive],
+    py_driven: protocol_lib.BuiltFixture,
+) -> None:
+    """Compares Rust `adapt::driven` against Python `protocol.driven`."""
+    resp = worker.call(
+        compare_pb2.Request(
+            adapt=compare_pb2.AdaptRequest(
+                driven=compare_pb2.AdaptDrivenRequest(
+                    fixture=fixture_msg, drives=list(drives_protos)
+                )
+            )
+        )
+    ).adapt.driven
+    if resp.error:
+        raise AssertionError(
+            f"{context}: unexpected Rust adapt driven error: {resp.error}"
+        )
+    _check_extracted_fixture_parity(
+        context,
+        py_driven.testbench,
+        resp.testbench,
+        resp.places,
+        resp.units,
+        resp.stress_scales,
+        resp.schematics,
+    )
+
+
+def _required_round_plans(
+    plans_by_stage: Mapping[tuple[int, str], Path],
+    final_plans_by_type: Mapping[str, Path],
+    types: Sequence[str],
+    stages: int,
+) -> set[tuple[str, int, int]]:
+    """Derives every required `(call_id, stage, plan_idx)` independently from
+    the decoded round files (`0..=stages`) before and apart from the comparison
+    loop, so an omitted early-round plan can never pass."""
+    required: set[tuple[str, int, int]] = set()
+    for type_name in types:
+        round_files: list[tuple[int, Path]] = [
+            *((stage, plans_by_stage[(stage, type_name)]) for stage in range(stages)),
+            (stages, final_plans_by_type[type_name]),
+        ]
+        for stage, plan_path in round_files:
+            plan_responses = protocol_pb2.Responses.FromString(plan_path.read_bytes())
+            for resp in plan_responses.responses:
+                if resp.WhichOneof("outcome") == "planned":
+                    for plan_idx in range(len(resp.planned.plans)):
+                        key = (resp.id, stage, plan_idx)
+                        if key in required:
+                            raise AssertionError(
+                                f"duplicate planned simulation {key!r} across round files"
+                            )
+                        required.add(key)
+    return required
+
+
+def _required_adapt_fixtures(
+    inputs_by_type: Mapping[str, Path],
+    types: Sequence[str],
+) -> set[tuple[str, str]]:
+    """Derives every required `(type_name, fixture_name)` independently from
+    every `CompileInputs.fixtures` entry (including any unreferenced fixture)
+    before and apart from the comparison loop."""
+    required: set[tuple[str, str]] = set()
+    for type_name in types:
+        compile_inputs = protocol_pb2.CompileInputs.FromString(
+            inputs_by_type[type_name].read_bytes()
+        )
+        for fixture_name in compile_inputs.fixtures:
+            required.add((type_name, fixture_name))
+    return required
+
+
+def _verify_adapt_coverage(
+    invocations: Mapping[str, preparation_pb2.PreparedInvocation],
+    compared_conditions: set[str],
+    required_fixtures: set[tuple[str, str]],
+    compared_fixtures: set[tuple[str, str]],
+    required_plans: set[tuple[str, int, int]],
+    compared_simulations: set[tuple[str, int, int]],
+    compared_driven: set[tuple[str, int, int]],
+) -> None:
+    """Ensures every manifest invocation's condition, every `CompileInputs`
+    fixture entry, and every planned simulation's `simulation_of` and `driven`
+    across all rounds `0..=stages` was compared through Rust
+    `sim_compile::adapt`."""
+    expected_ids = set(invocations)
+    missing_conds = sorted(expected_ids - compared_conditions)
+    extra_conds = sorted(compared_conditions - expected_ids)
+    if missing_conds:
+        raise AssertionError(
+            f"adapt condition coverage mismatch: missing {len(missing_conds)} "
+            f"invocation(s) (e.g. {missing_conds[:5]!r})"
+        )
+    if extra_conds:
+        raise AssertionError(
+            f"adapt condition coverage mismatch: unexpected {len(extra_conds)} "
+            f"invocation(s) (e.g. {extra_conds[:5]!r})"
+        )
+
+    missing_fix = sorted(required_fixtures - compared_fixtures)
+    extra_fix = sorted(compared_fixtures - required_fixtures)
+    if missing_fix:
+        raise AssertionError(
+            f"adapt fixture coverage mismatch: missing fixture(s) {missing_fix[:5]!r}"
+        )
+    if extra_fix:
+        raise AssertionError(
+            f"adapt fixture coverage mismatch: unexpected fixture(s) {extra_fix[:5]!r}"
+        )
+
+    for label, got_plans in (
+        ("simulation", compared_simulations),
+        ("driven", compared_driven),
+    ):
+        missing = sorted(required_plans - got_plans)
+        extra = sorted(got_plans - required_plans)
+        if missing:
+            raise AssertionError(
+                f"adapt {label} coverage mismatch: missing {len(missing)} planned "
+                f"simulation(s) (e.g. {missing[:5]!r})"
+            )
+        if extra:
+            raise AssertionError(
+                f"adapt {label} coverage mismatch: unexpected {len(extra)} planned "
+                f"simulation(s) (e.g. {extra[:5]!r})"
+            )
+
+
 def _probe_gradients() -> tuple[compile_pb2.Gradient, ...]:
     """Representative gradients exercised on real fixtures' `places` even when
     a check has no gradient calls of its own."""
@@ -2683,6 +3308,10 @@ def compare_pool(
     seen_subcircuits: dict[tuple[bytes, str | None], str] = {}
     seen_module_lines: set[bytes] = set()
     seen_circuits: dict[bytes, _CircuitOutcome] = {}
+    seen_adapt_conditions: set[bytes] = set()
+    seen_adapt_fixtures: set[bytes] = set()
+    seen_adapt_simulations: set[bytes] = set()
+    seen_adapt_driven: set[bytes] = set()
     required_subcircuits_bytes: dict[tuple[str, str], set[str]] = {}
     compared_subcircuits_bytes: dict[tuple[str, str], set[str]] = {}
     required_subcircuits_refusals: dict[tuple[str, str], set[str]] = {}
@@ -2693,10 +3322,17 @@ def compare_pool(
     compared_gradient_modules: dict[tuple[str, str, bytes], dict[str, int | None]] = {}
     required_probe_modules: dict[tuple[str, str, int], _GradientRequirement] = {}
     compared_probe_modules: dict[tuple[str, str, int], dict[str, int | None]] = {}
-    required_circuit_plans: set[tuple[str, int, int]] = set()
+    required_circuit_plans = _required_round_plans(
+        plans_by_stage, final_plans_by_type, ordered_types, stages
+    )
     compared_circuit_plans: dict[tuple[str, int, int], _PlannedCircuitRecord] = {}
     required_circuit_probes: set[tuple[str, str, int]] = set()
     compared_circuit_probes: set[tuple[str, str, int]] = set()
+    compared_adapt_conditions: set[str] = set()
+    required_adapt_fixtures = _required_adapt_fixtures(inputs_by_type, ordered_types)
+    compared_adapt_fixtures: set[tuple[str, str]] = set()
+    compared_adapt_simulations: set[tuple[str, int, int]] = set()
+    compared_adapt_driven: set[tuple[str, int, int]] = set()
     compared_call_ids: set[str] = set()
     round_responses: dict[str, dict[int, tuple[str, int, bytes]]] = {}
     call_mc_seeds: dict[str, set[int]] = {}
@@ -2708,6 +3344,7 @@ def compare_pool(
     subcircuits_stats = mismatch_stats.subcircuits
     module_lines_stats = mismatch_stats.module_lines
     circuit_stats = mismatch_stats.circuit
+    adapt_stats = mismatch_stats.adapt
 
     for type_name in ordered_types:
         compile_inputs = protocol_pb2.CompileInputs.FromString(
@@ -2732,12 +3369,45 @@ def compare_pool(
             compared_call_ids.add(call.id)
             if not call.HasField("condition"):
                 raise ProtocolError(f"call {call.id!r} has no condition")
-            conditions_by_id[call.id] = inputs.condition(call.condition)
+            cond_obj = inputs.condition(call.condition)
+            conditions_by_id[call.id] = cond_obj
+            cond_key = hashlib.sha256(
+                pdk_digest + call.condition.SerializeToString(deterministic=True)
+            ).digest()
+            if cond_key not in seen_adapt_conditions:
+                _compare_adapt_condition(
+                    worker,
+                    f"{type_name}/{call.fixture}/{call.id}/condition",
+                    call.condition,
+                    pdk_proto,
+                    cond_obj,
+                )
+                seen_adapt_conditions.add(cond_key)
+                adapt_stats.unique_conditions += 1
+            adapt_stats.conditions += 1
+            compared_adapt_conditions.add(call.id)
 
         # 1. Compare stress leaves across every external_spice module of every fixture.
         fixture_places_by_module: dict[str, dict[str, list[compile_pb2.Place]]] = {}
         fixture_units_protos: dict[str, list[compile_pb2.Unit]] = {}
+        fixture_digests: dict[str, bytes] = {}
         for fixture_name, fixture in sorted(compile_inputs.fixtures.items()):
+            fix_digest = hashlib.sha256(
+                fixture.SerializeToString(deterministic=True)
+            ).digest()
+            fixture_digests[fixture_name] = fix_digest
+            built_fix = inputs.fixture(fixture_name)
+            if fix_digest not in seen_adapt_fixtures:
+                _compare_adapt_fixture(
+                    worker,
+                    f"{type_name}/{fixture_name}/fixture",
+                    fixture,
+                    built_fix,
+                )
+                seen_adapt_fixtures.add(fix_digest)
+                adapt_stats.unique_fixtures += 1
+            adapt_stats.fixtures += 1
+            compared_adapt_fixtures.add((type_name, fixture_name))
             scales = {
                 a.module: a.stress_scale
                 for a in fixture.annotated
@@ -3008,12 +3678,47 @@ def compare_pool(
                     continue
                 condition = conditions_by_id[call.id]
                 built = inputs.fixture(call.fixture)
+                fixture_pb = compile_inputs.fixtures[call.fixture]
+                fix_digest = fixture_digests[call.fixture]
                 for plan_idx, plan in enumerate(resp.planned.plans):
                     plan_key = (call.id, stage, plan_idx)
-                    required_circuit_plans.add(plan_key)
+                    plan_ctx = (
+                        f"{type_name}/{call.fixture}/{call.id}/r{stage}/p{plan_idx}"
+                    )
+                    plan_bytes = plan.SerializeToString(deterministic=True)
+                    py_sim = protocol_lib.simulation_of(plan)
+                    sim_key = hashlib.sha256(plan_bytes).digest()
+                    if sim_key not in seen_adapt_simulations:
+                        _compare_adapt_simulation(
+                            worker, f"{plan_ctx}/sim", plan, py_sim
+                        )
+                        seen_adapt_simulations.add(sim_key)
+                        adapt_stats.unique_simulations += 1
+                    adapt_stats.simulations += 1
+                    compared_adapt_simulations.add(plan_key)
+
+                    drives_hash = hashlib.sha256(fix_digest)
+                    for d in plan.drives:
+                        drives_hash.update(d.SerializeToString(deterministic=True))
+                        drives_hash.update(b"\0")
+                    driven_key = drives_hash.digest()
+                    if driven_key not in seen_adapt_driven:
+                        py_driven = protocol_lib.driven(built, py_sim.drives)
+                        _compare_adapt_driven(
+                            worker,
+                            f"{plan_ctx}/driven",
+                            fixture_pb,
+                            plan.drives,
+                            py_driven,
+                        )
+                        seen_adapt_driven.add(driven_key)
+                        adapt_stats.unique_driven += 1
+                    adapt_stats.driven += 1
+                    compared_adapt_driven.add(plan_key)
+
                     compared_circuit_plans[plan_key] = _compare_planned_circuit(
                         worker,
-                        f"{type_name}/{call.fixture}/{call.id}/r{stage}/p{plan_idx}",
+                        plan_ctx,
                         call.fixture,
                         built,
                         condition,
@@ -3239,6 +3944,15 @@ def compare_pool(
         required_circuit_probes,
         compared_circuit_probes,
     )
+    _verify_adapt_coverage(
+        invocations,
+        compared_adapt_conditions,
+        required_adapt_fixtures,
+        compared_adapt_fixtures,
+        required_circuit_plans,
+        compared_adapt_simulations,
+        compared_adapt_driven,
+    )
 
     # 4. Compare readback leaves on every collected (seed, negated) pair.
     for seed, negated in sorted(seen_readback):
@@ -3331,6 +4045,16 @@ def main(argv: Sequence[str] | None = None) -> None:
         f"probe_calls={stats.circuit.probe_calls} "
         f"total_bytes={stats.circuit.total_bytes} "
         f"total_devices={stats.circuit.total_devices}"
+    )
+    print(
+        f"ADAPT_SUMMARY: conditions={stats.adapt.conditions} "
+        f"unique_conditions={stats.adapt.unique_conditions} "
+        f"fixtures={stats.adapt.fixtures} "
+        f"unique_fixtures={stats.adapt.unique_fixtures} "
+        f"simulations={stats.adapt.simulations} "
+        f"unique_simulations={stats.adapt.unique_simulations} "
+        f"driven={stats.adapt.driven} "
+        f"unique_driven={stats.adapt.unique_driven}"
     )
 
 
