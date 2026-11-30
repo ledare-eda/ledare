@@ -1,11 +1,189 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 package(default_visibility = ["//visibility:private"])
+
+# A sign-off pool's identity, which the Rust planners of the
+# electromigration, channels' and symmetry pools write as their plans'
+# (identity.rs).
+proto_library(
+    name = "identity_proto",
+    srcs = ["identity.proto"],
+)
+
+buffa_rust_library(
+    name = "identity_rust_proto",
+    proto = ":identity_proto",
+)
+
+# The crate `signoff_measure` (lib.rs): sign-off's own measuring in Rust
+# (proposals/measurement_api.md, step 7), a pool's identity, its
+# testbenches, what it reads of their results, and the block's spec's hooks
+# and the conditions of its use, which the pools' Rust planners and their
+# readings' writers link. Of no solver, no PDK's cells and no runner.
+rust_library(
+    name = "measure_rust",
+    srcs = [
+        "extract.rs",
+        "extract_tests.rs",
+        "hooks.rs",
+        "hooks_tests.rs",
+        "identity.rs",
+        "identity_tests.rs",
+        "lib.rs",
+        "testing.rs",
+        "transform.rs",
+        "transform_tests.rs",
+    ],
+    crate_name = "signoff_measure",
+    crate_root = "lib.rs",
+    visibility = ["//ledare/signoff:__subpackages__"],
+    deps = [
+        ":identity_rust_proto",
+        "//ledare:parameters_rust_proto",
+        "//ledare:python_format_rust",
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/params:params_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff:readings_rust_proto",
+        "//ledare/signoff/voltages:devices_rust",
+        "//ledare/sim:raw_plot",
+        "//ledare/sim/compile:session_buffa_proto",
+        "//ledare/spec/format",
+        "//ledare/spec/runner:data_spec_rust_proto",
+        "//ledare/spec/runner:decode",
+        "//ledare/spec/runner:fixtures",
+        "//ledare/spec/runner:preparation_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@crates//:sha2",
+    ],
+)
+
+# Of hooks.rs, the loaded inverter's spec of data, Ledare's own fixture,
+# which ledare/spec/data_spec_test.py makes a spec's class of, and
+# gf180mcuD's descriptor, whose limits the use's conditions are held to.
+rust_test(
+    name = "measure_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":measure_rust",
+    data = [
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/spec/measurements/library:operating_point_description",
+        "//ledare/tests/data_spec_test:loaded.bench",
+        "//ledare/tests/data_spec_test:loaded.spec",
+        "//ledare/tests/data_spec_test:loaded_descriptors",
+    ],
+    env = {
+        "GF180MCUD_DESCRIPTOR": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "LOADED_BENCH": "$(rlocationpath //ledare/tests/data_spec_test:loaded.bench)",
+        "LOADED_DESCRIPTORS": "$(rlocationpath //ledare/tests/data_spec_test:loaded_descriptors)",
+        "LOADED_SPEC": "$(rlocationpath //ledare/tests/data_spec_test:loaded.spec)",
+        "OPERATING_POINT_DESCRIPTION": "$(rlocationpath //ledare/spec/measurements/library:operating_point_description)",
+    },
+    deps = ["@rules_rust//rust/runfiles"],
+)
+
+# Step 7b's temporary parity scaffold, which 7h removes
+# (proposals/measurement_api.md, step 7): the crate called from Python, the
+# comparisons that hold it to the Python that it is to replace, and the test
+# that makes them on Ledare's own fixtures; framework_tests' test makes them
+# on real blocks. Manual: its gate runs the tests by name.
+pyo3_module(
+    name = "step7b_parity_extension",
+    testonly = True,
+    srcs = ["step7b_parity_extension.rs"],
+    module = "_step7b_parity",
+    tags = ["manual"],
+    visibility = ["//framework_tests/private:__pkg__"],
+    deps = [
+        ":measure_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/pdk:descriptor_answers_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/signoff:pool_program_rust",
+        "//ledare/signoff:readings_rust",
+        "//ledare/spec/runner:data_spec_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+py_library(
+    name = "step7b_compare",
+    testonly = True,
+    srcs = ["step7b_compare.py"],
+    tags = ["manual"],
+    visibility = ["//framework_tests/private:__pkg__"],
+    deps = [
+        ":step7b_parity_extension",
+        "//ledare/circuit",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/signoff:channels",
+        "//ledare/signoff:readings_py_pb2",
+        "//ledare/signoff/electromigration:simulation",
+        "//ledare/signoff/symmetry:operating_point",
+        "//ledare/sim:rawfile",
+        "//ledare/sim:simulator",
+        "//ledare/sim/compile:compile_py_pb2",
+        "//ledare/spec",
+        "//ledare/spec:conditions",
+        "//ledare/spec/measurements/framework:protocol",
+    ],
+)
+
+py_test(
+    name = "step7b_parity_test",
+    # The fixtures' testbenches on both PDKs and the loaded inverter's at
+    # its 50 conditions, each read of results at random: about 10 s alone
+    # (4x <= 60 s -> small; decisions/netlists_and_simulation.md).
+    size = "small",
+    srcs = ["step7b_parity_test.py"],
+    data = [
+        "//ledare/spec/measurements/library:operating_point_description",
+        "//ledare/tests/data_spec_test:loaded.bench",
+        "//ledare/tests/data_spec_test:loaded.spec",
+        "//ledare/tests/data_spec_test:loaded_descriptors",
+    ],
+    tags = ["manual"],
+    deps = [
+        ":step7b_compare",
+        ":step7b_parity_extension",
+        "//ledare:units",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/signoff:channels",
+        "//ledare/signoff:testing",
+        "//ledare/signoff/electromigration:testing",
+        "//ledare/signoff/electromigration:testing_py_pb2",
+        "//ledare/spec:data_spec",
+        "@rules_python//python/runfiles",
+    ],
+)
 
 # Step 7a's temporary parity scaffold, which 7h removes
 # (proposals/measurement_api.md, step 7): what 7a adds in Rust for

@@ -1,0 +1,64 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// What a sign-off pool's plan is of, which its planners in Rust bind
+// `Preparation.identity` to (proposals/measurement_api.md, step 7): the
+// SHA-256 of this message's encoding (identity.rs, `digest`), so that a plan
+// prepared of other inputs is another's, an empty pool's too, which plans
+// nothing but stays bound to its PDK, its circuit, its spec and its
+// answers, as the symmetry calibration's Python bound its own
+// (calibration.py's `identity`).
+
+syntax = "proto3";
+
+package ledare.signoff;
+
+message PoolIdentity {
+  // The pool, by the planner that plans it.
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    // `electromigration_simulations`: the DC states' and the activities'
+    // terminals at the conditions of the block's use.
+    ELECTROMIGRATION = 1;
+    // `channel_simulations`: the activities' channels, the hot carrier
+    // check's.
+    CHANNELS = 2;
+    // `symmetry_simulations`: the symmetry test's calibration.
+    SYMMETRY = 3;
+  }
+
+  Kind kind = 1;
+  // The block's target, as the pool's errors name it.
+  string block = 2;
+  // The PDK's descriptor, `ledare.Pdk`'s bytes, as the planner reads it.
+  bytes pdk = 3;
+  // The circuit that the block's layout action drew, `ledare.Package`'s
+  // bytes.
+  bytes circuit = 4;
+  // The block's spec of data's hooks, `ledare.spec.DataSpec`'s bytes; unset
+  // for a block without a spec.
+  optional bytes spec = 5;
+  // The block's parameters and its use's requirements, their messages'
+  // bytes as the planner reads them; requirements unset for a block
+  // without a spec.
+  bytes parameters = 6;
+  optional bytes requirements = 7;
+  // The PDK's answers file of the pool's programs, `ledare.DescriptorAnswers`'
+  // bytes, the electromigration limits filled from Ledare's estimates as
+  // the block takes them: of an electromigration or a channels' pool.
+  optional bytes answers = 8;
+  // Of a symmetry pool: each of Ledare's estimates of a mismatch on the
+  // process, `ledare.EstimatePart`'s bytes, in the order given; the names
+  // of those that the block declines; and its own figures in their place.
+  repeated bytes estimates = 9;
+  repeated string declined = 10;
+  repeated Override overrides = 11;
+  // Of a symmetry pool: the netlist extracted from the layout, its text.
+  optional string extracted = 12;
+
+  // A block's own figure in place of an estimate of Ledare's.
+  message Override {
+    string name = 1;
+    double figure = 2;
+  }
+}

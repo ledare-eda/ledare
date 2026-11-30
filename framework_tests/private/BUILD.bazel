@@ -3998,3 +3998,97 @@ py_test(
         "@rules_python//python/runfiles",
     ],
 )
+
+# Step 7b's temporary parity scaffold, which 7h removes
+# (proposals/measurement_api.md, step 7): the plan's blocks (ota,
+# double_tail, cdac, voltage_divider, folded_cascode, dac_comparator and
+# resistor_preamp), each on every PDK that it has, by its target and PDK,
+# whose files (`name_<pdk>_electromigration_step7b_parity_inputs` and
+# `name_<pdk>_symmetry_step7a_parity_inputs`, ledare/ledare.bzl) the test
+# reads.
+_STEP7B_BLOCKS = [
+    "//blocks/cdac:cdac_gf180mcuD",
+    "//blocks/cdac:cdac_sky130A",
+    "//blocks/dac_comparator:dac_comparator_gf180mcuD",
+    "//blocks/dac_comparator:dac_comparator_sky130A",
+    "//blocks/double_tail:double_tail_gf180mcuD",
+    "//blocks/double_tail:double_tail_sky130A",
+    "//blocks/folded_cascode:folded_cascode_gf180mcuD",
+    "//blocks/ota:ota_gf180mcuD",
+    "//blocks/ota:ota_sky130A",
+    "//blocks/resistor_preamp:resistor_preamp_sky130A",
+    "//blocks/voltage_divider:voltage_divider_gf180mcuD",
+    "//blocks/voltage_divider:voltage_divider_sky130A",
+]
+
+# Of them, those that have no spec, as blocks/dac_comparator/BUILD.bazel says
+# (decisions/specs.md, "A block may lack a spec, ..."), which the test holds
+# each block's exported hooks to.
+_STEP7B_SPECLESS = [
+    "//blocks/dac_comparator:dac_comparator_gf180mcuD",
+    "//blocks/dac_comparator:dac_comparator_sky130A",
+]
+
+# The crate `signoff_measure` held to the Python on real blocks: their
+# testbenches, their hooks and their pools' own results, at the first and
+# last conditions of each use. Manual: its gate runs it by name. About 20 s
+# alone, most of it the Python's testbenches at every condition (4x <= 300 s
+# -> medium; decisions/netlists_and_simulation.md).
+py_test(
+    name = "step7b_transform_parity_test",
+    size = "medium",
+    srcs = ["step7b_transform_parity_test.py"],
+    args = ["--specless=" + stem for stem in _STEP7B_SPECLESS] + [
+        argument
+        for stem in _STEP7B_BLOCKS
+        for argument in [
+            "--pool=" + stem,
+            "$(rlocationpaths %s_electromigration_step7b_parity_inputs)" % stem,
+            "$(rlocationpaths %s_symmetry_step7a_parity_inputs)" % stem,
+        ]
+    ],
+    data = [
+        stem + suffix
+        for stem in _STEP7B_BLOCKS
+        for suffix in (
+            "_electromigration_step7b_parity_inputs",
+            "_symmetry_step7a_parity_inputs",
+        )
+    ],
+    tags = ["manual"],
+    deps = [
+        "//blocks/cdac:capacitor_weights_py_pb2",
+        "//blocks/cdac:cdac_py_pb2",
+        "//blocks/dac_comparator:dac_comparator_py_pb2",
+        "//blocks/double_tail:double_tail_py_pb2",
+        "//blocks/folded_cascode:folded_cascode_py_pb2",
+        "//blocks/ota:amplifier_swing_py_pb2",
+        "//blocks/ota:ota_py_pb2",
+        "//blocks/resistor_preamp:resistor_preamp_py_pb2",
+        "//blocks/voltage_divider:voltage_divider_py_pb2",
+        "//ledare:parameters",
+        "//ledare:requirements",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+        "//ledare/pdk:descriptor_answers",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/schematic",
+        "//ledare/signoff:channels",
+        "//ledare/signoff/electromigration:limits",
+        "//ledare/signoff/electromigration:simulation",
+        "//ledare/signoff/measure:step7b_compare",
+        "//ledare/signoff/measure:step7b_parity_extension",
+        "//ledare/signoff/symmetry:calibration_py_pb2",
+        "//ledare/signoff/symmetry:operating_point",
+        "//ledare/sim:rawfile",
+        "//ledare/spec",
+        "//ledare/spec:conditions",
+        "//ledare/spec:data_spec",
+        "//ledare/spec:data_spec_py_pb2",
+        "//ledare/spec:preparation",
+        "//ledare/spec:preparation_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
