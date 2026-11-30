@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Streaming binary-protobuf worker invoked by `compare.py` for
-//! `<name>_compile_comparison` targets (proposals/measurement_api.md, Step 4b).
+//! `<name>_compile_comparison` targets (proposals/measurement_api.md, Step 4b+).
 //!
 //! Reads length-prefixed `ledare.sim.compile_compare.Request` messages (u32
 //! little-endian length followed by protobuf bytes) from stdin and writes
@@ -14,11 +14,14 @@ use std::io::{self, Read, Write};
 
 use buffa::Message;
 use compare_rust_proto::ledare::sim::compile_compare::{
-    CardWords, GradientShiftRequest, GradientShiftResponse, GradientShifted, ReadbackRequest,
-    ReadbackResponse, ReadbackWritten, Request, Response, StressModuleRequest,
+    CardWords, GradientShiftRequest, GradientShiftResponse, GradientShifted, MismatchDealerRequest,
+    MismatchDealerResponse, MismatchDealt, MismatchEvalRequest, MismatchEvalResponse,
+    ReadbackRequest, ReadbackResponse, ReadbackWritten, Request, Response, StressModuleRequest,
     StressModuleResponse, StressedRecord, request, response,
 };
+use compile_rust_proto::ledare::sim as compile;
 use sim_compile::gradient::{self, Gradient, Place};
+use sim_compile::mismatch::{self, Dealer, Draw, Estimated, Unit};
 use sim_compile::readback;
 use sim_compile::stress;
 
@@ -189,6 +192,102 @@ fn handle_readback(req: &ReadbackRequest) -> ReadbackResponse {
     }
 }
 
+fn handle_mismatch_dealer(req: &MismatchDealerRequest) -> MismatchDealerResponse {
+    let empty_units_error = Dealer::default()
+        .deal(Vec::new(), None)
+        .err()
+        .unwrap_or_default();
+    let mut dealer = Dealer::default();
+    let mut dealt = Vec::with_capacity(req.calls.len());
+    for call in &req.calls {
+        match dealer.deal(call.units.clone(), call.scale) {
+            Ok(expression) => {
+                let draw = dealer.draws.last().expect("deal pushed a draw");
+                dealt.push(MismatchDealt {
+                    parameter: draw.parameter.clone(),
+                    expression,
+                    units: draw.units.clone(),
+                    ..Default::default()
+                });
+            }
+            Err(err) => {
+                return MismatchDealerResponse {
+                    error: err,
+                    empty_units_error,
+                    ..Default::default()
+                };
+            }
+        }
+    }
+    for name in &req.dealer_estimates {
+        dealer.estimates.insert(name.clone());
+    }
+    for cell in &req.dealer_added {
+        dealer.added.insert(cell.clone());
+    }
+    let estimates = req
+        .estimates
+        .iter()
+        .map(Estimated::from_proto)
+        .map(|est| compile::Estimate {
+            name: est.name,
+            cell: est.cell,
+            parameter: est.parameter,
+            parallel: est.parallel,
+            scale: est.scale,
+            ..Default::default()
+        })
+        .collect();
+    let units = req
+        .units
+        .iter()
+        .map(Unit::from_proto)
+        .map(|u| compile::Unit {
+            instance: u.instance,
+            device: u.device,
+            index: u.index,
+            cell: u.cell,
+            ..Default::default()
+        })
+        .collect();
+    MismatchDealerResponse {
+        empty_units_error,
+        dealt,
+        estimates,
+        units,
+        dealer_estimates: dealer.estimates.into_iter().collect(),
+        dealer_added: dealer.added.into_iter().collect(),
+        ..Default::default()
+    }
+}
+
+fn handle_mismatch_eval(req: &MismatchEvalRequest) -> MismatchEvalResponse {
+    let uniforms = req
+        .unit_identities
+        .iter()
+        .map(|id| mismatch::uniform(req.seed, id))
+        .collect();
+    let mut values = Vec::with_capacity(req.draws.len());
+    for spec in &req.draws {
+        if spec.units.is_empty() {
+            return MismatchEvalResponse {
+                error: "a draw needs at least one unit".to_string(),
+                ..Default::default()
+            };
+        }
+        let draw = Draw {
+            parameter: String::new(),
+            units: spec.units.clone(),
+        };
+        values.push(draw.value(req.seed));
+    }
+    MismatchEvalResponse {
+        uniforms,
+        values,
+        ..Default::default()
+    }
+}
+
 fn run() -> Result<(), String> {
     let stdin = io::stdin();
     let stdout = io::stdout();
@@ -223,6 +322,18 @@ fn run() -> Result<(), String> {
             },
             Some(request::Kind::Readback(r)) => Response {
                 kind: Some(response::Kind::Readback(Box::new(handle_readback(&r)))),
+                ..Default::default()
+            },
+            Some(request::Kind::MismatchDealer(r)) => Response {
+                kind: Some(response::Kind::MismatchDealer(Box::new(
+                    handle_mismatch_dealer(&r),
+                ))),
+                ..Default::default()
+            },
+            Some(request::Kind::MismatchEval(r)) => Response {
+                kind: Some(response::Kind::MismatchEval(Box::new(
+                    handle_mismatch_eval(&r),
+                ))),
                 ..Default::default()
             },
             None => return Err("compare request has no kind".to_string()),

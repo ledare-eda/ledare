@@ -15,10 +15,12 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import math
 import struct
 import subprocess
 import sys
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from python.runfiles import runfiles
@@ -27,16 +29,20 @@ from ledare import arguments
 from ledare.pdk import pdk_pb2
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.sim import gradient as gradient_lib
+from ledare.sim import mismatch as mismatch_lib
+from ledare.sim import netlister, simulator, spice_writer, stress
 from ledare.sim import readback as readback_lib
-from ledare.sim import simulator, spice_writer, stress
 from ledare.sim.compile import compare_pb2, compile_pb2
 from ledare.spec import preparation_pb2
+from ledare.spec.conditions import Condition
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.framework import compile as compile_lib
 from ledare.spec.measurements.protocol import ProtocolError
 
 _OUTPUT_DIR = "@LEDARE_OUTPUT@"
 _DEFAULT_NODES = ("d", "g", "s", "b")
+_MISMATCH_REL_TOL = 1e-11
+_MISMATCH_ABS_TOL = 1e-12
 
 
 def _runfile(rlocation: str) -> Path:
@@ -445,6 +451,254 @@ def _compare_readback(
             )
 
 
+def _py_uniform(seed: int, identity: str) -> float:
+    """Python's 52-bit half-step uniform before `NormalDist.inv_cdf`."""
+    digest = hashlib.blake2b(f"{seed}\0{identity}".encode(), digest_size=8).digest()
+    bits = int.from_bytes(digest, "big") >> 12
+    return (bits + 0.5) / 2**52
+
+
+class _RecordingSet(set[str]):
+    """A `set[str]` that records every `.add()` call in order (including
+    duplicates) so the exact insertion sequence can be replayed into Rust's
+    `Dealer::{estimates, added}` `BTreeSet`s."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.events: list[str] = []
+
+    def add(self, element: str) -> None:
+        self.events.append(element)
+        super().add(element)
+
+
+class _RecordingDealer(mismatch_lib.Dealer):
+    """Records every `(units, scale, expression)` dealt by `netlister.circuit`
+    and every `estimates`/`added` insertion in order so the exact call sequence
+    can be replayed through Rust."""
+
+    estimates: _RecordingSet
+    added: _RecordingSet
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.estimates = _RecordingSet()
+        self.added = _RecordingSet()
+        self.calls: list[tuple[tuple[str, ...], float | None, str]] = []
+
+    def deal(self, units: Sequence[str], scale: float | None = None) -> str:
+        expr = super().deal(units, scale)
+        self.calls.append((tuple(units), scale, expr))
+        return expr
+
+
+@dataclass
+class _MismatchStats:
+    """Aggregated `Draw::value(seed)` comparison statistics across real Monte
+    Carlo calls in one pool."""
+
+    total_draws: int = 0
+    differing_draws: int = 0
+    max_abs_delta: float = 0.0
+    max_rel_delta: float = 0.0
+
+
+@dataclass
+class _MismatchGroup:
+    fixture_name: str
+    condition: Condition
+    estimate_protos: tuple[compile_pb2.Estimate, ...]
+    seeds: set[int] = field(default_factory=set)
+    call_ids: set[str] = field(default_factory=set)
+
+
+def _compare_mismatch_dealer(
+    worker: _Worker,
+    context: str,
+    dealer: _RecordingDealer,
+    estimate_protos: Sequence[compile_pb2.Estimate],
+    unit_protos: Sequence[compile_pb2.Unit],
+) -> None:
+    """Replays `dealer.calls`, `dealer.estimates`, `dealer.added`,
+    `estimate_protos`, and `unit_protos` through Rust
+    `sim_compile::mismatch::{Dealer, Estimated, Unit}` and asserts exact parity."""
+    req = compare_pb2.MismatchDealerRequest()
+    for units, scale, _expr in dealer.calls:
+        call_msg = req.calls.add(units=units)
+        if scale is not None:
+            call_msg.scale = scale
+    req.estimates.extend(estimate_protos)
+    req.units.extend(unit_protos)
+    req.dealer_estimates.extend(dealer.estimates.events)
+    req.dealer_added.extend(dealer.added.events)
+
+    resp = worker.call(compare_pb2.Request(mismatch_dealer=req)).mismatch_dealer
+    if resp.error:
+        raise AssertionError(f"{context}: Rust Dealer::deal error: {resp.error}")
+    expected_empty_err = "a draw needs at least one unit"
+    if resp.empty_units_error != expected_empty_err:
+        raise AssertionError(
+            f"{context}: empty-units error mismatch: "
+            f"expected={expected_empty_err!r}, rust={resp.empty_units_error!r}"
+        )
+    if len(resp.dealt) != len(dealer.calls) or len(dealer.draws) != len(dealer.calls):
+        raise AssertionError(
+            f"{context}: Dealer::deal count mismatch: "
+            f"python={len(dealer.calls)}, rust={len(resp.dealt)}"
+        )
+    for idx, ((py_units, _scale, py_expr), py_draw, rs_dealt) in enumerate(
+        zip(dealer.calls, dealer.draws, resp.dealt, strict=True)
+    ):
+        if rs_dealt.parameter != py_draw.parameter:
+            raise AssertionError(
+                f"{context}[{idx}]: parameter mismatch: "
+                f"python={py_draw.parameter!r}, rust={rs_dealt.parameter!r}"
+            )
+        if rs_dealt.expression != py_expr:
+            raise AssertionError(
+                f"{context}[{idx}]: expression mismatch: "
+                f"python={py_expr!r}, rust={rs_dealt.expression!r}"
+            )
+        if tuple(rs_dealt.units) != py_units:
+            raise AssertionError(
+                f"{context}[{idx}]: units mismatch: "
+                f"python={py_units!r}, rust={tuple(rs_dealt.units)!r}"
+            )
+    py_dealer_estimates = sorted(dealer.estimates)
+    if list(resp.dealer_estimates) != py_dealer_estimates:
+        raise AssertionError(
+            f"{context}: Dealer.estimates mismatch: "
+            f"python={py_dealer_estimates!r}, rust={list(resp.dealer_estimates)!r}"
+        )
+    py_dealer_added = sorted(dealer.added)
+    if list(resp.dealer_added) != py_dealer_added:
+        raise AssertionError(
+            f"{context}: Dealer.added mismatch: "
+            f"python={py_dealer_added!r}, rust={list(resp.dealer_added)!r}"
+        )
+    py_est_bytes = [e.SerializeToString(deterministic=True) for e in estimate_protos]
+    rs_est_bytes = [e.SerializeToString(deterministic=True) for e in resp.estimates]
+    if rs_est_bytes != py_est_bytes:
+        raise AssertionError(
+            f"{context}: Estimated::from_proto mismatch: "
+            f"python={list(estimate_protos)!r}, rust={list(resp.estimates)!r}"
+        )
+    py_unit_bytes = [u.SerializeToString(deterministic=True) for u in unit_protos]
+    rs_unit_bytes = [u.SerializeToString(deterministic=True) for u in resp.units]
+    if rs_unit_bytes != py_unit_bytes:
+        raise AssertionError(
+            f"{context}: Unit::from_proto mismatch: "
+            f"python={list(unit_protos)!r}, rust={list(resp.units)!r}"
+        )
+
+
+def _check_mismatch_value(
+    context: str,
+    seed: int,
+    parameter: str,
+    units: Sequence[str],
+    py_val: float,
+    rs_val: float,
+    stats: _MismatchStats,
+) -> None:
+    """Compares one Python vs Rust `Draw::value(seed)` pair.
+
+    Any non-finite value on either side fails unless both sides carry the exact
+    same non-finite value (identical IEEE-754 bits). Finite deltas are checked
+    with NaN-safe bounds so a non-finite value can never pass or report 0.0.
+    """
+    if not math.isfinite(py_val) or not math.isfinite(rs_val):
+        if _float_bits(rs_val) != _float_bits(py_val):
+            raise AssertionError(
+                f"{context} seed={seed} draw={parameter!r} units={tuple(units)!r}: "
+                f"non-finite Draw::value mismatch "
+                f"(python={py_val!r}, rust={rs_val!r})"
+            )
+        stats.total_draws += 1
+        return
+
+    abs_delta = abs(rs_val - py_val)
+    mag = max(abs(py_val), abs(rs_val))
+    rel_delta = abs_delta / mag if mag > 0.0 else 0.0
+    limit = max(_MISMATCH_REL_TOL * mag, _MISMATCH_ABS_TOL)
+    if not (math.isfinite(abs_delta) and math.isfinite(limit) and abs_delta <= limit):
+        raise AssertionError(
+            f"{context} seed={seed} draw={parameter!r} units={tuple(units)!r}: "
+            f"Draw::value delta {abs_delta!r} (rel {rel_delta!r}) exceeds "
+            f"limit {limit!r} (python={py_val!r}, rust={rs_val!r})"
+        )
+    stats.total_draws += 1
+    if _float_bits(rs_val) != _float_bits(py_val):
+        stats.differing_draws += 1
+        if (
+            not math.isfinite(abs_delta)
+            or math.isnan(stats.max_abs_delta)
+            or abs_delta > stats.max_abs_delta
+        ):
+            stats.max_abs_delta = abs_delta
+        if (
+            not math.isfinite(rel_delta)
+            or math.isnan(stats.max_rel_delta)
+            or rel_delta > stats.max_rel_delta
+        ):
+            stats.max_rel_delta = rel_delta
+
+
+def _compare_mismatch_eval(
+    worker: _Worker,
+    context: str,
+    seed: int,
+    unit_identities: Sequence[str],
+    draws: Sequence[mismatch_lib.Draw],
+    stats: _MismatchStats,
+) -> int:
+    """Compares Rust BLAKE2b uniforms (bit-identical) and `Draw::value(seed)`
+    (within `<= 1e-11` rel / `1e-12` abs) against Python for one seed.
+    Returns the exact number of draws compared for this seed."""
+    req = compare_pb2.MismatchEvalRequest(
+        seed=seed,
+        unit_identities=unit_identities,
+        draws=[compare_pb2.MismatchDrawSpec(units=draw.units) for draw in draws],
+    )
+    resp = worker.call(compare_pb2.Request(mismatch_eval=req)).mismatch_eval
+    if resp.error:
+        raise AssertionError(
+            f"{context} seed={seed}: Rust mismatch error: {resp.error}"
+        )
+    if len(resp.uniforms) != len(unit_identities):
+        raise AssertionError(
+            f"{context} seed={seed}: uniform count mismatch: "
+            f"python={len(unit_identities)}, rust={len(resp.uniforms)}"
+        )
+    if len(resp.values) != len(draws):
+        raise AssertionError(
+            f"{context} seed={seed}: draw value count mismatch: "
+            f"python={len(draws)}, rust={len(resp.values)}"
+        )
+    for unit_id, rs_uniform in zip(unit_identities, resp.uniforms, strict=True):
+        py_uniform = _py_uniform(seed, unit_id)
+        if not math.isfinite(rs_uniform) or _float_bits(rs_uniform) != _float_bits(
+            py_uniform
+        ):
+            raise AssertionError(
+                f"{context} seed={seed} unit={unit_id!r}: BLAKE2b uniform bits differ: "
+                f"python={py_uniform!r}, rust={rs_uniform!r}"
+            )
+    compared = 0
+    for draw, rs_val in zip(draws, resp.values, strict=True):
+        _check_mismatch_value(
+            context,
+            seed,
+            draw.parameter,
+            draw.units,
+            draw.value(seed),
+            rs_val,
+            stats,
+        )
+        compared += 1
+    return compared
+
+
 def _probe_gradients() -> tuple[compile_pb2.Gradient, ...]:
     """Representative gradients exercised on real fixtures' `places` even when
     a check has no gradient calls of its own."""
@@ -581,9 +835,10 @@ def _load_manifest(
     *,
     stages: int,
     empty_pool: bool,
-) -> dict[str, preparation_pb2.PreparedInvocation]:
+) -> tuple[dict[str, preparation_pb2.PreparedInvocation], bool]:
     """Decodes the pool's merged `Preparation` manifest (`SimulationsInfo.manifest`)
-    and checks its invariants so empty or truncated artifacts can never pass."""
+    and checks its invariants so empty or truncated artifacts can never pass.
+    Returns `(invocations_by_id, has_seen_mismatch_requests)`."""
     manifest = preparation_pb2.Preparation.FromString(manifest_path.read_bytes())
     if not manifest.identity:
         raise ValueError(
@@ -628,7 +883,7 @@ def _load_manifest(
             f"({len(invocations)} invocations, {len(manifest.seen_requests)} requests, "
             f"{len(manifest.seen_mismatch_requests)} mismatch requests)"
         )
-    return invocations
+    return invocations, bool(manifest.seen_mismatch_requests)
 
 
 def _record_round_responses(
@@ -729,6 +984,116 @@ def _verify_against_manifest(
             )
 
 
+def _verify_mismatch_coverage(
+    invocations: Mapping[str, preparation_pb2.PreparedInvocation],
+    has_seen_mismatch_requests: bool,
+    call_mc_seeds: Mapping[str, set[int]],
+    call_declined_estimates: Mapping[str, set[str]],
+    compared_mc_draws: Mapping[tuple[str, int], int],
+    compared_mc_estimates: Mapping[str, list[str]],
+    compared_mc_added: Mapping[str, list[str]],
+    stats: _MismatchStats,
+) -> None:
+    """Verifies per invocation and per required seed that every Monte Carlo
+    mismatch session implied by the pool's manifest
+    (`PreparedSession.mismatch_models`, `seen_mismatch_requests`) and
+    `CompileInputs` was evaluated and compared through Rust.
+
+    Because `compare_pool` evaluates every required `(invocation, seed)` pair
+    unconditionally on the invocation's complete fixture and compares Rust's
+    and Python's draws (both count and values), zero draws for a pair passes
+    exactly when Python also deals zero for it. On top of that pairwise parity,
+    this enforces a one-way floor: any invocation whose manifest shows a
+    definite draw source (an active estimate, an `added` cell, or `mosfets > 0`)
+    must compare at least one draw for every required seed.
+    """
+    manifest_mc_seeds: dict[str, set[int]] = {}
+    for inv_id, inv in sorted(invocations.items()):
+        seeds = {s.seed for s in inv.sessions if s.mismatch_models}
+        if seeds:
+            manifest_mc_seeds[inv_id] = seeds
+
+    # Every Monte Carlo invocation recorded in the manifest must match the
+    # CompileInputs mismatch calls, and vice versa.
+    manifest_ids = set(manifest_mc_seeds)
+    call_ids = set(call_mc_seeds)
+    if manifest_ids != call_ids:
+        missing_in_calls = sorted(manifest_ids - call_ids)
+        missing_in_manifest = sorted(call_ids - manifest_ids)
+        raise AssertionError(
+            "Monte Carlo mismatch invocations disagree between pool manifest "
+            f"and CompileInputs (only in manifest: {missing_in_calls[:5]!r}; "
+            f"only in CompileInputs: {missing_in_manifest[:5]!r})"
+        )
+    if has_seen_mismatch_requests and not manifest_ids:
+        raise AssertionError(
+            "pool manifest records seen_mismatch_requests but zero mismatch invocations"
+        )
+
+    any_requires_draws = False
+    for inv_id in sorted(manifest_ids | call_ids):
+        required_seeds = manifest_mc_seeds.get(inv_id, set()) | call_mc_seeds.get(
+            inv_id, set()
+        )
+        mc_sessions = [s for s in invocations[inv_id].sessions if s.mismatch_models]
+        got_estimates = compared_mc_estimates.get(inv_id)
+        got_added = compared_mc_added.get(inv_id)
+        if got_estimates is None or got_added is None:
+            raise AssertionError(
+                f"Monte Carlo invocation {inv_id!r} was never dealt or compared "
+                f"(required seeds {sorted(required_seeds)!r})"
+            )
+        declined = call_declined_estimates.get(inv_id, set())
+        for session in mc_sessions:
+            if list(session.estimates) != got_estimates:
+                raise AssertionError(
+                    f"Monte Carlo invocation {inv_id!r}: Dealer.estimates "
+                    f"{got_estimates!r} differs from manifest session "
+                    f"{list(session.estimates)!r}"
+                )
+            if list(session.added) != got_added:
+                raise AssertionError(
+                    f"Monte Carlo invocation {inv_id!r}: Dealer.added "
+                    f"{got_added!r} differs from manifest session "
+                    f"{list(session.added)!r}"
+                )
+
+        # One-way check: if the manifest shows a definite draw source (an active
+        # estimate, an `added` cell, or `mosfets > 0`), every required seed must
+        # compare at least one draw. Other sources (such as `restored` cells)
+        # are covered by evaluating every `(invocation, seed)` on its complete
+        # fixture and comparing Python and Rust counts and values directly.
+        has_definite_source = any(
+            any(name not in declined for name in session.estimates)
+            or bool(session.added)
+            or session.mosfets > 0
+            for session in mc_sessions
+        )
+        if has_definite_source:
+            any_requires_draws = True
+
+        for seed in sorted(required_seeds):
+            draw_count = compared_mc_draws.get((inv_id, seed))
+            if draw_count is None:
+                raise AssertionError(
+                    f"Monte Carlo invocation {inv_id!r} missed required seed {seed}"
+                )
+            if draw_count == 0 and has_definite_source:
+                max_mosfets = max((s.mosfets for s in mc_sessions), default=0)
+                raise AssertionError(
+                    f"Monte Carlo invocation {inv_id!r} seed={seed} compared zero "
+                    f"draws despite definite draw source in manifest "
+                    f"(estimates={got_estimates!r}, declined={sorted(declined)!r}, "
+                    f"added={got_added!r}, mosfets={max_mosfets})"
+                )
+
+    if any_requires_draws and stats.total_draws == 0:
+        raise AssertionError(
+            "Monte Carlo pool requires mismatch draws, but aggregated stats "
+            "recorded zero draws"
+        )
+
+
 def compare_pool(
     worker: _Worker,
     cell_devices_path: Path,
@@ -740,8 +1105,8 @@ def compare_pool(
     inputs_by_type: Mapping[str, Path],
     plans_by_stage: Mapping[tuple[int, str], Path],
     final_plans_by_type: Mapping[str, Path],
-) -> None:
-    """Runs Step 4b leaf comparisons on one spec check's pool artifacts."""
+) -> _MismatchStats:
+    """Runs Step 4b/4c leaf comparisons on one spec check's pool artifacts."""
     ordered_types = _validate_expected(
         stages=stages,
         expected_types=expected_types,
@@ -750,7 +1115,7 @@ def compare_pool(
         plans_by_stage=plans_by_stage,
         final_plans_by_type=final_plans_by_type,
     )
-    invocations = _load_manifest(
+    invocations, has_seen_mismatch_requests = _load_manifest(
         manifest_path,
         stages=stages,
         empty_pool=empty_pool,
@@ -768,6 +1133,12 @@ def compare_pool(
     seen_stress: set[tuple[str, bytes, bytes | None]] = set()
     compared_call_ids: set[str] = set()
     round_responses: dict[str, dict[int, tuple[str, int, bytes]]] = {}
+    call_mc_seeds: dict[str, set[int]] = {}
+    call_declined_estimates: dict[str, set[str]] = {}
+    compared_mc_draws: dict[tuple[str, int], int] = {}
+    compared_mc_estimates: dict[str, list[str]] = {}
+    compared_mc_added: dict[str, list[str]] = {}
+    mismatch_stats = _MismatchStats()
 
     for type_name in ordered_types:
         compile_inputs = protocol_pb2.CompileInputs.FromString(
@@ -803,6 +1174,7 @@ def compare_pool(
 
         # 1. Compare stress leaves across every external_spice module of every fixture.
         fixture_places_by_module: dict[str, dict[str, list[compile_pb2.Place]]] = {}
+        fixture_units_protos: dict[str, list[compile_pb2.Unit]] = {}
         for fixture_name, fixture in sorted(compile_inputs.fixtures.items()):
             scales = {
                 a.module: a.stress_scale
@@ -810,10 +1182,14 @@ def compare_pool(
                 if a.HasField("stress_scale")
             }
             by_module: dict[str, list[compile_pb2.Place]] = {}
+            unit_protos: list[compile_pb2.Unit] = []
             for a in fixture.annotated:
                 if a.HasField("places"):
                     by_module[a.module] = list(a.places.places)
+                if a.HasField("units"):
+                    unit_protos.extend(a.units.units)
             fixture_places_by_module[fixture_name] = by_module
+            fixture_units_protos[fixture_name] = unit_protos
 
             for module in fixture.testbench.modules:
                 if module.WhichOneof("body") != "external_spice":
@@ -836,10 +1212,11 @@ def compare_pool(
                     scale,
                 )
 
-        # 2. Compare gradient leaves and collect every read-back (seed, negated)
-        #    pair that the compiler emits across all real calls in CompileInputs.
+        # 2. Compare gradient leaves, collect every read-back (seed, negated)
+        #    pair the compiler emits, and group real Monte Carlo mismatch calls.
         seen_gradients: set[tuple[str, bytes]] = set()
         fixtures_with_real_gradient: set[str] = set()
+        mc_groups: dict[tuple[str, bytes, tuple[bytes, ...]], _MismatchGroup] = {}
         for call in compile_inputs.calls:
             if not call.HasField("condition"):
                 raise ProtocolError(f"call {call.id!r} has no condition")
@@ -851,13 +1228,18 @@ def compare_pool(
             for seed in sim._seeds:
                 seen_readback.add((seed, sim.mismatch_models))
 
+            grad_bytes = (
+                cond.gradient.SerializeToString(deterministic=True)
+                if cond.HasField("gradient")
+                else b""
+            )
+
             if cond.HasField("gradient"):
                 fixtures_with_real_gradient.add(call.fixture)
                 # Walk the reconstructed fixture exactly as the deck compiler
                 # does (`simulator._places`), refusing any gradient call whose
                 # fixture lacks finger places.
                 resolved = simulator._places(built.testbench)
-                grad_bytes = cond.gradient.SerializeToString(deterministic=True)
                 gkey = (call.fixture, grad_bytes)
                 if gkey not in seen_gradients:
                     seen_gradients.add(gkey)
@@ -871,6 +1253,76 @@ def compare_pool(
                         cond.gradient,
                         places,
                     )
+
+            if sim.mismatch_models:
+                call_mc_seeds[call.id] = set(sim._seeds)
+                call_declined_estimates[call.id] = {
+                    e.name for e in cond.estimated if not e.HasField("scale")
+                }
+                est_key = tuple(
+                    e.SerializeToString(deterministic=True) for e in cond.estimated
+                )
+                mkey = (call.fixture, grad_bytes, est_key)
+                group = mc_groups.get(mkey)
+                if group is None:
+                    group = _MismatchGroup(
+                        fixture_name=call.fixture,
+                        condition=condition,
+                        estimate_protos=tuple(cond.estimated),
+                    )
+                    mc_groups[mkey] = group
+                group.seeds.update(sim._seeds)
+                group.call_ids.add(call.id)
+
+        # 3. Compare Monte Carlo mismatch dealing & draws across every real
+        #    `(fixture, gradient, estimated)` group and every emitted session seed.
+        for _mkey, group in sorted(mc_groups.items()):
+            built = inputs.fixture(group.fixture_name)
+            bench = built.testbench
+            package = bench.package
+            mc_places = (
+                simulator._places(bench)
+                if group.condition.gradient is not None
+                else None
+            )
+            if mc_places is not None and bench.name in mc_places:
+                mc_places[package.top] = mc_places.pop(bench.name)
+            dealer = _RecordingDealer()
+            netlister.circuit(
+                package,
+                pdk_proto,
+                group.condition.gradient,
+                mc_places,
+                dealer,
+                simulator._units(bench),
+                group.condition.estimated,
+                simulator._stress_scales(bench),
+            )
+            ctx_label = f"{type_name}/{group.fixture_name}"
+            _compare_mismatch_dealer(
+                worker,
+                ctx_label,
+                dealer,
+                group.estimate_protos,
+                fixture_units_protos[group.fixture_name],
+            )
+            sorted_estimates = sorted(dealer.estimates)
+            sorted_added = sorted(dealer.added)
+            for cid in group.call_ids:
+                compared_mc_estimates[cid] = sorted_estimates
+                compared_mc_added[cid] = sorted_added
+            unit_identities = sorted({u for draw in dealer.draws for u in draw.units})
+            for seed in sorted(group.seeds):
+                seed_draws = _compare_mismatch_eval(
+                    worker,
+                    ctx_label,
+                    seed,
+                    unit_identities,
+                    dealer.draws,
+                    mismatch_stats,
+                )
+                for cid in group.call_ids:
+                    compared_mc_draws[(cid, seed)] = seed_draws
 
         # Also exercise representative gradients on real fixtures' `places` when
         # a check's fixtures have places without gradient calls of their own.
@@ -895,12 +1347,25 @@ def compare_pool(
         del compile_inputs
 
     # Verify the compared CompileInputs and plans account for every invocation
-    # and simulated stage recorded in the pool's merged Preparation manifest.
+    # and simulated stage recorded in the pool's merged Preparation manifest,
+    # and that every Monte Carlo mismatch session and seed was compared.
     _verify_against_manifest(invocations, compared_call_ids, round_responses, stages)
+    _verify_mismatch_coverage(
+        invocations,
+        has_seen_mismatch_requests,
+        call_mc_seeds,
+        call_declined_estimates,
+        compared_mc_draws,
+        compared_mc_estimates,
+        compared_mc_added,
+        mismatch_stats,
+    )
 
-    # 3. Compare readback leaves on every collected (seed, negated) pair.
+    # 4. Compare readback leaves on every collected (seed, negated) pair.
     for seed, negated in sorted(seen_readback):
         _compare_readback(worker, "show", seed, negated, _OUTPUT_DIR)
+
+    return mismatch_stats
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -945,7 +1410,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     final_plans_by_type = {k: _runfile(v) for k, v in raw_final_plans.items()}
 
     with _Worker(compare_rust) as worker:
-        compare_pool(
+        stats = compare_pool(
             worker,
             cell_devices_path,
             manifest_path=manifest_path,
@@ -956,6 +1421,12 @@ def main(argv: Sequence[str] | None = None) -> None:
             plans_by_stage=plans_by_stage,
             final_plans_by_type=final_plans_by_type,
         )
+    print(
+        f"MISMATCH_SUMMARY: total_draws={stats.total_draws} "
+        f"differing_draws={stats.differing_draws} "
+        f"max_abs_delta={stats.max_abs_delta!r} "
+        f"max_rel_delta={stats.max_rel_delta!r}"
+    )
 
 
 if __name__ == "__main__":

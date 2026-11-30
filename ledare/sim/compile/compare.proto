@@ -19,6 +19,8 @@ message Request {
     GradientShiftRequest gradient_shift = 1;
     StressModuleRequest stress_module = 2;
     ReadbackRequest readback = 3;
+    MismatchDealerRequest mismatch_dealer = 4;
+    MismatchEvalRequest mismatch_eval = 5;
   }
 }
 
@@ -27,6 +29,8 @@ message Response {
     GradientShiftResponse gradient_shift = 1;
     StressModuleResponse stress_module = 2;
     ReadbackResponse readback = 3;
+    MismatchDealerResponse mismatch_dealer = 4;
+    MismatchEvalResponse mismatch_eval = 5;
   }
 }
 
@@ -104,4 +108,51 @@ message ReadbackResponse {
   string error = 1;
   repeated string tags = 2;
   repeated ReadbackWritten written = 3;
+}
+
+message MismatchDealCall {
+  repeated string units = 1;
+  optional double scale = 2;
+}
+
+message MismatchDealerRequest {
+  repeated MismatchDealCall calls = 1;
+  repeated ledare.sim.Estimate estimates = 2;
+  repeated ledare.sim.Unit units = 3;
+  // Insertion events replayed into Rust's `Dealer.estimates` and `Dealer.added`.
+  repeated string dealer_estimates = 4;
+  repeated string dealer_added = 5;
+}
+
+message MismatchDealt {
+  string parameter = 1;
+  string expression = 2;
+  repeated string units = 3;
+}
+
+message MismatchDealerResponse {
+  string error = 1;
+  string empty_units_error = 2;
+  repeated MismatchDealt dealt = 3;
+  repeated ledare.sim.Estimate estimates = 4;
+  repeated ledare.sim.Unit units = 5;
+  // Sorted contents of Rust's `Dealer.estimates` and `Dealer.added` sets.
+  repeated string dealer_estimates = 6;
+  repeated string dealer_added = 7;
+}
+
+message MismatchDrawSpec {
+  repeated string units = 1;
+}
+
+message MismatchEvalRequest {
+  uint32 seed = 1;
+  repeated string unit_identities = 2;
+  repeated MismatchDrawSpec draws = 3;
+}
+
+message MismatchEvalResponse {
+  repeated double uniforms = 1;
+  repeated double values = 2;
+  string error = 3;
 }

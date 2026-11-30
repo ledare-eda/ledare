@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from python.runfiles import runfiles
@@ -16,6 +17,7 @@ from python.runfiles import runfiles
 from ledare.circuit import circuit_pb2
 from ledare.pdk import cell_devices_pb2, pdk_pb2
 from ledare.quantity.quantity import Quantity
+from ledare.sim import mismatch as mismatch_lib
 from ledare.sim import simulator
 from ledare.sim.compile import compare, compare_pb2, compile_pb2
 from ledare.spec import preparation_pb2
@@ -44,9 +46,38 @@ def _minimal_pdk(*, mc_session: int = 8) -> pdk_pb2.Pdk:
                 pmos=pdk_pb2.MosfetCell(cell="pfet"),
             )
         ],
+        resistor_classes=[
+            pdk_pb2.ResistorClass(
+                name="poly",
+                cell="res_cell",
+                spice=pdk_pb2.SpiceGeometry(width="w", length="l"),
+            ),
+        ],
+        capacitor_classes=[
+            pdk_pb2.CapacitorClass(
+                name="mim",
+                cell="cap_mim",
+                spice=pdk_pb2.SpiceGeometry(width="w", length="l"),
+            ),
+        ],
+        source_drain=pdk_pb2.SourceDrain(shared_nm=280, end_nm=265),
         simulation=pdk_pb2.Simulation(
+            mosfet_form=pdk_pb2.Simulation.SUBCIRCUIT,
+            length_unit_m=1e-6,
             monte_carlo_session=mc_session,
             mosfet_parameters=["w", "l", "sa", "sb"],
+            mismatch_cells=[
+                pdk_pb2.MismatchCell(cell="nfet", parameters=["vth0", "u0"]),
+                pdk_pb2.MismatchCell(
+                    cell="cap_mim",
+                    added=pdk_pb2.AddedMismatch(
+                        parameter="c0",
+                        area="c_area",
+                        parallel="par",
+                        coefficient=Quantity(value=1.0, unit="%*um"),
+                    ),
+                ),
+            ],
             stress_subcircuits=pdk_pb2.StressSubcircuits(),
         ),
     )
@@ -79,13 +110,32 @@ def _minimal_testbench_fixture(
     external_spice: str | None = None,
     stress_scale: float | None = None,
 ) -> compile_pb2.Fixture:
+    dut_ports = (
+        [
+            circuit_pb2.Port(name="a"),
+            circuit_pb2.Port(name="y"),
+        ]
+        if external_spice is not None
+        else []
+    )
+    dut_conns = (
+        [
+            circuit_pb2.Connection(port="a", net="gnd"),
+            circuit_pb2.Connection(port="y", net="gnd"),
+        ]
+        if external_spice is not None
+        else []
+    )
     modules = [
         circuit_pb2.Module(
             name="tb",
             kind=circuit_pb2.Module.TESTBENCH,
+            ports=[circuit_pb2.Port(name="gnd", role=circuit_pb2.Port.GROUND)],
             netlist=circuit_pb2.Netlist(
                 instances=[
-                    circuit_pb2.Instance(name="DUT", module="dut"),
+                    circuit_pb2.Instance(
+                        name="DUT", module="dut", connections=dut_conns
+                    ),
                 ]
             ),
         ),
@@ -95,7 +145,10 @@ def _minimal_testbench_fixture(
             circuit_pb2.Module(
                 name="dut",
                 kind=circuit_pb2.Module.MANUFACTURABLE,
-                external_spice=circuit_pb2.ExternalSpice(spice=external_spice),
+                ports=dut_ports,
+                external_spice=circuit_pb2.ExternalSpice(
+                    subckt="dut", spice=external_spice
+                ),
             )
         )
     else:
@@ -164,6 +217,9 @@ class CompareTest(unittest.TestCase):
         stages: int = 2,
         type_name: str = "gain",
         search_stages: int | None = None,
+        session_estimates: Mapping[str, Sequence[str]] | None = None,
+        session_added: Mapping[str, Sequence[str]] | None = None,
+        session_mosfets: Mapping[str, int] | None = None,
     ) -> tuple[
         Path,
         Path,
@@ -182,15 +238,42 @@ class CompareTest(unittest.TestCase):
             type_name="test.SearchState", payload=b"\x08\x01"
         )
         inv_stages = search_stages if search_stages is not None else 1
+        has_nominal = any(
+            not (c.condition.mismatch and c.condition.sample > 0)
+            for c in compile_inputs.calls
+        )
+        has_mc = any(
+            c.condition.mismatch and c.condition.sample > 0
+            for c in compile_inputs.calls
+        )
         manifest = preparation_pb2.Preparation(
             identity=_TEST_IDENTITY,
-            seen_requests=["d" * 64] if compile_inputs.calls else [],
+            seen_requests=["d" * 64] if has_nominal else [],
+            seen_mismatch_requests=["e" * 64] if has_mc else [],
             invocations=[
                 preparation_pb2.PreparedInvocation(
                     id=call.id,
                     complete=True,
                     stages=inv_stages,
-                    sessions=[preparation_pb2.PreparedSession(digest="d" * 64)],
+                    sessions=[
+                        preparation_pb2.PreparedSession(
+                            digest=(
+                                "e" * 64
+                                if (
+                                    call.condition.mismatch
+                                    and call.condition.sample > 0
+                                )
+                                else "d" * 64
+                            ),
+                            seed=call.condition.sample,
+                            mismatch_models=bool(
+                                call.condition.mismatch and call.condition.sample > 0
+                            ),
+                            estimates=list((session_estimates or {}).get(call.id, ())),
+                            added=list((session_added or {}).get(call.id, ())),
+                            mosfets=(session_mosfets or {}).get(call.id, 0),
+                        )
+                    ],
                     **({"state": search_state} if search_stages is not None else {}),
                 )
                 for call in compile_inputs.calls
@@ -652,15 +735,24 @@ class CompareTest(unittest.TestCase):
     def test_monte_carlo_readback_covers_all_session_seeds(self) -> None:
         # With monte_carlo_session=8 and sample=30, the session emits seeds
         # 25..32 (including 31 and 32, beyond sample 30).
+        spice = (
+            ".subckt dut a y\n"
+            "X0 y a a a nfet w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n"
+            ".ends\n"
+        )
+        fixture = _minimal_testbench_fixture(external_spice=spice, stress_scale=1.0)
+        fixture.annotated[0].units.units.add(
+            instance="X0", device="M1", index=0, cell="nfet"
+        )
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             ci = protocol_pb2.CompileInputs(
                 pdk=_minimal_pdk(mc_session=8),
-                fixtures={"f0": _minimal_testbench_fixture()},
+                fixtures={"nominal": fixture},
                 calls=[
                     protocol_pb2.CompileCall(
                         id="mc30",
-                        fixture="f0",
+                        fixture="nominal",
                         condition=_minimal_condition(sample=30, mismatch=True),
                     )
                 ],
@@ -737,6 +829,879 @@ class CompareTest(unittest.TestCase):
                 self.assertEqual(
                     bits, {compare._float_bits(0.0), compare._float_bits(-0.0)}
                 )
+
+    def test_mismatch_dealing_and_session_eval_through_real_worker(self) -> None:
+        # Extracted block with two fingers of `nfet` plus a declined and an
+        # active estimate, exercised across all session seeds 25..32.
+        spice = (
+            ".subckt dut a y\n"
+            "X0 y a a a nfet w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n"
+            "X1 y a a a nfet w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n"
+            ".ends\n"
+        )
+        fixture = _minimal_testbench_fixture(external_spice=spice, stress_scale=1.0)
+        ann = fixture.annotated[0]
+        ann.units.units.add(instance="X0", device="M1", index=0, cell="nfet")
+        ann.units.units.add(instance="X1", device="M1", index=1, cell="nfet")
+
+        cond = _minimal_condition(sample=30, mismatch=True)
+        cond.estimated.add(
+            name="est_r",
+            cell="res_cell",
+            parameter="r",
+            parallel="m",
+            scale=3.47e-8,
+        )
+        cond.estimated.add(
+            name="est_declined",
+            cell="cap_cell",
+            parameter="c",
+            parallel="m",
+        )
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            ci = protocol_pb2.CompileInputs(
+                pdk=_minimal_pdk(mc_session=8),
+                fixtures={"f_mc": fixture},
+                calls=[
+                    protocol_pb2.CompileCall(id="mc30", fixture="f_mc", condition=cond)
+                ],
+            )
+            cell_devices, manifest, inputs, plans, finals = self._write_pool_files(
+                tmp, compile_inputs=ci, stages=1, type_name="offset"
+            )
+            with _RecordingWorker(_compare_main_path()) as worker:
+                stats = compare.compare_pool(
+                    worker,
+                    cell_devices,
+                    manifest_path=manifest,
+                    stages=1,
+                    expected_types=("offset",),
+                    empty_pool=False,
+                    inputs_by_type=inputs,
+                    plans_by_stage=plans,
+                    final_plans_by_type=finals,
+                )
+                # 2 fingers x 2 parameters = 4 draws per seed x 8 session seeds = 32 draws.
+                self.assertEqual(stats.total_draws, 32)
+                dealer_reqs = [
+                    r.mismatch_dealer
+                    for r in worker.requests
+                    if r.WhichOneof("kind") == "mismatch_dealer"
+                ]
+                self.assertEqual(len(dealer_reqs), 1)
+                self.assertEqual(len(dealer_reqs[0].calls), 4)
+                self.assertEqual(len(dealer_reqs[0].estimates), 2)
+                self.assertEqual(len(dealer_reqs[0].units), 2)
+                eval_seeds = sorted(
+                    r.mismatch_eval.seed
+                    for r in worker.requests
+                    if r.WhichOneof("kind") == "mismatch_eval"
+                )
+                self.assertEqual(eval_seeds, list(range(25, 33)))
+
+    def test_mismatch_refuses_uniform_expression_and_value_divergence(self) -> None:
+        dealer = compare._RecordingDealer()
+        dealer.deal(["DUT/M1#0:vth0"], 3.47e-8)
+
+        # 1. Wrong Dealer::deal expression fails.
+        bad_dealer_stub = _StubWorker(
+            compare_pb2.Response(
+                mismatch_dealer=compare_pb2.MismatchDealerResponse(
+                    empty_units_error="a draw needs at least one unit",
+                    dealt=[
+                        compare_pb2.MismatchDealt(
+                            parameter="ledare_mm_0",
+                            expression="{ledare_sign*9.99*ledare_mm_0}",
+                            units=["DUT/M1#0:vth0"],
+                        )
+                    ],
+                )
+            )
+        )
+        with self.assertRaisesRegex(AssertionError, "expression mismatch"):
+            compare._compare_mismatch_dealer(bad_dealer_stub, "ctx", dealer, (), ())
+
+        # 2. 1-ULP wrong BLAKE2b uniform fails bit-exact check.
+        py_u = compare._py_uniform(7, "DUT/M1#0:vth0")
+        py_v = dealer.draws[0].value(7)
+        bad_uniform_stub = _StubWorker(
+            compare_pb2.Response(
+                mismatch_eval=compare_pb2.MismatchEvalResponse(
+                    uniforms=[py_u + 1e-15],
+                    values=[py_v],
+                )
+            )
+        )
+        with self.assertRaisesRegex(AssertionError, "BLAKE2b uniform bits differ"):
+            compare._compare_mismatch_eval(
+                bad_uniform_stub,
+                "ctx",
+                7,
+                ["DUT/M1#0:vth0"],
+                dealer.draws,
+                compare._MismatchStats(),
+            )
+
+        # 3. Draw::value diverging beyond 1e-11 rel / 1e-12 abs fails.
+        bad_val_stub = _StubWorker(
+            compare_pb2.Response(
+                mismatch_eval=compare_pb2.MismatchEvalResponse(
+                    uniforms=[py_u],
+                    values=[py_v + 1e-8],
+                )
+            )
+        )
+        with self.assertRaisesRegex(AssertionError, "Draw::value delta"):
+            compare._compare_mismatch_eval(
+                bad_val_stub,
+                "ctx",
+                7,
+                ["DUT/M1#0:vth0"],
+                dealer.draws,
+                compare._MismatchStats(),
+            )
+
+        # 4. Non-finite Rust values (NaN, +inf, -inf) must fail and never pass
+        #    with 0.0 deltas; identical non-finite bits pass only if both match.
+        for bad_val in (float("nan"), float("inf"), float("-inf")):
+            non_finite_stub = _StubWorker(
+                compare_pb2.Response(
+                    mismatch_eval=compare_pb2.MismatchEvalResponse(
+                        uniforms=[py_u],
+                        values=[bad_val],
+                    )
+                )
+            )
+            with self.subTest(bad_val=bad_val):
+                with self.assertRaisesRegex(
+                    AssertionError, "non-finite Draw::value mismatch"
+                ):
+                    compare._compare_mismatch_eval(
+                        non_finite_stub,
+                        "ctx",
+                        7,
+                        ["DUT/M1#0:vth0"],
+                        dealer.draws,
+                        compare._MismatchStats(),
+                    )
+
+        # Direct non-finite pair checks on `_check_mismatch_value`:
+        nf_stats = compare._MismatchStats()
+        compare._check_mismatch_value(
+            "ctx", 7, "ledare_mm_0", ("u",), float("inf"), float("inf"), nf_stats
+        )
+        self.assertEqual(nf_stats.total_draws, 1)
+        self.assertEqual(nf_stats.differing_draws, 0)
+        with self.assertRaisesRegex(AssertionError, "non-finite Draw::value mismatch"):
+            compare._check_mismatch_value(
+                "ctx", 7, "ledare_mm_0", ("u",), float("inf"), float("-inf"), nf_stats
+            )
+        with self.assertRaisesRegex(AssertionError, "non-finite Draw::value mismatch"):
+            compare._check_mismatch_value(
+                "ctx", 7, "ledare_mm_0", ("u",), float("nan"), 0.0, nf_stats
+            )
+        with self.assertRaisesRegex(AssertionError, "Draw::value delta"):
+            compare._check_mismatch_value(
+                "ctx", 7, "ledare_mm_0", ("u",), 1e308, -1e308, nf_stats
+            )
+
+        # 5. Sanity-check mismatch_lib.Draw is exercised cleanly when matching.
+        self.assertIsInstance(dealer.draws[0], mismatch_lib.Draw)
+
+    def test_mismatch_compares_dealer_estimates_and_added_sets(self) -> None:
+        # Schematic DUT with an `added` mismatch capacitor (`cap_mim`) plus an
+        # active resistor estimate (`res_cell`) and a declined estimate: exercises
+        # both `Dealer.estimates` and `Dealer.added` through the real Rust worker
+        # and verifies exact match against the manifest's `PreparedSession`.
+        dut_module = circuit_pb2.Module(
+            name="dut",
+            kind=circuit_pb2.Module.MANUFACTURABLE,
+            ports=[circuit_pb2.Port(name="a"), circuit_pb2.Port(name="y")],
+            netlist=circuit_pb2.Netlist(
+                nets=["a", "y"],
+                devices=[
+                    circuit_pb2.Device(
+                        name="C1",
+                        pdk_capacitor=circuit_pb2.PdkCapacitor(
+                            a="a",
+                            b="y",
+                            cell="cap_mim",
+                            width_nm=5000,
+                            length_nm=5000,
+                            multiplier=2,
+                        ),
+                    ),
+                    circuit_pb2.Device(
+                        name="R1",
+                        pdk_resistor=circuit_pb2.PdkResistor(
+                            a="a",
+                            b="y",
+                            body="y",
+                            cell="res_cell",
+                            width_nm=1000,
+                            length_nm=5000,
+                            multiplier=2,
+                        ),
+                    ),
+                ],
+            ),
+        )
+        tb_module = circuit_pb2.Module(
+            name="tb",
+            kind=circuit_pb2.Module.TESTBENCH,
+            ports=[circuit_pb2.Port(name="gnd", role=circuit_pb2.Port.GROUND)],
+            netlist=circuit_pb2.Netlist(
+                nets=["gnd"],
+                instances=[
+                    circuit_pb2.Instance(
+                        name="DUT",
+                        module="dut",
+                        connections=[
+                            circuit_pb2.Connection(port="a", net="gnd"),
+                            circuit_pb2.Connection(port="y", net="gnd"),
+                        ],
+                    )
+                ],
+            ),
+        )
+        fixture = compile_pb2.Fixture(
+            testbench=circuit_pb2.Package(top="tb", modules=[dut_module, tb_module])
+        )
+        cond = _minimal_condition(sample=1, mismatch=True)
+        cond.estimated.add(
+            name="est_r",
+            cell="res_cell",
+            parameter="r",
+            parallel="par",
+            scale=3.47e-8,
+        )
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            ci = protocol_pb2.CompileInputs(
+                pdk=_minimal_pdk(mc_session=2),
+                fixtures={"divider": fixture},
+                calls=[
+                    protocol_pb2.CompileCall(
+                        id="mc1", fixture="divider", condition=cond
+                    )
+                ],
+            )
+            cell_devices, manifest, inputs, plans, finals = self._write_pool_files(
+                tmp,
+                compile_inputs=ci,
+                stages=1,
+                type_name="gain",
+                session_estimates={"mc1": ["est_r"]},
+                session_added={"mc1": ["cap_mim"]},
+            )
+            with _RecordingWorker(_compare_main_path()) as worker:
+                stats = compare.compare_pool(
+                    worker,
+                    cell_devices,
+                    manifest_path=manifest,
+                    stages=1,
+                    expected_types=("gain",),
+                    empty_pool=False,
+                    inputs_by_type=inputs,
+                    plans_by_stage=plans,
+                    final_plans_by_type=finals,
+                )
+                self.assertEqual(stats.total_draws, 4)  # 2 draws x 2 session seeds
+                dealer_reqs = [
+                    r.mismatch_dealer
+                    for r in worker.requests
+                    if r.WhichOneof("kind") == "mismatch_dealer"
+                ]
+                self.assertEqual(len(dealer_reqs), 1)
+                self.assertEqual(list(dealer_reqs[0].dealer_estimates), ["est_r"])
+                self.assertEqual(list(dealer_reqs[0].dealer_added), ["cap_mim"])
+
+        # Injected bogus / reordered `Dealer.estimates` or `Dealer.added` fails.
+        dealer = compare._RecordingDealer()
+        dealer.deal(["DUT/R1#0:r"], 3.47e-8)
+        dealer.estimates.add("est_b")
+        dealer.estimates.add("est_a")
+        dealer.added.add("cap_mim")
+        base_dealt = [
+            compare_pb2.MismatchDealt(
+                parameter="ledare_mm_0",
+                expression="{ledare_sign*3.47e-08*ledare_mm_0}",
+                units=["DUT/R1#0:r"],
+            )
+        ]
+
+        # Bogus estimate entry fails.
+        bogus_est_stub = _StubWorker(
+            compare_pb2.Response(
+                mismatch_dealer=compare_pb2.MismatchDealerResponse(
+                    empty_units_error="a draw needs at least one unit",
+                    dealt=base_dealt,
+                    dealer_estimates=["est_a", "est_b", "bogus"],
+                    dealer_added=["cap_mim"],
+                )
+            )
+        )
+        with self.assertRaisesRegex(AssertionError, "Dealer.estimates mismatch"):
+            compare._compare_mismatch_dealer(bogus_est_stub, "ctx", dealer, (), ())
+
+        # Unsorted estimate entries fail.
+        unsorted_est_stub = _StubWorker(
+            compare_pb2.Response(
+                mismatch_dealer=compare_pb2.MismatchDealerResponse(
+                    empty_units_error="a draw needs at least one unit",
+                    dealt=base_dealt,
+                    dealer_estimates=["est_b", "est_a"],
+                    dealer_added=["cap_mim"],
+                )
+            )
+        )
+        with self.assertRaisesRegex(AssertionError, "Dealer.estimates mismatch"):
+            compare._compare_mismatch_dealer(unsorted_est_stub, "ctx", dealer, (), ())
+
+        # Bogus added entry fails.
+        bogus_added_stub = _StubWorker(
+            compare_pb2.Response(
+                mismatch_dealer=compare_pb2.MismatchDealerResponse(
+                    empty_units_error="a draw needs at least one unit",
+                    dealt=base_dealt,
+                    dealer_estimates=["est_a", "est_b"],
+                    dealer_added=["cap_mim", "bogus_cell"],
+                )
+            )
+        )
+        with self.assertRaisesRegex(AssertionError, "Dealer.added mismatch"):
+            compare._compare_mismatch_dealer(bogus_added_stub, "ctx", dealer, (), ())
+
+    def test_mismatch_evaluates_all_fixtures_and_restored_resistor_with_declined_estimate(
+        self,
+    ) -> None:
+        spice = (
+            ".subckt dut a y\n"
+            "X0 y a a a nfet w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n"
+            ".ends\n"
+        )
+        fixture_a = _minimal_testbench_fixture(external_spice=spice, stress_scale=1.0)
+        fixture_a.annotated[0].units.units.add(
+            instance="X0", device="M1", index=0, cell="nfet"
+        )
+        fixture_b = _minimal_testbench_fixture(external_spice=spice, stress_scale=0.5)
+        fixture_b.annotated[0].units.units.add(
+            instance="X0", device="M1", index=0, cell="nfet"
+        )
+
+        # 1. Both non-`f_` (`mirror`) and `f_second` fixtures are evaluated
+        #    unconditionally through the real worker (no selector filtering).
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            ci_two = protocol_pb2.CompileInputs(
+                pdk=_minimal_pdk(mc_session=2),
+                fixtures={"mirror": fixture_a, "f_second": fixture_b},
+                calls=[
+                    protocol_pb2.CompileCall(
+                        id="mc_mirror",
+                        fixture="mirror",
+                        condition=_minimal_condition(sample=1, mismatch=True),
+                    ),
+                    protocol_pb2.CompileCall(
+                        id="mc_second",
+                        fixture="f_second",
+                        condition=_minimal_condition(sample=3, mismatch=True),
+                    ),
+                ],
+            )
+            cell_devices, manifest, inputs, plans, finals = self._write_pool_files(
+                tmp,
+                compile_inputs=ci_two,
+                stages=1,
+                type_name="mirror_gain",
+                session_mosfets={"mc_mirror": 1, "mc_second": 1},
+            )
+            with _RecordingWorker(_compare_main_path()) as worker:
+                stats = compare.compare_pool(
+                    worker,
+                    cell_devices,
+                    manifest_path=manifest,
+                    stages=1,
+                    expected_types=("mirror_gain",),
+                    empty_pool=False,
+                    inputs_by_type=inputs,
+                    plans_by_stage=plans,
+                    final_plans_by_type=finals,
+                )
+                # 2 fixtures x 2 draws/seed x 2 seeds/session = 8 draws.
+                self.assertEqual(stats.total_draws, 8)
+                dealer_reqs = [
+                    r.mismatch_dealer
+                    for r in worker.requests
+                    if r.WhichOneof("kind") == "mismatch_dealer"
+                ]
+                self.assertEqual(len(dealer_reqs), 2)
+                eval_seeds = sorted(
+                    r.mismatch_eval.seed
+                    for r in worker.requests
+                    if r.WhichOneof("kind") == "mismatch_eval"
+                )
+                self.assertEqual(eval_seeds, [1, 2, 3, 4])
+
+        # 2. Reviewer's restored-resistor shape (`ppolyf_u` with `restored`
+        #    mismatch, which is NOT recorded in `added`) alongside a separately
+        #    declined estimate (`res_cell` declined, `mosfets=0`, `added=[]`).
+        pdk_restored = _minimal_pdk(mc_session=2)
+        pdk_restored.resistor_classes.add(
+            name="ppoly_u",
+            cell="ppolyf_u",
+            spice=pdk_pb2.SpiceGeometry(width="r_w", length="r_l"),
+        )
+        pdk_restored.simulation.mismatch_cells.add(
+            cell="ppolyf_u",
+            restored=pdk_pb2.RestoredMismatch(
+                parameter="mis_r",
+                area=["r_l", "r_w"],
+                parallel="par",
+                pair_coefficient=Quantity(value=0.021, unit="um"),
+            ),
+        )
+
+        def _resistor_fixture(*, with_restored: bool) -> compile_pb2.Fixture:
+            devices = [
+                circuit_pb2.Device(
+                    name="R_DECL",
+                    pdk_resistor=circuit_pb2.PdkResistor(
+                        a="a",
+                        b="y",
+                        body="y",
+                        cell="res_cell",
+                        width_nm=1000,
+                        length_nm=5000,
+                        multiplier=1,
+                    ),
+                )
+            ]
+            if with_restored:
+                devices.append(
+                    circuit_pb2.Device(
+                        name="R_REST",
+                        pdk_resistor=circuit_pb2.PdkResistor(
+                            a="a",
+                            b="y",
+                            body="y",
+                            cell="ppolyf_u",
+                            width_nm=1000,
+                            length_nm=5000,
+                            multiplier=2,
+                        ),
+                    )
+                )
+            dut_mod = circuit_pb2.Module(
+                name="dut",
+                kind=circuit_pb2.Module.MANUFACTURABLE,
+                ports=[circuit_pb2.Port(name="a"), circuit_pb2.Port(name="y")],
+                netlist=circuit_pb2.Netlist(nets=["a", "y"], devices=devices),
+            )
+            tb_mod = circuit_pb2.Module(
+                name="tb",
+                kind=circuit_pb2.Module.TESTBENCH,
+                ports=[circuit_pb2.Port(name="gnd", role=circuit_pb2.Port.GROUND)],
+                netlist=circuit_pb2.Netlist(
+                    nets=["gnd"],
+                    instances=[
+                        circuit_pb2.Instance(
+                            name="DUT",
+                            module="dut",
+                            connections=[
+                                circuit_pb2.Connection(port="a", net="gnd"),
+                                circuit_pb2.Connection(port="y", net="gnd"),
+                            ],
+                        )
+                    ],
+                ),
+            )
+            return compile_pb2.Fixture(
+                testbench=circuit_pb2.Package(top="tb", modules=[dut_mod, tb_mod])
+            )
+
+        declined_cond = _minimal_condition(sample=1, mismatch=True)
+        declined_cond.estimated.add(
+            name="est_declined",
+            cell="res_cell",
+            parameter="r",
+            parallel="par",
+        )
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            # 2a. With restored resistor present: Python deals 1 draw/seed;
+            #     compare_pool compares every draw (count and values) against Rust.
+            ci_restored = protocol_pb2.CompileInputs(
+                pdk=pdk_restored,
+                fixtures={"restored_dut": _resistor_fixture(with_restored=True)},
+                calls=[
+                    protocol_pb2.CompileCall(
+                        id="mc_restored",
+                        fixture="restored_dut",
+                        condition=declined_cond,
+                    )
+                ],
+            )
+            cell_devices, manifest, inputs, plans, finals = self._write_pool_files(
+                tmp,
+                compile_inputs=ci_restored,
+                stages=1,
+                type_name="res_gain",
+                session_estimates={"mc_restored": ["est_declined"]},
+                session_added={"mc_restored": []},
+                session_mosfets={"mc_restored": 0},
+            )
+            with _RecordingWorker(_compare_main_path()) as worker:
+                stats = compare.compare_pool(
+                    worker,
+                    cell_devices,
+                    manifest_path=manifest,
+                    stages=1,
+                    expected_types=("res_gain",),
+                    empty_pool=False,
+                    inputs_by_type=inputs,
+                    plans_by_stage=plans,
+                    final_plans_by_type=finals,
+                )
+                # 1 restored-resistor draw x 2 session seeds = 2 compared draws.
+                self.assertEqual(stats.total_draws, 2)
+                dealer_reqs = [
+                    r.mismatch_dealer
+                    for r in worker.requests
+                    if r.WhichOneof("kind") == "mismatch_dealer"
+                ]
+                self.assertEqual(len(dealer_reqs), 1)
+                self.assertEqual(len(dealer_reqs[0].calls), 1)
+                self.assertEqual(
+                    list(dealer_reqs[0].calls[0].units),
+                    ["DUT/R_REST#0:mis_r", "DUT/R_REST#1:mis_r"],
+                )
+
+            # Returning 0 draws from Rust when Python dealt the restored
+            # resistor's draw must fail both dealer and eval count checks.
+            restored_dealer = compare._RecordingDealer()
+            restored_dealer.deal(["DUT/R_REST#0:mis_r", "DUT/R_REST#1:mis_r"])
+            restored_dealer.estimates.add("est_declined")
+            zero_dealer_stub = _StubWorker(
+                compare_pb2.Response(
+                    mismatch_dealer=compare_pb2.MismatchDealerResponse(
+                        empty_units_error="a draw needs at least one unit",
+                        dealt=[],
+                        dealer_estimates=["est_declined"],
+                    )
+                )
+            )
+            with self.assertRaisesRegex(AssertionError, "Dealer::deal count mismatch"):
+                compare._compare_mismatch_dealer(
+                    zero_dealer_stub, "restored", restored_dealer, (), ()
+                )
+            zero_eval_stub = _StubWorker(
+                compare_pb2.Response(
+                    mismatch_eval=compare_pb2.MismatchEvalResponse(
+                        uniforms=[
+                            compare._py_uniform(1, "DUT/R_REST#0:mis_r"),
+                            compare._py_uniform(1, "DUT/R_REST#1:mis_r"),
+                        ],
+                        values=[],
+                    )
+                )
+            )
+            with self.assertRaisesRegex(AssertionError, "draw value count mismatch"):
+                compare._compare_mismatch_eval(
+                    zero_eval_stub,
+                    "restored",
+                    1,
+                    ["DUT/R_REST#0:mis_r", "DUT/R_REST#1:mis_r"],
+                    restored_dealer.draws,
+                    compare._MismatchStats(),
+                )
+
+            # 2b. Without restored resistor (only declined estimate): Python
+            #     also deals 0 draws -> passes after evaluating every seed.
+            ci_declined_only = protocol_pb2.CompileInputs(
+                pdk=pdk_restored,
+                fixtures={"declined_only": _resistor_fixture(with_restored=False)},
+                calls=[
+                    protocol_pb2.CompileCall(
+                        id="mc_declined",
+                        fixture="declined_only",
+                        condition=declined_cond,
+                    )
+                ],
+            )
+            cell_devices, manifest, inputs, plans, finals = self._write_pool_files(
+                tmp,
+                compile_inputs=ci_declined_only,
+                stages=1,
+                type_name="res_declined",
+                session_estimates={"mc_declined": ["est_declined"]},
+                session_added={"mc_declined": []},
+                session_mosfets={"mc_declined": 0},
+            )
+            with _RecordingWorker(_compare_main_path()) as worker:
+                stats = compare.compare_pool(
+                    worker,
+                    cell_devices,
+                    manifest_path=manifest,
+                    stages=1,
+                    expected_types=("res_declined",),
+                    empty_pool=False,
+                    inputs_by_type=inputs,
+                    plans_by_stage=plans,
+                    final_plans_by_type=finals,
+                )
+                self.assertEqual(stats.total_draws, 0)
+                eval_seeds = sorted(
+                    r.mismatch_eval.seed
+                    for r in worker.requests
+                    if r.WhichOneof("kind") == "mismatch_eval"
+                )
+                self.assertEqual(eval_seeds, [1, 2])
+
+            # 3. End-to-end one-way check: manifest claims a definite draw
+            #    source (`mosfets=1`), but the circuit deals 0 draws -> FAILS.
+            ci_empty_with_mosfets = protocol_pb2.CompileInputs(
+                pdk=_minimal_pdk(mc_session=2),
+                fixtures={"empty_dut": _minimal_testbench_fixture()},
+                calls=[
+                    protocol_pb2.CompileCall(
+                        id="mc_zero_mosfet",
+                        fixture="empty_dut",
+                        condition=_minimal_condition(sample=1, mismatch=True),
+                    )
+                ],
+            )
+            cell_devices, manifest, inputs, plans, finals = self._write_pool_files(
+                tmp,
+                compile_inputs=ci_empty_with_mosfets,
+                stages=1,
+                type_name="empty_mc",
+                session_mosfets={"mc_zero_mosfet": 1},
+            )
+            with _RecordingWorker(_compare_main_path()) as worker:
+                with self.assertRaisesRegex(
+                    AssertionError, "compared zero draws despite definite draw source"
+                ):
+                    compare.compare_pool(
+                        worker,
+                        cell_devices,
+                        manifest_path=manifest,
+                        stages=1,
+                        expected_types=("empty_mc",),
+                        empty_pool=False,
+                        inputs_by_type=inputs,
+                        plans_by_stage=plans,
+                        final_plans_by_type=finals,
+                    )
+
+    def test_verify_mismatch_coverage_requires_every_pair_and_one_way_active_sources(
+        self,
+    ) -> None:
+        # 1. A required invocation that is never evaluated fails (even when
+        #    another invocation in the same pool has draws).
+        inv_a = preparation_pb2.PreparedInvocation(
+            id="mc_a",
+            complete=True,
+            stages=1,
+            sessions=[
+                preparation_pb2.PreparedSession(
+                    digest="e" * 64, seed=1, mismatch_models=True, mosfets=1
+                )
+            ],
+        )
+        inv_b = preparation_pb2.PreparedInvocation(
+            id="mc_b",
+            complete=True,
+            stages=1,
+            sessions=[
+                preparation_pb2.PreparedSession(
+                    digest="f" * 64, seed=1, mismatch_models=True, mosfets=1
+                )
+            ],
+        )
+        with self.assertRaisesRegex(AssertionError, "mc_a.*never dealt or compared"):
+            compare._verify_mismatch_coverage(
+                {"mc_a": inv_a, "mc_b": inv_b},
+                True,
+                {"mc_a": {1}, "mc_b": {1}},
+                {"mc_a": set(), "mc_b": set()},
+                {("mc_b", 1): 4},
+                {"mc_b": []},
+                {"mc_b": []},
+                compare._MismatchStats(total_draws=4),
+            )
+
+        # 2. A required (invocation, seed) pair that is never evaluated fails.
+        with self.assertRaisesRegex(AssertionError, "mc_b.*missed required seed 2"):
+            compare._verify_mismatch_coverage(
+                {"mc_b": inv_b},
+                True,
+                {"mc_b": {1, 2}},
+                {"mc_b": set()},
+                {("mc_b", 1): 4},
+                {"mc_b": []},
+                {"mc_b": []},
+                compare._MismatchStats(total_draws=4),
+            )
+
+        # 3. Active estimate + added varying cell + 0 draws fails.
+        active_inv = preparation_pb2.PreparedInvocation(
+            id="mc_active",
+            complete=True,
+            stages=1,
+            sessions=[
+                preparation_pb2.PreparedSession(
+                    digest="e" * 64,
+                    seed=1,
+                    mismatch_models=True,
+                    estimates=["est_active"],
+                    added=["cap_mim"],
+                )
+            ],
+        )
+        with self.assertRaisesRegex(
+            AssertionError, "mc_active.*seed=1 compared zero draws"
+        ):
+            compare._verify_mismatch_coverage(
+                {"mc_active": active_inv},
+                True,
+                {"mc_active": {1, 2}},
+                {"mc_active": set()},
+                {("mc_active", 1): 0, ("mc_active", 2): 0},
+                {"mc_active": ["est_active"]},
+                {"mc_active": ["cap_mim"]},
+                compare._MismatchStats(total_draws=0),
+            )
+
+        # 4. Active estimate alone (empty `added`) with 0 draws fails.
+        active_only_inv = preparation_pb2.PreparedInvocation(
+            id="mc_est_only",
+            complete=True,
+            stages=1,
+            sessions=[
+                preparation_pb2.PreparedSession(
+                    digest="e" * 64,
+                    seed=1,
+                    mismatch_models=True,
+                    estimates=["est_active"],
+                )
+            ],
+        )
+        with self.assertRaisesRegex(
+            AssertionError, "mc_est_only.*seed=1 compared zero draws"
+        ):
+            compare._verify_mismatch_coverage(
+                {"mc_est_only": active_only_inv},
+                True,
+                {"mc_est_only": {1}},
+                {"mc_est_only": set()},
+                {("mc_est_only", 1): 0},
+                {"mc_est_only": ["est_active"]},
+                {"mc_est_only": []},
+                compare._MismatchStats(total_draws=0),
+            )
+
+        # 5. Declined estimate + added cell with 0 draws fails.
+        declined_plus_added = preparation_pb2.PreparedInvocation(
+            id="mc_declined_added",
+            complete=True,
+            stages=1,
+            sessions=[
+                preparation_pb2.PreparedSession(
+                    digest="e" * 64,
+                    seed=1,
+                    mismatch_models=True,
+                    estimates=["est_declined"],
+                    added=["cap_mim"],
+                )
+            ],
+        )
+        with self.assertRaisesRegex(
+            AssertionError, "mc_declined_added.*compared zero draws"
+        ):
+            compare._verify_mismatch_coverage(
+                {"mc_declined_added": declined_plus_added},
+                True,
+                {"mc_declined_added": {1}},
+                {"mc_declined_added": {"est_declined"}},
+                {("mc_declined_added", 1): 0},
+                {"mc_declined_added": ["est_declined"]},
+                {"mc_declined_added": ["cap_mim"]},
+                compare._MismatchStats(total_draws=0),
+            )
+
+        # 6. `mosfets > 0` with 0 draws on one required seed fails even when
+        #    another invocation and another seed deal draws.
+        inv_good = preparation_pb2.PreparedInvocation(
+            id="mc_good",
+            complete=True,
+            stages=1,
+            sessions=[
+                preparation_pb2.PreparedSession(
+                    digest="e" * 64, seed=1, mismatch_models=True, mosfets=2
+                )
+            ],
+        )
+        inv_bad = preparation_pb2.PreparedInvocation(
+            id="mc_zero_seed",
+            complete=True,
+            stages=1,
+            sessions=[
+                preparation_pb2.PreparedSession(
+                    digest="f" * 64, seed=1, mismatch_models=True, mosfets=2
+                )
+            ],
+        )
+        with self.assertRaisesRegex(
+            AssertionError, "mc_zero_seed.*seed=2 compared zero draws"
+        ):
+            compare._verify_mismatch_coverage(
+                {"mc_good": inv_good, "mc_zero_seed": inv_bad},
+                True,
+                {"mc_good": {1, 2}, "mc_zero_seed": {1, 2}},
+                {"mc_good": set(), "mc_zero_seed": set()},
+                {
+                    ("mc_good", 1): 4,
+                    ("mc_good", 2): 4,
+                    ("mc_zero_seed", 1): 4,
+                    ("mc_zero_seed", 2): 0,
+                },
+                {"mc_good": [], "mc_zero_seed": []},
+                {"mc_good": [], "mc_zero_seed": []},
+                compare._MismatchStats(total_draws=12),
+            )
+
+        # 7. Invocation with no definite manifest draw source (all estimates
+        #    declined, no `added`, `mosfets=0`) passes with 0 draws once every
+        #    required (invocation, seed) pair was evaluated.
+        declined_only_inv = preparation_pb2.PreparedInvocation(
+            id="mc_declined",
+            complete=True,
+            stages=1,
+            sessions=[
+                preparation_pb2.PreparedSession(
+                    digest="e" * 64,
+                    seed=1,
+                    mismatch_models=True,
+                    estimates=["est_declined"],
+                    mosfets=0,
+                )
+            ],
+        )
+        compare._verify_mismatch_coverage(
+            {"mc_declined": declined_only_inv},
+            True,
+            {"mc_declined": {1, 2}},
+            {"mc_declined": {"est_declined"}},
+            {("mc_declined", 1): 0, ("mc_declined", 2): 0},
+            {"mc_declined": ["est_declined"]},
+            {"mc_declined": []},
+            compare._MismatchStats(total_draws=0),
+        )
 
 
 if __name__ == "__main__":
