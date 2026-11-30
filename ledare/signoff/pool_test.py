@@ -18,12 +18,30 @@ from python.runfiles import runfiles
 from ledare.layout.tech import Tech, TechError
 from ledare.pdk import answers
 from ledare.pdk import pdk as pdk_lib
+from ledare.quantity.quantity import value_in
 from ledare.signoff.pool import Given, planned_limits
 
 # sky130A's column at 125 °C, Ledare's estimate, which the pool's planning
 # reads, and its m1's figure there, 0.374 of the 90 °C one, 2.8 mA per um.
 _COLUMN = "estimated_electromigration_at_125c"
 _M1_AT_90 = 2.8
+
+
+def _limit(
+    tech: Tech, layer: str, celsius: float, figure: str = "unidirectional"
+) -> float:
+    """`layer`'s `figure` of a current limit at `celsius`, in mA per um of a
+    wire's width or per cut: of its one entry, on no conductor below, in
+    the column that covers `celsius` (`Tech.limit_column`), as the crate
+    `tech` reads it (ledare/layout/model/tech_tests.rs); none of a layer
+    that the limits mark unlimited, which the crate refuses."""
+    assert layer not in tech.unlimited, f"{layer} is unlimited"
+    (limit,) = [
+        found
+        for found in tech.limit_column(celsius).limits
+        if found.layer == layer and not found.below
+    ]
+    return value_in(getattr(limit, figure), "mA" if tech.is_cut(layer) else "mA/um")
 
 
 def _runfile(path: str) -> str:
@@ -74,9 +92,7 @@ class PlannedLimitsTest(unittest.TestCase):
                 with self.subTest(overridden=overridden):
                     args = self._limits(overridden, directory)
                     tech = Tech(planned_limits(args, pdk).pdk)
-                    self.assertAlmostEqual(
-                        tech.current_limit("m1", 125), share * _M1_AT_90
-                    )
+                    self.assertAlmostEqual(_limit(tech, "m1", 125), share * _M1_AT_90)
             args = self._limits([f"--declined-estimate={_COLUMN}"], directory)
             covered = planned_limits(args, pdk)
         self.assertEqual(covered.declined, {_COLUMN: (125.0,)})

@@ -19,6 +19,7 @@ from ledare import exceptions_pb2, units
 from ledare.layout.tech import Tech, TechError
 from ledare.pdk import answers, answers_files, descriptor_answers, pdk_pb2
 from ledare.pdk import pdk as pdk_lib
+from ledare.quantity.quantity import value_in
 from ledare.signoff import pool_readings, programs, verification_pb2
 from ledare.signoff.electromigration import plan as planner
 from ledare.signoff.electromigration.check import PROGRAM
@@ -29,6 +30,23 @@ from ledare.signoff.reading_tests import processes
 from ledare.spec import preparation_pb2
 
 _TESTING = "ledare.signoff.electromigration.testing"
+
+
+def _limit(
+    tech: Tech, layer: str, celsius: float, figure: str = "unidirectional"
+) -> float:
+    """`layer`'s `figure` of a current limit at `celsius`, in mA per um of a
+    wire's width or per cut: of its one entry, on no conductor below, in
+    the column that covers `celsius` (`Tech.limit_column`), as the crate
+    `tech` reads it (ledare/layout/model/tech_tests.rs); none of a layer
+    that the limits mark unlimited, which the crate refuses."""
+    assert layer not in tech.unlimited, f"{layer} is unlimited"
+    (limit,) = [
+        found
+        for found in tech.limit_column(celsius).limits
+        if found.layer == layer and not found.below
+    ]
+    return value_in(getattr(limit, figure), "mA" if tech.is_cut(layer) else "mA/um")
 
 
 class _Files:
@@ -301,9 +319,7 @@ class PlannedLimitsTest(unittest.TestCase):
                 with self.subTest(overridden=overridden, checked=checked):
                     out = self._answers(overridden, checked, directory / "a.binpb")
                     tech = Tech(limited(pdk, descriptor_answers.read(out)).pdk)
-                    self.assertAlmostEqual(
-                        tech.current_limit("m1", 125), share * _M1_AT_90
-                    )
+                    self.assertAlmostEqual(_limit(tech, "m1", 125), share * _M1_AT_90)
         out = self._answers(
             [f"--declined-estimate={_COLUMN}"], False, directory / "d.binpb"
         )

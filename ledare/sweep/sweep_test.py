@@ -38,6 +38,7 @@ from ledare.pdk import answers_files, estimate_part_pb2, estimated_figure_pb2, p
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk.pdk import Pdk
+from ledare.quantity.quantity import value_in
 from ledare.schematic.schematic import Block, Generator, Netlist, inout
 from ledare.signoff import (
     hazard_fixtures,
@@ -67,6 +68,23 @@ from ledare.spec import data_spec, measurement_pb2, preparation, spec_report_pb2
 from ledare.spec.spec import Spec
 from ledare.sweep import pool_checks_listing, sweep, sweep_pb2
 from ledare.units_pb2 import Length
+
+
+def _limit(
+    tech: Tech, layer: str, celsius: float, figure: str = "unidirectional"
+) -> float:
+    """`layer`'s `figure` of a current limit at `celsius`, in mA per um of a
+    wire's width or per cut: of its one entry, on no conductor below, in
+    the column that covers `celsius` (`Tech.limit_column`), as the crate
+    `tech` reads it (ledare/layout/model/tech_tests.rs); none of a layer
+    that the limits mark unlimited, which the crate refuses."""
+    assert layer not in tech.unlimited, f"{layer} is unlimited"
+    (limit,) = [
+        found
+        for found in tech.limit_column(celsius).limits
+        if found.layer == layer and not found.below
+    ]
+    return value_in(getattr(limit, figure), "mA" if tech.is_cut(layer) else "mA/um")
 
 
 def _sweep(text: str) -> sweep_pb2.Sweep:
@@ -781,7 +799,7 @@ class LimitsTest(unittest.TestCase):
         for overrides, share in (({}, 0.374), ({column: 0.5}, 0.5)):
             with self.subTest(overrides=overrides):
                 tech = Tech(sweep.limits(self.block(overrides=overrides), pdk).pdk)
-                self.assertAlmostEqual(tech.current_limit("m1", 125), share * 2.8)
+                self.assertAlmostEqual(_limit(tech, "m1", 125), share * 2.8)
         declined = sweep.limits(self.block(declined=[column]), pdk)
         self.assertEqual(declined.declined, {column: (125.0,)})
 

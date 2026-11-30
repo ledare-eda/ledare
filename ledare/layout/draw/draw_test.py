@@ -69,7 +69,7 @@ from ledare.layout.statements_pb2 import Statement, Statements
 from ledare.layout.stick import diagram
 from ledare.layout.stick.drawer_fixtures import cut, pinned, twice_pinned
 from ledare.layout.stick.expansion import expansion_pb2
-from ledare.layout.tech import Tech, TechError
+from ledare.layout.tech import TechError
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
@@ -3451,10 +3451,9 @@ class LoweringTest(_Expected):
         # Python's OverflowError, alike; and the program's record of it, of
         # its class, which a drawer in a tool's process raises again as the
         # OverflowError (Sol's second re-check of !1379).
-        tech = Tech(pdk_lib.load("gf180mcuD"))
-        layer = next(
-            name for name in ("m1", "m2", "m3", "m4") if tech.end_room_growth(name)
-        )
+        # m1, the first of m1 to m4 whose room grows, by 15 nm (the crate
+        # `tech`'s `end_room_growth`, as tech_tests.rs holds it).
+        layer = "m1"
 
         def far(result: lowering_pb2.Result) -> None:
             room = result.drawn.end_rooms.add(owner="x")
