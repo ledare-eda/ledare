@@ -6,8 +6,8 @@
 //! the in-process PyO3 extension (`:compile_extension`, `compile_extension.rs`,
 //! module `_compile`).
 //!
-//! Performs strict call-id pairing (`pair_calls`, matching `compile.py`'s
-//! `_paired`), inspects planned simulations for `Noise` analyses
+//! Performs strict call-id pairing (`pair_calls`) across `CompileInputs` and
+//! `Responses`, inspects planned simulations for `Noise` analyses
 //! (`needs_cell_devices`), compiles each planned call through
 //! `//ledare/sim/compile` (`sim_compile`), isolates per-call compilation errors
 //! in `Response.error` (clean Rust messages, no Python tracebacks), passes
@@ -68,7 +68,7 @@ pub fn pdk_name(compile_inputs: &CompileInputs) -> Option<&str> {
 }
 
 /// Pairs each response in `plans` with its matching `CompileCall` in
-/// `compile_inputs`, in `plans`'s order (`compile.py`'s `_paired`).
+/// `compile_inputs`, in `plans`'s order.
 ///
 /// Refuses duplicate call ids in either file and any response id (including
 /// `done` or `error`) absent from `compile_inputs`. When `subset` is false

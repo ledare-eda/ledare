@@ -4,7 +4,7 @@
 //! Standalone Rust deck compiler CLI (`//ledare/spec/measurements/framework:compile_rust`,
 //! proposals/measurement_api.md Step 4f-2).
 //!
-//! Implements `compile.py`'s Bazel action CLI flags (full flag names, each at
+//! Implements the `LedareMeasurementCompile` CLI flags (full flag names, each at
 //! most once, exiting 1 on any CLI error; unlike Python `argparse`, rejects
 //! `--help`, prefix abbreviations, and repeated options):
 //!
