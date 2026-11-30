@@ -830,7 +830,7 @@ sketch in two places, for what the audit found:
 - **The types move onto the API after both the plan and the results are data,**
   in one pass, as a type's imports from ledare/sim go only when both do.
 
-**The solver gate,** which steps 1 to 5 and 7 all pass, steps 4 and 7 with the
+**The solver gate,** which steps 1 to 5 and 7 all pass, step 4 with the
 exception that Decided 4 names, for every spec check and sign-off pool of
 `//blocks/...`, `//ledare/...` and `//framework_tests/...`, has three parts:
 
@@ -857,7 +857,7 @@ exception that Decided 4 names, for every spec check and sign-off pool of
   and with them its digest, which is its file's name, its session's digest in
   the plan, the plan's lists of seen requests, and the digest and the members of
   any session that the merge makes of several (ledare/spec/merge/lib.rs keys
-  requests by digest). So at steps 4 and 7 the comparison:
+  requests by digest). So at step 4 the comparison:
   - pairs each simulation before and after by its invocation's id, a spec's
     `<test>/<index>/<measure>/<sample>` or a sign-off entry's, its stage and its
     position among the stage's simulations;
@@ -887,8 +887,8 @@ exception that Decided 4 names, for every spec check and sign-off pool of
   name and directories, each request's path, the copies of the models, the
   kernel's closure (`//ledare/sim:kernel_closure_test`) and the action's
   environment (specs.md, "The runner's pool is the Python pool's rounds, ...").
-  At steps 4 and 7, where Decided 4 excepts a dealt Monte Carlo request, the
-  gate itself captures a fresh `--execution_log_json_file` directly from the
+  At step 4, where Decided 4 excepts a dealt Monte Carlo request, the gate
+  itself captures a fresh `--execution_log_json_file` directly from the
   successful after-side `list --pairing` build, embeds the parsed
   `LedareSimulate` records in that listing tied to its Bazel invocation ID and
   queried pool inventory, derives the exact set of changed after-side
@@ -899,7 +899,9 @@ exception that Decided 4 names, for every spec check and sign-off pool of
   `LedareSimulate` entry per expected `--request` path, zero unexpected paths,
   zero missing paths and zero duplicates — while keeping each entry's cache
   status (`cacheHit`) so a changed key satisfied by disk cache is distinguished
-  from an actual solver execution.
+  from an actual solver execution. Step 7 needs no such exception, so its
+  comparison is strict
+  ([Calibration's mismatch phase](#calibrations-mismatch-phase-why-the-strict-gate-is-enough)).
 
 0. **Measure, and build the gate.** What this proposal didn't measure, on three
    pools, the OTA's, the StrongARM's and the current DAC's, before layout and
@@ -1065,15 +1067,13 @@ exception that Decided 4 names, for every spec check and sign-off pool of
      state's and activity's requests, and the channels' decks, all the same
      bytes; each pool's identity changed once;
 
-   - but for Decided 4's exception, which reaches sign-off here and not at step
-     4: the calibration's last stage deals each unit's mismatch, and its deck
-     compilation becomes Rust in this step, so its Monte Carlo requests whose
-     dealt values differ, for the inverse normal or for the sum, simulate once
-     more. Those requests are compared as the solver gate's pairing compares
-     them: paired by what they are, each dealt value left out, and the rest of
-     each request and the plan's derived fields held. The MR reports how many
-     changed and which of the calibration's spreads, and of the symmetry
-     reports' figures, moved, and by how much;
+   - with no exception for Decided 4. The calibration's mismatch phase deals
+     each unit's mismatch, and its deck compilation becomes Rust in this step,
+     but each of the 3,072 values it deals comes out the same in Rust
+     ([Calibration's mismatch phase](#calibrations-mismatch-phase-why-the-strict-gate-is-enough)),
+     so its Monte Carlo requests are held to the same bytes too. A request whose
+     dealt values differ anyway stops the MR. It reports what changed, by hand,
+     for the lead to accept that request's resimulation;
 
    - each check's readings file (layout_in_rust's step 16c) the same bytes, and
      every sign-off report the same bytes, but for what that re-run moves, which
@@ -2121,6 +2121,1089 @@ flowchart LR
     `//ledare/sim:kernel_closure_test`, and `bazel test //...` pass.
   - *Depends on:* 4h (and 4i if folding).
 
+## Step 7: sign-off's measuring in Rust
+
+Detailed from main `e57cd53f6` (steps 0 to 5 merged, including step 5d `!1760`
+and Deletion G `790d5f2b7`), incorporating the lead's step-6 decisions: one
+implementation of passive estimates in `//ledare/pdk:estimates_rust` (wrapped by
+`estimates.py` via PyO3), strict gates on **7d** and **7g** with no `pool_gate`
+`CalibrationState` pairing, and deletion of the replaced Python sign-off
+measuring files left to step 8.
+
+### Where sign-off's measuring stands after step 5
+
+Every laid-out `(block, pdk)` pair in the repository (**221** live pairs: **59**
+under `//blocks/...` \[30 `gf180mcuD`, 29 `sky130A`\], **3** under
+`//framework_tests/...` \[2 `gf180mcuD`, 1 `sky130A`\], and **159** under
+`//ledare/...` \[85 `gf180mcuD`, 74 `sky130A`\]) currently instantiates five
+per-block Python `py_binary` tools in `ledare/ledare.bzl`:
+
+- `name_<pdk>_electromigration_plan_tool`
+  (`ledare/signoff/electromigration/plan.py`) for `electromigration_simulations`
+  (**223** rules: 221 live + 2 `manual` analysis-test pools in
+  `//ledare/tests/estimates_test`);
+- `name_<pdk>_hot_carriers_plan_tool`
+  (`ledare/signoff/hot_carriers/hot_carriers_plan.py`) for `channel_simulations`
+  (**223** rules: 221 live + 2 `manual` analysis-test pools in
+  `//ledare/tests/estimates_test`);
+- `name_<pdk>_electromigration_readings_tool`
+  (`ledare/signoff/pool_readings.py`) for `_pool_readings` (writes the readings
+  files of all 9 pool checks; 221 live + 2 `manual` analysis-test targets);
+- `name_<pdk>_symmetry_plan_tool` (`ledare/signoff/symmetry/plan.py`) for
+  `symmetry_simulations` (223 rules: **221** live + 2 `fails_to_build_test`
+  fixtures in `//ledare/tests/known_failure_test`);
+- `name_<pdk>_symmetry_readings_tool` (`ledare/signoff/symmetry/read.py`) for
+  `_symmetry_readings` (221 live targets).
+
+`pool_gate`'s default query (`ledare/spec/gate/lib.rs:70`, excluding only
+`deps(kind("fails_to_build_test rule", ...), 1)`) therefore returns **667**
+sign-off pools (**223** `electromigration_simulations`, **223**
+`channel_simulations`, **221** `symmetry_simulations`, including the four
+`manual` `//ledare/tests/estimates_test` fixtures), alongside **476**
+`spec_simulations` pools (**1,143** pools in all), and the 221 live pairs build
+**1,105** per-block `py_binary` targets. Every block and variant across
+`blocks/`, `framework_tests/` and `ledare/tests/` already uses a `.schi` or
+`.schi.star` schematic file and either `spec_of_data` (`.bench` + `.spec`,
+compiled into `name_hooks_spec.binpb`) or no spec at all, so none of the five
+sign-off programs needs any block-specific Python code once ported.
+
+**Closure of the five sign-off Python programs at `e57cd53f6`**
+(`bazel query --noimplicit_deps`, main-repo `.py` files only): **82** files,
+**22,949** lines (down from 84 files / 23,335 lines at `1832d75a7` and 82 files
+/ 22,994 lines at `8388903a3` after Deletion G `790d5f2b7` trimmed
+`ledare/layout` by 45 lines):
+
+| Area | Files | Lines |
+| -- | -: | -: |
+| `ledare/signoff` | 26 | 5,889 |
+| `ledare/sim` | 11 | 4,692 |
+| `ledare/circuit` | 8 | 2,840 |
+| `ledare/spec` | 6 | 2,740 |
+| `ledare/layout` | 9 | 2,064 |
+| `ledare/pdk` | 9 | 1,687 |
+| `ledare/schematic` | 3 | 1,664 |
+| `ledare` (top) | 9 | 1,009 |
+| `ledare/quantity` | 1 | 364 |
+| **Total** | **82** | **22,949** |
+
+**Audit of `symmetry/plan.py --out` (resolving
+[Sign-off's own measurements](#sign-offs-own-measurements)):** repo-wide search
+confirms **zero** callers of `symmetry/plan.py` with `--out` across `blocks/`,
+`ledare/`, `framework_tests/`, `tools/` and `docs/`. The branch has no callers
+and is retired with `symmetry/plan.py` in step 8.
+
+**Reconciliation of deletions between step 7 and step 8:** per
+[The steps](#the-steps) item 8 ("Of sign-off: the measuring that step 7
+replaced"), **step 7h deletes only step 7's temporary parity and comparison
+scaffold** (added in **7a**–**7d**), leaving deletion of the 14 replaced Python
+sign-off measuring files (**4,662 gross lines** across the files marked "deleted
+in step 8" below, plus pruned functions in `pool_readings.py`,
+`symmetry_program.py` and `pool.py`; **estimated ~4,200 net lines** after
+extracting the small helpers below) to **step 8** once every live caller and
+test has moved in **7e**–**7g**.
+
+**Function-by-function audit of the 26 `ledare/signoff` files (plus
+`ledare/pdk/estimates.py`) and what sweep, launchers, fixture generators and
+tests still call after step 7** (resolving the note under
+[Sign-off's measuring](#sign-offs-measuring)):
+
+| File | Lines | Ported / replaced in step 7 | What still calls it after step 7 (kept until step 8 or beyond) |
+| -- | -: | -- | -- |
+| `signoff/symmetry/operating_point.py` | 712 | Whole (`flat_devices`, `current_probes`, `held_devices`, `metered`, `unit_bench`, `passive_bench`, `passive_analyses`, readers, `resting`, `unchecked_drops`; in-process `measure`/`unit_sigma`/`passive_spread` replaced) | Only `flat_devices` (~30 lines, zero simulator imports) is still called by `conformance_fixtures.py`, `resistor_currents_{fixtures,test}.py` and `hot_carriers_{fixtures,test}.py`; extract it to a tiny `flat_devices.py` (or `readings.py`) and delete `operating_point.py` in step 8 |
+| `signoff/symmetry/calibration.py` | 566 | Whole (`identity`, `plan`, `_CalibrationBench`, `catalog`, `reduce`, `collected`, `reduced`; dead `batch` and `main` retired) | **None** after **7e**/**7g** — deleted in step 8 |
+| `signoff/symmetry/plan.py` | 140 | Whole (`_catalog`, `main`, `--out` branch) | **None** after **7g** — deleted in step 8 |
+| `signoff/symmetry/read.py` | 152 | Whole (`naming_problem`, `written`, `main`) | **None** after **7e**/**7g** — deleted in step 8 |
+| `signoff/symmetry/taken.py` | 39 | Whole (`estimates`) | **None** after **7g** — deleted in step 8 |
+| `signoff/electromigration/simulation.py` | 460 | Whole (`_DcTerminals`, `_ActivityTerminals`, `catalog`, `prepared`, `voltages`, `simulated`, `simulated_voltages`, `activity_terminals`, `dc_currents`, `dc_voltages`, `waveforms`, `voltage_waveforms`, `conditions_of`, `use_of`, `declared`, `_once`) | `conditions_of`, `use_of` and `declared` are still called by `pool_readings.py`'s synthetic fixture builder (`of_spec`/`base`), `sweep.py`'s non-simulating report metadata, `electromigration_fixtures.py` and `conformance_test.py` (move those ~75 pure-metadata lines into `readings.py` or a small `use.py`, and delete `simulation.py` in step 8) |
+| `signoff/electromigration/plan.py` | 127 | Whole (`main`) | **None** after **7f** — deleted in step 8 |
+| `signoff/hot_carriers/hot_carriers_plan.py` | 110 | Whole (`main`) | **None** after **7f** — deleted in step 8 |
+| `signoff/channels.py` | 269 | Whole (`channel_deck`, `ChannelSimulation`, `channel_vector`, `channels_of`, `channels_from`, `catalog`, `bound`, `simulated`) | **None** after **7e**/**7f** — deleted in step 8 (`channel_readings.py` already constructs `Channels` directly) |
+| `signoff/pool_simulations.py` | 56 | Whole (`Simulations`, `loaded`) | **None** after **7f** — deleted in step 8 |
+| `signoff/pool_readings.py` | 677 | Bazel action & simulation paths (`main`, `written`, `_bound_once`, `_simulated_once`, `in_process`, `channel_reader`, `_channel_simulations`); live test callers (`sweep_test.py`, `pool_checks_test.py`, `readings_test.py`, `poly_currents_test.py`, `channel_readings_test.py`, `electromigration_report_test.py`) all migrated in **7c**/**7e**/**7f** | Synthetic fixture builders (`READERS`, `Reads`, `declared_part`, `children_of`, `base`, `_part`, `_channels_part`, `of_spec`, ~180 lines with zero simulator/preparation imports) stay for `electromigration_fixtures.py`, `conformance_fixtures.py`, `conformance_test.py`, `pool_measuring_test.py`, `high_voltage_wells_test.py`, `resistor_currents_test.py`, `readings_test.py` and `poly_currents_test.py`'s non-simulating cases; Bazel/simulation paths pruned in step 8 |
+| `signoff/symmetry/symmetry_program.py` | 271 | `planned` (replaced by in-process `signoff_symmetry` link in Rust planner; pruned in step 8) | `symmetry_report`, `report_of`, `Asked`, `_asked`, `_readings`, `_run` stay for `sweep.py`, `check_test.py` and `mirror_test.py` (driving the Rust `symmetry_report` binary) |
+| `signoff/symmetry/mirror.py` | 321 | `needs_operating_point`, `needs_units`, `unit_of`, `symmetric` (already in `signoff_symmetry` or ported into `signoff_measure`) | `OperatingPoint`, `PassiveUnit`, `MirrorError`, `NO_SPEC`, `UNMEASURED`, `refused`, `symmetric`, `unit_of` stay for `symmetry_program.py`, `group_comparisons.py`, `mirror_test.py` and `sweep.py` |
+| `signoff/symmetry/mirror_rules.py` | 54 | Already in `signoff_symmetry` | `DROPS`, `RULES`, `COUPLING`, `group_name` stay for `mirror.py` and tests |
+| `signoff/symmetry/symmetry_readings.py` | 298 | Proto assembly (`calibration_part`, `declared_part`, `netlist_part`, `drops_unchecked`) ported to Rust | `SymmetryReadings`, `Calibration`, `Units`, `calibration_part`, `declared_part`, `netlist_part`, `drops_unchecked`, `in_process` stay for `symmetry_program.py`, `sweep.py` and `symmetry_readings_test.py` |
+| `signoff/readings.py` | 445 | Proto assembly (`condition_part`, `currents_part`, `voltages_part`, `described`, `stated_conditions`) ported to Rust | `Readings`, `VoltageReadings`, `VoltageWaveforms`, `Voltages`, `PoolPart`, `FAILURES`, `condition_part`, `currents_part`, `voltages_part`, `cycled`, `held_conditions`, `described`, `stated_conditions` stay for `pool_readings.py`'s synthetic builders, `recordings.py`, `sweep.py` and fixture tests |
+| `signoff/hot_carriers/channel_readings.py` | 164 | `channels_part`, `recorded` ported to Rust | `ChannelReadings`, `channels_part`, `recorded`, `FAILURES` stay for `pool_readings.py`'s synthetic builders, `hot_carriers_fixtures.py` and `channel_readings_test.py` |
+| `signoff/channel_values.py` | 36 | Rust equivalents in `signoff_measure` | `Channels`, `ChannelsError`, `Series` stay for `channel_readings.py`, `recordings.py` and tests |
+| `signoff/electromigration/entering.py` | 117 | `period` ported to Rust (`extract.rs`) | `Currents`, `Measured`, `Waveforms`, `period` stay for `readings.py`, synthetic fixtures and `entering_test.py` |
+| `signoff/electromigration/at.py` | 25 | Rust key struct in `signoff_measure` | `At` stays for `readings.py`, `channel_readings.py`, `pool_readings.py` and tests |
+| `signoff/electromigration/shapes.py` | 140 | `ElectromigrationError` string formatting mirrored in Rust | `ElectromigrationError`, `Face`, `Flat`, `plates`, `regions` stay for `readings.py`, `limits.py` and `shapes_test.py` |
+| `signoff/electromigration/limits.py` | 132 | Limits read from `DescriptorAnswers` via `signoff_readings::limit_column` | `Limits`, `limits_of`, `limited`, `derating`, `estimate_overrides`, `uncovered` stay for `electromigration_fixtures.py`, `pool.py`, `sweep.py` and `limits_test.py` (split from `simulation_test.py` in step 8) |
+| `signoff/electromigration/__init__.py` | 47 | — | Package exports kept for surviving modules |
+| `signoff/pool.py` | 132 | `Simulations` and `simulations_of` pruned in step 8 | `Given`, `planned_limits`, `filled_descriptor` stay for `sweep.py` and report launchers |
+| `signoff/pool_measuring.py` | 126 | Error-class mapping mirrored in Rust | `ERRORS`, `count`, `declare`, `unchecked` stay for `pool_readings.py` and `pool_measuring_test.py` |
+| `signoff/programs.py` | 273 | — | `run`, `ProgramError`, `located`, `raised` stay as the subprocess runner for all Rust sign-off binaries in `sweep.py`, fixture generators and tests |
+| `ledare/pdk/estimates.py` | 241 | `taken`, `own_figure` and `dealt` move into `//ledare/pdk:estimates_rust` (**only** implementation); `estimates.py` becomes thin wrappers over `//ledare/pdk:estimates_extension` (`ledare.pdk._estimates`) in **7a** | Python runfiles/proto loader (`load`, `parsed`, `listed`, `library`, word tables) and thin wrappers over `_estimates` stay for `ledare/spec/dut`, `answers.py`, `planned_estimates.py`, `sweep.py` and `estimates_test.py` (zero duplicate `taken`/`own_figure`/`dealt` logic) |
+
+### Package layout, crate order, cache-key isolation and shared binaries
+
+Step 7 reuses the existing Rust crates built in `layout_in_rust` and steps 1–4
+wherever they already own a responsibility:
+
+- **`ledare/sim/compile` (existing crate `sim_compile`):**
+
+  - `compile.proto`: add `repeated uint32 session_seeds = 12;` on `Condition`
+    and `bool device_currents = 5;` on `Simulation` (per
+    [Sign-off's own measurements](#sign-offs-own-measurements)).
+  - `adapt.rs`: when `Condition.session_seeds` is non-empty, pass it directly
+    into `SimulatorConfig.session_seeds` (validating that `seed` is present);
+    when unset (every spec pool), preserve the exact `monte_carlo_session`
+    chunking logic (**0 wire or deck byte changes** on all spec pools).
+  - `deck.rs`: when `Simulation.device_currents` is true, refuse shared sessions
+    (`"a channels' simulation shares no session"`) and emit
+    `.options savecurrents_bsim4` immediately before `.control` (byte-identical
+    to `channels.channel_deck`).
+
+- **`ledare/pdk` (new library `//ledare/pdk:estimates_rust` and private PyO3
+  extension `//ledare/pdk:estimates_extension`, ~240 lines combined):** the
+  **single** implementation of `taken`, `own_figure`, `dealt` (returning plain
+  `Dealt` structs with zero dependency on `ledare/sim/compile`), and the shared
+  `resting` phrase formatter (`resting_words`,
+  `firmness_words`/`estimated_words`, `resting_of_cell`) over
+  `estimate_part_rust_proto`, `pdk_rust_proto`, `quantity_rust` (`"%*um"`), and
+  `python_format_rust` (for exact Python `ValueError` float formatting).
+  `ledare/pdk/estimates.py`'s `taken`, `own_figure`, and `dealt` become thin
+  wrappers over `ledare.pdk._estimates` (`//ledare/pdk:estimates_extension`,
+  private to `//ledare/pdk`, tested by `//ledare/pdk:estimates_extension_test`),
+  and `ledare/spec/words.rs:223` (`resting`) calls
+  `estimates_rust::resting_words` so spec pools, sweeps, reports and symmetry
+  calibration share one implementation with zero duplicate logic (see
+  [Passive units' estimates](#passive-units-estimates)).
+
+- **`ledare/layout/extraction:marks_rust` (existing `marks.rs`, +20 lines):**
+  adds `naming_error` and `naming_problem` (port of
+  `extracted_marks.py:naming_error`) using the existing `UNNAMED` constant.
+
+- **`ledare/spec/runner:decode` (existing crate `spec_decode`, +50 lines):**
+  `Results::file` (`ledare/spec/runner/results.rs:113-141`) currently caches
+  every decoded `SessionResult` in
+  `self.read: BTreeMap<(String, bool), SessionResult>`, so building a streaming
+  reader on `Results::result` would retain every post-layout transient waveform
+  in memory. Instead, add an **uncached / single-entry-bounded** raw-plot reader
+  on `Results` (e.g. `read_raw_plots_uncached` plus a 1-entry
+  `last_combined: Option<((String, bool), SessionResult)>` cache for combined
+  sessions): single-member transient sessions (`Tran` never combines because
+  `shares([Tran]) == false`) bypass `self.read` completely and drop raw bytes +
+  `raw_plot::Plot` immediately after slicing to `period`, while combined
+  sessions (DC `Op`s) are read grouped by parent combined-session digest so each
+  combined file is decoded once, every member extracted, and the `SessionResult`
+  evicted immediately before loading the next session. Preserves
+  combined-session unwrapping and `Unread::Data`/`Unread::Io` separation without
+  touching `protocol.proto`.
+
+- **`ledare/signoff/symmetry:symmetry_rust` (existing crate `signoff_symmetry`,
+  +50 lines):** adds an in-process `Spreads::Collecting` mode and
+  `report::plan_calibrations(...)` so the Rust symmetry planner links
+  `signoff_symmetry` directly and collects all deduplicated MOSFET
+  `(unit, amperes)` and passive `Device` requests in **one** call to
+  `groups::compare_groups` (preserving exact request order and keeping pairs'
+  refusals the report's, eliminating the 7 subprocess launches of
+  `symmetry_report --plan` on `folded_cascode`).
+
+- **`ledare/signoff/measure/` (new subpackage, crate `signoff_measure`):** owns
+  the pure-Rust sign-off measurement logic with **no dependency on
+  `//ledare/sim/solver`, `//ledare/pdk:cell_devices`, or the `spec_runner`
+  binary**:
+
+  - `identity.proto` (landed in **7b**, shared by **7c** and **7d**):
+    `PoolIdentity` message built from each pool's immutable inputs (pool kind,
+    block label, PDK descriptor bytes, placed circuit `Package` bytes, optional
+    `DataSpec` `hooks_spec.binpb` bytes, parameters and requirements bytes,
+    `DescriptorAnswers` or mismatch `EstimatePart` bytes + declined/override
+    settings, and for symmetry the extracted SPICE text). Every planner writes
+    `Preparation.identity = sha256(PoolIdentity.encode_deterministic())`,
+    **including empty pools** (no spec, `no_dc_state` + `no_activity`, or
+    symmetry with nothing to calibrate), so empty pools keep their binding to
+    the PDK, circuit, spec/answers, and extracted netlist (matching
+    `calibration.py:543-545`);
+  - `transform.rs`: `flat_devices` (reusing `signoff_devices::flat_devices` from
+    `ledare/signoff/voltages/devices.rs`), `current_probes`, `held_devices`,
+    `metered`, `unit_bench`, `passive_bench`, `passive_analyses` over
+    `circuit::Package`;
+  - `extract.rs`: `read_currents`, `read_voltages`, `metered_currents`,
+    `metered_voltages`, `passive_values`, `channel_vector`, `channels_of`, and
+    `period` (linear boundary interpolation matching `entering.py:period` /
+    `np.interp`, using the uncached/bounded `spec_decode` reader);
+  - `hooks.rs`: `HooksSource` trait + `DataSpecHooks` wrapping
+    `spec_fixtures::hooks::Hooks` directly on `name_hooks_spec.binpb`
+    (`ledare.spec.DataSpec`) combined with the variant's own `Package`, `Pdk`,
+    parameters and requirements bytes, plus `DeclaredSpec`, `use_of` (via
+    `params::extract_lifetime`), and `conditions_of` (via
+    `signoff_readings::limit_column`);
+  - `em_plan.rs`, `channels_plan.rs`, `pool_readings.rs`: 2-stage EM planner,
+    1-stage channel planner, and 9-check `PoolReadings`/`HotCarriersReadings`
+    writer (`children_of` read from `name_<pdk>_declarations.binpb` via
+    `declarations_rust_proto` + `--child=<field>=<target>`, valid because
+    `ledare/params/merge.rs:477` forbids variants from overriding child
+    parameter fields and `ledare.procedural.Instance` names only the child
+    field);
+  - `symmetry_plan.rs`, `symmetry_readings.rs`: 3-stage calibration planner
+    (phase 0 typical DC state `Op` with probes — or jumping directly to phase
+    2's passive units in `stage_0` when `needs_units` holds without a DC state —
+    phase 1 `held_devices` `Op`, phase 2 `SAMPLES = 100` in complete 32-seed
+    `session_seeds` chunks, phase 3 done) and `SymmetryReadings` writer
+    (`naming_problem`, complete-sample validation in original sample order
+    `1..=samples`, `statistics::sigma().lower` reduction, `compare::symmetric`
+    refusal ordering, `declared_part`, `external_spice::parse`).
+
+- **Five shared `rust_binary` targets (zero per-block `py_binary` tools):**
+
+  - `//ledare/signoff/electromigration:plan_rust`
+  - `//ledare/signoff/hot_carriers:plan_rust`
+  - `//ledare/signoff:pool_readings_rust`
+  - `//ledare/signoff/symmetry:plan_rust`
+  - `//ledare/signoff/symmetry:read_rust`
+
+  Switching `simulation.bzl` and `ledare.bzl` to these five binaries deletes all
+  **1,105** per-block `py_binary` tool targets (`5 × 221`) and their
+  `PyCompile`/`PythonZipper`/`RunfilesTree` actions, and drops `--generator`
+  from every sign-off pool and readings action.
+
+- **One shared in-process Python driver (`ledare/signoff/local_pool.py`, ~180
+  lines):** mirrors `ledare/spec/preparation.py:local` stage for stage for
+  `sweep.py`, the five simulating fixture generators, and surviving tests (with
+  no PyO3 extension needed, matching `layout_in_rust`'s Decided 18 for report
+  binaries):
+
+  1. **Per-variant hook inputs:** `hooks_spec.binpb` (`DataSpec`) holds only the
+     block's static `.bench`/`.spec`/descriptors/types. For each sweep variant
+     (or test fixture), `local_pool.py` writes the variant's own `circuit.binpb`
+     (`dut.package`), `pdk_descriptor.binpb`, `parameters.binpb`,
+     `requirements.binpb`, `pool_answers.binpb` (or mismatch `EstimatePart`
+     `.binpb`s + `--declined-estimate`/ `--estimate-override`), optional
+     `declarations.binpb` + `--child`, and (for symmetry) `extracted.spice`,
+     passing them beside `--spec-file=<hooks_spec.binpb>` so the Rust binaries
+     build a fresh per-variant `spec_fixtures::load::Loaded`.
+  2. **Simulated stages (`stage < stages`) — planning + `preparation_merge`:**
+     for each simulated stage `0..stages`, runs the Rust planner binary with
+     `--simulation-previous=stage_<stage-1>.binpb` (for `stage > 0`) and all
+     earlier `results_*` / `mismatch_results_*` directories to write
+     `plan_<stage>.binpb` (copying `previous.combined`, `seen_requests` and
+     `seen_mismatch_requests` verbatim, matching `preparation.py:454-460`) and
+     raw `requests_<stage>/`; then invokes
+     `//ledare/spec/merge:preparation_merge` — the exact binary Bazel's
+     `LedareMerge` runs — reading `plan_<stage>.binpb` and `requests_<stage>/`
+     to write merged `stage_<stage>.binpb` (preserving earlier `combined` and
+     appending this stage's newly combined sessions and `seen_*`),
+     `sessions_<stage>/`, and `mismatch_sessions_<stage>/`.
+  3. **Solving with session reuse, model roots, worker limits and timeout:**
+     computes `fresh` sessions by subtracting `plan_<stage>.binpb`'s
+     `seen_requests` / `seen_mismatch_requests` from `stage_<stage>.binpb`'s;
+     schedules them via `session_cache.spread` and `map_conditions` under the
+     caller's `LEDARE_WORKERS` budget; executes each session via
+     `session_cache.execute(request, root, ngspice, environment, timeout=timeout)`
+     using `pdk_lib.mismatch_root(pdk)` when `mismatch_models=True` and
+     `pdk_lib.models_root(pdk)` otherwise, with a positive integer finite
+     `timeout` (default 3600 s); wraps combined-session failures with the member
+     invocation IDs (matching `preparation.local:717-724`); writes
+     `<digest>.binpb` into `results_<stage>/` or `mismatch_results_<stage>/`;
+     and advances to `stage + 1` with `stage_<stage>.binpb` as
+     `--simulation-previous`.
+  4. **Terminal stage (`stage == stages`), `combined` propagation & failure
+     isolation:** at `stage == stages`, runs the Rust planner with
+     `--simulation-final`, `--simulation-previous=stage_<stages-1>.binpb` (the
+     last simulated stage's merged manifest, carrying every earlier stage's
+     `combined` mappings and `seen_*`), all `results_0..stages-1` and
+     `mismatch_results_0..stages-1` directories, an empty `requests_<stages>/`,
+     and `--simulation-plan-out=stage_<stages>.binpb` — writing the terminal
+     `Preparation` **directly** to the readers' manifest path
+     `stage_<stages>.binpb` and skipping the no-op terminal merge (matching
+     `preparation.local:655-657`, which returns the terminal `plan` directly).
+     Because the Rust planner validates every invocation is `complete` under
+     `--simulation-final`, copies `previous.combined`, `previous.seen_requests`
+     and `previous.seen_mismatch_requests` verbatim from
+     `stage_<stages-1>.binpb`, and emits zero new requests,
+     `stage_<stages>.binpb` carries every earlier stage's `combined` mappings
+     and complete terminal state (`CalibrationState`) — byte-identical to what
+     Bazel's `_pool` writes after its no-op terminal `preparation_merge` on
+     empty requests (`ledare/spec/merge/lib.rs:535-539`). `local_pool.py` passes
+     `--simulation-manifest=stage_<stages>.binpb` (and
+     `--channel-manifest=stage_1.binpb` for hot-carrier channels) together with
+     every `results_0..stages-1` and `mismatch_results_0..stages-1` directory to
+     `pool_readings_rust` / `symmetry:read_rust`, preserving cross-variant
+     session reuse (`test_variants_alike_simulate_once`) and per-check failure
+     isolation (`pool_measuring.ERRORS` -> `error`, `readings.FAILURES` ->
+     `failure_type`/`failure`, `test_a_pool_that_fails_is_each_checks_error`).
+
+**Cache-key isolation:**
+
+- **Zero solver-kernel invalidation:** step 7 never touches
+  `ledare/sim/session.proto`, `ledare/sim/BUILD.bazel`'s prost
+  `session_rust_proto`, `ledare/sim/solver/*`, or `@crates`. Every MR runs
+  `//ledare/sim:kernel_closure_test` in its gate.
+- **`compile.proto` edit in 7a:** `compile.proto` is imported by
+  `protocol.proto`, so adding optional fields `session_seeds` and
+  `device_currents` recompiles `:compile_rust` and `:spec_runner` once,
+  rerunning `LedareMeasurementCompile` and `LedarePlan` (~10 s total across the
+  repo) to **identical bytes** (**0 `LedareSimulate` actions**).
+- **Estimate isolation preserved:** `electromigration_simulations` and
+  `channel_simulations` continue to read only `<name>_pool_answers.binpb`
+  (preserving `ledare/tests/estimates_test/pool_estimates.bzl`'s
+  `absent_inputs = ["estimated_licon_electromigration"]`);
+  `symmetry_simulations` reads only the PDK's mismatch `EstimatePart` binary
+  protos (`//ledare/pdk:<pdk>_<name>_read_binpb`), never unrelated EM/voltage
+  estimates.
+- **Split swaps with narrow identity scopes:** EM + channel pools swap in **7f**
+  (`--allow-identity-changes=electromigration_simulations,channel_simulations`,
+  strict 0-diff / 0-`LedareSimulate` gate) and symmetry pools swap in **7g**
+  (`--allow-identity-changes=symmetry_simulations`, strict 0-diff /
+  0-`LedareSimulate` gate), so neither swap can hide identity changes in the
+  other kind or in `spec_simulations`.
+
+### Passive units' estimates
+
+Resolving the open choice in
+[Sign-off's own measurements](#sign-offs-own-measurements) and following the
+lead's requirement of **one implementation** (no duplicate Python and Rust
+copies of `taken`/`dealt`): **move `estimates.py`'s `taken`, `own_figure`, and
+`dealt` into `//ledare/pdk:estimates_rust` as the only implementation, wrap it
+from `ledare/pdk/estimates.py` through a new private PyO3 extension
+`//ledare/pdk:estimates_extension` (`ledare.pdk._estimates`), and have
+`symmetry_plan.rs` read the already-built `//ledare/pdk:<pdk>_<name>_read_binpb`
+(`ledare.EstimatePart`) files directly** via `--estimate=<path>`,
+`--declined-estimate=<name>` and `--estimate-override=<name>|<value>`.
+
+**Why one implementation (and audit of existing Rust helpers):**
+
+1. **No silent divergence between spec pools and sign-off:** Python's
+   `ledare/pdk/estimates.py` feeds every spec pool through `ledare/spec/dut`
+   (and `planned_estimates.py`, `sweep.py`), while Rust feeds symmetry
+   calibration. Two copies of `taken`/`dealt` could drift without any test
+   noticing. Making `//ledare/pdk:estimates_rust` the sole implementation — with
+   `ledare/pdk/estimates.py`'s `taken`, `own_figure`, and `dealt` as thin
+   wrappers over `ledare.pdk._estimates` preserving every `ValueError` string
+   (using `python_format::float_repr`, held by `estimates_extension_test.py`,
+   `estimates_test.py`, `dut_test.py`, and `sweep_test.py`) — eliminates that
+   risk completely.
+2. **`ledare/listing.rs:405` `taken` is distinct:** `listing.rs`'s `taken` is a
+   `judges`-tagged parser of CLI `--declined-estimate`/`--estimate-override`/
+   `--estimate-figure` string arguments (checking that every figure has an
+   override), whereas `estimates.py:170`'s `taken` validates a block's choices
+   against loaded `EstimatePart` messages (unknown name, declined-and-overridden
+   overlap, non-positive figure). They do different jobs and cannot be merged.
+3. **Reuse one single implementation of `resting`'s four phrases:**
+   `ledare/spec/words.rs:223` (`resting(&ChosenMismatch)`) produces the **exact
+   same four phrases** as `operating_point.py:586` (`resting(pdk, cell, ...)`),
+   but `//ledare/spec:reading_rust` (which owns `words.rs`) is tagged `judges`
+   and forbidden from planners and `//ledare/spec/dut` (`reading_imports_test`,
+   [verification.md](../decisions/verification.md)). Putting the single pure
+   phrase formatter (`resting_words`, `firmness_words`/`estimated_words`, and
+   `resting_of_cell`) in non-judging `//ledare/pdk:estimates_rust` lets **both**
+   `ledare/spec/words.rs:223` (which already links `pdk_rust_proto`,
+   `quantity_rust`, and `python_format_rust`) and `symmetry_plan.rs` share it
+   with zero duplicate wording and without crossing the `judges` boundary.
+4. **Why a new private PyO3 extension `//ledare/pdk:estimates_extension` is
+   needed** (following [pdks_and_tools.md](../decisions/pdks_and_tools.md)):
+   - `//ledare/pdk` currently has no `pyo3_module`.
+   - pdks_and_tools.md keeps each extension to one purpose and its own package's
+     Python, "an extension of its own" so that its importers load no other's:
+     `//ledare/quantity:quantity_extension` only for `quantity.py`,
+     `//ledare/spec:expectations_extension` for `spec.py`, the layout's `_core`
+     for the layout. Hosting the estimates in another package's extension would
+     have `ledare/pdk/estimates.py`, and through it `ledare/spec/dut` and the
+     sweep, load that extension and all it links. It would also put PDK code in
+     that package.
+   - `//ledare/spec:reading_extension` is also tagged `judges` and kept out of
+     `//ledare/spec/dut`.
+   - `//ledare:parameters_extension` is private to `//ledare` (`parameters.py`/
+     `requirements.py`) and pulls `params_rust` and `buffa-descriptor`
+     reflection.
+   - A small private extension `//ledare/pdk:estimates_extension`
+     (`ledare.pdk._estimates`, `visibility = ["//visibility:private"]`, tested
+     by `//ledare/pdk:estimates_extension_test`) links only `:estimates_rust`
+     (which links only `:estimate_part_rust_proto`, `:pdk_rust_proto`,
+     `//ledare/quantity:quantity_rust`, and `//ledare:python_format_rust` — zero
+     `compile_rust_proto`, `estimates_rust_proto`, `signoff_rust_proto`, or
+     `judges` dependencies), keeping every `no_dependency_test` green.
+5. **Why symmetry reads `//ledare/pdk:<pdk>_<name>_read_binpb` directly:**
+   - `DescriptorAnswers` (`ledare/pdk/answers.bzl`, `ANSWERS`) fills
+     `Signoff`/`DescriptorSignoff` (EM/voltage/diode/poly limits), never
+     `MismatchEstimate` — reusing it would require extending `answers.bzl` and
+     adding a per-block answers action just to wrap a 2-field `EstimatePart`
+     file the build already emits.
+   - `BlockUnderTest` (`ledare/spec/dut`) exists only for blocks with a spec
+     (`spec_simulations`), whereas symmetry runs on spec-less blocks (e.g.
+     `blocks/dac_comparator`, `framework_tests/private:current_dac_bits`) and
+     must not depend on `spec_simulations`.
+   - Passing only the PDK's mismatch `EstimatePart` `.binpb` files keeps
+     symmetry's action inputs narrow so edits to EM or stress estimates never
+     rerun any symmetry planning action.
+
+### Sign-off test fixtures' Python specs (Decided 8)
+
+Complete per-fixture audit of every Python `Spec` class in the four shared
+fixture libraries named in Decided 8 plus every sign-off unit/integration test
+and `ledare/layout/check_test.py`:
+
+| File | Python `Spec` class | Simulates? | Converts to `.spec`? | Reason / how exceptions feed the Rust planners |
+| -- | -- | -- | -- | -- |
+| `electromigration/inverters.py` | `BiasedSpec` | Yes | **Yes** (`inverter_biased.spec` + `inverter.bench`) | Standard `midway` DC state (`vdd/2` on `a`), `Use` requirements, `Length` parameters |
+| `electromigration/inverters.py` | `LogicSpec` | Yes | **Yes** (`inverter_logic.spec` + `inverter.bench`) | Standard `cycling` pulse `0..vdd` into `20 fF` load, `period = 2 ns` (`PERIOD_S = 2e-9`) |
+| `electromigration/inverters.py` | `IdleSpec` | No | **Yes** (`inverter_idle.spec` + `inverter.bench`) | `no_dc_state` + `no_activity` reasons |
+| `diode_bias/diode_bias_fixtures.py` | `BothSpec` | Yes | **Yes** (`diode_both.spec` + `inverter.bench`) | Declares both `midway` DC state and `cycling` activity on `a, y, vdd, vss` |
+| `diode_bias/diode_bias_fixtures.py` | `IdleSpec` | No | **Yes** (`diode_idle.spec` + `inverter.bench`) | `no_dc_state` + `no_activity` (`"idle"`) |
+| `signoff/testing.py` | `LoadedSpec` | Yes | **Yes** (`loaded.spec` + `inverter.bench`) | Same ports `a, y, vdd, vss`, `midway` `vdd/2` DC state |
+| `electromigration/electromigration_fixtures.py` | `_Steered` | No | **Yes** (`pair_steered.spec` + `pair.bench`) | `balanced` (`typical = True`), `high_inp` (`steered = "inp"`), `high_inn` (`steered = "inn"`) on `differential_pair` |
+| `electromigration/electromigration_fixtures.py` | `_Slewing` | No | **Yes** (`pair_slewing.spec` + `pair.bench`) | `balanced` (`typical = True`), `slewing` (`activity(..., steered = ("inn", "inp"))`); never simulated |
+| `electromigration/electromigration_fixtures.py` | `_OneWay` | No | **Yes** (`pair_one_way.spec` + `pair.bench`) | `balanced` (`typical = True`), `high_inp` (`steered = "inp"`) |
+| `electromigration/electromigration_fixtures.py` | `_Wrong` | No | **Yes** (`pair_wrong.spec` + `pair.bench`) | `steered = "tail"` passes `spec_format::check` because `tail` is a port of `differential_pair` (`check.rs:3474` checks port existence, while `steering_problem` in the EM report catches that `tail` has no mirror pair) |
+| `electromigration/electromigration_fixtures.py` | `_Balanced` | No | **Yes** (`pair_balanced.spec` + `pair.bench`) | `balanced` (`typical = True`), `no_steering = "a follower of a DC level"` |
+| `symmetry/operating_point_test.py` | `_MirrorSpec`, `_UnbiasedSpec` | Yes | **Yes** (`mirror.spec`, `mirror_unbiased.spec` + `mirror.bench`) | Real `10 uA` into `iin`, `vdd/2` on `iout` testbench; replaced by Rust tests in **7b**/**7d** |
+| `ledare/layout/check_test.py` | `_MirrorSpec`, `_MirrorSpecWithoutPoint` | Yes | **Yes** (reuse `mirror.spec`, `mirror_unbiased.spec`) | Identical mirror fixture (`check_test.py:210-228`) |
+| `symmetry/calibration_test.py` | `_Undeclared` | No | **No (exception)** | Intentionally not a `Spec` subclass; per step 7's gate ([The steps](#the-steps)), replaced in Rust by a `DataSpec` whose hooks `spec_fixtures` refuses, asserting that refusal's literal words |
+| `symmetry/calibration_test.py` | `BiasedSpec`, `UnbiasedSpec` | No | **Exception** (`BiasedSpec` returns `self.dut` directly without a `TESTBENCH` because currents are mocked; `UnbiasedSpec` converts trivially) | Rust unit tests in `signoff_measure` supply mocked currents and/or synthetic `compile::Fixture`s directly through the `HooksSource` trait |
+| `symmetry/mirror_test.py` | `_BiasedSpec`, `_ClockedSpec`, `_PlannedSpec` | No | **Exception** (unit-test mocks raising `NotImplementedError` or returning `self.dut` to test `symmetry_program.py`) | Never reach the Rust planners; stay local to `mirror_test.py` |
+| `symmetry/symmetry_readings_test.py` | `_Declaring`, `_Refusing` | No | **Exception** (`_Declaring`'s hook raises `AssertionError`; tests `declared_part` alone) | Never reach the Rust planners; Rust `symmetry_readings` tests use `HooksSource` / `DataSpec` |
+| `signoff/readings_test.py` | `_Steering`, `_Following` | No | **Exception** (all hooks raise `AssertionError`; tests Python `declared_part` alone) | Never reach the Rust planners; stay local to `readings_test.py` |
+| `poly_currents/poly_currents_test.py` | `LoadSpec`, `SwitchedSpec`, `BothSpec` | No (synthetic cases only; note `MainTest._run` simulates `BiasedSpec` from `inverters.py` via `pool_readings.in_process`) | **Exception** (`SwitchedSpec`/`BothSpec` raise `AssertionError("not simulated")` to verify `periods=False` never evaluates activities) | Synthetic cases stay local to `poly_currents_test.py` (while `MainTest._run` moves to `local_pool.py` + `inverter_biased.spec` in **7e**); Rust `pool_readings` tests verify the same `periods=False` guard via a panicking `HooksSource` |
+| `symmetry/operating_point_test.py` | `_stack`, `_nested`, `_pulsed` clashing-net testbenches | No | **Exception** (hand-built `Package`s with deliberately clashing inner/outer net names to test `metered`'s `SchematicError`) | Constructed directly as `circuit::Package` fixtures in Rust `transform.rs` unit tests |
+
+**Result:** every single one of the **11** Python `Spec` classes in the four
+Decided 8 shared fixture libraries — and every fixture in the repository that
+actually simulates — converts cleanly to real `.bench` + `.spec` files (checked
+by `spec_fmt` and `spec_format::check`). Every CLI binary reads `DataSpec`
+(`hooks_spec.binpb`) strictly through `spec_fixtures`; only unit tests inside
+`signoff_measure` use the in-memory `HooksSource` trait for the non-simulating
+mock/malformed exceptions above.
+
+### Fixture generators', sweep's and surviving tests' moves
+
+Auditing all seven sign-off fixture generators and all live callers of
+`pool_readings.{main,written,in_process}` at `e57cd53f6` sharpens the table in
+[Sign-off's own measurements](#sign-offs-own-measurements): **five** generators
+actually simulate (all five via `SIMULATED` + `record_readings.py` +
+`recordings_held.py`, holding checked-in `testdata/<case>_<pdk>.readings.txtpb`
+exact on x86 and within `1e-12` off-x86), **two** never simulate, and **six**
+test suites call `pool_readings.main`, `.written` or `.in_process` directly:
+
+| Caller | Today (`e57cd53f6`) | In step 7 |
+| -- | -- | -- |
+| `voltages/voltages_fixtures.py` | `simulated_voltages` (2 cases, first 2 conditions) + `pool_readings.in_process` (`action`) | **7e:** runs `local_pool.py` (`em:plan_rust` + `preparation_merge` + `session_cache`/kernel + `pool_readings_rust`) on the new `.spec` files; `recordings_held` holds all existing `testdata/*.readings.txtpb` exact |
+| `diode_bias/diode_bias_fixtures.py` | `simulated_voltages` (`simulated_dc`, `simulated_cycling`, 1st condition) + `pool_readings.in_process` (`action`) | **7e:** runs `local_pool.py` on `diode_both.spec` / `inverter_biased.spec`; `recordings_held` holds all existing recordings exact |
+| `high_voltage_wells/high_voltage_wells_fixtures.py` | `simulated_voltages` (`activity_simulated`, first 2 conditions) + `pool_readings.in_process` (`simulated`) | **7e:** runs `local_pool.py` on `inverter_logic.spec` / `inverter_biased.spec`; `recordings_held` holds all existing recordings exact |
+| `hot_carriers/hot_carriers_fixtures.py` | `pool_readings.in_process` (`simulated`, both EM pool and channels pool) | **7e:** runs `local_pool.py` (`em:plan_rust` + `hot_carriers:plan_rust` + `preparation_merge` + kernel + `pool_readings_rust`); `recordings_held` holds all existing recordings exact |
+| `resistor_currents/resistor_currents_fixtures.py` | `pool_readings.in_process` (`simulated`) | **7e:** runs `local_pool.py` on `loaded.spec`; `recordings_held` holds all existing recordings exact |
+| `electromigration/electromigration_fixtures.py` | **Does not simulate** (`pool_readings.of_spec` with made-up callbacks `_alike`, `_over`, `_split`, `by_corner`, `_unsimulated`) | **7e:** switches its `Spec` classes to the new `.spec` files (Decided 8) via `data_spec` / synthetic `pool_readings.of_spec`; zero simulations |
+| `signoff/conformance_fixtures.py` (and `conformance_test.py:1217`) | **Does not simulate** (`pool_readings.of_spec` with made-up currents/voltages + `operating_point.flat_devices`) | **7e:** uses `loaded.spec` (via `data_spec`) and extracted `flat_devices`; zero simulations |
+| `ledare/sweep/sweep.py` | `preparation.local` for EM + channel pools (:673); `operating_point.measure` (:949) and `operating_point.passive_units` (:958) for symmetry | **7e:** runs `local_pool.py` (all 5 Rust planner/readings binaries + `preparation_merge` + `session_cache` + Rust kernel) for EM, channels and symmetry, with per-variant `Loaded` inputs |
+| `ledare/layout/check_test.py` | Calls `symmetry/read.py:main`, `calibration.catalog`, `preparation.local` on `_MirrorSpec` | **7e:** runs `local_pool.py` (`symmetry:plan_rust` + `preparation_merge` + kernel + `symmetry:read_rust`) on `mirror.spec` / `mirror_unbiased.spec` |
+| `ledare/sweep/sweep_test.py` | Calls `pool_readings.main` (:1372) and `pool_readings.in_process` (:1396) | **7e:** migrates both to `pool_readings_rust` and `local_pool.py` |
+| `ledare/sweep/pool_checks_test.py` | Calls `pool_readings.in_process` (:113) on `protected_inverter` with `BiasedSpec` | **7e:** migrates to `local_pool.py` + `inverter_biased.spec` |
+| `ledare/signoff/poly_currents/poly_currents_test.py` | `MainTest._run` (:457) simulates `inverter` via `pool_readings.in_process` (not synthetic-only); earlier tests use synthetic `of_spec` | **7e:** migrates `MainTest._run` to `local_pool.py` + `inverter_biased.spec`; synthetic `of_spec` cases stay local |
+| `ledare/signoff/readings_test.py` | Calls `pool_readings.written` (action error, missing/unparseable result, no-lifetime, no-hooks cases) and `pool_readings.in_process` (`test_the_action_writes_what_a_sweep_reads`) | **7c:** ports action/written error and exact-double cases to `pool_readings_tests.rs`; **7e:** migrates `test_the_action_writes_what_a_sweep_reads` to `pool_readings_rust` vs `local_pool.py` |
+| `ledare/signoff/hot_carriers/channel_readings_test.py` | Calls `pool_readings.written` (:184), `pool_readings.main` (:302), `pool_readings.in_process` (:338) | **7c:** ports `written`/`main` isolation cases to `pool_readings_tests.rs`; **7e:** migrates `in_process` case to `local_pool.py` |
+| `ledare/signoff/electromigration/electromigration_report_test.py` | Calls `plan.main` and `pool_readings.main` (:102) | **7f:** migrates to `em:plan_rust` + `pool_readings_rust` |
+
+**Surviving behaviours of `operating_point_test.py` (all 24 cases accounted for
+before step 8 deletes `operating_point_test.py`):**
+
+- **Transformations & direct terminal reads (4 cases):**
+  `test_a_mirrors_currents`, `test_the_bench_places_the_block_once`,
+  `test_a_transient_of_the_devices_placed_in_the_bench`,
+  `test_a_bench_with_a_net_named_as_one_inside` -> ported to `signoff_measure`'s
+  `transform_tests.rs` / `extract_tests.rs` in **7b**.
+- **Unit & passive physics / model spreads (`UnitSigmaTest` 2 cases +
+  `PassiveUnitsTest` 4 cases = 6 cases):** `test_the_current_mirrors_unit`
+  (GF180MCU NMOS 5.2 mV Pelgrom spread & 0.8963 lower/estimate ratio),
+  `test_a_pmos_and_sky130`, `test_gf180mcuDs_poly_with_ledares_estimate` (6345
+  Ω, 1.95 % spread vs declined 0 spread), `test_gf180mcuDs_mim` (54.5 fF),
+  `test_sky130s_poly_by_its_models` (21,726 Ω, 1.880 %),
+  `test_sky130s_mim_by_its_models` (19.96 fF, 1.331 %) -> ported to Rust
+  integration tests driving `symmetry:plan_rust` + `//ledare/sim/solver:kernel`
+  - `symmetry:read_rust` in **7d**.
+- **Chunking, condition preservation, sample-order reduction & prefix reuse
+  (`CalibrationConditionTest` 2 cases + `CalibrationSchedulingTest`'s
+  chunking/order invariants 2 cases + `MeasureTest` 2 cases = 6 cases):**
+  `test_preserves_dimensions_and_the_original_condition`,
+  `test_respects_unbatched_and_larger_pdk_sessions` (0->1, 1->1, 8->32, 64->64),
+  original-order reduction & canonical-chunk prefix reuse of
+  `test_mosfet_requests_and_estimate_match_sample_order` and
+  `test_passive_requests_estimate_and_mean_match_sample_order`, and
+  `test_the_specs_operating_point` / `test_a_spec_that_declares_none` -> ported
+  to `symmetry_plan_tests.rs` / `symmetry_readings_tests.rs` in **7d** and to
+  `local_pool.py`'s session-cache prefix-reuse test in **7e**.
+- **Retired in step 8 (8 cases):** only Python's `_map_samples` /
+  `simulator._cache` LRU-scheduling tests (`SampleSchedulingTest` 6 cases +
+  `CalibrationCacheTest` 2 cases) retire with `operating_point.py`.
+
+Note on partial-condition cases (`voltages_fixtures.py`,
+`diode_bias_fixtures.py`, `high_voltage_wells_fixtures.py` simulating the first
+1 or 2 conditions): `em:plan_rust` and `pool_readings_rust` accept an optional
+`--max-conditions=<n>` flag used only by those fixtures' recordings so they keep
+their fast 1–2 condition runtime and match every checked-in
+`testdata/<case>_<pdk>.readings.txtpb` byte-for-byte.
+
+### What the port reproduces and step 4 review lessons carried over
+
+**Exact semantics reproduced by `signoff_measure`:**
+
+- **Deck bytes and options:** `unit_bench` (`units`, `M1`/`M2`, `I1`/`I2` signed
+  by polarity), `passive_bench` (`passive_units`, `U1`/`U2`, `V1`/`V2` driven at
+  **`1 V` DC** for resistors and **`0 V` DC plus `1 V` AC** at `1 MHz` for
+  capacitors), `current_probes` (`<inst>.<net>`), `held_devices` (`held`,
+  `VHELD<k>_<t>`, `HELD<k>`), `metered` (`metered`, `metered<k>_<t>`,
+  `VMETERED<k>_<t>`, `METERED<k>`, inner-net clash refusal), 32-seed
+  `session_seeds` chunks (`max(32, monte_carlo_session)` when
+  `monte_carlo_session > 1` else `1`, simulating complete chunks including
+  unused tail seeds `97..128` while reducing only `1..=100` in original sample
+  order), and `.options savecurrents_bsim4` immediately before `.control`.
+- **Waveform & channel extraction:** `period` slicing and linear endpoint
+  interpolation matching `entering.py:period` (`np.interp`), BSIM4 static drain
+  current vector match `channel_vector` (rejecting 0 or >1 matches), signed by
+  `V_DS` (`v(d) - v(s)`).
+- **Readings encoding, manifest state & error isolation:** exact `READERS`
+  matrix for all 9 pool checks (`dut`, `currents`, `voltages`, `periods`,
+  `channels`, `steering`, `children`), exact
+  `PoolReadings`/`HotCarriersReadings`/ `SymmetryReadings` deterministic
+  protobuf bytes, exact `PreparedInvocation.id`, `WorkflowState.type_name`
+  (`ledare.CalibrationState`) and deterministic `CalibrationState` encoding
+  across every stage including terminal stages, exact `pool_measuring.ERRORS`
+  (`error` field) vs `readings.FAILURES` (`failure_type` + `failure` fields)
+  isolation, exact `naming_problem` and `compare::symmetric` refusal ordering in
+  `symmetry/read_rust`, and `statistics::sigma().lower` (95% chi-squared lower
+  bound) in original sample order `1..=samples`.
+
+**Step 4 review lessons carried directly into step 7:**
+
+1. **Derive required pool, stage and readings label sets independently outside
+   the comparison:** every comparison gate (**7c**, **7d**) derives its expected
+   pool set from `bazel query` (matching `pool_gate`'s default query: **223** EM
+   pools, **223** channel pools, **221** symmetry pools = **667** sign-off
+   pools), its expected stage set `0..=final_stage` (**terminal stage
+   included**), and its expected readings target set **by rule kind**
+   (`kind("^_pool_readings rule$", (//blocks/... + //ledare/... + //framework_tests/...))`
+   -> **223** `_pool_readings` targets × 9 checks = **2,007** files, and
+   `kind("^_symmetry_readings rule$", (//blocks/... + //ledare/... + //framework_tests/...))`
+   -> **221** `_symmetry_readings` targets — never by a target-name glob)
+   independently of the comparison loop, failing on any missing or extra entry.
+   Every `manual` parity and comparison target is invoked explicitly by label in
+   its MR's gate.
+2. **Carry over step 4's exact `pool_gate` recipe:** two-pass warmed-cache
+   `pool_gate list --pairing` and strict `compare` in one checkout and one Bazel
+   output base with identical Bazel flags (e.g.
+   `--jobs=12 --local_resources=cpu=12 --local_resources=memory=8192`) and an
+   invocation-bound `--execution_log_json_file` verified against the exact Bazel
+   invocation ID, proving **0 `LedareSimulate`** (`0 cache_hit, 0 executed`) on
+   every MR.
+3. **Land Python-baseline smoke tests BEFORE swaps and deletions:** compact
+   end-to-end smoke tests in `framework_tests/private` (with size comments, on
+   real pools `ota`, `voltage_divider`, `cdac`, `double_tail`) capture their
+   expected outputs from the live Python build and land in **7e** (before
+   **7f**, **7g**, **7h** and step 8), so every swap and deletion is gated by
+   independently recorded Python-baseline expectations.
+4. **Whole results, literal words and narrow identity scopes:** every ported
+   Rust unit test asserts whole decoded protos/strings and exact error words,
+   tests independent error/refusal branches separately, and names the Python
+   case it replaces. **7f** passes
+   `--allow-identity-changes=electromigration_simulations,channel_simulations`
+   (never `signoff`) and asserts the exact **446** changed identities; **7g**
+   passes `--allow-identity-changes=symmetry_simulations` (never `signoff`) and
+   asserts the exact **221** changed identities.
+5. **Uncached/bounded raw reads and measured peak RSS:** `spec_decode` bypasses
+   `Results::file`'s unbounded `self.read` cache for transient raw plots and
+   uses a 1-entry eviction slot grouped by combined-session digest for combined
+   sessions. **7c** measures single-CPU peak RSS (`/usr/bin/time -v`) of both
+   `pool_readings_rust` and **7c**'s comparison binary on a large post-layout
+   transient pool (`double_tail_sky130A` / `strongarm_sky130A` /
+   `buck_stage_sky130A`) and sets test sizes and concurrency from those
+   measurements.
+
+### Calibration's mismatch phase: why the strict gate is enough
+
+Every mismatch calibration bench contains two single-unit devices (`M1`/`M2` in
+`units`, `U1`/`U2` in `passive_units`, unit index `0`), so `exact_sum` is a
+singleton (`n = 1`) and every draw is a single `normal_inv_cdf(u)` rounded to
+`.12g`. Direct evaluation of all **3,072** `(seed, device, parameter)` draws
+across seeds `1..=128` for all 7 varying calibration classes (`gf180` MOSFET
+`mis_k`/`mis_vth`, `sky130` MOSFET `nfactor`/`toxe`/`voff`/`vth0`, `gf180` MIM
+`c_c0`, `gf180` `ppolyf_u` `mis_r`, `gf180` `ppolyf_u_1k` `r_rsh0`, `sky130`
+`res_high_po_0p35` `res_match`/`rend`, `sky130` MIM `czero`) yields **0 `f64`
+differences** and **0 `.12g` differences** between CPython 3.12's
+`statistics.NormalDist.inv_cdf` and the AS 241 `PPND16` formula in
+`ledare/sim/compile/mismatch.rs`, consistent with step 4h (`!1751`, 0 changed
+requests across 12,642 spec-pool MC simulations).
+
+Because the probe found zero dealt-value differences across every draw the 41
+active symmetry pools make (≤ 58 calibrations, ≤ 232 pool-stage requests, ≤ 208
+unique cross-pool sessions, ~2–2.6 CPU-minutes worst-case solver CPU), **7d**
+and **7g** run **strict** comparison — any request or manifest difference fails,
+with **0 `LedareSimulate`** (`0 cache_hit, 0 executed`), no `pool_gate` change,
+and no `CalibrationState` pairing (see [Not chosen](#not-chosen)). That also
+catches any bug in seed grouping or ordering, device identities, estimate
+scales, compiler output, or `preparation_merge` membership unconditionally. If
+the strict gate ever unexpectedly failed on a calibration dealt value anyway,
+the MR stops and reports it: the author shows by hand what changed, and the lead
+decides whether to accept the few CPU-minutes of resimulation without carrying
+gate code for it.
+
+### The MRs of step 7
+
+```mermaid
+flowchart LR
+  S5["Main e57cd53f6 (Steps 0-5 merged)"] --> M7a["7a: compile.proto + estimates_rust/_estimates + marks + uncached raw_plots + symmetry collect"]
+  M7a --> M7b["7b: signoff_measure core (identity.proto, transform, extract, hooks)"]
+  M7b --> M7c["7c: EM & channel planners + pool_readings_rust + RSS check"]
+  M7b --> M7d["7d: symmetry planner + read_rust + calibration & physics ports"]
+  M7c --> M7e["7e: Decided 8 .spec + local_pool.py + sweep/fixtures + Python smoke baselines"]
+  M7d --> M7e
+  M7e --> M7f["7f: Swap EM & channel pools + pool_readings in Bazel"]
+  M7e --> M7g["7g: Swap symmetry pool + symmetry_readings in Bazel"]
+  M7f --> M7h["7h: Delete step 7 temporary parity & comparison scaffold"]
+  M7g --> M7h
+```
+
+| MR | Scope | Approx. size | Comparison target (`manual`) | Depends on |
+| -- | -- | -- | -- | -- |
+| **7a** | `compile.proto` (`session_seeds`, `device_currents`) + `sim_compile`; `//ledare/pdk:estimates_rust` (sole implementation of `taken`, `own_figure`, `dealt` + shared `resting_words`/`resting_of_cell` reused by `ledare/spec/words.rs:223`) + private `//ledare/pdk:estimates_extension` (`ledare.pdk._estimates`) wrapped by `estimates.py` + `pdks_and_tools.md`; `marks::naming_error`; `spec_decode` uncached/1-entry-bounded `raw_plots`; `signoff_symmetry` single-pass `Spreads::Collecting` | ~650–850 lines | `//ledare/signoff/measure:step7a_parity_test` vs Python `operating_point.resting`, `channels.channel_deck`, `extracted_marks.naming_error`, `symmetry_program.planned` + strict `pool_gate` across all 1,143 pools (including all 476 spec pools fed by `estimates.py` -> `ledare/spec/dut`: **0** request diffs, **0 `LedareSimulate`**) | Main `e57cd53f6` |
+| **7b** | `signoff_measure` core: `identity.proto` (shared `PoolIdentity` contract incl. empty pools), `transform.rs` (reusing `signoff_devices::flat_devices`), `extract.rs` (`period` + uncached channel/terminal readers), `hooks.rs` (`HooksSource`, `DataSpecHooks`, `use_of`, `conditions_of`) + ported unit tests | ~850–1,050 lines + ~600 test | `//ledare/signoff/measure:transform_parity_test` vs Python on real blocks (`ota`, `double_tail`, `cdac`, `voltage_divider`, `folded_cascode`, `dac_comparator`, `resistor_preamp`) (invoked explicitly in gate) | 7a |
+| **7c** | EM 2-stage & channel 1-stage Rust planners + `pool_readings_rust` binary (`children_of` via `declarations.binpb`) + ported `simulation_test`/`channels_test`/`readings_test`/`channel_readings_test` cases + peak-RSS measurement on large post-layout transient | ~700–900 lines + ~450 test | Full-repo comparison across independently queried **223** EM pools (`stage_0..=2`), **223** channel pools (`stage_0..=1`) and **223** `_pool_readings` targets queried by rule kind (×9 checks = 2,007 files): whole manifests (terminal stage included), all requests, and all readings **byte-identical** | 7b |
+| **7d** | Symmetry 3-stage calibration Rust planner + `symmetry:read_rust` binary linking `signoff_symmetry` + 1-to-1 Rust port of `calibration_test.py`'s 10 cases & `operating_point_test.py`'s surviving physics/chunking cases | ~800–1,000 lines + ~650 test | Strict full-repo comparison across independently queried **221** live `symmetry_simulations` pools (`stage_0..=3`, terminal stage included) & **221** `_symmetry_readings` targets queried by rule kind: whole manifests (ignoring only `Preparation.identity`), all requests, and all readings **byte-identical**, **0 `LedareSimulate`** | 7b |
+| **7e** | Decided 8 `.bench`/`.spec` conversions (all 11 shared fixture `Spec`s + mirror specs); `local_pool.py` (per-variant `Loaded` inputs, `preparation_merge`, direct terminal manifest write carrying `combined`, model roots, worker limits, finite timeout, session reuse, failure isolation); swap `sweep.py`, all 5 simulating fixture generators, `layout/check_test.py`, `sweep_test.py`, `pool_checks_test.py`, `readings_test.py`, `poly_currents_test.py`, `channel_readings_test.py`; land Python-baseline `framework_tests/private` smoke tests | ~750–1,050 lines | All 5 `recordings_held` suites exact (0 golden edits) + Python-baseline whole-report sweep comparison (schematic-only, post-layout, overridden parameter, failed pool) + `framework_tests/private` smoke tests | 7c, 7d |
+| **7f** | Swap `electromigration_simulations`, `channel_simulations` and `_pool_readings` in `simulation.bzl`/`ledare.bzl` onto 3 shared Rust binaries; delete 663 per-block `py_binary` tools; update `pool_estimates.bzl`, `known_failure_test/BUILD.bazel`, `electromigration_report_test.py`, `simulations.md`, `specs.md`, `netlists_and_simulation.md`, `verification.md` | ~300–450 lines | `pool_gate` across all **1,143** pools (`--allow-identity-changes=electromigration_simulations,channel_simulations`, exact **446** changed identities, **0** request diffs, **0** `LedareSimulate`, invocation-bound log) + byte-identical readings & reports | 7e |
+| **7g** | Swap `symmetry_simulations` and `_symmetry_readings` in `simulation.bzl`/`ledare.bzl` onto 2 shared Rust binaries; delete 442 per-block `py_binary` tools; update `known_failure_test/BUILD.bazel`, `symmetry_readings_test.py`, `simulations.md`, `specs.md`, `netlists_and_simulation.md`, `verification.md` | ~250–400 lines | Strict `pool_gate` across all **1,143** pools (`--allow-identity-changes=symmetry_simulations`, exact **221** changed identities, **0** request/manifest diffs, **0 `LedareSimulate`**, invocation-bound log) + byte-identical `SymmetryReadings` & `SymmetryReport` | 7e |
+| **7h** | Delete step 7's temporary parity & comparison scaffold from **7a**, **7b**, **7c**, **7d** (leaving deletion of the 14 replaced Python files [4,662 gross lines, est. ~4,200 net] to step 8 per [The steps](#the-steps) item 8) | ~-900 lines | Strict `pool_gate` vs 7g (**0** diffs of any kind, **0** `LedareSimulate`) + **7e** Python-baseline smoke tests pass | 7f, 7g |
+
+#### Detailed per-MR plan
+
+- **7a. `sim_compile` extensions, `estimates_rust` + `_estimates` PyO3 binding,
+  `marks::naming_error`, uncached/bounded `spec_decode` raw plots, and
+  `signoff_symmetry` single-pass collection.**
+
+  - *Scope, files and size (~650–850 lines):*
+    - `ledare/sim/compile/{compile.proto,adapt.rs,deck.rs,adapt_tests.rs,deck_tests.rs}`:
+      add `repeated uint32 session_seeds = 12;` to `Condition` and
+      `bool device_currents = 5;` to `Simulation`; honour explicit
+      `session_seeds` (validating membership of `seed`); emit
+      `.options savecurrents_bsim4` immediately before `.control` when
+      `device_currents` is true and refuse shared sessions with
+      `"a channels' simulation shares no session"`. Update
+      [specs.md, Measurement types](../decisions/specs.md#measurement-types) for
+      `session_seeds` on `Condition`.
+    - `ledare/pdk/{estimates.rs,estimates_tests.rs,estimates_extension.rs,estimates_extension_test.py,estimates.py,BUILD.bazel}`,
+      `ledare/spec/{words.rs,BUILD.bazel}`, and
+      [pdks_and_tools.md](../decisions/pdks_and_tools.md):
+      - New `//ledare/pdk:estimates_rust` as the **only** implementation of
+        `taken`, `own_figure`, `dealt` (returning plain `Dealt` structs with no
+        dependency on `ledare/sim/compile`), and the shared `resting` phrase
+        formatter (`resting_words`, `firmness_words`/`estimated_words`,
+        `resting_of_cell`), linking only `:estimate_part_rust_proto`,
+        `:pdk_rust_proto`, `//ledare/quantity:quantity_rust`, and
+        `//ledare:python_format_rust` (preserving exact Python `ValueError`
+        wording and float formatting).
+      - New private PyO3 extension `//ledare/pdk:estimates_extension`
+        (`ledare.pdk._estimates`, `visibility = ["//visibility:private"]`,
+        tested by `//ledare/pdk:estimates_extension_test` covering every
+        `taken`, `own_figure`, and `dealt` success path and exact `ValueError`
+        wording, including non-positive/NaN float formatting).
+        `ledare/pdk/estimates.py`'s `taken`, `own_figure`, and `dealt` become
+        thin wrappers over `_estimates` (keeping every error word held by
+        `estimates_extension_test.py`, `estimates_test.py`, `dut_test.py`, and
+        `sweep_test.py`), eliminating any duplicate Python copy. The wrappers
+        keep today's contract exactly: `dealt` still returns
+        `tuple[mismatch.Estimated, ...]`, built in Python from the Rust `Dealt`
+        structs in their order, and the checks raise in today's order. That
+        order is `taken`'s unknown names, then its declined-and-overridden
+        overlap, then each override's figure in sorted name order, all before
+        `dealt` checks each estimate's kind and the length unit.
+        `estimates_extension_test.py` holds that order with inputs that fail two
+        checks at once. Record `ledare.pdk._estimates` in
+        [pdks_and_tools.md](../decisions/pdks_and_tools.md).
+      - Update `ledare/spec/words.rs:223` (`resting(&ChosenMismatch)`) to call
+        `estimates_rust::resting_words` so the four resting phrases live in one
+        non-judging library while keeping `//ledare/spec:reading_rust` tagged
+        `judges` (`reading_imports_test` stays green).
+    - `ledare/layout/extraction/marks.rs`: add `naming_error` and
+      `naming_problem` with unit tests.
+    - `ledare/spec/runner/results.rs`: add an **uncached / 1-entry-bounded**
+      raw-plot reader (`read_raw_plots_uncached` + 1-entry combined-session
+      eviction slot) bypassing `Results::file`'s unbounded `self.read` cache so
+      streaming transient readers never retain previous sessions in RAM, while
+      preserving combined-session unwrapping and `Unread::Data`/`Unread::Io`
+      separation. Add a unit test verifying uncached single-member reads leave
+      `self.read` empty and combined-session reads hold at most one decoded
+      parent `SessionResult`.
+    - `ledare/signoff/symmetry/{calibration.rs,report.rs}`: add
+      `Spreads::Collecting` and `report::plan_calibrations` collecting unique
+      MOSFET `(unit, amperes)` and passive `Device` requests in one pass over
+      `groups::compare_groups`.
+  - *Comparison target (`manual`):*
+    `//ledare/signoff/measure:step7a_parity_test` (temporary parity scaffold
+    removed in **7h**) comparing `estimates_rust::resting_of_cell` vs
+    `operating_point.resting`, `device_currents` decks vs
+    `channels.channel_deck`, `marks::naming_error` vs `extracted_marks`, and
+    `report::plan_calibrations` request order vs `symmetry_program.planned` on
+    `folded_cascode`, `cdac`, `resistor_preamp` and `voltage_divider`.
+  - *Gate:* explicitly invoke
+    `bazel test //ledare/signoff/measure:step7a_parity_test`; run two-pass
+    warmed-cache **strict `pool_gate`** across all **1,143 pools** (explicitly
+    verifying all **476 `spec_simulations`** pools alongside sign-off pools,
+    since `estimates.py` now delegates `taken`/`dealt` to `estimates_rust` and
+    feeds `ledare/spec/dut` -> the deck compiler) in one output base with
+    identical flags and invocation-bound execution log (**0 diffs, 0 identity
+    diffs, 0 `LedareSimulate`** \[`0 cache_hit, 0 executed`\];
+    `LedareMeasurementCompile` and `LedarePlan` rerun once to identical bytes);
+    `//ledare/pdk:{estimates_rust_test,estimates_extension_test,estimates_test,estimates_imports_test,estimate_part_imports_test}`,
+    `//ledare/spec:{reading_rust_test,reading_imports_test}`,
+    `//ledare/spec/dut/...`, `//ledare/sim:kernel_closure_test`,
+    `bazel test //...`.
+  - *Depends on:* main `e57cd53f6` (step 5d merged).
+
+- **7b. `signoff_measure` core: shared pool identity contract, testbench
+  transformations, waveform/channel readers, and `DataSpec` hooks &
+  conditions.**
+
+  - *Scope, files and size (~850–1,050 lines + ~600 lines Rust tests):* create
+    `ledare/signoff/measure/` (`BUILD.bazel`, `identity.proto`, `identity.rs`,
+    `lib.rs`, `transform.rs`, `extract.rs`, `hooks.rs`, `*_tests.rs`).
+    - `identity.proto` & `identity.rs`: shared `PoolIdentity` message and
+      deterministic SHA-256 helper used by both **7c** and **7d**, binding each
+      pool — **including empty pools** — to its pool kind, block label, PDK
+      descriptor bytes, placed circuit `Package` bytes, optional `DataSpec`
+      bytes, parameters and requirements bytes, `DescriptorAnswers` or mismatch
+      `EstimatePart` bytes + declined/override settings, and (for symmetry)
+      extracted SPICE text.
+    - `transform.rs`: `flat_devices` (wrapping `signoff_devices::flat_devices`),
+      `current_probes`, `held_devices`, `metered` (including inner-net clash
+      `SchematicError` wording), `unit_bench`, `passive_bench` (`1 V` DC for
+      resistors; `0 V` DC + `1 V` AC at `1 MHz` for capacitors),
+      `passive_analyses`.
+    - `extract.rs`: `read_currents`, `read_voltages`, `metered_currents`,
+      `metered_voltages`, `passive_values`, `channel_vector`, `channels_of`, and
+      `period` (exact linear boundary interpolation matching `np.interp`,
+      reading via **7a**'s uncached/bounded `spec_decode` reader).
+    - `hooks.rs`: `HooksSource` trait + `DataSpecHooks` wrapping
+      `spec_fixtures::hooks::Hooks` on `DataSpec` (`hooks_spec.binpb`) plus
+      per-variant `Package`/`Pdk`/parameters/requirements bytes, `DeclaredSpec`,
+      `use_of` (`params::extract_lifetime`), and `conditions_of`
+      (`signoff_readings::limit_column`).
+    - Port unit cases from `operating_point_test.py` (all 4 transformation and
+      direct-read tests), `entering_test.py` (`period` boundary & interpolation
+      cases), and `channels_test.py` (`PartsTest`, `ChannelsTest`), naming each
+      replaced Python case.
+  - *Comparison target (`manual`):*
+    `//ledare/signoff/measure:transform_parity_test` (temporary scaffold removed
+    in **7h**) comparing Rust vs Python transformations, `conditions_of`, and
+    readers on real block packages (`ota`, `double_tail`, `cdac`,
+    `voltage_divider`, `folded_cascode`, `dac_comparator`, `resistor_preamp`).
+  - *Gate:* explicitly invoke
+    `bazel test //ledare/signoff/measure:transform_parity_test`,
+    `//ledare/sim:kernel_closure_test`, `bazel test //...` (no production build
+    rules touched).
+  - *Depends on:* 7a.
+
+- **7c. Electromigration & hot-carriers Rust planners and `pool_readings_rust`
+  binary.**
+
+  - *Scope, files and size (~700–900 lines + ~450 lines tests):* add
+    `ledare/signoff/measure/{em_plan.rs,channels_plan.rs,pool_readings.rs}` and
+    three shared binaries: `//ledare/signoff/electromigration:plan_rust`,
+    `//ledare/signoff/hot_carriers:plan_rust`, and
+    `//ledare/signoff:pool_readings_rust`.
+    - Implement `PoolIdentity`-based deterministic pool identity (from **7b**),
+      2-stage EM planning (`Op` with probes + `Tran` on `metered` in stage 0;
+      `held_devices` `Op` in stage 1; terminal stage 2), 1-stage channel
+      planning (`Tran` on `metered` with `device_currents = true`; terminal
+      stage 1), optional `--max-conditions=<n>` for partial-condition fixture
+      recordings, uncached/bounded per-session `raw_plot` decoding (grouping
+      combined Op sessions by parent digest), `children_of` from optional
+      `--declarations` (`declarations.binpb`) + `--child=<field>=<target>`, the
+      9-check `READERS` table, and exact `pool_measuring.ERRORS` /
+      `readings.FAILURES` error isolation.
+    - Port unit cases from `electromigration/simulation_test.py` (`_once` O(n)
+      duplicate check, bare PDK refusal, `conditions_of`, `declared`),
+      `readings_test.py` (`declared_part`, `written` error, missing/unparseable
+      result, no-lifetime, no-hooks and exact-double cases), `channels_test.py`
+      (`SimulatedTest` via `plan_rust` + Rust kernel), and
+      `channel_readings_test.py` (`written`/`main` isolation cases).
+  - *Comparison target (`manual`):*
+    `//framework_tests/private:signoff_em_comparison` (temporary scaffold
+    removed in **7h**): independently derives the required pool, stage and
+    readings label sets via `bazel query` (**223** EM pools `stage_0..=2` and
+    **223** channel pools `stage_0..=1`, each including the 2 manual pools of
+    `//ledare/tests/estimates_test`'s `transistor_column_declined` and
+    `transistor_column_overridden` fixtures, and **223** `_pool_readings`
+    targets queried by rule kind —
+    `kind("^_pool_readings rule$", (//blocks/... + //ledare/... + //framework_tests/...))`
+    — × 9 checks = **2,007** files, including the 18 of the two targets that
+    those pools feed,
+    `//ledare/tests/estimates_test:{transistor_column_declined_readings,transistor_column_overridden_readings}`,
+    which a `*_electromigration_readings` name glob would miss), fails on any
+    missing or extra pool/stage/file, compares **whole `Preparation` manifests
+    across every stage `0..=final_stage` (terminal stage included)** ignoring
+    only `Preparation.identity`, compares every `SessionRequest`
+    **byte-for-byte**, and compares every `PoolReadings` and
+    `HotCarriersReadings` file **byte-for-byte**, checking an invocation-bound
+    `--execution_log_json_file` on warmed cache to prove **0 `LedareSimulate`**
+    executions.
+  - *Memory measurement:* measure single-CPU peak RSS (`/usr/bin/time -v`) of
+    `pool_readings_rust` and of `signoff_em_comparison` on a large post-layout
+    multi-corner transient pool (`double_tail_sky130A` / `strongarm_sky130A` /
+    `buck_stage_sky130A`), record the figures in the MR description, and set
+    test `size` and concurrency from those measurements.
+  - *Gate:* explicitly invoke `signoff_em_comparison` (0 diffs across all 223 EM
+    pools, 223 channel pools and 2,007 readings files), peak-RSS figures
+    recorded, `//ledare/sim:kernel_closure_test`, `bazel test //...`.
+  - *Depends on:* 7b.
+
+- **7d. Symmetry calibration Rust planner, `symmetry:read_rust` binary, and
+  1-to-1 Rust ports of `calibration_test.py` and `operating_point_test.py`.**
+
+  - *Scope, files and size (~800–1,000 lines + ~650 lines tests):* add
+    `calibration_rust_proto` (`buffa_rust_library`, `ordered_maps = True`) to
+    `ledare/signoff/symmetry/BUILD.bazel`,
+    `ledare/signoff/measure/{symmetry_plan.rs,symmetry_readings.rs}`, and two
+    shared binaries: `//ledare/signoff/symmetry:plan_rust` and
+    `//ledare/signoff/symmetry:read_rust`.
+
+    - Phase 0 (`stage_0`): typical DC state `Op` with probes — or jump directly
+      to phase 2's passive units in `stage_0` when no typical DC state exists
+      but `needs_units` yields calibrations. Phase 1: `held_devices` `Op`. Phase
+      2: single-pass `signoff_symmetry::report::plan_calibrations` +
+      `SAMPLES = 100` in complete 32-seed `session_seeds` chunks
+      (`max(32, monte_carlo_session)` when `> 1` else `1`) dealing
+      `estimates_rust::dealt` and recording `estimates_rust::resting_of_cell`.
+      Phase 3: terminal `CalibrationState` written to manifest preserving
+      `PreparedInvocation.id`,
+      `WorkflowState.type_name = "ledare.CalibrationState"`, and deterministic
+      encoding. Empty symmetry pools still write `Preparation.identity` from
+      `PoolIdentity` (**7b**).
+
+    - `read_rust`: exact refusal order of `symmetry/read.py` (`naming_problem`
+      -> circuit/spec/pool/reduction -> `compare::symmetric` -> `declared_part`
+      -> `external_spice::parse`), reducing complete populations in original
+      sample order `1..=samples` via `statistics::sigma().lower`.
+
+    - Port `mirror_test.py`'s `PlannerTest`, `symmetry_readings_test.py`'s
+      `read.main` cases, `operating_point_test.py`'s 6 unit/passive physics
+      cases (`UnitSigmaTest` + `PassiveUnitsTest`) and 6 chunking/condition/
+      sample-order/measure cases (`CalibrationConditionTest`,
+      `CalibrationSchedulingTest` order/chunking invariants, `MeasureTest`),
+      plus all **10 cases of `calibration_test.py`** mapped 1-to-1 per
+      [The steps](#the-steps):
+
+      | `calibration_test.py` case | Rust port in `signoff_measure` (`symmetry_plan_tests.rs` / `symmetry_readings_tests.rs`) |
+      | -- | -- |
+      | `test_requests_are_deduplicated_and_comparisons_are_unchanged` | Ported: deduplicated MOSFET requests produce unchanged `groups::compare_groups` results against direct `sigma().lower` |
+      | `test_declared_and_serial_calibration_requests_match` | Ported: declared phase-2 requests use complete 32-seed `session_seeds` chunks on both PDKs, covering MOSFET + passive units and incomplete final chunks (`samples = 35` -> chunks `1..32`, `33..64`) |
+      | `test_sky130_sessions_stay_in_one_action` | Ported: 67 samples on `sky130A` emit 3 complete 32-seed sessions (`1..32`, `33..64`, `65..96`) and reduce only `1..=67` |
+      | `test_no_operating_point_and_off_groups_need_no_samples` | Ported: no spec, `no_dc_state` spec, and off groups (`I_d = 0`) emit zero phase-2 calibrations while retaining `has_operating_point` when biased |
+      | `test_incomplete_stale_and_misassigned_samples_fail` | Ported: missing, duplicate, misassigned or extra sample, stale `plan_digest`, and mismatched circuit/SPICE identity all fail reduction with literal error words (batch-index cases retired with `batch`) |
+      | `test_capacitors_units_without_an_operating_point` | Ported: MIM capacitor group without DC state plans 1 passive unit in `stage_0` (phase 2) with `"with the `mim` mismatch..."` `resting` and reduces `spread` + `value` |
+      | `test_capacitors_in_series_plan_no_units` | Ported: series capacitors share no common net, yielding empty `calibrations` and empty pool |
+      | `test_the_specs_declarations_are_read_of_its_class` | Ported (both outcomes apart): `None` spec plans capacitor units; malformed `DataSpec` refused by `spec_fixtures` fails planning with `spec_fixtures`'s literal words (not treated as spec-less) |
+      | `test_simulator_errors_fail_the_action` | Ported: a failed solver session in the pool fails stage advance / reading with the solver's literal words |
+      | `test_only_this_batchs_samples_are_simulated` | Retired with dead `calibration.batch` (each pool session runs once in its own solver action) |
+
+  - *Comparison target (`manual`):*
+    `//framework_tests/private:signoff_symmetry_comparison` (temporary scaffold
+    removed in **7h**): independently derives the required pool, stage and
+    readings label sets via `bazel query` (**221** live `symmetry_simulations`
+    pools `stage_0..=3`, terminal stage included, and **221**
+    `_symmetry_readings` targets queried by rule kind —
+    `kind("^_symmetry_readings rule$", (//blocks/... + //ledare/... + //framework_tests/...))`),
+    fails on any missing or extra pool/stage/file, compares **strictly**: whole
+    `Preparation` manifests across every stage `0..=3` (ignoring only
+    `Preparation.identity`), every `SessionRequest`, and every
+    `SymmetryReadings` file **byte-for-byte**, and checks the invocation-bound
+    `--execution_log_json_file` on warmed cache to prove **0 `LedareSimulate`**
+    (`0 cache_hit, 0 executed`). Any request or manifest difference fails; if an
+    unexpected calibration dealt-value difference ever occurred, the MR stops
+    and reports what changed by hand for the lead.
+
+  - *Gate:* explicitly invoke `signoff_symmetry_comparison` (strict: **0** diffs
+    across all 221 pools and readings, **0 `LedareSimulate`**), all ported
+    `calibration_test.py` and `operating_point_test.py` cases pass,
+    `//ledare/sim:kernel_closure_test`, `bazel test //...`.
+
+  - *Depends on:* 7b (parallel with 7c).
+
+- **7e. Decided 8 `.spec` conversions, standalone driver `local_pool.py`, swap
+  of all in-process callers, and Python-baseline smoke tests.**
+
+  - *Scope, files and size (~750–1,050 lines):*
+    - Add the `.bench` + `.spec` fixture files (formatted with `spec_fmt` and
+      held by `spec_format::check`) replacing all 11 Decided 8 shared fixture
+      `Spec` classes (`inverters.py` with `period = 2 ns`,
+      `diode_bias_fixtures.py`, `testing.py`, `electromigration_fixtures.py`)
+      plus `mirror.bench`/`mirror.spec`/`mirror_unbiased.spec`.
+    - Add `ledare/signoff/local_pool.py` (~180 lines) implementing the full
+      per-variant standalone pool lifecycle: writes each variant's `circuit`,
+      `pdk`, `parameters`, `requirements`, `pool_answers` / mismatch
+      `EstimatePart`s, optional `declarations` + `--child`, and `extracted`
+      beside `--spec-file=<hooks_spec.binpb>`; on simulated stages
+      (`stage < stages`), invokes the Rust planner to write `plan_<stage>.binpb`
+      and `requests_<stage>/`, runs `//ledare/spec/merge:preparation_merge` to
+      produce merged `stage_<stage>.binpb` (`combined` + `seen_*`),
+      `sessions_<stage>/`, and `mismatch_sessions_<stage>/`, schedules `fresh`
+      sessions via `session_cache.spread` + `map_conditions` under
+      `LEDARE_WORKERS`, and executes sessions via `session_cache.execute` with
+      `models_root` / `mismatch_root` and finite `timeout` (wrapping
+      combined-session failures with member invocation IDs); on the terminal
+      stage (`stage == stages`), invokes the Rust planner with
+      `--simulation-final --simulation-previous=stage_<stages-1>.binpb --simulation-plan-out=stage_<stages>.binpb`
+      (writing directly to the readers' manifest path and skipping the no-op
+      terminal merge, matching `preparation.local:655-657`, while the planner
+      copies `previous.combined` and `seen_*` verbatim from
+      `stage_<stages-1>.binpb` to match Bazel `_pool`'s terminal manifest
+      byte-for-byte); passes `stage_<stages>.binpb` (and `stage_1.binpb` for
+      channels) plus all result directories to `pool_readings_rust` /
+      `symmetry:read_rust`; and preserves session reuse and per-check failure
+      isolation. Include a unit test confirming canonical 32-seed prefix reuse
+      in `session_cache` (carrying over `CalibrationSchedulingTest`'s prefix
+      invariant).
+    - Migrate `ledare/sweep/sweep.py` (EM, channels and symmetry readings), all
+      **5 simulating fixture generators** (`voltages_fixtures.py`,
+      `diode_bias_fixtures.py`, `high_voltage_wells_fixtures.py`,
+      `hot_carriers_fixtures.py`, `resistor_currents_fixtures.py`),
+      `ledare/layout/check_test.py`, `ledare/sweep/sweep_test.py`,
+      `ledare/sweep/pool_checks_test.py`, `ledare/signoff/readings_test.py`
+      (`test_the_action_writes_what_a_sweep_reads`),
+      `ledare/signoff/hot_carriers/channel_readings_test.py` (`in_process`), and
+      `ledare/signoff/poly_currents/poly_currents_test.py` (`MainTest._run`)
+      onto `local_pool.py` / the Rust binaries.
+    - Update `electromigration_fixtures.py` and `conformance_fixtures.py` to use
+      the new `.spec` files (via `data_spec` + synthetic
+      `pool_readings.of_spec`).
+    - **Land Python-baseline smoke tests in `framework_tests/private`** (with
+      size comments, mirroring step 5c): capture expected `PoolReadings`,
+      `HotCarriersReadings` and `SymmetryReadings` baselines from the **live
+      Python Bazel build** (still active before **7f**/**7g**) on real pools
+      (`ota`, `voltage_divider`, `cdac`, `double_tail`) and pin `plan_rust`,
+      `pool_readings_rust`, `read_rust` and `local_pool.py` against those
+      independently recorded Python baselines.
+  - *Gate:*
+    1. All 5 `recordings_held` suites pass with **0 golden edits** to
+       `testdata/*.readings.txtpb`.
+    2. **Whole Python-baseline sweep comparison:** before vs after **7e**, whole
+       sweep reports match on (a) a schematic-only variant, (b) a post-layout
+       variant, (c) a variant with an overridden parameter, and (d) a
+       failed-pool case (verifying per-variant hook inputs, session reuse, and
+       per-check error isolation).
+    3. New `framework_tests/private` Python-baseline smoke tests pass.
+    4. Two-pass warmed-cache strict `pool_gate` (**0 diffs, 0 identity diffs, 0
+       `LedareSimulate`**, invocation-bound log — Bazel pool rules unchanged),
+       `//ledare/sim:kernel_closure_test`, `bazel test //...`.
+  - *Depends on:* 7c and 7d.
+
+- **7f. Swap `electromigration_simulations`, `channel_simulations` and
+  `_pool_readings` in Bazel onto Rust.**
+
+  - *Scope, files and size (~300–450 lines):*
+    - `ledare/spec/simulation.bzl` & `ledare/ledare.bzl`: switch
+      `electromigration_simulations`, `channel_simulations` and `_pool_readings`
+      to the three shared Rust binaries
+      (`//ledare/signoff/electromigration:plan_rust`,
+      `//ledare/signoff/hot_carriers:plan_rust`,
+      `//ledare/signoff:pool_readings_rust`); pass `--descriptor`,
+      `--spec-file=<hooks_spec.binpb>`, optional `--declarations` and
+      `--child=<field>=<target>`; remove `--generator` and delete the three
+      per-block `py_binary` tool rules (`663` targets eliminated).
+    - Update analysis tests in `ledare/tests/estimates_test/pool_estimates.bzl`
+      (preserving `absent_inputs = ["estimated_licon_electromigration"]`) and
+      `ledare/tests/known_failure_test/BUILD.bazel`
+      (`mismatched_parent_readings_test`), plus
+      `ledare/signoff/electromigration/electromigration_report_test.py`.
+    - Update [simulations.md](../simulations.md),
+      [specs.md, The format of benches and specs](../decisions/specs.md#the-format-of-benches-and-specs)
+      & [specs.md, The runner](../decisions/specs.md#the-runner) (EM/channel
+      planners and `pool_readings_rust` now read hooks from `spec_fixtures`
+      directly),
+      [netlists_and_simulation.md](../decisions/netlists_and_simulation.md) and
+      [verification.md](../decisions/verification.md) (EM pool rules, hot
+      carrier `device_currents`, fixture generators).
+  - *Gate:*
+    1. Two-pass warmed-cache `pool_gate` across all **1,143 pools** (one output
+       base, identical flags, invocation-bound `--execution_log_json_file`) with
+       `--allow-identity-changes=electromigration_simulations,channel_simulations`
+       (never `signoff`, and **no** `--allow-dealt-mismatch`): **0 request
+       diffs**, **0 `LedareSimulate`** (`0 cache_hit, 0 executed`), and assert
+       the exact set of changed identities equals the independently queried
+       **446** EM + channel pools (**223** EM + **223** channel; 0 symmetry, 0
+       spec).
+    2. Every one of the 9 pool checks' readings files (`PoolReadings`,
+       `HotCarriersReadings`) across all **223** `_pool_readings` targets
+       (queried by rule kind: 2,007 files) and every pool check report across
+       all blocks **byte-identical**.
+    3. **7e**'s Python-baseline smoke tests, `//ledare/sim:kernel_closure_test`,
+       `bazel test //...`, `bazel build --config=lint //...`.
+  - *Depends on:* 7e.
+
+- **7g. Swap `symmetry_simulations` and `_symmetry_readings` in Bazel onto
+  Rust.**
+
+  - *Scope, files and size (~250–400 lines):*
+    - `ledare/spec/simulation.bzl` & `ledare/ledare.bzl`: switch
+      `symmetry_simulations` and `_symmetry_readings` to the two shared Rust
+      binaries (`//ledare/signoff/symmetry:plan_rust`,
+      `//ledare/signoff/symmetry:read_rust`); pass `--descriptor`, mismatch
+      `--estimate=<pdk>_<name>_read_binpb`, `--declined-estimate`,
+      `--estimate-override`, and `--spec-file=<hooks_spec.binpb>`; remove
+      `--generator` and delete the two per-block `py_binary` tool rules (`442`
+      targets eliminated).
+    - Update analysis tests in `ledare/tests/known_failure_test/BUILD.bazel`
+      (`mismatched_symmetry_readings_test`, `wrong_layout_simulations`,
+      `wrong_extraction_simulations`) and
+      `ledare/signoff/symmetry/symmetry_readings_test.py`.
+    - Revise the three [verification.md](../decisions/verification.md) decisions
+      flagged under [Decisions to revise](#decisions-to-revise) (32-seed policy
+      now in `symmetry_plan.rs`; planner links `signoff_symmetry` in-process in
+      one pass instead of spawning `symmetry_report --plan`; in-process
+      `_map_samples` scheduling retired while preserving original-order
+      reduction), complete the hook/runner updates in
+      [specs.md](../decisions/specs.md) (all sign-off pools now read hooks from
+      `spec_fixtures` directly), and update [simulations.md](../simulations.md)
+      and [netlists_and_simulation.md](../decisions/netlists_and_simulation.md).
+  - *Gate:*
+    1. Two-pass warmed-cache **strict `pool_gate`** across all **1,143 pools**
+       (one output base, identical flags, invocation-bound
+       `--execution_log_json_file`) with
+       `--allow-identity-changes=symmetry_simulations` (never `signoff`, and
+       **no** `--allow-dealt-mismatch`): assert the exact set of changed
+       identities equals the independently queried **221** live symmetry pools
+       (0 EM, 0 channel, 0 spec), **0 request or manifest diffs**, and **0
+       `LedareSimulate`** (`0 cache_hit, 0 executed`). Any difference fails the
+       gate; if an unexpected calibration dealt-value difference ever occurred,
+       the MR stops and reports what changed by hand for the lead.
+    2. Every `SymmetryReadings` and `SymmetryReport` across all **221**
+       `_symmetry_readings` targets (queried by rule kind) **byte-identical**.
+    3. **7e**'s Python-baseline smoke tests, `//ledare/sim:kernel_closure_test`,
+       `bazel test //...`, `bazel build --config=lint //...`.
+  - *Depends on:* 7e.
+
+- **7h. Delete step 7's temporary parity and comparison scaffold.**
+
+  - *Scope, files and size (~-900 lines):* delete all temporary parity and
+    comparison targets added during step 7:
+
+    - **7a**'s `//ledare/signoff/measure:step7a_parity_test` parity scaffold;
+    - **7b**'s `//ledare/signoff/measure:transform_parity_test`;
+    - **7c**'s `//framework_tests/private:signoff_em_comparison`;
+    - **7d**'s `//framework_tests/private:signoff_symmetry_comparison`.
+
+    Deletion of the 14 replaced Python sign-off measuring files (**4,662 gross
+    lines**:
+    `symmetry/{plan,read,taken,calibration,calibration_test,operating_point,operating_point_test}.py`,
+    `electromigration/{plan,simulation,simulation_test}.py`,
+    `hot_carriers/hot_carriers_plan.py`, `channels.py`, `channels_test.py`,
+    `pool_simulations.py`), pruning of dead Bazel/simulation functions in
+    `pool_readings.py`, `symmetry_program.py` (`planned`) and `pool.py`
+    (`Simulations`, `simulations_of`), and extraction of the tiny surviving
+    helpers (`flat_devices`, `use_of`/`conditions_of`/`declared`,
+    `limits_test.py`) — **estimated ~4,200 lines net** — remain in **step 8**
+    per [The steps](#the-steps) item 8, where every one of those files arrives
+    with zero live callers and full Rust + Python-baseline smoke-test coverage.
+
+  - *Gate:* two-pass warmed-cache strict `pool_gate` against **7g** (**0 diffs
+    of any kind, 0 identity diffs, 0 `LedareSimulate`**, invocation-bound log),
+    zero surviving references to the deleted scaffold targets via `rg` and
+    `bazel query`, **7e**'s Python-baseline smoke tests pass,
+    `//ledare/sim:kernel_closure_test`, `bazel test //...`,
+    `bazel build --config=lint //...`, `bazel run //:format.check`.
+
+  - *Depends on:* 7f and 7g.
+
 ## The audit
 
 For each file: what it imports of ledare/sim, ledare/schematic and
@@ -2301,8 +3384,10 @@ So step 7 ends 4 of the 36, and the build's own use of the cell model in
 sign-off's pools; the other 32 are fixtures' generators, launchers, tools and
 those four.
 
-**Not verified:** which of each file's functions the sweep and the tests still
-call after step 7, function by function; step 6 lists them.
+See
+[Where sign-off's measuring stands after step 5](#where-sign-offs-measuring-stands-after-step-5)
+for the function-by-function inventory of what the sweep, launchers, fixture
+generators and tests still call after step 7.
 
 ## How it relates to other work
 
@@ -2506,21 +3591,23 @@ asked, and four more of the same day.
     simulate once more, a named exception to the solver gate, which this
     decision grants; step 4's gate is every other request the same bytes, and
     its MR reports, by pool, how many Monte Carlo requests changed and which
-    reported figures moved, and by how much, from the re-run. The exception
-    holds wherever a pool's deck compilation becomes Rust: the spec checks'
-    pools at step 4, and the symmetry calibration's at step 7. The rest of the
-    dealing's definition is kept, the BLAKE2b hash, the exactly rounded sum and
-    the rounding to 12 significant digits, as none of it needs CPython's code:
-    the sum is an independently written, correctly rounded one, whose parity
-    with `math.fsum` on Ledare's inputs step 4's comparison of the decks shows,
-    and a difference there falls under this decision too. Were one of them to
-    need a translation, the same principle would apply. The principle isn't
-    extended to a deck's float spelling, which is cpython_shaped_helpers.md's
-    Open question 1, and whose change would simulate every pool again.
-    *Rejected:* a translation of CPython's inverse normal (a quirk kept, under
-    its licence's notice, to spare one re-simulation); the port held to the
-    Python's `alterparam` text, the translation made only where it differs (the
-    same quirk, kept by a test).
+    reported figures moved, and by how much, from the re-run. The exception is
+    the spec checks' pools', at step 4. The symmetry calibration's deck
+    compilation becomes Rust at step 7, but a probe of every value it deals
+    finds none that differs, so step 7's gate makes no exception: a differing
+    request stops its MR, and the lead accepts its resimulation by hand, as this
+    decision allows. The rest of the dealing's definition is kept, the BLAKE2b
+    hash, the exactly rounded sum and the rounding to 12 significant digits, as
+    none of it needs CPython's code: the sum is an independently written,
+    correctly rounded one, whose parity with `math.fsum` on Ledare's inputs step
+    4's comparison of the decks shows, and a difference there falls under this
+    decision too. Were one of them to need a translation, the same principle
+    would apply. The principle isn't extended to a deck's float spelling, which
+    is cpython_shaped_helpers.md's Open question 1, and whose change would
+    simulate every pool again. *Rejected:* a translation of CPython's inverse
+    normal (a quirk kept, under its licence's notice, to spare one
+    re-simulation); the port held to the Python's `alterparam` text, the
+    translation made only where it differs (the same quirk, kept by a test).
 
 05. **Sign-off's own measurements don't become measurement types; step 7 ports
     them to Rust, with their planners and their readings' actions.** They are
@@ -2645,3 +3732,18 @@ asked, and four more of the same day.
 - **The view made by the type's program from the fixture.** The program would
   carry the circuit's messages, the PDK's descriptor and the probes' walk, most
   of what it carries today.
+- **Decided 4 `CalibrationState` pairing in `pool_gate` for symmetry's mismatch
+  phase (the former `7d-1`).** Adding phase-aware, seed-specific
+  `CalibrationState` pairing and solver-result verification to `pool_gate` would
+  have cost about 400–550 lines of permanent gate code to cover a worst case of
+  only ~2–2.6 CPU-minutes of calibration resimulation, while the probe across
+  all 3,072 `(seed, device, parameter)` draws found 0 differences. Strict gates
+  on **7d** and **7g** — stopping to show any unexpected dealt-value difference
+  by hand for the lead — avoid adding gate code that stays in `pool_gate`.
+- **Two implementations of passive estimates' `taken`/`dealt`.** Keeping
+  Python's `ledare/pdk/estimates.py` feeding spec pools (`ledare/spec/dut`)
+  beside a separate Rust port feeding sign-off could diverge silently without
+  any test noticing. Making `//ledare/pdk:estimates_rust` the sole
+  implementation, wrapped by `estimates.py` via
+  `//ledare/pdk:estimates_extension`, eliminates duplicate logic while keeping
+  every spec pool byte-identical.
