@@ -1,27 +1,28 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Tests symmetry_readings.py and read.py: the extracted netlist through the
-readings' file, every card, comment and line as `external_spice.parse`
-read it; the calibration's operating point and units through it, each
-spread looked up as the calibration's own reduction looks it up, and
-refused as it refuses one that it didn't calibrate; why the drops go
-unchecked, as operating_point.py says it; the calibration's values,
-read of protobuf's maps, the same bytes in every process; an extracted
-netlist that doesn't name its nets as the schematic does, which the
-readings' program refuses in the words that the report's program refused
-it in; and a calibration that the program can't reduce, and symmetry
-intents that the check can't read, refused before the netlist is parsed,
-as the report's program refused them."""
+"""Tests symmetry_readings.py: the extracted netlist through the readings'
+file, every card, comment and line as `external_spice.parse` read it; the
+calibration's operating point and units through it, each spread looked up
+as the calibration's own reduction looks it up, and refused as it refuses
+one that it didn't calibrate; why the drops go unchecked, as
+operating_point.py says it; the calibration's values, read of protobuf's
+maps, the same bytes in every process; and symmetry intents that the check
+can't read, refused in process before the netlist is parsed, as the
+report's program refuses them.
+
+The readings' action's program is Rust, ledare/signoff/symmetry:read_rust,
+whose order of refusals, of a netlist not named as the schematic, of a
+calibration that it can't reduce and of intents that the check can't read,
+its own tests hold (read_rust_tests.rs and
+ledare/signoff/measure/symmetry_readings_tests.rs), as this test held
+read.py's (proposals/measurement_api.md, step 7)."""
 
 from __future__ import annotations
 
 import struct
-import tempfile
 import unittest
-from pathlib import Path
 from typing import Any
-from unittest import mock
 
 from ledare.circuit import circuit_pb2
 from ledare.circuit.external_spice import SpiceError, parse, vocabulary
@@ -29,11 +30,8 @@ from ledare.circuit.symmetry import SymmetryError
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff import fresh_processes
 from ledare.signoff.symmetry import (
-    calibration,
-    calibration_pb2,
     mirror,
     operating_point,
-    read,
     symmetry_program,
 )
 from ledare.signoff.symmetry.symmetry_readings import (
@@ -48,7 +46,6 @@ from ledare.signoff.symmetry.symmetry_readings import (
 from ledare.signoff.symmetry.symmetry_readings_pb2 import (
     SymmetryReadings as Message,
 )
-from ledare.spec import preparation_pb2
 from ledare.spec import spec as spec_lib
 from ledare.spec.spec import Spec
 
@@ -236,133 +233,29 @@ class OrderTest(unittest.TestCase):
         self.assertEqual(list(found.currents[1].values), [2.0, 1.0])
 
 
-class NamingErrorTest(unittest.TestCase):
-    def test_a_netlist_that_isnt_named_as_the_schematic(self) -> None:
-        """An extracted netlist whose extraction marks it as not named as
-        the schematic is refused by the readings' program, before it reads
-        anything else, in the words that the report's program refused it
-        in."""
-        directory = Path(tempfile.mkdtemp())
-        extracted = directory / "extracted.spice"
-        extracted.write_text(
-            "* ledare: extracted from the GDS with sha256 123\n"
-            "* ledare: not named as the schematic: net a is missing\n"
-            ".subckt dut a b\n.ends\n"
-        )
-        words = (
-            "The extracted netlist doesn't name its nets as the schematic does: "
-            "net a is missing"
-        )
-        self.assertEqual(read.naming_problem(extracted.read_text()), words)
-        with self.assertRaises(ValueError) as raised:
-            read.main(
-                [
-                    "--pdk=gf180mcuD",
-                    f"--extracted={extracted}",
-                    f"--circuit={directory / 'unread.binpb'}",
-                    f"--simulation-manifest={directory / 'unread.binpb'}",
-                    f"--readings={directory / 'readings.binpb'}",
-                ]
-            )
-        self.assertEqual(str(raised.exception), words)
-        self.assertFalse((directory / "readings.binpb").exists())
-
-
 class ErrorOrderTest(unittest.TestCase):
-    def test_a_calibration_refused_before_the_netlist_is_parsed(self) -> None:
-        """A bound calibration that lacks a sample is refused, as the
-        reduction refuses it, before an extracted netlist that the grammar
-        refuses is parsed, in the order that the report's program refused
-        them."""
-        directory = Path(tempfile.mkdtemp())
-        # Named as the schematic, but its resistor's value isn't one.
-        spice = (
-            "* ledare: extracted from the GDS with sha256 123\n"
-            ".subckt dut a b\nR0 a b 4k7\n.ends\n"
-        )
-        extracted = directory / "extracted.spice"
-        extracted.write_text(spice)
-        package = circuit_pb2.Package(top="dut")
-        module = package.modules.add(name="dut")
-        module.netlist.SetInParent()
-        circuit = directory / "circuit.binpb"
-        circuit.write_bytes(package.SerializeToString())
-        manifest = directory / "manifest.binpb"
-        manifest.write_bytes(b"")
-        plan = calibration_pb2.CalibrationPlan(
-            identity_digest=calibration.identity(GF180, package, spice), samples=2
-        )
-        plan.calibrations.add()
-        state = calibration_pb2.CalibrationState(
-            plan=plan,
-            batch=calibration_pb2.CalibrationBatch(
-                plan_digest=calibration._digest(plan), batch_count=1
-            ),
-        )
-        bench = mock.Mock(spec=calibration._CalibrationBench)
-        bench.calibrated.return_value = state
-        catalog = mock.Mock()
-        catalog.bind.return_value = [bench]
-        with (
-            mock.patch.object(calibration, "catalog", return_value=catalog),
-            self.assertRaisesRegex(ValueError, "^missing calibration samples$"),
-        ):
-            read.main(
-                [
-                    "--pdk=gf180mcuD",
-                    f"--extracted={extracted}",
-                    f"--circuit={circuit}",
-                    f"--simulation-manifest={manifest}",
-                    f"--readings={directory / 'readings.binpb'}",
-                ]
-            )
-        with self.assertRaisesRegex(ValueError, "4k7"):
-            parse("dut", spice, vocabulary(GF180.descriptor))
-
     def test_the_intents_refused_before_the_netlist_is_parsed(self) -> None:
         """A circuit whose symmetric pair is a device paired with itself is
-        refused (`SymmetryError`) before an extracted netlist that the
-        grammar refuses is parsed, by the readings' program and in process
-        alike, as the report's program refused them."""
-        directory = Path(tempfile.mkdtemp())
+        refused (`SymmetryError`) in process before an extracted netlist
+        that the grammar refuses is parsed, as the report's program refuses
+        them; without the pair, the netlist is what's refused."""
         spice = (
             "* ledare: extracted from the GDS with sha256 123\n"
             ".subckt dut a b\nR0 a b 4k7\n.ends\n"
         )
-        extracted = directory / "extracted.spice"
-        extracted.write_text(spice)
         package = circuit_pb2.Package(top="dut")
         module = package.modules.add(name="dut")
         module.netlist.intents.add().symmetry.SetInParent()
         module.netlist.intents[0].symmetry.a = "M1"
         module.netlist.intents[0].symmetry.b = "M1"
-        circuit = directory / "circuit.binpb"
-        circuit.write_bytes(package.SerializeToString())
-        # The calibration's empty plan: the block needs no units and no
-        # operating point.
-        manifest = directory / "manifest.binpb"
-        manifest.write_bytes(
-            preparation_pb2.Preparation(
-                identity=calibration.catalog(GF180, package, spice, None).identity
-            ).SerializeToString()
-        )
-        words = "^dut: M1 is paired with itself$"
-        with self.assertRaisesRegex(SymmetryError, words):
-            read.main(
-                [
-                    "--pdk=gf180mcuD",
-                    f"--extracted={extracted}",
-                    f"--circuit={circuit}",
-                    f"--simulation-manifest={manifest}",
-                    f"--readings={directory / 'readings.binpb'}",
-                ]
-            )
-        self.assertFalse((directory / "readings.binpb").exists())
-        with self.assertRaisesRegex(SymmetryError, words):
+        with self.assertRaisesRegex(SymmetryError, "^dut: M1 is paired with itself$"):
             symmetry_program.symmetry_report(GF180, spice, package, spec_class=None)
-        # Without the pair, the netlist is what's refused.
         del module.netlist.intents[:]
-        with self.assertRaises(SpiceError):
+        with self.assertRaisesRegex(
+            SpiceError,
+            "^dut: line 3 has a value that isn't a number of the grammar: "
+            "4k7: 'R0 a b 4k7'$",
+        ):
             symmetry_program.symmetry_report(GF180, spice, package, spec_class=None)
 
 

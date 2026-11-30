@@ -478,18 +478,20 @@ which `name_schematic` forwards (`_schematic` in ledare.bzl), with the provider,
 so that the `_depended_on` aspect still finds whose code a block that depends on
 it uses; a variant's forwards its block's. The programs that read the cells that
 the layout's action drew, and draw nothing, depend on it: a spec check's planner
-and its reports' program, the symmetry check's planner and the programs of the
-pool's checks. The matching check, which finds the block's schematic generator
-through its layout's reference, the sweep and the tests depend on `name`. A
-block's layout is its stick diagram or its procedural layout ("A block's layout
-is its stick diagram or its procedural layout, one of them: ...", below), which
-the drawing steps read: its layout actions, and the tools that draw it in their
-own process at parameters that no target declares, the sweep and a standalone
-golden test (routing.md, "A tool that draws a diagram block at parameters that
-no target declares runs the same steps in its process, ..."). No program that
-draws nothing carries it: each block's `name_check_imports_test`, judged at
-analysis, holds that the programs of its checks carry neither the file nor what
-draws a diagram or a script (`//ledare/layout/stick:diagram`,
+and its reports' program. The sign-off checks' pools' planners and readings'
+programs are Rust programs that carry no block's code, and their reports'
+programs read the readings (proposals/measurement_api.md, step 7). The matching
+check, which finds the block's schematic generator through its layout's
+reference, the sweep and the tests depend on `name`. A block's layout is its
+stick diagram or its procedural layout ("A block's layout is its stick diagram
+or its procedural layout, one of them: ...", below), which the drawing steps
+read: its layout actions, and the tools that draw it in their own process at
+parameters that no target declares, the sweep and a standalone golden test
+(routing.md, "A tool that draws a diagram block at parameters that no target
+declares runs the same steps in its process, ..."). No program that draws
+nothing carries it: each block's `name_check_imports_test`, judged at analysis,
+holds that the programs of its checks carry neither the file nor what draws a
+diagram or a script (`//ledare/layout/stick:diagram`,
 `//ledare/layout/procedural:script`), nor the routing or CP-SAT, with which the
 routing's lowering, the program `lower`, solves
 (routing/lowering/solve/cpsat.h), nor any PDK's files or Ledare's copies of the

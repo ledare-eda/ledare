@@ -14,9 +14,11 @@ cached and measured.
 
 A block's bench and spec are data, `<block>.bench` and `<spec>.spec`
 ([bench_format.md](bench_format.md)), whose instances measurement types measure
-([measurement_types.md](measurement_types.md)). `ledare.spec.bench` and
-`ledare.spec.preparation`, below, are the sign-off checks' own measurements and
-pool, not a bench API for blocks.
+([measurement_types.md](measurement_types.md)). The sign-off checks' own
+measurements and pools are their Rust planners'
+([A check's own measurements](#a-checks-own-measurements)), and
+`ledare.spec.bench` and `ledare.spec.preparation`, below, a tool's that runs a
+bench alone; neither is a bench API for blocks.
 
 ## A spec's simulations
 
@@ -133,10 +135,12 @@ block's layout action drew for its fingers' places
 A sign-off check that simulates, as the symmetry test's calibration, the
 electromigration test and the hot carrier check's channels, states what it
 simulates in the program that plans its pool, never as a measurement type. The
-electromigration test's and the hot carrier check's planners are Rust programs,
-one for every block and PDK (ledare/signoff/measure, em_plan.rs and
-channels_plan.rs; `//ledare/signoff/electromigration:plan_rust` and
-`//ledare/signoff/hot_carriers:plan_rust`), whose measurements are each a
+electromigration test's, the hot carrier check's and the symmetry test's
+planners are Rust programs, one for every block and PDK (ledare/signoff/measure,
+em_plan.rs, channels_plan.rs and symmetry_plan.rs;
+`//ledare/signoff/electromigration:plan_rust`,
+`//ledare/signoff/hot_carriers:plan_rust` and
+`//ledare/signoff/symmetry:plan_rust`), whose measurements are each a
 `Measurement` of the stages that every sign-off pool shares (the crate
 `signoff_prepared`, ledare/signoff/measure/prepared.rs): an entry's first stage,
 `Start::Once` of simulations complete once simulated or `Start::Step` with its
@@ -161,12 +165,13 @@ Measure::Period(name) => {
 
 Their hooks are the block's spec of data's, built from its hooks' file by the
 runner's crate `spec_fixtures` (ledare/signoff/measure/hooks.rs), and the
-readings of the checks that read the pools are the readings' program's,
-`//ledare/signoff:pool_readings_rust`, from the pools' results.
+readings of the checks that read the pools are the readings' programs',
+`//ledare/signoff:pool_readings_rust` and, of the symmetry test's calibration,
+`//ledare/signoff/symmetry:read_rust`, from the pools' results.
 
-The symmetry test's calibration states what it simulates in Python, until its
-planner is Rust's too (proposals/measurement_api.md, step 7g), as a tool's bench
-that runs alone does (`preparation.local`): a bench of its own, a class that
+A tool's bench that runs alone (`preparation.local`) states what it simulates in
+Python, as the sign-off checks' planners did until they were Rust's
+(proposals/measurement_api.md, step 7): a bench of its own, a class that
 inherits `Bench` and holds what it simulates, and a measurement of it, a reader
 that `@measurement` decorates. Its preparation returns the `Simulation` of a
 testbench and its analyses, or a tuple of independent simulations, and the
@@ -240,32 +245,61 @@ and `max_stages`: its preparation returns `Step(simulations=..., state=...)`,
 and after each step `advance` receives its completed sessions and its protobuf
 state, and returns another `Step` or `Done(state=...)`; the reader receives the
 final state and the last step's sessions. Every transition runs once, and the
-check and the transitions before it are never replayed. The symmetry test's
-calibration simulates the typical DC state, then the devices held at its
-currents, then each matched unit's Monte Carlo samples
-([ledare/signoff/symmetry/calibration.py](../ledare/signoff/symmetry/calibration.py)):
+check and the transitions before it are never replayed.
 
-```python
-def _advance(self, data: MeasurementData) -> Step | Done:
-    state = data.state_as(calibration_pb2.CalibrationState)
-    if state.phase == 0:
-        held = operating_point.held_devices(
-            self.bench, self.spec.dut, data.sessions[0][0]
-        )
-        return Step(
-            simulations=(Simulation(held, self.condition, (Op(),)),),
-            state=calibration_pb2.CalibrationState(phase=1),
-        )
+The symmetry test's calibration is such a search in Rust, in the stages that
+every sign-off planner in Rust shares (`signoff_prepared::Measurement`,
+[ledare/signoff/measure/prepared.rs](../ledare/signoff/measure/prepared.rs)).
+Where a group asks for the drops and the spec declares a typical DC state, it
+simulates that state, then the devices held at its currents, then each matched
+unit's Monte Carlo samples; where the comparison asks only for the units of
+groups of resistors or capacitors, as of the CDAC's capacitors, it simulates
+their samples at once, in its first stage; and where it asks for neither, it
+plans nothing. Each sample is in the complete session of its `session_seeds`,
+and then it is done
+([ledare/signoff/measure/symmetry_plan.rs](../ledare/signoff/measure/symmetry_plan.rs)).
+Its pool's planner, `//ledare/signoff/symmetry:plan_rust`, plans each stage from
+the stage before, and its readings' program,
+`//ledare/signoff/symmetry:read_rust`, reduces the samples of the last:
+
+```rust
+impl Measurement for Calibration {
+    fn max_stages(&self, _: &str) -> u32 {
+        MAX_STAGES
+    }
+
+    fn advance(
+        &self,
+        _: &str,
+        state: &WorkflowState,
+        sessions: Vec<Vec<Analysis>>,
+    ) -> Result<Next, Fault> {
+        let state = calibration_state(state)?;
+        match state.phase {
+            0 => {
+                let bench = self.bench()?;
+                let held = held_devices(&bench.testbench, &self.package, first(&sessions)?)
+                    .map_err(Fault::Raised)?;
+                Ok(Next::Step {
+                    simulations: vec![Simulation {
+                        fixture: compile::Fixture {
+                            testbench: MessageField::some(held),
+                            ..Default::default()
+                        },
+                        condition: nominal(),
+                        plan: analysed(vec![op()], Vec::new()),
+                    }],
+                    state: state_bytes(&CalibrationState {
+                        phase: 1,
+                        ..Default::default()
+                    }),
+                })
+            }
+            ...
+        }
+    }
     ...
-
-@measurement(
-    prepare=_start,
-    advance=_advance,
-    max_stages=3,
-    result=calibration_pb2.CalibrationState,
-)
-def calibrated(self, data: MeasurementData) -> calibration_pb2.CalibrationState:
-    return data.state_as(calibration_pb2.CalibrationState)
+}
 ```
 
 The state message belongs to the check's package. It carries everything needed

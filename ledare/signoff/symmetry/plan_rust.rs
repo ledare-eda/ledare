@@ -14,7 +14,7 @@
 //!         --simulation-plan-out=<path> --simulation-requests-out=<path>
 //!         [--simulation-previous=<path>] [--simulation-results=<path> ...]
 //!         [--simulation-mismatch-results=<path> ...]
-//!         [--simulation-stages=<n>] [--simulation-final]
+//!         [--simulation-stages=<n>] [--simulation-final] [--input-paths]
 //!
 //! It plans a stage of the calibration of the drops at the typical DC
 //! state that the block's spec of data declares, and of the passive units
@@ -43,7 +43,10 @@ use signoff_prepared::{Fault, decoded, last_stage, plan_stage, value_error, writ
 use symmetry_measure::symmetry_plan::{Calibration, MAX_STAGES, text};
 
 /// The program's options: the block's and its pool's (`block_options`),
-/// and the stage's.
+/// and the stage's. `--input-paths`, which simulation.bzl's `_pool` gives
+/// every sign-off check's planner, as the electromigration and channels'
+/// planners take it (layout_pool.rs's `Planning::parse`), is taken and
+/// changes nothing.
 const PLAN: Program = Program {
     commands: &[],
     options,
@@ -64,6 +67,7 @@ fn options(_: &str) -> Vec<Option_> {
         path("--simulation-previous", false),
         Option_::stored("--simulation-stages", false),
         Option_::flag("--simulation-final"),
+        Option_::flag("--input-paths"),
     ]);
     found
 }

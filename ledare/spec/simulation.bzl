@@ -12,7 +12,7 @@ a request that two plan is one solver action (decisions/specs.md, "The
 runner's pool is the Python pool's rounds, ...").
 """
 
-load("//ledare:block_info.bzl", "LedareBlockInfo", "check_process", "spec_arguments")
+load("//ledare:block_info.bzl", "LedareBlockInfo", "check_process")
 load("//ledare:listing.bzl", "estimate_arguments")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
 load("//ledare:users.bzl", "USERS")
@@ -282,7 +282,7 @@ def solved(ctx, requests, models, name):
     )
     return result
 
-def _pool(ctx, *, runner, args, files, schedule, parameters_file = None, requirements_file = None, inputs = []):
+def _pool(ctx, *, runner, args, files, schedule):
     """Plans and simulates a pool's stages; returns the pool's providers.
 
     Args:
@@ -290,17 +290,11 @@ def _pool(ctx, *, runner, args, files, schedule, parameters_file = None, require
         `models`, `mismatch_models` and the private tools.
       runner: The planner's FilesToRunProvider.
       args: The planner's first arguments, which say what it plans.
-      files: A list of (flag, File) pairs, further inputs of the planner,
-        each passed as `<flag>=<path>`, in order.
-      parameters_file: The File of the parameters that it plans with, or
-        None where `files` gives it, as `signoff_block_files` does.
-      requirements_file: The File of the requirements, or None for a block
-        without a spec or where `files` gives it.
+      files: A list of (flag, File) pairs, the planner's inputs, each passed
+        as `<flag>=<path>`, in order: the PDK's and the block's
+        (`signoff_pdk_files`, `signoff_block_files`) and the check's own.
       schedule: A `simulation_schedule(...)` struct.
-      inputs: Further Files that `args` name, as a spec of data's hooks'
-        file, which `spec_arguments` gives.
     """
-    named = inputs
     previous = None
     results = []
     mismatch_results = []
@@ -322,17 +316,16 @@ def _pool(ctx, *, runner, args, files, schedule, parameters_file = None, require
         prefix = ctx.label.name + "/stage_%d_plan" % stage
         manifest = ctx.actions.declare_file(prefix + ".binpb")
         request_dir = ctx.actions.declare_directory(prefix + "_requests")
-        planning = list(args) + ["--input-paths"] + (
-            ["--parameters-file=" + parameters_file.path] if parameters_file else []
-        ) + [
+        planning = list(args) + [
+            "--input-paths",
             "--simulation-plan-out=" + manifest.path,
             "--simulation-requests-out=" + request_dir.path,
             "--simulation-stages=" + str(schedule.stages),
-        ] + (["--requirements-file=" + requirements_file.path] if requirements_file else []) + [
+        ] + [
             flag + "=" + file.path
             for flag, file in files
         ]
-        inputs = [found for found in (parameters_file, requirements_file) if found] + [file for _, file in files] + named + results + mismatch_results
+        inputs = [file for _, file in files] + results + mismatch_results
         if previous:
             planning.append("--simulation-previous=" + previous.path)
             inputs.append(previous)
@@ -846,64 +839,93 @@ spec_simulations = rule(
     }),
 )
 
-def _symmetry_simulations_impl(ctx):
+# What the symmetry check's pool and readings take beside the PDK's files of
+# `SIGNOFF_PDK_ATTRS` (`symmetry_inputs`).
+SYMMETRY_ATTRS = dict(SIGNOFF_PDK_ATTRS, **{
+    # The block's `name` (`name_library` for an unfinished block, or for one
+    # without a spec), whose LedareBlockInfo says what to plan.
+    "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+    # Ledare's estimates of a mismatch on the process, each the part that
+    # programs read (`//ledare/pdk:<pdk>_<estimate>_read_binpb`), in their
+    # names' order, which the units of a group of resistors or capacitors
+    # deal as the block takes them.
+    "estimates": attr.label_list(allow_files = [".binpb"]),
+    # The layout's `name_<pdk>_extraction`, whose LedareExtractionInfo gives
+    # the netlist extracted from it.
+    "extraction": attr.label(mandatory = True, providers = [LedareExtractionInfo]),
+    # The block's `name_<pdk>_layout`.
+    "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
+})
+
+def symmetry_inputs(ctx):
+    """What the symmetry check's planner and readings' program are given.
+
+    The layout must be the block's, and the extraction the layout's.
+
+    Args:
+      ctx: The rule's context, with `SYMMETRY_ATTRS`.
+
+    Returns:
+      A struct of `args`, the arguments that name what the programs plan and
+      read: the block, the layout's process and what the block takes of
+      Ledare's estimates of a mismatch there (`estimate_arguments`), which
+      its groups of resistors and capacitors' units deal; `files`, a list of
+      (flag, File) pairs: the PDK's files (`signoff_pdk_files`), the netlist
+      extracted from the layout (`--extracted`), the block's files
+      (`signoff_block_files`) and the estimates (`--estimate`); and
+      `schedule`, the symmetry test's.
+    """
     info = ctx.attr.block[LedareBlockInfo]
     layout = ctx.attr.layout[LedareLayoutInfo]
     pdk = layout_process(ctx.label, info, layout)
-    spec = spec_arguments(info)
-    return _pool(
-        ctx,
-        runner = ctx.attr.runner[DefaultInfo].files_to_run,
-        # A block without a spec declares no DC state and has no
-        # requirements; a spec of data's class is its hooks' file, an
-        # input of each planning action.
-        # And what the block takes of Ledare's estimates of a mismatch,
-        # which its groups of resistors and capacitors' units deal.
+    extracted = extracted_netlist(ctx.label, layout, ctx.attr.extraction[LedareExtractionInfo])
+    return struct(
         args = [
+            "--block=" + info.block,
             "--pdk=" + pdk,
-            "--generator=" + info.generator,
-        ] + spec.args + estimate_arguments(
-            info.declined_estimates,
-            info.estimate_overrides,
-            pdk,
-            "mismatch",
-        ),
-        parameters_file = info.parameters_files[pdk],
-        requirements_file = info.requirements_files[pdk] if info.spec else None,
-        files = [
-            ("--extracted", extracted_netlist(ctx.label, layout, ctx.attr.extraction[LedareExtractionInfo])),
-            ("--circuit", layout.circuit),
+        ] + estimate_arguments(info.declined_estimates, info.estimate_overrides, pdk, "mismatch"),
+        files = signoff_pdk_files(ctx) + [("--extracted", extracted)] +
+                signoff_block_files(info, layout, pdk) + [
+            ("--estimate", found)
+            for found in ctx.files.estimates
         ],
         schedule = info.symmetry_simulations,
-        inputs = spec.files,
+    )
+
+def _symmetry_simulations_impl(ctx):
+    given = symmetry_inputs(ctx)
+    return _pool(
+        ctx,
+        runner = ctx.attr._planner[DefaultInfo].files_to_run,
+        args = given.args,
+        files = given.files,
+        schedule = given.schedule,
     )
 
 # The simulations of the symmetry test of `block`'s `layout`: the
 # calibration of the drops at the typical DC state that the block's spec
-# declares, planned by `runner` on the layout's process from the block's
-# parameters and requirements there, with the symmetry test's schedule, all
-# of which it reads from the block's LedareBlockInfo, and from the layout's
-# circuit, which it reads from the layout's LedareLayoutInfo, and its
-# extraction's netlist, from the extraction's LedareExtractionInfo, which
-# must be of the layout.
+# declares, and of the passive units of its groups of resistors and
+# capacitors, planned on the layout's process from the block's parameters,
+# its spec of data's hooks and its requirements there, with the symmetry
+# test's schedule, all of which it reads from the block's LedareBlockInfo,
+# and from the layout's circuit, which it reads from the layout's
+# LedareLayoutInfo, and its extraction's netlist, from the extraction's
+# LedareExtractionInfo, which must be of the layout. Its planner is one
+# program for every block and PDK, which the action gives the PDK's
+# descriptor, its estimates of a mismatch and the coefficients of its
+# estimates of each finger's stress, so that it carries none of the
+# block's code (proposals/measurement_api.md, step 7).
 symmetry_simulations = rule(
     implementation = _symmetry_simulations_impl,
-    attrs = dict(POOL_ATTRS, **{
-        # The block's `name` (`name_library` for an unfinished
-        # block, or for one without a spec), whose LedareBlockInfo
-        # says what to plan.
-        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
-        # The layout's `name_<pdk>_extraction`, whose LedareExtractionInfo
-        # gives the netlist extracted from it.
-        "extraction": attr.label(mandatory = True, providers = [LedareExtractionInfo]),
-        # The block's `name_<pdk>_layout`.
-        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
-        # The planner: the symmetry test's planner,
-        # ledare/signoff/symmetry/plan.py, a program apart from its report's,
-        # as a binary that imports the block's code and its PDK, which the
-        # macro makes beside the test, as `spec_simulations`'s.
-        "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
-    }),
+    attrs = dict(POOL_ATTRS, **dict(SYMMETRY_ATTRS, **{
+        # The planner: the symmetry test's, a program apart from its
+        # report's, ledare/signoff/symmetry/plan_rust.rs.
+        "_planner": attr.label(
+            default = "//ledare/signoff/symmetry:plan_rust",
+            executable = True,
+            cfg = "exec",
+        ),
+    })),
 )
 
 # The electromigration check's stages: at a DC state, the operating point,

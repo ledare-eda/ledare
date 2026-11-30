@@ -96,11 +96,6 @@ def _layout_action_test_impl(ctx):
         asserts.equals(env, 1, len(_passes(action.argv, flag + "=" + prefix + bar, path, joined = True)), "%s passes %s" % (target.label, entry))
     if ctx.attr.reference:
         _check_reference(env, target.label, action, ctx.attr.reference)
-    if ctx.attr.spec_hooks:
-        # A spec of data's class is its hooks' file, which the action reads
-        # (block_info.bzl, `spec_arguments`).
-        asserts.true(env, ctx.attr.spec_hooks in inputs, "%s reads %s" % (target.label, ctx.attr.spec_hooks))
-        asserts.equals(env, 1, len(_passes(action.argv, "--spec=ledare.spec.data_spec:", ctx.attr.spec_hooks, joined = True)), "%s passes %s as its spec" % (target.label, ctx.attr.spec_hooks))
     for path in ctx.attr.unread:
         asserts.false(env, path in inputs, "%s doesn't read %s" % (target.label, path))
     for flag, path in ctx.attr.outputs.items():
@@ -150,9 +145,7 @@ def _layout_action_test_impl(ctx):
 # "<flag>=<short path>" or "<flag>=<prefix>|<short path>", for a flag that
 # passes several or one with a prefix, and not reading `unread`, short
 # paths, passing `tools`, a dict from the flag to the end of the tool's
-# path, in `environment`; of a block whose spec is data, passing the short
-# path of its hooks' file, `spec_hooks`, as its spec; and passing the layout
-# reference that `reference` states, "<flag>=stick:<field>=<value>;..." with
+# path, in `environment`; and passing the layout reference that `reference` states, "<flag>=stick:<field>=<value>;..." with
 # the short paths of the files that it names (`_check_reference`). Of a
 # layout, it also tests its LedareLayoutInfo:
 # `block`, `pdk` and the files that `outputs` names, the GDS as `gds` names
@@ -187,7 +180,6 @@ layout_action_test = analysistest.make(
         # A layout reference that it passes, a diagram's or a script's,
         # with short paths for its files' paths.
         "reference": attr.string(),
-        "spec_hooks": attr.string(),
         "tools": attr.string_dict(),
         # Short paths of files that it doesn't read.
         "unread": attr.string_list(),

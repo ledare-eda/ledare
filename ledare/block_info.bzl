@@ -181,9 +181,8 @@ which each spec check's pool (`spec_simulations`) plans and simulates.""",
         "spec": """The spec's class, "module:Class" as `generator`, a spec of
 data's, "ledare.spec.data_spec:<path>", `<path>` its hooks' file's in the
 runfiles (`spec_file`), which a program that has the file in its runfiles
-imports as a spec's class (ledare/spec/data_spec.py), and an action's
-program by the file's path in the execution root (`spec_arguments`); or
-None for a block without a spec, which has no spec checks.""",
+imports as a spec's class (ledare/spec/data_spec.py); or None for a block
+without a spec, which has no spec checks.""",
         "spec_data": """The block's spec as data, its bench, spec and the
 files that read them, a LedareSpecDataInfo (ledare/spec/runner/runner.bzl),
 whose checks the runner plans, simulates and reports
@@ -193,9 +192,10 @@ block without a spec. A variant's is its block's.""",
         "spec_file": """Of a spec of data, the File of its hooks,
 `name_hooks_spec` (`hooks_spec` of ledare/spec/runner/runner.bzl), which
 `spec` names, and which no runfiles of the block's code carry: a rule
-whose program imports the spec gives it the file, as an input of its
-action (`spec_arguments`) or in its runfiles. None for a block without a
-spec. A variant's is its block's.""",
+whose program reads the spec gives it the file, as an input of its action,
+as sign-off's Rust programs take it (`--spec-file`, `signoff_block_files`
+in ledare/spec/simulation.bzl), or in its runfiles. None for a block
+without a spec. A variant's is its block's.""",
         "spec_libraries": """Of a spec of data, the target of the libraries
 that import it as a spec's class, //ledare/spec:data_spec, and the
 gradients' module (`name_spec_deps`), which the block's code doesn't carry,
@@ -257,25 +257,3 @@ def check_layout(info):
     """
     if not info.layout:
         fail("%s has no layout, a stick diagram or a procedural layout, to draw or check" % info.block)
-
-def spec_arguments(info):
-    """The spec's argument of a program that an action runs, and its files.
-
-    The spec's class, a spec of data's, is its hooks' file (`spec_file`),
-    which the action takes as an input of its own, named by its path in the
-    execution root, so that an edit of the spec reruns only the actions
-    whose programs read it (decisions/specs.md, "A spec of data reaches
-    only the actions that read it, ..."). A block without a spec has
-    neither.
-
-    Args:
-      info: The block's LedareBlockInfo.
-
-    Returns:
-      A struct of `args`, a list of no argument or one, and `files`, the
-      action's further inputs.
-    """
-    if not info.spec:
-        return struct(args = [], files = [])
-    module, _, _ = info.spec.partition(":")
-    return struct(args = ["--spec=%s:%s" % (module, info.spec_file.path)], files = [info.spec_file])
