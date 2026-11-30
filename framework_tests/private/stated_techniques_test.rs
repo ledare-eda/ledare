@@ -83,8 +83,7 @@ fn line(manifest: &str) -> Vec<OsString> {
         .lines()
         .find_map(|entry| entry.strip_prefix("line "))
         .unwrap_or_else(|| panic!("{manifest}: names no drawing's line"));
-    let words = std::fs::read_to_string(place(&files, &format!("_main/{entry}")))
-        .expect("the drawing's line");
+    let words = std::fs::read_to_string(place(&files, entry)).expect("the drawing's line");
     words
         .lines()
         .map(|word| {

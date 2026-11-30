@@ -55,6 +55,7 @@ from ledare.layout.stick import diagram
 from ledare.layout.stick.choices_pb2 import DiagramChoices
 from ledare.layout.stick.search import draw_report_pb2 as pb
 from ledare.pdk import pdk as pdks
+from ledare.runfiles import own_path
 
 ARGS = argparse.Namespace()
 
@@ -78,7 +79,7 @@ def _draw(
         "voltage_divider",
         "gf180mcuD",
         diagram,
-        lambda path: _located(f"_main/{path}"),
+        lambda path: _located(own_path(f"{path}")),
         tools=tools,
         limits=limits,
     )
@@ -102,17 +103,23 @@ def _preamp(path: Path) -> diagram_drawer.DiagramLayout:
             path,
             Path(
                 _located(
-                    "_main/framework_tests/private/preamp_parameters_descriptors.binpb"
+                    own_path(
+                        "framework_tests/private/preamp_parameters_descriptors.binpb"
+                    )
                 )
             ),
             ("gf180mcuD",),
             "//blocks/preamp:preamp",
         ),
         diagram.Programs(
-            Path(_located("_main/ledare/layout/stick/expansion/stick_declarations")),
-            Path(_located("_main/ledare/layout/stick/expansion/stick_expand")),
-            Path(_located("_main/ledare/layout/stick/frontend/pdk_descriptors.binpb")),
-            Path(_located("_main/ledare/layout/draw/draw")),
+            Path(
+                _located(own_path("ledare/layout/stick/expansion/stick_declarations"))
+            ),
+            Path(_located(own_path("ledare/layout/stick/expansion/stick_expand"))),
+            Path(
+                _located(own_path("ledare/layout/stick/frontend/pdk_descriptors.binpb"))
+            ),
+            Path(_located(own_path("ledare/layout/draw/draw"))),
         ),
     )
 
@@ -138,7 +145,7 @@ def _find(edited: dict[str, Path]) -> Callable[[str], str]:
     that `edited` gives copies of, by their paths there."""
 
     def find(path: str) -> str:
-        return str(edited[path]) if path in edited else _located(f"_main/{path}")
+        return str(edited[path]) if path in edited else _located(own_path(f"{path}"))
 
     return find
 
@@ -277,7 +284,7 @@ class VoltageDividerTest(unittest.TestCase):
             "voltage_divider",
             "gf180mcuD",
             source,
-            lambda path: _located(f"_main/{path}"),
+            lambda path: _located(own_path(f"{path}")),
             free="*",
         )
         self.assertFalse(strict.HasField("freed"))
@@ -392,7 +399,7 @@ class VoltageDividerTest(unittest.TestCase):
                     "preamp",
                     "gf180mcuD",
                     path,
-                    lambda file: _located(f"_main/{file}"),
+                    lambda file: _located(own_path(f"{file}")),
                 )
                 self.assertEqual(pb.FailureKind.Name(found.outcome.kind), "CONFLICT")
                 # The drawing program's refusal, in the words of the
@@ -433,7 +440,7 @@ class VoltageDividerTest(unittest.TestCase):
             "preamp",
             "gf180mcuD",
             path,
-            lambda file: _located(f"_main/{file}"),
+            lambda file: _located(own_path(f"{file}")),
             limits=limits,
         )
         self.assertEqual(pb.FailureKind.Name(found.outcome.kind), "CONFLICT")
@@ -470,7 +477,7 @@ class VoltageDividerTest(unittest.TestCase):
             "blocks/voltage_divider/voltage_divider_gf180mcuD_schematic_circuit.binpb"
         )
         package = circuit_pb2.Package.FromString(
-            Path(_located(f"_main/{name}")).read_bytes()
+            Path(_located(own_path(f"{name}"))).read_bytes()
         )
         top = next(m for m in package.modules if m.name == package.top)
         top.netlist.nets.append("extra")
@@ -524,7 +531,7 @@ class VoltageDividerTest(unittest.TestCase):
             "strongarm", "strongarm", "gf180mcuD", "", "", "", "", "", ""
         )
         parameters = type(stick_layouts.parameters(variant)).FromString(
-            Path(_located(f"_main/{name}")).read_bytes()
+            Path(_located(own_path(f"{name}"))).read_bytes()
         )
         # The one top-level repeated `ledare.EdgePin` field, which states
         # where the block's pins stand.

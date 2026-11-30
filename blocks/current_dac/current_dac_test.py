@@ -41,6 +41,7 @@ from ledare.layout.fingers import Finger, fingers
 from ledare.layout.geometry import Rect
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
+from ledare.runfiles import own_path
 from ledare.schematic.schematic import SchematicError
 from ledare.spec import data_spec
 from ledare.spec.conditions import nominal
@@ -49,7 +50,7 @@ from ledare.spec.spec import dc_states, typical_state
 _PDKS = current_dac_parameters.PROCESSES
 _BLOCK = "//blocks/current_dac:current_dac"
 # The DAC's spec of data, by its path in the runfiles.
-_SPEC = "_main/blocks/current_dac/current_dac_data_spec.binpb"
+_SPEC = own_path("blocks/current_dac/current_dac_data_spec.binpb")
 
 
 def _runfile(rlocation: str) -> Path:

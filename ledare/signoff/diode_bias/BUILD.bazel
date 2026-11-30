@@ -148,6 +148,7 @@ py_library(
     data = [":diode_bias_report_program"],
     deps = [
         ":diode_bias_report_py_pb2",
+        "//ledare:runfiles",
         "//ledare/pdk:diode_bias_estimates_listed",
         "//ledare/pdk:signoff",
         "//ledare/signoff:pool",
@@ -351,7 +352,7 @@ py_test(
     size = "small",
     srcs = ["diode_bias_test.py"],
     data = [":fixtures"],
-    deps = [
+    deps = ["//ledare:runfiles"] + [
         ":diode_bias_fixtures_library",
         ":diode_bias_program",
         ":diode_bias_report_py_pb2",

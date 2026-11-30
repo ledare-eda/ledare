@@ -54,6 +54,7 @@ py_test(
     size = "small",
     srcs = ["show_exact_test.py"],
     data = [":ngspice"],
+    env = {"NGSPICE_RLOCATION": "$(rlocationpath :ngspice)"},
     deps = ["@rules_python//python/runfiles"],
 )
 
@@ -100,6 +101,10 @@ py_test(
         ":ngspice",
         "@ngspice//:cards",
     ],
+    env = {
+        "CARDS_RLOCATION": "$(rlocationpath @ngspice//:cards)",
+        "NGSPICE_RLOCATION": "$(rlocationpath :ngspice)",
+    },
     deps = [
         ":cards_py_pb2",
         ":include_forms",

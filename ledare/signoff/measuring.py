@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from ledare import runfiles as ledare_runfiles
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.pdk import (
@@ -38,7 +39,7 @@ from ledare.signoff import programs, report_pb2
 
 # The action's program, as the action builds it, in the runfiles of what
 # depends on this module.
-PROGRAM = "_main/ledare/signoff/program/signoff_program"
+PROGRAM = ledare_runfiles.own_path("ledare/signoff/program/signoff_program")
 
 
 def checked_answers(

@@ -31,10 +31,11 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ledare.runfiles import own_path
 from ledare.sim import kernel, session_pb2
 from ledare.spec import preparation_pb2
 
-_TOOL = "_main/ledare/spec/merge/preparation_merge"
+_TOOL = own_path("ledare/spec/merge/preparation_merge")
 _WRITE = kernel.OUTPUT + "/"
 _END = ".endc\n.end\n"
 

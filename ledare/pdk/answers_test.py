@@ -40,6 +40,7 @@ from ledare.pdk.poly_currents_estimates_listing import ESTIMATES as POLY_CURRENT
 from ledare.pdk.pool_estimates_listing import ESTIMATES as PLANNED
 from ledare.pdk.signoff_estimates_listing import ESTIMATES as SIGNOFF
 from ledare.pdk.voltages_estimates_listing import ESTIMATES as VOLTAGES
+from ledare.runfiles import own_path
 
 _PDKS = ("gf180mcuD", "sky130A")
 
@@ -86,7 +87,7 @@ def _names(pdk: str, listing: _Listing) -> list[str]:
 def _file(pdk: str, name: str) -> Path:
     files = runfiles.Create()
     assert files is not None
-    found = files.Rlocation(f"_main/ledare/pdk/{pdk}_{name}_answers.binpb")
+    found = files.Rlocation(own_path(f"ledare/pdk/{pdk}_{name}_answers.binpb"))
     assert found is not None
     return Path(found)
 
@@ -193,8 +194,8 @@ class AnswersTest(unittest.TestCase):
         planned = estimates.load(pdk, [column], estimates.listed(PLANNED), part)
         files = runfiles.Create()
         assert files is not None
-        part_path = files.Rlocation(f"_main/ledare/pdk/sky130A_{column}_read.binpb")
-        descriptor_path = files.Rlocation("_main/ledare/pdk/sky130A.binpb")
+        part_path = files.Rlocation(own_path(f"ledare/pdk/sky130A_{column}_read.binpb"))
+        descriptor_path = files.Rlocation(own_path("ledare/pdk/sky130A.binpb"))
         assert part_path is not None and descriptor_path is not None
         for arguments, declined, overrides in (
             ([f"--declined-estimate={column}"], [column], {}),
@@ -237,8 +238,8 @@ class AnswersTest(unittest.TestCase):
         beside the sign-off file."""
         files = runfiles.Create()
         assert files is not None
-        descriptor_path = files.Rlocation("_main/ledare/pdk/sky130A.binpb")
-        signoff_path = files.Rlocation("_main/ledare/pdk/sky130A_signoff.binpb")
+        descriptor_path = files.Rlocation(own_path("ledare/pdk/sky130A.binpb"))
+        signoff_path = files.Rlocation(own_path("ledare/pdk/sky130A_signoff.binpb"))
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaisesRegex(ValueError, "the descriptor's answers'"):
                 answers.main(
@@ -256,9 +257,9 @@ class AnswersTest(unittest.TestCase):
         refuses it, rather than dropped."""
         files = runfiles.Create()
         assert files is not None
-        descriptor_path = files.Rlocation("_main/ledare/pdk/sky130A.binpb")
+        descriptor_path = files.Rlocation(own_path("ledare/pdk/sky130A.binpb"))
         part_path = files.Rlocation(
-            "_main/ledare/pdk/sky130A_estimated_well_bias_read.binpb"
+            own_path("ledare/pdk/sky130A_estimated_well_bias_read.binpb")
         )
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaisesRegex(

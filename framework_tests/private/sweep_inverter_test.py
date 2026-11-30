@@ -25,6 +25,7 @@ from blocks.inverter.inverter_pb2 import InverterParameters
 from ledare.layout import references
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
+from ledare.runfiles import own_path
 from ledare.spec import spec_report_pb2
 from ledare.sweep import sweep, sweep_pb2
 
@@ -67,7 +68,7 @@ def _loose_requirements() -> Path:
 def _arguments(flag: str) -> list[str]:
     """The values of `flag` in the file of arguments that the inverter's
     sweep target writes, as ledare.bzl gives them to it."""
-    arguments = _runfile("_main/blocks/inverter/inverter_sweep_arguments.args")
+    arguments = _runfile(own_path("blocks/inverter/inverter_sweep_arguments.args"))
     return [
         line.removeprefix(flag + "=")
         for line in arguments.read_text().splitlines()

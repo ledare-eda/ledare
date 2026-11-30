@@ -16,6 +16,7 @@ load(":dependency_test_bzl_test.bzl", "dependency_test_bzl_test_suite")
 load(":layout_file_bzl_test.bzl", "layout_file_bzl_test_suite")
 load(":listing_bzl_test.bzl", "listing_bzl_test_suite")
 load(":parallel.bzl", "parallel_py_test")
+load(":runfiles.bzl", "python_runfiles_repo")
 load(":threads.bzl", "threads_main")
 load(":users.bzl", "USERS")
 
@@ -43,6 +44,25 @@ exports_files([
 py_library(
     name = "parallel",
     srcs = ["parallel.py"],
+)
+
+py_library(
+    name = "runfiles",
+    srcs = [
+        "_runfiles_repo.py",
+        "runfiles.py",
+    ],
+)
+
+python_runfiles_repo(
+    name = "runfiles_repo",
+    out = "_runfiles_repo.py",
+)
+
+rust_library(
+    name = "runfiles_rust",
+    srcs = ["runfiles.rs"],
+    crate_name = "ledare_runfiles",
 )
 
 parallel_py_test(
@@ -197,7 +217,10 @@ py_test(
     size = "small",
     srcs = ["arguments_test.py"],
     data = ["arguments_test.args"],
-    deps = [":arguments"],
+    deps = [
+        ":arguments",
+        "//ledare:runfiles",
+    ],
 )
 
 # What a block's parameters library (`:<name>_parameters`) runs: it reads

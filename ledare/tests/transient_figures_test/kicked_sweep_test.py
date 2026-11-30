@@ -21,11 +21,12 @@ from pathlib import Path
 
 from google.protobuf import text_format
 
+from ledare.runfiles import own_path
 from ledare.sweep import sweep, sweep_pb2
 
 # The sweep's arguments, in the runfiles of `:kicked_sweep`, which BUILD
 # gives the test (`<name>_sweep_arguments`, ledare/ledare.bzl).
-_ARGUMENTS = "_main/ledare/tests/transient_figures_test/kicked_sweep_arguments.args"
+_ARGUMENTS = own_path("ledare/tests/transient_figures_test/kicked_sweep_arguments.args")
 
 # The schematic alone, its spec's one test, which simulates nothing but
 # reads the layout's area, which the sweep draws in process, and the checks

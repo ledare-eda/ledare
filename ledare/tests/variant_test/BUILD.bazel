@@ -8,6 +8,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "layout_action_test")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "rules_for_tests", "simulation_schedule", "spec_of_data")
+load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:spec_check_test.bzl", "spec_runner_report_test", "spec_runner_simulations_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
@@ -110,7 +111,7 @@ block_info_test(
         "ledare/tests/variant_test/sized.py",
     ],
     # The block's spec of data's hooks, which a variant takes from it.
-    spec = "ledare.spec.data_spec:_main/ledare/tests/variant_test/sized_hooks_spec.binpb",
+    spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/sized_hooks_spec.binpb"),
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":sized_long",
     validations = [
@@ -192,7 +193,7 @@ block_info_test(
     simulations = json.encode(simulation_schedule()),
     sources = [],
     # Its block's spec of data's hooks.
-    spec = "ledare.spec.data_spec:_main/ledare/tests/requirements_files_test/required_hooks_spec.binpb",
+    spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/requirements_files_test/required_hooks_spec.binpb"),
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":required_high",
 )
@@ -252,9 +253,9 @@ check_arguments_test(
     arguments = [
         "--block=//ledare/tests/variant_test:required_high",
         "--generator=ledare.tests.requirements_files_test.required:required",
-        "--spec=ledare.spec.data_spec:_main/ledare/tests/requirements_files_test/required_data_spec.binpb",
-        "--parameters-file=gf180mcuD=_main/ledare/tests/variant_test/required_high_gf180mcuD_parameters.binpb",
-        "--requirements-file=gf180mcuD=_main/ledare/tests/variant_test/required_high_gf180mcuD_requirements.binpb",
+        ("--spec=ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/requirements_files_test/required_data_spec.binpb"),
+        ("--parameters-file=gf180mcuD=" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/required_high_gf180mcuD_parameters.binpb"),
+        ("--requirements-file=gf180mcuD=" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/required_high_gf180mcuD_requirements.binpb"),
     ],
     files = [
         "--parameters-file",

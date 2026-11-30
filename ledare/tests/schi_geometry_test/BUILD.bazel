@@ -6,6 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "simulation_schedule", "spec_of_data")
+load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/tests/schematic_view_test:schematic_view_analysis_test.bzl", "schematic_view_actions_test")
 load("//LICENSES:lint.bzl", "license_check")
@@ -105,7 +106,7 @@ block_info_test(
         "ledare/tests/schi_geometry_test/chain.py",
         "ledare/tests/schi_geometry_test/stage.py",
     ],
-    spec = "ledare.spec.data_spec:_main/ledare/tests/schi_geometry_test/chain_hooks_spec.binpb",
+    spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/schi_geometry_test/chain_hooks_spec.binpb"),
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":chain",
 )

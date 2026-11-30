@@ -70,6 +70,7 @@ from ledare import arguments, block_spec, parameters
 from ledare import child as child_lib
 from ledare import children as children_lib
 from ledare import requirements as requirements_lib
+from ledare import runfiles as ledare_runfiles
 from ledare.child import Child, Other
 from ledare.circuit import circuit_pb2
 from ledare.layout import child_cells, dummies, extracted, references, verified
@@ -224,17 +225,17 @@ Figures = Mapping[str, listing_arguments.TransientFigure]
 # The tests' program of a layout's checks, whose mode counts a check's
 # shortfalls (`reading counts`, ledare/signoff/reading_tests/counts.rs), by
 # its path in the runfiles.
-READING = "_main/ledare/signoff/reading_tests/reading"
+READING = ledare_runfiles.own_path("ledare/signoff/reading_tests/reading")
 
 # The tests' answers program, whose mode counts the sign-off report's
 # shortfalls (`answers_reading counts`, ledare/signoff/answers_tests/
 # counts.rs), whose code the program of the other checks doesn't carry.
-ANSWERS = "_main/ledare/signoff/answers_tests/answers_reading"
+ANSWERS = ledare_runfiles.own_path("ledare/signoff/answers_tests/answers_reading")
 
 # The fill's program, which fills a drawn layout with its PDK's fill as a
 # block's fill action does (ledare/layout/fill/fill_main.rs), by its path in
 # the runfiles.
-FILL = "_main/ledare/layout/fill/fill_program"
+FILL = ledare_runfiles.own_path("ledare/layout/fill/fill_program")
 
 
 def _signal(number: int) -> str:

@@ -20,6 +20,7 @@ from python.runfiles import runfiles
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.pdk import pdk as pdk_lib
+from ledare.runfiles import own_path
 
 _PDK = "gf180mcuD"
 
@@ -82,7 +83,7 @@ class RelativeWorkdirTest(unittest.TestCase):
             (here / "cells.binpb").write_bytes(cell_pb2.Library().SerializeToString())
             result = subprocess.run(
                 [
-                    _runfile("_main/ledare/layout/extraction/extract_program"),
+                    _runfile(own_path("ledare/layout/extraction/extract_program")),
                     "--gds=wire.gds",
                     "--cells=cells.binpb",
                     "--circuit=circuit.binpb",

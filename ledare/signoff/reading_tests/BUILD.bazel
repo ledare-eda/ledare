@@ -246,6 +246,7 @@ py_test(
     deps = [
         ":arguments",
         "//ledare:exceptions_py_pb2",
+        "//ledare:runfiles",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
@@ -262,7 +263,10 @@ py_library(
         ":reading",
         "//ledare/signoff/answers_tests:answers_reading",
     ],
-    deps = ["//ledare/signoff:programs"],
+    deps = [
+        "//ledare:runfiles",
+        "//ledare/signoff:programs",
+    ],
 )
 
 py_test(

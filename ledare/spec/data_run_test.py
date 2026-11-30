@@ -30,6 +30,7 @@ from ledare.layout import extracted
 from ledare.pdk import mismatch_estimates, stress_estimates
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import value_in
+from ledare.runfiles import own_path
 from ledare.schematic.schematic import Block, Generator
 from ledare.signoff import testing
 from ledare.signoff.electromigration.testing import lifetime
@@ -136,7 +137,7 @@ class _Stuck(_Searching):
 
 def _runfile(path: str) -> Path:
     files = runfiles.Create()
-    found = files.Rlocation(f"_main/{path}") if files is not None else None
+    found = files.Rlocation(own_path(f"{path}")) if files is not None else None
     if found is None or not Path(found).exists():
         raise FileNotFoundError(f"{path} is not in the runfiles")
     return Path(found)

@@ -22,10 +22,11 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ledare import runfiles as ledare_runfiles
 from ledare.signoff import recordings
 
 # The repository's textproto formatter, in the runfiles.
-FORMATTER = "_main/tools/format/textproto_format"
+FORMATTER = ledare_runfiles.own_path("tools/format/textproto_format")
 
 
 def main() -> None:

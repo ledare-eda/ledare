@@ -77,9 +77,8 @@ use request::Snapshot;
 use statements::Stated;
 use statements::{Row as StateRow, RowKind};
 
-/// The lowering's program, by its place in the runfiles, as Python finds
-/// it (lowered.py's `_PROGRAM`).
-const PROGRAM: &str = "_main/ledare/layout/routing/lowering/program/lower";
+/// The lowering's program, by its path in Ledare's repository.
+const PROGRAM: &str = "ledare/layout/routing/lowering/program/lower";
 
 /// What a malformed request's refusal starts with, the request read from
 /// stdin (lower.rs).
@@ -1352,13 +1351,14 @@ fn moved_drawing(drawing: &Drawing, name: &str, moved: &Placed) -> Result<Drawn_
 /// The lowering's program, found in the runfiles as Python finds it
 /// (lowered.py's `_program`).
 fn program() -> Result<PathBuf, Stopped> {
+    let rlocation = ledare_runfiles::own_path(PROGRAM);
     let found = runfiles::Runfiles::create()
         .ok()
-        .and_then(|files| runfiles::rlocation!(files, PROGRAM));
+        .and_then(|files| files.rlocation(&rlocation));
     match found {
         Some(path) if path.exists() => Ok(path),
         _ => Err(program_error(format!(
-            "the lowering's program ({PROGRAM}) is not in the runfiles; depend on \
+            "the lowering's program ({rlocation}) is not in the runfiles; depend on \
              //ledare/layout/routing"
         ))),
     }
@@ -1368,7 +1368,7 @@ fn program() -> Result<PathBuf, Stopped> {
 /// step in its traceback.
 fn program_error(words: String) -> Stopped {
     Stopped::Raised {
-        at: PROGRAM.to_string(),
+        at: ledare_runfiles::own_path(PROGRAM),
         class: "ProgramError",
         words,
     }
@@ -1483,7 +1483,7 @@ fn run(request: LoweringRequest, flags: &[OsString]) -> Result<(Vec<u8>, Outcome
         return Err(Stopped::Refused(words.to_string()));
     }
     if code == 4 {
-        return Err(os_error(PROGRAM.to_string(), said));
+        return Err(os_error(ledare_runfiles::own_path(PROGRAM), said));
     }
     if code != 0 {
         return Err(program_error(if said.is_empty() {

@@ -16,12 +16,13 @@ from python.runfiles import runfiles
 
 from ledare.pdk import estimates_pb2, pdk_pb2, signoff_pb2
 from ledare.quantity import quantity
+from ledare.runfiles import own_path
 from third_party.drc import rules_pb2 as drc
 
 
 def _read(name: str) -> str:
     files = runfiles.Create()
-    path = files.Rlocation(f"_main/{name}") if files is not None else None
+    path = files.Rlocation(own_path(f"{name}")) if files is not None else None
     if path is None:
         raise FileNotFoundError(name)
     return Path(path).read_text()

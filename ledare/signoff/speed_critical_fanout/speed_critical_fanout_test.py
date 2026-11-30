@@ -22,6 +22,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare import exceptions_pb2
+from ledare.runfiles import own_path
 from ledare.signoff import report_pb2
 from ledare.signoff.reading_tests import processes, shortfalls_pb2
 
@@ -32,9 +33,8 @@ def _report(fixture: str) -> report_pb2.SignoffReport:
     """The check's part of the report of the circuit of `fixture`,
     "<case>_<pdk>": the hazards unchecked, and its own findings, errors, run
     and estimates."""
-    rlocation = (
-        "_main/ledare/signoff/speed_critical_fanout/fixtures/"
-        f"{fixture}.circuit_report.binpb"
+    rlocation = own_path(
+        f"ledare/signoff/speed_critical_fanout/fixtures/{fixture}.circuit_report.binpb"
     )
     files = runfiles.Create()
     located = files.Rlocation(rlocation) if files is not None else None

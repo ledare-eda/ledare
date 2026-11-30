@@ -33,14 +33,15 @@ from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
+from ledare.runfiles import own_path
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Block
 
-_FINISH_PLACED = "_main/ledare/layout/draw/finish_placed"
-_DRAW = "_main/ledare/layout/draw/draw"
-_STICK_EXPAND = "_main/ledare/layout/stick/expansion/stick_expand"
-_CASES_DESCRIPTORS = "_main/ledare/layout/stick/cases/cases_descriptors.binpb"
-_PLACED_CHILD = "_main/ledare/layout/testdata/placed_child.stk"
+_FINISH_PLACED = own_path("ledare/layout/draw/finish_placed")
+_DRAW = own_path("ledare/layout/draw/draw")
+_STICK_EXPAND = own_path("ledare/layout/stick/expansion/stick_expand")
+_CASES_DESCRIPTORS = own_path("ledare/layout/stick/cases/cases_descriptors.binpb")
+_PLACED_CHILD = own_path("ledare/layout/testdata/placed_child.stk")
 # Matches `finishing_relaxed.rs`'s `STATED_FILL`.
 _STATED_FILL = "no_notch_fill"
 

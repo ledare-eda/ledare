@@ -177,6 +177,7 @@ py_library(
     data = [":voltages_report_program"],
     deps = [
         ":voltages_report_py_pb2",
+        "//ledare:runfiles",
         "//ledare/pdk:voltages_estimates_listed",
         "//ledare/signoff:pool",
         "//ledare/signoff:pool_measuring",
@@ -506,7 +507,7 @@ py_test(
     size = "small",
     srcs = ["voltages_test.py"],
     data = [":fixtures"],
-    deps = [
+    deps = ["//ledare:runfiles"] + [
         ":voltages_fixtures_library",
         ":voltages_program",
         ":voltages_report_py_pb2",

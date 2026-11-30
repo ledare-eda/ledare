@@ -254,6 +254,7 @@ py_test(
     deps = [
         ":pins",
         ":pins_cases_py_pb2",
+        "//ledare:runfiles",
         "//ledare/layout:statements",
         "//ledare/layout/routing/lowering",
         "//ledare/layout/routing/lowering:lowering_py_pb2",

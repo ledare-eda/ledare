@@ -20,13 +20,14 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ledare.runfiles import own_path
 from ledare.signoff import report_pb2
 from ledare.signoff.reading_tests import processes
 
 
 def _report(fixture: str) -> report_pb2.SignoffReport:
     """The report that the program wrote of `fixture`, "<case>_<pdk>"."""
-    rlocation = f"_main/ledare/signoff/matched_cuts/fixtures/{fixture}.report.binpb"
+    rlocation = own_path(f"ledare/signoff/matched_cuts/fixtures/{fixture}.report.binpb")
     files = runfiles.Create()
     located = files.Rlocation(rlocation) if files is not None else None
     if located is None or not Path(located).exists():

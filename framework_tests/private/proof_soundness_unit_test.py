@@ -39,9 +39,10 @@ from ledare.layout.drawers.diagram_drawer import DrawingRefused
 from ledare.layout.routing.lowering import lower_stand_in
 from ledare.layout.stick.diagram import DiagramError
 from ledare.pdk import pdk as pdk_lib
+from ledare.runfiles import own_path
 
-_INVERTER_ARGS = (
-    "@_main/framework_tests/private/inverter_proof_soundness_arguments.args"
+_INVERTER_ARGS = "@" + own_path(
+    "framework_tests/private/inverter_proof_soundness_arguments.args"
 )
 
 # Fault-injecting wrapper around the real `lower` binary: forwards the request

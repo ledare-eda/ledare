@@ -28,10 +28,11 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ledare.runfiles import own_path
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.framework import _compile, compile_rust
 
-_COMPILER_RUST_RLOC = "_main/ledare/spec/measurements/framework/compile_rust"
+_COMPILER_RUST_RLOC = own_path("ledare/spec/measurements/framework/compile_rust")
 
 
 def _resolve(rloc: str) -> Path:
@@ -79,8 +80,8 @@ class CompileExtensionPoolsSmokeTest(unittest.TestCase):
     ) -> None:
         cli_binary = _resolve(_COMPILER_RUST_RLOC)
         cell_devices_by_pdk = {
-            "gf180mcuD": _resolve("_main/ledare/pdk/gf180mcuD_cell_devices.binpb"),
-            "sky130A": _resolve("_main/ledare/pdk/sky130A_cell_devices.binpb"),
+            "gf180mcuD": _resolve(own_path("ledare/pdk/gf180mcuD_cell_devices.binpb")),
+            "sky130A": _resolve(own_path("ledare/pdk/sky130A_cell_devices.binpb")),
         }
         pools = (
             ("ota_gf180mcuD_postlayout", "OTA_GF180MCUD_POSTLAYOUT_FILES", "gf180mcuD"),

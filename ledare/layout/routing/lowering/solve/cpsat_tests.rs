@@ -1088,7 +1088,9 @@ fn every_solve_of_the_corpus_is_solved_as_recorded() {
 fn expectations() -> MetricExpectations {
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
     let path = runfiles
-        .rlocation("_main/ledare/layout/routing/lowering/metric_expectations.binpb")
+        .rlocation(
+            std::env::var("METRIC_EXPECTATIONS").expect("the test supplies the runfiles path"),
+        )
         .expect("the expectations are in the runfiles");
     let bytes = std::fs::read(path).expect("the expectations read");
     MetricExpectations::decode_from_slice(&bytes).expect("the expectations decode")

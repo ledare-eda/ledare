@@ -63,6 +63,7 @@ py_test(
     size = "small",
     srcs = ["measurements/converter_period_test.py"],
     data = [":converter_period_program"],
+    env = {"MEASUREMENT_PROGRAM_RLOCATION": "$(rlocationpath :converter_period_program)"},
     deps = [
         ":converter_period_py_pb2",
         "//ledare/circuit:circuit_py_pb2",

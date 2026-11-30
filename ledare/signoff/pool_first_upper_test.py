@@ -16,11 +16,13 @@ from collections.abc import Iterable
 
 from python.runfiles import runfiles
 
+from ledare.runfiles import own_path
+
 
 def _probe(stdin: str) -> str:
     files = runfiles.Create()
     assert files is not None
-    probe = files.Rlocation("_main/ledare/signoff/pool_first_upper_probe")
+    probe = files.Rlocation(own_path("ledare/signoff/pool_first_upper_probe"))
     assert probe is not None
     return subprocess.run(
         [probe],

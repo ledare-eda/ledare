@@ -18,12 +18,13 @@ from blocks.double_tail import bench_calls, double_tail_parameters
 from blocks.double_tail.double_tail import double_tail
 from ledare.layout import extracted
 from ledare.pdk import pdk as pdk_lib
+from ledare.runfiles import own_path
 from ledare.signoff import verification_pb2
 from ledare.spec import data_run, data_spec
 
 
 def _file(name: str) -> Path:
-    path = f"_main/blocks/double_tail/{name}"
+    path = own_path(f"blocks/double_tail/{name}")
     files = runfiles.Create()
     located = files.Rlocation(path) if files is not None else None
     if located is None:

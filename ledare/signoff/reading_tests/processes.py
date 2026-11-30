@@ -31,12 +31,13 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from ledare import runfiles as ledare_runfiles
 from ledare.signoff import programs
 
 # The tests' program of a layout's checks, and the answers program, whose
 # verdicts read the PDK's sign-off answers, by their paths in the runfiles.
-READING = "_main/ledare/signoff/reading_tests/reading"
-ANSWERS = "_main/ledare/signoff/answers_tests/answers_reading"
+READING = ledare_runfiles.own_path("ledare/signoff/reading_tests/reading")
+ANSWERS = ledare_runfiles.own_path("ledare/signoff/answers_tests/answers_reading")
 
 # The words of the program's refusal of an argument that isn't UTF-8.
 _NOT_UTF_8 = "an argument isn't UTF-8: "

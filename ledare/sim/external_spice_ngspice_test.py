@@ -52,11 +52,12 @@ from ledare.circuit import circuit_pb2, external_spice
 from ledare.circuit.external_spice import number
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import section_files
+from ledare.runfiles import own_path
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
 from ledare.sim import netlister
 
-_NGSPICE = "_main/third_party/ngspice/ngspice"
+_NGSPICE = own_path("third_party/ngspice/ngspice")
 # The characters of a name and of a node, but for their first, by the case
 # of their letters.
 _NAMES = {

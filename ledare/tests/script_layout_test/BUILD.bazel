@@ -8,6 +8,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:layout_check_test.bzl", "layout_action_test")
 load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_variant", "rules_for_tests", "simulation_schedule", "spec_of_data")
+load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
@@ -173,7 +174,7 @@ ledare_variant(
         script = "ledare/tests/script_layout_test/drawn.schi.star",
         simulations = json.encode(simulation_schedule()),
         sources = ["ledare/tests/script_layout_test/drawn.py"],
-        spec = "ledare.spec.data_spec:_main/ledare/tests/script_layout_test/drawn_hooks_spec.binpb",
+        spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/script_layout_test/drawn_hooks_spec.binpb"),
         symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
         target_under_test = ":" + name,
         validations = (
@@ -1083,7 +1084,7 @@ block_info_test(
     script = "ledare/tests/script_layout_test/drawn_nested.schi.star",
     simulations = json.encode(simulation_schedule()),
     sources = ["ledare/tests/script_layout_test/drawn_nested.py"],
-    spec = "ledare.spec.data_spec:_main/ledare/tests/script_layout_test/drawn_nested_hooks_spec.binpb",
+    spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/script_layout_test/drawn_nested_hooks_spec.binpb"),
     subcell_depth = 2,
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":drawn_nested",

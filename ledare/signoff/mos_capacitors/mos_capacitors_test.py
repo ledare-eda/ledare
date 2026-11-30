@@ -23,6 +23,7 @@ from python.runfiles import runfiles
 from ledare import exceptions_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import value_in
+from ledare.runfiles import own_path
 from ledare.signoff import measuring, report_pb2
 from ledare.signoff.reading_tests import processes, shortfalls_pb2
 
@@ -33,9 +34,8 @@ def _report(case: str = "two_caps") -> report_pb2.SignoffReport:
     """The check's part of the report of the circuit of `case` on
     gf180mcuD: the hazards unchecked, and its own findings, errors, run and
     estimates."""
-    rlocation = (
-        "_main/ledare/signoff/mos_capacitors/fixtures/"
-        f"{case}_gf180mcuD.circuit_report.binpb"
+    rlocation = own_path(
+        f"ledare/signoff/mos_capacitors/fixtures/{case}_gf180mcuD.circuit_report.binpb"
     )
     files = runfiles.Create()
     located = files.Rlocation(rlocation) if files is not None else None

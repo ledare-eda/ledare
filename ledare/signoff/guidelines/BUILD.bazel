@@ -68,7 +68,10 @@ py_test(
     size = "medium",
     srcs = ["python_lower_test.py"],
     data = [":python_lower_probe"],
-    deps = ["@rules_python//python/runfiles"],
+    deps = [
+        "//ledare:runfiles",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 # The cells whose end pads the sign-off program records, which the DMF.5

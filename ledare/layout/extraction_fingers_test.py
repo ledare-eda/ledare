@@ -29,6 +29,7 @@ from ledare.layout.geometry import Rect
 from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
+from ledare.runfiles import own_path
 
 
 def _butted(finger: Finger, taps: list[Rect]) -> tuple[int, int]:
@@ -56,7 +57,7 @@ def _butted(finger: Finger, taps: list[Rect]) -> tuple[int, int]:
 
 
 # The crate's diffusions of a layout's flat copy, in the runfiles.
-PROBE = "_main/ledare/layout/extraction/diffusion_probe"
+PROBE = own_path("ledare/layout/extraction/diffusion_probe")
 
 
 def _extracted(

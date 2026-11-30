@@ -48,6 +48,7 @@ from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
+from ledare.runfiles import own_path
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Block, Netlist, ground, inout
 
@@ -56,11 +57,11 @@ NDMY = GF.descriptor.layout.fill_exclusion
 (PMNDMY,) = GF.descriptor.layout.stated_fill_exclusions
 WHY = "its parasitics would change"
 
-_CASES_DESCRIPTORS = "_main/ledare/layout/stick/cases/cases_descriptors.binpb"
-_CAPACITOR_OVER_GRAPH = "_main/ledare/layout/fill/testdata/capacitor_over.txtpb"
-_SCRIPT_LAYOUT = "_main/ledare/layout/procedural/script_layout"
-_DRAW = "_main/ledare/layout/draw/draw"
-_FINISH_PLACED = "_main/ledare/layout/draw/finish_placed"
+_CASES_DESCRIPTORS = own_path("ledare/layout/stick/cases/cases_descriptors.binpb")
+_CAPACITOR_OVER_GRAPH = own_path("ledare/layout/fill/testdata/capacitor_over.txtpb")
+_SCRIPT_LAYOUT = own_path("ledare/layout/procedural/script_layout")
+_DRAW = own_path("ledare/layout/draw/draw")
+_FINISH_PLACED = own_path("ledare/layout/draw/finish_placed")
 
 # The capacitor's row above the resistor's, as a diagram of rows alone
 # (formerly ledare/layout/capacitor_case.py's `_ROWS`), which

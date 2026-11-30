@@ -52,8 +52,7 @@ class ProgramError(RuntimeError):
 
 
 def located(program: str) -> Path:
-    """`program`, a path in the runfiles, "_main/ledare/signoff/voltages/
-    voltages_report", where it is, found once for each runfiles that the
+    """`program`, a path in the runfiles, found once for each runfiles that the
     environment names, so that a test that stages runfiles of its own finds
     its own. Raises ProgramError where the runfiles don't hold it, which
     isn't kept: a later call looks again."""

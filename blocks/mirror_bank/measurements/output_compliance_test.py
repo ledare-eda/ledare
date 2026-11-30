@@ -7,6 +7,7 @@ refusals, on a fixture of its own, without simulating."""
 
 from __future__ import annotations
 
+import os
 import unittest
 
 import numpy as np
@@ -46,7 +47,7 @@ from ledare.spec.measurements.protocol import (
 from ledare.spec.measurements.roles_pb2 import Source
 
 _PDK = pdk_lib.load("gf180mcuD")
-_PROGRAM = "_main/blocks/mirror_bank/output_compliance_program"
+_PROGRAM = os.environ["MEASUREMENT_PROGRAM_RLOCATION"]
 
 
 def _held() -> Block:

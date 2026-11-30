@@ -39,9 +39,10 @@ from python.runfiles import runfiles
 
 from ledare.pdk import estimate_part_pb2, model_cards, pdk_pb2, stress_models
 from ledare.quantity.quantity import Quantity
+from ledare.runfiles import own_path
 from ledare.sim import stress
 
-_NGSPICE = "_main/third_party/ngspice/ngspice"
+_NGSPICE = own_path("third_party/ngspice/ngspice")
 # The comment lines and blank lines that a continuation crosses, or doesn't,
 # where a ";" begins a card that ngspice drops with its continuations.
 _SEPARATORS = (

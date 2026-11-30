@@ -45,6 +45,7 @@ rust_binary(
     name = "kernel",
     srcs = ["main.rs"],
     data = ["//third_party/ngspice"],
+    rustc_env = {"NGSPICE_RLOCATION": "$(rlocationpath //third_party/ngspice)"},
     deps = [
         ":solver",
         "//ledare/sim:session_rust_proto",
@@ -62,7 +63,14 @@ py_test(
     name = "kernel_test",
     size = "medium",
     srcs = ["kernel_test.py"],
-    data = [":kernel"],
+    data = [
+        ":kernel",
+        "//third_party/ngspice",
+    ],
+    env = {
+        "KERNEL_RLOCATION": "$(rlocationpath :kernel)",
+        "NGSPICE_RLOCATION": "$(rlocationpath //third_party/ngspice)",
+    },
     deps = [
         "//ledare/sim:kernel_lib",
         "//ledare/sim:session_py_pb2",

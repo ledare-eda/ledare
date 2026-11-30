@@ -22,7 +22,7 @@ Step 4i):
   empty `{}` / `b""`).
 - Lazy Noise-only runfiles resolution: non-Noise calls never call
   `runfiles.Create()` when `cell_devices=None`, while Noise calls lazily load
-  `_main/ledare/pdk/<pdk>_cell_devices.binpb` from runfiles.
+  `ledare/pdk/<pdk>_cell_devices.binpb` from Ledare's runfiles.
 """
 
 from __future__ import annotations
@@ -41,6 +41,7 @@ from ledare.pdk import cell_devices_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import Quantity
+from ledare.runfiles import own_path
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out
 from ledare.sim.compile import compile_pb2
@@ -81,9 +82,9 @@ from ledare.spec.measurements.roles_pb2 import Net
 
 _GF = pdk_lib.load("gf180mcuD")
 _SKY = pdk_lib.load("sky130A")
-_COMPILER_RUST = "_main/ledare/spec/measurements/framework/compile_rust"
-_GF_CELL_DEVICES = "_main/ledare/pdk/gf180mcuD_cell_devices.binpb"
-_SKY_CELL_DEVICES = "_main/ledare/pdk/sky130A_cell_devices.binpb"
+_COMPILER_RUST = own_path("ledare/spec/measurements/framework/compile_rust")
+_GF_CELL_DEVICES = own_path("ledare/pdk/gf180mcuD_cell_devices.binpb")
+_SKY_CELL_DEVICES = own_path("ledare/pdk/sky130A_cell_devices.binpb")
 
 
 def _divider_subblock() -> Block:
@@ -259,7 +260,7 @@ class CompileExtensionParityTest(unittest.TestCase):
         )
         plans = run_program(
             found_program(
-                "_main/ledare/spec/measurements/library/amplifier_offset_program"
+                own_path("ledare/spec/measurements/library/amplifier_offset_program")
             ),
             requests,
         )

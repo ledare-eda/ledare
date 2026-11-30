@@ -11,11 +11,12 @@ import io
 import unittest
 
 from ledare import arguments
+from ledare.runfiles import own_path
 
 # A file of arguments in the runfiles (arguments_test.args), as a rule of
 # ledare.bzl writes one: an argument a line, a reason with `$`, `|`, `'`
 # and spaces kept whole.
-_FILE = "_main/ledare/arguments_test.args"
+_FILE = own_path("ledare/arguments_test.args")
 
 
 def _parser() -> argparse.ArgumentParser:

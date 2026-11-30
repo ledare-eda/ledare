@@ -108,7 +108,7 @@ fn runfile(path: &OsStr) -> Result<Vec<u8>, Raised> {
 /// The path, under the runfiles' root, of the PDK's file named `name`
 /// followed by `suffix`.
 fn pdk_file(name: &[u8], suffix: &str) -> OsString {
-    let mut path = b"_main/ledare/pdk/".to_vec();
+    let mut path = ledare_runfiles::own_path("ledare/pdk/").into_bytes();
     path.extend_from_slice(name);
     path.extend_from_slice(suffix.as_bytes());
     OsString::from_vec(path)

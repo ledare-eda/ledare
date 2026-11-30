@@ -345,6 +345,12 @@ pub fn message<M: Message + MessageName>(path: &Path) -> Result<M, Raised> {
     decoded(&read(path)?)
 }
 
+/// What the Python PDK loader says where the named descriptor is missing.
+pub fn missing_descriptor(name: &str) -> String {
+    let path = ledare_runfiles::own_path(&format!("ledare/pdk/{name}.binpb"));
+    format!("{path} is not in the runfiles; is the PDK a dependency?")
+}
+
 /// The PDK's descriptor of `given`, compiled from ledare/pdk/<name>.txtpb,
 /// as its action gives it (`--descriptor`): of the PDK that it names
 /// (`--pdk`), else, of a descriptor of another PDK or none at all, the
@@ -356,10 +362,7 @@ pub fn descriptor(given: &Arguments) -> Result<Pdk, Raised> {
     let unknown = || {
         Raised::new(
             Class::Os("FileNotFoundError"),
-            format!(
-                "_main/ledare/pdk/{}.binpb is not in the runfiles; is the PDK a dependency?",
-                given.pdk
-            ),
+            missing_descriptor(&given.pdk),
         )
     };
     let found: Pdk = match message(&given.descriptor) {

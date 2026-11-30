@@ -39,6 +39,7 @@ from ledare.pdk import (
 )
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import value_in
+from ledare.runfiles import own_path
 from ledare.signoff import fixture_files, items, pool
 from ledare.signoff.electromigration.shapes import ElectromigrationError
 from ledare.signoff.readings import Readings
@@ -62,7 +63,7 @@ _MOSFET_QUANTITIES = 8
 def _fixture_file(name: str) -> bytes:
     """The file `name` of the package's fixtures, which the build writes
     (voltages_fixtures.py)."""
-    rlocation = f"_main/ledare/signoff/voltages/fixtures/{name}"
+    rlocation = own_path(f"ledare/signoff/voltages/fixtures/{name}")
     files = runfiles.Create()
     located = files.Rlocation(rlocation) if files is not None else None
     if located is None or not Path(located).exists():

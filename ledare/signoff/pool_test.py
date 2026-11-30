@@ -19,6 +19,7 @@ from ledare.layout.tech import Tech, TechError
 from ledare.pdk import answers
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import value_in
+from ledare.runfiles import own_path
 from ledare.signoff.pool import Given, planned_limits
 
 # sky130A's column at 125 °C, Ledare's estimate, which the pool's planning
@@ -47,7 +48,7 @@ def _limit(
 def _runfile(path: str) -> str:
     files = runfiles.Create()
     assert files is not None
-    found = files.Rlocation(f"_main/ledare/pdk/{path}")
+    found = files.Rlocation(own_path(f"ledare/pdk/{path}"))
     assert found is not None
     return found
 

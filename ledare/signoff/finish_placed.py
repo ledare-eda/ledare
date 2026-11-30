@@ -18,6 +18,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare import parameters_pb2
+from ledare import runfiles as ledare_runfiles
 from ledare.circuit import net_images
 from ledare.layout import cell_pb2, statements_pb2
 from ledare.layout.cell import Cell, Shape, from_library
@@ -29,11 +30,11 @@ from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block
 
 PACKAGE = "//ledare/signoff"
-_RUNFILES = "_main/ledare/signoff"
-_STICK = "_main/ledare/layout/stick"
-_PLACE_ROWS = "_main/ledare/layout/rows/place_rows"
-_DRAW = "_main/ledare/layout/draw/draw"
-_FINISH_PLACED = "_main/ledare/layout/draw/finish_placed"
+_RUNFILES = ledare_runfiles.own_path("ledare/signoff")
+_STICK = ledare_runfiles.own_path("ledare/layout/stick")
+_PLACE_ROWS = ledare_runfiles.own_path("ledare/layout/rows/place_rows")
+_DRAW = ledare_runfiles.own_path("ledare/layout/draw/draw")
+_FINISH_PLACED = ledare_runfiles.own_path("ledare/layout/draw/finish_placed")
 
 # The PDKs that the sign-off diagrams are typed on.
 PDKS = ("gf180mcuD", "sky130A")

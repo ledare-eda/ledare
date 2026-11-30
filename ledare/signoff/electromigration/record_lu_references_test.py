@@ -34,6 +34,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ledare.runfiles import own_path
 from ledare.signoff.electromigration import record_lu_references as lu
 
 # How far a solution of SciPy's may be from the exact one, of the largest
@@ -58,7 +59,7 @@ BACKWARD = 1e-14
 def _recorded() -> str:
     files = runfiles.Create()
     assert files is not None
-    path = files.Rlocation("_main/ledare/signoff/electromigration/lu_references.rs")
+    path = files.Rlocation(own_path("ledare/signoff/electromigration/lu_references.rs"))
     assert path is not None
     return Path(path).read_text()
 

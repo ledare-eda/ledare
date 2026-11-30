@@ -28,6 +28,7 @@ from python.runfiles import runfiles
 from ledare import units
 from ledare.layout import cell_pb2
 from ledare.layout.tech import Tech
+from ledare.runfiles import own_path
 from ledare.signoff import pool_readings
 from ledare.signoff.electromigration import (
     electromigration_fixtures as fixtures,
@@ -62,7 +63,7 @@ NOISE = 1e-7
 def _fixture_file(name: str) -> bytes:
     """The file `name` of the package's fixtures, which the build writes
     (electromigration_fixtures.py)."""
-    rlocation = f"_main/ledare/signoff/electromigration/fixtures/{name}"
+    rlocation = own_path(f"ledare/signoff/electromigration/fixtures/{name}")
     files = runfiles.Create()
     located = files.Rlocation(rlocation) if files is not None else None
     if located is None or not Path(located).exists():

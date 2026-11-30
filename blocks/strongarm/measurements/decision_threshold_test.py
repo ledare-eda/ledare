@@ -11,6 +11,7 @@ call-specific captions, and missing transitions."""
 from __future__ import annotations
 
 import math
+import os
 import unittest
 
 import numpy as np
@@ -55,7 +56,7 @@ from ledare.spec.measurements.protocol import (
 from ledare.spec.measurements.roles_pb2 import Net, Source
 
 _PDK = pdk_lib.load("gf180mcuD")
-_PROGRAM = "_main/blocks/strongarm/decision_threshold_program"
+_PROGRAM = os.environ["MEASUREMENT_PROGRAM_RLOCATION"]
 
 _V = 2.0
 _T = 5e-9

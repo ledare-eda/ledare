@@ -60,6 +60,7 @@ py_test(
     srcs = ["merge_test.py"],
     data = [":preparation_merge"],
     deps = [
+        "//ledare:runfiles",
         "//ledare/sim:kernel_lib",
         "//ledare/sim:session_py_pb2",
         "//ledare/spec:preparation_py_pb2",
@@ -88,6 +89,7 @@ py_test(
     srcs = ["copy_test.py"],
     data = [":preparation_plan"],
     deps = [
+        "//ledare:runfiles",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",

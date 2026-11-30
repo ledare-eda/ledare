@@ -35,6 +35,7 @@ from ledare.layout.cell import Cell
 from ledare.pdk import mismatch_estimates
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
+from ledare.runfiles import own_path
 from ledare.schematic.schematic import Block, Generator
 from ledare.signoff.lvs import lvs_report_pb2
 from ledare.sim.compile import compile_pb2
@@ -48,7 +49,7 @@ from ledare.spec.measurements.framework.protocol import condition_proto
 
 # The comparator's spec of data, by its path in the runfiles, which a test
 # reads; a script is given it (`--spec`).
-SPEC = "_main/blocks/double_tail/double_tail_data_spec.binpb"
+SPEC = own_path("blocks/double_tail/double_tail_data_spec.binpb")
 
 
 def under_test(

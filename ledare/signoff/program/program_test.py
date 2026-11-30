@@ -31,6 +31,7 @@ from python.runfiles import runfiles
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
+from ledare.runfiles import own_path
 from ledare.signoff import hazard_fixtures
 
 PDKS = ("gf180mcuD", "sky130A")
@@ -44,17 +45,17 @@ def _runfile(path: str) -> Path:
     return Path(located)
 
 
-PROGRAM = _runfile("_main/ledare/signoff/program/signoff_program")
+PROGRAM = _runfile(own_path("ledare/signoff/program/signoff_program"))
 
 # The inputs of each conformance fixture on each PDK and the reports that
 # main.py gave of them, before step 15g6b deleted it.
 TESTDATA = _runfile(
-    "_main/ledare/signoff/program/testdata/gf180mcuD/descriptor.binpb"
+    own_path("ledare/signoff/program/testdata/gf180mcuD/descriptor.binpb")
 ).parent.parent
 
 # Each PDK's answers file, found before a test stages runfiles of its own.
 ANSWERS = {
-    pdk: _runfile(f"_main/ledare/pdk/{pdk}_signoff_answers.binpb") for pdk in PDKS
+    pdk: _runfile(own_path(f"ledare/pdk/{pdk}_signoff_answers.binpb")) for pdk in PDKS
 }
 
 
@@ -119,11 +120,11 @@ def _runfiles_of(descriptors: dict[str, bytes]) -> Iterator[Path]:
     """Runfiles of their own, by RUNFILES_DIR: each PDK's descriptor and
     models' bins, and `descriptors` by their names."""
     with tempfile.TemporaryDirectory(dir=os.environ.get("TEST_TMPDIR")) as directory:
-        pdks = Path(directory) / "_main/ledare/pdk"
+        pdks = Path(directory) / own_path("ledare/pdk")
         pdks.mkdir(parents=True)
         for name in PDKS:
             for suffix in (".binpb", "_model_bins.binpb"):
-                copied = _runfile(f"_main/ledare/pdk/{name}{suffix}").read_bytes()
+                copied = _runfile(own_path(f"ledare/pdk/{name}{suffix}")).read_bytes()
                 (pdks / f"{name}{suffix}").write_bytes(copied)
         for name, data in descriptors.items():
             (pdks / f"{name}.binpb").write_bytes(data)
@@ -228,7 +229,7 @@ class ProgramTest(unittest.TestCase):
             (
                 "descriptor, answers",
                 lambda: self._argv(pdk="missing", answers=b"\x0a"),
-                "FileNotFoundError: _main/ledare/pdk/missing.binpb is not in the "
+                f"FileNotFoundError: {own_path('ledare/pdk/missing.binpb')} is not in the "
                 "runfiles; is the PDK a dependency?",
             ),
             (
@@ -535,10 +536,8 @@ class ProgramTest(unittest.TestCase):
         unnormalized = "ValueError: path is not normalized: "
         with _runfiles_of({"alias": descriptor}) as pdks:
             (pdks / "subdir").mkdir()
-            for name, expected in (
-                ("subdir/../gf180mcuD", '"_main/ledare/pdk/subdir/../gf180mcuD.binpb"'),
-                ("subdir//missing", '"_main/ledare/pdk/subdir//missing.binpb"'),
-            ):
+            for name in ("subdir/../gf180mcuD", "subdir//missing"):
+                expected = '"' + own_path(f"ledare/pdk/{name}.binpb") + '"'
                 with self.subTest(name):
                     self.assertEqual(
                         self._given(self._argv(pdk=name)),
@@ -548,7 +547,7 @@ class ProgramTest(unittest.TestCase):
                 self.assertEqual(
                     self._given(self._argv(pdk="..")),
                     _error(
-                        "FileNotFoundError: _main/ledare/pdk/...binpb is "
+                        f"FileNotFoundError: {own_path('ledare/pdk/...binpb')} is "
                         "not in the runfiles; is the PDK a dependency?"
                     ),
                 )
@@ -556,7 +555,7 @@ class ProgramTest(unittest.TestCase):
                 self.assertEqual(
                     self._given(self._argv(pdk="subdir/missing")),
                     _error(
-                        "FileNotFoundError: _main/ledare/pdk/subdir/missing.binpb is "
+                        f"FileNotFoundError: {own_path('ledare/pdk/subdir/missing.binpb')} is "
                         "not in the runfiles; is the PDK a dependency?"
                     ),
                 )
@@ -575,7 +574,7 @@ class ProgramTest(unittest.TestCase):
                 self.assertEqual(
                     self._given(self._argv()),
                     _error(
-                        "FileNotFoundError: _main/ledare/pdk/gf180mcuD_model_bins.binpb "
+                        f"FileNotFoundError: {own_path('ledare/pdk/gf180mcuD_model_bins.binpb')} "
                         "is not in the runfiles; is the PDK a dependency? gf180mcuD's "
                         "model bins are //ledare/pdk:gf180mcuD_model_bins'"
                     ),
@@ -589,7 +588,7 @@ class ProgramTest(unittest.TestCase):
         plain = self._plain()
         non_utf8 = _error("OSError: runfiles: stream did not contain valid UTF-8")
         with _runfiles_of({}) as pdks:
-            mapping = f"_main/ledare/pdk {pdks}\n".encode()
+            mapping = f"{own_path('ledare/pdk')} {pdks}\n".encode()
             cut = (mapping + b"a ").ljust(8191, b"a") + "€\n b ÿ".encode()
             later = mapping + "a é\n".encode() * 5000
             for label, manifest, expected in (
@@ -607,7 +606,7 @@ class ProgramTest(unittest.TestCase):
                     "malformed line only",
                     b"alone\n",
                     _error(
-                        "FileNotFoundError: _main/ledare/pdk/gf180mcuD.binpb is "
+                        f"FileNotFoundError: {own_path('ledare/pdk/gf180mcuD.binpb')} is "
                         "not in the runfiles; is the PDK a dependency?"
                     ),
                 ),

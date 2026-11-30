@@ -75,6 +75,7 @@ rust_binary(
            ["//ledare/pdk:%s_model_bins_binpb" % pdk for pdk in PDKS],
     deps = [
         ":program_rust",
+        "//ledare:runfiles_rust",
         "//ledare/signoff/command",
         "@crates//:buffa",
     ],
@@ -103,6 +104,7 @@ py_test(
            ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS] +
            ["//ledare/pdk:%s_model_bins_binpb" % pdk for pdk in PDKS],
     deps = [
+        "//ledare:runfiles",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_signoff",

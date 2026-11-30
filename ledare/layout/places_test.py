@@ -32,6 +32,7 @@ from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
+from ledare.runfiles import own_path
 from ledare.schematic import parts
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import (
@@ -95,7 +96,7 @@ def _pair(pdk: Pdk) -> Block:
 
 
 _TESTDATA = Path(__file__).parent / "testdata"
-_CASES_DESCRIPTORS = "_main/ledare/layout/stick/cases/cases_descriptors.binpb"
+_CASES_DESCRIPTORS = own_path("ledare/layout/stick/cases/cases_descriptors.binpb")
 
 
 def _drawn(

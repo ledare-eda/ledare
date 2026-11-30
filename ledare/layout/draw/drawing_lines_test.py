@@ -104,11 +104,12 @@ class ManifestTest(unittest.TestCase):
             ["--child-cells=//ledare/c:c|two|" + self.at("ext+/data/cells.binpb")],
         )
 
-    def layout(self) -> Path:
+    def layout(self, repository: str = "_main") -> Path:
         """A layout's records as the rule writes them: the block's line, with
         its outputs; its plan, of two subcells at level 1; and the level's
         lines, each subcell's with its outputs. Its manifest."""
-        x = self.root / "_main/ledare/x"
+        x = self.root / repository / "ledare/x"
+        x.mkdir(parents=True, exist_ok=True)
         (x / "block_draw_line.txt").write_text(
             "draw\n--rows=ledare/x/rows.binpb\n--gds=bazel-out/k8-fastbuild/bin/ledare/x/x.gds\n"
         )
@@ -121,10 +122,10 @@ class ManifestTest(unittest.TestCase):
             (drawn / "draw_outputs.txt").write_text(f"{cells}\n")
         manifest = self.root / "manifest.txt"
         manifest.write_text(
-            "line ledare/x/block_draw_line.txt\n"
+            f"line {repository}/ledare/x/block_draw_line.txt\n"
             "output --gds=bazel-out/k8-fastbuild/bin/ledare/x/x.gds\n"
-            "plan ledare/x/plan\n"
-            "level 1 ledare/x/level_1_lines\n"
+            f"plan {repository}/ledare/x/plan\n"
+            f"level 1 {repository}/ledare/x/level_1_lines\n"
         )
         return manifest
 
@@ -148,6 +149,10 @@ class ManifestTest(unittest.TestCase):
         manifest.write_text("")
         with self.assertRaisesRegex(drawing_lines.Stale, "names no drawing's line"):
             drawing_lines.lines_of(manifest, self.found)
+
+    def test_a_manifest_can_name_an_external_repository(self) -> None:
+        manifest = self.layout("ext+")
+        self.assertEqual(len(drawing_lines.lines_of(manifest, self.found)), 3)
 
     def test_a_line_that_lacks_an_output_of_its_actions_is_stale(self) -> None:
         # The block's line without the `--gds` that its action writes, and a

@@ -160,6 +160,7 @@ py_test(
     data = [":matching_rules_probe"],
     deps = [
         ":matching_rules",
+        "//ledare:runfiles",
         "@rules_python//python/runfiles",
     ],
 )
@@ -412,6 +413,7 @@ py_library(
     deps = [
         ":matching_origins_py_pb2",
         ":matching_report_py_pb2",
+        "//ledare:runfiles",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cells",
         "//ledare/pdk",
@@ -471,6 +473,7 @@ py_test(
         "//ledare:child",
         "//ledare:exceptions_py_pb2",
         "//ledare:parameters_py_pb2",
+        "//ledare:runfiles",
         "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",

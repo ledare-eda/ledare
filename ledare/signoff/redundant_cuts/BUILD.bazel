@@ -49,6 +49,7 @@ py_binary(
     data = ["//ledare/layout/draw/lowering_cases:three_vias_fixture"],
     visibility = ["//visibility:private"],
     deps = [
+        "//ledare:runfiles",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",

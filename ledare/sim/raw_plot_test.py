@@ -15,10 +15,11 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ledare.runfiles import own_path
 from ledare.sim import rawfile
 
-_NGSPICE = "_main/third_party/ngspice/ngspice"
-_DUMP = "_main/ledare/sim/raw_plot_dump"
+_NGSPICE = own_path("third_party/ngspice/ngspice")
+_DUMP = own_path("ledare/sim/raw_plot_dump")
 
 _DECK = """* an RC driven by a source of every analysis
 V1 in 0 dc 1 ac 1 sin(0 1 1meg)

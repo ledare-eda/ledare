@@ -104,9 +104,8 @@ impl Given {
         let pdk_bytes = read(&paths.descriptor)?;
         let pdk: Pdk = decoded(&pdk_bytes)?;
         if pdk.name != paths.pdk {
-            return Err(Fault::Io(format!(
-                "_main/ledare/pdk/{}.binpb is not in the runfiles; is the PDK a dependency?",
-                paths.pdk
+            return Err(Fault::Io(signoff_pool_program::missing_descriptor(
+                &paths.pdk,
             )));
         }
         let circuit_bytes = read(&paths.circuit)?;

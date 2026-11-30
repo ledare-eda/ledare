@@ -31,6 +31,7 @@ from framework_tests.private.stick_layouts_failures import FAILURES
 from ledare.layout.draw_failure_pb2 import DrawFailure
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
+from ledare.runfiles import own_path
 
 # The test's arguments: each variant that the harness draws, by its block,
 # its name and its PDK.
@@ -42,7 +43,7 @@ DRAWN: list[tuple[str, str, str]] = []
 # a mismatch of the netlists; and one resistor 2 um wide where it is 1 um,
 # and one 3 um wide with another 8 um long where it is 6 um, which it finds
 # property errors of netlists that match.
-_REPORTS = "_main/framework_tests/private/netgen_reports"
+_REPORTS = own_path("framework_tests/private/netgen_reports")
 
 
 def _report(name: str) -> str:

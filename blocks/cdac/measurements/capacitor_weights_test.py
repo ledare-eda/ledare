@@ -14,6 +14,7 @@ bits, a binary array's, step alike, so that every DNL and INL is 0.
 
 from __future__ import annotations
 
+import os
 import unittest
 
 import numpy as np
@@ -48,7 +49,7 @@ from ledare.spec.measurements.protocol import (
 from ledare.spec.measurements.roles_pb2 import Source
 
 _PDK = pdk_lib.load("gf180mcuD")
-_PROGRAM = "_main/blocks/cdac/capacitor_weights_program"
+_PROGRAM = os.environ["MEASUREMENT_PROGRAM_RLOCATION"]
 
 _C = 50e-15
 _CP = 20e-15

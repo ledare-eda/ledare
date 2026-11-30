@@ -14,6 +14,7 @@ from unittest.mock import patch
 from ledare import units, units_pb2
 from ledare.layout.errors import LayoutError
 from ledare.pdk import pdk as pdk_lib
+from ledare.runfiles import own_path
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Netlist, ground, inp, out, supply
 from ledare.signoff import placed_rows
@@ -138,7 +139,9 @@ class PlacedRowsTest(unittest.TestCase):
 
         ref = placed_rows.reference("mod:inv", "inverter.stk")
         self.assertTrue(ref.startswith("stick:generator=mod:inv;"))
-        self.assertIn("diagram=_main/ledare/signoff/testdata/inverter.stk;", ref)
+        self.assertIn(
+            "diagram=" + own_path("ledare/signoff/testdata/inverter.stk") + ";", ref
+        )
         self.assertIn("subcell_depth=1", ref)
 
     def test_of_block_and_layout_with_child(self) -> None:

@@ -20,6 +20,7 @@ from google.protobuf import symbol_database
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
+from ledare import runfiles as ledare_runfiles
 from ledare.parallel import map_conditions
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import stress_estimates
@@ -576,7 +577,7 @@ def _record_seen(plan: preparation_pb2.Preparation, seen: dict[bool, set[str]]) 
     plan.seen_mismatch_requests.extend(sorted(seen[True]))
 
 
-_MERGE = "_main/ledare/spec/merge/preparation_merge"
+_MERGE = ledare_runfiles.own_path("ledare/spec/merge/preparation_merge")
 
 
 @functools.cache

@@ -24,6 +24,7 @@ from python.runfiles import runfiles
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity
+from ledare.runfiles import own_path
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out
 from ledare.spec.conditions import nominal
@@ -99,7 +100,7 @@ class CompileExtensionNoCellDevicesTest(unittest.TestCase):
     def test_sandbox_has_no_cell_devices_runfile(self) -> None:
         rf = runfiles.Create()
         found = (
-            rf.Rlocation("_main/ledare/pdk/gf180mcuD_cell_devices.binpb")
+            rf.Rlocation(own_path("ledare/pdk/gf180mcuD_cell_devices.binpb"))
             if rf is not None
             else None
         )

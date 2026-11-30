@@ -27,6 +27,7 @@ from ledare.pdk import estimates_pb2, pdk_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk.check_estimates import FillError
+from ledare.runfiles import own_path
 from ledare.signoff import hazard_fixtures, measuring, programs
 
 GF180 = pdk_lib.load("gf180mcuD")
@@ -181,7 +182,7 @@ class MeasuringTest(unittest.TestCase):
             manifest = Path(directory) / "MANIFEST"
             manifest.write_text(
                 f"{measuring.PROGRAM} {programs.located(measuring.PROGRAM)}\n"
-                f"_main/ledare/pdk/gf180mcuD_model_bins.binpb {bins}\n"
+                f"{own_path('ledare/pdk/gf180mcuD_model_bins.binpb')} {bins}\n"
             )
             with mock.patch.dict(os.environ, {"RUNFILES_MANIFEST_FILE": str(manifest)}):
                 with self.assertRaises(IsADirectoryError) as directory_error:

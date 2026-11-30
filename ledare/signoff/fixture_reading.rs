@@ -24,7 +24,7 @@ use signoff_rust_proto::ledare::Signoff;
 /// in the workspace, "ledare/signoff/butted_taps".
 pub fn bytes(package: &str, file: &str) -> Vec<u8> {
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
-    let rlocation = format!("_main/{package}/fixtures/{file}");
+    let rlocation = ledare_runfiles::own_path(&format!("{package}/fixtures/{file}"));
     let path = runfiles
         .rlocation(&rlocation)
         .unwrap_or_else(|| panic!("{rlocation} is not in the runfiles"));

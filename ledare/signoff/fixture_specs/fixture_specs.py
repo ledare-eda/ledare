@@ -13,11 +13,12 @@ from __future__ import annotations
 
 from typing import Any
 
+from ledare import runfiles as ledare_runfiles
 from ledare.spec import data_spec
 from ledare.spec.spec import Spec
 
 # This package's files in the runfiles.
-_PACKAGE = "_main/ledare/signoff/fixture_specs"
+_PACKAGE = ledare_runfiles.own_path("ledare/signoff/fixture_specs")
 
 
 def hooks_path(name: str) -> str:

@@ -57,6 +57,7 @@ rust_binary(
     ],
     deps = [
         ":fill_rust",
+        "//ledare:runfiles_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:eda_rust",
@@ -201,6 +202,7 @@ py_test(
     ],
     deps = [
         "//ledare:parameters_py_pb2",
+        "//ledare:runfiles",
         "//ledare:units",
         "//ledare:units_py_pb2",
         "//ledare/layout:cell_py_pb2",

@@ -23,6 +23,7 @@ from typing import Any
 
 from google.protobuf.message import Message
 
+from ledare import runfiles as ledare_runfiles
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, placed_rows_testing
 from ledare.layout.cell import (
@@ -38,10 +39,10 @@ from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block, Generator
 
 PACKAGE = "//ledare/signoff"
-_RUNFILES = "_main/ledare/signoff"
-_STICK = "_main/ledare/layout/stick"
-_DRAW = "_main/ledare/layout/draw/draw"
-_FINISH_PLACED = "_main/ledare/layout/draw/finish_placed"
+_RUNFILES = ledare_runfiles.own_path("ledare/signoff")
+_STICK = ledare_runfiles.own_path("ledare/layout/stick")
+_DRAW = ledare_runfiles.own_path("ledare/layout/draw/draw")
+_FINISH_PLACED = ledare_runfiles.own_path("ledare/layout/draw/finish_placed")
 
 # The PDKs that the sign-off diagrams are typed on.
 PDKS = placed_rows_testing.PDKS

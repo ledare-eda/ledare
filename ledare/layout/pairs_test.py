@@ -22,6 +22,7 @@ from ledare import units
 from ledare.layout import placed_rows_testing
 from ledare.layout.errors import LayoutError
 from ledare.pdk import pdk as pdk_lib
+from ledare.runfiles import own_path
 from ledare.schematic.intents import (
     Mirrored,
     ParasiticSymmetry,
@@ -31,7 +32,7 @@ from ledare.schematic.intents import (
 )
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
 
-_DESCRIPTORS = "_main/ledare/layout/stick/cases/cases_descriptors.binpb"
+_DESCRIPTORS = own_path("ledare/layout/stick/cases/cases_descriptors.binpb")
 
 
 def _resistor_loaded(pdk: pdk_lib.Pdk, mirrored_bias: bool) -> Block:

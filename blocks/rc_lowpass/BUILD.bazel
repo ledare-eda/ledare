@@ -59,6 +59,7 @@ py_test(
     size = "small",
     srcs = ["measurements/input_capacitance_test.py"],
     data = [":input_capacitance_program"],
+    env = {"MEASUREMENT_PROGRAM_RLOCATION": "$(rlocationpath :input_capacitance_program)"},
     deps = [
         ":input_capacitance_library",
         ":input_capacitance_py_pb2",

@@ -197,6 +197,7 @@ parallel_py_test(
     },
     workers = 8,
     deps = [
+        "//ledare:runfiles",
         ":ota",
         ":ota_low_offset",
         ":ota_low_offset_measurement_types",
@@ -361,6 +362,7 @@ py_test(
     deps = [
         ":ota_sweep",
         "//ledare:arguments",
+        "//ledare:runfiles",
         "//ledare/sim:session_cache",
         "//ledare/spec:data_run",
         "//ledare/spec:data_spec",

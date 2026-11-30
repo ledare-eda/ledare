@@ -51,6 +51,7 @@ from ledare.layout.routing.lowering.results import Drawn
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
+from ledare.runfiles import own_path
 from ledare.schematic.schematic import Generator
 from ledare.tests.stick_block_test.drawn import drawn
 from ledare.tests.stick_block_test.drawn_pb2 import DrawnParameters
@@ -333,7 +334,9 @@ class RunDrawingTest(unittest.TestCase):
                     kind=DrawFailure.RAISED,
                     error_class="ProgramError",
                     words="the lowering was stopped by SIGKILL: ",
-                    at=b"_main/ledare/layout/routing/lowering/program/lower",
+                    at=own_path(
+                        "ledare/layout/routing/lowering/program/lower"
+                    ).encode(),
                 ),
                 "draw: lower: ProgramError: the lowering was stopped by SIGKILL: \n",
             )

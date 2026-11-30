@@ -168,6 +168,7 @@ py_library(
     data = [":resistor_currents_report_program"],
     deps = [
         ":resistor_currents_report_py_pb2",
+        "//ledare:runfiles",
         "//ledare/pdk:signoff",
         "//ledare/signoff:pool",
         "//ledare/signoff:pool_measuring",
@@ -179,7 +180,10 @@ py_library(
     name = "preferred_resistor_currents_program",
     srcs = ["preferred_resistor_currents_program.py"],
     data = [":preferred_resistor_currents_report_program"],
-    deps = [":resistor_currents_program"],
+    deps = [
+        ":resistor_currents_program",
+        "//ledare:runfiles",
+    ],
 )
 
 # The resistor current test's verdict, and its guideline's, in Rust, the crate `resistor_currents_reading`

@@ -20,6 +20,7 @@ alone, as `ledare_variant` makes a variant's.
 
 load("//ledare:block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
 load("//ledare:listing.bzl", "unsimulated_words")
+load("//ledare:runfiles.bzl", "rlocationpath")
 load("//ledare:single_cpu.bzl", "single_cpu_action")
 
 # Ledare's rules and macros read and make these; blocks use `ledare_block`.
@@ -1075,10 +1076,10 @@ def _drawing_lines(ctx, arguments, outputs, inputs, plan, levels):
     line = ctx.actions.declare_file(stem + "_draw_line.txt")
     ctx.actions.write(line, "".join([word + "\n" for word in arguments]))
     manifest = ctx.actions.declare_file(stem + "_drawing_lines.txt")
-    entries = ["line " + line.short_path]
+    entries = ["line " + rlocationpath(ctx, line)]
     entries += ["output " + word for word in outputs]
-    entries.append("plan " + plan.short_path)
-    entries += ["level %d %s" % (k + 1, made.lines.short_path) for k, made in enumerate(levels)]
+    entries.append("plan " + rlocationpath(ctx, plan))
+    entries += ["level %d %s" % (k + 1, rlocationpath(ctx, made.lines)) for k, made in enumerate(levels)]
     ctx.actions.write(manifest, "".join([entry + "\n" for entry in entries]))
     files = [line, manifest] + inputs + [
         directory

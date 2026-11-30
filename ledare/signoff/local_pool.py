@@ -53,6 +53,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ledare import runfiles as ledare_runfiles
 from ledare.circuit import circuit_pb2
 from ledare.pdk import (
     check_estimates,
@@ -69,12 +70,12 @@ from ledare.spec import data_spec, data_spec_pb2, stages
 from ledare.spec.spec import Spec
 
 # The programs, by their paths in the runfiles.
-PLANNING = "_main/ledare/spec/merge/preparation_plan"
-ELECTROMIGRATION = "_main/ledare/signoff/electromigration/plan_rust"
-CHANNELS = "_main/ledare/signoff/hot_carriers/plan_rust"
-READINGS = "_main/ledare/signoff/pool_readings_rust"
-CALIBRATION = "_main/ledare/signoff/symmetry/plan_rust"
-SYMMETRY_READINGS = "_main/ledare/signoff/symmetry/read_rust"
+PLANNING = ledare_runfiles.own_path("ledare/spec/merge/preparation_plan")
+ELECTROMIGRATION = ledare_runfiles.own_path("ledare/signoff/electromigration/plan_rust")
+CHANNELS = ledare_runfiles.own_path("ledare/signoff/hot_carriers/plan_rust")
+READINGS = ledare_runfiles.own_path("ledare/signoff/pool_readings_rust")
+CALIBRATION = ledare_runfiles.own_path("ledare/signoff/symmetry/plan_rust")
+SYMMETRY_READINGS = ledare_runfiles.own_path("ledare/signoff/symmetry/read_rust")
 
 # Each pool's stages, as its rule schedules them (`simulation_schedule`).
 ELECTROMIGRATION_STAGES = 2

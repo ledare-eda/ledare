@@ -5,6 +5,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:layout_check_test.bzl", "check_arguments_test")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "rules_for_tests", "simulation_schedule", "spec_of_data")
+load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:spec_check_test.bzl", "spec_runner_report_test", "spec_runner_simulations_test")
 load("//ledare/layout:layout.bzl", "block_layout")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
@@ -84,7 +85,7 @@ block_info_test(
     simulations = json.encode(simulation_schedule(stages = 2)),
     sources = ["ledare/tests/scheduling_test/scheduled.py"],
     # Its own spec of data's hooks.
-    spec = "ledare.spec.data_spec:_main/ledare/tests/scheduling_test/staged_hooks_spec.binpb",
+    spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/scheduling_test/staged_hooks_spec.binpb"),
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":staged",
 )
@@ -165,9 +166,9 @@ check_arguments_test(
     arguments = [
         "--block=//ledare/tests/scheduling_test:scheduled",
         "--generator=ledare.tests.scheduling_test.scheduled:scheduled",
-        "--spec=ledare.spec.data_spec:_main/ledare/tests/scheduling_test/scheduled_data_spec.binpb",
-        "--parameters-file=gf180mcuD=_main/ledare/tests/scheduling_test/scheduled_gf180mcuD_parameters.binpb",
-        "--requirements-file=gf180mcuD=_main/ledare/tests/scheduling_test/scheduled_gf180mcuD_requirements.binpb",
+        ("--spec=ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/scheduling_test/scheduled_data_spec.binpb"),
+        ("--parameters-file=gf180mcuD=" + LEDARE_REPOSITORY + "/ledare/tests/scheduling_test/scheduled_gf180mcuD_parameters.binpb"),
+        ("--requirements-file=gf180mcuD=" + LEDARE_REPOSITORY + "/ledare/tests/scheduling_test/scheduled_gf180mcuD_requirements.binpb"),
     ],
     files = [
         "--parameters-file",
@@ -243,7 +244,7 @@ block_info_test(
     simulations = json.encode(simulation_schedule()),
     sources = ["ledare/tests/scheduling_test/scheduled.py"],
     # Its block's spec of data's hooks.
-    spec = "ledare.spec.data_spec:_main/ledare/tests/scheduling_test/scheduled_hooks_spec.binpb",
+    spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/scheduling_test/scheduled_hooks_spec.binpb"),
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":nominal_library",
     unsimulated = {"monte_carlo": _LEFT_OUT},

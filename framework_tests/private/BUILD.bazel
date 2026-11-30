@@ -11,6 +11,7 @@ load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "layout_action_test")
 load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "rules_for_tests")
 load("//ledare:parallel.bzl", "parallel_py_test")
+load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/signoff:heavy.bzl", "HEAVY", "MEASURING")
@@ -121,6 +122,7 @@ rust_test(
     data = [":gds_layouts"] + _GDS_FILES,
     use_libtest_harness = False,
     deps = [
+        "//ledare:runfiles_rust",
         "//ledare/layout/gds",
         "@rules_rust//rust/runfiles",
     ],
@@ -1304,6 +1306,7 @@ py_test(
         for suffix in ("_cells.binpb", "_circuit.binpb", ".spice")
     ],
     deps = [
+        "//ledare:runfiles",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
@@ -1776,6 +1779,7 @@ py_test(
     deps = [
         ":proof_soundness_lib",
         "//blocks/inverter",
+        "//ledare:runfiles",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:draw_failure_py_pb2",
         "//ledare/layout/drawers:diagram_drawer",
@@ -2028,14 +2032,14 @@ py_test(
 check_arguments_test(
     name = "strongarm_four_tracks_size_variants_golden_arguments_test",
     arguments = [
-        "--layout=stick:generator=blocks.strongarm.strongarm:strongarm;block=//blocks/strongarm:strongarm;diagram=_main/blocks/strongarm/strongarm.stk;descriptors=_main/blocks/strongarm/strongarm_parameters_descriptors.binpb;pdks=gf180mcuD,sky130A;declarations=_main/ledare/layout/stick/expansion/stick_declarations;expand=_main/ledare/layout/stick/expansion/stick_expand;pdk_descriptors=_main/ledare/layout/stick/frontend/pdk_descriptors.binpb;draw=_main/ledare/layout/draw/draw;subcell_depth=1",
+        ("--layout=stick:generator=blocks.strongarm.strongarm:strongarm;block=//blocks/strongarm:strongarm;diagram=" + LEDARE_REPOSITORY + "/blocks/strongarm/strongarm.stk;descriptors=" + LEDARE_REPOSITORY + "/blocks/strongarm/strongarm_parameters_descriptors.binpb;pdks=gf180mcuD,sky130A;declarations=" + LEDARE_REPOSITORY + "/ledare/layout/stick/expansion/stick_declarations;expand=" + LEDARE_REPOSITORY + "/ledare/layout/stick/expansion/stick_expand;pdk_descriptors=" + LEDARE_REPOSITORY + "/ledare/layout/stick/frontend/pdk_descriptors.binpb;draw=" + LEDARE_REPOSITORY + "/ledare/layout/draw/draw;subcell_depth=1"),
         "--source=framework_tests/private/golden/strongarm_four_tracks_size_variants_golden.txtpb",
         "--target=//framework_tests/private:strongarm_four_tracks_size_variants_golden",
-        "--parameters-file=gf180mcuD=_main/blocks/strongarm/strongarm_four_tracks_gf180mcuD_parameters.binpb",
-        "--parameters-file=sky130A=_main/blocks/strongarm/strongarm_four_tracks_sky130A_parameters.binpb",
+        ("--parameters-file=gf180mcuD=" + LEDARE_REPOSITORY + "/blocks/strongarm/strongarm_four_tracks_gf180mcuD_parameters.binpb"),
+        ("--parameters-file=sky130A=" + LEDARE_REPOSITORY + "/blocks/strongarm/strongarm_four_tracks_sky130A_parameters.binpb"),
     ] + ["--changes=" + change for change in _SIZE_CHANGES] + [
-        "--golden=_main/framework_tests/private/golden/strongarm_four_tracks_size_variants_golden.txtpb",
-        "--spdx-header=_main/tools/lint/gpl_3_golden_spdx.header",
+        ("--golden=" + LEDARE_REPOSITORY + "/framework_tests/private/golden/strongarm_four_tracks_size_variants_golden.txtpb"),
+        ("--spdx-header=" + LEDARE_REPOSITORY + "/tools/lint/gpl_3_golden_spdx.header"),
     ],
     files = [
         "--golden",
@@ -2048,14 +2052,14 @@ check_arguments_test(
 check_arguments_test(
     name = "double_tail_procedural_size_variants_golden_arguments_test",
     arguments = [
-        "--layout=script:generator=blocks.double_tail.double_tail:double_tail;block=//blocks/double_tail:double_tail_procedural;script=_main/blocks/double_tail/double_tail.stk.star;descriptors=_main/blocks/double_tail/double_tail_procedural_parameters_descriptors.binpb;pdks=gf180mcuD,sky130A;host=_main/ledare/layout/procedural/script_layout;draw=_main/ledare/layout/draw/draw;subcell_depth=1",
+        ("--layout=script:generator=blocks.double_tail.double_tail:double_tail;block=//blocks/double_tail:double_tail_procedural;script=" + LEDARE_REPOSITORY + "/blocks/double_tail/double_tail.stk.star;descriptors=" + LEDARE_REPOSITORY + "/blocks/double_tail/double_tail_procedural_parameters_descriptors.binpb;pdks=gf180mcuD,sky130A;host=" + LEDARE_REPOSITORY + "/ledare/layout/procedural/script_layout;draw=" + LEDARE_REPOSITORY + "/ledare/layout/draw/draw;subcell_depth=1"),
         "--source=framework_tests/private/golden/double_tail_procedural_size_variants_golden.txtpb",
         "--target=//framework_tests/private:double_tail_procedural_size_variants_golden",
-        "--parameters-file=gf180mcuD=_main/blocks/double_tail/double_tail_procedural_gf180mcuD_parameters.binpb",
-        "--parameters-file=sky130A=_main/blocks/double_tail/double_tail_procedural_sky130A_parameters.binpb",
+        ("--parameters-file=gf180mcuD=" + LEDARE_REPOSITORY + "/blocks/double_tail/double_tail_procedural_gf180mcuD_parameters.binpb"),
+        ("--parameters-file=sky130A=" + LEDARE_REPOSITORY + "/blocks/double_tail/double_tail_procedural_sky130A_parameters.binpb"),
     ] + ["--changes=" + change for change in _SIZE_CHANGES] + [
-        "--golden=_main/framework_tests/private/golden/double_tail_procedural_size_variants_golden.txtpb",
-        "--spdx-header=_main/tools/lint/gpl_3_golden_spdx.header",
+        ("--golden=" + LEDARE_REPOSITORY + "/framework_tests/private/golden/double_tail_procedural_size_variants_golden.txtpb"),
+        ("--spdx-header=" + LEDARE_REPOSITORY + "/tools/lint/gpl_3_golden_spdx.header"),
     ],
     files = [
         "--golden",
@@ -2090,6 +2094,7 @@ py_test(
         "//blocks/inverter",
         "//blocks/inverter:inverter_parameters",
         "//blocks/inverter:inverter_py_pb2",
+        "//ledare:runfiles",
         "//ledare/layout:references",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
@@ -2127,6 +2132,7 @@ py_test(
     deps = [
         "//blocks/buffer",
         "//blocks/buffer:inverter_x3_parameters",
+        "//ledare:runfiles",
         "//ledare/pdk:sky130A",
         "//ledare/pdk:sky130A_signoff",
         "//ledare/signoff:report_py_pb2",
@@ -2175,16 +2181,16 @@ check_arguments_test(
         "--block=//blocks/buffer:buffer",
         "--generator=blocks.buffer.buffer:buffer",
         "--pdk=gf180mcuD",
-        "--parameters-file=_main/blocks/buffer/buffer_gf180mcuD_parameters.binpb",
-        "--spec=ledare.spec.data_spec:_main/blocks/buffer/buffer_hooks_spec.binpb",
-        "--requirements-file=_main/blocks/buffer/buffer_gf180mcuD_requirements.binpb",
-        "--listed=electromigration|_main/blocks/buffer/buffer_exceptions/electromigration_opt_out.binpb",
-        "--listed-child=//blocks/inverter:inverter|electromigration|_main/blocks/inverter/inverter_exceptions/electromigration_opt_out.binpb",
-        "--listed-child=//blocks/buffer:inverter_x3|electromigration|_main/blocks/buffer/inverter_x3_exceptions/electromigration_opt_out.binpb",
-        "--child=first|//blocks/inverter:inverter|blocks.inverter.inverter:inverter|_main/blocks/inverter/inverter_gf180mcuD_parameters.binpb",
-        "--child-use=first|ledare.spec.data_spec:_main/blocks/inverter/inverter_hooks_spec.binpb|_main/blocks/inverter/inverter_gf180mcuD_requirements.binpb",
-        "--child=second|//blocks/buffer:inverter_x3|blocks.inverter.inverter:inverter|_main/blocks/buffer/inverter_x3_gf180mcuD_parameters.binpb",
-        "--child-use=second|ledare.spec.data_spec:_main/blocks/inverter/inverter_hooks_spec.binpb|_main/blocks/buffer/inverter_x3_gf180mcuD_requirements.binpb",
+        ("--parameters-file=" + LEDARE_REPOSITORY + "/blocks/buffer/buffer_gf180mcuD_parameters.binpb"),
+        ("--spec=ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/blocks/buffer/buffer_hooks_spec.binpb"),
+        ("--requirements-file=" + LEDARE_REPOSITORY + "/blocks/buffer/buffer_gf180mcuD_requirements.binpb"),
+        ("--listed=electromigration|" + LEDARE_REPOSITORY + "/blocks/buffer/buffer_exceptions/electromigration_opt_out.binpb"),
+        ("--listed-child=//blocks/inverter:inverter|electromigration|" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_exceptions/electromigration_opt_out.binpb"),
+        ("--listed-child=//blocks/buffer:inverter_x3|electromigration|" + LEDARE_REPOSITORY + "/blocks/buffer/inverter_x3_exceptions/electromigration_opt_out.binpb"),
+        ("--child=first|//blocks/inverter:inverter|blocks.inverter.inverter:inverter|" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_gf180mcuD_parameters.binpb"),
+        ("--child-use=first|ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_hooks_spec.binpb|" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_gf180mcuD_requirements.binpb"),
+        ("--child=second|//blocks/buffer:inverter_x3|blocks.inverter.inverter:inverter|" + LEDARE_REPOSITORY + "/blocks/buffer/inverter_x3_gf180mcuD_parameters.binpb"),
+        ("--child-use=second|ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_hooks_spec.binpb|" + LEDARE_REPOSITORY + "/blocks/buffer/inverter_x3_gf180mcuD_requirements.binpb"),
         "--other=//blocks/inverter:inverter|blocks.inverter.inverter:inverter|blocks.inverter.inverter",
         "--other=//blocks/buffer:inverter_x3|blocks.inverter.inverter:inverter|blocks.inverter.inverter",
     ],
@@ -3009,6 +3015,7 @@ py_test(
     data = glob(["netgen_reports/*.report"]),
     deps = [
         ":stick_layouts",
+        "//ledare:runfiles",
         "//ledare/layout:draw_failure_py_pb2",
         "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/stick:diagram",
@@ -3037,7 +3044,7 @@ py_library(
     testonly = True,
     srcs = ["stick_draw_report.py"],
     data = _STICK_DRAW_DATA,
-    deps = [
+    deps = ["//ledare:runfiles"] + [
         ":stick_layouts",
         "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/routing/lowering",
@@ -3067,6 +3074,7 @@ py_binary(
     ],
     deps = [
         ":stick_draw_report_library",
+        "//ledare:runfiles",
         "//ledare/layout/drawers:diagram_drawer",
         "//ledare/pdk:gf180mcuD_verification",
         "//ledare/pdk:sky130A_verification",
@@ -3130,7 +3138,7 @@ py_test(
         "--program=$(rlocationpath :stick_draw_report)",
         "--diagram=$(rlocationpath //blocks/voltage_divider:voltage_divider_diagram)",
         # Among what the target gathers, which has no label of its own.
-        "--choices=_main/blocks/voltage_divider/voltage_divider_gf180mcuD_choices.txtpb",
+        ("--choices=" + LEDARE_REPOSITORY + "/blocks/voltage_divider/voltage_divider_gf180mcuD_choices.txtpb"),
         "--preamp=$(rlocationpath //blocks/preamp:preamp_diagram)",
         "--strongarm=$(rlocationpath //blocks/strongarm:strongarm_diagram)",
         "--magic=$(rlocationpath //third_party/magic)",
@@ -3146,7 +3154,7 @@ py_test(
         "//third_party/magic",
         "//tools/netgen",
     ],
-    deps = [
+    deps = ["//ledare:runfiles"] + [
         ":stick_draw_report_library",
         ":stick_layouts",
         "//ledare:units",
@@ -3172,6 +3180,7 @@ py_library(
     srcs = ["stick_search.py"],
     deps = [
         ":stick_draw_report_library",
+        "//ledare:runfiles",
         "//ledare/layout/stick/search:search_report_py_pb2",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
@@ -3195,7 +3204,10 @@ py_binary(
         "//ledare/layout/stick/search:stick_search",
     ],
     tags = ["manual"],
-    deps = [":stick_search_library"],
+    deps = [
+        ":stick_search_library",
+        "//ledare:runfiles",
+    ],
 )
 
 # That the search's diagram, where `--diagram` leaves it out, is each
@@ -3912,6 +3924,7 @@ py_test(
         "OTA_SKY130A_SCHEMATIC_FILES": "$(rlocationpaths :compile_smoke_plans_ota_sky130A_schematic)",
     },
     deps = [
+        "//ledare:runfiles",
         "//ledare/spec/measurements:protocol_py_pb2",
         "//ledare/spec/measurements/framework:compile_extension",
         "//ledare/spec/measurements/framework:compile_rust_library",

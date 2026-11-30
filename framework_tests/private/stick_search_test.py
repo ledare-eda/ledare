@@ -59,14 +59,15 @@ class DefaultDiagramTest(unittest.TestCase):
         )
 
     def test_each_blocks_checked_in_diagram(self) -> None:
-        # The runfiles' main repository stands for the source tree, holding
+        # The runfiles' repository stands for the source tree, holding
         # every diagram's file and nothing else of either place.
-        workspace = Path(os.environ["TEST_SRCDIR"]) / "_main"
         self.assertEqual(sorted(GIVEN), sorted(stick_draw_report.PDKS))
         for block, path in GIVEN.items():
             with self.subTest(block=block):
+                repository, relative = path.split("/", 1)
+                workspace = Path(os.environ["TEST_SRCDIR"]) / repository
                 found = stick_search.default_diagram(workspace, block)
-                self.assertEqual(found, workspace / path.removeprefix("_main/"))
+                self.assertEqual(found, workspace / relative)
                 self.assertTrue(found.exists(), found)
 
 

@@ -69,7 +69,7 @@ pub fn runfiles() -> impl Fn(&str) -> Option<PathBuf> {
 /// Locates a path directly from the working directory (the execroot of a Bazel
 /// action) where it exists, else in the runfiles. Checking the direct path
 /// first ensures relative execroot paths are returned as given (rather than
-/// joined under `RUNFILES_DIR`), while runfiles rlocations (`_main/...`) fall
+/// joined under `RUNFILES_DIR`), while runfiles rlocations fall
 /// through to `runfiles`. Unlike `runfiles`, this lets
 /// `argument_files::expanded` open `@<path>` files given as execroot paths as
 /// well as runfiles rlocations.

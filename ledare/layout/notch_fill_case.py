@@ -27,12 +27,13 @@ from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
 from ledare.pdk.pdk import Pdk
+from ledare.runfiles import own_path
 from ledare.schematic.schematic import Netlist, inout
 
 # The net of the lines, the vias and the rail.
 NET = "p"
 
-_FINISH_PLACED = "_main/ledare/layout/draw/finish_placed"
+_FINISH_PLACED = own_path("ledare/layout/draw/finish_placed")
 
 
 @dataclass(frozen=True)

@@ -22,6 +22,7 @@ from collections.abc import Sequence
 
 from python.runfiles import runfiles
 
+from ledare.runfiles import own_path
 from ledare.signoff.matching import matching_rules
 
 
@@ -30,7 +31,7 @@ def _run_probe(
 ) -> subprocess.CompletedProcess[str]:
     files = runfiles.Create()
     assert files is not None
-    probe = files.Rlocation("_main/ledare/signoff/matching/matching_rules_probe")
+    probe = files.Rlocation(own_path("ledare/signoff/matching/matching_rules_probe"))
     assert probe is not None
     return subprocess.run(
         [probe, *arguments],

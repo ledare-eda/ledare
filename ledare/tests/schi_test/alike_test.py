@@ -35,6 +35,7 @@ from ledare.circuit import circuit_pb2, net_images, net_images_pb2
 from ledare.descriptor_set import descriptor_set
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
+from ledare.runfiles import own_path
 from ledare.schematic.schematic import Block
 from ledare.tests.schi_test.alike import alike
 from ledare.tests.schi_test.alike_pb2 import AlikeParameters
@@ -198,7 +199,9 @@ class AlikeTest(unittest.TestCase):
     def test_the_file_builds_the_schematics_package(self) -> None:
         # The module is the file's, and runs its front end.
         self.assertEqual("ledare/tests/schi_test/alike.schi", alike.script)
-        self.assertEqual("_main/ledare/schematic/format/schi_declarations", alike.host)
+        self.assertEqual(
+            own_path("ledare/schematic/format/schi_declarations"), alike.host
+        )
         names: set[str] = set()
         described: list[str] = []
         for name, parameters, pdk in _cases():

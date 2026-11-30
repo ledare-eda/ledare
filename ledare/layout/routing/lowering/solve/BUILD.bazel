@@ -87,6 +87,7 @@ rust_test(
     # Read through the runfiles, as a generated file among compile_data
     # moves the crate's sources where its root isn't.
     data = ["//ledare/layout/routing/lowering:metric_expectations_binpb"],
+    env = {"METRIC_EXPECTATIONS": "$(rlocationpath //ledare/layout/routing/lowering:metric_expectations_binpb)"},
     link_deps = [":cpsat_c_testing"],
     rustc_env = {"METRIC_CORPUS": "$(execpath metric_corpus.binpb)"},
     tags = ["manual"],
@@ -262,6 +263,7 @@ rust_test(
     size = "small",
     crate = ":metric_rust",
     data = ["//ledare/layout/routing/lowering:metric_cases_binpb"],
+    env = {"METRIC_CASES": "$(rlocationpath //ledare/layout/routing/lowering:metric_cases_binpb)"},
     tags = ["manual"],
     target_compatible_with = NATIVE,
     deps = [

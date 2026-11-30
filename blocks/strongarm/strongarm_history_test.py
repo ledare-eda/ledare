@@ -41,6 +41,7 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import stress_estimates
 from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import Quantity, value_in
+from ledare.runfiles import own_path
 from ledare.schematic.schematic import Block
 from ledare.signoff.lvs import lvs_report_pb2
 from ledare.spec import data_run, data_spec
@@ -82,7 +83,7 @@ def _load(
     library = libraries[variant]
     parameters = library.parameters(pdk.name)
     requirements = library.requirements(pdk.name)
-    prefix = f"_main/blocks/strongarm/{variant}_{pdk.name}"
+    prefix = own_path(f"blocks/strongarm/{variant}_{pdk.name}")
     sources = {
         "layout.gds": _runfile(prefix + ".gds"),
         "extracted.spice": _runfile(prefix + "_extracted.spice"),

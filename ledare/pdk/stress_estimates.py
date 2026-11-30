@@ -20,6 +20,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ledare import runfiles as ledare_runfiles
 from ledare.pdk import _estimates, estimate_part_pb2, estimates
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.stress_estimates_listing import ESTIMATES
@@ -92,7 +93,9 @@ def coefficient_files(name: str) -> list[Path]:
     for estimate, listed in sorted(LISTED.items()):
         if name not in listed.pdks:
             continue
-        path = f"_main/ledare/pdk/{name}_{estimate}_coefficients.binpb"
+        path = ledare_runfiles.own_path(
+            f"ledare/pdk/{name}_{estimate}_coefficients.binpb"
+        )
         located = files.Rlocation(path) if files is not None else None
         if located is None or not Path(located).exists():
             raise FileNotFoundError(

@@ -14,6 +14,7 @@ source.
 from __future__ import annotations
 
 import math
+import os
 import unittest
 from collections.abc import Sequence
 
@@ -46,7 +47,7 @@ from ledare.spec.measurements.protocol import (
 from ledare.spec.measurements.roles_pb2 import Source
 
 _PDK = pdk_lib.load("gf180mcuD")
-_PROGRAM = "_main/blocks/rc_lowpass/input_capacitance_program"
+_PROGRAM = os.environ["MEASUREMENT_PROGRAM_RLOCATION"]
 
 _R = 1e3
 _C = 1e-12

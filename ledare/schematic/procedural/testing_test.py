@@ -19,14 +19,15 @@ from ledare.descriptor_set import descriptor_set
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
+from ledare.runfiles import own_path
 from ledare.schematic.procedural import _script_testing, procedural_test_pb2
 from ledare.schematic.procedural.script import ScriptError, ScriptGenerator
 from ledare.schematic.procedural.testing import build_script, schematic_script
 from ledare.schematic.schematic import Block, SchematicError
 
-_HOST = "_main/ledare/schematic/procedural/script_declarations"
-_FINISH = "_main/ledare/schematic/procedural/script_circuit"
-_PARAMETERS = "_main/ledare/schematic/procedural/fixtures/parameters.txtpb"
+_HOST = own_path("ledare/schematic/procedural/script_declarations")
+_FINISH = own_path("ledare/schematic/procedural/script_circuit")
+_PARAMETERS = own_path("ledare/schematic/procedural/fixtures/parameters.txtpb")
 
 
 bank = schematic_script(

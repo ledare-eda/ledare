@@ -68,6 +68,12 @@ rust_test(
         "//ledare/layout/routing/lowering:room_request_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
+    env = {
+        "DRAWING": "$(rlocationpath //ledare/layout/routing/lowering:drawing_binpb)",
+        "LOWER_BINARY": "$(rlocationpath :lower_binary)",
+        "ROOM_REQUEST": "$(rlocationpath //ledare/layout/routing/lowering:room_request_binpb)",
+        "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+    },
     tags = ["manual"],
     target_compatible_with = NATIVE,
     deps = [

@@ -46,6 +46,7 @@ from typing import NamedTuple, TypeVar
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
+from ledare import runfiles as ledare_runfiles
 from ledare.pdk import _estimates, estimate_part_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity import quantity
@@ -113,8 +114,10 @@ def library(pdk: str, name: str, whole: bool = False) -> str:
 
 @functools.cache
 def _file(pdk: str, name: str, whole: bool) -> bytes:
-    path = f"_main/ledare/pdk/{pdk}_{name}{'' if whole else '_read'}.binpb"
     files = runfiles.Create()
+    path = ledare_runfiles.own_path(
+        f"ledare/pdk/{pdk}_{name}{'' if whole else '_read'}.binpb"
+    )
     located = files.Rlocation(path) if files is not None else None
     if located is None or not Path(located).exists():
         raise FileNotFoundError(

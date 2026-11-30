@@ -22,6 +22,7 @@ from google.protobuf.message import DecodeError
 from python.runfiles import runfiles
 
 from ledare import exceptions_pb2
+from ledare.runfiles import own_path
 from ledare.signoff.reading_tests import arguments
 
 
@@ -165,7 +166,7 @@ class ArgumentsTest(unittest.TestCase):
         # of it there alone.
         files = runfiles.Create()
         assert files is not None
-        program = files.Rlocation("_main/ledare/signoff/reading_tests/reading")
+        program = files.Rlocation(own_path("ledare/signoff/reading_tests/reading"))
         assert program is not None
         manifest = _directory() / "other_repository.manifest"
         manifest.write_text(f"mic+/ledare/signoff/reading_tests/reading {program}\n")
@@ -290,7 +291,7 @@ class ArgumentsTest(unittest.TestCase):
         # caller saw it.
         files = runfiles.Create()
         assert files is not None
-        program = files.Rlocation("_main/ledare/signoff/reading_tests/reading")
+        program = files.Rlocation(own_path("ledare/signoff/reading_tests/reading"))
         assert program is not None
         listing = _directory() / "relative_manifest.binpb"
         listing.write_bytes(
@@ -300,7 +301,7 @@ class ArgumentsTest(unittest.TestCase):
         )
         manifest = _directory() / "relative.manifest"
         manifest.write_text(
-            f"_main/ledare/signoff/reading_tests/reading {program}\n"
+            f"{own_path('ledare/signoff/reading_tests/reading')} {program}\n"
             f"_main/fixture/listing {listing}\n"
         )
         environment = {
@@ -465,7 +466,7 @@ class ArgumentsTest(unittest.TestCase):
         # no runfiles env vars or sibling `.runfiles` directory reads the file.
         files = runfiles.Create()
         assert files is not None
-        program = files.Rlocation("_main/ledare/signoff/reading_tests/reading")
+        program = files.Rlocation(own_path("ledare/signoff/reading_tests/reading"))
         assert program is not None
         isolated = Path(tempfile.mkdtemp(dir=_directory(), prefix="standalone_"))
         standalone = isolated / "reading"

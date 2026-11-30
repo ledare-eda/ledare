@@ -84,6 +84,7 @@ from ledare.layout.routing.lowering.results import (
 from ledare.layout.stick import diagram as diagram_lib
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.stick.search import draw_report_pb2 as pb
+from ledare.runfiles import own_path
 
 # Each diagram's block's PDKs, which its schema types `pdk()` by, as the
 # BUILD file's `_STICK_DIAGRAMS` gives them.
@@ -674,7 +675,7 @@ def main(argv: Sequence[str]) -> int:
         args.variant or args.block,
         args.pdk,
         diagram,
-        lambda path: located(f"_main/{path}"),
+        lambda path: located(own_path(f"{path}")),
         tools=tools,
         free=args.free,
         limits=args.limits,

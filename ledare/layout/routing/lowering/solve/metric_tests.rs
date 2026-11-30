@@ -755,7 +755,7 @@ fn a_point_beyond_the_box_bounds_no_query() {
 fn cases() -> MetricCases {
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
     let path = runfiles
-        .rlocation("_main/ledare/layout/routing/lowering/metric_cases.binpb")
+        .rlocation(std::env::var("METRIC_CASES").expect("the test supplies the runfiles path"))
         .expect("the cases are in the runfiles");
     let bytes = std::fs::read(path).expect("the cases read");
     MetricCases::decode_from_slice(&bytes).expect("the cases decode")

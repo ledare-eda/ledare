@@ -15,13 +15,14 @@ from python.runfiles import runfiles
 from ledare import parameters_pb2, units
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity import quantity_pb2
+from ledare.runfiles import own_path
 from ledare.schematic.procedural.script import ScriptGenerator
 from ledare.tests.script_test import alike
 from ledare.tests.script_test.alike_pb2 import AlikeParameters, ChildParameters
 
 _SCRIPT = "ledare/tests/script_test/alike.schi.star"
-_HOST = "_main/ledare/schematic/procedural/script_declarations"
-_FINISH = "_main/ledare/schematic/procedural/script_circuit"
+_HOST = own_path("ledare/schematic/procedural/script_declarations")
+_FINISH = own_path("ledare/schematic/procedural/script_circuit")
 
 # The width of the chain's resistors, which differs between the PDKs, as
 # each PDK has its own parameters: gf180mcuD's poly_high is 1 µm wide at
@@ -31,7 +32,7 @@ _RESISTOR_WIDTH_NM = {"gf180mcuD": 1000, "sky130A": 350}
 
 def _text() -> str:
     files = runfiles.Create()
-    path = files.Rlocation(f"_main/{_SCRIPT}") if files is not None else None
+    path = files.Rlocation(own_path(f"{_SCRIPT}")) if files is not None else None
     assert path is not None, _SCRIPT
     return Path(path).read_text(encoding="utf-8")
 

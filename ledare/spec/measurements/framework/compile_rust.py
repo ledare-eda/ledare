@@ -7,7 +7,7 @@
 
 When `cell_devices` is omitted (`None`), this wrapper checks
 `_compile.needs_cell_devices(plans)` first and only resolves
-`_main/ledare/pdk/<pdk>_cell_devices.binpb` from Bazel runfiles when a planned
+`ledare/pdk/<pdk>_cell_devices.binpb` from Ledare's Bazel runfiles when a planned
 simulation actually contains a `Noise` analysis, matching `simulator.py`'s lazy
 `cell_devices` lookup so non-Noise callers never require
 `//ledare/pdk:cell_devices` in their runfiles.
@@ -20,6 +20,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ledare import runfiles as ledare_runfiles
 from ledare.pdk import cell_devices_pb2
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.framework import _compile
@@ -33,11 +34,13 @@ CellDevicesInput = (
 
 
 def _cell_devices_bytes_from_runfiles(pdk_name: str) -> bytes:
-    """Loads `_main/ledare/pdk/<pdk_name>_cell_devices.binpb` from Bazel
+    """Loads `ledare/pdk/<pdk_name>_cell_devices.binpb` from Ledare's Bazel
     runfiles; raises `FileNotFoundError` if absent."""
     files = runfiles.Create()
     found = (
-        files.Rlocation(f"_main/ledare/pdk/{pdk_name}_cell_devices.binpb")
+        files.Rlocation(
+            ledare_runfiles.own_path(f"ledare/pdk/{pdk_name}_cell_devices.binpb")
+        )
         if files is not None
         else None
     )

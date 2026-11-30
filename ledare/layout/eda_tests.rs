@@ -494,7 +494,9 @@ fn tree(at: &Path) -> PathBuf {
     }
     std::fs::write(root.join("_main/bin/prog"), "").unwrap();
     std::fs::write(root.join("+pdk+family/PDK_ROOT"), "").unwrap();
-    std::fs::write(root.join("_repo_mapping"), ",family,+pdk+family\n").unwrap();
+    let repository = env!("REPOSITORY_NAME");
+    let mapping = format!("{repository},family,+pdk+family\n");
+    std::fs::write(root.join("_repo_mapping"), &mapping).unwrap();
     std::fs::write(
         root.join("MANIFEST"),
         format!(
@@ -503,7 +505,7 @@ fn tree(at: &Path) -> PathBuf {
         ),
     )
     .unwrap();
-    std::fs::write(root.join("elsewhere/mapping"), ",family,+pdk+family\n").unwrap();
+    std::fs::write(root.join("elsewhere/mapping"), mapping).unwrap();
     std::fs::write(at.join("prog"), "").unwrap();
     root
 }

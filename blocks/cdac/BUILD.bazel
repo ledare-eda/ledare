@@ -68,6 +68,7 @@ py_test(
     size = "small",
     srcs = ["measurements/capacitor_weights_test.py"],
     data = [":capacitor_weights_program"],
+    env = {"MEASUREMENT_PROGRAM_RLOCATION": "$(rlocationpath :capacitor_weights_program)"},
     deps = [
         ":capacitor_weights_library",
         ":capacitor_weights_py_pb2",

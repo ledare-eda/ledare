@@ -59,6 +59,7 @@ import numpy as np
 import numpy.typing as npt
 from python.runfiles import runfiles
 
+from ledare import runfiles as ledare_runfiles
 from ledare.circuit import canonical, circuit_pb2
 from ledare.circuit import devices as circuit_devices
 from ledare.pdk import cell_devices_pb2, pdk_pb2, section_files, stress_estimates
@@ -82,7 +83,7 @@ from ledare.sim.tolerances import (
     STATIC_RELTOL_OPTION,
 )
 
-_NGSPICE = "_main/third_party/ngspice/ngspice"
+_NGSPICE = "third_party/ngspice/ngspice"
 _SOURCE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _NET_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_.\[\]]*")
 _NOISE_VECTORS = (
@@ -618,7 +619,11 @@ def _structure(bench: Block) -> circuit_pb2.Package:
 
 def _ngspice() -> tuple[str, dict[str, str]]:
     files = runfiles.Create()
-    path = files.Rlocation(_NGSPICE) if files is not None else None
+    path = (
+        files.Rlocation(ledare_runfiles.own_path(_NGSPICE))
+        if files is not None
+        else None
+    )
     if files is None or path is None or not Path(path).exists():
         raise SimulationError(
             "ngspice is not in the runfiles; depend on //third_party/ngspice"
@@ -1552,7 +1557,9 @@ def _cell_devices_of(name: str) -> Mapping[str, tuple[str, ...]]:
     them, compiled (`<name>_cell_devices.binpb`, ledare/pdk/BUILD.bazel)."""
     files = runfiles.Create()
     found = (
-        files.Rlocation(f"_main/ledare/pdk/{name}_cell_devices.binpb")
+        files.Rlocation(
+            ledare_runfiles.own_path(f"ledare/pdk/{name}_cell_devices.binpb")
+        )
         if files is not None
         else None
     )

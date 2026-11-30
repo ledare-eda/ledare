@@ -43,6 +43,7 @@ from ledare.layout.errors import LayoutError
 from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
+from ledare.runfiles import own_path
 from ledare.schematic import parts
 from ledare.schematic.intents import Mirrored, ParasiticSymmetry, Symmetric
 from ledare.schematic.schematic import (
@@ -60,8 +61,8 @@ from ledare.signoff.drc import drc_check
 PDK = ""
 
 _TESTDATA = Path(__file__).parent / "testdata"
-_CASES_DESCRIPTORS = "_main/ledare/layout/stick/cases/cases_descriptors.binpb"
-_CHECK_PLACED_ROWS = "_main/ledare/layout/draw/check_placed_rows"
+_CASES_DESCRIPTORS = own_path("ledare/layout/stick/cases/cases_descriptors.binpb")
+_CHECK_PLACED_ROWS = own_path("ledare/layout/draw/check_placed_rows")
 _TAPS_BETWEEN = "MP\ntap vdd\ntap vss\nMN"
 _LATCH_IN_A_ROW = "M3 M1 | M2 M4\ntap vss"
 

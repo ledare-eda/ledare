@@ -28,6 +28,7 @@ from ledare.layout import cell_pb2
 from ledare.parallel import map_conditions
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
+from ledare.runfiles import own_path
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block
 from ledare.sim.compile import compile_pb2
@@ -86,7 +87,7 @@ _GATE_SOURCE = 5e-3
 def _cells(pdk_name: str) -> cell_pb2.Library:
     """The cells that the block's layout action drew on `pdk_name`, whose
     fingers' places the gradients read."""
-    path = f"_main/blocks/double_tail/double_tail_{pdk_name}_cells.binpb"
+    path = own_path(f"blocks/double_tail/double_tail_{pdk_name}_cells.binpb")
     files = runfiles.Create()
     located = files.Rlocation(path) if files is not None else None
     if located is None or not Path(located).exists():

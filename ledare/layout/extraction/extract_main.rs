@@ -46,9 +46,9 @@ use extraction::extract::{self, Schematic, Stop, Tools};
 use lexopt::Arg;
 use pdk_rust_proto::ledare::Pdk;
 
-/// The program's own path in its runfiles, by which it tells its runfiles
+/// The program's path in Ledare's repository, by which it tells its runfiles
 /// from a caller's.
-const OWN: &str = "_main/ledare/layout/extraction/extract_program";
+const OWN: &str = "ledare/layout/extraction/extract_program";
 
 /// eda.py's ToolError, as a traceback names it.
 const TOOL_ERROR: &str = "ledare.layout.eda.ToolError";
@@ -181,7 +181,7 @@ fn run(given: &BTreeMap<&'static str, OsString>) -> Result<(), Stop> {
         (Some(file), _) => file.to_path_buf(),
         (None, Some(name)) => runfile(
             &files,
-            &format!("_main/ledare/pdk/{}.binpb", eda::fs_str(name)),
+            &ledare_runfiles::own_path(&format!("ledare/pdk/{}.binpb", eda::fs_str(name))),
         )?,
         (None, None) => unreachable!("the arguments require one"),
     };

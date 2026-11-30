@@ -30,8 +30,6 @@ from python.runfiles import runfiles
 
 from ledare.sim import kernel, session_pb2
 
-_KERNEL = "_main/ledare/sim/solver/kernel"
-
 # Writes the case's plots in its working directory, the session's, and its
 # log, and exits with the case's status.
 _NGSPICE = """#!/bin/sh
@@ -243,10 +241,11 @@ _PYTHON = {
 
 
 def _kernel() -> str:
+    rlocation = os.environ["KERNEL_RLOCATION"]
     files = runfiles.Create()
-    path = files.Rlocation(_KERNEL) if files is not None else None
+    path = files.Rlocation(rlocation) if files is not None else None
     if path is None:
-        raise RuntimeError(f"cannot find the kernel ({_KERNEL}) in runfiles")
+        raise RuntimeError(f"cannot find the kernel ({rlocation}) in runfiles")
     return path
 
 
@@ -596,6 +595,7 @@ class KernelTest(unittest.TestCase):
         of runfiles; where there is none, it fails with status 4 and says
         why, and a manifest named in its environment (RUNFILES_MANIFEST_FILE)
         is none."""
+        ngspice = os.environ["NGSPICE_RLOCATION"]
         request = _request(_Case())
         environment = {
             name: value
@@ -609,7 +609,7 @@ class KernelTest(unittest.TestCase):
         )
         self.assertEqual(
             found,
-            (4, "ngspice is not in the runfiles (_main/third_party/ngspice/ngspice)"),
+            (4, f"ngspice is not in the runfiles ({ngspice})"),
         )
         manifest = self.directory / "MANIFEST"
         manifest.write_text("")
@@ -625,7 +625,7 @@ class KernelTest(unittest.TestCase):
             (
                 4,
                 "ngspice is not in the runfiles: RUNFILES_MANIFEST_FILE names a "
-                "manifest, and ngspice's launcher (_main/third_party/ngspice/ngspice) "
+                f"manifest, and ngspice's launcher ({ngspice}) "
                 "needs a directory of runfiles; give the kernel --ngspice",
             ),
         )

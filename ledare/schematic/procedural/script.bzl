@@ -17,6 +17,7 @@ its generator (`generated_module`) (proposals/done/procedural_schematics.md,
 """
 
 load("//ledare:block_info.bzl", "LedareBlockInfo", "check_process")
+load("//ledare:runfiles.bzl", _rlocationpath = "rlocationpath")
 load("//ledare:users.bzl", "USERS")
 
 visibility(USERS)
@@ -400,12 +401,6 @@ def script_circuit_actions(ctx, info, pdk, parameters, pdk_descriptor, front_end
         scene = scene,
         symbol = symbol,
     )
-
-def _rlocationpath(ctx, file):
-    """`file`'s path in the runfiles, as `$(rlocationpath)` gives it."""
-    if file.short_path.startswith("../"):
-        return file.short_path[len("../"):]
-    return ctx.workspace_name + "/" + file.short_path
 
 def _generated_module_impl(ctx):
     script = ctx.file.script

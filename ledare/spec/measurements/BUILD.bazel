@@ -359,6 +359,7 @@ py_test(
         ":measurements",
         ":protocol_py_pb2",
         ":roles_py_pb2",
+        "//ledare:runfiles",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",

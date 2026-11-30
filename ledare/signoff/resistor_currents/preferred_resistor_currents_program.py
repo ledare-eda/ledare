@@ -15,6 +15,7 @@ resistor_currents_reading.py's verdict, which the program doesn't contain."""
 
 from __future__ import annotations
 
+from ledare import runfiles as ledare_runfiles
 from ledare.signoff.resistor_currents import resistor_currents_program
 
 # The hazard, its field of `Signoff`, which names the check in
@@ -22,8 +23,8 @@ from ledare.signoff.resistor_currents import resistor_currents_program
 HAZARD = "preferred_resistor_currents"
 
 # The program, in the runfiles, as its action builds it.
-PROGRAM = (
-    "_main/ledare/signoff/resistor_currents/preferred_resistor_currents_report_program"
+PROGRAM = ledare_runfiles.own_path(
+    "ledare/signoff/resistor_currents/preferred_resistor_currents_report_program"
 )
 
 # The type of the report that the program writes, the resistor current

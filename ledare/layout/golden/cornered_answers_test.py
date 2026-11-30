@@ -17,12 +17,13 @@ from python.runfiles import runfiles
 
 from ledare.layout import cornered_pb2
 from ledare.layout.golden import cornered_answers
+from ledare.runfiles import own_path
 
 
 def _file() -> str:
     files = runfiles.Create()
     assert files is not None
-    path = files.Rlocation(f"_main/{cornered_answers.PATH}")
+    path = files.Rlocation(own_path(f"{cornered_answers.PATH}"))
     assert path is not None
     return Path(path).read_text()
 

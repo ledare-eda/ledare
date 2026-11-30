@@ -63,6 +63,7 @@ py_library(
         "//ledare/signoff/reading_tests:reading",
     ],
     deps = [
+        "//ledare:runfiles",
         "//ledare/signoff/reading_tests:shortfalls_py_pb2",
         "//ledare/signoff/electromigration:limits",
         "//ledare/signoff:readings",
@@ -150,7 +151,7 @@ py_test(
         ":testdata_descriptors",
         "//ledare/spec/measurements/library:operating_point_description",
     ],
-    deps = [
+    deps = ["//ledare:runfiles"] + [
         "//ledare/signoff/electromigration:limits",
         ":sweep",
         ":sweep_py_pb2",

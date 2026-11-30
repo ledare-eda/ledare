@@ -22,14 +22,26 @@ use std::time::Instant;
 /// filled GDS, by its rlocation path, or why a line is no layout's label.
 fn layout_files(listed: &str) -> Result<BTreeSet<String>, String> {
     let mut files = BTreeSet::new();
+    let repository = ledare_runfiles::own_path("");
+    let repository = repository.trim_end_matches('/');
     for label in listed.lines().filter(|line| !line.trim().is_empty()) {
-        let (package, name) = label
-            .strip_prefix("//")
+        // A query in an external module can name its targets with their
+        // canonical repository; reject a label of another repository.
+        let local = label.strip_prefix("//").or_else(|| {
+            label
+                .strip_prefix('@')?
+                .trim_start_matches('@')
+                .strip_prefix(repository)?
+                .strip_prefix("//")
+        });
+        let (package, name) = local
             .and_then(|label| label.split_once(':'))
             .and_then(|(package, name)| Some((package, name.strip_suffix("_layout")?)))
             .ok_or_else(|| format!("{label} is not a layout's label"))?;
-        files.insert(format!("_main/{package}/{name}_drawn.gds"));
-        files.insert(format!("_main/{package}/{name}.gds"));
+        files.insert(ledare_runfiles::own_path(&format!(
+            "{package}/{name}_drawn.gds"
+        )));
+        files.insert(ledare_runfiles::own_path(&format!("{package}/{name}.gds")));
     }
     Ok(files)
 }

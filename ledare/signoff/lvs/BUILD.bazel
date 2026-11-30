@@ -75,6 +75,7 @@ rust_binary(
     data = ["//ledare/pdk:%s_verification" % pdk for pdk in PDKS],
     deps = [
         ":lvs_rust",
+        "//ledare:runfiles_rust",
         "//ledare/layout:eda_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/signoff/command",
@@ -96,6 +97,7 @@ py_library(
     srcs = ["lvs_check.py"],
     data = [":lvs_program"],
     deps = [
+        "//ledare:runfiles",
         ":lvs_report_py_pb2",
         # eda.py's ToolError, which the program writes a tool's failure as,
         # for signoff/programs.py to raise again.

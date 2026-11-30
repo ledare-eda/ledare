@@ -18,7 +18,7 @@ import klayout.db as kdb
 from google.protobuf import text_format
 
 from third_party.drc import runner
-from third_party.drc.resources import Resources, configuration, locate
+from third_party.drc.resources import Resources, configuration, locate_package
 from third_party.drc.sky130A import library_findings_pb2
 
 
@@ -34,9 +34,7 @@ def main() -> None:
         / f"third_party/drc/sky130A/{args.library}_findings.txtpb"
     )
     old = text_format.Parse(
-        locate(
-            f"_main/third_party/drc/sky130A/{args.library}_findings.txtpb"
-        ).read_text(),
+        locate_package(f"sky130A/{args.library}_findings.txtpb").read_text(),
         library_findings_pb2.LibraryFindings(),
     )
     if hashlib.sha256(args.gds.read_bytes()).hexdigest() != old.gds_sha256:

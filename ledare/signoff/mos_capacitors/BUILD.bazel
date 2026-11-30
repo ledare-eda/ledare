@@ -145,6 +145,7 @@ py_test(
     ],
     deps = [
         "//ledare:exceptions_py_pb2",
+        "//ledare:runfiles",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:sky130A_signoff",

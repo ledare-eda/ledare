@@ -19,6 +19,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare import exceptions_pb2
+from ledare.runfiles import own_path
 from ledare.signoff import report_pb2
 from ledare.signoff.reading_tests import processes
 
@@ -28,7 +29,9 @@ HAZARD = "well_bias"
 def _report(fixture: str) -> report_pb2.SignoffReport:
     """The check's part of the report of the circuit of `fixture` on
     gf180mcuD: its findings and its run."""
-    rlocation = f"_main/ledare/signoff/well_bias/fixtures/{fixture}_gf180mcuD.circuit_report.binpb"
+    rlocation = own_path(
+        f"ledare/signoff/well_bias/fixtures/{fixture}_gf180mcuD.circuit_report.binpb"
+    )
     files = runfiles.Create()
     located = files.Rlocation(rlocation) if files is not None else None
     if located is None or not Path(located).exists():

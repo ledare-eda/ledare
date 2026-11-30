@@ -20,6 +20,7 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, dummies, turned
 from ledare.layout.cell import from_library
 from ledare.pdk import pdk as pdk_lib
+from ledare.runfiles import own_path
 
 
 class ReferenceNetlistTest(unittest.TestCase):
@@ -31,7 +32,9 @@ class ReferenceNetlistTest(unittest.TestCase):
 
                 def built(suffix: str, pdk_name: str = pdk_name) -> Path:
                     found = files.Rlocation(
-                        f"_main/framework_tests/private/current_dac_bits_{pdk_name}{suffix}"
+                        own_path(
+                            f"framework_tests/private/current_dac_bits_{pdk_name}{suffix}"
+                        )
                     )
                     assert found is not None
                     return Path(found)

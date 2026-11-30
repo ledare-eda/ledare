@@ -102,6 +102,7 @@ from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ledare import arguments, parameters, units
+from ledare import runfiles as ledare_runfiles
 from ledare.layout import child_cells, fingers, golden_pb2, references
 from ledare.layout.child_cells import ChildLayout, Drawer
 from ledare.layout.golden import drawn_entries_pb2
@@ -385,7 +386,7 @@ def _runfile(rlocation: str) -> Path:
 
 
 # The runner that compares the entries with the golden file, in the runfiles.
-_RUNNER = "_main/ledare/layout/golden/block_golden"
+_RUNNER = ledare_runfiles.own_path("ledare/layout/golden/block_golden")
 
 
 def handed_over(
