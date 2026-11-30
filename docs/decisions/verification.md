@@ -2085,6 +2085,14 @@ centre rather than its near edge (the current enters a cut at its edge); none
 (the diffusion's resistance would then be nowhere once the extraction leaves it
 out).
 
+**Recorded diffusion squares allow at most two ULPs of rounding on macOS; every
+other recorded diffusion field stays bit-exact.** The weighted feeds use the
+platform's exponential function, whose rounding on macOS moves one fixture's nrs
+by two ULPs. The allowance is only for positive finite nrd and nrs; other hosts
+retain the exact comparison. Skipping the fixture or changing the extraction to
+fit recorded rounding would hide more than this platform difference. The strips'
+own recorded cases remain exact.
+
 **Each finger's sa and sb are how far its active area, its diffusion and any tap
 butted to it, runs from its gate's edge on its low side and on its high side, as
 wide as its channel, through the gates and diffusion beside it, written on its

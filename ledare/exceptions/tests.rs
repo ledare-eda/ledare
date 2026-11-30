@@ -4048,69 +4048,76 @@ fn cli_argfile_unicode_breaks_flag_value_guard_and_non_utf8_argv() {
     // non-UTF-8 data fields and unexpected non-UTF-8 positionals exit 2.
     #[cfg(unix)]
     {
-        use std::ffi::{OsStr, OsString};
-        use std::os::unix::ffi::{OsStrExt, OsStringExt};
+        use std::ffi::OsString;
+        use std::os::unix::ffi::OsStringExt;
 
-        let os_with_prefix = |prefix: &[u8], suffix: &OsStr| -> OsString {
-            let mut bytes = prefix.to_vec();
-            bytes.extend_from_slice(suffix.as_bytes());
-            OsString::from_vec(bytes)
-        };
+        // macOS filesystems reject the raw filenames used by these I/O cases.
+        #[cfg(not(target_os = "macos"))]
+        {
+            use std::ffi::OsStr;
+            use std::os::unix::ffi::OsStrExt;
 
-        let raw_src = root.join(OsStr::from_bytes(b"source\xff.txtpb"));
-        fs::write(&raw_src, "target: \"t\"\n").unwrap();
-        let raw_out_check = root.join(OsStr::from_bytes(b"drc\xff.binpb"));
-        let raw_out_guide = root.join(OsStr::from_bytes(b"guide\xff.binpb"));
-        let raw_out_opt = root.join(OsStr::from_bytes(b"opt\xff.binpb"));
+            let os_with_prefix = |prefix: &[u8], suffix: &OsStr| -> OsString {
+                let mut bytes = prefix.to_vec();
+                bytes.extend_from_slice(suffix.as_bytes());
+                OsString::from_vec(bytes)
+            };
 
-        let mut args: Vec<OsString> = vec![
-            os_with_prefix(b"--file=", raw_src.as_os_str()),
-            OsString::from("--target=t"),
-            OsString::from("--reader=t|gf180mcuD|1|1"),
-        ];
-        args.extend(cli_metadata_args().into_iter().map(OsString::from));
-        args.push(os_with_prefix(
-            b"--out-check=gf180mcuD|drc|",
-            raw_out_check.as_os_str(),
-        ));
-        args.push(os_with_prefix(
-            b"--out-guidelines=gf180mcuD|",
-            raw_out_guide.as_os_str(),
-        ));
-        args.push(os_with_prefix(
-            b"--out-opt-out=electromigration|",
-            raw_out_opt.as_os_str(),
-        ));
-        let mut stderr = Vec::new();
-        assert_eq!(
-            cli::run_os(&args, &mut stderr),
-            0,
-            "non-UTF-8 paths should succeed, stderr: {}",
-            String::from_utf8_lossy(&stderr)
-        );
-        assert!(raw_out_check.exists());
-        assert!(raw_out_guide.exists());
-        assert!(raw_out_opt.exists());
+            let raw_src = root.join(OsStr::from_bytes(b"source\xff.txtpb"));
+            fs::write(&raw_src, "target: \"t\"\n").unwrap();
+            let raw_out_check = root.join(OsStr::from_bytes(b"drc\xff.binpb"));
+            let raw_out_guide = root.join(OsStr::from_bytes(b"guide\xff.binpb"));
+            let raw_out_opt = root.join(OsStr::from_bytes(b"opt\xff.binpb"));
 
-        // Non-UTF-8 `@<argfile>` path opens and expands cleanly.
-        let raw_argfile = root.join(OsStr::from_bytes(b"args\xff.args"));
-        let mut argfile_lines = vec![
-            format!("--file={}", src.display()),
-            "--target=t".to_string(),
-            "--reader=t|gf180mcuD|1|1".to_string(),
-        ];
-        argfile_lines.extend(cli_metadata_args());
-        fs::write(&raw_argfile, format!("{}\n", argfile_lines.join("\n"))).unwrap();
-        let mut stderr = Vec::new();
-        assert_eq!(
-            cli::run_os(
-                &[os_with_prefix(b"@", raw_argfile.as_os_str())],
-                &mut stderr
-            ),
-            0,
-            "non-UTF-8 @argfile path should succeed, stderr: {}",
-            String::from_utf8_lossy(&stderr)
-        );
+            let mut args: Vec<OsString> = vec![
+                os_with_prefix(b"--file=", raw_src.as_os_str()),
+                OsString::from("--target=t"),
+                OsString::from("--reader=t|gf180mcuD|1|1"),
+            ];
+            args.extend(cli_metadata_args().into_iter().map(OsString::from));
+            args.push(os_with_prefix(
+                b"--out-check=gf180mcuD|drc|",
+                raw_out_check.as_os_str(),
+            ));
+            args.push(os_with_prefix(
+                b"--out-guidelines=gf180mcuD|",
+                raw_out_guide.as_os_str(),
+            ));
+            args.push(os_with_prefix(
+                b"--out-opt-out=electromigration|",
+                raw_out_opt.as_os_str(),
+            ));
+            let mut stderr = Vec::new();
+            assert_eq!(
+                cli::run_os(&args, &mut stderr),
+                0,
+                "non-UTF-8 paths should succeed, stderr: {}",
+                String::from_utf8_lossy(&stderr)
+            );
+            assert!(raw_out_check.exists());
+            assert!(raw_out_guide.exists());
+            assert!(raw_out_opt.exists());
+
+            // Non-UTF-8 `@<argfile>` path opens and expands cleanly.
+            let raw_argfile = root.join(OsStr::from_bytes(b"args\xff.args"));
+            let mut argfile_lines = vec![
+                format!("--file={}", src.display()),
+                "--target=t".to_string(),
+                "--reader=t|gf180mcuD|1|1".to_string(),
+            ];
+            argfile_lines.extend(cli_metadata_args());
+            fs::write(&raw_argfile, format!("{}\n", argfile_lines.join("\n"))).unwrap();
+            let mut stderr = Vec::new();
+            assert_eq!(
+                cli::run_os(
+                    &[os_with_prefix(b"@", raw_argfile.as_os_str())],
+                    &mut stderr
+                ),
+                0,
+                "non-UTF-8 @argfile path should succeed, stderr: {}",
+                String::from_utf8_lossy(&stderr)
+            );
+        }
 
         // Non-UTF-8 data fields exit 2 with a "not UTF-8" error.
         let bad_data_cases: &[&[u8]] = &[

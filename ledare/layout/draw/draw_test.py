@@ -482,6 +482,7 @@ class DrawTest(_Expected):
             with self.subTest(name):
                 self.assertAlike(argv, read=True)
 
+    @unittest.skipIf(sys.platform == "darwin", "macOS rejects non-UTF-8 filenames")
     def test_a_word_of_no_utf8_reads_as_pythons_str_of_it(self) -> None:
         base = self.line()
         # Non-UTF-8 file paths open directly by `OsStr` without lossy mapping.
@@ -547,6 +548,7 @@ class DrawTest(_Expected):
                 self.assertIn("\ufffd".encode(), found.stderr)
                 self.assertNotIn(b"\\udc", found.stderr)
 
+    @unittest.skipIf(sys.platform == "darwin", "macOS rejects non-UTF-8 filenames")
     def test_a_non_utf8_source_basename_is_refused_by_read_only(self) -> None:
         # `Read.source` is serialized data: a non-UTF-8 source basename must be
         # refused by `--read` rather than colliding with a valid U+FFFD basename

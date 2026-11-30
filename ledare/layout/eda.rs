@@ -824,21 +824,18 @@ pub fn resolve(path: &Path) -> Result<PathBuf, Raised> {
     };
     let resolved = pathlib(OsStr::from_bytes(&normpath(&joined)));
     if let Err(error) = std::fs::metadata(&resolved)
-        && error.raw_os_error() == Some(ELOOP)
+        && error.raw_os_error() == Some(libc::ELOOP)
     {
         return Err(loop_or(&error, &resolved));
     }
     Ok(resolved)
 }
 
-/// The system's error code of a symlink loop, ELOOP, on Linux.
-const ELOOP: i32 = 40;
-
 /// What `resolve` raises of the system's `error` at `path`: the RuntimeError
 /// `Symlink loop from "<path>"` of a loop, quoted with lossy `{:?}`; else
 /// its OSError.
 fn loop_or(error: &std::io::Error, path: &Path) -> Raised {
-    if error.raw_os_error() == Some(ELOOP) {
+    if error.raw_os_error() == Some(libc::ELOOP) {
         return Raised {
             class: "RuntimeError",
             words: format!("Symlink loop from {:?}", path.to_string_lossy()),

@@ -962,6 +962,7 @@ rust_library(
     deps = [
         "//ledare:os_error_rust",
         "//ledare:python_format_rust",
+        "@crates//:libc",
         "@rules_rust//rust/runfiles",
     ],
 )

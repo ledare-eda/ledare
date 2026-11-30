@@ -398,6 +398,7 @@ rust_library(
         "//ledare/layout/model:part_rust_proto",
         "//ledare/layout/rows:stated_parameters",
         "@crates//:buffa",
+        "@crates//:libc",
     ],
 )
 

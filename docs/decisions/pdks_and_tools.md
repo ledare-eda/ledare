@@ -2475,6 +2475,14 @@ that their versions stay the same across hosts. Native tool builds and their
 integration tests must also work before the whole repository supports another
 host platform.
 
+**Tests that require creating non-UTF-8 filesystem names are disabled on
+macOS.** Its filesystems reject those names. Disable the smallest independently
+runnable case, guarding a filesystem-only block where possible; a recorded test
+method's numbered run inventory is kept whole. Invalid UTF-8 file contents and
+separate argument-parsing tests still run on every supported host. Disabling
+whole targets would hide unrelated coverage, and treating a failed fixture
+creation as a pass on Linux would hide a regression.
+
 **Throwaway code can skip type checking.** Scratch code is for exploring and is
 thrown away; type errors in it only slow that down. Targets tagged
 `no-typecheck` skip ty on their own sources (their dependencies are still

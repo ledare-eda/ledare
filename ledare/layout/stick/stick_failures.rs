@@ -289,7 +289,14 @@ pub fn diagram_of(given: &OsStr) -> Result<PathBuf, Failure> {
 pub fn is_dir(given: &OsStr, path: &Path) -> Result<bool, Failure> {
     match std::fs::metadata(path) {
         Ok(found) => Ok(found.is_dir()),
-        Err(error) if matches!(error.raw_os_error(), Some(2 | 9 | 20 | 40)) => Ok(false),
+        Err(error)
+            if matches!(
+                error.raw_os_error(),
+                Some(libc::ENOENT | libc::EBADF | libc::ENOTDIR | libc::ELOOP)
+            ) =>
+        {
+            Ok(false)
+        }
         Err(error) => Err(os_unread(given, path.as_os_str(), &error)),
     }
 }
