@@ -47,9 +47,6 @@ extraction.""",
 it, a binary `BlockUnderTest` (ledare/spec/dut).""",
         "extracted": """The File of every call's extraction, a binary
 `Responses`, by its id.""",
-        "final_plans": """The terminal search round's (`stage == stages`) plan
-files (list of Files, one per type), where types return `done` and error
-responses compiled with `--subset`.""",
         "first": """The first round's calls, each type's File of binary
 `Requests` by its name, which a spec view's show calls read
 (ledare/view/spec/figure_requests.rs).""",
@@ -522,7 +519,6 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
     request_dirs = []
     mismatch_request_dirs = []
     stage_plans = []
-    final_plans = []
     previous = None
     stages = info.simulations.stages
     for stage in range(stages + 1):
@@ -567,8 +563,6 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
         }
         if stage < stages:
             stage_plans.append(plans.values())
-        else:
-            final_plans = plans.values()
         responses = {
             found.name: _compiled(
                 ctx,
@@ -678,7 +672,6 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
             extracted = extracted,
             first = requests,
             first_inputs = compile_inputs,
-            final_plans = final_plans,
             plans = stage_plans,
         ),
     ]

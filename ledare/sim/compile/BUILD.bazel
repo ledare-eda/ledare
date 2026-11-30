@@ -3,9 +3,7 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_python//python:py_library.bzl", "py_library")
-load("@rules_python//python:py_test.bzl", "py_test")
-load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 # The deck compiler's package (`ledare/sim/compile`, proposals/measurement_api.md,
@@ -129,66 +127,4 @@ rust_test(
         "SKY130A_PDK": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
     },
     deps = ["@rules_rust//rust/runfiles"],
-)
-
-# Streaming Rust comparator for compiled `ledare.measurements.Responses` files
-# (proposals/measurement_api.md Step 4f-2): compares `:compile` and
-# `:compile_rust` outputs end-to-end with a raw-bytes fast path and Decided 4
-# structural pairing for Monte Carlo. Test-only; `:compile` keeps zero
-# `//ledare/spec` dependencies.
-rust_binary(
-    name = "compare_responses",
-    testonly = True,
-    srcs = [
-        "compare_responses.rs",
-        "compare_responses_tests.rs",
-    ],
-    crate_root = "compare_responses.rs",
-    deps = [
-        ":compile_rust_proto",
-        ":session_buffa_proto",
-        "//ledare/spec/gate:dealt_mc",
-        "//ledare/spec/runner:preparation_rust_proto",
-        "//ledare/spec/runner:protocol_rust_proto",
-        "@crates//:buffa",
-        "@crates//:lexopt",
-        "@crates//:sha2",
-    ],
-)
-
-rust_test(
-    name = "compare_responses_test",
-    size = "small",
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    crate = ":compare_responses",
-)
-
-py_test(
-    name = "compare_responses_cli_test",
-    size = "small",
-    srcs = ["compare_responses_cli_test.py"],
-    data = [":compare_responses"],
-    deps = [
-        ":compile_py_pb2",
-        "//ledare/sim:session_py_pb2",
-        "//ledare/spec:preparation_py_pb2",
-        "//ledare/spec/measurements:protocol_py_pb2",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-# End-to-end pool comparison driver for `<name>_compile_comparison` manual
-# targets: runs `:compare_responses pool --print-rust-digests` and verifies
-# `_compile.compile_bytes` matches `:compile_rust` byte-for-byte.
-py_library(
-    name = "compare_e2e_lib",
-    testonly = True,
-    srcs = ["compare_e2e.py"],
-    deps = [
-        "//ledare:arguments",
-        "//ledare/spec/measurements/framework:compile_extension",
-        "@rules_python//python/runfiles",
-    ],
 )

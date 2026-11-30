@@ -1,11 +1,9 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Shared structural Decided 4 dealt-Monte Carlo mismatch matcher
-//! (`docs/proposals/measurement_api.md`, Decided 4).
-//!
-//! Single Rust source of truth used by both `//ledare/spec/gate:pool_gate_lib`
-//! (`analyze_mismatch_member`) and `//ledare/sim/compile:compare_responses`.
+//! Structural Decided 4 dealt-Monte Carlo mismatch matcher
+//! (`docs/proposals/measurement_api.md`, Decided 4), used by
+//! `//ledare/spec/gate:pool_gate_lib` (`analyze_mismatch_member`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
