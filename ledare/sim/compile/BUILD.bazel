@@ -243,14 +243,16 @@ py_test(
     ],
 )
 
-# Thin runfiles launcher for `<name>_compile_comparison` manual targets
-# (resolves `@argsfile` paths and execs `:compare_responses pool`).
+# End-to-end pool comparison driver for `<name>_compile_comparison` manual
+# targets: runs `:compare_responses pool --print-rust-digests` and verifies
+# `_compile.compile_bytes` matches `:compile_rust` byte-for-byte.
 py_library(
     name = "compare_e2e_lib",
     testonly = True,
     srcs = ["compare_e2e.py"],
     deps = [
         "//ledare:arguments",
+        "//ledare/spec/measurements/framework:compile_extension",
         "@rules_python//python/runfiles",
     ],
 )

@@ -13,9 +13,10 @@ equal:
     compile --inputs=<path> --plans=<path> --responses=<path> \
             --read-back=show --cell-devices=<path> [--subset]
 
-and in process (`compile_responses` / `compile_bytes`) by sweeps and standalone
-callers (`ledare/spec/data_run.py`, `ledare/spec/measurements/framework/measured.py` and
-tests).
+and in process (`compile_responses` / `compile_bytes`) for direct unit tests;
+sweeps and standalone callers (`ledare/spec/data_run.py` and
+`ledare/spec/measurements/framework/measured.py`) use the Rust PyO3 extension
+(`compile_rust.py` / `_compile`) since step 4i.
 
 Before compiling, every response in `--plans` (including `done` and `error`
 outcomes) is matched to a unique `CompileCall` in `--inputs` by call id, with

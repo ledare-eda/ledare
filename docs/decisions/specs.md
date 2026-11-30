@@ -1357,31 +1357,34 @@ where `Op` has no `sources` parameter: a type drives sources through `drives`,
 and the simulator's own `Op(sources=...)` is refused), made again of its fields
 as plain floats, ints or strings, its probes plain strings and its drives'
 values; the framework's Rust deck compiler
-(`//ledare/spec/measurements/framework:compile_rust`, `compile_main.rs` on
-`//ledare/sim/compile:compile`, with Python `framework/compile.py` kept for
-sweeps and standalone callers until step 4i) then compiles those plans from the
-runner's separate `CompileInputs` (holding the full fixtures, PDK and per-call
+(`//ledare/spec/measurements/framework:compile_rust`, `compile_main.rs`, and its
+PyO3 extension `:compile_extension` / `compile_rust.py` for sweeps and
+`measured.py`, sharing `compile_protocol.rs` on `//ledare/sim/compile:compile`,
+with Python `framework/compile.py` kept only for `<name>_compile_comparison` and
+direct unit tests until step 5) then compiles those plans from the runner's
+separate `CompileInputs` (holding the full fixtures, PDK and per-call
 conditions, which no type sees), so that a view kept from one call to another, a
 change undone before the plan returns, or a field whose value changes as it is
 read, as a float subclass's, moves no request, and an array or a subclass of str
 in a field is refused (ledare/spec/measurements/program_test.py,
-framework/compile_test.py, framework/compile_rust_test.py). `extract` reads no
-condition, as a bench's reader reads none ("A bench holds its fixtures, ..."):
-what it needs beside its results is a parameter, or a role's value in its
-fixture. *Rejected:* a base class with shared helpers (behaviour by inheritance,
-which the user's decision rules out); an `interface` attribute of roles, as the
-proposal first sketched it, `Interface(nets=...)` (the roles are fields of the
-parameters, below); a check that a call left its fixture as it was (it can't see
-a view that a type keeps and changes in a later call, nor a change undone before
-it checks); analyses of any class, their commands called once (a command is a
-call into the type, and the API's five are all that the benches plan); a copy of
-an analysis's fields as they are (a field may hold an object of the type's,
-which a later reading changes); a plan of simulations at other conditions or of
-other fixtures (an instance that measures more than the bench declares of it, as
-the OTA's Python bench's `_systematic_drift` made the follower at the nominal
-condition itself); `condition` passed to `plan`, `advance` or `extract` (none of
-the types read it, and it coupled every type's program to
-`//ledare/spec:conditions`, PDKs and the simulator).
+framework/compile_test.py, framework/compile_rust_test.py,
+framework/compile_extension_test.py). `extract` reads no condition, as a bench's
+reader reads none ("A bench holds its fixtures, ..."): what it needs beside its
+results is a parameter, or a role's value in its fixture. *Rejected:* a base
+class with shared helpers (behaviour by inheritance, which the user's decision
+rules out); an `interface` attribute of roles, as the proposal first sketched
+it, `Interface(nets=...)` (the roles are fields of the parameters, below); a
+check that a call left its fixture as it was (it can't see a view that a type
+keeps and changes in a later call, nor a change undone before it checks);
+analyses of any class, their commands called once (a command is a call into the
+type, and the API's five are all that the benches plan); a copy of an analysis's
+fields as they are (a field may hold an object of the type's, which a later
+reading changes); a plan of simulations at other conditions or of other fixtures
+(an instance that measures more than the bench declares of it, as the OTA's
+Python bench's `_systematic_drift` made the follower at the nominal condition
+itself); `condition` passed to `plan`, `advance` or `extract` (none of the types
+read it, and it coupled every type's program to `//ledare/spec:conditions`, PDKs
+and the simulator).
 
 **A measurement type measures one thing of one kind of fixture; a configuration
 of the fixture that changes what is computed is another type, not a flag.** A
@@ -1902,14 +1905,24 @@ rather than reading them from process globals or runfiles (and carrying neither
 `//ledare/pdk:cell_devices` nor `//tools/ngspice` in its runfiles, which
 `compile_rust_cell_devices_test` holds), so that solver actions and merging run
 as they do and deck compilation is cached apart from each type
-(proposals/measurement_api.md, steps 1, 3 and 4). Python
-`//ledare/spec/measurements/framework:compile` (`compile.py`, held by
-`compile_cell_devices_test`) remains for sweeps and standalone callers until
-step 4i. An advance's or extraction's request holds the last stage's decoded
-results (`AnalysisResult` of `sweep`, `voltages`, `currents`, `probes`,
-`output_noise`, `input_noise` and required `ground`), which the runner decodes
-from each analysis's raw plot with `raw_plot` given the fixture's nets, ground,
-voltage sources and the stage's planned probes
+(proposals/measurement_api.md, steps 1, 3 and 4). In-process callers
+(`ledare/spec/data_run.py` and `ledare/spec/measurements/framework/measured.py`)
+call the same shared Rust crate (`compile_protocol.rs`) through the byte-in /
+byte-out PyO3 extension `:compile_extension` (`_compile`,
+`compile_extension.rs`) and its thin Python wrapper `:compile_rust_library`
+(`compile_rust.py`), which resolves `<pdk>_cell_devices.binpb` lazily from
+runfiles only when `cell_devices` is omitted and
+`_compile.needs_cell_devices(plans)` finds a `Noise` analysis (keeping
+`//ledare/pdk:cell_devices` and `//tools/ngspice` out of `:compile_rust`,
+`:compile_extension` and `:compile_rust_library`, held by
+`compile_rust_cell_devices_test` and `compile_extension_no_cell_devices_test`).
+Python `//ledare/spec/measurements/framework:compile` (`compile.py`, held by
+`compile_cell_devices_test`) remains only for `<name>_compile_comparison` and
+direct unit tests until step 5. An advance's or extraction's request holds the
+last stage's decoded results (`AnalysisResult` of `sweep`, `voltages`,
+`currents`, `probes`, `output_noise`, `input_noise` and required `ground`),
+which the runner decodes from each analysis's raw plot with `raw_plot` given the
+fixture's nets, ground, voltage sources and the stage's planned probes
 (`spec_decode::results::simulation_result`) after taking each analysis's bytes
 from the session's result by the seed and index that the planned session names,
 and `measurement_type.Result` converts each requested series to a read-only
@@ -1965,22 +1978,22 @@ library programs, guarding what the macro and the types' BUILD files add so that
 edits of those targets rerun no type's actions. A type is tested as its program,
 which harness.py launches and reads responses from without the runner (tests and
 standalone callers build views and decode solver results through
-`framework/decode.py` and compile plans through `framework/compile.py`'s
-`compile_responses` before giving `harness.py` requests), and a type that a
-bench's measurement is ported to is held to the bench's requests to the byte and
-its readers' figures to the bit, or the port's MR names what moved. Until
-measurement_api.md's step 1, this entry rejected: the type's analyses as the
-response, which the runner lowers (a program of the netlister's own beside the
-types', until it is ported). *Rejected:* Python embedded in the runner through
-PyO3 (the proposal's); a run per instance (a Python's start and its imports
-each); compiling decks inside each type's program (couples every type's action
-cache to the netlister and keeps deck compilation inside every type's closure);
-the session's whole result given to an extraction (a Monte Carlo session's holds
-every seed's, of which the plan's session names the instance's, and a test that
-gives a type a bench's results gives the plots that it reads, as the AC analysis
-of the OTA's loop without its operating point); `google.protobuf.Any` for the
-parameters and the result (`Packed` holds the same, a type's name and its bytes,
-as a plan's `WorkflowState` does).
+`framework/decode.py` and compile plans through `framework/compile_rust.py`'s
+`compile_responses` on `_compile` before giving `harness.py` requests), and a
+type that a bench's measurement is ported to is held to the bench's requests to
+the byte and its readers' figures to the bit, or the port's MR names what moved.
+Until measurement_api.md's step 1, this entry rejected: the type's analyses as
+the response, which the runner lowers (a program of the netlister's own beside
+the types', until it is ported). *Rejected:* Python embedded in the runner
+through PyO3 (the proposal's); a run per instance (a Python's start and its
+imports each); compiling decks inside each type's program (couples every type's
+action cache to the netlister and keeps deck compilation inside every type's
+closure); the session's whole result given to an extraction (a Monte Carlo
+session's holds every seed's, of which the plan's session names the instance's,
+and a test that gives a type a bench's results gives the plots that it reads, as
+the AC analysis of the OTA's loop without its operating point);
+`google.protobuf.Any` for the parameters and the result (`Packed` holds the
+same, a type's name and its bytes, as a plan's `WorkflowState` does).
 
 **A measurement type holds no state between calls: a call's outcome is its
 request's alone, and nothing of the type's instance, its class or its module

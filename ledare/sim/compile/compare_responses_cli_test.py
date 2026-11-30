@@ -261,6 +261,40 @@ class CompareResponsesCliTest(unittest.TestCase):
             self.assertEqual(res.returncode, 1)
             self.assertIn("open rust", res.stderr)
 
+    def test_pool_print_rust_digests_on_empty_pool(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            manifest = root / "manifest.binpb"
+            manifest.write_bytes(
+                preparation_pb2.Preparation(identity="empty_pool_id").SerializeToString(
+                    deterministic=True
+                )
+            )
+            dummy = root / "dummy"
+            dummy.write_text("#!/bin/sh\nexit 0\n")
+            dummy.chmod(0o755)
+            cd = root / "cd.binpb"
+            cd.write_bytes(b"")
+            res = subprocess.run(
+                [
+                    str(_binary()),
+                    "pool",
+                    "--print-rust-digests",
+                    f"--compile-python={dummy}",
+                    f"--compile-rust={dummy}",
+                    f"--cell-devices={cd}",
+                    f"--manifest={manifest}",
+                    "--stages=1",
+                    "--empty-pool",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn("E2E_SUMMARY:", res.stdout)
+            self.assertNotIn("RUST_DIGEST:", res.stdout)
+
     def test_bad_cli_exits_one(self) -> None:
         for argv in (
             [],

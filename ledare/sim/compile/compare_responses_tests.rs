@@ -208,12 +208,10 @@ fn run_stream_compare(
         ..Default::default()
     }
     .encode_to_vec();
-    compare_response_streams(
-        ResponseStream::from_reader(Cursor::new(p_bytes), "plans"),
-        ResponseStream::from_reader(Cursor::new(py_bytes), "python"),
-        ResponseStream::from_reader(Cursor::new(rs_bytes), "rust"),
-        "test",
-    )
+    let mut p_stream = ResponseStream::from_reader(Cursor::new(p_bytes), "plans");
+    let mut py_stream = ResponseStream::from_reader(Cursor::new(py_bytes), "python");
+    let mut rs_stream = ResponseStream::from_reader(Cursor::new(rs_bytes), "rust");
+    compare_response_streams(&mut p_stream, &mut py_stream, &mut rs_stream, "test")
 }
 
 fn encode_varint_minimal(mut n: u64) -> Vec<u8> {
@@ -244,12 +242,10 @@ fn run_raw_stream_compare(
     py_bytes: Vec<u8>,
     rs_bytes: Vec<u8>,
 ) -> Result<RoundComparison, String> {
-    compare_response_streams(
-        ResponseStream::from_reader(Cursor::new(plans_bytes), "plans"),
-        ResponseStream::from_reader(Cursor::new(py_bytes), "python"),
-        ResponseStream::from_reader(Cursor::new(rs_bytes), "rust"),
-        "test",
-    )
+    let mut p_stream = ResponseStream::from_reader(Cursor::new(plans_bytes), "plans");
+    let mut py_stream = ResponseStream::from_reader(Cursor::new(py_bytes), "python");
+    let mut rs_stream = ResponseStream::from_reader(Cursor::new(rs_bytes), "rust");
+    compare_response_streams(&mut p_stream, &mut py_stream, &mut rs_stream, "test")
 }
 
 #[test]
@@ -1273,4 +1269,70 @@ fn cli_validation_rejects_bad_subcommands_and_flags() {
         ]))
         .is_err()
     );
+    assert!(
+        parse_args(&os(&[
+            "pool",
+            "--compile-python=a",
+            "--compile-rust=b",
+            "--cell-devices=c",
+            "--manifest=d",
+            "--stages=1",
+            "--print-rust-digests=yes",
+            "--empty-pool"
+        ]))
+        .is_err()
+    );
+    assert!(
+        parse_args(&os(&[
+            "pool",
+            "--compile-python=a",
+            "--compile-rust=b",
+            "--cell-devices=c",
+            "--manifest=d",
+            "--stages=1",
+            "--print-rust-digests",
+            "--empty-pool"
+        ]))
+        .is_ok()
+    );
+}
+
+#[test]
+fn hashing_stream_matches_exact_file_length_and_sha256() {
+    let tmp = TempDirGuard::new("hashing_stream").expect("tempdir");
+    let plans_path = tmp.path().join("plans.binpb");
+    let py_path = tmp.path().join("py.binpb");
+    let rs_path = tmp.path().join("rs.binpb");
+
+    let sim = make_sim(
+        "* nominal\n.control\nop\n.endc\n.end\n".to_string(),
+        0,
+        false,
+        0,
+        vec![],
+        None,
+    );
+    let plan = make_raw_plan_response("c0", 1, None);
+    let compiled = make_compiled_response("c0", vec![sim], None);
+    let plans_bytes = Responses {
+        responses: vec![plan],
+        ..Default::default()
+    }
+    .encode_to_vec();
+    let compiled_bytes = Responses {
+        responses: vec![compiled],
+        ..Default::default()
+    }
+    .encode_to_vec();
+
+    fs::write(&plans_path, &plans_bytes).expect("write plans");
+    fs::write(&py_path, &compiled_bytes).expect("write py");
+    fs::write(&rs_path, &compiled_bytes).expect("write rs");
+
+    let (round, rs_len, rs_sha) =
+        compare_response_files(&plans_path, &py_path, &rs_path, "hash_check")
+            .expect("compare_response_files");
+    assert_eq!(round.stats.responses, 1);
+    assert_eq!(rs_len, compiled_bytes.len() as u64);
+    assert_eq!(rs_sha, sha256_hex(&compiled_bytes));
 }

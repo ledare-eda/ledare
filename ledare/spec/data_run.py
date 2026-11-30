@@ -11,7 +11,7 @@ by `program.respond`, which its program's `serve` calls, a fresh instance of
 its class for each round's calls, as its program answers each file of calls
 with an instance of its own (decisions/specs.md, "A measurement type holds no
 state between calls, ..."), and each planning or advance round's plans
-compiled through the deck compiler's `compile_bytes`; each round's
+compiled through the Rust deck compiler's `compile_bytes`; each round's
 plan merged by the pool's merge tool, as `preparation.local` merges a
 Python pool's; and each session simulated through the run's session cache
 (`session_cache.execute`), so that a sweep's variants share their results,
@@ -45,7 +45,7 @@ from ledare.spec import _runner, data_spec_pb2, preparation, spec_report_pb2
 from ledare.spec.conditions import nominal
 from ledare.spec.dut import dut_pb2
 from ledare.spec.measurements import description_pb2, program, protocol_pb2
-from ledare.spec.measurements.framework.compile import compile_bytes
+from ledare.spec.measurements.framework.compile_rust import compile_bytes
 from ledare.spec.measurements.framework.decode import (
     bound_probes,
     fixture_view,
