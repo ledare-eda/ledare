@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # mic
 
 Analog integrated circuit design with [Ledare](docs/concepts.md): a library and

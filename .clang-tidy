@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 # The checks that hold C++ to Google's C++ Style Guide, in
 # `bazel build --config=lint //...`; clang-format checks its formatting.
 Checks: >

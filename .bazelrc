@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 common --repo_env=DO_NOT_TRACK=1
 
 # C and C++ are built with the LLVM release pinned in MODULE.bazel. Without this

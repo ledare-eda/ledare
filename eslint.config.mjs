@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: Apache-2.0
+
 // ESLint's configuration, which `bazel build --config=lint` reads
 // (third_party/lint/linters.bzl): ESLint's recommended rules, every warning an error.
 import js from "@eslint/js";
