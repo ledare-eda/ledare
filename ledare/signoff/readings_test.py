@@ -2,14 +2,17 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Tests readings.py and pool_readings.py: a block's readings, as the
-readings action writes them of its pool and a sweep reads them in process,
-the same bytes, round-tripped through their file with the report that a
-check writes of them; the readings of an empty pool, of a spec that
-declares nothing and of a use without a lifetime, which plans nothing; of
-a spec that refuses a hook; the conditions as the pool's planning holds
-them, its errors in its order; the pool's part, read only where a check
-reads it; and the pool's values, read of protobuf's maps, the same bytes in
-every process."""
+readings' program writes them of its pool (local_pool.py), what each check
+reads of them, round-tripped through their file with the report that a
+check writes of them; readings that record a failure to read the pool,
+raised where a check reads it, of its class and in its words; the
+readings of an empty pool, of a spec that declares nothing and of a use
+without a lifetime, which plans nothing; of a spec that refuses a hook;
+the conditions as the pool's planning holds them, its errors in its order;
+the pool's part, read only where a check reads it; and the pool's values,
+read of protobuf's maps, the same bytes in every process. What the
+readings' program writes of a pool is its own tests'
+(ledare/signoff/measure/pool_readings_tests.rs)."""
 
 from __future__ import annotations
 
@@ -19,7 +22,6 @@ import unittest
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
-from unittest import mock
 
 import numpy as np
 from google.protobuf.message import DecodeError
@@ -33,24 +35,17 @@ from ledare.pdk import pdk_pb2
 from ledare.requirements import RequirementError
 from ledare.schematic.schematic import Block
 from ledare.signoff import (
-    channels,
     fixture_files,
     fresh_processes,
     local_pool,
     pool,
     pool_readings,
-    pool_simulations,
 )
 from ledare.signoff.diode_bias import diode_bias_program
-from ledare.signoff.electromigration import simulation
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Waveforms
 from ledare.signoff.electromigration.shapes import ElectromigrationError
-from ledare.signoff.electromigration.simulation import (
-    catalog,
-    conditions_of,
-    use_of,
-)
+from ledare.signoff.electromigration.simulation import conditions_of, use_of
 from ledare.signoff.electromigration.testing import (
     GF180,
     TECH,
@@ -74,7 +69,6 @@ from ledare.signoff.readings import (
 )
 from ledare.signoff.readings_pb2 import PoolReadings
 from ledare.signoff.voltages import voltages_program
-from ledare.spec import preparation, preparation_pb2
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Activity, Spec, activity, operating_point
 
@@ -86,20 +80,6 @@ _AWKWARD = (0.1 + 0.2, 1e-300, -5e-324, 1.0 / 3.0, 2.0**-1074, 1e308)
 
 def _bits(value: float) -> bytes:
     return struct.pack("<d", value)
-
-
-def _pooled(spec: Spec[Any, Any]) -> pool.Simulations:
-    """`spec`'s pool, simulated in process, as a pool action simulates it."""
-    found = catalog(spec, conditions_of(spec, TECH, TARGET))
-    planned, results = preparation.local(found, Path(tempfile.mkdtemp()))
-    return pool.Simulations(planned, results)
-
-
-def _empty() -> pool.Simulations:
-    """A pool that simulates nothing, as the planning plans of a spec that
-    declares nothing or a use whose conditions can't be known."""
-    planned = preparation_pb2.Preparation()
-    return pool.Simulations(planned, preparation.Results([], [], planned.combined))
 
 
 def _pool(
@@ -123,40 +103,27 @@ class RoundTripTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.spec = inverter_spec(scales=(1.0,))
-        cls.simulations = _pooled(cls.spec)
-        # The pool of channels that the spec's planning plans, of no
-        # activity, which holds nothing.
-        empty = channels.catalog(cls.spec, conditions_of(cls.spec, TECH, TARGET))
-        planned = preparation_pb2.Preparation(identity=empty.identity)
-        cls.channels = pool.Simulations(planned, preparation.Results([], []))
-        cls.written = pool_readings.written(
-            cls.spec,
-            TARGET,
-            GF180,
-            TECH,
-            list(pool_readings.READERS),
-            cls.simulations,
-            # The spec declares no activity, whose channels the hot carrier
-            # check's pool would hold.
-            channel_simulations=lambda: cls.channels,
-        )
+        found = local_pool.readings_of(cls.spec, TARGET, list(pool_readings.READERS))
+        cls.written = {
+            check: (
+                HotCarriersReadings
+                if pool_readings.READERS[check].channels
+                else PoolReadings
+            ).FromString(data)
+            for check, data in found.items()
+        }
 
-    def test_the_action_writes_what_a_sweep_reads(self) -> None:
-        """Each check's readings that the Python's action writes of the pool
-        are the bytes that a sweep reads of the same spec, which the Rust
-        programs that a block's actions run write of its own pool
-        (local_pool.py), and those that it reads in place of the spec."""
-        found = local_pool.readings_of(self.spec, TARGET, list(self.written))
-        self.assertEqual(sorted(found), sorted(pool_readings.READERS))
+    def test_each_check_has_what_it_reads(self) -> None:
+        """Each check's readings that the readings' program writes of the
+        pool, as a block's action and a sweep run it (local_pool.py), hold
+        what the check reads, its pool's part read, and nothing that it
+        doesn't: the hot carrier check's, its pool's part beside its
+        channels, of which it has none, as the spec declares no activity."""
+        self.assertEqual(sorted(self.written), sorted(pool_readings.READERS))
         for check, message in self.written.items():
             with self.subTest(check=check):
-                self.assertEqual(
-                    found[check], message.SerializeToString(deterministic=True)
-                )
                 reads = pool_readings.READERS[check]
                 if reads.channels:
-                    # The hot carrier check's own readings, its pool's part
-                    # beside its channels, of which it has none.
                     assert isinstance(message, HotCarriersReadings)
                     self.assertEqual(list(message.channels), [])
                     message = message.pool
@@ -171,8 +138,8 @@ class RoundTripTest(unittest.TestCase):
         """The voltage check's readings, read from their file, give the
         report that they give in process, each through the sweep's Python,
         and that the program gives run directly on the file, as its action
-        runs it (fixture_files.py's `pool_report`); and the currents and
-        voltages, every double of them, that the pool's readers give."""
+        runs it (fixture_files.py's `pool_report`); and the same currents
+        and voltages, every double of them."""
         message = _pool(self.written, "voltages")
         path = Path(tempfile.mkdtemp()) / "voltages_readings.binpb"
         path.write_bytes(message.SerializeToString(deterministic=True))
@@ -197,13 +164,15 @@ class RoundTripTest(unittest.TestCase):
             ),
         )
         self.assertEqual(report.SerializeToString(), direct)
-        benches = pool_simulations.bound(
-            self.simulations, self.spec, conditions_of(self.spec, TECH, TARGET)
+        self.assertEqual(read.voltages().states, own.voltages().states)
+        self.assertEqual(len(read.voltages().states), 25)
+        electromigration = _pool(self.written, "electromigration")
+        self.assertEqual(
+            Readings(
+                PoolReadings.FromString(electromigration.SerializeToString())
+            ).currents(),
+            Readings(electromigration).currents(),
         )
-        held = simulation.voltages(self.spec, benches)
-        self.assertEqual(read.voltages().states, held.states)
-        currents = Readings(_pool(self.written, "electromigration")).currents()
-        self.assertEqual(currents, simulation.prepared(self.spec, benches))
 
     def test_every_double_exactly(self) -> None:
         """Awkward doubles, at DC and over a period, keep their bits through
@@ -355,79 +324,44 @@ class FieldsTest(unittest.TestCase):
         self.assertEqual(refused.children, {})
 
 
-def _lacking(
-    spec: Spec[Any, Any], digest: str, directory: Path | None = None
-) -> tuple[pool.Simulations, list[Condition]]:
-    """`spec`'s pool, whose plan names each of its sessions' result by
-    `digest`, which `directory` holds, or nothing does; and its
-    conditions."""
-    conditions = conditions_of(spec, TECH, TARGET)
-    found = catalog(spec, conditions)
-    planned = preparation_pb2.Preparation(identity=found.identity)
-    for entry in found.entries:
-        invocation = planned.invocations.add(id=entry.id, complete=True)
-        invocation.sessions.add(digest=digest)
-    results = preparation.Results([directory] if directory else [], [])
-    return pool.Simulations(planned, results), conditions
+def _failed(spec: Spec[Any, Any], check: str, failure: Exception) -> PoolReadings:
+    """`check`'s readings of `spec`, which record `failure`, which reading
+    the pool raised, of its class and its words, as the readings' program
+    records a result that the pool lacks or that doesn't parse."""
+    found = pool_readings.base(spec, TARGET, GF180.name, check)
+    found.read = True
+    found.failure_type = type(failure).__name__
+    found.failure = str(failure)
+    return found
 
 
-class MissingResultTest(unittest.TestCase):
-    """A pool whose result its plan names can't be read: the diode bias
-    check, of a block without a diode, reads none of it and reports, as it
-    did when it read the pool itself; the voltage check, which reads it,
-    fails of the class and with the words that reading it raises."""
+class FailureTest(unittest.TestCase):
+    """Readings that record a failure to read the pool, as of a result that
+    the pool lacks or that doesn't parse: the diode bias check, of a block
+    without a diode, reads none of it and reports, as it did when it read
+    the pool itself; the voltage check, which reads it, fails of the class
+    and with the words that reading it raised."""
 
-    def _check(self, broken: pool.Simulations, conditions: list[Condition]) -> None:
+    def test_each_failure(self) -> None:
         spec = inverter_spec(scales=(1.0,))
-        try:
-            simulation.voltages(spec, pool_simulations.bound(broken, spec, conditions))
-        except (ValueError, DecodeError) as error:
-            base = error
-        else:
-            self.fail("the pool read")
-        written = pool_readings.written(
-            spec, TARGET, GF180, TECH, ["diode_bias", "voltages"], broken
-        )
         package = spec.dut.package
-        report = diode_bias_program.measure(
-            _given(package, Readings(_pool(written, "diode_bias")))
-        )
-        self.assertEqual((report.diodes, report.error, report.unchecked), (0, "", ""))
-        with self.assertRaises(type(base)) as failed:
-            voltages_program.measure(
-                _given(package, Readings(_pool(written, "voltages")))
-            )
-        self.assertIs(type(failed.exception), type(base))
-        self.assertEqual(str(failed.exception), str(base))
-
-    def test_a_missing_result(self) -> None:
-        spec = inverter_spec(scales=(1.0,))
-        broken, conditions = _lacking(spec, "missing-dc-result")
-        self._check(broken, conditions)
-        written = pool_readings.written(spec, TARGET, GF180, TECH, ["voltages"], broken)
-        self.assertEqual(_pool(written, "voltages").failure_type, "ValueError")
-        self.assertIn("missing-dc-result", _pool(written, "voltages").failure)
-
-    def test_a_result_that_doesnt_parse(self) -> None:
-        """protobuf's DecodeError, raised again as itself."""
-        spec = inverter_spec(scales=(1.0,))
-        directory = Path(tempfile.mkdtemp())
-        (directory / "malformed-result.binpb").write_bytes(b"\xff\xff\xff\xff")
-        broken, conditions = _lacking(spec, "malformed-result", directory)
-        self._check(broken, conditions)
-        written = pool_readings.written(spec, TARGET, GF180, TECH, ["voltages"], broken)
-        self.assertEqual(_pool(written, "voltages").failure_type, "DecodeError")
-
-    def test_anything_else_fails_the_readings_action(self) -> None:
-        """What `FAILURES` doesn't name isn't deferred to the checks: it
-        fails the readings action, as it would have failed the check's."""
-        spec = inverter_spec(scales=(1.0,))
-        broken, _ = _lacking(spec, "missing-dc-result")
-        with mock.patch.object(
-            pool_simulations, "bound", side_effect=RuntimeError("a bug")
+        for failure in (
+            ValueError("missing simulation result missing-dc-result"),
+            DecodeError("Error parsing message with type 'ledare.sim.SessionResult'"),
         ):
-            with self.assertRaisesRegex(RuntimeError, "^a bug$"):
-                pool_readings.written(spec, TARGET, GF180, TECH, ["voltages"], broken)
+            with self.subTest(failure=type(failure).__name__):
+                report = diode_bias_program.measure(
+                    _given(package, Readings(_failed(spec, "diode_bias", failure)))
+                )
+                self.assertEqual(
+                    (report.diodes, report.error, report.unchecked), (0, "", "")
+                )
+                with self.assertRaises(type(failure)) as failed:
+                    voltages_program.measure(
+                        _given(package, Readings(_failed(spec, "voltages", failure)))
+                    )
+                self.assertIs(type(failed.exception), type(failure))
+                self.assertEqual(str(failed.exception), str(failure))
 
 
 class EmptyPoolTest(unittest.TestCase):
@@ -438,10 +372,7 @@ class EmptyPoolTest(unittest.TestCase):
         """Its refusals, and no conditions or readings; a block without a
         spec has nothing but that."""
         spec = inverter_spec(cls=IdleSpec)
-        found = _pool(
-            pool_readings.written(spec, TARGET, GF180, TECH, ["voltages"], _empty()),
-            "voltages",
-        )
+        found = pool_readings.base(spec, TARGET, GF180.name, "voltages")
         self.assertTrue(found.spec)
         self.assertFalse(found.read)
         self.assertFalse(found.HasField("use"))
@@ -454,21 +385,16 @@ class EmptyPoolTest(unittest.TestCase):
         )
         report = voltages_program.measure(_given(spec.dut.package, Readings(found)))
         self.assertIn("its spec declares no DC state and no activity", report.unchecked)
-        bare = pool_readings.written(None, TARGET, GF180, TECH, ["voltages"], _empty())
-        self.assertEqual(_pool(bare, "voltages"), PoolReadings(spec=False))
-        report = voltages_program.measure(
-            _given(spec.dut.package, Readings(_pool(bare, "voltages")))
-        )
+        bare = pool_readings.base(None, TARGET, GF180.name, "voltages")
+        self.assertEqual(bare, PoolReadings(spec=False))
+        report = voltages_program.measure(_given(spec.dut.package, Readings(bare)))
         self.assertEqual(report.unchecked, f"{TARGET} has no spec")
 
     def test_a_use_without_a_lifetime(self) -> None:
         """The use's error, which the check reports where it would read the
         conditions, the pool unread."""
         spec = BiasedSpec(inverter_spec().dut, GF180, units.um(2), requirements=Use())
-        found = _pool(
-            pool_readings.written(spec, TARGET, GF180, TECH, ["voltages"], _empty()),
-            "voltages",
-        )
+        found = pool_readings.base(spec, TARGET, GF180.name, "voltages")
         self.assertFalse(found.read)
         self.assertTrue(found.use.HasField("lifetime_error"))
         self.assertIn("lifetime", found.use.lifetime_error)
@@ -634,8 +560,9 @@ class LazyTest(unittest.TestCase):
 
 
 # A child process's code: a DC state's and an activity's currents and
-# voltages read of the pool's results' maps, as simulation.py reads them,
-# through the readings' encoding; it prints the readings' digest.
+# voltages read of maps of the pool's results' messages, as a test or a
+# fixture gives them in process (`of_spec`), through the readings'
+# encoding; it prints the readings' digest.
 _POOL_IN_A_PROCESS = """
 import hashlib
 import numpy as np
@@ -644,6 +571,7 @@ from ledare.signoff.electromigration import simulation_pb2
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Waveforms
 from ledare.signoff.readings import VoltageReadings, VoltageWaveforms
+from ledare.signoff.readings_pb2 import PoolReadings
 state = simulation_pb2.DcTerminalsState()
 period = simulation_pb2.ActivityTerminals(times=[0.0, 1e-9])
 for device in range(40):
@@ -665,7 +593,9 @@ swinging = {
     d: {t: np.array(v.volts) for t, v in c.terminals.items()}
     for d, c in period.voltages.items()
 }
-found = pool_readings._part(
+found = PoolReadings(read=True)
+pool_readings._kept(
+    found,
     pool_readings.Reads(currents=True, voltages=True),
     lambda: {At("fed", "tt"): held, At("cycling", "tt"): Waveforms(times, cycled)},
     lambda: VoltageReadings(
@@ -679,10 +609,10 @@ print(hashlib.sha256(found.SerializeToString(deterministic=True)).hexdigest())
 
 class OrderTest(unittest.TestCase):
     def test_the_same_bytes_in_every_process(self) -> None:
-        """A DC state's and an activity's currents and voltages, which the
-        pool's results give of maps, whose order protobuf draws in each
-        process, are the same readings' bytes in every process, each
-        device and terminal by its name."""
+        """A DC state's and an activity's currents and voltages, given of
+        maps, whose order protobuf draws in each process, are the same
+        readings' bytes in every process, each device and terminal by its
+        name (`by_name`)."""
         self.assertEqual(len(set(fresh_processes.printed(_POOL_IN_A_PROCESS))), 1)
         self.assertEqual(
             pool_readings.by_name({"M2": {"s": 1, "d": 2}, "M1": {}}),

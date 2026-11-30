@@ -20,10 +20,7 @@ fed = fixture(
         label("gnd", at = "VOUT.n"),
         label("gnd", at = "DUT.vss"),
     ],
-    doc = """
-        A current mirror at 10 uA into its diode's input, its output at half the supply, each
-        element in the order in which ledare/layout/check_test.py's `_mirror_bench` adds it.
-    """,
+    doc = "A current mirror at 10 uA into its diode's input, its output at half the supply.",
 )
 
 bench(

@@ -72,15 +72,12 @@ from ledare.signoff.fixture_specs import fixture_specs
 from ledare.signoff.lvs import lvs_check, lvs_report_pb2
 from ledare.signoff.reading_tests import processes
 from ledare.signoff.symmetry import (
-    mirror,
-    operating_point,
-    read,
     symmetry_program,
     symmetry_readings,
     symmetry_report_pb2,
 )
 from ledare.sim import spice_writer
-from ledare.spec.conditions import Condition, nominal
+from ledare.spec.conditions import nominal
 from ledare.tests.chain_fixture import testing
 from ledare.tests.chain_fixture.chain import chain
 from ledare.tests.chain_fixture.stage import stage as chain_stage
@@ -184,17 +181,6 @@ grouped_mirror = schematic_script(
     """,
     module=__name__,
 )
-
-
-def _mirror_bench(dut: Block, condition: Condition) -> Block:
-    """`grouped_mirror` at 10 uA into the diode, its output at half the
-    supply."""
-    bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
-    bench.add("VDD", parts.vsource(condition.vdd), p="vdd", n="gnd")
-    bench.add("IIN", parts.isource(10e-6), p="vdd", n="iin")
-    bench.add("VOUT", parts.vsource(condition.vdd / 2), p="iout", n="gnd")
-    bench.add("DUT", dut, iin="iin", iout="iout", vss="gnd")
-    return bench.build("bench", [ground("gnd")])
 
 
 def _run_tool(command: list[str], step: str) -> None:
@@ -1329,19 +1315,29 @@ ext2spice -o small.spice small
 
     def test_a_mirrors_group_at_its_operating_point(self) -> None:
         """A mirror drawn as `M2 M1 M2`, compared in its extracted netlist
-        at its operating point, 10 uA into the diode and the output at half
-        the supply: the members' gates and sources are microvolts apart,
-        far within a tenth of the millivolts of two units' mismatch."""
+        at its operating point, the typical DC state of the spec mirror, 10
+        uA into the diode and the output at half the supply, which the
+        calibration's pool measures by the Rust programs that the block's
+        actions run (ledare/signoff/local_pool.py): the members' gates and
+        sources are microvolts apart, far within a tenth of the millivolts
+        of two units' mismatch."""
         block = grouped_mirror(NoParameters(), self.pdk)
-        spice = self._mirror_extracted(block).read_text()
-        (condition,) = nominal.resolve(self.pdk)
-        currents = operating_point.device_currents(
-            _mirror_bench(block, condition), block, condition
+        extracted = self._mirror_extracted(block)
+        instance = fixture_specs.spec_class("mirror")(
+            block, self.pdk, NoParameters(), requirements=NoRequirements()
         )
-        operating = mirror.OperatingPoint(currents, lambda unit, amperes: 5e-3)
-        report = symmetry_program.symmetry_report(
-            self.pdk, spice, block.package, operating, spec_class=None
+        readings = self.directory / "mirror_readings.binpb"
+        readings.write_bytes(
+            local_pool.symmetry(
+                local_pool.Block.of(instance, "//t:grouped_mirror"),
+                extracted.read_text(),
+                Path(tempfile.mkdtemp(dir=self.directory)),
+                estimated=mismatch_estimates.load(self.pdk),
+            )
         )
+        circuit = self.directory / "mirror_circuit.binpb"
+        circuit.write_bytes(block.package.SerializeToString())
+        report = symmetry_program.report_of(self.pdk, circuit, readings)
         # The report itself, of each assertion that fails.
         summary = text_format.MessageToString(report)
         (group,) = report.groups
@@ -1612,16 +1608,6 @@ ext2spice -o small.spice small
         reference = reference.replace(" s s ", " x x ")
         result = self._lvs(reference)
         self.assertFalse(result.netlists_match, result.result)
-
-
-class ArgumentsTest(unittest.TestCase):
-    def test_a_bare_at_names_no_file(self) -> None:
-        """`@` without a path is an error that says what is missing, not a
-        file of arguments that isn't in the runfiles."""
-        printed = io.StringIO()
-        with contextlib.redirect_stderr(printed), self.assertRaises(SystemExit):
-            read.main(["@"])
-        self.assertIn("@ names no file of arguments", printed.getvalue())
 
 
 if __name__ == "__main__":

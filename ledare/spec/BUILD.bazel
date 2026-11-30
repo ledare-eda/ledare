@@ -1053,19 +1053,56 @@ py_library(
     ],
 )
 
+# Pools' stages as the Python catalog planned them, recorded before step 8
+# of proposals/measurement_api.md deleted it, which the tests of the loop of
+# a pool's stages and of the planning round's tool replay
+# (recorded_plans.py).
+proto_library(
+    name = "recorded_plans_proto",
+    testonly = True,
+    srcs = ["recorded_plans.proto"],
+    deps = [
+        ":preparation_proto",
+        "//ledare/sim:session_proto",
+    ],
+)
+
+py_proto_library(
+    name = "recorded_plans_py_pb2",
+    testonly = True,
+    deps = [":recorded_plans_proto"],
+)
+
+py_library(
+    name = "recorded_plans",
+    testonly = True,
+    srcs = ["recorded_plans.py"],
+    deps = [
+        ":recorded_plans_py_pb2",
+        ":stages",
+        "//ledare/sim:kernel_lib",
+        "//third_party/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 py_test(
     name = "preparation_test",
     size = "small",
     srcs = ["preparation_test.py"],
+    data = ["testdata/stages.txtpb"],
     deps = [
         ":measurement_py_pb2",
         ":preparation",
         ":preparation_py_pb2",
         ":reading",
+        ":recorded_plans",
+        ":recorded_plans_py_pb2",
         ":spec",
         ":spec_report_py_pb2",
         ":stages",
         "//ledare:parameters_py_pb2",
+        "//ledare:runfiles",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",

@@ -966,52 +966,84 @@ py_library(
     ],
 )
 
-# The pools run in process by the Rust programs, each held to the Python that
-# the Bazel actions run until steps 7f and 7g: the inverter's readings of
-# every check, and the symmetry check's of a mirror, on gf180mcuD, and what
-# they refuse; and a calibration of fewer samples, whose sessions are a
-# prefix of the block's. Small: the inverter's 25 conditions and the
-# mirror's calibration, each simulated twice, once for each side, and the
-# smaller calibration's sessions, in about 10 s.
+# The pools run in process by the Rust programs, each held to what the
+# Python wrote before step 8 of proposals/measurement_api.md deleted it,
+# recorded (record_python.py): the inverter's readings of every check,
+# whole and by their digests, and the symmetry check's of a mirror, on
+# gf180mcuD, and what they refuse; and a calibration of 35 samples, as the
+# Python planned it, then the block's of 100, with shared results. Small:
+# the inverter's 25 conditions and the mirror's calibrations, in about 5 s.
 py_test(
     name = "local_pool_test",
     size = "small",
     srcs = ["local_pool_test.py"],
+    data = [
+        "testdata/local_pool_mirror_35_samples.txtpb",
+        "testdata/local_pool_mirror_gf180mcuD.readings.txtpb",
+        "testdata/local_pool_mirror_unbiased_gf180mcuD.readings.txtpb",
+    ] + [
+        "testdata/local_pool_diode_both_%s_gf180mcuD.readings.binpb.gz" % check
+        for check in [
+            "diode_bias",
+            "electromigration",
+            "high_voltage_wells",
+            "hot_carriers",
+            "narrow_poly",
+            "poly_currents",
+            "preferred_resistor_currents",
+            "resistor_currents",
+            "voltages",
+        ]
+    ],
     deps = [
         ":local_pool",
-        ":pool",
         ":pool_readings",
         ":programs",
         ":readings_py_pb2",
+        ":recordings_held",
         "//ledare:parameters_py_pb2",
+        "//ledare:runfiles",
         "//ledare:units",
         "//ledare:units_py_pb2",
-        "//ledare/layout:cells",
         "//ledare/pdk",
-        "//ledare/pdk:descriptor_answers",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:mismatch_estimates",
         "//ledare/schematic/procedural:testing",
         "//ledare/signoff/electromigration:inverters",
-        "//ledare/signoff/electromigration:limits",
         "//ledare/signoff/electromigration:testing_py_pb2",
         "//ledare/signoff/fixture_specs",
-        "//ledare/signoff/hot_carriers:channel_readings",
-        "//ledare/signoff/symmetry:calibration",
-        "//ledare/signoff/symmetry:mirror",
-        "//ledare/signoff/symmetry:read",
+        "//ledare/signoff/hot_carriers:channel_readings_py_pb2",
         "//ledare/signoff/symmetry:symmetry_readings_py_pb2",
         "//ledare/sim:kernel_lib",
         "//ledare/sim:session_cache",
         "//ledare/sim:session_py_pb2",
         "//ledare/spec",
-        "//ledare/spec:preparation",
-        "//ledare/spec:preparation_py_pb2",
+        "//ledare/spec:recorded_plans",
         "//ledare/spec:stages",
+        "//third_party/python:protobuf",
+        "@rules_python//python/runfiles",
     ] + [
         # The estimates of a mismatch that the calibration's units read.
         "//ledare/pdk:gf180mcuD_%s" % estimate
         for estimate in estimates_of("gf180mcuD", "mismatch")
+    ],
+)
+
+# What the Python that step 8 of proposals/measurement_api.md deletes wrote,
+# recorded from a commit that still has it (record_python.py, whose
+# docstring is the recipe): manual, as it runs on a checkout of another
+# commit.
+py_binary(
+    name = "record_python",
+    testonly = True,
+    srcs = ["record_python.py"],
+    tags = ["manual"],
+    deps = [
+        "//ledare/signoff/symmetry:symmetry_readings_py_pb2",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:session_py_pb2",
+        "//ledare/spec:recorded_plans_py_pb2",
+        "//third_party/python:protobuf",
     ],
 )
 
@@ -1405,21 +1437,20 @@ no_target_test(
     programs = [":pool_readings_rust"],
 )
 
-# The readings: a block's round-tripped through their file, the empty
-# pool's, a refused hook's, the conditions as the planning holds them, and
-# the pool's part read only where a check reads it (readings_test.py).
+# The readings: a block's round-tripped through their file, a failure to
+# read the pool, the empty pool's, a refused hook's, the conditions as the
+# planning holds them, and the pool's part read only where a check reads it
+# (readings_test.py).
 py_test(
     name = "readings_test",
     size = "small",
     srcs = ["readings_test.py"],
     deps = [
-        ":channels",
         ":fixture_files",
         ":fresh_processes",
         ":local_pool",
         ":pool",
         ":pool_readings",
-        ":pool_simulations",
         ":readings",
         ":readings_py_pb2",
         "//ledare:child",
@@ -1441,12 +1472,9 @@ py_test(
         "//ledare/signoff/electromigration:simulation_py_pb2",
         "//ledare/signoff/electromigration:testing",
         "//ledare/signoff/electromigration:testing_py_pb2",
-        "//ledare/signoff/hot_carriers:channel_readings",
         "//ledare/signoff/hot_carriers:channel_readings_py_pb2",
         "//ledare/signoff/voltages:voltages_program",
         "//ledare/spec",
-        "//ledare/spec:preparation",
-        "//ledare/spec:preparation_py_pb2",
         "//third_party/python:protobuf",
         "@pypi//numpy",
     ] + [

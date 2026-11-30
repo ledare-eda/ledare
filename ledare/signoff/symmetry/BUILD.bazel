@@ -43,8 +43,6 @@ py_test(
     size = "small",
     srcs = ["mirror_test.py"],
     deps = [
-        ":calibration",
-        ":calibration_py_pb2",
         ":group_comparisons",
         ":mirror",
         ":mirror_rules",

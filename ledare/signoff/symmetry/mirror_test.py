@@ -41,14 +41,12 @@ from ledare.schematic.schematic import (
 from ledare.signoff import verification_pb2
 from ledare.signoff.reading_tests import processes
 from ledare.signoff.symmetry import (
-    calibration,
     group_comparisons,
     mirror,
     mirror_rules,
     symmetry_program,
     symmetry_report_pb2,
 )
-from ledare.signoff.symmetry.calibration_pb2 import CalibrationPlan
 from ledare.signoff.symmetry.symmetry_readings import Units
 from ledare.spec import spec as spec_lib
 from ledare.spec.conditions import Condition
@@ -2295,94 +2293,6 @@ class SymmetryProgramTest(unittest.TestCase):
             renamed, self.spice, self.bank.package, spec_class=None
         )
         self.assertEqual(report.pdk, "été{PDK}")
-
-
-class _PlannedSpec(
-    Spec[NoParameters, NoRequirements], no_activity="a fixture of a bank at DC"
-):
-    """A spec that declares a typical DC state, whose currents the planner
-    is given."""
-
-    @spec_lib.operating_point(typical=True)
-    def biased(self, condition: Condition) -> Block:
-        return self.dut
-
-
-class PlannerTest(unittest.TestCase):
-    """What the symmetry planner asks the program (calibration.py's
-    `plan`): what it asked, and what it refused, when it compared the
-    matched groups in Python (mirror.py's `compare_groups`), the pairs'
-    refusals the report's (!1377's review)."""
-
-    def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
-        self.bank = _bank(self.pdk)
-        self.spice = _bank_netlist(self.bank, [10] * 4, [0, 1.0, 1.0, 2.0])
-        # Every member at 10 uA a unit.
-        self.operating = _operating({f"M{k}": 1e-5 for k in range(3)} | {"M3": 2e-5})
-
-    def _plan(self, package: circuit_pb2.Package, spice: str) -> CalibrationPlan:
-        return calibration.plan(
-            self.pdk,
-            package,
-            spice,
-            _PlannedSpec(self.bank, self.pdk, NoParameters()),
-            currents={k: dict(v) for k, v in self.operating.currents.items()},
-        )
-
-    def test_what_the_pairs_refuse_is_the_reports(self) -> None:
-        """M1's drain cut from its net's pin: the planner asks for what the
-        groups' comparison asks, one unit's spread at 10 uA, as it did when
-        it compared them in Python, which deferred the drain to the report;
-        and the report, at that spread, refuses the pairs, as it did
-        then."""
-        spice = "\n".join(
-            line
-            for line in self.spice.splitlines()
-            if line.split()[1:3] != ["o1", "o1.d0"]
-        )
-        planned = self._plan(self.bank.package, spice)
-        self.assertTrue(planned.has_operating_point)
-        self.assertEqual(
-            [
-                (c.HasField("unit"), c.HasField("passive"), c.amperes)
-                for c in planned.calibrations
-            ],
-            [(True, False, 1e-5)],
-        )
-        with self.assertRaisesRegex(
-            mirror.MirrorError, r"^o1 and o1\.d0 aren't connected in the network of o1$"
-        ):
-            symmetry_program.symmetry_report(
-                self.pdk,
-                spice,
-                self.bank.package,
-                self.operating,
-                spec_class=_PlannedSpec,
-            )
-        # Connected, the same request, and a report.
-        self.assertEqual(
-            list(self._plan(self.bank.package, self.spice).calibrations),
-            list(planned.calibrations),
-        )
-
-    def test_a_member_with_non_ascii_superscript_orders_as_text(self) -> None:
-        """M1 renamed M1²2, in the package and its intents: "²" is plain text
-        under ASCII natural ordering, so both the planner and the report accept
-        the group name without raising ValueError."""
-        package = circuit_pb2.Package()
-        package.CopyFrom(self.bank.package)
-        (top,) = (m for m in package.modules if m.name == package.top)
-        text = text_format.MessageToString(top, as_utf8=True)
-        self.assertIn('"M1"', text)
-        top.CopyFrom(
-            text_format.Parse(text.replace('"M1"', '"M1²2"'), circuit_pb2.Module())
-        )
-        self._plan(package, self.spice)
-        report = symmetry_program.symmetry_report(
-            self.pdk, self.spice, package, self.operating, spec_class=_PlannedSpec
-        )
-        self.assertIn("M1²2/M2", [group.group for group in report.groups])
 
 
 if __name__ == "__main__":

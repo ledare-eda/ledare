@@ -1,0 +1,58 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/signoff/symmetry/symmetry_readings.proto
+# proto-message: ledare.SymmetryReadings
+# The symmetry readings of local_pool_test.py's mirror under the
+# spec mirror_unbiased, as the Python wrote them (calibration.py's
+# `catalog`, preparation.py's `local` and symmetry/read.py),
+# recorded at 39f1a5b42 on x86_64 before step 8 of proposals/measurement_api.md
+# deleted them: don't edit it, record it again
+# (ledare/signoff/record_python.py).
+spec: true
+no_operating_point: "a fixture of a spec that declares no DC state"
+netlist {
+  subckt: "mirrored"
+  pins: "iin"
+  pins: "iout"
+  pins: "vss"
+  widths: 3
+  body {
+    card {
+      words: "X0"
+      words: "iin"
+      words: "iin"
+      words: "vss.s0"
+      words: "vss"
+      words: "nfet_03v3"
+      line: 2
+    }
+  }
+  body {
+    card {
+      words: "X1"
+      words: "iout"
+      words: "iin"
+      words: "vss.s1"
+      words: "vss"
+      words: "nfet_03v3"
+      line: 3
+    }
+  }
+  body {
+    card {
+      words: "X2"
+      words: "iout"
+      words: "iin"
+      words: "vss.s2"
+      words: "vss"
+      words: "nfet_03v3"
+      line: 4
+    }
+  }
+  body { card { words: "R0" words: "vss" words: "vss.s0" words: "1" line: 5 } }
+  body { card { words: "R1" words: "vss" words: "vss.s1" words: "2" line: 6 } }
+  body { card { words: "R2" words: "vss" words: "vss.s2" words: "3" line: 7 } }
+  ends: ".ends"
+  tail: ""
+}
