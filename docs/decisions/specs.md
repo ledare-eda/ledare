@@ -4879,42 +4879,52 @@ action (`answer --requests=...`) and its deck compilation (`answer --plans=...`,
 invoking the Rust deck compiler
 `//ledare/spec/measurements/framework:compile_rust` on round 0's `CompileInputs`
 and the round's plans) without starting the compiler (`answer`), as the planning
-tool copies a complete round. Measured single-CPU figures on `sky130A` (`ota`,
-`strongarm`, `current_dac`, prelayout and postlayout) and
-`current_dac_gf180mcuD_postlayout` (proposals/measurement_api.md, Decided 3 and
-step 4h) cut `LedareMeasurementCompile` Bazel execution wall time from 1.33–1.98
-s to 0.07–0.28 s on `ota` and `strongarm` (6–9 non-empty actions), from 5.18 s
-to 1.12 s on `current_dac_sky130A`, from 9.27 s to 3.13 s on
+tool copies a complete round. The runner holds a search to its type's
+`max_stages`, from its description, where its advance plans a stage past them,
+apart from the pool's stages and the program's own guard. A solver action's key
+holds its pool's paths, so another pool's actions can't share it: the runner's
+pool is the Python pool's rule, `spec_simulations`, under its name,
+`<check>_simulations`, and with its directories (`stage_<n>_plan`,
+`requests_<n>`, `results_<n>`), so that its solver actions' keys were the
+Python's for the same requests, and the switch reran only the sessions whose
+requests changed, the loop's 15 of each OTA check. That holds only where
+everything else of each solver action is the same too: the package and the
+pool's name, the configuration, each stage's directories' and each request's
+paths, each request's bytes, the paths and contents of the copies of the models,
+the kernel's closure and the action's environment. *Rejected:* the runner's pool
+simulating every session under its own name (each of the OTA's twelve checks'
+sessions again, for no figure); the types called inside the runner's action
+(their calls cached apart from each other's and the runner's, as for planning);
+merging or copying a round in the runner (the merge's bytes are in every solver
+action's key, which one implementation keeps).
+
+**Deck compilation stays in its own per-type action (`LedareMeasurementCompile`)
+rather than folding into `spec_runner gather`.** On one machine, single-CPU,
+each compiler on the same inputs (proposals/measurement_api.md, Decided 3 and
+steps 4h and 4j), Rust `:compile_rust` cuts `LedareMeasurementCompile` Bazel
+execution wall time from 1.33–1.98 s to 0.07–0.28 s on `ota` and `strongarm`
+(6–9 non-empty actions on `sky130A`, prelayout and postlayout), from 5.18 s to
+1.12 s on `current_dac_sky130A`, from 9.27 s to 3.13 s on
 `current_dac_gf180mcuD_postlayout` (peak RSS 953.6 MiB -> 15.0 MiB), and from
 46.54 s to 21.02 s on `current_dac_sky130A_postlayout` (1.24 GiB output; peak
 RSS 6,588.6 MiB -> 42.4 MiB, 155x smaller), while `LedarePlan`
 (`spec_runner gather`) reads back all 1.24 GiB in 3.12 s (0.02–0.06 s on `ota`
-and `strongarm`). The figures are of one machine, single-CPU, each compiler on
-the same inputs. `current_dac_sky130A_postlayout`'s 3,088 `code_transfer`
-simulations take 19.05 s, against `gather`'s 3.12 s and `code_transition`'s 1.97
-s; that includes serializing and writing their 1.12 GiB response, which a
-`gather` that compiled in process might partly avoid, so it bounds the cost of
-recompiling them whenever another type's plan changes rather than isolating it.
-Even so, Decided 3's evidence points to keeping `LedareMeasurementCompile` as
-its own per-type action, which step 4j records, rather than folding it into
-`spec_runner gather`. The runner holds a search to its type's `max_stages`, from
-its description, where its advance plans a stage past them, apart from the
-pool's stages and the program's own guard. A solver action's key holds its
-pool's paths, so another pool's actions can't share it: the runner's pool is the
-Python pool's rule, `spec_simulations`, under its name, `<check>_simulations`,
-and with its directories (`stage_<n>_plan`, `requests_<n>`, `results_<n>`), so
-that its solver actions' keys were the Python's for the same requests, and the
-switch reran only the sessions whose requests changed, the loop's 15 of each OTA
-check. That holds only where everything else of each solver action is the same
-too: the package and the pool's name, the configuration, each stage's
-directories' and each request's paths, each request's bytes, the paths and
-contents of the copies of the models, the kernel's closure and the action's
-environment. *Rejected:* the runner's pool simulating every session under its
-own name (each of the OTA's twelve checks' sessions again, for no figure); the
-types called inside the runner's action (their calls cached apart from each
-other's and the runner's, as for planning); merging or copying a round in the
-runner (the merge's bytes are in every solver action's key, which one
-implementation keeps).
+and `strongarm`). Rust compile actions averaged 5–14 ms of execution wall time
+on the measured OTA and StrongARM pools, compilation included, and streaming
+keeps peak RSS bounded. Separate actions let Bazel reuse unchanged types'
+compiled responses when one type's plan changes, and compile independent types
+in parallel: on `current_dac_sky130A_postlayout`, the compiler takes 19.05 s
+standalone for `code_transfer`'s 3,088 simulations and 1.97 s for
+`code_transition`'s, and both `LedarePlan` actions together 3.12 s, including
+writing the final plans and requests (19.05 s includes serializing and writing
+the 1.12 GiB response, which an in-process `gather` might partly avoid, so it
+bounds the recompilation cost whenever another type's plan changes rather than
+isolating it). *Rejected:* folding deck compilation into `spec_runner gather`.
+Folding could speed up a cold single-CPU build by eliminating the intermediate
+response files, but it would couple `spec_runner` to `//ledare/sim/compile`,
+serialize measurement types that otherwise compile in parallel across CPUs, and
+forfeit per-type caching: changing `code_transition`'s plan would also recompile
+`code_transfer`'s 3,088 simulations.
 
 **Every session's result reaches a search's advance or an extraction after what
 it read back of each finger's stress is held to the estimate, by the
