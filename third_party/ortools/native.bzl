@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """C++ that uses OR-Tools, built as OR-Tools needs, in a configuration of its
 own: optimized, as C++20, which OR-Tools needs, and with `:native` set, so
 that a target whose `target_compatible_with` is `NATIVE` is built there

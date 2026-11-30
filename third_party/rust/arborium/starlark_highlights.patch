@@ -1,3 +1,7 @@
+SPDX-FileCopyrightText: 2024 Amos Wenger
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: MIT
+
 --- a/queries/highlights.scm
 +++ b/queries/highlights.scm
 @@ -1,5 +1,8 @@

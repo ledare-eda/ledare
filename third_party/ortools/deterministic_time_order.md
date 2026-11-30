@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # CP-SAT's deterministic time depends on the hash tables that its thread allocated before
 
 The report of the defect that `deterministic_time_order.patch` fixes, written to

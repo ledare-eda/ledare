@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PSF-2.0
-// SPDX-FileCopyrightText: Copyright (c) 2001 Python Software Foundation
+// SPDX-FileCopyrightText: Copyright (c) 2001-2023 Python Software Foundation
 
 //! A portable, platform-independent vector norm (`hypot`), computing
 //! identical IEEE-754 bits for every non-NaN result on Linux and macOS (and
@@ -15,9 +15,8 @@
 //! doesn't link it.
 //!
 //! Derived from CPython 3.12's Modules/mathmodule.c (`math_hypot`,
-//! `vector_norm`), Copyright (c) 2001 Python Software Foundation; All Rights
-//! Reserved; under the PSF License Agreement, as third_party/licenses/README.md
-//! says.
+//! `vector_norm`) under the PSF License Agreement. See
+//! third_party/licenses/README.md.
 
 /// The length of the vector of `coordinates`, as CPython 3.12's `math.hypot`
 /// computes it (Modules/mathmodule.c, `math_hypot` and `vector_norm`), its own

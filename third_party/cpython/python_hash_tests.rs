@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: Apache-2.0
+
 //! Python's own hashes, as CPython 3.10 and 3.12 give them on a 64-bit
 //! platform; geometry_test.py and cell_test.py hold the value types' hashes
 //! to `hash` of their fields' tuples on many more.

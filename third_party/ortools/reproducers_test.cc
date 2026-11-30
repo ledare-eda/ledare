@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: Apache-2.0
+
 // The reproducers of the three issues of CP-SAT 9.15's wrong answers whose
 // fixes the pinned commit holds, of a creep that an earlier pin's propagation
 // ran out of memory on, and of a solve's work that depended on the hash tables

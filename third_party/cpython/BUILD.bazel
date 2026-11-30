@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 load("@rules_license//rules:license.bzl", "license")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 
@@ -9,7 +12,7 @@ package(
 license(
     name = "license",
     package_name = "CPython",
-    copyright_notice = "Copyright (c) 2001 Python Software Foundation; All Rights Reserved.",
+    copyright_notice = "Copyright (c) 2001-2023 Python Software Foundation; All Rights Reserved.",
     license_kinds = ["@rules_license//licenses/spdx:PSF-2.0"],
     license_text = "//third_party/licenses:CPython-LICENSE.txt",
     package_url = "https://github.com/python/cpython/tree/v3.12.12",
