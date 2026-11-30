@@ -24,7 +24,17 @@ Every result that rests on an estimate names it, how far to trust it and
 what it rests on, in the words of `FIRMNESS`, `ESTIMATED` and `BASIS`:
 "Ledare's estimated resistor mismatch (another PDK's figure: SKY130's
 res_high_po and res_xhigh_po)".
-"""
+
+What a block takes of the estimates that a run loaded, how a sample's
+netlist deals them, and where a passive unit's spread rests on one
+(`taken`, `own_figure`, `dealt` and `resting`), are the crate
+`estimates`' (estimates.rs), the one implementation, which this module
+calls through `ledare.pdk._estimates`, an extension private to this
+package, for the spec checks' block under test and the symmetry
+calibration's planner, which the spec checks' words share
+(ledare/spec/words.rs), and which sign-off's planners in Rust are to
+link directly (proposals/measurement_api.md, "Passive units'
+estimates")."""
 
 from __future__ import annotations
 
@@ -36,7 +46,7 @@ from typing import NamedTuple, TypeVar
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
-from ledare.pdk import estimate_part_pb2
+from ledare.pdk import _estimates, estimate_part_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity import quantity
 from ledare.sim import mismatch
@@ -167,6 +177,11 @@ def parsed(pdk: str, name: str, data: bytes, message: type[_Estimate]) -> _Estim
     return estimate
 
 
+def _parts(estimated: Sequence[estimate_part_pb2.EstimatePart]) -> list[bytes]:
+    """`estimated` as the extension reads them, each one's bytes."""
+    return [estimate.SerializeToString() for estimate in estimated]
+
+
 def taken(
     estimated: Sequence[estimate_part_pb2.EstimatePart],
     declined: Collection[str] = (),
@@ -177,33 +192,29 @@ def taken(
     estimates that it declines, and of `overrides`, its own figures in
     place of others', in each one's unit, one of them, none both, and each
     figure above 0, as the BUILD file holds them (ledare/listing.bzl,
-    `estimate_problems`)."""
-    names = {estimate.name for estimate in estimated}
-    unknown = sorted((set(declined) | set(overrides)) - names)
-    if unknown:
-        raise ValueError(
-            f"{', '.join(unknown)} is no estimate that the run loaded; it loaded "
-            f"{', '.join(sorted(names)) or 'none'}"
-        )
-    both = sorted(set(declined) & set(overrides))
-    if both:
-        raise ValueError(f"{', '.join(both)} is both declined and overridden")
-    for name, value in sorted(overrides.items()):
-        if not value > 0:
-            raise ValueError(f"{name}'s own figure is {value}, not above 0")
+    `estimate_problems`). It refuses, in this order, the names that the run
+    didn't load, those both declined and overridden, then each figure in
+    the order of their names, written as Python writes the float. A figure
+    is taken as a float when its check is reached, after the names': a
+    float, or a float subclass, as the value it holds, as this module's
+    comparisons read it, and any other number as its `__float__` gives it,
+    so an int is written as its float ("0.0"), and one past a float's range
+    raises OverflowError there. The crate
+    `estimates` decides (`ledare.pdk._estimates`), as it is to for
+    sign-off's Rust planners."""
+    _estimates.taken(
+        _parts(estimated), set(declined), dict(overrides), quantity.QuantityError
+    )
 
 
 def own_figure(estimate: estimate_part_pb2.EstimatePart) -> float:
     """The figure of `estimate` in the unit in which a block or a sweep
     gives its own in its place: a mismatch's coefficient, in % um, and a
     finger's stress's scale of its coefficients, 1. An own figure equal to
-    it would change nothing. Raises ValueError for an estimate of neither."""
-    kind = estimate.WhichOneof("fills")
-    if kind == "mismatch":
-        return quantity.value_in(estimate.mismatch.coefficient, "%*um")
-    if kind == "stress":
-        return 1.0
-    raise ValueError(f"{estimate.name} is no mismatch or stress that a run deals")
+    it would change nothing. Raises ValueError for an estimate of neither,
+    and QuantityError for a coefficient that doesn't convert (the crate
+    `estimates`)."""
+    return _estimates.own_figure(estimate.SerializeToString(), quantity.QuantityError)
 
 
 def dealt(
@@ -213,29 +224,51 @@ def dealt(
     overrides: Mapping[str, float] = {},
 ) -> tuple[mismatch.Estimated, ...]:
     """`estimated`, estimates of a mismatch, as a Monte Carlo sample's
-    netlist deals them: each one's coefficient in the netlists' unit of
-    length (`Simulation.length_unit_m`), or, where the block gives its own
-    in its place (`overrides`, in % um), the block's; or none of those that
-    it declines (`declined`), whose units the netlist leaves at their
-    nominal values."""
-    taken(estimated, declined, overrides)
-    unit = pdk.descriptor.simulation.length_unit_m
-    found = []
-    for estimate in estimated:
-        form = estimate.mismatch
-        if estimate.WhichOneof("fills") != "mismatch" or unit <= 0:
-            raise ValueError(f"{estimate.name} is no mismatch that a netlist deals")
-        scale = None
-        if estimate.name not in declined:
-            coefficient = (
-                overrides[estimate.name]
-                if estimate.name in overrides
-                else quantity.value_in(form.coefficient, "%*um")
-            )
-            scale = coefficient / 100 * 1e-6 / unit
-        found.append(
-            mismatch.Estimated(
-                estimate.name, form.cell, form.parameter, form.parallel, scale
-            )
-        )
-    return tuple(found)
+    netlist deals them, in their order: each one's coefficient in the
+    netlists' unit of length (`Simulation.length_unit_m`), or, where the
+    block gives its own in its place (`overrides`, in % um), the block's;
+    or none of those that it declines (`declined`), whose units the netlist
+    leaves at their nominal values. Each own figure is taken as a float, as
+    `taken` takes it, so that the coefficient of an int past a float's
+    precision is its float's. Raises what `taken` raises first, then,
+    estimate by estimate, ValueError for one of no mismatch, or any where
+    the unit isn't above 0, and QuantityError for a coefficient that
+    doesn't convert (the crate `estimates`)."""
+    found = _estimates.dealt(
+        pdk.descriptor.simulation.length_unit_m,
+        _parts(estimated),
+        set(declined),
+        dict(overrides),
+        quantity.QuantityError,
+    )
+    return tuple(
+        mismatch.Estimated(name, cell, parameter, parallel, scale)
+        for name, cell, parameter, parallel, scale in found
+    )
+
+
+def resting(
+    pdk: pdk_lib.Pdk,
+    cell: str,
+    estimated: Sequence[estimate_part_pb2.EstimatePart],
+    declined: Collection[str] = (),
+    overrides: Mapping[str, float] = {},
+) -> str:
+    """Where a unit of `cell`'s spread rests on a mismatch of Ledare's
+    choosing, in the words that the spec checks' results give it
+    (ledare/spec/words.rs's `resting`), as the symmetry calibration's
+    passive units say it: "with Ledare's estimated resistor mismatch",
+    "without ..." where the block declines the first of `estimated` of the
+    cell, "with the block's own resistor mismatch, in place of Ledare's
+    estimate" where it gives its own figure for it, or "with the `mim`
+    mismatch that Ledare reads from the PDK's documented matching"; empty
+    where the PDK's models alone deal it. Cells are compared without their
+    case. Raises ValueError for an estimate of the cell that states no
+    firmness. The crate `estimates`' words, which the spec checks' give."""
+    return _estimates.resting(
+        pdk.descriptor.SerializeToString(),
+        cell,
+        _parts(estimated),
+        set(declined),
+        set(overrides),
+    )

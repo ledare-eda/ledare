@@ -1,0 +1,88 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//tools/pyo3:defs.bzl", "pyo3_module")
+
+package(default_visibility = ["//visibility:private"])
+
+# Step 7a's temporary parity scaffold, which 7h removes
+# (proposals/measurement_api.md, step 7): what 7a adds in Rust for
+# sign-off's measuring, called from Python, the old Python of a passive
+# unit's resting words as the oracle, and the test that holds them to the
+# Python that they replace or are to replace; and, for framework_tests'
+# test of every real block's calibration, the extension and the oracle.
+# Manual: its gate runs the tests by name.
+pyo3_module(
+    name = "step7a_parity_extension",
+    testonly = True,
+    srcs = ["step7a_parity_extension.rs"],
+    module = "_step7a_parity",
+    tags = ["manual"],
+    visibility = ["//framework_tests/private:__pkg__"],
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout/extraction",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/signoff/symmetry:symmetry_readings_rust_proto",
+        "//ledare/signoff/symmetry:symmetry_rust",
+        "//ledare/sim/compile",
+        "//ledare/sim/compile:compile_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# operating_point.py's `resting`, which estimates.py's replaced, kept as
+# the oracle of the parity tests alone.
+py_library(
+    name = "step7a_oracle",
+    testonly = True,
+    srcs = ["step7a_oracle.py"],
+    tags = ["manual"],
+    visibility = ["//framework_tests/private:__pkg__"],
+    deps = [
+        "//ledare/pdk",
+        "//ledare/pdk:estimate_part_py_pb2",
+        "//ledare/pdk:estimates",
+    ],
+)
+
+py_test(
+    name = "step7a_parity_test",
+    # Two inverters' requests lowered in Python, and a calibration's plan
+    # on each PDK through the symmetry check's program, a run a request.
+    size = "small",
+    srcs = ["step7a_parity_test.py"],
+    tags = ["manual"],
+    deps = [
+        ":step7a_oracle",
+        ":step7a_parity_extension",
+        "//ledare:parameters_py_pb2",
+        "//ledare:units",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:extracted_marks",
+        "//ledare/pdk",
+        "//ledare/pdk:estimate_part_py_pb2",
+        "//ledare/pdk:estimates",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:gf180mcuD_estimated_resistor_mismatch",
+        "//ledare/pdk:mismatch_estimates",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/signoff:channels",
+        "//ledare/signoff/symmetry:calibration",
+        "//ledare/signoff/symmetry:calibration_py_pb2",
+        "//ledare/signoff/symmetry:mirror",
+        "//ledare/signoff/symmetry:operating_point",
+        "//ledare/signoff/symmetry:read",
+        "//ledare/signoff/symmetry:symmetry_program",
+        "//ledare/sim:session_py_pb2",
+        "//ledare/sim:simulator",
+        "//ledare/sim/compile:compile_py_pb2",
+        "//ledare/spec",
+        "//ledare/spec/measurements/framework:protocol",
+    ],
+)

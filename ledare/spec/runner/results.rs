@@ -55,12 +55,16 @@ type Member = (String, usize, Vec<String>);
 
 /// A pool's results: in `directories` those simulated with the PDK's
 /// models, in `mismatch` those with the copy that deals mismatch by device,
-/// each named by its session's digest.
+/// each named by its session's digest. `result` keeps each session's result
+/// that it read, for the rounds that read one again; `result_uncached`, for
+/// a reader of many long transients, keeps none but the last session of
+/// several whose member it read.
 pub struct Results {
     directories: Vec<PathBuf>,
     mismatch: Vec<PathBuf>,
     members: BTreeMap<(String, bool), Member>,
     read: BTreeMap<(String, bool), SessionResult>,
+    last_combined: Option<((String, bool), SessionResult)>,
 }
 
 impl Results {
@@ -89,6 +93,7 @@ impl Results {
             mismatch,
             members,
             read: BTreeMap::new(),
+            last_combined: None,
         }
     }
 
@@ -106,15 +111,79 @@ impl Results {
         }
     }
 
-    /// The result named `digest` in the directories of its models: in the
-    /// first that has it, where each that lacks it says so, and anything
-    /// else that the filesystem says of it, as a directory in its place, is
-    /// the machine's.
+    /// The result of the request `digest` with the models that
+    /// `mismatch_models` says, as `result` gives it, but kept by none of
+    /// `result`'s reads: a request's own session's result is read and given
+    /// whole, and of a request that a session of several simulated, its
+    /// session's result is read once for its members in turn, the last such
+    /// session alone kept, which reading any other session's result drops
+    /// first. So a reader that reads a session of several's members together
+    /// decodes it once, and holds at most it between reads.
+    pub fn result_uncached(
+        &mut self,
+        digest: &str,
+        mismatch_models: bool,
+    ) -> Result<SessionResult, Unread> {
+        let key = (digest.to_string(), mismatch_models);
+        let Some((session, position, shared)) = self.members.get(&key).cloned() else {
+            self.last_combined = None;
+            return self.unkept(digest, mismatch_models);
+        };
+        let parent = (session, mismatch_models);
+        if self
+            .last_combined
+            .as_ref()
+            .is_none_or(|(kept, _)| *kept != parent)
+        {
+            self.last_combined = None;
+            let whole = self.unkept(&parent.0, mismatch_models)?;
+            self.last_combined = Some((parent, whole));
+        }
+        let (_, whole) = self
+            .last_combined
+            .as_ref()
+            .expect("the session's result kept above");
+        Ok(member_result(whole, position, digest, &shared))
+    }
+
+    /// The raw plot of each analysis that `session` plans, as
+    /// `raw_analyses` gives it, of its result read by `result_uncached`,
+    /// which this keeps no more than that does.
+    pub fn raw_analyses_uncached(
+        &mut self,
+        session: &PreparedSession,
+    ) -> Result<Vec<RawAnalysis>, Unread> {
+        let result = self.result_uncached(&session.digest, session.mismatch_models)?;
+        raw_analyses(session, &result).map_err(Unread::Data)
+    }
+
+    /// Whether `result` keeps no session's result, and how many sessions of
+    /// several `result_uncached` keeps: none or one.
+    #[cfg(test)]
+    pub(crate) fn kept(&self) -> (bool, usize) {
+        (
+            self.read.is_empty(),
+            usize::from(self.last_combined.is_some()),
+        )
+    }
+
+    /// The result named `digest` in the directories of its models, which
+    /// `result`'s reads keep.
     fn file(&mut self, digest: &str, mismatch_models: bool) -> Result<SessionResult, Unread> {
         let key = (digest.to_string(), mismatch_models);
         if let Some(found) = self.read.get(&key) {
             return Ok(found.clone());
         }
+        let result = self.unkept(digest, mismatch_models)?;
+        self.read.insert(key, result.clone());
+        Ok(result)
+    }
+
+    /// The result named `digest` in the directories of its models, kept
+    /// nowhere: in the first that has it, where each that lacks it says so,
+    /// and anything else that the filesystem says of it, as a directory in
+    /// its place, is the machine's.
+    fn unkept(&self, digest: &str, mismatch_models: bool) -> Result<SessionResult, Unread> {
         let directories = if mismatch_models {
             &self.mismatch
         } else {
@@ -137,7 +206,6 @@ impl Results {
                     "result identity mismatch for {digest}"
                 )));
             }
-            self.read.insert(key, result.clone());
             return Ok(result);
         }
         Err(Unread::Data(format!(

@@ -476,7 +476,7 @@ fn a_member_s_mean_on_a_net_is_numpy_s() {
 /// A matched group of `members`, each a MOSFET of its name, fingers and
 /// multiplier, its drain its own, its gate on g and its source on the tail,
 /// asking for the same drops; and its extracted netlist, a card each.
-fn group(members: &[(&str, i32, i32)]) -> (Package, Netlist) {
+pub(crate) fn group(members: &[(&str, i32, i32)]) -> (Package, Netlist) {
     let mut devices = Vec::new();
     let mut nets = vec!["g".to_string(), "tail".to_string(), "vss".to_string()];
     for &(name, fingers, multiplier) in members {

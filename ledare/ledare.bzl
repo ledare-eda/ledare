@@ -5735,6 +5735,30 @@ _symmetry_readings = rule(
     },
 )
 
+def _symmetry_parity_inputs_impl(ctx):
+    layout = ctx.attr.layout[LedareLayoutInfo]
+    return [DefaultInfo(files = depset([
+        ctx.attr.simulations[SimulationsInfo].manifest,
+        layout.circuit,
+        extracted_netlist(ctx.label, layout, ctx.attr.extraction[LedareExtractionInfo]),
+    ]))]
+
+# Step 7a's temporary parity scaffold, which 7h removes
+# (proposals/measurement_api.md, step 7): of the symmetry check's pool, its
+# terminal manifest, whose calibration's plan the Python planner wrote, the
+# layout's circuit and the extracted netlist, the files that
+# //framework_tests/private:step7a_calibration_parity_test reads to hold the
+# Rust planner's requests to the Python's on real blocks, as no other
+# package may use the pool, the layout or the extraction. It runs no action.
+_symmetry_parity_inputs = rule(
+    implementation = _symmetry_parity_inputs_impl,
+    attrs = {
+        "extraction": attr.label(mandatory = True, providers = [LedareExtractionInfo]),
+        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
+        "simulations": attr.label(mandatory = True, providers = [SimulationsInfo]),
+    },
+)
+
 def _symmetry_report_impl(ctx):
     layout = ctx.attr.layout[LedareLayoutInfo]
     report = ctx.actions.declare_file(ctx.label.name + ".binpb")
@@ -6938,6 +6962,15 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
         simulations = ":" + pool,
         tags = ["manual"],
         visibility = private,
+    )
+    _symmetry_parity_inputs(
+        name = symmetry + "_step7a_parity_inputs",
+        testonly = True,
+        layout = layout,
+        extraction = extraction,
+        simulations = ":" + pool,
+        tags = ["manual"],
+        visibility = ["//framework_tests/private:__pkg__"],
     )
     _symmetry_report(
         name = symmetry + "_report",

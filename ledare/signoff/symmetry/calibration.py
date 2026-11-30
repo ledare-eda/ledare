@@ -123,7 +123,7 @@ def plan(
             cell = getattr(unit, devices.kind(unit)).cell
             result.calibrations.add(
                 passive=unit,
-                resting=operating_point.resting(
+                resting=estimates_lib.resting(
                     pdk, cell, estimated, declined, overrides
                 ),
             )

@@ -822,6 +822,7 @@ rust_library(
         ":reports_rust",
         ":spec_report_rust_proto",
         "//ledare:python_format_rust",
+        "//ledare/pdk:estimates_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/quantity:quantity_rust",
         "@crates//:buffa",

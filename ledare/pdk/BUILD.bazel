@@ -12,6 +12,7 @@ load("//ledare:listing.bzl", "ESTIMATES", "ESTIMATE_READERS", "estimates_of")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
+load("//tools/pyo3:defs.bzl", "pyo3_module")
 load(":answers.bzl", "ANSWERS", "pdk_answers")
 load(":estimates.bzl", "estimate_part", "estimates_listing_python", "split_estimates")
 load(":model_bins.bzl", "pdk_model_bins")
@@ -927,16 +928,84 @@ py_test(
 
 # The loader and the words that results quote, which know of no estimate:
 # a program loads those of a kind through a listing of that kind, as
-# `mismatch_estimates` below.
+# `mismatch_estimates` below. What a block takes of the estimates and how a
+# sample deals them are the crate `estimates`', through :estimates_extension.
 py_library(
     name = "estimates",
     srcs = ["estimates.py"],
     deps = [
         ":estimate_part_py_pb2",
+        ":estimates_extension",
         ":pdk",
         "//ledare/quantity",
         "//ledare/sim:mismatch",
         "@rules_python//python/runfiles",
+    ],
+)
+
+# What a block takes of Ledare's estimates (`taken`, `own_figure`), how a
+# Monte Carlo sample's netlist deals them (`dealt`), and the words in which a
+# result rests on a mismatch of Ledare's choosing, the crate `estimates`: the
+# one implementation, which estimates.py wraps and sign-off's measuring in
+# Rust links, of the part of an estimate that programs read alone, judging
+# nothing (proposals/measurement_api.md, "Passive units' estimates").
+rust_library(
+    name = "estimates_rust",
+    srcs = [
+        "estimates.rs",
+        "estimates_tests.rs",
+    ],
+    crate_name = "estimates",
+    crate_root = "estimates.rs",
+    deps = [
+        ":estimate_part_rust_proto",
+        ":pdk_rust_proto",
+        "//ledare:python_format_rust",
+        "//ledare/quantity:quantity_rust",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "estimates_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":estimates_rust",
+    deps = ["//ledare/quantity:quantity_rust_proto"],
+)
+
+# ledare.pdk._estimates, an extension of its own, private to this package,
+# which only estimates.py imports, so that its importers, the spec checks'
+# block under test and the sweep among them, load no other's
+# (decisions/pdks_and_tools.md, "Ledare's Rust reaches Python through PyO3
+# extensions, ...").
+pyo3_module(
+    name = "estimates_extension",
+    srcs = ["estimates_extension.rs"],
+    module = "_estimates",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":estimate_part_rust_proto",
+        ":estimates_rust",
+        ":pdk_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+py_test(
+    name = "estimates_extension_test",
+    size = "small",
+    srcs = ["estimates_extension_test.py"],
+    deps = [
+        ":estimate_part_py_pb2",
+        ":estimates",
+        ":estimates_extension",
+        ":pdk",
+        ":pdk_py_pb2",
+        "//ledare/quantity",
+        "//ledare/sim:mismatch",
     ],
 )
 

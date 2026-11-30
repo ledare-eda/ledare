@@ -63,3 +63,31 @@ pub fn extracted_from_line(sha: &str) -> String {
 pub fn device_line(name: &str, x: i64, y: i64) -> String {
     format!("{DEVICE}{name} at {x} {y}\n")
 }
+
+/// Why the extracted netlist `spice` doesn't name its nets as the schematic
+/// does, the lines of its marks of the problem after the first line, each
+/// without its mark; None where it does (extracted_marks.py's
+/// `naming_error`).
+#[must_use]
+pub fn naming_error(spice: &str) -> Option<String> {
+    let problem: Vec<&str> = (python_format::splitlines(spice).into_iter())
+        .skip(1)
+        .filter_map(|line| line.strip_prefix(UNNAMED))
+        .collect();
+    (!problem.is_empty()).then(|| problem.join("\n"))
+}
+
+/// Why the extracted netlist `spice` has no mirror images to find, as it
+/// doesn't name its nets as the schematic does (`naming_error`), in the
+/// words in which the symmetry check's readings refuse it
+/// (signoff/symmetry/read.py's `naming_problem`); None where it does.
+#[must_use]
+pub fn naming_problem(spice: &str) -> Option<String> {
+    naming_error(spice).map(|problem| {
+        format!("The extracted netlist doesn't name its nets as the schematic does: {problem}")
+    })
+}
+
+#[cfg(test)]
+#[path = "marks_tests.rs"]
+mod tests;

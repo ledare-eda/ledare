@@ -583,47 +583,6 @@ def passive_difference(
     return first / second - 1, (first + second) / 2
 
 
-def resting(
-    pdk: pdk_lib.Pdk,
-    cell: str,
-    estimated: Sequence[estimate_part_pb2.EstimatePart],
-    declined: Collection[str] = (),
-    overrides: Mapping[str, float] = {},
-) -> str:
-    """Where a unit of `cell`'s spread rests on a mismatch of Ledare's
-    choosing, in the words that the spec checks' results give it
-    (ledare/spec/reading.py's `resting`): "with Ledare's estimated
-    resistor mismatch", "without ..." where the block declines it, "with the
-    block's own resistor mismatch, in place of Ledare's estimate" where it
-    gives its own figure, or "with the `mim` mismatch that Ledare reads from
-    the PDK's documented matching"; empty where the PDK's models alone deal
-    it."""
-    for estimate in estimated:
-        if estimate.mismatch.cell.lower() != cell.lower():
-            continue
-        phrase = estimate.phrase
-        if estimate.name in declined:
-            return f"without {estimates_lib.ESTIMATED[estimate.firmness]} {phrase}"
-        if estimate.name in overrides:
-            return (
-                f"with the block's own {phrase}, in place of "
-                f"{estimates_lib.FIRMNESS[estimate.firmness]}"
-            )
-        return f"with {estimates_lib.ESTIMATED[estimate.firmness]} {phrase}"
-    for found in pdk.descriptor.simulation.mismatch_cells:
-        if found.cell.lower() == cell.lower() and found.HasField("added"):
-            classes = [
-                c.name
-                for c in pdk.descriptor.capacitor_classes
-                if c.cell.lower() == cell.lower()
-            ]
-            return (
-                f"with the `{classes[0] if classes else cell}` mismatch that Ledare "
-                "reads from the PDK's documented matching"
-            )
-    return ""
-
-
 def passive_spread(
     condition: Condition,
     unit: circuit_pb2.Device,
@@ -669,7 +628,7 @@ def passive_units(
             found[key] = mirror.PassiveUnit(
                 spread.lower,
                 value,
-                resting(pdk, cell, estimated, declined, overrides),
+                estimates_lib.resting(pdk, cell, estimated, declined, overrides),
             )
         return found[key]
 

@@ -3911,3 +3911,90 @@ py_test(
         "@rules_python//python/runfiles",
     ],
 )
+
+# Step 7a's temporary parity scaffold, which 7h removes
+# (proposals/measurement_api.md, step 7): every symmetry pool whose
+# calibration asks for anything, 41 of the 221, as `pool_gate list` of main
+# (74cb46bca) found them, by its block's target and PDK, whose files
+# (`name_<pdk>_symmetry_step7a_parity_inputs`, ledare/ledare.bzl) the test
+# reads.
+_STEP7A_CALIBRATED = [
+    "//blocks/cdac:cdac_gf180mcuD",
+    "//blocks/cdac:cdac_sky130A",
+    "//blocks/current_dac:current_dac_gf180mcuD",
+    "//blocks/current_dac:current_dac_sky130A",
+    "//blocks/current_mirror:current_mirror_gf180mcuD",
+    "//blocks/current_mirror:current_mirror_length0p9_gf180mcuD",
+    "//blocks/current_mirror:current_mirror_length0p9_sky130A",
+    "//blocks/current_mirror:current_mirror_length1p1_gf180mcuD",
+    "//blocks/current_mirror:current_mirror_length1p1_sky130A",
+    "//blocks/current_mirror:current_mirror_ratio1_gf180mcuD",
+    "//blocks/current_mirror:current_mirror_ratio1_sky130A",
+    "//blocks/current_mirror:current_mirror_sky130A",
+    "//blocks/current_mirror:current_mirror_width3p6_gf180mcuD",
+    "//blocks/current_mirror:current_mirror_width3p6_sky130A",
+    "//blocks/current_mirror:current_mirror_width4p4_gf180mcuD",
+    "//blocks/current_mirror:current_mirror_width4p4_sky130A",
+    "//blocks/folded_cascode:folded_cascode_gf180mcuD",
+    "//blocks/miller_ota:miller_ota_gf180mcuD",
+    "//blocks/miller_ota:miller_ota_sky130A",
+    "//blocks/mirror_bank:mirror_bank_gf180mcuD",
+    "//blocks/mirror_bank:mirror_bank_sky130A",
+    "//blocks/ota:ota_fast_gf180mcuD",
+    "//blocks/ota:ota_fast_sky130A",
+    "//blocks/ota:ota_gf180mcuD",
+    "//blocks/ota:ota_low_offset_gf180mcuD",
+    "//blocks/ota:ota_low_offset_sky130A",
+    "//blocks/ota:ota_sky130A",
+    "//blocks/preamp:preamp_gf180mcuD",
+    "//blocks/resistor_preamp:resistor_preamp_sky130A",
+    "//blocks/voltage_divider:voltage_divider_gf180mcuD",
+    "//blocks/voltage_divider:voltage_divider_procedural_gf180mcuD",
+    "//blocks/voltage_divider:voltage_divider_procedural_sky130A",
+    "//blocks/voltage_divider:voltage_divider_sky130A",
+    "//blocks/voltage_divider:voltage_divider_units2_2_gf180mcuD",
+    "//blocks/voltage_divider:voltage_divider_units2_2_procedural_gf180mcuD",
+    "//blocks/voltage_divider:voltage_divider_units2_2_procedural_sky130A",
+    "//blocks/voltage_divider:voltage_divider_units2_2_sky130A",
+    "//ledare/tests/capacitor_units_test:turned_gf180mcuD",
+    "//ledare/tests/capacitor_units_test:turned_sky130A",
+    "//ledare/tests/capacitor_units_test:two_bit_gf180mcuD",
+    "//ledare/tests/capacitor_units_test:two_bit_sky130A",
+]
+
+# The symmetry crate's `plan_calibrations` held to every real block's
+# calibration as the Python planner planned it in the build, and its passive
+# units' resting words to the old Python's. Manual: its gate runs it by
+# name. 41 extracted netlists parsed in Python, about 0.3 s alone
+# (4x = 1.2 s <= 60 s -> small; decisions/netlists_and_simulation.md).
+py_test(
+    name = "step7a_calibration_parity_test",
+    size = "small",
+    srcs = ["step7a_calibration_parity_test.py"],
+    args = [
+        argument
+        for stem in _STEP7A_CALIBRATED
+        for argument in [
+            "--pool=" + stem,
+            "$(rlocationpaths %s_symmetry_step7a_parity_inputs)" % stem,
+        ]
+    ],
+    data = [stem + "_symmetry_step7a_parity_inputs" for stem in _STEP7A_CALIBRATED],
+    tags = ["manual"],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:estimates",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:gf180mcuD_estimated_resistor_mismatch",
+        "//ledare/pdk:mismatch_estimates",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/signoff/measure:step7a_oracle",
+        "//ledare/signoff/measure:step7a_parity_extension",
+        "//ledare/signoff/symmetry:calibration_py_pb2",
+        "//ledare/signoff/symmetry:mirror",
+        "//ledare/signoff/symmetry:symmetry_program",
+        "//ledare/spec:preparation_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
