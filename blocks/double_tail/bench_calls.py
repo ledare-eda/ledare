@@ -42,8 +42,8 @@ from ledare.spec.conditions import Condition
 from ledare.spec.dut import dut as dut_lib
 from ledare.spec.dut import dut_pb2
 from ledare.spec.measurements import protocol_pb2
-from ledare.spec.measurements.decode import fixture_view, packed_bound_probes
-from ledare.spec.measurements.protocol import condition_proto
+from ledare.spec.measurements.framework.decode import fixture_view, packed_bound_probes
+from ledare.spec.measurements.framework.protocol import condition_proto
 
 # The comparator's spec of data, by its path in the runfiles, which a test
 # reads; a script is given it (`--spec`).

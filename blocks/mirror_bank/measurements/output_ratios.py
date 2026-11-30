@@ -26,11 +26,10 @@ from blocks.mirror_bank.measurements.output_ratios_pb2 import (
     OutputRatiosParameters,
 )
 from ledare.quantity.quantity import Quantity, value_in
-from ledare.sim.simulator import Op
-from ledare.spec.conditions import Condition
 from ledare.spec.measurements import program, roles_pb2
 from ledare.spec.measurements.measurement_type import (
     Fixture,
+    Op,
     Results,
     RoleError,
     Simulation,
@@ -82,7 +81,7 @@ def outputs(
         )
     found: list[tuple[str, str, float]] = []
     for ammeter, quantity in zip(ammeters, weights, strict=True):
-        net = fixture.source(ammeter).voltage_source.n
+        net = fixture.source(ammeter).n
         if any(net == other for other, _, _ in found):
             raise RoleError(
                 f"the role ammeters: {ammeter.name} is on {net}, as an earlier "
@@ -109,7 +108,6 @@ class OutputRatios:
         self,
         parameters: OutputRatiosParameters,
         fixture: Fixture,
-        condition: Condition,
     ) -> Simulation:
         """The operating point; raises RoleError where a role names what
         the fixture lacks, and ValueError for weights that aren't one for

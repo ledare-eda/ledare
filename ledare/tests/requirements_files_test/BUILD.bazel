@@ -37,7 +37,7 @@ ledare_block(
         parameters_type = "ledare.NoParameters",
         requirements_type = "ledare.tests.requirements_files_test.Required",
         spec = "required.spec",
-        types = ["//ledare/spec/measurements:operating_point"],
+        types = ["//ledare/spec/measurements/library:operating_point"],
     ),
     # For ledare/tests/variant_test's variant of a block without a layout.
     visibility = ["//ledare/tests/variant_test:__pkg__"],

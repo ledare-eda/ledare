@@ -27,29 +27,31 @@ from blocks.buck_stage.measurements.converter_period_pb2 import (
     ConverterPeriodParameters,
     ConverterPeriodResult,
 )
-from ledare import analysis
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
 from ledare.sim import kernel
-from ledare.sim.simulator import Result, Tran, _ngspice
+from ledare.sim.simulator import _ngspice
 from ledare.spec.conditions import nominal
-from ledare.spec.measurements import protocol_pb2
-from ledare.spec.measurements.compile import compile_responses
-from ledare.spec.measurements.decode import simulation_result
+from ledare.spec.measurements import analysis, protocol_pb2
 from ledare.spec.measurements.figure_pb2 import CurveKind, Figure, Side
-from ledare.spec.measurements.harness import program, run
-from ledare.spec.measurements.measurement_type import Fixture, Simulation
-from ledare.spec.measurements.protocol import (
+from ledare.spec.measurements.framework.compile import compile_responses
+from ledare.spec.measurements.framework.decode import fixture_view, simulation_result
+from ledare.spec.measurements.framework.protocol import (
+    BuiltFixture,
     condition_proto,
     fixture_proto,
+)
+from ledare.spec.measurements.framework.protocol import planned as lower_planned
+from ledare.spec.measurements.harness import program, run
+from ledare.spec.measurements.measurement_type import Result, Simulation, Tran
+from ledare.spec.measurements.protocol import (
     pack,
     results_of,
     unpack,
 )
-from ledare.spec.measurements.protocol import planned as lower_planned
 from ledare.spec.measurements.roles_pb2 import Net, Source
 from ledare.spec.preparation_pb2 import WorkflowState
 
@@ -162,9 +164,11 @@ def _call(
     converter), compiling `plan` and `advance` responses through the deck
     compiler."""
     bench = _converter() if testbench is None else testbench
+    fixture = fixture_proto(bench)
     requests = protocol_pb2.Requests(
         pdk=_PDK.descriptor,
-        fixtures={"converter": fixture_proto(bench)},
+        fixtures={"converter": fixture},
+        views={"converter": fixture_view(fixture, _PDK.descriptor)},
         requests=[request],
     )
     responses = run(program(_PROGRAM), requests)
@@ -603,7 +607,7 @@ class ConverterPeriodTest(unittest.TestCase):
         bench = _converter()
         (condition,) = nominal.resolve(_PDK)
         sim = lower_planned(
-            Fixture(bench, _PDK.descriptor),
+            BuiltFixture(bench, _PDK.descriptor),
             condition,
             Simulation(analyses=(Tran(_EDGE, _T, max_step_s=_EDGE),)),
         )

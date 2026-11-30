@@ -523,12 +523,14 @@ def _spec_of_data(name: str, parameters_type: str) -> str:
             descriptors=_runfile("ledare/sweep/testdata_descriptors.binpb"),
             types={
                 "operating_point": _runfile(
-                    "ledare/spec/measurements/operating_point_description.binpb"
+                    "ledare/spec/measurements/library/operating_point_description.binpb"
                 )
             },
             parameters_type=parameters_type,
             requirements_type="ledare.NoRequirements",
-            modules={"operating_point": "ledare.spec.measurements.operating_point"},
+            modules={
+                "operating_point": "ledare.spec.measurements.library.operating_point"
+            },
         )
     )
     path = Path(tempfile.mkdtemp()) / f"{name}_data_spec.binpb"

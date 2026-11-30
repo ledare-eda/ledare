@@ -43,8 +43,6 @@ ledare_measurement(
     result = ":input_capacitance_proto",
     deps = [
         "//ledare/quantity",
-        "//ledare/sim:simulator",
-        "//ledare/spec:conditions",
         "@pypi//numpy",
     ],
 )
@@ -70,11 +68,12 @@ py_test(
         "//ledare/sim:simulator",
         "//ledare/spec:conditions",
         "//ledare/spec/measurements",
-        "//ledare/spec/measurements:compile_library",
-        "//ledare/spec/measurements:decode",
         "//ledare/spec/measurements:harness_library",
         "//ledare/spec/measurements:protocol_py_pb2",
         "//ledare/spec/measurements:roles_py_pb2",
+        "//ledare/spec/measurements/framework:compile_library",
+        "//ledare/spec/measurements/framework:decode",
+        "//ledare/spec/measurements/framework:protocol",
     ],
 )
 
@@ -90,7 +89,7 @@ _SPEC_OF_DATA = spec_of_data(
     spec = "rc_lowpass.spec",
     types = [
         ":input_capacitance",
-        "//ledare/spec/measurements:low_pass_response",
+        "//ledare/spec/measurements/library:low_pass_response",
     ],
 )
 
@@ -151,14 +150,14 @@ rust_test(
         ":input_capacitance_description",
         ":rc_lowpass_format_descriptors",
         ":rc_lowpass_gf180mcuD_schematic_circuit.binpb",
-        "//ledare/spec/measurements:low_pass_response_description",
+        "//ledare/spec/measurements/library:low_pass_response_description",
     ],
     env = {
         "BENCH": "$(rlocationpath rc_lowpass.bench)",
         "CIRCUIT": "$(rlocationpath :rc_lowpass_gf180mcuD_schematic_circuit.binpb)",
         "DESCRIPTORS": "$(rlocationpath :rc_lowpass_format_descriptors)",
         "INPUT_CAPACITANCE": "$(rlocationpath :input_capacitance_description)",
-        "LOW_PASS_RESPONSE": "$(rlocationpath //ledare/spec/measurements:low_pass_response_description)",
+        "LOW_PASS_RESPONSE": "$(rlocationpath //ledare/spec/measurements/library:low_pass_response_description)",
         "SPEC": "$(rlocationpath rc_lowpass.spec)",
     },
     deps = [

@@ -37,7 +37,13 @@ from ledare.pdk import pdk_pb2
 from ledare.schematic.schematic import Block
 from ledare.sim.simulator import Probed, SimulationError
 from ledare.sim.simulator import probed as py_probed
-from ledare.spec.measurements import (
+from ledare.spec.measurements import protocol_pb2
+from ledare.spec.measurements.framework.decode import (
+    fixture_view as rust_fixture_view,
+)
+from ledare.spec.measurements.framework.decode import probed as rust_probed
+from ledare.spec.measurements.framework.protocol import fixture_of
+from ledare.spec.measurements.library import (
     comparator_cycles_pb2,
     comparator_offset_pb2,
     differential_low_pass_response_pb2,
@@ -46,13 +52,10 @@ from ledare.spec.measurements import (
     logic_transfer_pb2,
     operating_point_pb2,
     propagation_delay_pb2,
-    protocol_pb2,
     regeneration_offset_pb2,
     swept_offset_pb2,
 )
-from ledare.spec.measurements.decode import fixture_view as rust_fixture_view
-from ledare.spec.measurements.decode import probed as rust_probed
-from ledare.spec.measurements.protocol import ProtocolError, fixture_of
+from ledare.spec.measurements.protocol import ProtocolError
 
 # Register every measurement parameters message used by the pools so
 # `symbol_database.Default()` unpacks every call in `requests.requests`;

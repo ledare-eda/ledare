@@ -85,7 +85,7 @@ from ledare.spec.dut.block import (
     with_stress,
 )
 from ledare.spec.measurements import protocol_pb2
-from ledare.spec.measurements.protocol import fixture_proto
+from ledare.spec.measurements.framework.protocol import fixture_proto
 
 # A descriptor set, a protoc's FileDescriptorSet. (descriptor_pb2 has no
 # stubs, so the class comes from its descriptor, and what it holds is Any.)

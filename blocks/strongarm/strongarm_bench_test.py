@@ -27,8 +27,8 @@ from ledare.sim.simulator import Tran
 from ledare.spec import data_run, data_spec
 from ledare.spec.conditions import Condition
 from ledare.spec.measurements import program
-from ledare.spec.measurements.compile import compile_responses
-from ledare.spec.measurements.protocol import fixture_of
+from ledare.spec.measurements.framework.compile import compile_responses
+from ledare.spec.measurements.framework.protocol import fixture_of
 
 
 class ClkbTest(unittest.TestCase):
@@ -36,7 +36,7 @@ class ClkbTest(unittest.TestCase):
     depends: without it, test_late_clkb would decide with clkb on time.
     That a cycle's energy counts the charge that clkb's source drives into
     the circuit is ComparatorCycles' (its `other_clocks`), which its tests
-    hold (ledare/spec/measurements/comparator_cycles_test.py)."""
+    hold (ledare/spec/measurements/library/comparator_cycles_test.py)."""
 
     def test_clkb_s_edges_are_as_late_as_the_requirements_say(self) -> None:
         found = data_spec.found_of(bench_calls.SPEC)

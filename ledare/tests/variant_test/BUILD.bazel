@@ -210,7 +210,7 @@ spec_runner_simulations_test(
         "--bench": "ledare/tests/requirements_files_test/required.bench",
         "--descriptors": "ledare/tests/requirements_files_test/required_descriptors.binpb",
         "--spec": "ledare/tests/requirements_files_test/required.spec",
-        "--type": "operating_point=|ledare/spec/measurements/operating_point_description.binpb",
+        "--type": "operating_point=|ledare/spec/measurements/library/operating_point_description.binpb",
     },
     files = {
         "--parameters-file": "ledare/tests/variant_test/required_high_gf180mcuD_parameters.binpb",
@@ -235,7 +235,7 @@ spec_runner_report_test(
         "--plan=ledare/tests/variant_test/required_high_gf180mcuD_simulations/stage_1.binpb",
         "--results=ledare/tests/variant_test/required_high_gf180mcuD_simulations/results_0",
         "--spec=ledare/tests/requirements_files_test/required.spec",
-        "--type=operating_point=|ledare/spec/measurements/operating_point_description.binpb",
+        "--type=operating_point=|ledare/spec/measurements/library/operating_point_description.binpb",
     ],
     target_under_test = ":required_high_gf180mcuD_report",
 )
@@ -274,7 +274,7 @@ ledare_block(
         parameters_type = "ledare.NoParameters",
         requirements_type = "ledare.NoRequirements",
         spec = "unlaid.spec",
-        types = ["//ledare/spec/measurements:operating_point"],
+        types = ["//ledare/spec/measurements/library:operating_point"],
     ),
     # For known_failure_test's parent with a layout, whose child it can't
     # be.

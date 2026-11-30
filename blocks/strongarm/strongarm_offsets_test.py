@@ -37,14 +37,16 @@ from ledare.sim.gradient import Gradient, Parameter, Polarity
 from ledare.spec import data_run, data_spec
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.dut import block as dut_block
-from ledare.spec.measurements.comparator_cycles import ComparatorCycles
-from ledare.spec.measurements.comparator_cycles_pb2 import (
+from ledare.spec.measurements.library.comparator_cycles import ComparatorCycles
+from ledare.spec.measurements.library.comparator_cycles_pb2 import (
     ComparatorCycle,
     ComparatorCyclesParameters,
     ComparatorCyclesResult,
 )
-from ledare.spec.measurements.regeneration_offset import RegenerationOffset
-from ledare.spec.measurements.regeneration_offset_pb2 import RegenerationOffsetResult
+from ledare.spec.measurements.library.regeneration_offset import RegenerationOffset
+from ledare.spec.measurements.library.regeneration_offset_pb2 import (
+    RegenerationOffsetResult,
+)
 from ledare.spec.spec import CURRENT_FACTOR_GRADIENT, THRESHOLD_GRADIENT
 from tools.python import sharded_unittest
 

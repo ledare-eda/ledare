@@ -37,16 +37,14 @@ from blocks.strongarm.measurements.decision_threshold_pb2 import (
     DecisionThresholdResult,
     DecisionThresholdState,
 )
-from ledare import analysis
-from ledare.circuit import circuit_pb2
 from ledare.quantity.quantity import Quantity, value_in
-from ledare.sim.simulator import Result
-from ledare.spec.conditions import Condition
-from ledare.spec.measurements import comparator, program
+from ledare.spec.measurements import analysis, program
 from ledare.spec.measurements import figure as shown
+from ledare.spec.measurements.library import comparator
 from ledare.spec.measurements.measurement_type import (
     Done,
     Fixture,
+    Result,
     Results,
     Simulation,
     Step,
@@ -228,12 +226,8 @@ def _scanned(
 
 
 def _grounds(fixture: Fixture) -> frozenset[str]:
-    """The ground port names of `fixture`'s testbench module."""
-    return frozenset(
-        port.name
-        for port in fixture.testbench.module.ports
-        if port.role == circuit_pb2.Port.GROUND
-    )
+    """The ground port name of `fixture`'s testbench module."""
+    return frozenset((fixture.ground,)) if fixture.ground else frozenset()
 
 
 def _net_voltage(
@@ -264,8 +258,8 @@ def _edge_scan_points(
             "cycles are read"
         )
     grounds = _grounds(fixture)
-    pos_source = fixture.source(parameters.positive_source).voltage_source
-    neg_source = fixture.source(parameters.negative_source).voltage_source
+    pos_source = fixture.source(parameters.positive_source)
+    neg_source = fixture.source(parameters.negative_source)
     v_pos = _net_voltage(result, pos_source.p, grounds) - _net_voltage(
         result, pos_source.n, grounds
     )
@@ -362,7 +356,6 @@ class DecisionThreshold:
         self,
         parameters: DecisionThresholdParameters,
         fixture: Fixture,
-        condition: Condition,
     ) -> Step:
         """The coarse scan, the search's first stage."""
         return Step(
@@ -374,7 +367,6 @@ class DecisionThreshold:
         self,
         parameters: DecisionThresholdParameters,
         fixture: Fixture,
-        condition: Condition,
         results: Results,
     ) -> Step | Done:
         """The fine scan about the coarse scan's bracket, then the scans

@@ -6,15 +6,14 @@ fixture of purity_sources_test.py, whose purity test fails."""
 
 from __future__ import annotations
 
-from ledare.sim.simulator import Op
-from ledare.spec.conditions import Condition
 from ledare.spec.measurements import program
-from ledare.spec.measurements.amplifier_offset_pb2 import (
+from ledare.spec.measurements.library.amplifier_offset_pb2 import (
     AmplifierOffsetParameters,
     AmplifierOffsetResult,
 )
 from ledare.spec.measurements.measurement_type import (
     Fixture,
+    Op,
     Results,
     Simulation,
     drive,
@@ -34,7 +33,6 @@ class ImpureData:
         self,
         parameters: AmplifierOffsetParameters,
         fixture: Fixture,
-        condition: Condition,
     ) -> Simulation:
         value = level() * scale() + offset()
         return Simulation((Op(),), drives=(drive("VIN", value),))

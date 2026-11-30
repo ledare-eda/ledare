@@ -37,16 +37,15 @@ from blocks.current_dac.measurements.code_transfer import (
     levels,
 )
 from blocks.current_dac.measurements.code_transition_pb2 import CodeTransitionParameters
-from ledare import analysis
 from ledare.quantity.quantity import Quantity, value_in
-from ledare.sim.simulator import Op, Tran
-from ledare.spec.conditions import Condition
+from ledare.spec.measurements import analysis, program
 from ledare.spec.measurements import figure as shown
-from ledare.spec.measurements import program
 from ledare.spec.measurements.measurement_type import (
     Fixture,
+    Op,
     Results,
     Simulation,
+    Tran,
     drive,
 )
 
@@ -307,7 +306,6 @@ class CodeTransition:
         self,
         parameters: CodeTransitionParameters,
         fixture: Fixture,
-        condition: Condition,
     ) -> tuple[Simulation, Simulation]:
         """The update's transient, from the start through the observation
         after the later edges, and the final code's operating point; raises

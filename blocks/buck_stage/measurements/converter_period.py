@@ -36,14 +36,16 @@ from blocks.buck_stage.measurements.converter_period_pb2 import (
     ConverterPeriodParameters,
     ConverterPeriodResult,
 )
-from ledare import analysis
-from ledare.circuit import circuit_pb2
 from ledare.quantity.quantity import Quantity, value_in
-from ledare.sim.simulator import Result, Tran
-from ledare.spec.conditions import Condition
+from ledare.spec.measurements import analysis, program, roles_pb2
 from ledare.spec.measurements import figure as shown
-from ledare.spec.measurements import program, roles_pb2
-from ledare.spec.measurements.measurement_type import Fixture, Results, Simulation
+from ledare.spec.measurements.measurement_type import (
+    Fixture,
+    Result,
+    Results,
+    Simulation,
+    Tran,
+)
 
 
 @dataclass(frozen=True)
@@ -130,12 +132,8 @@ def _read(
 
 
 def _grounds(fixture: Fixture) -> frozenset[str]:
-    """The ground port names of `fixture`'s testbench module."""
-    return frozenset(
-        port.name
-        for port in fixture.testbench.module.ports
-        if port.role == circuit_pb2.Port.GROUND
-    )
+    """The ground port name of `fixture`'s testbench module."""
+    return frozenset((fixture.ground,)) if fixture.ground else frozenset()
 
 
 def _net_voltage(
@@ -159,7 +157,7 @@ def _source_voltage(
 ) -> tuple[str, npt.NDArray[np.float64]] | None:
     """The label and voltage across `role` (`v(p) - v(n)`), or None when a
     non-ground terminal net was not saved by the transient."""
-    source = fixture.source(role).voltage_source
+    source = fixture.source(role)
     try:
         vp = _net_voltage(result, source.p, grounds, size)
         vn = _net_voltage(result, source.n, grounds, size)
@@ -267,7 +265,6 @@ class ConverterPeriod:
         self,
         parameters: ConverterPeriodParameters,
         fixture: Fixture,
-        condition: Condition,
     ) -> Simulation:
         """`periods` periods of the transient, of `fixture`, whose roles it
         checks; raises ValueError for a transient that can't run, fewer

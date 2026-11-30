@@ -20,24 +20,25 @@ from blocks.mirror_bank.measurements.output_step import (
     step_response,
 )
 from blocks.mirror_bank.measurements.output_step_pb2 import OutputStepParameters
-from ledare import analysis
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
 from ledare.sim import kernel
-from ledare.sim.simulator import Tran, _ngspice
+from ledare.sim.simulator import _ngspice
 from ledare.spec.conditions import nominal
-from ledare.spec.measurements import protocol_pb2
-from ledare.spec.measurements.compile import compile_responses
-from ledare.spec.measurements.decode import simulation_result
+from ledare.spec.measurements import analysis, protocol_pb2
 from ledare.spec.measurements.figure_pb2 import Curve, Figure, Side
-from ledare.spec.measurements.harness import program, run
-from ledare.spec.measurements.measurement_type import Fixture, RoleError, drive
-from ledare.spec.measurements.protocol import (
+from ledare.spec.measurements.framework.compile import compile_responses
+from ledare.spec.measurements.framework.decode import fixture_view, simulation_result
+from ledare.spec.measurements.framework.protocol import (
     condition_proto,
     fixture_proto,
+)
+from ledare.spec.measurements.harness import program, run
+from ledare.spec.measurements.measurement_type import Fixture, RoleError, Tran, drive
+from ledare.spec.measurements.protocol import (
     pack,
     unpack,
 )
@@ -181,8 +182,8 @@ class OutputStepTest(unittest.TestCase):
         voltage after, each the held level less its ammeter's drive, and
         a step of at most a tenth of the ramp or a thousandth of the
         window."""
-        (condition,) = nominal.resolve(_PDK)
-        planned = OutputStep().plan(_parameters(), Fixture(_held()), condition)
+        held = Fixture(fixture_view(fixture_proto(_held())))
+        planned = OutputStep().plan(_parameters(), held)
         end = ramp_end(1e-9)
         self.assertEqual(end, 21e-9)
         maximum = min(1e-9 / 10, 4e-7 / 1000)
@@ -206,8 +207,7 @@ class OutputStepTest(unittest.TestCase):
         # integration where asked.
         fine = OutputStep().plan(
             _parameters(max_step=Quantity(value=50e-12, unit="s"), trapezoidal=True),
-            Fixture(_held()),
-            condition,
+            held,
         )
         self.assertEqual(
             fine.analyses,
@@ -215,10 +215,10 @@ class OutputStepTest(unittest.TestCase):
         )
 
     def test_its_roles_and_times_are_refused_where_they_mean_nothing(self) -> None:
-        (condition,) = nominal.resolve(_PDK)
+        held = Fixture(fixture_view(fixture_proto(_held())))
         for changed, error, why in (
             ({"stepped": "VOUT"}, RoleError, "VOUT is none of the outputs' ammeters"),
-            ({"held": "VX"}, RoleError, "no element 'VX'"),
+            ({"held": "VX"}, RoleError, "no voltage source 'VX'"),
             (
                 {"before": Quantity(value=math.nan, unit="V")},
                 ValueError,
@@ -237,9 +237,7 @@ class OutputStepTest(unittest.TestCase):
         ):
             with self.subTest(why=why):
                 with self.assertRaisesRegex(error, why):
-                    OutputStep().plan(
-                        _parameters(**changed), Fixture(_held()), condition
-                    )
+                    OutputStep().plan(_parameters(**changed), held)
 
 
 def _coupled(
@@ -361,12 +359,14 @@ def _run_program(
     through `output_step_program`."""
     (condition,) = nominal.resolve(_PDK)
     fixture = fixture_proto(testbench)
+    view = fixture_view(fixture, _PDK.descriptor)
     path = program(_PROGRAM)
 
     def call(request: protocol_pb2.Request) -> protocol_pb2.Response:
         requests = protocol_pb2.Requests(
             pdk=_PDK.descriptor,
             fixtures={"held": fixture},
+            views={"held": view},
             requests=[request],
         )
         responses = run(path, requests)

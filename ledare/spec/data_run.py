@@ -44,8 +44,8 @@ from ledare.spec import _runner, data_spec_pb2, preparation, spec_report_pb2
 from ledare.spec.conditions import nominal
 from ledare.spec.dut import dut_pb2
 from ledare.spec.measurements import description_pb2, program, protocol_pb2
-from ledare.spec.measurements.compile import compile_bytes
-from ledare.spec.measurements.decode import (
+from ledare.spec.measurements.framework.compile import compile_bytes
+from ledare.spec.measurements.framework.decode import (
     bound_probes,
     fixture_view,
     simulation_result,

@@ -16,16 +16,13 @@ from blocks.mirror_bank.measurements.output_ratios import (
 )
 from blocks.mirror_bank.measurements.output_ratios_pb2 import OutputRatiosParameters
 from ledare.circuit import circuit_pb2
-from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
-from ledare.sim.simulator import Op
-from ledare.spec.conditions import nominal
-from ledare.spec.measurements.measurement_type import Fixture, RoleError
+from ledare.spec.measurements.framework.decode import fixture_view
+from ledare.spec.measurements.framework.protocol import fixture_proto
+from ledare.spec.measurements.measurement_type import Fixture, Op, RoleError
 from ledare.spec.measurements.roles_pb2 import Net, Source
-
-_PDK = pdk_lib.load("gf180mcuD")
 
 
 def _held(nets: tuple[str, ...] = ("outa", "outb")) -> Block:
@@ -76,18 +73,15 @@ class OperatingPointTest(unittest.TestCase):
 
 class OutputRatiosTest(unittest.TestCase):
     def test_its_plan_is_one_operating_point_of_its_outputs(self) -> None:
-        (condition,) = nominal.resolve(_PDK)
-        planned = OutputRatios().plan(_parameters(1, 2), Fixture(_held()), condition)
+        held = Fixture(fixture_view(fixture_proto(_held())))
+        planned = OutputRatios().plan(_parameters(1, 2), held)
         self.assertEqual(planned.analyses, (Op(),))
         # Each output by its ammeter's net, with its weight.
-        found = outputs(
-            _parameters(1, 2).ammeters, _parameters(1, 2).weights, Fixture(_held())
-        )
+        found = outputs(_parameters(1, 2).ammeters, _parameters(1, 2).weights, held)
         self.assertEqual(found, [("outa", "AA", 1.0), ("outb", "AB", 2.0)])
         self.assertEqual(value_in(_parameters(1, 2).weights[1], "1"), 2.0)
 
     def test_its_roles_and_weights_are_refused_where_they_mean_nothing(self) -> None:
-        (condition,) = nominal.resolve(_PDK)
         for parameters, testbench, error, why in (
             (_parameters(1), _held(), ValueError, "2 ammeters and 1 weights"),
             (
@@ -106,11 +100,13 @@ class OutputRatiosTest(unittest.TestCase):
         ):
             with self.subTest(why=why):
                 with self.assertRaisesRegex(error, why):
-                    OutputRatios().plan(parameters, Fixture(testbench), condition)
+                    OutputRatios().plan(
+                        parameters, Fixture(fixture_view(fixture_proto(testbench)))
+                    )
         missing = _parameters(1, 1)
         missing.input.name = "bias"
         with self.assertRaisesRegex(RoleError, "no net 'bias'"):
-            OutputRatios().plan(missing, Fixture(_held()), condition)
+            OutputRatios().plan(missing, Fixture(fixture_view(fixture_proto(_held()))))
 
 
 if __name__ == "__main__":

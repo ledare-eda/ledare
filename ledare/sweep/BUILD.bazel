@@ -144,7 +144,7 @@ py_test(
         ":testdata/stage.bench",
         ":testdata/stage.spec",
         ":testdata_descriptors",
-        "//ledare/spec/measurements:operating_point_description",
+        "//ledare/spec/measurements/library:operating_point_description",
     ],
     deps = [
         "//ledare/signoff/electromigration:limits",
@@ -194,7 +194,7 @@ py_test(
         "//ledare/spec:data_spec",
         "//ledare/spec:measurement_py_pb2",
         "//ledare/spec:spec_report_py_pb2",
-        "//ledare/spec/measurements:operating_point_library",
+        "//ledare/spec/measurements/library:operating_point_library",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
         ":pool_checks_listed",

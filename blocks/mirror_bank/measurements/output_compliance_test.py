@@ -27,17 +27,19 @@ from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
 from ledare.sim import kernel
-from ledare.sim.simulator import Dc, _ngspice
+from ledare.sim.simulator import _ngspice
 from ledare.spec.conditions import nominal
 from ledare.spec.measurements import figure, protocol_pb2
-from ledare.spec.measurements.compile import compile_responses
-from ledare.spec.measurements.decode import simulation_result
 from ledare.spec.measurements.figure_pb2 import Figure, Side
-from ledare.spec.measurements.harness import program, run
-from ledare.spec.measurements.measurement_type import Fixture, Results, RoleError
-from ledare.spec.measurements.protocol import (
+from ledare.spec.measurements.framework.compile import compile_responses
+from ledare.spec.measurements.framework.decode import fixture_view, simulation_result
+from ledare.spec.measurements.framework.protocol import (
     condition_proto,
     fixture_proto,
+)
+from ledare.spec.measurements.harness import program, run
+from ledare.spec.measurements.measurement_type import Dc, Fixture, Results, RoleError
+from ledare.spec.measurements.protocol import (
     pack,
     unpack,
 )
@@ -111,13 +113,14 @@ class SpanTest(unittest.TestCase):
 
 class OutputComplianceTest(unittest.TestCase):
     def test_its_plan_sweeps_the_held_outputs_source_to_the_stop(self) -> None:
-        (condition,) = nominal.resolve(_PDK)
-        planned = OutputCompliance().plan(_parameters(), Fixture(_held()), condition)
+        planned = OutputCompliance().plan(
+            _parameters(), Fixture(fixture_view(fixture_proto(_held())))
+        )
         self.assertEqual(planned.analyses, (Dc("VOUT", 0.0, 1.8, SWEEP_STEP_V),))
         self.assertEqual(planned.drives, ())
 
     def test_its_roles_and_its_stop_are_refused_where_they_mean_nothing(self) -> None:
-        (condition,) = nominal.resolve(_PDK)
+        held = Fixture(fixture_view(fixture_proto(_held())))
         for parameters, error, why in (
             (
                 _parameters(stop=Quantity(value=0, unit="V")),
@@ -132,11 +135,11 @@ class OutputComplianceTest(unittest.TestCase):
         ):
             with self.subTest(why=why):
                 with self.assertRaisesRegex(error, why):
-                    OutputCompliance().plan(parameters, Fixture(_held()), condition)
+                    OutputCompliance().plan(parameters, held)
         swept = _parameters()
         swept.swept.name = "VX"
-        with self.assertRaisesRegex(RoleError, "no element 'VX'"):
-            OutputCompliance().plan(swept, Fixture(_held()), condition)
+        with self.assertRaisesRegex(RoleError, "no voltage source 'VX'"):
+            OutputCompliance().plan(swept, held)
 
     def _run_program(
         self, parameters: OutputComplianceParameters, testbench: Block
@@ -145,12 +148,14 @@ class OutputComplianceTest(unittest.TestCase):
         through `output_compliance_program`."""
         (condition,) = nominal.resolve(_PDK)
         fixture = fixture_proto(testbench)
+        view = fixture_view(fixture, _PDK.descriptor)
         path = program(_PROGRAM)
 
         def call(request: protocol_pb2.Request) -> protocol_pb2.Response:
             requests = protocol_pb2.Requests(
                 pdk=_PDK.descriptor,
                 fixtures={"held": fixture},
+                views={"held": view},
                 requests=[request],
             )
             responses = run(path, requests)
@@ -314,7 +319,10 @@ class OutputComplianceTest(unittest.TestCase):
             voltage, currents, [("outa", 1.0), ("outb", 2.0)], 5e-6, 1.8, 0.025
         )
         shown = OutputCompliance().show(
-            _parameters(), Fixture(_held()), Results(sessions=()), result
+            _parameters(),
+            Fixture(fixture_view(fixture_proto(_held()))),
+            Results(sessions=()),
+            result,
         )
         figure.check(shown, result, "OutputCompliance")
         by_field_key = {(m.field, m.key): (m.x, m.y) for m in shown.panels[0].markers}
@@ -366,12 +374,14 @@ class OutputComplianceTest(unittest.TestCase):
         )
         parameters = _parameters(stop=Quantity(value=2.0, unit="V"))
         fixture = fixture_proto(_held())
+        view = fixture_view(fixture, _PDK.descriptor)
         path = program(_PROGRAM)
 
         def call(request: protocol_pb2.Request) -> protocol_pb2.Response:
             requests = protocol_pb2.Requests(
                 pdk=_PDK.descriptor,
                 fixtures={"held": fixture},
+                views={"held": view},
                 requests=[request],
             )
             responses = run(path, requests)

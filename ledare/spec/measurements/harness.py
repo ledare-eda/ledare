@@ -30,7 +30,7 @@ from ledare.spec.measurements import protocol_pb2
 
 def program(path: str) -> Path:
     """The type's program at `path` in the runfiles,
-    "_main/ledare/spec/measurements/amplifier_offset_program"; raises
+    "_main/ledare/spec/measurements/library/amplifier_offset_program"; raises
     FileNotFoundError where it isn't there."""
     files = runfiles.Create()
     located = files.Rlocation(path) if files is not None else None

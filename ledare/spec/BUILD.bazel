@@ -1120,6 +1120,7 @@ py_library(
         "//ledare/sim:simulator",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/spec/measurements/framework:protocol",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
@@ -1148,10 +1149,10 @@ py_library(
         "//ledare/sim:simulator",
         "//ledare/spec/dut:dut_py_pb2",
         "//ledare/spec/measurements",
-        "//ledare/spec/measurements:compile_library",
-        "//ledare/spec/measurements:decode",
         "//ledare/spec/measurements:description_py_pb2",
         "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/spec/measurements/framework:compile_library",
+        "//ledare/spec/measurements/framework:decode",
         "//tools/python:protobuf",
     ],
 )
@@ -1166,7 +1167,7 @@ py_test(
     size = "small",
     srcs = ["data_run_test.py"],
     data = [
-        "//ledare/spec/measurements:operating_point_description",
+        "//ledare/spec/measurements/library:operating_point_description",
         "//ledare/tests/data_spec_test:loaded.bench",
         "//ledare/tests/data_spec_test:loaded.spec",
         "//ledare/tests/data_spec_test:loaded_descriptors",
@@ -1192,10 +1193,10 @@ py_test(
         "//ledare/spec/dut:dut_py_pb2",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements:description_py_pb2",
-        "//ledare/spec/measurements:operating_point_library",
-        "//ledare/spec/measurements:operating_point_py_pb2",
         "//ledare/spec/measurements:protocol_py_pb2",
         "//ledare/spec/measurements:roles_py_pb2",
+        "//ledare/spec/measurements/library:operating_point_library",
+        "//ledare/spec/measurements/library:operating_point_py_pb2",
         "@rules_python//python/runfiles",
     ] + [
         "//ledare/pdk:gf180mcuD_" + name
@@ -1216,7 +1217,7 @@ py_test(
     size = "small",
     srcs = ["data_spec_test.py"],
     data = [
-        "//ledare/spec/measurements:operating_point_description",
+        "//ledare/spec/measurements/library:operating_point_description",
         "//ledare/spec/runner:hooks_spec",
         "//ledare/tests/data_spec_test:loaded.bench",
         "//ledare/tests/data_spec_test:loaded.spec",
@@ -1246,6 +1247,7 @@ py_test(
         "//ledare/signoff/electromigration:testing_py_pb2",
         "//ledare/sim:simulator",
         "//ledare/spec/measurements",
+        "//ledare/spec/measurements/framework:protocol",
         "@rules_python//python/runfiles",
     ],
 )

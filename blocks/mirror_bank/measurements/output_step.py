@@ -37,17 +37,15 @@ from blocks.mirror_bank.measurements.output_step_pb2 import (
     OutputResponse,
     OutputStepParameters,
 )
-from ledare import analysis
 from ledare.quantity.quantity import Quantity, value_in
-from ledare.sim.simulator import Tran
-from ledare.spec.conditions import Condition
+from ledare.spec.measurements import analysis, program
 from ledare.spec.measurements import figure as shown
-from ledare.spec.measurements import program
 from ledare.spec.measurements.measurement_type import (
     Fixture,
     Results,
     RoleError,
     Simulation,
+    Tran,
     drive,
 )
 
@@ -158,7 +156,7 @@ def _stepped(parameters: OutputStepParameters, fixture: Fixture) -> dict[str, st
     fixture, two are on one net, or the stepped one is none of them."""
     found: dict[str, str] = {}
     for ammeter in parameters.ammeters:
-        net = fixture.source(ammeter).voltage_source.n
+        net = fixture.source(ammeter).n
         if net in found:
             raise RoleError(
                 f"the role ammeters: {ammeter.name} is on {net}, as an earlier "
@@ -191,7 +189,7 @@ def _waveforms(
     end, sample times and settling fractions, shared by `extract` and
     `show`."""
     ammeters = _stepped(parameters, fixture)
-    output = fixture.source(parameters.stepped).voltage_source.n
+    output = fixture.source(parameters.stepped).n
     result = results.sessions[0][0]
     return (
         ammeters,
@@ -294,7 +292,6 @@ class OutputStep:
         self,
         parameters: OutputStepParameters,
         fixture: Fixture,
-        condition: Condition,
     ) -> Simulation:
         """The step's transient, integrated by Gear unless `trapezoidal`
         is set (for a test or a script that compares methods; a spec leaves
@@ -305,7 +302,7 @@ class OutputStep:
         positive."""
         _stepped(parameters, fixture)
         fixture.net(parameters.input)
-        held_v = fixture.source(parameters.held).voltage_source.value.dc
+        held_v = fixture.source(parameters.held).value.dc
         before_v = value_in(parameters.before, "V")
         after_v = value_in(parameters.after, "V")
         rise_s = value_in(parameters.rise, "s")

@@ -1,0 +1,203 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:dependency_test.bzl", "no_dependency_test")
+load("//tools/pyo3:defs.bzl", "pyo3_module")
+
+package(default_visibility = ["//ledare:users"])
+
+# ledare.spec.measurements.framework._decode: links only the runner's
+# `spec_decode` crate for standalone Python callers (data_run.py, measured.py,
+# and tests), keeping the decoder out of every measurement type's own program.
+pyo3_module(
+    name = "decode_extension",
+    srcs = ["decode_extension.rs"],
+    module = "_decode",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/spec/runner:decode",
+        "//ledare/spec/runner:preparation_rust_proto",
+        "//ledare/spec/runner:session_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+py_library(
+    name = "decode",
+    srcs = ["decode.py"],
+    deps = [
+        ":decode_extension",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/sim:session_py_pb2",
+        "//ledare/sim:simulator_lib",
+        "//ledare/spec:preparation_py_pb2",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+# Framework-side protocol helpers: building Fixture/Condition protos from
+# Python blocks/conditions, reconstructing BuiltFixtures, driving sources,
+# and compiling plans into PlannedSimulations.
+py_library(
+    name = "protocol",
+    srcs = ["protocol.py"],
+    deps = [
+        "//ledare/circuit",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/sim:gradient",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:mismatch",
+        "//ledare/sim:readback",
+        "//ledare/sim:simulator_lib",
+        "//ledare/spec:conditions",
+        "//ledare/spec:measurement_py_pb2",
+        "//ledare/spec:preparation_py_pb2",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+# The framework's deck compiler: compiles measurement types' plans into
+# PlannedSimulation messages for a spec pool's LedareMeasurementCompile
+# action, sweeps (data_run.py) and tests.
+py_library(
+    name = "compile_library",
+    srcs = ["compile.py"],
+    deps = [
+        ":protocol",
+        "//ledare/pdk",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/sim:readback",
+        "//ledare/sim:simulator_lib",
+        "//ledare/spec:conditions",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:protocol_py_pb2",
+    ],
+)
+
+py_binary(
+    name = "compile",
+    main_module = "ledare.spec.measurements.framework.compile",
+    deps = [":compile_library"],
+)
+
+# The deck compiler takes the target PDK's compiled cell-device file
+# explicitly via `--cell-devices`, so it must not carry every PDK's
+# cell-device file in its runfiles (which would couple every PDK's
+# LedareMeasurementCompile actions to every other PDK's cell devices).
+no_dependency_test(
+    name = "compile_cell_devices_test",
+    size = "small",
+    forbidden_targets = ["//ledare/pdk:cell_devices"],
+    programs = [":compile"],
+    why = "the deck compiler takes the target PDK's cell-device file via --cell-devices and may not carry //ledare/pdk:cell_devices in its runfiles",
+)
+
+no_dependency_test(
+    name = "compile_cell_devices_found_test",
+    size = "small",
+    expected = True,
+    forbidden_targets = ["//ledare/pdk:cell_devices"],
+    programs = ["//ledare/sim:simulator"],
+)
+
+# A library type's instance planned by its program, simulated and
+# extracted, and a divider of a PDK's resistors, for the library's tests.
+py_library(
+    name = "measured",
+    testonly = True,
+    srcs = ["measured.py"],
+    deps = [
+        ":compile_library",
+        ":decode",
+        ":protocol",
+        "//ledare:units",
+        "//ledare/pdk",
+        "//ledare/schematic",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "//ledare/spec:preparation_py_pb2",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:figure_py_pb2",
+        "//ledare/spec/measurements:harness_library",
+        "//ledare/spec/measurements:protocol_py_pb2",
+    ],
+)
+
+py_test(
+    name = "decode_test",
+    size = "small",
+    srcs = ["decode_test.py"],
+    deps = [
+        ":decode",
+        ":protocol",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:rawfile",
+        "//ledare/sim:session_py_pb2",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "//ledare/spec:data_run",
+        "//ledare/spec:preparation_py_pb2",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/spec/measurements:roles_py_pb2",
+        "//ledare/spec/measurements/library:amplifier_offset_py_pb2",
+        "@pypi//numpy",
+    ],
+)
+
+py_test(
+    name = "compile_test",
+    size = "small",
+    srcs = ["compile_test.py"],
+    data = [
+        ":compile",
+        "//ledare/pdk:gf180mcuD_cell_devices_binpb",
+        "//ledare/pdk:sky130A_cell_devices_binpb",
+        "//ledare/spec/measurements/library:amplifier_offset_program",
+    ],
+    deps = [
+        ":compile_library",
+        ":decode",
+        ":protocol",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:cell_devices_py_pb2",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/sim:gradient",
+        "//ledare/sim:mismatch",
+        "//ledare/sim:readback",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "//ledare/spec:measurement_py_pb2",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:harness_library",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/spec/measurements:roles_py_pb2",
+        "//ledare/spec/measurements/library:amplifier_offset_py_pb2",
+    ],
+)

@@ -12,7 +12,7 @@ import "ledare/quantity/quantity.proto";
 import "ledare/spec/measurements/roles.proto";
 
 // Of a fixture of a clocked comparator, as the library's ComparatorCycles
-// reads one (ledare/spec/measurements/comparator_cycles.proto): its
+// reads one (ledare/spec/measurements/library/comparator_cycles.proto): its
 // scans' differences are its sources', which drive its inputs directly.
 message DecisionThresholdParameters {
   // The sources that drive the inputs, which each scan steps about its DC

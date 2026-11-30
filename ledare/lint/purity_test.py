@@ -18,7 +18,7 @@ class PurityTest(unittest.TestCase):
             "from ledare.schematic.schematic import GROUND, Netlist\n"
             "from ledare.schematic.intents import Symmetric, precise_match\n"
             "from blocks.inverter.inverter_pb2 import InverterParameters\n"
-            "from ledare import analysis\n"
+            "from ledare.spec.measurements import analysis\n"
             "from ledare.schematic import parts\n"
             "x = math.pi\n"
         )
@@ -170,7 +170,7 @@ class PurityTest(unittest.TestCase):
             "from ledare.spec.measurements.figure import Figure\n"
             "from ledare.spec.measurements.measurement_type import Fixture\n"
             "from ledare.spec.measurements.roles_pb2 import Net\n"
-            "from ledare.spec.measurements.amplifier_offset_pb2 import X\n"
+            "from ledare.spec.measurements.library.amplifier_offset_pb2 import X\n"
             "class T:\n"
             "    pass\n"
             "if __name__ == '__main__':\n"

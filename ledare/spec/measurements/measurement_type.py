@@ -11,36 +11,46 @@ call (decisions/specs.md, "`MeasurementType` is an interface, ..."). Its
 roles, what an instance binds of its fixture, are fields of its parameters
 message whose types are `ledare.Net`, `ledare.Source` and `ledare.Probe`
 (roles.proto), which `roles` lists, and which it reads through its
-`Fixture`.
+`Fixture` (a view of the fixture built by the runner: its top-module nets,
+ground net, voltage sources and resolved probes).
 
 `ledare_measurement` (measurement.bzl) builds a type into a program of its
-own, which program.py serves: it plans an instance's simulations at a
-condition, and extracts its result from their results, protos in and out;
-and of a type that shows (`Shows`), draws the figure of a result that it
-extracted, for a spec view.
+own, which program.py serves: it plans an instance's simulations from its
+parameters and fixture view, and extracts its result from decoded results
+(`Result`), protos in and out; and of a type that shows (`Shows`), draws
+the figure of a result that it extracted, for a spec view.
 """
 
 from __future__ import annotations
 
+import math
+import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
-from typing import Protocol, TypeAlias, TypeVar, runtime_checkable
+from numbers import Integral, Real
+from typing import ClassVar, Literal, Protocol, TypeAlias, TypeVar, runtime_checkable
 
+import numpy as np
+import numpy.typing as npt
 from google.protobuf.descriptor import FieldDescriptor
 from google.protobuf.message import Message
 
 from ledare.circuit import circuit_pb2
-from ledare.pdk import pdk_pb2
-from ledare.schematic import parts
-from ledare.schematic.schematic import Block
-from ledare.sim.simulator import Analysis, Result, SimulationError, probed
-from ledare.spec.conditions import Condition
-from ledare.spec.measurements import roles_pb2
+from ledare.spec.measurements import protocol_pb2, roles_pb2
 from ledare.spec.measurements.figure_pb2 import Figure
 
 P = TypeVar("P", bound=Message)
 R = TypeVar("R", bound=Message, covariant=True)
+
+IntegrationMethod: TypeAlias = Literal["trapezoidal", "gear"]
+
+_SOURCE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_NET_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_.\[\]]*")
+_MAX_NGSPICE_INT = (1 << 31) - 1
+_NOISE_MIN_HZ = 1e-100
+_NOISE_MAX_HZ = 1e100
+_NOISE_MIN_RELATIVE_SPAN = 1e-12
 
 
 class RoleError(ValueError):
@@ -64,13 +74,150 @@ def roles(parameters: type[Message]) -> dict[str, tuple[Role, bool]]:
     assert descriptor is not None
     kinds = {role.value: role for role in Role}
     found: dict[str, tuple[Role, bool]] = {}
-    for field in descriptor.fields:
-        if field.message_type is None:
+    for item in descriptor.fields:
+        if item.message_type is None:
             continue
-        role = kinds.get(field.message_type.full_name)
+        role = kinds.get(item.message_type.full_name)
         if role is not None:
-            found[field.name] = (role, field.label == FieldDescriptor.LABEL_REPEATED)
+            found[item.name] = (role, item.label == FieldDescriptor.LABEL_REPEATED)
     return found
+
+
+@dataclass(frozen=True)
+class Op:
+    """DC operating point of the fixture as built (or with `Simulation.drives`
+    applied). Drive sources through `Simulation.drives`."""
+
+
+@dataclass(frozen=True)
+class Dc:
+    """DC sweep of a voltage source's value. `source` is the source's name in
+    the fixture, e.g. "VIN"."""
+
+    source: str
+    start: float
+    stop: float
+    step: float
+
+
+@dataclass(frozen=True)
+class Ac:
+    """Small-signal AC analysis, logarithmic in frequency."""
+
+    start_hz: float
+    stop_hz: float
+    points_per_decade: int = 20
+
+
+@dataclass(frozen=True)
+class Tran:
+    """Transient analysis. `max_step_s` limits the internal time step.
+
+    `method` selects trapezoidal integration (the default) or Gear.
+    """
+
+    step_s: float
+    stop_s: float
+    max_step_s: float | None = None
+    method: IntegrationMethod = field(default="trapezoidal", kw_only=True)
+
+    def __post_init__(self) -> None:
+        if self.method not in ("trapezoidal", "gear"):
+            raise ValueError("integration method must be 'trapezoidal' or 'gear'")
+
+
+@dataclass(frozen=True)
+class Noise:
+    """Small-signal noise at `output`, a net of the fixture's own, and
+    the same referred to `source`, a voltage source of its own, at the
+    fixture's DC operating point, logarithmic in frequency."""
+
+    output: str
+    source: str
+    start_hz: float
+    stop_hz: float
+    points_per_decade: int = 20
+
+    MIN_HZ: ClassVar[float] = _NOISE_MIN_HZ
+    MAX_HZ: ClassVar[float] = _NOISE_MAX_HZ
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.output, str) or _NET_NAME.fullmatch(self.output) is None:
+            raise ValueError(f"invalid noise output net name {self.output!r}")
+        if (
+            not isinstance(self.source, str)
+            or _SOURCE_NAME.fullmatch(self.source) is None
+        ):
+            raise ValueError(f"invalid noise source name {self.source!r}")
+        for label, value in (
+            ("start_hz", self.start_hz),
+            ("stop_hz", self.stop_hz),
+        ):
+            if isinstance(value, bool) or not isinstance(value, Real):
+                raise ValueError(f"noise {label} must be a positive finite real number")
+            try:
+                number = float(value)
+            except OverflowError as error:
+                raise ValueError(
+                    f"noise {label} must be a positive finite real number"
+                ) from error
+            if not math.isfinite(number) or not (
+                _NOISE_MIN_HZ <= number <= _NOISE_MAX_HZ
+            ):
+                raise ValueError(
+                    f"noise {label} must be a positive finite real number between "
+                    f"{_NOISE_MIN_HZ:g} and {_NOISE_MAX_HZ:g} Hz"
+                )
+            object.__setattr__(self, label, number)
+        if self.stop_hz < self.start_hz * (1.0 + _NOISE_MIN_RELATIVE_SPAN):
+            raise ValueError(
+                f"noise stop_hz ({self.stop_hz}) must exceed start_hz "
+                f"({self.start_hz}) by at least a relative span of "
+                f"{_NOISE_MIN_RELATIVE_SPAN:g}"
+            )
+        if isinstance(self.points_per_decade, bool) or not isinstance(
+            self.points_per_decade, Integral
+        ):
+            raise ValueError("noise points_per_decade must be a positive integer")
+        points = int(self.points_per_decade)
+        if not (1 <= points <= _MAX_NGSPICE_INT):
+            raise ValueError(
+                f"noise points_per_decade must be between 1 and {_MAX_NGSPICE_INT}"
+            )
+        object.__setattr__(self, "points_per_decade", points)
+
+
+Analysis: TypeAlias = Op | Dc | Ac | Tran | Noise
+
+
+@dataclass(frozen=True, init=False)
+class Source:
+    """A voltage source of the fixture's own module: its name, its positive
+    and negative terminal nets (`p` and `n`), and its value (DC, AC and
+    waveform), stored as bytes so that mutating a returned `SourceValue`
+    cannot affect the fixture."""
+
+    name: str
+    p: str
+    n: str
+    _value: bytes
+
+    def __init__(
+        self,
+        name: str,
+        p: str,
+        n: str,
+        value: circuit_pb2.SourceValue,
+    ) -> None:
+        object.__setattr__(self, "name", name)
+        object.__setattr__(self, "p", p)
+        object.__setattr__(self, "n", n)
+        object.__setattr__(self, "_value", value.SerializeToString(deterministic=True))
+
+    @property
+    def value(self) -> circuit_pb2.SourceValue:
+        """A copy of the source's value."""
+        return circuit_pb2.SourceValue.FromString(self._value)
 
 
 @dataclass(frozen=True)
@@ -94,74 +241,78 @@ class ProbedNet:
         return ".".join((*self.inside[1:], self.net))
 
 
-@dataclass(frozen=True)
 class Fixture:
-    """A fixture as built, on which an instance measures: its testbench,
-    whose own module's elements and nets are the fixture's and whose
-    instances place the DUT, and the PDK of its condition, whose cells a
-    module of SPICE text, an extracted block's, places (`pdk`; none
-    without one). A type reads it through its roles, `net`, `source` and
-    `probe`, which refuse a role that names what the testbench doesn't have
-    of the role's kind. A simulation that drives a source otherwise says so
-    (`Drive`): the program gives each call a fixture of its own and lowers
-    its simulations from another, which no type sees, so that what a type
-    does to its fixture reaches no request."""
+    """What a measurement type sees of its fixture (`protocol_pb2.FixtureView`):
+    the testbench's own module's nets, its single ground net (`ground`), its
+    voltage sources with their terminals and values, and the probes bound by
+    the file's calls, already resolved by the runner.
 
-    testbench: Block
-    pdk: pdk_pb2.Pdk | None = None
+    A type reads it through its roles, `net`, `source` and `probe`, which
+    refuse a role that names what the view doesn't have of the role's kind.
+    """
+
+    def __init__(self, view: protocol_pb2.FixtureView) -> None:
+        self._nets: tuple[str, ...] = tuple(view.nets)
+        self._nets_set: frozenset[str] = frozenset(self._nets)
+        self._ground: str = view.ground
+        self._sources: dict[str, Source] = {
+            source.name: Source(source.name, source.p, source.n, source.value)
+            for source in view.sources
+        }
+        self._probes: dict[str, ProbedNet] = {
+            probe.path: ProbedNet(tuple(probe.inside), probe.net)
+            for probe in view.probes
+        }
+
+    @property
+    def ground(self) -> str:
+        """The name of the testbench's single GROUND port."""
+        return self._ground
+
+    @property
+    def nets(self) -> tuple[str, ...]:
+        """The testbench's own module's nets."""
+        return self._nets
 
     def net(self, role: roles_pb2.Net) -> str:
         """The name of the net that `role` binds, a net of the testbench's
         own module; raises RoleError where it has none of the name."""
-        if role.name not in self.testbench.module.netlist.nets:
+        if role.name not in self._nets_set:
             raise RoleError(
                 f"the fixture has no net {role.name!r} (its nets: "
-                f"{', '.join(self.testbench.module.netlist.nets)})"
+                f"{', '.join(self._nets)})"
             )
         return role.name
 
-    def source(self, role: roles_pb2.Source) -> circuit_pb2.Device:
-        """A copy of the voltage source that `role` binds, an element of the
-        testbench's own module of the kind `voltage_source`; raises
-        RoleError where it has no element of the name, or one of another
-        kind."""
-        devices = self.testbench.module.netlist.devices
-        device = next((d for d in devices if d.name == role.name), None)
-        if device is None:
+    def source(self, role: roles_pb2.Source) -> Source:
+        """The voltage source that `role` binds, an independent voltage
+        source of the testbench's own module; raises RoleError where the
+        fixture has no voltage source of the name."""
+        found = self._sources.get(role.name)
+        if found is None:
             raise RoleError(
-                f"the fixture has no element {role.name!r} (its elements: "
-                f"{', '.join(d.name for d in devices)})"
+                f"the fixture has no voltage source {role.name!r} (its voltage "
+                f"sources: {', '.join(self._sources)})"
             )
-        kind = device.WhichOneof("kind")
-        if kind != "voltage_source":
-            raise RoleError(
-                f"the fixture's {role.name} is a {kind}, not a voltage source"
-            )
-        found = circuit_pb2.Device()
-        found.CopyFrom(device)
         return found
 
     def probe(self, role: roles_pb2.Probe) -> ProbedNet:
-        """The net inside an instance of the testbench that `role` names by
-        its path, `DUT.tail`, as the simulator walks the testbench to save
-        it (`Simulation.probes`; `ledare.sim.simulator.probed`): a module's
-        net of the name before its instance's, so that `DUT.R1.b` is DUT's
-        net `R1.b`, and in SPICE text, an extracted block's, a net of its
-        netlist, on the fixture's PDK. Raises RoleError where the path
-        names no instance of the testbench's own module and a net inside
-        it. The net itself the simulation saves, which an extracted block
-        holds by its schematic's name (decisions/verification.md, "The
-        extracted netlist retains schematic net names ...")."""
+        """The resolved net inside an instance of the testbench that `role`
+        names by its path, `DUT.tail`. Raises RoleError where the path is
+        not of an instance and a net inside it or wasn't resolved into the
+        fixture's view."""
         if "." not in role.name:
             raise RoleError(
                 f"the probe {role.name!r} isn't a path of an instance and a net "
                 "inside it, as DUT.tail"
             )
-        try:
-            found = probed(self.testbench, role.name, self.pdk)
-        except SimulationError as error:
-            raise RoleError(f"the fixture's {error}") from error
-        return ProbedNet(found.inside, found.net)
+        found = self._probes.get(role.name)
+        if found is None:
+            known = ", ".join(sorted(self._probes))
+            raise RoleError(
+                f"the fixture has no resolved probe {role.name!r} (its probes: {known})"
+            )
+        return found
 
 
 @dataclass(frozen=True, init=False)
@@ -200,25 +351,31 @@ def drive(
     | Sequence[tuple[float, float]]
     | None = None,
 ) -> Drive:
-    """`source` driven at `dc`, `ac` and `transient`, as `parts.vsource`
-    would make its value: a pulse(), a sine(), or piecewise linear (time,
-    value) points."""
-    part = parts.vsource(
-        dc, ac=ac, ac_phase_degrees=ac_phase_degrees, transient=transient
+    """`source` driven at `dc`, `ac` and `transient`, making a
+    `circuit_pb2.SourceValue`: a `Pulse`, a `Sine`, or piecewise linear
+    `(time_s, volts)` points."""
+    value = circuit_pb2.SourceValue(
+        dc=dc, ac_magnitude=ac, ac_phase_degrees=ac_phase_degrees
     )
-    return Drive(source, part.template.voltage_source.value)
+    if isinstance(transient, circuit_pb2.Pulse):
+        value.pulse.CopyFrom(transient)
+    elif isinstance(transient, circuit_pb2.Sine):
+        value.sine.CopyFrom(transient)
+    elif transient is not None:
+        for time_s, level in transient:
+            value.pwl.points.add(time_s=time_s, value=level)
+    return Drive(source, value)
 
 
 @dataclass(frozen=True)
 class Simulation:
     """A simulation that a type plans: its analyses, in their order, each
-    one of the framework's, `Op`, `Dc`, `Ac`, `Tran` or `Noise`, of its
-    instance's fixture at the condition that the plan is given, the nets
-    inside the fixture's instances that it saves (`probes`, as "DUT.mid"),
-    and the sources that it drives otherwise than the fixture (`drives`),
-    each once, as the stages of a comparator's search drive its inputs'
-    sources with each stage's differences. The program takes a copy of it
-    as the plan returns (protocol.py, `taken`)."""
+    one of the API's `Op`, `Dc`, `Ac`, `Tran` or `Noise`, the nets inside
+    the fixture's instances that it saves (`probes`, as "DUT.mid"), and the
+    sources that it drives otherwise than the fixture (`drives`), each once,
+    as the stages of a comparator's search drive its inputs' sources with
+    each stage's differences. The program takes a copy of it as the plan
+    returns (protocol.py, `taken`)."""
 
     analyses: tuple[Analysis, ...]
     probes: tuple[str, ...] = ()
@@ -245,6 +402,181 @@ class Done:
 Plan: TypeAlias = Simulation | tuple[Simulation, ...] | Step
 
 
+def _series_array(
+    series: protocol_pb2.Series,
+) -> npt.NDArray[np.float64] | npt.NDArray[np.complex128]:
+    """Converts a decoded `Series` to a read-only numpy array on demand."""
+    real = np.fromiter(series.real, dtype=np.float64, count=len(series.real))
+    if series.imaginary:
+        imag = np.fromiter(
+            series.imaginary, dtype=np.float64, count=len(series.imaginary)
+        )
+        # Match rawfile.py's complex construction bit-for-bit.
+        values: npt.NDArray[np.float64] | npt.NDArray[np.complex128] = real + 1j * imag
+    else:
+        values = real
+    values.setflags(write=False)
+    return values
+
+
+def _voltage_key(net: str, inside: Sequence[str] = ()) -> str:
+    """The lowercased ngspice voltage vector interior that `Result.v`
+    resolves `(net, inside)` to, preserving case-insensitive reads and the
+    boundary between nested instances and dotted net names."""
+    return ".".join([*(f"x{instance}" for instance in inside), net]).lower()
+
+
+class Result:
+    """The decoded vectors of one analysis (`protocol_pb2.AnalysisResult`),
+    converting each `Series` to a cached read-only numpy array lazily on
+    first read.
+
+    Nets are those of the testbench's top module; nets inside instances are
+    given with the path of instance names, e.g. `v("mid", inside=["DUT"])`,
+    and must have been named in the simulation's `probes` ("DUT.mid").
+    Currents are of the testbench's voltage sources, by their name.
+    `AnalysisResult.ground` is required and returns read-only zeros without
+    a stored vector.
+    """
+
+    def __init__(self, message: protocol_pb2.AnalysisResult) -> None:
+        if not message.ground:
+            raise ValueError("an analysis result names no ground")
+        _check_series_length(message.sweep, "sweep")
+        voltages: dict[str, protocol_pb2.Series] = {}
+        for entry in message.voltages:
+            _check_series_length(entry.values, f"voltage {entry.name!r}")
+            voltages[_voltage_key(entry.name)] = entry.values
+        for probe in message.probes:
+            key = _voltage_key(probe.net, probe.inside)
+            _check_series_length(probe.values, f"probe {key!r}")
+            voltages[key] = probe.values
+        currents: dict[str, protocol_pb2.Series] = {}
+        for entry in message.currents:
+            _check_series_length(entry.values, f"current {entry.name!r}")
+            currents[entry.name.lower()] = entry.values
+        if message.HasField("output_noise"):
+            _check_series_length(message.output_noise, "output_noise")
+        if message.HasField("input_noise"):
+            _check_series_length(message.input_noise, "input_noise")
+        self._message = message
+        self._ground = message.ground
+        self._voltages = voltages
+        self._currents = currents
+        self._x: npt.NDArray[np.float64] | None = None
+        self._zeros: npt.NDArray[np.float64] | None = None
+        self._onoise: npt.NDArray[np.float64] | None = None
+        self._inoise: npt.NDArray[np.float64] | None = None
+        self._voltage_arrays: dict[
+            str, npt.NDArray[np.float64] | npt.NDArray[np.complex128]
+        ] = {}
+        self._current_arrays: dict[
+            str, npt.NDArray[np.float64] | npt.NDArray[np.complex128]
+        ] = {}
+
+    def __repr__(self) -> str:
+        return f"Result(points={len(self._message.sweep.real)})"
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, Result):
+            return NotImplemented
+        return self._message == other._message
+
+    @property
+    def x(self) -> npt.NDArray[np.float64]:
+        """The swept variable: time, frequency or the DC sweep value."""
+        if self._x is None:
+            # Match rawfile.py's real extraction bit-for-bit on complex sweeps
+            # (including signed zeros and NaNs).
+            array = np.real(_series_array(self._message.sweep)).astype(np.float64)
+            array.setflags(write=False)
+            self._x = array
+        return self._x
+
+    def v(
+        self, net: str, inside: Sequence[str] = ()
+    ) -> npt.NDArray[np.float64] | npt.NDArray[np.complex128]:
+        """The voltage of a net. Complex for AC analyses."""
+        if not inside and net.lower() == self._ground.lower():
+            if self._zeros is None:
+                zeros = np.zeros(len(self._message.sweep.real), dtype=np.float64)
+                zeros.setflags(write=False)
+                self._zeros = zeros
+            return self._zeros
+        key = _voltage_key(net, inside)
+        cached = self._voltage_arrays.get(key)
+        if cached is not None:
+            return cached
+        series = self._voltages.get(key)
+        if series is None:
+            known = ", ".join(sorted(f"v({name})" for name in self._voltages))
+            raise KeyError(
+                f"no vector {f'v({key})'!r} in the results (they have: {known}); nets "
+                "inside instances must be named in the simulation's probes"
+            )
+        array = _series_array(series)
+        self._voltage_arrays[key] = array
+        return array
+
+    def i(self, source: str) -> npt.NDArray[np.float64] | npt.NDArray[np.complex128]:
+        """The current through voltage source `source`, from p through the
+        source to n."""
+        key = source.lower()
+        cached = self._current_arrays.get(key)
+        if cached is not None:
+            return cached
+        series = self._currents.get(key)
+        if series is None:
+            known = ", ".join(sorted(f"i(v{name})" for name in self._currents))
+            raise KeyError(
+                f"no vector {f'i(v{source})'!r} in the results (they have: {known})"
+            )
+        array = _series_array(series)
+        self._current_arrays[key] = array
+        return array
+
+    def scalar_v(self, net: str, inside: Sequence[str] = ()) -> float:
+        """The voltage of a net in an operating point analysis."""
+        return float(np.real(self.v(net, inside))[0])
+
+    def scalar_i(self, source: str) -> float:
+        """The current through a source in an operating point analysis."""
+        return float(np.real(self.i(source))[0])
+
+    @property
+    def onoise(self) -> npt.NDArray[np.float64]:
+        """The output noise spectral density of a noise analysis, in V/sqrt(Hz)."""
+        if self._onoise is None:
+            if not self._message.HasField("output_noise"):
+                raise KeyError("no output_noise spectrum in the results")
+            array = np.real(_series_array(self._message.output_noise)).astype(
+                np.float64
+            )
+            array.setflags(write=False)
+            self._onoise = array
+        return self._onoise
+
+    @property
+    def inoise(self) -> npt.NDArray[np.float64]:
+        """The input-referred noise spectral density of a noise analysis,
+        in V/sqrt(Hz)."""
+        if self._inoise is None:
+            if not self._message.HasField("input_noise"):
+                raise KeyError("no input_noise spectrum in the results")
+            array = np.real(_series_array(self._message.input_noise)).astype(np.float64)
+            array.setflags(write=False)
+            self._inoise = array
+        return self._inoise
+
+
+def _check_series_length(series: protocol_pb2.Series, what: str) -> None:
+    if series.imaginary and len(series.imaginary) != len(series.real):
+        raise ValueError(
+            f"{what} has {len(series.real)} real values and "
+            f"{len(series.imaginary)} imaginary values"
+        )
+
+
 @dataclass(frozen=True)
 class Results:
     """The results of an instance's last stage: each of its simulations',
@@ -261,11 +593,10 @@ class MeasurementType(Protocol[P, R]):
 
     `parameters` is its parameters message, whose quantities state their
     dimensions and whose role fields (`roles`) are its interface, and
-    `result` its result message. `plan` gives an instance's simulations at
-    `condition` on `fixture`, of a search its first `Step`; `extract` its
-    result from their results, leaving unset a figure that it can't find,
-    as a crossing that never comes, and raising for a result that it can't
-    read at all."""
+    `result` its result message. `plan` gives an instance's simulations on
+    `fixture`, of a search its first `Step`; `extract` its result from
+    their results, leaving unset a figure that it can't find, as a crossing
+    that never comes, and raising for a result that it can't read at all."""
 
     @property
     def parameters(self) -> type[P]: ...
@@ -273,7 +604,7 @@ class MeasurementType(Protocol[P, R]):
     @property
     def result(self) -> type[R]: ...
 
-    def plan(self, parameters: P, fixture: Fixture, condition: Condition) -> Plan: ...
+    def plan(self, parameters: P, fixture: Fixture) -> Plan: ...
 
     def extract(self, parameters: P, fixture: Fixture, results: Results) -> R: ...
 
@@ -307,7 +638,7 @@ class Search(MeasurementType[P, R], Protocol):
     def max_stages(self) -> int: ...
 
     def advance(
-        self, parameters: P, fixture: Fixture, condition: Condition, results: Results
+        self, parameters: P, fixture: Fixture, results: Results
     ) -> Step | Done: ...
 
 

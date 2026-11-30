@@ -1,0 +1,624 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
+
+package(default_visibility = ["//ledare:users"])
+
+# Ledare's library of measurement types.
+
+proto_library(
+    name = "amplifier_offset_proto",
+    srcs = ["amplifier_offset.proto"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/spec/measurements:roles_proto",
+    ],
+)
+
+proto_library(
+    name = "output_noise_proto",
+    srcs = ["output_noise.proto"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/spec/measurements:roles_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "output_noise",
+    src = "output_noise.py",
+    parameters = ":output_noise_proto",
+    result = ":output_noise_proto",
+    deps = [
+        "//ledare/quantity",
+        "@pypi//numpy",
+    ],
+)
+
+ledare_measurement(
+    name = "amplifier_offset",
+    src = "amplifier_offset.py",
+    parameters = ":amplifier_offset_proto",
+    result = ":amplifier_offset_proto",
+    deps = [
+        "//ledare/quantity",
+    ],
+)
+
+proto_library(
+    name = "operating_point_proto",
+    srcs = ["operating_point.proto"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/spec/measurements:roles_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "operating_point",
+    src = "operating_point.py",
+    parameters = ":operating_point_proto",
+    result = ":operating_point_proto",
+    deps = [
+        "//ledare/quantity",
+    ],
+)
+
+# The figures of a gain read from an AC analysis, OpenLoopResponse's and
+# LoopGain's one result, and what the two share: their analysis, their
+# response and the figures of its gain, which each makes otherwise; and
+# LowPassResponse's analysis and response, of which it reports other
+# figures.
+proto_library(
+    name = "gain_proto",
+    srcs = ["gain.proto"],
+    deps = ["//ledare/quantity:quantity_proto"],
+)
+
+py_proto_library(
+    name = "gain_py_pb2",
+    deps = [":gain_proto"],
+)
+
+py_library(
+    name = "gain",
+    srcs = ["gain.py"],
+    deps = [
+        ":gain_py_pb2",
+        ":low_pass_response_py_pb2",
+        "//ledare/quantity",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:analysis",
+        "//ledare/spec/measurements:roles_py_pb2",
+        "@pypi//numpy",
+    ],
+)
+
+proto_library(
+    name = "open_loop_response_proto",
+    srcs = ["open_loop_response.proto"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/spec/measurements:roles_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "open_loop_response",
+    src = "open_loop_response.py",
+    parameters = ":open_loop_response_proto",
+    result = ":gain_proto",
+    deps = [
+        ":gain",
+    ],
+)
+
+proto_library(
+    name = "loop_gain_proto",
+    srcs = ["loop_gain.proto"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/spec/measurements:roles_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "loop_gain",
+    src = "loop_gain.py",
+    parameters = ":loop_gain_proto",
+    result = ":gain_proto",
+    deps = [
+        ":gain",
+    ],
+)
+
+proto_library(
+    name = "low_pass_response_proto",
+    srcs = ["low_pass_response.proto"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/spec/measurements:roles_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "low_pass_response",
+    src = "low_pass_response.py",
+    parameters = ":low_pass_response_proto",
+    result = ":low_pass_response_proto",
+    deps = [
+        ":gain",
+        "//ledare/quantity",
+        "//ledare/spec/measurements:analysis",
+        "@pypi//numpy",
+    ],
+)
+
+proto_library(
+    name = "energy_per_cycle_proto",
+    srcs = ["energy_per_cycle.proto"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/spec/measurements:roles_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "energy_per_cycle",
+    src = "energy_per_cycle.py",
+    parameters = ":energy_per_cycle_proto",
+    result = ":energy_per_cycle_proto",
+    deps = [
+        "//ledare/quantity",
+        "//ledare/spec/measurements:analysis",
+        "@pypi//numpy",
+    ],
+)
+
+proto_library(
+    name = "switched_capacitor_step_proto",
+    srcs = ["switched_capacitor_step.proto"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/spec/measurements:roles_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "switched_capacitor_step",
+    src = "switched_capacitor_step.py",
+    parameters = ":switched_capacitor_step_proto",
+    result = ":switched_capacitor_step_proto",
+    deps = [
+        "//ledare/quantity",
+        "//ledare/spec/measurements:analysis",
+        "@pypi//numpy",
+    ],
+)
+
+proto_library(
+    name = "differential_low_pass_response_proto",
+    srcs = ["differential_low_pass_response.proto"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/spec/measurements:roles_proto",
+    ],
+)
+
+# LowPassResponse's figures of a fixture driven and read differentially,
+# whose result it shares.
+ledare_measurement(
+    name = "differential_low_pass_response",
+    src = "differential_low_pass_response.py",
+    parameters = ":differential_low_pass_response_proto",
+    result = ":low_pass_response_proto",
+    deps = [
+        ":gain",
+        "@pypi//numpy",
+    ],
+)
+
+proto_library(
+    name = "swept_offset_proto",
+    srcs = ["swept_offset.proto"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/spec/measurements:roles_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "swept_offset",
+    src = "swept_offset.py",
+    parameters = ":swept_offset_proto",
+    result = ":swept_offset_proto",
+    deps = [
+        "//ledare/quantity",
+        "//ledare/spec/measurements:analysis",
+        "@pypi//numpy",
+    ],
+)
+
+proto_library(
+    name = "logic_transfer_proto",
+    srcs = ["logic_transfer.proto"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/spec/measurements:roles_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "logic_transfer",
+    src = "logic_transfer.py",
+    parameters = ":logic_transfer_proto",
+    result = ":logic_transfer_proto",
+    deps = [
+        "//ledare/quantity",
+        "//ledare/spec/measurements:analysis",
+        "@pypi//numpy",
+    ],
+)
+
+proto_library(
+    name = "propagation_delay_proto",
+    srcs = ["propagation_delay.proto"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/spec/measurements:roles_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "propagation_delay",
+    src = "propagation_delay.py",
+    parameters = ":propagation_delay_proto",
+    result = ":propagation_delay_proto",
+    deps = [
+        "//ledare/quantity",
+        "//ledare/spec/measurements:analysis",
+        "@pypi//numpy",
+    ],
+)
+
+proto_library(
+    name = "input_recovery_proto",
+    srcs = ["input_recovery.proto"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/spec/measurements:roles_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "input_recovery",
+    src = "input_recovery.py",
+    parameters = ":input_recovery_proto",
+    result = ":input_recovery_proto",
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/quantity",
+        "//ledare/spec/measurements:analysis",
+        "@pypi//numpy",
+    ],
+)
+
+# What the comparators' types share: their fixture's clock, their
+# stimulus, their transient and their readings of its cycles, the double
+# tail's Python bench's arithmetic (comparator.py).
+py_library(
+    name = "comparator",
+    srcs = ["comparator.py"],
+    deps = [
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:analysis",
+        "//ledare/spec/measurements:roles_py_pb2",
+        "@pypi//numpy",
+    ],
+)
+
+proto_library(
+    name = "comparator_cycles_proto",
+    srcs = ["comparator_cycles.proto"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/spec/measurements:roles_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "comparator_cycles",
+    src = "comparator_cycles.py",
+    parameters = ":comparator_cycles_proto",
+    result = ":comparator_cycles_proto",
+    deps = [
+        ":comparator",
+        "//ledare/quantity",
+        "//ledare/spec/measurements:analysis",
+        "@pypi//numpy",
+    ],
+)
+
+proto_library(
+    name = "comparator_offset_proto",
+    srcs = ["comparator_offset.proto"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/spec/measurements:roles_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "comparator_offset",
+    src = "comparator_offset.py",
+    parameters = ":comparator_offset_proto",
+    result = ":comparator_offset_proto",
+    deps = [
+        ":comparator",
+        "//ledare/quantity",
+        "@pypi//numpy",
+    ],
+)
+
+proto_library(
+    name = "regeneration_offset_proto",
+    srcs = ["regeneration_offset.proto"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/spec/measurements:roles_proto",
+    ],
+)
+
+ledare_measurement(
+    name = "regeneration_offset",
+    src = "regeneration_offset.py",
+    parameters = ":regeneration_offset_proto",
+    result = ":regeneration_offset_proto",
+    deps = [
+        ":comparator",
+        "//ledare/quantity",
+        "@pypi//numpy",
+    ],
+)
+
+# ComparatorCycles run as its program on an ideal comparator whose figures
+# its circuit gives, one transient of four cycles, and the plans and the
+# readings that it refuses. Small: 1.9 s in a full `bazel test //...`
+# (2026-11-20), four times which a small test's 60 s holds.
+py_test(
+    name = "comparator_cycles_test",
+    size = "small",
+    srcs = ["comparator_cycles_test.py"],
+    data = [":comparator_cycles_program"],
+    deps = [
+        ":comparator",
+        ":comparator_cycles_library",
+        ":comparator_cycles_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/sim:simulator",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:analysis",
+        "//ledare/spec/measurements:figure_py_pb2",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/spec/measurements:roles_py_pb2",
+        "//ledare/spec/measurements/framework:decode",
+        "//ledare/spec/measurements/framework:measured",
+        "//ledare/spec/measurements/framework:protocol",
+        "//tools/python:protobuf",
+        "@pypi//numpy",
+    ],
+)
+
+# The comparators' types run as their programs on a StrongARM latch of
+# gf180mcuD's transistors, symmetric and with a source at its positive
+# input's gate. Small: 7.0 s in a full `bazel test //...` (2026-11-20),
+# four times which a small test's 60 s holds.
+py_test(
+    name = "comparator_latch_test",
+    size = "small",
+    srcs = ["comparator_latch_test.py"],
+    data = [
+        ":comparator_cycles_program",
+        ":comparator_offset_program",
+        ":regeneration_offset_program",
+    ],
+    deps = [
+        ":comparator_cycles_py_pb2",
+        ":comparator_offset_library",
+        ":comparator_offset_py_pb2",
+        ":regeneration_offset_py_pb2",
+        "//ledare:units",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "//ledare/spec:preparation_py_pb2",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:analysis",
+        "//ledare/spec/measurements:figure_py_pb2",
+        "//ledare/spec/measurements:harness_library",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/spec/measurements:roles_py_pb2",
+        "//ledare/spec/measurements/framework:compile_library",
+        "//ledare/spec/measurements/framework:decode",
+        "//ledare/spec/measurements/framework:measured",
+        "//ledare/spec/measurements/framework:protocol",
+        "//tools/python:protobuf",
+        "@pypi//numpy",
+    ],
+)
+
+# Each library type's program, planning and extracting, on an ideal
+# amplifier or RC low-pass, single-ended or differential, or a divider of
+# gf180mcuD's resistors, simulated with its models, whose sections each
+# deck includes: ten instances, two program runs and a simulation each, and
+# four plans refused; the energy of a cycle, of a pulse into a capacitor
+# and of a supply, four instances in two program runs, three simulated; and
+# a switched-capacitor stage's step, two instances in two program runs, one
+# simulated.
+py_test(
+    name = "library_test",
+    size = "small",
+    srcs = ["library_test.py"],
+    data = [
+        ":amplifier_offset_program",
+        ":differential_low_pass_response_program",
+        ":energy_per_cycle_program",
+        ":loop_gain_program",
+        ":low_pass_response_program",
+        ":open_loop_response_program",
+        ":operating_point_program",
+        ":output_noise_program",
+        ":switched_capacitor_step_program",
+    ],
+    deps = [
+        ":amplifier_offset_py_pb2",
+        ":differential_low_pass_response_py_pb2",
+        ":energy_per_cycle_py_pb2",
+        ":gain_py_pb2",
+        ":loop_gain_py_pb2",
+        ":low_pass_response_py_pb2",
+        ":open_loop_response_py_pb2",
+        ":operating_point_py_pb2",
+        ":output_noise_library",
+        ":output_noise_py_pb2",
+        ":switched_capacitor_step_library",
+        ":switched_capacitor_step_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:analysis",
+        "//ledare/spec/measurements:figure_py_pb2",
+        "//ledare/spec/measurements:harness_library",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/spec/measurements:roles_py_pb2",
+        "//ledare/spec/measurements/framework:compile_library",
+        "//ledare/spec/measurements/framework:decode",
+        "//ledare/spec/measurements/framework:measured",
+        "//ledare/spec/measurements/framework:protocol",
+        "//tools/python:protobuf",
+        "@pypi//numpy",
+    ],
+)
+
+# LogicTransfer run as its program on two ideal gates whose transfer
+# curves are lines, simulated with gf180mcuD's models: three instances,
+# two program runs and a DC sweep each, and a plan refused.
+py_test(
+    name = "logic_transfer_test",
+    size = "small",
+    srcs = ["logic_transfer_test.py"],
+    data = [":logic_transfer_program"],
+    deps = [
+        ":logic_transfer_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/spec/measurements:figure_py_pb2",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/spec/measurements:roles_py_pb2",
+        "//ledare/spec/measurements/framework:measured",
+        "@pypi//numpy",
+    ],
+)
+
+# PropagationDelay run as its program on two ideal gates of an RC delay,
+# one behind an ideal inverter, simulated with gf180mcuD's models: two
+# instances, two program runs and a transient each.
+py_test(
+    name = "propagation_delay_test",
+    size = "small",
+    srcs = ["propagation_delay_test.py"],
+    data = [":propagation_delay_program"],
+    deps = [
+        ":propagation_delay_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:analysis",
+        "//ledare/spec/measurements:figure_py_pb2",
+        "//ledare/spec/measurements:harness_library",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/spec/measurements:roles_py_pb2",
+        "//ledare/spec/measurements/framework:decode",
+        "//ledare/spec/measurements/framework:measured",
+        "//ledare/spec/measurements/framework:protocol",
+        "@pypi//numpy",
+    ],
+)
+
+# SweptOffset run as its program on an amplifier of two ideal
+# transconductances whose inputs a source sets apart, simulated with
+# gf180mcuD's models: two instances, two program runs and a simulation
+# each.
+py_test(
+    name = "swept_offset_test",
+    size = "small",
+    srcs = ["swept_offset_test.py"],
+    data = [":swept_offset_program"],
+    deps = [
+        ":swept_offset_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/spec/measurements:figure_py_pb2",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/spec/measurements:roles_py_pb2",
+        "//ledare/spec/measurements/framework:measured",
+        "@pypi//numpy",
+    ],
+)
+
+# InputRecovery run as its program on resistive fixtures beside a divider of
+# gf180mcuD's resistors, whose middle a probe reads, simulated with its
+# models: extraction, figures with and without bounded nodes (multi-collection
+# curves serving both `least` and `greatest`), asymmetric offsets selecting
+# either small-input reading, and output opening ranges across positive,
+# negative, equal and zero readings.
+py_test(
+    name = "input_recovery_test",
+    size = "small",
+    srcs = ["input_recovery_test.py"],
+    data = [":input_recovery_program"],
+    deps = [
+        ":input_recovery_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/spec/measurements:figure_py_pb2",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/spec/measurements:roles_py_pb2",
+        "//ledare/spec/measurements/framework:measured",
+        "@pypi//numpy",
+    ],
+)

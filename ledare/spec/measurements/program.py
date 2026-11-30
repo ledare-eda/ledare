@@ -17,15 +17,15 @@ a file of requests (protocol.proto's `Requests`) and writes their responses
 One run serves every instance of its type in an action. A `plan` or
 `advance` response writes what the type planned as data (`Planned.plans`,
 with `Planned.state` for a search's stage) and compiles nothing; the
-framework's deck compiler (compile.py) compiles those plans into
+framework's deck compiler (framework/compile.py) compiles those plans into
 `PlannedSimulation`s. Each request is answered on its own: one whose
-parameters aren't the type's, whose roles its fixture doesn't have, whose
-call the type raises in, or whose advance would plan a stage past the
+parameters aren't the type's, whose roles its fixture view doesn't have,
+whose call the type raises in, or whose advance would plan a stage past the
 type's `max_stages`, is answered with its error, and the others as they
-would be alone, as nothing that a type does to the fixture that it is
-given, or keeps of it, reaches a request (`respond`). A show, which a spec
-view's actions alone call, of a type that has `show`, is answered with its
-figure, which `figure.check` holds to the result (`Shows`). With
+would be alone, as nothing that a type does to the fixture view that it is
+given, or keeps of it, reaches any other request (`respond`). A show, which
+a spec view's actions alone call, of a type that has `show`, is answered
+with its figure, which `figure.check` holds to the result (`Shows`). With
 `--describe=<path>`, it writes its type's description (`describe`) instead,
 which `ledare_measurement` makes at build time. The responses are
 deterministic: an error's traceback names files by their paths in the
@@ -44,14 +44,10 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from google.protobuf.descriptor import Descriptor, FileDescriptor
 from google.protobuf.message import Message
 
-from ledare.circuit import circuit_pb2
-from ledare.descriptor_set import add_files
-from ledare.pdk import pdk_pb2
-from ledare.pdk.pdk import Pdk
 from ledare.quantity import quantity
-from ledare.spec.conditions import Condition
 from ledare.spec.measurements import description_pb2, figure, protocol_pb2
 from ledare.spec.measurements.measurement_type import (
     Done,
@@ -65,8 +61,6 @@ from ledare.spec.measurements.measurement_type import (
 )
 from ledare.spec.measurements.protocol import (
     ProtocolError,
-    condition_of,
-    fixture_of,
     is_transient,
     pack,
     portable_error,
@@ -75,6 +69,26 @@ from ledare.spec.measurements.protocol import (
     state_proto,
     unpack,
 )
+
+
+def _add_files(files: Any, *messages: Descriptor) -> None:
+    """Adds to `files`, a FileDescriptorSet, the files of `messages` and
+    every file that they import, each once, after what it imports."""
+    ordered: list[FileDescriptor] = []
+    seen: set[str] = set()
+
+    def visit(file: FileDescriptor) -> None:
+        if file.name in seen:
+            return
+        seen.add(file.name)
+        for imported in file.dependencies:
+            visit(imported)
+        ordered.append(file)
+
+    for message in messages:
+        visit(message.file)
+    for file in ordered:
+        file.CopyToProto(files.file.add())
 
 
 def _simulations(
@@ -127,46 +141,18 @@ def _checked(measurement_type: MeasurementType[Any, Any], result: object) -> Mes
 
 
 class _Given:
-    """What a file's requests give their calls: each call's type a view of
-    its own of its fixture and of its condition's PDK, each made from the
-    requests' message, so that nothing that a type does to a view, during
-    its call or after it, kept from one call to another, reaches any other
-    request or the requests themselves."""
+    """What a file's requests give their calls: each call's type a `Fixture`
+    of its own from `requests.views`, made fresh from the requests' message,
+    so that nothing that a type does to a view reaches any other request."""
 
     def __init__(self, requests: protocol_pb2.Requests) -> None:
-        self.fixtures = requests.fixtures
-        self.descriptor = (
-            requests.pdk.SerializeToString(deterministic=True)
-            if requests.HasField("pdk")
-            else None
-        )
-
-    def _pdk(self) -> Pdk | None:
-        descriptor = self._descriptor()
-        return None if descriptor is None else Pdk(descriptor)
-
-    def _descriptor(self) -> pdk_pb2.Pdk | None:
-        if self.descriptor is None:
-            return None
-        return pdk_pb2.Pdk.FromString(self.descriptor)
-
-    def _fixture(self, name: str) -> protocol_pb2.Fixture:
-        if name not in self.fixtures:
-            raise ProtocolError(f"the requests have no fixture {name!r}")
-        return self.fixtures[name]
+        self.views = requests.views
 
     def view(self, name: str) -> Fixture:
-        """A view of fixture `name` for a call's type, its own, on a PDK
-        of its own."""
-        return fixture_of(self._fixture(name), self._descriptor())
-
-    def condition(self, message: protocol_pb2.Condition, call: str) -> Condition:
-        """The condition of `message` for a call's type, on a PDK of its
-        own; raises ProtocolError where the requests name no PDK."""
-        view = self._pdk()
-        if view is None:
-            raise ProtocolError(f"{call} requests name no PDK")
-        return condition_of(message, view)
+        """A `Fixture` view of fixture `name` for a call's type."""
+        if name not in self.views:
+            raise ProtocolError(f"the requests have no fixture view {name!r}")
+        return Fixture(self.views[name])
 
 
 def respond(
@@ -174,8 +160,7 @@ def respond(
 ) -> protocol_pb2.Responses:
     """The responses to `requests`, calls on instances of `measurement_type`,
     one a request in their order: what each call gives, or its error. Each
-    call's type is given views of its own of its fixture and its PDK
-    (`_Given`)."""
+    call's type is given a fixture view of its own (`_Given`)."""
     given = _Given(requests)
     return protocol_pb2.Responses(
         responses=[
@@ -198,23 +183,13 @@ def _max_stages(measurement_type: MeasurementType[Any, Any]) -> int:
     return found
 
 
-def _ground(fixture: Fixture) -> str:
-    """The single ground port name of `fixture`'s testbench, or "" if none."""
-    grounds = [
-        port.name
-        for port in fixture.testbench.module.ports
-        if port.role == circuit_pb2.Port.GROUND
-    ]
-    return grounds[0] if len(grounds) == 1 else ""
-
-
 def _respond(
     measurement_type: MeasurementType[Any, Any],
     request: protocol_pb2.Request,
     given: _Given,
 ) -> protocol_pb2.Response:
-    """The response to `request`, its type given views of its fixture and
-    its condition, as `given` makes them."""
+    """The response to `request`, its type given a `Fixture` view of its
+    fixture as `given` makes it."""
     response = protocol_pb2.Response(id=request.id)
     name = type(measurement_type).__name__
     search = isinstance(measurement_type, Search)
@@ -224,8 +199,7 @@ def _respond(
         bound_roles(parameters, fixture)
         match request.WhichOneof("call"):
             case "plan":
-                condition = given.condition(request.plan.condition, "a plan's")
-                plan = measurement_type.plan(parameters, fixture, condition)
+                plan = measurement_type.plan(parameters, fixture)
                 response.planned.CopyFrom(_simulations(measurement_type, plan, search))
             case "advance":
                 if not isinstance(measurement_type, Search):
@@ -237,12 +211,10 @@ def _respond(
                         f"{name}, request {request.id!r}: an advance from stage "
                         f"{advance.stage}, of a search of at most {limit}"
                     )
-                condition = given.condition(advance.condition, "an advance's")
                 step = measurement_type.advance(
                     parameters,
                     fixture,
-                    condition,
-                    results_of(advance.results, advance.state, ground=_ground(fixture)),
+                    results_of(advance.results, advance.state),
                 )
                 if isinstance(step, Done):
                     response.done.CopyFrom(state_proto(step.state))
@@ -261,7 +233,7 @@ def _respond(
                 result = measurement_type.extract(
                     parameters,
                     fixture,
-                    results_of(extract.results, extract.state, ground=_ground(fixture)),
+                    results_of(extract.results, extract.state),
                 )
                 response.result.CopyFrom(pack(_checked(measurement_type, result)))
             case "show":
@@ -273,7 +245,7 @@ def _respond(
                 shown = shows(
                     parameters,
                     fixture,
-                    results_of(show.results, show.state, ground=_ground(fixture)),
+                    results_of(show.results, show.state),
                     result,
                 )
                 if not isinstance(shown, figure.Figure):
@@ -311,7 +283,7 @@ def describe(
     )
     if callable(getattr(measurement_type, "show", None)):
         found.shows = True
-    add_files(found.files, parameters, result)
+    _add_files(found.files, parameters, result)
     for field, (role, repeated) in roles(measurement_type.parameters).items():
         found.roles.add(field=field, type=role.value, repeated=repeated)
     return found

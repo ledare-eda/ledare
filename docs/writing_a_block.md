@@ -1359,9 +1359,9 @@ _SPEC_OF_DATA = spec_of_data(
     requirements_type = "blocks.inverter.InverterRequirements",
     spec = "inverter.spec",
     types = [
-        "//ledare/spec/measurements:energy_per_cycle",
-        "//ledare/spec/measurements:logic_transfer",
-        "//ledare/spec/measurements:propagation_delay",
+        "//ledare/spec/measurements/library:energy_per_cycle",
+        "//ledare/spec/measurements/library:logic_transfer",
+        "//ledare/spec/measurements/library:propagation_delay",
     ],
 )
 

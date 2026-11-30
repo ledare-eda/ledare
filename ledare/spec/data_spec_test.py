@@ -46,7 +46,7 @@ from ledare.sim.simulator import Tran
 from ledare.spec import data_spec, data_spec_pb2, preparation
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.data_spec import MODULE, Files, spec_class
-from ledare.spec.measurements.protocol import fixture_proto
+from ledare.spec.measurements.framework.protocol import fixture_proto
 from ledare.spec.spec import (
     Spec,
     activities,
@@ -106,7 +106,7 @@ def _files(
         descriptors=_runfile(f"{fixture}/loaded_descriptors.binpb"),
         types={
             "operating_point": _runfile(
-                "ledare/spec/measurements/operating_point_description.binpb"
+                "ledare/spec/measurements/library/operating_point_description.binpb"
             )
         },
         parameters_type="ledare.Length",

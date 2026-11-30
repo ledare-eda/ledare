@@ -22,21 +22,23 @@ from blocks.current_dac.measurements.code_transfer_pb2 import (
     TransferCurve,
 )
 from ledare.circuit import circuit_pb2
-from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
-from ledare.sim import rawfile
-from ledare.sim.simulator import Op, Result
-from ledare.spec.conditions import nominal
-from ledare.spec.measurements import figure
+from ledare.spec.measurements import figure, protocol_pb2
 from ledare.spec.measurements.figure_pb2 import CurveKind
-from ledare.spec.measurements.measurement_type import Fixture, Results, RoleError
+from ledare.spec.measurements.framework.decode import fixture_view
+from ledare.spec.measurements.framework.protocol import fixture_proto
+from ledare.spec.measurements.measurement_type import (
+    Fixture,
+    Op,
+    Result,
+    Results,
+    RoleError,
+)
 from ledare.spec.measurements.roles_pb2 import Net, Source
 
 _REFERENCE_A = 5e-6
-# The nominal condition, which a plan is given and reads nothing of.
-(_CONDITION,) = nominal.resolve(pdk_lib.load("gf180mcuD"))
 _SUPPLY_V = 3.3
 _CONTROLS = ("VA", "VAN", "VB", "VBN", "VC", "VCN")
 
@@ -81,7 +83,7 @@ def _fixture() -> Fixture:
     for net in ("outp", "outn", "ibias", *(c.lower() for c in _CONTROLS)):
         netlist.add("R" + net.upper(), parts.resistor(1e3), a=net, b="gnd")
     block: Block = netlist.build("fixture", [ground("gnd")])
-    return Fixture(block)
+    return Fixture(fixture_view(fixture_proto(block)))
 
 
 def _parameters(controls: tuple[str, ...] = _CONTROLS) -> CodeTransferParameters:
@@ -167,7 +169,7 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(levels(0, 6, 3.0), [0.0, 3.0, 0.0, 3.0, 0.0, 3.0])
 
     def test_an_operating_point_a_code_its_controls_driven(self) -> None:
-        simulations = CodeTransfer().plan(_parameters(), _fixture(), _CONDITION)
+        simulations = CodeTransfer().plan(_parameters(), _fixture())
         self.assertEqual(len(simulations), 8)
         for code, simulation in enumerate(simulations):
             with self.subTest(code=code):
@@ -179,11 +181,9 @@ class PlanTest(unittest.TestCase):
 
     def test_its_roles_are_refused_where_the_fixture_lacks_them(self) -> None:
         with self.assertRaisesRegex(RoleError, "in pairs"):
-            CodeTransfer().plan(_parameters(_CONTROLS[:5]), _fixture(), _CONDITION)
-        with self.assertRaisesRegex(RoleError, "no element 'VD'"):
-            CodeTransfer().plan(
-                _parameters((*_CONTROLS[:5], "VD")), _fixture(), _CONDITION
-            )
+            CodeTransfer().plan(_parameters(_CONTROLS[:5]), _fixture())
+        with self.assertRaisesRegex(RoleError, "no voltage source 'VD'"):
+            CodeTransfer().plan(_parameters((*_CONTROLS[:5], "VD")), _fixture())
 
 
 def _results(
@@ -198,14 +198,27 @@ def _results(
     for outp, outn, vin, isup in zip(
         outp_a, outn_a, input_voltage_v, supply_current_a, strict=True
     ):
-        vectors: dict[str, np.ndarray] = {
-            "i(vap)": np.array([outp]),
-            "i(van)": np.array([outn]),
-            "i(vvdd)": np.array([-isup]),
-            "v(ibias)": np.array([vin]),
-        }
-        plot = rawfile.Plot("operating point", vectors, list(vectors))
-        sessions.append((Result(Op(), plot),))
+        analysis_result = protocol_pb2.AnalysisResult(
+            sweep=protocol_pb2.Series(real=[0.0]),
+            voltages=[
+                protocol_pb2.Named(
+                    name="ibias", values=protocol_pb2.Series(real=[float(vin)])
+                )
+            ],
+            currents=[
+                protocol_pb2.Named(
+                    name="AP", values=protocol_pb2.Series(real=[float(outp)])
+                ),
+                protocol_pb2.Named(
+                    name="AN", values=protocol_pb2.Series(real=[float(outn)])
+                ),
+                protocol_pb2.Named(
+                    name="VDD", values=protocol_pb2.Series(real=[float(-isup)])
+                ),
+            ],
+            ground="gnd",
+        )
+        sessions.append((Result(analysis_result),))
     return Results(sessions=tuple(sessions))
 
 

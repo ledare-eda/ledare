@@ -45,7 +45,7 @@ ledare_block(
         parameters_type = "ledare.NoParameters",
         requirements_type = "ledare.NoRequirements",
         spec = "resistor.spec",
-        types = ["//ledare/spec/measurements:operating_point"],
+        types = ["//ledare/spec/measurements/library:operating_point"],
     ),
 )
 
@@ -247,7 +247,7 @@ ledare_block(
         requirements_type = "ledare.NoRequirements",
         # The resistor's spec, which it measures as the resistor's own does.
         spec = "resistor.spec",
-        types = ["//ledare/spec/measurements:operating_point"],
+        types = ["//ledare/spec/measurements/library:operating_point"],
     ),
     deps = [":parent_py_pb2"],
 )

@@ -52,8 +52,6 @@ ledare_measurement(
     result = ":capacitor_weights_proto",
     deps = [
         "//ledare/quantity",
-        "//ledare/sim:simulator",
-        "//ledare/spec:conditions",
         "@pypi//numpy",
     ],
 )
@@ -79,12 +77,13 @@ py_test(
         "//ledare/sim:simulator",
         "//ledare/spec:conditions",
         "//ledare/spec/measurements",
-        "//ledare/spec/measurements:compile_library",
-        "//ledare/spec/measurements:decode",
         "//ledare/spec/measurements:figure_py_pb2",
         "//ledare/spec/measurements:harness_library",
         "//ledare/spec/measurements:protocol_py_pb2",
         "//ledare/spec/measurements:roles_py_pb2",
+        "//ledare/spec/measurements/framework:compile_library",
+        "//ledare/spec/measurements/framework:decode",
+        "//ledare/spec/measurements/framework:protocol",
         "@pypi//numpy",
     ],
 )

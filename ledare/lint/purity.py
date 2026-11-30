@@ -62,7 +62,7 @@ ALLOWED_MODULES = (
     "ledare.tests.transient_figures_test",
     "ledare.tests.turned_passives_test",
     "ledare.tests.variant_test",
-    "ledare.analysis",
+    "ledare.spec.measurements.analysis",
     "ledare.pdk.pdk",
     "ledare.circuit.circuit_pb2",
     "ledare.parameters_pb2",
@@ -79,9 +79,9 @@ ALLOWED_MODULES = (
     # types that read a gain from an AC analysis share, and the comparators'
     # types their clocked fixture, stimulus and readings, which a block's
     # type may call too.
-    "ledare.spec.measurements.comparator",
+    "ledare.spec.measurements.library.comparator",
     "ledare.spec.measurements.figure",
-    "ledare.spec.measurements.gain",
+    "ledare.spec.measurements.library.gain",
     "ledare.spec.measurements.measurement_type",
     "ledare.spec.measurements.roles_pb2",
     "ledare.units",
@@ -319,8 +319,9 @@ def check_source(source: str, filename: str) -> list[str]:
             if node.level:
                 problems.append(f"{where}: use absolute imports in block code")
             else:
-                # `from ledare import analysis` imports the module
-                # ledare.analysis; `from math import pi` imports from math.
+                # `from ledare.spec.measurements import analysis` imports the
+                # module ledare.spec.measurements.analysis; `from math import
+                # pi` imports from math.
                 for alias in node.names:
                     if f"{module}.{alias.name}" == ENTRY_MODULE or (
                         module == ENTRY_MODULE and alias.name == ENTRY_POINT

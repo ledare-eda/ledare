@@ -1,49 +1,71 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""A type's roles are its parameters' fields of the roles' messages, and a
-fixture gives what a role binds only of the role's kind."""
+"""A type's roles are its parameters' fields of the roles' messages, a fixture
+view gives what a role binds only of the role's kind, and `Result` requires a
+ground net and returns read-only arrays lazily."""
 
 from __future__ import annotations
 
 import unittest
+from typing import Any, cast
 
 from ledare.circuit import circuit_pb2
-from ledare.schematic import parts
-from ledare.schematic.schematic import Block, Netlist, ground
-from ledare.spec.measurements.amplifier_offset_pb2 import AmplifierOffsetParameters
-from ledare.spec.measurements.differential_low_pass_response_pb2 import (
+from ledare.spec.measurements import protocol_pb2
+from ledare.spec.measurements.library.amplifier_offset_pb2 import (
+    AmplifierOffsetParameters,
+)
+from ledare.spec.measurements.library.differential_low_pass_response_pb2 import (
     DifferentialLowPassResponseParameters,
 )
-from ledare.spec.measurements.input_recovery_pb2 import InputRecoveryParameters
-from ledare.spec.measurements.logic_transfer_pb2 import LogicTransferParameters
-from ledare.spec.measurements.loop_gain_pb2 import LoopGainParameters
-from ledare.spec.measurements.low_pass_response_pb2 import LowPassResponseParameters
+from ledare.spec.measurements.library.input_recovery_pb2 import InputRecoveryParameters
+from ledare.spec.measurements.library.logic_transfer_pb2 import LogicTransferParameters
+from ledare.spec.measurements.library.loop_gain_pb2 import LoopGainParameters
+from ledare.spec.measurements.library.low_pass_response_pb2 import (
+    LowPassResponseParameters,
+)
+from ledare.spec.measurements.library.open_loop_response_pb2 import (
+    OpenLoopResponseParameters,
+)
+from ledare.spec.measurements.library.operating_point_pb2 import (
+    OperatingPointParameters,
+)
+from ledare.spec.measurements.library.propagation_delay_pb2 import (
+    PropagationDelayParameters,
+)
+from ledare.spec.measurements.library.swept_offset_pb2 import SweptOffsetParameters
 from ledare.spec.measurements.measurement_type import (
     Fixture,
+    Op,
+    ProbedNet,
+    Result,
     Role,
     RoleError,
     bound_roles,
+    drive,
     roles,
 )
-from ledare.spec.measurements.open_loop_response_pb2 import (
-    OpenLoopResponseParameters,
-)
-from ledare.spec.measurements.operating_point_pb2 import OperatingPointParameters
-from ledare.spec.measurements.propagation_delay_pb2 import (
-    PropagationDelayParameters,
-)
 from ledare.spec.measurements.roles_pb2 import Net, Probe, Source
-from ledare.spec.measurements.swept_offset_pb2 import SweptOffsetParameters
 
 
 def _fixture() -> Fixture:
-    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
-    netlist.add("VIN", parts.vsource(1.0, ac=1.0), p="inp", n="gnd")
-    netlist.add("IB", parts.isource(1e-6), p="inp", n="out")
-    netlist.add("R1", parts.resistor(1e3), a="out", b="gnd")
-    testbench: Block = netlist.build("fixture", [ground("gnd")])
-    return Fixture(testbench)
+    return Fixture(
+        protocol_pb2.FixtureView(
+            nets=["gnd", "inp", "out"],
+            ground="gnd",
+            sources=[
+                protocol_pb2.Source(
+                    name="VIN",
+                    p="inp",
+                    n="gnd",
+                    value=circuit_pb2.SourceValue(dc=1.0, ac_magnitude=1.0),
+                )
+            ],
+            probes=[
+                protocol_pb2.Probe(path="DUT.tail", inside=["DUT"], net="tail"),
+            ],
+        )
+    )
 
 
 class RolesTest(unittest.TestCase):
@@ -103,17 +125,25 @@ class RolesTest(unittest.TestCase):
 
     def test_a_role_binds_what_the_fixture_has_of_its_kind(self) -> None:
         fixture = _fixture()
+        self.assertEqual(fixture.ground, "gnd")
         self.assertEqual(fixture.net(Net(name="out")), "out")
-        self.assertEqual(fixture.source(Source(name="VIN")).name, "VIN")
+        source = fixture.source(Source(name="VIN"))
+        self.assertEqual((source.name, source.p, source.n), ("VIN", "inp", "gnd"))
+        self.assertEqual((source.value.dc, source.value.ac_magnitude), (1.0, 1.0))
+        # Mutating the returned SourceValue copy does not affect the fixture.
+        source.value.dc = 99.0
+        self.assertEqual(fixture.source(Source(name="VIN")).value.dc, 1.0)
+        self.assertEqual(
+            fixture.probe(Probe(name="DUT.tail")),
+            ProbedNet(inside=("DUT",), net="tail"),
+        )
         with self.assertRaisesRegex(RoleError, "has no net 'mid'"):
             fixture.net(Net(name="mid"))
-        with self.assertRaisesRegex(RoleError, "has no element 'VDD'"):
+        with self.assertRaisesRegex(RoleError, "has no voltage source 'VDD'"):
             fixture.source(Source(name="VDD"))
-        with self.assertRaisesRegex(RoleError, "IB is a current_source, not a voltage"):
+        with self.assertRaisesRegex(RoleError, "has no voltage source 'IB'"):
             fixture.source(Source(name="IB"))
-        # A probe's instance is one of the testbench's; the net inside it
-        # the simulation saves.
-        with self.assertRaisesRegex(RoleError, "no instance 'DUT'"):
+        with self.assertRaisesRegex(RoleError, "has no resolved probe 'DUT.mid'"):
             fixture.probe(Probe(name="DUT.mid"))
         with self.assertRaisesRegex(RoleError, "isn't a path of an instance"):
             fixture.probe(Probe(name="mid"))
@@ -125,10 +155,15 @@ class RolesTest(unittest.TestCase):
                 OperatingPointParameters(
                     voltages=[Net(name="inp"), Net(name="out")],
                     currents=[Source(name="VIN")],
+                    probes=[Probe(name="DUT.tail")],
                 ),
                 fixture,
             ),
-            {"voltages": ("inp", "out"), "currents": ("VIN",), "probes": ()},
+            {
+                "voltages": ("inp", "out"),
+                "currents": ("VIN",),
+                "probes": ("DUT.tail",),
+            },
         )
         # A repeated role may bind nothing; a singular one must bind.
         self.assertEqual(
@@ -137,8 +172,47 @@ class RolesTest(unittest.TestCase):
         )
         with self.assertRaisesRegex(RoleError, "the role held is unbound"):
             bound_roles(AmplifierOffsetParameters(inp=Net(name="inp")), fixture)
-        with self.assertRaisesRegex(RoleError, "the role currents: .* R1 is a"):
+        with self.assertRaisesRegex(
+            RoleError, "the role currents: .* has no voltage source 'R1'"
+        ):
             bound_roles(OperatingPointParameters(currents=[Source(name="R1")]), fixture)
+
+    def test_api_op_takes_no_sources_and_drive_builds_source_value(self) -> None:
+        self.assertEqual(Op(), Op())
+        with self.assertRaises(TypeError):
+            cast(Any, Op)(sources={"VIN": 1.0})
+        pwl = drive(
+            Source(name="VIN"), 0.5, ac=1.0, transient=[(0.0, 0.0), (1e-9, 1.0)]
+        )
+        self.assertEqual(pwl.source, "VIN")
+        self.assertEqual((pwl.value.dc, pwl.value.ac_magnitude), (0.5, 1.0))
+        self.assertEqual(
+            [(pt.time_s, pt.value) for pt in pwl.value.pwl.points],
+            [(0.0, 0.0), (1e-9, 1.0)],
+        )
+
+    def test_result_requires_ground(self) -> None:
+        with self.assertRaisesRegex(ValueError, "names no ground"):
+            Result(
+                protocol_pb2.AnalysisResult(
+                    sweep=protocol_pb2.Series(real=[0.0]),
+                )
+            )
+        result = Result(
+            protocol_pb2.AnalysisResult(
+                ground="vss",
+                sweep=protocol_pb2.Series(real=[0.0, 1.0]),
+                voltages=[
+                    protocol_pb2.Named(
+                        name="out",
+                        values=protocol_pb2.Series(real=[0.2, 0.8]),
+                    )
+                ],
+            )
+        )
+        self.assertEqual(result.v("vss").tolist(), [0.0, 0.0])
+        self.assertFalse(result.v("vss").flags.writeable)
+        self.assertEqual(result.scalar_v("out"), 0.2)
 
 
 if __name__ == "__main__":

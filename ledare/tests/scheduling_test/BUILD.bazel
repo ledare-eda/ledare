@@ -44,7 +44,7 @@ ledare_block(
         parameters_type = "ledare.NoParameters",
         requirements_type = "ledare.NoRequirements",
         spec = "scheduled.spec",
-        types = ["//ledare/spec/measurements:operating_point"],
+        types = ["//ledare/spec/measurements/library:operating_point"],
     ),
 )
 
@@ -64,7 +64,7 @@ ledare_block(
         parameters_type = "ledare.NoParameters",
         requirements_type = "ledare.NoRequirements",
         spec = "scheduled.spec",
-        types = ["//ledare/spec/measurements:operating_point"],
+        types = ["//ledare/spec/measurements/library:operating_point"],
     ),
 )
 
@@ -91,7 +91,7 @@ _DATA = {
     "--bench": "ledare/tests/scheduling_test/scheduled.bench",
     "--descriptors": "ledare/tests/scheduling_test/scheduled_descriptors.binpb",
     "--spec": "ledare/tests/scheduling_test/scheduled.spec",
-    "--type": "operating_point=|ledare/spec/measurements/operating_point_description.binpb",
+    "--type": "operating_point=|ledare/spec/measurements/library/operating_point_description.binpb",
 }
 
 # What each report reads of the bench and the spec.
@@ -131,7 +131,7 @@ spec_runner_report_test(
         "--plan=ledare/tests/scheduling_test/staged_gf180mcuD_simulations/stage_2.binpb",
         "--results=ledare/tests/scheduling_test/staged_gf180mcuD_simulations/results_0",
         "--results=ledare/tests/scheduling_test/staged_gf180mcuD_simulations/results_1",
-        "--type=operating_point=|ledare/spec/measurements/operating_point_description.binpb",
+        "--type=operating_point=|ledare/spec/measurements/library/operating_point_description.binpb",
     ],
     target_under_test = ":staged_gf180mcuD_report",
 )
@@ -148,7 +148,7 @@ spec_runner_report_test(
         "--mismatch-results=ledare/tests/scheduling_test/scheduled_gf180mcuD_simulations/mismatch_results_0",
         "--plan=ledare/tests/scheduling_test/scheduled_gf180mcuD_simulations/stage_1.binpb",
         "--results=ledare/tests/scheduling_test/scheduled_gf180mcuD_simulations/results_0",
-        "--type=operating_point=|ledare/spec/measurements/operating_point_description.binpb",
+        "--type=operating_point=|ledare/spec/measurements/library/operating_point_description.binpb",
     ],
     shards = 2,
     target_under_test = ":scheduled_gf180mcuD_report",
@@ -284,7 +284,7 @@ spec_runner_report_test(
         "--mismatch-results=ledare/tests/scheduling_test/nominal_gf180mcuD_simulations/mismatch_results_0",
         "--plan=ledare/tests/scheduling_test/nominal_gf180mcuD_simulations/stage_1.binpb",
         "--results=ledare/tests/scheduling_test/nominal_gf180mcuD_simulations/results_0",
-        "--type=operating_point=|ledare/spec/measurements/operating_point_description.binpb",
+        "--type=operating_point=|ledare/spec/measurements/library/operating_point_description.binpb",
     ],
     target_under_test = ":nominal_gf180mcuD_report",
 )
