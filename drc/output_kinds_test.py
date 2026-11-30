@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The table of output kinds classifies each output that the ledger maps."""
 
 from __future__ import annotations

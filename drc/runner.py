@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Run decks and tools as the repository pins them; add no package patch.
 
 The GF180MCU deck's third_party/pdk/gf180mcu_klayout_drc.patch guards its version

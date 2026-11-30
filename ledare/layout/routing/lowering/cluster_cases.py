@@ -130,18 +130,18 @@ MISSES: dict[str, dict[str, str]] = {
         **{
             case: (
                 "the DRC package's deck leaves to the PDK's the arrays that the "
-                "PDK's holds (cuts.drc:31-35)"
+                "PDK's holds (cuts.drc:40-44)"
             )
             for case in ("stagger", "square", "spaced")
         },
         "thin": (
             "the DRC package's deck holds a cluster with a part narrower than "
-            "1.86 um only in its 4 x 4 cores (cuts.drc:23-30), as the "
+            "1.86 um only in its 4 x 4 cores (cuts.drc:32-39), as the "
             "manual's 4x4 or larger array, and the thin L has none"
         ),
         "cored": (
             "the DRC package's deck holds the cluster only in its 4 x 4 core "
-            "(cuts.drc:23-30), which keeps the array's space, not in its arm"
+            "(cuts.drc:32-39), which keeps the array's space, not in its arm"
         ),
     },
 }

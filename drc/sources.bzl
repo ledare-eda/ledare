@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Pinned, data-only copies of published rules and SKY130 HD cells."""
 
 _SKY_BUILD = """package(default_visibility = ["//visibility:public"])

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 # Shared conductor connectivity for separate-net well checks and
 # optional floating-metal guidance. This section emits no finding.
 lower_via = input(68, 44)

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Run own and guideline decks independently on every pinned library top."""
 
 from __future__ import annotations

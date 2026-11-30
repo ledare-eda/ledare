@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Run the own deck on every pinned device-cell physical top."""
 
 from __future__ import annotations

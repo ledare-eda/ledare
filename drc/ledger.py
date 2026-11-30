@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Validate the ledger's evidence, without judging a user's completeness."""
 
 from __future__ import annotations

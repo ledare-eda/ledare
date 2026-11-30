@@ -1,3 +1,12 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-FileCopyrightText: 2020 laurentc2
+# SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
+#
+# The strict HugeM mask adapts the GPLv3 sizing expression from
+# laurentc2/SKY130_for_KLayout@b981bcdd6256d581a49f1e81bd3898d8674894c6
+# via fossi-foundation/mpw_precheck@86b7362dacd931bf1fd957c84501bfbe7955fa7c.
+# This package shares the expression across metal levels and omits the snap.
+
 # The package's gap checks. The PDK decks run separately, unchanged.
 source($input, $topcell)
 # Rule-specific sources share this immutable layout, but keep independent

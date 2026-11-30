@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The shared scan cannot allowlist the specialized primitive-rule regressions."""
 
 from __future__ import annotations

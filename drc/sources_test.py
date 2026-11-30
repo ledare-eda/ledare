@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Compare both source inventories with their checked-in ledger readings."""
 
 from __future__ import annotations

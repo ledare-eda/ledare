@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """N+ diffusion and tap split cases of the drawn implant rule."""
 
 from __future__ import annotations

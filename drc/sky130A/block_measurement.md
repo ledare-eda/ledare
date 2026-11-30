@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # SKY130 block measurement
 
 All 28 sky130A layout targets were built, then each GDS in bazel-bin was checked

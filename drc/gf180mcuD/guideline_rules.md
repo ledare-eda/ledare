@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # GF180MCU guideline readings
 
 `guidelines.drc` is a separate KLayout deck. Each output says that it is advice

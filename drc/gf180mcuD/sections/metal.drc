@@ -1,3 +1,10 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-FileCopyrightText: 2022 GlobalFoundries PDK Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# MT.2b adapts the opening in klayout/drc/rule_decks/metal.rb from
+# gf180mcu_fd_pv@6290c6342fdbf2849179bda6d345c72ed15b285b.
+
 # MT.2b: a wide MetalTop plate remains wide when it has a short stub,
 # notch or jog. The PDK excludes every polygon with a short edge.
 top_core = metal5.merged.sized(-5.0, 0).sized(0, -5.0).sized(5.0, 0).sized(0, 5.0)

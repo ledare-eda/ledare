@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Specimens for Magic declarations omitted from the old ledger."""
 
 from __future__ import annotations

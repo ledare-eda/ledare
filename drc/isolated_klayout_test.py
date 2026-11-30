@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Real-engine state, cell-name and failure boundaries of isolated batches."""
 
 from __future__ import annotations

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Measure GF block GDS with the separate guideline and rule decks."""
 
 from __future__ import annotations
@@ -72,6 +75,10 @@ def main() -> None:
         / "drc/gf180mcuD/block_findings.md"
     )
     words = [
+        "<!--\n"
+        "SPDX-FileCopyrightText: Lumiary AB\n"
+        "SPDX-License-Identifier: Apache-2.0\n"
+        "-->\n\n",
         "# GF180MCU block-layout findings\n\n",
         f"The separate guideline deck was run on {len(rows)} supplied GF block GDS files. ",
         "These markers are advice; they do not decide a user's sign-off. ",

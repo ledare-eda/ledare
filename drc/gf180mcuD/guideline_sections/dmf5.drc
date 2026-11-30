@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 # DMF.5: compare a landing at the cut with its attached line 0.5 um
 # beyond the cut edge. The figure has no number; the chosen pad excess
 # is the PDK's enclosure on each side of this cut (CO.3 0.07,

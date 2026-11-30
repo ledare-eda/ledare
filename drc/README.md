@@ -1,3 +1,12 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-FileCopyrightText: 2020 SkyWater PDK Authors
+SPDX-License-Identifier: Apache-2.0
+
+Quotes the SKY130 periphery flag key from
+google/skywater-pdk@7198cf647113f56041e02abf3eb623692820c5e1.
+-->
+
 # Geometric DRC for SKY130 and GF180MCU
 
 This package runs the pinned PDKs' decks on a GDS with one top cell. It supports

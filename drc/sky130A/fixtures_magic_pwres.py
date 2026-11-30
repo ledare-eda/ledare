@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Closed P-well resistor guard ring and controlled breaks."""
 
 from __future__ import annotations

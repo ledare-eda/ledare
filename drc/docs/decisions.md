@@ -1,3 +1,12 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-FileCopyrightText: 2020 SkyWater PDK Authors
+SPDX-License-Identifier: Apache-2.0
+
+Quotes the SKY130 periphery flag key from
+google/skywater-pdk@7198cf647113f56041e02abf3eb623692820c5e1.
+-->
+
 # Package decisions
 
 **The package names no user and depends on no circuit or framework package.**

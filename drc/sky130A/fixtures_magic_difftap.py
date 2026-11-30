@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Drawn channel, butt and well margins for difftap takeover tests."""
 
 from __future__ import annotations

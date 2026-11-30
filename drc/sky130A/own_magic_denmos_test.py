@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Check drawn EDID geometry for drain-extended N-FET rules."""
 
 from __future__ import annotations

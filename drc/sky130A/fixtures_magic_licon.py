@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Drawn licon enclosure and core-overlap fixtures."""
 
 from __future__ import annotations

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Drawn diffusion, well and contacted-tap latch-up specimens."""
 
 from __future__ import annotations

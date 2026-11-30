@@ -1,3 +1,12 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-FileCopyrightText: 2020 SkyWater PDK Authors
+SPDX-License-Identifier: Apache-2.0
+
+Includes excerpts from the SKY130 periphery tables and errors.csv in
+google/skywater-pdk@7198cf647113f56041e02abf3eb623692820c5e1.
+-->
+
 # SKY130 gap checks
 
 `own.drc` reads drawing masks, with a section per rule family. The PDK's KLayout

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Boundary, exemption and net cases for the four N-well rules."""
 
 from __future__ import annotations

@@ -1,3 +1,10 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-FileCopyrightText: 2020 R. Timothy Edwards
+# SPDX-License-Identifier: Apache-2.0
+#
+# The synthetic Magic declaration fixture adapts SKY130's Metal1 width line
+# from open_pdks@e7a6777d157a9d94c7ac757457b9e4309e9e9000.
+
 """Output parsing preserves passing rules, native places and antenna data."""
 
 from __future__ import annotations

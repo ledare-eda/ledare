@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Field-poly spacing and drawn-gate shape fixtures."""
 
 from __future__ import annotations

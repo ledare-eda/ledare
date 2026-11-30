@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """A binary DRC report as a build output, including when violations exist."""
 
 def _drc_check_impl(ctx):

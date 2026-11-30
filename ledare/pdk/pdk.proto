@@ -831,11 +831,11 @@ message Layer {
     // A stub's metal within `wide_space_nm` of the wide region, its halo,
     // keeps `wide_space_nm` from the layer's other metal (sky130A's m1.3a,
     // m2.3a, m3.3c and m4.5a apply this halo to attached stubs. See
-    // drc/sky130A/sections/huge_metal.drc:14 to 37).
+    // drc/sky130A/sections/huge_metal.drc:21 to 44).
     HALO = 1;
     // The whole piece keeps `wide_space_nm`, a short stub too (gf180mcuD's
     // MT.2b, as the DRC package's own deck codes it,
-    // drc/gf180mcuD/sections/metal.drc:1 to 10).
+    // drc/gf180mcuD/sections/metal.drc:8 to 17).
     WHOLE = 2;
   }
   WideStubs wide_stubs = 10;

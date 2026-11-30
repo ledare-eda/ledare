@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Drawn-field and HV well assumption fixtures."""
 
 from __future__ import annotations

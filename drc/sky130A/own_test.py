@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Each missing rule has isolated breaking and all-deck passing fixtures."""
 
 from __future__ import annotations

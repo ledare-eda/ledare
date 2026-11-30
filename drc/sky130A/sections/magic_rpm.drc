@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 # rpm.7: distance from the drawn RPM edge to unrelated drawn poly.
 # The existing poly.9 owns close poly near a resistor body. A wide RPM
 # margin can create a distinct RPM-edge failure beyond that 0.480 um halo.

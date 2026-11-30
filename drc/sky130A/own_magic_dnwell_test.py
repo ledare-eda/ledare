@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The deep N-well gap is checked in the own deck and configured PDK decks."""
 
 from __future__ import annotations

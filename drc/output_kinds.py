@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Compile a PDK's ledger to the table of output kinds that the runner reads.
 
 Usage: output_kinds <rules.txtpb> <output_kinds.binpb>

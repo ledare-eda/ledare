@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # SKY130 guideline readings
 
 `guidelines.drc` runs independently of the mandatory PDK and package rule decks.

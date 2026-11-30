@@ -1,3 +1,10 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
+#
+# The poly.c3 selector adapts poly.3 from checks/tech-files/sky130A_mr.drc at
+# fossi-foundation/mpw_precheck@86b7362dacd931bf1fd957c84501bfbe7955fa7c.
+# The pinned deck names no copyright holder for this selector.
+
 # Field poly has no drawn active under it. Magic classified this with
 # device CIF types; use the drawn poly, diffusion and tap masks here.
 # poly.4 measures parallel edges only: projection is a metric, which

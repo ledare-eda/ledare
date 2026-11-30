@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Direct HugeM boundary fixtures at the inclusive 3 um threshold."""
 
 from __future__ import annotations

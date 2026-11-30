@@ -1,3 +1,16 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-FileCopyrightText: 2022 GlobalFoundries PDK Authors
+SPDX-FileCopyrightText: 2023 GlobalFoundries PDK Authors
+SPDX-License-Identifier: Apache-2.0
+
+Quotes the GF180MCU manual from
+google/gf180mcu-pdk@de3240d7529a6970437ac3344820aaae7839f215.
+Quotes deck wording and predicates from the GF verification deck at
+fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_pv@6290c6342fdbf2849179bda6d345c72ed15b285b.
+Generated from this package's rule ledger.
+-->
+
 # gf180mcuD rule coverage
 
 | Coverage | Entries |
@@ -1074,9 +1087,9 @@ Reading detail: rule_decks/comp.rb:578: DF.13_LV
 
 Deck own: partial.
 
-- Output: DF.13_LV. Source: gf180mcuD/sections/active.drc:65.
+- Output: DF.13_LV. Source: gf180mcuD/sections/active.drc:68.
 
-- Output: DF.13_MV. Source: gf180mcuD/sections/active.drc:67.
+- Output: DF.13_MV. Source: gf180mcuD/sections/active.drc:70.
 
 Deck guidelines: none.
 
@@ -2802,7 +2815,7 @@ Reading detail: rule_decks/sab.rb:66: SB.5a
 
 Deck own: partial.
 
-- Output: SB.5a. Source: gf180mcuD/sections/salicide.drc:5.
+- Output: SB.5a. Source: gf180mcuD/sections/salicide.drc:8.
 
 Deck guidelines: none.
 
@@ -4548,7 +4561,7 @@ Reading detail: rule_decks/pres.rb:57: PRES.4
 
 Deck own: partial.
 
-- Output: PRES.4. Source: gf180mcuD/sections/resistors.drc:7.
+- Output: PRES.4. Source: gf180mcuD/sections/resistors.drc:15.
 
 Deck guidelines: none.
 
@@ -5628,7 +5641,7 @@ Reading detail: rule_decks/mim_b.rb:123: MIMTM.10
 
 Deck own: partial.
 
-- Output: MIMTM.10. Source: gf180mcuD/sections/metal.drc:15.
+- Output: MIMTM.10. Source: gf180mcuD/sections/metal.drc:22.
 
 Deck guidelines: none.
 
@@ -5673,7 +5686,7 @@ Reading detail: rule_decks/mim_b.rb:123: MIMTM.10
 
 Deck own: partial.
 
-- Output: MIMTM.10. Source: gf180mcuD/sections/metal.drc:15.
+- Output: MIMTM.10. Source: gf180mcuD/sections/metal.drc:22.
 
 Deck guidelines: none.
 
@@ -5747,7 +5760,7 @@ special-device tables at the pinned manual revision.
 
 Deck own: full.
 
-- Output: MIMTM.12. Source: gf180mcuD/sections/metal.drc:26.
+- Output: MIMTM.12. Source: gf180mcuD/sections/metal.drc:33.
 
 Deck guidelines: none.
 
@@ -11093,7 +11106,7 @@ for these For DRC rules; the package's own deck checks them.
 
 Deck own: full.
 
-- Output: DCF.8b. Source: gf180mcuD/sections/dummy_rows.drc:81.
+- Output: DCF.8b. Source: gf180mcuD/sections/dummy_rows.drc:84.
 
 Deck guidelines: none.
 
@@ -11136,7 +11149,7 @@ for these For DRC rules; the package's own deck checks them.
 
 Deck own: full.
 
-- Output: DCF.11b. Source: gf180mcuD/sections/dummy_rows.drc:83.
+- Output: DCF.11b. Source: gf180mcuD/sections/dummy_rows.drc:86.
 
 Deck guidelines: none.
 
@@ -11176,7 +11189,7 @@ output; the package's own deck checks both IND_MK clauses.
 
 Deck own: full.
 
-- Output: DCF.13. Source: gf180mcuD/sections/dummy_rows.drc:85.
+- Output: DCF.13. Source: gf180mcuD/sections/dummy_rows.drc:88.
 
 Deck guidelines: none.
 
@@ -11517,7 +11530,7 @@ special-device tables at the pinned manual revision.
 
 Deck own: full.
 
-- Output: MIMTM.12. Source: gf180mcuD/sections/metal.drc:26.
+- Output: MIMTM.12. Source: gf180mcuD/sections/metal.drc:33.
 
 Deck guidelines: none.
 
@@ -11831,15 +11844,17 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/geom.rb:26.
 
 Deck own: partial.
 
-- Output: Metal1_Dummy_OFFGRID. Source: gf180mcuD/sections/geometry.drc:9.
+- Output: Metal1_Dummy_OFFGRID. Source:
+gf180mcuD/sections/geometry.drc:17.
 
-- Output: Metal2_Dummy_OFFGRID. Source: gf180mcuD/sections/geometry.drc:9.
+- Output: Metal2_Dummy_OFFGRID. Source:
+gf180mcuD/sections/geometry.drc:17.
 
-- Output: Metal3_Slot_OFFGRID. Source: gf180mcuD/sections/geometry.drc:9.
+- Output: Metal3_Slot_OFFGRID. Source: gf180mcuD/sections/geometry.drc:17.
 
-- Output: Metal4_Slot_OFFGRID. Source: gf180mcuD/sections/geometry.drc:9.
+- Output: Metal4_Slot_OFFGRID. Source: gf180mcuD/sections/geometry.drc:17.
 
-- Output: Metal5_Slot_OFFGRID. Source: gf180mcuD/sections/geometry.drc:9.
+- Output: Metal5_Slot_OFFGRID. Source: gf180mcuD/sections/geometry.drc:17.
 
 Deck guidelines: none.
 
@@ -12161,9 +12176,9 @@ Reading detail: rule_decks/geom.rb:29: <layer>_ACUTE (edges not at 0, 45,
 
 Deck own: partial.
 
-- Output: Metal1_Dummy_ACUTE. Source: gf180mcuD/sections/geometry.drc:12.
+- Output: Metal1_Dummy_ACUTE. Source: gf180mcuD/sections/geometry.drc:20.
 
-- Output: Metal2_Dummy_ACUTE. Source: gf180mcuD/sections/geometry.drc:12.
+- Output: Metal2_Dummy_ACUTE. Source: gf180mcuD/sections/geometry.drc:20.
 
 Deck guidelines: none.
 
@@ -12204,7 +12219,7 @@ gf180mcuD/libs.tech/klayout/tech/drc/rule_decks/poly2.rb:187.
 Deck own: partial. Its limits: Generic LV geometry remains with the PDK
 deck.
 
-- Output: BJT.LV. Source: gf180mcuD/sections/bjt.drc:5.
+- Output: BJT.LV. Source: gf180mcuD/sections/bjt.drc:8.
 
 Deck guidelines: none.
 
@@ -12465,7 +12480,7 @@ Reading detail: rule_decks/pres.rb:94: PRES.9a
 Deck own: partial. Its limits: The intended resistor class is absent from
 GDS when RES_MK is missing and the Poly2 signature is ambiguous.
 
-- Output: PRES.9a. Source: gf180mcuD/sections/resistors.drc:68.
+- Output: PRES.9a. Source: gf180mcuD/sections/resistors.drc:76.
 
 Deck guidelines: none.
 
@@ -12518,7 +12533,7 @@ Reading detail: rule_decks/hres.rb:137: HRES.12a
 Deck own: partial. Its limits: The intended resistor class is absent from
 GDS when RES_MK is missing and the Poly2 signature is ambiguous.
 
-- Output: HRES.12a. Source: gf180mcuD/sections/resistors.drc:71.
+- Output: HRES.12a. Source: gf180mcuD/sections/resistors.drc:79.
 
 Deck guidelines: none.
 
@@ -13130,15 +13145,15 @@ five-micron exemption regions and slot purposes, then reports each
 orthogonal shape that holds a 30 um square where the PDK's via keepouts
 leave none; where they leave one, the PDK marks that part alone.
 
-- Output: MSLOT1.1. Source: gf180mcuD/sections/slotting.drc:35.
+- Output: MSLOT1.1. Source: gf180mcuD/sections/slotting.drc:43.
 
-- Output: MSLOT2.1. Source: gf180mcuD/sections/slotting.drc:35.
+- Output: MSLOT2.1. Source: gf180mcuD/sections/slotting.drc:43.
 
-- Output: MSLOT3.1. Source: gf180mcuD/sections/slotting.drc:35.
+- Output: MSLOT3.1. Source: gf180mcuD/sections/slotting.drc:43.
 
-- Output: MSLOT4.1. Source: gf180mcuD/sections/slotting.drc:35.
+- Output: MSLOT4.1. Source: gf180mcuD/sections/slotting.drc:43.
 
-- Output: MSLOT5.1. Source: gf180mcuD/sections/slotting.drc:35.
+- Output: MSLOT5.1. Source: gf180mcuD/sections/slotting.drc:43.
 
 Deck guidelines: none.
 
@@ -16383,7 +16398,7 @@ Reading detail: rule_decks/pres.rb:73: PRES.6
 Deck own: partial. Its limits: Branched resistor bodies remain outside the
 straight-strip width selector.
 
-- Output: PRES.6. Source: gf180mcuD/sections/resistors.drc:54.
+- Output: PRES.6. Source: gf180mcuD/sections/resistors.drc:62.
 
 Deck guidelines: none.
 
@@ -16436,7 +16451,7 @@ Deck own: partial. Its limits: Branched bodies have no single width
 direction in the manual; straight rectangular strips are fixture-tested,
 while slanted boundaries remain untested.
 
-- Output: HRES.9. Source: gf180mcuD/sections/resistors.drc:56.
+- Output: HRES.9. Source: gf180mcuD/sections/resistors.drc:64.
 
 Deck guidelines: none.
 
@@ -17765,9 +17780,9 @@ straight, split or nonrectangular Poly2. The own check does not fill the
 ordinary 395 nm MV S/D margin missed by the native marker-boundary
 selectors.
 
-- Output: DF.6_LV. Source: gf180mcuD/sections/active.drc:36.
+- Output: DF.6_LV. Source: gf180mcuD/sections/active.drc:39.
 
-- Output: DF.6_MV. Source: gf180mcuD/sections/active.drc:37.
+- Output: DF.6_MV. Source: gf180mcuD/sections/active.drc:40.
 
 Reading detail: Known duplicate on an illegal shape: the selector chooses
 one gate-width direction per merged body. At a 90-degree Poly2 bend inside
@@ -18094,7 +18109,7 @@ Deck own: partial. Its limits: ordinary rectangular Poly2 ends are
 excluded; special-device boundaries are not covered by this package
 selector.
 
-- Output: PL.6. Source: gf180mcuD/sections/active.drc:76.
+- Output: PL.6. Source: gf180mcuD/sections/active.drc:79.
 
 Deck guidelines: none.
 
@@ -18144,7 +18159,7 @@ Deck own: partial. Its limits: Slanted implant and active boundaries
 remain untested; the source-local selector includes targets butted to a
 different implant.
 
-- Output: NP.3a. Source: gf180mcuD/sections/implants.drc:26.
+- Output: NP.3a. Source: gf180mcuD/sections/implants.drc:34.
 
 Deck guidelines: none.
 
@@ -18281,7 +18296,7 @@ Reading detail: rule_decks/nplus.rb:89: NP.3ci
 Deck own: partial. Its limits: Slanted well boundaries remain untested;
 adjacent orthogonal butts are fixture-tested.
 
-- Output: NP.3ci. Source: gf180mcuD/sections/implants.drc:31.
+- Output: NP.3ci. Source: gf180mcuD/sections/implants.drc:39.
 
 Deck guidelines: none.
 
@@ -18334,7 +18349,7 @@ Reading detail: rule_decks/nplus.rb:99: NP.3cii
 Deck own: partial. Its limits: Slanted well boundaries remain untested;
 adjacent orthogonal butts are fixture-tested.
 
-- Output: NP.3cii. Source: gf180mcuD/sections/implants.drc:33.
+- Output: NP.3cii. Source: gf180mcuD/sections/implants.drc:41.
 
 Deck guidelines: none.
 
@@ -18491,7 +18506,7 @@ Reading detail: rule_decks/nplus.rb:186: NP.5di
 Deck own: partial. Its limits: Slanted implant and COMP edges remain
 untested; an orthogonal implant step is fixture-tested.
 
-- Output: NP.5di. Source: gf180mcuD/sections/implants.drc:53.
+- Output: NP.5di. Source: gf180mcuD/sections/implants.drc:61.
 
 Deck guidelines: none.
 
@@ -18546,7 +18561,7 @@ Deck own: partial. Its limits: Slanted implant and active boundaries
 remain untested; the source-local selector includes targets butted to a
 different implant.
 
-- Output: PP.3a. Source: gf180mcuD/sections/implants.drc:37.
+- Output: PP.3a. Source: gf180mcuD/sections/implants.drc:45.
 
 Deck guidelines: none.
 
@@ -18680,7 +18695,7 @@ Reading detail: rule_decks/pplus.rb:87: PP.3ci
 Deck own: partial. Its limits: Slanted well boundaries remain untested;
 adjacent orthogonal butts are fixture-tested.
 
-- Output: PP.3ci. Source: gf180mcuD/sections/implants.drc:42.
+- Output: PP.3ci. Source: gf180mcuD/sections/implants.drc:50.
 
 Deck guidelines: none.
 
@@ -18735,7 +18750,7 @@ Reading detail: rule_decks/pplus.rb:97: PP.3cii
 Deck own: partial. Its limits: Slanted well boundaries remain untested; a
 stepped near-well target and its deep butt are fixture-tested.
 
-- Output: PP.3cii. Source: gf180mcuD/sections/implants.drc:44.
+- Output: PP.3cii. Source: gf180mcuD/sections/implants.drc:52.
 
 Deck guidelines: none.
 
@@ -18888,7 +18903,7 @@ Reading detail: rule_decks/pplus.rb:196: PP.5dii
 Deck own: partial. Its limits: Slanted implant and COMP edges remain
 untested; an orthogonal implant step is fixture-tested.
 
-- Output: PP.5dii. Source: gf180mcuD/sections/implants.drc:59.
+- Output: PP.5dii. Source: gf180mcuD/sections/implants.drc:67.
 
 Deck guidelines: none.
 
@@ -18956,7 +18971,7 @@ still need dedicated fixtures for O.SB.9, LRES.6, PRES.6 and HRES.9, but
 for a SAB flush with a Pplus or high resistor's long edge, which PRES.6
 and HRES.9 report.
 
-- Output: SB.9. Source: gf180mcuD/sections/salicide.drc:30.
+- Output: SB.9. Source: gf180mcuD/sections/salicide.drc:33.
 
 Deck guidelines: none.
 
@@ -19007,7 +19022,7 @@ Reading detail: rule_decks/contact.rb:55: CO.2b
 Deck own: partial. Its limits: irregular 4-by-4 contact arrays without a
 complete 1.5 um square core lack a dedicated fixture and selector proof.
 
-- Output: CO.2b. Source: gf180mcuD/sections/cuts.drc:9.
+- Output: CO.2b. Source: gf180mcuD/sections/cuts.drc:18.
 
 Deck guidelines: none.
 
@@ -19066,13 +19081,13 @@ Reading detail: rule_decks/via.rb:49: V1.2b .. V4.2b
 Deck own: partial. Its limits: irregular 4-by-4 via arrays outside the PDK
 candidate selector lack a dedicated fixture and selector proof.
 
-- Output: V1.2b. Source: gf180mcuD/sections/cuts.drc:38.
+- Output: V1.2b. Source: gf180mcuD/sections/cuts.drc:47.
 
-- Output: V2.2b. Source: gf180mcuD/sections/cuts.drc:40.
+- Output: V2.2b. Source: gf180mcuD/sections/cuts.drc:49.
 
-- Output: V3.2b. Source: gf180mcuD/sections/cuts.drc:42.
+- Output: V3.2b. Source: gf180mcuD/sections/cuts.drc:51.
 
-- Output: V4.2b. Source: gf180mcuD/sections/cuts.drc:44.
+- Output: V4.2b. Source: gf180mcuD/sections/cuts.drc:53.
 
 Deck guidelines: none.
 
@@ -19125,9 +19140,9 @@ Reading detail: rule_decks/metaltop.rb:77: MT.2b
 Deck own: partial. Its limits: Oblique wide-plate boundaries remain
 untested; notched and jogged orthogonal plates have boundary fixtures.
 
-- Output: MT.2b. Source: gf180mcuD/sections/metal.drc:7.
+- Output: MT.2b. Source: gf180mcuD/sections/metal.drc:14.
 
-- Output: MT.2b. Source: gf180mcuD/sections/metal.drc:9.
+- Output: MT.2b. Source: gf180mcuD/sections/metal.drc:16.
 
 Deck guidelines: none.
 
@@ -19317,9 +19332,9 @@ Deck own: partial. Its limits: Unmarked high-resistance bodies are
 excluded from this spacing selector and reported by HRES.12a, including
 beside other Poly2.
 
-- Output: HRES.5. Source: gf180mcuD/sections/resistors.drc:60.
+- Output: HRES.5. Source: gf180mcuD/sections/resistors.drc:68.
 
-- Output: HRES.5. Source: gf180mcuD/sections/resistors.drc:62.
+- Output: HRES.5. Source: gf180mcuD/sections/resistors.drc:70.
 
 Deck guidelines: none.
 
@@ -22628,15 +22643,15 @@ five-micron exemption regions and slot purposes, then reports each
 orthogonal shape that holds a 30 um square where the PDK's via keepouts
 leave none; where they leave one, the PDK marks that part alone.
 
-- Output: MSLOT1.1. Source: gf180mcuD/sections/slotting.drc:35.
+- Output: MSLOT1.1. Source: gf180mcuD/sections/slotting.drc:43.
 
-- Output: MSLOT2.1. Source: gf180mcuD/sections/slotting.drc:35.
+- Output: MSLOT2.1. Source: gf180mcuD/sections/slotting.drc:43.
 
-- Output: MSLOT3.1. Source: gf180mcuD/sections/slotting.drc:35.
+- Output: MSLOT3.1. Source: gf180mcuD/sections/slotting.drc:43.
 
-- Output: MSLOT4.1. Source: gf180mcuD/sections/slotting.drc:35.
+- Output: MSLOT4.1. Source: gf180mcuD/sections/slotting.drc:43.
 
-- Output: MSLOT5.1. Source: gf180mcuD/sections/slotting.drc:35.
+- Output: MSLOT5.1. Source: gf180mcuD/sections/slotting.drc:43.
 
 Deck guidelines: none.
 
@@ -37767,25 +37782,25 @@ Deck own: none.
 Deck guidelines: partial, titled "Circular and arched shapes".
 
 - Output: SH.1_COMP, of SH.1. Source:
-gf180mcuD/guideline_sections/acute_arcs.drc:20.
+gf180mcuD/guideline_sections/acute_arcs.drc:23.
 
 - Output: SH.1_Poly2, of SH.1. Source:
-gf180mcuD/guideline_sections/acute_arcs.drc:20.
+gf180mcuD/guideline_sections/acute_arcs.drc:23.
 
 - Output: SH.1_Metal1, of SH.1. Source:
-gf180mcuD/guideline_sections/acute_arcs.drc:20.
+gf180mcuD/guideline_sections/acute_arcs.drc:23.
 
 - Output: SH.1_Metal2, of SH.1. Source:
-gf180mcuD/guideline_sections/acute_arcs.drc:20.
+gf180mcuD/guideline_sections/acute_arcs.drc:23.
 
 - Output: SH.1_Metal3, of SH.1. Source:
-gf180mcuD/guideline_sections/acute_arcs.drc:20.
+gf180mcuD/guideline_sections/acute_arcs.drc:23.
 
 - Output: SH.1_Metal4, of SH.1. Source:
-gf180mcuD/guideline_sections/acute_arcs.drc:20.
+gf180mcuD/guideline_sections/acute_arcs.drc:23.
 
 - Output: SH.1_Metal5, of SH.1. Source:
-gf180mcuD/guideline_sections/acute_arcs.drc:20.
+gf180mcuD/guideline_sections/acute_arcs.drc:23.
 
 Case remaining_scope (needs_annotations): The GDS does not identify
 lettering, the full class of arc shapes, or whether a minimum metal
@@ -37830,25 +37845,25 @@ Deck own: none.
 Deck guidelines: partial, titled "Acute corners".
 
 - Output: SH.2_COMP, of SH.2. Source:
-gf180mcuD/guideline_sections/acute_arcs.drc:46.
+gf180mcuD/guideline_sections/acute_arcs.drc:49.
 
 - Output: SH.2_Poly2, of SH.2. Source:
-gf180mcuD/guideline_sections/acute_arcs.drc:46.
+gf180mcuD/guideline_sections/acute_arcs.drc:49.
 
 - Output: SH.2_Metal1, of SH.2. Source:
-gf180mcuD/guideline_sections/acute_arcs.drc:46.
+gf180mcuD/guideline_sections/acute_arcs.drc:49.
 
 - Output: SH.2_Metal2, of SH.2. Source:
-gf180mcuD/guideline_sections/acute_arcs.drc:46.
+gf180mcuD/guideline_sections/acute_arcs.drc:49.
 
 - Output: SH.2_Metal3, of SH.2. Source:
-gf180mcuD/guideline_sections/acute_arcs.drc:46.
+gf180mcuD/guideline_sections/acute_arcs.drc:49.
 
 - Output: SH.2_Metal4, of SH.2. Source:
-gf180mcuD/guideline_sections/acute_arcs.drc:46.
+gf180mcuD/guideline_sections/acute_arcs.drc:49.
 
 - Output: SH.2_Metal5, of SH.2. Source:
-gf180mcuD/guideline_sections/acute_arcs.drc:46.
+gf180mcuD/guideline_sections/acute_arcs.drc:49.
 
 Case remaining_scope (needs_annotations): The GDS does not identify
 lettering, the full class of arc shapes, or whether a minimum metal
@@ -37894,7 +37909,7 @@ Deck own: none.
 Deck guidelines: full, titled "Diffusion shoulders at gates".
 
 - Output: SH.3, of SH.3. Source:
-gf180mcuD/guideline_sections/shapes.drc:18.
+gf180mcuD/guideline_sections/shapes.drc:21.
 
 All required layers: COMP (22/0), Poly2 (30/0).
 
@@ -37940,7 +37955,7 @@ Deck own: none.
 Deck guidelines: full, titled "Tapered gates".
 
 - Output: SH.4, of SH.4. Source:
-gf180mcuD/guideline_sections/shapes.drc:23.
+gf180mcuD/guideline_sections/shapes.drc:26.
 
 All required layers: COMP (22/0), Poly2 (30/0).
 
@@ -37980,7 +37995,7 @@ The SH.6 figure does not distinguish a shallow U from a short boundary
 jog; those forms remain outside the pictured selector.
 
 - Output: SH.6, of SH.6. Source:
-gf180mcuD/guideline_sections/shapes.drc:80.
+gf180mcuD/guideline_sections/shapes.drc:83.
 
 Case remaining_geometry (no_figure): The SH.6 figure does not distinguish
 a shallow U from a short boundary jog; those forms remain outside the
@@ -38022,7 +38037,7 @@ Deck own: none.
 Deck guidelines: full, titled "Diffusion loops at gates".
 
 - Output: SH.7, of SH.7. Source:
-gf180mcuD/guideline_sections/shapes.drc:126.
+gf180mcuD/guideline_sections/shapes.drc:129.
 
 All required layers: COMP (22/0), Poly2 (30/0).
 
@@ -38066,7 +38081,7 @@ limits: The SH.8 figure shows only an orthogonal contact appendix; it
 gives no boundary for diagonal spurs.
 
 - Output: SH.8, of SH.8. Source:
-gf180mcuD/guideline_sections/shapes.drc:163.
+gf180mcuD/guideline_sections/shapes.drc:166.
 
 Case remaining_geometry (no_figure): The SH.8 figure shows only an
 orthogonal contact appendix; it gives no boundary for diagonal spurs.
@@ -38118,7 +38133,7 @@ they share a net, require device identities and net connectivity absent
 from GDS.
 
 - Output: SH.9, of SH.9. Source:
-gf180mcuD/guideline_sections/shapes.drc:201.
+gf180mcuD/guideline_sections/shapes.drc:204.
 
 Case resistor_device_context (not_geometric): Which contacted heads belong
 to separate resistor devices, and whether they share a net, require device
@@ -38172,19 +38187,19 @@ alignment and net identities are not tested. Branched and oblique routes
 lack a pictured comparison.
 
 - Output: DMF.1_Metal1, of DMF.1. Source:
-gf180mcuD/guideline_sections/dmf1.drc:100.
+gf180mcuD/guideline_sections/dmf1.drc:103.
 
 - Output: DMF.1_Metal2, of DMF.1. Source:
-gf180mcuD/guideline_sections/dmf1.drc:100.
+gf180mcuD/guideline_sections/dmf1.drc:103.
 
 - Output: DMF.1_Metal3, of DMF.1. Source:
-gf180mcuD/guideline_sections/dmf1.drc:100.
+gf180mcuD/guideline_sections/dmf1.drc:103.
 
 - Output: DMF.1_Metal4, of DMF.1. Source:
-gf180mcuD/guideline_sections/dmf1.drc:100.
+gf180mcuD/guideline_sections/dmf1.drc:103.
 
 - Output: DMF.1_Metal5, of DMF.1. Source:
-gf180mcuD/guideline_sections/dmf1.drc:100.
+gf180mcuD/guideline_sections/dmf1.drc:103.
 
 Case other_bus_geometries (no_figure): Branched and oblique routes have no
 comparison in the manual's square and mitered bus turns. Mixed-handed
@@ -38236,19 +38251,19 @@ Deck own: none.
 Deck guidelines: partial, titled "Metal routing width and spacing".
 
 - Output: DFM.2_Metal1, of DFM.2. Source:
-gf180mcuD/guideline_sections/metal_margin.drc:63.
+gf180mcuD/guideline_sections/metal_margin.drc:66.
 
 - Output: DFM.2_Metal2, of DFM.2. Source:
-gf180mcuD/guideline_sections/metal_margin.drc:63.
+gf180mcuD/guideline_sections/metal_margin.drc:66.
 
 - Output: DFM.2_Metal3, of DFM.2. Source:
-gf180mcuD/guideline_sections/metal_margin.drc:63.
+gf180mcuD/guideline_sections/metal_margin.drc:66.
 
 - Output: DFM.2_Metal4, of DFM.2. Source:
-gf180mcuD/guideline_sections/metal_margin.drc:63.
+gf180mcuD/guideline_sections/metal_margin.drc:66.
 
 - Output: DFM.2_Metal5, of DFM.2. Source:
-gf180mcuD/guideline_sections/metal_margin.drc:63.
+gf180mcuD/guideline_sections/metal_margin.drc:66.
 
 Reading detail: The package requires two distinct straight lines and one
 grid step of same-layer clearance on both outside edges; whether the
@@ -38293,22 +38308,22 @@ Deck own: none.
 Deck guidelines: partial, titled "Redundant contacts and vias".
 
 - Output: DMF.3_Contact_COMP, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Contact_Poly2, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Via1, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Via2, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Via3, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Via4, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 Case connection_intent (needs_annotations): The GDS overlap does not
 establish current path, required redundancy, or whether extra cuts fit at
@@ -38349,22 +38364,22 @@ Deck own: none.
 Deck guidelines: partial, titled "Redundant contacts and vias".
 
 - Output: DMF.3_Contact_COMP, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Contact_Poly2, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Via1, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Via2, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Via3, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Via4, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 Case connection_intent (needs_annotations): The GDS overlap does not
 establish current path, required redundancy, or whether extra cuts fit at
@@ -38440,31 +38455,31 @@ figure shows a straight end landing; it gives no boundary for branched or
 oblique terminals.
 
 - Output: DMF.5_Contact_Poly2, of DMF.5. Source:
-gf180mcuD/guideline_sections/dmf5.drc:70.
+gf180mcuD/guideline_sections/dmf5.drc:73.
 
 - Output: DMF.5_Via1_Metal1, of DMF.5. Source:
-gf180mcuD/guideline_sections/dmf5.drc:70.
+gf180mcuD/guideline_sections/dmf5.drc:73.
 
 - Output: DMF.5_Via1_Metal2, of DMF.5. Source:
-gf180mcuD/guideline_sections/dmf5.drc:70.
+gf180mcuD/guideline_sections/dmf5.drc:73.
 
 - Output: DMF.5_Via2_Metal2, of DMF.5. Source:
-gf180mcuD/guideline_sections/dmf5.drc:70.
+gf180mcuD/guideline_sections/dmf5.drc:73.
 
 - Output: DMF.5_Via2_Metal3, of DMF.5. Source:
-gf180mcuD/guideline_sections/dmf5.drc:70.
+gf180mcuD/guideline_sections/dmf5.drc:73.
 
 - Output: DMF.5_Via3_Metal3, of DMF.5. Source:
-gf180mcuD/guideline_sections/dmf5.drc:70.
+gf180mcuD/guideline_sections/dmf5.drc:73.
 
 - Output: DMF.5_Via3_Metal4, of DMF.5. Source:
-gf180mcuD/guideline_sections/dmf5.drc:70.
+gf180mcuD/guideline_sections/dmf5.drc:73.
 
 - Output: DMF.5_Via4_Metal4, of DMF.5. Source:
-gf180mcuD/guideline_sections/dmf5.drc:70.
+gf180mcuD/guideline_sections/dmf5.drc:73.
 
 - Output: DMF.5_Via4_Metal5, of DMF.5. Source:
-gf180mcuD/guideline_sections/dmf5.drc:70.
+gf180mcuD/guideline_sections/dmf5.drc:73.
 
 Case other_terminal_forms (no_figure): The DMF.5 figure shows a straight
 end landing; it gives no boundary for branched or oblique terminals.
@@ -38705,7 +38720,7 @@ width step have no pictured W1/W2 pairing. The manual gives no
 farther-apart figure.
 
 - Output: DFM.11, of DFM.11. Source:
-gf180mcuD/guideline_sections/dfm11.drc:133.
+gf180mcuD/guideline_sections/dfm11.drc:136.
 
 Case other_gate_topologies (no_figure): Branched gates and active with
 more than one width step have no W1/W2 pairing in layouts b and c. The
@@ -38789,19 +38804,19 @@ Deck own: none.
 Deck guidelines: partial, titled "Metal routing width and spacing".
 
 - Output: DFM.2_Metal1, of DFM.2. Source:
-gf180mcuD/guideline_sections/metal_margin.drc:63.
+gf180mcuD/guideline_sections/metal_margin.drc:66.
 
 - Output: DFM.2_Metal2, of DFM.2. Source:
-gf180mcuD/guideline_sections/metal_margin.drc:63.
+gf180mcuD/guideline_sections/metal_margin.drc:66.
 
 - Output: DFM.2_Metal3, of DFM.2. Source:
-gf180mcuD/guideline_sections/metal_margin.drc:63.
+gf180mcuD/guideline_sections/metal_margin.drc:66.
 
 - Output: DFM.2_Metal4, of DFM.2. Source:
-gf180mcuD/guideline_sections/metal_margin.drc:63.
+gf180mcuD/guideline_sections/metal_margin.drc:66.
 
 - Output: DFM.2_Metal5, of DFM.2. Source:
-gf180mcuD/guideline_sections/metal_margin.drc:63.
+gf180mcuD/guideline_sections/metal_margin.drc:66.
 
 Reading detail: The package requires two distinct straight lines and one
 grid step of same-layer clearance on both outside edges; whether the
@@ -39023,22 +39038,22 @@ Deck own: none.
 Deck guidelines: partial, titled "Redundant contacts and vias".
 
 - Output: DMF.3_Contact_COMP, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Contact_Poly2, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Via1, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Via2, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Via3, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Via4, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 Case connection_intent (needs_annotations): The GDS overlap does not
 establish current path, required redundancy, or whether extra cuts fit at
@@ -39321,22 +39336,22 @@ Deck own: none.
 Deck guidelines: partial, titled "Redundant contacts and vias".
 
 - Output: DMF.3_Contact_COMP, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Contact_Poly2, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Via1, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Via2, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Via3, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Via4, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 Case connection_intent (needs_annotations): The GDS overlap does not
 establish current path, required redundancy, or whether extra cuts fit at
@@ -39374,22 +39389,22 @@ Deck own: none.
 Deck guidelines: partial, titled "Redundant contacts and vias".
 
 - Output: DMF.3_Contact_COMP, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Contact_Poly2, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Via1, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Via2, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Via3, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Via4, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 Case connection_intent (needs_annotations): The GDS overlap does not
 establish current path, required redundancy, or whether extra cuts fit at
@@ -39578,7 +39593,7 @@ Deck own: none.
 Deck guidelines: full, titled "Metal1 enclosure of contacts on all sides".
 
 - Output: CO.6iii, of CO.6iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:4.
+gf180mcuD/guideline_sections/cut_enclosure.drc:7.
 
 All required layers: Contact (33/0), Metal1 (34/0).
 
@@ -39621,16 +39636,16 @@ Deck guidelines: full, titled "Lower metal enclosure of vias on all
 sides".
 
 - Output: V1.3iii, of V1.3iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:10.
+gf180mcuD/guideline_sections/cut_enclosure.drc:13.
 
 - Output: V2.3iii, of V2.3iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:10.
+gf180mcuD/guideline_sections/cut_enclosure.drc:13.
 
 - Output: V3.3iii, of V3.3iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:10.
+gf180mcuD/guideline_sections/cut_enclosure.drc:13.
 
 - Output: V4.3iii, of V4.3iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:10.
+gf180mcuD/guideline_sections/cut_enclosure.drc:13.
 
 All of these groups must hold, each with at least one option:
 
@@ -39679,16 +39694,16 @@ Deck guidelines: full, titled "Upper metal enclosure of vias on all
 sides".
 
 - Output: V1.4iii, of V1.4iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:12.
+gf180mcuD/guideline_sections/cut_enclosure.drc:15.
 
 - Output: V2.4iii, of V2.4iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:12.
+gf180mcuD/guideline_sections/cut_enclosure.drc:15.
 
 - Output: V3.4iii, of V3.4iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:12.
+gf180mcuD/guideline_sections/cut_enclosure.drc:15.
 
 - Output: V4.4iii, of V4.4iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:12.
+gf180mcuD/guideline_sections/cut_enclosure.drc:15.
 
 All of these groups must hold, each with at least one option:
 
@@ -40231,7 +40246,7 @@ Deck own: none.
 Deck guidelines: full, titled "Metal1 enclosure of contacts on all sides".
 
 - Output: CO.6iii, of CO.6iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:4.
+gf180mcuD/guideline_sections/cut_enclosure.drc:7.
 
 All required layers: Contact (33/0).
 
@@ -40270,16 +40285,16 @@ Deck guidelines: full, titled "Lower metal enclosure of vias on all
 sides".
 
 - Output: V1.3iii, of V1.3iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:10.
+gf180mcuD/guideline_sections/cut_enclosure.drc:13.
 
 - Output: V2.3iii, of V2.3iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:10.
+gf180mcuD/guideline_sections/cut_enclosure.drc:13.
 
 - Output: V3.3iii, of V3.3iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:10.
+gf180mcuD/guideline_sections/cut_enclosure.drc:13.
 
 - Output: V4.3iii, of V4.3iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:10.
+gf180mcuD/guideline_sections/cut_enclosure.drc:13.
 
 All required areas: scope of the cited rule or guideline.
 
@@ -40316,16 +40331,16 @@ Deck guidelines: full, titled "Upper metal enclosure of vias on all
 sides".
 
 - Output: V1.4iii, of V1.4iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:12.
+gf180mcuD/guideline_sections/cut_enclosure.drc:15.
 
 - Output: V2.4iii, of V2.4iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:12.
+gf180mcuD/guideline_sections/cut_enclosure.drc:15.
 
 - Output: V3.4iii, of V3.4iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:12.
+gf180mcuD/guideline_sections/cut_enclosure.drc:15.
 
 - Output: V4.4iii, of V4.4iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:12.
+gf180mcuD/guideline_sections/cut_enclosure.drc:15.
 
 All required areas: scope of the cited rule or guideline.
 
@@ -40458,7 +40473,7 @@ they share a net, require device identities and net connectivity absent
 from GDS.
 
 - Output: SH.9, of SH.9. Source:
-gf180mcuD/guideline_sections/shapes.drc:201.
+gf180mcuD/guideline_sections/shapes.drc:204.
 
 Case resistor_device_context (not_geometric): Which contacted heads belong
 to separate resistor devices, and whether they share a net, require device
@@ -40876,7 +40891,7 @@ This package reading covers the marked geometry; other physical or circuit
 contexts remain outside its selector.
 
 - Output: DF.1b, of DF.1b. Source:
-gf180mcuD/guideline_sections/resistor_width.drc:3.
+gf180mcuD/guideline_sections/resistor_width.drc:6.
 
 Case remaining_geometry (not_coded): This package reading covers the
 marked geometry; other physical or circuit contexts remain outside its
@@ -40915,10 +40930,10 @@ Deck own: none.
 Deck guidelines: full, titled "Gate spacing for low diffusion resistance".
 
 - Output: PL.3b_LV, of PL.3b. Source:
-gf180mcuD/guideline_sections/pl3b.drc:27.
+gf180mcuD/guideline_sections/pl3b.drc:30.
 
 - Output: PL.3b_MV, of PL.3b. Source:
-gf180mcuD/guideline_sections/pl3b.drc:29.
+gf180mcuD/guideline_sections/pl3b.drc:32.
 
 All required layers: COMP (22/0), Poly2 (30/0).
 
@@ -40958,7 +40973,7 @@ Deck own: none.
 Deck guidelines: full, titled "Metal1 enclosure of contacts on all sides".
 
 - Output: CO.6iii, of CO.6iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:4.
+gf180mcuD/guideline_sections/cut_enclosure.drc:7.
 
 All required layers: Contact (33/0), Metal1 (34/0).
 
@@ -41001,16 +41016,16 @@ Deck guidelines: full, titled "Lower metal enclosure of vias on all
 sides".
 
 - Output: V1.3iii, of V1.3iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:10.
+gf180mcuD/guideline_sections/cut_enclosure.drc:13.
 
 - Output: V2.3iii, of V2.3iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:10.
+gf180mcuD/guideline_sections/cut_enclosure.drc:13.
 
 - Output: V3.3iii, of V3.3iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:10.
+gf180mcuD/guideline_sections/cut_enclosure.drc:13.
 
 - Output: V4.3iii, of V4.3iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:10.
+gf180mcuD/guideline_sections/cut_enclosure.drc:13.
 
 All of these groups must hold, each with at least one option:
 
@@ -41059,16 +41074,16 @@ Deck guidelines: full, titled "Upper metal enclosure of vias on all
 sides".
 
 - Output: V1.4iii, of V1.4iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:12.
+gf180mcuD/guideline_sections/cut_enclosure.drc:15.
 
 - Output: V2.4iii, of V2.4iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:12.
+gf180mcuD/guideline_sections/cut_enclosure.drc:15.
 
 - Output: V3.4iii, of V3.4iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:12.
+gf180mcuD/guideline_sections/cut_enclosure.drc:15.
 
 - Output: V4.4iii, of V4.4iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:12.
+gf180mcuD/guideline_sections/cut_enclosure.drc:15.
 
 All of these groups must hold, each with at least one option:
 
@@ -41115,7 +41130,7 @@ package reading covers the marked geometry; other physical or circuit
 contexts remain outside its selector.
 
 - Output: LPW.Note1, of LPW.Note1. Source:
-gf180mcuD/guideline_sections/resistor_width.drc:5.
+gf180mcuD/guideline_sections/resistor_width.drc:8.
 
 Case remaining_geometry (not_coded): This package reading covers the
 marked geometry; other physical or circuit contexts remain outside its
@@ -41158,7 +41173,7 @@ This package reading covers the marked geometry; other physical or circuit
 contexts remain outside its selector.
 
 - Output: DF.1b, of DF.1b. Source:
-gf180mcuD/guideline_sections/resistor_width.drc:3.
+gf180mcuD/guideline_sections/resistor_width.drc:6.
 
 Case remaining_geometry (not_coded): This package reading covers the
 marked geometry; other physical or circuit contexts remain outside its
@@ -41197,10 +41212,10 @@ Deck own: none.
 Deck guidelines: full, titled "Gate spacing for low diffusion resistance".
 
 - Output: PL.3b_LV, of PL.3b. Source:
-gf180mcuD/guideline_sections/pl3b.drc:27.
+gf180mcuD/guideline_sections/pl3b.drc:30.
 
 - Output: PL.3b_MV, of PL.3b. Source:
-gf180mcuD/guideline_sections/pl3b.drc:29.
+gf180mcuD/guideline_sections/pl3b.drc:32.
 
 All required layers: COMP (22/0), Poly2 (30/0).
 
@@ -41240,7 +41255,7 @@ Deck own: none.
 Deck guidelines: full, titled "Metal1 enclosure of contacts on all sides".
 
 - Output: CO.6iii, of CO.6iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:4.
+gf180mcuD/guideline_sections/cut_enclosure.drc:7.
 
 All required layers: Contact (33/0).
 
@@ -41279,16 +41294,16 @@ Deck guidelines: full, titled "Lower metal enclosure of vias on all
 sides".
 
 - Output: V1.3iii, of V1.3iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:10.
+gf180mcuD/guideline_sections/cut_enclosure.drc:13.
 
 - Output: V2.3iii, of V2.3iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:10.
+gf180mcuD/guideline_sections/cut_enclosure.drc:13.
 
 - Output: V3.3iii, of V3.3iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:10.
+gf180mcuD/guideline_sections/cut_enclosure.drc:13.
 
 - Output: V4.3iii, of V4.3iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:10.
+gf180mcuD/guideline_sections/cut_enclosure.drc:13.
 
 All required areas: scope of the cited rule or guideline.
 
@@ -41325,16 +41340,16 @@ Deck guidelines: full, titled "Upper metal enclosure of vias on all
 sides".
 
 - Output: V1.4iii, of V1.4iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:12.
+gf180mcuD/guideline_sections/cut_enclosure.drc:15.
 
 - Output: V2.4iii, of V2.4iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:12.
+gf180mcuD/guideline_sections/cut_enclosure.drc:15.
 
 - Output: V3.4iii, of V3.4iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:12.
+gf180mcuD/guideline_sections/cut_enclosure.drc:15.
 
 - Output: V4.4iii, of V4.4iii. Source:
-gf180mcuD/guideline_sections/cut_enclosure.drc:12.
+gf180mcuD/guideline_sections/cut_enclosure.drc:15.
 
 All required areas: scope of the cited rule or guideline.
 
@@ -41375,7 +41390,7 @@ Deck own: none.
 Deck guidelines: full, titled "Poly bends in active".
 
 - Output: SH.5, of SH.5. Source:
-gf180mcuD/guideline_sections/shapes.drc:39.
+gf180mcuD/guideline_sections/shapes.drc:42.
 
 All required layers: COMP (22/0), Poly2 (30/0).
 
@@ -42006,7 +42021,7 @@ Deck own: none.
 Deck guidelines: partial, titled "Low-voltage ESD channel length".
 
 - Output: LVESD.3(a), of LVESD.3(a). Source:
-gf180mcuD/guideline_sections/esd_fingers.drc:21.
+gf180mcuD/guideline_sections/esd_fingers.drc:24.
 
 Case nonrectangular_gates (needs_annotations): The rectangular-gate
 reading does not resolve a finger length or width for a nonrectangular
@@ -42369,7 +42384,7 @@ Deck own: none.
 Deck guidelines: partial, titled "High-voltage NMOS ESD channel length".
 
 - Output: G_HVNESD.3, of G_HVNESD.3. Source:
-gf180mcuD/guideline_sections/esd_fingers.drc:24.
+gf180mcuD/guideline_sections/esd_fingers.drc:27.
 
 Case nonrectangular_gates (needs_annotations): The rectangular-gate
 reading does not resolve a finger length or width for a nonrectangular
@@ -42721,7 +42736,7 @@ Deck own: none.
 Deck guidelines: partial, titled "High-voltage PMOS ESD channel length".
 
 - Output: G_HVPESD.3, of G_HVPESD.3. Source:
-gf180mcuD/guideline_sections/esd_fingers.drc:27.
+gf180mcuD/guideline_sections/esd_fingers.drc:30.
 
 Case nonrectangular_gates (needs_annotations): The rectangular-gate
 reading does not resolve a finger length or width for a nonrectangular
@@ -43444,22 +43459,22 @@ Deck own: none.
 Deck guidelines: partial, titled "Redundant contacts and vias".
 
 - Output: DMF.3_Contact_COMP, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Contact_Poly2, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Via1, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Via2, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Via3, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Via4, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 Case connection_intent (needs_annotations): The GDS overlap does not
 establish current path, required redundancy, or whether extra cuts fit at
@@ -43535,22 +43550,22 @@ Deck own: none.
 Deck guidelines: partial, titled "Redundant contacts and vias".
 
 - Output: DMF.3_Contact_COMP, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Contact_Poly2, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Via1, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Via2, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Via3, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Via4, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 Case connection_intent (needs_annotations): The GDS overlap does not
 establish current path, required redundancy, or whether extra cuts fit at
@@ -43588,22 +43603,22 @@ Deck own: none.
 Deck guidelines: partial, titled "Redundant contacts and vias".
 
 - Output: DMF.3_Contact_COMP, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Contact_Poly2, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Via1, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Via2, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Via3, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 - Output: DMF.3_Via4, of DMF.3. Source:
-gf180mcuD/guideline_sections/redundant_cuts.drc:33.
+gf180mcuD/guideline_sections/redundant_cuts.drc:36.
 
 Case connection_intent (needs_annotations): The GDS overlap does not
 establish current path, required redundancy, or whether extra cuts fit at

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Drawn RPM, poly and HVNTM fixtures for Magic retirement."""
 
 from __future__ import annotations

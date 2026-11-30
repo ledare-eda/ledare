@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # GF180MCU block-layout findings
 
 The separate guideline deck was run on 30 supplied GF block GDS files. These

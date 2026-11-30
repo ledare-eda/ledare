@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Check the three Magic-retirement latch-up predicates."""
 
 from __future__ import annotations

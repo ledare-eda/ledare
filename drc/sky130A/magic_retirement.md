@@ -1,3 +1,12 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-FileCopyrightText: 2022 Efabless Corporation
+SPDX-License-Identifier: Apache-2.0
+
+Quotes the MiM bottom-plate predicates from sky130.lvs in
+fossi-foundation/sky130_klayout_pdk@4ea0975391feacbdac697bf07029d8908d292613.
+-->
+
 # Magic DRC and antenna retirement inventory
 
 `magic_retirement.txtpb` is the exhaustive, line-keyed inventory of the pinned

@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # SKY130 block-layout guideline findings
 
 The separate guideline deck ran on 28 supplied block GDS files. The mandatory

@@ -1,3 +1,10 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-FileCopyrightText: 2020 SkyWater PDK Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Rule excerpts are from the SKY130 npc and poly tables in
+# google/skywater-pdk@7198cf647113f56041e02abf3eb623692820c5e1.
+
 # npc.5: "Max enclosure of poly overlapping slotted_licon by npcm
 # (merge between adjacent short edges of the slotted_licons if space
 # < min)", 0.095 um (p032-npc_dotdash.csv). KLayout does not check

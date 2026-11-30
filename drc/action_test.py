@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The build action writes a usable report even when the fixture fails DRC."""
 
 from __future__ import annotations

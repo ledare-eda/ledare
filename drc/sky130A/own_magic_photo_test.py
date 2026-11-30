@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The Magic-held photo rules on drawn PHOTO and DNWELL masks."""
 
 from __future__ import annotations

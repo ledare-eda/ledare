@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Verify LVTN drawn-marker spacing, enclosure, and well context."""
 
 from __future__ import annotations

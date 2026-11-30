@@ -1,3 +1,10 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-FileCopyrightText: 2020 SkyWater PDK Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Rule excerpts are from the SKY130 n/psd and rpm tables in
+# google/skywater-pdk@7198cf647113f56041e02abf3eb623692820c5e1.
+
 # n/psd.7: "Spacing of NSDM/PSDM to opposite implant diff or tap (for
 # non-abutting diff/tap edges)", 0.130 um (p032-n_psd_dotdash.csv).
 # KLayout does not check the drawn implant's spacing. Merging

@@ -644,9 +644,9 @@ fn along_y(rects: &[Rect], change: i64) -> Vec<Rect> {
 
 /// The wide region of `rects`' union, one net's merged metal on a layer:
 /// the metal that a square `least` across, axis-aligned, reaches inside
-/// it, as the decks open the merged layer (sky130A's own.drc:36 to 44,
+/// it, as the decks open the merged layer (sky130A's own.drc:45 to 53,
 /// sized in by 1.5 um less a grid unit and out again, so that metal
-/// exactly 3.000 um wide is wide; gf180mcuD's sections/metal.drc:3, its
+/// exactly 3.000 um wide is wide; gf180mcuD's sections/metal.drc:10, its
 /// core, which a polygon of more than 10 um holds), shrunk by
 /// `(least - 1) / 2` along x and y and grown back as much, the square's
 /// opening; as rectangles. However the metal is drawn in pieces, the same.
@@ -893,7 +893,7 @@ fn wide_reading(tech: &Tech, shapes: &[Shape<'_>]) -> Result<Vec<(Read, i64, Wid
                 // The deck measures the held edges from other metal's edges
                 // outside the PDK's own halo, its strict opening's, by 1.5
                 // um on sky130A, which metal exactly 3.000 um wide doesn't
-                // survive (huge_metal.drc:16 to 20).
+                // survive (huge_metal.drc:23 to 27).
                 pdk_halo = grown(&opened(&rects, least / 2));
             }
             found.push((

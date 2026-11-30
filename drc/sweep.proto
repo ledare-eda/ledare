@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: Apache-2.0
+
 // Explicit answers to keyword hits and source files with no distinct rules.
 syntax = "proto3";
 

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Draw connected-gate antenna cases on SKY130's original GDS masks."""
 
 from __future__ import annotations

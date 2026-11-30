@@ -1,3 +1,11 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-FileCopyrightText: 2023 GlobalFoundries PDK Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Uses the grid and angle predicates from geom.rb on manufactured
+# metal purposes omitted by the PDK deck.
+# Source: rule_decks/ in fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_pv@6290c6342fdbf2849179bda6d345c72ed15b285b.
+
 # The PDK's geom.rb omits five manufactured metal purposes in variant D.
 # Mirror its grid and edge-angle predicates for those exact GDS pairs.
 {

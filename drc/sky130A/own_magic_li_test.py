@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Pin the PDK overlap that prevents duplicate own VPP LI outputs."""
 
 from __future__ import annotations

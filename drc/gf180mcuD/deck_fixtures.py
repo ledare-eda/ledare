@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Small GDS inputs for checking the configured GF180MCU KLayout deck."""
 
 from __future__ import annotations

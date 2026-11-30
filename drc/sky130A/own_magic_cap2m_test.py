@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Check the CAP2M rules absent from the other configured decks."""
 
 from __future__ import annotations

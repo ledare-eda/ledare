@@ -1,3 +1,22 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-FileCopyrightText: 2020 SkyWater PDK Authors
+SPDX-FileCopyrightText: 2020 R. Timothy Edwards
+SPDX-FileCopyrightText: 2020 laurentc2
+SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
+
+Quotes the SKY130 manual from
+google/skywater-pdk@7198cf647113f56041e02abf3eb623692820c5e1.
+Quotes Magic technology messages from
+RTimothyEdwards/open_pdks@e7a6777d157a9d94c7ac757457b9e4309e9e9000.
+Quotes GPLv3 code and messages from checks/tech-files/sky130A_mr.drc at
+fossi-foundation/mpw_precheck@86b7362dacd931bf1fd957c84501bfbe7955fa7c.
+That deck includes code from
+laurentc2/SKY130_for_KLayout@b981bcdd6256d581a49f1e81bd3898d8674894c6.
+The pin's deck header names no holder for later changes.
+Generated from this package's rule ledger.
+-->
+
 # sky130A rule coverage
 
 | Coverage | Entries |
@@ -283,9 +302,9 @@ nsdm, psdm, licon, li, mcon, m1-m5, via-via4
 
 Deck own: full.
 
-- Output: x.1b. Source: sky130A/sections/geometry.drc:33.
+- Output: x.1b. Source: sky130A/sections/geometry.drc:36.
 
-- Output: x.1b. Source: sky130A/sections/geometry.drc:33.
+- Output: x.1b. Source: sky130A/sections/geometry.drc:36.
 
 Reading detail: Fixture method OwnTest.test_x1b in sky130A/own_test.py.
 
@@ -388,7 +407,7 @@ angle diff')
 
 Deck own: partial.
 
-- Output: x.2. Source: sky130A/sections/magic_x.drc:15.
+- Output: x.2. Source: sky130A/sections/magic_x.drc:18.
 
 Reading detail: Drawn-edge fixtures in sky130A/own_magic_x_test.py;
 KLayout owns acute corners and ordinary cuts.
@@ -435,7 +454,7 @@ angle diff')
 
 Deck own: partial.
 
-- Output: x.2. Source: sky130A/sections/magic_x.drc:15.
+- Output: x.2. Source: sky130A/sections/magic_x.drc:18.
 
 Reading detail: Drawn-edge fixtures in sky130A/own_magic_x_test.py;
 KLayout owns acute corners and ordinary cuts.
@@ -522,11 +541,11 @@ via.1a, via2.1a (non_rectangles)
 
 Deck own: partial.
 
-- Output: x.2. Source: sky130A/sections/magic_x.drc:15.
+- Output: x.2. Source: sky130A/sections/magic_x.drc:18.
 
-- Output: x.2. Source: sky130A/sections/magic_x.drc:25.
+- Output: x.2. Source: sky130A/sections/magic_x.drc:28.
 
-- Output: capm.7. Source: sky130A/sections/magic_takeover.drc:27.
+- Output: capm.7. Source: sky130A/sections/magic_takeover.drc:30.
 
 Reading detail: Drawn-edge fixtures in sky130A/own_magic_x_test.py;
 KLayout owns acute corners and ordinary cuts.
@@ -566,7 +585,7 @@ SEAL and FLOATING_MET are off.
 
 Deck own: full.
 
-- Output: x.2a. Source: sky130A/sections/geometry.drc:41.
+- Output: x.2a. Source: sky130A/sections/geometry.drc:44.
 
 Deck guidelines: none.
 
@@ -752,9 +771,9 @@ m1-m5
 
 Deck own: partial.
 
-- Output: x.3a. Source: sky130A/sections/geometry.drc:59.
+- Output: x.3a. Source: sky130A/sections/geometry.drc:62.
 
-- Output: x.3a. Source: sky130A/sections/magic_x.drc:57.
+- Output: x.3a. Source: sky130A/sections/magic_x.drc:60.
 
 Reading detail: Fixture method OwnTest.test_x3a in sky130A/own_test.py.
 
@@ -848,7 +867,7 @@ are fetched as xx/20)
 
 Deck own: full.
 
-- Output: x.5. Source: sky130A/sections/geometry.drc:8.
+- Output: x.5. Source: sky130A/sections/geometry.drc:11.
 
 Deck guidelines: none.
 
@@ -925,7 +944,7 @@ resistors from licon checks
 
 Deck own: full.
 
-- Output: x.10. Source: sky130A/sections/contacts.drc:13.
+- Output: x.10. Source: sky130A/sections/contacts.drc:20.
 
 Deck guidelines: none.
 
@@ -954,7 +973,7 @@ SEAL and FLOATING_MET are off.
 
 Deck own: full.
 
-- Output: x.11. Source: sky130A/sections/geometry.drc:46.
+- Output: x.11. Source: sky130A/sections/geometry.drc:49.
 
 Deck guidelines: none.
 
@@ -1036,7 +1055,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: dnwell.5. Source: sky130A/sections/magic_dnwell.drc:16.
+- Output: dnwell.5. Source: sky130A/sections/magic_dnwell.drc:19.
 
 Reading detail: Drawn DIFF and PSDM crossing fixture in
 own_magic_dnwell_test.py.
@@ -1151,7 +1170,7 @@ Deck klayout_drc: none. Its limits: no check
 
 Deck own: full.
 
-- Output: nwell.4. Source: sky130A/sections/magic_takeover.drc:33.
+- Output: nwell.4. Source: sky130A/sections/magic_takeover.drc:36.
 
 Reading detail: Fixture method OwnTest.test_magic_nwell4 in
 sky130A/own_test.py.
@@ -1190,7 +1209,7 @@ SEAL and FLOATING_MET are off.
 
 Deck own: full.
 
-- Output: nwell.5. Source: sky130A/sections/magic_nwell.drc:5.
+- Output: nwell.5. Source: sky130A/sections/magic_nwell.drc:8.
 
 Reading detail: Drawn-mask boundary and exemption fixtures in
 sky130A/own_magic_nwell_test.py.
@@ -1237,7 +1256,7 @@ Reading detail: sky130A_mr.drc:325: nwell.6
 
 Deck own: partial.
 
-- Output: nwell.6. Source: sky130A/sections/magic_nwell.drc:16.
+- Output: nwell.6. Source: sky130A/sections/magic_nwell.drc:19.
 
 Reading detail: Drawn-mask boundary and exemption fixtures in
 sky130A/own_magic_nwell_test.py.
@@ -1279,7 +1298,7 @@ SEAL and FLOATING_MET are off.
 
 Deck own: full.
 
-- Output: nwell.7. Source: sky130A/sections/magic_nwell.drc:30.
+- Output: nwell.7. Source: sky130A/sections/magic_nwell.drc:33.
 
 Reading detail: Drawn-mask boundary and exemption fixtures in
 sky130A/own_magic_nwell_test.py.
@@ -1358,7 +1377,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: hvtp.4. Source: sky130A/sections/magic_hvtp.drc:7.
+- Output: hvtp.4. Source: sky130A/sections/magic_hvtp.drc:10.
 
 Reading detail: Drawn HVTP to ordinary PFET fixture in
 own_magic_hvtp_test.py.
@@ -1490,7 +1509,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: lvtn.3a. Source: sky130A/sections/magic_lvtn.drc:13.
+- Output: lvtn.3a. Source: sky130A/sections/magic_lvtn.drc:16.
 
 Reading detail: Drawn marker, gate and well fixtures in
 own_magic_lvtn_test.py.
@@ -1521,7 +1540,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: lvtn.3b. Source: sky130A/sections/magic_lvtn.drc:22.
+- Output: lvtn.3b. Source: sky130A/sections/magic_lvtn.drc:25.
 
 Reading detail: Drawn marker, gate and well fixtures in
 own_magic_lvtn_test.py.
@@ -1550,7 +1569,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: lvtn.4b. Source: sky130A/sections/magic_lvtn.drc:28.
+- Output: lvtn.4b. Source: sky130A/sections/magic_lvtn.drc:31.
 
 Reading detail: Drawn marker, gate and well fixtures in
 own_magic_lvtn_test.py.
@@ -1582,7 +1601,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: lvtn.9. Source: sky130A/sections/magic_lvtn.drc:31.
+- Output: lvtn.9. Source: sky130A/sections/magic_lvtn.drc:34.
 
 Reading detail: Drawn marker, gate and well fixtures in
 own_magic_lvtn_test.py.
@@ -1610,7 +1629,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: lvtn.10. Source: sky130A/sections/magic_lvtn.drc:42.
+- Output: lvtn.10. Source: sky130A/sections/magic_lvtn.drc:45.
 
 Reading detail: Drawn marker, gate and well fixtures in
 own_magic_lvtn_test.py.
@@ -1730,7 +1749,7 @@ areaid:ce
 
 Deck own: full.
 
-- Output: difftap.2. Source: sky130A/sections/magic_difftap.drc:6.
+- Output: difftap.2. Source: sky130A/sections/magic_difftap.drc:9.
 
 Deck guidelines: none.
 
@@ -1776,7 +1795,7 @@ SEAL and FLOATING_MET are off.
 
 Deck own: full.
 
-- Output: difftap.2b. Source: sky130A/sections/magic_difftap.drc:8.
+- Output: difftap.2b. Source: sky130A/sections/magic_difftap.drc:11.
 
 Deck guidelines: none.
 
@@ -1849,9 +1868,9 @@ Deck klayout_drc: none. Its limits: no check
 
 Deck own: full.
 
-- Output: difftap.4. Source: sky130A/sections/implants.drc:72.
+- Output: difftap.4. Source: sky130A/sections/implants.drc:79.
 
-- Output: difftap.4. Source: sky130A/sections/magic_difftap.drc:15.
+- Output: difftap.4. Source: sky130A/sections/magic_difftap.drc:18.
 
 Reading detail: Both ordinary drawn and same-doped UHVI cases are checked;
 fixture OwnMagicDifftapTest.
@@ -1883,9 +1902,9 @@ Deck klayout_drc: none. Its limits: no check
 
 Deck own: full.
 
-- Output: difftap.5. Source: sky130A/sections/implants.drc:74.
+- Output: difftap.5. Source: sky130A/sections/implants.drc:81.
 
-- Output: difftap.5. Source: sky130A/sections/magic_difftap.drc:17.
+- Output: difftap.5. Source: sky130A/sections/magic_difftap.drc:20.
 
 Reading detail: Both ordinary drawn and same-doped UHVI cases are checked;
 fixture OwnMagicDifftapTest.
@@ -1914,9 +1933,9 @@ Deck klayout_drc: none. Its limits: no check
 
 Deck own: full.
 
-- Output: difftap.6. Source: sky130A/sections/implants.drc:85.
+- Output: difftap.6. Source: sky130A/sections/implants.drc:92.
 
-- Output: difftap.6. Source: sky130A/sections/magic_difftap.drc:24.
+- Output: difftap.6. Source: sky130A/sections/magic_difftap.drc:27.
 
 Reading detail: Both ordinary drawn and same-doped UHVI cases are checked;
 fixture OwnMagicDifftapTest.
@@ -1957,9 +1976,9 @@ detached edges.
 
 Deck own: partial.
 
-- Output: difftap.6. Source: sky130A/sections/implants.drc:85.
+- Output: difftap.6. Source: sky130A/sections/implants.drc:92.
 
-- Output: difftap.6. Source: sky130A/sections/magic_difftap.drc:24.
+- Output: difftap.6. Source: sky130A/sections/magic_difftap.drc:27.
 
 Reading detail: Any nonzero ordinary or same-doped butt overhang fails
 difftap.6, including the former 0.125-to-0.130 um gap; detached edges are
@@ -1996,9 +2015,9 @@ Deck klayout_drc: none. Its limits: no check
 
 Deck own: full.
 
-- Output: difftap.8. Source: sky130A/sections/implants.drc:24.
+- Output: difftap.8. Source: sky130A/sections/implants.drc:31.
 
-- Output: difftap.8. Source: sky130A/sections/magic_difftap.drc:32.
+- Output: difftap.8. Source: sky130A/sections/magic_difftap.drc:35.
 
 Deck guidelines: none.
 
@@ -2039,7 +2058,7 @@ Deck klayout_drc: none. Its limits: no check
 
 Deck own: full.
 
-- Output: difftap.9. Source: sky130A/sections/magic_takeover.drc:11.
+- Output: difftap.9. Source: sky130A/sections/magic_takeover.drc:14.
 
 Reading detail: Drawn-layer fixture in sky130A/own_test.py.
 
@@ -2083,7 +2102,7 @@ Deck klayout_drc: none. Its limits: no check
 
 Deck own: full.
 
-- Output: difftap.10. Source: sky130A/sections/magic_takeover.drc:13.
+- Output: difftap.10. Source: sky130A/sections/magic_takeover.drc:16.
 
 Reading detail: Drawn-layer fixture in sky130A/own_test.py.
 
@@ -2113,9 +2132,9 @@ Deck klayout_drc: none. Its limits: no check
 
 Deck own: full.
 
-- Output: difftap.11. Source: sky130A/sections/magic_takeover.drc:15.
+- Output: difftap.11. Source: sky130A/sections/magic_takeover.drc:18.
 
-- Output: difftap.11. Source: sky130A/sections/magic_takeover.drc:17.
+- Output: difftap.11. Source: sky130A/sections/magic_takeover.drc:20.
 
 Reading detail: Drawn-layer fixture in sky130A/own_test.py.
 
@@ -2270,9 +2289,9 @@ Deck klayout_drc: none. Its limits: No poly.1b check
 
 Deck own: full.
 
-- Output: poly.1b. Source: sky130A/sections/fet_bins.drc:55.
+- Output: poly.1b. Source: sky130A/sections/fet_bins.drc:58.
 
-- Output: poly.1b. Source: sky130A/sections/magic_poly.drc:77.
+- Output: poly.1b. Source: sky130A/sections/magic_poly.drc:84.
 
 Reading detail: The model-bin output owns ordinary rectangles; this output
 owns specially marked drawn gates. Nonrectangular gates are already
@@ -2337,7 +2356,7 @@ poly.c2, 0.16 um inside areaid:ce
 
 Deck own: full.
 
-- Output: poly.3. Source: sky130A/sections/magic_takeover.drc:22.
+- Output: poly.3. Source: sky130A/sections/magic_takeover.drc:25.
 
 Reading detail: Drawn-layer fixture in sky130A/own_test.py.
 
@@ -2370,9 +2389,9 @@ Deck klayout_drc: none. Its limits: No poly-to-diff spacing check
 
 Deck own: full.
 
-- Output: poly.4. Source: sky130A/sections/magic_poly.drc:6.
+- Output: poly.4. Source: sky130A/sections/magic_poly.drc:13.
 
-- Output: poly.4. Source: sky130A/sections/magic_poly.drc:16.
+- Output: poly.4. Source: sky130A/sections/magic_poly.drc:23.
 
 Reading detail: Both outputs keep parallel edge pairs only: projection is
 a metric, which also measures edges at an angle. A gate's poly polygon is
@@ -2409,9 +2428,9 @@ Deck klayout_drc: none. Its limits: No poly-to-tap spacing check
 
 Deck own: full.
 
-- Output: poly.5. Source: sky130A/sections/magic_poly.drc:8.
+- Output: poly.5. Source: sky130A/sections/magic_poly.drc:15.
 
-- Output: poly.5. Source: sky130A/sections/magic_poly.drc:18.
+- Output: poly.5. Source: sky130A/sections/magic_poly.drc:25.
 
 Reading detail: Field poly clear of active, and a periphery poly polygon
 on active, a gate's or one touching or over a tap, measured whole, are
@@ -2445,7 +2464,7 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: poly.6. Source: sky130A/sections/magic_poly.drc:31.
+- Output: poly.6. Source: sky130A/sections/magic_poly.drc:38.
 
 Deck guidelines: none.
 
@@ -2472,7 +2491,7 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: poly.7. Source: sky130A/sections/magic_poly.drc:34.
+- Output: poly.7. Source: sky130A/sections/magic_poly.drc:41.
 
 Deck guidelines: none.
 
@@ -2499,7 +2518,7 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: poly.8. Source: sky130A/sections/magic_poly.drc:37.
+- Output: poly.8. Source: sky130A/sections/magic_poly.drc:44.
 
 Deck guidelines: none.
 
@@ -2529,9 +2548,9 @@ Deck klayout_drc: none. Its limits: No poly-resistor checks
 
 Deck own: full.
 
-- Output: poly.9. Source: sky130A/sections/resistors.drc:23.
+- Output: poly.9. Source: sky130A/sections/resistors.drc:30.
 
-- Output: poly.9. Source: sky130A/sections/resistors.drc:25.
+- Output: poly.9. Source: sky130A/sections/resistors.drc:32.
 
 Reading detail: Fixture method OwnTest.test_poly9 in sky130A/own_test.py.
 
@@ -2564,7 +2583,7 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: poly.10. Source: sky130A/sections/magic_poly.drc:47.
+- Output: poly.10. Source: sky130A/sections/magic_poly.drc:54.
 
 Deck guidelines: none.
 
@@ -2591,7 +2610,7 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: poly.11. Source: sky130A/sections/magic_poly.drc:41.
+- Output: poly.11. Source: sky130A/sections/magic_poly.drc:48.
 
 Deck guidelines: none.
 
@@ -2621,7 +2640,7 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: poly.12. Source: sky130A/sections/geometry.drc:74.
+- Output: poly.12. Source: sky130A/sections/geometry.drc:77.
 
 Deck guidelines: none.
 
@@ -2680,7 +2699,7 @@ and MR_licon.SP.1; nothing checks slots
 
 Deck own: full.
 
-- Output: rpm.1g. Source: sky130A/sections/resistors.drc:41.
+- Output: rpm.1g. Source: sky130A/sections/resistors.drc:48.
 
 Reading detail: Fixture method OwnTest.test_rpm1g in sky130A/own_test.py.
 
@@ -2737,7 +2756,7 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: rpm.3. Source: sky130A/sections/resistors.drc:48.
+- Output: rpm.3. Source: sky130A/sections/resistors.drc:55.
 
 Reading detail: Fixture method OwnTest.test_rpm3 in sky130A/own_test.py.
 
@@ -2766,7 +2785,7 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: rpm.4. Source: sky130A/sections/resistors.drc:50.
+- Output: rpm.4. Source: sky130A/sections/resistors.drc:57.
 
 Reading detail: Fixture method OwnTest.test_rpm4 in sky130A/own_test.py.
 
@@ -2791,7 +2810,7 @@ Deck klayout_drc: none. Its limits: Only npc.1/npc.2 width and spacing
 
 Deck own: full.
 
-- Output: rpm.5. Source: sky130A/sections/resistors.drc:52.
+- Output: rpm.5. Source: sky130A/sections/resistors.drc:59.
 
 Reading detail: Fixture method OwnTest.test_rpm5 in sky130A/own_test.py.
 
@@ -2822,9 +2841,9 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: rpm.6. Source: sky130A/sections/implants.drc:115.
+- Output: rpm.6. Source: sky130A/sections/implants.drc:122.
 
-- Output: rpm.6. Source: sky130A/sections/implants.drc:115.
+- Output: rpm.6. Source: sky130A/sections/implants.drc:122.
 
 Reading detail: Fixture method OwnTest.test_rpm6 in sky130A/own_test.py.
 
@@ -2859,7 +2878,7 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: rpm.7. Source: sky130A/sections/magic_rpm.drc:6.
+- Output: rpm.7. Source: sky130A/sections/magic_rpm.drc:9.
 
 Deck guidelines: none.
 
@@ -2886,7 +2905,7 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: rpm.8. Source: sky130A/sections/magic_rpm.drc:12.
+- Output: rpm.8. Source: sky130A/sections/magic_rpm.drc:15.
 
 Deck guidelines: none.
 
@@ -2913,7 +2932,7 @@ SEAL and FLOATING_MET are off.
 
 Deck own: full.
 
-- Output: rpm.9. Source: sky130A/sections/magic_rpm.drc:19.
+- Output: rpm.9. Source: sky130A/sections/magic_rpm.drc:22.
 
 Deck guidelines: none.
 
@@ -2937,7 +2956,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: varac.1. Source: sky130A/sections/magic_varac.drc:9.
+- Output: varac.1. Source: sky130A/sections/magic_varac.drc:12.
 
 Reading detail: Drawn POLY/TAP/NWELL fixture in own_magic_varac_test.py;
 HVT varactors are included.
@@ -2970,7 +2989,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: varac.2. Source: sky130A/sections/magic_varac.drc:14.
+- Output: varac.2. Source: sky130A/sections/magic_varac.drc:17.
 
 Reading detail: Drawn POLY/TAP/NWELL fixture in own_magic_varac_test.py;
 HVT varactors are included.
@@ -3003,7 +3022,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: varac.3. Source: sky130A/sections/magic_varac.drc:19.
+- Output: varac.3. Source: sky130A/sections/magic_varac.drc:22.
 
 Reading detail: Drawn POLY/TAP/NWELL fixture in own_magic_varac_test.py;
 HVT varactors are included.
@@ -3033,7 +3052,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: varac.4. Source: sky130A/sections/magic_varac.drc:22.
+- Output: varac.4. Source: sky130A/sections/magic_varac.drc:25.
 
 Reading detail: Drawn POLY/TAP/NWELL fixture in own_magic_varac_test.py;
 HVT varactors are included.
@@ -3063,7 +3082,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: varac.5. Source: sky130A/sections/magic_varac.drc:28.
+- Output: varac.5. Source: sky130A/sections/magic_varac.drc:31.
 
 Reading detail: Drawn POLY/TAP/NWELL fixture in own_magic_varac_test.py;
 HVT varactors are included.
@@ -3129,7 +3148,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: varac.7. Source: sky130A/sections/magic_varac.drc:34.
+- Output: varac.7. Source: sky130A/sections/magic_varac.drc:37.
 
 Reading detail: Drawn POLY/TAP/NWELL fixture in own_magic_varac_test.py;
 HVT varactors are included.
@@ -3165,9 +3184,9 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: photo.2. Source: sky130A/sections/magic_photo.drc:5.
+- Output: photo.2. Source: sky130A/sections/magic_photo.drc:8.
 
-- Output: photo.2. Source: sky130A/sections/magic_photo.drc:7.
+- Output: photo.2. Source: sky130A/sections/magic_photo.drc:10.
 
 Reading detail: Drawn-mask width and spacing fixtures in
 sky130A/own_magic_photo_test.py.
@@ -3201,7 +3220,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: photo.3. Source: sky130A/sections/magic_photo.drc:12.
+- Output: photo.3. Source: sky130A/sections/magic_photo.drc:15.
 
 Reading detail: Drawn-mask width and spacing fixtures in
 sky130A/own_magic_photo_test.py.
@@ -3233,7 +3252,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: photo.4. Source: sky130A/sections/magic_photo.drc:18.
+- Output: photo.4. Source: sky130A/sections/magic_photo.drc:21.
 
 Reading detail: Drawn-mask width and spacing fixtures in
 sky130A/own_magic_photo_test.py.
@@ -3366,7 +3385,7 @@ Deck klayout_drc: none. Its limits: no implant enclosure check
 
 Deck own: partial.
 
-- Output: n/psd.5a. Source: sky130A/sections/implants.drc:41.
+- Output: n/psd.5a. Source: sky130A/sections/implants.drc:48.
 
 Reading detail: Drawn diffusion-implant margin, including P+ diffusion in
 UHVI. Missing implant is reported separately. Fixtures OwnTest.test_npsd5a
@@ -3395,7 +3414,7 @@ Deck klayout_drc: none. Its limits: no implant enclosure check
 
 Deck own: partial.
 
-- Output: n/psd.5b. Source: sky130A/sections/implants.drc:44.
+- Output: n/psd.5b. Source: sky130A/sections/implants.drc:51.
 
 Reading detail: Drawn tap-implant margin; missing implant is reported
 separately. Fixture OwnTest.test_npsd5b.
@@ -3426,9 +3445,9 @@ Deck klayout_drc: none. Its limits: no check
 
 Deck own: full.
 
-- Output: n/psd.9. Source: sky130A/sections/implants.drc:62.
+- Output: n/psd.9. Source: sky130A/sections/implants.drc:69.
 
-- Output: n/psd.6. Source: sky130A/sections/implants.drc:98.
+- Output: n/psd.6. Source: sky130A/sections/implants.drc:105.
 
 Reading detail: The drawn implants must reach each diff/tap butt. Both
 opposite-doped well contexts and the same-doped UHVI context have breaking
@@ -3466,7 +3485,7 @@ Deck klayout_drc: none. Its limits: no check
 
 Deck own: full.
 
-- Output: n/psd.7. Source: sky130A/sections/implants.drc:8.
+- Output: n/psd.7. Source: sky130A/sections/implants.drc:15.
 
 Reading detail: Drawn implant to opposite-implant active at 0.130 um;
 shared diff/tap edges are removed by merging active first.
@@ -3519,7 +3538,7 @@ over active')
 Deck own: partial. Its limits: Only the gap is coded here; the PDK decks
 check the complementary cases named above.
 
-- Output: n/psd.8. Source: sky130A/sections/implants.drc:15.
+- Output: n/psd.8. Source: sky130A/sections/implants.drc:22.
 
 Reading detail: The own deck checks double implant on both tap dopings,
 while KLayout checks overlap on diff.
@@ -3558,7 +3577,7 @@ Deck klayout_drc: none. Its limits: no check
 
 Deck own: full.
 
-- Output: n/psd.10a. Source: sky130A/sections/implants.drc:103.
+- Output: n/psd.10a. Source: sky130A/sections/implants.drc:110.
 
 Deck guidelines: none.
 
@@ -3583,7 +3602,7 @@ Deck klayout_drc: none. Its limits: no check
 
 Deck own: full.
 
-- Output: n/psd.10b. Source: sky130A/sections/implants.drc:105.
+- Output: n/psd.10b. Source: sky130A/sections/implants.drc:112.
 
 Deck guidelines: none.
 
@@ -3608,7 +3627,7 @@ Deck klayout_drc: none. Its limits: no check
 
 Deck own: full.
 
-- Output: n/psd.11. Source: sky130A/sections/implants.drc:108.
+- Output: n/psd.11. Source: sky130A/sections/implants.drc:115.
 
 Deck guidelines: none.
 
@@ -3716,9 +3735,9 @@ npc to gate
 
 Deck own: full.
 
-- Output: npc.4. Source: sky130A/sections/contacts.drc:61.
+- Output: npc.4. Source: sky130A/sections/contacts.drc:68.
 
-- Output: npc.4. Source: sky130A/sections/contacts.drc:61.
+- Output: npc.4. Source: sky130A/sections/contacts.drc:68.
 
 Deck guidelines: none.
 
@@ -3749,7 +3768,7 @@ Deck klayout_drc: none. Its limits: no check
 
 Deck own: full.
 
-- Output: npc.5. Source: sky130A/sections/resistors.drc:13.
+- Output: npc.5. Source: sky130A/sections/resistors.drc:20.
 
 Reading detail: Maximum 0.095 um enclosure on drawn NPC; merge between
 adjacent short slot ends only where the remaining NPC gap would be below
@@ -3827,7 +3846,7 @@ and MR_licon.SP.1; nothing checks slots
 
 Deck own: full.
 
-- Output: licon.1b. Source: sky130A/sections/contacts.drc:74.
+- Output: licon.1b. Source: sky130A/sections/contacts.drc:81.
 
 Deck guidelines: none.
 
@@ -3859,7 +3878,7 @@ and MR_licon.SP.1; nothing checks slots
 
 Deck own: full.
 
-- Output: licon.1c. Source: sky130A/sections/contacts.drc:76.
+- Output: licon.1c. Source: sky130A/sections/contacts.drc:83.
 
 Deck guidelines: none.
 
@@ -3899,10 +3918,10 @@ only.
 
 Deck own: partial.
 
-- Output: licon.c3. Source: sky130A/sections/magic_licon.drc:104.
+- Output: licon.c3. Source: sky130A/sections/magic_licon.drc:107.
 
 - Output: licon.2.magic_proxy. Source:
-sky130A/sections/magic_extra.drc:29.
+sky130A/sections/magic_extra.drc:32.
 
 Reading detail: Core square cuts below 0.165 um use licon.c3; the
 0.165-0.170 um interval preserves Magic's stricter geometric proxy.
@@ -3937,7 +3956,7 @@ and MR_licon.SP.1; nothing checks slots
 
 Deck own: full.
 
-- Output: licon.2b. Source: sky130A/sections/contacts.drc:86.
+- Output: licon.2b. Source: sky130A/sections/contacts.drc:93.
 
 Reading detail: Fixture method OwnTest.test_licon2b in
 sky130A/own_test.py.
@@ -3973,7 +3992,7 @@ and MR_licon.SP.1; nothing checks slots
 
 Deck own: full.
 
-- Output: licon.2c. Source: sky130A/sections/contacts.drc:89.
+- Output: licon.2c. Source: sky130A/sections/contacts.drc:96.
 
 Reading detail: Long-to-long and long-to-short slot edges at 0.510 um;
 short-to-short edges remain licon.2b.
@@ -4009,7 +4028,7 @@ and MR_licon.SP.1; nothing checks slots
 
 Deck own: full.
 
-- Output: licon.2d. Source: sky130A/sections/contacts.drc:92.
+- Output: licon.2d. Source: sky130A/sections/contacts.drc:99.
 
 Reading detail: Fixture method OwnTest.test_licon2d in
 sky130A/own_test.py.
@@ -4077,7 +4096,7 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: licon.4. Source: sky130A/sections/contacts.drc:18.
+- Output: licon.4. Source: sky130A/sections/contacts.drc:25.
 
 Deck guidelines: none.
 
@@ -4106,7 +4125,7 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: licon.5a. Source: sky130A/sections/magic_licon.drc:5.
+- Output: licon.5a. Source: sky130A/sections/magic_licon.drc:8.
 
 Deck guidelines: none.
 
@@ -4133,7 +4152,7 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: licon.5b. Source: sky130A/sections/magic_licon.drc:18.
+- Output: licon.5b. Source: sky130A/sections/magic_licon.drc:21.
 
 Deck guidelines: none.
 
@@ -4160,7 +4179,7 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: licon.5c. Source: sky130A/sections/magic_licon.drc:11.
+- Output: licon.5c. Source: sky130A/sections/magic_licon.drc:14.
 
 Deck guidelines: none.
 
@@ -4203,7 +4222,7 @@ by the combined reading.
 
 Deck own: full.
 
-- Output: licon.6. Source: sky130A/sections/magic_licon.drc:24.
+- Output: licon.6. Source: sky130A/sections/magic_licon.drc:27.
 
 Deck guidelines: none.
 
@@ -4232,7 +4251,7 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: licon.7. Source: sky130A/sections/magic_licon.drc:30.
+- Output: licon.7. Source: sky130A/sections/magic_licon.drc:33.
 
 Deck guidelines: none.
 
@@ -4262,7 +4281,7 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: licon.8. Source: sky130A/sections/magic_licon.drc:34.
+- Output: licon.8. Source: sky130A/sections/magic_licon.drc:37.
 
 Deck guidelines: none.
 
@@ -4289,7 +4308,7 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: licon.8a. Source: sky130A/sections/magic_licon.drc:38.
+- Output: licon.8a. Source: sky130A/sections/magic_licon.drc:41.
 
 Deck guidelines: none.
 
@@ -4323,9 +4342,9 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: licon.9. Source: sky130A/sections/contacts.drc:5.
+- Output: licon.9. Source: sky130A/sections/contacts.drc:12.
 
-- Output: licon.9. Source: sky130A/sections/contacts.drc:7.
+- Output: licon.9. Source: sky130A/sections/contacts.drc:14.
 
 Reading detail: Fixture method OwnTest.test_licon9 in sky130A/own_test.py.
 
@@ -4363,7 +4382,7 @@ SEAL and FLOATING_MET are off.
 
 Deck own: full.
 
-- Output: licon.10. Source: sky130A/sections/magic_licon.drc:61.
+- Output: licon.10. Source: sky130A/sections/magic_licon.drc:64.
 
 Deck guidelines: none.
 
@@ -4401,7 +4420,7 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: licon.11. Source: sky130A/sections/magic_licon.drc:77.
+- Output: licon.11. Source: sky130A/sections/magic_licon.drc:80.
 
 Deck guidelines: none.
 
@@ -4441,7 +4460,7 @@ SEAL and FLOATING_MET are off.
 
 Deck own: full.
 
-- Output: licon.11c. Source: sky130A/sections/magic_licon.drc:89.
+- Output: licon.11c. Source: sky130A/sections/magic_licon.drc:92.
 
 Deck guidelines: none.
 
@@ -4478,7 +4497,7 @@ SEAL and FLOATING_MET are off.
 
 Deck own: full.
 
-- Output: licon.11d. Source: sky130A/sections/magic_licon.drc:98.
+- Output: licon.11d. Source: sky130A/sections/magic_licon.drc:101.
 
 Deck guidelines: none.
 
@@ -4545,7 +4564,7 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: licon.14. Source: sky130A/sections/magic_takeover.drc:42.
+- Output: licon.14. Source: sky130A/sections/magic_takeover.drc:45.
 
 Reading detail: Fixture method OwnTest.test_magic_licon14 in
 sky130A/own_test.py.
@@ -4578,7 +4597,7 @@ Deck klayout_drc: none. Its limits: Its 'licon.6' (sky130A_mr.drc:785,
 
 Deck own: partial.
 
-- Output: licon.15. Source: sky130A/sections/contacts.drc:55.
+- Output: licon.15. Source: sky130A/sections/contacts.drc:62.
 
 Deck guidelines: none.
 
@@ -4605,7 +4624,7 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: licon.16. Source: sky130A/sections/contacts.drc:40.
+- Output: licon.16. Source: sky130A/sections/contacts.drc:47.
 
 Reading detail: Source diffusion is a drawn diff piece outside poly
 abutting a tap in the same well; UHVI is excluded. Fixture method
@@ -4678,7 +4697,7 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:788.
 
 Deck own: partial.
 
-- Output: licon.18. Source: sky130A/sections/contacts.drc:52.
+- Output: licon.18. Source: sky130A/sections/contacts.drc:59.
 
 Deck guidelines: none.
 
@@ -4705,7 +4724,7 @@ SEAL and FLOATING_MET are off.
 
 Deck own: full.
 
-- Output: licon.19. Source: sky130A/sections/contacts.drc:30.
+- Output: licon.19. Source: sky130A/sections/contacts.drc:37.
 
 Deck guidelines: none.
 
@@ -5258,9 +5277,9 @@ Reading detail: sky130A_mr.drc:826: capm.3
 
 Deck own: full.
 
-- Output: capm.3. Source: sky130A/sections/capacitors.drc:26.
+- Output: capm.3. Source: sky130A/sections/capacitors.drc:33.
 
-- Output: capm.3. Source: sky130A/sections/magic_capm.drc:5.
+- Output: capm.3. Source: sky130A/sections/magic_capm.drc:8.
 
 Deck guidelines: none.
 
@@ -5308,7 +5327,7 @@ Reading detail: sky130A_mr.drc:830: capm.4
 
 Deck own: full.
 
-- Output: capm.4. Source: sky130A/sections/magic_capm.drc:8.
+- Output: capm.4. Source: sky130A/sections/magic_capm.drc:11.
 
 Deck guidelines: none.
 
@@ -5390,7 +5409,7 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: capm.6. Source: sky130A/sections/capacitors.drc:14.
+- Output: capm.6. Source: sky130A/sections/capacitors.drc:21.
 
 Reading detail: The selected maximum ratio is 20 from
 assumptions/07-other.csv, MiM_AR, not a published periphery figure. The
@@ -5430,7 +5449,7 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: capm.7. Source: sky130A/sections/magic_takeover.drc:27.
+- Output: capm.7. Source: sky130A/sections/magic_takeover.drc:30.
 
 Reading detail: Drawn-layer fixture in sky130A/own_test.py.
 
@@ -5474,7 +5493,7 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: capm.8. Source: sky130A/sections/magic_capm.drc:14.
+- Output: capm.8. Source: sky130A/sections/magic_capm.drc:17.
 
 Deck guidelines: none.
 
@@ -5517,7 +5536,7 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: capm.10. Source: sky130A/sections/capacitors.drc:7.
+- Output: capm.10. Source: sky130A/sections/capacitors.drc:14.
 
 Reading detail: The PDK reference's capm.and(X).edges.not(capm.edges),
 including met2 for the decks' reading one metal up. Published N/A; outputs
@@ -5609,7 +5628,7 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: capm.12. Source: sky130A/sections/capacitors.drc:20.
+- Output: capm.12. Source: sky130A/sections/capacitors.drc:27.
 
 Reading detail: The package reads Magic's pinned MiM generator:
 sky130A.tcl:1980-1991 bounds W and L to 30 um and cap_check:2795-2804
@@ -5726,7 +5745,7 @@ Reading detail: sky130A_mr.drc:990: m1.3ab
 Deck own: partial. Its limits: Only the gap is coded here; the PDK decks
 check the complementary cases named above.
 
-- Output: m1.3a. Source: sky130A/sections/huge_metal.drc:30.
+- Output: m1.3a. Source: sky130A/sections/huge_metal.drc:37.
 
 Reading detail: Manual scope beyond the PDK halo, including exactly 3.000
 um at the assumptions' inclusive HugeM minimum W and L. PDK-covered halo
@@ -5774,7 +5793,7 @@ Reading detail: sky130A_mr.drc:990: m1.3ab
 
 Deck own: full.
 
-- Output: m1.3b. Source: sky130A/sections/magic_metal.drc:13.
+- Output: m1.3b. Source: sky130A/sections/magic_metal.drc:16.
 
 Deck guidelines: none.
 
@@ -6218,7 +6237,7 @@ Reading detail: sky130A_mr.drc:1149: m2.3ab
 Deck own: partial. Its limits: Only the gap is coded here; the PDK decks
 check the complementary cases named above.
 
-- Output: m2.3a. Source: sky130A/sections/huge_metal.drc:32.
+- Output: m2.3a. Source: sky130A/sections/huge_metal.drc:39.
 
 Reading detail: Manual scope beyond the PDK halo, including exactly 3.000
 um at the assumptions' inclusive HugeM minimum W and L. PDK-covered halo
@@ -6266,7 +6285,7 @@ Reading detail: sky130A_mr.drc:1149: m2.3ab
 
 Deck own: full.
 
-- Output: m2.3b. Source: sky130A/sections/magic_metal.drc:15.
+- Output: m2.3b. Source: sky130A/sections/magic_metal.drc:18.
 
 Deck guidelines: none.
 
@@ -6709,7 +6728,7 @@ Reading detail: sky130A_mr.drc:1267: m3.3cd
 Deck own: partial. Its limits: Only the gap is coded here; the PDK decks
 check the complementary cases named above.
 
-- Output: m3.3c. Source: sky130A/sections/huge_metal.drc:34.
+- Output: m3.3c. Source: sky130A/sections/huge_metal.drc:41.
 
 Reading detail: Manual scope beyond the PDK halo, including exactly 3.000
 um at the assumptions' inclusive HugeM minimum W and L. PDK-covered halo
@@ -6757,7 +6776,7 @@ Reading detail: sky130A_mr.drc:1267: m3.3cd
 
 Deck own: full.
 
-- Output: m3.3d. Source: sky130A/sections/magic_metal.drc:17.
+- Output: m3.3d. Source: sky130A/sections/magic_metal.drc:20.
 
 Deck guidelines: none.
 
@@ -7264,7 +7283,7 @@ Reading detail: sky130A_mr.drc:1355: m4.5ab
 Deck own: partial. Its limits: Only the gap is coded here; the PDK decks
 check the complementary cases named above.
 
-- Output: m4.5a. Source: sky130A/sections/huge_metal.drc:36.
+- Output: m4.5a. Source: sky130A/sections/huge_metal.drc:43.
 
 Reading detail: Manual scope beyond the PDK halo, including exactly 3.000
 um at the assumptions' inclusive HugeM minimum W and L. PDK-covered halo
@@ -7312,7 +7331,7 @@ Reading detail: sky130A_mr.drc:1355: m4.5ab
 
 Deck own: full.
 
-- Output: m4.5b. Source: sky130A/sections/magic_metal.drc:19.
+- Output: m4.5b. Source: sky130A/sections/magic_metal.drc:22.
 
 Deck guidelines: none.
 
@@ -7816,7 +7835,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: hvi.5. Source: sky130A/sections/magic_hvi.drc:7.
+- Output: hvi.5. Source: sky130A/sections/magic_hvi.drc:10.
 
 Reading detail: Drawn HVI/N-well boundary fixture in
 own_magic_hvi_test.py.
@@ -7850,7 +7869,7 @@ disjoint violation ranges.
 
 Deck own: partial.
 
-- Output: hvdifftap.14. Source: sky130A/sections/magic_hvdifftap.drc:9.
+- Output: hvdifftap.14. Source: sky130A/sections/magic_hvdifftap.drc:12.
 
 Reading detail: The generic minimum and the added HV interval have
 disjoint violation ranges.
@@ -7916,7 +7935,7 @@ disjoint violation ranges.
 
 Deck own: partial.
 
-- Output: hvdifftap.15a. Source: sky130A/sections/magic_hvdifftap.drc:11.
+- Output: hvdifftap.15a. Source: sky130A/sections/magic_hvdifftap.drc:14.
 
 Reading detail: The generic minimum and the added HV interval have
 disjoint violation ranges.
@@ -7950,7 +7969,7 @@ disjoint violation ranges.
 
 Deck own: partial.
 
-- Output: hvdifftap.15b. Source: sky130A/sections/magic_hvdifftap.drc:15.
+- Output: hvdifftap.15b. Source: sky130A/sections/magic_hvdifftap.drc:18.
 
 Reading detail: The generic minimum and the added HV interval have
 disjoint violation ranges.
@@ -7985,7 +8004,7 @@ disjoint violation ranges.
 
 Deck own: partial.
 
-- Output: hvdifftap.16. Source: sky130A/sections/magic_hvdifftap.drc:17.
+- Output: hvdifftap.16. Source: sky130A/sections/magic_hvdifftap.drc:20.
 
 Reading detail: The generic minimum and the added HV interval have
 disjoint violation ranges.
@@ -8017,7 +8036,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: hvdifftap.17. Source: sky130A/sections/magic_hvdifftap.drc:28.
+- Output: hvdifftap.17. Source: sky130A/sections/magic_hvdifftap.drc:31.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
@@ -8053,9 +8072,9 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: difftap.9. Source: sky130A/sections/magic_takeover.drc:11.
+- Output: difftap.9. Source: sky130A/sections/magic_takeover.drc:14.
 
-- Output: hvdifftap.18. Source: sky130A/sections/magic_hvdifftap.drc:31.
+- Output: hvdifftap.18. Source: sky130A/sections/magic_hvdifftap.drc:34.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
@@ -8090,7 +8109,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: hvdifftap.19. Source: sky130A/sections/magic_hvdifftap.drc:34.
+- Output: hvdifftap.19. Source: sky130A/sections/magic_hvdifftap.drc:37.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
@@ -8123,7 +8142,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: hvdifftap.20. Source: sky130A/sections/magic_hvdifftap.drc:37.
+- Output: hvdifftap.20. Source: sky130A/sections/magic_hvdifftap.drc:40.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
@@ -8155,7 +8174,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: hvdifftap.21. Source: sky130A/sections/magic_hvdifftap.drc:44.
+- Output: hvdifftap.21. Source: sky130A/sections/magic_hvdifftap.drc:47.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
@@ -8185,7 +8204,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: hvdifftap.22. Source: sky130A/sections/magic_hvdifftap.drc:47.
+- Output: hvdifftap.22. Source: sky130A/sections/magic_hvdifftap.drc:50.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
@@ -8217,7 +8236,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: hvdifftap.23. Source: sky130A/sections/magic_hvdifftap.drc:50.
+- Output: hvdifftap.23. Source: sky130A/sections/magic_hvdifftap.drc:53.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
@@ -8247,9 +8266,9 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: hvi.5. Source: sky130A/sections/magic_hvi.drc:7.
+- Output: hvi.5. Source: sky130A/sections/magic_hvi.drc:10.
 
-- Output: hvdifftap.22. Source: sky130A/sections/magic_hvdifftap.drc:47.
+- Output: hvdifftap.22. Source: sky130A/sections/magic_hvdifftap.drc:50.
 
 Reading detail: When Hdiff has the required 0.180 um HVI enclosure, hvi.5
 requires another 0.700 um to ordinary N-well; otherwise .22 reports the
@@ -8335,9 +8354,9 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: poly.13. Source: sky130A/sections/fet_bins.drc:57.
+- Output: poly.13. Source: sky130A/sections/fet_bins.drc:60.
 
-- Output: hvpoly.13. Source: sky130A/sections/magic_hvpoly.drc:7.
+- Output: hvpoly.13. Source: sky130A/sections/magic_hvpoly.drc:10.
 
 Reading detail: poly.13 owns model-classified rectangular gates; hvpoly.13
 owns the complementary raw HVI gates.
@@ -8363,7 +8382,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: hvpoly.14. Source: sky130A/sections/magic_hvpoly.drc:11.
+- Output: hvpoly.14. Source: sky130A/sections/magic_hvpoly.drc:14.
 
 Deck guidelines: none.
 
@@ -8392,7 +8411,7 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:487.
 Deck own: partial. Its limits: The generic KLayout predicate owns smaller
 widths or gaps; this output starts at that generic limit.
 
-- Output: denmos.1. Source: sky130A/sections/magic_denmos.drc:11.
+- Output: denmos.1. Source: sky130A/sections/magic_denmos.drc:14.
 
 Reading detail: The rotated areaid.en fixture in own_magic_denmos_test.py
 checks the drawn-device boundary.
@@ -8427,7 +8446,7 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:412.
 Deck own: partial. Its limits: The generic KLayout predicate owns smaller
 widths or gaps; this output starts at that generic limit.
 
-- Output: denmos.2. Source: sky130A/sections/magic_denmos.drc:13.
+- Output: denmos.2. Source: sky130A/sections/magic_denmos.drc:16.
 
 Reading detail: The rotated areaid.en fixture in own_magic_denmos_test.py
 checks the drawn-device boundary.
@@ -8462,7 +8481,7 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:439.
 Deck own: partial. Its limits: The generic KLayout predicate owns smaller
 widths or gaps; this output starts at that generic limit.
 
-- Output: denmos.4. Source: sky130A/sections/magic_denmos.drc:15.
+- Output: denmos.4. Source: sky130A/sections/magic_denmos.drc:18.
 
 Reading detail: The rotated areaid.en fixture in own_magic_denmos_test.py
 checks the drawn-device boundary.
@@ -8493,7 +8512,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: denmos.7. Source: sky130A/sections/magic_denmos.drc:26.
+- Output: denmos.7. Source: sky130A/sections/magic_denmos.drc:29.
 
 Reading detail: The rotated and jogged areaid.en fixtures in
 own_magic_denmos_test.py checks the drawn-device boundary.
@@ -8528,7 +8547,7 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:487.
 Deck own: partial. Its limits: The generic KLayout predicate owns smaller
 widths or gaps; this output starts at that generic limit.
 
-- Output: depmos.1. Source: sky130A/sections/magic_depmos.drc:9.
+- Output: depmos.1. Source: sky130A/sections/magic_depmos.drc:12.
 
 Reading detail: The rotated areaid.en fixture in own_magic_depmos_test.py
 checks the drawn-device boundary.
@@ -8563,7 +8582,7 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:412.
 Deck own: partial. Its limits: The generic KLayout predicate owns smaller
 widths or gaps; this output starts at that generic limit.
 
-- Output: depmos.2. Source: sky130A/sections/magic_depmos.drc:11.
+- Output: depmos.2. Source: sky130A/sections/magic_depmos.drc:14.
 
 Reading detail: The rotated areaid.en fixture in own_magic_depmos_test.py
 checks the drawn-device boundary.
@@ -8598,7 +8617,7 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:439.
 Deck own: partial. Its limits: The generic KLayout predicate owns smaller
 widths or gaps; this output starts at that generic limit.
 
-- Output: depmos.4. Source: sky130A/sections/magic_depmos.drc:13.
+- Output: depmos.4. Source: sky130A/sections/magic_depmos.drc:16.
 
 Reading detail: The rotated areaid.en fixture in own_magic_depmos_test.py
 checks the drawn-device boundary.
@@ -8629,7 +8648,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: depmos.7. Source: sky130A/sections/magic_depmos.drc:24.
+- Output: depmos.7. Source: sky130A/sections/magic_depmos.drc:27.
 
 Reading detail: The rotated and jogged areaid.en fixtures in
 own_magic_depmos_test.py checks the drawn-device boundary.
@@ -8662,7 +8681,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: pwres.9. Source: sky130A/sections/magic_pwres.drc:8.
+- Output: pwres.9. Source: sky130A/sections/magic_pwres.drc:11.
 
 Reading detail: A PWRES identifier must lie inside closed NWELL, TAP and
 M1 rings; a shared LICON/LI/MCON path connects TAP to M1.
@@ -8696,9 +8715,9 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: difftap.5. Source: sky130A/sections/implants.drc:74.
+- Output: difftap.5. Source: sky130A/sections/implants.drc:81.
 
-- Output: difftap.5. Source: sky130A/sections/magic_difftap.drc:17.
+- Output: difftap.5. Source: sky130A/sections/magic_difftap.drc:20.
 
 Reading detail: Raw drawn-mask check at the periphery-table figure also
 covers this narrower core error split.
@@ -8728,9 +8747,9 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: difftap.8. Source: sky130A/sections/implants.drc:24.
+- Output: difftap.8. Source: sky130A/sections/implants.drc:31.
 
-- Output: difftap.8. Source: sky130A/sections/magic_difftap.drc:32.
+- Output: difftap.8. Source: sky130A/sections/magic_difftap.drc:35.
 
 Reading detail: Raw drawn-mask check at the periphery-table figure also
 covers this narrower core error split.
@@ -8760,7 +8779,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: difftap.10. Source: sky130A/sections/magic_takeover.drc:13.
+- Output: difftap.10. Source: sky130A/sections/magic_takeover.drc:16.
 
 Reading detail: Raw drawn-mask check at the periphery-table figure also
 covers this narrower core error split.
@@ -8791,9 +8810,9 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: difftap.8. Source: sky130A/sections/implants.drc:24.
+- Output: difftap.8. Source: sky130A/sections/implants.drc:31.
 
-- Output: difftap.8. Source: sky130A/sections/magic_difftap.drc:32.
+- Output: difftap.8. Source: sky130A/sections/magic_difftap.drc:35.
 
 Reading detail: Raw drawn-mask check at the periphery-table figure also
 covers this narrower core error split.
@@ -8823,7 +8842,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: difftap.9. Source: sky130A/sections/magic_takeover.drc:11.
+- Output: difftap.9. Source: sky130A/sections/magic_takeover.drc:14.
 
 Reading detail: Raw drawn-mask check at the periphery-table figure also
 covers this narrower core error split.
@@ -8855,7 +8874,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: difftap.9. Source: sky130A/sections/magic_takeover.drc:11.
+- Output: difftap.9. Source: sky130A/sections/magic_takeover.drc:14.
 
 Reading detail: Raw drawn-mask check at the periphery-table figure also
 covers this narrower core error split.
@@ -8996,9 +9015,9 @@ Deck klayout_drc: none. Its limits: no implant enclosure check
 
 Deck own: full.
 
-- Output: n/psd.5a. Source: sky130A/sections/implants.drc:41.
+- Output: n/psd.5a. Source: sky130A/sections/implants.drc:48.
 
-- Output: n/psd.9. Source: sky130A/sections/implants.drc:62.
+- Output: n/psd.9. Source: sky130A/sections/implants.drc:69.
 
 Reading detail: N+ split of n/psd.5a; missing implant uses n/psd.9.
 
@@ -9033,9 +9052,9 @@ Deck klayout_drc: none. Its limits: no implant enclosure check
 
 Deck own: full.
 
-- Output: n/psd.5b. Source: sky130A/sections/implants.drc:44.
+- Output: n/psd.5b. Source: sky130A/sections/implants.drc:51.
 
-- Output: n/psd.9. Source: sky130A/sections/implants.drc:62.
+- Output: n/psd.9. Source: sky130A/sections/implants.drc:69.
 
 Reading detail: N+ tap split of n/psd.5b; missing implant uses n/psd.9.
 
@@ -9066,7 +9085,7 @@ Deck klayout_drc: none. Its limits: no check
 
 Deck own: full.
 
-- Output: n/psd.7. Source: sky130A/sections/implants.drc:8.
+- Output: n/psd.7. Source: sky130A/sections/implants.drc:15.
 
 Reading detail: Drawn implant to opposite-implant active at 0.130 um;
 shared diff/tap edges are removed by merging active first.
@@ -9106,7 +9125,7 @@ Deck klayout_drc: none. Its limits: no check
 
 Deck own: full.
 
-- Output: n/psd.10a. Source: sky130A/sections/implants.drc:103.
+- Output: n/psd.10a. Source: sky130A/sections/implants.drc:110.
 
 Reading detail: Published layer-specific alias of the tested n/psd output;
 no duplicate marker.
@@ -9140,7 +9159,7 @@ Deck klayout_drc: none. Its limits: no check
 
 Deck own: full.
 
-- Output: n/psd.11. Source: sky130A/sections/implants.drc:108.
+- Output: n/psd.11. Source: sky130A/sections/implants.drc:115.
 
 Reading detail: Published layer-specific alias of the tested n/psd output;
 no duplicate marker.
@@ -9308,9 +9327,9 @@ Deck klayout_drc: none. Its limits: no implant enclosure check
 
 Deck own: full.
 
-- Output: n/psd.5a. Source: sky130A/sections/implants.drc:41.
+- Output: n/psd.5a. Source: sky130A/sections/implants.drc:48.
 
-- Output: n/psd.9. Source: sky130A/sections/implants.drc:62.
+- Output: n/psd.9. Source: sky130A/sections/implants.drc:69.
 
 Reading detail: P+ split of n/psd.5a; missing implant uses n/psd.9.
 
@@ -9345,9 +9364,9 @@ Deck klayout_drc: none. Its limits: no implant enclosure check
 
 Deck own: full.
 
-- Output: n/psd.5b. Source: sky130A/sections/implants.drc:44.
+- Output: n/psd.5b. Source: sky130A/sections/implants.drc:51.
 
-- Output: n/psd.9. Source: sky130A/sections/implants.drc:62.
+- Output: n/psd.9. Source: sky130A/sections/implants.drc:69.
 
 Reading detail: P+ tap split of n/psd.5b; missing implant uses n/psd.9.
 
@@ -9378,7 +9397,7 @@ Deck klayout_drc: none. Its limits: no check
 
 Deck own: full.
 
-- Output: n/psd.7. Source: sky130A/sections/implants.drc:8.
+- Output: n/psd.7. Source: sky130A/sections/implants.drc:15.
 
 Reading detail: Drawn implant to opposite-implant active at 0.130 um;
 shared diff/tap edges are removed by merging active first.
@@ -9418,7 +9437,7 @@ Deck klayout_drc: none. Its limits: no check
 
 Deck own: full.
 
-- Output: n/psd.10b. Source: sky130A/sections/implants.drc:105.
+- Output: n/psd.10b. Source: sky130A/sections/implants.drc:112.
 
 Reading detail: Published layer-specific alias of the tested n/psd output;
 no duplicate marker.
@@ -9452,7 +9471,7 @@ Deck klayout_drc: none. Its limits: no check
 
 Deck own: full.
 
-- Output: n/psd.11. Source: sky130A/sections/implants.drc:108.
+- Output: n/psd.11. Source: sky130A/sections/implants.drc:115.
 
 Reading detail: Published layer-specific alias of the tested n/psd output;
 no duplicate marker.
@@ -9514,7 +9533,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: nwell.8. Source: sky130A/sections/magic_nwell.drc:41.
+- Output: nwell.8. Source: sky130A/sections/magic_nwell.drc:44.
 
 Reading detail: Drawn-mask boundary and exemption fixtures in
 sky130A/own_magic_nwell_test.py.
@@ -9554,7 +9573,7 @@ disjoint violation ranges.
 
 Deck own: partial.
 
-- Output: hvdifftap.14. Source: sky130A/sections/magic_hvdifftap.drc:9.
+- Output: hvdifftap.14. Source: sky130A/sections/magic_hvdifftap.drc:12.
 
 Reading detail: The generic minimum and the added HV interval have
 disjoint violation ranges.
@@ -9630,7 +9649,7 @@ disjoint violation ranges.
 
 Deck own: partial.
 
-- Output: hvdifftap.15a. Source: sky130A/sections/magic_hvdifftap.drc:11.
+- Output: hvdifftap.15a. Source: sky130A/sections/magic_hvdifftap.drc:14.
 
 Reading detail: The generic minimum and the added HV interval have
 disjoint violation ranges.
@@ -9671,7 +9690,7 @@ disjoint violation ranges.
 
 Deck own: partial.
 
-- Output: hvdifftap.15b. Source: sky130A/sections/magic_hvdifftap.drc:15.
+- Output: hvdifftap.15b. Source: sky130A/sections/magic_hvdifftap.drc:18.
 
 Reading detail: The generic minimum and the added HV interval have
 disjoint violation ranges.
@@ -9710,7 +9729,7 @@ disjoint violation ranges.
 
 Deck own: partial.
 
-- Output: hvdifftap.16. Source: sky130A/sections/magic_hvdifftap.drc:17.
+- Output: hvdifftap.16. Source: sky130A/sections/magic_hvdifftap.drc:20.
 
 Reading detail: The generic minimum and the added HV interval have
 disjoint violation ranges.
@@ -9745,7 +9764,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: hvdifftap.17. Source: sky130A/sections/magic_hvdifftap.drc:28.
+- Output: hvdifftap.17. Source: sky130A/sections/magic_hvdifftap.drc:31.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
@@ -9783,9 +9802,9 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: difftap.9. Source: sky130A/sections/magic_takeover.drc:11.
+- Output: difftap.9. Source: sky130A/sections/magic_takeover.drc:14.
 
-- Output: hvdifftap.18. Source: sky130A/sections/magic_hvdifftap.drc:31.
+- Output: hvdifftap.18. Source: sky130A/sections/magic_hvdifftap.drc:34.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
@@ -9821,7 +9840,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: hvdifftap.19. Source: sky130A/sections/magic_hvdifftap.drc:34.
+- Output: hvdifftap.19. Source: sky130A/sections/magic_hvdifftap.drc:37.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
@@ -9855,7 +9874,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: hvdifftap.20. Source: sky130A/sections/magic_hvdifftap.drc:37.
+- Output: hvdifftap.20. Source: sky130A/sections/magic_hvdifftap.drc:40.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
@@ -9889,7 +9908,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: hvdifftap.21. Source: sky130A/sections/magic_hvdifftap.drc:44.
+- Output: hvdifftap.21. Source: sky130A/sections/magic_hvdifftap.drc:47.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
@@ -9925,7 +9944,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: hvdifftap.22. Source: sky130A/sections/magic_hvdifftap.drc:47.
+- Output: hvdifftap.22. Source: sky130A/sections/magic_hvdifftap.drc:50.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
@@ -9963,7 +9982,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: hvdifftap.23. Source: sky130A/sections/magic_hvdifftap.drc:50.
+- Output: hvdifftap.23. Source: sky130A/sections/magic_hvdifftap.drc:53.
 
 Reading detail: Drawn-mask fixture in own_magic_hvdifftap_test.py.
 
@@ -9999,9 +10018,9 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: hvi.5. Source: sky130A/sections/magic_hvi.drc:7.
+- Output: hvi.5. Source: sky130A/sections/magic_hvi.drc:10.
 
-- Output: hvdifftap.22. Source: sky130A/sections/magic_hvdifftap.drc:47.
+- Output: hvdifftap.22. Source: sky130A/sections/magic_hvdifftap.drc:50.
 
 Reading detail: When Hdiff has the required 0.180 um HVI enclosure, hvi.5
 requires another 0.700 um to ordinary N-well; otherwise .22 reports the
@@ -10041,7 +10060,7 @@ Reading detail: Raw DIFF in COREID is checked below 0.140 um.
 
 Deck own: partial.
 
-- Output: difftap.c11. Source: sky130A/sections/magic_difftap.drc:39.
+- Output: difftap.c11. Source: sky130A/sections/magic_difftap.drc:42.
 
 Reading detail: Drawn core HVI diffusion from 0.140 to under 0.150 um.
 
@@ -10074,9 +10093,9 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: poly.13. Source: sky130A/sections/fet_bins.drc:57.
+- Output: poly.13. Source: sky130A/sections/fet_bins.drc:60.
 
-- Output: poly.13. Source: sky130A/sections/magic_poly.drc:80.
+- Output: poly.13. Source: sky130A/sections/magic_poly.drc:87.
 
 Reading detail: The model-bin output owns ordinary rectangles; this output
 owns specially marked drawn gates. Nonrectangular gates are already
@@ -10113,7 +10132,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: poly.14. Source: sky130A/sections/magic_poly.drc:53.
+- Output: poly.14. Source: sky130A/sections/magic_poly.drc:60.
 
 Deck guidelines: none.
 
@@ -10148,7 +10167,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: poly.c3. Source: sky130A/sections/magic_poly.drc:61.
+- Output: poly.c3. Source: sky130A/sections/magic_poly.drc:68.
 
 Deck guidelines: none.
 
@@ -10209,9 +10228,9 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:744.
 
 Deck own: full.
 
-- Output: licon.1b. Source: sky130A/sections/contacts.drc:74.
+- Output: licon.1b. Source: sky130A/sections/contacts.drc:81.
 
-- Output: licon.1c. Source: sky130A/sections/contacts.drc:76.
+- Output: licon.1c. Source: sky130A/sections/contacts.drc:83.
 
 Deck guidelines: none.
 
@@ -10240,7 +10259,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: licon.c1. Source: sky130A/sections/magic_takeover.drc:44.
+- Output: licon.c1. Source: sky130A/sections/magic_takeover.drc:47.
 
 Reading detail: Core spacing is 0.130 um; the periphery licon.14 output
 uses 0.190 um.
@@ -10270,7 +10289,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: licon.c3. Source: sky130A/sections/magic_licon.drc:104.
+- Output: licon.c3. Source: sky130A/sections/magic_licon.drc:107.
 
 Deck guidelines: none.
 
@@ -10298,11 +10317,11 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: licon.9. Source: sky130A/sections/contacts.drc:5.
+- Output: licon.9. Source: sky130A/sections/contacts.drc:12.
 
-- Output: licon.9. Source: sky130A/sections/contacts.drc:7.
+- Output: licon.9. Source: sky130A/sections/contacts.drc:14.
 
-- Output: licon.c4. Source: sky130A/sections/magic_licon.drc:44.
+- Output: licon.c4. Source: sky130A/sections/magic_licon.drc:47.
 
 Reading detail: The own deck measures drawn PSDM outside RPM, including P+
 active, and retains independent pairs on the same contact.
@@ -10521,9 +10540,9 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: licon.4. Source: sky130A/sections/contacts.drc:18.
+- Output: licon.4. Source: sky130A/sections/contacts.drc:25.
 
-- Output: li.4. Source: sky130A/sections/contacts.drc:23.
+- Output: li.4. Source: sky130A/sections/contacts.drc:30.
 
 Reading detail: Absent LI is reported under licon.4; partial LI enclosure
 under li.4.
@@ -10711,7 +10730,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: pwres.9. Source: sky130A/sections/magic_pwres.drc:8.
+- Output: pwres.9. Source: sky130A/sections/magic_pwres.drc:11.
 
 Reading detail: A PWRES identifier must lie inside closed NWELL, TAP and
 M1 rings; a shared LICON/LI/MCON path connects TAP to M1.
@@ -10877,7 +10896,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: poly.1b. Source: sky130A/sections/fet_bins.drc:55.
+- Output: poly.1b. Source: sky130A/sections/fet_bins.drc:58.
 
 Reading detail: The named geometric outputs own this criterion; no
 additional violation is emitted for its prose row.
@@ -10939,7 +10958,7 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: PDDnwSpc. Source: sky130A/sections/magic_photo.drc:25.
+- Output: PDDnwSpc. Source: sky130A/sections/magic_photo.drc:28.
 
 Deck guidelines: none.
 
@@ -10969,7 +10988,7 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: PDDnwSpc1. Source: sky130A/sections/magic_photo.drc:27.
+- Output: PDDnwSpc1. Source: sky130A/sections/magic_photo.drc:30.
 
 Deck guidelines: none.
 
@@ -10999,9 +11018,9 @@ Deck klayout_drc: none. Its limits: No check
 
 Deck own: full.
 
-- Output: PDNwmCD. Source: sky130A/sections/magic_photo.drc:30.
+- Output: PDNwmCD. Source: sky130A/sections/magic_photo.drc:33.
 
-- Output: PDNwmCD. Source: sky130A/sections/magic_photo.drc:32.
+- Output: PDNwmCD. Source: sky130A/sections/magic_photo.drc:35.
 
 Deck guidelines: none.
 
@@ -11035,19 +11054,19 @@ was identified in the configured klayout_drc code.
 Deck own: full.
 
 - Output: assumptions.PFDSE. Source:
-sky130A/sections/magic_assumptions.drc:33.
+sky130A/sections/magic_assumptions.drc:36.
 
 - Output: assumptions.PFDSE. Source:
-sky130A/sections/magic_assumptions.drc:42.
+sky130A/sections/magic_assumptions.drc:45.
 
 - Output: assumptions.PFDSE. Source:
-sky130A/sections/magic_assumptions.drc:44.
+sky130A/sections/magic_assumptions.drc:47.
 
-- Output: poly.4. Source: sky130A/sections/magic_poly.drc:6.
+- Output: poly.4. Source: sky130A/sections/magic_poly.drc:13.
 
-- Output: poly.4. Source: sky130A/sections/magic_poly.drc:16.
+- Output: poly.4. Source: sky130A/sections/magic_poly.drc:23.
 
-- Output: poly.9. Source: sky130A/sections/resistors.drc:23.
+- Output: poly.9. Source: sky130A/sections/resistors.drc:30.
 
 Reading detail: Standalone and gate-attached POLY use drawn DIFF at 0.065
 um; overlap with the gate's own DIFF is not a spacing pair. Of the POLY
@@ -11097,15 +11116,15 @@ was identified in the configured klayout_drc code.
 Deck own: full.
 
 - Output: assumptions.PFTSE. Source:
-sky130A/sections/magic_assumptions.drc:51.
+sky130A/sections/magic_assumptions.drc:54.
 
-- Output: poly.5. Source: sky130A/sections/magic_poly.drc:8.
+- Output: poly.5. Source: sky130A/sections/magic_poly.drc:15.
 
-- Output: poly.5. Source: sky130A/sections/magic_poly.drc:18.
+- Output: poly.5. Source: sky130A/sections/magic_poly.drc:25.
 
-- Output: poly.9. Source: sky130A/sections/resistors.drc:23.
+- Output: poly.9. Source: sky130A/sections/resistors.drc:30.
 
-- Output: poly.12. Source: sky130A/sections/geometry.drc:74.
+- Output: poly.12. Source: sky130A/sections/geometry.drc:77.
 
 Reading detail: The 5 nm grid makes edge touching the failing spacing.
 poly.5 holds POLY other than a resistor's to TAP at its 0.055 um by
@@ -11156,7 +11175,7 @@ um.
 
 Deck own: partial.
 
-- Output: hvdifftap.14. Source: sky130A/sections/magic_hvdifftap.drc:9.
+- Output: hvdifftap.14. Source: sky130A/sections/magic_hvdifftap.drc:12.
 
 Reading detail: Other drawn HVI diffusion uses the 0.290 um minimum.
 
@@ -11192,7 +11211,7 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:445.
 
 Deck own: full.
 
-- Output: hvdifftap.15a. Source: sky130A/sections/magic_hvdifftap.drc:11.
+- Output: hvdifftap.15a. Source: sky130A/sections/magic_hvdifftap.drc:14.
 
 Reading detail: KLayout difftap.3 owns gaps below 0.270 um; the own output
 checks the remaining 0.270 to 0.300 um interval.
@@ -11224,9 +11243,9 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: poly.13. Source: sky130A/sections/fet_bins.drc:57.
+- Output: poly.13. Source: sky130A/sections/fet_bins.drc:60.
 
-- Output: hvpoly.13. Source: sky130A/sections/magic_hvpoly.drc:7.
+- Output: hvpoly.13. Source: sky130A/sections/magic_hvpoly.drc:10.
 
 Reading detail: Both model-classified and other raw HVI P-FET gates are
 checked at 0.500 um.
@@ -11257,9 +11276,9 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: poly.13. Source: sky130A/sections/fet_bins.drc:57.
+- Output: poly.13. Source: sky130A/sections/fet_bins.drc:60.
 
-- Output: hvpoly.13. Source: sky130A/sections/magic_hvpoly.drc:7.
+- Output: hvpoly.13. Source: sky130A/sections/magic_hvpoly.drc:10.
 
 Reading detail: Both model-classified and other raw HVI gates are checked
 at 0.500 um, stricter than the N-FET 0.370 um assumption.
@@ -11298,7 +11317,7 @@ um.
 
 Deck own: partial.
 
-- Output: hvdifftap.14. Source: sky130A/sections/magic_hvdifftap.drc:9.
+- Output: hvdifftap.14. Source: sky130A/sections/magic_hvdifftap.drc:12.
 
 Reading detail: Other drawn HVI diffusion uses the 0.290 um minimum.
 
@@ -11332,9 +11351,9 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: poly.13. Source: sky130A/sections/fet_bins.drc:57.
+- Output: poly.13. Source: sky130A/sections/fet_bins.drc:60.
 
-- Output: hvpoly.13. Source: sky130A/sections/magic_hvpoly.drc:7.
+- Output: hvpoly.13. Source: sky130A/sections/magic_hvpoly.drc:10.
 
 Reading detail: The named geometric outputs own this criterion; no
 additional violation is emitted for its prose row.
@@ -11437,9 +11456,9 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: difftap.5. Source: sky130A/sections/magic_difftap.drc:17.
+- Output: difftap.5. Source: sky130A/sections/magic_difftap.drc:20.
 
-- Output: difftap.5. Source: sky130A/sections/implants.drc:74.
+- Output: difftap.5. Source: sky130A/sections/implants.drc:81.
 
 Reading detail: Difftap.5 publishes 0.400 um for a TAP bounded by two DIFF
 shapes, above SDM3's 0.340 um. errors.csv:difftap.c5 r445 gives 0.380 um
@@ -11475,7 +11494,7 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:487.
 Deck own: partial. Its limits: The generic KLayout output owns the
 interval below 0.150 um.
 
-- Output: denmos.1. Source: sky130A/sections/magic_denmos.drc:11.
+- Output: denmos.1. Source: sky130A/sections/magic_denmos.drc:14.
 
 Reading detail: The VHV methodology's drawn channel-length limit is the
 same geometry as this extended-drain device rule.
@@ -11505,7 +11524,7 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:487.
 Deck own: partial. Its limits: The generic KLayout output owns the
 interval below 0.150 um.
 
-- Output: depmos.1. Source: sky130A/sections/magic_depmos.drc:9.
+- Output: depmos.1. Source: sky130A/sections/magic_depmos.drc:12.
 
 Reading detail: The VHV methodology's drawn channel-length limit is the
 same geometry as this extended-drain device rule.
@@ -11535,7 +11554,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: .poly.1. Source: sky130A/sections/antenna.drc:52.
+- Output: .poly.1. Source: sky130A/sections/antenna.drc:60.
 
 Deck guidelines: none.
 
@@ -11563,7 +11582,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: .licon.1. Source: sky130A/sections/antenna.drc:61.
+- Output: .licon.1. Source: sky130A/sections/antenna.drc:69.
 
 Deck guidelines: none.
 
@@ -11593,7 +11612,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: .li.1. Source: sky130A/sections/antenna.drc:64.
+- Output: .li.1. Source: sky130A/sections/antenna.drc:72.
 
 Deck guidelines: none.
 
@@ -11620,7 +11639,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: .mcon.1. Source: sky130A/sections/antenna.drc:67.
+- Output: .mcon.1. Source: sky130A/sections/antenna.drc:75.
 
 Deck guidelines: none.
 
@@ -11654,7 +11673,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: .met1.1. Source: sky130A/sections/antenna.drc:70.
+- Output: .met1.1. Source: sky130A/sections/antenna.drc:78.
 
 Deck guidelines: none.
 
@@ -11682,7 +11701,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: .via.1. Source: sky130A/sections/antenna.drc:73.
+- Output: .via.1. Source: sky130A/sections/antenna.drc:81.
 
 Deck guidelines: none.
 
@@ -11713,7 +11732,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: .met2.1. Source: sky130A/sections/antenna.drc:76.
+- Output: .met2.1. Source: sky130A/sections/antenna.drc:84.
 
 Deck guidelines: none.
 
@@ -11739,7 +11758,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: .via2.1. Source: sky130A/sections/antenna.drc:79.
+- Output: .via2.1. Source: sky130A/sections/antenna.drc:87.
 
 Deck guidelines: none.
 
@@ -11769,7 +11788,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: .met3.1. Source: sky130A/sections/antenna.drc:82.
+- Output: .met3.1. Source: sky130A/sections/antenna.drc:90.
 
 Deck guidelines: none.
 
@@ -11795,7 +11814,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: via3.1. Source: sky130A/sections/antenna.drc:86.
+- Output: via3.1. Source: sky130A/sections/antenna.drc:94.
 
 Deck guidelines: none.
 
@@ -11827,7 +11846,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: met4.1. Source: sky130A/sections/antenna.drc:89.
+- Output: met4.1. Source: sky130A/sections/antenna.drc:97.
 
 Deck guidelines: none.
 
@@ -11857,7 +11876,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: via4.1. Source: sky130A/sections/antenna.drc:93.
+- Output: via4.1. Source: sky130A/sections/antenna.drc:101.
 
 Deck guidelines: none.
 
@@ -11891,7 +11910,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: met5.1. Source: sky130A/sections/antenna.drc:96.
+- Output: met5.1. Source: sky130A/sections/antenna.drc:104.
 
 Deck guidelines: none.
 
@@ -11918,29 +11937,29 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: .licon.1. Source: sky130A/sections/antenna.drc:61.
+- Output: .licon.1. Source: sky130A/sections/antenna.drc:69.
 
-- Output: .li.1. Source: sky130A/sections/antenna.drc:64.
+- Output: .li.1. Source: sky130A/sections/antenna.drc:72.
 
-- Output: .mcon.1. Source: sky130A/sections/antenna.drc:67.
+- Output: .mcon.1. Source: sky130A/sections/antenna.drc:75.
 
-- Output: .met1.1. Source: sky130A/sections/antenna.drc:70.
+- Output: .met1.1. Source: sky130A/sections/antenna.drc:78.
 
-- Output: .via.1. Source: sky130A/sections/antenna.drc:73.
+- Output: .via.1. Source: sky130A/sections/antenna.drc:81.
 
-- Output: .met2.1. Source: sky130A/sections/antenna.drc:76.
+- Output: .met2.1. Source: sky130A/sections/antenna.drc:84.
 
-- Output: .via2.1. Source: sky130A/sections/antenna.drc:79.
+- Output: .via2.1. Source: sky130A/sections/antenna.drc:87.
 
-- Output: .met3.1. Source: sky130A/sections/antenna.drc:82.
+- Output: .met3.1. Source: sky130A/sections/antenna.drc:90.
 
-- Output: via3.1. Source: sky130A/sections/antenna.drc:86.
+- Output: via3.1. Source: sky130A/sections/antenna.drc:94.
 
-- Output: met4.1. Source: sky130A/sections/antenna.drc:89.
+- Output: met4.1. Source: sky130A/sections/antenna.drc:97.
 
-- Output: via4.1. Source: sky130A/sections/antenna.drc:93.
+- Output: via4.1. Source: sky130A/sections/antenna.drc:101.
 
-- Output: met5.1. Source: sky130A/sections/antenna.drc:96.
+- Output: met5.1. Source: sky130A/sections/antenna.drc:104.
 
 Deck guidelines: none.
 
@@ -12080,7 +12099,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: difftap.9. Source: sky130A/sections/magic_takeover.drc:11.
+- Output: difftap.9. Source: sky130A/sections/magic_takeover.drc:14.
 
 Reading detail: The already configured 0.340 um N+ diffusion/N-well gap is
 stricter than the 0.150 um punch-through criterion.
@@ -12119,7 +12138,7 @@ in this configured deck.
 
 Deck own: full.
 
-- Output: LU.2. Source: sky130A/sections/magic_latchup.drc:25.
+- Output: LU.2. Source: sky130A/sections/magic_latchup.drc:28.
 
 Deck guidelines: none.
 
@@ -12154,7 +12173,7 @@ in this configured deck.
 
 Deck own: full.
 
-- Output: LU.2.1. Source: sky130A/sections/magic_latchup.drc:27.
+- Output: LU.2.1. Source: sky130A/sections/magic_latchup.drc:30.
 
 Deck guidelines: none.
 
@@ -12186,7 +12205,7 @@ in this configured deck.
 
 Deck own: full.
 
-- Output: LU.3. Source: sky130A/sections/magic_latchup.drc:29.
+- Output: LU.3. Source: sky130A/sections/magic_latchup.drc:32.
 
 Deck guidelines: none.
 
@@ -12216,7 +12235,7 @@ in this configured deck.
 
 Deck own: full.
 
-- Output: nsd.10b. Source: sky130A/sections/magic_latchup.drc:34.
+- Output: nsd.10b. Source: sky130A/sections/magic_latchup.drc:37.
 
 Deck guidelines: none.
 
@@ -12246,7 +12265,7 @@ in this configured deck.
 
 Deck own: full.
 
-- Output: psd.10b. Source: sky130A/sections/magic_latchup.drc:36.
+- Output: psd.10b. Source: sky130A/sections/magic_latchup.drc:39.
 
 Deck guidelines: none.
 
@@ -12274,7 +12293,7 @@ in this configured deck.
 
 Deck own: full.
 
-- Output: cap2m.7. Source: sky130A/sections/magic_cap2m.drc:7.
+- Output: cap2m.7. Source: sky130A/sections/magic_cap2m.drc:10.
 
 Deck guidelines: none.
 
@@ -12305,9 +12324,9 @@ in this configured deck.
 
 Deck own: full.
 
-- Output: cap2m.8. Source: sky130A/sections/magic_cap2m.drc:9.
+- Output: cap2m.8. Source: sky130A/sections/magic_cap2m.drc:12.
 
-- Output: cap2m.8. Source: sky130A/sections/magic_cap2m.drc:11.
+- Output: cap2m.8. Source: sky130A/sections/magic_cap2m.drc:14.
 
 Deck guidelines: none.
 
@@ -12337,7 +12356,7 @@ in this configured deck.
 Deck own: full.
 
 - Output: difftap.21.magic_proxy. Source:
-sky130A/sections/magic_extra.drc:7.
+sky130A/sections/magic_extra.drc:10.
 
 Deck guidelines: none.
 
@@ -12371,7 +12390,7 @@ in this configured deck.
 Deck own: full.
 
 - Output: difftap.22_23.magic_proxy. Source:
-sky130A/sections/magic_extra.drc:17.
+sky130A/sections/magic_extra.drc:20.
 
 Deck guidelines: none.
 
@@ -12405,7 +12424,7 @@ in this configured deck.
 Deck own: full.
 
 - Output: hvntm.3.magic_proxy. Source:
-sky130A/sections/magic_extra.drc:23.
+sky130A/sections/magic_extra.drc:26.
 
 Deck guidelines: none.
 
@@ -12994,9 +13013,9 @@ was identified in the configured klayout_drc code.
 Deck own: partial. Its limits: The final processed channel length cannot
 be measured from GDS.
 
-- Output: poly.13. Source: sky130A/sections/fet_bins.drc:57.
+- Output: poly.13. Source: sky130A/sections/fet_bins.drc:60.
 
-- Output: hvpoly.13. Source: sky130A/sections/magic_hvpoly.drc:7.
+- Output: hvpoly.13. Source: sky130A/sections/magic_hvpoly.drc:10.
 
 Deck guidelines: none.
 
@@ -13032,9 +13051,9 @@ Deck klayout_drc: none. Its limits: No resistor width check
 
 Deck own: partial.
 
-- Output: rpm.1b. Source: sky130A/sections/resistors.drc:32.
+- Output: rpm.1b. Source: sky130A/sections/resistors.drc:39.
 
-- Output: rpm.1b. Source: sky130A/sections/resistors.drc:34.
+- Output: rpm.1b. Source: sky130A/sections/resistors.drc:41.
 
 Reading detail: Fixture method OwnTest.test_rpm1b in sky130A/own_test.py.
 
@@ -13074,13 +13093,13 @@ was identified in the configured klayout_drc code.
 Deck own: partial. Its limits: Drawn HVI is a geometric proxy;
 different-net voltage scope needs annotations.
 
-- Output: nwell.8. Source: sky130A/sections/magic_nwell.drc:41.
+- Output: nwell.8. Source: sky130A/sections/magic_nwell.drc:44.
 
 - Output: assumptions.HVNwell_Nwell_SP. Source:
-sky130A/sections/magic_assumptions.drc:8.
+sky130A/sections/magic_assumptions.drc:11.
 
 - Output: assumptions.HVNwell_Nwell_SP.magic_proxy. Source:
-sky130A/sections/magic_assumptions.drc:14.
+sky130A/sections/magic_assumptions.drc:17.
 
 Deck guidelines: none.
 
@@ -13120,31 +13139,31 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: .poly.1. Source: sky130A/sections/antenna.drc:52.
+- Output: .poly.1. Source: sky130A/sections/antenna.drc:60.
 
-- Output: .licon.1. Source: sky130A/sections/antenna.drc:61.
+- Output: .licon.1. Source: sky130A/sections/antenna.drc:69.
 
-- Output: .li.1. Source: sky130A/sections/antenna.drc:64.
+- Output: .li.1. Source: sky130A/sections/antenna.drc:72.
 
-- Output: .mcon.1. Source: sky130A/sections/antenna.drc:67.
+- Output: .mcon.1. Source: sky130A/sections/antenna.drc:75.
 
-- Output: .met1.1. Source: sky130A/sections/antenna.drc:70.
+- Output: .met1.1. Source: sky130A/sections/antenna.drc:78.
 
-- Output: .via.1. Source: sky130A/sections/antenna.drc:73.
+- Output: .via.1. Source: sky130A/sections/antenna.drc:81.
 
-- Output: .met2.1. Source: sky130A/sections/antenna.drc:76.
+- Output: .met2.1. Source: sky130A/sections/antenna.drc:84.
 
-- Output: .via2.1. Source: sky130A/sections/antenna.drc:79.
+- Output: .via2.1. Source: sky130A/sections/antenna.drc:87.
 
-- Output: .met3.1. Source: sky130A/sections/antenna.drc:82.
+- Output: .met3.1. Source: sky130A/sections/antenna.drc:90.
 
-- Output: via3.1. Source: sky130A/sections/antenna.drc:86.
+- Output: via3.1. Source: sky130A/sections/antenna.drc:94.
 
-- Output: met4.1. Source: sky130A/sections/antenna.drc:89.
+- Output: met4.1. Source: sky130A/sections/antenna.drc:97.
 
-- Output: via4.1. Source: sky130A/sections/antenna.drc:93.
+- Output: via4.1. Source: sky130A/sections/antenna.drc:101.
 
-- Output: met5.1. Source: sky130A/sections/antenna.drc:96.
+- Output: met5.1. Source: sky130A/sections/antenna.drc:104.
 
 Deck guidelines: none.
 
@@ -13181,7 +13200,7 @@ Deck klayout_drc: none. Its limits: no implant-coverage check
 
 Deck own: partial.
 
-- Output: n/psd.9. Source: sky130A/sections/implants.drc:62.
+- Output: n/psd.9. Source: sky130A/sections/implants.drc:69.
 
 Reading detail: Drawn implants cover both diff and tap dopings; named seal
 and gated-NPN cells are exempt. Fixtures OwnTest.test_npsd9 and
@@ -13945,9 +13964,9 @@ m1-m5
 
 Deck own: partial.
 
-- Output: x.3. Source: sky130A/sections/geometry.drc:55.
+- Output: x.3. Source: sky130A/sections/geometry.drc:58.
 
-- Output: x.3a. Source: sky130A/sections/magic_x.drc:57.
+- Output: x.3a. Source: sky130A/sections/magic_x.drc:60.
 
 Reading detail: Fixture method OwnTest.test_x3 in sky130A/own_test.py.
 
@@ -14060,13 +14079,13 @@ Deck own: partial. Its limits: Only seven common rectangular model classes
 and their exclusive 100 um upper W/L bounds are checked. PDK decks own the
 corresponding minimum bounds.
 
-- Output: poly.X.1. Source: sky130A/sections/fet_bins.drc:49.
+- Output: poly.X.1. Source: sky130A/sections/fet_bins.drc:52.
 
-- Output: difftap.2. Source: sky130A/sections/magic_difftap.drc:6.
+- Output: difftap.2. Source: sky130A/sections/magic_difftap.drc:9.
 
-- Output: difftap.2b. Source: sky130A/sections/magic_difftap.drc:8.
+- Output: difftap.2b. Source: sky130A/sections/magic_difftap.drc:11.
 
-- Output: poly.1b. Source: sky130A/sections/magic_poly.drc:77.
+- Output: poly.1b. Source: sky130A/sections/magic_poly.drc:84.
 
 Reading detail: Fixtures OwnTest.test_polyx1_length_top_edge,
 test_polyx1_width_top_edge, test_polyx1_shared_bin_edges,
@@ -14152,10 +14171,10 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:445.
 Deck own: partial. Its limits: The 16 V source/drain maximum and device
 pairing across multiple areaid.en regions are not checked.
 
-- Output: denmos.6. Source: sky130A/sections/magic_denmos.drc:17.
+- Output: denmos.6. Source: sky130A/sections/magic_denmos.drc:20.
 
 - Output: denmos.6.magic_proxy. Source:
-sky130A/sections/magic_denmos.drc:21.
+sky130A/sections/magic_denmos.drc:24.
 
 Reading detail: The rotated areaid.en fixture in own_magic_denmos_test.py
 checks the drawn-device boundary.
@@ -14197,10 +14216,10 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:445.
 Deck own: partial. Its limits: The 16 V source/drain maximum and device
 pairing across multiple areaid.en regions are not checked.
 
-- Output: depmos.6. Source: sky130A/sections/magic_depmos.drc:15.
+- Output: depmos.6. Source: sky130A/sections/magic_depmos.drc:18.
 
 - Output: depmos.6.magic_proxy. Source:
-sky130A/sections/magic_depmos.drc:19.
+sky130A/sections/magic_depmos.drc:22.
 
 Reading detail: The rotated areaid.en fixture in own_magic_depmos_test.py
 checks the drawn-device boundary.
@@ -14374,13 +14393,13 @@ Deck own: partial. Its limits: Only the seven pinned TT model-bin classes
 and their exclusive 100 um upper limits are checked; the MRGA
 RF/native/ESD/SRAM W/L sets are not published.
 
-- Output: poly.X.1. Source: sky130A/sections/fet_bins.drc:49.
+- Output: poly.X.1. Source: sky130A/sections/fet_bins.drc:52.
 
-- Output: difftap.2. Source: sky130A/sections/magic_difftap.drc:6.
+- Output: difftap.2. Source: sky130A/sections/magic_difftap.drc:9.
 
-- Output: difftap.2b. Source: sky130A/sections/magic_difftap.drc:8.
+- Output: difftap.2b. Source: sky130A/sections/magic_difftap.drc:11.
 
-- Output: poly.1b. Source: sky130A/sections/magic_poly.drc:77.
+- Output: poly.1b. Source: sky130A/sections/magic_poly.drc:84.
 
 Deck guidelines: none.
 
@@ -14624,7 +14643,7 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:296.
 
 Deck own: partial.
 
-- Output: dnwell.3. Source: sky130A/sections/magic_dnwell.drc:6.
+- Output: dnwell.3. Source: sky130A/sections/magic_dnwell.drc:9.
 
 Reading detail: Own deck checks full DNWELL polygons inside VHVI; KLayout
 checks polygons outside VHVI. A polygon crossing the VHVI or UHVI boundary
@@ -14675,13 +14694,13 @@ Deck own: partial. Its limits: Only seven common rectangular model classes
 and their exclusive 100 um upper W/L bounds are checked. PDK decks own the
 corresponding minimum bounds.
 
-- Output: poly.X.1. Source: sky130A/sections/fet_bins.drc:49.
+- Output: poly.X.1. Source: sky130A/sections/fet_bins.drc:52.
 
-- Output: difftap.2. Source: sky130A/sections/magic_difftap.drc:6.
+- Output: difftap.2. Source: sky130A/sections/magic_difftap.drc:9.
 
-- Output: difftap.2b. Source: sky130A/sections/magic_difftap.drc:8.
+- Output: difftap.2b. Source: sky130A/sections/magic_difftap.drc:11.
 
-- Output: poly.1b. Source: sky130A/sections/magic_poly.drc:77.
+- Output: poly.1b. Source: sky130A/sections/magic_poly.drc:84.
 
 Reading detail: Fixtures OwnTest.test_polyx1_length_top_edge,
 test_polyx1_width_top_edge, test_polyx1_shared_bin_edges,
@@ -14767,7 +14786,7 @@ SEAL and FLOATING_MET are off.
 Deck own: partial. Its limits: Tap contacts are held farther from the gate
 by poly.6; overlapping gate cuts are outside this separation predicate.
 
-- Output: licon.11a. Source: sky130A/sections/magic_licon.drc:52.
+- Output: licon.11a. Source: sky130A/sections/magic_licon.drc:55.
 
 Deck guidelines: none.
 
@@ -14805,7 +14824,7 @@ SEAL and FLOATING_MET are off.
 Deck own: partial. Its limits: Tap contacts are held farther from the gate
 by poly.6; overlapping gate cuts are outside this separation predicate.
 
-- Output: licon.11b. Source: sky130A/sections/magic_licon.drc:54.
+- Output: licon.11b. Source: sky130A/sections/magic_licon.drc:57.
 
 Deck guidelines: none.
 
@@ -14962,7 +14981,7 @@ over active')
 
 Deck own: partial.
 
-- Output: n/psd.8. Source: sky130A/sections/implants.drc:15.
+- Output: n/psd.8. Source: sky130A/sections/implants.drc:22.
 
 Reading detail: The own deck checks double implant on both tap dopings,
 while KLayout checks overlap on diff.
@@ -15018,7 +15037,7 @@ Deck klayout_drc: none. Its limits: no implant-coverage check
 Deck own: partial. Its limits: The extendedDrain FET source exemption is
 not selected by this geometric output.
 
-- Output: n/psd.9. Source: sky130A/sections/implants.drc:62.
+- Output: n/psd.9. Source: sky130A/sections/implants.drc:69.
 
 Reading detail: The existing drawn-layer output covers N+ diffusion and
 tap; fixture sky130A/own_magic_nsd_test.py proves both without a duplicate
@@ -15192,7 +15211,7 @@ Deck klayout_drc: none. Its limits: no implant-coverage check
 Deck own: partial. Its limits: The extendedDrain FET source exemption is
 not selected by this geometric output.
 
-- Output: n/psd.9. Source: sky130A/sections/implants.drc:62.
+- Output: n/psd.9. Source: sky130A/sections/implants.drc:69.
 
 Reading detail: The existing drawn-layer output covers P+ diffusion and
 tap; fixture sky130A/own_magic_psd_test.py proves both without a duplicate
@@ -15338,11 +15357,11 @@ Deck own: partial. Its limits: The field-poly outputs are stricter than
 the 0.030 um core allowance; the attached-gate residual uses the published
 figure.
 
-- Output: poly.4. Source: sky130A/sections/magic_poly.drc:6.
+- Output: poly.4. Source: sky130A/sections/magic_poly.drc:13.
 
-- Output: poly.5. Source: sky130A/sections/magic_poly.drc:8.
+- Output: poly.5. Source: sky130A/sections/magic_poly.drc:15.
 
-- Output: poly.c1. Source: sky130A/sections/magic_poly.drc:69.
+- Output: poly.c1. Source: sky130A/sections/magic_poly.drc:76.
 
 Deck guidelines: none.
 
@@ -16556,10 +16575,10 @@ was identified in the configured klayout_drc code.
 Deck own: partial. Its limits: The stated 6.000 um separate-net criterion
 exceeds Magic's 4.500 um raw proxy.
 
-- Output: nwell.7. Source: sky130A/sections/magic_nwell.drc:30.
+- Output: nwell.7. Source: sky130A/sections/magic_nwell.drc:33.
 
 - Output: nwell.7.magic_proxy. Source:
-sky130A/sections/magic_nwell.drc:34.
+sky130A/sections/magic_nwell.drc:37.
 
 Deck guidelines: none.
 
@@ -16598,7 +16617,7 @@ was identified in the configured klayout_drc code.
 Deck own: partial. Its limits: The own aspect-ratio check reads capm
 (89/44), not cap2m (97/44).
 
-- Output: capm.6. Source: sky130A/sections/capacitors.drc:14.
+- Output: capm.6. Source: sky130A/sections/capacitors.drc:21.
 
 Reading detail: The selected maximum ratio is 20 from
 assumptions/07-other.csv, MiM_AR, not a published periphery figure. The
@@ -16646,12 +16665,12 @@ sky130A/libs.tech/klayout/drc/sky130A_mr.drc:319.
 Deck own: partial.
 
 - Output: assumptions.HVNwell_Nwell_SP. Source:
-sky130A/sections/magic_assumptions.drc:8.
+sky130A/sections/magic_assumptions.drc:11.
 
-- Output: nwell.8. Source: sky130A/sections/magic_nwell.drc:41.
+- Output: nwell.8. Source: sky130A/sections/magic_nwell.drc:44.
 
 - Output: assumptions.HVNwell_Nwell_SP.magic_proxy. Source:
-sky130A/sections/magic_assumptions.drc:14.
+sky130A/sections/magic_assumptions.drc:17.
 
 Reading detail: The KLayout nwell.2a output owns gaps below 1.270 um; this
 output owns 1.270 through 1.995 um.
@@ -16761,7 +16780,7 @@ Deck own: partial. Its limits: The selected subcircuit model and its fixed
 width cannot be inferred from drawn GDS masks; the slot geometry is
 checked separately.
 
-- Output: res_high.slot. Source: sky130A/sections/magic_res_high.drc:8.
+- Output: res_high.slot. Source: sky130A/sections/magic_res_high.drc:11.
 
 Deck guidelines: none.
 
@@ -16796,7 +16815,7 @@ was identified in the configured klayout_drc code.
 Deck own: partial. Its limits: GDS cannot establish the chosen subcircuit
 model or all fixed-width options.
 
-- Output: res_xhigh.slot. Source: sky130A/sections/magic_res_high.drc:16.
+- Output: res_xhigh.slot. Source: sky130A/sections/magic_res_high.drc:19.
 
 Deck guidelines: none.
 
@@ -17091,15 +17110,15 @@ was identified in the configured klayout_drc code.
 
 Deck own: partial.
 
-- Output: difftap.8. Source: sky130A/sections/magic_difftap.drc:32.
+- Output: difftap.8. Source: sky130A/sections/magic_difftap.drc:35.
 
-- Output: difftap.9. Source: sky130A/sections/magic_takeover.drc:11.
+- Output: difftap.9. Source: sky130A/sections/magic_takeover.drc:14.
 
-- Output: difftap.10. Source: sky130A/sections/magic_takeover.drc:13.
+- Output: difftap.10. Source: sky130A/sections/magic_takeover.drc:16.
 
-- Output: difftap.11. Source: sky130A/sections/magic_takeover.drc:15.
+- Output: difftap.11. Source: sky130A/sections/magic_takeover.drc:18.
 
-- Output: n/psd.9. Source: sky130A/sections/implants.drc:62.
+- Output: n/psd.9. Source: sky130A/sections/implants.drc:69.
 
 Reading detail: Table 3e gives 0.230 um as a process criterion. Published
 layout rules govern each pair: difftap.8 P+ DIFF enclosure 0.180 um,
@@ -17152,15 +17171,15 @@ was identified in the configured klayout_drc code.
 
 Deck own: partial.
 
-- Output: difftap.8. Source: sky130A/sections/magic_difftap.drc:32.
+- Output: difftap.8. Source: sky130A/sections/magic_difftap.drc:35.
 
-- Output: difftap.9. Source: sky130A/sections/magic_takeover.drc:11.
+- Output: difftap.9. Source: sky130A/sections/magic_takeover.drc:14.
 
-- Output: difftap.10. Source: sky130A/sections/magic_takeover.drc:13.
+- Output: difftap.10. Source: sky130A/sections/magic_takeover.drc:16.
 
-- Output: difftap.11. Source: sky130A/sections/magic_takeover.drc:15.
+- Output: difftap.11. Source: sky130A/sections/magic_takeover.drc:18.
 
-- Output: n/psd.9. Source: sky130A/sections/implants.drc:62.
+- Output: n/psd.9. Source: sky130A/sections/implants.drc:69.
 
 Reading detail: Table 3e gives 0.230 um as a process criterion. Published
 layout rules govern each pair: difftap.8 P+ DIFF enclosure 0.180 um,
@@ -17217,7 +17236,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: partial.
 
-- Output: difftap.10. Source: sky130A/sections/magic_takeover.drc:13.
+- Output: difftap.10. Source: sky130A/sections/magic_takeover.drc:16.
 
 Reading detail: Table 3e's XNWESD process criterion is 0.040 um.
 Difftap.10 publishes 0.180 um N-well enclosure for N+ TAP outside UHVI;
@@ -17266,9 +17285,9 @@ was identified in the configured klayout_drc code.
 
 Deck own: partial.
 
-- Output: difftap.11. Source: sky130A/sections/magic_takeover.drc:17.
+- Output: difftap.11. Source: sky130A/sections/magic_takeover.drc:20.
 
-- Output: n/psd.9. Source: sky130A/sections/implants.drc:62.
+- Output: n/psd.9. Source: sky130A/sections/implants.drc:69.
 
 Reading detail: Table 3e's XNWPTS process criterion gives 0.060 um maximum
 overlap. Published difftap.11 instead requires 0.130 um P+ TAP separation
@@ -17324,7 +17343,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: partial.
 
-- Output: difftap.8. Source: sky130A/sections/magic_difftap.drc:32.
+- Output: difftap.8. Source: sky130A/sections/magic_difftap.drc:35.
 
 Reading detail: Table 3c gives a 0.050 um process assumption for this
 pair; the published difftap.8 layout rule requires 0.180 um N-well
@@ -44210,19 +44229,19 @@ Deck own: none.
 Deck guidelines: partial, titled "Redundant contacts and vias".
 
 - Output: x.18_mcon, of x.18. Source:
-sky130A/guideline_sections/redundant_cuts.drc:27.
+sky130A/guideline_sections/redundant_cuts.drc:30.
 
 - Output: x.18_via, of x.18. Source:
-sky130A/guideline_sections/redundant_cuts.drc:27.
+sky130A/guideline_sections/redundant_cuts.drc:30.
 
 - Output: x.18_via2, of x.18. Source:
-sky130A/guideline_sections/redundant_cuts.drc:27.
+sky130A/guideline_sections/redundant_cuts.drc:30.
 
 - Output: x.18_via3, of x.18. Source:
-sky130A/guideline_sections/redundant_cuts.drc:27.
+sky130A/guideline_sections/redundant_cuts.drc:30.
 
 - Output: x.18_via4, of x.18. Source:
-sky130A/guideline_sections/redundant_cuts.drc:27.
+sky130A/guideline_sections/redundant_cuts.drc:30.
 
 Case intent_or_terminals (needs_annotations): The GDS geometry does not
 identify current-path intent or resistor terminal routing excluded by this
@@ -44568,9 +44587,9 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: poly.3. Source: sky130A/sections/magic_takeover.drc:22.
+- Output: poly.3. Source: sky130A/sections/magic_takeover.drc:25.
 
-- Output: poly.9. Source: sky130A/sections/resistors.drc:23.
+- Output: poly.9. Source: sky130A/sections/resistors.drc:30.
 
 Deck guidelines: none.
 
@@ -44604,7 +44623,7 @@ was identified in the configured klayout_drc code.
 
 Deck own: full.
 
-- Output: poly.9. Source: sky130A/sections/resistors.drc:23.
+- Output: poly.9. Source: sky130A/sections/resistors.drc:30.
 
 Deck guidelines: none.
 
@@ -44644,22 +44663,22 @@ predicates; none implements this requirement.
 Deck guidelines: partial, titled "Precision resistor routing keep-out".
 
 - Output: PRECISION_ROUTING_diff, of PRECISION_ROUTING. Source:
-sky130A/guideline_sections/precision_keepout.drc:7.
+sky130A/guideline_sections/precision_keepout.drc:10.
 
 - Output: PRECISION_ROUTING_tap, of PRECISION_ROUTING. Source:
-sky130A/guideline_sections/precision_keepout.drc:7.
+sky130A/guideline_sections/precision_keepout.drc:10.
 
 - Output: PRECISION_ROUTING_m2, of PRECISION_ROUTING. Source:
-sky130A/guideline_sections/precision_keepout.drc:7.
+sky130A/guideline_sections/precision_keepout.drc:10.
 
 - Output: PRECISION_ROUTING_m3, of PRECISION_ROUTING. Source:
-sky130A/guideline_sections/precision_keepout.drc:7.
+sky130A/guideline_sections/precision_keepout.drc:10.
 
 - Output: PRECISION_ROUTING_m4, of PRECISION_ROUTING. Source:
-sky130A/guideline_sections/precision_keepout.drc:7.
+sky130A/guideline_sections/precision_keepout.drc:10.
 
 - Output: PRECISION_ROUTING_m5, of PRECISION_ROUTING. Source:
-sky130A/guideline_sections/precision_keepout.drc:7.
+sky130A/guideline_sections/precision_keepout.drc:10.
 
 Case intent_or_terminals (needs_annotations): The GDS geometry does not
 identify current-path intent or resistor terminal routing excluded by this
@@ -44772,7 +44791,7 @@ Deck own: none.
 Deck guidelines: full, titled "Floating Metal2 spacing".
 
 - Output: m2.3c, of m2.3c. Source:
-sky130A/guideline_sections/floating_m2.drc:32.
+sky130A/guideline_sections/floating_m2.drc:39.
 
 All required layers: met2 (69/20).
 
@@ -45083,19 +45102,19 @@ Deck own: none.
 Deck guidelines: partial, titled "Redundant contacts and vias".
 
 - Output: x.18_mcon, of x.18. Source:
-sky130A/guideline_sections/redundant_cuts.drc:27.
+sky130A/guideline_sections/redundant_cuts.drc:30.
 
 - Output: x.18_via, of x.18. Source:
-sky130A/guideline_sections/redundant_cuts.drc:27.
+sky130A/guideline_sections/redundant_cuts.drc:30.
 
 - Output: x.18_via2, of x.18. Source:
-sky130A/guideline_sections/redundant_cuts.drc:27.
+sky130A/guideline_sections/redundant_cuts.drc:30.
 
 - Output: x.18_via3, of x.18. Source:
-sky130A/guideline_sections/redundant_cuts.drc:27.
+sky130A/guideline_sections/redundant_cuts.drc:30.
 
 - Output: x.18_via4, of x.18. Source:
-sky130A/guideline_sections/redundant_cuts.drc:27.
+sky130A/guideline_sections/redundant_cuts.drc:30.
 
 Case intent_or_terminals (needs_annotations): The GDS geometry does not
 identify current-path intent or resistor terminal routing excluded by this
@@ -45139,7 +45158,7 @@ Deck guidelines: full, titled "Substrate taps at substrate-cut
 boundaries".
 
 - Output: x.23f, of x.23f. Source:
-sky130A/guideline_sections/substrate_cut.drc:3.
+sky130A/guideline_sections/substrate_cut.drc:6.
 
 All required layers: areaid.st (81/53), tap (65/44).
 

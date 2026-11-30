@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Write a small GDS for the report action's integration test."""
 
 from __future__ import annotations

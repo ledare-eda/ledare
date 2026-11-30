@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Test-only batches sharing KLayout startup, never layouts or deck state."""
 
 from __future__ import annotations

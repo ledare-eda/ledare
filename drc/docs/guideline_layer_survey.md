@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Guideline output layer survey
 
 The report preserves a finding's marker geometry but has no layer field. Each

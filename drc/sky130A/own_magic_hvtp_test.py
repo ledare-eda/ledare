@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """The HVTP gap is checked on drawn mask edges across configured decks."""
 
 from __future__ import annotations

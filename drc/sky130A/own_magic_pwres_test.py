@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Check the drawn P-well resistor guard ring and strap."""
 
 from __future__ import annotations

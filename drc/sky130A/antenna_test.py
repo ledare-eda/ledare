@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Table Ig antenna regressions against all configured SKY130 decks."""
 
 from __future__ import annotations

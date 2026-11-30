@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Check that the ledger's needs name features of the pinned sources.
 
 A needed layer's GDS pair must be in one of the PDK's pinned layer maps,

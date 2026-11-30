@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Drawn-mask boundary fixtures for the remaining SKY130 criteria."""
 
 from __future__ import annotations

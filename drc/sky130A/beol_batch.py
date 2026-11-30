@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 """Spatial batches for the small, independent BEOL deck fixtures only."""
 
 from __future__ import annotations

@@ -1,3 +1,10 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-FileCopyrightText: 2020 R. Timothy Edwards
+# SPDX-License-Identifier: Apache-2.0
+#
+# Expected messages quote the SKY130 Magic DRC declarations from
+# RTimothyEdwards/open_pdks@e7a6777d157a9d94c7ac757457b9e4309e9e9000.
+
 """Hand-drawn GDS fixtures through each PDK's real geometric decks."""
 
 from __future__ import annotations

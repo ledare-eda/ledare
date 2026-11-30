@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 # DF.6: the PDK's edge enclosure misses an ordinary gate cut by a COMP
 # end. Clip the complete Poly2 to COMP before merging the gate bodies:
 # straps, contact landings and other Poly2 outside COMP do not change

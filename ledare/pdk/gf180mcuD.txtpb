@@ -919,7 +919,7 @@ layout {
   }
   # The top metal: MT.1, MT.2a, MT.2b, MT.4. MT.2b holds a wide plate's
   # merged metal wide whole, a short stub of it too, as the DRC package's
-  # own deck codes it (drc/gf180mcuD/sections/metal.drc:1 to 10), where
+  # own deck codes it (drc/gf180mcuD/sections/metal.drc:8 to 17), where
   # M1.2b to M4.2b space the opened wide region alone (the PDK's
   # rule_decks/metal.rb:60).
   layers {
@@ -1043,7 +1043,7 @@ layout {
   # CO.1 (exactly 0.22), CO.2a; CO.2b, in an array of 4 x 4 contacts or
   # more, which the decks read as contacts within 0.32 um of each other,
   # a cluster at least 1.50 um across both ways (contact.rb:39-51,
-  # cuts.drc:3-10).
+  # cuts.drc:12-19).
   cuts {
     name: "contact"
     below: [ "diff", "tap", "poly" ]
@@ -1065,13 +1065,13 @@ layout {
   # package's own deck, which Ledare runs too, reads them alike from
   # 1.82 um, of a cluster with narrow parts, which the PDK's drops, only
   # its 4 x 4 cores, and holds every via within 0.40 um of such an array's
-  # to 0.36 um corner to corner (drc's gf180mcuD/sections/cuts.drc:12-36),
+  # to 0.36 um corner to corner (drc's gf180mcuD/sections/cuts.drc:21-45),
   # so the figures are the two decks' together, but that the lowering keeps
   # apart the cuts of a cluster's narrow parts, which neither deck reads as
   # an array, whether or not the cluster has a core. Both decks read a part
   # narrower than 1.86 um along 1.86 um or more as narrow (array_narrow_nm;
-  # via.rb:45, cuts.drc:21), and the package's holds a cluster with one in
-  # the squares 1.81 um across that fit in it, its cores (cuts.drc:26). The
+  # via.rb:45, cuts.drc:30), and the package's holds a cluster with one in
+  # the squares 1.81 um across that fit in it, its cores (cuts.drc:35). The
   # lowering draws no contacts, and the rows keep their own (decisions/
   # rows.md, "A tap row draws as many rows of contacts as it states, ..."):
   # a guard ring's column stands its contacts past the contacts' reach from
