@@ -17,8 +17,8 @@ a file of requests (protocol.proto's `Requests`) and writes their responses
 One run serves every instance of its type in an action. A `plan` or
 `advance` response writes what the type planned as data (`Planned.plans`,
 with `Planned.state` for a search's stage) and compiles nothing; the
-framework's deck compiler (framework/compile.py) compiles those plans into
-`PlannedSimulation`s. Each request is answered on its own: one whose
+framework's Rust deck compiler (`//ledare/spec/measurements/framework:compile_rust`)
+compiles those plans into `PlannedSimulation`s. Each request is answered on its own: one whose
 parameters aren't the type's, whose roles its fixture view doesn't have,
 whose call the type raises in, or whose advance would plan a stage past the
 type's `max_stages`, is answered with its error, and the others as they

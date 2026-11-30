@@ -6,16 +6,18 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: a measurement API for measurement types, the deck compilation a step of its own, and sign-off's measuring in Rust
 
 Status: proposed on 2026-11-29; the lead answered its questions the same day
-([Decided](#decided)). Steps 0 to 3 are merged (main `f0c6e76d8`), and step 4 is
-detailed below
-([Step 4: the deck compiler in Rust](#step-4-the-deck-compiler-in-rust)). It
-plans what a measurement type's program reads and writes, so that a type is a
-Python program of data in and data out, on an API that uses nothing else of
-Ledare's; the simulator's work, the compilation of a plan into a deck and the
-reading of ngspice's plots, as steps of their own, which are then ported to Rust
-without touching a type; and the port to Rust of the sign-off checks' own
-measurements, their planners and their readings, which are Ledare's code and no
-block author's.
+([Decided](#decided)). Steps 0 to 5 are merged, step 4 as its section below
+details
+([Step 4: the deck compiler in Rust](#step-4-the-deck-compiler-in-rust)): the
+build has compiled every deck in Rust since 4h, which changed no request, so
+nothing simulated again, and the deck compilation stays its own action
+(decisions/specs.md, "The runner"). It plans what a measurement type's program
+reads and writes, so that a type is a Python program of data in and data out, on
+an API that uses nothing else of Ledare's; the simulator's work, the compilation
+of a plan into a deck and the reading of ngspice's plots, as steps of their own,
+which are then ported to Rust without touching a type; and the port to Rust of
+the sign-off checks' own measurements, their planners and their readings, which
+are Ledare's code and no block author's.
 
 The figures here were measured on 2026-11-29 at main `590dd7375`, and those of
 sign-off's measuring at `1832d75a7`
@@ -1032,7 +1034,16 @@ exception that Decided 4 names, for every spec check and sign-off pool of
    netlister or the SPICE writer but ledare/sim itself, the simulator's own
    tests, sign-off's measuring, which step 7 ports, and
    ledare/layout/dummies.py, which writes the LVS reference deck with
-   `spice_writer.subcircuits` and which step 8 moves.
+   `spice_writer.subcircuits` and which step 8 moves. When step 5 was done, nine
+   tests outside ledare/sim still imported the netlister or the SPICE writer
+   directly, and step 8 moves or deletes them with what they test:
+   framework_tests/private/mismatch_units_test.py, ledare/layout's
+   check_test.py, dummies_test.py and extracted_test.py,
+   ledare/layout/stick/cases/diodes_check_test.py,
+   ledare/pdk/stress_subcircuits_test.py,
+   ledare/signoff/lvs/foundry_lvs_test.py,
+   ledare/tests/passives_fixture/passives_check_test.py and
+   ledare/view/spec/card_names_test.py.
 
 6. **Detail step 7,** as a section here, into its MRs, as step 4's are, from
    what steps 1 to 4 taught: the crates and their order; each fixture

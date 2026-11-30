@@ -29,7 +29,7 @@ message Requests {
   map<string, FixtureView> views = 2;
 }
 
-// What the framework's deck compiler (framework/compile.py), the runner's
+// What the framework's Rust deck compiler (framework:compile_rust), the runner's
 // decoder and the spec view read of a type's first round, apart from the
 // calls (`Requests`) that the type's program sees: the PDK, each fixture's
 // circuit and annotations, and each call's fixture name and condition.
@@ -133,7 +133,7 @@ message Response {
 }
 
 message Planned {
-  // The compiled simulations, written by the deck compiler (compile.py)
+  // The compiled simulations, written by the deck compiler (compile_rust)
   // and read by the runner's `gather`. Unset in a type's program's
   // response.
   repeated PlannedSimulation simulations = 1;
