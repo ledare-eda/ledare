@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
 # The lockfiles of @view_crates, the crate repository for ledare/view
 # (MODULE.bazel), which
 # `CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=view_crates bazel query @view_crates//:all`

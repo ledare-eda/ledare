@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # OR-Tools
 
 MODULE.bazel takes OR-Tools from GitHub at a pinned commit of its main branch,

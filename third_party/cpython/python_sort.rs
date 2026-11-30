@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PSF-2.0
-// SPDX-FileCopyrightText: Copyright (c) 2001 Python Software Foundation
+// SPDX-FileCopyrightText: Copyright (c) 2001-2023 Python Software Foundation
 
 //! CPython 3.12's `list.sort` (Objects/listobject.c, `list_sort_impl`), by
 //! a `<` of its keys alone, as Python's `sorted(..., key=...)` orders them:
@@ -18,9 +18,8 @@
 //! Derived from CPython 3.12's Objects/listobject.c (`list_sort_impl`,
 //! `count_run`, `binarysort`, `gallop_left`, `gallop_right`, `merge_lo`,
 //! `merge_hi`, `merge_at`, `powerloop`, `found_new_run`,
-//! `merge_force_collapse`, `merge_compute_minrun`), Copyright (c) 2001
-//! Python Software Foundation; All Rights Reserved; under the PSF License
-//! Agreement, as third_party/licenses/README.md says.
+//! `merge_force_collapse`, `merge_compute_minrun`) under the PSF License
+//! Agreement. See third_party/licenses/README.md.
 
 /// The least number of wins in a row before a merge gallops.
 const MIN_GALLOP: usize = 7;

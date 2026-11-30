@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: Apache-2.0
+
 //! Draws derived from CPython 3.12's MT19937 and its rejection rule.
 //!
 //! Write W_i(s) for word i (zero based) of init_by_array([s]), followed

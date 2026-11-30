@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: Apache-2.0
+
 //! Tests for shutil's diagnostic formatting and Linux sendfile fallback.
 
 use super::*;

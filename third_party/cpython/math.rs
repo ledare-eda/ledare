@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: PSF-2.0
-// SPDX-FileCopyrightText: Copyright (c) 2001 Python Software Foundation
+// SPDX-FileCopyrightText: Copyright (c) 2001-2023 Python Software Foundation
 
 //! CPython-compatible compensated summation of floats.
 //!
 //! `builtin_sum` is derived from CPython 3.12's Python/bltinmodule.c
-//! (`builtin_sum_impl`), Copyright (c) 2001 Python Software Foundation; All
-//! Rights Reserved; under the PSF License Agreement, as
+//! (`builtin_sum_impl`) under the PSF License Agreement, as
 //! third_party/licenses/README.md says.
 //!
 //! `fsum` is derived from CPython 3.12's Modules/mathmodule.c (`math_fsum`),
-//! Copyright (c) 2001 Python Software Foundation; All Rights Reserved; under
-//! the PSF License Agreement, as third_party/licenses/README.md says.
+//! under the PSF License Agreement, as third_party/licenses/README.md says.
 
 /// Python's `sum` of `values`, floats, from its start, the int 0, since
 /// 3.12: the first added to 0, then each of the rest with Neumaier's

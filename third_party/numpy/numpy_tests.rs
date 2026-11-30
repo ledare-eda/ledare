@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: Apache-2.0
+
 //! NumPy's orders held to its bits: waveforms built by formulas that
 //! numpy_bits.py builds alike in Python, and the bits that NumPy 1.26.4
 //! gave of each on x86-64 with AVX-512, at lengths about each of the orders'

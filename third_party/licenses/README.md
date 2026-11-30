@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Licences of code that Ledare translates
 
 Some of Ledare's code translates another project's, mostly so that its figures
@@ -5,9 +10,8 @@ and words are the ones that the Python gave, to the bit (docs/decisions.md,
 "Code that translates another project's code keeps its notice"). Each licence's
 text is here once, as its project ships it:
 
-- [CPython-LICENSE.txt](CPython-LICENSE.txt): CPython 3.12's LICENSE.txt, its
-  history and terms, the PSF License Agreement among them: "Copyright (c) 2001
-  Python Software Foundation; All Rights Reserved".
+- [CPython-LICENSE.txt](CPython-LICENSE.txt): CPython 3.12.12's LICENSE,
+  including the PSF License Agreement and its full notice for 2001 through 2023.
 - [MT19937-LICENSE.txt](MT19937-LICENSE.txt): the Mersenne Twister's BSD-style
   notice, "Copyright (C) 1997 - 2002, Makoto Matsumoto and Takuji Nishimura",
   its lines as CPython 3.12.12's Modules/\_randommodule.c carries them.
@@ -37,6 +41,24 @@ Apache License (its section 4(b)) and Xerox's notice ask a derived work to say
 how it differs from what it derives from, which the table says of each, and the
 Apache-licensed and Xerox-noticed files say at their heads too.
 
+## SPDX annotations
+
+Lumiary-owned files written for this repository use Apache-2.0, including the
+tests, build files and documentation. Translations and patches use the licenses
+of their upstream sources.
+
+Patches carry the upstream and local SPDX attributions before the first diff.
+OR-Tools' patch context comes from its
+[Apache-2.0 source](https://github.com/google/or-tools/tree/0ea2bb6cf).
+Arborium's shared build script comes from its dual-licensed
+[build script template](https://github.com/bearcove/arborium/blob/v2.18.2/xtask/templates/build.stpl.rs).
+The Starlark query uses the MIT identifier from the
+[published crate](https://crates.io/crates/arborium-starlark/2.18.2).
+
+Generated Cargo lockfiles and the verbatim license texts listed above are exempt
+from per-file SPDX annotations. Each dependency's licensing information comes
+from that dependency.
+
 ## Translations
 
 | File | Derived from | Licence | What the translation changed |
@@ -63,6 +85,14 @@ Apache-licensed and Xerox-noticed files say at their heads too.
 These give another project's results by a method of their own, or hold data that
 a test generates from the interpreter, and translate none of its code:
 
+- [cpython/py_random_tests.rs](../cpython/py_random_tests.rs) and
+  [cpython/python_hash_tests.rs](../cpython/python_hash_tests.rs) exercise the
+  Rust ports with locally constructed cases. Their expected values come from
+  CPython's random draws and hashes. The random tests also derive the draw order
+  from the MT19937 recurrence.
+- [cpython/shutil_tests.rs](../cpython/shutil_tests.rs) exercises the Rust
+  port's diagnostics, copied bytes and sendfile offsets. The expectations for
+  sendfile failures come from a local probe of CPython 3.12.12's copy behavior.
 - ledare/python_format_float.rs: a float's `repr`, the shortest digits that read
   back, as CPython's `_Py_dg_dtoa` gives them, by Rust's own conversion, laid
   out by the rules of pystrtod.c's `format_float_short`, written anew.

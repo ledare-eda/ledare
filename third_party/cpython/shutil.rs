@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: PSF-2.0
-// SPDX-FileCopyrightText: Copyright (c) 2001 Python Software Foundation
+// SPDX-FileCopyrightText: Copyright (c) 2001-2023 Python Software Foundation
 
-//! Adapted from CPython 3.12.12's Lib/shutil.py, Copyright (c) 2001 Python
-//! Software Foundation; All Rights Reserved. See third_party/licenses/README.md.
+//! Adapted from CPython 3.12.12's Lib/shutil.py under the PSF License
+//! Agreement. See third_party/licenses/README.md.
 //! This Rust port follows symlinks and accepts existing directories, preserves
 //! copy2 metadata, and uses the Linux and macOS fast-copy paths where available.
 //! It omits ignore callbacks, alternate copy functions and Windows support.

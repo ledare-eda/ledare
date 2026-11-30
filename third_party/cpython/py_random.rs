@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PSF-2.0 AND BSD-3-Clause
-// SPDX-FileCopyrightText: Copyright (c) 2001 Python Software Foundation
+// SPDX-FileCopyrightText: Copyright (c) 2001-2023 Python Software Foundation
 // SPDX-FileCopyrightText: Copyright (C) 1997 - 2002, Makoto Matsumoto and Takuji Nishimura
 
 //! Python's random numbers, from which the seeded tests of the lowering's
@@ -15,12 +15,11 @@
 //! `word` and `random`) is derived from CPython 3.12's
 //! Modules/_randommodule.c, whose MT19937 is Copyright (C) 1997 - 2002,
 //! Makoto Matsumoto and Takuji Nishimura, All rights reserved, under the
-//! licence in third_party/licenses/MT19937-LICENSE.txt; its seeding by an
-//! int (`random_seed`) and `getrandbits` from the same file, and
-//! `randrange`, `randint` and `below` from Lib/random.py
-//! (`_randbelow_with_getrandbits`), Copyright (c) 2001 Python Software
-//! Foundation; All Rights Reserved; under the PSF License Agreement; as
-//! third_party/licenses/README.md says.
+//! licence in third_party/licenses/MT19937-LICENSE.txt. Integer seeding
+//! (`random_seed`) and `getrandbits` come from the same file. The range
+//! helpers come from Lib/random.py (`randrange`, `randint` and
+//! `_randbelow_with_getrandbits`). Both are covered by the PSF License
+//! Agreement. See third_party/licenses/README.md.
 
 /// The words of the Mersenne Twister's state.
 const WORDS: usize = 624;

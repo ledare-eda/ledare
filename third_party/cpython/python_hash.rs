@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PSF-2.0
-// SPDX-FileCopyrightText: Copyright (c) 2001 Python Software Foundation
+// SPDX-FileCopyrightText: Copyright (c) 2001-2023 Python Software Foundation
 
 //! Python's hashes of ints, bools and tuples, as CPython computes them on a
 //! 64-bit platform (Objects/longobject.c's `long_hash`, Objects/
@@ -12,9 +12,8 @@
 //! (`tuple`).
 //!
 //! Derived from CPython 3.12's Objects/longobject.c (`long_hash`) and
-//! Objects/tupleobject.c (`tuplehash`), Copyright (c) 2001 Python Software
-//! Foundation; All Rights Reserved; under the PSF License Agreement, as
-//! third_party/licenses/README.md says.
+//! Objects/tupleobject.c (`tuplehash`) under the PSF License Agreement. See
+//! third_party/licenses/README.md.
 
 /// Python's modulus of an int's hash, the Mersenne prime 2^61 - 1.
 pub const MODULUS: u64 = (1 << 61) - 1;
