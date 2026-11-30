@@ -9,22 +9,22 @@
 //! matching length-prefixed `Response` messages to stdout until EOF or a zero
 //! length frame.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::{self, Read, Write};
 
 use buffa::Message;
 use compare_rust_proto::ledare::sim::compile_compare::{
     CardWords, GradientShiftRequest, GradientShiftResponse, GradientShifted, MismatchDealerRequest,
     MismatchDealerResponse, MismatchDealt, MismatchEvalRequest, MismatchEvalResponse,
-    ReadbackRequest, ReadbackResponse, ReadbackWritten, Request, Response, StressModuleRequest,
-    StressModuleResponse, StressedRecord, SubcircuitsRequest, SubcircuitsResponse, request,
-    response,
+    ModuleLinesRequest, ModuleLinesResponse, ReadbackRequest, ReadbackResponse, ReadbackWritten,
+    Request, Response, StressModuleRequest, StressModuleResponse, StressedRecord,
+    SubcircuitsRequest, SubcircuitsResponse, request, response,
 };
 use compile_rust_proto::ledare::sim as compile;
 use sim_compile::gradient::{self, Gradient, Place};
 use sim_compile::mismatch::{self, Dealer, Draw, Estimated, Unit};
 use sim_compile::readback;
-use sim_compile::spice_writer;
+use sim_compile::spice_writer::{self, ModuleLinesContext, SpiceCache};
 use sim_compile::stress;
 
 fn handle_gradient(req: &GradientShiftRequest) -> GradientShiftResponse {
@@ -290,14 +290,14 @@ fn handle_mismatch_eval(req: &MismatchEvalRequest) -> MismatchEvalResponse {
     }
 }
 
-fn handle_subcircuits(req: &SubcircuitsRequest) -> SubcircuitsResponse {
+fn handle_subcircuits(req: &SubcircuitsRequest, cache: &mut SpiceCache) -> SubcircuitsResponse {
     let Some(pdk) = req.pdk.as_option() else {
         return SubcircuitsResponse {
             error: "subcircuits requires a PDK".to_string(),
             ..Default::default()
         };
     };
-    match spice_writer::subcircuits(&req.package, pdk) {
+    match spice_writer::subcircuits(&req.package, pdk, Some(cache)) {
         Ok(text) => SubcircuitsResponse {
             text,
             ..Default::default()
@@ -309,11 +309,101 @@ fn handle_subcircuits(req: &SubcircuitsRequest) -> SubcircuitsResponse {
     }
 }
 
+fn handle_module_lines(req: &ModuleLinesRequest, cache: &mut SpiceCache) -> ModuleLinesResponse {
+    let ports: HashMap<String, Vec<String>> = req
+        .ports
+        .iter()
+        .map(|entry| (entry.module.clone(), entry.ports.clone()))
+        .collect();
+    let subckts: HashMap<String, String> = req
+        .subckts
+        .iter()
+        .map(|entry| (entry.module.clone(), entry.subckt.clone()))
+        .collect();
+    let fingers_vec = if req.has_fingers {
+        let mut parsed = Vec::with_capacity(req.fingers.len());
+        for p in &req.fingers {
+            match Place::from_proto(p) {
+                Ok(place) => parsed.push(place),
+                Err(error) => {
+                    return ModuleLinesResponse {
+                        error,
+                        ..Default::default()
+                    };
+                }
+            }
+        }
+        Some(parsed)
+    } else {
+        None
+    };
+    let gradient_val = match req.gradient.as_option() {
+        Some(g) => match Gradient::from_proto(g) {
+            Ok(parsed) => Some(parsed),
+            Err(error) => {
+                return ModuleLinesResponse {
+                    error,
+                    ..Default::default()
+                };
+            }
+        },
+        None => None,
+    };
+    let mut stressed = Vec::new();
+    let mut counted = HashMap::new();
+    let mut ctx = ModuleLinesContext {
+        fingers: fingers_vec.as_deref(),
+        gradient: gradient_val.as_ref(),
+        mismatch: None,
+        path: &req.path,
+        stress_scale: req.stress_scale,
+        stressed: Some(&mut stressed),
+        counted: Some(&mut counted),
+        cache: Some(cache),
+    };
+    match spice_writer::module_lines(
+        &req.module,
+        req.pdk.as_option(),
+        &ports,
+        &subckts,
+        req.top,
+        &mut ctx,
+    ) {
+        Ok(lines) => {
+            let mut resp = ModuleLinesResponse {
+                lines,
+                stressed: stressed
+                    .into_iter()
+                    .map(|record| StressedRecord {
+                        module: record.module,
+                        instances: record.instances as u64,
+                        scaled: record.scaled as u64,
+                        scales: record.scales,
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            };
+            if let Some(m) = counted.get(&req.module.name) {
+                resp.has_counted = true;
+                resp.mosfet_instances = m.instances as u64;
+                resp.mosfet_fingers = m.fingers as u64;
+            }
+            resp
+        }
+        Err(error) => ModuleLinesResponse {
+            error,
+            ..Default::default()
+        },
+    }
+}
+
 fn run() -> Result<(), String> {
     let stdin = io::stdin();
     let stdout = io::stdout();
     let mut reader = io::BufReader::new(stdin.lock());
     let mut writer = io::BufWriter::new(stdout.lock());
+    let mut spice_cache = SpiceCache::new();
 
     loop {
         let mut len_buf = [0u8; 4];
@@ -360,6 +450,14 @@ fn run() -> Result<(), String> {
             Some(request::Kind::Subcircuits(r)) => Response {
                 kind: Some(response::Kind::Subcircuits(Box::new(handle_subcircuits(
                     &r,
+                    &mut spice_cache,
+                )))),
+                ..Default::default()
+            },
+            Some(request::Kind::ModuleLines(r)) => Response {
+                kind: Some(response::Kind::ModuleLines(Box::new(handle_module_lines(
+                    &r,
+                    &mut spice_cache,
                 )))),
                 ..Default::default()
             },
