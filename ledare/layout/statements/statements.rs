@@ -353,7 +353,7 @@ pub struct Widened {
 }
 
 /// How a statement of the same metal holds it: no metal over any member's
-/// gate, or the members' shares alike (`COVERAGES`).
+/// gate, or the members' shares alike (the old statements.py's `COVERAGES`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Coverage {
     Nothing,
@@ -414,7 +414,7 @@ pub struct TwoCuts {
     pub along: Axis,
 }
 
-/// The modes of the cuts' choice (`CUT_MODES`).
+/// The modes of the cuts' choice (the old statements.py's `CUT_MODES`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Mode {
     Auto,
@@ -502,7 +502,7 @@ pub struct NoMatchedEnclosures {
     pub why: String,
 }
 
-/// The relations of an order (`RELATIONS`).
+/// The relations of an order (the old statements.py's `RELATIONS`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Relation {
     LeftOf,

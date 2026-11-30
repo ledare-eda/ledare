@@ -5278,7 +5278,7 @@ to none); for two vias that one column joins, an order on their other layers
 (where the vias face on them, the orders of the tracks that they join already
 keep those apart, and the completion adds one where nothing does).
 
-**Gaps held equal are a statement by the rows' names, `alike(*gaps, why=...)`,
+**Gaps held equal are a statement by the rows' names, `alike(gaps, why = ...)`,
 which any client may state and the sign-off table lists; Stick's expansion gives
 it of a diagram's symmetry statements.** Each gap is named by the row above it
 and the row below it, two adjacent rows of one frame, and a statement holds two
@@ -5311,7 +5311,7 @@ where its result is).
 **A spacing keeps two sets of nets a whole number of each layer's least spacing
 apart, which the IR carries and the lowering keeps.** A picture states orders,
 not distances, and the rows engine's `Stack.spacing` counted pitches, which the
-lowering doesn't keep. `spacing(a, b, times=k)` (and the graph's `Spacing`,
+lowering doesn't keep. `spacing(a, b, times = k)` (and the graph's `Spacing`,
 which a client writes) asks that, on each metal from `m2` up, every shape of a
 net of one set stay at least k times that layer's least spacing from every shape
 of a net of the other, edge to edge. The factor is the unit of routers'
@@ -5509,10 +5509,10 @@ via (a contact's via is the next entry's). A net's images under the layout's
 symmetry are stated as wide, and `finish` checks the drawn cell. How the
 lowering draws it is lowering.md's ("Wire widths").
 
-With `layers=` (decided on !260; the pads by the user's decision of 2026-10-30,
-on !298), `width(nets, nm, layers=(...))` sizes the nets' wires on those metals,
-each from `m2` up, and leaves their other metals at their least, a via's pad
-there included, which stays one cut's, as do the cuts beside it: the Miller
+With `layers` (decided on !260; the pads by the user's decision of 2026-10-30,
+on !298), `width(nets, nm, layers = [...])` sizes the nets' wires on those
+metals, each from `m2` up, and leaves their other metals at their least, a via's
+pad there included, which stays one cut's, as do the cuts beside it: the Miller
 OTA's `out` on gf180mcuD carries the second stage's 0.377 mA on its `m2` drain
 tracks and `m3` strap, whose landings need 0.9 µm both ways for 2 x 2 cuts of
 `via2`, but runs onto the capacitor's bottom-plate terminal on `m5`, within the
@@ -5525,7 +5525,7 @@ no sized wire meets one cut's. So a column that carries nothing stands at its
 least on a metal that the width leaves out, while the net's sized column keeps
 its landing's arrays: the power switch's W, which joins the tap rows beyond its
 rows' gates, stands on `m4` at its least under
-`width(("vdd", "vvdd"), 1500, layers=("m2", "m3"))`, which until then refused
+`width(["vdd", "vvdd"], 1500, layers = ["m2", "m3"])`, which until then refused
 `m2`, where `vdd` has only pads, so that W was 1.5 µm wide for no current and
 its cells 23 and 20 µm² larger on sky130A and gf180mcuD (!298's description and
 the switch's README give the figures; blocks.md, "Where one construction draws a
@@ -5878,7 +5878,7 @@ gaps, its tie after theirs ("The lowering's objective is lexicographic: ...",
 the graph's order), and its decision carries it (`SideDecided`), which the draw
 pass holds as it holds a statement of the side: a discrete choice that the
 contract lets a block state ("The lowering's input, the IR and the statements,
-..."). `side(via, other, relation, layer=..., shape=...)` names the via, the
+..."). `side(via, other, relation, layer = ..., shape = ...)` names the via, the
 pads' layer, the item that owns the shape, a node or a segment of the graph's, a
 straight run of several segments by its first, which owns the run's one
 footprint, a native object for the shapes drawn before the routing that it
@@ -6286,7 +6286,7 @@ layout of the blocks, their size variants or Ledare's fixtures draws such metal
 that near another net's (!496).
 
 **A statement of the same metal over a matched group's gates,
-`same_metal(*members, coverage="none")`, keeps all metal off them: the lowering
+`same_metal(devices, coverage = "none")`, keeps all metal off them: the lowering
 holds it as choices of its metric solve, where each shape that could cover a
 gate stands, and refuses with the conflict where none holds.** A diagram or a
 script fixes topology, and the solve places a free column or track by wire
@@ -6504,7 +6504,7 @@ for the provenance that the drawing records); a record of each subcell's gates
 shapes don't).
 
 **A statement of the same metal by equal coverage,
-`same_metal(*members, coverage="equal")`, has the solve place the metal that
+`same_metal(devices, coverage = "equal")`, has the solve place the metal that
 crosses the members' gates so that each member's share under each conductor is
 within the matching test's 1 % of the others'; the lowering adds no metal.**
 Where a layout's metal must cross a matched group's rows, keeping it off can't
@@ -6617,7 +6617,7 @@ layout's own and, of the blocks that its rows of cells place, the rows' records
 refuses an edge off the grid that the routing may cross, a restriction of the
 request ("The lowering's requests and its results, ..."). Where no place fits,
 the lowering's conflict names the group and the shape. A block whose group can't
-be kept so states `allow_unrelated_conductors(*members, why=...)`, a statement
+be kept so states `allow_unrelated_conductors(devices, why = ...)`, a statement
 of the layout's (lowering.md, "The lowering's choices and their statements") and
 of a stick diagram's (stick_format.md, "Other statements"): it names one matched
 group by all its members, is refused unless they are a group whose intent asks
@@ -8438,9 +8438,9 @@ step between Rust and Python); the exceptions file's reasons written into the
 layout (an edit of a reason would rerun the layout's actions).
 
 **A stick diagram's `no_end_pads` names the vias that it releases by the labels
-of joins, `at = [a, b]`, as the layout's `no_end_pads(..., at=)` names the
-routing's vias; a join is labelled where a statement names it, and a join and
-its image are named alike.**
+of joins, `at = [a, b]`, as a procedural layout's
+`no_end_pads(at = [...], why = ...)` names the routing's vias; a join is
+labelled where a statement names it, and a join and its image are named alike.**
 `no_end_pads(layers = [...], at = [...], why = ...)` releases the rooms of the
 end pads (and G13's pads) at the vias that the joins that it names make, the
 vias that their `cuts` would name: a `via(column)` join's on its column, a

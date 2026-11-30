@@ -890,6 +890,49 @@ fn the_normalizers_sort_each_side_once() {
         widened(&v(&["a"]), 400, &[]).to_string(),
         "width(\"a\", 400)"
     );
+    // The old stated_techniques_test.py's and statements_test.py's
+    // `ConstructorsTest`'s, as `spacing` and `width` wrote their statements:
+    // a spacing reads one way whichever set comes first, a net named twice
+    // once, and its times kept; a width's nets and layers sorted, a layer
+    // named twice once, one bare, none for every metal from m2 up.
+    let clk = spaced(&v(&["outp", "outn"]), &v(&["clk"]), 2);
+    assert_eq!(
+        clk.to_string(),
+        "spacing(\"clk\", (\"outn\", \"outp\"), times=2)"
+    );
+    assert_eq!(clk, spaced(&v(&["clk"]), &v(&["outn", "outp", "outn"]), 2));
+    assert_ne!(clk, spaced(&v(&["clk"]), &v(&["outn", "outp"]), 3));
+    assert_eq!(
+        spaced(&v(&["b", "a"]), &v(&["c"]), 2),
+        Spaced {
+            a: v(&["a", "b"]),
+            b: v(&["c"]),
+            times: 2
+        }
+    );
+    let wide = widened(&v(&["vss", "out"]), 2400, &v(&["m3", "m2"]));
+    assert_eq!(
+        wide.to_string(),
+        "width((\"out\", \"vss\"), 2400, layers=(\"m2\", \"m3\"))"
+    );
+    for layers in [&["m2", "m3"][..], &["m3", "m2", "m3"][..]] {
+        assert_eq!(widened(&v(&["out", "vss"]), 2400, &v(layers)), wide);
+    }
+    assert_eq!(
+        widened(&v(&["out"]), 2400, &v(&["m3"])).to_string(),
+        "width(\"out\", 2400, layers=\"m3\")"
+    );
+    let every = widened(&v(&["out"]), 2400, &[]);
+    assert_eq!(every.to_string(), "width(\"out\", 2400)");
+    assert!(every.layers.is_empty());
+    assert_eq!(
+        widened(&v(&["a"]), 600, &v(&["m3"])),
+        Widened {
+            nets: v(&["a"]),
+            nm: 600,
+            layers: v(&["m3"])
+        }
+    );
 }
 
 /// The bytes of a file of the test's runfiles, by the variable that holds
@@ -3355,6 +3398,258 @@ mod as_written {
                 format!("err {repr}: a width is a whole number of nm, more than 0"),
                 "{repr}"
             );
+        }
+    }
+
+    #[test]
+    fn the_old_constructors_statements_are_checked_and_written() {
+        // The old stated_techniques_test.py's, stated_orders_test.py's and
+        // statements_test.py's `ConstructorsTest`'s cases of the constructors
+        // that statements.py held, each as the constructor wrote its
+        // statement, its sides, members and layers sorted: its text where its
+        // check passes it, and its refusal in the words that the
+        // constructor's LayoutError gave.
+        let why = s("the column of x stands where its contact does");
+        let subject = s("the test's subject");
+        let spacing_words = |times: &str| {
+            format!(
+                "err spacing(\"clk\", \"out\", times={times}): times={times}: a whole number of \
+                 times each layer's least spacing, at least 2 (once is the rule's own)"
+            )
+        };
+        let kept = |name: &str, nets: &str| {
+            format!(
+                "err {name}(nets=\"{nets}\", why=''): say why the block keeps this minimum rule"
+            )
+        };
+        let cases: Vec<(Written, String)> = vec![
+            // stated_techniques_test.py's `ConstructorsTest`.
+            (shielded(s("clk"), s("vss")), "ok shield(\"clk\", by=\"vss\")".into()),
+            (cleared(t(&[s("pair")])), "ok clear(\"pair\")".into()),
+            (cleared(t(&[s("latch"), s("pair")])), "ok clear(\"latch\", \"pair\")".into()),
+            (
+                shielded(s(""), s("vss")),
+                "err shield(\"\", by=\"vss\"): name the net to shield".into(),
+            ),
+            (
+                shielded(s("clk"), s(" ")),
+                "err shield(\"clk\", by=\" \"): name the net that shields it".into(),
+            ),
+            (
+                cleared(t(&[s("pair"), s("")])),
+                "err clear(\"pair\", \"\"): '' names no row".into(),
+            ),
+            (
+                cleared(t(&[s("pair"), s("pair")])),
+                "err clear(\"pair\", \"pair\"): names pair twice".into(),
+            ),
+            (
+                spaced(t(&[s("clk")]), t(&[s("outn"), s("outp")]), Value::Int(2)),
+                "ok spacing(\"clk\", (\"outn\", \"outp\"), times=2)".into(),
+            ),
+            (
+                spaced(t(&[]), t(&[s("clk")]), Value::Int(2)),
+                "err spacing((), \"clk\", times=2): name a net, or nets, on each side".into(),
+            ),
+            (
+                spaced(t(&[s("")]), t(&[s("out")]), Value::Int(2)),
+                "err spacing(\"\", \"out\", times=2): name a net, or nets, on each side".into(),
+            ),
+            (
+                spaced(t(&[s("clk")]), t(&[s("clk"), s("out")]), Value::Int(2)),
+                "err spacing(\"clk\", (\"clk\", \"out\"), times=2): clk is on both sides".into(),
+            ),
+            (spaced(t(&[s("clk")]), t(&[s("out")]), Value::Int(1)), spacing_words("1")),
+            (spaced(t(&[s("clk")]), t(&[s("out")]), Value::Int(0)), spacing_words("0")),
+            (
+                relaxed(Relaxed::NoEndPads, t(&[s("clk")]), t(&[]), s("")),
+                kept("no_end_pads", "clk"),
+            ),
+            (
+                same(t(&[s("M1"), s("M2")]), s("none")),
+                "ok same_metal(\"M1\", \"M2\", coverage=\"none\")".into(),
+            ),
+            (
+                same(t(&[]), s("none")),
+                "err same_metal(, coverage=\"none\"): name the members of a matched group, at \
+                 least one device"
+                    .into(),
+            ),
+            (
+                same(t(&[s("M1"), s("M1")]), s("none")),
+                "err same_metal(\"M1\", \"M1\", coverage=\"none\"): names M1 twice".into(),
+            ),
+            (
+                same(t(&[s("M1"), s("M2"), s("M1")]), s("none")),
+                "err same_metal(\"M1\", \"M2\", \"M1\", coverage=\"none\"): names M1 twice".into(),
+            ),
+            (
+                same(t(&[s("M1"), s("")]), s("none")),
+                "err same_metal(\"M1\", \"\", coverage=\"none\"): name each member, a device of \
+                 the schematic's"
+                    .into(),
+            ),
+            (
+                allowed(t(&[s("M1"), s("M2")]), why.clone()),
+                "ok allow_unrelated_conductors('M1', 'M2', why='the column of x stands where its contact does')".into(),
+            ),
+            (
+                allowed(t(&[s("M1")]), why.clone()),
+                "err allow_unrelated_conductors('M1', why='the column of x stands where its contact does'): name the matched group by all \
+                 its members"
+                    .into(),
+            ),
+            (
+                allowed(t(&[s("M1"), s("M1"), s("M2")]), why.clone()),
+                "err allow_unrelated_conductors('M1', 'M1', 'M2', why='the column of x stands where its contact does'): names M1 twice"
+                    .into(),
+            ),
+            (
+                allowed(t(&[s(""), s("M1")]), why.clone()),
+                "err allow_unrelated_conductors('', 'M1', why='the column of x stands where its contact does'): name valid devices".into(),
+            ),
+            // Its `AlikeTest`.
+            (
+                alike(t(&[t(&[s("top"), s("pair")])]), subject.clone()),
+                "err alike(('top', 'pair'), why=\"the test's subject\"): name two gaps or more, \
+                 each by its two rows"
+                    .into(),
+            ),
+            (
+                alike(
+                    t(&[t(&[s("top"), s("pair")]), t(&[s("top"), s("pair")])]),
+                    subject.clone(),
+                ),
+                "err alike(('top', 'pair'), ('top', 'pair'), why=\"the test's subject\"): names \
+                 top to pair twice"
+                    .into(),
+            ),
+            (
+                alike(t(&[t(&[s("top"), s("pair")]), t(&[s("pair"), s("other")])]), s(" ")),
+                "err alike(('top', 'pair'), ('pair', 'other'), why=' '): say why the gaps are \
+                 held equal (why=...)"
+                    .into(),
+            ),
+            // Its `WidthsTest`.
+            (
+                widened(t(&[s("out"), s("vss")]), Value::Int(2400), t(&[s("m2"), s("m3")])),
+                "ok width((\"out\", \"vss\"), 2400, layers=(\"m2\", \"m3\"))".into(),
+            ),
+            (
+                widened(t(&[s("out")]), Value::Int(2400), t(&[s("m3")])),
+                "ok width(\"out\", 2400, layers=\"m3\")".into(),
+            ),
+            (
+                widened(t(&[s("out")]), Value::Int(2400), t(&[])),
+                "ok width(\"out\", 2400)".into(),
+            ),
+            (
+                widened(t(&[]), Value::Int(600), t(&[])),
+                "err width((), 600): name a net, or nets".into(),
+            ),
+            (
+                widened(t(&[s("out")]), Value::Int(2400), t(&[s("m3"), s("")])),
+                "err width(\"out\", 2400, layers=(\"m3\", \"\")): layers=(\"m3\", \"\"): name a metal, \
+                 or metals, from m2 up"
+                    .into(),
+            ),
+            (
+                widened(t(&[s("out")]), Value::Int(600), t(&[s("")])),
+                "err width(\"out\", 600, layers=\"\"): layers=\"\": name a metal, or metals, from m2 \
+                 up"
+                    .into(),
+            ),
+            (
+                widened(t(&[s("out")]), Value::Int(0), t(&[])),
+                "err width(\"out\", 0): 0: a width is a whole number of nm, more than 0".into(),
+            ),
+            // stated_orders_test.py's.
+            (
+                order(s("vq"), s("vp"), s("beside"), t(&[])),
+                "err order('vq', 'vp', 'beside'): relate the two by 'left of', 'right of', \
+                 'below', 'above'"
+                    .into(),
+            ),
+            (
+                order(s("vq"), s("vq"), s("below"), t(&[])),
+                "err order('vq', 'vq', 'below'): names vq twice".into(),
+            ),
+            (
+                order(s(""), s("vp"), s("below"), t(&[])),
+                "err order('', 'vp', 'below'): name two objects of the routing".into(),
+            ),
+            // statements_test.py's `ConstructorsTest.test_invalid_constructors_raise_layout_error`.
+            (
+                shielded(s("a"), s("a")),
+                "err shield(\"a\", by=\"a\"): a net can't shield itself; choose a supply or ground"
+                    .into(),
+            ),
+            (
+                alike(t(&[t(&[s("a"), s("b")])]), s("one")),
+                "err alike(('a', 'b'), why='one'): name two gaps or more, each by its two rows"
+                    .into(),
+            ),
+            (
+                spaced(t(&[s("a")]), t(&[s("a")]), Value::Int(2)),
+                "err spacing(\"a\", \"a\", times=2): a is on both sides".into(),
+            ),
+            (
+                same(t(&[s("M1")]), s("bad")),
+                "err same_metal(\"M1\", coverage=\"bad\"): coverage='bad': say \"none\", no metal \
+                 over any member's gates, or \"equal\", the same share of each member's gates \
+                 under each metal"
+                    .into(),
+            ),
+            (
+                choices(s("other")),
+                "err cut_choices('other'): \"auto\", one cut or two along either axis, or \
+                 \"heuristic\", one cut or two along the wires' axis"
+                    .into(),
+            ),
+            (
+                order(s("a"), s("a"), s("left of"), t(&[])),
+                "err order('a', 'a', 'left of'): names a twice".into(),
+            ),
+            (
+                allowed(t(&[s("M1")]), s("one")),
+                "err allow_unrelated_conductors('M1', why='one'): name the matched group by all \
+                 its members"
+                    .into(),
+            ),
+            (
+                relaxed(Relaxed::LeastWidths, t(&[s("a")]), t(&[]), s("")),
+                kept("least_widths", "a"),
+            ),
+            (
+                relaxed(Relaxed::NoEndPads, t(&[s("a")]), t(&[]), s("")),
+                kept("no_end_pads", "a"),
+            ),
+            (
+                relaxed(Relaxed::NoNotchFill, t(&[s("a")]), t(&[]), s("")),
+                kept("no_notch_fill", "a"),
+            ),
+            (
+                relaxed(Relaxed::LeastEndCaps, t(&[s("g")]), t(&[]), s("")),
+                kept("least_end_caps", "g"),
+            ),
+            (
+                relaxed(Relaxed::LeastEnclosures, t(&[s("a")]), t(&[]), s("")),
+                kept("least_enclosures", "a"),
+            ),
+            (
+                relaxed(Relaxed::LeastSpaces, t(&[s("a")]), t(&[]), s("")),
+                kept("least_spaces", "a"),
+            ),
+            // `ParametersStatementsTest`'s refusal of a declining that gives no reason.
+            (
+                declined(t(&[s("M1")]), s(" ")),
+                "err no_matched_enclosures(\"M1\", why=' '): say why the devices keep their cuts' \
+                 least enclosures (why=...), which the sign-off table names"
+                    .into(),
+            ),
+        ];
+        for (statement, expected) in &cases {
+            assert_eq!(&checked(statement), expected);
         }
     }
 }

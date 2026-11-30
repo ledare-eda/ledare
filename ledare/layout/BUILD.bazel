@@ -355,10 +355,7 @@ py_test(
     srcs = ["statements_test.py"],
     deps = [
         ":errors",
-        ":layout_test_py_pb2",
         ":statements",
-        "//ledare:parameters_py_pb2",
-        "//ledare:units",
     ],
 )
 
@@ -1714,18 +1711,6 @@ py_test(
     ],
 )
 
-# Tests the `order(...)` statement constructor (`stated_orders_test.py`).
-# Lowering and `finish` checks live in `//ledare/layout/draw:draw_stated_orders_test`.
-py_test(
-    name = "stated_orders_test",
-    size = "small",
-    srcs = ["stated_orders_test.py"],
-    deps = [
-        ":errors",
-        ":statements",
-    ],
-)
-
 # Parameters that state single cuts, for layout_test.
 proto_library(
     name = "layout_test_proto",
@@ -1812,19 +1797,6 @@ py_test(
         "unrelated_fixed",
     ]
 ]
-
-# Statement constructors (`statements.*`) (stated_techniques_test.py). The
-# domain stating, lowering, and finishing checks live in
-# `//ledare/layout/draw:draw_stated_techniques_test`.
-py_test(
-    name = "stated_techniques_test",
-    size = "small",
-    srcs = ["stated_techniques_test.py"],
-    deps = [
-        ":errors",
-        ":statements",
-    ],
-)
 
 # `drawn_gates`' boundary, and the rows' butted taps and guard rings as
 # placed (`techniques_test.py`). The checks of the drawn cell are

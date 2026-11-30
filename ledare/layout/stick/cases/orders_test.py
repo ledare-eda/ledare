@@ -43,7 +43,7 @@ from ledare.layout.routing.lowering.metric import ConstraintError
 from ledare.layout.routing.lowering.results import Lack, Unproven
 from ledare.layout.routing.orders import SpatialOrder
 from ledare.layout.rows.declarations_pb2 import Declarations
-from ledare.layout.statements import Ordered, order
+from ledare.layout.statements import Ordered
 from ledare.layout.statements_messages import message_of, statement_of_message
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.stick.expansion import expansion_pb2
@@ -122,14 +122,14 @@ def _free_gaps(declared: Declarations) -> Declarations:
 
 
 def _stated(taken: SpatialOrder, layers: Sequence[str] | None = None) -> Ordered:
-    """``taken`` as a layout states it (`order`), on ``layers`` where
+    """``taken`` as a layout states it (`Ordered`), on ``layers`` where
     given."""
     first, second = taken.items
-    return order(
+    return Ordered(
         first,
         second,
         _RELATIONS[taken.direction],
-        layers=tuple(taken.layers if layers is None else layers),
+        tuple(taken.layers if layers is None else layers),
     )
 
 
@@ -279,7 +279,7 @@ class OrderOptionsTest(unittest.TestCase):
         self.assertEqual(Counter(again.lowered.shapes), Counter(first.lowered.shapes))
         relation = _RELATIONS[taken.direction]
         low, high = taken.items
-        other = order(high, low, relation, layers=taken.layers)
+        other = Ordered(high, low, relation, tuple(taken.layers))
         with self.assertRaises(diagram_drawer.DrawingRefused) as caught:
             _program(_stating(other))
         self.assertIsInstance(caught.exception.lowering, ConstraintError)
@@ -358,7 +358,7 @@ class OrderOptionsTest(unittest.TestCase):
         # between them: the drawing program reports the conflict located at the
         # diagram's places without lowering again.
         fixture = fixture_goldens.case("crossings", "latch")
-        reversed_vias = order(_HIGH, _LOW, "below", layers=("m2",))
+        reversed_vias = Ordered(_HIGH, _LOW, "below", ("m2",))
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
             files = work / "runfiles"
@@ -387,7 +387,7 @@ class OrderOptionsTest(unittest.TestCase):
         # q_pin@high stand below q_pin@low, so the drawing program leads with
         # the "whatever the gaps" lead and locates the latch's operands.
         fixture = fixture_goldens.case("crossings", "latch")
-        reversed_vias = order(_HIGH, _LOW, "below", layers=("m2",))
+        reversed_vias = Ordered(_HIGH, _LOW, "below", ("m2",))
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
             files = work / "runfiles"

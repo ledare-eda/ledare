@@ -227,3 +227,98 @@ fn a_pins_place_is_a_whole_number_of_nm() {
         Err(PinsRefused::Value("length is unset".to_string()))
     );
 }
+
+#[test]
+fn a_parameters_statements_are_found_in_their_one_field_alone() {
+    // The old statements_test.py's `ParametersStatementsTest`: a block's
+    // single cuts, as `single_cuts` writes them, the vias sorted; none
+    // where its message has no such field, or one of another type, or
+    // leaves it empty; the matched devices that keep their least
+    // enclosures, sorted, and every matched device where it names none;
+    // the pins of its one field of them; and two fields of pins refused,
+    // naming what draws the block.
+    let subject = "the test's subject";
+    let none = DynamicMessage::new_by_name(pool(), "ledare.NoParameters")
+        .expect("NoParameters is in the descriptors");
+    let at = |nets: &[&str], vias: &[&str]| {
+        parameters::SingleCuts {
+            nets: strings(nets),
+            why: Some(subject.to_string()),
+            at: strings(vias),
+            ..Default::default()
+        }
+        .encode_to_vec()
+    };
+    let cuts = |nets: &[&str], vias: &[&str]| {
+        Stated::SingleCuts(statements::SingleCuts {
+            nets: strings(nets),
+            why: subject.to_string(),
+            at: strings(vias),
+        })
+    };
+    let net_only = parameters("Stated", &[(2, single_cuts(&["a"], Some(subject)))]);
+    assert_eq!(
+        parameters_single_cuts(&net_only),
+        Ok(vec![cuts(&["a"], &[])])
+    );
+    let stated = parameters("Stated", &[(2, at(&["a"], &["v2", "v1"]))]);
+    assert_eq!(
+        parameters_single_cuts(&stated),
+        Ok(vec![cuts(&["a"], &["v1", "v2"])])
+    );
+    assert_eq!(
+        single_cuts_field(&stated).map(|f| f.map(|f| f.name)),
+        Ok(Some("single_cuts".to_string()))
+    );
+    for empty in [
+        parameters("Stated", &[]),
+        parameters("Declined", &[]),
+        none.clone(),
+    ] {
+        assert_eq!(parameters_single_cuts(&empty), Ok(Vec::new()));
+    }
+    for unfound in [
+        parameters("Declined", &[]),
+        parameters("Unstated", &[]),
+        none.clone(),
+    ] {
+        assert_eq!(single_cuts_field(&unfound).map(|f| f.is_none()), Ok(true));
+    }
+    let declined = parameters(
+        "Declined",
+        &[
+            (1, declined(&["M2", "M1"], subject)),
+            (1, declined(&[], "every matched device")),
+        ],
+    );
+    assert_eq!(
+        parameters_no_matched_enclosures(&declined),
+        Ok(vec![
+            Stated::NoMatchedEnclosures(statements::NoMatchedEnclosures {
+                devices: strings(&["M1", "M2"]),
+                why: subject.to_string(),
+            }),
+            Stated::NoMatchedEnclosures(statements::NoMatchedEnclosures {
+                devices: Vec::new(),
+                why: "every matched device".to_string(),
+            }),
+        ])
+    );
+    for empty in [parameters("Declined", &[]), none.clone()] {
+        assert_eq!(parameters_no_matched_enclosures(&empty), Ok(Vec::new()));
+    }
+    let pinned = parameters("Pinned", &[(1, pin("a", 1.5))]);
+    assert_eq!(
+        pins(&pinned, BLOCK),
+        Ok(vec![("a".to_string(), Some("1500".to_string()))])
+    );
+    assert_eq!(pins(&none, BLOCK), Ok(Vec::new()));
+    assert_eq!(
+        stated_pins(&parameters("TwicePinned", &[]), "twice_pinned_layout"),
+        Err(PinsRefused::Refused(
+            "twice_pinned_layout: the parameters have 2 fields of stated pins (first, second): \
+             a block states where its pins stand in one top-level repeated ledare.EdgePin field"
+                .to_string()
+        ))
+    );
+}

@@ -232,7 +232,7 @@ def parameters_of(descriptors: Path, message: str, data: bytes) -> Message:
     descriptor set `descriptors`, the protos of the block's code as the
     build compiled them, so that no block code is imported: a message of
     its own pool, whose fields the framework finds by their types' full
-    names (`parameters_single_cuts`)."""
+    names (stated_parameters.rs's `parameters_single_cuts`)."""
     files = _FILE_SET.FromString(descriptors.read_bytes())
     # Each file once, in a pool of their own.
     unique = {file.name: file for file in files.file}

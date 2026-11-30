@@ -102,12 +102,14 @@ starts at the least width may receive GF180MCU's G13 finishing width after all
 the cell's routes and direct shapes are drawn. The finishing pass adds metal
 only on free edges; it does not move the wire or its pin.
 
-`least_widths(nets=..., layers=..., why=...)` keeps a named scope at the least
-when the circuit needs it. At a route-end cut, the same pass adds the PDK's end
-pad when it fits, filling the notch that it would leave beside more of the
-wire's net; a block can state `no_end_pads(nets=..., layers=..., why=...)`, or
-`no_notch_fill(...)` for the pads that need a fill, for a justified exception.
-The lowering keeps each such pad's room at the vias that it draws, on the metals
+The IR's `least_widths` statement (statements.proto's `Statement`, a
+`RelaxationStatement`), which a request's statements may hold, keeps a named
+scope at the least when the circuit needs it. At a route-end cut, the same pass
+adds the PDK's end pad when it fits, filling the notch that it would leave
+beside more of the wire's net; for a justified exception a block can state
+`no_end_pads(nets = [...], layers = [...], why = ...)`, and a request's
+statements may hold the IR's `no_notch_fill` for the pads that need a fill. The
+lowering keeps each such pad's room at the vias that it draws, on the metals
 above the first, as it keeps a pad's, so that the pass finds it there; and the
 room holds two vias that stand at one point, the one on the other, as a column's
 landing on the track of one access stands on the access's via, to one axis on
@@ -118,51 +120,52 @@ that would release it, with the via; with `at`, the statement names the vias
 whose cuts alone go without, by their routing names, and a via's mirror images
 must go without on the same metals. The pass also grows a cut's metal past its
 least enclosure, except over a pin of its net, and lengthens a gate's end cap,
-where room allows; `least_enclosures(...)` and `least_end_caps(...)` keep the
-least. On such a PDK the lowering draws two nets' shapes at Ledare's relaxed
-space too, in its orders and its proof; `least_spaces(...)` lets the pairs it
-covers stand at the least. A PDK without G13's descriptor figure draws its old
-widths. A segment marked `continues` continues a rail, whose pin its start is,
-beyond the rail's end and along it, as a diagram takes a rail on to the cell's
-edge: a tap row's rail, left or right, or a row of cells' rail pin, a cell's pin
-that spans its cell edge to edge, which lies across as a tap row's rail does,
-or, where its contact says so (`upright`), as the placement sets it after a
-quarter turn, stands upright and is continued up or down. The lowering puts the
-pin at the rail's end on the wire's side, in its middle across, half the wire's
-width within that end, or within the other end on a rail shorter than it is
-across, and draws the wire as wide as the rail is across, a tap row's rail's
-height, an upright pin's width; what else touches the rail joins the wire
-through it, without a separation of its own. A pin of a rail must be the rail's
-metal, and a rail under half as long as it is across is refused, as the wire
-would start past it. A segment marked so may also start where one that continues
-the rail ends, at a via there, and go on the same way: the rail taken on past a
-landing, to another or to the cell's edge. It refuses the mark on another
-terminal, across the rail, back the other way or on another layer. Nothing but
-the mark makes a wire continue a rail, whatever its width. A via at a pin of a
-rail, whose pad on the rail's layer the pin's window holds within the rail, or
-at the end of a wire that continues one, whose metal covers that pad, needs no
-space on that layer from what else of its net touches the rail: the pad is the
-rail's metal, so a landing may stand anywhere along the rail, between the straps
-that join the row's contacts to it or over one. An export with `run` makes the
-pin the whole straight run that the wire is in, as the lowering draws it: a
-strap from the bottom edge to the top through vias is one pin, not one per wire
-(the inverter's supplies are straps). An export's `parts` make one pin with its
-segment, the rectangle that their shapes cover: pins of one rail and segments
-that continue it, each from a pin of the rail or from the end of another member;
-or segments of the segment's straight run in turn, none between and none a
-rail's, a contiguous stretch of it; which the reading holds before any solve and
-the drawing checks again on the drawn shapes. A stick diagram's tap rail
-exported to both edges is one pin from edge to edge so, its pieces beyond its
-ends and its pin on the rail, which is all of the rail's metal; and a wire's or
-a strap's pin between two columns landed among a set is the run from the set's
-first via to its last so, held a pad long as a whole, from the first member's
-start to the last's end, as a `run` export is, not each piece. Each member is
-the export's: a pin among them needs no wire, and a member's boundary at the
-port's edge stands where `pins_at` states the pin. An exported wire that a
-boundary ends at the edge where the schematic joins its port stands where the
-block's parameters state the port's pin (`pins_at(p().pins)`): the lowering puts
-the boundary there, in its own solve, and a place that the other relations can't
-meet makes it infeasible. No other coordinate is stated rather than solved.
+where room allows; the IR's `least_enclosures` and `least_end_caps` statements,
+which a request's statements may hold, keep the least. On such a PDK the
+lowering draws two nets' shapes at Ledare's relaxed space too, in its orders and
+its proof; `least_spaces(...)` lets the pairs it covers stand at the least. A
+PDK without G13's descriptor figure draws its old widths. A segment marked
+`continues` continues a rail, whose pin its start is, beyond the rail's end and
+along it, as a diagram takes a rail on to the cell's edge: a tap row's rail,
+left or right, or a row of cells' rail pin, a cell's pin that spans its cell
+edge to edge, which lies across as a tap row's rail does, or, where its contact
+says so (`upright`), as the placement sets it after a quarter turn, stands
+upright and is continued up or down. The lowering puts the pin at the rail's end
+on the wire's side, in its middle across, half the wire's width within that end,
+or within the other end on a rail shorter than it is across, and draws the wire
+as wide as the rail is across, a tap row's rail's height, an upright pin's
+width; what else touches the rail joins the wire through it, without a
+separation of its own. A pin of a rail must be the rail's metal, and a rail
+under half as long as it is across is refused, as the wire would start past it.
+A segment marked so may also start where one that continues the rail ends, at a
+via there, and go on the same way: the rail taken on past a landing, to another
+or to the cell's edge. It refuses the mark on another terminal, across the rail,
+back the other way or on another layer. Nothing but the mark makes a wire
+continue a rail, whatever its width. A via at a pin of a rail, whose pad on the
+rail's layer the pin's window holds within the rail, or at the end of a wire
+that continues one, whose metal covers that pad, needs no space on that layer
+from what else of its net touches the rail: the pad is the rail's metal, so a
+landing may stand anywhere along the rail, between the straps that join the
+row's contacts to it or over one. An export with `run` makes the pin the whole
+straight run that the wire is in, as the lowering draws it: a strap from the
+bottom edge to the top through vias is one pin, not one per wire (the inverter's
+supplies are straps). An export's `parts` make one pin with its segment, the
+rectangle that their shapes cover: pins of one rail and segments that continue
+it, each from a pin of the rail or from the end of another member; or segments
+of the segment's straight run in turn, none between and none a rail's, a
+contiguous stretch of it; which the reading holds before any solve and the
+drawing checks again on the drawn shapes. A stick diagram's tap rail exported to
+both edges is one pin from edge to edge so, its pieces beyond its ends and its
+pin on the rail, which is all of the rail's metal; and a wire's or a strap's pin
+between two columns landed among a set is the run from the set's first via to
+its last so, held a pad long as a whole, from the first member's start to the
+last's end, as a `run` export is, not each piece. Each member is the export's: a
+pin among them needs no wire, and a member's boundary at the port's edge stands
+where `pins_at` states the pin. An exported wire that a boundary ends at the
+edge where the schematic joins its port stands where the block's parameters
+state the port's pin (`pins_at(p().pins)`): the lowering puts the boundary
+there, in its own solve, and a place that the other relations can't meet makes
+it infeasible. No other coordinate is stated rather than solved.
 
 An exported pin is long enough for a parent to land on, wherever it is wide
 enough. The lowering holds each export's piece, its segment or with `run` its
@@ -839,14 +842,14 @@ and, naming the statement, its nets and the layer, a layer in `layers` that is
 `m1` (its wires are the contacts', and a rail's height is its tap's
 `rail_width`), a cut or no metal of the PDK. In the IR, a width's `layers` left
 empty is the default, every metal from `m2` up (graph.proto's `Width`), which
-the lowering takes; a diagram's, a script's and `statements.py`'s `width(...)`
-all refuse `layers = []`, which would read as that default (statements.py's
-`given_layers`). A layer that it names on which a net has no segment in one
-lowering may be drawn by another lowering of the cell, or hold only its vias'
-pads, so `finish` checks that the whole cell has metal of each net on each, a
-wire or a pad, and a wire of it on one of them, as a net whose pads there no
-sized wire meets is one that the width sizes nothing of. A stick diagram states
-one as `width(nets, nm)` or `width(nets, nm, layers = [...])` (see
+the lowering takes; a diagram's and a script's `width(...)` both refuse
+`layers = []`, which would read as that default. A layer that it names on which
+a net has no segment in one lowering may be drawn by another lowering of the
+cell, or hold only its vias' pads, so `finish` checks that the whole cell has
+metal of each net on each, a wire or a pad, and a wire of it on one of them, as
+a net whose pads there no sized wire meets is one that the width sizes nothing
+of. A stick diagram states one as `width(nets, nm)` or
+`width(nets, nm, layers = [...])` (see
 [stick_format.md](stick_format.md#other-statements)).
 
 ## Single cuts
