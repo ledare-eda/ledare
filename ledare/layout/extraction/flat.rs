@@ -18,7 +18,14 @@
 //! Of the PDK's fill (`FillLayers`), each square that the extraction reads
 //! as a conductor goes on that conductor's drawing layer, a net of its own
 //! that joins nothing, and the marks, which are no conductors, are left out
-//! (proposals/done/block_fill.md). In the extraction that names the nets,
+//! (proposals/done/block_fill.md). Before it goes there, where the fill
+//! layers say so (`FillLayers::apart`), a square that touches or overlaps a
+//! drawn shape of that conductor is refused (`touching`), as on the drawing
+//! layer the two would be one conductor that no check could tell apart: a
+//! block's own fill keeps from its own shapes, and a parent's fill action
+//! takes the squares near its shapes out of its blocks' fill
+//! (decisions/verification.md, "A block's fill is extracted as floating
+//! metal, ..."). In the extraction that names the nets,
 //! the labels of the nets inside the blocks are named with the path of
 //! their instances (`inside`), and the shapes of the blocks' pins are left
 //! out (`pin_shapes`), so that the labels by which the parent names its
@@ -91,6 +98,9 @@ pub enum Failure {
     Raised(eda::Raised),
     /// What the flattening doesn't read as gdstk did, in its own words.
     Refused(String),
+    /// A fill square that touches a drawn shape of the conductor that the
+    /// extraction reads it as (`touching`), in its own words.
+    Touching(String),
 }
 
 impl fmt::Display for Failure {
@@ -98,7 +108,7 @@ impl fmt::Display for Failure {
         match self {
             Failure::Tool(words) => write!(f, "ToolError: {words}"),
             Failure::Raised(raised) => write!(f, "{raised}"),
-            Failure::Refused(words) => f.write_str(words),
+            Failure::Refused(words) | Failure::Touching(words) => f.write_str(words),
         }
     }
 }
@@ -109,11 +119,16 @@ fn refused(words: impl Into<String>) -> Failure {
 
 /// Of the PDK's fill (`Verification.fill`): each fill layer that the
 /// extraction reads as a conductor, with that conductor's drawing layer;
-/// and the marks, which it leaves out (extraction.py's `_fill_layers`).
+/// and the marks, which it leaves out (extraction.py's `_fill_layers`);
+/// whether a square that touches a drawn shape of its conductor is refused
+/// (`touching`), and each conductor's name by its drawing layer, which the
+/// refusal names it by.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FillLayers {
     pub conductors: HashMap<Layer, Layer>,
     pub marks: HashSet<Layer>,
+    pub apart: bool,
+    pub names: HashMap<Layer, String>,
 }
 
 /// A layer of the PDK's descriptor as a GDS holds one, none where its
@@ -133,9 +148,10 @@ pub fn pin_layers(pdk: &Pdk) -> HashSet<Layer> {
         .collect()
 }
 
-/// The PDK's fill layers (`FillLayers`), as `_fill_layers` gave them: a
-/// conductor that the PDK's layers don't name is the KeyError of its name;
-/// a drawing layer past two bytes is refused, as a GDS can't hold it.
+/// The PDK's fill layers (`FillLayers`), as `_fill_layers` gave them, a
+/// square that touches its conductor refused: a conductor that the PDK's
+/// layers don't name is the KeyError of its name; a drawing layer past two
+/// bytes is refused, as a GDS can't hold it.
 ///
 /// # Errors
 ///
@@ -146,6 +162,7 @@ pub fn fill_layers(pdk: &Pdk) -> Result<FillLayers, Failure> {
         .map(|layer| (layer.name.as_str(), &*layer.gds))
         .collect();
     let mut conductors = HashMap::new();
+    let mut names = HashMap::new();
     for layer in fill.layers.iter().filter(|f| !f.extracted_as.is_empty()) {
         let Some(&to) = drawn.get(layer.extracted_as.as_str()) else {
             return Err(Failure::Raised(eda::Raised {
@@ -163,11 +180,17 @@ pub fn fill_layers(pdk: &Pdk) -> Result<FillLayers, Failure> {
         if let Some(from) = layer_of(&layer.gds) {
             conductors.insert(from, moved);
         }
+        names.insert(moved, layer.extracted_as.clone());
     }
     let marks = (fill.marks.iter())
         .filter_map(|mark| layer_of(&mark.gds))
         .collect();
-    Ok(FillLayers { conductors, marks })
+    Ok(FillLayers {
+        conductors,
+        marks,
+        apart: true,
+        names,
+    })
 }
 
 /// A point in user units, as gdstk held one.
@@ -740,6 +763,178 @@ fn point((x, y): Vec2, scaling: f64) -> Result<Point, Failure> {
     })
 }
 
+/// The side of the buckets in which `touching` finds the drawn shapes near
+/// a square, in database units, 10 µm at 1 nm.
+const BUCKET: i64 = 10_000;
+
+/// Refused where a square of `polygons`' fill that the extraction reads as
+/// a conductor (`FillLayers::conductors`) touches or overlaps a drawn shape
+/// of that conductor, of the flat layout of the GDS `gds`, each point as it
+/// is written, at `scaling`: the two would be one conductor on the drawing
+/// layer, which nothing could tell apart. Of the first such square, its
+/// layer, its box and the shape's box, in its words. The shapes are found
+/// in buckets of their boxes, so the work grows with the shapes, not with
+/// the area.
+fn touching(
+    polygons: &[Polygon],
+    scaling: f64,
+    fill: &FillLayers,
+    gds: &str,
+) -> Result<(), Failure> {
+    let integer = |polygon: &Polygon| -> Result<Vec<(i64, i64)>, Failure> {
+        (polygon.points.iter())
+            .map(|&p| point(p, scaling).map(|p| (i64::from(p.x), i64::from(p.y))))
+            .collect()
+    };
+    let drawn: HashSet<Layer> = fill.conductors.values().copied().collect();
+    // Each drawn shape of a conductor, by its layer, and the buckets that
+    // its box reaches, closed.
+    let mut shapes: Vec<Shape> = Vec::new();
+    let mut buckets: HashMap<(Layer, i64, i64), Vec<usize>> = HashMap::new();
+    for polygon in polygons.iter().filter(|p| p.points.len() >= 3) {
+        let layer = (polygon.layer, polygon.datatype);
+        if !drawn.contains(&layer) {
+            continue;
+        }
+        let points = integer(polygon)?;
+        let bounds = box_of(&points);
+        for (i, j) in reached(bounds) {
+            buckets.entry((layer, i, j)).or_default().push(shapes.len());
+        }
+        shapes.push((layer, points, bounds));
+    }
+    for polygon in polygons.iter().filter(|p| p.points.len() >= 3) {
+        let Some(&layer) = fill.conductors.get(&(polygon.layer, polygon.datatype)) else {
+            continue;
+        };
+        let square = integer(polygon)?;
+        let bounds = box_of(&square);
+        let mut near: Vec<usize> = (reached(bounds).into_iter())
+            .filter_map(|(i, j)| buckets.get(&(layer, i, j)))
+            .flatten()
+            .copied()
+            .collect();
+        near.sort_unstable();
+        near.dedup();
+        for k in near {
+            let (_, shape, shape_bounds) = &shapes[k];
+            if !closed_overlap(bounds, *shape_bounds) || !meets(&square, shape) {
+                continue;
+            }
+            let name = fill
+                .names
+                .get(&layer)
+                .map_or_else(|| format!("{}/{}", layer.0, layer.1), Clone::clone);
+            return Err(Failure::Touching(format!(
+                "{gds}: a square of the fill on {}/{}, from ({}, {}) to ({}, {}), touches a \
+                 drawn shape of {name}, which the extraction reads the square as, from ({}, {}) \
+                 to ({}, {}): the two would be one conductor; a block's fill keeps off its own \
+                 shapes, and a parent's fill action takes the squares near the parent's shapes \
+                 out of its blocks' fill (ledare/layout/fill)",
+                polygon.layer,
+                polygon.datatype,
+                bounds.0,
+                bounds.1,
+                bounds.2,
+                bounds.3,
+                shape_bounds.0,
+                shape_bounds.1,
+                shape_bounds.2,
+                shape_bounds.3
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// A box in database units: x0, y0, x1, y1.
+type Box4 = (i64, i64, i64, i64);
+
+/// A drawn shape of a conductor, as `touching` finds it: its layer, its
+/// points as written and its box.
+type Shape = (Layer, Vec<(i64, i64)>, Box4);
+
+/// The box of `points`.
+fn box_of(points: &[(i64, i64)]) -> Box4 {
+    (points.iter()).fold(
+        (i64::MAX, i64::MAX, i64::MIN, i64::MIN),
+        |(x0, y0, x1, y1), &(x, y)| (x0.min(x), y0.min(y), x1.max(x), y1.max(y)),
+    )
+}
+
+/// The buckets that the closed box `bounds` reaches (`BUCKET`).
+fn reached((x0, y0, x1, y1): Box4) -> Vec<(i64, i64)> {
+    let mut found = Vec::new();
+    for i in x0.div_euclid(BUCKET)..=x1.div_euclid(BUCKET) {
+        for j in y0.div_euclid(BUCKET)..=y1.div_euclid(BUCKET) {
+            found.push((i, j));
+        }
+    }
+    found
+}
+
+/// Whether two closed boxes share a point.
+fn closed_overlap(a: Box4, b: Box4) -> bool {
+    a.0 <= b.2 && b.0 <= a.2 && a.1 <= b.3 && b.1 <= a.3
+}
+
+/// Whether two polygons, closed, share a point: an edge of one meets an
+/// edge of the other, or one holds a point of the other. Exact, in
+/// integers.
+fn meets(a: &[(i64, i64)], b: &[(i64, i64)]) -> bool {
+    let edges = |p: &[(i64, i64)]| -> Vec<((i64, i64), (i64, i64))> {
+        (0..p.len()).map(|k| (p[k], p[(k + 1) % p.len()])).collect()
+    };
+    let (ea, eb) = (edges(a), edges(b));
+    ea.iter()
+        .any(|&(p, q)| eb.iter().any(|&(r, s)| segments_meet(p, q, r, s)))
+        || holds(b, a[0])
+        || holds(a, b[0])
+}
+
+/// The sign of the turn from `a` to `b` to `c`: positive anticlockwise.
+fn turn(a: (i64, i64), b: (i64, i64), c: (i64, i64)) -> i128 {
+    (i128::from(b.0) - i128::from(a.0)) * (i128::from(c.1) - i128::from(a.1))
+        - (i128::from(b.1) - i128::from(a.1)) * (i128::from(c.0) - i128::from(a.0))
+}
+
+/// Whether the closed segments `p`-`q` and `r`-`s` share a point.
+fn segments_meet(p: (i64, i64), q: (i64, i64), r: (i64, i64), s: (i64, i64)) -> bool {
+    let on = |a: (i64, i64), b: (i64, i64), c: (i64, i64)| {
+        a.0.min(b.0) <= c.0 && c.0 <= a.0.max(b.0) && a.1.min(b.1) <= c.1 && c.1 <= a.1.max(b.1)
+    };
+    let (d1, d2) = (turn(r, s, p), turn(r, s, q));
+    let (d3, d4) = (turn(p, q, r), turn(p, q, s));
+    if ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0)) {
+        return true;
+    }
+    (d1 == 0 && on(r, s, p))
+        || (d2 == 0 && on(r, s, q))
+        || (d3 == 0 && on(p, q, r))
+        || (d4 == 0 && on(p, q, s))
+}
+
+/// Whether the polygon `polygon` holds `point` inside it, by the even-odd
+/// rule, as a GDS polygon fills; of a point on its edge either way, which
+/// `meets` reads from the edges.
+fn holds(polygon: &[(i64, i64)], (x, y): (i64, i64)) -> bool {
+    let mut inside = false;
+    for k in 0..polygon.len() {
+        let (a, b) = (polygon[k], polygon[(k + 1) % polygon.len()]);
+        if (a.1 > y) != (b.1 > y) {
+            // Where the edge crosses the row y, left or right of x, exactly.
+            let left = (i128::from(b.0) - i128::from(a.0)) * (i128::from(y) - i128::from(a.1))
+                + i128::from(a.0) * (i128::from(b.1) - i128::from(a.1));
+            let at = i128::from(x) * (i128::from(b.1) - i128::from(a.1));
+            let crosses_right = if b.1 > a.1 { left > at } else { left < at };
+            if crosses_right {
+                inside = !inside;
+            }
+        }
+    }
+    inside
+}
+
 /// Whether `library`, the GDS `gds`, is of 1 nm in µm, as Ledare writes
 /// one, the one unit that the extraction reads.
 ///
@@ -838,6 +1033,9 @@ pub fn flat(
         .collect();
     placed_polygons(&cells, top, &taken, &full, &mut polygons);
     polygons.retain(|p| !fill.marks.contains(&(p.layer, p.datatype)));
+    if fill.apart {
+        touching(&polygons, scaling, fill, gds)?;
+    }
     let mut elements = Vec::with_capacity(polygons.len() + labels.len());
     for mut polygon in polygons {
         if let Some(&(layer, datatype)) = fill.conductors.get(&(polygon.layer, polygon.datatype)) {

@@ -77,6 +77,10 @@
 //! SkyWater states no space of its fill's from other layers, so the spaces
 //! aren't tested there: `spaces`'s tests are ignored on sky130A, built
 //! without the cfg `fill_spaces`.
+//!
+//! On both PDKs, a placed block's fill under the wires that its parent draws
+//! over it (pruned.rs) keeps the generator's distance from each wire, on the
+//! wire's metal and on the metals directly above and below (`pruned`).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::OnceLock;
@@ -1348,5 +1352,169 @@ mod spaces {
             &[("blk", mirrored), ("top", Plan::default())],
         );
         check(&pdk, &rects(&library, "top"), None);
+    }
+}
+
+/// A placed block's fill under the shapes that its parent draws over it
+/// (pruned.rs), on both PDKs, on a fixture of its own: the block of the
+/// pattern's tests, in its whole box, and a parent that draws a wire across
+/// it on each metal that blocks route on, m1 and m2 near its edge, inside
+/// the ring that gf180mcuD keeps its dummy poly2 in, so that the generator
+/// keeps its dummy poly2 as the block's own. Every square that the
+/// placement keeps stands the generator's distance from each wire on its
+/// own metal and on the metals directly above and below, which no deck
+/// checks on either PDK; each wire takes some of the block's own squares;
+/// and the placement holds no square that the block's own fill doesn't.
+mod pruned {
+    use super::*;
+
+    /// The generator's distances of its metal fill from a shape, in nm: on
+    /// the same metal, and on the metal directly above or below; and
+    /// whether measured as DRC measures a space, edge or corner to edge or
+    /// corner, else along each axis, as Magic grows a shape. On gf180mcuD,
+    /// 2 µm (DM.3) and 1 µm (DM.4 to DM.7), as DRC measures; on sky130A, 3
+    /// µm from both, as the coarser passes that Ledare keeps keep from the
+    /// layers beside (the descriptor's `MagicFill`), along each axis.
+    fn distances(pdk: &Pdk) -> (i64, i64, bool) {
+        match pdk.verification.fill.generator {
+            Some(Generator::Klayout(_)) => (2000, 1000, true),
+            _ => (3000, 3000, false),
+        }
+    }
+
+    /// Whether `a` and `b` stand at least `least` apart, as `euclidean` says
+    /// (`distances`).
+    fn apart(a: Box4, b: Box4, least: i64, euclidean: bool) -> bool {
+        let dx = (b.0 - a.2).max(a.0 - b.2).max(0);
+        let dy = (b.1 - a.3).max(a.1 - b.3).max(0);
+        if euclidean {
+            dx * dx + dy * dy >= least * least
+        } else {
+            dx.max(dy) >= least
+        }
+    }
+
+    /// The fill squares of the cell `name` of `library`, by the
+    /// descriptor's fill layer that each fills.
+    fn squares_of(pdk: &Pdk, library: &Library, name: &str) -> Squares {
+        let layers: HashMap<(u16, u16), &str> = (pdk.verification.fill.layers.iter())
+            .map(|f| {
+                (
+                    (f.gds.layer as u16, f.gds.datatype as u16),
+                    f.layer.as_str(),
+                )
+            })
+            .collect();
+        let mut found = Squares::new();
+        for element in &cell(library, name).elements {
+            let Some((on, points)) = drawn(&element.kind) else {
+                continue;
+            };
+            let Some(&layer) = layers.get(&on) else {
+                continue;
+            };
+            let points = (points.iter()).map(|p| (i64::from(p.x), i64::from(p.y)));
+            found
+                .entry(layer.to_string())
+                .or_default()
+                .push(rectangle(points));
+        }
+        found
+    }
+
+    #[test]
+    fn kept_squares_keep_the_generators_distance_from_the_parents_shapes() {
+        let pdk = descriptor();
+        let (same, beside, euclidean) = distances(&pdk);
+        let whole = whole_box(&pdk);
+        let (x0, y0, x1, y1) = whole;
+        let (w, h) = (x1 - x0, y1 - y0);
+        // Each metal's wire, in µm: m1 and m2 12 µm in from an edge, the
+        // others across the middle.
+        let wires: Vec<(&str, Um4)> = vec![
+            ("m1", (x0 - 5.0, y0 + 12.0, x1 + 5.0, y0 + 13.0)),
+            ("m2", (x0 + 12.0, y0 - 5.0, x0 + 13.0, y1 + 5.0)),
+            ("m3", (x0 - 5.0, y0 + 0.5 * h, x1 + 5.0, y0 + 0.5 * h + 1.0)),
+            ("m4", (x0 + 0.6 * w, y0 - 5.0, x0 + 0.6 * w + 1.0, y1 + 5.0)),
+            (
+                "m5",
+                (x0 - 5.0, y0 + 0.75 * h, x1 + 5.0, y0 + 0.75 * h + 1.0),
+            ),
+        ];
+        let top = Drawn {
+            name: "top".to_string(),
+            rects: (wires.iter())
+                .map(|&(layer, (a, b, c, d))| {
+                    rect(
+                        gds_layer(&pdk, layer),
+                        nm_box((round2(a), round2(b), round2(c), round2(d))),
+                    )
+                })
+                .collect(),
+            placed: vec![("blk".to_string(), 0, 0)],
+        };
+        let blk = block(&pdk, "blk", whole);
+        let own = squares(
+            &pdk,
+            &fill(
+                std::slice::from_ref(&blk),
+                "blk",
+                &[("blk", Plan::default())],
+            ),
+            "blk",
+        );
+        let (library, removed) = fill_testing::filled_with(
+            &[top, blk],
+            "top",
+            &plans(&[("blk", Plan::default()), ("top", Plan::default())]),
+        )
+        .unwrap_or_else(|words| panic!("not filled: {words}"));
+        let placed = squares_of(&pdk, &library, &removed.placements[0].fill_cell);
+        // The metals bottom up, sky130A's li beside its m1.
+        let stack: Vec<&str> = (pdk.verification.fill.layers.iter())
+            .filter(|f| !f.extracted_as.is_empty() && f.layer != "poly")
+            .map(|f| f.layer.as_str())
+            .collect();
+        let mut near = Vec::new();
+        for (k, layer) in stack.iter().enumerate() {
+            let kept = placed.get(*layer).cloned().unwrap_or_default();
+            let mine = own.get(*layer).cloned().unwrap_or_default();
+            assert!(
+                kept.iter().all(|s| mine.contains(s)),
+                "{layer}: a square not its own"
+            );
+            for &(wired, corners) in &wires {
+                let Some(at) = stack.iter().position(|l| *l == wired) else {
+                    continue;
+                };
+                let least = match at.abs_diff(k) {
+                    0 => same,
+                    1 => beside,
+                    _ => continue,
+                };
+                let wire = nm_box((
+                    round2(corners.0),
+                    round2(corners.1),
+                    round2(corners.2),
+                    round2(corners.3),
+                ));
+                near.extend(
+                    (kept.iter())
+                        .filter(|&&s| !apart(s, wire, least, euclidean))
+                        .map(|&s| (*layer, wired, s)),
+                );
+            }
+        }
+        assert_eq!(
+            near,
+            [],
+            "kept squares nearer the wires than the generator keeps"
+        );
+        let lost: BTreeMap<&str, u64> = (removed.placements[0].removed.iter())
+            .map(|count| (count.layer.as_str(), count.polygons))
+            .collect();
+        for (wired, _) in &wires {
+            assert!(lost.get(wired).is_some_and(|&n| n > 0), "{wired}: {lost:?}");
+        }
     }
 }

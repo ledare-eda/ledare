@@ -1676,6 +1676,21 @@ there. A parent that runs its wires on m4 over a block and lands its vias on the
 block's pins on m3 needs the block to leave m3 and m4 open, as the inverter does
 for the buffer's tracks.
 
+Where a parent's metal on m1 to m5 stands over a block, as it may over the
+block's pins and its own metal, within the ring at its edge, or on a layer that
+it leaves open, the block's fill in the parent's layout gives way to it: the
+parent leaves out, for that placement alone, the block's squares that the PDK's
+generator keeps from that metal, on its layer and on the layers beside it, and a
+block that its parent places gives way to the metal of every cell above it too.
+Only the fill that extraction reads as metal gives way; where the generator
+would place other dummy diffusion, or on GF180MCU other dummy poly2, under a
+parent's metal, the fill action fails, naming the block and the layer. The
+block's own GDS keeps its whole fill, and its marks stay whole in every
+placement. The fill action writes how many squares it left out of each
+placement, by fill layer, beside the GDS (`<block>_<pdk>_fill_removed.binpb`,
+the `fill_removed` output group of `<block>_<pdk>_layout`). Extraction fails a
+layout where a fill square touches the metal that extraction reads it as.
+
 #### Fill exclusion
 
 A foundry's fill changes the parasitics and the matching of what it surrounds.

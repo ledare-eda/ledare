@@ -614,6 +614,37 @@ pub(crate) fn filled(
         plan.across_middle,
     )?;
     images.extend(hidden);
+    // The metal that a placer draws over the block, where its fill gives way
+    // to it (pruned.rs), given as the block's own shapes are, each with its
+    // images: beside the part that the generator fills, as it isn't the
+    // cell's, and imaged as a shape of the cell's that lands where it does.
+    for shape in run.over {
+        let (layer, datatype, points) = shape;
+        let flat = Flat {
+            shape: shape.clone(),
+            points: points.clone(),
+            chain: Vec::new(),
+        };
+        // Unplaced, its floats are the same on every build, which then
+        // decide alike.
+        let (right, above) = imaged(&flat, factor, middle, plan.across_middle).map_err(|line| {
+            failed(format!(
+                "{}'s mirrored fill: a placer's shape on {layer}/{datatype} ends on {line}, \
+                 where gdstk's builds image it otherwise: {points:?}",
+                run.cell
+            ))
+        })?;
+        images.push(shape.clone());
+        if right {
+            images.push((*layer, *datatype, flipped(points, middle, true, false)));
+        }
+        if above {
+            images.push((*layer, *datatype, flipped(points, middle, false, true)));
+        }
+        if right && above {
+            images.push((*layer, *datatype, flipped(points, middle, true, true)));
+        }
+    }
     let rows: &[bool] = if plan.across_middle {
         &[false, true]
     } else {

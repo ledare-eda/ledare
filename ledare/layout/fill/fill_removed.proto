@@ -1,0 +1,46 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// What a layout's fill action left out of the fill of the blocks that its top
+// cell places, at any depth, under the metal that their placers draw over them
+// (fill.rs, pruned.rs; decisions/layout_library.md, "A placed block's fill
+// gives way to the metal that its placers draw over it, ..."). The action
+// writes it beside the filled GDS, `<layout>_fill_removed.binpb`. It counts
+// polygons, which the extraction's header can't, as that counts the floating
+// nodes that it takes out.
+
+syntax = "proto3";
+
+package ledare.fill;
+
+// Every placement of a block below the layout's top cell, at any depth, in
+// the order of a walk of the top's placements, each placement before those
+// inside it; none of a layout that places no block.
+message FillRemoved {
+  repeated PlacedFill placements = 1;
+}
+
+// A placement's fill.
+message PlacedFill {
+  // The placements from the top cell down to the block, outermost first,
+  // each by its instance's name, or by the cell that it places where it
+  // names none.
+  repeated string path = 1;
+  // The block's cell.
+  string cell = 2;
+  // The cell that holds the placement's fill and marks: the block's whole
+  // fill, `<cell>_fill`, or a pruned one beside it.
+  string fill_cell = 3;
+  // Of each fill layer of which the placement holds fewer polygons than the
+  // block's own fill, in the descriptor's order, how many fewer; none where
+  // it holds the whole fill.
+  repeated LayerCount removed = 4;
+}
+
+// A count of polygons on a fill layer.
+message LayerCount {
+  // The drawn layer that the fill layer fills, as the descriptor names it
+  // (FillLayer.layer): "m3".
+  string layer = 1;
+  uint64 polygons = 2;
+}

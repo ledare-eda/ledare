@@ -835,7 +835,10 @@ layout_action_test(
         "--drawn": "ledare/tests/known_failure_test/mismatched_gf180mcuD_drawn.gds",
     },
     mnemonic = "LedareFill",
-    outputs = {"--gds": "ledare/tests/known_failure_test/mismatched_gf180mcuD.gds"},
+    outputs = {
+        "--gds": "ledare/tests/known_failure_test/mismatched_gf180mcuD.gds",
+        "--removed": "ledare/tests/known_failure_test/mismatched_gf180mcuD_fill_removed.binpb",
+    },
     pdk = "gf180mcuD",
     target_under_test = ":mismatched_gf180mcuD_layout",
     tools = {

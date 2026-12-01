@@ -16,17 +16,31 @@
 //! those that the runner held already. A block whose schematic declares
 //! mirror images, where the PDK asks for it, is filled as mirrored.rs says.
 //!
-//! What a cell gets is a cell of its own, the cell's name with `_fill`, placed
-//! at the origin last among its elements, which holds its fill's squares, in
-//! their keys' order, and then the marks over its box, each a closed
-//! rectangle from its lower left, anticlockwise; the cells added after the
-//! drawn ones, bottom up. The marks that the PDK's layer table doesn't define
-//! (`stripped`) leave every cell's but the top's. The rest of the GDS is as
-//! drawn, as gdstk read it and wrote it again (`as_gdstk_wrote`), and every
-//! structure's dates and the library's are gdstk's (`DATES`), as of every
-//! GDS that Ledare writes (`gds`, which writes a library as gdstk held it).
-//! A cell's box is gdstk's: of its polygons, its labels' positions and what
-//! it places, an array's of its cell's box at its corners (`bounding_box`).
+//! The fill works in two stages. While the generator runs, what a cell gets
+//! is a cell of its own, the cell's name with `_fill`, placed at the origin
+//! last among its elements, which holds its fill's squares, in their keys'
+//! order, and then the marks over its box, each a closed rectangle from its
+//! lower left, anticlockwise; so a parent's run sees its blocks' fill and
+//! marks. A placed block's fill gives way to the metal that its placers draw
+//! over it (pruned.rs): with its cell's run, the generator runs again on
+//! each other view of that metal that a placement of it has.
+//!
+//! What it writes is made after every run: no drawn cell but the top's
+//! places a fill cell; the top's fill cell places, after its own squares
+//! and marks, the fill cell of each placement of a block below it, at any
+//! depth, a whole fill's `<cell>_fill` or a pruned one beside it (pruned.rs);
+//! and the fill cells follow the drawn ones, bottom up, those that no
+//! placement takes left out. So a layout that places no block is written as
+//! before, its top cell placing its fill cell. The marks that the PDK's
+//! layer table doesn't define (`stripped`) leave every fill cell's but the
+//! top's. The rest of the GDS is as drawn, as gdstk read it and wrote it
+//! again (`as_gdstk_wrote`), and every structure's dates and the library's
+//! are gdstk's (`DATES`), as of every GDS that Ledare writes (`gds`, which
+//! writes a library as gdstk held it). A cell's box is gdstk's: of its
+//! polygons, its labels' positions and what it places, an array's of its
+//! cell's box at its corners (`bounding_box`). What each placement's fill
+//! left out, by fill layer, is the fill's data beside the GDS
+//! (fill_removed.proto).
 //!
 //! What the fill doesn't read as gdstk did, it refuses, each in its own
 //! words, none of which a layout that Ledare draws reaches: a drawn GDS of
@@ -47,6 +61,7 @@ use std::path::{Path, PathBuf};
 
 use cell_rust_proto::ledare::{Cell, Geometry, Library as Cells, cell};
 use circuit_rust_proto::ledare::{Package, module};
+use fill_removed_rust_proto::ledare::fill::{FillRemoved, LayerCount, PlacedFill};
 use gds::{
     Boundary, Element, ElementKind, Library, Point, Real, Reference, Structure, Text, Transform,
     Units,
@@ -57,6 +72,7 @@ use pdk_rust_proto::ledare::{
 };
 
 mod mirrored;
+mod pruned;
 
 #[cfg(test)]
 #[path = "fill_tests.rs"]
@@ -103,8 +119,9 @@ pub struct Plan {
 }
 
 /// The PDK has no fill generator, a block leaves open part of what a mark
-/// keeps, the generator failed, or the fill meets what it doesn't read;
-/// its words.
+/// keeps, the generator failed, a placed block's fill that the fill keeps
+/// whole would differ under its placers' metal (`pruned::kept_whole`), or
+/// the fill meets what it doesn't read; its words.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FillError(pub String);
 
@@ -252,10 +269,20 @@ pub struct Places {
     pub runfiles: Vec<(OsString, OsString)>,
 }
 
+/// A filled layout: the file's bytes, and what each placement of a block's
+/// fill left out (fill_removed.proto).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Filled {
+    pub gds: Vec<u8>,
+    pub removed: FillRemoved,
+}
+
 /// `drawn`, a block's GDS as its layout drew it, of the file `name`, with
 /// each block's fill and marks as `planned` (`plans`) says, the blocks that
-/// it places bottom up and then its top cell, and the marks that are
-/// stripped taken off every cell but the top's: the file's bytes.
+/// it places bottom up and then its top cell, each placement of a block
+/// pruned under the metal that its placers draw over it (pruned.rs), in the
+/// hierarchy that the module's documentation describes, and the marks that
+/// are stripped taken off every fill cell but the top's.
 pub fn fill(
     drawn: &[u8],
     name: &str,
@@ -263,7 +290,7 @@ pub fn fill(
     tools: &Tools,
     planned: &BTreeMap<String, Plan>,
     places: &Places,
-) -> Result<Vec<u8>, Failure> {
+) -> Result<Filled, Failure> {
     let spec: &Fill = &pdk.verification.fill;
     if klayout(spec).is_none() && magic(spec).is_none() {
         return Err(failed(format!("{}'s descriptor names no fill generator", pdk.name)).into());
@@ -287,7 +314,18 @@ pub fn fill(
         .filter(|cell| *cell != top)
         .collect();
     let order = bottom_up(&library, &top, &blocks, name)?;
-    let mut holders: Vec<usize> = Vec::new();
+    // Every placement of a block, and the metal that each drawn cell draws,
+    // read before any fill cell is placed.
+    let ways = pruned::ways(&library, &top, &blocks)?;
+    let drawn = pruned::drawn(&library, &pruned::metals(pdk)?);
+    let conductors = pruned::conductors(spec)?;
+    let drawn_count = library.structures.len();
+    // Of each block, its own fill; of each placement, the metal over it at
+    // each level; and the generator's fill of each block with each view of
+    // that metal.
+    let mut own: BTreeMap<String, BTreeSet<Key>> = BTreeMap::new();
+    let mut over: Vec<Vec<Vec<Key>>> = vec![Vec::new(); ways.len()];
+    let mut seen: BTreeMap<(String, Vec<Key>), BTreeSet<Key>> = BTreeMap::new();
     for (k, cell) in order.iter().enumerate() {
         let plan = planned.get(cell).cloned().unwrap_or_default();
         let marks = marks(spec, &plan, cell)?;
@@ -297,6 +335,7 @@ pub fn fill(
             class: None,
             elements: Vec::new(),
         };
+        let mut filled = BTreeSet::new();
         if let Some(found) = bounding_box(&library, cell)? {
             let run = Run {
                 cell,
@@ -307,8 +346,29 @@ pub fn fill(
                 tools,
                 places,
                 tech: &tech,
+                over: &[],
             };
-            let filled = run.filled(&library, &places.workdir.join(k.to_string()))?;
+            filled = run.filled(&library, &places.workdir.join(k.to_string()))?;
+            // The cell's fill with each view of its placers' metal, which the
+            // generator sees with the same input as its own run, before its
+            // own fill is placed in it.
+            for (w, way) in ways.iter().enumerate().filter(|(_, w)| w.cell == *cell) {
+                over[w] = way.over(&drawn, found);
+                for shapes in &over[w] {
+                    let key = (cell.clone(), shapes.clone());
+                    if shapes.is_empty() || seen.contains_key(&key) {
+                        continue;
+                    }
+                    let pruning = Run {
+                        over: shapes,
+                        ..run
+                    };
+                    let workdir = places.workdir.join(format!("{k}-{}", seen.len()));
+                    let generated = pruning.filled(&library, &workdir)?;
+                    pruned::kept_whole(spec, cell, &filled, &generated, way)?;
+                    seen.insert(key, generated);
+                }
+            }
             for key in &filled {
                 holder.elements.push(boundary(key)?);
             }
@@ -322,6 +382,7 @@ pub fn fill(
                 ))?);
             }
         }
+        own.insert(cell.clone(), filled);
         let placed = library
             .structures
             .iter_mut()
@@ -339,24 +400,118 @@ pub fn fill(
             properties: Vec::new(),
         });
         library.structures.push(holder);
-        holders.push(library.structures.len() - 1);
     }
+    // Each placement's fill: its block's own, less, at each level of its
+    // way that sees metal over it, what the generator then leaves out of
+    // the fill that the extraction reads as a conductor.
+    let mut removed = FillRemoved::default();
+    let mut taken: BTreeMap<String, BTreeMap<String, BTreeSet<Key>>> = BTreeMap::new();
+    let mut references: Vec<Element> = Vec::new();
+    for (w, way) in ways.iter().enumerate() {
+        let whole = &own[&way.cell];
+        let mut kept = whole.clone();
+        for shapes in over[w].iter().filter(|shapes| !shapes.is_empty()) {
+            let generated = &seen[&(way.cell.clone(), shapes.clone())];
+            kept.retain(|key| !conductors.contains(&(key.0, key.1)) || generated.contains(key));
+        }
+        let fill_cell = if kept == *whole {
+            format!("{}{SUFFIX}", way.cell)
+        } else {
+            pruned::pruned_name(&way.cell, &kept)
+        };
+        let cells = taken.entry(way.cell.clone()).or_default();
+        if cells.get(&fill_cell).is_some_and(|held| *held != kept) {
+            return Err(failed(format!(
+                "{name}: two fills of {} take the name {fill_cell}",
+                way.cell
+            ))
+            .into());
+        }
+        let mut lost: Vec<LayerCount> = Vec::new();
+        for layer in &spec.layers {
+            let on = (gds_layer(layer.gds.layer)?, gds_layer(layer.gds.datatype)?);
+            let count = |squares: &BTreeSet<Key>| {
+                (squares.iter()).filter(|(l, d, _)| (*l, *d) == on).count()
+            };
+            let fewer = count(whole) - count(&kept);
+            if fewer > 0 {
+                lost.push(LayerCount {
+                    layer: layer.layer.clone(),
+                    polygons: fewer as u64,
+                    ..Default::default()
+                });
+            }
+        }
+        removed.placements.push(PlacedFill {
+            path: way.path(),
+            cell: way.cell.clone(),
+            fill_cell: fill_cell.clone(),
+            removed: lost,
+            ..Default::default()
+        });
+        references.push(pruned::reference(&fill_cell, way.placed())?);
+        cells.insert(fill_cell, kept);
+    }
+    // What is written: the drawn cells, none but the top placing its fill
+    // cell; then the fill cells that the placements take, bottom up, the
+    // top's last, placing every placement's.
     let stripped: BTreeSet<(u16, u16)> = (spec.marks.iter())
         .filter(|m| m.stripped)
         .map(|m| Ok((gds_layer(m.gds.layer)?, gds_layer(m.gds.datatype)?)))
         .collect::<Result<_, FillError>>()?;
-    for &holder in &holders[..holders.len().saturating_sub(1)] {
-        library.structures[holder].elements.retain(|element| {
+    let holders = library.structures.split_off(drawn_count);
+    for cell in &order[..order.len() - 1] {
+        let placed = library
+            .structures
+            .iter_mut()
+            .find(|s| s.name == *cell)
+            .expect("a cell that the order found");
+        placed.elements.pop();
+    }
+    let last = holders.len() - 1;
+    for (k, mut holder) in holders.into_iter().enumerate() {
+        let cell = &order[k];
+        if k == last {
+            holder.elements.append(&mut references);
+            library.structures.push(holder);
+            continue;
+        }
+        holder.elements.retain(|element| {
             !matches!(&element.kind, ElementKind::Boundary(b) if stripped.contains(&(b.layer, b.datatype)))
         });
+        let Some(cells) = taken.get(cell) else {
+            continue;
+        };
+        let marks = holder.elements.split_off(own[cell].len());
+        if cells.contains_key(&holder.name) {
+            let mut whole = holder.clone();
+            whole.elements.extend(marks.iter().cloned());
+            library.structures.push(whole);
+        }
+        for (fill_cell, kept) in cells
+            .iter()
+            .filter(|(fill_cell, _)| **fill_cell != holder.name)
+        {
+            let mut elements = kept.iter().map(boundary).collect::<Result<Vec<_>, _>>()?;
+            elements.extend(marks.iter().cloned());
+            library.structures.push(Structure {
+                name: fill_cell.clone(),
+                dates: DATES,
+                class: None,
+                elements,
+            });
+        }
     }
     library.dates = DATES;
     for structure in &mut library.structures {
         structure.dates = DATES;
     }
-    Ok(library
-        .write()
-        .map_err(|error| failed(format!("{name}: {error}")))?)
+    Ok(Filled {
+        gds: library
+            .write()
+            .map_err(|error| failed(format!("{name}: {error}")))?,
+        removed,
+    })
 }
 
 /// The most vertices that gdstk writes of a polygon as one, which it cuts
@@ -1230,7 +1385,10 @@ fn outside(frame: BoxNm, allowed: Option<BoxNm>) -> Vec<BoxNm> {
     ]
 }
 
-/// The fill of one block's cell, `cell`, whose box is `box_nm`.
+/// The fill of one block's cell, `cell`, whose box is `box_nm`, with the
+/// shapes `over` beside it, in its frame: none of its own run, and of a
+/// pruning run the metal that its placers draw over it (pruned.rs).
+#[derive(Clone, Copy)]
 struct Run<'r> {
     cell: &'r str,
     box_nm: BoxNm,
@@ -1240,15 +1398,16 @@ struct Run<'r> {
     tools: &'r Tools,
     places: &'r Places,
     tech: &'r Path,
+    over: &'r [Polygon],
 }
 
 impl Run<'_> {
-    /// The block's own fill, as its plan says.
+    /// The block's fill, as its plan says, with `over` in view.
     fn filled(&self, library: &Library, workdir: &Path) -> Result<BTreeSet<Key>, Failure> {
         let (x0, y0, x1, y1) = self.box_nm;
         if !self.plan.mirrored {
             let whole = |f: &FillLayer| self.within(f, (x0, y0, x1, y1));
-            return self.generated(library, workdir, &whole, &[], None);
+            return self.generated(library, workdir, &whole, self.over, None);
         }
         mirrored::filled(self, library, workdir)
     }

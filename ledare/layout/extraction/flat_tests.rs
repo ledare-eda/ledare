@@ -303,6 +303,7 @@ fn the_fill_is_moved_or_left_out() {
     let fill = FillLayers {
         conductors: HashMap::from([((2, 0), (7, 4))]),
         marks: HashSet::from([(3, 0)]),
+        ..Default::default()
     };
     let flat = flattened(&cells, false, &[], &fill);
     let found: Vec<(u16, u16)> = (flat.structures[0].elements.iter())
@@ -584,4 +585,80 @@ fn a_labels_magnification_past_a_reals_range_is_refused() {
         )
         .is_ok()
     );
+}
+
+/// The fill of the touching tests: squares on 2/0, which the extraction
+/// reads as the conductor m1, drawn on 7/0, refused where `apart`.
+fn apart(apart: bool) -> FillLayers {
+    FillLayers {
+        conductors: HashMap::from([((2, 0), (7, 0))]),
+        names: HashMap::from([((7, 0), "m1".to_string())]),
+        apart,
+        ..Default::default()
+    }
+}
+
+/// A block placed at (1000, 0) whose fill square, 10 nm a side, stands at
+/// its origin, and the top's `drawn`, flattened with `fill`.
+fn beside(drawn: Vec<Element>, fill: &FillLayers) -> Result<Library, Failure> {
+    let mut top = drawn;
+    top.push(placed("b", 1000, 0, None, Some("B")));
+    let cells = library(vec![("top", top), ("b", vec![square(2, 0, 0, 10)])]);
+    let bytes = cells.write().expect("a GDS's bytes");
+    flat(&bytes, "cells.gds", false, &HashSet::new(), fill)
+}
+
+#[test]
+fn a_square_that_touches_its_conductor_is_refused() {
+    // Along an edge, overlapping, at a corner, or holding the square: one
+    // conductor with it, refused.
+    for drawn in [
+        square(7, 1010, 0, 10),
+        square(7, 1005, 5, 10),
+        square(7, 1010, 10, 5),
+        square(7, 900, -100, 300),
+    ] {
+        let refused = beside(vec![drawn.clone()], &apart(true)).expect_err("refused");
+        assert!(matches!(&refused, Failure::Touching(_)), "{refused:?}");
+    }
+    assert_eq!(
+        beside(vec![square(7, 1010, 0, 10)], &apart(true)).expect_err("refused"),
+        Failure::Touching(
+            "cells.gds: a square of the fill on 2/0, from (1000, 0) to (1010, 10), touches a \
+             drawn shape of m1, which the extraction reads the square as, from (1010, 0) to \
+             (1020, 10): the two would be one conductor; a block's fill keeps off its own \
+             shapes, and a parent's fill action takes the squares near the parent's shapes out \
+             of its blocks' fill (ledare/layout/fill)"
+                .to_string()
+        )
+    );
+    // A nm apart, or of another conductor: kept, moved onto m1.
+    for drawn in [square(7, 1011, 0, 10), square(8, 1005, 5, 10)] {
+        let flat = beside(vec![drawn], &apart(true)).expect("a flat copy");
+        assert!(polygons(&flat).contains(&(7, (1000, 0))));
+    }
+    // An L whose notch holds the square, touching nowhere: kept.
+    let ell = element(
+        ElementKind::Boundary(Boundary {
+            layer: 7,
+            datatype: 0,
+            points: [
+                (990, -10),
+                (1100, -10),
+                (1100, -5),
+                (995, -5),
+                (995, 30),
+                (990, 30),
+            ]
+            .iter()
+            .chain(&[(990, -10)])
+            .map(|&(x, y)| Point { x, y })
+            .collect(),
+        }),
+        Vec::new(),
+    );
+    beside(vec![ell], &apart(true)).expect("a flat copy");
+    // Not refused where the fill layers don't ask it, as Python's `_flat`
+    // didn't.
+    beside(vec![square(7, 1005, 5, 10)], &apart(false)).expect("a flat copy");
 }

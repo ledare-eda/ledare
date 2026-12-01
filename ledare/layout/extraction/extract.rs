@@ -61,6 +61,7 @@ impl From<flat::Failure> for Stop {
             flat::Failure::Tool(words) => Stop::Tool(words),
             flat::Failure::Raised(raised) => Stop::from(raised),
             flat::Failure::Refused(words) => Stop::Raised("refused".to_string(), words),
+            flat::Failure::Touching(words) => Stop::Tool(words),
         }
     }
 }

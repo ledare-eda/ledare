@@ -6,12 +6,22 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: a parent routes over a block's fill, which gives way under its wires
 
 Status: proposed on 2026-12-01, from a design discussion with the user, whose
-decisions are recorded in [The user's decisions](#the-users-decisions). Nothing
-is built. [What was measured](#what-was-measured) reports a probe in scratch
-code at main `2861ec034`, which isn't kept; the rest is from reading the code.
-Revised the same day after an independent review, which changed the rule for
-nested blocks, the layers that a parent crosses on, how the fill action builds
-the generator's input, the checks, and what the lowering carries over.
+decisions are recorded in [The user's decisions](#the-users-decisions).
+[What was measured](#what-was-measured) reports a probe in scratch code at main
+`2861ec034`, which isn't kept; the rest is from reading the code. Revised the
+same day after an independent review, which changed the rule for nested blocks,
+the layers that a parent crosses on, how the fill action builds the generator's
+input, the checks, and what the lowering carries over. Step 1, the fill program
+prunes, landed on 2026-12-02, with its decisions in layout_library.md ("A placed
+block's fill gives way to the metal that its placers draw over it, ...", "What
+the fill writes is one hierarchy of fill cells, ...", "A pruned fill cell is
+named after the squares that it holds, ..." and "A layout's fill action writes
+what it removed of each placement's fill, ...") and verification.md ("The
+extraction refuses a fill square that touches or overlaps a drawn shape of the
+conductor that it reads the square as"). It settled
+[Open questions](#open-questions), 3. No existing layout's flat polygons
+changed: no parent draws metal near a square of its blocks today, so step 1
+removed no square. Steps 2 and 3 aren't built.
 
 ## What
 
@@ -478,7 +488,11 @@ Each step is an MR that leaves the tree working, and records its decisions in
    was that nothing would move ([The user's decisions](#the-users-decisions)).
    Step 2's measurement says how much moves, and the user decides.
 3. **What a pruned fill cell is called,** so that it is stable across builds and
-   the extraction and the tests that tell fill by `_fill` still do.
+   the extraction and the tests that tell fill by `_fill` still do. Settled in
+   step 1: `<cell>_pruned_<12 hex digits>_fill`, the digits of the SHA-256 of
+   the squares that it holds, so that every placement with the same fill shares
+   it (layout_library.md, "A pruned fill cell is named after the squares that it
+   holds, ...").
 4. **SKY130's decks read no metal fill.** A block's own fill keeps its distance
    from the block's own wires by the generator's construction, and nothing
    checks it. Whether the DRC package's own deck should read the fill layers as

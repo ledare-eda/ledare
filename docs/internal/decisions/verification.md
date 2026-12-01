@@ -1382,7 +1382,8 @@ own that get no capacitance, which would miss the coupling that fill adds
 between wires, so the extraction moves each fill square onto its layer's drawn
 datatype before Magic reads the GDS, and drops the fill's marks
 (`FillLayer.extracted_as`; the dummy diffusion is the substrate, and the dummy
-poly over it is left out). Each square is then a node that only capacitors
+poly over it is left out), refusing first a square that touches a drawn shape of
+its conductor (the next entry). Each square is then a node that only capacitors
 touch, which ledare/layout/extraction/floating.rs takes out of the netlist: a
 charge-neutral conductor f leaves C_if·C_jf/ΣC_f between each two of its
 neighbours i and j, the Schur complement of the capacitance matrix, exact in any
@@ -1414,6 +1415,34 @@ coupling is dropped (no threshold stands in for simulation, and a dropped card
 can unjoin a pin); the SPICE grammar widened to the exponents that the reduction
 can write (ngspice reads a C card's value past a double's normal range as a NaN,
 and no exponent bounds what a chain of nodes divides a coupling to).
+
+**The extraction refuses a fill square that touches or overlaps a drawn shape of
+the conductor that it reads the square as.** It checks the flattened geometry,
+each point as it is written, before the fill moves onto the drawn datatypes,
+after which a square and a wire are one conductor that nothing can tell apart
+(ledare/layout/extraction/flat.rs's `touching`, `FillLayers::apart`): a closed
+square that shares a point with a closed shape, along an edge, at a corner,
+across one or inside it, in integers, the shapes found in buckets of their
+boxes. Its words name the GDS, the square's layer and box, the conductor by its
+name and the shape's box, and that a block's fill keeps off its own shapes and a
+parent's fill action takes the squares near the parent's shapes out of its
+blocks' fill ("A placed block's fill gives way to the metal that its placers
+draw over it, ..." in layout_library.md), so that a square that the pruning
+should have removed fails the extraction rather than joining a wire's net, as it
+did without complaint in the probe of proposals/fill_under_parents.md. It holds
+on any PDK, from `FillLayer.extracted_as` alone, with no figure of the
+descriptor's. It is the check that SKY130's decks don't give, which read no
+metal fill, and it covers the square that a wire contains, which GF180MCU's deck
+doesn't report (the DRC package's `test_dm3_containment_gap`); GF180MCU's deck
+checks the separation on a square's own metal where the gap is more than none
+(DM1.3 to DM5.3), and the fill's tests the generator's distance on both PDKs
+(layout/fill/fill_pattern_test.rs's `pruned`). Python's parity cases of the
+flattening, which didn't check, keep `apart` off. No existing layout has such a
+square. *Rejected:* checking after the move (a square and a wire are one shape);
+a distance of the descriptor's (it would repeat the generator's distances, which
+the fill's tests hold); leaving it to DRC (SkyWater's decks read no metal fill,
+and GF180MCU's misses a contained square); joining the square to the wire's net
+(a block's results would hold metal that its layout doesn't draw as its).
 
 **Extraction: Magic, with coupling capacitances and wire resistance.** Every net
 becomes a network of resistors (`extract do resistance`), with its capacitance

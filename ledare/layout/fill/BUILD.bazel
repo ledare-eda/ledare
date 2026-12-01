@@ -1,20 +1,35 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
     default_visibility = ["//ledare:internal"],
 )
 
+# What a layout's fill action left out of each placement of a block's fill
+# (fill_removed.proto), which the action writes beside the filled GDS.
+proto_library(
+    name = "fill_removed_proto",
+    srcs = ["fill_removed.proto"],
+)
+
+buffa_rust_library(
+    name = "fill_removed_rust_proto",
+    proto = ":fill_removed_proto",
+)
+
 # Each block's own fill, from its PDK's generator, and the marks that keep a
-# chip's fill off it (fill.rs, mirrored.rs): a drawn GDS filled through the
-# crate `gds` and the PDKs' generators, which the crate `eda` runs.
+# chip's fill off it (fill.rs, mirrored.rs), each placement of a block's
+# pruned under its placers' metal (pruned.rs): a drawn GDS filled through
+# the crate `gds` and the PDKs' generators, which the crate `eda` runs.
 # `:fill_program` runs it as the layout's fill action.
 rust_library(
     name = "fill_rust",
@@ -23,11 +38,14 @@ rust_library(
         "fill_tests.rs",
         "mirrored.rs",
         "mirrored_tests.rs",
+        "pruned.rs",
+        "pruned_tests.rs",
     ],
     crate_name = "fill",
     crate_root = "fill.rs",
     edition = RUST_EDITION,
     deps = [
+        ":fill_removed_rust_proto",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
@@ -36,6 +54,7 @@ rust_library(
         "//ledare/pdk:pdk_rust_proto",
         "//third_party/gdstk:gdsii",
         "//third_party/gdstk:repetition",
+        "@crates//:sha2",
     ],
 )
 
@@ -95,6 +114,7 @@ rust_library(
     crate_name = "fill_testing",
     edition = RUST_EDITION,
     deps = [
+        ":fill_removed_rust_proto",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout/gds",
@@ -115,8 +135,8 @@ _FILL_TEST_DATA = [
 
 # A block's fill by each PDK's own generator, on small fixtures: its ring,
 # marks, open layers, mirrored fill, the boundaries that a mirrored fill's
-# images would hide, and a parent's (fill_generators_test.rs). Small: 13 s
-# on either PDK.
+# images would hide, a parent's, and a placed block's under its placers'
+# metal (fill_generators_test.rs). Small: 13 s on either PDK.
 [
     rust_test(
         name = "fill_generators_test_" + pdk,
@@ -136,6 +156,7 @@ _FILL_TEST_DATA = [
         },
         deps = [
             ":fill_testing_rust",
+            "//ledare/layout/gds",
             "//ledare/pdk:pdk_rust_proto",
         ],
     )
@@ -158,8 +179,9 @@ _PDK_FILL_FILES = {
 # own, against the pattern of the PDK's fill rules that the rules index
 # answers as held by the generator's construction, and on gf180mcuD their
 # spaces from what a block draws: a block's fill, mirrored and not, and a
-# parent's (fill_pattern_test.rs). Small: 11 s on gf180mcuD, 1 s on
-# sky130A.
+# parent's; and on both, a placed block's fill kept the generator's distance
+# from its parent's wires (fill_pattern_test.rs). Small: 12 s on gf180mcuD,
+# 1 s on sky130A.
 [
     rust_test(
         name = "fill_pattern_test_" + pdk,
