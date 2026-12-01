@@ -681,6 +681,23 @@ fn follower(at: &Condition) -> compile::Fixture {
 
 /// The follower's testbench at `at`, its load CL the element `load`.
 fn follower_with_load(load: &str, at: &Condition) -> Result<compile::Fixture, String> {
+    follower_around(load, at, &dut())
+}
+
+/// The follower's testbench at the typical corner around `dut`, the block
+/// under test as a fixture of it alone, which carries what `dut` carries
+/// beside its circuit.
+pub(crate) fn follower_of(dut: &compile::Fixture) -> compile::Fixture {
+    follower_around("capacitor(r().load)", &condition("tt", 1.0), dut).expect("the testbench")
+}
+
+/// The follower's testbench at `at` around `dut`, its load CL the element
+/// `load`.
+fn follower_around(
+    load: &str,
+    at: &Condition,
+    dut: &compile::Fixture,
+) -> Result<compile::Fixture, String> {
     let pool = pool();
     let messages = messages(&pool);
     let given = r#""CL": capacitor(r().load, at = (28, 14))"#;
@@ -702,7 +719,7 @@ fn follower_with_load(load: &str, at: &Condition) -> Result<compile::Fixture, St
         formulas: &values,
         block: None,
     };
-    built(&bench.fixtures[0], &scope, &dut(), "test.bench")
+    built(&bench.fixtures[0], &scope, dut, "test.bench")
 }
 
 fn netlist(module: &Module) -> &Netlist {

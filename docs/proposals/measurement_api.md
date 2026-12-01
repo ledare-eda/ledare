@@ -1156,9 +1156,9 @@ exception that Decided 4 names, for every spec check and sign-off pool of
    - `kernel.execute` and session_cache.py, for in-process callers, and the
      conformance tests, on the deck compiler: a later proposal for ledare/sim
      finds them.
-   - `preparation.merge` and `check_read_back`, which data_run.py calls for a
-     sweep's rounds and a block's test, until they go through the runner's
-     crate, which has both (the merge tool, readback.rs).
+   - `preparation.merge` and `check_read_back`, which stages.py and sessions.py
+     call for a sweep's rounds and a block's test, until they go through the
+     runner's crate, which has both (the merge tool, readback.rs).
    - spec.py's `Spec` and data_spec.py's class of a spec of data. No check's
      planner reads their hooks after step 7, but others import them:
      ledare/requirements.py and parameters_library.py, for the requirements'
@@ -1199,7 +1199,10 @@ exception that Decided 4 names, for every spec check and sign-off pool of
    to limits_test.py and its simulated cases onto the Rust programs
    (simulated_test.py), and channels_test.py's simulated case to
    channel_readings_test.py. **8c** deletes bench.py and preparation.py's
-   catalog, planning, reading and `local`, and **8d** `--input-paths`.
+   catalog, planning, reading and `local`, keeping `merge` and
+   `check_read_back`, with their tests: preparation_test.py's StagesTest moves
+   to stages_test.py, and what stays of it holds `merge`. **8d** drops
+   `--input-paths`.
 
    This proposal moves to `proposals/done`.
 

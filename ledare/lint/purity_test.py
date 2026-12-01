@@ -99,7 +99,7 @@ class PurityTest(unittest.TestCase):
             "result = condition.simulator.run(bench, analyses)\n",
             "result = condition._simulator.run(bench, analyses)\n",
             "from ledare.spec.conditions import _monte_carlo_conditions\n",
-            "from ledare.spec.preparation import prepare\n",
+            "from ledare.spec.stages import run\n",
         ):
             with self.subTest(source=source):
                 self.assertTrue(check_source(source, "b.py"))
@@ -110,8 +110,8 @@ class PurityTest(unittest.TestCase):
 
     def test_the_spec_library_is_no_block_codes(self) -> None:
         """A block's bench and spec are data, so its code imports neither
-        the Python spec nor the sign-off checks' benches."""
-        for module in ("ledare.spec.bench", "ledare.spec.spec"):
+        the Python spec nor the loop of a pool's stages."""
+        for module in ("ledare.spec.stages", "ledare.spec.spec"):
             with self.subTest(module=module):
                 self.assertEqual(
                     check_source(f"import {module}\n", "b.py"),

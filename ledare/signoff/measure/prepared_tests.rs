@@ -6,8 +6,9 @@
 //! fed in its testbench, compiled on gf180mcuD: what a pool's results
 //! couldn't give; the coefficients of the stress by cell, and a session's
 //! read-back held to them; a plan held to its pool; a stage's plan and its
-//! requests, the first and a later one, and each refusal by its words; and
-//! the last stage's refusal.
+//! requests, the first and a later one, and each refusal by its words; the
+//! last stage's refusal; and, on sky130A, a Monte Carlo population's
+//! sessions of its seeds.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -15,6 +16,7 @@ use std::collections::BTreeMap;
 use buffa::{Message, MessageField};
 use estimate_part_rust_proto::ledare::estimate_part::Fills;
 use estimate_part_rust_proto::ledare::{ClassStress, DiffusionStress, EstimatePart};
+use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::{
     CombinedSession, Preparation, PreparedInvocation, PreparedSession, StressedModule,
     StressedSession, WorkflowState,
@@ -32,8 +34,8 @@ use super::{
     Cells, Fault, Measurement, Next, Simulation, Stage, Start, cells, check_read_back, last_stage,
     plan_stage, unread, validate, write_requests,
 };
-use crate::stage_testing::{Scratch, gf180, operating_point, write_result};
-use crate::testing::{analysis, fed, mirror};
+use crate::stage_testing::{Scratch, gf180, operating_point, runfile, write_result};
+use crate::testing::{analysis, bench, dc, fed, mirror, package, vsource};
 use compile_rust_proto::ledare::sim as compile;
 
 /// What a pool's results couldn't give, as preparation.py's `Results`
@@ -891,4 +893,145 @@ fn the_last_stage_plans_nothing_more() {
     assert_eq!(last_stage(&open, &scratch.0, "more"), refused);
     std::fs::write(scratch.0.join("r.binpb"), b"").expect("a request");
     assert_eq!(last_stage(&complete, &scratch.0, "more"), refused);
+}
+
+/// The ids of preparation_test.py's `_example`: two measurements alike at
+/// the nominal condition, then sample k at bench/<k + 1>.
+const POPULATION: [&str; 14] = [
+    "bench/0", "bench/1", "bench/2", "bench/3", "bench/4", "bench/5", "bench/6", "bench/7",
+    "bench/8", "bench/9", "bench/10", "bench/11", "bench/12", "bench/13",
+];
+
+/// An operating point of a testbench of one source, VALUE, of 1 V on the
+/// net value (preparation_test.py's `ExampleBench`), at sky130A's nominal
+/// condition, or at its Monte Carlo sample `sample`, which deals mismatch.
+fn valued(sample: u32) -> Simulation {
+    let mut condition = condition_proto(&Condition {
+        corner: "tt".to_string(),
+        passive_corner: "tt".to_string(),
+        temperature_c: 27.0,
+        supply_scale: 1.0,
+        vdd: 1.8,
+        described: String::new(),
+    });
+    condition.sample = sample;
+    condition.mismatch = sample > 0;
+    Simulation {
+        fixture: compile::Fixture {
+            testbench: MessageField::some(bench(
+                "test",
+                &package("none", Vec::new()),
+                &["gnd", "value"],
+                Vec::new(),
+                vec![vsource("VALUE", "value", "gnd", dc(1.0))],
+            )),
+            ..Default::default()
+        },
+        condition,
+        plan: compile::Simulation {
+            analyses: vec![compile::Analysis {
+                kind: Some(compile::analysis::Kind::Op(Box::default())),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    }
+}
+
+/// The seeds that the deck of `request`, a request's bytes, simulates, by
+/// its `setseed` lines, in their order.
+fn seeds_of(request: &[u8]) -> Vec<u32> {
+    let deck = SessionRequest::decode_from_slice(request)
+        .expect("a request")
+        .deck;
+    deck.lines()
+        .filter_map(|line| line.strip_prefix("setseed "))
+        .map(|seed| seed.parse().expect("a seed"))
+        .collect()
+}
+
+/// Replaces preparation_test.py's
+/// `test_sky130_population_preserves_complete_seed_sessions`: two alike
+/// measurements at sky130A's nominal condition and a population of twelve
+/// Monte Carlo samples, planned in one stage, are what preparation.py's
+/// catalog planned of them on main 1a0236c7b, recorded there (8c's merge
+/// request says how): three requests, the alike measurements' one, of no
+/// seed; each sample's session of its own seed, with the models that deal
+/// mismatch, between 15 seams; samples 1 to 8 in a session of seeds 1 to 8
+/// and samples 9 to 12 in one of seeds 9 to 16, whole, as sky130A's
+/// descriptor takes sessions of eight (`monte_carlo_session`).
+#[test]
+fn a_sky130_population_in_whole_sessions_of_its_seeds() {
+    let sky130 = Pdk::decode_from_slice(&runfile("SKY130A_DESCRIPTOR")).expect("the descriptor");
+    assert_eq!(
+        sky130.simulation.as_option().map(|s| s.monte_carlo_session),
+        Some(8)
+    );
+    let fake = Fake::of(
+        POPULATION
+            .iter()
+            .enumerate()
+            .map(|(k, id)| Scripted {
+                id,
+                most: 1,
+                start: Ok(Start::Once(vec![valued(k.saturating_sub(1) as u32)])),
+                next: Err(Fault::Reported("never".to_string())),
+            })
+            .collect(),
+    );
+    let stage = plan_stage(
+        &fake,
+        "pool",
+        &sky130,
+        None,
+        &mut Results::new(Vec::new(), Vec::new(), &[]),
+        &Cells(None),
+        1,
+    )
+    .expect("the stage");
+    assert_eq!(stage.requests.len(), 3);
+    let planned: BTreeMap<&str, &PreparedInvocation> = stage
+        .plan
+        .invocations
+        .iter()
+        .map(|invocation| (invocation.id.as_str(), invocation))
+        .collect();
+    // Each in the catalog's order: its seed, its session by its first
+    // appearance, its models and its seams.
+    let mut sessions: Vec<&str> = Vec::new();
+    let found: Vec<(u32, usize, bool, usize)> = POPULATION
+        .iter()
+        .map(|id| {
+            let [session] = &planned[id].sessions[..] else {
+                panic!("{id}: one session");
+            };
+            if !sessions.contains(&session.digest.as_str()) {
+                sessions.push(&session.digest);
+            }
+            let index = sessions
+                .iter()
+                .position(|digest| *digest == session.digest)
+                .expect("its session");
+            (
+                session.seed,
+                index,
+                session.mismatch_models,
+                session.seams.len(),
+            )
+        })
+        .collect();
+    let mut expected = vec![(0, 0, false, 0), (0, 0, false, 0)];
+    expected.extend((1..=12).map(|k| (k, if k <= 8 { 1 } else { 2 }, true, 15)));
+    assert_eq!(found, expected);
+    assert_eq!(
+        sessions
+            .iter()
+            .map(|digest| seeds_of(&stage.requests[*digest]))
+            .collect::<Vec<_>>(),
+        [
+            Vec::new(),
+            (1..=8).collect(),
+            (9..=16).collect::<Vec<u32>>()
+        ]
+    );
 }

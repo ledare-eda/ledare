@@ -21,7 +21,7 @@
 //! next's that moves a result, so a request's results are the same, to the
 //! bit, whatever shares its session. The plans name each session of
 //! several with its requests (`Preparation.combined`), by which `Results`
-//! (ledare/spec/preparation.py) reads a request's result from its
+//! (ledare/spec/runner/results.rs) reads a request's result from its
 //! session's.
 //!
 //! What this writes is in the key of every solver action, so it writes the

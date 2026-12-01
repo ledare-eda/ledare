@@ -106,6 +106,39 @@ class MonteCarloTest(unittest.TestCase):
         alone = _compiled(list(monte_carlo(3).resolve(pdk_lib.Pdk(descriptor)))[1])
         self.assertEqual((alone.session.seed, _seeds(alone)), (2, (2,)))
 
+    def test_a_sky130_population_in_whole_sessions_of_its_seeds(self) -> None:
+        """Replaces preparation_test.py's
+        `test_sky130_population_preserves_complete_seed_sessions`: the
+        nominal condition and a population of twelve samples on SKY130,
+        compiled, are as preparation.py's catalog planned them on main
+        1a0236c7b, recorded there: each sample its own seed, 1 to 12, with
+        the models that deal mismatch; samples 1 to 8 in one session of
+        seeds 1 to 8 and samples 9 to 12 in one of seeds 9 to 16, whole, as
+        the PDK takes sessions of eight; three requests in all, the
+        nominal's of no seed."""
+        sky130 = pdk_lib.load("sky130A")
+        (nominal_sky130,) = nominal.resolve(sky130)
+        samples = _monte_carlo_conditions(nominal_sky130, 12)
+        alike, *planned = [_compiled(c) for c in (nominal_sky130, *samples)]
+        self.assertEqual(
+            [(p.session.seed, p.session.mismatch_models) for p in planned],
+            [(k, True) for k in range(1, 13)],
+        )
+        self.assertEqual((alike.session.mismatch_models, _seeds(alike)), (False, ()))
+        sessions: dict[str, tuple[int, ...]] = {}
+        for p in planned:
+            sessions.setdefault(p.session.digest, _seeds(p))
+        self.assertEqual(
+            [p.session.digest for p in planned],
+            [planned[0].session.digest] * 8 + [planned[8].session.digest] * 4,
+        )
+        self.assertEqual(
+            list(sessions.values()), [tuple(range(1, 9)), tuple(range(9, 17))]
+        )
+        self.assertEqual(
+            len({alike.session.digest, *(p.session.digest for p in planned)}), 3
+        )
+
     def test_samples_vary_and_repeat(self) -> None:
         samples = _monte_carlo_conditions(self.nominal, 4)
         currents = map_conditions(_current, samples)

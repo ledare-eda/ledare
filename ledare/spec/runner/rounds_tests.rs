@@ -11,7 +11,8 @@ use std::path::{Path, PathBuf};
 
 use buffa::{EnumValue, Message, MessageField};
 use circuit_rust_proto::ledare::{
-    Device, Module, Netlist, Package, Port, SourceValue, VoltageSource, device, module, port,
+    Connection, Device, Instance, Module, Netlist, Package, Port, SourceValue, VoltageSource,
+    device, module, port,
 };
 use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::{
@@ -94,6 +95,11 @@ fn bench_fixture() -> compile::Fixture {
 /// The first round's calls: two of `probe` and one of `scan`, each on its
 /// fixture at its condition, on `pdk()`.
 fn first() -> First {
+    first_with(&bench_fixture)
+}
+
+/// `first`'s calls, each fixture `fixture()`.
+fn first_with(fixture: &dyn Fn() -> compile::Fixture) -> First {
     let call = |id: &str, corner: &str| {
         let fixture_name = format!("bench_{corner}");
         (
@@ -127,7 +133,7 @@ fn first() -> First {
         };
         for (req, compile_call) in entries {
             if !inputs.fixtures.contains_key(&req.fixture) {
-                let fixture = bench_fixture();
+                let fixture = fixture();
                 let view = fixture_view(&fixture, None, &[]).expect("a view");
                 inputs.fixtures.insert(req.fixture.clone(), fixture);
                 requests.views.insert(req.fixture.clone(), view);
@@ -613,6 +619,44 @@ fn complete(name: &str) -> (First, StagePlans, Preparation, PathBuf) {
     (first, plans, plan, directory)
 }
 
+/// Replaces preparation_test.py's
+/// `test_a_request_simulated_with_both_models_has_a_result_of_each`, of the
+/// reader: one request simulated with the PDK's models and with the copy
+/// that deals mismatch has a result of each under its one digest, each in
+/// its models' directory; read with the PDK's models, then the copy's, then
+/// the PDK's again through one `Results`, each read is its own models'
+/// result, kept (`result`) or not (`result_uncached`).
+#[test]
+fn one_digest_is_read_of_each_models() {
+    let directory =
+        std::env::temp_dir().join(format!("rounds_tests_both_models_{}", std::process::id()));
+    let (plain, dealt) = (directory.join("plain"), directory.join("dealt"));
+    for (place, raw) in [(&plain, b"plain"), (&dealt, b"dealt")] {
+        std::fs::create_dir_all(place).expect("a directory");
+        let result = SessionResult {
+            request_digest: "d".to_string(),
+            waveforms: vec![Waveform {
+                name: "0_0.raw".to_string(),
+                raw: raw.to_vec(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        std::fs::write(place.join("d.binpb"), result.encode_to_vec()).expect("a result");
+    }
+    let raw =
+        |found: Result<SessionResult, Unread>| found.expect("a result").waveforms[0].raw.clone();
+    let mut found = Results::new(vec![plain.clone()], vec![dealt.clone()], &[]);
+    assert_eq!(raw(found.result("d", false)), b"plain");
+    assert_eq!(raw(found.result("d", true)), b"dealt");
+    assert_eq!(raw(found.result("d", false)), b"plain");
+    let mut found = Results::new(vec![plain], vec![dealt], &[]);
+    assert_eq!(raw(found.result_uncached("d", false)), b"plain");
+    assert_eq!(raw(found.result_uncached("d", true)), b"dealt");
+    assert_eq!(raw(found.result_uncached("d", false)), b"plain");
+    std::fs::remove_dir_all(directory).expect("removed");
+}
+
 #[test]
 fn a_result_that_the_filesystem_fails_to_give_fails_the_extraction() {
     // A directory where the probes' result is, which no data puts there.
@@ -710,6 +754,104 @@ fn identity_covers_both_requests_and_compile_inputs() {
         .corner = "ff".to_string();
     assert_eq!(base.calls, changed.calls);
     assert_ne!(base.identity(), changed.identity());
+}
+
+/// The block under test, `tests::dut`'s amplifier, given directly or as
+/// the child X1 of a wrapper, the extracted block at `scale` of Ledare's
+/// estimate of each finger's stress, or at none, as
+/// ledare/spec/measurements/framework/protocol.py's `fixture_proto`
+/// annotates its module, by its name, whether it is the top or placed.
+fn scaled(wrapped: bool, scale: Option<f64>) -> compile::Fixture {
+    let mut dut = crate::tests::dut();
+    let package = dut.testbench.as_option_mut().expect("its package");
+    let amp = package.modules[0].clone();
+    if wrapped {
+        let wrapper = Module {
+            name: "wrapper_0123456789ab".to_string(),
+            kind: EnumValue::from(module::Kind::MANUFACTURABLE),
+            ports: amp.ports.clone(),
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: amp.ports.iter().map(|port| port.name.clone()).collect(),
+                instances: vec![Instance {
+                    name: "X1".to_string(),
+                    module: amp.name.clone(),
+                    connections: amp
+                        .ports
+                        .iter()
+                        .map(|port| Connection {
+                            port: port.name.clone(),
+                            net: port.name.clone(),
+                            ..Default::default()
+                        })
+                        .collect(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        package.top = wrapper.name.clone();
+        package.modules.push(wrapper);
+    }
+    dut.annotated = scale
+        .map(|scale| {
+            vec![compile::Annotated {
+                module: amp.name.clone(),
+                stress_scale: Some(scale),
+                ..Default::default()
+            }]
+        })
+        .unwrap_or_default();
+    dut
+}
+
+/// Replaces preparation_test.py's
+/// `test_identity_rejects_another_scale_of_the_stress`: a pool of an
+/// extracted block at one scale of Ledare's estimate of each finger's
+/// stress is another pool than the same calls and circuits at another scale
+/// or none, which the circuits' bytes don't say, so that its plans can't be
+/// carried on there (`gathered`); at the same scale, the same pool, whose
+/// next round carries them on. Of the block given directly and of the child
+/// of a wrapper, each testbench built around it as a bench builds one
+/// (`testbench::built`).
+#[test]
+fn a_plan_at_one_scale_of_the_stress_is_refused_at_another() {
+    for wrapped in [false, true] {
+        let at = |scale: Option<f64>| {
+            let fixture = crate::tests::follower_of(&scaled(wrapped, scale));
+            (fixture.clone(), first_with(&move || fixture.clone()))
+        };
+        let (fixture, first) = at(Some(1.0));
+        assert_eq!(fixture.annotated.len(), 1, "wrapped {wrapped}");
+        let round = gathered(None, &first, &types(), &responses(), false).expect("a round");
+        let previous = merged(&round);
+        let next = BTreeMap::from([(
+            "t/0/s/0".to_string(),
+            planned(vec![simulation("s2", 0)], Some("test.State2")),
+        )]);
+        let again = at(Some(1.0)).1;
+        assert_eq!(again.identity(), previous.identity, "wrapped {wrapped}");
+        assert!(
+            gathered(Some(&previous), &again, &types(), &next, false).is_ok(),
+            "wrapped {wrapped}"
+        );
+        for scale in [Some(0.0), Some(0.5), None] {
+            let (other, first) = at(scale);
+            // The same circuits: only what the block carries differs.
+            assert_eq!(
+                other.testbench.encode_to_vec(),
+                fixture.testbench.encode_to_vec(),
+                "wrapped {wrapped}, {scale:?}"
+            );
+            assert_eq!(
+                gathered(Some(&previous), &first, &types(), &next, false).err(),
+                Some(vec![
+                    "the previous plan is another pool's, of other calls".to_string()
+                ]),
+                "wrapped {wrapped}, {scale:?}"
+            );
+        }
+    }
 }
 
 #[test]

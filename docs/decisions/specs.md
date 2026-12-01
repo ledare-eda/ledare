@@ -470,19 +470,19 @@ and a quantity of dimension `any`, each in the unit that its sweep states; the
 numbers `temperature_c`, `supply` and `values` are reserved, numbers and names,
 so that no reader reads a number where a quantity now is. `NamedQuantity` is a
 message of its own, as `NamedValue` is the state that tests' measurements keep
-(spec/preparation_test.py). `sweep(name, *values)` takes quantities of one
-dimension, a fraction of the supply, as the double tail's `common_mode`, or an
-index, as the current DAC's `output_case`, in `1`, a current in `A`, and
-`condition[name]` gives them, which a test reads in the unit that it names,
-`value_in(condition["iin"], "A")`; so a figure that a bench is given from a
-condition converts as a requirement's does. `conditions.Condition` keeps its
-`temperature_c` and `vdd`, numbers in °C and V, as benches give them to
-circuits, and its swept values as their names, values and units, no message that
-a test could change in a frozen condition, as `condition[name]` makes a quantity
-of each that is the test's own; two conditions are one where their values are,
-in the same unit: 2e-05 A and 20 uA are two, each recorded as stated. A
-condition prints, in reports, the spec test's log and its cases' names, the
-tables and the checks that key their readings by it
+(the recorded stages that spec/stages_test.py replays). `sweep(name, *values)`
+takes quantities of one dimension, a fraction of the supply, as the double
+tail's `common_mode`, or an index, as the current DAC's `output_case`, in `1`, a
+current in `A`, and `condition[name]` gives them, which a test reads in the unit
+that it names, `value_in(condition["iin"], "A")`; so a figure that a bench is
+given from a condition converts as a requirement's does. `conditions.Condition`
+keeps its `temperature_c` and `vdd`, numbers in °C and V, as benches give them
+to circuits, and its swept values as their names, values and units, no message
+that a test could change in a frozen condition, as `condition[name]` makes a
+quantity of each that is the test's own; two conditions are one where their
+values are, in the same unit: 2e-05 A and 20 uA are two, each recorded as
+stated. A condition prints, in reports, the spec test's log and its cases'
+names, the tables and the checks that key their readings by it
 (`reading.describe_condition`, `conditions.Condition.describe`), with its value
 as before, `:g`, and its unit joined as a measurement's is (`prefixes.joined`),
 none of a number's, `1`: "ss, 125 °C, vdd 1.62 V, iin=2e-05 A", "tt, 27 °C, vdd
@@ -919,59 +919,55 @@ type, which every reading of the result checks; a spec makes a quantity only of
 what it computes itself.** A figure's unit is stated where the figure is
 computed, the bench's code, which knows it, rather than where the spec holds it
 to a limit, where nothing checked it against the bench and every spec that read
-the figure restated it. A bench's measurement returns a `Quantity`, or a message
-whose figures are quantities, of its block's proto, as the double tail's
-`Cycles` was before its port, as a measurement type's result is: a list a
-repeated field, a dict a map, and arrays that it computes with stay numbers, a
-message's repeated doubles, their unit in the field's comment. `@measurement`
-takes the result's type, `result=`, which it requires: a message class,
-`result=Cycles`, or `result=dimension("V")`, a `Quantity` of the dimension that
-a proto's field would state (`(ledare.dimension)`), in any unit of it, so that
-`dimension("V/V")` takes a gain in dB. `MeasurementCall.read`, through which a
-sign-off check reads a bench's results and a bench's own tests read theirs,
-checks each result as it reads it: a message of the class, whose every quantity
-has its value and its unit, of its field's dimension (`quantity.check`), a
-figure that the reader can't find left unset; or a `Quantity` so. A result that
-isn't what its measurement declares raises `ResultError`, naming the bench, the
-measurement and the field, which fails the test's case at that condition before
-the test runs, as a reader that raises does, where it failed at `expect`, after
-its pool, or passed where a limit shared the wrong dimension. A check costs
-about 1 us a quantity and 5 us a message, against simulations of seconds.
-`measurement`'s overloads tie the reader's return type to `result`, which ty
-checks. A helper that several measurements read is a function that they call on
-their data, not a measurement. The sign-off's own measurements, whose results
-are waveforms and per-device figures that a check computes with rather than
-figures that a spec holds, declare messages too: of the package that owns the
-measurement, as signoff/channels.proto's `ActivityChannels`, or the state
-message of its last stage where that holds the result, as the electromigration
-check's `DcTerminalsState` and the symmetry check's `CalibrationState`; and a
-function of the check's makes the classes that it computes with of it, reading
-its maps sorted by their keys, as `simulation.waveforms` does. Converting a
-period's arrays to repeated doubles and back costs about 20 ns a double each way
-under upb, filled from `tolist()` and read by `np.fromiter`: reading one of the
-double tail's activities at a condition, 120 waveforms of 419 times, takes 3.1
-rather than 1.9 ms, about half a second of its electromigration check's 12 s and
-its voltage check's 5 s, at 75 conditions. A spec's expressions read results as
-they are, and a limit that it computes is an expression, whose units the format
-combines, `0.95 * condition().vdd`, where a Python spec made a quantity of it by
-hand; the format's checker reads a result's schema. *Rejected:* the unit at the
-expectation (proposals/done/units.md's interim, which left each spec to restate
-it); dataclass results, with a dimension in each field's metadata (a second
-schema beside the proto's, which ty and the data format can't read); `result`
-optional, with a test that scans the source tree's Python for the measurements
-that omit it (a view of every .py file that reruns on any edit, a test that
-passes whatever it finds, and an omission that reads as no one's choice); a
-declaration that checks nothing, `UNDECLARED`, kept for the sign-off's results
-that no spec reads (each reading of them would go unchecked, and a type that
-only the Python states is one that a bench as data can't give); the sign-off's
-arrays as bytes of packed doubles (a schema that doesn't say what they are, for
-a cost that repeated doubles keep small); the sign-off's devices as a repeated
-entry each, in the order in which the reader found them (a list of what is a
-dict by name, for an order that no reader needs); declarations of a list of
-quantities or a dict of messages (forms that a message's repeated fields and
-maps hold); the check where the core reads a figure (only what a test reads,
-after it starts); the check in the Python check's catalog alone (a bench's tests
-read through the bench).
+the figure restated it. A measurement type's result is a message whose figures
+are quantities, of its block's proto, as the double tail's `Cycles` was before
+its port: a list a repeated field, a dict a map, and arrays that it computes
+with stay numbers, a message's repeated doubles, their unit in the field's
+comment. A type declares its result's class (`MeasurementType.result`), and its
+program checks each result that the type extracts before it answers
+(ledare/spec/measurements/program.py, `_checked`): a message of the class, whose
+every quantity has its value and its unit, of its field's dimension
+(`quantity.check`), a figure that the type can't find left unset. A result that
+isn't what its type declares is refused, a ProtocolError naming the type, which
+fails the test's case at that condition before the test runs, where it failed at
+`expect`, after its pool, or passed where a limit shared the wrong dimension. A
+check costs about 1 us a quantity and 5 us a message, against simulations of
+seconds. Python benches declared their results alike until step 8 of
+proposals/measurement_api.md deleted them: `@measurement` required `result=`, a
+message class or `dimension("V")`, a `Quantity` of a dimension, which
+`MeasurementCall.read` checked as it read each result (`ResultError`). The
+sign-off's own measurements, whose results are waveforms and per-device figures
+that a check computes with rather than figures that a spec holds, declare
+messages too: of the package that owns the measurement, as
+signoff/channels.proto's `ActivityChannels`, or the state message of its last
+stage where that holds the result, as the electromigration check's
+`DcTerminalsState` and the symmetry check's `CalibrationState`, which their
+readings programs read in Rust (ledare/signoff/measure). When those readings
+were Python, converting a period's arrays to repeated doubles and back cost
+about 20 ns a double each way under upb, filled from `tolist()` and read by
+`np.fromiter`: reading one of the double tail's activities at a condition, 120
+waveforms of 419 times, took 3.1 rather than 1.9 ms, about half a second of its
+electromigration check's 12 s and its voltage check's 5 s, at 75 conditions. A
+spec's expressions read results as they are, and a limit that it computes is an
+expression, whose units the format combines, `0.95 * condition().vdd`, where a
+Python spec made a quantity of it by hand; the format's checker reads a result's
+schema. *Rejected:* the unit at the expectation (proposals/done/units.md's
+interim, which left each spec to restate it); dataclass results, with a
+dimension in each field's metadata (a second schema beside the proto's, which ty
+and the data format can't read); `result` optional, with a test that scans the
+source tree's Python for the measurements that omit it (a view of every .py file
+that reruns on any edit, a test that passes whatever it finds, and an omission
+that reads as no one's choice); a declaration that checks nothing, `UNDECLARED`,
+kept for the sign-off's results that no spec reads (each reading of them would
+go unchecked, and a type that only the Python states is one that a bench as data
+can't give); the sign-off's arrays as bytes of packed doubles (a schema that
+doesn't say what they are, for a cost that repeated doubles keep small); the
+sign-off's devices as a repeated entry each, in the order in which the reader
+found them (a list of what is a dict by name, for an order that no reader
+needs); declarations of a list of quantities or a dict of messages (forms that a
+message's repeated fields and maps hold); the check where the core reads a
+figure (only what a test reads, after it starts); the check in the Python
+check's catalog alone (a bench's tests read through the bench).
 
 **A spec reads a result's map in an order that it states, never in the map's
 own, wherever the order reaches a report.** A dict of figures becomes a `map` of
@@ -1283,12 +1279,13 @@ Step 2 made a result's methods' arguments parameters that `prepare` takes and
 ignores. A parameter that only the reader reads doesn't reach a request, so
 adding one reruns a check's planning and reports, not its simulations: the
 OTA's, the low-offset OTA's, the voltage divider's and the inverter's requests
-and reports were the same bytes after it. bench.py is unchanged: `measurement`'s
-overloads tie a reader's parameters and return type to its declaration whatever
-its `self` is. `self: object` is a typing technique for the interim, not an
-isolation boundary: a cast or reflection (`getattr`) gets past it, so that, as
-the purity test's checks do, it catches mistakes until step 5's types receive
-nothing else. *Rejected:* the spec passing a value that the configuration fixes,
+and reports were the same bytes after it. bench.py was unchanged, until step 8
+of proposals/measurement_api.md deleted it: `measurement`'s overloads tie a
+reader's parameters and return type to its declaration whatever its `self` is.
+`self: object` is a typing technique for the interim, not an isolation boundary:
+a cast or reflection (`getattr`) gets past it, so that, as the purity test's
+checks do, it catches mistakes until step 5's types receive nothing else.
+*Rejected:* the spec passing a value that the configuration fixes,
 `supply=condition.vdd`, to a measurement whose preparation ignores it (the value
 is stated twice, and nothing holds the copy to the fixture: a divider configured
 at 1.62 V and declared with `supply=1.8` read a ratio of 0.45 for 0.5 and 22.2
@@ -1927,32 +1924,33 @@ checks the result as a bench's reading is checked: a message of the type's
 result type whose quantities are of their fields' dimensions. What ngspice read
 back of Ledare's estimate of each finger's stress (`PreparedSession.read_back`)
 the runner holds to the estimate before it decodes and gives an advance or
-extraction its results, as `data_of` holds it today: a type's program reads
-neither a PDK's coefficients nor ngspice's raw plots. An error names files by
-their paths in the runfiles, as a report's does, and an OSError or a MemoryError
-fails the program, so that a response is the same wherever it runs and Bazel
-caches no fault of a machine. A search's advance names the stage that its
-results are of, from 1, and the program refuses one from past the type's
-`max_stages`, or one that plans a stage past it, naming the type, the request
-and the stages; the runner holds a search to its `max_stages` too, apart from
-the pools' capacity, as `plan_stage` holds a measurement to its own and to the
-stages that a pool allocates. The macro makes `name_program`, the program, of
-the type's module, which ends with `program.serve(TheType())`; `name_library`,
-which tests import; `name_py_pb2`; and the description and the purity test
-(below). The measurement API and test harness (`ledare/spec/measurements`),
-Ledare's library of types (`ledare/spec/measurements/library`), and the
-framework's deck compiler, decoder and in-process test helpers
-(`ledare/spec/measurements/framework`) live in three packages. Declaring a
-measurement type is public: `ledare/spec/measurements/measurement.bzl`, the
-API's targets in `//ledare/spec/measurements` (`:measurements`, `:analysis`,
-`:harness_library`, `:roles_proto`, `:roles_py_pb2`, `:figure_py_pb2`,
-`:protocol_py_pb2`, `:description_py_pb2`), `//ledare/lint:purity`,
-`//ledare/quantity` (`:quantity_proto`, `:quantity`) and
-`//ledare/circuit:circuit_py_pb2` are `//visibility:public` (leaving the
-standalone `:harness` binary and internal raw `proto_library` targets at
-`//ledare:users`), proven by `//framework_tests/public_api` declaring and
-running a type outside `//ledare:users`. Two tests hold the boundary at analysis
-time: `api_allowlist_test` (`allowed_dependencies_test` in
+extraction its results: a type's program reads neither a PDK's coefficients nor
+ngspice's raw plots. An error names files by their paths in the runfiles, as a
+report's does, and an OSError or a MemoryError fails the program, so that a
+response is the same wherever it runs and Bazel caches no fault of a machine. A
+search's advance names the stage that its results are of, from 1, and the
+program refuses one from past the type's `max_stages`, or one that plans a stage
+past it, naming the type, the request and the stages; the runner holds a search
+to its `max_stages` too, apart from the pools' capacity, as a sign-off planner
+holds a measurement to its own and to the stages that a pool allocates
+(ledare/signoff/measure/prepared.rs). The macro makes `name_program`, the
+program, of the type's module, which ends with `program.serve(TheType())`;
+`name_library`, which tests import; `name_py_pb2`; and the description and the
+purity test (below). The measurement API and test harness
+(`ledare/spec/measurements`), Ledare's library of types
+(`ledare/spec/measurements/library`), and the framework's deck compiler, decoder
+and in-process test helpers (`ledare/spec/measurements/framework`) live in three
+packages. Declaring a measurement type is public:
+`ledare/spec/measurements/measurement.bzl`, the API's targets in
+`//ledare/spec/measurements` (`:measurements`, `:analysis`, `:harness_library`,
+`:roles_proto`, `:roles_py_pb2`, `:figure_py_pb2`, `:protocol_py_pb2`,
+`:description_py_pb2`), `//ledare/lint:purity`, `//ledare/quantity`
+(`:quantity_proto`, `:quantity`) and `//ledare/circuit:circuit_py_pb2` are
+`//visibility:public` (leaving the standalone `:harness` binary and internal raw
+`proto_library` targets at `//ledare:users`), proven by
+`//framework_tests/public_api` declaring and running a type outside
+`//ledare:users`. Two tests hold the boundary at analysis time:
+`api_allowlist_test` (`allowed_dependencies_test` in
 `ledare/dependency_test.bzl`, with its `expected = True` self-test
 `api_allowlist_found_test` asserting exact `expected_disallowed` reporting on
 two dedicated zero-dependency disallowed targets — `//ledare/lint:purity`
@@ -3654,7 +3652,7 @@ computed; an unset number of a block's message reads its declared default, which
 buffa's reflection doesn't give. An instance's own condition sets its corner,
 its temperature and its supply as stated, which no cap lowers, as a Python
 bench's `replace` set them. A search whose `max_stages` is more than the block's
-schedule allocates is refused at planning, as `plan_stage` refuses it.
+schedule allocates is refused at planning, as a sign-off planner refuses it.
 *Rejected:* the types' programs run inside the runner's action (one action whose
 key holds every type, so that an edit of one reruns every type's calls); an
 action an instance or a condition (a Python start each, where one serves every
@@ -4885,20 +4883,19 @@ the first round's plans and later a search's advances, each type answers with
 its plans in its action (`LedareMeasurementCalls`), the framework's deck
 compiler compiles each type's round's plans in its action
 (`LedareMeasurementCompile`), and the runner gathers the deck compiler's
-compiled simulations into the plan and requests that `plan_stage` writes
-(`rounds.rs`, `gather`), through the planning tool, which copies a complete
-round; then the stage's merge and its solver actions, `merged_stage` and
-`solved` of simulation.bzl; and after the last round, each call's extraction,
-kept by its id (`extracted.binpb`, a `Responses`).** So a request of the
-runner's was the Python check's to the byte, and a session's group, which the
-merge makes of a stage's requests, too, but the loop's; the sign-off checks'
-pools are the same rounds, merge and solver actions. A plan's identity is the
-hash of the first round's calls and compilation inputs (`Requests` and
-`CompileInputs` for each type, so fixtures, the PDK and conditions remain
-covered even though types see only `Requests`), as a sign-off check's plan's is
-its catalog's, and a round whose type has no calls answers both the type's
-action (`answer --requests=...`) and its deck compilation (`answer --plans=...`,
-invoking the Rust deck compiler
+compiled simulations into the round's plan and requests (`rounds.rs`, `gather`),
+through the planning tool, which copies a complete round; then the stage's merge
+and its solver actions, `merged_stage` and `solved` of simulation.bzl; and after
+the last round, each call's extraction, kept by its id (`extracted.binpb`, a
+`Responses`).** So a request of the runner's was the Python check's to the byte,
+and a session's group, which the merge makes of a stage's requests, too, but the
+loop's; the sign-off checks' pools are the same rounds, merge and solver
+actions. A plan's identity is the hash of the first round's calls and
+compilation inputs (`Requests` and `CompileInputs` for each type, so fixtures,
+the PDK and conditions remain covered even though types see only `Requests`), as
+a sign-off check's plan's is its catalog's, and a round whose type has no calls
+answers both the type's action (`answer --requests=...`) and its deck
+compilation (`answer --plans=...`, invoking the Rust deck compiler
 `//ledare/spec/measurements/framework:compile_rust` on round 0's `CompileInputs`
 and the round's plans) without starting the compiler (`answer`), as the planning
 tool copies a complete round. The runner holds a search to its type's
@@ -4950,29 +4947,29 @@ forfeit per-type caching: changing `code_transition`'s plan would also recompile
 
 **Every session's result reaches a search's advance or an extraction after what
 it read back of each finger's stress is held to the estimate, by the
-coefficients that `ledare/spec/dut` writes, as `data_of` holds it
-(`readback.rs`, a port of ledare/sim/readback.py's `checked` in its words, which
-the sign-off checks' reading keeps, so that a change to the one is a change to
-the other), and after each analysis's raw plot is decoded with `raw_plot`
-(`spec_decode`: `results.rs` and `lookup.rs`) by the fixture's nets, ground,
-voltage sources and the stage's planned probes (`--plans`, from each simulated
-round's uncompiled `<type>_plans.binpb`, keeping the lookup out of every plan
-and first-round call); a session that fails either fails an advance's round, as
-a sign-off check's pool's planning fails, and refuses its call's extraction,
-which keeps the error by its id, which the report records as the test's; and a
-result that the filesystem fails to give, as too many open files or an I/O
-error, or anything but a file in its place, fails the action wherever it is
-read, as block.py's `raise_transient` fails dut's, so that Bazel caches no
-refusal of the machine's.** A result missing, of another request, that doesn't
-decode, or that lacks an expected vector, plot prefix or resolvable probe is the
-data's, a refusal (`Unread::Data` of results.rs). A type's program reads neither
-a PDK's coefficients nor ngspice's raw plots ("A measurement type is a program
-of its own, ..."), so both checks and decoding are the runner's; the spec views'
-curves (`ledare/view/spec/curves.rs`) still read raw plot bytes directly via
-`results::raw_analyses`. *Rejected:* the read-back held in a Python program of
-the framework's beside the types' (a Python start each round, for arithmetic);
-held after the extraction (a type would read results that its netlist's stress
-didn't give).
+coefficients that `ledare/spec/dut` writes, as `preparation.check_read_back`
+holds a call's alone (`readback.rs`, a port of ledare/sim/readback.py's
+`checked` in its words, which the sign-off checks' reading keeps, so that a
+change to the one is a change to the other), and after each analysis's raw plot
+is decoded with `raw_plot` (`spec_decode`: `results.rs` and `lookup.rs`) by the
+fixture's nets, ground, voltage sources and the stage's planned probes
+(`--plans`, from each simulated round's uncompiled `<type>_plans.binpb`, keeping
+the lookup out of every plan and first-round call); a session that fails either
+fails an advance's round, as a sign-off check's pool's planning fails, and
+refuses its call's extraction, which keeps the error by its id, which the report
+records as the test's; and a result that the filesystem fails to give, as too
+many open files or an I/O error, or anything but a file in its place, fails the
+action wherever it is read, as block.py's `raise_transient` fails dut's, so that
+Bazel caches no refusal of the machine's.** A result missing, of another
+request, that doesn't decode, or that lacks an expected vector, plot prefix or
+resolvable probe is the data's, a refusal (`Unread::Data` of results.rs). A
+type's program reads neither a PDK's coefficients nor ngspice's raw plots ("A
+measurement type is a program of its own, ..."), so both checks and decoding are
+the runner's; the spec views' curves (`ledare/view/spec/curves.rs`) still read
+raw plot bytes directly via `results::raw_analyses`. *Rejected:* the read-back
+held in a Python program of the framework's beside the types' (a Python start
+each round, for arithmetic); held after the extraction (a type would read
+results that its netlist's stress didn't give).
 
 **The runner writes each shard's report of a spec check as the Python check
 wrote it, in an action of its own after the extractions (`spec_runner report`),
@@ -5063,8 +5060,9 @@ spec reference and its runfiles changed, and no check's program; and the
 extension links the runner's crate `spec_fixtures` alone, its fixtures' builder,
 so that an edit of the runner's planning, pool or report reruns no check, where
 one of how a fixture is built does, as it may change what the checks simulate. A
-plan's identity names its spec's class (preparation.py, `_configuration`), a
-spec of data's this module and its spec file's name, so a pool's plan, merge and
+Python plan's identity named its spec's class (preparation.py's
+`_configuration`, which step 8 of proposals/measurement_api.md deleted), a spec
+of data's this module and its spec file's name, so a pool's plan, merge and
 reading actions reran once at the switch, and no solver action, whose requests
 were the same bytes; a Rust planner's plan's identity is the hash of what its
 pool is planned of, the hooks' file's bytes among it (`PoolIdentity`,

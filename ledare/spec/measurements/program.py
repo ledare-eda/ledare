@@ -128,8 +128,7 @@ def _simulations(
 def _checked(measurement_type: MeasurementType[Any, Any], result: object) -> Message:
     """`result`, which the type extracted, if it is a message of its result
     type whose every quantity has its value and its unit, of its field's
-    dimension; raises ProtocolError otherwise, as a bench's reading does
-    (ledare/spec/bench.py, `_check`)."""
+    dimension (`quantity.check`); raises ProtocolError otherwise."""
     kind = measurement_type.result
     if not isinstance(result, kind):
         raise ProtocolError(

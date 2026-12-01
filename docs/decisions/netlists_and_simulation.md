@@ -220,16 +220,18 @@ PDK without a source of ngspice's instances is an error, and so is a sample that
 draws its mismatch by the models' own `agauss` rather than dealing it, which no
 read-back can tell from the stress. Planning, as it advances an adaptive
 measurement, and a measurement's reading fail a session that ngspice simulated
-otherwise (`preparation.data_of`), as in-process simulation does (`Simulator`),
-and the report records what every stage's sessions read back
-(`ChosenStress.read_back_*`, `record_read_back`), which the spec test after
-layout holds to the choice: a session that read nothing back, a problem, and a
-scale that ngspice's values show other than the choice's are refused, whatever
-the netlister wrote. sky130A's models take BSIM4's own stress in their cards and
-no scale, so its decks read nothing back. The scale is no part of the circuit,
-but a plan's identity takes the scales that a spec's block and its benches'
-blocks carry, so that a plan prepared at one scale is refused at another
-(ledare/spec/preparation.py). A schematic's netlist gets none, as it gets no sa
+otherwise (the runner's readback.rs, and `preparation.check_read_back` of a call
+alone), as in-process simulation does (`Simulator`), and the report records what
+every stage's sessions read back (`ChosenStress.read_back_*`,
+`record_read_back`), which the spec test after layout holds to the choice: a
+session that read nothing back, a problem, and a scale that ngspice's values
+show other than the choice's are refused, whatever the netlister wrote.
+sky130A's models take BSIM4's own stress in their cards and no scale, so its
+decks read nothing back. The scale is no part of the circuit, but a plan's
+identity takes the scales that a spec's block and its benches' blocks carry, so
+that a plan prepared at one scale is refused at another (the runner's round's
+identity, of its compile inputs, which carry each block's `stress_scale`:
+ledare/spec/runner/rounds.rs). A schematic's netlist gets none, as it gets no sa
 or sb (above). The symmetry check simulates the schematic's operating point on
 both PDKs (ledare/signoff/measure/symmetry_plan.rs), so it takes neither PDK's
 stress. *Rejected:* the extracted module's text rewritten, each finger's gate
@@ -968,14 +970,11 @@ Rust).
 **Bench measurements declare solver work before checks run.** A test names each
 measurement that it reads in its `measures`, its bench's instances, and reads
 its result by that name; a sign-off check's own measurement is its planner's, of
-the electromigration and hot carrier checks a Rust `Measurement` of the stages
-that every sign-off pool shares (ledare/signoff/measure/prepared.rs), and of the
-symmetry test a bench factory and a typed measurement call
-(ledare/spec/bench.py). Factories configure benches; preparation functions
-produce simulation requests, and readers consume completed, read-only waveform
-data; of a bench of data, each measurement type's program plans its instances'
-simulations as data and extracts their results, the framework's Rust deck
-compiler (`//ledare/spec/measurements/framework:compile_rust`,
+every sign-off check a Rust `Measurement` of the stages that every sign-off pool
+shares (ledare/signoff/measure/prepared.rs), the symmetry test's calibration
+among them; of a bench of data, each measurement type's program plans its
+instances' simulations as data and extracts their results, the framework's Rust
+deck compiler (`//ledare/spec/measurements/framework:compile_rust`,
 `LedareMeasurementCompile`) compiles those plans into solver requests, and the
 runner gathers them into the pool's rounds (specs.md, "The runner's pool is the
 Python pool's rounds, ..."). Population declarations own Monte Carlo and
@@ -1029,31 +1028,31 @@ the Python took 160 ms), and found that both kernels wrote the bytes that the
 pools' cached results held, for 594 requests of eight pools on both PDKs and the
 50 of the inverter's two, and failed alike on six broken ones. `kernel.execute`,
 for in-process callers (the loop of a pool's stages in process, stages.py,
-`preparation.local`, `Simulator`, the PDKs' conformance and the tests), runs the
-same binary, found in its runfiles, and gives it its ngspice and environment and
-its deadline (`--ngspice`, `--env`, `--timeout-s`), which a solver action's
-command line has none of; past the deadline the kernel kills ngspice, which it
-doesn't exec, as it validates and normalizes its plots after it, and returns at
-the deadline, as Python's `subprocess.run` did, waiting for no process that
-ngspice started (a deck's `shell` command) and that holds its pipes; and it
-exits with a status of its own, which `execute` raises as `SimulationTimeout`,
-which session_cache doesn't keep. Where the kernel's own I/O fails rather than
-the session (a full disk, too many open files, no temporary directory), it exits
-with another status of its own, which `execute` raises as `OSError`, as the
-Python kernel raised it, which session_cache doesn't keep either, so that it
-isn't raised to the run's other askers of the session as a failure of ngspice's
-is. Beside the plots, it returns a text output, which a command's output sent
-there writes (`Output.text`), as it is, where it is UTF-8, as what ngspice reads
-back of its instances; it writes the session's directory in the deck as `.`,
-where ngspice runs, as ngspice lower-cases the path to which a command's output
-is sent, so that under a temporary directory whose path had a capital letter the
-file was lost without a word; and it fails a session whose ngspice printed a
-line that begins as ngspice 47's messages of an error do: "error", in any case,
-then a colon and a space or the line's end, a comma and a space, a spaced dash,
-a space and a parenthesis, a bracketed or parenthesized name and a colon, or one
-or two spaces and a word (lib.rs, `error_message`), or that ends with "no such
-command available in ngspice", though ngspice exited 0 and wrote its outputs, as
-it does after most errors in a `.control` script and for a deck that a
+`Simulator`, the PDKs' conformance and the tests), runs the same binary, found
+in its runfiles, and gives it its ngspice and environment and its deadline
+(`--ngspice`, `--env`, `--timeout-s`), which a solver action's command line has
+none of; past the deadline the kernel kills ngspice, which it doesn't exec, as
+it validates and normalizes its plots after it, and returns at the deadline, as
+Python's `subprocess.run` did, waiting for no process that ngspice started (a
+deck's `shell` command) and that holds its pipes; and it exits with a status of
+its own, which `execute` raises as `SimulationTimeout`, which session_cache
+doesn't keep. Where the kernel's own I/O fails rather than the session (a full
+disk, too many open files, no temporary directory), it exits with another status
+of its own, which `execute` raises as `OSError`, as the Python kernel raised it,
+which session_cache doesn't keep either, so that it isn't raised to the run's
+other askers of the session as a failure of ngspice's is. Beside the plots, it
+returns a text output, which a command's output sent there writes
+(`Output.text`), as it is, where it is UTF-8, as what ngspice reads back of its
+instances; it writes the session's directory in the deck as `.`, where ngspice
+runs, as ngspice lower-cases the path to which a command's output is sent, so
+that under a temporary directory whose path had a capital letter the file was
+lost without a word; and it fails a session whose ngspice printed a line that
+begins as ngspice 47's messages of an error do: "error", in any case, then a
+colon and a space or the line's end, a comma and a space, a spaced dash, a space
+and a parenthesis, a bracketed or parenthesized name and a colon, or one or two
+spaces and a word (lib.rs, `error_message`), or that ends with "no such command
+available in ngspice", though ngspice exited 0 and wrote its outputs, as it does
+after most errors in a `.control` script and for a deck that a
 `.title *ng_script` line makes a script, which runs its `.control` lines on
 another circuit; a warning fails nothing, as every session of GF180MCU's models
 prints one, nor a line of its tables of nodes, as the initial transient
@@ -1176,21 +1175,20 @@ which the plans' sessions spare); a session a request (the cost above).
 **A stage of a pool plans in one action: a planning action's time is almost all
 its start.** `simulation_schedule` takes a pool's number of stages alone; each
 planning round is one `LedarePlan` action, which plans every entry of the
-catalog (`plan_stage`, the Rust planners' in ledare/signoff/measure/prepared.rs
-and the Python's in ledare/spec/preparation.py), and the stage's `LedareMerge`
-action merges its plan ("Merging is a Rust program, ..."), as the loop of a
-pool's stages in process plans and merges a sweep's ("A pool's stages run in
-process through one loop, ..."). The StrongARM and the double tail planned in 16
-batches a stage, and each batch took about as long as a round that only copied
-finished work, as long as their variant's one action a round that planned all of
-it: the batches bought no time, and cost 75 actions a pool (the merge request
-that made the change measured them). A stage's merged plan doesn't depend on how
-it is dealt, as the merge sorts the invocations by id and keys requests and
-sessions by digest, so the change reran no simulation. *Rejected:* the batches
-kept, as a knob set to 1 (a number that nothing needs, and that nothing measures
-before someone tunes it); batches for a large catalog (no pool's planning takes
-long; one whose preparation did would split that, not the start that every
-action repeats).
+catalog (the sign-off planners' in ledare/signoff/measure/prepared.rs, and the
+spec runner's), and the stage's `LedareMerge` action merges its plan ("Merging
+is a Rust program, ..."), as the loop of a pool's stages in process plans and
+merges a sweep's ("A pool's stages run in process through one loop, ..."). The
+StrongARM and the double tail planned in 16 batches a stage, and each batch took
+about as long as a round that only copied finished work, as long as their
+variant's one action a round that planned all of it: the batches bought no time,
+and cost 75 actions a pool (the merge request that made the change measured
+them). A stage's merged plan doesn't depend on how it is dealt, as the merge
+sorts the invocations by id and keys requests and sessions by digest, so the
+change reran no simulation. *Rejected:* the batches kept, as a knob set to 1 (a
+number that nothing needs, and that nothing measures before someone tunes it);
+batches for a large catalog (no pool's planning takes long; one whose
+preparation did would split that, not the start that every action repeats).
 
 **A planning round whose previous plan has every invocation complete is copied
 by a Rust program, which writes the bytes that the planner would write, and runs
@@ -1198,10 +1196,10 @@ the planner in every other round.** A pool's `LedarePlan` action runs
 `preparation_plan` (ledare/spec/merge, plan.rs and copy.rs), with the round's
 planner, the check's own program, and its arguments: where
 `--simulation-previous` names a plan whose every invocation is complete, the
-round would plan nothing, and the tool writes the plan that `plan_stage` writes
+round would plan nothing, and the tool writes the plan that the planner writes
 then (`copy::copied`: the plan's identity, its seen digests sorted, each once,
-its sessions of several and its invocations by their ids, which `plan_stage`
-writes them by, as merging does, so that the copy needn't know the catalog's
+its sessions of several and its invocations by their ids, which the planners
+write them by, as merging does, so that the copy needn't know the catalog's
 order) and an empty directory of requests; otherwise it replaces itself with the
 planner (`exec`), with the same arguments and environment, so that the planner
 is the process that Bazel started. The planner is a tool of the action, whose
@@ -1209,7 +1207,7 @@ runfiles the sandbox stages. Such a round started Python and imported the
 block's code to copy, and such rounds are about a third of a full run's planning
 actions; the copy takes milliseconds (the merge request that made the change
 measured both). It skips the planner's checks that the previous plan is its
-catalog's (`Catalog.validate`), which Bazel's graph makes redundant, as a
+catalog's (prepared.rs's `validate`), which Bazel's graph makes redundant, as a
 round's previous plan is the merge of the round before, which the same planner
 planned with the same arguments in the same build, and that the catalog's
 measurements fit the stages, which the first round checked. In the last round
@@ -1239,30 +1237,29 @@ over protobufs, which the Python spent most of each action on, besides the
 sandbox's linking of its runfiles, most of them the hermetic interpreter's
 standard library, at some 600 actions of a sign-off rebuild; compiled, it takes
 milliseconds on most stages (the merge request that made the change measured
-both). The loop of a pool's stages in process (ledare/spec/stages.py),
-`preparation.local` and the tests merge by running the same binary
-(`preparation.merge`, found in the runfiles), so a sweep's sessions are the
-pool's. What it writes is in every solver action's key, so a change of a byte
-reruns every simulation of every block: its encoding is prost's, which is
-protobuf's deterministic one for these messages (no maps; prost writes a
-message's fields in the order of their numbers, and packs repeated numbers, as
-proto3 does, which copy_test.py holds to Python's, as recorded), a deck's shared
-length counts characters, as Python's `str` did, and merge_test.py pins the
-digests of what it writes for a stage that takes every branch that the Python
-had, which the Python wrote (and the pools of the voltage divider, the current
-DAC, the folded cascode and the OTA, before and after layout, merged again to
-the same bytes, when it replaced the Python), but the session of its requests
-with the models that deal mismatch, which the Python wrote alone; tests.rs pins
-a Monte Carlo session's deck, and copy_test.py the encoding of its plan's seams
-and sessions. A change that means to write other bytes updates those digests,
-and reruns the simulations. *Rejected:* the Python, made faster (imports trimmed
-or a zipapp still start the interpreter and link its standard library in every
-action's sandbox); a persistent worker (a protocol and a process to keep for a
-tool that, compiled, takes milliseconds); the Rust tool for the pool and the
-Python for `local` (two implementations of one byte format to keep in step,
-whose drift would make a sweep's sessions and results differ from the pool's);
-merging in the planner's last batch, when stages planned in several (merging
-read every batch, which planned in parallel).
+both). The loop of a pool's stages in process (ledare/spec/stages.py) and the
+tests merge by running the same binary (`preparation.merge`, found in the
+runfiles), so a sweep's sessions are the pool's. What it writes is in every
+solver action's key, so a change of a byte reruns every simulation of every
+block: its encoding is prost's, which is protobuf's deterministic one for these
+messages (no maps; prost writes a message's fields in the order of their
+numbers, and packs repeated numbers, as proto3 does, which copy_test.py holds to
+Python's, as recorded), a deck's shared length counts characters, as Python's
+`str` did, and merge_test.py pins the digests of what it writes for a stage that
+takes every branch that the Python had, which the Python wrote (and the pools of
+the voltage divider, the current DAC, the folded cascode and the OTA, before and
+after layout, merged again to the same bytes, when it replaced the Python), but
+the session of its requests with the models that deal mismatch, which the Python
+wrote alone; tests.rs pins a Monte Carlo session's deck, and copy_test.py the
+encoding of its plan's seams and sessions. A change that means to write other
+bytes updates those digests, and reruns the simulations. *Rejected:* the Python,
+made faster (imports trimmed or a zipapp still start the interpreter and link
+its standard library in every action's sandbox); a persistent worker (a protocol
+and a process to keep for a tool that, compiled, takes milliseconds); the Rust
+tool for the pool and Python for the stages in process (two implementations of
+one byte format to keep in step, whose drift would make a sweep's sessions and
+results differ from the pool's); merging in the planner's last batch, when
+stages planned in several (merging read every batch, which planned in parallel).
 
 **A pool's stages run in process through one loop, ledare/spec/stages.py, as a
 pool's actions run them: each stage planned by its caller into its plan and
@@ -1281,11 +1278,11 @@ an action gives its hooks' bundle, so that a pool's identity may differ from its
 action's. *Rejected:* a loop of the Rust planners' own beside data_run.py's (two
 implementations of one lifecycle, whose drift would make a sweep's sign-off
 pools differ from its specs'); `preparation.local` extended to run the Rust
-programs (its planning is the Python catalog's, which step 8 deletes with the
-Python planners, and after step 7e nothing but that code and its own tests calls
-it); the sign-off planners in process through an extension (each planner's
-crates linked into Python, where a sweep needs only their programs' files, as a
-pool's actions do).
+programs (its planning was the Python catalog's, which step 8 deleted with the
+Python planners, and after step 7e nothing but that code and its own tests
+called it); the sign-off planners in process through an extension (each
+planner's crates linked into Python, where a sweep needs only their programs'
+files, as a pool's actions do).
 
 **A simulation pool's actions and a spec check's report actions have no deadline
 of their own.** Planning, merging, solver and report actions run until they
@@ -1298,17 +1295,17 @@ session that took about 200 s on a quiet one exceeded its 300 s, and its spec's
 test failed to build with the cause only in the build's output. In-process
 simulation keeps its deadline: `kernel.execute` takes one from each caller, the
 loop of a pool's stages in process (a sweep's pools, a fixtures' generator's and
-a test's), `preparation.local` (standalone tools' benches) and `Simulator`
-(direct simulations), and gives it to the kernel (`--timeout-s`), which a solver
-action's command line, and so its key, has none of ("A solver action runs the
-kernel alone, ..."). The report actions of a layout's checks have none either
-(verification.md, "A report action has no deadline of its own, ...").
-*Rejected:* deadlines measured per block (the deadline is in every action's key,
-so changing it reruns the block's simulations, and a heavier load still exceeds
-it); one generous fixed deadline (in every action's key too, and the outer
-timeout already stops a hang); reporting a timed-out simulation as a timeout (a
-build action that fails fails its test to build, whatever ends it); writing a
-result that says so, for the test to report (it would cache the failure).
+a test's) and `Simulator` (direct simulations), and gives it to the kernel
+(`--timeout-s`), which a solver action's command line, and so its key, has none
+of ("A solver action runs the kernel alone, ..."). The report actions of a
+layout's checks have none either (verification.md, "A report action has no
+deadline of its own, ..."). *Rejected:* deadlines measured per block (the
+deadline is in every action's key, so changing it reruns the block's
+simulations, and a heavier load still exceeds it); one generous fixed deadline
+(in every action's key too, and the outer timeout already stops a hang);
+reporting a timed-out simulation as a timeout (a build action that fails fails
+its test to build, whatever ends it); writing a result that says so, for the
+test to report (it would cache the failure).
 
 **A spec check is a build action per shard, which writes its report, and its
 test only reads the reports.** Each schematic or post-layout circuit has one
