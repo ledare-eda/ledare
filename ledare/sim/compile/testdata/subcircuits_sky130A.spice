@@ -1,0 +1,16 @@
+* SPDX-FileCopyrightText: Lumiary AB
+* SPDX-License-Identifier: GPL-3.0-only
+
+.subckt cell_bfd74f8611ee in out vdd vss
+XX1 in vss child_e3153448b938
+XX2 out vdd child_e3153448b938
+XC out vss sky130_fd_pr__cap_mim_m3_1 w=2 l=2 m=1 mf=1
+XD vss out sky130_fd_pr__diode_pw2nd_05v5 area=0.2025 perim=1.8
+XMN out in vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15 nf=1 m=2 ad=0.0588 pd=0.7 as=0.1113 ps=1.37 mult=2
+XMP out in vdd vdd sky130_fd_pr__pfet_01v8 w=0.42 l=0.15 nf=1 m=2 ad=0.0588 pd=0.7 as=0.1113 ps=1.37 mult=2
+XR out vss vss sky130_fd_pr__res_high_po_0p35 l=0.51 m=1 mult=1
+.ends cell_bfd74f8611ee
+
+.subckt child_e3153448b938 a b
+XR a b b sky130_fd_pr__res_high_po_0p35 l=0.51 m=1 mult=1
+.ends child_e3153448b938

@@ -76,7 +76,7 @@ from ledare.signoff.symmetry import (
     symmetry_readings,
     symmetry_report_pb2,
 )
-from ledare.sim import spice_writer
+from ledare.sim.compile.subcircuits import subcircuits
 from ledare.spec.conditions import nominal
 from ledare.spec.measurements.framework.measured import analysed
 from ledare.spec.measurements.measurement_type import Op
@@ -487,7 +487,7 @@ class CheckTest(unittest.TestCase):
         return report
 
     def _reference(self, block: Block) -> str:
-        text = spice_writer.subcircuits(block.package, self.pdk.descriptor)
+        text = subcircuits(block.package, self.pdk.descriptor)
         return text.replace(block.name, self.block.name)
 
     def _drc(self, gds: Path) -> verification_pb2.DrcReport:
@@ -1098,9 +1098,7 @@ ext2spice -o small.spice small
             sorted([block.name, *modules]),
         )
         reference = self.directory / "chain_reference.spice"
-        reference.write_text(
-            spice_writer.subcircuits(block.package, self.pdk.descriptor)
-        )
+        reference.write_text(subcircuits(block.package, self.pdk.descriptor))
         result = lvs_check.lvs_report(
             self.magic, self.netgen, self.pdk, gds, reference, self.directory / "lvs"
         )
@@ -1119,7 +1117,7 @@ ext2spice -o small.spice small
         netlist.add("X2", x2, a="a", y="y", vss="vss")
         wrong = netlist.build("chain", [inp("a"), out("y"), ground("vss")])
         reference.write_text(
-            spice_writer.subcircuits(wrong.package, self.pdk.descriptor).replace(
+            subcircuits(wrong.package, self.pdk.descriptor).replace(
                 wrong.name, block.name
             )
         )
@@ -1270,9 +1268,7 @@ ext2spice -o small.spice small
         block = chain(testing.parameters(self.pdk.name), self.pdk)
         gds = self._write(self._chain_cell(), "chains.gds")
         reference = self.directory / "chains_reference.spice"
-        reference.write_text(
-            spice_writer.subcircuits(block.package, self.pdk.descriptor)
-        )
+        reference.write_text(subcircuits(block.package, self.pdk.descriptor))
         result = lvs_check.lvs_report(
             self.magic, self.netgen, self.pdk, gds, reference, self.directory / "lvs"
         )
@@ -1296,9 +1292,7 @@ ext2spice -o small.spice small
         block = _pair(self.pdk)
         gds = self._write(_pair_layout(block, self.pdk), "pair.gds")
         reference = self.directory / "pair_reference.spice"
-        reference.write_text(
-            spice_writer.subcircuits(block.package, self.pdk.descriptor)
-        )
+        reference.write_text(subcircuits(block.package, self.pdk.descriptor))
         result = lvs_check.lvs_report(
             self.magic, self.netgen, self.pdk, gds, reference, self.directory / "lvs"
         )
@@ -1545,9 +1539,7 @@ ext2spice -o small.spice small
             self.magic, self.pdk, gds, self.directory / "pex"
         )
         layout = _junctions(spice.read_text())
-        schematic = _junctions(
-            spice_writer.subcircuits(block.package, self.pdk.descriptor)
-        )
+        schematic = _junctions(subcircuits(block.package, self.pdk.descriptor))
         self.assertEqual(sorted(layout), sorted(schematic))
         for net, (area, perimeter) in schematic.items():
             self.assertGreater(area, 0)
@@ -1567,9 +1559,11 @@ ext2spice -o small.spice small
         self.assertFalse(result.properties_match)
 
     def test_lvs_finds_a_different_connection(self) -> None:
-        name = spice_writer.spice_name(
-            self.block.module.netlist.devices[0], self.pdk.descriptor
-        )
+        # The MOSFET's card, an X card where the PDK's models make each a
+        # subcircuit, else an M card.
+        form = self.pdk.descriptor.simulation.mosfet_form
+        letter = "X" if form == pdk_pb2.Simulation.SUBCIRCUIT else "M"
+        name = letter + self.block.module.netlist.devices[0].name
         reference = self._reference(self.block).replace(
             f"{name} d g s s", f"{name} g d s s"
         )

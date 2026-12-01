@@ -54,7 +54,7 @@ fn run(program: &Path, arguments: &[String]) {
 }
 
 /// The netlist that the Python test wrote of the block on `pdk` at the
-/// base (`spice_writer.subcircuits`), whole.
+/// base (spice_writer.py's `subcircuits`, now the deck compiler's), whole.
 fn spice(pdk: &str) -> &'static str {
     match pdk {
         "gf180mcuD" => {

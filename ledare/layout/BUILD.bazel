@@ -1106,7 +1106,7 @@ py_library(
         ":core_extension",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
-        "//ledare/sim:spice_writer",
+        "//ledare/sim/compile:subcircuits",
     ],
 )
 
@@ -1122,7 +1122,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/schematic",
-        "//ledare/sim:spice_writer",
+        "//ledare/sim/compile:subcircuits",
     ],
 )
 
@@ -1287,7 +1287,7 @@ _NOT_DRC = [
 _NOT_EXTRACT = [
     "ledare/layout/cell.py",
     "ledare/layout/dummies.py",
-    "ledare/sim/spice_writer.py",
+    "ledare/sim/compile/subcircuits.py",
 ]
 
 _NOT_LVS = _NOT_EXTRACT + [
@@ -2146,7 +2146,7 @@ _CHECK_SCRIPTS = [
             "//ledare/signoff/drc:drc_check",
             "//ledare/signoff/lvs:lvs_check",
             "//ledare/signoff/lvs:lvs_report_py_pb2",
-            "//ledare/sim:spice_writer",
+            "//ledare/sim/compile:subcircuits",
             "//ledare/spec",
             "//ledare/spec/measurements",
             "//ledare/spec/measurements/framework:measured",

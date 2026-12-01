@@ -91,7 +91,7 @@ class GenerateTest(unittest.TestCase):
 
     def test_lvss_netlist_is_the_one_of_the_layout_drawn(self) -> None:
         """LVS's netlist, which an action of its own writes of the circuit
-        as the draw step drew it (ledare/sim/reference_netlist.py), is the
+        as the draw step drew it (ledare/sim/reference_netlist.rs), is the
         reference netlist of the layout drawn in process (`dummies.netlist`),
         byte for byte: of the shared chain, its stages' dummies among it."""
         for pdk_name in testing.PDKS:

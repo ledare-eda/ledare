@@ -3,7 +3,7 @@
 
 """LVS's netlist of a layout whose cells report a dummy, as the layout's
 action of its own writes it of the circuit as drawn
-(ledare/sim/reference_netlist.py), against `dummies.netlist` of the cells
+(ledare/sim/reference_netlist.rs), against `dummies.netlist` of the cells
 and the circuit that the layout's drawing wrote: the current DAC at five
 bits, whose cells report a dummy on each PDK. Ledare's shared chain reports
 none, so that a writer that dropped the dummies passed generate_test.py
