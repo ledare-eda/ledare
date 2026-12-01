@@ -34,7 +34,6 @@ from ledare.schematic.schematic import (
     inout,
     supply,
 )
-from ledare.sim.simulator import Tran
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Activity, Spec, activity, operating_point
 from ledare.units_pb2 import Length
@@ -330,7 +329,9 @@ class _PumpSpec(Spec[Length, NoRequirements]):
 
     @activity
     def pumping(self, condition: Condition) -> Activity:
-        return Activity(_loaded("pumping")(self.dut), Tran(1e-12, 2e-9), 1e-9)
+        return Activity(
+            _loaded("pumping")(self.dut), step_s=1e-12, stop_s=2e-9, period_s=1e-9
+        )
 
 
 class BenchesTest(unittest.TestCase):

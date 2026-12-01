@@ -62,7 +62,6 @@ from ledare.parameters_pb2 import NoRequirements
 from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import Quantity, QuantityError
 from ledare.schematic.schematic import Block
-from ledare.sim.simulator import Tran
 from ledare.spec import _expectations
 from ledare.spec.conditions import Condition
 
@@ -322,30 +321,34 @@ class DcState:
 class Activity:
     """A period of a block's activity, which a method of its spec builds
     (`activity`): `testbench`, which places the block once, driven as its
-    use drives it without pause; `transient`, the analysis that simulates
-    it, as a bench of the spec's tests simulates the same testbench; and
-    `period_s`, the period, in seconds, which is the transient's last: the
-    transient runs as many periods before it as the block needs to reach
-    its periodic state from the initial operating point, which the method
-    states by the transient's stop time. The electromigration test takes
-    each wire's averages over that period."""
+    use drives it without pause; the transient that simulates it, as a
+    bench of the spec's tests simulates the same testbench, of steps of
+    `step_s`, stopping at `stop_s`, and of steps of at most `max_step_s`
+    where it states one, each in seconds; and `period_s`, the period, in
+    seconds, which is the transient's last: the transient runs as many
+    periods before it as the block needs to reach its periodic state from
+    the initial operating point, which the method states by the transient's
+    stop time. The electromigration test takes each wire's averages over
+    that period."""
 
     testbench: Block
-    transient: Tran
+    step_s: float
+    stop_s: float
     period_s: float
+    max_step_s: float | None = None
 
     def __post_init__(self) -> None:
-        if not (0 < self.period_s <= self.transient.stop_s):
+        if not (0 < self.period_s <= self.stop_s):
             raise ValueError(
                 f"an activity's period, {self.period_s:g} s, is the last of its "
-                f"transient, which stops at {self.transient.stop_s:g} s: a period "
+                f"transient, which stops at {self.stop_s:g} s: a period "
                 "above 0, no longer than the transient"
             )
 
     @property
     def start_s(self) -> float:
         """When the period that the test measures starts, in seconds."""
-        return self.transient.stop_s - self.period_s
+        return self.stop_s - self.period_s
 
 
 class _Switching:

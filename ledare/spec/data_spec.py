@@ -62,7 +62,6 @@ from python.runfiles import runfiles
 from ledare.circuit import circuit_pb2
 from ledare.schematic.schematic import Block
 from ledare.sim.compile import compile_pb2
-from ledare.sim.simulator import Tran
 from ledare.spec import _hooks, data_spec_pb2
 from ledare.spec.conditions import Condition
 from ledare.spec.measurements.framework.protocol import condition_proto
@@ -298,8 +297,10 @@ def made(found: data_spec_pb2.DataSpec) -> type[Spec[Any, Any]]:
             )
             return Activity(
                 _placed(self, fixture),
-                Tran(step_s=step_s, stop_s=stop_s, max_step_s=max_step_s),
-                period_s,
+                step_s=step_s,
+                stop_s=stop_s,
+                period_s=period_s,
+                max_step_s=max_step_s,
             )
 
         return build

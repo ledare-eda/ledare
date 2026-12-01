@@ -43,7 +43,6 @@ from ledare.schematic.schematic import (
 from ledare.signoff import testing
 from ledare.signoff.electromigration.testing import lifetime
 from ledare.signoff.electromigration.testing_pb2 import Use
-from ledare.sim.simulator import Tran
 from ledare.spec import data_spec, data_spec_pb2, preparation
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.data_spec import MODULE, Files, spec_class
@@ -352,18 +351,16 @@ class DataSpecTest(unittest.TestCase):
             return value_in(Quantity(value=value, unit=unit), "s")
 
         self.assertEqual(
-            period.transient, Tran(step_s=seconds(10, "ps"), stop_s=seconds(20, "ns"))
+            (period.step_s, period.stop_s, period.max_step_s),
+            (seconds(10, "ps"), seconds(20, "ns"), None),
         )
         self.assertEqual(period.period_s, seconds(10, "ns"))
         self.assertEqual(period.start_s, seconds(20, "ns") - seconds(10, "ns"))
         # Its transient's most step, where it states one.
+        cycled = cycling.activity(spec, self.condition)
         self.assertEqual(
-            cycling.activity(spec, self.condition).transient,
-            Tran(
-                step_s=seconds(10, "ps"),
-                stop_s=seconds(20, "ns"),
-                max_step_s=seconds(10, "ps"),
-            ),
+            (cycled.step_s, cycled.stop_s, cycled.max_step_s),
+            (seconds(10, "ps"), seconds(20, "ns"), seconds(10, "ps")),
         )
         # A source's pulse, its times in s, the testbench to the byte that
         # parts.py's `pulse` makes, at the condition that the check asks for.
@@ -557,8 +554,8 @@ class DataSpecTest(unittest.TestCase):
                     fixture_proto(found.testbench), fixture_proto(period.testbench)
                 )
                 self.assertEqual(
-                    (found.transient, found.period_s),
-                    (period.transient, period.period_s),
+                    (found.step_s, found.stop_s, found.max_step_s, found.period_s),
+                    (period.step_s, period.stop_s, period.max_step_s, period.period_s),
                 )
 
     def test_its_hooks_are_written_of_a_spec_that_checks_at_its_places(

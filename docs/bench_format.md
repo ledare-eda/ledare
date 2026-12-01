@@ -528,9 +528,9 @@ spec(
   `no_dc_state = "why"`; `activities`, each
   `activity(fixture, stop = ..., step = ..., max_step = ..., period = ..., steered = ...)`,
   its transient's stop and time step, the most step that its solver takes where
-  it bounds it, as `Tran`'s `max_step_s`, and the period that it ends with, each
-  in s, or `no_activity = "why"`; and `no_steering = "why"` where nothing is
-  steered
+  it bounds it, as `Activity`'s `max_step_s`, and the period that it ends with,
+  each in s, or `no_activity = "why"`; and `no_steering = "why"` where nothing
+  is steered
   ([decisions/specs.md, Hooks, DC states and activities](decisions/specs.md#hooks-dc-states-and-activities)).
   The DC states and the activities are one namespace.
 - A test is named without `test_`. Its `conditions` are a product of

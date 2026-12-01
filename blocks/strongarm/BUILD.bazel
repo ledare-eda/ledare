@@ -268,7 +268,6 @@ py_test(
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
         "//ledare/quantity",
-        "//ledare/sim:simulator",
         "//ledare/spec",
         "//ledare/spec:data_run",
         "//ledare/spec:data_spec",

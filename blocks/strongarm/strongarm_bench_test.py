@@ -23,7 +23,6 @@ from blocks.strongarm.measurements.decision_threshold_pb2 import (
 from blocks.strongarm.strongarm import strongarm
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
-from ledare.sim.simulator import Tran
 from ledare.spec import data_run, data_spec
 from ledare.spec.conditions import Condition
 from ledare.spec.measurements import program
@@ -77,6 +76,17 @@ class ClkbTest(unittest.TestCase):
                     )
 
 
+def _transient(step_s: float, stop_s: float, method: str) -> str:
+    """The commands of a transient of steps of `step_s`, and at most of
+    `step_s`, stopping at `stop_s`, by the integration `method`, as a deck
+    writes them: the default tolerance, the method, and the analysis, each
+    number as Python spells the float."""
+    return (
+        f"option reltol=1e-3\noption method={method}\n"
+        f"tran {step_s!r} {stop_s!r} 0 {step_s!r}"
+    )
+
+
 class ThresholdStepTest(unittest.TestCase):
     def test_the_scans_step_and_integration(self) -> None:
         """The coarse scan, 41 cycles and a warm-up, at a 400th of the
@@ -97,23 +107,24 @@ class ThresholdStepTest(unittest.TestCase):
         refined.max_step.CopyFrom(Quantity(value=period / 1600, unit="s"))
         refined.gear = True
         cases = [
-            (requests, Tran(period / 400, period * 42, max_step_s=period / 400)),
+            (requests, _transient(period / 400, period * 42, "trap")),
             (
                 data_run.with_parameters(requests, refined),
-                Tran(
-                    period / 1600, period * 42, max_step_s=period / 1600, method="gear"
-                ),
+                _transient(period / 1600, period * 42, "gear"),
             ),
         ]
         for given, transient in cases:
-            with self.subTest(gear=transient.method):
+            with self.subTest(transient=transient):
                 (response,) = compile_responses(
                     given.compile_inputs,
                     program.respond(DecisionThreshold(), given.requests),
                 ).responses
                 (simulation,) = response.planned.simulations
+                self.assertEqual(list(simulation.session.commands), [transient])
+                # And the solver's deck runs it: the session's commands are
+                # what the deck compiler records of it, apart from the deck.
                 self.assertEqual(
-                    list(simulation.session.commands), [transient.command()]
+                    simulation.request.deck.count(f"\ndestroy all\n{transient}\n"), 1
                 )
 
 
