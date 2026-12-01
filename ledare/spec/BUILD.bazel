@@ -1013,10 +1013,43 @@ py_library(
     data = ["//ledare/spec/merge:preparation_merge"],
     deps = [
         ":preparation_py_pb2",
+        ":readback_extension",
         "//ledare:runfiles",
         "//ledare/sim:readback",
         "//ledare/sim:stress",
         "@rules_python//python/runfiles",
+    ],
+)
+
+# The check of what ngspice read back of Ledare's estimate of each finger's
+# stress, the runner's crate's `readback`, as `ledare.spec._readback`, which
+# only preparation.py imports: an extension of its own, not the sweep's
+# `_runner`, so that the in-process loops that take preparation.py load none
+# of the runner's other steps (decisions/pdks_and_tools.md, "Ledare's Rust
+# reaches Python through PyO3 extensions, ...").
+pyo3_module(
+    name = "readback_extension",
+    srcs = ["readback_extension.rs"],
+    module = "_readback",
+    visibility = ["//visibility:private"],
+    deps = ["//ledare/spec/runner"],
+)
+
+# The check, through preparation.py, on what ngspice listed of the instances
+# of the probes of the merge request that added it, held to what readback.py
+# gave of them before it went (readback_test.py).
+py_test(
+    name = "readback_test",
+    size = "small",
+    srcs = ["readback_test.py"],
+    deps = [
+        ":preparation",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:gf180mcuD_estimated_diffusion_stress",
+        "//ledare/pdk:stress_estimates",
+        "//ledare/sim:readback",
+        "//ledare/sim:stress",
     ],
 )
 

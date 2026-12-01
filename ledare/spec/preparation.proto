@@ -55,7 +55,7 @@ message PreparedSession {
   reserved "stressed";
   // The source by which its deck reads back what ngspice simulated of
   // Ledare's estimate of each finger's stress after each seed's analyses
-  // (ledare/sim/readback.py, `Source.name`), with which a reader parses
+  // (ledare/sim/compile/readback.rs, `Source::name`), by which a reader parses
   // what it wrote; "" where it reads nothing back.
   string read_back = 10;
   // How many MOSFET instances its netlist writes, each module's times the

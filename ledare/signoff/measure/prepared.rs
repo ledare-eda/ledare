@@ -409,7 +409,7 @@ struct Compiler<'p> {
 impl Compiler<'_> {
     /// `simulation` compiled as a plan holds it, each deck reading back what
     /// ngspice simulated by `show`, as every process of the Python's did
-    /// (readback.py's `SOURCE`).
+    /// (the runner's readback.rs's `SOURCE`).
     fn compile(&mut self, simulation: &Simulation) -> Result<prepared_session::Prepared, Fault> {
         let key = simulation.fixture.encode_to_vec();
         if !self.extracted.contains_key(&key) {

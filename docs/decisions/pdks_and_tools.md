@@ -2346,7 +2346,15 @@ each device of a block at every level by its flat name, the crate
 `signoff_devices`' walk, which the readings' programs walk a block by and
 flat_devices.py wraps for the sign-off checks' fixtures and tests, an extension
 of its own, private to its package, so that they load no check's program's
-crates; and `ledare.sim.compile._subcircuits`
+crates; `ledare.spec._readback` (//ledare/spec:readback_extension), the check of
+what ngspice read back of Ledare's estimate of each finger's stress, the
+runner's crate's `readback`, by which a pool's rounds and the sign-off checks'
+prepared sessions hold a session, and which preparation.py wraps for the
+sessions simulated in process, an extension of its own, private to its package,
+not the sweep's `_runner`, so that the loop of a pool's stages and a test's
+calls load none of the runner's other steps, and which links the runner's crate
+whole, as `_runner` does, the check being a module of it, so that the runner's
+tools stay as they are; and `ledare.sim.compile._subcircuits`
 (//ledare/sim/compile:subcircuits_extension), a layout's reference netlist by
 the deck compiler's writer of SPICE, which subcircuits.py wraps for
 ledare/layout/dummies.py, an extension of its own, not the measurement
@@ -2364,9 +2372,13 @@ what the extension defines, its doc comments among them); an unoptimized
 extension in a fastbuild build (the rules and the spacing are called often and
 in small pieces); one extension (the lowering's records would carry the
 placement, a spec the layout's core, block code the report's messages, and the
-runner how reports are read); the expectation core in `_quantity` (the
-quantities' package depends on no other of Ledare's, as measurement.proto's
-messages would make it); a wheel built outside Bazel, by maturin.
+runner how reports are read); the read-back's check moved into a crate of its
+own, which `_readback`, the runner and the sign-off readers would each link
+(moving it would change the runner's and the sign-off readers' binaries, and
+rerun every pool's planning and reading actions); the expectation core in
+`_quantity` (the quantities' package depends on no other of Ledare's, as
+measurement.proto's messages would make it); a wheel built outside Bazel, by
+maturin.
 
 **ngspice built from source by Bazel.** Hermetic, relocatable, and usable with
 remote execution. Includes KLU and OSDI.

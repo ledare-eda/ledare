@@ -8,12 +8,12 @@
 use python_format::repr;
 use session_buffa_proto::ledare::sim::Output;
 
-/// BSIM4 instance parameters read back from ngspice (`readback.py`'s
-/// `PARAMETERS`).
+/// BSIM4 instance parameters read back from ngspice (the runner's
+/// readback.rs's `PARAMETERS`, which reads them).
 pub const PARAMETERS: [&str; 7] = ["w", "l", "sa", "sb", "nf", "delvto", "mulu0"];
 
 /// Suffix of the tag of a sample's read-back with every dealt value negated
-/// (`readback.py`'s `NEGATED`).
+/// (the runner's readback.rs's `NEGATED`).
 pub const NEGATED: &str = "n";
 
 /// A read-back's lines of a deck and the outputs that they write, each named
@@ -109,7 +109,7 @@ pub fn named(name: &str) -> Result<Source, String> {
 
 /// The tags of a seed's read-backs: its own, and with `negated` for a Monte
 /// Carlo sample (`seed > 0`), its circuit's with every dealt value negated
-/// (`ledare/sim/readback.py`'s `tags`).
+/// (ledare/spec/runner/readback.rs's `tags`, which reads them).
 pub fn tags(seed: u32, negated: bool) -> Vec<String> {
     if negated && seed > 0 {
         vec![seed.to_string(), format!("{seed}{NEGATED}")]

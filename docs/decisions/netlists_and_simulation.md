@@ -190,29 +190,29 @@ instance: every BSIM4 instance that ngspice built, by its flattened name, with
 its model and its w, l, sa, sb, nf, delvto and mulu0 as ngspice has them, by
 ngspice's own listing of them, `show m`, which a patch of ngspice's makes print
 each name whole and each value exactly after `set show_exact`
-(third_party/ngspice/README.md, "Patches"; `readback.Shown`,
-ledare/sim/readback.py), so that the list is ngspice's, not Ledare's reading of
-the text, and of a Monte Carlo sample that deals mismatch, then its circuit with
-every dealt value negated (`ledare_sign`, the entry "Mismatch is dealt by
-device: ..."), as the subcircuits add each finger's mismatch to the same delvto
-and mulu0, so that the mean of the two is the stress alone, to rounding, by no
-mapping of names to fingers and no coefficient of the PDK's. A reader holds each
-instance to `stress.shift` for its own w, l, sa and sb at the scale that its
-session's netlist carries, (0, 1) where sa or sb isn't above 0 or nf isn't 1, as
-the subcircuit takes it, within 1e-14 of the size of the terms that give it, as
-ngspice passes each `.param` on as 16 digits of text, which put the buck stage's
-256 extracted fingers within 2.2e-16 of it; it refuses an instance that isn't
-BSIM4's or of a MOSFET class's cell's model, by the model's name without
-ngspice's bin suffix, and a session whose netlist carries several scales; it
-holds ngspice's count of BSIM4 instances, and of those that the stress applies
-to by their sa, sb and nf as ngspice has them, to the MOSFET instances and the
-fingers that the netlister wrote, each module's times the times that the deck
-places it (`spice_writer.Mosfets`, `PreparedSession.mosfets` and `fingers`), so
-that a finger whose sa and sb didn't reach ngspice, of which ngspice's own
-geometry takes no stress, fails; it refuses a value, a mean or a bound that
-isn't finite, as two near the largest double's overflow their mean and its
-bound, and inf > inf would pass them; and it records the scale that ngspice's
-delvto shows, in full: the session's where each finger's delvto is the
+(third_party/ngspice/README.md, "Patches"; ledare/sim/readback.py, and the
+runner's readback.rs, `shown`), so that the list is ngspice's, not Ledare's
+reading of the text, and of a Monte Carlo sample that deals mismatch, then its
+circuit with every dealt value negated (`ledare_sign`, the entry "Mismatch is
+dealt by device: ..."), as the subcircuits add each finger's mismatch to the
+same delvto and mulu0, so that the mean of the two is the stress alone, to
+rounding, by no mapping of names to fingers and no coefficient of the PDK's. A
+reader holds each instance to `stress.shift` for its own w, l, sa and sb at the
+scale that its session's netlist carries, (0, 1) where sa or sb isn't above 0 or
+nf isn't 1, as the subcircuit takes it, within 1e-14 of the size of the terms
+that give it, as ngspice passes each `.param` on as 16 digits of text, which put
+the buck stage's 256 extracted fingers within 2.2e-16 of it; it refuses an
+instance that isn't BSIM4's or of a MOSFET class's cell's model, by the model's
+name without ngspice's bin suffix, and a session whose netlist carries several
+scales; it holds ngspice's count of BSIM4 instances, and of those that the
+stress applies to by their sa, sb and nf as ngspice has them, to the MOSFET
+instances and the fingers that the netlister wrote, each module's times the
+times that the deck places it (`spice_writer.Mosfets`, `PreparedSession.mosfets`
+and `fingers`), so that a finger whose sa and sb didn't reach ngspice, of which
+ngspice's own geometry takes no stress, fails; it refuses a value, a mean or a
+bound that isn't finite, as two near the largest double's overflow their mean
+and its bound, and inf > inf would pass them; and it records the scale that
+ngspice's delvto shows, in full: the session's where each finger's delvto is the
 estimate's at it, and none of a finger whose shift at scale 1 is within the
 bound of 0, which every scale gives, as at SA and SB of the reference's
 distance, or of other SA and SB whose OD is the reference's. A deck on such a

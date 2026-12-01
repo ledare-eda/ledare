@@ -92,28 +92,12 @@ py_library(
 )
 
 # What ngspice simulated of Ledare's estimate of each finger's stress, read
-# back from its state, and its check against `stress.shift`.
+# back from its state, and the error of a session whose read-back the
+# runner's crate's check refuses (readback.py).
 py_library(
     name = "readback",
     srcs = ["readback.py"],
-    deps = [
-        ":kernel_lib",
-        ":stress",
-    ],
-)
-
-py_test(
-    name = "readback_test",
-    size = "small",
-    srcs = ["readback_test.py"],
-    deps = [
-        ":readback",
-        ":stress",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:gf180mcuD_estimated_diffusion_stress",
-        "//ledare/pdk:stress_estimates",
-    ],
+    deps = [":kernel_lib"],
 )
 
 py_test(

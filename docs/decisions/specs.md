@@ -4947,11 +4947,11 @@ forfeit per-type caching: changing `code_transition`'s plan would also recompile
 **Every session's result reaches a search's advance or an extraction after what
 it read back of each finger's stress is held to the estimate, by the
 coefficients that `ledare/spec/dut` writes, as `preparation.check_read_back`
-holds a call's alone (`readback.rs`, a port of ledare/sim/readback.py's
-`checked` in its words, which the sign-off checks' reading keeps, so that a
-change to the one is a change to the other), and after each analysis's raw plot
-is decoded with `raw_plot` (`spec_decode`: `results.rs` and `lookup.rs`) by the
-fixture's nets, ground, voltage sources and the stage's planned probes
+holds a call's alone, by the same check (`readback.rs`, which the sign-off
+checks' reading calls too and preparation.py through `ledare.spec._readback`, in
+the words of the Python check that it replaced), and after each analysis's raw
+plot is decoded with `raw_plot` (`spec_decode`: `results.rs` and `lookup.rs`) by
+the fixture's nets, ground, voltage sources and the stage's planned probes
 (`--plans`, from each simulated round's uncompiled `<type>_plans.binpb`, keeping
 the lookup out of every plan and first-round call); a session that fails either
 fails an advance's round, as a sign-off check's pool's planning fails, and

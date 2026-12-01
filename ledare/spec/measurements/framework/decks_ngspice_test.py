@@ -48,6 +48,7 @@ from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground, inout, inp, out
 from ledare.sim import kernel, raw_testing, readback, session_pb2
 from ledare.sim.gradient import Gradient, Place, Places
+from ledare.spec import preparation
 from ledare.spec.conditions import Condition
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.framework import measured
@@ -845,6 +846,31 @@ def _pair(pdk: Pdk) -> Block:
     return netlist.build("pair", [ground(GROUND)])
 
 
+# What ledare/sim/readback.py gave of the read-back's cases, as main
+# 95a3a85d6 has it, which the runner's crate, through preparation.py, is held
+# to exactly, as it ports readback.py's words and arithmetic and ngspice
+# gives the same values of one request on one machine: the words of the
+# fingers' session held to coefficients twice the copy's, after its
+# invocation and session, and the whole results of the finger whose sa
+# doesn't reach ngspice, with ngspice's counts held and without.
+_DOUBLED = (
+    "ngspice didn't simulate Ledare's estimate of each finger's stress as its "
+    "netlist states it: seed 0: m.xb.x0.m0 (nfet_03v3.5): delvto "
+    "-0.014295931973681331, where the estimate at scale 1 gives "
+    "-0.02859186394736267 (and 1 more)"
+)
+_LOST_COUNTED = preparation.Checked(
+    instances=2,
+    fingers=0,
+    scales=frozenset(),
+    problems=(
+        "seed 0: the stress applies to 0 of ngspice's instances, by their sa, "
+        "sb and nf, where the netlist writes 2 such fingers",
+    ),
+)
+_LOST = preparation.Checked(instances=2, fingers=0, scales=frozenset(), problems=())
+
+
 class ReadBackTest(unittest.TestCase):
     """What ngspice simulated of Ledare's estimate of each finger's stress,
     on gf180mcuD, whose subcircuits take its scale, held to the estimate."""
@@ -887,8 +913,14 @@ class ReadBackTest(unittest.TestCase):
             with self.assertRaisesRegex(
                 readback.ReadbackError,
                 r"seed 0: m.x[ab].x0.m0 \(nfet_03v3\.\d+\): delvto .* \(and 1 more\)",
-            ):
+            ) as raised:
                 _run(_fingers(_GF), Op())
+        planned = _compiled(_fingers(_GF), Simulation((Op(),)))
+        session = f"{fixture_proto(_fingers(_GF)).testbench.top}: session "
+        self.assertEqual(
+            str(raised.exception),
+            f"{session}{planned.session.digest}: {_DOUBLED}",
+        )
 
     def test_a_finger_whose_sa_doesnt_reach_ngspice_fails(self) -> None:
         """A deck whose finger loses its sa between the netlist and ngspice,
@@ -901,7 +933,7 @@ class ReadBackTest(unittest.TestCase):
         self.assertEqual(planned.request.deck.count(" sa=9.4e-07 "), 1)
         planned.request.deck = planned.request.deck.replace(" sa=9.4e-07 ", " ")
         outputs = _executed(planned)
-        found = readback.checked(
+        found = preparation.checked(
             outputs,
             planned.session.read_back,
             [0],
@@ -918,8 +950,9 @@ class ReadBackTest(unittest.TestCase):
                 "sa, sb and nf, where the netlist writes 2 such fingers",
             ),
         )
+        self.assertEqual(found, _LOST_COUNTED)
         # Its records alone pass: each finger as ngspice has it.
-        alone = readback.checked(
+        alone = preparation.checked(
             outputs,
             planned.session.read_back,
             [0],
@@ -928,6 +961,7 @@ class ReadBackTest(unittest.TestCase):
             stress_estimates.coefficients(_GF),
         )
         self.assertEqual((alone.problems, alone.instances, alone.fingers), ((), 2, 0))
+        self.assertEqual(alone, _LOST)
 
 
 if __name__ == "__main__":

@@ -16,7 +16,7 @@ from typing import Protocol
 
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, stress_estimates
-from ledare.sim import kernel, readback, session_pb2
+from ledare.sim import kernel, session_pb2
 from ledare.sim.compile import compile_pb2
 from ledare.spec import preparation
 from ledare.spec.measurements import protocol_pb2
@@ -82,7 +82,7 @@ def simulated(
             {wave.name: wave.raw for wave in result.waveforms},
             lambda: stress_estimates.coefficients(pdk),
             invocation,
-            seeds=readback.seeds(
+            seeds=preparation.seeds(
                 [output.name for output in simulation.request.outputs]
             ),
         )

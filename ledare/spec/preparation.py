@@ -4,7 +4,9 @@
 """A pool's stage merged by the merge tool that a pool's `LedareMerge`
 actions run (`merge`, ledare/spec/merge), and a session that read back what
 ngspice simulated of Ledare's estimate of each finger's stress held to it
-(`check_read_back`): what the loop of a pool's stages in process
+(`check_read_back`) by the runner's crate's check
+(ledare/spec/runner/readback.rs, `checked`), through its extension,
+`ledare.spec._readback`: what the loop of a pool's stages in process
 (stages.py) and a session simulated in process, a sweep's and a test's
 (ledare/spec/measurements/framework/sessions.py), take of the pool's
 Python, whose catalog, planning and reading the Rust programs replaced
@@ -15,14 +17,101 @@ from __future__ import annotations
 import functools
 import subprocess
 import tempfile
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from python.runfiles import runfiles
 
 from ledare import runfiles as ledare_runfiles
 from ledare.sim import readback, stress
-from ledare.spec import preparation_pb2
+from ledare.spec import _readback, preparation_pb2
+
+
+@dataclass(frozen=True)
+class Checked:
+    """What a session's read-backs showed: how many BSIM4 instances they
+    read, a sample's once, how many of them took a stress (sa and sb above
+    0, nf 1), the scales that their delvto shows, and each problem, naming
+    the instance and what ngspice had."""
+
+    instances: int = 0
+    fingers: int = 0
+    scales: frozenset[float] = frozenset()
+    problems: tuple[str, ...] = ()
+
+
+def checked(
+    outputs: Mapping[str, bytes],
+    read_back: str,
+    seeds: Sequence[int],
+    negated: bool,
+    scales: Collection[float],
+    cells: Mapping[str, stress.Coefficients],
+    *,
+    mosfets: int | None = None,
+    fingers: int | None = None,
+) -> Checked:
+    """The runner's crate's check of a session's result, its `outputs` by
+    their names, which the source called `read_back` wrote: of each of
+    `seeds`, and with `negated`, of a sample's circuit with every dealt
+    value negated too, each instance held to the estimate at the scale of
+    `scales`, those that its netlist carries, by `cells`' coefficients, and
+    where given, ngspice's counts of its instances to `mosfets` and
+    `fingers`. A readback.ReadbackError, in the crate's words, where the
+    result has no read-back that reads or another source wrote it.
+
+    It takes a session's limits, as the pools do, which differ from the
+    Python check that the crate replaced (ledare/sim/readback.py, until
+    step 8) only where no session reaches them:
+
+    - a read-back is UTF-8 text, and its numbers are of ASCII digits, as
+      ngspice's %.17g writes them: one of other bytes is refused, as one
+      of other digits is no number, where the Python raised a
+      UnicodeDecodeError, and read Unicode digits as Python's `float`
+      does;
+    - a finger of no width takes no shift, and passes where its delvto and
+      mulu0 are 0 and 1, as the crate's division by its width gives an
+      infinite ratio, where the Python raised a ZeroDivisionError;
+    - `seeds`, `mosfets` and `fingers` are a session's uint32 fields: a
+      negative one, or one beyond 4294967295, raises an OverflowError, as
+      the extension converts it, where the Python named it in a problem or
+      found no read-back of it."""
+    try:
+        instances, shifted, shown, problems = _readback.checked(
+            dict(outputs),
+            read_back,
+            list(seeds),
+            negated,
+            list(scales),
+            {
+                cell: (c.kvth0, c.ku0, c.wkvth0, c.wku0, c.reference)
+                for cell, c in cells.items()
+            },
+            mosfets,
+            fingers,
+        )
+    except ValueError as error:
+        raise readback.ReadbackError(str(error)) from None
+    return Checked(instances, shifted, frozenset(shown), tuple(problems))
+
+
+def raise_problems(found: Checked, session: str) -> None:
+    """Raises a readback.ReadbackError of `found`'s problems, of `session`,
+    in the runner's crate's words, if it has any."""
+    error = _readback.problems(list(found.problems), session)
+    if error is not None:
+        raise readback.ReadbackError(error)
+
+
+def seeds(names: Iterable[str]) -> list[int]:
+    """The seeds whose analyses a result's outputs, by their `names`, hold,
+    each `<seed>_<index>.raw`, each once, in increasing order: of ASCII
+    digits, and within a session's uint32 seed, as the deck compiler names
+    them. A name of a seed beyond it names none, as the pools take it (the
+    runner's crate's `seeds`), where the Python check that the crate
+    replaced gave it."""
+    return _readback.seeds(list(names))
 
 
 def check_read_back(
@@ -40,13 +129,13 @@ def check_read_back(
     `stressed`, its invocation's, carries of it, and ngspice's counts of its
     instances to those that its netlist wrote (`PreparedSession.mosfets` and
     `fingers`), of each of `seeds`, or of the session's own seed alone where
-    none are given; raises a `readback.ReadbackError` where ngspice simulated
-    it otherwise or wrote no read-back that reads, naming the invocation
-    `invocation`, the session and the instance, so that no measurement reads
-    such a session, and a ValueError where no coefficients are given. A
-    session that read nothing back passes. As the runner's crate holds a
-    pool's sessions, of their own seeds (ledare/spec/runner/readback.rs), and
-    a call simulated in process its session's every seed
+    none are given (`checked`); raises a `readback.ReadbackError` where
+    ngspice simulated it otherwise or wrote no read-back that reads, naming
+    the invocation `invocation`, the session and the instance, so that no
+    measurement reads such a session, and a ValueError where no coefficients
+    are given. A session that read nothing back passes. As the runner's
+    crate holds a pool's sessions, of their own seeds, and a call simulated
+    in process its session's every seed
     (ledare/spec/measurements/framework/sessions.py)."""
     if not session.read_back:
         return
@@ -65,7 +154,7 @@ def check_read_back(
     }
     label = f"{invocation}: session {session.digest}"
     try:
-        found = readback.checked(
+        found = checked(
             raw,
             session.read_back,
             [session.seed] if seeds is None else list(seeds),
@@ -78,7 +167,7 @@ def check_read_back(
     except readback.ReadbackError as error:
         # A read-back that doesn't read, or none, named as a problem is.
         raise type(error)(f"{label}: {error}") from error
-    readback.raise_problems(found, label)
+    raise_problems(found, label)
 
 
 _MERGE = ledare_runfiles.own_path("ledare/spec/merge/preparation_merge")

@@ -221,4 +221,4 @@ its file's own).
 6. Run `//third_party/ngspice:show_exact_test`. A release that changes `show`'s
    default output fails it: check the difference against an unpatched build of
    the release, and that Ledare's read-back still parses `show_exact`'s output
-   (ledare/sim/readback.py, `shown`), before updating its `_DEFAULT`.
+   (ledare/spec/runner/readback.rs, `shown`), before updating its `_DEFAULT`.

@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Unit tests for `ledare/sim/compile`'s leaf modules (`gradient`, `stress`,
-//! `readback`), covering `stress_test.py`, `readback_test.py`'s command/tag/
-//! named cases, `spice_writer`'s `_stress`/`_counted`, and Python float
+//! `readback`), covering `stress_test.py`, the read-back's commands, tags
+//! and sources, `spice_writer`'s `_stress`/`_counted`, and Python float
 //! spelling edge cases (`-0.0`, subnormals, exponent boundaries, ties).
 
 use std::collections::HashSet;
@@ -1030,7 +1030,7 @@ fn readback_commands_tags_and_named_refusals() {
     assert_eq!(readback::tags(3, false), vec!["3"]);
     assert_eq!(readback::tags(3, true), vec!["3", "3n"]);
 
-    // Known source lookup and refusals matching readback.py's `named`.
+    // Known source lookup and refusals (`named`).
     let source = readback::named("show").unwrap();
     assert_eq!(source, Source::Shown);
     assert_eq!(source.name(), "show");
@@ -1051,7 +1051,7 @@ fn readback_commands_tags_and_named_refusals() {
         "unknown read-back source \"it's\" (known: 'show')"
     );
 
-    // Shown.written commands and outputs matching readback_test.py.
+    // `Shown`'s written commands and outputs.
     assert_eq!(
         source.written("3n", "@LEDARE_OUTPUT@"),
         Written {
