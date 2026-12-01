@@ -28,33 +28,25 @@ from blocks.current_dac.measurements.code_transition_pb2 import (
     CodeTransitionParameters,
 )
 from ledare.circuit import circuit_pb2
-from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
-from ledare.schematic import parts
-from ledare.schematic.schematic import Block, Netlist, ground
-from ledare.sim import kernel
-from ledare.spec.conditions import nominal
-from ledare.spec.measurements import analysis, protocol_pb2
+from ledare.spec.measurements import analysis
 from ledare.spec.measurements.figure_pb2 import Curve, Figure, Side
-from ledare.spec.measurements.framework.compile_rust import compile_responses
-from ledare.spec.measurements.framework.decode import fixture_view, simulation_result
-from ledare.spec.measurements.framework.protocol import (
-    condition_proto,
-    fixture_proto,
-)
-from ledare.spec.measurements.harness import program, run
 from ledare.spec.measurements.measurement_type import Fixture, Op, Results, Tran
 from ledare.spec.measurements.protocol import (
-    pack,
     results_of,
     unpack,
 )
 from ledare.spec.measurements.roles_pb2 import Net, Source
+from ledare.spec.measurements.testing.testing import (
+    Block,
+    Netlist,
+    executed,
+    fixture,
+    ground,
+    parts,
+)
 
 _REFERENCE_A = 5e-6
-# The nominal condition, which a plan is given and reads nothing of.
-(_CONDITION,) = nominal.resolve(pdk_lib.load("gf180mcuD"))
-_PDK = pdk_lib.load("gf180mcuD")
 _SUPPLY_V = 3.3
 _CONTROLS = ("VA", "VAN", "VB", "VBN", "VC", "VCN")
 _PROGRAM = os.environ["MEASUREMENT_PROGRAM_RLOCATION"]
@@ -95,7 +87,7 @@ def _fixture_block() -> Block:
 
 
 def _fixture() -> Fixture:
-    return Fixture(fixture_view(fixture_proto(_fixture_block())))
+    return fixture(_fixture_block())
 
 
 def _parameters(**given: object) -> CodeTransitionParameters:
@@ -345,80 +337,12 @@ def _run_program_with_results(
 ) -> tuple[Transition, Figure, Results]:
     """Plans, simulates, extracts and shows `parameters` on `testbench`
     through `code_transition_program`, also returning the raw `Results`."""
-    fixture = fixture_proto(testbench)
-    view = fixture_view(fixture, _PDK.descriptor)
-    path = program(_PROGRAM)
-
-    def call(request: protocol_pb2.Request) -> protocol_pb2.Response:
-        requests = protocol_pb2.Requests(
-            views={"dac": view},
-            requests=[request],
-        )
-        responses = run(path, requests)
-        if request.WhichOneof("call") in ("plan", "advance"):
-            compile_inputs = protocol_pb2.CompileInputs(
-                pdk=_PDK.descriptor,
-                fixtures={"dac": fixture},
-                calls=[
-                    protocol_pb2.CompileCall(
-                        id=request.id,
-                        fixture="dac",
-                        condition=condition_proto(_CONDITION),
-                    )
-                ],
-            )
-            responses = compile_responses(compile_inputs, responses)
-        (response,) = responses.responses
-        return response
-
-    planned = call(
-        protocol_pb2.Request(
-            id="plan",
-            parameters=pack(parameters),
-            fixture="dac",
-            plan=protocol_pb2.Plan(),
-        )
-    )
-    assert planned.WhichOneof("outcome") == "planned", planned
-    ngspice, environment = kernel.ngspice()
-    results = [
-        simulation_result(
-            sim.session,
-            kernel.execute(
-                sim.request,
-                pdk_lib.models_root(_PDK),
-                ngspice,
-                environment,
-                timeout=60,
-            ),
-            fixture,
-            _PDK.descriptor,
-            sim.probes,
-        )
-        for sim in planned.planned.simulations
-    ]
-    extracted = call(
-        protocol_pb2.Request(
-            id="extract",
-            parameters=pack(parameters),
-            fixture="dac",
-            extract=protocol_pb2.Extract(results=results),
-        )
-    )
-    assert extracted.WhichOneof("outcome") == "result", extracted
-    shown = call(
-        protocol_pb2.Request(
-            id="show",
-            parameters=pack(parameters),
-            fixture="dac",
-            show=protocol_pb2.Show(results=results, result=extracted.result),
-        )
-    )
-    assert shown.WhichOneof("outcome") == "figure", shown
+    ran = executed(_PROGRAM, parameters, testbench, show=True)
+    assert ran.figure is not None
     return (
-        unpack(extracted.result, Transition),
-        shown.figure,
-        results_of(results, protocol_pb2.Extract().state),
+        unpack(ran.result, Transition),
+        ran.figure,
+        results_of(ran.simulations),
     )
 
 

@@ -12,8 +12,9 @@ bindings of the type's roles to the fixture's nets and elements, and the type's
 parameters. Ledare's measurement API and test harness
 (`@ledare//ledare/spec/measurements:harness_library`) live in
 `ledare/spec/measurements`, its library of types in
-`ledare/spec/measurements/library`, and the framework's deck compiler, decoder
-and in-process test helpers in `ledare/spec/measurements/framework`; a block's
+`ledare/spec/measurements/library`, the public `testonly` measurement-testing
+facade in `ledare/spec/measurements/testing`, and the framework's internal deck
+compiler, decoder and helpers in `ledare/spec/measurements/framework`; a block's
 own types are in its `measurements/` directory, as the OTA's AmplifierSwing
 (`blocks/ota/measurements/amplifier_swing.py`) and the RC low-pass's
 InputCapacitance (`blocks/rc_lowpass/measurements/input_capacitance.py`), and
@@ -493,30 +494,45 @@ request messages from Python (`fixture_proto(testbench)`,
 the runner's Rust decoder) builds `FixtureView`s (`fixture_view`) and decodes a
 planned simulation's raw solver results into a decoded `SimulationResult`
 (`simulation_result`) for standalone callers (`framework/measured.py`,
-`data_run.answered_alone` and tests).
+`data_run.answered_alone` and Ledare's internal tests).
 
 ## Testing a type
 
-Run it as its program, which `harness.py` does without the runner: a test that
-depends on the program (`data`) gives it requests and reads its responses. Pass
-the program's `$(rlocationpath ...)` to the test, for example in its
-`MEASUREMENT_PROGRAM` environment variable.
+For unit tests that live beside a custom measurement type, depend on Ledare's
+`testonly` measurement-testing facade
+(`@ledare//ledare/spec/measurements/testing`) and pass the measurement's
+`$(rlocationpath :<name>_program)` through an environment variable such as
+`MEASUREMENT_PROGRAM_RLOCATION`:
 
 ```python
-plans = run(program(os.environ["MEASUREMENT_PROGRAM"]), requests)
-compiled = compile_responses(compile_inputs, plans)
+from ledare.spec.measurements.testing import testing
+
+bench = ...  # ideal circuit built with testing.Netlist / testing.parts
+packed = testing.measured(os.environ["MEASUREMENT_PROGRAM_RLOCATION"], parameters, bench)
+```
+
+`testing` provides `Block`, `Netlist`, `ground`, and `parts` for ideal synthetic
+testbenches, `fixture`/`fixture_view` for pure `plan`/`extract` unit tests,
+`call`/`planned`/`simulate`/`simulate_plans` for stage-level protocol tests, and
+`Executed`/`executed`/`measured`/`shown` for end-to-end ngspice runs (bundling
+ngspice and PDK runfiles). Because it is a `testonly` subpackage, no production
+measurement or block target can depend on it, and
+`@ledare//ledare/spec/measurements` stays strictly decoupled from Ledare's
+simulator, PDK, and schematic packages.
+
+For low-level request/response testing without simulation, run the program
+directly through `harness.py`
+(`@ledare//ledare/spec/measurements:harness_library`):
+
+```python
+responses = run(program(os.environ["MEASUREMENT_PROGRAM_RLOCATION"]), requests)
 ```
 
 and
 `bazel run @ledare//ledare/spec/measurements:harness -- --program=<path> --requests=<file>`
-prints the responses to a file of requests; `framework/measured.py` measures an
-instance through its program, planned, compiled through the deck compiler's
-`compile_responses`, simulated, of a search advanced stage by stage, and
-extracted, at the nominal condition or one that the test gives, a gradient's
-too. Ledare's library is tested on fixtures of its own, whose figures their
-circuits give (`library/library_test.py`; the comparators' on an ideal
-comparator and on a latch of gf180mcuD's transistors,
-`library/comparator_cycles_test.py` and `library/comparator_latch_test.py`).
+prints the responses to a file of requests. Ledare's own library types are
+tested in-repo on synthetic fixtures (`library/library_test.py`,
+`library/comparator_cycles_test.py`, `library/comparator_latch_test.py`).
 
 A test or a script that measures a block's bench beyond its spec, at a finer
 step or with its edges skewed, runs the bench's instances as the spec's tests

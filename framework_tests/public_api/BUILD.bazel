@@ -70,6 +70,7 @@ py_test(
         "//ledare/spec/measurements:harness_library",
         "//ledare/spec/measurements:protocol_py_pb2",
         "//ledare/spec/measurements:roles_py_pb2",
+        "//ledare/spec/measurements/testing",
     ],
 )
 

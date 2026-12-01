@@ -29,32 +29,27 @@ from blocks.buck_stage.measurements.converter_period_pb2 import (
     ConverterPeriodResult,
 )
 from ledare.circuit import circuit_pb2
-from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
-from ledare.schematic import parts
-from ledare.schematic.schematic import Block, Netlist, ground
-from ledare.sim import kernel
-from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurements import analysis, protocol_pb2
 from ledare.spec.measurements.figure_pb2 import CurveKind, Figure, Side
-from ledare.spec.measurements.framework.compile_rust import compile_responses
-from ledare.spec.measurements.framework.decode import fixture_view, simulation_result
-from ledare.spec.measurements.framework.protocol import (
-    condition_proto,
-    fixture_proto,
-)
-from ledare.spec.measurements.harness import program, run
 from ledare.spec.measurements.measurement_type import Result, Simulation, Tran
 from ledare.spec.measurements.protocol import (
     pack,
     results_of,
-    simulation_proto,
     unpack,
 )
 from ledare.spec.measurements.roles_pb2 import Net, Source
-from ledare.spec.preparation_pb2 import WorkflowState
+from ledare.spec.measurements.testing.testing import (
+    Block,
+    Netlist,
+    call,
+    executed,
+    ground,
+    parts,
+    planned,
+    simulate_plans,
+)
 
-_PDK = pdk_lib.load("gf180mcuD")
 _PROGRAM = os.environ["MEASUREMENT_PROGRAM_RLOCATION"]
 
 _V = 2.0
@@ -156,78 +151,11 @@ def _parameters(*, periods: int = 12) -> ConverterPeriodParameters:
     )
 
 
-def _call(
-    request: protocol_pb2.Request,
-    testbench: Block | None = None,
-    *,
-    condition: Condition | None = None,
-) -> protocol_pb2.Response:
-    """The program's response to `request`, on `testbench` (default: the ideal
-    converter), compiling `plan` and `advance` responses through the deck
-    compiler."""
-    bench = _converter() if testbench is None else testbench
-    fixture = fixture_proto(bench)
-    requests = protocol_pb2.Requests(
-        views={"converter": fixture_view(fixture, _PDK.descriptor)},
-        requests=[request],
-    )
-    responses = run(program(_PROGRAM), requests)
-    if request.WhichOneof("call") in ("plan", "advance"):
-        assert condition is not None
-        compile_inputs = protocol_pb2.CompileInputs(
-            pdk=_PDK.descriptor,
-            fixtures={"converter": fixture},
-            calls=[
-                protocol_pb2.CompileCall(
-                    id=request.id,
-                    fixture="converter",
-                    condition=condition_proto(condition),
-                )
-            ],
-        )
-        responses = compile_responses(compile_inputs, responses)
-    (response,) = responses.responses
-    return response
-
-
 def _planned(
     parameters: ConverterPeriodParameters, testbench: Block | None = None
 ) -> protocol_pb2.Response:
-    (condition,) = nominal.resolve(_PDK)
-    return _call(
-        protocol_pb2.Request(
-            id="plan",
-            parameters=pack(parameters),
-            fixture="converter",
-            plan=protocol_pb2.Plan(),
-        ),
-        testbench=testbench,
-        condition=condition,
-    )
-
-
-def _simulate_planned(
-    planned: protocol_pb2.Planned,
-    testbench: Block,
-) -> list[protocol_pb2.SimulationResult]:
-    ngspice, environment = kernel.ngspice()
-    fixture = fixture_proto(testbench)
-    return [
-        simulation_result(
-            simulation.session,
-            kernel.execute(
-                simulation.request,
-                pdk_lib.models_root(_PDK),
-                ngspice,
-                environment,
-                timeout=60,
-            ),
-            fixture,
-            _PDK.descriptor,
-            simulation.probes,
-        )
-        for simulation in planned.simulations
-    ]
+    bench = _converter() if testbench is None else testbench
+    return planned(_PROGRAM, parameters, bench)
 
 
 def _run_program(
@@ -236,31 +164,10 @@ def _run_program(
     """Plans, simulates, extracts and shows `parameters` on `testbench`
     through `converter_period_program`, also returning the transient `Result`."""
     bench = _converter() if testbench is None else testbench
-    planned = _planned(parameters, testbench=bench)
-    assert planned.WhichOneof("outcome") == "planned", planned
-    results = _simulate_planned(planned.planned, bench)
-    extracted = _call(
-        protocol_pb2.Request(
-            id="extract",
-            parameters=pack(parameters),
-            fixture="converter",
-            extract=protocol_pb2.Extract(results=results),
-        ),
-        testbench=bench,
-    )
-    assert extracted.WhichOneof("outcome") == "result", extracted
-    shown = _call(
-        protocol_pb2.Request(
-            id="show",
-            parameters=pack(parameters),
-            fixture="converter",
-            show=protocol_pb2.Show(results=results, result=extracted.result),
-        ),
-        testbench=bench,
-    )
-    assert shown.WhichOneof("outcome") == "figure", shown
-    tran = results_of(results, WorkflowState()).sessions[0][0]
-    return unpack(extracted.result, ConverterPeriodResult), shown.figure, tran
+    ran = executed(_PROGRAM, parameters, bench, show=True)
+    assert ran.figure is not None
+    tran = results_of(ran.simulations).sessions[0][0]
+    return unpack(ran.result, ConverterPeriodResult), ran.figure, tran
 
 
 def _measured() -> ConverterPeriodResult:
@@ -618,76 +525,35 @@ class ConverterPeriodTest(unittest.TestCase):
         # One period only: `plan` refuses it (tested above), and `show` with
         # `extract`'s result draws one period and passes `figure.check`.
         bench = _converter()
-        (condition,) = nominal.resolve(_PDK)
-        bench_fixture = fixture_proto(bench)
-        (compiled_resp,) = compile_responses(
-            protocol_pb2.CompileInputs(
-                pdk=_PDK.descriptor,
-                fixtures={"converter": bench_fixture},
-                calls=[
-                    protocol_pb2.CompileCall(
-                        id="one",
-                        fixture="converter",
-                        condition=condition_proto(condition),
-                    )
-                ],
-            ),
-            protocol_pb2.Responses(
-                responses=[
-                    protocol_pb2.Response(
-                        id="one",
-                        planned=protocol_pb2.Planned(
-                            plans=[
-                                simulation_proto(
-                                    Simulation(
-                                        analyses=(Tran(_EDGE, _T, max_step_s=_EDGE),)
-                                    )
-                                )
-                            ]
-                        ),
-                    )
-                ]
-            ),
-        ).responses
-        assert compiled_resp.WhichOneof("outcome") == "planned", compiled_resp
-        (sim,) = compiled_resp.planned.simulations
-        ngspice, environment = kernel.ngspice()
-        sim_res = simulation_result(
-            sim.session,
-            kernel.execute(
-                sim.request,
-                pdk_lib.models_root(_PDK),
-                ngspice,
-                environment,
-                timeout=60,
-            ),
-            bench_fixture,
-            _PDK.descriptor,
-            sim.probes,
+        (sim_res,) = simulate_plans(
+            [Simulation(analyses=(Tran(_EDGE, _T, max_step_s=_EDGE),))],
+            bench,
         )
         one_params = _parameters(periods=1)
-        extracted_one = _call(
+        extracted_one = call(
+            _PROGRAM,
+            bench,
             protocol_pb2.Request(
                 id="extract_one",
                 parameters=pack(one_params),
                 fixture="converter",
                 extract=protocol_pb2.Extract(results=[sim_res]),
             ),
-            testbench=bench,
         )
         assert extracted_one.WhichOneof("outcome") == "result", extracted_one
-        shown_one_resp = _call(
+        shown_one_resp = call(
+            _PROGRAM,
+            bench,
             protocol_pb2.Request(
                 id="show_one",
                 parameters=pack(one_params),
                 fixture="converter",
                 show=protocol_pb2.Show(results=[sim_res], result=extracted_one.result),
             ),
-            testbench=bench,
         )
         assert shown_one_resp.WhichOneof("outcome") == "figure", shown_one_resp
         shown_one = shown_one_resp.figure
-        tran_one = results_of([sim_res], WorkflowState()).sessions[0][0]
+        tran_one = results_of([sim_res]).sessions[0][0]
         expected_one_x, expected_one_y = _expected_period_min_neg(tran_one, 1, _T)
         self.assertTrue(shown_one.HasField("open_x"))
         self.assertEqual(shown_one.open_x.low, 0.0)

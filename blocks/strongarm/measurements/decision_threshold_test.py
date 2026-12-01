@@ -28,24 +28,10 @@ from blocks.strongarm.measurements.decision_threshold_pb2 import (
     DecisionThresholdState,
 )
 from ledare.circuit import circuit_pb2
-from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import value_in
-from ledare.schematic import parts
-from ledare.schematic.schematic import Block, Netlist, ground
-from ledare.sim import kernel
-from ledare.sim.compile import compile_pb2
-from ledare.spec import preparation_pb2
-from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurements import analysis, protocol_pb2
 from ledare.spec.measurements import figure as figure_lib
 from ledare.spec.measurements.figure_pb2 import CurveKind, Figure, Side
-from ledare.spec.measurements.framework.compile_rust import compile_responses
-from ledare.spec.measurements.framework.decode import fixture_view, simulation_result
-from ledare.spec.measurements.framework.protocol import (
-    condition_proto,
-    fixture_proto,
-)
-from ledare.spec.measurements.harness import program, run
 from ledare.spec.measurements.protocol import (
     pack,
     results_of,
@@ -53,8 +39,17 @@ from ledare.spec.measurements.protocol import (
     unpack,
 )
 from ledare.spec.measurements.roles_pb2 import Net, Source
+from ledare.spec.measurements.testing.testing import (
+    Block,
+    Netlist,
+    call,
+    executed,
+    ground,
+    parts,
+    planned,
+    simulate,
+)
 
-_PDK = pdk_lib.load("gf180mcuD")
 _PROGRAM = os.environ["MEASUREMENT_PROGRAM_RLOCATION"]
 
 _V = 2.0
@@ -129,132 +124,18 @@ def _parameters() -> DecisionThresholdParameters:
     )
 
 
-def _call_program(
-    testbench: Block,
-    request: protocol_pb2.Request,
-    *,
-    condition: Condition | None = None,
-) -> protocol_pb2.Response:
-    fixture = fixture_proto(testbench)
-    requests = protocol_pb2.Requests(
-        views={"fixture": fixture_view(fixture, _PDK.descriptor)},
-        requests=[request],
-    )
-    responses = run(program(_PROGRAM), requests)
-    if request.WhichOneof("call") in ("plan", "advance"):
-        assert condition is not None
-        compile_inputs = protocol_pb2.CompileInputs(
-            pdk=_PDK.descriptor,
-            fixtures={"fixture": fixture},
-            calls=[
-                protocol_pb2.CompileCall(
-                    id=request.id,
-                    fixture="fixture",
-                    condition=condition_proto(condition),
-                )
-            ],
-        )
-        responses = compile_responses(compile_inputs, responses)
-    (response,) = responses.responses
-    return response
-
-
-def _simulate(
-    planned: protocol_pb2.Planned,
-    fixture: compile_pb2.Fixture,
-) -> list[protocol_pb2.SimulationResult]:
-    ngspice, environment = kernel.ngspice()
-    return [
-        simulation_result(
-            sim.session,
-            kernel.execute(
-                sim.request,
-                pdk_lib.models_root(_PDK),
-                ngspice,
-                environment,
-                timeout=60,
-            ),
-            fixture,
-            _PDK.descriptor,
-            sim.probes,
-        )
-        for sim in planned.simulations
-    ]
-
-
 def _run_staged_program(
     testbench: Block, parameters: DecisionThresholdParameters
 ) -> tuple[list[protocol_pb2.SimulationResult], DecisionThresholdResult, Figure]:
     """Plans, simulates, advances through all stages, extracts and shows
     `parameters` on `testbench` through `decision_threshold_program`, as the
     runner and spec view actions call it."""
-    (condition,) = nominal.resolve(_PDK)
-    fixture = fixture_proto(testbench)
-    plan_resp = _call_program(
-        testbench,
-        protocol_pb2.Request(
-            id="plan",
-            parameters=pack(parameters),
-            fixture="fixture",
-            plan=protocol_pb2.Plan(),
-        ),
-        condition=condition,
-    )
-    assert plan_resp.WhichOneof("outcome") == "planned", plan_resp
-    stage = plan_resp.planned
-    sim_results = _simulate(stage, fixture)
-    state = stage.state
-    stage_number = 1
-    while stage.HasField("state"):
-        adv_resp = _call_program(
-            testbench,
-            protocol_pb2.Request(
-                id=f"advance {stage_number}",
-                parameters=pack(parameters),
-                fixture="fixture",
-                advance=protocol_pb2.Advance(
-                    state=stage.state,
-                    results=sim_results,
-                    stage=stage_number,
-                ),
-            ),
-            condition=condition,
-        )
-        outcome = adv_resp.WhichOneof("outcome")
-        assert outcome in ("planned", "done"), adv_resp
-        if outcome == "done":
-            state = adv_resp.done
-            break
-        stage = adv_resp.planned
-        sim_results = _simulate(stage, fixture)
-        state = stage.state
-        stage_number += 1
-    ext_resp = _call_program(
-        testbench,
-        protocol_pb2.Request(
-            id="extract",
-            parameters=pack(parameters),
-            fixture="fixture",
-            extract=protocol_pb2.Extract(state=state, results=sim_results),
-        ),
-    )
-    assert ext_resp.WhichOneof("outcome") == "result", ext_resp
-    show_resp = _call_program(
-        testbench,
-        protocol_pb2.Request(
-            id="show",
-            parameters=pack(parameters),
-            fixture="fixture",
-            show=protocol_pb2.Show(
-                state=state, results=sim_results, result=ext_resp.result
-            ),
-        ),
-    )
-    assert show_resp.WhichOneof("outcome") == "figure", show_resp
+    ran = executed(_PROGRAM, parameters, testbench, show=True)
+    assert ran.figure is not None
     return (
-        sim_results,
-        unpack(ext_resp.result, DecisionThresholdResult),
-        show_resp.figure,
+        list(ran.simulations),
+        unpack(ran.result, DecisionThresholdResult),
+        ran.figure,
     )
 
 
@@ -267,7 +148,6 @@ def _run_stage3_through_advance(
     """Runs stage 3's `advance`, `extract` and `show` through
     `decision_threshold_program` starting from a fine bracket `fine` and the
     two final-stage transients `sim_results`."""
-    (condition,) = nominal.resolve(_PDK)
     edges_state = state_proto(
         DecisionThresholdState(
             fine=True,
@@ -277,7 +157,8 @@ def _run_stage3_through_advance(
             undecided=fine.undecided,
         )
     )
-    adv_resp = _call_program(
+    adv_resp = call(
+        _PROGRAM,
         testbench,
         protocol_pb2.Request(
             id="advance 3",
@@ -289,10 +170,10 @@ def _run_stage3_through_advance(
                 stage=3,
             ),
         ),
-        condition=condition,
     )
     assert adv_resp.WhichOneof("outcome") == "done", adv_resp
-    ext_resp = _call_program(
+    ext_resp = call(
+        _PROGRAM,
         testbench,
         protocol_pb2.Request(
             id="extract",
@@ -302,7 +183,8 @@ def _run_stage3_through_advance(
         ),
     )
     assert ext_resp.WhichOneof("outcome") == "result", ext_resp
-    show_resp = _call_program(
+    show_resp = call(
+        _PROGRAM,
         testbench,
         protocol_pb2.Request(
             id="show",
@@ -572,7 +454,7 @@ class DecisionThresholdShowTest(unittest.TestCase):
                 # Compare every point of both edge scans directly against the
                 # two final-stage transients (discarding cycle 0, the warm-up,
                 # and subtracting the sources' DC difference independently).
-                parsed = results_of(sim_results, preparation_pb2.WorkflowState())
+                parsed = results_of(sim_results)
                 self.assertEqual(len(parsed.sessions), 2)
                 all_expected_x: list[float] = []
                 dc_diff = pos_dc - neg_dc
@@ -795,7 +677,8 @@ class DecisionThresholdShowTest(unittest.TestCase):
             done_state = state_proto(
                 DecisionThresholdState(lower=lower_v, upper=upper_v, undecided=0)
             )
-            ext_resp = _call_program(
+            ext_resp = call(
+                _PROGRAM,
                 testbench,
                 protocol_pb2.Request(
                     id="extract",
@@ -805,7 +688,8 @@ class DecisionThresholdShowTest(unittest.TestCase):
                 ),
             )
             self.assertEqual(ext_resp.WhichOneof("outcome"), "result", ext_resp)
-            show_resp = _call_program(
+            show_resp = call(
+                _PROGRAM,
                 testbench,
                 protocol_pb2.Request(
                     id="show",
@@ -1002,22 +886,13 @@ class DecisionThresholdShowTest(unittest.TestCase):
         """When the comparator's threshold lies outside the ±10 mV coarse scan
         (every cycle decides negative), stage 1's advance returns an error, so
         neither extraction nor `show` runs."""
-        (condition,) = nominal.resolve(_PDK)
         testbench = _comparator_fixture(offset=20e-3, gain=400_000.0)
         parameters = _parameters()
-        plan_resp = _call_program(
-            testbench,
-            protocol_pb2.Request(
-                id="plan",
-                parameters=pack(parameters),
-                fixture="fixture",
-                plan=protocol_pb2.Plan(),
-            ),
-            condition=condition,
-        )
+        plan_resp = planned(_PROGRAM, parameters, testbench)
         self.assertEqual(plan_resp.WhichOneof("outcome"), "planned", plan_resp)
-        sim_results = _simulate(plan_resp.planned, fixture_proto(testbench))
-        adv_resp = _call_program(
+        sim_results = simulate(plan_resp.planned.simulations, testbench)
+        adv_resp = call(
+            _PROGRAM,
             testbench,
             protocol_pb2.Request(
                 id="advance 1",
@@ -1029,7 +904,6 @@ class DecisionThresholdShowTest(unittest.TestCase):
                     stage=1,
                 ),
             ),
-            condition=condition,
         )
         self.assertEqual(adv_resp.WhichOneof("outcome"), "error", adv_resp)
         self.assertRegex(adv_resp.error, "no resolved negative-to-positive transition")

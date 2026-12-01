@@ -23,29 +23,25 @@ from blocks.mirror_bank.measurements.output_compliance_pb2 import (
     OutputCurve,
 )
 from ledare.circuit import circuit_pb2
-from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
-from ledare.schematic import parts
-from ledare.schematic.schematic import Block, Netlist, ground
-from ledare.sim import kernel
-from ledare.spec.conditions import nominal
 from ledare.spec.measurements import figure, protocol_pb2
 from ledare.spec.measurements.figure_pb2 import Figure, Side
-from ledare.spec.measurements.framework.compile_rust import compile_responses
-from ledare.spec.measurements.framework.decode import fixture_view, simulation_result
-from ledare.spec.measurements.framework.protocol import (
-    condition_proto,
-    fixture_proto,
-)
-from ledare.spec.measurements.harness import program, run
-from ledare.spec.measurements.measurement_type import Dc, Fixture, Results, RoleError
+from ledare.spec.measurements.measurement_type import Dc, Results, RoleError
 from ledare.spec.measurements.protocol import (
     pack,
     unpack,
 )
 from ledare.spec.measurements.roles_pb2 import Source
+from ledare.spec.measurements.testing.testing import (
+    Block,
+    Netlist,
+    call,
+    fixture,
+    ground,
+    parts,
+    shown,
+)
 
-_PDK = pdk_lib.load("gf180mcuD")
 _PROGRAM = os.environ["MEASUREMENT_PROGRAM_RLOCATION"]
 
 
@@ -113,14 +109,12 @@ class SpanTest(unittest.TestCase):
 
 class OutputComplianceTest(unittest.TestCase):
     def test_its_plan_sweeps_the_held_outputs_source_to_the_stop(self) -> None:
-        planned = OutputCompliance().plan(
-            _parameters(), Fixture(fixture_view(fixture_proto(_held())))
-        )
+        planned = OutputCompliance().plan(_parameters(), fixture(_held()))
         self.assertEqual(planned.analyses, (Dc("VOUT", 0.0, 1.8, SWEEP_STEP_V),))
         self.assertEqual(planned.drives, ())
 
     def test_its_roles_and_its_stop_are_refused_where_they_mean_nothing(self) -> None:
-        held = Fixture(fixture_view(fixture_proto(_held())))
+        held = fixture(_held())
         for parameters, error, why in (
             (
                 _parameters(stop=Quantity(value=0, unit="V")),
@@ -146,78 +140,8 @@ class OutputComplianceTest(unittest.TestCase):
     ) -> tuple[OutputCurve, Figure]:
         """Plans, simulates, extracts and shows `parameters` on `testbench`
         through `output_compliance_program`."""
-        (condition,) = nominal.resolve(_PDK)
-        fixture = fixture_proto(testbench)
-        view = fixture_view(fixture, _PDK.descriptor)
-        path = program(_PROGRAM)
-
-        def call(request: protocol_pb2.Request) -> protocol_pb2.Response:
-            requests = protocol_pb2.Requests(
-                views={"held": view},
-                requests=[request],
-            )
-            responses = run(path, requests)
-            if request.WhichOneof("call") in ("plan", "advance"):
-                compile_inputs = protocol_pb2.CompileInputs(
-                    pdk=_PDK.descriptor,
-                    fixtures={"held": fixture},
-                    calls=[
-                        protocol_pb2.CompileCall(
-                            id=request.id,
-                            fixture="held",
-                            condition=condition_proto(condition),
-                        )
-                    ],
-                )
-                responses = compile_responses(compile_inputs, responses)
-            (response,) = responses.responses
-            return response
-
-        planned = call(
-            protocol_pb2.Request(
-                id="plan",
-                parameters=pack(parameters),
-                fixture="held",
-                plan=protocol_pb2.Plan(),
-            )
-        )
-        assert planned.WhichOneof("outcome") == "planned", planned
-        ngspice, environment = kernel.ngspice()
-        results = [
-            simulation_result(
-                sim.session,
-                kernel.execute(
-                    sim.request,
-                    pdk_lib.models_root(_PDK),
-                    ngspice,
-                    environment,
-                    timeout=60,
-                ),
-                fixture,
-                _PDK.descriptor,
-                sim.probes,
-            )
-            for sim in planned.planned.simulations
-        ]
-        extracted = call(
-            protocol_pb2.Request(
-                id="extract",
-                parameters=pack(parameters),
-                fixture="held",
-                extract=protocol_pb2.Extract(results=results),
-            )
-        )
-        assert extracted.WhichOneof("outcome") == "result", extracted
-        shown = call(
-            protocol_pb2.Request(
-                id="show",
-                parameters=pack(parameters),
-                fixture="held",
-                show=protocol_pb2.Show(results=results, result=extracted.result),
-            )
-        )
-        assert shown.WhichOneof("outcome") == "figure", shown
-        return unpack(extracted.result, OutputCurve), shown.figure
+        packed, fig = shown(_PROGRAM, parameters, testbench)
+        return unpack(packed, OutputCurve), fig
 
     def test_show_through_program_matches_extract_with_and_without_band(self) -> None:
         # With band: resistors give linear I = V / R; set reference and weights
@@ -329,7 +253,7 @@ class OutputComplianceTest(unittest.TestCase):
         )
         shown = OutputCompliance().show(
             _parameters(),
-            Fixture(fixture_view(fixture_proto(_held()))),
+            fixture(_held()),
             Results(sessions=()),
             result,
         )
@@ -382,36 +306,28 @@ class OutputComplianceTest(unittest.TestCase):
             ]
         )
         parameters = _parameters(stop=Quantity(value=2.0, unit="V"))
-        fixture = fixture_proto(_held())
-        view = fixture_view(fixture, _PDK.descriptor)
-        path = program(_PROGRAM)
-
-        def call(request: protocol_pb2.Request) -> protocol_pb2.Response:
-            requests = protocol_pb2.Requests(
-                views={"held": view},
-                requests=[request],
-            )
-            responses = run(path, requests)
-            (response,) = responses.responses
-            return response
-
+        bench = _held()
         extracted = call(
+            _PROGRAM,
+            bench,
             protocol_pb2.Request(
                 id="extract",
                 parameters=pack(parameters),
                 fixture="held",
                 extract=protocol_pb2.Extract(results=[sim_result]),
-            )
+            ),
         )
         assert extracted.WhichOneof("outcome") == "result", extracted
         found = unpack(extracted.result, OutputCurve)
         shown_resp = call(
+            _PROGRAM,
+            bench,
             protocol_pb2.Request(
                 id="show",
                 parameters=pack(parameters),
                 fixture="held",
                 show=protocol_pb2.Show(results=[sim_result], result=extracted.result),
-            )
+            ),
         )
         assert shown_resp.WhichOneof("outcome") == "figure", shown_resp
         shown = shown_resp.figure

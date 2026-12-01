@@ -254,10 +254,11 @@ exception is `framework_tests/public_api/`, which verifies declaring,
 purity-checking and running custom measurement types and accessing standalone
 public CLI tools/views through Ledare's public surface alone. It sits outside
 `//ledare:internal` and `measurement.bzl`'s `_FRAMEWORK`. Real blocks outside
-`//ledare:internal` (such as `//blocks/current_mirror`,
-`//blocks/dac_comparator`, `//blocks/folded_cascode`, `//blocks/inverter`,
-`//blocks/power_switch`, `//blocks/preamp`, and `//blocks/voltage_divider`, as
-legacy block packages with internal tests/scripts are drained from `INTERNAL` in
+`//ledare:internal` (such as `//blocks/buck_stage`, `//blocks/cdac`,
+`//blocks/current_mirror`, `//blocks/dac_comparator`, `//blocks/folded_cascode`,
+`//blocks/inverter`, `//blocks/power_switch`, `//blocks/preamp`,
+`//blocks/rc_lowpass`, and `//blocks/voltage_divider`, as legacy block packages
+with internal tests/scripts are drained from `INTERNAL` in
 `ledare/internal.bzl`) directly guard Ledare's public block-authoring
 visibility. Internal visibility grants access to `//framework_tests/private/...`
 so `public_api` exercises the same visibility as outside callers. The

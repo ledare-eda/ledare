@@ -1989,8 +1989,14 @@ packages. Declaring a measurement type is public:
 `//ledare/circuit:circuit_py_pb2` are `//visibility:public` (leaving internal
 raw `proto_library` targets at `//ledare:internal`), proven by
 `//framework_tests/public_api` declaring and running a type outside
-`//ledare:internal`. Two tests hold the boundary at analysis time:
-`api_allowlist_test` (`allowed_dependencies_test` in
+`//ledare:internal`. A separate `testonly = True`, `//visibility:public`
+subpackage `//ledare/spec/measurements/testing` provides a narrow facade for
+unit-testing custom measurement types (ideal testbenches, fixture views,
+compiled program calls, and ngspice simulation) so measurement unit tests live
+beside their measurements in `blocks/` and downstream modules without exposing
+`framework/`, `sim/`, `pdk/`, or `schematic/` directly or compromising the
+purity of `//ledare/spec/measurements`. Two tests hold the boundary at analysis
+time: `api_allowlist_test` (`allowed_dependencies_test` in
 `ledare/dependency_test.bzl`, with its `expected = True` self-test
 `api_allowlist_found_test` asserting exact `expected_disallowed` reporting on
 two dedicated zero-dependency disallowed targets — `//ledare/lint:purity`
