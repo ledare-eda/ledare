@@ -1018,6 +1018,50 @@ checks (unending churn for behavior no block build depends on).
   `<request>`, `<result>`, `--trace`, and `BUILD_WORKING_DIRECTORY` as raw
   `OsString`/`PathBuf` bytes.
 
+**Ledare writes floats and names as literals of its own, which no toolchain's
+version changes: a float as the shortest digits that read back, with Python's
+switch points and exponent spelling (`1e-05`, `1e+16`, `100.0`), and a name in
+single quotes, with a backslash escape for `\`, for `'`, and for the ASCII
+controls and DEL (`\n`, `\r`, `\t`, and `\xNN` for the rest), every other
+character as it is.** These are the words of Ledare's messages, refusals,
+goldens and expectations, and the float's also of a deck's numbers and of the
+text that the shared format writes, as the spec reports' `float` and `double`
+fields. A writer of a format of its own keeps its format's rule: the parameters
+view writes `2` for `2.0`, and the benches' and specs' printer writes its own
+literals. The reason is consistency across versions: Ledare's words must not
+change when a toolchain does. So neither follows Rust's `{:?}` or
+`escape_debug`, whose output and tables Rust doesn't promise to keep, nor a
+Unicode table of one release. The float's format is the nearest of the shortest
+decimals that read back as the value, a tie to the even digit, laid out as
+Python's `repr` laid it out, from `0.0001` to below `1e16` positionally, with a
+point and a digit after it, and else with an exponent of at least two digits and
+its sign (`-0.0`, `inf`, `-inf` and `nan` as they are): the spelling that every
+word, golden, textproto and deck had, so that nothing changes, a deck's spelling
+least, whose change would simulate every pool again. The quoting is Python's
+`repr` of a str without Python's Unicode 15.0.0 table of what is printable, and
+without its switch to double quotes around a name with a single quote. It is a
+Python literal of the same str for every Unicode scalar value, which is all that
+valid UTF-8 text holds, as the callers that read a KeyError's key back with
+`ast.literal_eval` need (signoff/programs.py's `raised`, of a sign-off program's
+error, and layout/drawers/diagram_drawer.py's `_raised`, of the drawing
+program's); a str with a lone surrogate is no such text, which Rust's strings
+can't hold and whose encoding raises Python's `UnicodeEncodeError`. The formats
+that are read back (benches and specs, the reports' text, the generated modules)
+have writers of their own. Today `python_format`'s `float_repr` and `repr` write
+them; proposals/cpython_shaped_helpers.md's step 4a renames the first as
+Ledare's, and 4b switches the second to this quoting (its Decided 1 and 2). A
+new message or refusal of Ledare's that writes a float or quotes a name uses
+them, as does a file that writes them through the shared format, never Rust's
+`{:?}` or `{}` of a float or a name. *Rejected:* for the float, Rust's `{:?}` or
+`{}` with a point kept (its output isn't promised across Rust's versions, and a
+switch would change once every word, golden, textproto and deck whose float it
+spells differently, as `1e-05` and `100.0`), and `{:e}` (the same, and `1e-5`
+for `1e-05`); for the name, Python's `repr` kept (it pins Unicode 15.0.0's
+printable table, which breaks when either Python or Unicode upgrades), Rust's
+`{:?}` (its tables change with Rust's versions, and it quotes in double quotes),
+and quotes with nothing escaped (a newline in a name would split a message's
+line, and a quote in it would end the name early).
+
 **Ledare draws layouts itself, and layouts are data.** A layout is a cell of
 rectangles on named layers, each with the net it belongs to, in integer
 nanometers (`ledare/layout/cell.proto`); the drawing steps build cells with the

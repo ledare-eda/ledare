@@ -103,6 +103,17 @@ KLayout, which is GPL-licensed, is written from its geometry
 ([details](decisions/layout_library.md#the-layout-library), "The corner check is
 the decks' checks' geometry in exact integer arithmetic, ...").
 
+**Ledare writes floats and names as literals of its own, which no toolchain's
+version changes.** A float is the shortest digits that read back, with Python's
+switch points and exponent spelling (`1e-05`, `1e+16`, `100.0`), in messages,
+goldens, decks and the text that the shared format writes; a name is in single
+quotes, with `\`, `'`, the ASCII controls and DEL escaped and every other
+character as it is. Neither is Rust's `{:?}` or a Unicode table, whose output
+may change with a toolchain; a writer of a format of its own, as the parameters
+view's, keeps its format's rule.
+[Details](decisions/layout_library.md#the-layout-library), "Ledare writes floats
+and names as literals of its own, ...".
+
 **C and C++ follow Google's C++ Style Guide,** which the pinned LLVM's
 clang-format formats and its clang-tidy checks in `--config=lint`; errors are
 `absl::Status`, never exceptions. Code that uses OR-Tools builds in its own
