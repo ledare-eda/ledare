@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The walk that finds a probed net inside a circuit's instances or extracted
-//! SPICE text (`probed`, held to `ledare.sim.simulator.probed`).
+//! SPICE text (`probed`; decisions/netlists_and_simulation.md).
 
 use std::collections::{HashMap, HashSet};
 
@@ -21,8 +21,8 @@ pub struct Probed {
 }
 
 /// Parses `module`'s external SPICE text under `vocabulary` and returns its
-/// subcircuit pins and every card's nodes (`_spice_nodes` in
-/// `ledare/sim/simulator.py`).
+/// subcircuit pins and every card's nodes, as the grammar of extracted
+/// SPICE text reads them.
 pub fn spice_nodes(
     module: &str,
     spice: &str,
@@ -44,7 +44,7 @@ pub fn spice_nodes(
 /// Walks `package` to resolve `probe`, calling `nodes_of(module_name, spice)`
 /// to obtain the node set of any external SPICE module encountered.
 ///
-/// Matches `ledare.sim.simulator.probed` step for step: a module's net of the
+/// The walk, step by step: a module's net of the
 /// name comes before an instance of the name, a port inside an instance is
 /// refused, and in an external SPICE module (such as an extracted layout) a
 /// nested path tries `rest[k..]` prefixed by `X<p>` for `p` in `rest[..k]` in
@@ -156,8 +156,8 @@ where
 }
 
 /// The net inside an instance of `package` that `probe` names by its path of
-/// instances, on `pdk` (for parsing external SPICE modules). Held to
-/// `ledare.sim.simulator.probed`.
+/// instances, on `pdk` (for parsing external SPICE modules). decode_test.py
+/// and pool_views_test.py hold it to the Python walk's recorded answers.
 pub fn probed(package: &Package, probe: &str, pdk: Option<&Pdk>) -> Result<Probed, String> {
     let vocabulary = external_spice::vocabulary(pdk)?;
     probed_with(package, probe, |module, spice| {

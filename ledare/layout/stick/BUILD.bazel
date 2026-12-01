@@ -481,10 +481,7 @@ no_dependency_test(
     expected = True,
     forbidden_directories = _NOT_STICK_STEPS,
     forbidden_suffixes = [".py"],
-    programs = [
-        "//ledare/sim:simulator",
-        "//ledare/spec",
-    ],
+    programs = ["//ledare/spec"],
 )
 
 license_check(name = "license_query")

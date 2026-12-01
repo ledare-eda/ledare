@@ -165,9 +165,9 @@ py_library(
     ],
 )
 
-# The netlister for Ledare's tests, which hold what it writes of a circuit and
-# its units' draws to what LVS, ngspice or a layout's units make of them
-# (netlister_testing.py): no program of Ledare's runs it.
+# The netlister for Ledare's tests, which hold what it writes of a circuit, its
+# units' draws and its devices to what LVS, ngspice or a layout's units make of
+# them (netlister_testing.py): no program of Ledare's runs it.
 pyo3_module(
     name = "netlister_testing_extension",
     testonly = True,
@@ -189,6 +189,7 @@ py_library(
     deps = [
         ":netlister_testing_extension",
         "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk:cell_devices_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
     ],
 )

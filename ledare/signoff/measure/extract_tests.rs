@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! extract.rs's tests, on raw plots written here as ngspice writes them: an
-//! analysis's vectors as simulator.py's `Result` reads them, a session's
+//! analysis's vectors as a type's `Result` reads them, a session's
 //! analyses read from a pool's results, each reader's whole result, and
 //! each refusal by its words. They replace operating_point_test.py's
 //! direct reads, entering_test.py's periods, and channels_test.py's
@@ -249,7 +249,7 @@ fn a_sessions_result_is_held_before_it_is_decoded() {
             ("d2".to_string(), vec!["7_0.raw".to_string()]),
         ]
     );
-    // Unheld, the member's plot is refused as rawfile.py refuses it.
+    // Unheld, the member's plot is refused as rawfile.py refused it.
     assert_eq!(
         session_analyses(
             &mut results,
@@ -263,7 +263,7 @@ fn a_sessions_result_is_held_before_it_is_decoded() {
     );
 }
 
-/// A complex plot's values are rawfile.py's `re + 1j * im`: a real part's
+/// A complex plot's values are Python's `re + 1j * im`: a real part's
 /// negative zero beside a positive imaginary zero reads as a positive
 /// zero, beside a negative one stays negative, and an infinite imaginary
 /// part makes the real part NaN; a real plot's values are its own.
@@ -310,7 +310,7 @@ fn a_complex_plots_values_are_the_pythons() {
     );
 }
 
-/// A raw file that doesn't read is refused in rawfile.py's words: its
+/// A raw file that doesn't read is refused in the words of rawfile.py's: its
 /// header's fields as a dict where it lacks a count, by their stripped
 /// keys, a later one of a key in an earlier one's place; a variable's line
 /// that names none as Python writes a str; and its other errors.

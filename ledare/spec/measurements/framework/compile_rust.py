@@ -8,8 +8,8 @@
 When `cell_devices` is omitted (`None`), this wrapper checks
 `_compile.needs_cell_devices(plans)` first and only resolves
 `ledare/pdk/<pdk>_cell_devices.binpb` from Ledare's Bazel runfiles when a planned
-simulation actually contains a `Noise` analysis, matching `simulator.py`'s lazy
-`cell_devices` lookup so non-Noise callers never require
+simulation actually contains a `Noise` analysis, a lazy `cell_devices`
+lookup, so non-Noise callers never require
 `//ledare/pdk:cell_devices` in their runfiles.
 """
 

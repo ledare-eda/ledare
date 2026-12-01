@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Ledare's estimate of each MOSFET finger's diffusion stress (port of
-//! `ledare/sim/stress.py` and `ledare/sim/spice_writer.py`'s `_stress` and
-//! `_counted`).
+//! Ledare's estimate of each MOSFET finger's diffusion stress (as
+//! `ledare/sim/stress.py` gives it), written on each extracted finger, and
+//! the MOSFETs and fingers that a netlist counts.
 
 use std::collections::HashSet;
 
@@ -115,7 +115,7 @@ pub fn fingers(spice: &Spice, cells: &HashSet<String>) -> Result<usize, String> 
 }
 
 /// What a netlist writes of Ledare's estimate of each finger's stress in a
-/// module of SPICE text (`ledare/sim/spice_writer.py`'s `Stressed`).
+/// module of SPICE text.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stressed {
     pub module: String,
@@ -125,7 +125,7 @@ pub struct Stressed {
 }
 
 /// The MOSFET instances and stress-eligible fingers that a netlist writes for
-/// a module (`ledare/sim/spice_writer.py`'s `Mosfets`).
+/// a module.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Mosfets {
     pub instances: usize,
@@ -145,7 +145,7 @@ pub fn class_cells(pdk: &Pdk) -> HashSet<String> {
 /// Writes `scale` of Ledare's estimate of each finger's stress on each of
 /// `cards` (the words of `spice`'s element cards) that instantiates a cell of
 /// `pdk`'s MOSFET classes, and appends a [`Stressed`] record to `written` when
-/// any instance was scaled (`ledare/sim/spice_writer.py`'s `_stress`).
+/// any instance was scaled.
 pub fn apply_stress(
     module: &str,
     spice: &Spice,
@@ -223,8 +223,8 @@ pub fn apply_stress(
 
 /// What `spice`'s cards write of [`Mosfets`]: each `X` card of a cell of
 /// `pdk`'s MOSFET classes, and those of them whose `sa` and `sb` are above 0
-/// and whose `nf` (defaulting to 1 when omitted) is 1
-/// (`ledare/sim/spice_writer.py`'s `_counted`).
+/// and whose `nf` (defaulting to 1 when omitted) is
+/// 1.
 pub fn count_mosfets(spice: &Spice, pdk: Option<&Pdk>) -> Result<Mosfets, String> {
     let cells = pdk.map(class_cells).unwrap_or_default();
     let mut instances = 0usize;

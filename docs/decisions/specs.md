@@ -1351,9 +1351,9 @@ message (`Planned.plans`) without compiling any deck, taking each field once
 (protocol.py, `taken` and `simulation_proto`): each analysis one of the API's
 own dataclasses in `measurement_type.py` (`Op`, `Dc`, `Ac`, `Tran` or `Noise`,
 where `Op` has no `sources` parameter: a type drives sources through `drives`,
-and the simulator's own `Op(sources=...)` is refused), made again of its fields
-as plain floats, ints or strings, its probes plain strings and its drives'
-values; the framework's Rust deck compiler
+and an analysis of another class, as one named `Op` of another module, is
+refused), made again of its fields as plain floats, ints or strings, its probes
+plain strings and its drives' values; the framework's Rust deck compiler
 (`//ledare/spec/measurements/framework:compile_rust`, `compile_main.rs`, and its
 PyO3 extension `:compile_extension` / `compile_rust.py` for sweeps and
 `measured.py`, sharing `compile_protocol.rs` on `//ledare/sim/compile:compile`)
@@ -1846,10 +1846,10 @@ checker holds to the block under test's element and the type's program to the
 testbench, and the net inside the simulation saves, as an extracted block keeps
 its schematic's names. `Fixture.probe` looks up the pre-resolved net in
 `FixtureView.probes`, which the runner builds with
-`spec_decode::lookup::fixture_view` (matching `ledare.sim.simulator.probed` step
-for step: a module's net of the name before its instance's, so that `DUT.R1.b`
-is DUT's net `R1.b`, and in an extracted block's SPICE text, on the fixture's
-PDK, the net that the schematic's path names); a type saves it
+`spec_decode::lookup::fixture_view` (by the probe walk of
+ledare/sim/compile/probed.rs: a module's net of the name before its instance's,
+so that `DUT.R1.b` is DUT's net `R1.b`, and in an extracted block's SPICE text,
+on the fixture's PDK, the net that the schematic's path names); a type saves it
 (`Simulation.probes`) and gives its figure by its path inside its instance,
 `tail` of `DUT.tail`, `R1.b` of `DUT.R1.b` and `X1.mid` of `DUT.X1.mid`
 (`ProbedNet.name`), beside the nets' figures of its kind, as OperatingPoint's
@@ -1963,31 +1963,30 @@ or one of the explicitly listed build-tooling targets (`//tools/buffa:codegen`,
 `//tools/proto:binary_proto`); beside it, `programs_spec_test`
 (`ledare/spec/measurements/BUILD.bazel`) forbids files owned by named targets
 (`//ledare/spec`, `//ledare/spec:conditions`, `//ledare/pdk`,
-`//ledare/circuit`, `//ledare/schematic`, `//ledare/schematic:parts`, and five
-simulator targets: `//ledare/sim:kernel_lib`, `//ledare/sim:netlister`,
-`//ledare/sim:rawfile`, `//ledare/sim:simulator_lib` and
-`//ledare/sim:spice_writer`) plus files under `ledare/schematic/` and
-`ledare/spec/measurements/framework/` from `:measurements` and Ledare's 16
-library programs, guarding what the macro and the types' BUILD files add so that
-edits of those targets rerun no type's actions. A type is tested as its program,
-which harness.py launches and reads responses from without the runner (tests and
-standalone callers build views and decode solver results through
-`framework/decode.py` and compile plans through `framework/compile_rust.py`'s
-`compile_responses` on `_compile` before giving `harness.py` requests), and a
-type that a bench's measurement is ported to is held to the bench's requests to
-the byte and its readers' figures to the bit, or the port's MR names what moved.
-Until measurement_api.md's step 1, this entry rejected: the type's analyses as
-the response, which the runner lowers (a program of the netlister's own beside
-the types', until it is ported). *Rejected:* Python embedded in the runner
-through PyO3 (the proposal's); a run per instance (a Python's start and its
-imports each); compiling decks inside each type's program (couples every type's
-action cache to the netlister and keeps deck compilation inside every type's
-closure); the session's whole result given to an extraction (a Monte Carlo
-session's holds every seed's, of which the plan's session names the instance's,
-and a test that gives a type a bench's results gives the plots that it reads, as
-the AC analysis of the OTA's loop without its operating point);
-`google.protobuf.Any` for the parameters and the result (`Packed` holds the
-same, a type's name and its bytes, as a plan's `WorkflowState` does).
+`//ledare/circuit`, `//ledare/schematic`, `//ledare/schematic:parts`, and two
+simulator targets: `//ledare/sim:kernel_lib` and `//ledare/sim:rawfile`) plus
+files under `ledare/schematic/` and `ledare/spec/measurements/framework/` from
+`:measurements` and Ledare's 16 library programs, guarding what the macro and
+the types' BUILD files add so that edits of those targets rerun no type's
+actions. A type is tested as its program, which harness.py launches and reads
+responses from without the runner (tests and standalone callers build views and
+decode solver results through `framework/decode.py` and compile plans through
+`framework/compile_rust.py`'s `compile_responses` on `_compile` before giving
+`harness.py` requests), and a type that a bench's measurement is ported to is
+held to the bench's requests to the byte and its readers' figures to the bit, or
+the port's MR names what moved. Until measurement_api.md's step 1, this entry
+rejected: the type's analyses as the response, which the runner lowers (a
+program of the netlister's own beside the types', until it is ported).
+*Rejected:* Python embedded in the runner through PyO3 (the proposal's); a run
+per instance (a Python's start and its imports each); compiling decks inside
+each type's program (couples every type's action cache to the netlister and
+keeps deck compilation inside every type's closure); the session's whole result
+given to an extraction (a Monte Carlo session's holds every seed's, of which the
+plan's session names the instance's, and a test that gives a type a bench's
+results gives the plots that it reads, as the AC analysis of the OTA's loop
+without its operating point); `google.protobuf.Any` for the parameters and the
+result (`Packed` holds the same, a type's name and its bytes, as a plan's
+`WorkflowState` does).
 
 **A measurement type holds no state between calls: a call's outcome is its
 request's alone, and nothing of the type's instance, its class or its module
@@ -4309,10 +4308,10 @@ its call ran at, and say how many of the line's calls ran there where there are
 several ("of the call of offset, one of 2 calls"), and where a line's measures
 kept different operating points the tab offers each (tab_schematic.mjs,
 `opChoice`). A card is named as the netlister names it
-(ledare/sim/spice_writer.py, `spice_name`: `XM1` of SKY130's subcircuit MOSFETs,
-`DD1` of GF180MCU's primitive diodes; fill.rs, `card`), which a test holds to
-the cards that the netlister writes of one device of each kind on each PDK
-(card_names_test.py), and the nets inside the block are its circuit's own by
+(ledare/sim/compile/spice_writer.rs, `spice_name`: `XM1` of SKY130's subcircuit
+MOSFETs, `DD1` of GF180MCU's primitive diodes; fill.rs, `card`), which a test
+holds to the cards that the netlister writes of one device of each kind on each
+PDK (card_names_test.py), and the nets inside the block are its circuit's own by
 name, dots and all. _Rejected:_ the operating point in the layout of the `Curve`
 tab (it is no curve, and a noise line's share would hide its spectrum); the join
 in Python before the view (a second reader of the capture's outputs); every
@@ -4365,42 +4364,42 @@ instance's share of the noise, which stay as they were, so that the summary and
 the device table are the block's. The capture keeps the schematic's nets inside
 an instance before layout and after it alike, after it by the nodes that the
 extraction names them by, the same path (`v(xdut.xx1.mid)`,
-ledare/sim/capture_test.py, "an extracted module keeps its schematic's nets"),
-and none of the pieces of wire between them (`y.t0`); a net of which it holds no
-reading shows nothing, and its hover text says that the capture holds none. A
-port, the block's own as an instance's, is no node of its own in a capture below
-the level that names its net: before layout it is one node with the net that it
-is on, the fixture's or the parent's, whose voltage is the port's, plainly;
-after layout the extraction's wiring parts the block's or the instance's own
-node at the port from that net, so at every level below the one whose capture
-names the net, the block's level inside a fixture and under "Schematic"
-included, its tag names the net whose reading it is ("out: 3.279 mV"), and its
-hover text says so and whose it is ("y: the net out of transfer, which this port
-is on: ..."), as the owner's review found the outer net's reading taken for the
-voltage at the transistor, first inside an instance and then at the block's own
-port. Every hover text that states a snapshot's value, a net's, a port's, a
-device's, a source's, an instance's pins' or a share of the noise, at every
-level and in both tabs, the device table's margin's too, says whose it is: the
-condition that its call ran at (its measurement's own where it sets one,
-`CallSnapshot.ran`), its check and its call, from the snapshot that the value
-came from, by one helper that all of them call (`whoseOf`), so that no new one
-states a value without it; and a net's range over the line's conditions counts
-the distinct conditions that its values are of, so that a call pinned to its own
-condition gives one value, not a range over the line's. Two instances of one
-block show each its own values; inside an instance, its devices' shares of the
-noise by their paths, and the rest of the total, "wiring and other", the block's
-alone. A device chosen in the device table is the block's: where the block's
-drawing shows an instance's level, it goes back to the block's first, and while
-it shows one the table marks the instance entered; what a fixture's view selects
-at the block's level is the block's, so that a port's net lights the roles that
-bind the fixture's net that it is on, as another view's does, and below it no
-role. *Rejected:* a bar for the breadcrumb (the page's views have none, and the
-bench view's test holds that it has no bar); the block's drawing held once a
-view (each fixture's view and the block's would grow the page by the hierarchy);
-a level's place lost to a condition's change (the view is placed anew at each,
-and the reader would climb down again); the device table of the level shown (the
-table is the block's line's, and its order and its words are the block's
-devices').
+ledare/spec/measurements/framework/captured_test.py, "an extracted module keeps
+its schematic's nets"), and none of the pieces of wire between them (`y.t0`); a
+net of which it holds no reading shows nothing, and its hover text says that the
+capture holds none. A port, the block's own as an instance's, is no node of its
+own in a capture below the level that names its net: before layout it is one
+node with the net that it is on, the fixture's or the parent's, whose voltage is
+the port's, plainly; after layout the extraction's wiring parts the block's or
+the instance's own node at the port from that net, so at every level below the
+one whose capture names the net, the block's level inside a fixture and under
+"Schematic" included, its tag names the net whose reading it is ("out: 3.279
+mV"), and its hover text says so and whose it is ("y: the net out of transfer,
+which this port is on: ..."), as the owner's review found the outer net's
+reading taken for the voltage at the transistor, first inside an instance and
+then at the block's own port. Every hover text that states a snapshot's value, a
+net's, a port's, a device's, a source's, an instance's pins' or a share of the
+noise, at every level and in both tabs, the device table's margin's too, says
+whose it is: the condition that its call ran at (its measurement's own where it
+sets one, `CallSnapshot.ran`), its check and its call, from the snapshot that
+the value came from, by one helper that all of them call (`whoseOf`), so that no
+new one states a value without it; and a net's range over the line's conditions
+counts the distinct conditions that its values are of, so that a call pinned to
+its own condition gives one value, not a range over the line's. Two instances of
+one block show each its own values; inside an instance, its devices' shares of
+the noise by their paths, and the rest of the total, "wiring and other", the
+block's alone. A device chosen in the device table is the block's: where the
+block's drawing shows an instance's level, it goes back to the block's first,
+and while it shows one the table marks the instance entered; what a fixture's
+view selects at the block's level is the block's, so that a port's net lights
+the roles that bind the fixture's net that it is on, as another view's does, and
+below it no role. *Rejected:* a bar for the breadcrumb (the page's views have
+none, and the bench view's test holds that it has no bar); the block's drawing
+held once a view (each fixture's view and the block's would grow the page by the
+hierarchy); a level's place lost to a condition's change (the view is placed
+anew at each, and the reader would climb down again); the device table of the
+level shown (the table is the block's line's, and its order and its words are
+the block's devices').
 
 **The page's interaction is an Alpine component of the selection's state alone,
 its data plain objects outside it, a line's detail opening in a row under its
@@ -5719,48 +5718,48 @@ electromigration test's DC states and activities and the symmetry column's
 calibration. A run shares a directory of results between its variants' processes
 (ledare/sim/session_cache.py), each result under its request and its models
 (`session_cache.key`), which the loop of a pool's stages in process
-(ledare/spec/stages.py), `_Simulator` and the tests whose Monte Carlo samples
-share sessions read; the first to ask simulates a request while the others wait,
-and each variant takes its requests from where its rank among those checked at
-once puts it (`spread`), so that they simulate different ones first and read
-each other's. The directory is the run's own (`.ledare_sessions-*` in its
-output), removed as it ends; the run locks its output meanwhile, as its worker
-processes do, so that a second run into it is refused and a stopped run's
-directory, whose results another kernel, ngspice or models may have simulated,
-is removed as the next starts. The cache is bounded (`LIMIT_BYTES`, the least
-recently used first) and best-effort: what the disk refuses is simulated, so it
-never fails a run, and as a result read is the kernel's bytes, a variant's
-report is the same with it, which needs no flag to turn it off. A failure of
-ngspice's is kept for the run's other askers, not a timeout, which a busy
-machine may make. A variant is given its directory with its task
-(`session_cache.share`), which nothing in a Bazel action's program calls (a test
-of the sweep, and the PDKs' conformance tests and the stress subcircuits' test,
-whose samples share sessions, call it in their own sandboxes). The spec after
-layout simulates `alone`, as its call says: its sessions are the variant's
-extraction's, which another variant repeats only where it draws the same cell,
-and the largest, which within the bound would push out results that later
-variants read. Later changes keep the rule that makes a read result right: a
-simulation in process goes through `session_cache.execute`, whose key holds
-whatever besides the request decides its result (the models' root does, for the
-copy that deals mismatch). It takes a fifth to two fifths off a sweep of widths,
-at the default `--jobs` and at one (proposals/done/electromigration.md, step
-10). *Rejected:* the sweep's sessions as Bazel actions, through a nested
-`bazel build` of a rule that maps a directory of requests to solver actions, as
-a pool does (the server runs one command at a time, so it would serialize the
-variants, and the user's builds with them; the requests would have to be written
-into the workspace; and its results still wouldn't reach the suite's pools, as a
-solver action's arguments name its pool's paths, which are in its key); results
-kept across runs (a key that held the kernel's closure, ngspice and the models,
-and an eviction across runs, is where a stale result would come from); one
-directory for every run of an output (a second run removed the first's, and a
-killed run's workers wrote into the next's); every variant taking its requests
-in one order (variants checked at once asked for the same request together and
-waited in lockstep: the current DAC's sweep took 5 % less at `--jobs=3`, where
-it took 38 % less one at a time); the spec after layout shared too (its requests
-rarely repeat, and its results are the large ones); turning it on by an
-environment variable (one could reach an action); a flag that turns it off (a
-result read is the same bytes); keeping a timeout (it may be the machine's
-load).
+(ledare/spec/stages.py), a call answered alone (ledare/spec/data_run.py) and the
+tests whose Monte Carlo samples share sessions read; the first to ask simulates
+a request while the others wait, and each variant takes its requests from where
+its rank among those checked at once puts it (`spread`), so that they simulate
+different ones first and read each other's. The directory is the run's own
+(`.ledare_sessions-*` in its output), removed as it ends; the run locks its
+output meanwhile, as its worker processes do, so that a second run into it is
+refused and a stopped run's directory, whose results another kernel, ngspice or
+models may have simulated, is removed as the next starts. The cache is bounded
+(`LIMIT_BYTES`, the least recently used first) and best-effort: what the disk
+refuses is simulated, so it never fails a run, and as a result read is the
+kernel's bytes, a variant's report is the same with it, which needs no flag to
+turn it off. A failure of ngspice's is kept for the run's other askers, not a
+timeout, which a busy machine may make. A variant is given its directory with
+its task (`session_cache.share`), which nothing in a Bazel action's program
+calls (a test of the sweep, and the PDKs' conformance tests and the stress
+subcircuits' test, whose samples share sessions, call it in their own
+sandboxes). The spec after layout simulates `alone`, as its call says: its
+sessions are the variant's extraction's, which another variant repeats only
+where it draws the same cell, and the largest, which within the bound would push
+out results that later variants read. Later changes keep the rule that makes a
+read result right: a simulation in process goes through `session_cache.execute`,
+whose key holds whatever besides the request decides its result (the models'
+root does, for the copy that deals mismatch). It takes a fifth to two fifths off
+a sweep of widths, at the default `--jobs` and at one
+(proposals/done/electromigration.md, step 10). *Rejected:* the sweep's sessions
+as Bazel actions, through a nested `bazel build` of a rule that maps a directory
+of requests to solver actions, as a pool does (the server runs one command at a
+time, so it would serialize the variants, and the user's builds with them; the
+requests would have to be written into the workspace; and its results still
+wouldn't reach the suite's pools, as a solver action's arguments name its pool's
+paths, which are in its key); results kept across runs (a key that held the
+kernel's closure, ngspice and the models, and an eviction across runs, is where
+a stale result would come from); one directory for every run of an output (a
+second run removed the first's, and a killed run's workers wrote into the
+next's); every variant taking its requests in one order (variants checked at
+once asked for the same request together and waited in lockstep: the current
+DAC's sweep took 5 % less at `--jobs=3`, where it took 38 % less one at a time);
+the spec after layout shared too (its requests rarely repeat, and its results
+are the large ones); turning it on by an environment variable (one could reach
+an action); a flag that turns it off (a result read is the same bytes); keeping
+a timeout (it may be the machine's load).
 
 ## Area, power and delay
 
@@ -6069,13 +6068,15 @@ scipy; a table that scipy writes, `quantiles_binpb` of ledare/spec/BUILD.bazel
 builds it, at the core's confidence, which the crate's test checks the table of;
 statistics_scipy_test holds each quantile, and `sigma` and `mean` of random
 samples of every number that a spec or a test takes, to scipy's and numpy's. The
-specs take 2 to 176 samples and the tests up to 4,000 (mismatch_test); the
-table, 240 kB in every program that links the core, bounds up to 10,000, and a
-statistic of more is refused, naming the bound. *Rejected:* cephes' and cdflib's
-routines ported (scipy's doubles would rest on their every call of libm and on
-whether their compiler fused a multiply and an add, as clang may on arm64, which
-no port repeats; and each platform's wheel gives its own, which a port would fix
-to one); scipy called by the reports' program, as it was (no program of the Rust
+specs take 2 to 176 samples and the tests took up to 4,000
+(ledare/sim/mismatch_test.py, which step 8 of proposals/measurement_api.md
+ported to ledare/sim/compile/mismatch_tests.rs); the table, 240 kB in every
+program that links the core, bounds up to 10,000, and a statistic of more is
+refused, naming the bound. *Rejected:* cephes' and cdflib's routines ported
+(scipy's doubles would rest on their every call of libm and on whether their
+compiler fused a multiply and an add, as clang may on arm64, which no port
+repeats; and each platform's wheel gives its own, which a port would fix to
+one); scipy called by the reports' program, as it was (no program of the Rust
 runner could, and scipy was in every report action's sandbox); a table in the
 source tree (it would be rewritten by hand at each upgrade of scipy, where the
 action follows the lock file's); more degrees (each 10,000 add 240 kB to every

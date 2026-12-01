@@ -98,10 +98,7 @@ py_library(
     srcs = ["readback.py"],
     deps = [
         ":kernel_lib",
-        ":session_py_pb2",
         ":stress",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk:pdk_py_pb2",
     ],
 )
 
@@ -111,13 +108,10 @@ py_test(
     srcs = ["readback_test.py"],
     deps = [
         ":readback",
-        ":session_py_pb2",
         ":stress",
-        "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:gf180mcuD_estimated_diffusion_stress",
-        "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:stress_estimates",
     ],
 )
@@ -131,35 +125,6 @@ py_test(
         "//ledare/circuit:external_spice",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
-    ],
-)
-
-py_test(
-    name = "mismatch_test",
-    size = "small",
-    srcs = ["mismatch_test.py"],
-    deps = [
-        ":mismatch",
-        "//ledare/quantity",
-        "//ledare/spec",
-        "//ledare/spec:sampling_error",
-    ],
-)
-
-# Writes a circuit's modules as SPICE, which the netlister writes a deck
-# with, apart from the netlister's dealing of a Monte Carlo sample's values
-# (spice_writer.py). A layout's reference netlist is the deck compiler's
-# (`:reference_netlist`).
-py_library(
-    name = "spice_writer",
-    srcs = ["spice_writer.py"],
-    deps = [
-        ":gradient",
-        ":stress",
-        "//ledare/circuit",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/circuit:external_spice",
-        "//ledare/pdk:pdk_py_pb2",
     ],
 )
 
@@ -186,25 +151,11 @@ rust_test(
 )
 
 py_library(
-    name = "netlister",
-    srcs = ["netlister.py"],
-    deps = [
-        ":gradient",
-        ":mismatch",
-        ":spice_writer",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/circuit:external_spice",
-        "//ledare/pdk:pdk_py_pb2",
-    ],
-)
-
-py_library(
     name = "rawfile",
     srcs = ["rawfile.py"],
-    deps = ["@pypi//numpy"],
 )
 
-# ngspice's raw plots read in Rust, as rawfile.py reads them, for the tools
+# ngspice's raw plots read in Rust, for the tools
 # that show what a simulation saved (the spec views' curves). Never the
 # kernel's (//ledare/sim/solver): editing it reruns no solver action
 # (decisions/netlists_and_simulation.md, "ngspice's raw plots are read for
@@ -303,9 +254,7 @@ py_test(
 )
 
 # Solver sessions' results that a sweep's variants share. Not the
-# kernel's, so editing it reruns no solver action; but the simulator and
-# preparation import it, so it reruns every pool's planning and merging,
-# the spec reports, the layouts and their LVS.
+# kernel's, so editing it reruns no solver action.
 py_library(
     name = "session_cache",
     srcs = ["session_cache.py"],
@@ -327,78 +276,19 @@ py_test(
     ],
 )
 
-# The tolerances to which ngspice converges each analysis, which the
-# simulator's commands select and the checks that hold a simulated value to
-# a figure, and their tests, read (tolerances.py).
+# The tolerances to which ngspice converges each analysis, which the deck
+# compiler's commands select and the checks that hold a simulated value to a
+# figure, and their tests, read (tolerances.py).
 py_library(
     name = "tolerances",
     srcs = ["tolerances.py"],
 )
 
-# The simulator library without ngspice or every PDK's cell-device file in its
-# runfiles, for libraries that describe decks or reuse tolerances without
-# running ngspice (`//ledare/spec:conditions`,
-# `//ledare/spec/measurements/framework:decode`).
-py_library(
-    name = "simulator_lib",
-    srcs = ["simulator.py"],
-    deps = [
-        ":gradient",
-        ":kernel_lib",
-        ":mismatch",
-        ":netlister",
-        ":rawfile",
-        ":readback",
-        ":session_cache",
-        ":session_py_pb2",
-        ":spice_writer",
-        ":tolerances",
-        "//ledare:runfiles",
-        "//ledare/circuit",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:cell_devices_py_pb2",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:section_files",
-        "//ledare/pdk:stress_estimates",
-        "//ledare/schematic",
-        "@pypi//numpy",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-py_library(
-    name = "simulator",
-    # Every PDK's devices of its subcircuit cells, which the deck writer
-    # loads by its PDK's name (`cell_devices`), and ngspice for callers that
-    # simulate directly.
-    data = [
-        "//ledare/pdk:cell_devices",
-        "//third_party/ngspice",
-    ],
-    deps = [":simulator_lib"],
-)
-
 py_test(
-    name = "netlister_test",
+    name = "tolerances_test",
     size = "small",
-    srcs = ["netlister_test.py"],
-    data = [
-        "testdata/inverter_sky130.spice",
-        "//ledare/circuit:testdata/inverter.txtpb",
-    ],
-    deps = [
-        ":netlister",
-        ":spice_writer",
-        "//ledare:runfiles",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:sky130A",
-        "//third_party/python:protobuf",
-        "@rules_python//python/runfiles",
-    ],
+    srcs = ["tolerances_test.py"],
+    deps = [":tolerances"],
 )
 
 # What the netlister writes of a module of SPICE text, held to ngspice: a
@@ -437,55 +327,6 @@ py_test(
         "//ledare/pdk:sky130A",
         "//ledare/pdk:sky130A_model_sources",
         "//ledare/sim/compile:subcircuits",
-    ],
-)
-
-# Every deck's capture of its operating point, simulated on both PDKs: five
-# kinds of session, each with and without the capture, and a session of
-# each output that the capture writes.
-py_test(
-    name = "capture_test",
-    size = "medium",
-    srcs = ["capture_test.py"],
-    deps = [
-        ":kernel_lib",
-        ":netlister",
-        ":rawfile",
-        ":session_py_pb2",
-        ":simulator",
-        "//ledare:parameters_py_pb2",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:sky130A",
-        "//ledare/schematic",
-        "//ledare/schematic:parts",
-        "//ledare/schematic/procedural:testing",
-        "@pypi//numpy",
-    ],
-)
-
-py_test(
-    name = "simulator_test",
-    size = "medium",
-    srcs = ["simulator_test.py"],
-    deps = [
-        ":gradient",
-        ":kernel_lib",
-        ":readback",
-        ":session_py_pb2",
-        ":simulator",
-        ":tolerances",
-        "//ledare:parameters_py_pb2",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:sky130A",
-        "//ledare/pdk:stress_estimates",
-        "//ledare/schematic",
-        "//ledare/schematic:parts",
-        "//ledare/schematic/procedural:testing",
-        "@pypi//numpy",
     ],
 )
 

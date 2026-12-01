@@ -1,0 +1,51 @@
+* SPDX-FileCopyrightText: Lumiary AB
+* SPDX-License-Identifier: GPL-3.0-only
+
+* ledare testbench sources_1206350b9cc1
+.options klu
+.include "@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/design.ngspice"
+.include "@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.cap_mim.section"
+.include "@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.typical.section"
+.include "@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.res_typical.section"
+.include "@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.mimcap_typical.section"
+.temp 27.0
+
+* testbench sources_1206350b9cc1
+Ibias 0 current DC 0.0 AC 0.001 0.0
+Rcurrent_load current 0 2000.0
+Vdrive voltage 0 DC 0.0 AC 2.0 90.0
+Rvoltage_load voltage 0 1000.0
+
+.control
+set filetype=binary
+save v(current) v(voltage) i(Vdrive)
+alter Ibias dc = 0.001
+alter Vdrive dc = 1.0
+destroy all
+option reltol=1e-6
+op
+write @LEDARE_OUTPUT@/0_0.raw all
+destroy all
+set ledare_status = $sim_status
+set ledare_point = @LEDARE_OUTPUT@/0_op.raw
+set ledare_listed = @LEDARE_OUTPUT@/0_devices.show
+option reltol=1e-6
+op >& ledare_capture.log
+if $sim_status = 0
+write $ledare_point all
+set show_exact
+show m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed
+unset show_exact
+else
+let no_operating_point = 1
+setscale no_operating_point
+write $ledare_point no_operating_point
+echo no operating point > $ledare_listed
+end
+set sim_status = $ledare_status
+unset ledare_status ledare_point ledare_listed
+destroy all
+set show_exact
+show m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_0.show
+.endc
+.end

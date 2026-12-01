@@ -204,7 +204,7 @@ no_dependency_test(
     size = "small",
     expected = True,
     forbidden_targets = ["//ledare/pdk:cell_devices"],
-    programs = ["//ledare/sim:simulator"],
+    programs = ["//ledare/spec:data_run"],
 )
 
 # A call's planned simulations simulated in process, each alone: on the
@@ -313,6 +313,106 @@ py_test(
     ],
 )
 
+# The deck compiler's decks of the simulations whose decks
+# ledare/sim/simulator_test.py held, held to what ledare/sim/simulator.py wrote
+# of them on main before step 8 deleted it (testdata/decks/<case>.cir).
+py_test(
+    name = "decks_test",
+    size = "small",
+    srcs = ["decks_test.py"],
+    data = glob(["testdata/decks/*.cir"]),
+    deps = [
+        ":measured",
+        ":protocol",
+        "//ledare:parameters_py_pb2",
+        "//ledare:runfiles",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:sky130A",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/schematic/procedural:testing",
+        "//ledare/sim:gradient",
+        "//ledare/sim:tolerances",
+        "//ledare/spec:conditions",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The deck compiler's decks in ngspice, through the kernel: what
+# ledare/sim/simulator_test.py held of simulator.py's decks there until step 8
+# deleted it, of the same circuits.
+py_test(
+    name = "decks_ngspice_test",
+    size = "medium",
+    srcs = ["decks_ngspice_test.py"],
+    data = [
+        "//ledare/pdk:cell_devices",
+        "//third_party/ngspice",
+    ],
+    deps = [
+        ":measured",
+        ":protocol",
+        "//ledare:parameters_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:sky130A",
+        "//ledare/pdk:stress_estimates",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/schematic/procedural:testing",
+        "//ledare/sim:gradient",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:raw_testing",
+        "//ledare/sim:readback",
+        "//ledare/sim:session_py_pb2",
+        "//ledare/spec:conditions",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "@pypi//numpy",
+    ],
+)
+
+# Every deck's capture of its operating point, simulated on both PDKs: seven
+# kinds of session, each with and without the capture, and a session of each
+# output that the capture writes, as ledare/sim/capture_test.py held
+# simulator.py's until step 8 deleted it.
+py_test(
+    name = "captured_test",
+    size = "medium",
+    srcs = ["captured_test.py"],
+    data = [
+        "//ledare/pdk:cell_devices",
+        "//third_party/ngspice",
+    ],
+    deps = [
+        ":measured",
+        ":protocol",
+        "//ledare:parameters_py_pb2",
+        "//ledare:runfiles",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:cell_devices_py_pb2",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:sky130A",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/schematic/procedural:testing",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:raw_testing",
+        "//ledare/sim:session_py_pb2",
+        "//ledare/sim/compile:netlister_testing",
+        "//ledare/spec:conditions",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # Dedicated zero-dependency target in the `framework/` subpackage so
 # `//ledare/spec/measurements:api_allowlist_found_test` proves exact-package
 # matching rejects this subpackage without pulling in other forbidden targets.
@@ -404,8 +504,8 @@ py_test(
     ],
 )
 
-# Deliberately carries NO `//ledare/pdk:cell_devices` or `//ledare/sim:simulator`
-# in `deps` or `data`, proving in a real sandbox that non-Noise compilation via
+# Deliberately carries NO `//ledare/pdk:cell_devices` in `deps` or `data`,
+# proving in a real sandbox that non-Noise compilation via
 # `:compile_rust_library` requires no cell-devices runfile while Noise fails
 # loudly with `FileNotFoundError` pointing to `//ledare/pdk:cell_devices`.
 py_test(

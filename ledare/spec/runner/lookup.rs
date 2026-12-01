@@ -3,8 +3,8 @@
 
 //! What a simulation's fixture and plan name of the vectors that ngspice saves
 //! for it (`Lookup`), and the walk that finds a probed net inside a circuit's
-//! instances or extracted SPICE text (`probed`, held to
-//! `ledare.sim.simulator.probed`).
+//! instances or extracted SPICE text (`probed`, re-exported from
+//! ledare/sim/compile/probed.rs).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 

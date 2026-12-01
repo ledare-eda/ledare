@@ -8,9 +8,9 @@ activity's transients and the symmetry column's calibration are the
 schematic's and the use's, which a sweep of widths keeps. So a sweep shares
 a directory of results between its variants' processes (`share`), each
 under its request and its models (`key`), which every simulation in process
-reads (`execute`: the loop of a pool's stages', ledare/spec/stages.py,
-`preparation.local`'s and `_Simulator`'s), the first to
-ask simulating it while the others wait. Each process takes its requests in
+reads (`execute`: the loop of a pool's stages', ledare/spec/stages.py, and a
+call's answered alone, ledare/spec/data_run.py's), the first to ask
+simulating it while the others wait. Each process takes its requests in
 an order of its own (`spread`), so that variants checked at once simulate
 different ones first and read each other's. It is the run's alone: the
 sweep makes it for the run and removes it as the run ends, so that no

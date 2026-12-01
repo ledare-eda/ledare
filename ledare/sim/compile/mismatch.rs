@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Mismatch dealt by device in Monte Carlo samples (port of
-//! `ledare/sim/mismatch.py`, proposals/measurement_api.md, Decided 4).
+//! Mismatch dealt by device in Monte Carlo samples (`ledare/sim/mismatch.py`'s
+//! docstring says how; proposals/measurement_api.md, Decided 4).
 //!
 //! Each device unit's standard normal value is derived solely from the sample's
 //! seed and the unit's identity via an 8-byte (64-bit) RFC 7693 BLAKE2b digest
@@ -42,7 +42,7 @@ type Blake2b64 = Blake2b<U8>;
 
 /// The deck's parameter that each dealt value is written times: `1`, and `-1`
 /// in the read-back of a sample's circuit with every dealt value negated
-/// (`ledare/sim/mismatch.py`'s `SIGN`).
+/// (ledare/sim/readback.py).
 pub const SIGN: &str = "ledare_sign";
 
 /// Scale factor for 52-bit half-step uniforms: `2^52`.
@@ -341,8 +341,8 @@ pub fn unit(device: &str, index: i32, parameter: &str) -> String {
 }
 
 /// The 52-bit half-step uniform value strictly in `(0, 1)` derived from the
-/// 8-byte BLAKE2b hash of `"{seed}\0{identity}"` (`mismatch.py`'s `normal`
-/// before `inv_cdf`).
+/// 8-byte BLAKE2b hash of `"{seed}\0{identity}"`, its top 52 bits half a
+/// step from either end.
 pub fn uniform(seed: u32, identity: &str) -> f64 {
     let mut hasher = Blake2b64::new();
     hasher.update(seed.to_string().as_bytes());
@@ -353,15 +353,15 @@ pub fn uniform(seed: u32, identity: &str) -> f64 {
     (bits as f64 + 0.5) / UNIFORM_SCALE
 }
 
-/// The standard normal value of `identity` in Monte Carlo sample `seed`
-/// (`ledare/sim/mismatch.py`'s `normal`).
+/// The standard normal value of `identity` in Monte Carlo sample `seed`,
+/// the inverse normal of its uniform value.
 pub fn normal(seed: u32, identity: &str) -> f64 {
     normal_inv_cdf(uniform(seed, identity))
         .expect("52-bit half-step uniform lies strictly in (0, 1)")
 }
 
 /// The random value of an instance parameter: the sum of its units' standard
-/// normal values over the square root of their number (`mismatch.py`'s `Draw`).
+/// normal values over the square root of their number.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Draw {
     pub parameter: String,
@@ -370,7 +370,7 @@ pub struct Draw {
 
 impl Draw {
     /// Evaluates this draw at `seed`, rounded to 12 significant digits via
-    /// `python_format::format_general(x, 12)` (`mismatch.py`'s `Draw.value`).
+    /// `python_format::format_general(x, 12)`, as the deck writes it.
     pub fn value(&self, seed: u32) -> f64 {
         let normals: Vec<f64> = self.units.iter().map(|u| normal(seed, u)).collect();
         let total = exact_sum(&normals).expect("bounded standard normal draws cannot overflow");
@@ -411,8 +411,8 @@ impl Estimated {
 }
 
 /// Gives each dealt instance parameter a deck parameter of its own in order,
-/// and records which estimates and added mismatch cells were encountered
-/// (`ledare/sim/mismatch.py`'s `Dealer`).
+/// and records which estimates and added mismatch cells were encountered,
+/// so that a report can say which tests rest on each.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Dealer {
     pub draws: Vec<Draw>,

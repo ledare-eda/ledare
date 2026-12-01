@@ -125,8 +125,8 @@ class FailureTest(unittest.TestCase):
     def test_each_failure(self) -> None:
         for failure in (
             DecodeError("Error parsing message with type 'ledare.spec.Preparation'"),
-            # rawfile.py's words of b"malformed plot", which the readings'
-            # program records (pool_readings_tests.rs).
+            # The plot reader's words of b"malformed plot", which the
+            # readings' program records (pool_readings_tests.rs).
             RawFileError("unterminated header"),
             ChannelsError("cycling is simulated twice"),
         ):

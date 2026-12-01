@@ -411,7 +411,8 @@ def _series_array(
         imag = np.fromiter(
             series.imaginary, dtype=np.float64, count=len(series.imaginary)
         )
-        # Match rawfile.py's complex construction bit-for-bit.
+        # `real + 1j * imag`, as rawfile.py's reader made a complex value,
+        # whose bits decode_test holds this to on signed zeros and NaNs.
         values: npt.NDArray[np.float64] | npt.NDArray[np.complex128] = real + 1j * imag
     else:
         values = real
@@ -486,8 +487,8 @@ class Result:
     def x(self) -> npt.NDArray[np.float64]:
         """The swept variable: time, frequency or the DC sweep value."""
         if self._x is None:
-            # Match rawfile.py's real extraction bit-for-bit on complex sweeps
-            # (including signed zeros and NaNs).
+            # The real part of `_series_array`'s complex sweep, as rawfile.py's
+            # reader made it (decode_test holds its bits).
             array = np.real(_series_array(self._message.sweep)).astype(np.float64)
             array.setflags(write=False)
             self._x = array

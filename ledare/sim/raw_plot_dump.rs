@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Prints each value of a binary raw file's plots, for raw_plot_test.py to
-//! hold to rawfile.py's reading:
+//! hold to the tests' own reading (raw_testing.py):
 //!
 //! ```text
 //! raw_plot_dump <file.raw>

@@ -65,7 +65,7 @@ mod testing;
 /// `ERRORS`; what else it raised, by its class and its words (`Raised`);
 /// the stress's read-back that ngspice simulated otherwise than the netlist
 /// states it, ledare/sim/readback.py's `ReadbackError`; what the deck
-/// compiler refused, simulator.py's `SimulationError`; and what the machine
+/// compiler refused, ledare/sim/kernel.py's `SimulationError`; and what the machine
 /// failed to give, a file that doesn't read, an `OSError`. None of the last
 /// three is a check's to record: each fails the action.
 #[derive(Clone, Debug, PartialEq, Eq)]

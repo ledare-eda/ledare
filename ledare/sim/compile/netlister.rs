@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Turns circuits (`circuit.proto`) into hierarchical SPICE netlists for
-//! ngspice (port of `ledare/sim/netlister.py`, Step 4e).
+//! ngspice, with a Monte Carlo sample's dealt values and a gradient's shifts.
 //!
 //! Every module except the top one becomes a `.subckt`. The top module must be
 //! a testbench; its devices are written at the top level, and the net of its
@@ -29,8 +29,8 @@ use crate::stress::{Mosfets, Stressed};
 /// What a netlist of a Monte Carlo sample deals: the random parameters of each
 /// cell that varies, by cell, those of Ledare's estimates with their
 /// coefficients, and the units of the extracted modules, by module; and the
-/// cells of the estimates that the block declines, which it deals nothing of
-/// (`netlister.py`'s `_Mismatch`).
+/// cells of the estimates that the block declines, which it deals nothing
+/// of.
 pub struct Mismatch<'a> {
     dealer: &'a mut Dealer,
     parameters: HashMap<String, Vec<String>>,
@@ -284,7 +284,7 @@ impl Sample for Mismatch<'_> {
 }
 
 /// Whether `module`, or a module it places, has devices of a cell that varies;
-/// a module of SPICE text may (`netlister.py`'s `_varies`).
+/// a module of SPICE text may.
 pub fn varies(
     module: &Module,
     modules: &HashMap<&str, &Module>,
@@ -322,7 +322,7 @@ pub struct PerInstanceResult {
 
 /// Clones every varying module placed at more than one instance path as
 /// `<module>__<path>`, preserving exact post-order DFS traversal and Python
-/// dict insertion order (`netlister.py`'s `_per_instance`).
+/// dict insertion order.
 pub fn per_instance(
     package: &Package,
     mismatch: &Mismatch<'_>,
@@ -471,7 +471,7 @@ pub fn per_instance(
 }
 
 /// Whether `module`, or a module it places, has MOSFETs as far as its netlist
-/// says (a module of SPICE text says nothing) (`netlister.py`'s `_has_mosfets`).
+/// says (a module of SPICE text says nothing).
 pub fn has_mosfets(module: &Module, modules: &HashMap<&str, &Module>) -> Result<bool, String> {
     let Some(module::Body::Netlist(netlist)) = &module.body else {
         return Ok(false);
@@ -497,7 +497,7 @@ pub fn has_mosfets(module: &Module, modules: &HashMap<&str, &Module>) -> Result<
 /// Clones the MOSFET-bearing blocks placed by each placed module once per
 /// instance (`<module>__X1`, `<module>__X1_X3`), preserving exact post-order
 /// DFS traversal and insertion order, and strips paths from each copy's finger
-/// places (`netlister.py`'s `_placed`).
+/// places.
 ///
 /// `places` is an ordered slice of `(module_name, places)` pairs matching
 /// Python's dict insertion order so both cloned subcircuit emission order and
@@ -652,7 +652,7 @@ pub fn placed(
 }
 
 /// Converts a decoded `CellDevices` protobuf into the lowercased cell-to-devices
-/// lookup (`simulator.py`'s `load_cell_devices`).
+/// lookup.
 pub fn load_cell_devices(proto: &CellDevices) -> HashMap<String, Vec<String>> {
     proto
         .cells
@@ -663,8 +663,8 @@ pub fn load_cell_devices(proto: &CellDevices) -> HashMap<String, Vec<String>> {
 
 /// The SPICE name and cell of each element or instance written by `module`'s
 /// `lines`, `""` for a primitive SPICE element; for an `ExternalSpice` module,
-/// only its `X` and `D` cards, never its parasitic `R` and `C` cards
-/// (`netlister.py`'s `_lines_devices`).
+/// only its `X` and `D` cards, never its parasitic `R` and `C`
+/// cards.
 pub fn lines_devices(
     module: &Module,
     lines: &[String],
@@ -715,8 +715,8 @@ pub fn lines_devices(
 }
 
 /// Flattens the devices of `package` from each module's `written` device lines
-/// (`lines_devices`) into ngspice's lowercased flat device names
-/// (`netlister.py`'s `_flattened`).
+/// (`lines_devices`) into ngspice's lowercased flat device
+/// names.
 pub fn flattened(
     package: &Package,
     written: &HashMap<String, Vec<(String, String)>>,
@@ -782,7 +782,7 @@ pub fn flattened(
 }
 
 /// How many times the circuit of `package` places each of its modules, its top
-/// once (`netlister.py`'s `_placements`).
+/// once.
 pub fn placements(package: &Package) -> Result<HashMap<String, usize>, String> {
     let modules: HashMap<&str, &Module> = package
         .modules
@@ -829,8 +829,8 @@ pub struct CircuitContext<'a> {
     pub cache: Option<&'a mut SpiceCache>,
 }
 
-/// The SPICE text of a package's circuit: subcircuits, then the top module
-/// (`netlister.py`'s `circuit`).
+/// The SPICE text of a package's circuit: subcircuits, then the top
+/// module.
 pub fn circuit(
     package: &Package,
     pdk: Option<&Pdk>,

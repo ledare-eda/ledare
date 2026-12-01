@@ -4399,8 +4399,8 @@ that error, so a value at most reltol × (|V1| + |V2|) + 2 vntol over the figure
 at each state, meets it: 5.6 µV for a gate at 3.63 V over a source at 0. reltol
 is read strictly from the option that the `Op`'s command says (tolerances.py's
 `STATIC_RELTOL`), so that a change of the `Op`'s tolerance moves it, and vntol
-is ngspice's default (`VNTOL`), which a test of simulator.py checks that no deck
-without a gradient and no PDK's `spiceinit` sets, as no check simulates under a
+is ngspice's default (`VNTOL`), which decks_test.py checks that no deck without
+a gradient and no PDK's `spiceinit` sets, as no check simulates under a
 gradient, whose static analyses converge further; part 1's supply, which bounds
 the states' differences, is held as a node at it against ground. A transient's
 time points are held by the same rule within the transient's own reltol, 1e-3,
@@ -5170,9 +5170,9 @@ pass b (their READMEs). *Rejected:*
   conducting, and a conducting one whose source charges a capacitance read as
   off, as two tests show);
 - `id` saved by the simulator's probes (every planner and report program carries
-  simulator.py, which an edit reruns, and a probe would name each PDK's device
-  inside its cell, `m0` or `msky130_fd_pr__nfet_01v8`, which the option finds by
-  the metered instance alone);
+  the deck compiler, which an edit reruns, and a probe would name each PDK's
+  device inside its cell, `m0` or `msky130_fd_pr__nfet_01v8`, which the option
+  finds by the metered instance alone);
 - the electromigration check's activity requests saving it too (every pool's
   activities would simulate again, on every branch that rebases onto it);
 - ngspice's plain `savecurrents` (it saves `is`, `ig` and `ib` too, which a

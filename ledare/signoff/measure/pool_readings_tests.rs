@@ -1389,7 +1389,7 @@ fn the_programs_files_and_what_fails_them() {
         "Error parsing message with type 'ledare.sim.SessionResult'",
     );
     // A result that parses, of a plot that doesn't: the plot's reader's
-    // words (rawfile.py's, which the readings record by its class).
+    // words (a RawFileError's, which the readings record by its class).
     let malformed = Program::new("malformed_channel_plot");
     write_result(
         &malformed.at("channel_results"),

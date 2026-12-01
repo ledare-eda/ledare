@@ -11,14 +11,16 @@ simulated is what this module reads, after it has built the circuit.
 A deck of a PDK whose MOSFET subcircuits take the scale
 (`Simulation.stress_subcircuits`) reads back, after each seed's analyses,
 every BSIM4 instance that ngspice built, by its flattened name, with its
-model and its w, l, sa, sb, nf, delvto and mulu0 as ngspice has them: a
-`Source` says how, and parses what it wrote into `Instance`s. Of a Monte
-Carlo sample that deals mismatch, the deck then reads the circuit again with
-every dealt value negated (`mismatch.SIGN`) and reads it back once more: the
-PDK's subcircuits add each finger's mismatch to the same delvto and mulu0
-that carry the stress, so the mean of the two reads is the stress alone, to
-rounding, whatever the PDK's coefficients of the mismatch are, and no name
-is mapped to a finger.
+model and its w, l, sa, sb, nf, delvto and mulu0 as ngspice has them, by the
+lines and outputs that the deck compiler writes and declares of a source
+(ledare/sim/compile/readback.rs); a reader's `Source` parses what they wrote
+into `Instance`s. Of a Monte Carlo sample that deals mismatch, the deck then
+reads the circuit again with every dealt value negated (`ledare_sign`,
+ledare/sim/mismatch.py) and reads it back once more: the PDK's subcircuits
+add each finger's mismatch to the same delvto and mulu0 that carry the
+stress, so the mean of the two reads is the stress alone, to rounding,
+whatever the PDK's coefficients of the mismatch are, and no name is mapped
+to a finger.
 
 `check` holds each instance to `stress.shift` for its own w, l, sa and sb at
 its session's scale, (0, 1) where sa or sb isn't above 0 or nf isn't 1, as
@@ -43,13 +45,9 @@ import math
 import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import Path
-from types import MappingProxyType
 from typing import Protocol
 
-from ledare.circuit import circuit_pb2
-from ledare.pdk import pdk_pb2
-from ledare.sim import session_pb2, stress
+from ledare.sim import stress
 from ledare.sim.kernel import SimulationError
 
 # What an instance's record holds, as ngspice names its BSIM4 instance
@@ -94,35 +92,15 @@ class Instance:
     mulu0: float
 
 
-@dataclass(frozen=True)
-class Written:
-    """A read-back's lines of a deck, and the outputs that they write, each
-    named once in them as `<directory>/<name>`, so that merging names each
-    member's own (ledare/spec/merge/lib.rs)."""
-
-    commands: tuple[str, ...]
-    outputs: tuple[session_pb2.Output, ...]
-
-
 class Source(Protocol):
-    """Where the instances' records come from: the lines that read back
-    every BSIM4 instance that ngspice built, after a seed's analyses, into
-    outputs named for `tag` in `directory`, and the records, from what
-    they wrote. A deck gives it the package that it netlists and the PDK's
-    descriptor, which a source may read, as to name the instances that it
-    reads. Its `name` is in each session's plan, so that a reader parses
-    what a session wrote with the source that wrote it."""
+    """Where the instances' records come from: the records of every BSIM4
+    instance that ngspice built, after a seed's analyses, from the outputs
+    named for `tag` that the deck's lines of the source wrote. Its `name` is
+    in each session's plan, so that a reader parses what a session wrote
+    with the source that wrote it."""
 
     @property
     def name(self) -> str: ...
-
-    def written(
-        self,
-        tag: str,
-        directory: Path,
-        package: circuit_pb2.Package,
-        pdk: pdk_pb2.Pdk,
-    ) -> Written: ...
 
     def read(self, outputs: Mapping[str, bytes], tag: str) -> list[Instance]: ...
 
@@ -196,22 +174,6 @@ class Shown:
 
     name = "show"
 
-    def written(
-        self,
-        tag: str,
-        directory: Path,
-        package: circuit_pb2.Package,
-        pdk: pdk_pb2.Pdk,
-    ) -> Written:
-        output = f"stress_{tag}.show"
-        return Written(
-            (
-                "set show_exact",
-                f"show m : {' '.join(PARAMETERS)} > {directory / output}",
-            ),
-            (session_pb2.Output(name=output, text=True),),
-        )
-
     def read(self, outputs: Mapping[str, bytes], tag: str) -> list[Instance]:
         output = f"stress_{tag}.show"
         if output not in outputs:
@@ -220,23 +182,9 @@ class Shown:
         return shown(outputs[output].decode(), output)
 
 
-# The known sources by name, which the deck compiler selects explicitly
-# (`named`) rather than reading the process global `SOURCE`.
-SOURCES: Mapping[str, Source] = MappingProxyType({Shown.name: Shown()})
-
 # The source that decks read back by, which readers parse with: ngspice's
 # `show`, which lists every instance from its state.
 SOURCE: Source | None = Shown()
-
-
-def named(name: str) -> Source:
-    """The read-back source called `name`, independent of the process global
-    `SOURCE`; raises ReadbackError where `name` names no known source."""
-    found = SOURCES.get(name)
-    if found is None:
-        known = ", ".join(repr(key) for key in sorted(SOURCES))
-        raise ReadbackError(f"unknown read-back source {name!r} (known: {known})")
-    return found
 
 
 def source(name: str) -> Source:

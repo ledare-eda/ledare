@@ -594,6 +594,10 @@ py_library(
     name = "testing",
     testonly = True,
     srcs = ["testing.py"],
+    data = [
+        "//ledare/pdk:cell_devices",
+        "//third_party/ngspice",
+    ],
     deps = [
         ":electromigration_report_py_pb2",
         ":inverters",
@@ -610,7 +614,6 @@ py_library(
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/schematic:parts",
-        "//ledare/sim:simulator",
         "@pypi//numpy",
     ],
 )

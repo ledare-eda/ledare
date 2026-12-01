@@ -41,8 +41,8 @@ pub enum CompileEachError<E> {
 }
 
 /// Returns whether any planned simulation in `plans` contains a `Noise`
-/// analysis and therefore requires the PDK's compiled `CellDevices` table
-/// (`simulator.py`'s `has_noise`).
+/// analysis and therefore requires the PDK's compiled `CellDevices`
+/// table.
 pub fn needs_cell_devices(plans: &Responses) -> bool {
     plans.responses.iter().any(|resp| {
         let Some(response::Outcome::Planned(stage)) = &resp.outcome else {

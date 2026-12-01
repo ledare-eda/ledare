@@ -317,7 +317,7 @@ message Simulation {
   // Library sections of the diodes' models, which a deck includes after
   // `always` where its circuit has a PDK diode, or a module of SPICE text
   // that names a diode class's cell, as an extracted netlist does
-  // (ledare/sim/simulator.py, `pdk_diodes`): GF180MCU's, whose models
+  // (ledare/sim/compile/deck.rs, `pdk_diodes`): GF180MCU's, whose models
   // no corner's sections load, and none on SKY130, whose corners' sections
   // load its diodes' with its MOSFETs'. A deck of a circuit without one
   // is then as it was without diode classes.
@@ -354,7 +354,7 @@ message Simulation {
 // the models adds Ledare's estimate of the stress to the one and multiplies
 // it into the other, scaled by an instance parameter of its own, which the
 // netlister writes on each extracted finger, refusing one without it
-// (ledare/sim/stress.py, spice_writer.py). The copy fails to build where a
+// (ledare/sim/stress.py, ledare/sim/compile/stress.rs). The copy fails to build where a
 // subcircuit, its model's instance or either expression isn't as stated
 // here, or a subcircuit has a continuation line, so that a change of the
 // PDK's models stops the build rather than simulating otherwise.
@@ -452,7 +452,7 @@ message LibSection {
 // A MOSFET corner of the models, and the corners of their resistors and
 // capacitors with it: a deck at a MOSFET corner and a passive corner
 // includes the MOSFET corner's sections, then the passive corner's
-// (ledare/sim/simulator.py).
+// (ledare/sim/compile/deck.rs).
 message Corner {
   string name = 1;
   // The sections of the MOSFETs' models at this corner, where a library

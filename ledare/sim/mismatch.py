@@ -8,7 +8,8 @@ ngspice draws the models' mismatch from one sequence of random numbers, in
 the order in which it expands the netlist's devices, and an extracted
 netlist lists its fingers in Magic's order: a layout that keeps every
 device but moves one deals the same numbers to other fingers, a fresh draw
-of the whole sample. So Ledare deals them itself. A copy of each PDK's
+of the whole sample. So Ledare deals them itself, in the deck compiler
+(ledare/sim/compile/mismatch.rs and netlister.rs). A copy of each PDK's
 models takes every random value of a cell that varies as an instance
 parameter, `mm_<parameter>`, a standard normal value
 (ledare/pdk/mismatch_models.py), and the netlist gives each device its
@@ -40,62 +41,21 @@ reaches only the requests of circuits that have the cell; where the block
 declines the estimate, it writes nothing, as for a dummy, so that the
 units keep their nominal values.
 
-Each value is written times `SIGN`, a parameter of the deck that each seed
-sets to 1, which leaves it as it is, to the bit, and that the read-back of
-what ngspice simulated sets to -1 to read the sample's circuit with every
-dealt value negated (ledare/sim/readback.py), in one line rather than
-one a value.
+Each value is written times `ledare_sign`, a parameter of the deck that
+each seed sets to 1, which leaves it as it is, to the bit, and that the
+read-back of what ngspice simulated sets to -1 to read the sample's circuit
+with every dealt value negated (ledare/sim/readback.py), in one line rather
+than one a value.
+
+This module holds what the blocks give the deck compiler of it: Ledare's
+estimates (`Estimated`) and an extracted block's units (`Unit`, `Units`).
 """
 
 from __future__ import annotations
 
-import hashlib
-import math
 import threading
-from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, field
-from statistics import NormalDist
-
-_NORMAL = NormalDist()
-
-# The deck's parameter that each dealt value is written times: 1, and -1 in
-# the read-back of a sample's circuit with every dealt value negated.
-# Multiplying by 1 changes no double, so a sample is what it was.
-SIGN = "ledare_sign"
-
-
-def unit(device: str, index: int, parameter: str) -> str:
-    """The identity of `parameter` of unit `index` of `device`, a path of
-    instances from the testbench ("DUT/X1/M1")."""
-    return f"{device}#{index}:{parameter}"
-
-
-def normal(seed: int, identity: str) -> float:
-    """The standard normal value of `identity` (`unit`) in Monte Carlo
-    sample `seed`, from a hash of both, so that it depends on nothing else:
-    a uniform value of 52 bits, which a double holds exactly, half a step
-    from either end, strictly between 0 and 1."""
-    digest = hashlib.blake2b(f"{seed}\0{identity}".encode(), digest_size=8).digest()
-    bits = int.from_bytes(digest, "big") >> 12
-    return _NORMAL.inv_cdf((bits + 0.5) / 2**52)
-
-
-@dataclass(frozen=True)
-class Draw:
-    """The random value of an instance parameter: the sum of its units'
-    standard normal values over the square root of their number, itself a
-    standard normal value."""
-
-    # The deck's parameter that holds it, "ledare_mm_17".
-    parameter: str
-    units: tuple[str, ...]
-
-    def value(self, seed: int) -> float:
-        """Rounded to 12 significant digits, which the deck writes, so that
-        a difference in the last bit of a machine's libm doesn't change a
-        request and its cache key."""
-        total = math.fsum(normal(seed, u) for u in self.units)
-        return float(f"{total / math.sqrt(len(self.units)):.12g}")
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
@@ -119,33 +79,6 @@ class Estimated:
     # 3.47e-08 where the unit is the meter. None where the block declines
     # the estimate.
     scale: float | None
-
-
-@dataclass
-class Dealer:
-    """Gives each instance parameter that a netlist deals a parameter of the
-    deck of its own, and keeps their draws in the order given; and keeps
-    which of Ledare's estimates' cells the netlist has units of, by the
-    estimate's name, whether it dealt them or, where the block declines the
-    estimate, left them at their nominal values, and which cells whose
-    mismatch the copy of the models adds (`MismatchCell.added`), so that a
-    report can say which tests rest on each."""
-
-    draws: list[Draw] = field(default_factory=list)
-    estimates: set[str] = field(default_factory=set)
-    added: set[str] = field(default_factory=set)
-
-    def deal(self, units: Sequence[str], scale: float | None = None) -> str:
-        """The expression of an instance parameter that `units` vary, times
-        `SIGN`: "{ledare_sign*ledare_mm_17}", or with `scale`, an estimate's
-        coefficient, "{ledare_sign*3.47e-08*ledare_mm_17}"."""
-        if not units:
-            raise ValueError("a draw needs at least one unit")
-        draw = Draw(f"ledare_mm_{len(self.draws)}", tuple(units))
-        self.draws.append(draw)
-        if scale is None:
-            return "{" + f"{SIGN}*" + draw.parameter + "}"
-        return "{" + f"{SIGN}*{scale:.6g}*" + draw.parameter + "}"
 
 
 @dataclass(frozen=True)

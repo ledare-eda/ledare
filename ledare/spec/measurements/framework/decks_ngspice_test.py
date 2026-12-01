@@ -1,0 +1,934 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""The deck compiler's decks in ngspice, through the kernel: what
+ledare/sim/simulator_test.py held of simulator.py's decks there until step
+8 of proposals/measurement_api.md deleted it, of the same circuits.
+
+- Ideal circuits' answers: an operating point, an AC cutoff, a transient's
+  time constant, nodes named "error", several analyses in one session, and
+  an analysis that fails, alone or between others.
+- A simulation's drives, of its DC, AC and waveform, and the fixture's
+  sources where none drives them; of each seed of a Monte Carlo session.
+- KLU as the solver, SPARSE for a noise analysis and KLU after it, an AC
+  analysis after a noise analysis the same to the bit as alone, an ideal
+  resistor's thermal noise whatever `sqrnoise` a PDK sets, a narrow noise
+  span, a sample's noise, and an extraction's wiring's noise.
+- The integration methods, each a transient's alone, across analyses and
+  seeds.
+- A gradient's tolerances, and that a gradient's operating point leaves
+  the vntol of the requests that a session merges after it.
+- PDK circuits: an inverter's transfer on both PDKs, a net inside an
+  instance, an extracted diode as the schematic's, a sample's drives on one
+  physical sample, a sample's plots holding only what it saves, and the
+  read-back of the stress: passed, failed where the estimate differs, and
+  failed where a finger's sa doesn't reach ngspice."""
+
+from __future__ import annotations
+
+import hashlib
+import math
+import subprocess
+import tempfile
+import unittest
+from collections.abc import Sequence
+from dataclasses import replace
+from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+
+from ledare.circuit import circuit_pb2
+from ledare.parameters_pb2 import NoParameters
+from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import stress_estimates
+from ledare.pdk.pdk import Pdk
+from ledare.schematic import parts
+from ledare.schematic.procedural.testing import schematic_script
+from ledare.schematic.schematic import GROUND, Block, Netlist, ground, inout, inp, out
+from ledare.sim import kernel, raw_testing, readback, session_pb2
+from ledare.sim.gradient import Gradient, Place, Places
+from ledare.spec.conditions import Condition
+from ledare.spec.measurements import protocol_pb2
+from ledare.spec.measurements.framework import measured
+from ledare.spec.measurements.framework.protocol import fixture_proto
+from ledare.spec.measurements.measurement_type import (
+    Ac,
+    Analysis,
+    Dc,
+    Drive,
+    Noise,
+    Op,
+    Result,
+    Simulation,
+    Tran,
+    drive,
+)
+from ledare.spec.measurements.protocol import results_of, simulation_proto
+
+_GF = pdk_lib.load("gf180mcuD")
+_SKY = pdk_lib.load("sky130A")
+_NOMINAL = Condition(_GF)
+_R = 1e3
+_C = 1e-6
+_TAU = _R * _C
+# Each output that simulator.py's request of `IdealCircuitTest`'s AC cutoff
+# gave on main (`0a6b525d8`), by its sha256: the deck compiler's request is
+# that request to the byte, so its outputs are these exactly, as ngspice gives
+# the same bytes of the same deck on a machine (the readings that the Python
+# wrote, framework_tests/private's python_baselines, hold so too).
+_AC_CUTOFF = {
+    "0_0.raw": "6c3fd1a342b8cad3ab1cd5f0a661d3c9e982ba703dc03587f4b6f90421c4fef4",
+    "0_devices.show": "f9bc1fd3e1888934440dbebdd89ff3c5bb70b0f7e1cd1ae28b00adf9b2a5058c",
+    "0_op.raw": "113e1812a7f53cd524a15d1753ec2fc30a67046a5dd83471a4b93219b5545708",
+    "stress_0.show": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+}
+
+
+@schematic_script
+def inverter(p: NoParameters, pdk: Pdk) -> str:
+    del p
+    core = pdk.device_class("core")
+    pw = 4 * core.min_width_nm
+    nw = 2 * core.min_width_nm
+    length = core.min_length_nm
+    return f"""
+        ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
+        pmos("MP", "core", d = "y", g = "a", s = "vdd", b = "vdd", w = {pw}, l = {length})
+        nmos("MN", "core", d = "y", g = "a", s = "vss", b = "vss", w = {nw}, l = {length})
+    """
+
+
+buffer = schematic_script(
+    "buffer",
+    """
+    ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
+    instance("X1", child("stage"), a = "a", y = "mid", vdd = "vdd", vss = "vss")
+    instance("X2", child("stage"), a = "mid", y = "y", vdd = "vdd", vss = "vss")
+    """,
+    children={"stage": inverter},
+    module=__name__,
+)
+
+
+def _rc() -> Block:
+    """VIN into R1 into C1, to ground: a first-order low-pass of `_R` and
+    `_C`, of ideal parts."""
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("C1", parts.capacitor(_C), a="out", b=GROUND)
+    netlist.add("R1", parts.resistor(_R), a="in", b="out")
+    netlist.add(
+        "VIN",
+        parts.vsource(
+            1.0,
+            ac=1.0,
+            transient=parts.pulse(0, 1, rise_s=1e-9, width_s=1, period_s=2),
+        ),
+        p="in",
+        n=GROUND,
+    )
+    return netlist.build("testbench", [ground(GROUND)])
+
+
+def _sources(drive_v: float = 1.0, bias: float = 1e-3) -> Block:
+    """A voltage source and a current source, each into its load, whose
+    names have no prefix."""
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add(
+        "drive",
+        parts.vsource(drive_v, ac=2.0, ac_phase_degrees=90),
+        p="voltage",
+        n=GROUND,
+    )
+    netlist.add("voltage_load", parts.resistor(1e3), a="voltage", b=GROUND)
+    netlist.add("bias", parts.isource(bias, ac=1e-3), p=GROUND, n="current")
+    netlist.add("current_load", parts.resistor(2e3), a="current", b=GROUND)
+    return netlist.build("sources", [ground(GROUND)])
+
+
+def _bench(dut: Block, vdd: float, vin: float, ac: float = 0.0) -> Block:
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("DUT", dut, a="in", y="out", vdd="vdd", vss=GROUND)
+    netlist.add("VDD", parts.vsource(vdd), p="vdd", n=GROUND)
+    netlist.add("VIN", parts.vsource(vin, ac=ac), p="in", n=GROUND)
+    return netlist.build("testbench", [ground(GROUND)])
+
+
+def _sample(seed: int, pdk: Pdk = _GF) -> Condition:
+    """Monte Carlo sample `seed` that deals mismatch, on `pdk`."""
+    return Condition(pdk, sample=seed, mismatch=True)
+
+
+def _compiled(
+    bench: Block,
+    simulation: Simulation,
+    condition: Condition = _NOMINAL,
+    session_seeds: Sequence[int] = (),
+) -> protocol_pb2.PlannedSimulation:
+    (planned,) = measured.compiled(
+        fixture_proto(bench),
+        [simulation_proto(simulation)],
+        condition,
+        session_seeds=session_seeds,
+    )
+    return planned
+
+
+def _run(
+    bench: Block,
+    *analyses: Analysis,
+    condition: Condition = _NOMINAL,
+    probes: Sequence[str] = (),
+    drives: Sequence[Drive] = (),
+    session_seeds: Sequence[int] = (),
+) -> tuple[Result, ...]:
+    """`analyses` of `bench` at `condition`, in one simulation, compiled,
+    simulated through the kernel, its read-back held, and read as a type
+    reads its results."""
+    fixture = fixture_proto(bench)
+    planned = measured.compiled(
+        fixture,
+        [
+            simulation_proto(
+                Simulation(tuple(analyses), probes=tuple(probes), drives=tuple(drives))
+            )
+        ],
+        condition,
+        session_seeds=session_seeds,
+    )
+    found = measured.simulated(planned, fixture, condition.pdk, timeout=300)
+    (session,) = results_of(found).sessions
+    return session
+
+
+def _executed(
+    planned: protocol_pb2.PlannedSimulation, pdk: Pdk = _GF
+) -> dict[str, bytes]:
+    """The outputs of `planned`'s request, by their names, as the kernel
+    gives them, with no read-back held."""
+    ngspice, environment = kernel.ngspice()
+    root = (
+        pdk_lib.mismatch_root(pdk)
+        if planned.session.mismatch_models
+        else pdk_lib.models_root(pdk)
+    )
+    result = kernel.execute(planned.request, root, ngspice, environment, timeout=300)
+    return {wave.name: wave.raw for wave in result.waveforms}
+
+
+def _printed(request: session_pb2.SessionRequest, pdk: Pdk = _GF) -> str:
+    """What ngspice prints of `request`'s deck, run alone in a directory of
+    its own, with the copy of `pdk`'s models in the deck's placeholder."""
+    ngspice, environment = kernel.ngspice()
+    with tempfile.TemporaryDirectory() as directory:
+        here = Path(directory)
+        (here / ".spiceinit").write_text(
+            "".join(f"{line}\n" for line in request.spiceinit)
+        )
+        deck = here / "deck.cir"
+        deck.write_text(
+            request.deck.replace(kernel.MODELS, str(pdk_lib.models_root(pdk))).replace(
+                kernel.OUTPUT, directory
+            )
+        )
+        run = subprocess.run(
+            [ngspice, "-b", str(deck)],
+            capture_output=True,
+            text=True,
+            env={**environment, "HOME": directory},
+            cwd=directory,
+            timeout=300,
+            check=True,
+        )
+    return run.stdout + run.stderr
+
+
+class IdealCircuitTest(unittest.TestCase):
+    def test_operating_point(self) -> None:
+        (result,) = _run(_rc(), Op())
+        self.assertAlmostEqual(result.scalar_v("out"), 1.0, places=6)
+        self.assertAlmostEqual(result.scalar_i("VIN"), 0.0, places=9)
+
+    def test_ac_cutoff(self) -> None:
+        analysis = Ac(1.0, 1e5, points_per_decade=200)
+        (result,) = _run(_rc(), analysis)
+        magnitude = np.abs(result.v("out"))
+        cutoff = 1 / (2 * math.pi * _TAU)
+        found = float(np.interp(1 / math.sqrt(2), magnitude[::-1], result.x[::-1]))
+        self.assertAlmostEqual(found / cutoff, 1.0, delta=0.01)
+        # The whole result, as simulator.py's request gave it on main: its
+        # outputs' names, then each output's bytes, by its sha256, named.
+        outputs = _executed(_compiled(_rc(), Simulation((analysis,))))
+        self.assertEqual(sorted(outputs), sorted(_AC_CUTOFF))
+        for name, raw in outputs.items():
+            self.assertEqual(hashlib.sha256(raw).hexdigest(), _AC_CUTOFF[name], name)
+
+    def test_transient_time_constant(self) -> None:
+        (result,) = _run(_rc(), Tran(_TAU / 100, 5 * _TAU, max_step_s=_TAU / 100))
+        value = float(np.interp(_TAU, result.x, np.real(result.v("out"))))
+        self.assertAlmostEqual(value, 1 - math.exp(-1), delta=0.01)
+
+    def test_a_transient_of_nodes_named_error_is_no_error(self) -> None:
+        """ngspice prints the initial transient solution by its nodes'
+        names, each at the beginning of a line, which the kernel doesn't
+        take for its messages of an error (ledare/sim/solver/lib.rs,
+        `reported_error`)."""
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("V1", parts.vsource(1.0), p="error", n=GROUND)
+        netlist.add("R1", parts.resistor(_R), a="error", b="error_amp")
+        netlist.add("C1", parts.capacitor(_C), a="error_amp", b=GROUND)
+        (result,) = _run(
+            netlist.build("errors", [ground(GROUND)]),
+            Tran(_TAU / 100, 5 * _TAU, max_step_s=_TAU / 100),
+        )
+        np.testing.assert_allclose(np.real(result.v("error")), 1.0)
+        self.assertAlmostEqual(
+            float(np.real(result.v("error_amp"))[-1]), 1.0, delta=0.01
+        )
+
+    def test_several_analyses_in_one_session(self) -> None:
+        op, dc = _run(_rc(), Op(), Dc("VIN", 0, 2, 0.5))
+        self.assertAlmostEqual(op.scalar_v("out"), 1.0)
+        np.testing.assert_allclose(np.real(dc.v("out")), [0, 0.5, 1, 1.5, 2], atol=1e-9)
+
+    def test_a_failed_analysis_is_an_error(self) -> None:
+        """A DC sweep of a source that the circuit lacks fails in ngspice,
+        alone and between sweeps that run, and the session fails with it,
+        rather than give an earlier plot for it."""
+        for analyses in (
+            (Dc("NOPE", 0, 1, 0.1),),
+            (Dc("VIN", 0, 1, 0.5), Dc("NOPE", 0, 1, 0.5), Dc("VIN", 0, 2, 0.5)),
+        ):
+            with self.subTest(analyses=len(analyses)):
+                with self.assertRaises(kernel.SimulationError):
+                    _run(_rc(), *analyses)
+
+
+class DriveTest(unittest.TestCase):
+    def test_a_simulations_drives_set_its_sources(self) -> None:
+        """A simulation drives its sources' DC, AC and waveform values, a
+        voltage source's and a current source's; another simulation of the
+        fixture, which drives none, has the fixture's; and the fixture is
+        as it was."""
+        bench = _sources()
+        original = bench.package.SerializeToString()
+        drives = (
+            drive(
+                "drive",
+                3,
+                ac=2.0,
+                ac_phase_degrees=90,
+                transient=parts.pulse(0, 0.25, rise_s=1e-9, width_s=1, period_s=2),
+            ),
+            drive(
+                "bias",
+                2e-3,
+                ac=1e-3,
+                transient=parts.pulse(0, 0.5e-3, rise_s=1e-9, width_s=1, period_s=2),
+            ),
+        )
+        op, ac, transient = _run(bench, Op(), Ac(1, 1), Tran(1e-4, 1e-3), drives=drives)
+        self.assertAlmostEqual(op.scalar_v("voltage"), 3)
+        self.assertAlmostEqual(op.scalar_v("current"), 4)
+        self.assertAlmostEqual(op.scalar_i("drive"), -3 / 1e3)
+        np.testing.assert_allclose(ac.v("voltage"), 2j, atol=1e-12)
+        np.testing.assert_allclose(ac.v("current"), 2, atol=1e-12)
+        self.assertAlmostEqual(
+            float(np.interp(5e-4, transient.x, np.real(transient.v("voltage")))), 0.25
+        )
+        self.assertAlmostEqual(
+            float(np.interp(5e-4, transient.x, np.real(transient.v("current")))), 1
+        )
+        (undriven,) = _run(bench, Op())
+        self.assertAlmostEqual(undriven.scalar_v("voltage"), 1)
+        self.assertAlmostEqual(undriven.scalar_v("current"), 2)
+        self.assertAlmostEqual(undriven.scalar_i("drive"), -1 / 1e3)
+        self.assertEqual(bench.package.SerializeToString(), original)
+
+    def test_each_seed_of_a_samples_session_takes_its_drives(self) -> None:
+        bench = _sources()
+        drives = (drive("drive", 3, ac=2.0, ac_phase_degrees=90), drive("bias", 2e-3))
+        for seed in (1, 2):
+            with self.subTest(seed=seed):
+                (baseline,) = _run(
+                    bench, Op(), condition=_sample(seed), session_seeds=(1, 2)
+                )
+                self.assertAlmostEqual(baseline.scalar_v("voltage"), 1)
+                self.assertAlmostEqual(baseline.scalar_v("current"), 2)
+                (driven,) = _run(
+                    bench,
+                    Op(),
+                    condition=_sample(seed),
+                    drives=drives,
+                    session_seeds=(1, 2),
+                )
+                self.assertAlmostEqual(driven.scalar_v("voltage"), 3)
+                self.assertAlmostEqual(driven.scalar_v("current"), 4)
+                deck = _compiled(
+                    bench, Simulation((Op(),), drives=drives), _sample(seed), (1, 2)
+                ).request.deck
+                # Each seed's own lines set them.
+                self.assertEqual(deck.count("alter Vdrive dc = 3.0\n"), 2)
+                self.assertEqual(deck.count("alter Ibias dc = 0.002\n"), 2)
+
+    def test_a_samples_drives_keep_one_physical_sample(self) -> None:
+        """Each simulation of a sample that drives a gate otherwise has the
+        sample's own mismatch, the same in a session of other seeds as
+        alone: the reference's current, whose gate no simulation drives,
+        is the same in each, and the drain's at the fixture's gate voltage
+        too, while the drain's at other gate voltages differs."""
+        device = _GF.device_class("core").nmos(w=1000, l=500)
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("control", parts.vsource(1.0), p="gate", n=GROUND)
+        netlist.add("fixed", parts.vsource(1.0), p="fixed_gate", n=GROUND)
+        for name, gate in (("drain", "gate"), ("reference", "fixed_gate")):
+            netlist.add(name, parts.vsource(1.65), p=name, n=GROUND)
+            netlist.add("M_" + name, device, d=name, g=gate, s=GROUND, b=GROUND)
+        bench = netlist.build("mismatch_sources", [ground(GROUND)])
+        original = bench.package.SerializeToString()
+        references: list[float] = []
+        for seed in (1, 2):
+            with self.subTest(seed=seed):
+                points = [
+                    _run(
+                        bench,
+                        Op(),
+                        condition=_sample(seed),
+                        drives=drives,
+                        session_seeds=(1, 2),
+                    )[0]
+                    for drives in (
+                        (),
+                        (drive("control", 0.8),),
+                        (drive("control", 1.1),),
+                        (drive("control", 1.0),),
+                    )
+                ]
+                reference = points[0].scalar_i("reference")
+                self.assertLess(reference, -1e-6)
+                references.append(reference)
+                np.testing.assert_allclose(
+                    [point.scalar_i("reference") for point in points],
+                    reference,
+                    rtol=0,
+                    atol=1e-12,
+                )
+                self.assertAlmostEqual(
+                    points[0].scalar_i("drain"),
+                    points[-1].scalar_i("drain"),
+                    delta=1e-12,
+                )
+                self.assertGreater(
+                    abs(points[1].scalar_i("drain") - points[2].scalar_i("drain")), 1e-6
+                )
+                # The same seed in a session of its own.
+                (alone,) = _run(
+                    bench, Op(), condition=_sample(seed), session_seeds=(seed,)
+                )
+                self.assertAlmostEqual(
+                    reference, alone.scalar_i("reference"), delta=1e-12
+                )
+                self.assertAlmostEqual(
+                    points[0].scalar_i("drain"), alone.scalar_i("drain"), delta=1e-12
+                )
+        self.assertGreater(abs(references[0] - references[1]), 1e-10)
+        self.assertEqual(bench.package.SerializeToString(), original)
+
+
+class SolverTest(unittest.TestCase):
+    def test_ngspice_solves_with_klu(self) -> None:
+        """ngspice ignores an option that it doesn't know, and knows `klu`
+        only where it is built with KLU: what it prints says which solver it
+        used."""
+        printed = _printed(_compiled(_sources(), Simulation((Op(),))).request)
+        self.assertIn("Using KLU as Direct Linear Solver", printed)
+
+    def test_ngspice_uses_sparse_for_noise_and_klu_after(self) -> None:
+        printed = _printed(
+            _compiled(
+                _rc(), Simulation((Noise("out", "VIN", 1.0, 1e5, 5), Ac(1.0, 1e5, 5)))
+            ).request
+        )
+        sparse_at = printed.find("Using SPARSE 1.3 as Direct Linear Solver")
+        klu_at = printed.find("Using KLU as Direct Linear Solver", sparse_at)
+        self.assertGreaterEqual(sparse_at, 0, printed)
+        self.assertGreater(klu_at, sparse_at, printed)
+
+    def test_transient_methods_are_isolated_between_analyses_and_seeds(self) -> None:
+        """Gear and the trapezoidal rule each give a transient its own
+        values, near the RC's, which another transient before it, by the
+        other method, or another seed of the session doesn't change."""
+        bench = _rc()
+        default = Tran(_TAU / 20, 5 * _TAU, _TAU / 10)
+        gear = replace(default, method="gear")
+        times = _TAU * np.array([0.25, 0.5, 1.0, 2.0, 4.0])
+        (alone_default,) = _run(bench, default)
+        (alone_gear,) = _run(bench, gear)
+        default_values = np.interp(
+            times, alone_default.x, np.real(alone_default.v("out"))
+        )
+        gear_values = np.interp(times, alone_gear.x, np.real(alone_gear.v("out")))
+        for values in (default_values, gear_values):
+            np.testing.assert_allclose(values, 1 - np.exp(-times / _TAU), atol=0.002)
+        # The solver selects distinct methods.
+        self.assertGreater(float(np.max(np.abs(default_values - gear_values))), 1e-6)
+        # Ending with Gear also tests that the next seed starts with trap.
+        analyses = (default, gear, Op(), default, gear)
+        for condition, seeds in (
+            (_NOMINAL, ()),
+            (_sample(1), (1, 2)),
+            (_sample(2), (1, 2)),
+        ):
+            with self.subTest(sample=condition.sample):
+                results = _run(
+                    bench, *analyses, condition=condition, session_seeds=seeds
+                )
+                self.assertAlmostEqual(results[2].scalar_v("out"), 1.0)
+                for index, expected in (
+                    (0, default_values),
+                    (1, gear_values),
+                    (3, default_values),
+                    (4, gear_values),
+                ):
+                    np.testing.assert_allclose(
+                        np.interp(
+                            times, results[index].x, np.real(results[index].v("out"))
+                        ),
+                        expected,
+                        rtol=0,
+                        atol=1e-8,
+                    )
+
+
+class NoiseTest(unittest.TestCase):
+    def test_an_ac_analysis_after_a_noise_analysis_is_the_same_as_alone(self) -> None:
+        vdd = _GF.device_class("core").nominal_supply
+        bench = _bench(inverter(NoParameters(), _GF), vdd, vdd / 2, ac=1.0)
+        ac = Ac(1.0, 1e8, 10)
+        # Both decks unshared, of the same netlist: a deck that shares its
+        # lines names its testbench by them and sets its sources' DC values
+        # by `alter`, which ngspice parses in their last bit otherwise. A
+        # transient after the AC analysis shares nothing.
+        alone = _executed(_compiled(bench, Simulation((ac, Tran(1e-9, 2e-9)))))
+        after = _executed(
+            _compiled(bench, Simulation((Noise("out", "VIN", 1.0, 1e8, 10), ac)))
+        )
+        self.assertEqual(after["0_1.raw"], alone["0_0.raw"])
+
+    def test_an_ideal_resistors_density_is_its_thermal_noise(self) -> None:
+        """At 27 degC (300.15 K), an ideal resistor of `_R` has a thermal
+        noise voltage density sqrt(4kTR); across the RC low-pass, the input
+        referred density is that at every frequency, and the output's is
+        it over |1 + j 2 pi f R C|, in V/sqrt(Hz) even where a PDK's
+        `spiceinit` sets `sqrnoise`."""
+        expected_freq = np.logspace(0, 5, 51)
+        expected_input = math.sqrt(4.0 * 1.380649e-23 * 300.15 * _R)
+        expected_output = expected_input / np.sqrt(
+            1.0 + (2.0 * math.pi * expected_freq * _TAU) ** 2
+        )
+        squared = type(_GF.descriptor)()
+        squared.CopyFrom(_GF.descriptor)
+        squared.simulation.spiceinit.append("set sqrnoise")
+        for pdk in (_GF, Pdk(squared)):
+            with self.subTest(
+                sqrnoise="set sqrnoise" in pdk.descriptor.simulation.spiceinit
+            ):
+                (result,) = _run(
+                    _rc(),
+                    Noise("out", "VIN", 1.0, 1e5, points_per_decade=10),
+                    condition=Condition(pdk, temperature_c=27.0),
+                )
+                np.testing.assert_allclose(result.x, expected_freq, rtol=1e-12)
+                np.testing.assert_allclose(result.inoise, expected_input, rtol=1e-4)
+                np.testing.assert_allclose(result.onoise, expected_output, rtol=1e-4)
+                self.assertFalse(result.onoise.flags.writeable)
+                self.assertFalse(result.inoise.flags.writeable)
+        (op,) = _run(_rc(), Op())
+        with self.assertRaisesRegex(KeyError, "output_noise"):
+            _ = op.onoise
+        with self.assertRaisesRegex(KeyError, "input_noise"):
+            _ = op.inoise
+
+    def test_the_narrowest_span_gives_both_plots(self) -> None:
+        """The smallest relative span accepted, 1e-12, gives both of
+        ngspice's plots, so that the deck's `setplot previous` reads the
+        spectra's."""
+        (narrow,) = _run(_rc(), Noise("out", "VIN", 3.0, 3.0 * (1.0 + 1e-12), 1))
+        self.assertGreaterEqual(len(narrow.x), 1)
+        self.assertTrue(np.all(narrow.onoise > 0))
+
+    def test_each_seed_of_a_sample_runs_its_noise_after_mc_source(self) -> None:
+        vdd = _GF.device_class("core").nominal_supply
+        bench = _bench(inverter(NoParameters(), _GF), vdd, vdd / 2, ac=1.0)
+        analysis = Noise("out", "VIN", 1.0, 1e8, 5)
+        spectra: list[np.ndarray] = []
+        for seed in (1, 2):
+            (result,) = _run(
+                bench, analysis, condition=_sample(seed), session_seeds=(1, 2)
+            )
+            self.assertTrue(np.all(result.onoise > 0))
+            self.assertTrue(np.all(result.inoise > 0))
+            spectra.append(result.onoise)
+            deck = _compiled(
+                bench, Simulation((analysis,)), _sample(seed), (1, 2)
+            ).request.deck
+            self.assertEqual(deck.count("onoise_spectrum"), 2)
+            # Each seed's noise analysis and its capture after it.
+            self.assertEqual(deck.count("option sparse\n"), 4)
+            self.assertEqual(deck.count("option klu\n"), 4)
+        self.assertFalse(np.array_equal(spectra[0], spectra[1]))
+
+    def test_an_extractions_wiring_has_noise(self) -> None:
+        """A module of SPICE text of plain R cards, wiring, which has the
+        thermal noise of an ideal resistor, simulates its noise; and so does
+        a circuit beside a module that it doesn't place, which holds a PDK
+        resistor whose models give none (deck_tests.rs holds the refusals
+        of those that it places)."""
+        wiring = Block(
+            circuit_pb2.Package(
+                top="wiring_only",
+                modules=[
+                    circuit_pb2.Module(
+                        name="wiring_only",
+                        kind=circuit_pb2.Module.MANUFACTURABLE,
+                        ports=[circuit_pb2.Port(name=p) for p in ("a", "y")],
+                        external_spice=circuit_pb2.ExternalSpice(
+                            subckt="wiring_only",
+                            spice=".subckt wiring_only a y\nR0 a y 1000\n.ends\n",
+                        ),
+                    )
+                ],
+            )
+        )
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("VIN", parts.vsource(0.0, ac=1.0), p="in", n=GROUND)
+        netlist.add("DUT", wiring, a="in", y="out")
+        netlist.add("C1", parts.capacitor(1e-12), a="out", b=GROUND)
+        bench = netlist.build("wiring_noise", [ground(GROUND)])
+        (result,) = _run(bench, Noise("out", "VIN", 1.0, 1e5, 5))
+        self.assertTrue(np.all(result.onoise > 0))
+        child = Netlist()
+        child.add(
+            "RPDK",
+            _GF.resistor_class("poly_high").resistor(l=10_000),
+            a="a",
+            b="y",
+            body="vss",
+        )
+        unplaced = child.build("res_stage", [inp("a"), out("y"), ground("vss")])
+        package = circuit_pb2.Package()
+        package.CopyFrom(bench.package)
+        package.modules.append(unplaced.module)
+        (beside,) = _run(Block(package), Noise("out", "VIN", 1.0, 1e5, 5))
+        self.assertTrue(np.all(beside.onoise > 0))
+
+
+class GradientTest(unittest.TestCase):
+    _GRADIENT = Gradient("threshold", "nmos", 1.0, 0.0, 10.0)
+
+    def test_ngspice_runs_a_gradients_tolerances(self) -> None:
+        """ngspice simulates a deck under a gradient, its `Op` at the
+        gradient's tolerances and its `Ac` after it at the default vntol."""
+        stage = inverter(NoParameters(), _SKY)
+        found = (Place("MN", "nmos", 0.0, 0), Place("MP", "pmos", 0.0, 0))
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("VDD", parts.vsource(1.8), p="vdd", n="gnd")
+        netlist.add(
+            "X1",
+            replace(stage, places=Places(lambda: found)),
+            a="vdd",
+            y="y1",
+            vdd="vdd",
+            vss="gnd",
+        )
+        op, ac = _run(
+            netlist.build("inverters", [ground("gnd")]),
+            Op(),
+            Ac(1e3, 1e6),
+            condition=Condition(_SKY, gradient=self._GRADIENT),
+        )
+        self.assertTrue(math.isfinite(op.scalar_v("y1")))
+        self.assertEqual(len(ac.x), 61)
+
+    def test_a_gradients_operating_point_leaves_its_sessions_vntol(self) -> None:
+        """A gradient that shifts no finger, a current factor's along x with
+        every finger at x=0, leaves the netlist as it is without one, so
+        that its deck shares its lines with decks without a gradient, and a
+        solver session may simulate them together (ledare/spec/merge/lib.rs):
+        what the gradient's `Op` tightens doesn't reach the requests after
+        it, whose operating points are the same, to the bit, as alone."""
+        module = circuit_pb2.Module(
+            name="inverter_extracted",
+            kind=circuit_pb2.Module.TESTBENCH,
+            ports=[circuit_pb2.Port(name=n) for n in ("a", "y", "vdd", "vss")],
+            external_spice=circuit_pb2.ExternalSpice(
+                subckt="inverter_extracted",
+                spice=".subckt inverter_extracted a y vdd vss\n"
+                "X0 y a vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n"
+                "X1 y a vdd vdd sky130_fd_pr__pfet_01v8 w=1.26 l=0.15\n"
+                ".ends inverter_extracted\n",
+            ),
+        )
+        dut = replace(
+            Block(circuit_pb2.Package(top=module.name, modules=[module])),
+            places=Places(
+                lambda: (
+                    Place("MN", "nmos", 0, 1000, instance="X0"),
+                    Place("MP", "pmos", 0, -1000, instance="X1"),
+                )
+            ),
+        )
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("DUT", dut, a="in", y="out", vdd="vdd", vss=GROUND)
+        netlist.add("VDD", parts.vsource(1.8), p="vdd", n=GROUND)
+        netlist.add("VIN", parts.vsource(0.8), p="in", n=GROUND)
+        bench = netlist.build("testbench", [ground(GROUND)])
+        tight = _compiled(
+            bench,
+            Simulation((Op(),), drives=(drive("VIN", 0.9),)),
+            Condition(_SKY, gradient=Gradient("current_factor", "nmos", 1, 0, 10)),
+        )
+        scan = [
+            _compiled(
+                bench,
+                Simulation((Op(),), drives=(drive("VIN", 0.1 + i * 0.08),)),
+                Condition(_SKY),
+            )
+            for i in range(21)
+        ]
+        prefix = tight.request.deck[: tight.session.shared]
+        for planned in scan:
+            self.assertEqual(planned.request.deck[: planned.session.shared], prefix)
+
+        def own(planned: protocol_pb2.PlannedSimulation, name: str) -> str:
+            lines = planned.request.deck[planned.session.shared :]
+            return (
+                lines.removesuffix(".endc\n.end\n")
+                .replace("@LEDARE_OUTPUT@/0_", f"@LEDARE_OUTPUT@/{name}_")
+                .replace("/stress_0.show", f"/{name}_stress.show")
+            )
+
+        together = session_pb2.SessionRequest()
+        together.CopyFrom(scan[0].request)
+        together.deck = (
+            prefix
+            + own(tight, "tight")
+            + "".join(own(planned, f"scan{i}") for i, planned in enumerate(scan))
+            + ".endc\n.end\n"
+        )
+        del together.outputs[:]
+        for i, planned in enumerate(scan):
+            for output in planned.request.outputs:
+                renamed = together.outputs.add()
+                renamed.CopyFrom(output)
+                renamed.name = f"scan{i}_" + output.name.removeprefix("0_")
+        ngspice, environment = kernel.ngspice()
+        root = pdk_lib.models_root(_SKY)
+        after = kernel.execute(together, root, ngspice, environment, timeout=300)
+        found = {w.name: w.raw for w in after.waveforms}
+        for i, planned in enumerate(scan):
+            alone = _executed(planned, _SKY)
+            self.assertEqual(found[f"scan{i}_0.raw"], alone["0_0.raw"], i)
+
+
+class PdkCircuitTest(unittest.TestCase):
+    def test_inverter_transfer_on_both_pdks(self) -> None:
+        for pdk in (_SKY, _GF):
+            with self.subTest(pdk=pdk.name):
+                vdd = pdk.device_class("core").nominal_supply
+                (result,) = _run(
+                    _bench(inverter(NoParameters(), pdk), vdd, 0),
+                    Dc("VIN", 0, vdd, vdd / 100),
+                    condition=Condition(pdk),
+                )
+                vout = np.real(result.v("out"))
+                self.assertGreater(vout[0], 0.95 * vdd)
+                self.assertLess(vout[-1], 0.05 * vdd)
+                threshold = float(np.interp(vdd / 2, vout[::-1], result.x[::-1]))
+                self.assertTrue(0.3 * vdd < threshold < 0.7 * vdd, threshold)
+
+    def test_a_net_inside_an_instance(self) -> None:
+        (result,) = _run(
+            _bench(buffer(NoParameters(), _GF), 3.3, 0), Op(), probes=["DUT.mid"]
+        )
+        self.assertGreater(result.scalar_v("mid", inside=["DUT"]), 3.2)
+        self.assertLess(result.scalar_v("out"), 0.1)
+
+    def test_a_samples_plots_hold_what_it_saves(self) -> None:
+        """mc_source reads the circuit again, which leaves each seed's plot
+        with the saved vectors alone: the testbench's nets and sources."""
+        bench = _bench(buffer(NoParameters(), _GF), 3.3, 0)
+        outputs = _executed(_compiled(bench, Simulation((Op(),)), _sample(1), (1, 2)))
+        for seed in (1, 2):
+            (plot,) = raw_testing.plots(outputs[f"{seed}_0.raw"])
+            self.assertEqual(
+                sorted(plot.variables),
+                ["i(vvdd)", "i(vvin)", "v(in)", "v(out)", "v(vdd)"],
+            )
+
+    def test_an_extracted_diode_simulates_as_the_schematics(self) -> None:
+        """GF180MCU's diode, in a module that the bench places, and as Magic
+        extracts one of 1 by 1 um, anode first (ledare/layout/eda_test.py),
+        a D card of the model, conducts the same current."""
+        child = Netlist()
+        child.add("D", _GF.diode_class("ndiode").diode(w=1000, l=1000), a="y", c="a")
+        block = child.build("child_diode", [inout("a"), inout("y")])
+        extracted = Block(
+            circuit_pb2.Package(
+                top="extracted_diode",
+                modules=[
+                    circuit_pb2.Module(
+                        name="extracted_diode",
+                        kind=circuit_pb2.Module.MANUFACTURABLE,
+                        ports=[circuit_pb2.Port(name=p) for p in ("a", "y")],
+                        external_spice=circuit_pb2.ExternalSpice(
+                            subckt="extracted_diode",
+                            spice=".subckt extracted_diode a y\n"
+                            "D0 y a diode_nd2ps_03v3 pj=4u area=1p\n.ends\n",
+                        ),
+                    )
+                ],
+            )
+        )
+        currents = []
+        for dut in (block, extracted):
+            netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+            netlist.add("VIN", parts.vsource(-0.6), p="in", n=GROUND)
+            netlist.add("X1", dut, a="in", y=GROUND)
+            (point,) = _run(
+                netlist.build(f"forward_{dut.name}", [ground(GROUND)]), Op()
+            )
+            currents.append(point.scalar_i("VIN"))
+        self.assertGreater(abs(currents[0]), 1e-9)
+        self.assertAlmostEqual(currents[1] / currents[0], 1, delta=1e-9)
+
+
+def _finger(pdk: Pdk) -> Block:
+    """A module of SPICE text of a finger of `pdk`'s core NMOS, its sa and
+    sb at the estimate's scale."""
+    cell = pdk.device_class("core").descriptor.nmos.cell
+    module = circuit_pb2.Module(
+        name="finger",
+        kind=circuit_pb2.Module.MANUFACTURABLE,
+        ports=[
+            circuit_pb2.Port(name=port, direction=circuit_pb2.Port.INOUT)
+            for port in "dgsb"
+        ],
+        external_spice=circuit_pb2.ExternalSpice(
+            subckt="finger",
+            spice=".subckt finger d g s b\n"
+            f"X0 d g s b {cell} w=1e-06 l=5e-07 sa=9.4e-07 sb=3e-06\n"
+            ".ends finger\n",
+        ),
+    )
+    return Block(circuit_pb2.Package(top="finger", modules=[module]), stress_scale=1.0)
+
+
+def _fingers(pdk: Pdk) -> Block:
+    """The finger placed twice, as an extracted block is."""
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("VD", parts.vsource(1.0), p="d", n=GROUND)
+    netlist.add("VG", parts.vsource(0.8), p="g", n=GROUND)
+    for name in ("A", "B"):
+        netlist.add(name, _finger(pdk), d="d", g="g", s=GROUND, b=GROUND)
+    return netlist.build("fingers", [ground(GROUND)])
+
+
+def _pair(pdk: Pdk) -> Block:
+    """Two of `pdk`'s core NMOS, M_drain and M_reference."""
+    device = pdk.device_class("core").nmos(w=1000, l=500)
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("control", parts.vsource(1.0), p="gate", n=GROUND)
+    for name in ("drain", "reference"):
+        netlist.add(name, parts.vsource(1.65), p=name, n=GROUND)
+        netlist.add("M_" + name, device, d=name, g="gate", s=GROUND, b=GROUND)
+    return netlist.build("pair", [ground(GROUND)])
+
+
+class ReadBackTest(unittest.TestCase):
+    """What ngspice simulated of Ledare's estimate of each finger's stress,
+    on gf180mcuD, whose subcircuits take its scale, held to the estimate."""
+
+    def test_the_netlists_mosfets_pass_the_read_back(self) -> None:
+        """A schematic's instances, without sa and sb, take none; an
+        extracted finger's, placed twice, takes it at its block's scale;
+        MOSFETs placed in a module placed twice beside one of the
+        testbench's own; and a sample's circuit, whose mismatch is in the
+        same delvto and mulu0, held by its mean with its circuit with every
+        dealt value negated."""
+        (plain,) = _run(_pair(_GF), Op())
+        (drawn,) = _run(_pair(_GF), Op(), condition=_sample(1), session_seeds=(1, 2))
+        self.assertNotEqual(plain.scalar_i("drain"), drawn.scalar_i("drain"))
+        (fingers,) = _run(_fingers(_GF), Op())
+        self.assertLess(fingers.scalar_i("VD"), -1e-6)
+        device = _GF.device_class("core").nmos(w=1000, l=500, fingers=2)
+        inner = Netlist()
+        for name in ("A", "B"):
+            inner.add(name, _finger(_GF), d="d", g="g", s="s", b="b")
+        inner.add("M1", device, d="d", g="g", s="s", b="b")
+        pair = inner.build("pair", [inout(n) for n in "dgsb"])
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("VD", parts.vsource(1.0), p="d", n=GROUND)
+        netlist.add("VG", parts.vsource(0.8), p="g", n=GROUND)
+        for name in ("P1", "P2"):
+            netlist.add(name, pair, d="d", g="g", s=GROUND, b=GROUND)
+        netlist.add("M0", device, d="d", g="g", s=GROUND, b=GROUND)
+        (pairs,) = _run(netlist.build("pairs", [ground(GROUND)]), Op())
+        self.assertLess(pairs.scalar_i("VD"), -1e-6)
+
+    def test_a_session_whose_stress_isnt_the_estimates_fails(self) -> None:
+        """Held to coefficients twice the copy's, what ngspice simulated of
+        a finger isn't the estimate, and the session fails."""
+        doubled = {
+            cell: replace(found, kvth0=2 * found.kvth0)
+            for cell, found in stress_estimates.coefficients(_GF).items()
+        }
+        with patch.object(stress_estimates, "coefficients", lambda _: doubled):
+            with self.assertRaisesRegex(
+                readback.ReadbackError,
+                r"seed 0: m.x[ab].x0.m0 \(nfet_03v3\.\d+\): delvto .* \(and 1 more\)",
+            ):
+                _run(_fingers(_GF), Op())
+
+    def test_a_finger_whose_sa_doesnt_reach_ngspice_fails(self) -> None:
+        """A deck whose finger loses its sa between the netlist and ngspice,
+        as a subcircuit that didn't pass it on would: ngspice then takes no
+        stress for the finger, as its own sa says, which its record passes,
+        but ngspice's count of the fingers that the stress applies to isn't
+        the netlist's, and the session fails."""
+        planned = _compiled(_fingers(_GF), Simulation((Op(),)))
+        self.assertEqual((planned.session.mosfets, planned.session.fingers), (2, 2))
+        self.assertEqual(planned.request.deck.count(" sa=9.4e-07 "), 1)
+        planned.request.deck = planned.request.deck.replace(" sa=9.4e-07 ", " ")
+        outputs = _executed(planned)
+        found = readback.checked(
+            outputs,
+            planned.session.read_back,
+            [0],
+            False,
+            [1.0],
+            stress_estimates.coefficients(_GF),
+            mosfets=planned.session.mosfets,
+            fingers=planned.session.fingers,
+        )
+        self.assertEqual(
+            found.problems,
+            (
+                "seed 0: the stress applies to 0 of ngspice's instances, by their "
+                "sa, sb and nf, where the netlist writes 2 such fingers",
+            ),
+        )
+        # Its records alone pass: each finger as ngspice has it.
+        alone = readback.checked(
+            outputs,
+            planned.session.read_back,
+            [0],
+            False,
+            [1.0],
+            stress_estimates.coefficients(_GF),
+        )
+        self.assertEqual((alone.problems, alone.instances, alone.fingers), ((), 2, 0))
+
+
+if __name__ == "__main__":
+    unittest.main()

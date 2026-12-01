@@ -5,7 +5,7 @@
 //! preparation.py's `Results` did): each request's by its digest and its
 //! models, from the directories that the solver's actions wrote, and of a
 //! request that a session of several simulated, its own of its session's
-//! (`member_result` of ledare/sim/simulator.py); and a planned simulation's
+//! (`member_result`); and a planned simulation's
 //! results decoded with `raw_plot` into `protocol::SimulationResult`
 //! (`simulation_result`), given the simulation's [`Lookup`]. A result that the
 //! data doesn't give is apart from one that the filesystem failed to read
@@ -23,8 +23,8 @@ use session_buffa_proto::ledare::sim::{SessionResult, Waveform};
 use crate::lookup::Lookup;
 use crate::protocol;
 
-/// The `plot_prefix` of a `Noise` analysis (`Noise.plot_prefix` in
-/// `ledare/sim/simulator.py`), whose plot holds `onoise_spectrum` and
+/// The `plot_prefix` of a `Noise` analysis (the deck compiler's
+/// `Analysis::plot_prefix`), whose plot holds `onoise_spectrum` and
 /// `inoise_spectrum` rather than fixture voltages, currents or probes.
 pub const NOISE_PLOT_PREFIX: &str = "noise spectral density curves";
 
@@ -338,7 +338,7 @@ fn series(plot: &raw_plot::Plot, index: usize) -> protocol::Series {
 }
 
 /// The last variable index in `plot` matching `name` (case-insensitively),
-/// reproducing `rawfile.py`'s dict-overwrite semantics (`vectors[name] = ...`)
+/// the later of two of a name, as a plot's vectors by name hold it,
 /// without altering `raw_plot::Plot::index` for its other callers.
 fn last_index(plot: &raw_plot::Plot, name: &str) -> Option<usize> {
     let lower = name.to_ascii_lowercase();
@@ -372,7 +372,7 @@ fn required_series(
 /// - Checks that `raw` parses as a single plot whose lowercased name starts
 ///   with `plot_prefix` and has at least one variable.
 /// - Takes `sweep` from the last variable sharing `plot.variables[0].name`,
-///   matching `rawfile.py` + `simulator.Result.x`, and preserves both real and
+///   as a result's sweep has been read, and preserves both real and
 ///   imaginary components on complex plots.
 /// - For a `Noise` analysis (`plot_prefix == NOISE_PLOT_PREFIX`), decodes
 ///   `sweep`, `output_noise` (`onoise_spectrum`) and `input_noise`
@@ -381,8 +381,8 @@ fn required_series(
 /// - For `Op`, `Dc`, `Ac` and `Tran`, decodes `sweep`, every net in
 ///   `lookup.nets`, every voltage source in `lookup.sources`, and every probe
 ///   in `lookup.probes`, setting `ground = lookup.ground`. The deck compiler
-///   (`ledare/sim/simulator.py`) writes `_saved(...)` straight onto its main
-///   `save` line with no 500-character filter (`_saves` filters only the extra
+///   (ledare/sim/compile/deck.rs) writes `saved` straight onto its main
+///   `save` line with no 500-character filter (`saves` filters only the extra
 ///   noise-total and operating-point capture vectors, which are not decoded
 ///   here), so every vector in `lookup` is required regardless of length and
 ///   refused if missing, while any extra vectors in the plot are omitted.

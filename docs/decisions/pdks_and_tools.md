@@ -226,7 +226,7 @@ records whether the PDK's models produce `sqrt(4kTR)` thermal noise. Both
 holds each class to its statement in both directions (within 5 % of `sqrt(4kTR)`
 where `true`, below half of it where `false`), so a PDK model update that fixes
 resistor thermal noise fails conformance until the descriptor updates. Planning
-a `Noise` analysis (`_check_noise_resistors` in `ledare/sim/simulator.py`)
+a `Noise` analysis (`check_noise_resistors` in ledare/sim/compile/deck.rs)
 refuses any circuit holding a PDK resistor whose class lacks `thermal: true`, in
 schematic modules and in `ExternalSpice` `X` cards alike (plain `R` wiring
 resistors in extracted netlists are noisy and allowed), naming the device and

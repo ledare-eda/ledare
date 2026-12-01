@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Gradients across a block: where its MOSFET fingers are, and how a netlist
-//! shifts each finger under a gradient (port of `ledare/sim/gradient.py`).
+//! shifts each finger under a gradient (`ledare/sim/gradient.py`'s data).
 
 use compile_rust_proto::ledare::sim as compile;
 use python_format::{float_repr, format_g, repr};
@@ -226,8 +226,8 @@ impl Gradient {
     }
 }
 
-/// A finger as a netlist writes it under a gradient (`ledare/sim/gradient.py`'s
-/// `Shifted`).
+/// A finger as a netlist writes it under a gradient: its nodes, its instance
+/// multiplier's factor and the lines of the sources that it needs.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Shifted {
     pub nodes: [String; 4],
@@ -236,8 +236,8 @@ pub struct Shifted {
 }
 
 /// The finger at `place`, which is SPICE instance `instance` on `nodes`
-/// (drain, gate, source, bulk), under `gradient` (`ledare/sim/gradient.py`'s
-/// `shifted`).
+/// (drain, gate, source, bulk), under `gradient`: a source at its gate for a
+/// threshold's shift, a factor of its multiplier for a current factor's.
 pub fn shifted(
     gradient: &Gradient,
     place: &Place,

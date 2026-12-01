@@ -1,0 +1,113 @@
+* SPDX-FileCopyrightText: Lumiary AB
+* SPDX-License-Identifier: GPL-3.0-only
+
+* ledare testbench pair_f8bc7bd399ac
+.options klu
+.include "@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/design.ngspice"
+.include "@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.cap_mim.section"
+.include "@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.typical.section"
+.include "@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.res_typical.section"
+.include "@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.mimcap_typical.section"
+.param sw_stat_mismatch=1
+.temp 27.0
+.param ledare_sign=1
+.param ledare_mm_0=0
+.param ledare_mm_1=0
+.param ledare_mm_2=0
+.param ledare_mm_3=0
+
+* testbench pair_f8bc7bd399ac
+XM_drain drain gate 0 0 nfet_03v3 w=1u l=0.5u nf=1 m=1 ad=0.44p pd=2.88u as=0.44p ps=2.88u par=1 mm_mis_k={ledare_sign*ledare_mm_0} mm_mis_vth={ledare_sign*ledare_mm_1}
+XM_reference reference gate 0 0 nfet_03v3 w=1u l=0.5u nf=1 m=1 ad=0.44p pd=2.88u as=0.44p ps=2.88u par=1 mm_mis_k={ledare_sign*ledare_mm_2} mm_mis_vth={ledare_sign*ledare_mm_3}
+Vcontrol gate 0 DC 0.0
+Vdrain drain 0 DC 0.0
+Vreference reference 0 DC 0.0
+
+.control
+set filetype=binary
+setseed 1
+alterparam ledare_sign=1
+alterparam ledare_mm_0=0.841014272409
+alterparam ledare_mm_1=-1.6516127332
+alterparam ledare_mm_2=-0.0646483116074
+alterparam ledare_mm_3=-1.10062841446
+mc_source
+save v(drain) v(gate) v(reference) i(Vcontrol) i(Vdrain) i(Vreference)
+alter Vcontrol dc = 1.0
+alter Vdrain dc = 1.65
+alter Vreference dc = 1.65
+destroy all
+option reltol=1e-6
+op
+write @LEDARE_OUTPUT@/1_0.raw all
+destroy all
+set ledare_status = $sim_status
+set ledare_point = @LEDARE_OUTPUT@/1_op.raw
+set ledare_listed = @LEDARE_OUTPUT@/1_devices.show
+option reltol=1e-6
+op >& ledare_capture.log
+if $sim_status = 0
+write $ledare_point all
+set show_exact
+show m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed
+unset show_exact
+else
+let no_operating_point = 1
+setscale no_operating_point
+write $ledare_point no_operating_point
+echo no operating point > $ledare_listed
+end
+set sim_status = $ledare_status
+unset ledare_status ledare_point ledare_listed
+destroy all
+set show_exact
+show m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_1.show
+alterparam ledare_sign=-1
+mc_source
+destroy all
+set show_exact
+show m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_1n.show
+setseed 2
+alterparam ledare_sign=1
+alterparam ledare_mm_0=-0.276968585124
+alterparam ledare_mm_1=-0.953232594156
+alterparam ledare_mm_2=-1.63208080225
+alterparam ledare_mm_3=-1.2378093029
+mc_source
+save v(drain) v(gate) v(reference) i(Vcontrol) i(Vdrain) i(Vreference)
+alter Vcontrol dc = 1.0
+alter Vdrain dc = 1.65
+alter Vreference dc = 1.65
+destroy all
+option reltol=1e-6
+op
+write @LEDARE_OUTPUT@/2_0.raw all
+destroy all
+set ledare_status = $sim_status
+set ledare_point = @LEDARE_OUTPUT@/2_op.raw
+set ledare_listed = @LEDARE_OUTPUT@/2_devices.show
+option reltol=1e-6
+op >& ledare_capture.log
+if $sim_status = 0
+write $ledare_point all
+set show_exact
+show m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed
+unset show_exact
+else
+let no_operating_point = 1
+setscale no_operating_point
+write $ledare_point no_operating_point
+echo no operating point > $ledare_listed
+end
+set sim_status = $ledare_status
+unset ledare_status ledare_point ledare_listed
+destroy all
+set show_exact
+show m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_2.show
+alterparam ledare_sign=-1
+mc_source
+destroy all
+set show_exact
+show m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_2n.show
+.endc
+.end

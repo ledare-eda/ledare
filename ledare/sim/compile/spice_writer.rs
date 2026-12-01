@@ -7,8 +7,8 @@
 //! `finger_lines`, `device_units`), bounded per-batch [`SpiceCache`] for
 //! extracted SPICE (`parsed`, `check_subckt`, `check_nets`,
 //! `shift_external_spice`), full [`module_lines`], and package-wide
-//! manufacturable [`subcircuits`] (port of `ledare/sim/spice_writer.py`,
-//! Steps 4d-1 and 4d-2).
+//! manufacturable [`subcircuits`], a layout's reference netlist's
+//! (ledare/sim/reference_netlist.rs).
 
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -27,7 +27,7 @@ use crate::gradient::{self, Gradient, Parameter, Place, Polarity, Shifted};
 use crate::stress::{self, Mosfets, Stressed};
 
 /// What a netlist of a Monte Carlo sample writes of its devices' random values,
-/// which the netlister deals (`spice_writer.py`'s `Sample`).
+/// which the netlister deals.
 pub trait Sample {
     /// The instance parameters of `cell`'s random values for the units
     /// `indices` of `device`, a path of instances; `""` for a cell that
@@ -46,8 +46,8 @@ pub trait Sample {
     ) -> Result<(), String>;
 }
 
-/// Unused SPICE identifiers, allocated in order, ignoring case
-/// (`spice_writer.py`'s `_Names`).
+/// Unused SPICE identifiers, allocated in order, ignoring
+/// case.
 #[derive(Clone, Debug, Default)]
 pub struct Names {
     used: HashSet<String>,
@@ -74,8 +74,8 @@ impl Names {
     }
 }
 
-/// Shift a finger with unused names for its gate and voltage source
-/// (`spice_writer.py`'s `_shifted`).
+/// Shift a finger with unused names for its gate and voltage
+/// source.
 pub(crate) fn shifted_with_names(
     gradient: &Gradient,
     place: &Place,
@@ -116,8 +116,8 @@ pub fn round_half_to_even_i128(num: i128, den: i128) -> i128 {
 }
 
 /// `nm` nanometers as exact decimal micrometers, e.g. `420 -> "0.42"`.
-/// With `places = 6`, square nanometers as square micrometers
-/// (`spice_writer.py`'s `_micrometers`).
+/// With `places = 6`, square nanometers as square
+/// micrometers.
 pub fn micrometers(nm: i128, places: u32) -> String {
     let sign = if nm < 0 { "-" } else { "" };
     let scale = 10u128.pow(places);
@@ -274,8 +274,8 @@ fn diode_spice<'a>(diode: &PdkDiode, pdk: Option<&'a Pdk>) -> Result<&'a DiodeSp
         .ok_or_else(|| format!("{} has no diode cell {}", pdk.name, diode.cell))
 }
 
-/// The SPICE name of a device, e.g. `"XMP"` for MOSFET `MP` in SKY130
-/// (`spice_writer.py`'s `spice_name`). Matches [`Kind`] exhaustively.
+/// The SPICE name of a device, e.g. `"XMP"` for MOSFET `MP` in
+/// SKY130. Matches [`Kind`] exhaustively.
 pub fn spice_name(device: &Device, pdk: Option<&Pdk>) -> Result<String, String> {
     let kind = device_kind(device)?;
     let prefix = match kind {
@@ -592,7 +592,7 @@ pub fn device_line(
 }
 
 /// The cell of `device` and its number of units for Monte Carlo mismatch
-/// dealing (`spice_writer.py`'s `device_units`). Matches [`Kind`] exhaustively.
+/// dealing. Matches [`Kind`] exhaustively.
 pub fn device_units(device: &Device) -> Result<Option<(String, usize)>, String> {
     let kind = device_kind(device)?;
     let Some(value) = &device.kind else {
@@ -724,8 +724,8 @@ pub fn check_nets<'a>(
     Ok(())
 }
 
-/// Default capacity of [`SpiceCache`], matching `spice_writer.py`'s
-/// `_PARSED_SIZE = 16`.
+/// Default capacity of [`SpiceCache`]: how many modules of SPICE text a
+/// batch keeps parsed.
 pub const DEFAULT_CACHE_CAPACITY: usize = 16;
 
 fn fnv1a_pair(module: &str, spice: &str) -> u64 {
@@ -836,7 +836,7 @@ impl SpiceCache {
 }
 
 /// Parses `spice` for `module` with `pdk`'s vocabulary, consulting `cache` if
-/// provided (`spice_writer.py`'s `parsed`).
+/// provided.
 pub fn parsed(
     module: &str,
     spice: &str,
@@ -851,8 +851,8 @@ pub fn parsed(
     Ok(Arc::new(parsed))
 }
 
-/// Shifts each finger card of an extracted [`Spice`] module by `gradient`
-/// (`spice_writer.py`'s `_shift`).
+/// Shifts each finger card of an extracted [`Spice`] module by
+/// `gradient`.
 pub fn shift_external_spice(
     module: &str,
     spice: &Spice,
@@ -932,7 +932,7 @@ pub struct ModuleLinesContext<'a> {
     pub cache: Option<&'a mut SpiceCache>,
 }
 
-/// The SPICE lines of `module` (`spice_writer.py`'s `module_lines`).
+/// The SPICE lines of `module`.
 pub fn module_lines(
     module: &Module,
     pdk: Option<&Pdk>,
@@ -1171,8 +1171,8 @@ pub fn module_lines(
     Ok(lines)
 }
 
-/// The SPICE text of every module of a package as a subcircuit
-/// (`spice_writer.py`'s `subcircuits`).
+/// The SPICE text of every module of a package as a
+/// subcircuit.
 pub fn subcircuits(
     package: &Package,
     pdk: &Pdk,
