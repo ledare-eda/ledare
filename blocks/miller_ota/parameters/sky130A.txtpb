@@ -65,9 +65,10 @@ cc_multiplier: 2
 # probe that failed with 3.9 um strips (README.md).
 rz_length { um: 4.3 }
 rz_multiplier: 3
-# Auto (0 um least gap; routing sets 1.66 um between the core and the
-# compensation). Passes symmetry at 0.56 of the limit (inn to out 0.5131
-# against inp to out 0.5216 fF); sweeps/sky130A_spacing.txtpb;
-# README.md, "Layout".
+# Auto (0 um least gap; routing set 1.66 um between the core and the
+# compensation in the single-row layout). Passes symmetry: inn to out
+# 0.5417 against inp to out 0.5420 fF, 0.02 of the limit, in the quads'
+# layout with CC in two units (0.5131 against 0.5216 fF, 0.56, in the
+# single-row layout); sweeps/sky130A_spacing.txtpb; README.md, "Layout".
 compensation_gap { um: 0 }
 bias_current { value: 20e-6 unit: "A" }
