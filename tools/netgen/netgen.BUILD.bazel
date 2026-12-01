@@ -10,7 +10,7 @@ probe results there are unused by these sources; the configuration header
 records only the build choices and deterministic version information.
 """
 
-load("@@//tools/netgen:defs.bzl", "netgen_binary")
+load("@ledare//tools/netgen:defs.bzl", "netgen_binary")
 load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
@@ -41,7 +41,7 @@ expand_template(
         "@REVISION@": REVISION,
         "@VERSION@": VERSION,
     },
-    template = "@@//tools/netgen:netgen_config.h.in",
+    template = "@ledare//tools/netgen:netgen_config.h.in",
 )
 
 # Upstream resolves CAD_ROOT itself; substitute only its install-time tokens.

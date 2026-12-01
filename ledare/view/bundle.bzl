@@ -27,14 +27,15 @@ def view_js_bundle(name, entry_point, out, srcs, deps = [], visibility = None):
         srcs = [entry_point, ":" + lib_name] + deps,
         outs = [out],
         args = [
-            "$(rootpath " + entry_point + ")",
+            entry_point,
             "--bundle",
             "--format=iife",
             "--target=es2022",
             "--platform=browser",
             "--legal-comments=none",
-            "--outfile=$(rootpath " + out + ")",
+            "--outfile=" + out,
         ],
-        tool = "//ledare/view:esbuild",
+        chdir = native.package_name(),
+        tool = Label("//ledare/view:esbuild"),
         visibility = visibility,
     )

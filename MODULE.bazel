@@ -609,52 +609,42 @@ arborium_crate.spec(
     version = "2.18.2",
 )
 
-# arborium's generated grammar build.rs scripts bake the compile-time
-# CARGO_MANIFEST_DIR with env!(), which points to the build-script compile
-# sandbox rather than the run sandbox under Bazel's cargo_build_script.
+# arborium's generated grammar build.rs scripts bake compile-time
+# env!("CARGO_MANIFEST_DIR"), which would point to the compile sandbox rather
+# than the run sandbox under Bazel's cargo_build_script. Setting it to "." at
+# compile time makes build.rs look up grammar/ relative to the run sandbox's
+# working directory (which cargo_build_script sets to the crate root), without
+# crate_universe `patches` (whose @@// labels in Cargo.Bazel.lock break when
+# Ledare is consumed as a non-root Bzlmod module).
 arborium_crate.annotation(
+    build_script_rustc_env = {"CARGO_MANIFEST_DIR": "."},
     crate = "arborium-css",
-    patch_args = ["-p1"],
-    patches = ["//third_party/rust/arborium:build_rs_manifest_dir.patch"],
 )
 arborium_crate.annotation(
+    build_script_rustc_env = {"CARGO_MANIFEST_DIR": "."},
     crate = "arborium-javascript",
-    patch_args = ["-p1"],
-    patches = ["//third_party/rust/arborium:build_rs_manifest_dir.patch"],
 )
 
 # Transitive dependency of arborium-javascript (for JSDoc comment injections).
 arborium_crate.annotation(
+    build_script_rustc_env = {"CARGO_MANIFEST_DIR": "."},
     crate = "arborium-jsdoc",
-    patch_args = ["-p1"],
-    patches = ["//third_party/rust/arborium:build_rs_manifest_dir.patch"],
 )
 arborium_crate.annotation(
+    build_script_rustc_env = {"CARGO_MANIFEST_DIR": "."},
     crate = "arborium-python",
-    patch_args = ["-p1"],
-    patches = ["//third_party/rust/arborium:build_rs_manifest_dir.patch"],
 )
 arborium_crate.annotation(
+    build_script_rustc_env = {"CARGO_MANIFEST_DIR": "."},
     crate = "arborium-rust",
-    patch_args = ["-p1"],
-    patches = ["//third_party/rust/arborium:build_rs_manifest_dir.patch"],
 )
 arborium_crate.annotation(
+    build_script_rustc_env = {"CARGO_MANIFEST_DIR": "."},
     crate = "arborium-starlark",
-    patch_args = ["-p1"],
-    patches = [
-        "//third_party/rust/arborium:build_rs_manifest_dir.patch",
-        # arborium-starlark 2.18.2 places `(identifier) @variable` last and
-        # `(attribute)` after `(call)`, overriding function/method/property
-        # captures under arborium-highlight's last-pattern-wins rule; also
-        # drops whole-statement `(load_statement)` and highlights pass/break/continue.
-        "//third_party/rust/arborium:starlark_highlights.patch",
-    ],
 )
 arborium_crate.annotation(
+    build_script_rustc_env = {"CARGO_MANIFEST_DIR": "."},
     crate = "arborium-textproto",
-    patch_args = ["-p1"],
-    patches = ["//third_party/rust/arborium:build_rs_manifest_dir.patch"],
 )
 arborium_crate.from_specs(
     name = "arborium_crates",

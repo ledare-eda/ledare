@@ -55,11 +55,10 @@ for `ledare/` and `framework_tests/`.
 
 Patches carry the upstream and local SPDX attributions before the first diff.
 OR-Tools' patch context comes from its
-[Apache-2.0 source](https://github.com/google/or-tools/tree/0ea2bb6cf).
-Arborium's shared build script comes from its dual-licensed
-[build script template](https://github.com/bearcove/arborium/blob/v2.18.2/xtask/templates/build.stpl.rs).
-The Starlark query uses the MIT identifier from the
-[published crate](https://crates.io/crates/arborium-starlark/2.18.2).
+[Apache-2.0 source](https://github.com/google/or-tools/tree/0ea2bb6cf). The
+adapted Starlark highlights query in
+`third_party/rust/arborium/starlark_highlights.scm` uses the MIT identifier from
+the [published crate](https://crates.io/crates/arborium-starlark/2.18.2).
 
 Generated Cargo lockfiles and the verbatim license texts listed above are exempt
 from per-file SPDX annotations. Each dependency's licensing information comes

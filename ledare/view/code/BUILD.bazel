@@ -53,9 +53,13 @@ rust_library(
     compile_data = [
         "code_view.css",
         "syntax.css",
+        "//third_party/rust/arborium:starlark_highlights.scm",
     ],
     crate_name = "code_view",
     edition = RUST_EDITION,
+    rustc_env = {
+        "STARLARK_HIGHLIGHTS_QUERY": "$(execpath //third_party/rust/arborium:starlark_highlights.scm)",
+    },
     deps = [
         ":formats_rust_proto",
         "//ledare/view/common:view_common",
