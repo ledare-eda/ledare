@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-only
 
 """The sensitivity perturbation cannot silently become a verified extraction."""
 
@@ -13,7 +13,9 @@ from unittest.mock import patch
 
 from google.protobuf import text_format
 
-from blocks.miller_ota import sky130_overlap_sensitivity as tool
+from framework_tests.private.block_studies.miller_ota import (
+    sky130_overlap_sensitivity as tool,
+)
 from ledare.circuit import external_spice
 from ledare.layout import extracted_marks
 from ledare.pdk import pdk as pdk_lib

@@ -1550,7 +1550,8 @@ An unverified diagnostic removed only the six extracted control-to-bias
 capacitors in each PDK's inside layout. Its 20 ns current error fell by factors
 of 103 on GF180MCU and 69 on SKY130, identifying that wiring coupling as the
 main cause of the slow residual. Intrinsic MOS capacitances and all other wiring
-remain. The [characterization tool](../../blocks/current_dac/characterize.py)
+remain. The
+[characterization tool](../../framework_tests/private/block_studies/current_dac/characterize.py)
 verifies the physical baseline against its GDS/LVS provenance, then renames the
 diagnostic copy and removes that provenance. The intervention is causal
 evidence, not a layout that passed physical checks.

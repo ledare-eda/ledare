@@ -454,9 +454,8 @@ method. Both options are part of the declared `Simulation` request.
 For switching and multi-code measurements, the current-steering DAC's
 measurement types,
 [CodeTransfer](../blocks/current_dac/measurements/code_transfer.py) and
-[CodeTransition](../blocks/current_dac/measurements/code_transition.py), and its
-[bench tests](../blocks/current_dac/current_dac_bench_test.py), which simulate
-its bench's instances through them, give reusable examples:
+[CodeTransition](../blocks/current_dac/measurements/code_transition.py), give
+reusable examples:
 
 - State the receiver and driver impedances, edge times and current signs from
   the declared physical interface. The DAC's finite 100 Ω receiver and drivers
@@ -843,7 +842,7 @@ the latch's regeneration starts instead (the StrongARM's bench's `regeneration`,
 the library's RegenerationOffset, from `analysis.regeneration_offset`), with
 cycles centred on it, and a test of the type on the bench's fixture checks that
 under gradients, and with an offset 5 mV from zero, the decisions change within
-a microvolt of it (`strongarm_offsets_test.py`).
+a microvolt of it (Ledare's `strongarm_offsets_test`).
 
 The block needs a layout: the spec check reads the cells that the block's layout
 action drew and recognises their fingers (`fingers.py`), and after layout finds

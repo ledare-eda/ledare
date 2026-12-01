@@ -55,11 +55,14 @@ while the clock is low. `outp` ends high when `inp` is above `inn`.
   after layout, 6.377450677442067e-06 m to 6.377450664614665e-06 m), when the
   Python's regeneration came to read the inputs at the clock's edge, as
   RegenerationOffset does, before the comparison held the data to it.
-- `bench_calls.py`: the bench's instances as the spec's tests call them, each at
-  a condition that a test or a script picks, its parameters changed or not, run
-  alone by its type: for `strongarm_offsets_test.py`,
-  `strongarm_history_test.py` and `strongarm_bench_test.py`, and the
-  characterization (`characterize.py`).
+
+Ledare's studies of the StrongARM, which run its bench through Ledare's
+internals, are in
+[framework_tests/private/block_studies/strongarm](../../framework_tests/private/block_studies/strongarm/BUILD.bazel):
+`bench_calls.py`, the bench's instances as the spec's tests call them, each at a
+condition that a test or a script picks, its parameters changed or not, run
+alone by its type, for `strongarm_offsets_test.py`, `strongarm_history_test.py`
+and `strongarm_bench_test.py`, and the characterization (`characterize.py`).
 
 For the rows-engine layout, the alternative until it was removed (see
 [Layout](#layout)), the parameter files chose a two-track output crossing on
@@ -186,27 +189,27 @@ to 1.5 or 2 µm at 2 ns was also discarded: the extracted half-widths were
 440.625 and 509.375 µV, with timing and energy failures. These are exploratory
 results, not adopted geometries.
 
-The block-local `strongarm_history_test` in `BUILD.bazel` reads each layout's
-production extraction, passing LVS and built parameters and requirements. At
-SKY130 fs, 27 °C, nominal supply and common mode 0.8 of the supply, it applies
-`[+10, x, x, -10, x, x]` mV for each of `x = -0.25` and `+0.25` mV. Each small
-input must decide its own sign after either history, on both layouts, with
-trapezoidal integration at 800 and 1600 steps per period and Gear at 1600: the
-decisions' call of the bench's ComparatorCycles at that condition, its
-differences, its step and its integration changed, run alone (`bench_calls.py`),
-and again saving the internal roots, its precharged nets, which must decide
-alike. The old 2 ns default at trapezoidal 800 failed both signs as a negative
-control, retaining `[+, +, +, -, -, -]`. All six shards pass at 3 ns with the
-adopted 160 nm tail. At the reset sample, 2% of a period before evaluation, the
-two histories' root-differential separation falls from about 575 to 9.71 µV on
-three levels and from 663 to 7.20 µV on four tracks, using refined trapezoidal
-integration. The largest remaining absolute differential in these probes is
-about 22 µV. Clock edges also scale with the period, so this is a slower-clock
-remedy, not an isolated reset-duration experiment. The internal roots' reset
-level (`M1.d`, `M10.d`, the lower, which the test prints) diagnoses residual
-reset charge; it introduces no threshold limit, zero-input polarity requirement
-or sub-mV timing claim. This case supplements the full spec; it does not
-establish universal history independence.
+`//framework_tests/private/block_studies/strongarm:strongarm_history_test` reads
+each layout's production extraction, passing LVS and built parameters and
+requirements. At SKY130 fs, 27 °C, nominal supply and common mode 0.8 of the
+supply, it applies `[+10, x, x, -10, x, x]` mV for each of `x = -0.25` and
+`+0.25` mV. Each small input must decide its own sign after either history, on
+both layouts, with trapezoidal integration at 800 and 1600 steps per period and
+Gear at 1600: the decisions' call of the bench's ComparatorCycles at that
+condition, its differences, its step and its integration changed, run alone
+(`bench_calls.py`), and again saving the internal roots, its precharged nets,
+which must decide alike. The old 2 ns default at trapezoidal 800 failed both
+signs as a negative control, retaining `[+, +, +, -, -, -]`. All six shards pass
+at 3 ns with the adopted 160 nm tail. At the reset sample, 2% of a period before
+evaluation, the two histories' root-differential separation falls from about 575
+to 9.71 µV on three levels and from 663 to 7.20 µV on four tracks, using refined
+trapezoidal integration. The largest remaining absolute differential in these
+probes is about 22 µV. Clock edges also scale with the period, so this is a
+slower-clock remedy, not an isolated reset-duration experiment. The internal
+roots' reset level (`M1.d`, `M10.d`, the lower, which the test prints) diagnoses
+residual reset charge; it introduces no threshold limit, zero-input polarity
+requirement or sub-mV timing claim. This case supplements the full spec; it does
+not establish universal history independence.
 
 Extracted SKY130 results use native SKY130 diffusion stress and Ledare's
 estimated uncovered diffusion resistance. Parasitic capacitance and resistance
@@ -1047,7 +1050,7 @@ the spec uses, on the default layout, the picture:
 ```sh
 bazel run //blocks/strongarm:strongarm_sweep -- \
   blocks/strongarm/experiments/picture_gf180mcuD.txtpb
-bazel run //blocks/strongarm:strongarm_characterize -- \
+bazel run //framework_tests/private/block_studies/strongarm:strongarm_characterize -- \
   blocks/strongarm/experiments/characterize_gf180mcuD.txtpb \
   --out=scratch/strongarm_characterization_gf180mcuD.txtpb
 ```

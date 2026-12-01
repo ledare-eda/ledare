@@ -216,40 +216,6 @@ descriptor_set(
 #   bazel run //blocks/mirror_bank:mirror_bank_sweep -- \
 #     blocks/mirror_bank/qualification/<pdk>.txtpb
 
-# The bench's output step simulated through OutputStep on both PDKs, its
-# instance as its spec's test calls it (`data_run.call`), up and down,
-# another output stepped, and at a finer step: its ramp's ends and middle,
-# and its time step's convergence. Medium, as it was in Python: six
-# transients of the bank on each PDK.
-py_test(
-    name = "mirror_bank_bench_test",
-    size = "medium",
-    srcs = ["mirror_bank_bench_test.py"],
-    data = [":mirror_bank_data_spec"],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":mirror_bank",
-        ":mirror_bank_parameters",
-        ":output_step_library",
-        ":output_step_py_pb2",
-        "//blocks:process",
-        "//ledare:runfiles",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:sky130A",
-        "//ledare/quantity",
-        "//ledare/schematic",
-        "//ledare/spec:conditions",
-        "//ledare/spec:data_run",
-        "//ledare/spec:data_spec",
-        "//ledare/spec/dut",
-        "//ledare/spec/dut:dut_py_pb2",
-        "//ledare/spec/measurements:analysis",
-        "//third_party/python:protobuf",
-        "@pypi//numpy",
-    ],
-)
-
 # The diagram, which Ledare's tests in framework_tests take as a specimen:
 # the stick harness draws it, and pins the points that its symmetry
 # statements leave without an image (framework_tests/README.md).

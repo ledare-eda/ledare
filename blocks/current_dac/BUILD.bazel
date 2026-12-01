@@ -3,8 +3,6 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_python//python:py_binary.bzl", "py_binary")
-load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
@@ -36,81 +34,6 @@ proto_library(
         "//ledare:parameters_proto",
         "//ledare:units_proto",
         "//ledare/quantity:quantity_proto",
-    ],
-)
-
-# The block under test and the spec of data on which the bench's tests and
-# the characterization of a sweep's variants run the bench's instances as
-# its spec's tests call them, at one condition, each run alone by its type
-# (ledare/spec/data_run.py, `call` and `measured`).
-py_library(
-    name = "bench_calls",
-    testonly = True,
-    srcs = ["bench_calls.py"],
-    data = [":current_dac_data_spec"],
-    deps = [
-        ":current_dac",
-        ":current_dac_measurement_types",
-        ":current_dac_parameters",
-        ":current_dac_py_pb2",
-        "//blocks:process",
-        "//ledare:runfiles",
-        "//ledare/pdk",
-        "//ledare/pdk:mismatch_estimates",
-        "//ledare/schematic",
-        "//ledare/signoff/lvs:lvs_report_py_pb2",
-        "//ledare/spec/dut",
-        "//ledare/spec/dut:dut_py_pb2",
-        "//third_party/python:protobuf",
-    ],
-)
-
-# The bench's fixtures simulated through its types on both PDKs, its
-# instances as its spec's tests call them (`data_run.call`). In four
-# shards, which give the stimulus (BenchTest), the transitions
-# (TransitionTest) and the edge (EdgeTest) one each, and the full-scale
-# transition with a finite receiver (FiniteReceiverTest) the last, the
-# longest, BenchTest's, mostly the runner planning each of its tests'
-# calls, took 48 s in a run of `bazel test //...` (2026-11-20), and the
-# others 19 s, 9 s and under a second alone. Its longest shard took 106.5 s
-# in a run of 4,224 tests at 16 jobs, other builds alongside (2026-11-22),
-# so large.
-py_test(
-    name = "current_dac_bench_test",
-    size = "large",
-    srcs = ["current_dac_bench_test.py"],
-    data = ["//third_party/ngspice"],
-    python_version = PYTHON_VERSION,
-    shard_count = 4,
-    deps = [
-        ":bench_calls",
-        ":code_transfer_library",
-        ":code_transfer_py_pb2",
-        ":code_transition_library",
-        ":code_transition_py_pb2",
-        ":current_dac",
-        ":current_dac_parameters",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
-        # Ledare's estimates of a mismatch that the PDKs' models don't
-        # draw, which the matching test's samples deal: gf180mcuD's of its
-        # resistors, sky130A has none (ledare/listing.bzl, ESTIMATES). An
-        # estimate added is missing from the runfiles, which the samples'
-        # test then says.
-        "//ledare/pdk:gf180mcuD_estimated_resistor_mismatch",
-        "//ledare/pdk:sky130A",
-        "//ledare/quantity",
-        "//ledare/sim:kernel_lib",
-        "//ledare/spec:data_run",
-        "//ledare/spec:data_spec",
-        "//ledare/spec:preparation_py_pb2",
-        "//ledare/spec/dut:dut_py_pb2",
-        "//ledare/spec/measurements",
-        "//ledare/spec/measurements:protocol_py_pb2",
-        "//ledare/spec/measurements/framework:compile_rust_library",
-        "//ledare/spec/measurements/framework:decode",
-        "//third_party/python:sharded_unittest",
-        "@pypi//numpy",
     ],
 )
 
@@ -203,65 +126,6 @@ py_test(
         "//ledare/spec/measurements:roles_py_pb2",
         "//ledare/spec/measurements/testing",
         "@pypi//numpy",
-    ],
-)
-
-# Reads a completed physical sweep, checks its GDS/LVS/extraction
-# provenance and characterizes the verified cells and explicit what-ifs, at
-# the block's requirements on the sweep's process.
-# This tool's file I/O is outside the pure block sources below.
-py_binary(
-    name = "current_dac_characterize",
-    # It reads the block's requirements from its parameters library.
-    testonly = True,
-    srcs = ["characterize.py"],
-    args = ["--spec=$(rlocationpath :current_dac_data_spec)"],
-    data = [":current_dac_data_spec"],
-    main = "characterize.py",
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":bench_calls",
-        ":code_transfer_library",
-        ":code_transfer_py_pb2",
-        ":code_transition_library",
-        ":code_transition_py_pb2",
-        ":current_dac",
-        ":current_dac_parameters",
-        ":current_dac_py_pb2",
-        "//ledare:parameters",
-        "//ledare/circuit:external_spice",
-        "//ledare/layout:extracted",
-        "//ledare/layout:names",
-        "//ledare/layout:parasitics",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:sky130A",
-        "//ledare/quantity",
-        "//ledare/schematic",
-        "//ledare/signoff:verification_py_pb2",
-        "//ledare/spec:conditions",
-        "//ledare/spec:data_run",
-        "//ledare/spec:data_spec",
-        "//ledare/spec/dut:block",
-        "//ledare/sweep:sweep_py_pb2",
-        "//third_party/python:protobuf",
-        "@pypi//numpy",
-    ],
-)
-
-py_test(
-    name = "characterize_test",
-    size = "small",
-    srcs = ["characterize_test.py"],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":current_dac_characterize",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:extracted",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/schematic",
-        "//ledare/signoff:verification_py_pb2",
     ],
 )
 

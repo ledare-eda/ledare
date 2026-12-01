@@ -42,8 +42,6 @@ package_group(
         "-//ledare/layout/statements/...",
         "-//ledare/layout/stick/...",
         "-//ledare/layout/subcells/...",
-        # Legacy block inspection tool (being drained out of blocks/).
-        "//blocks/double_tail",
         "//framework_tests/private/...",
         # The block rule, whose drawers in a tool's process run the program
         # (ledare/ledare.bzl, `_draw`).

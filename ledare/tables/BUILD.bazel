@@ -38,9 +38,12 @@ py_test(
 )
 
 # Where a table's writer puts its table: printed, or at its `--output`.
+# Public, as a project's writer that `ledare_table` runs uses it, as
+# //blocks:area_table does.
 py_library(
     name = "table_file",
     srcs = ["table_file.py"],
+    visibility = ["//visibility:public"],
 )
 
 py_test(

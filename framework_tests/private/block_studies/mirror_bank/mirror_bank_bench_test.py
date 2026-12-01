@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-only
 
 """The bench's output step simulated through OutputStep on both PDKs: its
 instance as its spec's test calls it, at the nominal corner and temperature,

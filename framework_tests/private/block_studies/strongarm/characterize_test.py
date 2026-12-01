@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-only
 
 """Ablations change selected RC quantities without claiming physical provenance."""
 
@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import unittest
 
-from blocks.strongarm.characterize import equal_coupling
+from framework_tests.private.block_studies.strongarm.characterize import equal_coupling
 from ledare.circuit import circuit_pb2, external_spice
 from ledare.layout import extracted, parasitics
 from ledare.pdk import pdk as pdk_lib

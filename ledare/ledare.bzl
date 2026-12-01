@@ -5562,19 +5562,21 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
     )
 
     # LVS runs at the same time as extraction, and the LVS test and the spec
-    # test after layout read its report.
+    # test after layout read its report. Ledare's tests on real blocks read
+    # both too, as a block's studies run its spec's tests on the extracted
+    # block (framework_tests/private/block_studies/).
     layout_lvs(
         name = name + "_lvs_report",
         layout = layout,
         report = name + "_lvs_report.binpb",
         netgen_report = name + "_lvs.report",
-        visibility = private,
+        visibility = _FRAMEWORK_PRIVATE_TESTS,
     )
     layout_extraction(
         name = name + "_extraction",
         layout = layout,
         extracted = name + "_extracted.spice",
-        visibility = private,
+        visibility = _FRAMEWORK_PRIVATE_TESTS,
     )
 
     # An image of the layout, for people and agents to look at. Built
@@ -8235,7 +8237,9 @@ def _block_checks(
         name = name + "_sweep_arguments",
         block = block,
         tags = ["manual"],
-        visibility = ["//visibility:private"],
+        # Ledare's tests on real blocks run a block's sweep with them
+        # (framework_tests/private/block_studies/).
+        visibility = _FRAMEWORK_PRIVATE_TESTS,
         **(_SWEEP_TOOLS if layout else {})
     )
     py_binary(

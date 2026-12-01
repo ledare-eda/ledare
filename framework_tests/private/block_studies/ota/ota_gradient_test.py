@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-only
 
 """The low-offset OTA's quads against a plain pair in the same places,
 under gradients across the die: the regression of finding 10 in README.md,

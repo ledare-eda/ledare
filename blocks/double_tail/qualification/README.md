@@ -311,7 +311,8 @@ Write either layout's GDS and route inspection reports for `inp`, `fn` and
 it:
 
 ```sh
-timeout -k 60 -s INT 180 bazel run //blocks/double_tail:double_tail_inspection -- \
+timeout -k 60 -s INT 180 bazel run \
+  //framework_tests/private/block_studies/double_tail:double_tail_inspection -- \
   sky130A --layout=procedural --out="$PWD/scratch/double_tail_inspection"
 timeout -k 60 -s INT 180 bazel run //ledare/view/layout:render -- --pdk=sky130A \
   --gds="$PWD/scratch/double_tail_inspection/layout.gds" \

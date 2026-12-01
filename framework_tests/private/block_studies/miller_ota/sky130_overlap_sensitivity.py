@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-only
 
 """Conservative AC check with the MIM's extracted n/out overlap removed.
 
@@ -30,7 +30,9 @@ from blocks.miller_ota.miller_ota_pb2 import (
     MillerOtaParameters,
     MillerOtaRequirements,
 )
-from blocks.miller_ota.sky130_passive_sweep import passive_corner
+from framework_tests.private.block_studies.miller_ota.sky130_passive_sweep import (
+    passive_corner,
+)
 from ledare import parameters
 from ledare.circuit import circuit_pb2, external_spice
 from ledare.circuit.external_spice import Card, Spice

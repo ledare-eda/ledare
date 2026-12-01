@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-only
 
 """The library's RegenerationOffset on the double tail, which the spec's
 gradient test measures, its spec's call (bench_calls.py), run alone on the
@@ -21,8 +21,9 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from blocks.double_tail import bench_calls, double_tail_parameters
+from blocks.double_tail import double_tail_parameters
 from blocks.double_tail.double_tail import double_tail
+from framework_tests.private.block_studies.double_tail import bench_calls
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.parallel import map_conditions

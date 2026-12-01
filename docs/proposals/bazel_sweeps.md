@@ -90,8 +90,9 @@ records as decided:
   actions are the block's own; no Python sequences a pool beside simulation.bzl,
   and no test is needed to hold a sweep's numbers to the build's. No test does
   today: the one that sweeps.md cites for it (sweeps.md:394-401,
-  `//blocks/ota:ota_sweep_data_test`) checks what tests read of the layout and a
-  changed limit (blocks/ota/ota_sweep_data_test.py:76-149).
+  `//framework_tests/private/block_studies/ota:ota_sweep_data_test`) checks what
+  tests read of the layout and a changed limit
+  (framework_tests/private/block_studies/ota/ota_sweep_data_test.py).
 - **The build's infrastructure:** its caches, across runs, branches and
   machines; remote execution; its scheduling and its failure reports; its views
   of a target (the sign-off, parameters and spec views), which a variant has
@@ -249,7 +250,7 @@ file, as an optimizer writes its next population.
 | The dut's `cases=False` (sweep.py:591) | the build's: a variant's report records the determinism and places cases, as the block's does |
 | No `unsimulated` (runner_extension.rs:357) | the variant's `unsimulated`, the build's policy: a sweep that leaves out Monte Carlo says so on the macro |
 | `--max-conditions`, a fixture's recording's first conditions (local_pool.py:295-388) | not a sweep's: the sign-off fixtures' (Decision 5) |
-| The Miller OTA's `sky130_passive_sweep`, which runs `sweep.main` with a PDK whose descriptor puts a passive corner in place of the typical one, and writes that descriptor beside the record as its provenance (blocks/miller_ota/sky130_passive_sweep.py:60-110) | the block's tests name the passive corners, which a test can (specs.md:1057, "A test names the passive corners at which it measures, ..."), as framework_feedback.md's "The Miller OTA's passive-corner checks are a tool that patches the descriptor" proposes, in an MR of the block's own before step 3; the tool goes with the in-process sweep. Until that MR, a sweep of another descriptor is a stated loss |
+| The Miller OTA's `sky130_passive_sweep`, which runs `sweep.main` with a PDK whose descriptor puts a passive corner in place of the typical one, and writes that descriptor beside the record as its provenance (framework_tests/private/block_studies/miller_ota/sky130_passive_sweep.py) | the block's tests name the passive corners, which a test can (specs.md:1057, "A test names the passive corners at which it measures, ..."), as framework_feedback.md's "The Miller OTA's passive-corner checks are a tool that patches the descriptor" proposes, in an MR of the block's own before step 3; the tool goes with the in-process sweep. Until that MR, a sweep of another descriptor is a stated loss |
 
 ## How it works
 

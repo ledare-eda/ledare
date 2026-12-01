@@ -386,7 +386,7 @@ example:
 
 ```sh
 bazel run //blocks/miller_ota:miller_ota_sweep -- blocks/miller_ota/sweeps/sky130A_1pf.txtpb --jobs=1 --workers=8
-bazel run //blocks/miller_ota:sky130_passive_sweep -- --passives=ll blocks/miller_ota/sweeps/sky130A_passives.txtpb --jobs=1 --workers=8
+bazel run //framework_tests/private/block_studies/miller_ota:sky130_passive_sweep -- --passives=ll blocks/miller_ota/sweeps/sky130A_passives.txtpb --jobs=1 --workers=8
 ```
 
 Repeat the second command for `lh`, `hl` and `hh`. Limit jobs and workers to the
@@ -400,7 +400,7 @@ The conservative overlap check takes a completed physical sweep report and its
 named variant. For example, after the candidate sweep:
 
 ```sh
-bazel run //blocks/miller_ota:sky130_overlap_sensitivity -- scratch/sweeps/miller_ota_sky130A_1pf/report.txtpb --variant=selected_three_strip --out=scratch/miller_overlap --workers=8
+bazel run //framework_tests/private/block_studies/miller_ota:sky130_overlap_sensitivity -- scratch/sweeps/miller_ota_sky130A_1pf/report.txtpb --variant=selected_three_strip --out=scratch/miller_overlap --workers=8
 ```
 
 Use the report path printed by the sweep if its output directory differs. The

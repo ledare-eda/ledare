@@ -391,8 +391,8 @@ Each variant's spec runs as its check runs it: the runner's steps, through its
 crate, in the variant's process, each type's calls answered by its own code, and
 each session through the run's shared sessions; its `--tests` and its file's
 `tests` name the spec's tests as its reports do, `test_<name>`. A variant's
-record is what the spec check of its parameters records
-(`//blocks/ota:ota_sweep_data_test`).
+record is what the spec check of its parameters records (Ledare's
+`ota_sweep_data_test` checks this on the OTA).
 
 ## Results
 
@@ -579,12 +579,11 @@ bazel run //blocks/strongarm:strongarm_layout_golden -- --update
   name, and remove all `* ledare:` extraction provenance, including its GDS
   fingerprint and finger positions; those claims no longer describe the changed
   circuit. Record exactly which elements changed, their count and original
-  total, and check that other elements stayed unchanged. The DAC's
-  [characterization tool](../blocks/current_dac/characterize.py) and
-  [tests](../blocks/current_dac/characterize_test.py) show this for six removed
-  control-to-bias capacitors and a reduced return resistance. Such results
-  diagnose a cause; physical acceptance uses the untouched extraction or a newly
-  drawn, verified layout alternative.
+  total, and check that other elements stayed unchanged. Ledare's
+  characterization tool for the current DAC and its tests show this for six
+  removed control-to-bias capacitors and a reduced return resistance. Such
+  results diagnose a cause; physical acceptance uses the untouched extraction or
+  a newly drawn, verified layout alternative.
 - The worst condition is often not the one you'd guess (for the StrongARM on
   GF180MCU, a common mode of 0.8 of the supply rather than 0.5). A sweep always
   runs the spec's own conditions; select tests, not conditions, to make it

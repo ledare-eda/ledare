@@ -2112,9 +2112,8 @@ module, its proto and its tests, which the block's BUILD.bazel declares with
 their paths, as a block's parameters and requirements live in `parameters/` and
 `requirements/` without a BUILD file of their own.** A block's folder is then,
 at its top, its BUILD.bazel and README, its proto, its schematic, its layout,
-its `.bench` and `.spec` with their format test, the code that runs its bench
-(`bench_calls.py`, `characterize.py`) and the tests of the block and of its
-bench as a whole; and beside them `parameters/` and `requirements/`, its
+its `.bench` and `.spec` with their format test, and the tests of the block and
+of its bench as a whole; and beside them `parameters/` and `requirements/`, its
 parameters' and its uses' files, and `measurements/`, its types, as Ledare's
 library types live in ledare/spec/measurements/library (the user's decision of
 2026-11-20, proposals/done/measurements.md, "The user's decisions", 6), so that
@@ -2799,17 +2798,18 @@ that disagreed would go unseen).
 repeated role is a list of names, `currents = ["VDD"]`, and a type's singular
 quantity one expression.** The current DAC's CodeTransition reads its error at
 the times that its parameters list, one in its spec and three in its
-characterization (blocks/current_dac/characterize.py), and the mirror bank's
-step reads its settling in two bands. A list of strings is a role's, a list of
-other expressions a repeated quantity's, and a list of both is refused, as a
-list's elements are of one kind; an empty list reads as a role's of none, which
-a repeated quantity takes as none. The model holds it as an argument's
-`Expressions` (format.proto), which the printer writes as a list; the structure
-refuses one of no expressions, which would print as `[]` and read back as
-`References` of no names, the empty list's one form, so that a model reads back
-as itself. *Rejected:* a parameter for each time (a type's parameters would be
-its uses' counts); a list of quantities written in one string (an expression is
-a value of its own, which reads the requirements, `r().max_settling_time`).
+characterization
+(framework_tests/private/block_studies/current_dac/characterize.py), and the
+mirror bank's step reads its settling in two bands. A list of strings is a
+role's, a list of other expressions a repeated quantity's, and a list of both is
+refused, as a list's elements are of one kind; an empty list reads as a role's
+of none, which a repeated quantity takes as none. The model holds it as an
+argument's `Expressions` (format.proto), which the printer writes as a list; the
+structure refuses one of no expressions, which would print as `[]` and read back
+as `References` of no names, the empty list's one form, so that a model reads
+back as itself. *Rejected:* a parameter for each time (a type's parameters would
+be its uses' counts); a list of quantities written in one string (an expression
+is a value of its own, which reads the requirements, `r().max_settling_time`).
 
 **The checker checks a bench and a spec that reads it against the descriptors of
 the block's parameters and requirements and of `ledare.Condition`, against each
@@ -5172,24 +5172,25 @@ an expectation reads `layout().area` or `layout().width`, and its fingers'
 places where a test measures the gradients' cases, or, after layout, Monte Carlo
 samples, which deal its mismatch by its units, as a Python spec's run drew the
 layout only where a test asked, so that a `schematic_only` sweep of tests that
-read none needs no layout that draws (`//blocks/ota:ota_sweep_data_test`). A
-check's `dut` program gives its cells for both, unchanged. So a variant's report
-is what the spec check of its parameters writes, and a sweep of the OTA's spec
-of data recorded every variant as the sweep of its Python spec did, to the byte,
-through layout (proposals/done/measurements.md, step 5, (d2)). The extension
-links the runner's crate, as no check's program imports it, so that an edit of
-the runner reruns sweeps' tests alone; and the session cache makes a round's
-results the kernel's bytes, as a sweep's Python spec's were. *Rejected:* the
-runner's programs as subprocesses, `spec_runner` and each type's program (the
-check's rules and the sweep would each build their command lines, which the
-sweep's `volts` column was rejected for, and each step and each type's calls
-would start a process, a dozen for each report); the sweep's own Bazel actions
-(a nested build, rejected for its sessions, "A sweep's variants share their
-sessions' results within a run, ..."); the rounds ported to Python (two
-implementations of what the runner does); the steps in `_hooks`, which the
-checks' programs import (every edit of the runner would rerun every check that
-reads a spec's hooks); the cases recorded (a sweep's Python spec's report had
-none, and a sweep checks a variant's parameters, not its block's code).
+read none needs no layout that draws
+(`//framework_tests/private/block_studies/ota:ota_sweep_data_test`). A check's
+`dut` program gives its cells for both, unchanged. So a variant's report is what
+the spec check of its parameters writes, and a sweep of the OTA's spec of data
+recorded every variant as the sweep of its Python spec did, to the byte, through
+layout (proposals/done/measurements.md, step 5, (d2)). The extension links the
+runner's crate, as no check's program imports it, so that an edit of the runner
+reruns sweeps' tests alone; and the session cache makes a round's results the
+kernel's bytes, as a sweep's Python spec's were. *Rejected:* the runner's
+programs as subprocesses, `spec_runner` and each type's program (the check's
+rules and the sweep would each build their command lines, which the sweep's
+`volts` column was rejected for, and each step and each type's calls would start
+a process, a dozen for each report); the sweep's own Bazel actions (a nested
+build, rejected for its sessions, "A sweep's variants share their sessions'
+results within a run, ..."); the rounds ported to Python (two implementations of
+what the runner does); the steps in `_hooks`, which the checks' programs import
+(every edit of the runner would rerun every check that reads a spec's hooks);
+the cases recorded (a sweep's Python spec's report had none, and a sweep checks
+a variant's parameters, not its block's code).
 
 **A block's test or script that measures beyond its spec runs its bench's
 instances as its spec's tests call them, `data_run.calls`, at the conditions
@@ -5222,9 +5223,10 @@ corner and temperature, a supply's scale, a sample and the block's own axes,
 `measured` gives its result or raises its error, which the current DAC's bench
 tests used first and the mirror bank's and the StrongARM's since; the StrongARM
 picks its call itself, at a condition's own temperature and gradient, which its
-bench's one fixture allows (blocks/strongarm/bench_calls.py). So a block's bench
-tests and its scripts measure the fixtures that its spec checks, at a finer step
-or with another integration, as the current DAC's bench tests and its
+bench's one fixture allows
+(framework_tests/private/block_studies/strongarm/bench_calls.py). So a block's
+bench tests and its scripts measure the fixtures that its spec checks, at a
+finer step or with another integration, as the current DAC's bench tests and its
 characterization do (blocks/current_dac), rather than a description of the
 testbench in Python that could drift from the bench's. *Rejected:* a testbench
 built in Python beside the bench's (a Python bench's, which a port removes, and

@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-only
 
 """Inspect intent-selected route pairs of the double tail: the inputs', the
 integrating nodes' and the outputs' routes, each against its mirror image,

@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-only
 
 """Tests of the StrongARM's bench that its measurement types' tests don't
 hold: that the late-clkb test's fixture makes clkb as late as the
@@ -15,12 +15,13 @@ from __future__ import annotations
 
 import unittest
 
-from blocks.strongarm import bench_calls, strongarm_parameters
+from blocks.strongarm import strongarm_parameters
 from blocks.strongarm.measurements.decision_threshold import DecisionThreshold
 from blocks.strongarm.measurements.decision_threshold_pb2 import (
     DecisionThresholdParameters,
 )
 from blocks.strongarm.strongarm import strongarm
+from framework_tests.private.block_studies.strongarm import bench_calls
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.spec import data_run, data_spec

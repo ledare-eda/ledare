@@ -709,6 +709,10 @@ proto_library(
 
 py_proto_library(
     name = "golden_py_pb2",
+    # Public, as a project's tool may read its blocks' layout goldens, which
+    # the block macros write into its tree, as //blocks:area_table reads
+    # their measured areas.
+    visibility = ["//visibility:public"],
     deps = [":golden_proto"],
 )
 

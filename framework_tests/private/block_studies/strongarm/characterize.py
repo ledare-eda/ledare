@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-only
 
 """Reproduce StrongARM thresholds and explicitly unverified RC interventions.
 
@@ -21,7 +21,7 @@ from pathlib import Path
 
 from google.protobuf import text_format
 
-from blocks.strongarm import bench_calls, characterize_pb2, strongarm_parameters
+from blocks.strongarm import strongarm_parameters
 from blocks.strongarm.measurements.decision_threshold import DecisionThreshold
 from blocks.strongarm.measurements.decision_threshold_pb2 import (
     DecisionThresholdParameters,
@@ -29,6 +29,10 @@ from blocks.strongarm.measurements.decision_threshold_pb2 import (
 )
 from blocks.strongarm.strongarm import strongarm
 from blocks.strongarm.strongarm_pb2 import StrongArmParameters
+from framework_tests.private.block_studies.strongarm import (
+    bench_calls,
+    characterize_pb2,
+)
 from ledare import parameters
 from ledare.circuit import external_spice
 from ledare.circuit.external_spice import Card, Spice

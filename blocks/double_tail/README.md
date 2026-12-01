@@ -54,6 +54,11 @@ as they turn off (see [Dummy switches](#dummy-switches)).
   input's coupling charge the `sum(...)` of its aggressors' couplings, each
   times its own swing, which a dict by key, `swings`, gives. Its port held every
   check to the Python spec's that it replaced, with nothing moved.
+
+Ledare's studies of the double tail, which run its bench and draw its layouts
+through Ledare's internals, are in
+[framework_tests/private/block_studies/double_tail](../../framework_tests/private/block_studies/double_tail/BUILD.bazel):
+
 - `bench_calls.py`: the bench's instances as the spec's tests call them, each at
   a condition that a test picks, on the fixture of another where it says, its
   parameters changed or not, run alone by its type: for
@@ -277,9 +282,10 @@ first layout's 0.0612474 and 0.0940644 fC, rounded outwards. These weights and
 ceilings keep the coupling's regression comparison, not an application charge
 budget or a claim that coupling alone predicts kickback. The behavioral kickback
 and offset checks remain. Before layout the wiring query is zero; these
-declarations change no routing. `double_tail_sky130A_coupling_test` runs this
-check on the verified extraction under `bazel test //...`, beside the full
-SKY130 post-layout spec.
+declarations change no routing.
+`//framework_tests/private/block_studies/double_tail:double_tail_sky130A_coupling_test`
+runs this check on the verified extraction under `bazel test //...`, beside the
+full SKY130 post-layout spec.
 
 ## Compared with the StrongARM
 

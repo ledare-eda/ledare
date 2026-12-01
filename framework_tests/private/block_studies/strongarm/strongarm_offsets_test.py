@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-only
 
 """The comparators' types on the StrongARM's bench: the library's
 RegenerationOffset, which the spec's gradient test measures, and its own
@@ -22,10 +22,11 @@ from dataclasses import replace
 
 from python.runfiles import runfiles
 
-from blocks.strongarm import bench_calls, strongarm_parameters
+from blocks.strongarm import strongarm_parameters
 from blocks.strongarm.measurements.decision_threshold import DecisionThreshold
 from blocks.strongarm.measurements.decision_threshold_pb2 import DecisionThresholdResult
 from blocks.strongarm.strongarm import strongarm
+from framework_tests.private.block_studies.strongarm import bench_calls
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.parallel import map_conditions

@@ -1177,7 +1177,7 @@ class _Task:
     descriptor as the run loaded it, `pdk`, serialized, which the variant
     is checked on, so that a worker's PDK is its run's, as a program that
     calls the sweep with a PDK of its own makes it
-    (blocks/miller_ota/sky130_passive_sweep.py)."""
+    (framework_tests/private/block_studies/miller_ota/sky130_passive_sweep.py)."""
 
     sessions: Path
     rank: int

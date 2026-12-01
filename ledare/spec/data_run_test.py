@@ -10,9 +10,9 @@ unknown test refused; and a test's calls answered one by one, as it
 measures them or with their parameters changed, a search's through its
 advances, each session held to what ngspice read back of each finger's
 stress, of the inverter's netlist as an extraction gives it. The OTA's
-sweep runs its specs of data so (blocks/ota/ota_sweep_data_test.py), and
+sweep runs its specs of data so (framework_tests/private/block_studies/ota/ota_sweep_data_test.py), and
 the current DAC's tests run its bench's instances so
-(blocks/current_dac/current_dac_bench_test.py)."""
+(framework_tests/private/block_studies/current_dac/current_dac_bench_test.py)."""
 
 from __future__ import annotations
 

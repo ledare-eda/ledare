@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-only
 
 """Focused extracted-coupling regression for the SKY130 comparator: the
 spec of data's coupling test, run in process (ledare/spec/data_run.py) on
@@ -14,8 +14,9 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from blocks.double_tail import bench_calls, double_tail_parameters
+from blocks.double_tail import double_tail_parameters
 from blocks.double_tail.double_tail import double_tail
+from framework_tests.private.block_studies.double_tail import bench_calls
 from ledare.layout import extracted
 from ledare.pdk import pdk as pdk_lib
 from ledare.runfiles import own_path

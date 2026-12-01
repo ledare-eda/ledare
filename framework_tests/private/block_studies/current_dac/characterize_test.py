@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-only
 
 """Diagnostic changes must preserve other elements and discard provenance."""
 
@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from blocks.current_dac.characterize import (
+from framework_tests.private.block_studies.current_dac.characterize import (
     coupling,
     short_vss_returns,
     verify_extraction,

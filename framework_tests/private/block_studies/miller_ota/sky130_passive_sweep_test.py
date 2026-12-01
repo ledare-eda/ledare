@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-only
 
 """Passive characterization keeps its model provenance and distinct runs."""
 
@@ -16,7 +16,9 @@ from unittest.mock import patch
 
 from google.protobuf import text_format
 
-from blocks.miller_ota import sky130_passive_sweep as tool
+from framework_tests.private.block_studies.miller_ota import (
+    sky130_passive_sweep as tool,
+)
 from ledare import threads
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
@@ -33,7 +35,7 @@ atexit.register(lambda: print(json.dumps({
     "numpy": "numpy" in sys.modules,
 })))
 sys.argv = ["sky130_passive_sweep_run.py", "--help"]
-runpy.run_module("blocks.miller_ota.sky130_passive_sweep_run", run_name="__main__")
+runpy.run_module("framework_tests.private.block_studies.miller_ota.sky130_passive_sweep_run", run_name="__main__")
 """
 
 

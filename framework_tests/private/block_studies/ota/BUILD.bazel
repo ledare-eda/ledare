@@ -1,0 +1,106 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("//ledare:parallel.bzl", "parallel_py_test")
+load("//LICENSES:lint.bzl", "license_check")
+
+# Studies of the OTA (//blocks/ota) that run its bench, layout or
+# sweeps through Ledare's internal APIs: tests of its bench's instances
+# beyond its spec, and tools that characterize or inspect it. Kept under
+# framework_tests/private/ so //blocks/ota stays outside
+# //ledare:internal (decisions/blocks.md, "Tests of Ledare that need real
+# blocks are in framework_tests").
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//visibility:private"],
+)
+
+_LOW_OFFSET_PARAMETERS_FILES = {
+    "gf180mcuD": "parameters/ota_low_offset/gf180mcuD.txtpb",
+    "sky130A": "parameters/ota_low_offset/sky130A.txtpb",
+}
+
+# The low-offset OTA's quads against a plain pair in the same places, under
+# the spec's gradients, before layout (finding 10).
+parallel_py_test(
+    name = "ota_gradient_test",
+    # 64 operating points, half of them on sky130A, whose models take
+    # seconds to load.
+    size = "medium",
+    srcs = ["ota_gradient_test.py"],
+    # The spec of data's whole file, whose tests it runs, which the block's
+    # code doesn't carry, and the cells that the layout actions drew, whose
+    # fingers' places it reads.
+    data = ["//blocks/ota:ota_low_offset_data_spec"] + [
+        "//blocks/ota:ota_low_offset_%s_cells.binpb" % pdk
+        for pdk in _LOW_OFFSET_PARAMETERS_FILES
+    ],
+    env = {
+        "CELLS_%s" % pdk: "$(rlocationpath //blocks/ota:ota_low_offset_%s_cells.binpb)" % pdk
+        for pdk in _LOW_OFFSET_PARAMETERS_FILES
+    },
+    workers = 8,
+    deps = [
+        "//ledare:runfiles",
+        "//blocks/ota",
+        "//blocks/ota:ota_low_offset",
+        "//blocks/ota:ota_low_offset_measurement_types",
+        "//blocks/ota:ota_low_offset_parameters",
+        "//blocks/ota:ota_py_pb2",
+        # The gradients that the spec assumes, which it names (`--process`),
+        # as the block's code doesn't carry them.
+        "//blocks:process",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:places",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:sky130A",
+        "//ledare/schematic",
+        "//ledare/sim:gradient",
+        "//ledare/spec:data_run",
+        "//ledare/spec:data_spec",
+        "//ledare/spec/dut:block",
+        "//ledare/spec:spec_report_py_pb2",
+        "//ledare/spec/dut",
+        "//third_party/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The OTA's sweep of its spec of data: what its tests read of the layout,
+# a schematic-only sweep of a variant whose layout can't be drawn, and that
+# a spec of data of another limit records another report (decisions/
+# specs.md, "A sweep runs a spec of data's tests through the runner's crate
+# in process, ..."). Small: it runs the operating point's test three times,
+# sharing their sessions, and fails to draw one layout, in 3 s with 4
+# simulations at once.
+py_test(
+    name = "ota_sweep_data_test",
+    size = "small",
+    srcs = ["ota_sweep_data_test.py"],
+    data = [
+        "//blocks/ota:ota_low_offset_data_spec",
+        "//blocks/ota:ota_sweep_arguments",
+    ],
+    env = {"LEDARE_WORKERS": "4"},
+    python_version = PYTHON_VERSION,
+    tags = ["cpu:4"],
+    deps = [
+        "//blocks/ota:ota_sweep",
+        "//ledare:arguments",
+        "//ledare:runfiles",
+        "//ledare/sim:session_cache",
+        "//ledare/spec:data_run",
+        "//ledare/spec:data_spec",
+        "//ledare/spec:data_spec_py_pb2",
+        "//ledare/spec:spec_report_py_pb2",
+        "//ledare/sweep",
+        "//ledare/sweep:sweep_py_pb2",
+        "//third_party/python:protobuf",
+    ],
+)
+
+license_check(name = "license_query")

@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-only
 
 """The double tail's bench's instances as its spec's tests call them
 (double_tail.bench, double_tail.spec), on a block under test, each picked

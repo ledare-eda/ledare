@@ -1,0 +1,179 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("//ledare:ledare.bzl", "swept_pool_check_libraries")
+load("//ledare:threads.bzl", "threads_main")
+load("//LICENSES:lint.bzl", "license_check")
+
+# Studies of the Miller OTA (//blocks/miller_ota) that run its bench, layout or
+# sweeps through Ledare's internal APIs: tests of its bench's instances
+# beyond its spec, and tools that characterize or inspect it. Kept under
+# framework_tests/private/ so //blocks/miller_ota stays outside
+# //ledare:internal (decisions/blocks.md, "Tests of Ledare that need real
+# blocks are in framework_tests").
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//visibility:private"],
+)
+
+# Additional characterization with SKY130's independent passive corners,
+# each in place of the typical one. The block's ordinary spec names no
+# passive corner, so it measures with the typical ones.
+py_library(
+    name = "sky130_passive_sweep_lib",
+    testonly = True,
+    srcs = ["sky130_passive_sweep.py"],
+    deps = [
+        "//blocks/miller_ota",
+        "//blocks/miller_ota:miller_ota_measurement_types",
+        "//blocks/miller_ota:miller_ota_parameters",
+        "//ledare/pdk",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:sky130A",
+        "//ledare/spec:data_spec",
+        "//ledare/sweep",
+        "//third_party/python:protobuf",
+    ],
+)
+
+# Its binary's main module, which holds BLAS and OpenMP to one thread
+# before the tool imports the sweep, as ledare/sweep/main.py does for a
+# block's sweep (ledare/threads.bzl): its variants' worker processes inherit
+# the caps with its environment.
+threads_main(
+    name = "sky130_passive_sweep_run",
+    testonly = True,
+    module = "framework_tests.private.block_studies.miller_ota.sky130_passive_sweep",
+    program = ":sky130_passive_sweep_lib",
+)
+
+py_binary(
+    name = "sky130_passive_sweep",
+    testonly = True,
+    # The block's own sweep's arguments, its layout's reference among them,
+    # which draws its diagram (ledare/layout/references.py), and its tools.
+    args = ["@$(rlocationpath //blocks/miller_ota:miller_ota_sweep_arguments)"],
+    data = ["//blocks/miller_ota:miller_ota_sweep_arguments"],
+    main_module = "framework_tests.private.block_studies.miller_ota.sky130_passive_sweep_run",
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":sky130_passive_sweep_run",
+        # The estimates and pooled sign-off programs that `miller_ota_sweep`'s
+        # arguments name, which `sky130_passive_sweep` reuses.
+        "//ledare/pdk:sky130A_estimated_electromigration_at_125c",
+        "//ledare/pdk:sky130A_estimated_gate_body_voltage",
+        "//ledare/pdk:sky130A_estimated_hot_carriers",
+        "//ledare/pdk:sky130A_estimated_hot_carriers_current",
+        "//ledare/pdk:sky130A_estimated_licon_electromigration",
+        "//ledare/pdk:sky130A_estimated_matched_sizes",
+        "//ledare/pdk:sky130A_estimated_mos_capacitor_area",
+        "//ledare/pdk:sky130A_estimated_narrow_poly",
+        "//ledare/pdk:sky130A_estimated_narrow_poly_drop",
+        "//ledare/pdk:sky130A_estimated_poly_currents",
+        "//ledare/pdk:sky130A_estimated_speed_critical_fanout",
+        "//ledare/pdk:sky130A_estimated_tap_contacts",
+        "//ledare/pdk:sky130A_estimated_well_bias",
+    ] + swept_pool_check_libraries(),
+)
+
+py_test(
+    name = "sky130_passive_sweep_test",
+    size = "small",
+    srcs = ["sky130_passive_sweep_test.py"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":sky130_passive_sweep_lib",
+        ":sky130_passive_sweep_run",
+        "//ledare:threads",
+        "//ledare/pdk",
+        "//ledare/pdk:pdk_py_pb2",
+        "//third_party/python:protobuf",
+    ],
+)
+
+py_binary(
+    name = "sky130_overlap_sensitivity",
+    testonly = True,
+    srcs = ["sky130_overlap_sensitivity.py"],
+    args = ["--spec=$(rlocationpath //blocks/miller_ota:miller_ota_data_spec)"],
+    data = ["//blocks/miller_ota:miller_ota_data_spec"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":sky130_passive_sweep_lib",
+        "//blocks/miller_ota",
+        "//blocks/miller_ota:miller_ota_measurement_types",
+        "//blocks/miller_ota:miller_ota_parameters",
+        "//blocks/miller_ota:miller_ota_py_pb2",
+        "//ledare:parameters",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/circuit:external_spice",
+        "//ledare/layout:extracted",
+        "//ledare/pdk",
+        "//ledare/pdk:mismatch_estimates",
+        "//ledare/pdk:sky130A",
+        "//ledare/schematic",
+        "//ledare/spec:data_run",
+        "//ledare/spec:data_spec",
+        "//ledare/spec:spec_report_py_pb2",
+        "//ledare/spec/dut",
+        "//ledare/spec/dut:dut_py_pb2",
+        "//ledare/sweep:sweep_py_pb2",
+        "//third_party/python:protobuf",
+    ],
+)
+
+py_test(
+    name = "sky130_overlap_sensitivity_test",
+    size = "small",
+    srcs = ["sky130_overlap_sensitivity_test.py"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":sky130_overlap_sensitivity",
+        "//ledare/circuit:external_spice",
+        "//ledare/layout:extracted_marks",
+        "//ledare/pdk",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/sweep:sweep_py_pb2",
+        "//third_party/python:protobuf",
+    ],
+)
+
+# The sensitivity circuit of the block's own extraction on sky130A, run
+# through the runner as the script runs it, up to its first simulation,
+# which it doesn't start: its tests' 135 requests planned, answered and
+# gathered. Small: it reads the extraction that the block's checks make,
+# and plans in a few seconds.
+py_test(
+    name = "sky130_overlap_sensitivity_plan_test",
+    size = "small",
+    srcs = ["sky130_overlap_sensitivity_plan_test.py"],
+    data = [
+        "//blocks/miller_ota:miller_ota_data_spec",
+        "//blocks/miller_ota:miller_ota_sky130A_extracted.spice",
+        "//blocks/miller_ota:miller_ota_sky130A_lvs_report.binpb",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":sky130_overlap_sensitivity",
+        ":sky130_passive_sweep_lib",
+        "//blocks/miller_ota",
+        "//blocks/miller_ota:miller_ota_measurement_types",
+        "//blocks/miller_ota:miller_ota_parameters",
+        "//ledare:runfiles",
+        "//ledare/layout:extracted",
+        "//ledare/pdk",
+        "//ledare/pdk:sky130A",
+        "//ledare/signoff/lvs:lvs_report_py_pb2",
+        "//ledare/spec:data_run",
+        "//ledare/spec:data_spec",
+        "//ledare/spec:stages",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+license_check(name = "license_query")

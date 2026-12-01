@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-only
 
 """Characterize current-DAC sweep artifacts and explicitly unverified what-ifs.
 
@@ -34,7 +34,7 @@ from typing import Literal
 import numpy as np
 from google.protobuf import text_format
 
-from blocks.current_dac import bench_calls, current_dac_parameters
+from blocks.current_dac import current_dac_parameters
 from blocks.current_dac.current_dac import current_dac
 from blocks.current_dac.current_dac_pb2 import (
     CurrentDacParameters,
@@ -48,6 +48,7 @@ from blocks.current_dac.measurements.code_transition_pb2 import (
     CodeTransition,
     CodeTransitionParameters,
 )
+from framework_tests.private.block_studies.current_dac import bench_calls
 from ledare import parameters
 from ledare.circuit import external_spice
 from ledare.circuit.external_spice import Card, Spice

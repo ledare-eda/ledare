@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-only
 
 """The bench's fixtures simulated through its types, on both PDKs: its
 instances as its spec's tests call them, at the nominal corner and
@@ -15,7 +15,7 @@ import unittest
 
 import numpy as np
 
-from blocks.current_dac import bench_calls, current_dac_parameters
+from blocks.current_dac import current_dac_parameters
 from blocks.current_dac.current_dac import current_dac
 from blocks.current_dac.measurements.code_transfer import CodeTransfer, levels
 from blocks.current_dac.measurements.code_transfer_pb2 import (
@@ -27,6 +27,7 @@ from blocks.current_dac.measurements.code_transition_pb2 import (
     CodeTransition,
     CodeTransitionParameters,
 )
+from framework_tests.private.block_studies.current_dac import bench_calls
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.sim import kernel

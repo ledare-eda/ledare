@@ -181,10 +181,11 @@ read the codes' figures across their collections, `every(curve.current_budget)`,
 `each(3 * sigma(curves.linearity))`. Its fixtures name their nets in letters and
 digits, as a drawing does: its drivers' `drive<control>` and its receiver's
 `<output>rx`. Its bench tests (`current_dac_bench_test.py`) and the
-characterization tool run the bench's instances as the spec's tests call them,
-at one condition, each alone through its type, as the spec measures it or with a
-finer step, the trapezoidal method, skewed edges or other samples
-(`bench_calls.py`;
+characterization tool, Ledare's studies of the DAC in
+[framework_tests/private/block_studies/current_dac](../../framework_tests/private/block_studies/current_dac/BUILD.bazel),
+run the bench's instances as the spec's tests call them, at one condition, each
+alone through its type, as the spec measures it or with a finer step, the
+trapezoidal method, skewed edges or other samples (`bench_calls.py`;
 [decisions/specs.md](../../docs/internal/decisions/specs.md#the-runner), "A
 block's test or script that measures beyond its spec runs its bench's instances
 as its spec's tests call them, ...").
@@ -701,8 +702,8 @@ that the selected interventions preserve all other circuit elements and cannot
 be reused as verified extraction.
 
 ```sh
-timeout 1200s bazel run //blocks/current_dac:current_dac_characterize -- scratch/sweeps/current_dac_gf180mcuD_layout/report.txtpb --phase diagnostics --updates 4:3
-timeout 3600s bazel run //blocks/current_dac:current_dac_characterize -- scratch/sweeps/current_dac_sky130A_layout/report.txtpb --phase diagnostics --updates 4:3
+timeout 1200s bazel run //framework_tests/private/block_studies/current_dac:current_dac_characterize -- scratch/sweeps/current_dac_gf180mcuD_layout/report.txtpb --phase diagnostics --updates 4:3
+timeout 3600s bazel run //framework_tests/private/block_studies/current_dac:current_dac_characterize -- scratch/sweeps/current_dac_sky130A_layout/report.txtpb --phase diagnostics --updates 4:3
 ```
 
 Use a completed report for the full comparison. `--variant` selects its

@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-only
 
 """Measured SKY130 fs/27 C history regression for both StrongARM layouts.
 
@@ -30,12 +30,12 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from blocks.strongarm import (
-    bench_calls,
     strongarm_four_tracks_parameters,
     strongarm_parameters,
 )
 from blocks.strongarm.strongarm import strongarm
 from blocks.strongarm.strongarm_pb2 import StrongArmRequirements
+from framework_tests.private.block_studies.strongarm import bench_calls
 from ledare.layout import extracted
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import stress_estimates

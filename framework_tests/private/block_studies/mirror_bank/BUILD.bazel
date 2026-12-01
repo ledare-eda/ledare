@@ -1,0 +1,53 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("//LICENSES:lint.bzl", "license_check")
+
+# Studies of the mirror bank (//blocks/mirror_bank) that run its bench, layout or
+# sweeps through Ledare's internal APIs: tests of its bench's instances
+# beyond its spec, and tools that characterize or inspect it. Kept under
+# framework_tests/private/ so //blocks/mirror_bank stays outside
+# //ledare:internal (decisions/blocks.md, "Tests of Ledare that need real
+# blocks are in framework_tests").
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//visibility:private"],
+)
+
+# The bench's output step simulated through OutputStep on both PDKs, its
+# instance as its spec's test calls it (`data_run.call`), up and down,
+# another output stepped, and at a finer step: its ramp's ends and middle,
+# and its time step's convergence. Medium, as it was in Python: six
+# transients of the bank on each PDK.
+py_test(
+    name = "mirror_bank_bench_test",
+    size = "medium",
+    srcs = ["mirror_bank_bench_test.py"],
+    data = ["//blocks/mirror_bank:mirror_bank_data_spec"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//blocks:process",
+        "//blocks/mirror_bank",
+        "//blocks/mirror_bank:mirror_bank_parameters",
+        "//blocks/mirror_bank:output_step_library",
+        "//blocks/mirror_bank:output_step_py_pb2",
+        "//ledare:runfiles",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:sky130A",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/spec:conditions",
+        "//ledare/spec:data_run",
+        "//ledare/spec:data_spec",
+        "//ledare/spec/dut",
+        "//ledare/spec/dut:dut_py_pb2",
+        "//ledare/spec/measurements:analysis",
+        "//third_party/python:protobuf",
+        "@pypi//numpy",
+    ],
+)
+
+license_check(name = "license_query")

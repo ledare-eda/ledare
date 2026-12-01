@@ -557,6 +557,5 @@ its condition and changes its parameters if it will, and
 `compile_responses`, simulates and extracts each alone through the type's class,
 a search's through its advances. `data_run.call` picks a test's one call at a
 condition, and `data_run.measured` gives its result, as the current DAC's bench
-tests and its characterization do, and the mirror bank's bench test
-(blocks/current_dac/bench_calls.py,
-blocks/mirror_bank/mirror_bank_bench_test.py).
+tests and its characterization do, and the mirror bank's bench test, which are
+Ledare's own tests of those blocks.

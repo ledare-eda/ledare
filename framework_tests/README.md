@@ -13,11 +13,8 @@ need real blocks are in framework_tests" in
 
 The [public API tests](public_api/BUILD.bazel) exercise custom measurement types
 and standalone public tools/views from a subpackage outside `//ledare:internal`;
-real blocks outside `//ledare:internal` (such as `//blocks/buck_stage`,
-`//blocks/cdac`, `//blocks/current_mirror`, `//blocks/dac_comparator`,
-`//blocks/folded_cascode`, `//blocks/inverter`, `//blocks/power_switch`,
-`//blocks/preamp`, `//blocks/rc_lowpass`, and `//blocks/voltage_divider`)
-directly guard Ledare's public block-authoring surface.
+the blocks, none of which is inside `//ledare:internal`, directly guard Ledare's
+public block-authoring surface.
 
 Tests in [`private/spec_format/`](private/spec_format/BUILD.bazel) exercise
 `//ledare/spec/format` on each block's `.bench` and `.spec` files (canonical
@@ -27,6 +24,16 @@ Tests in [`private/block_layouts/`](private/block_layouts/BUILD.bazel) exercise
 real blocks' stick diagrams, procedural layouts, drawn cells, symmetry intents,
 and check arguments through Ledare's internal drawers, Stick front end, and
 sign-off APIs.
+
+Each package in `private/block_studies/` holds one block's studies that run its
+bench, draw its layout or sweep it through Ledare's internals: the bench's
+instances called as the spec's tests call them, beyond the spec
+(`bench_calls.py`, for the current DAC, the double tail and the StrongARM), the
+bench tests built on them, the gradient and sweep tests of the OTA, the
+characterization tools of the current DAC and the StrongARM, the double tail's
+route inspection, and the Miller OTA's passive-corner sweep and overlap
+sensitivity, each of which `bazel run` runs by its label here
+(`//framework_tests/private/block_studies/<block>:<tool>`).
 
 What belongs here, for any block:
 

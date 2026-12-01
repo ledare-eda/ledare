@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-only
 
 """The overlap sensitivity's circuit, of the block's own extraction on
 sky130A, checked against its spec of data and run through the runner as the
@@ -18,9 +18,13 @@ from unittest.mock import patch
 from python.runfiles import runfiles
 
 from blocks.miller_ota import miller_ota_parameters
-from blocks.miller_ota import sky130_overlap_sensitivity as tool
 from blocks.miller_ota.miller_ota import miller_ota
-from blocks.miller_ota.sky130_passive_sweep import passive_corner
+from framework_tests.private.block_studies.miller_ota import (
+    sky130_overlap_sensitivity as tool,
+)
+from framework_tests.private.block_studies.miller_ota.sky130_passive_sweep import (
+    passive_corner,
+)
 from ledare.layout import extracted
 from ledare.pdk import pdk as pdk_lib
 from ledare.runfiles import own_path
