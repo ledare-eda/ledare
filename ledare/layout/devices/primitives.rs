@@ -355,7 +355,7 @@ pub fn row_regions(
     if along != "x" && along != "y" {
         return Err(Error::Tech(tech::Error::Rules(format!(
             "cuts stand along x or y, not {}",
-            tech::repr(along)
+            tech::quoted(along)
         ))));
     }
     let conductors = tech.conductors();

@@ -5,7 +5,7 @@
 //! instances, their outputs' tags, and the sources by name. The
 //! reading/checking side stays untouched in `ledare/spec/runner/readback.rs`.
 
-use python_format::repr;
+use ledare_literals::quoted;
 use session_buffa_proto::ledare::sim::Output;
 
 /// BSIM4 instance parameters read back from ngspice (the runner's
@@ -102,7 +102,7 @@ pub fn named(name: &str) -> Result<Source, String> {
         "show" => Ok(Source::Shown),
         _ => Err(format!(
             "unknown read-back source {} (known: 'show')",
-            repr(name),
+            quoted(name),
         )),
     }
 }

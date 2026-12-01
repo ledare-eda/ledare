@@ -16,7 +16,8 @@ use std::fmt;
 use circuit_rust_proto::ledare::Module;
 use exact::{Ordered, floor_div_wide};
 use graph_rust_proto::ledare::routing::{Graph, Segment, Via, Width};
-use python_format::{format_g, repr, true_divide};
+use ledare_literals::quoted;
+use python_format::{format_g, true_divide};
 use shapes::Shape;
 use statements::{Stated, routed_width_problem, widened, width_problem};
 use tech::Tech;
@@ -196,7 +197,7 @@ fn widths_by_net(
         {
             return Err(Error::Layout(format!(
                 "width {}: widths need unique, nonempty names without a $ prefix",
-                repr(&w.name)
+                quoted(&w.name)
             )));
         }
         if let Some(wrong) = width_problem(&w.nets, w.nm, &w.layers) {

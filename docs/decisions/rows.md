@@ -1194,10 +1194,11 @@ The crates, each a `rust_library` with its tests beside it:
   from the PDK's descriptor, the spacing, geometry's algorithms over many
   rectangles, and the joined pieces (the old relaxed_rules.py's); and `figures`
   (ledare/pdk), the PDK's figures;
-- `python_format`, `ledare_words` and `mirrored`: Python's formats and divisions
-  and a float in Ledare's words, which the crates' words and floats follow, and
-  `mirrored!`, by which each extension lists its copies of value types' methods
-  (layout_library.md, "A value type's data may be in both languages, ...").
+- `python_format`, `ledare_literals` and `mirrored`: Python's formats and
+  divisions and Ledare's literals, a float and a quoted name, which the crates'
+  words and floats follow, and `mirrored!`, by which each extension lists its
+  copies of value types' methods (layout_library.md, "A value type's data may be
+  in both languages, ...").
 
 The two extensions are split as the Bazel targets are kept apart:
 `ledare.layout._core` links `tech`, `figures`, `geometry`, `joined`, `spacing`,
@@ -1383,19 +1384,20 @@ lengths that are no whole nm: a length is the square root of the sum of the
 squares, as is `Rect.distance`; no array of floats is summed in an order that a
 library chooses, as NumPy's was; a selection orders its ties by index, as
 Dijkstra's queue does; and the whole nm that the rows take of a distance is its
-floor. The rows' words are Python's too: the crate writes a str as Python's repr
-does and splits a row's string at `str.split`'s whitespace (by tables of the
-hermetic interpreter's Unicode that placement_extension_test holds to it over
-every character), while reading a frame's name after its leading ASCII letter or
-`_` by Rust's `char::is_alphanumeric() || '_'` rather than CPython 3.12's frozen
-Unicode 15.0.0 `\w` table (so no frame name accepted before is refused apart
-from Unicode-version deltas, without carrying a CPython character table); and a
-row's widths are checked as sorted unique widths (`building::Widths::of`), so
-that the narrowest too-narrow width is reported first deterministically.
-*Rejected:* `math.hypot` and `np.hypot` (libm's and Python's own algorithms,
-which round otherwise); `** 0.5` (libm's pow, which needn't round correctly);
-`Fraction` (no such type in Rust's standard library); `np.argpartition` (its
-ties fall as its algorithm leaves them).
+floor. The rows' words quote a str as Ledare's literal (layout_library.md,
+"Ledare writes floats and names as literals of its own, ..."), and the crate
+splits a row's string at `str.split`'s whitespace, as Python does (by tables of
+the hermetic interpreter's Unicode that placement_extension_test holds to it
+over every character), while reading a frame's name after its leading ASCII
+letter or `_` by Rust's `char::is_alphanumeric() || '_'` rather than CPython
+3.12's frozen Unicode 15.0.0 `\w` table (so no frame name accepted before is
+refused apart from Unicode-version deltas, without carrying a CPython character
+table); and a row's widths are checked as sorted unique widths
+(`building::Widths::of`), so that the narrowest too-narrow width is reported
+first deterministically. *Rejected:* `math.hypot` and `np.hypot` (libm's and
+Python's own algorithms, which round otherwise); `** 0.5` (libm's pow, which
+needn't round correctly); `Fraction` (no such type in Rust's standard library);
+`np.argpartition` (its ties fall as its algorithm leaves them).
 
 **The placement moves no row or frame further than 2^53 nm from its origin, and
 refuses a gap or a rail that would, so that its sums of a declaration's lengths

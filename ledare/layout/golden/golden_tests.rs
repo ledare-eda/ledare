@@ -281,7 +281,7 @@ fn a_golden_file_is_read_in_the_forms_that_it_is_written_in() {
     ] {
         let read = parse(&format!("entries {{ drawn {{ bbox {{ x0: {value} }} }} }}")).unwrap();
         let x0 = facts(&read[0]).bbox.as_option().unwrap().x0.unwrap();
-        assert_eq!(ledare_words::float(x0), value);
+        assert_eq!(ledare_literals::float(x0), value);
     }
 }
 
@@ -347,7 +347,7 @@ fn a_form_that_no_golden_file_holds_is_refused_by_name() {
         (r"\101", r"\101 for 'A': it holds it as A".to_string()),
         (r"\011", r"\011 for '\t': it holds it as \t".to_string()),
         (r"\0", r"\0 for '\x00': it holds it as \000".to_string()),
-        ("a'b", r#""'" unescaped: it holds it as \'"#.to_string()),
+        ("a'b", r"'\'' unescaped: it holds it as \'".to_string()),
         ("a\tb", r"'\t' unescaped: it holds it as \t".to_string()),
     ] {
         let text = format!("entries {{ name: \"{name}\" }}");

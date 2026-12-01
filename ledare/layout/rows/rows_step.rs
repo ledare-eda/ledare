@@ -27,10 +27,10 @@ use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::DynamicMessage;
 use cell_rust_proto::ledare::Library;
 use circuit_rust_proto::ledare::Package;
+use ledare_literals::quoted;
 use part_rust_proto::ledare::stick::Part;
 use pdk_rust_proto::ledare::Pdk;
 use placement_rust_proto::ledare::rows as message;
-use python_format::repr;
 use rows_placing::{Carried, Failed, Form, Inputs, Placement, placement};
 use stated_parameters::message_of;
 use tech::Tech;
@@ -192,7 +192,7 @@ fn subcells(
         {
             return Err(Failed::Unreadable(format!(
                 "{path}: the part of {}, in {name}'s directory",
-                repr(&callee.name)
+                quoted(&callee.name)
             )));
         }
         let library: Library = decoded(&called.cells?)?;

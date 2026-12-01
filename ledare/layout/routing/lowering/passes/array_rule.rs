@@ -22,10 +22,10 @@ use exact::{Ordered, floor_div, floor_div_wide};
 use geometry::Rect;
 use graph_rows::OrderSpaces;
 use graph_rust_proto::ledare::routing::{Graph, SpatialOrder};
+use ledare_literals::quoted;
 use metric::Solver;
 use pdk_rust_proto::ledare::Cut;
 use placing::{Expr, Footprint};
-use python_format::repr;
 use raster::Grid;
 use results::{Before, Clusters, CutChoice};
 use shapes::Shape;
@@ -887,8 +887,8 @@ pub fn check_clusters(
     let items: Vec<String> = unheld
         .iter()
         .map(|(layer, pair, gap)| {
-            let vias: Vec<String> = pair.iter().map(|v| repr(v)).collect();
-            format!("({}, [{}], {gap})", repr(layer), vias.join(", "))
+            let vias: Vec<String> = pair.iter().map(|v| quoted(v)).collect();
+            format!("({}, [{}], {gap})", quoted(layer), vias.join(", "))
         })
         .collect();
     Err(Error::Metric(metric::Error::Fault(format!(

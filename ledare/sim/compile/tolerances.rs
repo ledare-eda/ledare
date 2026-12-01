@@ -4,7 +4,7 @@
 //! The tolerances to which ngspice converges each analysis of Ledare's decks
 //! (port of `ledare/sim/tolerances.py`, Step 4f-1b).
 
-use python_format::repr;
+use ledare_literals::quoted;
 
 /// Relative tolerance option for static analyses (`Op` and `Dc`).
 pub const STATIC_RELTOL_OPTION: &str = "option reltol=1e-6";
@@ -32,7 +32,7 @@ pub const VNTOL: f64 = 1e-6;
 /// The relative tolerance that `option`, `"option reltol=<value>"`, sets, and
 /// nothing else (`tolerances.py`'s `reltol`).
 pub fn reltol(option: &str) -> Result<f64, String> {
-    let err = || format!("{} isn't an option that sets reltol alone", repr(option));
+    let err = || format!("{} isn't an option that sets reltol alone", quoted(option));
     let Some(rest) = option.strip_prefix("option reltol=") else {
         return Err(err());
     };

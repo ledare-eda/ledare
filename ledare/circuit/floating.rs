@@ -202,7 +202,7 @@ impl<'a> ReachCall<'a> {
                 Missing(format!(
                     "the net of {}'s port {}",
                     instance.name,
-                    python_format::repr(port)
+                    ledare_literals::quoted(port)
                 ))
             })
         };
@@ -326,7 +326,7 @@ fn reach<'a>(
         if on_stack.contains(child.name.as_str()) {
             return Err(Failure::Unsupported(Unsupported(format!(
                 "module {} places itself, through {}",
-                python_format::repr(&child.name),
+                ledare_literals::quoted(&child.name),
                 stack
                     .iter()
                     .map(|frame| frame.module.name.as_str())

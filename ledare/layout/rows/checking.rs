@@ -38,7 +38,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use circuit_rust_proto::ledare::{Mosfet, Polarity};
-use python_format::{format_g, repr};
+use ledare_literals::quoted;
+use python_format::format_g;
 
 use crate::declarations::{CellRow, InOrder, Taps, Transistors, is_sd, taps_repr};
 
@@ -523,9 +524,9 @@ fn taps(
                     format!(
                         "ring {} on {} surrounds ring {} on {}, but {} is the bulk of {} \
                          transistors too, as its ring's are",
-                        repr(&row.ring),
+                        quoted(&row.ring),
                         row.net,
-                        repr(&row.around),
+                        quoted(&row.around),
                         inner.net,
                         row.net,
                         polarity_name(least)
@@ -700,7 +701,7 @@ fn rings(rows: &[CellRow], bulks: &[&str]) -> Vec<Problem> {
         if taps.len() != 2 {
             problems.push(Problem::new(
                 path(taps[0]),
-                format!("ring {} has {}", repr(name), count(taps.len(), "tap row")),
+                format!("ring {} has {}", quoted(name), count(taps.len(), "tap row")),
                 "a ring has two, its top and its bottom: state it with ring(...), which states \
                  both",
             ));
@@ -717,8 +718,8 @@ fn rings(rows: &[CellRow], bulks: &[&str]) -> Vec<Problem> {
                     path(top),
                     format!(
                         "ring {} surrounds ring {}, but other rows stand between them",
-                        repr(name),
-                        repr(&outer.around)
+                        quoted(name),
+                        quoted(&outer.around)
                     ),
                     "a ring around a ring surrounds it alone: state it with ring(tap(...), \
                      *ring(...), tap(...), name=...)",
@@ -730,7 +731,7 @@ fn rings(rows: &[CellRow], bulks: &[&str]) -> Vec<Problem> {
             if let Some(other) = held.get(&k) {
                 problems.push(Problem::new(
                     path(k),
-                    format!("the row is in rings {} and {}", repr(other), repr(name)),
+                    format!("the row is in rings {} and {}", quoted(other), quoted(name)),
                     "rings stand apart: end one before the other begins",
                 ));
             }
@@ -744,7 +745,7 @@ fn rings(rows: &[CellRow], bulks: &[&str]) -> Vec<Problem> {
                     path(k),
                     format!(
                         "the row is in ring {} on {}, but its {what} {}",
-                        repr(name),
+                        quoted(name),
                         bulks[top],
                         bulks[k]
                     ),
@@ -757,7 +758,7 @@ fn rings(rows: &[CellRow], bulks: &[&str]) -> Vec<Problem> {
             if let Some(other) = held.get(&k) {
                 problems.push(Problem::new(
                     path(k),
-                    format!("ring {}'s tap is in ring {}", repr(name), repr(other)),
+                    format!("ring {}'s tap is in ring {}", quoted(name), quoted(other)),
                     "rings stand apart: end one before the other begins",
                 ));
             }

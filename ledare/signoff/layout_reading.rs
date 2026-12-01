@@ -275,7 +275,7 @@ pub fn rule_problems(
             problems.push(format!(
                 "{lists}, but {} is no parasitic rule of a group's (see mirror_rules.RULES, and \
                  matching_rules.RULES for the matching test's)",
-                python_format::repr(rule)
+                ledare_literals::quoted(rule)
             ));
         } else if let (Some(g), None) = (found, measured) {
             let g = &report.groups[g];
@@ -341,7 +341,7 @@ pub fn drops_opt_out_problem(report: &Report, no_drops: &str) -> Option<String> 
         .collect();
     let names = format!(
         "unchecked names {DROPS_CHECK} ({})",
-        python_format::repr(no_drops)
+        ledare_literals::quoted(no_drops)
     );
     if !no_drops.is_empty() && !report.typical_state.is_empty() {
         return Some(format!(
@@ -362,7 +362,7 @@ pub fn drops_opt_out_problem(report: &Report, no_drops: &str) -> Option<String> 
         } else {
             format!(
                 "the block's spec declares no DC state (no_operating_point={})",
-                python_format::repr(&report.no_operating_point)
+                ledare_literals::quoted(&report.no_operating_point)
             )
         };
         return Some(format!(

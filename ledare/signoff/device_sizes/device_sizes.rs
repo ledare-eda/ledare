@@ -213,7 +213,7 @@ fn class<'a>(
     classes.get(name).ok_or_else(|| {
         Error::Sizes(format!(
             "{item} is of class {}, which the PDK's answer doesn't name",
-            python_format::repr(name)
+            ledare_literals::quoted(name)
         ))
     })
 }

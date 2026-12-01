@@ -855,7 +855,7 @@ pub fn held_bounds(
         let Some(access) = lanes.graph.accesses.iter().find(|a| a.name == *name) else {
             return Err(Error::Layout(format!(
                 "decided bound of access {}: the graph has no such access",
-                python_format::repr(name)
+                ledare_literals::quoted(name)
             )));
         };
         let offset = |variable: &str| -> Result<i128, Error> {
@@ -866,8 +866,8 @@ pub fn held_bounds(
                 Some(&at) => Ok(i128::from(at)),
                 None => Err(Error::Layout(format!(
                     "decided bound of access {}: {} names no row's or frame's offset",
-                    python_format::repr(name),
-                    python_format::repr(variable)
+                    ledare_literals::quoted(name),
+                    ledare_literals::quoted(variable)
                 ))),
             }
         };
@@ -884,7 +884,7 @@ pub fn held_bounds(
             return Err(Error::Layout(format!(
                 "decided bound of access {}: moved with its obstacle's row by {dy} nm and its \
                  frame by {dx} nm, past the 64 bits in which its message holds it",
-                python_format::repr(name)
+                ledare_literals::quoted(name)
             )));
         };
         let bound = AccessBound {
@@ -1396,19 +1396,19 @@ pub fn end_room_words(reason: &str, room: &Footprint) -> String {
 /// or a tuple of several.
 pub fn releasing(net: &str, layer: &str, vias: &[&str]) -> String {
     let at = match vias {
-        [via] => python_format::repr(via),
+        [via] => ledare_literals::quoted(via),
         _ => format!(
             "({})",
             vias.iter()
-                .map(|v| python_format::repr(v))
+                .map(|v| ledare_literals::quoted(v))
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
     };
     format!(
         "no_end_pads({}, layers={}, at={at}, why=...)",
-        python_format::repr(net),
-        python_format::repr(layer)
+        ledare_literals::quoted(net),
+        ledare_literals::quoted(layer)
     )
 }
 

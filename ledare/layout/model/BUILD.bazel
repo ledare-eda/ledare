@@ -611,6 +611,7 @@ rust_library(
     ],
     crate_name = "tech",
     deps = [
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/pdk:figures_rust",
         "//ledare/pdk:pdk_rust_proto",

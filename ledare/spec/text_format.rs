@@ -252,7 +252,7 @@ impl Writer<'_> {
             ValueRef::I64(value) => value.to_string(),
             ValueRef::U32(value) => value.to_string(),
             ValueRef::U64(value) => value.to_string(),
-            ValueRef::F64(value) => ledare_words::float(value),
+            ValueRef::F64(value) => ledare_literals::float(value),
             ValueRef::F32(value) => float(value),
             ValueRef::String(value) => format!("\"{}\"", escaped_str(value)),
             ValueRef::Bytes(value) => format!("\"{}\"", escaped_bytes(value)),
@@ -285,7 +285,7 @@ fn float(value: f32) -> String {
         })
         .find(|rounded| *rounded as f32 == value)
         .expect("nine significant digits read back as any float");
-    ledare_words::float(shortest)
+    ledare_literals::float(shortest)
 }
 
 /// `text` as Python's protobuf's `CEscape` escapes a str, keeping what

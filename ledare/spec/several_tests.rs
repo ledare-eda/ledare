@@ -326,7 +326,7 @@ fn two_keys_that_name_one_measurement_are_refused_in_pythons_words() {
     let quoted = each(&["it's", "it's"], values.clone());
     assert_eq!(
         of_value(Expectations::new(&quoted, "{}", none())),
-        "{}: two keys name one measurement, of [\"it's\", \"it's\"]"
+        "{}: two keys name one measurement, of ['it\\'s', 'it\\'s']"
     );
     let escaped = each(&["\n\u{7f}é", "\n\u{7f}é"], values);
     assert_eq!(

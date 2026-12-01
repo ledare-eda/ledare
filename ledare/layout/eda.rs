@@ -575,7 +575,7 @@ pub fn loaded_cell(lines: &[String], gds: &Path) -> Result<String, ToolError> {
             return Err(ToolError(format!(
                 "{} must have one top cell, not {}",
                 fs_str(gds.as_os_str()),
-                python_format::repr(tops)
+                ledare_literals::quoted(tops)
             )));
         }
         if let Some(cell) = line.strip_prefix("CELL ") {

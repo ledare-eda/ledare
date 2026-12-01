@@ -29,6 +29,7 @@ rust_library(
     tags = ["judges"],
     deps = [
         "//ledare:exceptions_rust_proto",
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/layout:cell_rust_proto",
         "//ledare/signoff:report_rust_proto",

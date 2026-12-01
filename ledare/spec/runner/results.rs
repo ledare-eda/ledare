@@ -349,8 +349,8 @@ fn missing_vector_error(plot: &raw_plot::Plot, vector: &str, command: &str) -> S
     let known: Vec<&str> = plot.variables.iter().map(|v| v.name.as_str()).collect();
     format!(
         "the result of {} has no vector {} (it has: {})",
-        python_format::repr(command),
-        python_format::repr(vector),
+        ledare_literals::quoted(command),
+        ledare_literals::quoted(vector),
         known.join(", ")
     )
 }
@@ -395,21 +395,21 @@ pub fn decode_analysis(
     let plots = raw_plot::read(raw).map_err(|error| {
         format!(
             "the result of {} doesn't decode as a raw plot: {error}",
-            python_format::repr(command)
+            ledare_literals::quoted(command)
         )
     })?;
     if plots.len() != 1 || !plots[0].name.to_ascii_lowercase().starts_with(plot_prefix) {
         return Err(format!(
             "the result of {} isn't one plot of {}",
-            python_format::repr(command),
-            python_format::repr(plot_prefix)
+            ledare_literals::quoted(command),
+            ledare_literals::quoted(plot_prefix)
         ));
     }
     let plot = &plots[0];
     if plot.variables.is_empty() {
         return Err(format!(
             "the result of {} has no variables",
-            python_format::repr(command)
+            ledare_literals::quoted(command)
         ));
     }
     let sweep_index = last_index(plot, &plot.variables[0].name).unwrap_or(0);

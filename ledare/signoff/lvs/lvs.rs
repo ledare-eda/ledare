@@ -240,7 +240,7 @@ fn magic_number(value: &str) -> Result<f64, Raised> {
     };
     let read = body
         .parse::<f64>()
-        .map_err(|_| value_error(format!("{} isn't a number", python_format::repr(body))))?;
+        .map_err(|_| value_error(format!("{} isn't a number", ledare_literals::quoted(body))))?;
     Ok(scale.map_or(read, |scale| read * scale))
 }
 
@@ -326,7 +326,7 @@ fn diode_line(line: &str, spice: &DiodeSpice) -> Result<String, Raised> {
     let flush = |written: &mut String, word: &str| match parameter(word) {
         Some((name, _)) if found.contains_key(&lower(name)) => {
             let value = found[&lower(name)];
-            written.push_str(&format!("{name}={}", ledare_words::float(value)));
+            written.push_str(&format!("{name}={}", ledare_literals::float(value)));
         }
         _ => written.push_str(word),
     };

@@ -15,6 +15,7 @@ import hashlib
 from collections.abc import Mapping, Sequence
 
 from ledare.circuit import circuit_pb2, electrical, symmetry
+from ledare.literals import spelled
 
 
 def _serialize(message: circuit_pb2.Intent) -> bytes:
@@ -175,7 +176,7 @@ def closure(package: circuit_pb2.Package, name: str) -> circuit_pb2.Package:
         if current in needed:
             continue
         if current not in modules:
-            raise KeyError(f"no module named {current!r}")
+            raise KeyError(f"no module named {spelled(current)}")
         module = modules[current]
         needed[current] = module
         if module.WhichOneof("body") == "netlist":

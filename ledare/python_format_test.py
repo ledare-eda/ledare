@@ -4,7 +4,7 @@
 """Tests python_format.rs's formats of a float against Python itself, as
 the Rust that takes the place of a check's Python writes its words with
 them: "g", ".{precision}g" at each precision that Ledare's words take and
-beyond, and a float in Ledare's words (words.rs), which Python's `repr`
+beyond, and a float as Ledare's literal (literals.rs), which Python's `repr`
 spells alike, of a seeded corpus of thousands of doubles of every
 magnitude, the subnormals among them, of the decimal ties that a format
 rounds at, of the bounds where "g" changes form, and of -0.0, the

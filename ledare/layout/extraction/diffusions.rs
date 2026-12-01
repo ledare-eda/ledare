@@ -319,9 +319,9 @@ struct Layout {
 impl Layout {
     fn of(shapes: &Shapes) -> Result<Layout, Failure> {
         let layer = |name: &str| -> Result<&Vec<Vec<(i64, i64)>>, Failure> {
-            shapes
-                .get(name)
-                .ok_or_else(|| Failure::Raised("KeyError".to_string(), python_format::repr(name)))
+            shapes.get(name).ok_or_else(|| {
+                Failure::Raised("KeyError".to_string(), ledare_literals::quoted(name))
+            })
         };
         let diff = layer("diff")?;
         let diffusion = Region::of_polygons(diff)?;

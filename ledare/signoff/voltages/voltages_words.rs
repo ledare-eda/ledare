@@ -77,7 +77,7 @@ impl Raised {
     /// accessor).
     pub fn python(&self) -> (&'static str, String) {
         match self {
-            Raised::Key(key) => ("KeyError", python_format::repr(key)),
+            Raised::Key(key) => ("KeyError", ledare_literals::quoted(key)),
             Raised::Value(words) => ("ValueError", (*words).to_string()),
             Raised::Overflow(words) => ("OverflowError", (*words).to_string()),
             Raised::ZeroDivision => ("ZeroDivisionError", "float division by zero".to_string()),

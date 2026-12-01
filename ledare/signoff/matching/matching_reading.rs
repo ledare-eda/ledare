@@ -139,7 +139,7 @@ pub fn mark_known(report: &Report, known: &[(String, Vec<(String, String)>)]) ->
             } else if !is_rule(rule) {
                 marks.push(Mark::Unknown(format!(
                     "{listed}, but {} is no rule of the check's (see matching_rules.RULES)",
-                    python_format::repr(rule)
+                    ledare_literals::quoted(rule)
                 )));
             } else if let Some(r) = g.rules.iter().position(|r| r.rule == *rule) {
                 let inapplicable = &g.rules[r].inapplicable;

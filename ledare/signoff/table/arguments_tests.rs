@@ -180,7 +180,7 @@ fn listed_rejects_unknown_check_key() {
 fn an_unknown_checks_name_is_its_repr() {
     assert!(
         refused(&["--check=drc", "--process=p", "--listed=it's|x"])
-            .contains("names \"it's\", which isn't a known check: drc")
+            .contains("names 'it\\'s', which isn't a known check: drc")
     );
 }
 

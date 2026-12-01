@@ -97,7 +97,7 @@ fn joined(value: &Value, repr_of_str: bool) -> String {
     match value {
         Value::Tuple(items) => tuple(items.iter().map(|i| joined(i, repr_of_str)).collect()),
         Value::List(items) => list(items.iter().map(|i| joined(i, repr_of_str)).collect()),
-        Value::Str(text) if repr_of_str => repr(text),
+        Value::Str(text) if repr_of_str => quoted(text),
         other => other.leaf_code(),
     }
 }

@@ -20,6 +20,7 @@ from python.runfiles import runfiles
 from ledare import parameters_pb2, units, units_pb2
 from ledare import runfiles as ledare_runfiles
 from ledare.circuit import circuit_pb2
+from ledare.literals import spelled
 from ledare.pdk import pdk_pb2
 from ledare.quantity import quantity
 from ledare.schematic import parts
@@ -57,7 +58,7 @@ class Pdk:
                 return DeviceClass(self, descriptor)
         available = ", ".join(c.name for c in self.descriptor.device_classes)
         raise PdkError(
-            f"{self.name} has no device class {name!r} (it has: {available})"
+            f"{self.name} has no device class {spelled(name)} (it has: {available})"
         )
 
     def resistor_class(self, name: str) -> ResistorClass:
@@ -65,21 +66,25 @@ class Pdk:
             if descriptor.name == name:
                 return ResistorClass(self, descriptor)
         available = ", ".join(c.name for c in self.descriptor.resistor_classes)
-        raise PdkError(f"{self.name} has no resistor class {name!r} ({available})")
+        raise PdkError(
+            f"{self.name} has no resistor class {spelled(name)} ({available})"
+        )
 
     def capacitor_class(self, name: str) -> CapacitorClass:
         for descriptor in self.descriptor.capacitor_classes:
             if descriptor.name == name:
                 return CapacitorClass(self, descriptor)
         available = ", ".join(c.name for c in self.descriptor.capacitor_classes)
-        raise PdkError(f"{self.name} has no capacitor class {name!r} ({available})")
+        raise PdkError(
+            f"{self.name} has no capacitor class {spelled(name)} ({available})"
+        )
 
     def diode_class(self, name: str) -> DiodeClass:
         for descriptor in self.descriptor.diode_classes:
             if descriptor.name == name:
                 return DiodeClass(self, descriptor)
         available = ", ".join(c.name for c in self.descriptor.diode_classes)
-        raise PdkError(f"{self.name} has no diode class {name!r} ({available})")
+        raise PdkError(f"{self.name} has no diode class {spelled(name)} ({available})")
 
     def check_on_grid(self, what: str, value_nm: int) -> None:
         if value_nm % self.grid_nm != 0:

@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import Literal, cast
 
 from ledare.circuit import circuit_pb2
+from ledare.literals import spelled
 
 # The kinds of device: the fields of the `kind` oneof of circuit.proto's
 # `Device`, which a test holds them to. A site that does something
@@ -211,7 +212,7 @@ def kind(device: circuit_pb2.Device) -> Kind:
     """Returns the name of the device's kind, e.g. "mosfet"."""
     found = which(device)
     if found is None:
-        raise ValueError(f"device {device.name!r} has no kind")
+        raise ValueError(f"device {spelled(device.name)} has no kind")
     return found
 
 

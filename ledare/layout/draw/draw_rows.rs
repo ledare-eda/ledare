@@ -125,7 +125,7 @@ pub fn placed(block: &str, rows: &OsStr, inputs: &mut Inputs) -> Result<Drawing,
     else {
         return Err(Failure::Unread(format!(
             "the circuit has no module {}, its top",
-            python_format::repr(&top)
+            ledare_literals::quoted(&top)
         )));
     };
     let pdk = inputs.tech.pdk().name.clone();

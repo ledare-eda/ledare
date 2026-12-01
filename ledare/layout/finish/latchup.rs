@@ -25,8 +25,9 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use circuit_rust_proto::ledare::Mosfet;
 use geometry::Rect;
+use ledare_literals::quoted;
 use pdk_rust_proto::ledare::SecondRing;
-use python_format::{format_fixed, format_g, repr, true_divide, true_divide_wide};
+use python_format::{format_fixed, format_g, true_divide, true_divide_wide};
 use spacing::Shape;
 
 /// A row of the native rows, as the checks read it: its declaration's
@@ -306,7 +307,7 @@ pub fn unringed(native: Option<&Native>, stated: &[String]) -> Vec<String> {
                     "{device} is stated forward-biased (ForwardBiased), and its row {} stands in \
                      no guard ring, which GF180MCU's I/O latch-up rules ask of a forward-biased \
                      diffusion (IO.1 a1, IO.3 a1): state ring(...) around it",
-                    repr(&row.name)
+                    quoted(&row.name)
                 ));
             }
         }
@@ -381,7 +382,7 @@ fn width_and_contacts(
         problems.push(format!(
             "second ring {} on {} is {} um wide on a side, where {} ask {} um at least: leave its \
              taps' width to the rows, which draw it so",
-            repr(&ring.name),
+            quoted(&ring.name),
             ring.net,
             um_wide(narrowest),
             figures.source,
@@ -402,7 +403,7 @@ fn width_and_contacts(
         problems.push(format!(
             "second ring {} on {}: its contacts are {} % of its tap's area, where {} ask more \
              than {} %",
-            repr(&ring.name),
+            quoted(&ring.name),
             ring.net,
             format_fixed(percent(contacts, area).ok_or(Refusal::Area)?, 1),
             figures.source,
@@ -454,8 +455,8 @@ pub fn second_rings(
                     "{device} is stated forward-biased (ForwardBiased), and the ring {} around \
                      its row {} stands in no second ring of the other region's taps, which {} \
                      ask around it: state ring(tap(...), *ring(...), tap(...), name=...) around it",
-                    repr(&inner.name),
-                    repr(name),
+                    quoted(&inner.name),
+                    quoted(name),
                     figures.source
                 ));
                 continue;
@@ -505,9 +506,9 @@ pub fn second_rings(
                     "{device}'s marked diffusion in row {} stands {} um from its second ring {} \
                      on a side, where {} ask at most {} um: bring the ring nearer, or the device \
                      to its edge",
-                    repr(name),
+                    quoted(name),
                     um_wide(space),
-                    repr(&outer.name),
+                    quoted(&outer.name),
                     figures.source,
                     um(figures.space_nm)
                 ));

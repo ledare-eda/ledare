@@ -70,7 +70,7 @@ fn key_error(shown: String) -> Fault {
     let inner = shown
         .strip_prefix('\'')
         .and_then(|rest| rest.strip_suffix('\''))
-        .filter(|inner| python_format::repr(inner) == shown);
+        .filter(|inner| ledare_literals::quoted(inner) == shown);
     let key = inner.map_or(shown.clone(), str::to_string);
     Fault::Raised(Raised::key(&key))
 }

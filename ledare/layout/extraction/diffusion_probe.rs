@@ -93,11 +93,11 @@ fn run() -> Result<(), String> {
         let _ = writeln!(
             written,
             "{name} {} {} {} {} {truth} {}",
-            ledare_words::float(d.nrd),
-            ledare_words::float(d.nrs),
+            ledare_literals::float(d.nrd),
+            ledare_literals::float(d.nrs),
             d.sa_nm,
             d.sb_nm,
-            ledare_words::float(d.beyond)
+            ledare_literals::float(d.beyond)
         );
     }
     std::fs::write(&given["out"], written).map_err(|e| e.to_string())

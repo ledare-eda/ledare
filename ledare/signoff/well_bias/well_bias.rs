@@ -390,7 +390,7 @@ pub fn ring_findings(
             context: format!(
                 "its taps, {kind}, a second ring around ring {}, on {}; {rule} asks for a \
                  {wanted} port's net, as the I/O latch-up rules ask a second ring's",
-                python_format::repr(&ring.around),
+                ledare_literals::quoted(&ring.around),
                 place(&ring.net, &ring.path, role)
             ),
             nets: vec![signoff_items::device(&ring.path, &ring.net)],

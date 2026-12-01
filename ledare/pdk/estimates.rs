@@ -30,9 +30,9 @@ use std::fmt;
 use buffa::{DecodeOptions, EnumValue, Message};
 use estimate_part_rust_proto::ledare::estimate_part::Fills;
 use estimate_part_rust_proto::ledare::{DiffusionStress, EstimatePart, Firmness};
+use ledare_literals::quoted;
 use pdk_rust_proto::ledare::Pdk;
 use pdk_rust_proto::ledare::mismatch_cell::Form;
-use python_format::repr;
 
 /// Why what a block takes of Ledare's estimates can't be dealt.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -157,7 +157,7 @@ pub fn stress_cells(
                 return Err(Error::Pdk(format!(
                     "{} has no device class {} (it has: {})",
                     pdk.name,
-                    repr(&entry.device_class),
+                    quoted(&entry.device_class),
                     available.join(", ")
                 )));
             };
@@ -167,7 +167,7 @@ pub fn stress_cells(
                 other => {
                     return Err(Error::Estimate(format!(
                         "{name}: {} is no polarity, nmos or pmos",
-                        repr(other)
+                        quoted(other)
                     )));
                 }
             };
@@ -265,7 +265,7 @@ pub fn taken_figure(name: &str, value: f64) -> Result<(), Error> {
     }
     Err(Error::Estimate(format!(
         "{name}'s own figure is {}, not above 0",
-        ledare_words::float(value)
+        ledare_literals::float(value)
     )))
 }
 

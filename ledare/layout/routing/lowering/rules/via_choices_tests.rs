@@ -15,9 +15,9 @@ use graph_rust_proto::ledare::routing::correspondence::Transform;
 use graph_rust_proto::ledare::routing::native_access::Side as AccessSide;
 use graph_rust_proto::ledare::routing::segment::Direction::{RIGHT, UP};
 use graph_rust_proto::ledare::routing::{Correspondence, NativeAccess, Pair};
+use ledare_literals::quoted;
 use parameters_rust_proto::ledare::SingleCuts;
 use pdk_rust_proto::ledare::Pdk;
-use python_format::repr;
 use statements_rust_proto::ledare::{
     CutChoices, Statement, TwoCuts, cut_choices as modes, statement, two_cuts as axes,
 };
@@ -247,7 +247,7 @@ fn choices_text(choices: &[CutChoice]) -> Vec<String> {
                 c.axis.as_deref().unwrap_or("None"),
                 c.line.as_deref().unwrap_or("None"),
                 left.join(", "),
-                repr(&c.free)
+                quoted(&c.free)
             )
         })
         .collect()
@@ -302,7 +302,7 @@ fn an_options_axes_are_its_two_cuts_at_the_cuts_given() {
             .collect();
         let found: Vec<String> = axes_of(&option, &at)
             .iter()
-            .map(|(c, w)| format!("{}: {}", repr(c), w.repr()))
+            .map(|(c, w)| format!("{}: {}", quoted(c), w.repr()))
             .collect();
         lines.push(format!("{{{}}}", found.join(", ")));
     }
@@ -561,7 +561,7 @@ fn a_drawing_finds_the_stated_vias_and_the_cuts_that_they_drew() {
         (cuts(&["u", "zz"]), cuts(&[])),
     ] {
         let d = drew(&tech, &drawn, &stated, &two, &BTreeSet::new());
-        let found: Vec<String> = d.vias_found.iter().map(|v| repr(v)).collect();
+        let found: Vec<String> = d.vias_found.iter().map(|v| quoted(v)).collect();
         let named: Vec<String> = d
             .named_cuts
             .iter()

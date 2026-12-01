@@ -17,6 +17,7 @@ from typing import ClassVar
 
 from ledare.circuit import circuit_pb2
 from ledare.circuit import intents as circuit_intents
+from ledare.literals import spelled
 
 
 @dataclass(frozen=True)
@@ -181,7 +182,7 @@ class DummySwitch(Intent):
         ratio: object = self.ratio
         if isinstance(ratio, bool) or not isinstance(ratio, (Fraction, int)):
             raise ValueError(
-                f"{self.dummy}'s ratio is {ratio!r}: a dummy switch's ratio is an "
+                f"{self.dummy}'s ratio is {spelled(ratio)}: a dummy switch's ratio is an "
                 "exact Fraction, such as Fraction(1, 2)"
             )
         if ratio <= 0:
@@ -460,11 +461,11 @@ def _match(
     preset = GEOMETRIC[:count]
     if not isinstance(without, tuple):
         raise ValueError(
-            f"{source}: without= takes a tuple of intents' classes, not {without!r}"
+            f"{source}: without= takes a tuple of intents' classes, not {spelled(without)}"
         )
     for kind in without:
         if kind not in preset:
-            what = getattr(kind, "__name__", repr(kind))
+            what = getattr(kind, "__name__", spelled(kind))
             raise ValueError(
                 f"{source}: without= names {what}, which isn't one of its "
                 f"geometric intents ({', '.join(k.__name__ for k in preset)})"

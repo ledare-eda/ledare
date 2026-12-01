@@ -30,8 +30,8 @@ rust_library(
     crate_name = "ledare_params",
     crate_root = "lib.rs",
     deps = [
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
-        "//ledare:words_rust",
         "//ledare/quantity:quantity_rust",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",

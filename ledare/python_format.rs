@@ -4,11 +4,11 @@
 //! Python's own formats and divisions, as Ledare's Rust writes the words
 //! and computes the floats that its Python did, the layout's and the spec
 //! framework's alike: a float as the formats "g", ".{precision}g", "f" and
-//! "%" write it, with or without "+", a str as `repr` writes it, a str's
-//! lines as `str.splitlines` splits them, a character that `str.isspace`
-//! counts a space, and an int divided by an int as Python's `/` divides
-//! them, correctly rounded. A float in Ledare's words is the crate
-//! `ledare_words`'s.
+//! "%" write it, with or without "+", a str's lines as `str.splitlines`
+//! splits them, a character that `str.isspace` counts a space, and an int
+//! divided by an int as Python's `/` divides them, correctly rounded. A
+//! float as Ledare's literal, and a name quoted, are the crate
+//! `ledare_literals`'s.
 
 /// `value` as Python's format of it with "g" writes it: six significant
 /// digits, without trailing zeros, in an exponent's form below 1e-4 or from
@@ -142,41 +142,6 @@ pub fn is_space(c: char) -> bool {
     c.is_whitespace() || matches!(c, '\u{1c}'..='\u{1f}')
 }
 
-/// `text` as Python's repr of a str writes it, for the names in errors: in
-/// single quotes, or double where it holds a single quote and no double
-/// one, with backslashes, its quote, and the characters that Python doesn't
-/// print (`printable`) escaped, as `\xhh`, `\uhhhh` or `\Uhhhhhhhh`.
-pub fn repr(text: &str) -> String {
-    let quote = if text.contains('\'') && !text.contains('"') {
-        '"'
-    } else {
-        '\''
-    };
-    let mut written = String::with_capacity(text.len() + 2);
-    written.push(quote);
-    for c in text.chars() {
-        match c {
-            '\\' => written.push_str("\\\\"),
-            '\n' => written.push_str("\\n"),
-            '\r' => written.push_str("\\r"),
-            '\t' => written.push_str("\\t"),
-            c if c == quote => {
-                written.push('\\');
-                written.push(c);
-            }
-            c if (c as u32) < 0x20 || c as u32 == 0x7f => {
-                written.push_str(&format!("\\x{:02x}", c as u32));
-            }
-            c if c.is_ascii() || printable::printable(c) => written.push(c),
-            c if (c as u32) < 0x100 => written.push_str(&format!("\\x{:02x}", c as u32)),
-            c if (c as u32) < 0x10000 => written.push_str(&format!("\\u{:04x}", c as u32)),
-            c => written.push_str(&format!("\\U{:08x}", c as u32)),
-        }
-    }
-    written.push(quote);
-    written
-}
-
 /// `n / d` as Python divides two ints: the float nearest the exact
 /// quotient, ties to the even, for any `n` and any `d` but 0, where `n as
 /// f64 / d as f64` rounds twice where `n` or `d` is past 2^53.
@@ -247,9 +212,6 @@ pub fn true_divide_wide(n: i128, d: i128) -> f64 {
     };
     if negative { -magnitude } else { magnitude }
 }
-
-#[path = "python_printable.rs"]
-mod printable;
 
 #[cfg(test)]
 mod tests {
@@ -510,24 +472,6 @@ mod tests {
         ] {
             assert!(!is_space(c), "{c:?}");
         }
-    }
-
-    #[test]
-    fn names_choose_quotes_and_escape_nonprinting_code_points() {
-        assert_eq!(repr("m9"), "'m9'");
-        assert_eq!(repr(""), "''");
-        assert_eq!(repr("it's"), "\"it's\"");
-        assert_eq!(repr("'\""), "'\\'\"'");
-        assert_eq!(repr("a\\b\n\t\u{1}"), "'a\\\\b\\n\\t\\x01'");
-        assert_eq!(repr("µm"), "'µm'");
-        // What Python doesn't print, by its code point's size: a C1 control,
-        // a no-break space, a format character, a line separator, and one
-        // unassigned beyond the basic plane.
-        assert_eq!(
-            repr("\u{85}\u{a0}\u{200b}\u{2028}\u{e0080}"),
-            "'\\x85\\xa0\\u200b\\u2028\\U000e0080'"
-        );
-        assert_eq!(repr("\u{3000}x\u{1f600}"), "'\\u3000x\u{1f600}'");
     }
 
     #[test]

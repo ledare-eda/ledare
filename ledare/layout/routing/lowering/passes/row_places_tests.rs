@@ -215,7 +215,7 @@ const EXPECTED_EMPTY_FRAME: [&str; 2] = [
 // by side, their gap free or pinned. Each Constraints as text.
 
 use constraints::{Chooses, Constraints};
-use python_format::repr;
+use ledare_literals::quoted;
 
 /// A Constraints as text: its pinned variables, its edges, its rows, its
 /// choices and its variables.
@@ -228,7 +228,7 @@ fn constraints_lines<S: Solver + Clone>(c: &Constraints<S>) -> Vec<String> {
             e.before,
             e.after,
             e.distance,
-            repr(&e.reason),
+            quoted(&e.reason),
             e.names.join(", ")
         ));
     }
@@ -239,7 +239,7 @@ fn constraints_lines<S: Solver + Clone>(c: &Constraints<S>) -> Vec<String> {
             "sum {} [{}, {upper}] {} [{}]",
             terms.join(" "),
             r.lower,
-            repr(&r.reason),
+            quoted(&r.reason),
             r.names.join(", ")
         ));
     }
@@ -253,7 +253,7 @@ fn constraints_lines<S: Solver + Clone>(c: &Constraints<S>) -> Vec<String> {
                         d.before,
                         d.after,
                         d.distance,
-                        repr(&d.reason)
+                        quoted(&d.reason)
                     )
                 })
                 .collect();
@@ -394,14 +394,14 @@ fn placed_text(
         .map(|(n, terms)| {
             let each: Vec<String> = terms
                 .iter()
-                .map(|(v, k)| format!("{}: {k}", repr(v)))
+                .map(|(v, k)| format!("{}: {k}", quoted(v)))
                 .collect();
-            format!("({}, {{{}}})", repr(n), each.join(", "))
+            format!("({}, {{{}}})", quoted(n), each.join(", "))
         })
         .collect();
     lines.push(format!("spans [{}]", spans.join(", ")));
     let quoted = |names: &[String]| -> String {
-        let each: Vec<String> = names.iter().map(|n| repr(n)).collect();
+        let each: Vec<String> = names.iter().map(|n| quoted(n)).collect();
         format!("[{}]", each.join(", "))
     };
     lines.push(format!("ties {}", quoted(&in_solve.ties)));
@@ -740,7 +740,7 @@ sum $choice.limit.upper.0*1 $choice.limit.upper.1*1 [1, None] 'rows upper at a s
 choice $choice.limit.upper.0: $row.upper -> $zero -2792 'at 15 um'
 choice $choice.limit.upper.1: $row.upper -> $zero -3792 'at 20 um'; $zero -> $row.upper 192 'from the well'
 variables $choice.limit.upper.0, $choice.limit.upper.1, $row.upper, $zero
-spans [("the rows' span", {'$row.upper': 1})]
+spans [('the rows\' span', {'$row.upper': 1})]
 ties []
 own []
 -- stack placed
@@ -754,7 +754,7 @@ sum $choice.limit.upper.0*1 $choice.limit.upper.1*1 [1, None] 'rows upper at a s
 choice $choice.limit.upper.0: $row.upper -> $zero -2792 'at 15 um'
 choice $choice.limit.upper.1: $row.upper -> $zero -3792 'at 20 um'; $zero -> $row.upper 192 'from the well'
 variables $choice.limit.upper.0, $choice.limit.upper.1, $row.upper, $zero
-spans [("the rows' span", {'$row.upper': 1})]
+spans [('the rows\' span', {'$row.upper': 1})]
 ties []
 own []
 -- stack pinned
@@ -768,7 +768,7 @@ sum $choice.limit.upper.0*1 $choice.limit.upper.1*1 [1, None] 'rows upper at a s
 choice $choice.limit.upper.0: $row.upper -> $zero -2792 'at 15 um'
 choice $choice.limit.upper.1: $row.upper -> $zero -3792 'at 20 um'; $zero -> $row.upper 192 'from the well'
 variables $choice.limit.upper.0, $choice.limit.upper.1, $row.upper, $zero
-spans [("the rows' span", {'$row.upper': 1})]
+spans [('the rows\' span', {'$row.upper': 1})]
 ties []
 own []
 -- three alike
@@ -776,7 +776,7 @@ pinned $row.low=-5000
 edge $row.cc -> $row.upper 340 'upper above cc as far as the rules ask' []
 edge $zero -> $row.cc -4800 'cc above low as far as the rules ask' []
 edge $row.upper -> $row.cc -15000 'held' []
-sum $row.upper*1 $row.cc*-2 [430, 430] "the gap upper to cc as wide as cc to low, its image under the picture's symmetry" []
+sum $row.upper*1 $row.cc*-2 [430, 430] 'the gap upper to cc as wide as cc to low, its image under the picture\'s symmetry' []
 sum $row.cc*1 $row.upper*-1 $choice.limit.upper.0*-200000 [-202800, None] 'at 15 um' []
 sum $row.cc*1 $row.upper*-1 $choice.limit.upper.1*-200000 [-203800, None] 'at 20 um' []
 sum $row.upper*1 $row.cc*-1 $choice.limit.upper.1*-200000 [-199800, None] 'from the well' []
@@ -784,7 +784,7 @@ sum $choice.limit.upper.0*1 $choice.limit.upper.1*1 [1, None] 'rows upper at a s
 choice $choice.limit.upper.0: $row.upper -> $row.cc -2800 'at 15 um'
 choice $choice.limit.upper.1: $row.upper -> $row.cc -3800 'at 20 um'; $row.cc -> $row.upper 200 'from the well'
 variables $choice.limit.upper.0, $choice.limit.upper.1, $row.cc, $row.upper, $zero
-spans [("the rows' span", {'$row.upper': 1})]
+spans [('the rows\' span', {'$row.upper': 1})]
 ties ['$row.cc']
 own []
 -- four
@@ -800,18 +800,18 @@ sum $choice.limit.upper.0*1 $choice.limit.upper.1*1 [1, None] 'rows upper at a s
 choice $choice.limit.upper.0: $row.upper -> $row.cc -2800 'at 15 um'
 choice $choice.limit.upper.1: $row.upper -> $row.cc -3800 'at 20 um'; $row.cc -> $row.upper 200 'from the well'
 variables $choice.limit.upper.0, $choice.limit.upper.1, $row.cc, $row.low, $row.upper, $zero
-spans [("the rows' span", {'$row.upper': 1})]
+spans [('the rows\' span', {'$row.upper': 1})]
 ties ['$row.low', '$row.cc']
 own []
 -- frames
 pinned $frame.left=-4000, $row.upper=120
-edge $zero -> $row.cc -40 "frame right's cc aligned with frame left's upper" []
-edge $row.cc -> $zero 40 "frame right's cc aligned with frame left's upper" []
+edge $zero -> $row.cc -40 'frame right\'s cc aligned with frame left\'s upper' []
+edge $row.cc -> $zero 40 'frame right\'s cc aligned with frame left\'s upper' []
 edge $zero -> $frame.right 7400 'frames left and right: their shapes apart by the rules between them' []
-edge $zero -> $ceiling 900 "the frames' span" []
-edge $floor -> $zero -100 "the frames' span" []
-edge $row.cc -> $ceiling 90 "the frames' span" []
-edge $floor -> $row.cc 1960 "the frames' span" []
+edge $zero -> $ceiling 900 'the frames\' span' []
+edge $floor -> $zero -100 'the frames\' span' []
+edge $row.cc -> $ceiling 90 'the frames\' span' []
+edge $floor -> $row.cc 1960 'the frames\' span' []
 sum $row.cc*1 $zero*-1 $choice.limit.upper.0*-200000 [-202776, None] 'at 15 um' []
 sum $row.cc*1 $zero*-1 $choice.limit.upper.1*-200000 [-203776, None] 'at 20 um' []
 sum $zero*1 $row.cc*-1 $choice.limit.upper.1*-200000 [-199824, None] 'from the well' []
@@ -819,18 +819,18 @@ sum $choice.limit.upper.0*1 $choice.limit.upper.1*1 [1, None] 'rows upper at a s
 choice $choice.limit.upper.0: $zero -> $row.cc -2776 'at 15 um'
 choice $choice.limit.upper.1: $zero -> $row.cc -3776 'at 20 um'; $row.cc -> $zero 176 'from the well'
 variables $ceiling, $choice.limit.upper.0, $choice.limit.upper.1, $floor, $frame.right, $row.cc, $zero
-spans [("the rows' span", {'$ceiling': 1, '$floor': -1}), ("the frames' width", {'$frame.right': 1})]
+spans [('the rows\' span', {'$ceiling': 1, '$floor': -1}), ('the frames\' width', {'$frame.right': 1})]
 ties ['$frame.right']
 own ['$ceiling', '$floor']
 -- frames placed
 pinned $frame.left=-4000, $row.upper=120
-edge $zero -> $row.cc -40 "frame right's cc aligned with frame left's upper" []
-edge $row.cc -> $zero 40 "frame right's cc aligned with frame left's upper" []
+edge $zero -> $row.cc -40 'frame right\'s cc aligned with frame left\'s upper' []
+edge $row.cc -> $zero 40 'frame right\'s cc aligned with frame left\'s upper' []
 edge $zero -> $frame.right 7400 'frames left and right: their shapes apart by the rules between them' []
-edge $zero -> $ceiling 900 "the frames' span" []
-edge $floor -> $zero -100 "the frames' span" []
-edge $row.cc -> $ceiling 90 "the frames' span" []
-edge $floor -> $row.cc 1960 "the frames' span" []
+edge $zero -> $ceiling 900 'the frames\' span' []
+edge $floor -> $zero -100 'the frames\' span' []
+edge $row.cc -> $ceiling 90 'the frames\' span' []
+edge $floor -> $row.cc 1960 'the frames\' span' []
 sum $row.cc*1 $zero*-1 $choice.limit.upper.0*-200000 [-202776, None] 'at 15 um' []
 sum $row.cc*1 $zero*-1 $choice.limit.upper.1*-200000 [-203776, None] 'at 20 um' []
 sum $zero*1 $row.cc*-1 $choice.limit.upper.1*-200000 [-199824, None] 'from the well' []
@@ -838,18 +838,18 @@ sum $choice.limit.upper.0*1 $choice.limit.upper.1*1 [1, None] 'rows upper at a s
 choice $choice.limit.upper.0: $zero -> $row.cc -2776 'at 15 um'
 choice $choice.limit.upper.1: $zero -> $row.cc -3776 'at 20 um'; $row.cc -> $zero 176 'from the well'
 variables $ceiling, $choice.limit.upper.0, $choice.limit.upper.1, $floor, $frame.right, $row.cc, $zero
-spans [("the rows' span", {'$ceiling': 1, '$floor': -1}), ("the frames' width", {'$frame.right': 1})]
+spans [('the rows\' span', {'$ceiling': 1, '$floor': -1}), ('the frames\' width', {'$frame.right': 1})]
 ties ['$frame.right']
 own ['$ceiling', '$floor']
 -- frames pinned
 pinned $frame.left=-4000, $row.upper=120
-edge $zero -> $row.cc -40 "frame right's cc aligned with frame left's upper" []
-edge $row.cc -> $zero 40 "frame right's cc aligned with frame left's upper" []
+edge $zero -> $row.cc -40 'frame right\'s cc aligned with frame left\'s upper' []
+edge $row.cc -> $zero 40 'frame right\'s cc aligned with frame left\'s upper' []
 edge $zero -> $frame.right 7400 'frames left and right: their shapes apart by the rules between them' []
-edge $zero -> $ceiling 900 "the frames' span" []
-edge $floor -> $zero -100 "the frames' span" []
-edge $row.cc -> $ceiling 90 "the frames' span" []
-edge $floor -> $row.cc 1960 "the frames' span" []
+edge $zero -> $ceiling 900 'the frames\' span' []
+edge $floor -> $zero -100 'the frames\' span' []
+edge $row.cc -> $ceiling 90 'the frames\' span' []
+edge $floor -> $row.cc 1960 'the frames\' span' []
 sum $zero*1 $frame.right*-1 $choice.frames.pinned.1.0*-200000 [-201260, None] 'frame right as stated from frame left, or as the rules between their shapes ask' []
 sum $zero*1 $frame.right*-1 $choice.frames.pinned.1.1*-200000 [-201480, None] 'frames left and right: their shapes apart by the rules between them' []
 sum $zero*1 $row.cc*-1 $choice.frames.pinned.1.1*-200000 [-200821, None] 'frames left and right: their shapes apart by the rules between them' []
@@ -863,7 +863,7 @@ choice $choice.frames.pinned.1.1: $frame.right -> $zero -1480 'frames left and r
 choice $choice.limit.upper.0: $zero -> $row.cc -2776 'at 15 um'
 choice $choice.limit.upper.1: $zero -> $row.cc -3776 'at 20 um'; $row.cc -> $zero 176 'from the well'
 variables $ceiling, $choice.frames.pinned.1.0, $choice.frames.pinned.1.1, $choice.limit.upper.0, $choice.limit.upper.1, $floor, $frame.right, $row.cc, $zero
-spans [("the rows' span", {'$ceiling': 1, '$floor': -1}), ("the frames' width", {'$frame.right': 1})]
+spans [('the rows\' span', {'$ceiling': 1, '$floor': -1}), ('the frames\' width', {'$frame.right': 1})]
 ties ['$frame.right']
 own ['$ceiling', '$floor']"#;
 

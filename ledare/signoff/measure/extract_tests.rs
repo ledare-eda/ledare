@@ -334,7 +334,7 @@ fn a_raw_file_that_doesnt_read_is_refused_in_the_pythons_words() {
         read_plots(&header(
             "No. Variables: 1\nNo. Points: 1\nVariables:\n\t0's\n"
         )),
-        refused("bad variable line \"\\t0's\"")
+        refused("bad variable line '\\t0\\'s'")
     );
     assert_eq!(
         read_plots(&header(

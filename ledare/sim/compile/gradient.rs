@@ -5,7 +5,8 @@
 //! shifts each finger under a gradient (`ledare/sim/gradient.py`'s data).
 
 use compile_rust_proto::ledare::sim as compile;
-use python_format::{format_g, repr};
+use ledare_literals::quoted;
+use python_format::format_g;
 
 /// Metres per nanometre, matching `ledare/sim/gradient.py`'s `_M_PER_NM`.
 pub const M_PER_NM: f64 = 1e-9;
@@ -26,7 +27,7 @@ impl Polarity {
             "pmos" => Ok(Self::Pmos),
             _ => Err(format!(
                 "a polarity of {}, neither nmos nor pmos",
-                repr(value)
+                quoted(value)
             )),
         }
     }
@@ -167,8 +168,8 @@ impl Gradient {
         if (hypot_for_unit_check(dx, dy) - 1.0).abs() > 1e-9 {
             return Err(format!(
                 "a gradient's direction is a unit vector, not ({}, {})",
-                ledare_words::float(dx),
-                ledare_words::float(dy),
+                ledare_literals::float(dx),
+                ledare_literals::float(dy),
             ));
         }
         Ok(Self {
@@ -276,7 +277,7 @@ pub fn shifted(
     };
     let line = format!(
         "{source_name} {g} {gate_name} DC {}",
-        ledare_words::float(sign * shift),
+        ledare_literals::float(sign * shift),
     );
     Shifted {
         nodes: [d.to_string(), gate_name, s.to_string(), b.to_string()],

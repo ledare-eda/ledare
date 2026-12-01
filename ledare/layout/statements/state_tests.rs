@@ -1328,7 +1328,7 @@ fn what_the_check_raises_is_said_as_the_python_raised_it() {
     let traceback = |class: &'static str, words: &str| Said::Traceback(class, words.to_string());
     assert_eq!(
         said(Raised::Missing(circuit::Missing("part 'M9'".into()))),
-        traceback("KeyError", "\"part 'M9'\"")
+        traceback("KeyError", "'part \\'M9\\''")
     );
     assert_eq!(
         said(Raised::Unsupported(circuit::Unsupported(

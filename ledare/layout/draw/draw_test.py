@@ -70,6 +70,7 @@ from ledare.layout.stick import diagram
 from ledare.layout.stick.drawer_fixtures import cut, pinned, twice_pinned
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.tech import TechError
+from ledare.literals import quoted
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
@@ -1445,10 +1446,10 @@ class DrawTest(_Expected):
                     self.assertEqual(found.status, 1, found)
 
     def test_a_key_errors_words_are_the_pythons(self) -> None:
-        # A KeyError's words, as Python's `str()` gives them, its words'
-        # repr, quoted and escaped: of a block's module that the circuit
-        # lacks, its name of a quote and a character past ASCII, in each
-        # form, the words compared too, as every traceback's are.
+        # A KeyError's words, its key quoted in Ledare's words, as the
+        # program writes them: of a block's module that the circuit lacks,
+        # its name of a quote and a character past ASCII, in each form, the
+        # words compared too, as every traceback's are.
         self.inverter()
         circuit = circuit_pb2.Package(
             top="top",
@@ -1466,7 +1467,7 @@ class DrawTest(_Expected):
                     argv, failing=held(self.at("circuit.binpb"))
                 )
                 self.assertEqual(found.failed and found.failed[0], "KeyError", found)
-                self.assertEqual(found.said, "'no module named \"m\\'é\"'")
+                self.assertEqual(found.said, r"'no module named \'m\\\'é\''")
 
     def test_a_placements_fault_ends_as_the_pythons(self) -> None:
         # A PDK of no grid, which the placement divides by: Python's
@@ -4278,9 +4279,13 @@ class LoweringTest(_Expected):
         given = [b"--rows=" + missing if w.startswith(b"--rows=") else w for w in argv]
         self.assertNotEqual(given, argv)
         # Read where the rows are placed again. Its words name the path
-        # whole, which no reader of them could take apart, as the record
-        # does.
-        said = f"[Errno 2] No such file or directory: {os.fsdecode(missing)!r}"
+        # whole, quoted as Ledare's literal, the work directory's own part
+        # by the rule too, whatever it holds, which no reader of them could
+        # take apart, as the record does.
+        said = (
+            "[Errno 2] No such file or directory: "
+            f"'{quoted(os.fsdecode(self.work))[1:-1]}/a\\'b\\\\c\\nd: Tag: e'"
+        )
         written = self.work / "failure.binpb"
         ran = subprocess.run(
             [_runfile("DRAW"), *given, b"--failure=" + os.fsencode(written)],

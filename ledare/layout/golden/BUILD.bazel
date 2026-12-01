@@ -44,8 +44,8 @@ rust_library(
     },
     visibility = ["//ledare/layout/golden:__subpackages__"],
     deps = [
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
-        "//ledare:words_rust",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:golden_rust_proto",
         "@crates//:buffa",
@@ -134,6 +134,7 @@ rust_binary(
     ],
     deps = [
         ":golden_rust",
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "@view_crates//:serde_json",
     ],

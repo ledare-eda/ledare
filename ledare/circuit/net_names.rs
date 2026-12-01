@@ -197,7 +197,10 @@ fn cell(device: &Message) -> Result<String, Raised> {
     match &device.kind {
         None => Err(Raised::new(
             "ValueError",
-            format!("device {} has no kind", python_format::repr(&device.name)),
+            format!(
+                "device {} has no kind",
+                ledare_literals::quoted(&device.name)
+            ),
         )),
         Some(Kind::Mosfet(m)) => Ok(m.cell.clone()),
         Some(Kind::PdkResistor(r)) => Ok(r.cell.clone()),
@@ -306,7 +309,7 @@ fn flat(
         modules
             .get(name)
             .copied()
-            .ok_or_else(|| Raised::new("KeyError", python_format::repr(name)))
+            .ok_or_else(|| Raised::new("KeyError", ledare_literals::quoted(name)))
     };
     let top = module(&package.top)?;
     let outer = top

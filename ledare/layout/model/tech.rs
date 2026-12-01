@@ -34,7 +34,8 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 
-pub use python_format::{format_g, repr};
+pub use ledare_literals::quoted;
+pub use python_format::format_g;
 
 use pdk_rust_proto::ledare::{
     CurrentLimit, Cut, ElectromigrationRules, Layer, LayerResistance, LayoutRules, Pdk, Rule,
@@ -421,7 +422,7 @@ impl Tech {
         self.layers
             .get(name)
             .copied()
-            .ok_or_else(|| Error::Rules(format!("{} has no layer {}", self.name(), repr(name))))
+            .ok_or_else(|| Error::Rules(format!("{} has no layer {}", self.name(), quoted(name))))
     }
 
     pub fn layer(&self, name: &str) -> Result<&Layer> {
@@ -642,10 +643,9 @@ impl Tech {
 
     /// The index of cut layer `name` in the descriptor's `cuts`.
     pub fn cut_index(&self, name: &str) -> Result<usize> {
-        self.cuts
-            .get(name)
-            .copied()
-            .ok_or_else(|| Error::Rules(format!("{} has no cut layer {}", self.name(), repr(name))))
+        self.cuts.get(name).copied().ok_or_else(|| {
+            Error::Rules(format!("{} has no cut layer {}", self.name(), quoted(name)))
+        })
     }
 
     pub fn cut(&self, name: &str) -> Result<&Cut> {

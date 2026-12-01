@@ -206,7 +206,7 @@ fn power_of(suffix: Option<char>) -> i32 {
 /// suffix leaves (external_spice.py's `number`); the SpiceError of what isn't
 /// one.
 pub fn number(value: &str, power: i32) -> Result<f64, SpiceError> {
-    let refused = || SpiceError(format!("{} isn't a number", python_format::repr(value)));
+    let refused = || SpiceError(format!("{} isn't a number", ledare_literals::quoted(value)));
     let chars: Vec<char> = value.chars().collect();
     let Some((mantissa, counted, suffix)) = number_parts(&chars) else {
         return Err(refused());
@@ -453,7 +453,7 @@ fn words<'a>(module: &str, number: usize, line: &'a str) -> Result<Vec<&'a str>,
     if found.contains(&"") {
         return Err(SpiceError(format!(
             "{module}: line {number} has a blank where the grammar has none: {}",
-            python_format::repr(line)
+            ledare_literals::quoted(line)
         )));
     }
     Ok(found)
@@ -503,7 +503,7 @@ fn check_node(
 ) -> Result<(), SpiceError> {
     // The line's repr only where it is refused, so that a header of many
     // pins is checked in time linear in it.
-    let shown = || python_format::repr(line);
+    let shown = || ledare_literals::quoted(line);
     if !is_node(node) && !(generated && is_generated(node)) {
         return Err(SpiceError(format!(
             "{module}: line {number} has a node outside the grammar: {node}: {}",
@@ -543,14 +543,14 @@ fn element(
     if comment.is_empty() && line.contains(';') {
         return Err(SpiceError(format!(
             "{module}: line {number} has a ';' that doesn't begin an end comment: {}",
-            python_format::repr(line)
+            ledare_literals::quoted(line)
         )));
     }
     let found = words(module, number, body)?;
     let refuse = |what: String| {
         SpiceError(format!(
             "{module}: line {number} {what}: {}",
-            python_format::repr(line)
+            ledare_literals::quoted(line)
         ))
     };
     if !is_name(found[0]) {
@@ -713,7 +713,7 @@ pub fn parse(
         let number = text[..at].matches('\n').count() + 1;
         return Err(SpiceError(format!(
             "{module}: line {number} has the character {}, which the grammar doesn't have",
-            python_format::repr(&bad.to_string())
+            ledare_literals::quoted(&bad.to_string())
         )));
     }
     let mut head: Vec<String> = Vec::new();
@@ -740,7 +740,7 @@ pub fn parse(
         if ends.is_some() {
             return Err(SpiceError(format!(
                 "{module}: line {number} follows the subcircuit's .ends: {}",
-                python_format::repr(line)
+                ledare_literals::quoted(line)
             )));
         }
         let found = words(module, number, line)?;
@@ -748,7 +748,7 @@ pub fn parse(
             if !continuing {
                 return Err(SpiceError(format!(
                     "{module}: line {number} continues no .subckt card right before it: {}",
-                    python_format::repr(line)
+                    ledare_literals::quoted(line)
                 )));
             }
             for pin in &found[1..] {
@@ -763,7 +763,7 @@ pub fn parse(
             if found[0] != ".subckt" || found.len() < 2 {
                 return Err(SpiceError(format!(
                     "{module}: line {number} isn't the .subckt card that begins the text: {}",
-                    python_format::repr(line)
+                    ledare_literals::quoted(line)
                 )));
             }
             if !is_cell(found[1]) {
@@ -792,7 +792,7 @@ pub fn parse(
                 return Err(SpiceError(format!(
                     "{module}: line {number} isn't the .ends of {}: {}",
                     subckt[1],
-                    python_format::repr(line)
+                    ledare_literals::quoted(line)
                 )));
             }
             ends = Some(found);

@@ -167,6 +167,7 @@ rust_library(
     deps = [
         ":exact_rust",
         ":shapes_rust",
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:row_gaps_rust",
@@ -307,6 +308,7 @@ rust_library(
         ":results_rust",
         ":shapes_rust",
         ":work_rust",
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",

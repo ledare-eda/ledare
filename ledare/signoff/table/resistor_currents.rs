@@ -16,7 +16,8 @@
 
 use std::collections::HashMap;
 
-use python_format::{format_g, repr};
+use ledare_literals::quoted;
+use python_format::format_g;
 use resistor_currents_reading::{apply_marks, judge, kind};
 use resistor_currents_report_rust_proto::ledare::{
     ResistorCurrentFinding as Finding, ResistorCurrentsReport as Report,
@@ -166,7 +167,7 @@ pub fn resistor_currents_line(
         check,
     )
     // `NAMES[check]`'s KeyError, of the check.
-    .map_err(|_| repr(check))?;
+    .map_err(|_| quoted(check))?;
     apply_marks(&mut report, &marks).map_err(|raised| raised.python().1)?;
     let mut by = String::new();
     let mut checked = CheckedBy::default();

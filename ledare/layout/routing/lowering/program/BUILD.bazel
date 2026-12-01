@@ -122,6 +122,7 @@ rust_library(
     crate_root = "realization.rs",
     target_compatible_with = NATIVE,
     deps = [
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:spacing_rust",
@@ -277,6 +278,7 @@ rust_library(
     ],
     deps = [
         ":assembly_rust",
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:tech_rust",

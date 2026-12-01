@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use circuit_rust_proto::ledare::MirrorParasitics;
-use python_format::repr;
+use ledare_literals::quoted;
 
 use crate::modules::{self, Modules};
 use crate::symmetry;
@@ -78,7 +78,7 @@ pub fn exclusion_errors(value: &MirrorParasitics, nets: &[String]) -> Vec<String
             if !nets.contains(net) {
                 errors.push(format!(
                     "capacitance exclusion refers to unknown net {}",
-                    repr(net)
+                    quoted(net)
                 ));
             }
         }
@@ -177,8 +177,8 @@ pub fn exclusions(
         if !mapping.contains_key(&pair.a) || !mapping.contains_key(&pair.b) {
             return Err(Failure::Exclusion(format!(
                 "capacitance exclusion {}, {} has no mirror comparison",
-                repr(&pair.a),
-                repr(&pair.b)
+                quoted(&pair.a),
+                quoted(&pair.b)
             )));
         }
         let (a, b) = sorted(&pair.a, &pair.b);
@@ -186,24 +186,24 @@ pub fn exclusions(
         let (Some(image_a), Some(image_b)) = images else {
             return Err(Failure::Missing(Missing(format!(
                 "the mirror image of {} or {}",
-                repr(a),
-                repr(b)
+                quoted(a),
+                quoted(b)
             ))));
         };
         let (c, d) = sorted(image_a, image_b);
         if (a, b) == (c, d) {
             return Err(Failure::Exclusion(format!(
                 "capacitance exclusion {}, {} is its own mirror image",
-                repr(a),
-                repr(b)
+                quoted(a),
+                quoted(b)
             )));
         }
         let nets: BTreeSet<String> = [a, b, c, d].into_iter().map(str::to_string).collect();
         if !value.nets.is_empty() && !value.nets.iter().any(|net| nets.contains(net)) {
             return Err(Failure::Exclusion(format!(
                 "capacitance exclusion {}, {} is outside the selected nets",
-                repr(a),
-                repr(b)
+                quoted(a),
+                quoted(b)
             )));
         }
         let (first, second) = (a, b).min((c, d));

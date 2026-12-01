@@ -33,9 +33,10 @@ fn key(d: &str, cell: &str, polarity: i64, width: i64) -> DummyKey {
 
 #[test]
 fn dummies_are_gathered_by_the_text_of_their_keys() {
-    // Python's sorted(found, key=str): a repr in double quotes, of a net
-    // with a quote, before one in single quotes, and 1000 before 500 as
-    // their digits order.
+    // By their keys' text, as Python's sorted(found, key=str) took them,
+    // a name quoted in Ledare's words: a net with a quote in single quotes
+    // as any other, after "a" (Python's repr put it in double quotes,
+    // before every other), and 1000 before 500 as their digits order.
     let dummies = [
         (key("a", "nfet", 1, 1000), 2),
         (key("it's", "nfet", 1, 1000), 1),
@@ -43,10 +44,10 @@ fn dummies_are_gathered_by_the_text_of_their_keys() {
         (key("a", "nfet", 1, 1000), 3),
         (key("b", "µ", 2, 1000), 5),
     ];
-    assert_eq!(gathered(&dummies), [(1, 1), (0, 5), (2, 4), (4, 5)]);
+    assert_eq!(gathered(&dummies), [(0, 5), (2, 4), (4, 5), (1, 1)]);
     assert_eq!(
         key_str(&dummies[1].0),
-        "(\"it's\", 'g', 's', 'vss', 'nfet', 'core', 1, 1000, 150)"
+        "('it\\'s', 'g', 's', 'vss', 'nfet', 'core', 1, 1000, 150)"
     );
     assert_eq!(gathered(&[]), []);
 }

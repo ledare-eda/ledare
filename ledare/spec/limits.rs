@@ -36,8 +36,8 @@ pub fn between(low: f64, high: f64) -> Result<Limit, Error> {
     if low > high || low.is_nan() || high.is_nan() {
         return Err(Error(format!(
             "empty range [{}, {}]",
-            ledare_words::float(low),
-            ledare_words::float(high)
+            ledare_literals::float(low),
+            ledare_literals::float(high)
         )));
     }
     Ok(Limit {

@@ -9,8 +9,9 @@
 //! needs it, the spec's and the resistors' size guideline's, so their
 //! callers read them there, that a refusal comes where the Python's came.
 
+use ledare_literals::quoted;
 use listing::{Dict, Entry};
-use python_format::{is_space, repr};
+use python_format::is_space;
 use reading::words::UNSIMULATED;
 
 #[cfg(test)]
@@ -60,7 +61,7 @@ pub fn expectations_of(entries: &Dict<Entry>) -> Result<Expectations, String> {
         let Some((test, label)) = named.split_once(": ") else {
             return Err(format!(
                 "{POSTLAYOUT} item {} isn't a test and an expectation, \"delay: energy\"",
-                repr(named)
+                quoted(named)
             ));
         };
         let key = (format!("test_{test}"), label.to_string());

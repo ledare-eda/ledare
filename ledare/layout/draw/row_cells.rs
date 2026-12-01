@@ -399,7 +399,7 @@ fn flattened(
                 Unplaced::Refused(format!(
                     "{} has no instance {} (its instances: {known})",
                     block.name,
-                    python_format::repr(&instance.name)
+                    ledare_literals::quoted(&instance.name)
                 ))
             };
             let of = children.get(instance.name.as_str()).ok_or_else(unknown)?;

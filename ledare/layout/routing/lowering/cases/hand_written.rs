@@ -335,13 +335,13 @@ pub fn tall_request(height: i64, transposed: bool) -> lowering::Request {
 pub const WAIVERS: [(&[&str], &str); 2] = [
     (
         &["XC/M1", "XC/M3"],
-        "allow_unrelated_conductors('XC/M1', 'XC/M3', why=\"the parent's strap crosses\"): its \
+        "allow_unrelated_conductors('XC/M1', 'XC/M3', why='the parent\\'s strap crosses'): its \
          devices aren't all the members of one matched group of a block that the rows of cells \
          place that asks for no unrelated conductors (those that do: XC:M1/M2)",
     ),
     (
         &["XC/M1", "M2"],
-        "allow_unrelated_conductors('XC/M1', 'M2', why=\"the parent's strap crosses\"): names M2 \
+        "allow_unrelated_conductors('XC/M1', 'M2', why='the parent\\'s strap crosses'): names M2 \
          by their names and XC/M1 by their paths, where a matched group is one block's, the \
          layout's own devices by their names or one placed block's by their paths",
     ),

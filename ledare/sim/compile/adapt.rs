@@ -16,8 +16,8 @@ use circuit::canonical;
 use circuit::devices::Kind as DeviceKind;
 use circuit_rust_proto::ledare::{Module, Package, SourceValue, device, module};
 use compile_rust_proto::ledare::sim as compile;
+use ledare_literals::quoted;
 use pdk_rust_proto::ledare::Pdk;
-use python_format::repr;
 use quantity_rust_proto::ledare::Quantity;
 
 use crate::gradient::{Gradient, Place};
@@ -325,14 +325,14 @@ fn validate_schematic_package(owner: &str, schematic: &Package) -> Result<(), St
     if schematic.top.is_empty() {
         return Err(format!(
             "annotated schematic for module {} has no top module",
-            repr(owner),
+            quoted(owner),
         ));
     }
     if !schematic.modules.iter().any(|m| m.name == schematic.top) {
         return Err(format!(
             "annotated schematic for module {} has no module {}",
-            repr(owner),
-            repr(&schematic.top),
+            quoted(owner),
+            quoted(&schematic.top),
         ));
     }
     Ok(())
@@ -359,7 +359,7 @@ fn validate_closure<'a>(
             return Ok(());
         }
         let Some(&module) = modules.get(name) else {
-            return Err(format!("the testbench has no module {}", repr(name)));
+            return Err(format!("the testbench has no module {}", quoted(name)));
         };
         if let Some(module::Body::Netlist(netlist)) = &module.body {
             for instance in &netlist.instances {
@@ -397,7 +397,7 @@ fn validate_reachable<'a>(
         validate_closure(name, modules, closure_ok)?;
     }
     let Some(&module) = modules.get(name) else {
-        return Err(format!("the testbench has no module {}", repr(name)));
+        return Err(format!("the testbench has no module {}", quoted(name)));
     };
     if let Some(module::Body::Netlist(netlist)) = &module.body {
         for instance in &netlist.instances {
@@ -680,7 +680,7 @@ pub fn driven(fixture: &ExtractedFixture, drives: &[Drive]) -> Result<ExtractedF
     let mut package = fixture.testbench.clone();
     let old_top = package.top.clone();
     let Some(top_idx) = package.modules.iter().position(|m| m.name == old_top) else {
-        return Err(format!("the testbench has no module {}", repr(&old_top)));
+        return Err(format!("the testbench has no module {}", quoted(&old_top)));
     };
 
     let mut device_indices: HashMap<String, usize> = HashMap::new();
@@ -881,10 +881,10 @@ fn validate_noise(
     points_per_decade: u32,
 ) -> Result<(), String> {
     if !is_net_name(output) {
-        return Err(format!("invalid noise output net name {}", repr(output)));
+        return Err(format!("invalid noise output net name {}", quoted(output)));
     }
     if !is_source_name(source) {
-        return Err(format!("invalid noise source name {}", repr(source)));
+        return Err(format!("invalid noise source name {}", quoted(source)));
     }
     for (label, number) in [("start_hz", start_hz), ("stop_hz", stop_hz)] {
         if !number.is_finite() || !(NOISE_MIN_HZ..=NOISE_MAX_HZ).contains(&number) {
@@ -896,8 +896,8 @@ fn validate_noise(
     if stop_hz < start_hz * (1.0 + NOISE_MIN_RELATIVE_SPAN) {
         return Err(format!(
             "noise stop_hz ({}) must exceed start_hz ({}) by at least a relative span of 1e-12",
-            ledare_words::float(stop_hz),
-            ledare_words::float(start_hz),
+            ledare_literals::float(stop_hz),
+            ledare_literals::float(start_hz),
         ));
     }
     if !(1..=MAX_NGSPICE_INT).contains(&points_per_decade) {

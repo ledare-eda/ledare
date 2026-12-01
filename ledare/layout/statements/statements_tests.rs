@@ -298,13 +298,13 @@ fn each_statement_is_written_typed_or_refused() {
         // Python whitespace rule: U+200B is not whitespace; repr escapes this format code point.
         (
             single(&["vdd"], "\u{200b}", &[]),
-            "ok single_cuts(\"vdd\", why='\\u200b')",
+            "ok single_cuts(\"vdd\", why='\u{200b}')",
         ),
         // Repr rule: a reason with a single quote but no double quote uses double quotes.
         // The singleton via loses its tuple, the two nets retain theirs.
         (
             single(&["vdd", "vss"], "it's", &["v1"]),
-            "ok single_cuts((\"vdd\", \"vss\"), at=\"v1\", why=\"it's\")",
+            "ok single_cuts((\"vdd\", \"vss\"), at=\"v1\", why='it\\'s')",
         ),
         // Relaxation rule: valid names and reason; two layers keep their tuple.
         (
@@ -2176,7 +2176,7 @@ fn a_column_between_named_with_a_space_is_refused() {
             Err(Unshielded::Refused(format!(
                 "{column} has {}'s 'm4' column between it and vss's m3 on its right, from y = \
                  1 to 2.5 um: a name with a space, which the shields' check doesn't take",
-                repr(net)
+                quoted(net)
             )))
         );
     }
@@ -3063,7 +3063,7 @@ mod as_written {
             // Integer repr and str use the same signed decimal.
             (Value::Int(-1), "-1", "-1"),
             // String repr chooses double quotes around its apostrophe; str returns raw text.
-            (s("it's"), "\"it's\"", "it's"),
+            (s("it's"), "'it\\'s'", "it's"),
             // An empty tuple is (), for repr and str alike.
             (t(&[]), "()", "()"),
             // A singleton tuple needs its trailing comma to distinguish grouping.
@@ -3511,7 +3511,7 @@ mod as_written {
             // Its `AlikeTest`.
             (
                 alike(t(&[t(&[s("top"), s("pair")])]), subject.clone()),
-                "err alike(('top', 'pair'), why=\"the test's subject\"): name two gaps or more, \
+                "err alike(('top', 'pair'), why='the test\\'s subject'): name two gaps or more, \
                  each by its two rows"
                     .into(),
             ),
@@ -3520,7 +3520,7 @@ mod as_written {
                     t(&[t(&[s("top"), s("pair")]), t(&[s("top"), s("pair")])]),
                     subject.clone(),
                 ),
-                "err alike(('top', 'pair'), ('top', 'pair'), why=\"the test's subject\"): names \
+                "err alike(('top', 'pair'), ('top', 'pair'), why='the test\\'s subject'): names \
                  top to pair twice"
                     .into(),
             ),

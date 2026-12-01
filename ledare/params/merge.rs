@@ -198,7 +198,7 @@ pub fn cleared(
             let Some(sub_idx) = nested_idx else {
                 return Err(ParamError::new(format!(
                     "{source}: clear {}: {name} is no field of {} that holds one message",
-                    python_format::repr(path),
+                    ledare_literals::quoted(path),
                     md.full_name()
                 )));
             };
@@ -206,7 +206,7 @@ pub fn cleared(
                 return Err(ParamError::new(format!(
                     "{source}: clear {}: {name} is a quantity, which is cleared whole, \
                      its value with its unit",
-                    python_format::repr(path)
+                    ledare_literals::quoted(path)
                 )));
             }
             cur_idx = sub_idx;
@@ -220,7 +220,7 @@ pub fn cleared(
         else {
             return Err(ParamError::new(format!(
                 "{source}: clear {}: {} has no field {last_name}",
-                python_format::repr(path),
+                ledare_literals::quoted(path),
                 leaf_md.full_name()
             )));
         };
@@ -517,7 +517,7 @@ fn fill_child(
         return Err(ParamError::new(format!(
             "{where_str}: {} has no field {} (its fields: {})",
             md.full_name(),
-            python_format::repr(child.field),
+            ledare_literals::quoted(child.field),
             names.join(", ")
         )));
     };

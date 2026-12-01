@@ -148,44 +148,44 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "draw: <tmp>/tmp*/circuit.binpb: KeyError: \'no module named \"m\\\'\303\251\"\'\n"
+    whole: "draw: <tmp>/tmp*/circuit.binpb: KeyError: \'no module named \\\'m\\\\\\\'\303\251\\\'\'\n"
   }
   failed_class: "KeyError"
   failed_input: "<tmp>/tmp*/circuit.binpb"
-  said: "\'no module named \"m\\\'é\"\'"
+  said: "\'no module named \\\'m\\\\\\\'é\\\'\'"
 }
 cases {
   name: "__main__.DrawTest.test_a_key_errors_words_are_the_pythons#1"
   status: 1
   stdout {}
   stderr {
-    whole: "draw: <tmp>/tmp*/circuit.binpb: KeyError: \'no module named \"m\\\'\303\251\"\'\n"
+    whole: "draw: <tmp>/tmp*/circuit.binpb: KeyError: \'no module named \\\'m\\\\\\\'\303\251\\\'\'\n"
   }
   failed_class: "KeyError"
   failed_input: "<tmp>/tmp*/circuit.binpb"
-  said: "\'no module named \"m\\\'é\"\'"
+  said: "\'no module named \\\'m\\\\\\\'é\\\'\'"
 }
 cases {
   name: "__main__.DrawTest.test_a_key_errors_words_are_the_pythons#2"
   status: 1
   stdout {}
   stderr {
-    whole: "draw: <tmp>/tmp*/circuit.binpb: KeyError: \'no module named \"m\\\'\303\251\"\'\n"
+    whole: "draw: <tmp>/tmp*/circuit.binpb: KeyError: \'no module named \\\'m\\\\\\\'\303\251\\\'\'\n"
   }
   failed_class: "KeyError"
   failed_input: "<tmp>/tmp*/circuit.binpb"
-  said: "\'no module named \"m\\\'é\"\'"
+  said: "\'no module named \\\'m\\\\\\\'é\\\'\'"
 }
 cases {
   name: "__main__.DrawTest.test_a_key_errors_words_are_the_pythons#3"
   status: 1
   stdout {}
   stderr {
-    whole: "draw: <tmp>/tmp*/circuit.binpb: KeyError: \'no module named \"m\\\'\303\251\"\'\n"
+    whole: "draw: <tmp>/tmp*/circuit.binpb: KeyError: \'no module named \\\'m\\\\\\\'\303\251\\\'\'\n"
   }
   failed_class: "KeyError"
   failed_input: "<tmp>/tmp*/circuit.binpb"
-  said: "\'no module named \"m\\\'é\"\'"
+  said: "\'no module named \\\'m\\\\\\\'é\\\'\'"
 }
 cases {
   name: "__main__.DrawTest.test_a_non_utf8_source_basename_is_refused_by_read_only#0"
@@ -11878,22 +11878,22 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "draw: <tmp>/tmp*/circuit.binpb: KeyError: \"no module named \'m\'\"\n"
+    whole: "draw: <tmp>/tmp*/circuit.binpb: KeyError: \'no module named \\\'m\\\'\'\n"
   }
   failed_class: "KeyError"
   failed_input: "<tmp>/tmp*/circuit.binpb"
-  said: "\"no module named \'m\'\""
+  said: "\'no module named \\\'m\\\'\'"
 }
 cases {
   name: "__main__.DrawTest.test_the_circuit_and_the_pdk_are_checked_as_the_layout_checked_them#4"
   status: 1
   stdout {}
   stderr {
-    whole: "draw: <tmp>/tmp*/circuit.binpb: KeyError: \"no module named \'m\'\"\n"
+    whole: "draw: <tmp>/tmp*/circuit.binpb: KeyError: \'no module named \\\'m\\\'\'\n"
   }
   failed_class: "KeyError"
   failed_input: "<tmp>/tmp*/circuit.binpb"
-  said: "\"no module named \'m\'\""
+  said: "\'no module named \\\'m\\\'\'"
 }
 cases {
   name: "__main__.DrawTest.test_the_circuit_and_the_pdk_are_checked_as_the_layout_checked_them#5"
@@ -16760,11 +16760,11 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "draw: //ledare/tests/stick_block_test:drawn: KeyError: \"part \'M9\'\"\n"
+    whole: "draw: //ledare/tests/stick_block_test:drawn: KeyError: \'part \\\'M9\\\'\'\n"
   }
   failed_class: "KeyError"
   failed_input: "//ledare/tests/stick_block_test:drawn"
-  said: "\"part \'M9\'\""
+  said: "\'part \\\'M9\\\'\'"
 }
 cases {
   name: "__main__.LoweringTest.test_what_the_statements_check_raises_ends_alike#1"
@@ -16778,10 +16778,10 @@ cases {
   name: "__main__.LoweringTest.test_what_the_statements_check_raises_ends_alike#2"
   status: 1
   stdout {}
-  stderr { whole: "draw: drawn_4904cf8cd96f: KeyError: \"part \'M9\'\"\n" }
+  stderr { whole: "draw: drawn_4904cf8cd96f: KeyError: \'part \\\'M9\\\'\'\n" }
   failed_class: "KeyError"
   failed_input: "drawn_4904cf8cd96f"
-  said: "\"part \'M9\'\""
+  said: "\'part \\\'M9\\\'\'"
 }
 cases {
   name: "__main__.LoweringTest.test_what_the_statements_check_raises_ends_alike#3"

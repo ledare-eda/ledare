@@ -902,7 +902,7 @@ pub fn voltage_inventory(package: &Package) -> Result<BTreeSet<&'static str>, St
      -> Result<Option<usize>, String> {
         let level = path.len();
         let Some(module) = modules.get(name) else {
-            return Err(python_format::repr(name));
+            return Err(ledare_literals::quoted(name));
         };
         if level >= LEVELS || path.iter().any(|(on, _, _)| *on == name) {
             return Err(RECURSION.to_string());
@@ -969,7 +969,7 @@ fn netlist(module: &Module) -> Option<&Netlist> {
 /// exception says them (`str` of it).
 fn raised(raised: Raised) -> String {
     match raised {
-        Raised::Key(key) => python_format::repr(&key),
+        Raised::Key(key) => ledare_literals::quoted(&key),
         Raised::Value(words) | Raised::Overflow(words) => words.to_string(),
         Raised::ZeroDivision => "float division by zero".to_string(),
     }
@@ -1031,7 +1031,7 @@ pub fn voltages_lines(
     let mut held = report.clone();
     apply_held(&mut held, &holding.events);
     if let Some(kind) = &holding.refused {
-        return Err(python_format::repr(kind));
+        return Err(ledare_literals::quoted(kind));
     }
     let known = listed.entries(CHECK);
     let mut common: Vec<String> = Vec::new();
@@ -1135,7 +1135,8 @@ pub fn voltages_lines(
                     .insert(part);
                 let mut names = Vec::new();
                 for &(l, k, c) in covers.get(&finding.item).map_or(&[][..], Vec::as_slice) {
-                    let what = cause(finding).map_err(|NoKind(kind)| python_format::repr(&kind))?;
+                    let what =
+                        cause(finding).map_err(|NoKind(kind)| ledare_literals::quoted(&kind))?;
                     let node = &voltages_reading::list(&held, l)[k].causes[c].node;
                     names.push(format!("{node}: {what}"));
                 }

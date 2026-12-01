@@ -1,12 +1,19 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Ledare's formats of its words, which no toolchain's version changes
-//! (decisions/layout_library.md, "Ledare spells a float and quotes a name
-//! by formats of its own, ..."): a float (`float`), in every message,
-//! golden, deck and textproto of Ledare's. A crate of its own at the root,
-//! below every directory, as the circuit, the deck compiler, the layout,
-//! sign-off and the spec write it.
+//! Ledare's literals, which no toolchain's version changes
+//! (decisions/layout_library.md, "Ledare writes floats and names as
+//! literals of its own, ..."): a float (`float`), in every message,
+//! golden, deck and textproto of Ledare's, and a name quoted (`quoted`), in
+//! its messages and refusals. A crate of its own at the root, below every
+//! directory, as the circuit, the deck compiler, the layout, sign-off and
+//! the spec write them.
+//!
+//! A name is quoted in single quotes, with a backslash before `\` and `'`,
+//! the ASCII controls and DEL escaped (`\n`, `\r`, `\t`, and `\xNN` for the
+//! rest), and every other character as it is: no Unicode table decides it,
+//! neither one of Python's nor Rust's `{:?}`'s, which change with their
+//! versions (proposals/cpython_shaped_helpers.md, Decided 2).
 //!
 //! A float is the shortest decimal that reads back as the same double, the
 //! nearest of those, a tie to the even last digit, laid out from a ten
@@ -20,7 +27,27 @@
 //! only digits that they define exactly: how many the shortest that reads
 //! back has, and the value correctly rounded to that many.
 
-/// `value` in Ledare's words: "0.5", "100.0", "-0.0", "1e-05", "1e+16",
+/// `text` quoted as Ledare's literal: "'m9'", "'it\\'s'", "'a\\\\b'", "'\\n'",
+/// "'\\x00'", "'\\x7f'", "'µm'".
+pub fn quoted(text: &str) -> String {
+    let mut written = String::with_capacity(text.len() + 2);
+    written.push('\'');
+    for c in text.chars() {
+        match c {
+            '\\' => written.push_str("\\\\"),
+            '\'' => written.push_str("\\'"),
+            '\n' => written.push_str("\\n"),
+            '\r' => written.push_str("\\r"),
+            '\t' => written.push_str("\\t"),
+            c if c.is_ascii_control() => written.push_str(&format!("\\x{:02x}", u32::from(c))),
+            c => written.push(c),
+        }
+    }
+    written.push('\'');
+    written
+}
+
+/// `value` as Ledare's literal: "0.5", "100.0", "-0.0", "1e-05", "1e+16",
 /// "1.5e+300", "inf", "-inf" and "nan", whatever the sign of a NaN.
 pub fn float(value: f64) -> String {
     if value.is_nan() {
@@ -89,5 +116,5 @@ fn mantissa_digits(written: &str) -> String {
 }
 
 #[cfg(test)]
-#[path = "words_tests.rs"]
+#[path = "literals_tests.rs"]
 mod tests;

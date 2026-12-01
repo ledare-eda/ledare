@@ -12,9 +12,10 @@
 use std::collections::HashSet;
 
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
+use ledare_literals::quoted;
 use listing::{Dict, Taken};
 use pool_reading::first_upper;
-use python_format::{format_g, repr};
+use python_format::format_g;
 use signoff_table_rust_proto::ledare::signoff::table::{
     EstimateNote, Figure, HeldEstimate, Rating, Resting, Sentence, estimate_note, held_estimate,
     resting,
@@ -215,7 +216,7 @@ pub fn meeting(found: &EstimatedFigure, what: &str, items: &str) -> Sentence {
 
 /// Python's KeyError of `key`, as its words name it.
 fn key_error(key: &str) -> String {
-    repr(key)
+    quoted(key)
 }
 
 /// That the block declines the estimate, with its reason, "Ledare's rough

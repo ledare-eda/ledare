@@ -176,7 +176,7 @@ _VARIANTS: dict[Key, dict[str, str]] = {
     Key("validate.py", "_check_netlist", "{kind} refers to unknown net"): {
         kind: rf"\S+: {kind} refers to unknown net .+" for kind in _CLASSIFIED
     },
-    Key("validate.py", "_check_netlist", "{kind} net {net!r} is a supply"): {
+    Key("validate.py", "_check_netlist", "{kind} net {spelled(net)} is a supply"): {
         kind: rf"\S+: {kind} net .+ is a supply or ground" for kind in _CLASSIFIED
     },
     Key("validate.py", "_check_netlist", "electrical.exclusion_errors"): {

@@ -46,18 +46,12 @@ class PlacementExtensionTest(unittest.TestCase):
 
 
 class TextTest(unittest.TestCase):
-    """Python's text as the rows' crate reads it (rows/text.rs, and
-    python_format.rs's repr), for each character but the surrogates, which
-    no str of Rust's holds."""
+    """Python's text as the rows' crate reads it (rows/text.rs), for each
+    character but the surrogates, which no str of Rust's holds."""
 
     @staticmethod
     def characters() -> list[str]:
         return [chr(c) for c in range(0x110000) if not 0xD800 <= c < 0xE000]
-
-    def test_repr_is_pythons(self) -> None:
-        wrong = [c for c in self.characters() if _placement.repr(c) != repr(c)]
-        self.assertEqual(wrong, [])
-        self.assertEqual(_placement.repr('it\'s "µ"\n'), repr('it\'s "µ"\n'))
 
     def test_whitespace_is_pythons(self) -> None:
         wrong = [

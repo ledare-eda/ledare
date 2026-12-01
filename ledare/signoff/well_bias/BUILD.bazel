@@ -23,6 +23,7 @@ rust_library(
     crate_name = "well_bias",
     crate_root = "well_bias.rs",
     deps = [
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",

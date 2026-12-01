@@ -18,8 +18,8 @@ use std::collections::{HashMap, HashSet};
 use cell_devices_rust_proto::ledare::CellDevices;
 use circuit_rust_proto::ledare::{Module, Package, device, module};
 use external_spice::Spice;
+use ledare_literals::quoted;
 use pdk_rust_proto::ledare::{Pdk, mismatch_cell};
-use python_format::repr;
 
 use crate::gradient::{Gradient, Place};
 use crate::mismatch::{self, Dealer, Estimated, Unit};
@@ -148,9 +148,9 @@ impl<'a> Mismatch<'a> {
             }
             let module = modules.get(name).ok_or_else(|| {
                 if name == package.top {
-                    format!("package has no top module {}", repr(&package.top))
+                    format!("package has no top module {}", quoted(&package.top))
                 } else {
-                    format!("unknown module {}", repr(name))
+                    format!("unknown module {}", quoted(name))
                 }
             })?;
             let Some(module::Body::Netlist(netlist)) = &module.body else {
@@ -303,7 +303,7 @@ pub fn varies(
     for inst in &netlist.instances {
         let child = modules
             .get(inst.module.as_str())
-            .ok_or_else(|| format!("unknown module {}", repr(&inst.module)))?;
+            .ok_or_else(|| format!("unknown module {}", quoted(&inst.module)))?;
         if varies(child, modules, mismatch)? {
             return Ok(true);
         }
@@ -335,7 +335,7 @@ pub fn per_instance(
     let top = modules
         .get(package.top.as_str())
         .copied()
-        .ok_or_else(|| format!("package has no top module {}", repr(&package.top)))?;
+        .ok_or_else(|| format!("package has no top module {}", quoted(&package.top)))?;
 
     let mut count: HashMap<&str, usize> = HashMap::new();
     fn counted<'a>(
@@ -350,7 +350,7 @@ pub fn per_instance(
             *count.entry(inst.module.as_str()).or_insert(0) += 1;
             let child = modules
                 .get(inst.module.as_str())
-                .ok_or_else(|| format!("unknown module {}", repr(&inst.module)))?;
+                .ok_or_else(|| format!("unknown module {}", quoted(&inst.module)))?;
             counted(child, modules, count)?;
         }
         Ok(())
@@ -406,7 +406,7 @@ pub fn per_instance(
                 let child = modules
                     .get(inst.module.as_str())
                     .copied()
-                    .ok_or_else(|| format!("unknown module {}", repr(&inst.module)))?;
+                    .ok_or_else(|| format!("unknown module {}", quoted(&inst.module)))?;
                 inst.module = own(
                     child,
                     &inner,
@@ -486,7 +486,7 @@ pub fn has_mosfets(module: &Module, modules: &HashMap<&str, &Module>) -> Result<
     for inst in &netlist.instances {
         let child = modules
             .get(inst.module.as_str())
-            .ok_or_else(|| format!("unknown module {}", repr(&inst.module)))?;
+            .ok_or_else(|| format!("unknown module {}", quoted(&inst.module)))?;
         if has_mosfets(child, modules)? {
             return Ok(true);
         }
@@ -539,7 +539,7 @@ pub fn placed(
                 let block = modules
                     .get(inst.module.as_str())
                     .copied()
-                    .ok_or_else(|| format!("unknown module {}", repr(&inst.module)))?;
+                    .ok_or_else(|| format!("unknown module {}", quoted(&inst.module)))?;
                 if !has_mosfets(block, modules)? {
                     continue;
                 }
@@ -800,7 +800,7 @@ pub fn placements(package: &Package) -> Result<HashMap<String, usize>, String> {
         *placed.entry(name.to_string()).or_insert(0) += times;
         let module = modules
             .get(name)
-            .ok_or_else(|| format!("unknown module {}", repr(name)))?;
+            .ok_or_else(|| format!("unknown module {}", quoted(name)))?;
         if let Some(module::Body::Netlist(netlist)) = &module.body {
             for inst in &netlist.instances {
                 place(&inst.module, times, modules, placed)?;
@@ -890,7 +890,10 @@ pub fn circuit(
         .collect();
     let subckts = spice_writer::subckt_names(&package)?;
     let Some(top) = package.modules.iter().find(|m| m.name == package.top) else {
-        return Err(format!("package has no top module {}", repr(&package.top)));
+        return Err(format!(
+            "package has no top module {}",
+            quoted(&package.top)
+        ));
     };
     if top.kind.as_known() != Some(module::Kind::TESTBENCH) {
         return Err(format!("top module {} is not a testbench", top.name));

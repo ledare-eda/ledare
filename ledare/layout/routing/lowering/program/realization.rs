@@ -26,8 +26,8 @@ use graph_rust_proto::ledare::routing::{
     Boundary, Export, Graph, NativeAccess, Node, Segment, SpatialOrder,
 };
 use keep_off::{Gate, Held};
+use ledare_literals::quoted;
 use placing::{Coordinates, Expr, Footprint};
-use python_format::repr;
 use request::Request;
 use results::{
     AccessBound, Choices, CutChoice, Discovery, Drawn, Kept, Objective, RoomMode, RoomTaken,
@@ -1071,7 +1071,7 @@ pub fn drawn_graph(given: &Drawing<'_>) -> Result<Drawn, Error> {
         let value = *given
             .coordinates
             .get(&name)
-            .unwrap_or_else(|| panic!("the solved coordinates omit {}", repr(&name)));
+            .unwrap_or_else(|| panic!("the solved coordinates omit {}", quoted(&name)));
         // A point of the solve's, whose footprints' shapes held it in 64
         // bits.
         i64::try_from(value).expect("a point of 64 bits")
@@ -1097,7 +1097,7 @@ pub fn drawn_graph(given: &Drawing<'_>) -> Result<Drawn, Error> {
         let k = *given
             .chosen
             .get(c.name.as_str())
-            .unwrap_or_else(|| panic!("choice {} has no chosen option", repr(&c.name)));
+            .unwrap_or_else(|| panic!("choice {} has no chosen option", quoted(&c.name)));
         results::way(&c.options[k])
     };
     let mut kept: Vec<Kept> = given.kept.iter().cloned().map(Kept::Spaced).collect();
@@ -1283,7 +1283,7 @@ fn check_exports(given: &Drawing<'_>) -> Result<(), Error> {
                         .local_segments
                         .get(segment)
                         .unwrap_or_else(|| {
-                            panic!("segment {} has no local footprint", repr(segment))
+                            panic!("segment {} has no local footprint", quoted(segment))
                         })
                         .net
                 }
@@ -1311,16 +1311,16 @@ fn export_text(export: &Export) -> String {
     if export.parts.is_empty() {
         return format!(
             "Export(net={}, segment={}, run={run})",
-            repr(&export.net),
-            repr(&export.segment),
+            quoted(&export.net),
+            quoted(&export.segment),
         );
     }
-    let parts: Vec<String> = export.parts.iter().map(|p| repr(p)).collect();
+    let parts: Vec<String> = export.parts.iter().map(|p| quoted(p)).collect();
     let comma = if parts.len() == 1 { "," } else { "" };
     format!(
         "Export(net={}, segment={}, run={run}, parts=({}{comma}))",
-        repr(&export.net),
-        repr(&export.segment),
+        quoted(&export.net),
+        quoted(&export.segment),
         parts.join(", ")
     )
 }
@@ -1347,7 +1347,7 @@ fn at_edges(
         given
             .local_segments
             .get(segment)
-            .unwrap_or_else(|| panic!("segment {} has no local footprint", repr(segment)))
+            .unwrap_or_else(|| panic!("segment {} has no local footprint", quoted(segment)))
             .shape(given.coordinates)
             .map_err(Error::Layout)
     };

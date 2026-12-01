@@ -77,7 +77,7 @@ use cell_rust_proto::ledare::{Library, cell};
 use circuit_rust_proto::ledare::{Instance, Module, intent, module, port};
 use devices::{Rect, Shape};
 use geometry::Transform;
-use python_format::repr;
+use ledare_literals::quoted;
 use tech::{LeastRows, Tech};
 
 use crate::declarations::{Half, Instances, Meet, Pins, instances_repr, located, meet_repr};
@@ -1000,7 +1000,7 @@ fn flat(
         let Some(instance) = level.instances.get(p.name.as_str()) else {
             return Err(format!(
                 "its cell {cell} places {}, which is no instance of its module",
-                repr(&p.name)
+                quoted(&p.name)
             ));
         };
         let inner = Transform {
@@ -1093,7 +1093,7 @@ fn enter<'a>(
         return Err(format!(
             "its cells, of {}, hold none named {}",
             library.top,
-            repr(name)
+            quoted(name)
         ));
     };
     let geometry = match &cell.body {
@@ -1205,7 +1205,7 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
     if library.pdk != tech.name() {
         return Err(format!(
             "the cells given of {name}'s module, {module}, are drawn on {}, not on {}",
-            repr(&library.pdk),
+            quoted(&library.pdk),
             tech.name()
         ));
     }
@@ -1250,12 +1250,12 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
                 return Err(format!(
                     "its cell has a pin of {}, which doesn't cross its cut: a subcell's pins \
                      are of the nets that cross it, its part's ports",
-                    repr(&p.net)
+                    quoted(&p.net)
                 ));
             }
             return Err(format!(
                 "its cell has a pin of {}, which is no port of its module, {module}",
-                repr(&p.net)
+                quoted(&p.net)
             ));
         };
         let rect = rect_of(&p.rect, &format!("{module}'s pins[{k}]"))?;
@@ -1336,8 +1336,8 @@ fn inner_blocks(
         let Some(bbox) = Rect::bounding(flattened.rects.iter().copied()) else {
             return Err(format!(
                 "its cell places {}, whose cell, {}, draws nothing",
-                repr(&p.name),
-                repr(&p.cell)
+                quoted(&p.name),
+                quoted(&p.cell)
             ));
         };
         let stated: BTreeSet<String> = library
@@ -2669,7 +2669,7 @@ pub fn met(
                     meet,
                     format!(
                         "{} is no row of cells of the frame: a meet joins cells' pins",
-                        repr(&pins.row)
+                        quoted(&pins.row)
                     ),
                 ));
             };

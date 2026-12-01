@@ -11,7 +11,7 @@ use std::convert::Infallible;
 
 use super::*;
 use crate::index::READ;
-use python_format::repr;
+use ledare_literals::quoted;
 
 type Edges = (i64, i64, i64, i64);
 type Given = (&'static str, Edges, &'static str);
@@ -98,7 +98,7 @@ fn a_column_is_left_out_by_its_layer_and_rectangle() {
 #[test]
 fn no_rings_read_nothing() {
     let shapes = metal(&[("tap", (0, 0, 1, 1), "vss")]);
-    let found: Result<_, Refusal<Infallible>> = unringed(&shapes, &[], &[], &mut |n| Ok(repr(n)));
+    let found: Result<_, Refusal<Infallible>> = unringed(&shapes, &[], &[], &mut |n| Ok(quoted(n)));
     assert_eq!(found, Ok(Vec::new()));
 }
 
@@ -123,7 +123,7 @@ fn the_rings_answer_as_the_python_did() {
             })
             .collect();
         compared(
-            unringed(&metal(case.shapes), &rows, &rings, &mut |n| Ok(repr(n))),
+            unringed(&metal(case.shapes), &rows, &rings, &mut |n| Ok(quoted(n))),
             &case.answer,
             k,
         );
@@ -167,7 +167,7 @@ fn a_tap_reads_the_implants_and_wells_near_it_alone() {
             columns: vec![Rect::new(0, 0, n * 1000, 500)],
         }];
         READ.with(|r| r.set(0));
-        let found = unringed::<Infallible>(&given, &rows, &rings, &mut |n| Ok(repr(n)));
+        let found = unringed::<Infallible>(&given, &rows, &rings, &mut |n| Ok(quoted(n)));
         assert_eq!(found, Ok(Vec::new()));
         reads.push(READ.with(std::cell::Cell::get));
     }
@@ -851,7 +851,7 @@ fn rings_whose_bounds_meet_every_shape_hold_a_batch_of_hits_at_once() {
         })
         .collect();
     crate::rings::HELD.with(|h| h.set(0));
-    let found = unringed::<Infallible>(&given, &[], &rings, &mut |n| Ok(repr(n)));
+    let found = unringed::<Infallible>(&given, &[], &rings, &mut |n| Ok(quoted(n)));
     assert_eq!(found, Ok(Vec::new()));
     let held = crate::rings::HELD.with(std::cell::Cell::get);
     assert!(held > 0, "the hits are counted");

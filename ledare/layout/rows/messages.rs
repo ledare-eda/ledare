@@ -19,10 +19,10 @@ use cell_rust_proto::ledare::{
 use circuit_rust_proto::ledare::{Instance, Module, device, module, port};
 use devices::passives::{Capacitor, Diode, Resistor};
 use devices::{Rect, Shape};
+use ledare_literals::quoted;
 use placed::{Align, Gap};
 use placed_rust_proto::ledare::rows as view;
 use placement_rust_proto::ledare::rows as message;
-use python_format::repr;
 use tech::{LeastRows, Tech};
 
 use crate::declarations::{
@@ -304,7 +304,7 @@ fn subcells_of(
             return Err(format!(
                 "the cell of the subcell {name} is named {}, as a module or a block's cells \
                  are: a subcell's cell is named as no module is",
-                repr(&top)
+                quoted(&top)
             ));
         }
         let mut owned = Vec::with_capacity(part.instances.len());
@@ -312,7 +312,7 @@ fn subcells_of(
             let Some(found) = ours.get(instance.as_str()) else {
                 return Err(format!(
                     "the subcell {name} owns {}, which is no instance of the schematic",
-                    repr(instance)
+                    quoted(instance)
                 ));
             };
             owned.push((*found).clone());
@@ -413,7 +413,7 @@ fn declared(declarations: &message::Declarations) -> Result<(), Failure> {
         let what = if rows_only {
             "place_rows".to_string()
         } else {
-            format!("frame {}", repr(&frame.name))
+            format!("frame {}", quoted(&frame.name))
         };
         stated_gaps(&frame.gaps, &rows, &what)?;
         if !rows_only {
@@ -1441,7 +1441,7 @@ impl Listing {
         } else {
             let whole = format!("frames[{}]", problems.index);
             let within = format!("{whole}.");
-            let named = format!("frame({}, ...)", python_format::repr(&problems.frame));
+            let named = format!("frame({}, ...)", ledare_literals::quoted(&problems.frame));
             (whole, within, named)
         };
         Listing {

@@ -117,6 +117,7 @@ rust_library(
     deps = [
         ":preparation_rust_proto",
         ":protocol_rust_proto",
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:external_spice_rust",
@@ -164,8 +165,8 @@ rust_library(
         ":fixtures",
         ":preparation_rust_proto",
         ":protocol_rust_proto",
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
-        "//ledare:words_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/quantity:from_python",

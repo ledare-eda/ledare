@@ -836,7 +836,7 @@ fn temporary_root(
         }
     }
     let listed: Vec<String> = (candidates.iter())
-        .map(|c| python_format::repr(&c.to_string_lossy()))
+        .map(|c| ledare_literals::quoted(&c.to_string_lossy()))
         .collect();
     Err(raised(
         "FileNotFoundError",

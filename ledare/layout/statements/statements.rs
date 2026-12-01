@@ -64,10 +64,11 @@ use circuit_rust_proto::ledare::{
 use devices::Error as DrawError;
 use devices::primitives::{Stack, via};
 use geometry::{Rect, union_area};
+use ledare_literals::quoted;
 use num_bigint::{BigInt, BigUint, Sign};
 use num_integer::Integer;
 use num_traits::{ToPrimitive, Zero};
-use python_format::{format_g, format_general, repr, true_divide};
+use python_format::{format_g, format_general, true_divide};
 use spacing::Shape;
 use statements_rust_proto::ledare as messages;
 use statements_rust_proto::ledare::{cut_choices, ordered, same_metal, statement, two_cuts};
@@ -640,7 +641,7 @@ impl PartialEq for Text {
 /// operations only where the Python's check asked them, in its order: each
 /// may raise what Python's operation raises (`Failure::Raised`).
 pub trait Object: fmt::Debug {
-    /// `repr(value)`.
+    /// `quoted(value)`.
     fn repr(&self) -> Result<String, Failure>;
     /// `format(value, "")`, as an f-string writes it.
     fn text(&self) -> Result<String, Failure>;
@@ -740,7 +741,7 @@ impl Value {
                 .join(", "))
         };
         Ok(match self {
-            Value::Str(text) => repr(text),
+            Value::Str(text) => quoted(text),
             Value::Int(n) => n.to_string(),
             Value::Bool(b) => if *b { "True" } else { "False" }.to_string(),
             Value::Tuple(items) if items.len() == 1 => format!("({},)", join(items)?),
@@ -2826,7 +2827,7 @@ pub fn pin_problem(
     let Some(found) = module.ports.iter().find(|p| p.name == port) else {
         return Some(format!(
             "{name} has no port {} to state the place of",
-            repr(port)
+            quoted(port)
         ));
     };
     let edged = matches!(
@@ -3002,11 +3003,11 @@ pub fn generated_problem(
         return Some(format!(
             "{} has no layer {}",
             tech.name(),
-            repr(shape.layer)
+            quoted(shape.layer)
         ));
     }
     if !shape.net.is_empty() && !netlist(module).nets.iter().any(|n| n == shape.net) {
-        return Some(format!("{name} has no net {}", repr(shape.net)));
+        return Some(format!("{name} has no net {}", quoted(shape.net)));
     }
     None
 }
@@ -3568,8 +3569,8 @@ fn with_a_space(
     format!(
         "{column} has {}'s {} column between it and {by}'s {layer} on its {side}, {span}: a \
          name with a space, which the shields' check doesn't take",
-        repr(n),
-        repr(other)
+        quoted(n),
+        quoted(other)
     )
 }
 

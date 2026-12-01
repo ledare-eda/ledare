@@ -24,8 +24,9 @@ use std::fmt;
 use std::hash::Hash;
 
 use circuit_rust_proto::ledare::Package;
+use ledare_literals::quoted;
 use pdk_rust_proto::ledare::Pdk;
-use python_format::{format_g, format_general, repr};
+use python_format::{format_g, format_general};
 pub use readings_rust_proto::ledare::PoolReadings;
 use readings_rust_proto::ledare::pool_readings::reading::Measured;
 use readings_rust_proto::ledare::pool_readings::{CycledDevice, Held, Reading, Use};
@@ -186,7 +187,7 @@ impl fmt::Display for Raised {
     /// As Python prints the error: a `KeyError` its key's repr.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.class {
-            Class::KeyError => write!(f, "{}: {}", self.class.name(), repr(&self.words)),
+            Class::KeyError => write!(f, "{}: {}", self.class.name(), quoted(&self.words)),
             _ => write!(f, "{}: {}", self.class.name(), self.words),
         }
     }
@@ -371,7 +372,7 @@ pub fn nominal_supply(pdk: &Pdk, name: &str) -> Result<f64, Raised> {
             format!(
                 "{} has no device class {} (it has: {})",
                 pdk.name,
-                repr(name),
+                quoted(name),
                 available.join(", ")
             ),
         ));
@@ -710,7 +711,7 @@ pub fn pool_part(found: &PoolPart) -> Result<&PoolPart, Failure> {
                 Class::ValueError,
                 format!(
                     "the readings record a failure of an unknown class, {}: {}",
-                    repr(&found.failure_type),
+                    quoted(&found.failure_type),
                     found.failure
                 ),
             ),

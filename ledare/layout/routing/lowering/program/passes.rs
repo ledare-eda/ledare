@@ -39,10 +39,10 @@ use failures::{ConstraintFailure, Failure, InvalidKind, Lead, RefusedKind};
 use graph_order::UNHELD;
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::{Graph, Node};
+use ledare_literals::quoted;
 use lowered_rows::{Object, Rows};
 use metric::{Limits, Solver};
 use open_orders::held_as_drawn;
-use python_format::repr;
 use request::{Drawing, Request, RoomRequest};
 use results::{
     Clusters, Crossing, CutChoice, DecidedBounds, Decision, Discovery, Drawn, Found, OrderTaken,
@@ -760,8 +760,8 @@ fn members_checked(graph: &Graph, choices: &[CutChoice], name: &str) -> Result<(
                 return Err(format!(
                     "{name}: the decision's choice {} has member {}, which names no via of the \
                      graph",
-                    repr(&c.name),
-                    repr(via)
+                    quoted(&c.name),
+                    quoted(via)
                 ));
             }
         }
@@ -787,7 +787,7 @@ fn rooms_checked(graph: &Graph, bounds: &DecidedBounds, name: &str) -> Result<()
         if !vias.contains(via.as_str()) {
             return Err(format!(
                 "{name}: the decision's bounds hold a room of {}, which names no via of the graph",
-                repr(via)
+                quoted(via)
             ));
         }
     }
@@ -813,7 +813,7 @@ fn sides_checked(graph: &Graph, sides: &[SideDecided], name: &str) -> Result<(),
         if !vias.contains(d.side.via.as_str()) {
             return Err(format!(
                 "{name}: the decision holds a side of {}, which names no via of the graph",
-                repr(&d.side.via)
+                quoted(&d.side.via)
             ));
         }
     }
@@ -1416,7 +1416,7 @@ fn unreserved(graph: &Graph, objects: &Ordered<String, Object>) -> Result<(), St
         format!(
             "{kind} {}: the name is the lowering's own, for the shapes drawn before the routing \
              that no object holds; name it otherwise",
-            repr(UNHELD)
+            quoted(UNHELD)
         )
     };
     if graph.nodes.iter().any(|n| proofs::name(n) == UNHELD) {

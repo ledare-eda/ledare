@@ -34,6 +34,7 @@ use cell_tree::{Nets, Tree, flat_name};
 use circuit::devices::Kind as DeviceKind;
 use circuit_rust_proto::ledare::{Device, Module, Netlist, Package, device, intent, module};
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
+use ledare_literals::quoted;
 use matching_cell::{Asked, Failure as CellFailure, Read};
 use matching_measures::wiring::{Failure as WiringFailure, Terminals};
 use matching_measures::{Devices, Kind, Member, Outcome, Part, Parts, Raised as Measuring, Sizes};
@@ -42,7 +43,6 @@ use matching_report_rust_proto::ledare::{
 };
 use matching_rules::{Part as NamePart, group_name, in_words, natural};
 use pdk_rust_proto::ledare::{LayoutRules, Pdk};
-use python_format::repr;
 
 /// A placed block's group, measured in its parent and in its cell by
 /// itself, differs only by rounding, the cell being moved and turned,
@@ -99,7 +99,7 @@ fn raised(class: &str, words: &str) -> Fault {
 
 /// A KeyError of the str `key`, whose words are its repr.
 fn key_error(key: &str) -> Fault {
-    raised("KeyError", &repr(key))
+    raised("KeyError", &quoted(key))
 }
 
 /// What the rules' crate raised, as the Python raised it.
@@ -111,11 +111,12 @@ fn measuring(error: Measuring) -> Fault {
         Measuring::Index(words) => raised("IndexError", words),
         Measuring::Rule(rule) => key_error(&rule),
         Measuring::Sizes(class, polarity) => {
-            raised("KeyError", &format!("({}, {polarity})", repr(&class)))
+            raised("KeyError", &format!("({}, {polarity})", quoted(&class)))
         }
-        Measuring::PassiveSizes(kind, class) => {
-            raised("KeyError", &format!("({}, {})", repr(kind), repr(&class)))
-        }
+        Measuring::PassiveSizes(kind, class) => raised(
+            "KeyError",
+            &format!("({}, {})", quoted(kind), quoted(&class)),
+        ),
         Measuring::Assertion => raised("AssertionError", ""),
     }
 }
@@ -138,7 +139,7 @@ fn readings_raised(error: signoff_readings::Raised) -> Fault {
     if error.class == signoff_readings::Class::KeyError {
         return match error.words.parse::<i64>() {
             Ok(key) => raised(&class, &key.to_string()),
-            Err(_) => raised(&class, &repr(&error.words)),
+            Err(_) => raised(&class, &quoted(&error.words)),
         };
     }
     raised(&class, &error.words)

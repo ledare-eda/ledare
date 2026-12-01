@@ -219,7 +219,7 @@ fn length_nm(length: &DynamicMessage) -> Result<(), PinsRefused> {
         Err(LengthError::NoValue) => Err(PinsRefused::Value("length is unset".to_string())),
         Err(LengthError::NotWhole(um)) => Err(PinsRefused::Value(format!(
             "{} um is not a whole number of nanometers",
-            ledare_words::float(um)
+            ledare_literals::float(um)
         ))),
         Err(LengthError::NotFinite(um)) if um.is_nan() => Err(PinsRefused::Value(
             "cannot convert float NaN to integer".to_string(),

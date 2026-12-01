@@ -35,7 +35,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use argument_files::expanded;
-use python_format::repr;
+use ledare_literals::quoted;
 
 #[cfg(test)]
 #[path = "arguments_tests.rs"]
@@ -275,7 +275,7 @@ pub fn parse(argv: &[String]) -> Result<(Options, Block), String> {
                 let known: Vec<&str> = block.checks.iter().map(String::as_str).collect();
                 return Err(format!(
                     "--listed={item} names {}, which isn't a known check: {}",
-                    repr(check),
+                    quoted(check),
                     known.join(", ")
                 ));
             }

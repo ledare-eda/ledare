@@ -45,10 +45,10 @@ impl ParamKey {
     #[must_use]
     pub fn python_repr(&self) -> String {
         match self {
-            Self::Str(s) => python_format::repr(s),
+            Self::Str(s) => ledare_literals::quoted(s),
             Self::Int(n) => n.to_string(),
             Self::BigInt(s) => s.clone(),
-            Self::Float(f) => ledare_words::float(*f),
+            Self::Float(f) => ledare_literals::float(*f),
             Self::Bool(b) => if *b { "True" } else { "False" }.to_owned(),
             Self::Other(r) => r.clone(),
         }
@@ -61,7 +61,7 @@ impl ParamKey {
             Self::Str(s) => s.clone(),
             Self::Int(n) => n.to_string(),
             Self::BigInt(s) => s.clone(),
-            Self::Float(f) => ledare_words::float(*f),
+            Self::Float(f) => ledare_literals::float(*f),
             Self::Bool(b) => if *b { "True" } else { "False" }.to_owned(),
             Self::Other(r) => r.clone(),
         }
@@ -119,8 +119,8 @@ impl ParamValue {
             Self::Bool(b) => if *b { "True" } else { "False" }.to_owned(),
             Self::Int(n) => n.to_string(),
             Self::BigInt(s) => s.clone(),
-            Self::Float(f) => ledare_words::float(*f),
-            Self::Str(s) => python_format::repr(s),
+            Self::Float(f) => ledare_literals::float(*f),
+            Self::Str(s) => ledare_literals::quoted(s),
             Self::List(items) => {
                 let inner: Vec<String> = items.iter().map(Self::python_repr).collect();
                 format!("[{}]", inner.join(", "))
@@ -1087,7 +1087,7 @@ fn extract_finite_f64(
             if !f.is_finite() {
                 return Err(ParamError::new(format!(
                     "{source}: {where_path}: number {} is not a finite {type_name}",
-                    ledare_words::float(*f)
+                    ledare_literals::float(*f)
                 )));
             }
             Ok(*f)

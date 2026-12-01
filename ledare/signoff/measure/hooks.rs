@@ -18,10 +18,11 @@ use buffa::{Message, MessageField};
 use buffa_descriptor::generated::descriptor::DescriptorProto;
 use circuit_rust_proto::ledare::Package;
 use data_spec_rust_proto::ledare::spec::DataSpec;
+use ledare_literals::quoted;
 use ledare_params::{Schema, extract_lifetime};
 use parameters_rust_proto::ledare::Lifetime;
 use pdk_rust_proto::ledare::Pdk;
-use python_format::{format_g, is_space, repr};
+use python_format::{format_g, is_space};
 use quantity_rust_proto::ledare::Quantity;
 use readings_rust_proto::ledare::pool_readings::{Condition as UseCondition, Use};
 use signoff_readings::{
@@ -352,13 +353,13 @@ fn inputs(steered: &[String], hook: &str, tuple: bool) -> Result<(), Raised> {
         if stripped(name).is_empty() {
             return Err(refused(format!(
                 "{hook}(steered=...) names an input port, not {}",
-                repr(name)
+                quoted(name)
             )));
         }
     }
     let unique: std::collections::HashSet<&String> = steered.iter().collect();
     if unique.len() < steered.len() {
-        let written: Vec<String> = steered.iter().map(|name| repr(name)).collect();
+        let written: Vec<String> = steered.iter().map(|name| quoted(name)).collect();
         let shown = match (tuple, written.as_slice()) {
             (false, [one]) => one.clone(),
             (true, [one]) => format!("({one},)"),
@@ -382,7 +383,7 @@ fn decorated(spec: &Spec) -> Result<(), Raised> {
                 "@operating_point(typical=True, steered={}): the typical state is where the \
                  block typically runs, where the symmetry test takes the drops, and steered, its \
                  pair's tail runs through one side; declare the steered state beside it",
-                repr(steered)
+                quoted(steered)
             )));
         }
         if let Some(steered) = steered {
@@ -509,7 +510,7 @@ fn answered(spec: &Spec, name: &str) -> Result<(), Raised> {
             "{name} declares DC states ({}) and refuses them, no_operating_point={}: a block has \
              DC states or it has none",
             states.join(", "),
-            repr(reason)
+            quoted(reason)
         )));
     }
     if let (false, Some(reason)) = (switching.is_empty(), no_activity) {
@@ -517,7 +518,7 @@ fn answered(spec: &Spec, name: &str) -> Result<(), Raised> {
             "{name} declares activities ({}) and refuses them, no_activity={}: a block switches \
              or it doesn't",
             switching.join(", "),
-            repr(reason)
+            quoted(reason)
         )));
     }
     let mut steered: Vec<&str> = declared
@@ -539,7 +540,7 @@ fn answered(spec: &Spec, name: &str) -> Result<(), Raised> {
             "{name} marks hooks steered ({}) and says that its use holds no input apart, \
              no_steering={}: its use holds an input above its mirror image or it doesn't",
             steered.join(", "),
-            repr(reason)
+            quoted(reason)
         )));
     }
     let typical: Vec<&str> = declared

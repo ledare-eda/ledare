@@ -425,7 +425,7 @@ fn a_file_s_declines_and_their_refusals() {
             vec![decline("\u{3000}", "w", vec![output(Some("o"), Some(1))])],
             &[]
         ),
-        "invalid guideline decline in p/α: '\\u3000'"
+        "invalid guideline decline in p/α: '\u{3000}'"
     );
     assert_eq!(
         refused(

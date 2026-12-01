@@ -205,7 +205,7 @@ fn a_class_that_the_pdk_lacks_is_refused_with_those_that_it_has() {
     );
     assert_eq!(
         refused(pdk.resistor_class("it's")),
-        "test has no resistor class \"it's\" (poly, fixed)"
+        "test has no resistor class 'it\\'s' (poly, fixed)"
     );
     assert_eq!(
         refused(pdk.capacitor_class("mom")),

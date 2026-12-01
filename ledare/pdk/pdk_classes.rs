@@ -78,7 +78,7 @@ impl Pdk {
             None => Err(PdkError(format!(
                 "{} has no device class {} (it has: {})",
                 self.name(),
-                python_format::repr(name),
+                ledare_literals::quoted(name),
                 names(classes.iter().map(|class| class.name.as_str()))
             ))),
         }
@@ -143,7 +143,7 @@ impl Pdk {
         PdkError(format!(
             "{} has no {kind} class {} ({})",
             self.name(),
-            python_format::repr(name),
+            ledare_literals::quoted(name),
             names(available)
         ))
     }

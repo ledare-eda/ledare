@@ -480,7 +480,7 @@ fn rounded(value: f64) -> Result<String, Raised> {
 
 /// `{x}` of an `at_most`: its float's repr, or None.
 fn pinned(at_most: Option<f64>) -> String {
-    at_most.map_or("None".to_string(), ledare_words::float)
+    at_most.map_or("None".to_string(), ledare_literals::float)
 }
 
 /// A key of a hazard and an item, as a tuple of the two keys a dict: the

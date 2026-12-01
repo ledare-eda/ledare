@@ -20,7 +20,8 @@
 
 use std::collections::HashMap;
 
-use python_format::{format_fixed, is_space, repr};
+use ledare_literals::quoted;
+use python_format::{format_fixed, is_space};
 use rules_rust_proto::drc::{GuidelinePurpose, PurposeAttribution};
 use signoff_items::NamePart;
 use signoff_table_rust_proto::ledare::signoff::table::{
@@ -347,7 +348,7 @@ pub fn title(check: &str) -> Result<String, String> {
     if !check.is_ascii() {
         return Err(format!(
             "{} isn't ASCII, whose capitalization the table doesn't write",
-            repr(check)
+            quoted(check)
         ));
     }
     capitalize(&check.replace('_', " "))
@@ -361,7 +362,7 @@ pub fn capitalize(text: &str) -> Result<String, String> {
     if !text.is_ascii() {
         return Err(format!(
             "{} isn't ASCII, whose capitalization the table doesn't write",
-            repr(text)
+            quoted(text)
         ));
     }
     let mut chars = text.chars();

@@ -189,7 +189,7 @@ pub enum Unaligned {
 impl fmt::Display for Unaligned {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Unaligned::NoRows(frame) => f.write_str(&python_format::repr(frame)),
+            Unaligned::NoRows(frame) => f.write_str(&ledare_literals::quoted(frame)),
             Unaligned::Index => f.write_str("tuple index out of range"),
             Unaligned::Unnamed => f.write_str("generator raised StopIteration"),
         }

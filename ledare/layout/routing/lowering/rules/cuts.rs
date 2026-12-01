@@ -678,7 +678,7 @@ fn contact<'t>(
     // `proofs::checked` derives a net for every via before cuts are filled.
     let net = nets
         .get(via.name.as_str())
-        .unwrap_or_else(|| panic!("via {} has no net", python_format::repr(&via.name)));
+        .unwrap_or_else(|| panic!("via {} has no net", ledare_literals::quoted(&via.name)));
     let r = given.at(single)?;
     if landings.contains(via.name.as_str())
         && !given

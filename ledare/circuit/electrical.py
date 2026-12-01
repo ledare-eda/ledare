@@ -8,6 +8,7 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping
 
 from ledare.circuit import circuit_pb2, symmetry
+from ledare.literals import spelled
 
 NetPair = tuple[str, str]
 
@@ -26,7 +27,9 @@ def exclusion_errors(
     for pair in value.exclude_capacitances:
         for net in (pair.a, pair.b):
             if net not in nets:
-                errors.append(f"capacitance exclusion refers to unknown net {net!r}")
+                errors.append(
+                    f"capacitance exclusion refers to unknown net {spelled(net)}"
+                )
         if pair.a == pair.b:
             errors.append("capacitance exclusion needs two distinct nets")
     return errors
@@ -54,18 +57,18 @@ def exclusions(
         mapping = partial if pair.a in partial and pair.b in partial else fallback
         if pair.a not in mapping or pair.b not in mapping:
             raise ExclusionError(
-                f"capacitance exclusion {pair.a!r}, {pair.b!r} has no mirror comparison"
+                f"capacitance exclusion {spelled(pair.a)}, {spelled(pair.b)} has no mirror comparison"
             )
         a, b = sorted((pair.a, pair.b))
         c, d = sorted((mapping[a], mapping[b]))
         if (a, b) == (c, d):
             raise ExclusionError(
-                f"capacitance exclusion {a!r}, {b!r} is its own mirror image"
+                f"capacitance exclusion {spelled(a)}, {spelled(b)} is its own mirror image"
             )
         nets = frozenset((a, b, c, d))
         if value.nets and not nets.intersection(value.nets):
             raise ExclusionError(
-                f"capacitance exclusion {a!r}, {b!r} is outside the selected nets"
+                f"capacitance exclusion {spelled(a)}, {spelled(b)} is outside the selected nets"
             )
         found[min((a, b), (c, d))] = nets
     return found

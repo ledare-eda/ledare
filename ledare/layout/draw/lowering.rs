@@ -663,7 +663,7 @@ fn length_nm(length: &units_rust_proto::ledare::Length, block: &str) -> Result<N
             if (scaled - rounded).abs() > 1e-6 {
                 return Err(value(format!(
                     "{} um is not a whole number of nanometers",
-                    ledare_words::float(um)
+                    ledare_literals::float(um)
                 )));
             }
             Ok(if (-BEYOND..BEYOND).contains(&rounded) {
@@ -695,7 +695,7 @@ fn abut(drawing: &mut Drawing, expanded: &Expanded) -> Result<(), Failure> {
         let Some(edge) = Edge::named(word) else {
             return Err(Failure::Refused(format!(
                 "{} is no edge of a cell",
-                python_format::repr(word)
+                ledare_literals::quoted(word)
             )));
         };
         edges.push(edge);
@@ -1388,7 +1388,7 @@ fn os_words(error: &std::io::Error, path: &std::path::Path) -> String {
         .unwrap_or(&text);
     format!(
         "[Errno {code}] {strerror}: {}",
-        python_format::repr(&path.to_string_lossy())
+        ledare_literals::quoted(&path.to_string_lossy())
     )
 }
 

@@ -39,7 +39,7 @@ fn an_exclusion_is_written_as_fill_exclusion_py_writes_it() {
     };
     assert_eq!(
         statement.to_string(),
-        "exclude_fill(\"R1\", \"X2\", why=\"it's matched\")"
+        "exclude_fill(\"R1\", \"X2\", why='it\\'s matched')"
     );
 }
 
