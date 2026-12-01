@@ -690,7 +690,9 @@ Two helper binaries in `@ledare//ledare/schematic/format` support authoring
 geometry schematics (use `bazel aquery` as in
 [Trying a piece of a file](#trying-a-piece-of-a-file) to grab a block's exact
 `--descriptors`, `--message`, `--parameters`, `--child`, and `--child-symbol`
-paths):
+paths). Because `bazel run` starts these binaries outside the caller's working
+directory, pass absolute paths for all file arguments (for example, prefixed
+with `"$PWD/"` from the repository root):
 
 - **`schi_places`** — prints the block's own symbol, ports, every present part's
   `at`/`flip`/`turn`, world `box`, world `text_room` (including compact
@@ -701,13 +703,13 @@ paths):
 
   ```text
   bazel run @ledare//ledare/schematic/format:schi_places -- \
-      --script=blocks/<block>/<block>.schi \
-      --descriptors=bazel-bin/blocks/<block>/<block>_parameters_descriptors.binpb \
+      --script="$PWD/blocks/<block>/<block>.schi" \
+      --descriptors="$PWD/bazel-bin/blocks/<block>/<block>_parameters_descriptors.binpb" \
       --message=blocks.<block>.<ParametersMessage> \
-      --parameters=bazel-bin/blocks/<block>/<block>_<pdk>_parameters.binpb \
+      --parameters="$PWD/bazel-bin/blocks/<block>/<block>_<pdk>_parameters.binpb" \
       [--name=blocks/<block>/<block>.schi] \
-      [--child=<field>=<child_schematic_circuit.binpb> ...] \
-      [--child-symbol=<field>=<child_symbol.binpb> ...]
+      [--child=<field>="$PWD/<child_schematic_circuit.binpb>" ...] \
+      [--child-symbol=<field>="$PWD/<child_symbol.binpb>" ...]
   ```
 
 - **`schi_shift`** — shifts every page coordinate `>= from` on `--axis=x|y` by
@@ -718,7 +720,7 @@ paths):
   ```text
   bazel run @ledare//ledare/schematic/format:schi_shift -- \
       --axis=x --from=10 --by=4 \
-      --file=blocks/<block>/<block>.schi \
+      --file="$PWD/blocks/<block>/<block>.schi" \
       [--name=blocks/<block>/<block>.schi]
   ```
 

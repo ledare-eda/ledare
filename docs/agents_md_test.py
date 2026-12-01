@@ -252,6 +252,82 @@ class AgentsMdTest(unittest.TestCase):
                 file_list,
             )
 
+    def test_preserves_code_and_rewrites_reference_root_and_multiline_links(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "workspace"
+            (root / "guides").mkdir(parents=True)
+            (root / "other").mkdir(parents=True)
+            first = root / "guides" / "foo.md"
+            first.write_text("# First\n", encoding="utf-8")
+            second = root / "other" / "foo.md"
+            second.write_text("# Second\n", encoding="utf-8")
+            nested = root / "guides" / "a guide (nested).md"
+            nested.write_text("# Nested\n", encoding="utf-8")
+
+            agents_file = root / "agents.md"
+            agents_file.write_text(
+                "# Guide\n\n"
+                "Inline code `[keep](guides/foo.md)` and "
+                "`` `inner` [keep2](other/foo.md) `` and "
+                "\\[escaped](guides/foo.md).\n\n"
+                "```md\n"
+                "[fenced-backtick](guides/foo.md)\n"
+                "[fenced-ref]: guides/foo.md\n"
+                "```\n\n"
+                "~~~\n"
+                "[fenced-tilde](other/foo.md)\n"
+                "~~~\n\n"
+                "Links: [root](/docs/guides/foo.md#root), "
+                "[multi](guides/foo.md#multi\n"
+                '  "Multiline title"), '
+                "[full][g1], [g2][], and [g3].\n\n"
+                '[g1]: guides/foo.md#r1 "Ref title"\n'
+                "[g2]: /docs/other/foo.md\n"
+                "[g3]:\n"
+                "  <guides/a guide (nested).md#r3>\n",
+                encoding="utf-8",
+            )
+            manifest = Path(tmp) / "custom.manifest"
+            manifest.write_text(
+                "\n".join(
+                    [
+                        f"agents.md\t{agents_file.as_posix()}",
+                        f"guides/a guide (nested).md\t{nested.as_posix()}",
+                        f"guides/foo.md\t{first.as_posix()}",
+                        f"other/foo.md\t{second.as_posix()}",
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            output = self._run_agents_md(args=["--manifest", str(manifest)])
+            body, _, _ = output.partition("\n## Public documentation files\n")
+
+            # Code examples and escaped syntax must stay untouched.
+            self.assertIn("`[keep](guides/foo.md)`", body)
+            self.assertIn("`` `inner` [keep2](other/foo.md) ``", body)
+            self.assertIn("\\[escaped](guides/foo.md)", body)
+            self.assertIn("[fenced-backtick](guides/foo.md)", body)
+            self.assertIn("[fenced-ref]: guides/foo.md", body)
+            self.assertIn("[fenced-tilde](other/foo.md)", body)
+
+            # All real Markdown links must resolve to absolute file paths.
+            parsed = markdown_links.parse(body)
+            self.assertEqual(len(parsed.links), 5)
+            expected = [
+                (Path(os.path.realpath(first)), "root"),
+                (Path(os.path.realpath(first)), "multi"),
+                (Path(os.path.realpath(first)), "r1"),
+                (Path(os.path.realpath(second)), ""),
+                (Path(os.path.realpath(nested)), "r3"),
+            ]
+            for link, (exp_path, exp_frag) in zip(parsed.links, expected, strict=True):
+                dest = urlsplit(link.destination)
+                self.assertEqual(Path(unquote(dest.path)), exp_path)
+                self.assertEqual(dest.fragment, exp_frag)
+
 
 if __name__ == "__main__":
     unittest.main()

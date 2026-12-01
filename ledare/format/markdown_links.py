@@ -148,6 +148,8 @@ _INTERNAL_PREFIXES = (
 )
 _INTERNAL_FILES = frozenset({"AGENTS.md"})
 _PUBLIC_FALLBACK_PREFIXES = ("blocks/", "ledare/")
+_UNAMBIGUOUS_SINGLE_REFS = frozenset({"HEAD", "main", "master"})
+_COMMIT_SHA_RE = re.compile(r"^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$")
 _GITHUB_REPO_PREFIX_RE = re.compile(
     r"^/ledare-eda/ledare/(?:blob|tree|raw|edit|blame|commits)/(.+)$",
     re.IGNORECASE,
@@ -202,17 +204,42 @@ def _hosted_internal_target(url: SplitResult, repo_entries: set[str]) -> str | N
     if match is None:
         return None
     segments = [seg for seg in match.group(1).split("/") if seg and seg != "."]
-    # A Git ref (branch/tag/refs/heads/...) occupies one or more leading path
-    # segments. Prefer the longest suffix that matches an existing repository
-    # path or directory so a ref containing an internal name (e.g.
-    # feature/tools) cannot shadow a public target (e.g. docs/concepts.md).
+    if (
+        len(segments) >= 3
+        and segments[0] == "refs"
+        and segments[1] in ("heads", "tags")
+    ):
+        segments = segments[2:]
+    if len(segments) < 2:
+        return None
+    # Unambiguous single-segment refs (commit SHAs and default/symbolic refs)
+    # determine the repository path directly without suffix heuristics.
+    if segments[0] in _UNAMBIGUOUS_SINGLE_REFS or _COMMIT_SHA_RE.match(segments[0]):
+        repo_path = "/".join(segments[1:])
+        return repo_path if _is_internal_target(repo_path) else None
+    # Otherwise a branch or tag ref may contain slashes. Prefer the longest
+    # suffix matching an existing repository path or directory, without letting
+    # a bare root filename (like AGENTS.md) shadow a public tree prefix.
+    seen_public_prefix = False
     for index in range(1, len(segments)):
         candidate = "/".join(segments[index:])
         if candidate in repo_entries:
+            if "/" not in candidate and seen_public_prefix:
+                continue
             return candidate if _is_internal_target(candidate) else None
-    # Fallback for historical or nonexistent paths: scan from shortest to
-    # longest suffix and stop at a clearly public repo destination.
-    for index in range(len(segments) - 1, 0, -1):
+        if _is_public_doc(candidate) or candidate.startswith(_PUBLIC_FALLBACK_PREFIXES):
+            seen_public_prefix = True
+    # Next prefer a suffix whose parent directory exists in the checkout (for
+    # example feature/tools/docs/future.md where docs exists but tools/docs
+    # does not).
+    for index in range(1, len(segments)):
+        candidate = "/".join(segments[index:])
+        parent = posixpath.dirname(candidate)
+        if parent and parent in repo_entries:
+            return candidate if _is_internal_target(candidate) else None
+    # Final fallback for paths whose parent is also absent from the checkout:
+    # scan left-to-right so the top-level repository tree decides.
+    for index in range(1, len(segments)):
         candidate = "/".join(segments[index:])
         if _is_internal_target(candidate):
             return candidate

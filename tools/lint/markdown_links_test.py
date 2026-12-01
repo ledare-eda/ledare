@@ -222,7 +222,12 @@ class MarkdownLinksTest(unittest.TestCase):
                 "[bad slashed ref github](https://github.com/ledare-eda/ledare/blob/t3/split-internal-public-docs/docs/internal/decisions.md)\n"
                 "[bad slashed ref raw](https://raw.githubusercontent.com/ledare-eda/ledare/t3/split-internal-public-docs/AGENTS.md)\n"
                 "[bad tools ref internal](https://github.com/ledare-eda/ledare/blob/feature/tools/docs/internal/decisions.md)\n"
+                "[bad sha retired tools](https://github.com/ledare-eda/ledare/blob/0123456789abcdef0123456789abcdef01234567/tools/blocks/retired.md)\n"
+                "[bad main retired tools](https://github.com/ledare-eda/ledare/blob/main/tools/blocks/retired.md)\n"
                 "[ok github public](https://github.com/ledare-eda/ledare/blob/main/docs/other.md)\n"
+                "[ok sha public nested agents](https://github.com/ledare-eda/ledare/blob/0123456789abcdef0123456789abcdef01234567/blocks/new/AGENTS.md)\n"
+                "[ok main public nested agents](https://github.com/ledare-eda/ledare/blob/main/blocks/new/AGENTS.md)\n"
+                "[ok branch public nested agents](https://github.com/ledare-eda/ledare/blob/feature/x/blocks/new/AGENTS.md)\n"
                 "[ok slashed ref public](https://github.com/ledare-eda/ledare/blob/t3/split-internal-public-docs/docs/other.md)\n"
                 "[ok tools ref public existing](https://github.com/ledare-eda/ledare/blob/feature/tools/docs/other.md)\n"
                 "[ok tools ref public future](https://github.com/ledare-eda/ledare/blob/feature/tools/docs/future.md)\n"
@@ -267,7 +272,7 @@ class MarkdownLinksTest(unittest.TestCase):
             paths,
             enforce_ledare_public_docs=True,
         )
-        self.assertEqual(len(errors), 21)
+        self.assertEqual(len(errors), 23)
         for error, expected in zip(
             errors,
             (
@@ -290,6 +295,8 @@ class MarkdownLinksTest(unittest.TestCase):
                 "docs/internal/decisions.md",
                 "AGENTS.md",
                 "docs/internal/decisions.md",
+                "tools/blocks/retired.md",
+                "tools/blocks/retired.md",
                 "docs/internal/decisions.md",
                 "framework_tests/README.md",
             ),

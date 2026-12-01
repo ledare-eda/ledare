@@ -276,141 +276,409 @@ function unescape_md_dest(s,    i, n, ch, nxt, out) {
   return out
 }
 
-function rewrite_links(line,    out, pos, open_idx, close_idx, rest, n, i, j, k, ch, depth, lead, dest, after_dest, quote, end_quote, raw_inner, tail, q_idx, h_idx, suffix_idx, target, suffix, decoded_norm, raw_norm) {
-  out = ""
-  pos = 1
-  while (pos <= length(line)) {
-    rest = substr(line, pos)
-    open_idx = index(rest, "](")
-    if (open_idx == 0) {
-      out = out rest
+function resolve_doc_dest(dest,    q_idx, h_idx, suffix_idx, target, suffix, unesc, decoded, norm_decoded, norm_raw) {
+  if (dest == "" || index(dest, "://") > 0 || substr(dest, 1, 1) == "#") {
+    return ""
+  }
+  q_idx = index(dest, "?")
+  h_idx = index(dest, "#")
+  suffix_idx = 0
+  if (q_idx > 0 && h_idx > 0) {
+    suffix_idx = (q_idx < h_idx ? q_idx : h_idx)
+  } else if (q_idx > 0) {
+    suffix_idx = q_idx
+  } else if (h_idx > 0) {
+    suffix_idx = h_idx
+  }
+  if (suffix_idx > 0) {
+    target = substr(dest, 1, suffix_idx - 1)
+    suffix = substr(dest, suffix_idx)
+  } else {
+    target = dest
+    suffix = ""
+  }
+  unesc = unescape_md_dest(target)
+  decoded = decode_url(unesc)
+  if (substr(decoded, 1, 1) == "/") {
+    norm_decoded = normalize_rel_path(substr(decoded, 2))
+    if (substr(norm_decoded, 1, 5) == "docs/") {
+      norm_decoded = substr(norm_decoded, 6)
+      if (norm_decoded in doc_map) {
+        return encode_url(doc_map[norm_decoded]) suffix
+      }
+    }
+    return ""
+  }
+  norm_decoded = normalize_rel_path(decoded)
+  if (norm_decoded in doc_map) {
+    return encode_url(doc_map[norm_decoded]) suffix
+  }
+  norm_raw = normalize_rel_path(target)
+  if (norm_raw in doc_map) {
+    return encode_url(doc_map[norm_raw]) suffix
+  }
+  return ""
+}
+
+function parse_dest(text, start,    n, j, ch, depth) {
+  p_ok = 0
+  p_dest = ""
+  p_after = start
+  n = length(text)
+  if (start > n) {
+    return 0
+  }
+  if (substr(text, start, 1) == "<") {
+    j = start + 1
+    while (j <= n) {
+      ch = substr(text, j, 1)
+      if (ch == "\\" && j < n) {
+        j += 2
+        continue
+      }
+      if (ch == ">") {
+        p_ok = 1
+        p_dest = substr(text, start + 1, j - start - 1)
+        p_after = j + 1
+        return 1
+      }
+      if (ch == "<") {
+        return 0
+      }
+      j++
+    }
+    return 0
+  }
+  j = start
+  depth = 0
+  while (j <= n) {
+    ch = substr(text, j, 1)
+    if (ch == "\\" && j < n) {
+      j += 2
+      continue
+    }
+    if (ch == " " || ch == "\t") {
       break
     }
-    out = out substr(rest, 1, open_idx + 1)
-    pos = pos + open_idx + 1
-    rest = substr(line, pos)
-    n = length(rest)
-    i = 1
-    while (i <= n && (substr(rest, i, 1) == " " || substr(rest, i, 1) == "\t")) {
-      i++
-    }
-    lead = substr(rest, 1, i - 1)
-    if (i > n) {
-      continue
-    }
-    if (substr(rest, i, 1) == "<") {
-      j = i + 1
-      while (j <= n) {
-        ch = substr(rest, j, 1)
-        if (ch == "\\" && j < n) {
-          j += 2
-          continue
-        }
-        if (ch == ">") {
-          break
-        }
-        if (ch == "<") {
-          j = n + 1
-          break
-        }
-        j++
+    if (ch == "(") {
+      depth++
+    } else if (ch == ")") {
+      if (depth == 0) {
+        break
       }
-      if (j > n || substr(rest, j, 1) != ">") {
+      depth--
+    }
+    j++
+  }
+  if (j == start || depth != 0) {
+    return 0
+  }
+  p_ok = 1
+  p_dest = substr(text, start, j - start)
+  p_after = j
+  return 1
+}
+
+function has_multiline_link_close(line_idx,    idx, l, n, k, quote, end_quote, ch, state) {
+  # state: 0 = before title/close, 1 = inside title, 2 = after title awaiting )
+  state = 0
+  end_quote = ""
+  for (idx = line_idx + 1; idx <= body_count; idx++) {
+    l = body[idx]
+    if (l ~ /^[ \t]*$/) {
+      return 0
+    }
+    n = length(l)
+    k = 1
+    if (state == 0 || state == 2) {
+      while (k <= n && (substr(l, k, 1) == " " || substr(l, k, 1) == "\t")) {
+        k++
+      }
+      if (k > n) {
         continue
       }
-      dest = substr(rest, i + 1, j - i - 1)
-      after_dest = j + 1
-    } else {
-      j = i
-      depth = 0
-      while (j <= n) {
-        ch = substr(rest, j, 1)
-        if (ch == "\\" && j < n) {
-          j += 2
-          continue
+      ch = substr(l, k, 1)
+      if (ch == ")") {
+        return 1
+      }
+      if (state == 0 && (ch == "\"" || ch == "\047" || ch == "(")) {
+        quote = ch
+        end_quote = (quote == "(" ? ")" : quote)
+        state = 1
+        k++
+      } else {
+        return 0
+      }
+    }
+    while (k <= n) {
+      ch = substr(l, k, 1)
+      if (ch == "\\" && k < n) {
+        k += 2
+        continue
+      }
+      if (ch == end_quote) {
+        k++
+        while (k <= n && (substr(l, k, 1) == " " || substr(l, k, 1) == "\t")) {
+          k++
         }
-        if (ch == " " || ch == "\t") {
+        if (k <= n && substr(l, k, 1) == ")") {
+          return 1
+        }
+        if (k > n) {
+          state = 2
           break
         }
-        if (ch == "(") {
-          depth++
-        } else if (ch == ")") {
-          if (depth == 0) {
-            break
-          }
-          depth--
-        }
-        j++
+        return 0
       }
-      dest = substr(rest, i, j - i)
-      after_dest = j
-    }
-    k = after_dest
-    while (k <= n && (substr(rest, k, 1) == " " || substr(rest, k, 1) == "\t")) {
       k++
     }
-    if (k <= n && substr(rest, k, 1) != ")") {
-      if (k == after_dest) {
-        continue
-      }
-      quote = substr(rest, k, 1)
-      if (quote == "\"" || quote == "\047" || quote == "(") {
-        end_quote = (quote == "(" ? ")" : quote)
-        k++
-        while (k <= n) {
-          ch = substr(rest, k, 1)
-          if (ch == "\\" && k < n) {
-            k += 2
-            continue
-          }
-          if (ch == end_quote) {
-            k++
-            break
-          }
-          k++
+  }
+  return 0
+}
+
+function find_closing_ticks(line_idx, start_pos, tick_len,    idx, l, n, p, run) {
+  for (idx = line_idx; idx <= body_count; idx++) {
+    l = body[idx]
+    if (idx > line_idx && l ~ /^[ \t]*$/) {
+      return 0
+    }
+    n = length(l)
+    p = (idx == line_idx ? start_pos : 1)
+    while (p <= n) {
+      if (substr(l, p, 1) == "`") {
+        run = 0
+        while (p + run <= n && substr(l, p + run, 1) == "`") {
+          run++
         }
-        while (k <= n && (substr(rest, k, 1) == " " || substr(rest, k, 1) == "\t")) {
-          k++
+        if (run == tick_len) {
+          return 1
         }
+        p += run
+      } else {
+        p++
       }
     }
-    if (k > n || substr(rest, k, 1) != ")") {
+  }
+  return 0
+}
+
+function detect_fence(line,    n, i, ch, count, rest) {
+  f_kind = ""
+  f_len = 0
+  n = length(line)
+  i = 1
+  while (i <= n && i <= 3 && substr(line, i, 1) == " ") {
+    i++
+  }
+  if (i > n) {
+    return 0
+  }
+  ch = substr(line, i, 1)
+  if (ch != "`" && ch != "~") {
+    return 0
+  }
+  count = 0
+  while (i + count <= n && substr(line, i + count, 1) == ch) {
+    count++
+  }
+  if (count < 3) {
+    return 0
+  }
+  rest = substr(line, i + count)
+  if (ch == "`" && index(rest, "`") > 0) {
+    return 0
+  }
+  f_kind = ch
+  f_len = count
+  f_rest = rest
+  return 1
+}
+
+function rewrite_ref_def_dest(line, start_pos,    n, i, resolved) {
+  n = length(line)
+  i = start_pos
+  while (i <= n && (substr(line, i, 1) == " " || substr(line, i, 1) == "\t")) {
+    i++
+  }
+  if (i > n) {
+    return ""
+  }
+  if (!parse_dest(line, i)) {
+    return ""
+  }
+  resolved = resolve_doc_dest(p_dest)
+  if (resolved == "") {
+    return ""
+  }
+  return substr(line, 1, i - 1) resolved substr(line, p_after)
+}
+
+function try_rewrite_ref_def(line,    n, i, j, ch, colon_pos, rest_after, rewritten) {
+  ref_def_expect_next = 0
+  n = length(line)
+  i = 1
+  while (i <= n && i <= 3 && substr(line, i, 1) == " ") {
+    i++
+  }
+  if (i > n || substr(line, i, 1) != "[") {
+    return ""
+  }
+  j = i + 1
+  while (j <= n) {
+    ch = substr(line, j, 1)
+    if (ch == "\\" && j < n) {
+      j += 2
       continue
     }
-    close_idx = k
-    raw_inner = substr(rest, 1, close_idx - 1)
-    tail = substr(rest, after_dest, close_idx - after_dest)
-    if (dest != "" && index(dest, "://") == 0 && substr(dest, 1, 1) != "#" && substr(dest, 1, 1) != "/") {
-      q_idx = index(dest, "?")
-      h_idx = index(dest, "#")
-      suffix_idx = 0
-      if (q_idx > 0 && h_idx > 0) {
-        suffix_idx = (q_idx < h_idx ? q_idx : h_idx)
-      } else if (q_idx > 0) {
-        suffix_idx = q_idx
-      } else if (h_idx > 0) {
-        suffix_idx = h_idx
+    if (ch == "]") {
+      break
+    }
+    if (ch == "[") {
+      return ""
+    }
+    j++
+  }
+  if (j == i + 1 || j + 1 > n || substr(line, j, 2) != "]:") {
+    return ""
+  }
+  colon_pos = j + 2
+  rest_after = substr(line, colon_pos)
+  if (rest_after ~ /^[ \t]*$/) {
+    ref_def_expect_next = 1
+    return line
+  }
+  rewritten = rewrite_ref_def_dest(line, colon_pos)
+  return (rewritten != "" ? rewritten : line)
+}
+
+function rewrite_inline_line(line, line_idx,    out, pos, n, ch, run, i, k, lead, quote, end_quote, raw_inner, tail, resolved, rest_after) {
+  out = ""
+  pos = 1
+  n = length(line)
+  while (pos <= n) {
+    if (in_code_ticks > 0) {
+      if (substr(line, pos, 1) == "`") {
+        run = 0
+        while (pos + run <= n && substr(line, pos + run, 1) == "`") {
+          run++
+        }
+        out = out substr(line, pos, run)
+        pos += run
+        if (run == in_code_ticks) {
+          in_code_ticks = 0
+        }
+        continue
       }
-      if (suffix_idx > 0) {
-        target = substr(dest, 1, suffix_idx - 1)
-        suffix = substr(dest, suffix_idx)
-      } else {
-        target = dest
-        suffix = ""
+      out = out substr(line, pos, 1)
+      pos++
+      continue
+    }
+    ch = substr(line, pos, 1)
+    if (ch == "\\" && pos < n) {
+      out = out substr(line, pos, 2)
+      pos += 2
+      continue
+    }
+    if (ch == "`") {
+      run = 0
+      while (pos + run <= n && substr(line, pos + run, 1) == "`") {
+        run++
       }
-      decoded_norm = normalize_rel_path(decode_url(unescape_md_dest(target)))
-      raw_norm = normalize_rel_path(target)
-      if (decoded_norm in doc_map) {
-        out = out lead encode_url(doc_map[decoded_norm]) suffix tail ")"
-      } else if (raw_norm in doc_map) {
-        out = out lead encode_url(doc_map[raw_norm]) suffix tail ")"
+      out = out substr(line, pos, run)
+      pos += run
+      if (find_closing_ticks(line_idx, pos, run)) {
+        in_code_ticks = run
+      }
+      continue
+    }
+    if (ch == "[") {
+      bracket_depth++
+      out = out ch
+      pos++
+      continue
+    }
+    if (ch == "]" && pos < n && substr(line, pos + 1, 1) == "(") {
+      if (bracket_depth <= 0) {
+        out = out ch
+        pos++
+        continue
+      }
+      bracket_depth--
+      out = out "]("
+      pos += 2
+      i = pos
+      while (i <= n && (substr(line, i, 1) == " " || substr(line, i, 1) == "\t")) {
+        i++
+      }
+      lead = substr(line, pos, i - pos)
+      if (!parse_dest(line, i)) {
+        continue
+      }
+      k = p_after
+      while (k <= n && (substr(line, k, 1) == " " || substr(line, k, 1) == "\t")) {
+        k++
+      }
+      if (k > n) {
+        if (has_multiline_link_close(line_idx)) {
+          resolved = resolve_doc_dest(p_dest)
+          if (resolved != "") {
+            out = out lead resolved substr(line, p_after)
+          } else {
+            out = out substr(line, pos)
+          }
+          pos = n + 1
+        }
+        continue
+      }
+      if (substr(line, k, 1) != ")") {
+        if (k == p_after) {
+          continue
+        }
+        quote = substr(line, k, 1)
+        if (quote == "\"" || quote == "\047" || quote == "(") {
+          end_quote = (quote == "(" ? ")" : quote)
+          k++
+          while (k <= n) {
+            ch = substr(line, k, 1)
+            if (ch == "\\" && k < n) {
+              k += 2
+              continue
+            }
+            if (ch == end_quote) {
+              k++
+              break
+            }
+            k++
+          }
+          while (k <= n && (substr(line, k, 1) == " " || substr(line, k, 1) == "\t")) {
+            k++
+          }
+        }
+      }
+      if (k > n || substr(line, k, 1) != ")") {
+        continue
+      }
+      raw_inner = substr(line, pos, k - pos)
+      tail = substr(line, p_after, k - p_after)
+      resolved = resolve_doc_dest(p_dest)
+      if (resolved != "") {
+        out = out lead resolved tail ")"
       } else {
         out = out raw_inner ")"
       }
-    } else {
-      out = out raw_inner ")"
+      pos = k + 1
+      continue
     }
-    pos = pos + close_idx
+    if (ch == "]") {
+      if (bracket_depth > 0) {
+        bracket_depth--
+      }
+      out = out ch
+      pos++
+      continue
+    }
+    out = out ch
+    pos++
   }
   return out
 }
@@ -452,15 +720,61 @@ function rewrite_links(line,    out, pos, open_idx, close_idx, rest, n, i, j, k,
     stripping_spdx = 0
   }
   body_count++
-  body[body_count] = rewrite_links($0)
+  body[body_count] = $0
 }
 
 END {
   while (body_count > 0 && body[body_count] ~ /^[ \t]*$/) {
     body_count--
   }
-  for (i = 1; i <= body_count; i++) {
-    print body[i]
+  in_fence = 0
+  fence_char = ""
+  fence_len = 0
+  in_code_ticks = 0
+  bracket_depth = 0
+  expect_ref_dest = 0
+  for (idx = 1; idx <= body_count; idx++) {
+    line = body[idx]
+    if (in_fence) {
+      if (detect_fence(line) && f_kind == fence_char && f_len >= fence_len && f_rest ~ /^[ \t]*$/) {
+        in_fence = 0
+      }
+      print line
+      continue
+    }
+    if (in_code_ticks == 0 && detect_fence(line)) {
+      in_fence = 1
+      fence_char = f_kind
+      fence_len = f_len
+      bracket_depth = 0
+      expect_ref_dest = 0
+      print line
+      continue
+    }
+    if (line ~ /^[ \t]*$/) {
+      in_code_ticks = 0
+      bracket_depth = 0
+      expect_ref_dest = 0
+      print line
+      continue
+    }
+    if (expect_ref_dest) {
+      expect_ref_dest = 0
+      rewritten_next = rewrite_ref_def_dest(line, 1)
+      if (rewritten_next != "") {
+        print rewritten_next
+        continue
+      }
+    }
+    if (in_code_ticks == 0) {
+      ref_result = try_rewrite_ref_def(line)
+      if (ref_result != "") {
+        expect_ref_dest = ref_def_expect_next
+        print ref_result
+        continue
+      }
+    }
+    print rewrite_inline_line(line, idx)
   }
   print ""
   print "## Public documentation files"
