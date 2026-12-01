@@ -18,6 +18,24 @@ downloads and runs the Bazel version pinned in `.bazelversion`. You also need
   the [Bazelisk releases](https://github.com/bazelbuild/bazelisk/releases) page,
   make it executable, and place it on your `PATH` as `bazel`.
 
+### Configure Bazel caching (optional)
+
+When using Git worktrees, Bazel treats each worktree as an independent
+workspace. To share build outputs across worktrees and limit idle server
+lifetime, add the following to `~/.bazelrc` (adjust the settings to suit your
+machine):
+
+```
+build --disk_cache=~/.cache/bazel-disk
+build --experimental_disk_cache_gc_max_size=250G
+build --experimental_disk_cache_gc_max_age=7d
+startup --max_idle_secs=1800
+```
+
+Bazel does not automatically clean up per-worktree caches or shut down
+per-worktree servers. When a worktree is no longer used, clean up its cache
+(`bazel clean --expunge`) and shut down its Bazel server (`bazel shutdown`).
+
 ### Install an agentic coding tool
 
 This step is not required by Ledare itself, but is used in the walkthrough
