@@ -11,13 +11,8 @@ with sizes that are formulas of the block's parameters. A front end in Rust
 reads it in a build action, the block's parameters and its children's circuits
 (and child symbols) in, its declarations, resolved scene and block symbol out,
 and the scripts' finish makes the circuit from them, with no Python of the
-block's. This guide says how to write one. Why the format is as it is is in
-[decisions/schematics.md, Drawn schematics' files](decisions/schematics.md#drawn-schematics-files),
-how the format was built in
-[proposals/done/schematic_format.md](proposals/done/schematic_format.md), and
-the geometry representation and symbol system in
-[schematic_symbols.md](schematic_symbols.md) and
-[proposals/done/schematic_geometry.md](proposals/done/schematic_geometry.md).
+block's. This guide says how to write one; the geometry representation and
+symbol system are in [schematic_symbols.md](schematic_symbols.md).
 
 Every drawn block is written so; `blocks/*/*.schi` lists them. Good examples are
 the inverter, [blocks/inverter](../blocks/inverter), the simplest; the buffer,
@@ -32,11 +27,8 @@ dummy switches only some variants have. Ledare's fixture blocks are in
 A schematic whose drawing helps a reader follow its topology is drawn, in a
 `.schi` file. A schematic whose parts or ports follow from a parameter, as an
 array's bits, or whose wiring only connects pins to named nets, is a script
-([schematic_scripts.md](schematic_scripts.md);
-[decisions/schematics.md](decisions/schematics.md#circuits-and-drawings), "Drawn
-schematics with explicit geometry for hand-designed cells, code for generated
-structure"). A `.schi` file has no loops, functions or comprehensions: a block
-that needs one is a script.
+([schematic_scripts.md](schematic_scripts.md)). A `.schi` file has no loops,
+functions or comprehensions: a block that needs one is a script.
 
 ## The file
 
@@ -382,9 +374,7 @@ the author's order of the declarations, which the declarations keep, and in
 which errors are reported; its order means nothing to the circuit. The finished
 circuit holds the intents canonical: each preset expanded into its properties,
 the properties on the same members merged, a repeated one once, and all of them
-sorted ([decisions/schematics.md, Intents](decisions/schematics.md#intents),
-"Schematic intents compose through the schematic's one list of them,
-`intents`"), so `module.netlist.intents` is not in the file's order;
+sorted, so `module.netlist.intents` is not in the file's order;
 `block.describe_intents()` gives each with its source. The OTA's:
 
 ```python
@@ -422,11 +412,9 @@ the formatter leaves it.
 
 ## What only some variants have
 
-A part, wire, label, or intent that only some variants have takes a `when`
-([decisions/schematics.md](decisions/schematics.md#drawn-schematics-files), "A
-schematic's parts, wires, labels, and intents that some variants lack are
-entries with a `when`, ..."). The double tail's dummy switches, which its
-parameters choose with an optional message, `dummy_switches`, read:
+A part, wire, label, or intent that only some variants have takes a `when`. The
+double tail's dummy switches, which its parameters choose with an optional
+message, `dummy_switches`, read:
 
 ```python
 dummies = p().dummy_switches != None
@@ -667,22 +655,23 @@ output.
 
 ## Formatting
 
-`bazel run //:format` writes each `.schi` file's canonical text with the
-format's own formatter, `schi_fmt`, and `bazel run //:format.check` holds every
-file to it. The [file comment](#file-comments) comes first, unwrapped. Other
-lines are up to 100 characters. The `schematic(...)` call and its lists and
-dicts break one entry to a line with a trailing comma. Other calls, lists and
-dicts stay on one line where they fit. A blank line follows the formulas, then
-`schematic` with keywords in canonical order (`ports`, `symbol`, `parts`,
-`wires`, `labels`, `intents`, `requires`, `doc`). Each word's keywords follow
-its order, then geometry placement keywords (`at`, `flip`, `turn`), then `when`
-and `doc`. The formatter leaves out default literals (including `flip = False`,
-`turn = 0`, `side = None`, empty `wires`/`labels`, and omitted `symbol`). It
-keeps `wires` and `labels` in author order, formats `art` as an indented
-`r"""..."""` block where lossless, and follows the bench format's prose rules.
-It reads a file's shape alone, without its block's parameters, so it formats a
-file that doesn't type, and leaves one that doesn't read as it is, with its
-errors. `bazel run //tools/format:schi -- <files>` formats only those.
+In a Ledare repository checkout, `bazel run //:format` writes each `.schi`
+file's canonical text with the format's own formatter, `schi_fmt`, and
+`bazel run //:format.check` holds every file to it (or format specific files
+with `bazel run //tools/format:schi -- <files>`). The
+[file comment](#file-comments) comes first, unwrapped. Other lines are up to 100
+characters. The `schematic(...)` call and its lists and dicts break one entry to
+a line with a trailing comma. Other calls, lists and dicts stay on one line
+where they fit. A blank line follows the formulas, then `schematic` with
+keywords in canonical order (`ports`, `symbol`, `parts`, `wires`, `labels`,
+`intents`, `requires`, `doc`). Each word's keywords follow its order, then
+geometry placement keywords (`at`, `flip`, `turn`), then `when` and `doc`. The
+formatter leaves out default literals (including `flip = False`, `turn = 0`,
+`side = None`, empty `wires`/`labels`, and omitted `symbol`). It keeps `wires`
+and `labels` in author order, formats `art` as an indented `r"""..."""` block
+where lossless, and follows the bench format's prose rules. It reads a file's
+shape alone, without its block's parameters, so it formats a file that doesn't
+type, and leaves one that doesn't read as it is, with its errors.
 
 ## Rendering and geometry tools
 
@@ -697,11 +686,13 @@ bazel build //blocks/<block>:<block>_<pdk>_schematic_render
 This writes `<name>_<pdk>_schematic.svg`, `<name>_<pdk>_schematic.png`,
 `<name>_<pdk>_symbol.svg`, and `<name>_<pdk>_symbol.png` under `bazel-bin/`.
 
-Two helper binaries in `//ledare/schematic/format` support authoring geometry
-schematics (use `bazel aquery` as in
+Two helper binaries in `@ledare//ledare/schematic/format` support authoring
+geometry schematics (use `bazel aquery` as in
 [Trying a piece of a file](#trying-a-piece-of-a-file) to grab a block's exact
 `--descriptors`, `--message`, `--parameters`, `--child`, and `--child-symbol`
-paths):
+paths). Because `bazel run` starts these binaries outside the caller's working
+directory, pass absolute paths for all file arguments (for example, prefixed
+with `"$PWD/"` from the repository root):
 
 - **`schi_places`** — prints the block's own symbol, ports, every present part's
   `at`/`flip`/`turn`, world `box`, world `text_room` (including compact
@@ -711,14 +702,14 @@ paths):
   pin coordinates while routing:
 
   ```text
-  bazel run //ledare/schematic/format:schi_places -- \
-      --script=blocks/<block>/<block>.schi \
-      --descriptors=bazel-bin/blocks/<block>/<block>_parameters_descriptors.binpb \
+  bazel run @ledare//ledare/schematic/format:schi_places -- \
+      --script="$PWD/blocks/<block>/<block>.schi" \
+      --descriptors="$PWD/bazel-bin/blocks/<block>/<block>_parameters_descriptors.binpb" \
       --message=blocks.<block>.<ParametersMessage> \
-      --parameters=bazel-bin/blocks/<block>/<block>_<pdk>_parameters.binpb \
+      --parameters="$PWD/bazel-bin/blocks/<block>/<block>_<pdk>_parameters.binpb" \
       [--name=blocks/<block>/<block>.schi] \
-      [--child=<field>=<child_schematic_circuit.binpb> ...] \
-      [--child-symbol=<field>=<child_symbol.binpb> ...]
+      [--child=<field>="$PWD/<child_schematic_circuit.binpb>" ...] \
+      [--child-symbol=<field>="$PWD/<child_symbol.binpb>" ...]
   ```
 
 - **`schi_shift`** — shifts every page coordinate `>= from` on `--axis=x|y` by
@@ -727,9 +718,9 @@ paths):
   canonically formatted `.schi` to stdout (reads `--file` or stdin):
 
   ```text
-  bazel run //ledare/schematic/format:schi_shift -- \
+  bazel run @ledare//ledare/schematic/format:schi_shift -- \
       --axis=x --from=10 --by=4 \
-      --file=blocks/<block>/<block>.schi \
+      --file="$PWD/blocks/<block>/<block>.schi" \
       [--name=blocks/<block>/<block>.schi]
   ```
 
@@ -798,7 +789,7 @@ that holds everything that it shows, Alpine included, and loads nothing. With
   double-click.
 
 A view takes its container's width and 560 pixels of height. Its program,
-`//ledare/view/schematic:schematic_view`, takes the target's inputs
+`@ledare//ledare/view/schematic:schematic_view`, takes the target's inputs
 (`bazel aquery 'mnemonic(LedareSchematicView, //blocks/<block>:<block>_<pdk>_schematic_view)'`
 prints them), and `--height=<px>`, `--id=<id>` and `--fragment`. Child modules
 are optional and supplied as a graph of distinct modules (each embedded once)
@@ -857,8 +848,7 @@ leader on the part's drawn strokes, at the point of them nearest the tag, a
 little short of it; at a net or a pin, at its anchor. At its fit the view's
 frame hides its overflow, so that a wheel passes to the host page from its first
 gesture. A page that holds several such views holds the script once
-(`html::shared`) and places copies of them
-([decisions/schematics.md](decisions/schematics.md)).
+(`html::shared`) and places copies of them.
 
 A script, `.schi.star`, states no drawing, so its block has no view: its
 `<block>_<pdk>_schematic_view` fails analysis, saying so, and its

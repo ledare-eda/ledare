@@ -27,29 +27,30 @@ library draws tied to the row's bulk and the layout reports in its cell, for
 LVS, the names check and the fingers; the mirror bank chooses them in place of
 its schematic dummy MD, and the other blocks' `known_mismatches` say what they
 would cost them ([Step 6 as built](#step-6-as-built)). Their decisions are in
-[decisions/](../../decisions): in schematics.md, "Matched groups say which parts
-must match, and how well, by a level" and the two after it; in verification.md,
-"A cell's transistor fingers are recognised from its shapes", "A layout's
-matched groups are measured by a test per block and PDK, from the drawn cell"
-and the two after it, "The symmetry test compares the members of matched groups,
-by their wiring at the block's operating point" and "The symmetry test reads the
-parasitic rules of `known_mismatches`, and the matching test the others"; in
-specs.md, "A spec names its block's operating point"; in rows.md, "A row's
-dummies are a statement of its declaration"; and in blocks.md, "Blocks declare
-their groups at the levels their targets ask for, and list what their layouts
-fall short of, each with why" and "The mirror bank's dummies are the rows'".
-Step 7, gates clear of columns, isn't built and won't be: the keep-out is
-groups.md's step 10, a group whose columns are clear, which is built (commit
-13ce59872), so that there is one keep-out, on a group. The rest is a proposal;
-[Steps](#steps) says where the implementation differs from it.
+[decisions/](../../internal/decisions): in schematics.md, "Matched groups say
+which parts must match, and how well, by a level" and the two after it; in
+verification.md, "A cell's transistor fingers are recognised from its shapes",
+"A layout's matched groups are measured by a test per block and PDK, from the
+drawn cell" and the two after it, "The symmetry test compares the members of
+matched groups, by their wiring at the block's operating point" and "The
+symmetry test reads the parasitic rules of `known_mismatches`, and the matching
+test the others"; in specs.md, "A spec names its block's operating point"; in
+rows.md, "A row's dummies are a statement of its declaration"; and in blocks.md,
+"Blocks declare their groups at the levels their targets ask for, and list what
+their layouts fall short of, each with why" and "The mirror bank's dummies are
+the rows'". Step 7, gates clear of columns, isn't built and won't be: the
+keep-out is groups.md's step 10, a group whose columns are clear, which is built
+(commit 13ce59872), so that there is one keep-out, on a group. The rest is a
+proposal; [Steps](#steps) says where the implementation differs from it.
 
 It builds on [layout_coverage.md](../../layout_coverage.md) (commit 608ac3853)
 and on the rows plan of [rows_scaffolding.md](rows_scaffolding.md) (commit
 d8808d15f), whose steps 1a and 1b are merged (commit a47703430, commit
 d424bbe74) and whose step 1c, plans that blocks can edit, is to come. When a
-step below is merged, its decision goes into [decisions/](../../decisions) and
-this file is updated. The measurements are of `main` at 7d00ab1 and of the
-folded cascode of the open commit e3aa89cb5, made by scratch probes that the
+step below is merged, its decision goes into
+[decisions/](../../internal/decisions) and this file is updated. The
+measurements are of `main` at 7d00ab1 and of the folded cascode of the open
+commit e3aa89cb5, made by scratch probes that the
 [appendix](#appendix-the-probes) describes. The code that the Summary and the
 Background describe as today's is `main` at 7d00ab1, before step 1: since step
 1, groups have a level that validation checks, and `netlist.match` needs it;
@@ -1214,9 +1215,9 @@ for nothing that a gradient along either reaches.
 - **The pair declaration's name.** Resolved: `mirrored=` names the physical
   relationship, distinct from the groups and levels of `matching=`. The pair
   stays in the schematic as a structural requirement; its protobuf field numbers
-  are preserved. See [decisions/schematics.md](../../decisions/schematics.md),
-  "Mirrored pairs keep their structural intent, with a name distinct from
-  matching".
+  are preserved. See
+  [decisions/schematics.md](../../internal/decisions/schematics.md), "Mirrored
+  pairs keep their structural intent, with a name distinct from matching".
 - **Where variants that share a schematic set their levels.** Decided with step
   1: in their parameters, with `matching=` a function of them
   (decisions/schematics.md, "Matched groups say which parts must match, and how

@@ -11,7 +11,7 @@ prints it, evaluates its formulas and checks it in each variant of its block,
 and the seven example diagrams pass in every declared variant of their blocks,
 but the Miller OTA's on sky130A. No block draws from one yet. The format is
 defined in [stick_format.md](../../stick_format.md), and the decisions are in
-[decisions/routing.md, Stick diagrams](../../decisions/routing.md#stick-diagrams),
+[decisions/routing.md, Stick diagrams](../../internal/decisions/routing.md#stick-diagrams),
 with buffa's in decisions/pdks_and_tools.md and the build's inputs in
 decisions/blocks.md. The paper prototype explored the format: readers'
 translations of four blocks, seven example documents, sketches of a view, and a
@@ -216,10 +216,10 @@ A Rust crate, `stick_frontend`, in `ledare/layout/stick/frontend/`: a stick
 diagram declares a layout's rows as well as its routing. It reads a stick
 diagram and checks it; Stick's expansion, in `ledare/layout/stick/expansion/`,
 lowers it ([stick_blocks.md](stick_blocks.md)), and depends on the front end,
-never the reverse ([decisions/routing.md](../../decisions/routing.md), "Stick's
-expansion depends on its front end, never the reverse, ..."). The front end is
-Rust so that the view, and later an editor in a browser, use the same code, and
-as Ledare ports Python to Rust where Python strains its Bazel build.
+never the reverse ([decisions/routing.md](../../internal/decisions/routing.md),
+"Stick's expansion depends on its front end, never the reverse, ..."). The front
+end is Rust so that the view, and later an editor in a browser, use the same
+code, and as Ledare ports Python to Rust where Python strains its Bazel build.
 
 ### Parsing
 
@@ -338,7 +338,7 @@ kernel's own is out of scope.
 ## Decided
 
 In discussion of the paper prototype and of this proposal. Each is recorded in
-[decisions/routing.md, Stick diagrams](../../decisions/routing.md#stick-diagrams),
+[decisions/routing.md, Stick diagrams](../../internal/decisions/routing.md#stick-diagrams),
 but buffa's, in decisions/pdks_and_tools.md.
 
 - **The format is distinct from the IR, and lowers to it.** A stick diagram is a

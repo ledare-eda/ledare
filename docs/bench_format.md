@@ -6,10 +6,9 @@ SPDX-License-Identifier: Apache-2.0
 # Benches and specs as data
 
 A block's bench and spec are data files, which the crate `spec_format`
-(`ledare/spec/format`) reads and type-checks before anything simulates
-([proposals/done/measurements.md](proposals/done/measurements.md)). The runner
-(`ledare/spec/runner`) plans a check from them, simulates it, extracts each
-call's figures and writes its report
+(`ledare/spec/format`) reads and type-checks before anything simulates. The
+runner (`ledare/spec/runner`) plans a check from them, simulates it, extracts
+each call's figures and writes its report
 ([simulations.md](simulations.md#a-specs-simulations)); the checks that read a
 spec's DC states and activities read a spec of data's through a spec's class
 that `ledare/spec/data_spec.py` makes of it; a sweep runs its tests for each
@@ -69,8 +68,7 @@ holds each output's ratio about its own weight, `each(point.weights)`, samples
 at a sum of conditions, and adds its wiring's coupling into its bias,
 `sum(abs(layout().coupling["ibias"]))`: [ota.bench](../blocks/ota/ota.bench),
 [ota.spec](../blocks/ota/ota.spec) and
-[ota_low_offset.spec](../blocks/ota/ota_low_offset.spec). The decisions are
-[decisions/specs.md, The format of benches and specs](decisions/specs.md#the-format-of-benches-and-specs).
+[ota_low_offset.spec](../blocks/ota/ota_low_offset.spec).
 
 A file is written in Python's syntax. It starts with an optional
 [file comment](#file-comments). A bench then binds its formulas and fixtures and
@@ -244,9 +242,7 @@ reads both by name, `bench().follower` and `bench().offset`. A spec that
 measures nothing, whose tests read only the layout or the schematic, as a
 fixture of Ledare's may, has a bench of no measurements,
 `bench(measurements = {})`, and its BUILD names no type (`types = []`): its
-checks plan no simulation ([decisions/specs.md](decisions/specs.md#the-runner),
-"A spec of data that measures nothing plans no simulation, ..."). A block's spec
-measures its power at least.
+checks plan no simulation. A block's spec measures its power at least.
 
 ### Fixtures
 
@@ -363,9 +359,9 @@ follower = fixture(
     either check gives the dots and the detail, the other a thin range beneath
     them. Their `summary` gives each line's limit, worst value, condition and
     margin, then a table of the lines by conditions. It builds the check's pool
-    and reports. The views' program, `//ledare/view/spec:bench_view`, takes
-    `--fragment`, `--saved-curves` (keep saved simulator vectors beside a type's
-    figure, which are omitted by default), `--all-curves` (lift the 2 MB
+    and reports. The views' program, `@ledare//ledare/view/spec:bench_view`,
+    takes `--fragment`, `--saved-curves` (keep saved simulator vectors beside a
+    type's figure, which are omitted by default), `--all-curves` (lift the 2 MB
     per-check trimming threshold so every condition keeps its curves, figures,
     operating points and per-member samples; independent of and combinable with
     `--saved-curves`), `--id`, `--height` (a fixed height in pixels, in which
@@ -378,12 +374,11 @@ follower = fixture(
     `measurement:loop` and `fixture:follower` open the first line that they
     measure under "How it is measured", and `state:`, `activity:`, a DC state's
     or an activity's name and `overview` open `rest`; a page opens on its URL's
-    hash alike ([decisions/specs.md](decisions/specs.md#the-runner), "A spec
-    check's results are shown by `<block>_<pdk>_spec_view`, ...").
-  - `//ledare/spec/format:bench_places` prints resolved element boxes, pin
-    coordinates and wire bends (even when wires fail checks); and
-    `//ledare/spec/format:bench_shift` shifts coordinates `>= from` on `x` or
-    `y`.
+    hash alike.
+  - `@ledare//ledare/spec/format:bench_places` prints resolved element boxes,
+    pin coordinates and wire bends (even when wires fail checks); and
+    `@ledare//ledare/spec/format:bench_shift` shifts coordinates `>= from` on
+    `x` or `y`.
 
 #### Elements, ground and parameters
 
@@ -530,9 +525,7 @@ spec(
   its transient's stop and time step, the most step that its solver takes where
   it bounds it, as `Activity`'s `max_step_s`, and the period that it ends with,
   each in s, or `no_activity = "why"`; and `no_steering = "why"` where nothing
-  is steered
-  ([decisions/specs.md, Hooks, DC states and activities](decisions/specs.md#hooks-dc-states-and-activities)).
-  The DC states and the activities are one namespace.
+  is steered. The DC states and the activities are one namespace.
 - A test is named without `test_`. Its `conditions` are a product of
   `corners(...)`, `passive_corners(...)`, `temperatures(...)` in degC,
   `supplies(...)` as fractions of the nominal supply and `sweep(...)`, an axis
@@ -612,10 +605,11 @@ spec(
   kind, no other measure, and no statistic, and is a quantity.
 - The PDK's descriptor is `pdk()`, which a spec's expectations and formulas
   read, as `process()`, and the block's descriptors hold
-  (`//ledare/pdk:pdk_proto`): its fields by name; a list of named messages, as
-  its classes, by an element's name, `pdk().resistor_classes["poly_high"]`; its
-  quantities in their dimensions; its integers named `*_nm` lengths in nm, as
-  `min_width_nm`; and any other integer a number.
+  (`@ledare//ledare/pdk:pdk_proto`): its fields by name; a list of named
+  messages, as its classes, by an element's name,
+  `pdk().resistor_classes["poly_high"]`; its quantities in their dimensions; its
+  integers named `*_nm` lengths in nm, as `min_width_nm`; and any other integer
+  a number.
 - The block's source schematic is `schematic()`, which every expression reads, a
   bench's, a spec's and a hook's: the circuit that its generator makes of its
   parameters on the PDK, the same before and after layout, never the extracted
@@ -745,7 +739,9 @@ writes it back.
 ## In the block's BUILD
 
 A block whose bench and spec are data names them in `ledare_block`'s `spec`,
-`spec_of_data(...)` from `//ledare:ledare.bzl`, as the low-offset OTA does:
+`spec_of_data(...)` from `ledare.bzl` (`//ledare:ledare.bzl` inside a Ledare
+checkout; `ledare.bzl` is currently restricted to Ledare's own packages while
+external block-macro visibility is being prepared), as the low-offset OTA does:
 
 ```starlark
 ledare_block(
@@ -765,19 +761,17 @@ ledare_block(
 
 `types` are the `ledare_measurement`s that the bench instantiates; `descriptors`
 is the descriptor set of the block's messages and the condition's
-(`descriptor_set` of `//ledare/layout/stick/frontend:stick.bzl`, of the block's
-proto and `//ledare/spec:measurement_proto`); the messages are named in full, as
-a spec of data declares none; and `process` is the module of the gradients that
-every spec assumes, for a spec that reads `process()`. The block's spec checks
-are then the runner's (`name_<pdk>`, `name_<pdk>_report`, ...), and so are its
-variants'; and its files in one, `name_data_spec`, are the spec's class that its
-sweep imports (`ledare.spec.data_spec:<file>`), and their hooks alone,
-`name_hooks_spec`, the class that the checks that read its DC states and
-activities, the requirements' tool and the children test import, each file an
-input of what reads it alone, so that an edit of a test or a `doc` reruns no
-layout and no check of a hook
-([decisions/specs.md](decisions/specs.md#the-runner), "A spec of data reaches
-only the actions that read it, ...").
+(`descriptor_set` of `@ledare//ledare/layout/stick/frontend:stick.bzl`, of the
+block's proto and `@ledare//ledare/spec:measurement_proto`); the messages are
+named in full, as a spec of data declares none; and `process` is the module of
+the gradients that every spec assumes, for a spec that reads `process()`. The
+block's spec checks are then the runner's (`name_<pdk>`, `name_<pdk>_report`,
+...), and so are its variants'; and its files in one, `name_data_spec`, are the
+spec's class that its sweep imports (`ledare.spec.data_spec:<file>`), and their
+hooks alone, `name_hooks_spec`, the class that the checks that read its DC
+states and activities, the requirements' tool and the children test import, each
+file an input of what reads it alone, so that an edit of a test or a `doc`
+reruns no layout and no check of a hook.
 
 ## Checking
 
@@ -814,11 +808,13 @@ A file has one canonical text, which the printer writes of its model
 ([stick_format.md, Formatting](stick_format.md#formatting)): a GUI that edits
 the model prints it so, and the text reads back to the model. The formatter
 reads a file's shape alone, as the reader does, without its block's parameters,
-requirements or types, and prints it: `bazel run //:format` formats every
-`.bench` and `.spec` file with `spec_fmt`, and `bazel run //:format.check`
-checks them; both take paths after `--`. A file whose shape doesn't read is left
-as it is, and its diagnostics fail both. A block's format test holds its files
-to their canonical texts, as `//blocks/ota:ota_format_test` does the OTA's.
+requirements or types, and prints it: in a Ledare checkout (or a project
+configured with `ledare_format` from `@ledare//ledare/format:defs.bzl`),
+`bazel run //:format` formats every `.bench` and `.spec` file with `spec_fmt`,
+and `bazel run //:format.check` checks them; both take paths after `--`. A file
+whose shape doesn't read is left as it is, and its diagnostics fail both. A
+block's format test holds its files to their canonical texts, as
+`//blocks/ota:ota_format_test` does the OTA's.
 
 - The [file comment](#file-comments) first, with its lines unwrapped.
 

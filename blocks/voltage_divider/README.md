@@ -14,8 +14,8 @@ chains follow from the parameters
   evaluates, with no Python of the block's. The unit resistors are a matched
   group at the moderate level, as resistors that set a ratio are (see "Matching
   helpers and overrides" in `docs/intents.md` and "Blocks declare their groups
-  at the levels their targets ask for" in `docs/decisions/blocks.md`). The
-  layout and the tests import its generator from the module that the build
+  at the levels their targets ask for" in `docs/internal/decisions/blocks.md`).
+  The layout and the tests import its generator from the module that the build
   writes, `blocks.voltage_divider.voltage_divider`, and read the chain's nets
   from its circuit.
 - `voltage_divider.bench`: the bench, as data
@@ -76,8 +76,8 @@ chains follow from the parameters
   block's only layout, which its golden, DRC, LVS, sign-off and spec hold. The
   parameter that chose the construction, `routing`, went from the parameters'
   message when the construction became a block of its own, with no `reserved`
-  entry ([decisions/blocks.md](../../docs/decisions/blocks.md), "A parameter
-  that no layout of the block draws is deleted from its proto, ...").
+  entry ([decisions/blocks.md](../../docs/internal/decisions/blocks.md), "A
+  parameter that no layout of the block draws is deleted from its proto, ...").
 - `voltage_divider.spec`: the spec, as data: the ratio is within 0.1 % over
   corners and temperatures, and its 3-sigma spread from the units' mismatch, of
   64 Monte Carlo samples at the nominal condition, within its requirements'
@@ -88,7 +88,7 @@ chains follow from the parameters
   of voltages, is in V/V, and so is its spread's limit, `max_ratio_3sigma`; both
   were in 1 while the bench and spec were Python, and their units moved to V/V
   at the port, every value the same
-  ([decisions/specs.md](../../docs/decisions/specs.md), "A ratio of two
+  ([decisions/specs.md](../../docs/internal/decisions/specs.md), "A ratio of two
   quantities of one dimension is stated in that ratio's unit, ..."). The divider
   draws its input's voltage over its resistance from what drives `vin`, the
   supply in the bench. No use gives it a budget, so over corners and

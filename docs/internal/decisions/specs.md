@@ -15,8 +15,8 @@ Monte Carlo samples, the hooks that checks read (its DC states and activities),
 sweeps, and quantities and their units. How measurements run is in
 [netlists_and_simulation.md](netlists_and_simulation.md).
 
-[Before changing Ledare](../../AGENTS.md#before-changing-ledare) explains how to
-select entries and follow references.
+[Before changing Ledare](../../../AGENTS.md#before-changing-ledare) explains how
+to select entries and follow references.
 
 ## A block without a spec
 
@@ -2233,7 +2233,7 @@ later).
 
 Benches and specs as data files (proposals/done/measurements.md, step 5), which
 the crate `spec_format` in `ledare/spec/format` reads into its model and checks
-([bench_format.md](../bench_format.md)), and the runner, in
+([bench_format.md](../../bench_format.md)), and the runner, in
 `ledare/spec/runner`, plans ("The runner", below). For changes to the format,
 reader, checker or printer, read the entries governing the part you change.
 
@@ -3539,7 +3539,7 @@ a quantity).
 coordinate rules, track wires, pin/point labels, built-in ideal symbols, picture
 checks, SVG/PNG renderers and helper tools (`bench_places`, `bench_shift`) as
 `.schi` schematics
-([../proposals/done/schematic_geometry.md](../proposals/done/schematic_geometry.md)).
+([../proposals/done/schematic_geometry.md](../../proposals/done/schematic_geometry.md)).
 A fixture passes `check_nets_rule = false` (testbenches allow single-pin labeled
 nets for probing) and `ground_net = Some(ground)` (so ground labels render with
 the ground symbol and refuse `side`), draws `dut()` with the block's symbol or
@@ -5557,7 +5557,7 @@ layout's that builds now (it catches only post-layout reports, of a changed
 layout, and needs a reader of reports to know the layout); reading reports from
 `bazel-testlogs`, as the datasheet did (it keeps what an earlier build left, and
 Bazel can't give a test's outputs to another target).
-[Usage](../writing_a_block.md#qualification-tables).
+[Usage](../../writing_a_block.md#qualification-tables).
 
 **A change that moves some figures of a record or a README that a sweep or a
 probe wrote reruns only the tests whose results it can move, and on today's
@@ -5590,7 +5590,7 @@ the reason for a choice, it stays, as above).
 ## Sweeps
 
 **Sweeps run the block's own spec, through layout.** A sweep (`:<block>_sweep`,
-[sweeps.md](../sweeps.md)) checks variants of a block's parameters with the
+[sweeps.md](../../sweeps.md)) checks variants of a block's parameters with the
 spec's tests at all their conditions, before and after layout, with DRC, LVS and
 the sign-off checks (next entry); a sweep of a block without a layout stops
 before layout, as the block's checks do. A spec of data's tests run as its
@@ -5818,7 +5818,7 @@ a timeout (it may be the machine's load).
 **A spec bounds the area drawn from the block's layout.** A sweep or a search
 ranks the variants that a block's intent allows by its spec alone, so the spec
 states what a variant may cost as well as what it must do: without a limit on
-area, the biggest variants tend to win ([sweeps.md](../sweeps.md)). A block
+area, the biggest variants tend to win ([sweeps.md](../../sweeps.md)). A block
 without a layout has no area to bound until it has one (below). A spec test
 reads the layout's size, `layout().area` and `layout().width`: the area and
 width of the cell that the block's layout draws from the spec's parameters, its
@@ -5935,7 +5935,7 @@ the current that it draws through its ports `current_budget`, and on the
 capacitance that it presents `capacitance_budget`; and for a block that passes a
 supply on, the limit on the drop that its use's current makes from port to port
 `drop_budget`, as the power switch's
-([writing_a_block.md](../writing_a_block.md#what-the-block-costs)), so that
+([writing_a_block.md](../../writing_a_block.md#what-the-block-costs)), so that
 reports, sweeps' tables and a scorecard of what blocks cost find them alike in
 every block; labels are already the keys by which reports are compared over
 time. A label names what the limit measures or costs, never a role: the sign-off
@@ -6016,7 +6016,7 @@ that a parent places); an area test that a block without a layout passes
   block took, so that a search reads it as a budget, not as what a use requires,
   and a change that needs more raises it, with its reason.
 
-[blocks/README.md](../../blocks/README.md#area-and-power) lists each block's
+[blocks/README.md](../../../blocks/README.md#area-and-power) lists each block's
 limits and where they come from. This replaces the rule that a block whose
 README gives no context has no limit, under which only the OTAs' supply currents
 were bounded. *Rejected:* no limit where no use gives one (a search over such a
@@ -6615,25 +6615,25 @@ outputs' ratios, by key; each condition's measurement must have the same keys,
 or the runner refuses it. A spec's docstring and its README say what its layout
 and the other one give, the plain layout where it draws common centroids and the
 quad where it draws a plain pair
-([blocks/README.md](../../blocks/README.md#gradients) lists them). *Rejected:*
-each spec stating its own size, as the low-offset OTA's did (two specs of one
-die could assume two processes, and a block could assume the gradient that its
-picture passes); the PDK's descriptor, as above (it holds what the PDK
-publishes, which has no gradient, and the size is ours); the framework, beside
-the reducer's reference gradients (those are chosen for the simulator's numbers,
-linear and above its tolerances, and happen to be the same sizes; the assumption
-is the design's, which the framework doesn't make); a share per block chosen by
-what its picture gives (it would pass whatever is drawn); the mean offset's
-limit as the budget, a gradient being systematic on one die (its direction and
-size vary from die to die, as a random offset does, and the comparators' 5 mV
-mean limit is for the layout's own asymmetry); lowering the Monte Carlo limits
-to four fifths of the budget, so that the gradients' shares came out of it (a
-change of every spec's limit of its own, which the double tail's 26.3 mV after
-layout on sky130A, over four fifths of 30 mV, would fail); a separate gradient
-population per measurement, for the mirror bank's four ratios (64 simulations of
-one operating point, where 16 give all four); a measurement that returns a tuple
-or an array (its parts unnamed, where the keys name the outputs that the limits'
-labels name).
+([blocks/README.md](../../../blocks/README.md#gradients) lists them).
+*Rejected:* each spec stating its own size, as the low-offset OTA's did (two
+specs of one die could assume two processes, and a block could assume the
+gradient that its picture passes); the PDK's descriptor, as above (it holds what
+the PDK publishes, which has no gradient, and the size is ours); the framework,
+beside the reducer's reference gradients (those are chosen for the simulator's
+numbers, linear and above its tolerances, and happen to be the same sizes; the
+assumption is the design's, which the framework doesn't make); a share per block
+chosen by what its picture gives (it would pass whatever is drawn); the mean
+offset's limit as the budget, a gradient being systematic on one die (its
+direction and size vary from die to die, as a random offset does, and the
+comparators' 5 mV mean limit is for the layout's own asymmetry); lowering the
+Monte Carlo limits to four fifths of the budget, so that the gradients' shares
+came out of it (a change of every spec's limit of its own, which the double
+tail's 26.3 mV after layout on sky130A, over four fifths of 30 mV, would fail);
+a separate gradient population per measurement, for the mirror bank's four
+ratios (64 simulations of one operating point, where 16 give all four); a
+measurement that returns a tuple or an array (its parts unnamed, where the keys
+name the outputs that the limits' labels name).
 
 **Published spatial mismatch coefficients inform, but do not calibrate, the
 blocks' assumed gradient bounds.** The gradient proposal now records primary

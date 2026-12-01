@@ -37,11 +37,12 @@ The lead's decisions of 2026-12-01, which this proposal takes as given:
    that a project adopting Ledare takes, which this MR adds, each marked
    required, without which Ledare's module doesn't load, or optional, which
    Ledare works without, at worst without a sharing. This MR records the
-   principle as a decision ([decisions.md](../decisions.md), "Ledare is a Bazel
-   module that other projects use, so none of its tools, ..."; blocks.md, "All
-   blocks"). That a module outside this repository can use Ledare at all waits
-   on its packaging ([What this leaves open](#what-this-leaves-open)); until a
-   downstream fixture module builds a sweep, no step claims it.
+   principle as a decision ([decisions.md](../internal/decisions.md), "Ledare is
+   a Bazel module that other projects use, so none of its tools, ...";
+   blocks.md, "All blocks"). That a module outside this repository can use
+   Ledare at all waits on its packaging
+   ([What this leaves open](#what-this-leaves-open)); until a downstream fixture
+   module builds a sweep, no step claims it.
 
 And the lead's decision of 2026-12-01 on this proposal's Decision 9, which it
 records as decided:
@@ -1330,58 +1331,59 @@ HTTP cache's. Not scheduled.
 
 Each in the step that makes it untrue:
 
-- [specs.md, Sweeps](../decisions/specs.md#sweeps): "Sweeps run the block's own
-  spec, through layout." (specs.md:5592), which rejected "a Bazel target per
-  variant, which builds one at a time and can't be generated from a grid"
-  (:5659); and "A sweep's variants share their sessions' results within a run,
-  ..." (:5766), which rejected "the sweep's sessions as Bazel actions, through a
-  nested `bazel build`" (:5799). Steps 0, 2 and 3.
-- [specs.md, The runner](../decisions/specs.md#the-runner): "A sweep runs a spec
-  of data's tests through the runner's crate in process: ..." (:5136), which
-  rejected "the sweep's own Bazel actions" (:5180), at step 3; "The runner's
-  pool is the Python pool's rounds, ..." (:4931), whose solver actions' keys
-  hold their pool's paths, at step 2.
-- [specs.md, Measurement types](../decisions/specs.md#measurement-types): "A
-  measurement type is a program of its own, ..." (:1873), whose in-process
+- [specs.md, Sweeps](../internal/decisions/specs.md#sweeps): "Sweeps run the
+  block's own spec, through layout." (specs.md:5592), which rejected "a Bazel
+  target per variant, which builds one at a time and can't be generated from a
+  grid" (:5659); and "A sweep's variants share their sessions' results within a
+  run, ..." (:5766), which rejected "the sweep's sessions as Bazel actions,
+  through a nested `bazel build`" (:5799). Steps 0, 2 and 3.
+- [specs.md, The runner](../internal/decisions/specs.md#the-runner): "A sweep
+  runs a spec of data's tests through the runner's crate in process: ..."
+  (:5136), which rejected "the sweep's own Bazel actions" (:5180), at step 3;
+  "The runner's pool is the Python pool's rounds, ..." (:4931), whose solver
+  actions' keys hold their pool's paths, at step 2.
+- [specs.md, Measurement types](../internal/decisions/specs.md#measurement-types):
+  "A measurement type is a program of its own, ..." (:1873), whose in-process
   callers of `_compile` are data_run.py and measured.py (:1903-1913), at step 3.
-- [netlists_and_simulation.md](../decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel):
+- [netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel):
   "A pool's stages run in process through one loop, ledare/spec/stages.py, ..."
   (:1290), narrowed to the sign-off fixtures' tests at step 3 (Decision 5); "A
   solver action runs the kernel alone, ..." (:1032), its key, at step 2;
   "Merging is a Rust program, ..." (:1257), its stages.py, at step 3.
-- [verification.md](../decisions/verification.md): "A symmetry calibration's
-  populations are reduced by original sample index, ..." (:2806), whose
-  calibrations in process run in the loop of a pool's stages; and "The checks
-  that read the electromigration check's pool, ..." (:603), "A sweep and a test
-  write the same readings in process by the same programs" (:654-657). At step
-  3\.
-- [schematics.md](../decisions/schematics.md): "A variant states its parameters
-  as what differs from its block's, and outside the block's package only the
-  fields that the block exposes." (:847), at step 1, for a sweep's variants, and
-  its "no value unsets a field" (:872), with `clear`.
-- [blocks.md, All blocks](../decisions/blocks.md#all-blocks): a new entry at
-  step 0, that a sweep's variant is placed only by its own sweep's variants,
-  checked on its provider at each edge, and that `ledare_sweep` alone makes a
-  variant a sweep's, with the alias that visibility didn't stop and the public
-  `sweep` argument that a consumer could claim as the rejected alternatives.
-- [blocks.md](../decisions/blocks.md), at step 2, as the lead's decision 5 makes
-  a variant state its block's schedule: "A variant is made from its block's
-  target: ..." (:847), whose "Its simulations' schedule, which is in the
-  provider, is the block's unless it states its own" (:872) becomes that a
+- [verification.md](../internal/decisions/verification.md): "A symmetry
+  calibration's populations are reduced by original sample index, ..." (:2806),
+  whose calibrations in process run in the loop of a pool's stages; and "The
+  checks that read the electromigration check's pool, ..." (:603), "A sweep and
+  a test write the same readings in process by the same programs" (:654-657). At
+  step 3.
+- [schematics.md](../internal/decisions/schematics.md): "A variant states its
+  parameters as what differs from its block's, and outside the block's package
+  only the fields that the block exposes." (:847), at step 1, for a sweep's
+  variants, and its "no value unsets a field" (:872), with `clear`.
+- [blocks.md, All blocks](../internal/decisions/blocks.md#all-blocks): a new
+  entry at step 0, that a sweep's variant is placed only by its own sweep's
+  variants, checked on its provider at each edge, and that `ledare_sweep` alone
+  makes a variant a sweep's, with the alias that visibility didn't stop and the
+  public `sweep` argument that a consumer could claim as the rejected
+  alternatives.
+- [blocks.md](../internal/decisions/blocks.md), at step 2, as the lead's
+  decision 5 makes a variant state its block's schedule: "A variant is made from
+  its block's target: ..." (:847), whose "Its simulations' schedule, which is in
+  the provider, is the block's unless it states its own" (:872) becomes that a
   variant states its block's count where it isn't the default, checked as
   `has_layout` is, and whose rejected "its block's schedules copied at loading
   time" (:899), "as no target's existence depends on them", goes, as the stages'
   targets now do; and "A block is its schematic, bench and spec, and its layout
   once drawn." (:71), whose variant may "state its own schedule (`simulations`)"
   (:107).
-- [Netlists and simulation, Running bench measurements in Bazel](../decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel):
+- [Netlists and simulation, Running bench measurements in Bazel](../internal/decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel):
   a new entry at step 2, the lead's decision 5, that a variant states its pools'
   number of stages where its block's isn't Ledare's default and its analysis
   checks it, with the stages walked at analysis, its required experimental flag
   and its cost, as the rejected alternative.
-- [decisions.md](../decisions.md)'s "Bench solver work is declared before checks
-  run. ... Canonical requests share solver actions across callers" (:207), which
-  step 2 makes true across pools and stages.
+- [decisions.md](../internal/decisions.md)'s "Bench solver work is declared
+  before checks run. ... Canonical requests share solver actions across callers"
+  (:207), which step 2 makes true across pools and stages.
 
 ## What this leaves open
 
@@ -1428,10 +1430,10 @@ Each in the step that makes it untrue:
 
 ## How it relates to other work
 
-- **[decisions.md](../decisions.md)'s "Ledare is a Bazel module that other
-  projects use, so none of its tools, ...",** which this MR adds with its full
-  entry in blocks.md's "All blocks": the sweep's mechanisms are properties of
-  their targets, not of a package's path, and its settings are
+- **[decisions.md](../internal/decisions.md)'s "Ledare is a Bazel module that
+  other projects use, so none of its tools, ...",** which this MR adds with its
+  full entry in blocks.md's "All blocks": the sweep's mechanisms are properties
+  of their targets, not of a package's path, and its settings are
   project_template/.bazelrc's, the one that the module needs to load marked
   required, the others optional.
 - **[measurement_api.md](done/measurement_api.md):** its "The Python that step 8

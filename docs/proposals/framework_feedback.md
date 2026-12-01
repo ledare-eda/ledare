@@ -6,7 +6,8 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: what building blocks taught us about Ledare
 
 Status: a list, not one design. When an item is done, remove it here and record
-any decision in [decisions/](../decisions); git keeps this list's history.
+any decision in [decisions/](../internal/decisions); git keeps this list's
+history.
 
 An entry is here for one of four reasons: a wrong result that every check
 passed, a cost that several blocks or merge requests paid, reruns that cost
@@ -150,7 +151,7 @@ had isn't recorded: it comes back if it costs again.
   `.bench` can set its own condition with `at = pvt(...)`. The runner uses that
   condition as stated. *Proposal:* apply the same cap to explicit measurement
   conditions and report the requested and applied supply when they differ.
-  [Runner conditions](../decisions/specs.md#the-runner).
+  [Runner conditions](../internal/decisions/specs.md#the-runner).
 
 - **A run between two vias can collapse while a rail extends in its place**
   (commit 18d176680). In an earlier Miller OTA layout, an `m2` run between a
@@ -311,10 +312,10 @@ had isn't recorded: it comes back if it costs again.
     at that run's load. Timing one action alone took its command line from
     `bazel aquery --output=jsonproto`, run by hand in the execution root.
 
-  [Measuring a pool](../simulations.md#measuring-a-pool) describes the logs and
-  how to fetch a pool's cached requests. *Proposal:* one binary in tools/,
-  `bazel run //tools:reruns -- <targets>`, that builds the targets with an
-  execution log and prints, by mnemonic and target, the spawns that ran and
+  [Measuring a pool](../internal/simulations.md#measuring-a-pool) describes the
+  logs and how to fetch a pool's cached requests. *Proposal:* one binary in
+  tools/, `bazel run //tools:reruns -- <targets>`, that builds the targets with
+  an execution log and prints, by mnemonic and target, the spawns that ran and
   those that a cache served, with their times; that compares two logs' spawns,
   or two output trees' pools, by digest; and that runs named actions again alone
   under `time`, for a merge request's "what reruns" to quote.

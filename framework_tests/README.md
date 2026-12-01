@@ -9,7 +9,7 @@ Tests in [`private/`](private/BUILD.bazel) use blocks as realistic specimens to
 check Ledare. The dependencies run from these tests to `blocks` to `ledare`.
 Visibility enforces that direction (`//blocks:users`). See "Tests of Ledare that
 need real blocks are in framework_tests" in
-[decisions/blocks.md](../docs/decisions/blocks.md).
+[decisions/blocks.md](../docs/internal/decisions/blocks.md).
 
 The [public API tests](public_api/BUILD.bazel) exercise measurement types from a
 subpackage outside `//ledare:users`.
@@ -58,7 +58,7 @@ What belongs here, for any block:
   (`double_tail_procedural_test`). A block's own golden pins its parameters
   only. See "The stick-diagram and procedural layouts' size variants are
   Ledare's tests, of three changes" in
-  [decisions/layout_library.md](../docs/decisions/layout_library.md);
+  [decisions/layout_library.md](../docs/internal/decisions/layout_library.md);
 - the tools run on a real block, as `sweep_inverter_test` sweeps the inverter,
   and `sweep_buffer_test` the buffer from the arguments that its target writes,
   whose variant with a wider second stage places a cell that no target declares;

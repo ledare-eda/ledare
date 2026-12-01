@@ -10,10 +10,10 @@ crate `rows`'s, with all that it reads, behind two PyO3 extensions, and `Layout`
 places through one call on messages, `place(PlaceRequest) -> PlaceResult`; the
 Stick front end reads a row's pattern and checks a declaration with the same
 crate. No layout moved. The decisions are in
-[decisions/rows.md](../../decisions/rows.md) ("The rows' placement is a package
-of its own, ..." lists the crates and the extensions),
-[decisions/layout_library.md](../../decisions/layout_library.md) (the port's
-state, and "A value type's data may be in both languages, ...") and
+[decisions/rows.md](../../internal/decisions/rows.md) ("The rows' placement is a
+package of its own, ..." lists the crates and the extensions),
+[decisions/layout_library.md](../../internal/decisions/layout_library.md) (the
+port's state, and "A value type's data may be in both languages, ...") and
 decisions/pdks_and_tools.md (the extensions' build). The rest of the core moves
 later ([Open questions](#open-questions)); the lowering moved as
 [lowering_in_rust.md](lowering_in_rust.md) records.
@@ -80,16 +80,16 @@ What changed from the plan:
   carry the statements and the circuit's symmetry.
 
 The rows' placement (`//ledare/layout/rows:placement`,
-[decisions/rows.md](../../decisions/rows.md)) moves to Rust, with everything
-that it reads and that other Python reads too: the rules, the spacing, the
-devices' drawing, the tap distance, and the rows' gaps and facing. Each moves
-behind an in-process Python extension, and its Python module becomes a wrapper
-that calls it, with its functions and types as they are, so that no logic is
-written twice and Python's tests test the Rust. This begins the port of the
-layout's geometric core that
-[decisions/layout_library.md](../../decisions/layout_library.md) decides ("The
-layout's geometric core moves to Rust in stages, from the rows' placement,
-..."), which this proposal's first step edits. No layout moves.
+[decisions/rows.md](../../internal/decisions/rows.md)) moves to Rust, with
+everything that it reads and that other Python reads too: the rules, the
+spacing, the devices' drawing, the tap distance, and the rows' gaps and facing.
+Each moves behind an in-process Python extension, and its Python module becomes
+a wrapper that calls it, with its functions and types as they are, so that no
+logic is written twice and Python's tests test the Rust. This begins the port of
+the layout's geometric core that
+[decisions/layout_library.md](../../internal/decisions/layout_library.md)
+decides ("The layout's geometric core moves to Rust in stages, from the rows'
+placement, ..."), which this proposal's first step edits. No layout moves.
 
 ## Why
 
@@ -353,8 +353,8 @@ MR 10.4. (MR 10.5, which 12 waited for, has merged.)
   comparison that held the two alike were deleted
   ([lowering_in_rust.md](lowering_in_rust.md)).
 - **The value types in Rust for Python:** see
-  [layout_library.md](../../decisions/layout_library.md#the-layout-library), "A
-  value type's data may be in both languages, ...", for the open question.
+  [layout_library.md](../../internal/decisions/layout_library.md#the-layout-library),
+  "A value type's data may be in both languages, ...", for the open question.
 
 ## Not chosen
 

@@ -31,7 +31,7 @@ _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 #   serializes canonical pin labels/geometry — even though both planned
 #   byte-identical simulation requests).
 # - `_EXPECTED_MANIFEST_SHA256` was recorded again when every deck gained the
-#   capture of its operating point (docs/decisions/netlists_and_simulation.md,
+#   capture of its operating point (docs/internal/decisions/netlists_and_simulation.md,
 #   "Every simulation keeps an operating point ..."): the manifest names each
 #   session by its request's digest, which covers the deck. The planned
 #   operating_point requests and the hooks' spec kept their bytes.

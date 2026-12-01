@@ -113,7 +113,7 @@ Out of scope, each to be designed when a block needs it:
   stack at one place in a row of a larger stack is a subcell.
 - **A cell is a child block's or a subcell's.** A child's is the cell that its
   own target drew, given as data, as today
-  ([decisions/layout_library.md, Hierarchy and pins](../../decisions/layout_library.md#hierarchy-and-pins)).
+  ([decisions/layout_library.md, Hierarchy and pins](../../internal/decisions/layout_library.md#hierarchy-and-pins)).
   A subcell's is the cell that a `def` of the block's own diagram drew.
 - **One solve for the block's own layout, and one per def placed in the
   variant.** The lowering moves a row of cells as it moves any row and never
@@ -132,7 +132,7 @@ Out of scope, each to be designed when a block needs it:
 | A child block | alone, in its own target | a module, parameters, requirements, a spec |
 
 This is the rule that a child's layout never depends on its parent
-([decisions/layout_library.md, Composition](../../decisions/layout_library.md#composition)),
+([decisions/layout_library.md, Composition](../../internal/decisions/layout_library.md#composition)),
 kept, and applied one level further down.
 
 ## Phase 1: child blocks in a diagram
@@ -403,7 +403,7 @@ where no row has transistors is relaxed for it.
 The schematic's intents and their checks don't change. The symmetry test
 compares the block's flat extracted netlist through the schematic's mirror map,
 whatever drew the cell
-([decisions/verification.md](../../decisions/verification.md#the-symmetry-test)).
+([decisions/verification.md](../../internal/decisions/verification.md#the-symmetry-test)).
 What a diagram states is how the symmetry is built, and a cell is rigid: a
 statement can compare a cell's pins and can't move them.
 
@@ -479,8 +479,9 @@ pins were 300 nm; `connect` let its pad overhang them. On gf180mcuD the pad is
 - **A child that a parent lands on draws its pins a pad wide,** by
   `column(..., width = ...)`: the inverter's m3 pin columns are 330 nm wide on
   sky130A. It changes that child's goldens and nothing of the lowering
-  ([decisions/routing.md](../../decisions/routing.md#stick-diagrams), "A block
-  whose pins a parent lands on draws its pin columns a via's pad wide, ...").
+  ([decisions/routing.md](../../internal/decisions/routing.md#stick-diagrams),
+  "A block whose pins a parent lands on draws its pin columns a via's pad wide,
+  ...").
 - *Rejected:* **a cell's pin takes a pad that overhangs it,** which the lowering
   would prove apart from what faces it, as `connect`'s checks do. The lowering
   rejects that proof for a row of resistors' terminals, and the fill exclusion
@@ -674,8 +675,8 @@ PDK.
   (rows/place_rows.rs), so it applies to the block's whole assembled drawing,
   the subcells' among it: the root's authority, not a waiver merged from a cut.
   The front end refuses a def's waiver of a group that it doesn't draw whole
-  (S1; [decisions/routing.md](../../decisions/routing.md), "A subcell's part is
-  a cut of its block's circuit, ...").
+  (S1; [decisions/routing.md](../../internal/decisions/routing.md), "A subcell's
+  part is a cut of its block's circuit, ...").
 - **Matched gates across hierarchy** were built after Phase 2, in five MRs: a
   block's `same_metal` names its subcells' devices, and G13 keeps off their
   gates (commit 0d4b27d13); the rows record placed blocks' matched groups
@@ -896,7 +897,7 @@ graph; the symmetry statements as words, as `image` and `correspondence` write
 the same correspondences; `pass_through` and `unordered`; and the routing view
 and the edit tools, which read diagrams alone. The guide is
 [procedural_layouts.md](../../procedural_layouts.md), and the decisions are
-[decisions/routing.md, Procedural layouts](../../decisions/routing.md#procedural-layouts).
+[decisions/routing.md, Procedural layouts](../../internal/decisions/routing.md#procedural-layouts).
 
 ## What the code does today
 
@@ -1201,8 +1202,8 @@ place children".
   of two cuts that a statement requires, as geometry that it can't draw, without
   the diagram's line. A front end that knows each cell's pins, layers and edges,
   and refuses such joins where the diagram is checked, is deferred (step 5,
-  [decisions/routing.md](../../decisions/routing.md#stick-diagrams), "A block's
-  stick diagram is drawn by a chain of build actions, ...").
+  [decisions/routing.md](../../internal/decisions/routing.md#stick-diagrams), "A
+  block's stick diagram is drawn by a chain of build actions, ...").
 - **A cut in a block with pairs.** Nothing holds symmetry across a cut, so each
   pin there is planned as an image or doubled
   ([Symmetry across a cut](#symmetry-across-a-cut)), and what is missed shows
@@ -1250,26 +1251,26 @@ place children".
 No entry is edited by this proposal; each step edits those that it changes, in
 the MR that changes what the entry governs.
 
-- [decisions/blocks.md](../../decisions/blocks.md#all-blocks), "A block's layout
-  is its stick diagram, its procedural layout or Python, ...": a diagram draws a
-  block with children (step 5) and a script one (step 17); a diagram places its
-  subcells, and a block's `subcell_depth` bounds their nesting (step 11), and a
-  script's too (step 21).
-- [decisions/layout_library.md](../../decisions/layout_library.md#hierarchy-and-pins),
+- [decisions/blocks.md](../../internal/decisions/blocks.md#all-blocks), "A
+  block's layout is its stick diagram, its procedural layout or Python, ...": a
+  diagram draws a block with children (step 5) and a script one (step 17); a
+  diagram places its subcells, and a block's `subcell_depth` bounds their
+  nesting (step 11), and a script's too (step 21).
+- [decisions/layout_library.md](../../internal/decisions/layout_library.md#hierarchy-and-pins),
   "Blocks side by side are as close as the rules between their shapes allow."
   and "A run of `connect` calls, ...": the first became the rows' placement's,
   and the second went with `connect` (step 9, done). "A layout is a cell per
   module: ..." gains what a subcell is: a finished child through its placer's
   checks, flattened as `finish`'s last step, its records kept in their scopes,
   so that a cut has no cell of its own (step 11).
-- [decisions/layout_library.md](../../decisions/layout_library.md#resistors-capacitors-and-diodes),
+- [decisions/layout_library.md](../../internal/decisions/layout_library.md#resistors-capacitors-and-diodes),
   "MIM capacitors keep their width along x.": it gains the figures swapped in
   the reference for a subcell turned a quarter (step 11).
-- [decisions/routing.md, Stick diagrams](../../decisions/routing.md#stick-diagrams):
+- [decisions/routing.md, Stick diagrams](../../internal/decisions/routing.md#stick-diagrams):
   a section for the row of cells and its statements (steps 1 to 4), and one for
   subcells: the `def`, its scopes, its part as a cut and the build's chains
   (steps 10 and 11).
-- [decisions/routing.md, Procedural layouts](../../decisions/routing.md#procedural-layouts):
+- [decisions/routing.md, Procedural layouts](../../internal/decisions/routing.md#procedural-layouts):
   the section's opening and "A layout in code is a procedural layout: ..." gain
   a script's children and subcells (steps 17 and 20); "A script's program is a
   function of no parameters, `def layout():`, ..." is new (step 14); "Where a
@@ -1282,17 +1283,17 @@ the MR that changes what the entry governs.
   two build actions, ..." gains the children's cells and the subcells (steps 17
   and 21); "A script's `collect` makes a via of its own at each terminal, ..."
   gains facing contacts landed on one via by an access (step 22). In
-  [Stick diagrams](../../decisions/routing.md#stick-diagrams), "The rules that
-  hold a call tree of subcells together are one crate's, ..." is new (step 16),
-  and "A diagram's subcells are drawn by chains of their own, ..." covers a
-  script's (step 21).
-- [decisions/rows.md](../../decisions/rows.md#rows): the row of cells, and a
-  frame of cells with a rail (step 2).
-- [decisions.md](../../decisions.md), "A child's layout never depends on its
-  parent." and "Routing is authored on placed terminals, ...": a line each for
-  subcells and for a parent's diagram. That the block's front end checks the
-  nets across a cut from the whole circuit, not from the subcells' pins, is
-  worded there too (step 10).
+  [Stick diagrams](../../internal/decisions/routing.md#stick-diagrams), "The
+  rules that hold a call tree of subcells together are one crate's, ..." is new
+  (step 16), and "A diagram's subcells are drawn by chains of their own, ..."
+  covers a script's (step 21).
+- [decisions/rows.md](../../internal/decisions/rows.md#rows): the row of cells,
+  and a frame of cells with a rail (step 2).
+- [decisions.md](../../internal/decisions.md), "A child's layout never depends
+  on its parent." and "Routing is authored on placed terminals, ...": a line
+  each for subcells and for a parent's diagram. That the block's front end
+  checks the nets across a cut from the whole circuit, not from the subcells'
+  pins, is worded there too (step 10).
 
 ## Not chosen
 
@@ -1306,7 +1307,7 @@ the MR that changes what the entry governs.
   leaf already.
 - **Placement free of rows,** each cell with a place of its own and stated
   relations: wires would need coordinates or a router, which
-  [decisions/layout_library.md](../../decisions/layout_library.md#hierarchy-and-pins)
+  [decisions/layout_library.md](../../internal/decisions/layout_library.md#hierarchy-and-pins)
   rejected for blocks of blocks as hard to keep predictable.
 - **A solve that reaches into a cell,** or over a tree of nested frames: a
   larger solve, where the solver is already slow on the largest leaf.

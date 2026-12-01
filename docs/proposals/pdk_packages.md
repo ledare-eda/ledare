@@ -70,13 +70,13 @@ Out of scope:
 - **Loading Ledare from another Bazel module.** That is a project of its own.
   Three parts of it have merged since this was proposed: Ledare's block macros
   bind their own labels with `Label(...)` (commit 4867140b2;
-  [blocks.md](../decisions/blocks.md#all-blocks), "Block macros bind their own
-  dependencies in Ledare's repository."), Ledare's programs find their runfiles
-  in the repository that owns them, not under `_main/` (commit 39f1a5b42), and a
-  downstream module can build the pinned OR-Tools without an override (commit
-  c36513f8b). What remains of it, visibility and the root module's patches and
-  `.bazelrc` at least, is no part of this proposal, which doesn't make any of it
-  worse.
+  [blocks.md](../internal/decisions/blocks.md#all-blocks), "Block macros bind
+  their own dependencies in Ledare's repository."), Ledare's programs find their
+  runfiles in the repository that owns them, not under `_main/` (commit
+  39f1a5b42), and a downstream module can build the pinned OR-Tools without an
+  override (commit c36513f8b). What remains of it, visibility and the root
+  module's patches and `.bazelrc` at least, is no part of this proposal, which
+  doesn't make any of it worse.
 - **A second simulator, extractor or DRC engine.** The interfaces allow one. No
   step builds one.
 - **Choosing a PDK by configuration.** See [Not chosen](#not-chosen).
@@ -100,8 +100,8 @@ Three things are already in place:
 
 - **PDK selection is per target.** A block has targets of its own for each PDK
   that its parameter files are keyed by
-  ([pdks_and_tools.md](../decisions/pdks_and_tools.md#pdks), "PDK selection per
-  target, not a global flag").
+  ([pdks_and_tools.md](../internal/decisions/pdks_and_tools.md#pdks), "PDK
+  selection per target, not a global flag").
 - **Ledare's Python names no PDK,** which an aspect holds (the same file,
   "Ledare's Python names no PDK: ...").
 - **The deck compilation is a step of its own.** A measurement type plans in
@@ -167,8 +167,8 @@ ledare_pdk(
 file does today, and returns `PdkInfo`. Each field is a file or a tool of its
 own, so that an action takes what it reads and an edit of one file reruns its
 readers alone, as today's separate targets arrange
-([pdks_and_tools.md](../decisions/pdks_and_tools.md#pdks), "DRC, LVS and
-extraction depend on the PDK's files that their tools read, ...").
+([pdks_and_tools.md](../internal/decisions/pdks_and_tools.md#pdks), "DRC, LVS
+and extraction depend on the PDK's files that their tools read, ...").
 
 | Field | What |
 | -- | -- |
@@ -188,8 +188,8 @@ the PDK's libraries beside it, under names that follow from its own
 label with one helper, in place of today's string formatting. The helper doesn't
 wrap them in `Label(...)`, which would bind them to Ledare's repository: a PDK's
 label is the caller's, and resolves in the caller's package, as the entry of
-[blocks.md](../decisions/blocks.md#all-blocks) named under [Scope](#scope) has a
-caller's label strings do.
+[blocks.md](../internal/decisions/blocks.md#all-blocks) named under
+[Scope](#scope) has a caller's label strings do.
 
 The PDK's own tests move with it, each a macro of Ledare's that the package
 calls: the descriptor's file test, the conformance suite, and the tests of the
@@ -443,7 +443,7 @@ Compile and solve are apart so that an edit of a translator reruns the
 compilation alone, and a simulation only where its request's bytes changed. A
 solver action's key holds its request's bytes, the models and the solve program,
 as today
-([netlists_and_simulation.md](../decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel),
+([netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel),
 "A solver action runs the kernel alone, ...").
 
 The solve program writes its results in a container of Ledare's, so that they
@@ -591,8 +591,8 @@ through the two programs alone:
 - that results before and after a session is shared are the same.
 
 These are today's suite's cases
-([pdks_and_tools.md](../decisions/pdks_and_tools.md#pdks), "Every PDK passes a
-conformance suite."), with the two on what shares a session added.
+([pdks_and_tools.md](../internal/decisions/pdks_and_tools.md#pdks), "Every PDK
+passes a conformance suite."), with the two on what shares a session added.
 
 The tests that read the models' text, as today's suite partly does, are the
 ngspice simulator's own.
@@ -672,28 +672,28 @@ Each entry is rewritten by the step that changes it, not by this proposal.
 
 | Entry | Change | Step |
 | -- | -- | -- |
-| [decisions.md](../decisions.md), "Ledare's reusable framework logic and tools live in `ledare`; ..." | Adds that a PDK is a package of its own, which `ledare` uses only from tests | 1 |
+| [decisions.md](../internal/decisions.md), "Ledare's reusable framework logic and tools live in `ledare`; ..." | Adds that a PDK is a package of its own, which `ledare` uses only from tests | 1 |
 | "Ledare's Python names no PDK." | Its rule stands. Its reason, that a new PDK is added by data alone, is replaced: a new PDK is a package, with data and the tools that it names. `ledare/pdk`'s BUILD file holds no PDK's targets, and the aspect reads the names from its label flag | 1 |
 | "Every PDK answers every hazard of `Signoff`: ..." | Replaced: a PDK lists its checks, and may list one as unimplemented with a reason. The second sentence, on figures that the foundry didn't publish, stands | 2 |
 | "A block without a spec, or that lists a shortfall of `drc`, ... is unfinished" | The PDK's list says which checks' shortfalls mark a block unfinished; an unimplemented check marks none. A shortfall of `postlayout` does on every PDK, as Ledare's invariant | 2 |
 | "Every layout is checked by signoff DRC and LVS." | By LVS, and by the DRC that its PDK lists | 2 |
 | "A PDK's rules index moves with its checks, drawable features and techniques." | Its validator reads the PDK's list, not `CHECKS` | 2 |
-| [verification.md](../decisions/verification.md), "The DRC package configures each PDK's decks and its own rules; Ledare checks every layout with all of them." | Ledare checks every layout with the decks that its PDK's list names; the package's runner configures no PDK | 2, 3 |
+| [verification.md](../internal/decisions/verification.md), "The DRC package configures each PDK's decks and its own rules; Ledare checks every layout with all of them." | Ledare checks every layout with the decks that its PDK's list names; the package's runner configures no PDK | 2, 3 |
 | "A check's accepted shortfalls and opt-outs live in the target's exceptions file; ..." | Stands. The file is validated against the PDK's list, not `CHECKS` | 2 |
 | "What a PDK doesn't publish, Ledare estimates ..." | The estimates are the PDK package's, in its files, and results name them so | 2, 4 |
 | "Ledare writes the external SPICE that ngspice reads, ..." | The ngspice simulator's. The circuit holds structured devices | 3, 6 |
 | "What holds Ledare's estimate of each finger's stress is what ngspice simulated: ..." | The ngspice simulator computes it and writes it into the results; the runner still refuses a round on it and the report keeps it, as a record that Ledare doesn't interpret | 6 |
-| [specs.md](../decisions/specs.md), "The runner plans a spec check as calls on its types' programs: ..." | The deck compilation is the PDK's compile program, of a session, after what shares it is decided | 6 |
-| [netlists_and_simulation.md](../decisions/netlists_and_simulation.md), "Requests that differ only in their testbenches' own sources' DC values ..." | What shares a session is decided on the plans' data, not on the decks' lines | 6 |
+| [specs.md](../internal/decisions/specs.md), "The runner plans a spec check as calls on its types' programs: ..." | The deck compilation is the PDK's compile program, of a session, after what shares it is decided | 6 |
+| [netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md), "Requests that differ only in their testbenches' own sources' DC values ..." | What shares a session is decided on the plans' data, not on the decks' lines | 6 |
 | "Results are reproducible, including mismatch and extraction." | Stands, and becomes part of the simulator's contract, which conformance holds | 6 |
 
 The area entries that these summarize, in
-[pdks_and_tools.md](../decisions/pdks_and_tools.md) and
-[netlists_and_simulation.md](../decisions/netlists_and_simulation.md), change
-with them. The entries about how ngspice's decks and models are written become
-the ngspice simulator's own decisions, in a file of its package, as the DRC
-package keeps its own. `third_party/drc/docs/decisions.md` changes in step 3:
-the package names no PDK.
+[pdks_and_tools.md](../internal/decisions/pdks_and_tools.md) and
+[netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md),
+change with them. The entries about how ngspice's decks and models are written
+become the ngspice simulator's own decisions, in a file of its package, as the
+DRC package keeps its own. `third_party/drc/docs/decisions.md` changes in step
+3: the package names no PDK.
 
 ## Risks
 

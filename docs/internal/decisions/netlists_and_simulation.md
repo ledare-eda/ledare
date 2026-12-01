@@ -9,8 +9,8 @@ Netlisting, the simulator, how Monte Carlo samples deal each device's mismatch,
 and how bench measurements, Monte Carlo populations and gradient cases run in
 Bazel. How a spec uses gradients is in [specs.md](specs.md).
 
-[Before changing Ledare](../../AGENTS.md#before-changing-ledare) explains how to
-select entries and follow references.
+[Before changing Ledare](../../../AGENTS.md#before-changing-ledare) explains how
+to select entries and follow references.
 
 ## Netlists
 
@@ -506,7 +506,7 @@ operating point on the block's schematic and on the bench's fixture at every
 simulated condition, before and after layout, from the simulations that the
 checks ran. After each seed's analyses, in the request's own lines, the deck
 writes `<seed>_op.raw`, `<seed>_devices.show` and, after each `Noise` analysis,
-`<seed>_<index>_noise.raw`, which [simulations.md](../simulations.md), "What
+`<seed>_<index>_noise.raw`, which [simulations.md](../../simulations.md), "What
 every simulation keeps of its operating point", describes to the byte
 (`captured` in ledare/sim/compile/deck.rs): `destroy all`; a `save` of the inner
 nets, which adds to the deck's list; an `op` at the last analysis's tolerance

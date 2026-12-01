@@ -351,7 +351,7 @@ message Intent {
 // pushes into it as it turns off. It is `numerator` / `denominator` as
 // wide as the switch, at its length, and stands beside it, sharing the
 // diffusion on `node` (see "A dummy switch is a device of the schematic,
-// ..." in docs/decisions/schematics.md).
+// ..." in docs/internal/decisions/schematics.md).
 message DummySwitch {
   string dummy = 1;
   string switch = 2;
@@ -378,7 +378,7 @@ message Aggressor {
 // A net whose edges the block's use needs fast, as a comparator's clock,
 // which the speed-critical fanout check holds to the PDK's figure of the
 // gates that one net may drive (GF180MCU's 14.1.4.1 c; see "A block states
-// its speed-critical nets, ..." in docs/decisions/schematics.md).
+// its speed-critical nets, ..." in docs/internal/decisions/schematics.md).
 message SpeedCritical {
   string net = 1;
 }
@@ -389,7 +389,7 @@ message SpeedCritical {
 // it, has its cuts drawn and held as a matched device's, by the PDK's
 // figure for them (GF180MCU's CO.6iii, Vn.3iii and Vn.4iii, SKY130's
 // TCONOVLP; see "A block states its resistance-critical nets, ..." in
-// docs/decisions/schematics.md).
+// docs/internal/decisions/schematics.md).
 message ResistanceCritical {
   string net = 1;
 }
@@ -398,7 +398,7 @@ message ResistanceCritical {
 // its source or its drain, with why, as a block's sources say: the layout
 // marks its diffusion by the PDK's layer for it and stands it in a guard
 // ring, and the voltage check holds it to the statement. See GF180MCU
-// §14.3 and the forward-biased junction decision in docs/decisions/schematics.md.
+// §14.3 and the forward-biased junction decision in docs/internal/decisions/schematics.md.
 message ForwardBiased {
   // A MOSFET of the module, by its name.
   string device = 1;
@@ -412,7 +412,7 @@ message ForwardBiased {
 // check holds at its class's least length to its figures, as GF180MCU's
 // 14.1.4.1 b asks a longer channel of one at a high V_DS (see "A block
 // states its aging-critical devices, ..." in
-// docs/decisions/schematics.md).
+// docs/internal/decisions/schematics.md).
 message AgingCritical {
   string device = 1;
 }
@@ -420,7 +420,7 @@ message AgingCritical {
 // Devices or instances with explicit geometric and electrical intents:
 // two or more parts of one kind, each a whole number of one unit (see "A
 // matched group is two or more parts of one kind and one unit" in
-// docs/decisions/schematics.md). Members of different numbers of units state
+// docs/internal/decisions/schematics.md). Members of different numbers of units state
 // a ratio, such as a current mirror's 1 : 2. A part may be in more than one
 // group. Intents on the same members are combined additively.
 message MatchGroup {

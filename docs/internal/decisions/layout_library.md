@@ -12,8 +12,8 @@ extraction in [verification.md](verification.md).
 
 For a layout library change, also scan [The layout library](#the-layout-library)
 for applicable entries, including when a more specific topic applies.
-[Before changing Ledare](../../AGENTS.md#before-changing-ledare) explains how to
-select entries and follow references.
+[Before changing Ledare](../../../AGENTS.md#before-changing-ledare) explains how
+to select entries and follow references.
 
 ## The layout library
 
@@ -1632,7 +1632,7 @@ symmetry, common centroid, interdigitation, dummies, crossing styles, pin
 placement, guard rings. A block offers its alternatives as choices in its
 parameters, and a sweep compares them after layout. An agent, perhaps with a
 solver, can then explore a block's sizes and techniques together (see
-[concepts.md](../concepts.md#where-layout-is-going-techniques-stated-not-drawn)).
+[concepts.md](../../concepts.md#where-layout-is-going-techniques-stated-not-drawn)).
 Each technique comes with a way to state it; the library's rule that draws it; a
 check, made from the drawn cell, that the layout does it; and something that
 rewards it: a model in simulation, or until there is one, intent in the
@@ -2508,7 +2508,7 @@ The edges are the cell's own, before a parent turns it. That is intent, which
 the layout's technique must keep, so it is in the schematic, as symmetric and
 mirrored pairs are (the schematic declares what must hold and the layout chooses
 techniques that satisfy it; see
-[concepts.md](../concepts.md#symmetry-and-matching)): a search varies how far
+[concepts.md](../../concepts.md#symmetry-and-matching)): a search varies how far
 pins reach within the edges that the schematic declares, and can't settle on
 pins that serve no parent; a port without an edge has the pins that its layout
 draws, which a sweep changes only by choosing another layout. A parent reads it
@@ -2662,7 +2662,7 @@ leaves it open, clear of the capacitors' plates ("Pins are the ports of a
 block's cell, on its edges' reach"). A stick diagram takes a rail on to the edge
 with its `to` and exports it with its `pin`, and a strap by a column beside it
 with `pin = True`
-([stick_format.md, Edges and pins](../stick_format.md#edges-and-pins)).
+([stick_format.md, Edges and pins](../../stick_format.md#edges-and-pins)).
 *Rejected:* supplies as signal pins over the cell's height (a parent's wire then
 runs over the cell, and every block's supply columns cost a column each); a ring
 around each cell (a parent can abut two rings only by doubling them, and a
@@ -3030,7 +3030,7 @@ and **Nets** highlighting (including nets routed inside placed child blocks).
 `bazel run //ledare/view/layout:gds_view` invokes the same unified viewer in
 Mask-only mode on any bare GDS file, hiding the tab bar and inspector as well
 when no metadata is supplied. The full layout view
-([routing_view.md](../proposals/done/routing_view.md)), `<block>_<pdk>_view`,
+([routing_view.md](../../proposals/done/routing_view.md)), `<block>_<pdk>_view`,
 adds Logical and Proportional modes over the same Mask renderer. Every
 standalone page holds its style, data, bundled script, and Alpine (once, after
 the fragment) inline and loads nothing, so it opens from `bazel-bin` and shows
@@ -3271,7 +3271,7 @@ edge, which bounds no gap, is a hard limit where the lowering can't move the row
 and order only where it can.** The user's decision of 2026-11-26, after reading
 the view on a real block: the view called every row's edge a "hard wall", though
 the lowering chooses the gaps between rows unless the layout pins them
-([lowering.md](../lowering.md), the table of choices, "A gap between native
+([lowering.md](../../lowering.md), the table of choices, "A gap between native
 rows"), so that a track's limit at a row moved as a neighbouring track's does,
 and the view drew the two differently. A gap's mode is the rows' own statement,
 `Rows.stated`, which the view's `--rows` holds and which the view reads as the

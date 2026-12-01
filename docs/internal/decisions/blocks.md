@@ -11,8 +11,8 @@ alternatives.
 
 For a block change, start with [All blocks](#all-blocks) and the block's own
 section if it has one. Read the entries that govern the edit.
-[Before changing Ledare](../../AGENTS.md#before-changing-ledare) explains how to
-select entries and follow references.
+[Before changing Ledare](../../../AGENTS.md#before-changing-ledare) explains how
+to select entries and follow references.
 
 ## All blocks
 

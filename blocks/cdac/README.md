@@ -22,7 +22,7 @@ substrate, which the top plate's parasitic capacitance is to.
   are a matched group at the precise level, as a DAC's are: their ratios set its
   linearity (see "Matching helpers and overrides" in `docs/intents.md` and
   "Blocks declare their groups at the levels their targets ask for" in
-  `docs/decisions/blocks.md`).
+  `docs/internal/decisions/blocks.md`).
 - `cdac.bench` and its type, CapacitorWeights
   (`measurements/capacitor_weights.py`): each bit's weight, the fraction of a
   step on its bottom plate that reaches the floating top plate, C_k / (C_total +
@@ -205,7 +205,7 @@ GF180MCU's models vary its MIM capacitors with the die alone, which moves the
 gain and not the steps, so their mismatch on gf180mcuD is one that Ledare gives
 them from the PDK's matching figure, read as 3 sigma of two capacitors'
 difference: a 5 µm unit's 1.05 % (sigma)
-([decisions/netlists_and_simulation.md](../../docs/decisions/netlists_and_simulation.md)).
+([decisions/netlists_and_simulation.md](../../docs/internal/decisions/netlists_and_simulation.md)).
 Before and after layout the samples are the same: each unit's random value
 depends on the sample and its identity (ledare/sim/mismatch.py), and a schematic
 capacitor of multiplier 2^k takes its units' values summed over the root of

@@ -12,9 +12,9 @@ and marks over its box that keep a chip's fill, or a parent's, off it.
 [What it costs](#what-it-costs) the extraction and simulation. It reverses
 proposals/done/signoff.md's "What is the chip's" for fill, which is now the
 block's; density stays the chip's to check. The decisions are in
-[decisions/](../../decisions): "A block carries its own fill, ..." and "A block
-states where the foundry's fill is kept out, ..." in layout_library.md, "A
-block's fill is extracted as floating metal, ..." in verification.md, and
+[decisions/](../../internal/decisions): "A block carries its own fill, ..." and
+"A block states where the foundry's fill is kept out, ..." in layout_library.md,
+"A block's fill is extracted as floating metal, ..." in verification.md, and
 "Ledare patches a PDK's fill generator and Magic's reading of its marks, ..." in
 pdks_and_tools.md. It is [pdk_rules.md](pdk_rules.md)'s G30.
 

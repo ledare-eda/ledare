@@ -13,19 +13,20 @@ them, and routing, which its front end reads and checks and the framework's
 build actions draw, a block's default layout wherever a diagram can state it,
 and procedural layouts, Starlark scripts that build the same IR by a program,
 which a Rust host evaluates and the same drawing step draws. See
-[lowering.md](../lowering.md), [layout.md, Rows](../layout.md#rows),
-[stick_format.md](../stick_format.md) and
-[procedural_layouts.md](../procedural_layouts.md) for their use, and
-[proposals/done/routing.md](../proposals/done/routing.md),
-[proposals/done/routing_pictures.md](../proposals/done/routing_pictures.md),
-[proposals/done/stick_blocks.md](../proposals/done/stick_blocks.md) and
-[proposals/done/procedural_layouts.md](../proposals/done/procedural_layouts.md)
+[lowering.md](../../lowering.md), [layout.md, Rows](../../layout.md#rows),
+[stick_format.md](../../stick_format.md) and
+[procedural_layouts.md](../../procedural_layouts.md) for their use, and
+[proposals/done/routing.md](../../proposals/done/routing.md),
+[proposals/done/routing_pictures.md](../../proposals/done/routing_pictures.md),
+[proposals/done/stick_blocks.md](../../proposals/done/stick_blocks.md) and
+[proposals/done/procedural_layouts.md](../../proposals/done/procedural_layouts.md)
 for which blocks use them and what remains.
 
 For a change to the routing IR, its implementation or its clients, also scan
 [Routing on placed terminals](#routing-on-placed-terminals) for decisions about
-the contract. [Before changing Ledare](../../AGENTS.md#before-changing-ledare)
-explains how to select entries and follow references.
+the contract.
+[Before changing Ledare](../../../AGENTS.md#before-changing-ledare) explains how
+to select entries and follow references.
 
 ## Routing on placed terminals
 
@@ -960,7 +961,7 @@ fails in a diagram is reported at the diagram's places, ..."). So these words
 are the caller's side's: the drawing program writes them of the records
 (draw/failure_words.rs), and failures.py of a failure decoded in Python, while
 the lowering's program writes the records and none of their words
-([proposals/done/lowering_in_rust.md](../proposals/done/lowering_in_rust.md),
+([proposals/done/lowering_in_rust.md](../../proposals/done/lowering_in_rust.md),
 "What moves"). A failure's message (lowering.proto's `Failure`) holds these
 records, by their fields, and what stays text with its kind, so that the failure
 raised again from it, of the class that the lowering raised, renders the same
@@ -1527,7 +1528,7 @@ free end, which only its wire's length places, stands the grid from its via, at
 the least of its optima, in passes_tests'
 `a_point_that_only_the_wire_length_places_draws_at_the_decide_passs_point`.
 Before step 4 of
-[lowering_objective.md](../proposals/done/lowering_objective.md#steps) the
+[lowering_objective.md](../../proposals/done/lowering_objective.md#steps) the
 decide pass broke no coordinate's tie and could keep (45, 50), which its
 drawing, solving its differences again, didn't draw: the decide pass's point is
 the drawing's since that step. Such a problem is the current mirrors' draw pass
@@ -1968,7 +1969,7 @@ rows in a well ("A passive row is outside wells, ..."); the statements' checks
 read it as a passive row of its own kind (`RowKind::Diodes`), which `clear`
 refuses as it refuses the others. No block's layout draws a diode outside a row:
 `Layout.diode` went with `Layout`'s drawing API
-([proposals/done/layout_in_rust.md](../proposals/done/layout_in_rust.md),
+([proposals/done/layout_in_rust.md](../../proposals/done/layout_in_rust.md),
 Decided 5 and step 1), a test's fixture whose check reads a diode's shapes
 writes the device library's drawing into its cell (Decided 5), as the
 conformance suite's repaired antenna fixture does (`passives.diode`), and the
@@ -5103,16 +5104,16 @@ none takes the net of the exports on it, an export being on the nodes of its
 segments and parts and on a pin that it names, which must be one and named too;
 a component with neither is refused, as metal of no net (`proofs::nets`). So a
 stick diagram's column that a subcell passes through from edge to edge, its pin,
-which nothing joins ([stick_format.md](../stick_format.md), "Drawing"), lowers
-on its port's net, which the proofs, the joins of one net and the drawing read
-as every node's (`Checked::nets`), and a parent joins it as it joins any pin. An
-export of another net than its component's terminals' isn't taken: the exports'
-check refuses it (`realization::check_exports`). *Rejected:* a terminal that the
-expansion emits for the column (a terminal is placed geometry, which a column
-that passes through has none of; and each client of the IR would need its own,
-where the export already names the net); every export's net among the terminals'
-nets (an export of the wrong net would then be refused as two nets on one
-component, rather than by the exports' own check, which names the export).
+which nothing joins ([stick_format.md](../../stick_format.md), "Drawing"),
+lowers on its port's net, which the proofs, the joins of one net and the drawing
+read as every node's (`Checked::nets`), and a parent joins it as it joins any
+pin. An export of another net than its component's terminals' isn't taken: the
+exports' check refuses it (`realization::check_exports`). *Rejected:* a terminal
+that the expansion emits for the column (a terminal is placed geometry, which a
+column that passes through has none of; and each client of the IR would need its
+own, where the export already names the net); every export's net among the
+terminals' nets (an export of the wrong net would then be refused as two nets on
+one component, rather than by the exports' own check, which names the export).
 
 ## Routing statements
 
@@ -6778,7 +6779,7 @@ MR C's description). *Rejected:*
 ## Stick diagrams
 
 A stick diagram, `<block>.stk`, states a block's rows and routing in the Stick
-format ([stick_format.md](../stick_format.md)), which Stick's front end, the
+format ([stick_format.md](../../stick_format.md)), which Stick's front end, the
 Rust crate `stick_frontend` (`ledare/layout/stick/frontend/`), reads, evaluates
 and checks in each variant of its block, its formulas through the crate
 `formulas` (`ledare/file_format/formulas/`), and Stick's expansion
@@ -6790,12 +6791,13 @@ statements and cuts. A leaf block's BUILD names its diagram as its layout
 (`layout = "<block>.stk"`), and the framework draws it in build actions
 (ledare/layout/layout.bzl's, the last of them the drawing program, `draw`;
 layout.md, "Drawing a block from its stick diagram"). The blocks' port is
-[proposals/done/stick_blocks.md](../proposals/done/stick_blocks.md), and how the
-front end was built is [proposals/done/stick.md](../proposals/done/stick.md). A
-change to a block's drawing reads the entries for the constructs it edits. A
-change to the format, front end, expansion or build actions also reads the
-entries governing the stages it changes. When the guide's contract changes,
-update the governing decision too.
+[proposals/done/stick_blocks.md](../../proposals/done/stick_blocks.md), and how
+the front end was built is
+[proposals/done/stick.md](../../proposals/done/stick.md). A change to a block's
+drawing reads the entries for the constructs it edits. A change to the format,
+front end, expansion or build actions also reads the entries governing the
+stages it changes. When the guide's contract changes, update the governing
+decision too.
 
 **A stick diagram is a stored text of a block's rows and routing, a client of
 the routing IR distinct from it, which its expansion compiles into the IR.** A
@@ -6817,7 +6819,7 @@ the formatter and the view share, and the formatter writes back as text).
 **Agents and people edit a stick diagram's text; the routing view is needed to
 review it, and an editor isn't.** A diagram's geometry and symmetry can't be
 reviewed in its text, which the view answers
-([routing view proposal](../proposals/done/routing_view.md)). The view is to
+([routing view proposal](../../proposals/done/routing_view.md)). The view is to
 draw a `Document` with its switches and values, so that a variant that fails a
 check still draws, its diagnostics at their places. An editor will be a proposal
 of its own.
@@ -6868,7 +6870,7 @@ constrain each other); labels as values (a thing could stand in two places).
 and Python alike: a row of resistors' half turns stand a unit upside down and
 its quarter turns lay it across, and a row of a capacitor turns its capacitor.**
 It is one word with one meaning for every row kind, so that a row of cells
-([proposals/done/stick_hierarchy.md](../proposals/done/stick_hierarchy.md))
+([proposals/done/stick_hierarchy.md](../../proposals/done/stick_hierarchy.md))
 takes the word and the evaluated type of a row of resistors (`variant::Turned`,
 each name and its angle, in the order written, each once). A list stays valid,
 `["R1"]` meaning `{"R1": 180}`, so that every diagram keeps its meaning, and the
@@ -7707,12 +7709,12 @@ arguments, whose body is its docstring, its formulas, then `return layout(...)`,
 called exactly once as a row of cells' pattern, `cells(name())`, and read by
 Python's function scope; the file's and a subcell's notes are their
 docstrings.** The user's decisions 05 and 18 to 23 of 2026-11-21
-([proposals/done/stick_hierarchy.md](../proposals/done/stick_hierarchy.md), "The
-user's decisions"), whose rules
-[stick_format.md, Subcells](../stick_format.md#subcells) states. One file keeps
-a block's layout one document, which an editor edits without BUILD files, which
-are Starlark rather than data and can't be edited in every case; and `def` is
-Python's own way to write a scope, which every reader knows.
+([proposals/done/stick_hierarchy.md](../../proposals/done/stick_hierarchy.md),
+"The user's decisions"), whose rules
+[stick_format.md, Subcells](../../stick_format.md#subcells) states. One file
+keeps a block's layout one document, which an editor edits without BUILD files,
+which are Starlark rather than data and can't be edited in every case; and `def`
+is Python's own way to write a scope, which every reader knows.
 
 - **Scopes are Python's.** A subcell's formulas and labels are its own, and its
   names, its `when`s' included, name its own formulas first, else the file's
@@ -7782,10 +7784,10 @@ checks the call tree whole, and writes each subcell's chain's inputs from its
 derived source.** The user's decision 21 of 2026-11-21: a subcell has no
 schematic of its own, so moving a cut changes neither the netlist, nor a
 device's name, nor the simulations or the spec
-([proposals/done/stick_hierarchy.md](../proposals/done/stick_hierarchy.md),
+([proposals/done/stick_hierarchy.md](../../proposals/done/stick_hierarchy.md),
 "What a subcell is drawn and checked against"); the rules are
-[stick_format.md, Subcells](../stick_format.md#subcells). A procedural layout's
-subcell has the same part, of the same message, its cut read from its
+[stick_format.md, Subcells](../../stick_format.md#subcells). A procedural
+layout's subcell has the same part, of the same message, its cut read from its
 declarations rather than its metal ("A script's subcell is a call of a top-level
 function that a row of cells places, ...", under Procedural layouts).
 
@@ -7949,7 +7951,7 @@ rules read no front end's syntax tree.** Stick's front end fills the summary
 from a diagram's parse (frontend/parts.rs, `summary`), and a procedural layout's
 host fills it from its plan of the script's cuts (procedural/plan.rs), so that
 the two share one implementation (Phase 3 of
-[proposals/done/stick_hierarchy.md](../proposals/done/stick_hierarchy.md) as
+[proposals/done/stick_hierarchy.md](../../proposals/done/stick_hierarchy.md) as
 near-IR, the user's decision of 2026-11-22). The plan runs each cut's function
 only up to its rows, so it knows no cut's exports, `pins_at` or waivers: the
 crate's rules come in two parts, those that the plan holds
@@ -8341,7 +8343,7 @@ text would no longer show which metal is the pin).
 does; a strap on one terminal alone is the terminal's own metal as its pin, with
 no via, segment or pad, only where that metal holds the pad of a via from the
 metal above, and on a cell's pin is refused.** Step 12 of
-[proposals/done/stick_hierarchy.md](../proposals/done/stick_hierarchy.md): a
+[proposals/done/stick_hierarchy.md](../../proposals/done/stick_hierarchy.md): a
 block's pin, and most often a subcell's, is a device's terminal, which Stick
 couldn't state (the current mirror's `iin` and the OTA's `ibias` drew a column
 and a wire to it). `pin = True` exports each straight run of a strap side by
@@ -8895,7 +8897,7 @@ the double tail's clk risers, on gate vias 0.115 µm outside the input row's end
 on sky130A, could be written neither within, its centre line held inside, nor
 outside, its wire held clear by its half width, so its diagram defined each
 twice under `when`, an m2 jog between
-([proposals/done/stick_column_places.md](../proposals/done/stick_column_places.md),
+([proposals/done/stick_column_places.md](../../proposals/done/stick_column_places.md),
 gaps 2 and 3). Freed against the bands that they only pass, the Miller OTA's
 probe drew 11 of the 24, and the risers stand on their vias. `resolve` leaves
 the pairs out of `Variant.bound` (checks.rs, `bound`), which the expansion's
@@ -10094,7 +10096,7 @@ visible only to the packages downstream of it, which its package group names one
 by one, its own, `//framework_tests/private` and `//scratch`, with the front
 end's negated; the step that adds a user of the expansion adds its package
 there, as the framework's actions
-([proposals/done/stick_blocks.md](../proposals/done/stick_blocks.md), step 3)
+([proposals/done/stick_blocks.md](../../proposals/done/stick_blocks.md), step 3)
 added `//ledare/layout/stick`, that package alone, whose aliases give the
 expansion's program to Ledare's rules. No package that the front end depends on,
 as the rows', can see the expansion, so visibility, which checks direct
@@ -10320,60 +10322,60 @@ other still to pass; its freed draws may run at limits that the designer raises
 (`--limits`), every strict draw, the proposal's among them, at the build's; and
 it writes the diagram only with `--apply`, of a proposal that every variant's
 strict draw passed, and only where the diagram is still the text that it read,
-with no lockfile.** stick_format.md, "Searching for a better track order", says
-how it runs. A block has one diagram, so an order chosen for one variant is
-drawn in all: a candidate from one variant's freed solve is judged in each, as
-its text would be built, and one that fails in any is refused, however much it
-gains elsewhere. Optimizing for one PDK is a mode of its own, the simpler case,
-where only that PDK's variants count and the table shows the others' changes;
-without it, the search combines the candidates better everywhere, and lists the
-trade-offs with each variant's change, a heuristic over the candidates tried,
-which the report says, not an optimum across the variants. `--allow-loss` admits
-a loss within its bound where the counted variants' changes, each in per cent of
-the variant's own strict area, gain in the mean, so that a small variant weighs
-as a large one; a combination grows only where it betters that mean against the
-diagram's draws, whose areas rank every proposal. The search draws a copy of the
-text that it read, refuses an output that holds the diagram, writes nothing
-under it through a link (each file of its work created exclusively, each output
-written whole there and renamed onto its name, each draw's report and the text
-report renamed onto theirs), and makes the text report only of a run that wrote
-its outputs, so that nothing but `--apply` writes it. The proposal is pruned of
-each edit whose removal makes no counted variant worse, so the designer reviews
-as few edits as its gain needs. The diagram's text is the only record of what
-the search found; the designer accepts it into the text, or doesn't (the user's
-decisions of 2026-11-15). A freed lowering leaves the lowering more to choose
-than a strict one, so it may meet a limit that no build's draw meets: the search
-is the tool that may raise them ("Budget the metric solve's work in CP-SAT's
-deterministic time and its conflicts, ..."), as only the designer runs it, for
-its freed draws alone, one value for all of them, the build's where `--limits`
-is left out. A freed draw only proposes; the proposal is the text, which a build
-lowers at the build's limits, so every strict draw, of the diagram, of a
-candidate, of a combination and of the proposal, is at them, and a proposal that
-lowers only at raised limits is refused as any that fails. Each draw's report
-records the limits that it was lowered at (`DrawReport.limits`), and the
-search's report those of its freed draws, so that neither is taken for a
-build's; a freed draw that meets a limit says which, a solve's work or conflict
-limit or the budget, at its value, as the lowering's record of the failure holds
-it (lowering.proto's `WorkLimit`, which the draw report copies,
-`Outcome.limit_met`), never read from its words, needing raised limits at the
-build's and higher ones at `--limits`. On the folded cascode a work limit of
-1000, with 10,000,000 conflicts and a budget of 11,000, lets its three freed
-solves that meet the build's limits finish, its two ten-track channels and every
-track, which its MR measures. *Rejected:* an order per PDK or per variant under
-`when` (two diagrams' worth of orders in one, which no designer chose); judging
-a candidate in the variant whose solve proposed it alone (the text serves every
-variant); summing areas across variants (the larger PDK's cells would outweigh
-the smaller's); strict draws at raised limits too (a proposal that lowers only
-there can't be built); limits per freed draw, a channel's and every track's
-apart (a limit is a guard, not a target: a solve that finishes within it is the
-same under any higher one, so one value that the hardest freed solve needs costs
-the others nothing, as the folded cascode's channels reached at a work limit of
-100 what they reach at 1000); raised limits by default (a search would wait on
-the freed solves' longest run where nothing needs it, as the StrongARM's freed
-solves all finish within the build's); a search that writes the diagram by
-default, or in a build (the layout would follow the lowering's choices, not a
-text that a designer read); a lockfile of the search's result
-(proposals/done/lowering.md, "Without a lockfile").
+with no lockfile.** `docs/internal/layout.md`, "Searching for a better track
+order", says how it runs. A block has one diagram, so an order chosen for one
+variant is drawn in all: a candidate from one variant's freed solve is judged in
+each, as its text would be built, and one that fails in any is refused, however
+much it gains elsewhere. Optimizing for one PDK is a mode of its own, the
+simpler case, where only that PDK's variants count and the table shows the
+others' changes; without it, the search combines the candidates better
+everywhere, and lists the trade-offs with each variant's change, a heuristic
+over the candidates tried, which the report says, not an optimum across the
+variants. `--allow-loss` admits a loss within its bound where the counted
+variants' changes, each in per cent of the variant's own strict area, gain in
+the mean, so that a small variant weighs as a large one; a combination grows
+only where it betters that mean against the diagram's draws, whose areas rank
+every proposal. The search draws a copy of the text that it read, refuses an
+output that holds the diagram, writes nothing under it through a link (each file
+of its work created exclusively, each output written whole there and renamed
+onto its name, each draw's report and the text report renamed onto theirs), and
+makes the text report only of a run that wrote its outputs, so that nothing but
+`--apply` writes it. The proposal is pruned of each edit whose removal makes no
+counted variant worse, so the designer reviews as few edits as its gain needs.
+The diagram's text is the only record of what the search found; the designer
+accepts it into the text, or doesn't (the user's decisions of 2026-11-15). A
+freed lowering leaves the lowering more to choose than a strict one, so it may
+meet a limit that no build's draw meets: the search is the tool that may raise
+them ("Budget the metric solve's work in CP-SAT's deterministic time and its
+conflicts, ..."), as only the designer runs it, for its freed draws alone, one
+value for all of them, the build's where `--limits` is left out. A freed draw
+only proposes; the proposal is the text, which a build lowers at the build's
+limits, so every strict draw, of the diagram, of a candidate, of a combination
+and of the proposal, is at them, and a proposal that lowers only at raised
+limits is refused as any that fails. Each draw's report records the limits that
+it was lowered at (`DrawReport.limits`), and the search's report those of its
+freed draws, so that neither is taken for a build's; a freed draw that meets a
+limit says which, a solve's work or conflict limit or the budget, at its value,
+as the lowering's record of the failure holds it (lowering.proto's `WorkLimit`,
+which the draw report copies, `Outcome.limit_met`), never read from its words,
+needing raised limits at the build's and higher ones at `--limits`. On the
+folded cascode a work limit of 1000, with 10,000,000 conflicts and a budget of
+11,000, lets its three freed solves that meet the build's limits finish, its two
+ten-track channels and every track, which its MR measures. *Rejected:* an order
+per PDK or per variant under `when` (two diagrams' worth of orders in one, which
+no designer chose); judging a candidate in the variant whose solve proposed it
+alone (the text serves every variant); summing areas across variants (the larger
+PDK's cells would outweigh the smaller's); strict draws at raised limits too (a
+proposal that lowers only there can't be built); limits per freed draw, a
+channel's and every track's apart (a limit is a guard, not a target: a solve
+that finishes within it is the same under any higher one, so one value that the
+hardest freed solve needs costs the others nothing, as the folded cascode's
+channels reached at a work limit of 100 what they reach at 1000); raised limits
+by default (a search would wait on the freed solves' longest run where nothing
+needs it, as the StrongARM's freed solves all finish within the build's); a
+search that writes the diagram by default, or in a build (the layout would
+follow the lowering's choices, not a text that a designer read); a lockfile of
+the search's result (proposals/done/lowering.md, "Without a lockfile").
 
 **Stick's expansion writes a variant's rows' declarations as Python's API writes
 them, each made and checked by the rows' crate's own parsers and checks, and
@@ -10439,16 +10441,16 @@ program `script_layout` (`ledare/layout/procedural/`), evaluates in each variant
 of the block, and the same drawing step as a stick diagram's lowers. A block's
 BUILD names it as its layout (`layout = "<block>.stk.star"`; blocks.md, "A
 block's layout is its stick diagram or its procedural layout, one of them:
-..."). Its guide is [procedural_layouts.md](../procedural_layouts.md), and how
-it was built and what remains is
-[proposals/done/procedural_layouts.md](../proposals/done/procedural_layouts.md),
+..."). Its guide is [procedural_layouts.md](../../procedural_layouts.md), and
+how it was built and what remains is
+[proposals/done/procedural_layouts.md](../../proposals/done/procedural_layouts.md),
 and of its children, subcells and frames, near-IR, Phase 3 of
-[proposals/done/stick_hierarchy.md](../proposals/done/stick_hierarchy.md). For a
-script edit, read the entries governing the constructs you edit. For a change to
-the format, host or build actions, read the entries governing the stages you
-change and the applicable [routing IR decisions](#routing-on-placed-terminals).
-The final entries cover adoption, schematic intent assistance through
-`matched_nets` and inspection.
+[proposals/done/stick_hierarchy.md](../../proposals/done/stick_hierarchy.md).
+For a script edit, read the entries governing the constructs you edit. For a
+change to the format, host or build actions, read the entries governing the
+stages you change and the applicable
+[routing IR decisions](#routing-on-placed-terminals). The final entries cover
+adoption, schematic intent assistance through `matched_nets` and inspection.
 
 **A layout in code is a procedural layout: a Starlark script,
 `<block>.stk.star`, which a Rust host evaluates in a build action, data in and
@@ -10534,8 +10536,9 @@ alone ("A script's subcell is a call of a top-level function ..."). `p()`,
 `value_in`, `pdk()`, `rules()` and `matched_nets` work at the top level. It
 finds the function by its name whatever its visibility, as a subcell's,
 `_compensation`, is found by the name that the plan read from its value.
-Subcells ([procedural_layouts.md, Subcells](../procedural_layouts.md#subcells))
-need each cut as a function that the host can call alone, and one form for every
+Subcells
+([procedural_layouts.md, Subcells](../../procedural_layouts.md#subcells)) need
+each cut as a function that the host can call alone, and one form for every
 script is easier to learn than two. The shared host (`procedural_host`,
 `evaluate_calling`) calls the function named, so that a subcell's is called
 alike, and holds whether the top level runs, which a word reads at its call: the
@@ -10627,13 +10630,13 @@ that the top level's own `def` bound; its cut is read from its declarations, not
 from its metal; and the host draws a script with subcells in three modes, its
 plan, each subcell's run and the block's, each writing what Stick's chain writes
 of a diagram's.** Phase 3 of
-[proposals/done/stick_hierarchy.md](../proposals/done/stick_hierarchy.md) as
+[proposals/done/stick_hierarchy.md](../../proposals/done/stick_hierarchy.md) as
 near-IR: the user's form (a), one form for every script, each subcell another
 top-level function, and the reading of the cut from the declarations, which the
 user didn't overrule (2026-11-22); calls with arguments, the arrays that the
 user's decision 06 gives a script, built "for completeness" (the user's decision
 of 2026-11-23); the guide is
-[procedural_layouts.md, Subcells](../procedural_layouts.md#subcells).
+[procedural_layouts.md, Subcells](../../procedural_layouts.md#subcells).
 
 - **The form.** A call of no arguments is named after its function, which its
   row places as its one instance, and any function that no `cells` or `subcell`

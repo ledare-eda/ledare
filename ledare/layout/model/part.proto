@@ -3,7 +3,7 @@
 
 // A subcell's part in one variant of its block: a cut of the block's
 // circuit, never a circuit of its own (docs/stick_format.md, "Subcells";
-// docs/decisions/routing.md, "A subcell's part is a cut of its block's
+// docs/internal/decisions/routing.md, "A subcell's part is a cut of its block's
 // circuit, ..."). The front end finds it (parts.rs, `Part`), and
 // `stick_declarations` writes it in binary, level_1/<def>/part.binpb, for
 // the steps of the subcell's chain and of the scope that places it, which

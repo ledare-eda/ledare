@@ -940,7 +940,8 @@ nothing of steps 3 to 6 but what the ports taught.
 
 ## What it changes of the decisions
 
-In [decisions/schematics.md](../../decisions/schematics.md), as each step lands:
+In [decisions/schematics.md](../../internal/decisions/schematics.md), as each
+step lands:
 
 - **"ASCII drawings for hand-designed cells, code for generated structure"**
   becomes drawn schematics with geometry for hand-designed cells, with the
@@ -983,9 +984,9 @@ New entries, in "Drawn schematics' files":
 In "Scripts", that a script states its block's symbol and nothing else of a
 picture.
 
-In [decisions/specs.md](../../decisions/specs.md), the entries of a fixture's
-drawing and of how the runner builds a testbench, in steps 7 and 9. decisions.md
-itself names no drawing's syntax and needs no entry.
+In [decisions/specs.md](../../internal/decisions/specs.md), the entries of a
+fixture's drawing and of how the runner builds a testbench, in steps 7 and 9.
+decisions.md itself names no drawing's syntax and needs no entry.
 
 ## Risks
 

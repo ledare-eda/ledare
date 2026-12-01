@@ -59,7 +59,9 @@ outside it is an error naming the field wherever the parameters are built, a
 file, a variant or a sweep's variant, rather than another circuit:
 `int32 top_units = 2 [(ledare.at_least) = 1];`, with `(ledare.at_most)` for the
 most: on integer and double fields. Import `ledare/parameters.proto`, with
-`//ledare:parameters_proto` in the block's `proto_library`'s deps.
+`//ledare:parameters_proto` in the block's `proto_library`'s deps (in a Ledare
+checkout; `//ledare:parameters_proto` is currently restricted alongside
+`ledare.bzl` while external block-macro exposure is being prepared).
 
 Use `ledare.Length` (`ledare/units.proto`), whole nanometers, for the sizes that
 the layout draws, `ledare.MosfetSize` (`ledare/parameters.proto`) for transistor
@@ -182,8 +184,7 @@ max_area { value: 30.5e-12 unit: "m^2" }
   )
   ```
 
-  Such a file holds data and simple composition, never sizing logic
-  (decisions/blocks.md).
+  Such a file holds data and simple composition, never sizing logic.
 
 - Make every field required: if the file and the dict together leave one out,
   the build fails, where a limit of 0 would pass or fail without a word. So does
@@ -207,8 +208,7 @@ max_area { value: 30.5e-12 unit: "m^2" }
   sky130A, whose models of its 1.8 V devices hold to 1.95 V, each value's source
   in its comment, as `SAR_ADC` states the SAR ADC's blocks'), or the tests fail,
   naming the target, the PDK and the field, and a child's no cooler than its
-  parent's (see [Blocks of blocks](#blocks-of-blocks))
-  ([decisions/specs.md](decisions/specs.md#requirements)):
+  parent's (see [Blocks of blocks](#blocks-of-blocks)):
 
   ```text
   lifetime {
@@ -326,9 +326,7 @@ it, `inverter.py`, which the tests and other blocks' code import
   [blocks/voltage_divider](../blocks/voltage_divider) does, and
   [blocks/cdac](../blocks/cdac), whose ports follow from its bits. A block's
   code builds no schematic in Python otherwise, with a `Generator` of its own,
-  which is Ledare's, for generated schematic modules and its tests
-  ([schematics.md](decisions/schematics.md#scripts), "A block's code makes no
-  generator in code, ...").
+  which is Ledare's, for generated schematic modules and its tests.
 - A net that is no port is on two pins at least, and a port on one: the build
   refuses a net on one pin, naming the module's nearest net, as a mistyped name
   is a second net. A script leaves a pin open on purpose with `no_connect()` in
@@ -337,9 +335,7 @@ it, `inverter.py`, which the tests and other blocks' code import
   on a net of its own, `X1.outn`, or `no_connect("spare")`'s; a drawing can't,
   so a schematic that must is a script. A port that no pin is on says so, as the
   capacitor array's substrate: `ground("vss", no_connect = True)`. Neither
-  changes the circuit. A bench's netlist isn't held to it. See
-  [schematics.md](decisions/schematics.md#circuits-and-drawings), "A
-  manufacturable module's net that is no port ...".
+  changes the circuit. A bench's netlist isn't held to it.
 - A schematic is pure by construction: a file is data, and a script calls only
   what its host gives it, so the build caches the circuit that it makes.
 - Declare schematic requirements in the file's `intents`, a list of the
@@ -555,9 +551,8 @@ The notes below say what each part of a spec states
   the PDK's voltage figures allow the core devices is simulated at that:
   `supplies(1.1)`'s 1.1 of nominal at 1.95 V, 1.083 of it, on sky130A, where its
   models are valid, and at 3.63 V, 1.1, on gf180mcuD; the spec's report and its
-  table say so ([decisions/specs.md](decisions/specs.md#expectations)). A use's
-  supplies (`lifetime`, above) aren't capped: the voltage test holds them to the
-  figures.
+  table say so. A use's supplies (`lifetime`, above) aren't capped: the voltage
+  test holds them to the figures.
 
 - An expectation is `at_least(value, limit, label = ...)`, `at_most`, `between`,
   `within` or `within_relative`, or `is_true(...)` for a functional check. Its
@@ -573,10 +568,9 @@ The notes below say what each part of a spec states
   is in the unit whose difference that is,
   `within(curve.offset, q("0 LSB"), r().max_offset, label = "offset")`. The
   checker types every value and limit by its dimension and refuses a mismatch,
-  naming what to write ([decisions/specs.md](decisions/specs.md#expectations)).
-  Keep labels stable: reports track them over time. A label names what is
-  measured, not a requirement's value (the inverter's `delay`, not
-  `delay_10ff`), as a variant measures at its own.
+  naming what to write. Keep labels stable: reports track them over time. A
+  label names what is measured, not a requirement's value (the inverter's
+  `delay`, not `delay_10ff`), as a variant measures at its own.
 
 - Hold several values to one limit with `every`, never `max` or `min`:
   `at_most(every(cycles.cycles.decision_time), r().max_decision_time, label = "decision_time")`
@@ -586,7 +580,7 @@ The notes below say what each part of a spec states
   which cycle it was and keeps every member's key and value (and point estimate
   for a statistic) in `Measurement.every`;
   `is_true(every(cycles.cycles.decided), label = ...)` holds every condition
-  true ([decisions/specs.md](decisions/specs.md#expectations)).
+  true.
 
 - State a requirement on values that the report names apart with `each`, never
   an expectation for each:
@@ -630,11 +624,9 @@ The notes below say what each part of a spec states
   `at_most(3 * sigma(offsets.offset), limit, label = "offset_3sigma")` checks
   the 95 % upper bound of the standard deviation, which is 1.2 times the
   estimate at 50 samples, so a limit met by less than that margin needs more
-  samples or more margin
-  ([decisions/specs.md](decisions/specs.md#monte-carlo-statistics)). A statistic
-  is in its samples' normative unit. Divided by a quantity, as by a target, it
-  is an estimate of a number, whose unit the expression states,
-  `to(sigma(gains.gain) / r().target, "V/V")`
+  samples or more margin. A statistic is in its samples' normative unit. Divided
+  by a quantity, as by a target, it is an estimate of a number, whose unit the
+  expression states, `to(sigma(gains.gain) / r().target, "V/V")`
   ([bench_format.md](bench_format.md#a-spec)).
 
 - Where the spread that a statistic bounds is the one that the block's
@@ -642,9 +634,8 @@ The notes below say what each part of a spec states
   ratio, say so with the limit, `holds = "RESISTOR_SIZE"`
   ([bench_format.md](bench_format.md#a-spec)): it holds a guideline of the PDK's
   on resistors' size, as a resistor's spread falls as its area grows, which the
-  sign-off table rates by it (decisions/verification.md, "A guideline of the
-  PDK's that only a limit of the block's spec can hold ..."). Keep the label
-  that names the measurement, as the voltage divider's spec does:
+  sign-off table rates by it. Keep the label that names the measurement, as the
+  voltage divider's spec does:
 
   ```python
   at_most(
@@ -694,8 +685,7 @@ The notes below say what each part of a spec states
   file, where a group asks for the drops, names them in an `unchecked` entry
   with why (`check: "drops"`, see [BUILD](#build)); otherwise its symmetry test
   fails, as it does when the typical state leaves a group's members off, unless
-  its exceptions file lists the group under `drops`
-  ([decisions/specs.md](decisions/specs.md#hooks-dc-states-and-activities)).
+  its exceptions file lists the group under `drops`.
 
 - Every spec also says whether its block switches, which the electromigration
   test reads: `activities`, each a period of its activity,
@@ -727,9 +717,7 @@ The notes below say what each part of a spec states
   source and the input, a fixture's element `driver(dut())`, as the inverter's
   `cycling` places it, or of a child of the block that the input drives,
   `driver(dut("X1"))`, as the buffer's places its first stage's; the tests'
-  benches keep their ideal edges, from which their limits are stated
-  ([decisions/specs.md](decisions/specs.md#hooks-dc-states-and-activities), "A
-  logic block's activity drives its input from gates, ...").
+  benches keep their ideal edges, from which their limits are stated.
 
 - A block whose schematic has a differential pair at its inputs, two input ports
   that its symmetric or mirrored pairs map to each other, on the gates of a
@@ -768,11 +756,9 @@ The notes below say what each part of a spec states
   The electromigration test fails, whatever its check measured, where an input
   of a pair is held high by no marked hook and the spec doesn't refuse, and
   where a mark or a refusal has no pair to answer for; its report says how the
-  pair splits its current at each steered DC state
-  ([decisions/specs.md](decisions/specs.md#hooks-dc-states-and-activities), "A
-  block with a differential pair at its inputs declares its steered states,
-  ..."). A steered state that is the typical state's testbench with its inputs'
-  DC values moved shares its simulator sessions.
+  pair splits its current at each steered DC state. A steered state that is the
+  typical state's testbench with its inputs' DC values moved shares its
+  simulator sessions.
 
 ### Extracted wiring coupling
 
@@ -968,10 +954,8 @@ above the load's, as the expectation core refuses one below zero by more than
 the simulator's noise, 2 uV, twice ngspice's vntol, and bound it from above
 (`at_most`, `between`, `within`). The checker checks only that it is of a
 voltage's dimension, a sanity check of its unit: that it is a drop of the supply
-at the use's current, its wiring included, is yours to assert
-(decisions/verification.md, "A guideline of the PDK's that only a limit of the
-block's spec can hold ..."), as the power switch's
-([power_switch.spec](../blocks/power_switch/power_switch.spec)):
+at the use's current, its wiring included, is yours to assert, as the power
+switch's ([power_switch.spec](../blocks/power_switch/power_switch.spec)):
 
 ```python
 at_most(
@@ -1002,10 +986,8 @@ them in rows of cells, as the buffer and the DAC comparator do (see
 place them alike
 ([procedural_layouts.md, Rows of cells](procedural_layouts.md#rows-of-cells)). A
 block draws its resistors and capacitors in rows too, as the capacitor array's
-script does. A block's layout is one of these two kinds, never Python
-([decisions/blocks.md](decisions/blocks.md#all-blocks), "A block's layout is its
-stick diagram or its procedural layout, one of them: ..."). The inverter's
-diagram:
+script does. A block's layout is one of these two kinds, never Python. The
+inverter's diagram:
 
 ```python
 gf180 = pdk() == "gf180mcuD"
@@ -1147,7 +1129,7 @@ even when the render target was served from cache:
 
 ```sh
 bazel build //blocks/strongarm:strongarm_sky130A_layout
-bazel run //ledare/view/layout:render -- \
+bazel run @ledare//ledare/view/layout:render -- \
     --gds=bazel-bin/blocks/strongarm/strongarm_sky130A.gds --pdk=sky130A \
     --out=scratch/strongarm.png --window=0,0,8,8 --size=1200
 ```
@@ -1178,12 +1160,12 @@ bazel build //blocks/inverter:inverter_sky130A_gds_view
 The page shows the filled GDS, the file that goes to the foundry. Its targets
 are tagged `manual`, as the render's are. Any standalone GDS file (without
 Ledare cell/circuit metadata) opens in the same unified viewer via
-`//ledare/view/layout:gds_view` (or
-`//ledare/view/layout:layout_view --gds=...`), hiding the tab bar and inspector
-automatically:
+`@ledare//ledare/view/layout:gds_view` (or
+`@ledare//ledare/view/layout:layout_view --gds=...`), hiding the tab bar and
+inspector automatically:
 
 ```sh
-bazel run //ledare/view/layout:gds_view -- path/to/file.gds --output=scratch/file.html
+bazel run @ledare//ledare/view/layout:gds_view -- path/to/file.gds --output=scratch/file.html
 ```
 
 `--layer-properties=<file.lyp>` gives the layers a KLayout look; without it,
@@ -1290,10 +1272,11 @@ bazel build --output_groups=fragment //blocks/miller_ota:miller_ota_sky130A_info
 blocks and their variants; omitted cleanly for `.schi.star` scripts),
 **Parameters & Requirements**, **Layout** (when the block has a layout),
 **Spec** (when the block has a spec), and **Signoff** — under one top-level tab
-bar (`//ledare/view/tabs:tab_view`), with Alpine supplied once and matching
-`data-probe-group` across every tab (including Parameters & Requirements' device
-chips and Signoff's embedded Mask layout). To compose a custom subset of
-fragments manually, invoke `//ledare/view/tabs:tab_view` directly:
+bar (`@ledare//ledare/view/tabs:tab_view`), with Alpine supplied once and
+matching `data-probe-group` across every tab (including Parameters &
+Requirements' device chips and Signoff's embedded Mask layout). To compose a
+custom subset of fragments manually, invoke `@ledare//ledare/view/tabs:tab_view`
+directly:
 
 ```sh
 bazel build --output_groups=fragment \
@@ -1302,7 +1285,7 @@ bazel build --output_groups=fragment \
   //blocks/miller_ota:miller_ota_sky130A_view \
   //blocks/miller_ota:miller_ota_sky130A_spec_view \
   //blocks/miller_ota:miller_ota_sky130A_signoff_view
-bazel run //ledare/view/tabs:tab_view -- \
+bazel run @ledare//ledare/view/tabs:tab_view -- \
   --tab=Schematic=bazel-bin/blocks/miller_ota/miller_ota_sky130A_schematic_view_fragment.html \
   --tab="Parameters & Requirements=bazel-bin/blocks/miller_ota/miller_ota_sky130A_parameters_view_fragment.html" \
   --tab=Layout=bazel-bin/blocks/miller_ota/miller_ota_sky130A_view_fragment.html \
@@ -1321,7 +1304,7 @@ samples to favoured conditions once the check's data passes 2 MB:
   `--output_groups=saved_curves` (writing `<name>_saved_curves.html`, or
   `<block>_<pdk>_prelayout_spec_view_saved_curves.html` on a block without a
   layout where `<block>_<pdk>_spec_view` aliases its prelayout view;
-  `--saved-curves` on `//ledare/view/spec:bench_view`):
+  `--saved-curves` on `@ledare//ledare/view/spec:bench_view`):
 
 ```sh
 bazel build --output_groups=saved_curves //blocks/miller_ota:miller_ota_sky130A_spec_view
@@ -1332,24 +1315,22 @@ bazel build --output_groups=saved_curves //blocks/miller_ota:miller_ota_sky130A_
   curves, figures, operating points and per-member samples with
   `--output_groups=all_curves` (writing `<name>_all_curves.html`, or
   `<block>_<pdk>_prelayout_spec_view_all_curves.html` on a block without a
-  layout; `--all-curves` on `//ledare/view/spec:bench_view`, independent of and
-  combinable with `--saved-curves`):
+  layout; `--all-curves` on `@ledare//ledare/view/spec:bench_view`, independent
+  of and combinable with `--saved-curves`):
 
 ```sh
 bazel build --output_groups=all_curves //blocks/double_tail:double_tail_gf180mcuD_spec_view
 # writes bazel-bin/blocks/double_tail/double_tail_gf180mcuD_spec_view_all_curves.html
 ```
 
-`//ledare/view/layout:layout_view_png` renders any generated HTML view
+`@ledare//ledare/view/layout:layout_view_png` renders any generated HTML view
 headlessly to PNG (`--html=... --output=... --mode=logical|prop|mask`, plus
 optional `--focus=<json>` to apply a host focus before rendering).
 
-### Profiling a layout
-
-A layout is drawn by a Rust program, which `perf record` profiles on its
-action's command line; see [Profiling a layout](layout.md#profiling-a-layout).
-
 ## BUILD
+
+In a Ledare checkout (where `ledare.bzl` and the built-in measurement library
+targets are currently visible):
 
 ```python
 _SPEC_OF_DATA = spec_of_data(
@@ -1396,19 +1377,16 @@ block has no layout code
 ([layout.md, Drawing a block from its stick diagram](layout.md#drawing-a-block-from-its-stick-diagram)).
 The programs of the block's checks that draw nothing, as the spec checks'
 planners, depend on `:<block>_schematic`, which carries none of what draws, so
-that an edit of the drawing reruns none of them
-([decisions/blocks.md](decisions/blocks.md), "A block's layout code is apart
-from its other code, ...").
+that an edit of the drawing reruns none of them.
 
-One of Ledare's own fixtures, under //ledare/tests, whose layout is its stick
-diagram, may also name `layout_edit`, a `ledare_layout_edit` of its own, a
+One of Ledare's own fixtures, under @ledare//ledare/tests, whose layout is its
+stick diagram, may also name `layout_edit`, a `ledare_layout_edit` of its own, a
 `testonly` program that adds the shapes that break a rule on purpose and that no
 diagram draws to what its layout drew, as the known-failure fixture's unfinished
-block adds its narrow m1 stub and its n-well (//ledare/tests/known_failure_test,
-`unfinished_edit`); no block may, and its sweep, if it checks a layout, and a
-drawing in a tool's process refuse it, naming its layout's targets
-([decisions/blocks.md](decisions/blocks.md), "One of Ledare's fixtures, under
-//ledare/tests, may edit what its stick diagram drew, ...").
+block adds its narrow m1 stub and its n-well
+(@ledare//ledare/tests/known_failure_test, `unfinished_edit`); no block may, and
+its sweep, if it checks a layout, and a drawing in a tool's process refuse it,
+naming its layout's targets.
 
 This creates `:inverter`, the block, which other blocks depend on to use its
 code, a spec test per PDK (`:inverter_sky130A`, `:inverter_gf180mcuD`) and
@@ -1548,9 +1526,7 @@ the largest over its items of that cause of each one's ratio and two of its
 tolerances, rounded up to a hundredth (`fn: PMOS forward bias`,
 `fn: overshoot`), and each item that no node puts there, which the block lists
 in its exceptions file with its cause's reason and the stimulus that it depends
-on ([decisions/verification.md](decisions/verification.md#the-voltage-check), "A
-switching block lists each node that its activities kick past a rail, ..." and
-"A finding keeps every node that may put it where it is worst, ...").
+on.
 
 A transient is held by the figures that hold DC unless the block gives its own
 figure for a class's transients in `transient_figures`, by PDK: a peak, the most
@@ -1570,9 +1546,7 @@ what it rests on: on sky130A, the models used past their validated range. The
 logic blocks give one (`LOGIC_TRANSIENT_FIGURES` in blocks/voltages.bzl). Where
 the test fails, it prints the least figure for each class that would hold every
 one of its items over its DC figure, those within the block's figure too, but
-those that an override of an estimate holds, beside what to list
-([decisions/verification.md](decisions/verification.md#the-voltage-check), "A
-block may hold its devices' transients to a figure of its own, ...").
+those that an override of an estimate holds, beside what to list.
 
 Seven more tests read the same simulations, each a report of its own. The
 resistor current test holds each resistor's current per µm of its width, each
@@ -1627,26 +1601,21 @@ its reason, which its test reports and its line of the sign-off table gives, and
 refuses an `unchecked` entry of its own (`"resistor_currents"`,
 `"preferred_resistor_currents"`, `"high_voltage_wells"`, `"poly_currents"`,
 `"narrow_poly"`, `"hot_carriers"` or `"diode_bias"`), saying to remove it, and
-to add an `electromigration` entry only for a target that needs one and has none
-([decisions/verification.md](decisions/verification.md#reports-and-their-tests),
-"The checks that read the electromigration check's pool, ..."). A test whose
-subject the block doesn't have needs no opt-out: the resistor current tests
-where it has no resistor, the high-voltage wells' where its cells have no
-n-well, the poly tests where they have no poly, the hot carrier test where it
-has no MOSFET, the diode bias test where it has no diode, and the voltage test
-itself where it has no device. Such a test has nothing at risk, whatever the
-spec declares: it passes, its line OK ("No MOSFET"), with the opt-out or without
-it. Nor does a test whose hazard the PDK answers unchecked need it, as GF180MCU
-answers the high-voltage wells', whose line is the PDK's whatever the target
-lists.
+to add an `electromigration` entry only for a target that needs one and has
+none. A test whose subject the block doesn't have needs no opt-out: the resistor
+current tests where it has no resistor, the high-voltage wells' where its cells
+have no n-well, the poly tests where they have no poly, the hot carrier test
+where it has no MOSFET, the diode bias test where it has no diode, and the
+voltage test itself where it has no device. Such a test has nothing at risk,
+whatever the spec declares: it passes, its line OK ("No MOSFET"), with the
+opt-out or without it. Nor does a test whose hazard the PDK answers unchecked
+need it, as GF180MCU answers the high-voltage wells', whose line is the PDK's
+whatever the target lists.
 
 A block's accepted shortfalls, guideline declines and check opt-outs live in a
 textproto exceptions file beside its other files (`ledare.Exceptions`,
 `ledare/exceptions.proto`), named by `exceptions` on `ledare_block` and
-`ledare_variant`
-([decisions/verification.md](decisions/verification.md#reports-and-their-tests),
-"A check's accepted shortfalls and opt-outs live in the target's exceptions
-file; ..."):
+`ledare_variant`:
 
 ```starlark
 ledare_block(
@@ -1766,12 +1735,10 @@ also declares that PDK in `unfinished = ["<pdk>"]` in `BUILD.bazel`, which
 `bazel test //...` green, and the block's other checks running, but `:<block>`
 and `:<block>_<pdk>_gds` on that PDK fail to build, naming the exceptions file,
 so that no other block and no chip uses it until it is fixed; the library is
-then `:<block>_library`, which only the block's package, scratch code and
-framework_tests can use (see `ledare/tests/known_failure_test`'s `unfinished`).
-Say in a DRC violation's `why` whose it is: a rule that Ledare missed, a gap in
-its rules that [framework_feedback.md](proposals/framework_feedback.md) records,
-or the geometry that the block chose. A listed shortfall of another check is a
-trade-off that a finished block accepts, with why.
+then `:<block>_library`, which only the block's package can use. Say in a DRC
+violation's `why` whose it is: a rule that Ledare missed, a framework
+limitation, or the geometry that the block chose. A listed shortfall of another
+check is a trade-off that a finished block accepts, with why.
 
 Ledare's estimates stand in for figures and model data that a PDK doesn't
 publish, in `ledare/pdk/<pdk>_estimates.txtpb`: gf180mcuD's `poly_high`
@@ -1842,12 +1809,11 @@ devices.
 Once for all PDKs, `:inverter_layout_golden` checks that what the layout draws
 from the parameters on each PDK has the hashes in
 `inverter_layout_golden.txtpb`, an entry per PDK: the block's own parameters
-only, as a size that no target declares needn't draw (what the stick-diagram and
-procedural layouts draw at other sizes is Ledare's, in `framework_tests`). It
-draws nothing itself: it reads what the layout action, `:inverter_<pdk>_layout`,
-drew. It also recognises the transistors' fingers in each layout it reads, from
-the shapes (`ledare/signoff/cells/tree_fingers.rs`), and fails if they aren't
-the schematic's devices'. A new block writes that file with
+only, as a size that no target declares needn't draw. It draws nothing itself:
+it reads what the layout action, `:inverter_<pdk>_layout`, drew. It also
+recognises the transistors' fingers in each layout it reads, from the shapes
+(`ledare/signoff/cells/tree_fingers.rs`), and fails if they aren't the
+schematic's devices'. A new block writes that file with
 `bazel run //blocks/inverter:inverter_layout_golden -- --update`, and a change
 that draws something else updates it (see
 [Changing what layout code draws](layout.md#changing-what-layout-code-draws)).
@@ -1911,8 +1877,8 @@ The library is testonly: block code reads no files, and a parent takes a child's
 parameters through `children` (below), so a binary that reads them is testonly
 too, which `bazel run` runs alike. A binary run by hand at other parameters
 takes an optional flag for them (`double_tail_inspection`'s
-`--parameters-file`). A test in `framework_tests` reads a block's parameters
-alike, from `//blocks/<block>:<block>_parameters`.
+`--parameters-file`). Tests and tools outside the block package read a block's
+parameters alike, from `//<pkg>:<block>_parameters`.
 
 A block states its parameters and requirements per process in four attributes of
 `ledare_block`, each keyed by the PDK's name: `parameters_files` and
@@ -1945,12 +1911,12 @@ and `:<name>_<pdk>_requirements` the requirements
 (`tools/proto/binary_proto.bzl` compiles any raw `.txtpb` input to
 `:<name>_<pdk>_parameters_file_binary` /
 `:<name>_<pdk>_requirements_file_binary` with `allow_partial = True` and
-`allow_extensions = True`, and `//ledare/params:merge_parameters` merges and
-checks them against the message), so that a misspelled or ill-typed field fails
-the build, naming the block, the process and the field's path; every target of
-the block uses them. A dict reaches that step as `json.encode` on its command
-line, an action's argument, not a file format, so the rule against JSON files
-stands. `:<name>_<pdk>_parameters_binary` and
+`allow_extensions = True`, and `@ledare//ledare/params:merge_parameters` merges
+and checks them against the message), so that a misspelled or ill-typed field
+fails the build, naming the block, the process and the field's path; every
+target of the block uses them. A dict reaches that step as `json.encode` on its
+command line, an action's argument, not a file format, so the rule against JSON
+files stands. `:<name>_<pdk>_parameters_binary` and
 `:<name>_<pdk>_requirements_binary` alias `:<name>_<pdk>_parameters` and
 `:<name>_<pdk>_requirements`, and `:<name>_<pdk>_schematic_circuit` builds the
 circuit from the schematic without drawing the layout
@@ -1961,8 +1927,7 @@ variant of it, declared with `ledare_variant` (see [Variants](#variants)); a
 target that a spec measures otherwise or a layout draws otherwise is a
 `ledare_block` of its own in the first block's package, with its own spec and
 tests, as the OTA's `ota_low_offset` is, while `ota_fast`, which the OTA's spec
-measures as it needs, is a variant (decisions.md, "A block at other sizes, or
-for another use, is a variant of it").
+measures as it needs, is a variant.
 
 A layout that falls short of its matched groups' levels on purpose (a
 StrongARM's input pair drawn side by side, because the quad is too slow) lists
@@ -2161,10 +2126,8 @@ variant that makes it: the block's layout draws both, so the variant's whole
 suite checks the other, as the block's checks its own. A layout of another kind
 than the block's, as a procedural layout beside a block's stick diagram, is a
 block of its own over the same schematic, spec and parameters' message, as a
-block's layout is one kind: the double tail's, `double_tail_procedural`
-([decisions/blocks.md](decisions/blocks.md#strongarm-and-double-tail), "The
-double tail's procedural layout is a block of its own, ..."). The StrongARM's
-parameters choose how its outputs cross:
+block's layout is one kind: the double tail's, `double_tail_procedural`. The
+StrongARM's parameters choose how its outputs cross:
 
 ```proto
   // How the outputs cross the axis above the PMOS row.
@@ -2225,8 +2188,7 @@ ledare_variant(
   and qualification tables rate its spec Unchecked and say why. A kind that the
   spec has no test of fails the planning, so a kind can't outlive its tests.
   Leaving them out marks the target unfinished: its `name` fails to build, and
-  only its package, scratch code and framework_tests can use its `name_library`
-  ([decisions/specs.md](decisions/specs.md#simulations-that-a-target-leaves-out)).
+  only its package can use its `name_library`.
 - **Its own figures.** Its listings are its own, and so is a limit that is its
   layout's regression limit rather than the use's, in requirements files of its
   own (`requirements_files`), merged over the block's.
@@ -2385,9 +2347,7 @@ layout(
   parent's layout imports no child's layout module (see
   [layout.md, Blocks of blocks](layout.md#blocks-of-blocks)).
 - `cells("X1 X2")` places the instances left to right, each past the ones before
-  it by the spaces that the rules ask between their shapes' layers
-  ([decisions/routing.md](decisions/routing.md), "At a seam between two cells,
-  ...").
+  it by the spaces that the rules ask between their shapes' layers.
 - `contacts(stages, "mid")` is every pin of the row's cells on the parent's net
   `mid`: the first inverter's `y` and the second's `a`. A wire on `m4` lands on
   each pin by a via up from its layer, whose pad the pin holds, so a block whose
@@ -2405,8 +2365,7 @@ layout(
   buffer holds, the two parts overlapping around the first's widths, and the
   rule's switch lies within the overlap, as a probe of the range, at 0.05 times
   the first's widths, found, and `buffer_layout_test` checks at the switch and
-  within each side ([decisions/blocks.md](decisions/blocks.md), "The buffer's
-  layout is its stick diagram, ...").
+  within each side.
 - Blocks can also meet edge to edge, their pins joined by abutment: a block
   whose layout states where it abuts its neighbours (`abut(edge, ...)`) keeps
   its shapes from its edges but for its pins and rails there, and states where
@@ -2470,7 +2429,9 @@ second test, `:inverter_sky130A_report_text_test`, holds each report to Python's
 protobuf's text of what it holds, as the expectation core writes the reports'
 text in Rust (`ledare/spec/report_text.py`).
 
-Configure simulation preparation independently of check execution:
+Configure simulation preparation independently of check execution (shown here
+inside a Ledare checkout; `ledare.bzl` is currently restricted to Ledare's own
+packages while external block-macro visibility is being prepared):
 
 ```starlark
 load("//ledare:ledare.bzl", "ledare_block", "simulation_schedule")
@@ -2531,26 +2492,25 @@ builds them first, and if a check can't run or its simulations fail, it fails to
 build rather than read a report that an earlier build left in `bazel-testlogs`
 or `bazel-bin`. A report is written whether or not the block meets its spec, so
 a listed post-layout shortfall shows in the table, as it fails.
-`//ledare/spec:datasheet` writes no file of spec reports. The datasheet combines
-a check's shards into one column per PDK and netlist, summing evaluation and
-failure counts and keeping the worst margin. Monte Carlo rows show both the
-estimate and its confidence bound. A row whose test's samples rest on a mismatch
-of Ledare's choosing, an estimate of what the PDK doesn't publish or Ledare's
-reading of its documented matching, or would but for the block's decline or its
-own figure, is marked, "offset†", the sentence after the table its note, which
-says how far to trust it, or what the block declines or gives in its place, and
-why ([decisions/specs.md](decisions/specs.md#expectations)). Failures, errors
-and post-layout results without passing LVS remain visible; each error is listed
-with its test, its condition, if it has one, and its message, as the test's log
-gives it. Different blocks or variants in one column are refused, so that one
-cannot silently replace another.
+`@ledare//ledare/spec:datasheet` writes no file of spec reports. The datasheet
+combines a check's shards into one column per PDK and netlist, summing
+evaluation and failure counts and keeping the worst margin. Monte Carlo rows
+show both the estimate and its confidence bound. A row whose test's samples rest
+on a mismatch of Ledare's choosing, an estimate of what the PDK doesn't publish
+or Ledare's reading of its documented matching, or would but for the block's
+decline or its own figure, is marked, "offset†", the sentence after the table
+its note, which says how far to trust it, or what the block declines or gives in
+its place, and why. Failures, errors and post-layout results without passing LVS
+remain visible; each error is listed with its test, its condition, if it has
+one, and its message, as the test's log gives it. Different blocks or variants
+in one column are refused, so that one cannot silently replace another.
 
 For a sizing or routing qualification point from a sweep, render its
-`SweepReport` files with `//ledare/spec:datasheet`, giving the variant's name
-with `--sweep-variant`:
+`SweepReport` files with `@ledare//ledare/spec:datasheet`, giving the variant's
+name with `--sweep-variant`:
 
 ```sh
-bazel run //ledare/spec:datasheet -- \
+bazel run @ledare//ledare/spec:datasheet -- \
     --sweep-variant base --output scratch/mirror_qualification.md \
     scratch/mirror_qualification/{sky130A,gf180mcuD}/report.txtpb
 ```
@@ -2739,10 +2699,10 @@ Each block and variant also has a `manual` target per PDK,
 writes `<name>_<pdk>_signoff_view.html` (plus its composable fragment,
 `<name>_<pdk>_signoff_view_fragment.html`, in its `fragment` output group, with
 matching `data-probe-group` for composition into `<name>_<pdk>_info_view` or
-`//ledare/view/tabs:tab_view`): a standalone interactive page for that PDK alone
-rendered from `<name>_<pdk>_signoff_data.binpb` (and, where the block has a
-layout, `<name>_<pdk>_gds_view`'s `fragment` output group) by
-`//ledare/view/signoff:signoff_view`. It waits for every check's report
+`@ledare//ledare/view/tabs:tab_view`): a standalone interactive page for that
+PDK alone rendered from `<name>_<pdk>_signoff_data.binpb` (and, where the block
+has a layout, `<name>_<pdk>_gds_view`'s `fragment` output group) by
+`@ledare//ledare/view/signoff:signoff_view`. It waits for every check's report
 (including the spec) and still builds when checks fail. Its **Lines** tab shows
 Rules and Guidelines in table order or attention-first order with every ratio in
 the single share direction (past 1 falling short, with accepted ratio bounds
@@ -2772,9 +2732,8 @@ folded entry where the item's place is a row inside it).
 ## Rendering the tables
 
 No table is in the source tree: each moved with most changes to its block or to
-Ledare, and conflicted between merge requests that moved it
-([decisions/verification.md](decisions/verification.md#the-sign-off-table)). To
-read them all, or to see what a change moves, render them into a directory:
+Ledare, and conflicted between merge requests that moved it. To read them all,
+or to see what a change moves, render them into a directory:
 
 ```sh
 timeout -k 60 -s INT 3600 bazel run //blocks:tables -- --output=/tmp/tables --jobs=8
@@ -2803,28 +2762,18 @@ or its area, render the tables at the commit before the change and after it,
 into two directories, and compare them (`diff -r`).
 
 `//blocks:tables` selects the repository's example blocks and calls Ledare's
-reusable renderer, `//ledare/tables:render`. Other projects can run it with
-their own packages:
+table renderer, `//ledare/tables:render` (currently restricted to Ledare's own
+packages while external visibility is being prepared):
 
 ```sh
-bazel run //ledare/tables:render -- //analog/... --output=/tmp/tables
-```
-
-Or configure a project target:
-
-```starlark
-py_binary(
-    name = "tables",
-    main_module = "ledare.tables.render",
-    args = ["--default-pattern=//analog/..."],
-    deps = ["//ledare/tables:render"],
-)
+bazel run //ledare/tables:render -- //blocks/... --output=/tmp/tables
 ```
 
 Without a configured default or explicit patterns, the renderer selects every
 table under `//...`. A project's own table, as blocks' areas, has a writer that
 prints it or writes it to its `--output`, and a launcher that the renderer
-finds, `ledare_table` (ledare/tables/tables.bzl). Ledare's fixtures render too:
+finds, `ledare_table` (`ledare/tables/tables.bzl`). Ledare's fixtures render
+too:
 
 ```sh
 timeout -k 60 -s INT 3600 bazel run //ledare/tables:render -- //ledare/... --output=/tmp/fixtures --jobs=8

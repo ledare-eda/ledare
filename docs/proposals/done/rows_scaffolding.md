@@ -24,12 +24,12 @@ have, how far each port's pins reach, the intent it keeps and a check of both
 from the drawn cell: see [Pins as built](#pins-as-built). It follows decisions
 agreed on 2026-10-15, and the answers to four of its open questions agreed for
 step 1 (see [Open questions](#open-questions)). Implementation decisions were
-recorded in [decisions/rows.md](../../decisions/rows.md), most of which commit
-6e86266a7 deleted with the rows engine, and in the as-built sections below. The
-code it describes as today's is `main` before step 1a, with commit a260efb2c
-(`t3code/rows-tier-rank`, which changes how `channels.assign_tracks` ranks
-tiered tracks) and the golden hashes (commit ca115fbd8, `t3code/layout-golden`)
-merged, on which the work is based.
+recorded in [decisions/rows.md](../../internal/decisions/rows.md), most of which
+commit 6e86266a7 deleted with the rows engine, and in the as-built sections
+below. The code it describes as today's is `main` before step 1a, with commit
+a260efb2c (`t3code/rows-tier-rank`, which changes how `channels.assign_tracks`
+ranks tiered tracks) and the golden hashes (commit ca115fbd8,
+`t3code/layout-golden`) merged, on which the work is based.
 
 Step 2's `TWO_TRACKS` option is now built, with mixed-style and between-row
 cases through DRC, LVS and extraction on both PDKs, and a check of each style

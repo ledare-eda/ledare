@@ -633,7 +633,7 @@ The schematic's matched groups (`intents` in `mirror_bank.schi`; see "Matching
 helpers and overrides" in
 [intents.md](../../docs/intents.md#matching-helpers-and-overrides) and "Blocks
 declare their groups at the levels their targets ask for" in
-[decisions/blocks.md](../../docs/decisions/blocks.md)):
+[decisions/blocks.md](../../docs/internal/decisions/blocks.md)):
 
 - the bank, M0 to M4, 2 : 2 : 2 : 4 : 8 units, precise, as a DAC's current
   sources are: the picture was drawn for the bank as a current-steering DAC's
