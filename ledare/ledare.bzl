@@ -51,16 +51,16 @@ _SYMMETRY_STAGES = 3
 # specs are data and its measurement types' libraries are their own
 # (`ledare_measurement`), so that what draws its layout carries none of it.
 _FRAMEWORK_DEPS = [
-    "//ledare/spec/measurements:analysis",
-    "//ledare:units",
-    "//ledare/pdk",
-    "//ledare/circuit:circuit_py_pb2",
-    "//ledare:parameters_py_pb2",
-    "//ledare:units_py_pb2",
-    "//ledare/schematic",
-    "//ledare/schematic:parts",
-    "//third_party/python:protobuf",
-    "@pypi//numpy",
+    Label("//ledare/spec/measurements:analysis"),
+    Label("//ledare:units"),
+    Label("//ledare/pdk"),
+    Label("//ledare/circuit:circuit_py_pb2"),
+    Label("//ledare:parameters_py_pb2"),
+    Label("//ledare:units_py_pb2"),
+    Label("//ledare/schematic"),
+    Label("//ledare/schematic:parts"),
+    Label("//third_party/python:protobuf"),
+    Label("@pypi//numpy"),
 ]
 
 def _module(package, file):
@@ -2175,7 +2175,7 @@ def _view_attributes(name, block, pdk, kind):
         html = prefix + "_" + kind + ".html",
         parameters_binary = ":" + prefix + "_parameters_binary",
         pdk = pdk,
-        pdk_descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk,
+        pdk_descriptor = Label("//ledare/pdk:%s_descriptor_binpb" % pdk),
         requirements_binary = ":" + prefix + "_requirements_binary",
         scenes = ":" + prefix + "_bench_scenes",
         summary = prefix + "_" + kind + "_summary.txt",
@@ -2998,7 +2998,7 @@ def _parameters_library(name, block, source, visibility, spec_libraries = []):
         data = [":" + name + "_module"],
         deps = [
             block,
-            "//ledare:parameters_library",
+            Label("//ledare:parameters_library"),
         ] + spec_libraries,
         visibility = visibility,
     )
@@ -3301,7 +3301,7 @@ def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extract
         main_module = "ledare.spec.reading",
         args = ["@$(rlocationpath " + data + ")"],
         data = [data],
-        deps = ["//ledare/spec:reading"],
+        deps = [Label("//ledare/spec:reading")],
     )
     return report
 
@@ -3312,7 +3312,7 @@ def _stress_coefficients(pdk):
     read back of what ngspice simulated of each finger's stress
     (ledare/sim/readback.py, `stress_estimates.coefficients`)."""
     return [
-        "//ledare/pdk:%s_%s_coefficients" % (pdk, estimate)
+        Label("//ledare/pdk:%s_%s_coefficients" % (pdk, estimate))
         for estimate in estimates_of(pdk, "stress")
     ]
 
@@ -3325,7 +3325,7 @@ def _stress_coefficient_files(pdk):
     files, and holds what they read back of what ngspice simulated of each
     finger's stress against."""
     return [
-        "//ledare/pdk:%s_%s_coefficients_binpb" % (pdk, estimate)
+        Label("//ledare/pdk:%s_%s_coefficients_binpb" % (pdk, estimate))
         for estimate in estimates_of(pdk, "stress")
     ]
 
@@ -3362,8 +3362,8 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
         name = dut,
         testonly = True,
         main_module = "ledare.spec.dut.dut",
-        deps = [schematic, "//ledare/pdk:" + pdk + "_descriptor", "//ledare/spec/dut"] + [
-            "//ledare/pdk:%s_%s" % (pdk, estimate)
+        deps = [schematic, Label("//ledare/pdk:" + pdk + "_descriptor"), Label("//ledare/spec/dut")] + [
+            Label("//ledare/pdk:%s_%s" % (pdk, estimate))
             for estimate in estimates_of(pdk, "mismatch") + estimates_of(pdk, "stress")
         ] + process_libraries,
         tags = ["manual"],
@@ -3378,9 +3378,9 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
         layout = layout,
         extracted = extracted,
         lvs = lvs,
-        models = "//ledare/pdk:" + pdk + "_models",
-        mismatch_models = "//ledare/pdk:" + pdk + "_mismatch_models",
-        cell_devices = "//ledare/pdk:" + pdk + "_cell_devices_binpb",
+        models = Label("//ledare/pdk:" + pdk + "_models"),
+        mismatch_models = Label("//ledare/pdk:" + pdk + "_mismatch_models"),
+        cell_devices = Label("//ledare/pdk:" + pdk + "_cell_devices_binpb"),
         tags = ["manual"],
     )
     report = name + "_report"
@@ -3399,7 +3399,7 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
         main_module = "ledare.spec.report_text",
         args = ["$(rlocationpaths :" + report + ")"],
         data = [":" + report],
-        deps = ["//ledare/spec:report_text"],
+        deps = [Label("//ledare/spec:report_text")],
     )
     return ":" + report
 
@@ -3561,7 +3561,7 @@ def _module_descriptors_deps(deps):
     found = []
     for dep in deps:
         label = native.package_relative_label(dep)
-        if label.repo_name or label.package != native.package_name():
+        if label.repo_name != native.repo_name() or label.package != native.package_name():
             found.append(dep)
             continue
         rule = native.existing_rule(label.name)
@@ -3615,8 +3615,8 @@ def _check_exceptions(name, processes, exceptions, unfinished):
 # blocks.md, "Tests of Ledare that need real blocks are in
 # framework_tests.").
 _UNFINISHED_USERS = [
-    "//framework_tests/private:__pkg__",
-    "//scratch:__subpackages__",
+    Label("//framework_tests/private:__pkg__"),
+    Label("//scratch:__subpackages__"),
 ]
 
 def _library(name, package, visibility, spec = True, unsimulated = {}, unfinished = [], exceptions = None):
@@ -4555,7 +4555,7 @@ def ledare_block(
     if data:
         spec_data(name = name + "_data_spec", data = data, visibility = ["//visibility:private"])
         hooks_spec(name = name + "_hooks_spec", data = ":" + name + "_data_spec", visibility = ["//visibility:private"])
-        spec_deps = ["//ledare/spec:data_spec"]
+        spec_deps = [Label("//ledare/spec:data_spec")]
         if data.process:
             found = native.package_relative_label(data.process)
             process = (found.package + "/" + found.name).replace("/", ".")
@@ -4632,7 +4632,7 @@ def ledare_block(
     # is `ledare.NoParameters`, since `_FRAMEWORK_DEPS` brings it into
     # `name_code` and forbids repeating it in `deps`), as its code holds the
     # generated module, which is written from the set.
-    no_parameters_deps = ["//ledare:parameters_py_pb2"] if parameters_type == "ledare.NoParameters" else []
+    no_parameters_deps = [Label("//ledare:parameters_py_pb2")] if parameters_type == "ledare.NoParameters" else []
     _parameters_descriptors(
         name = name + "_parameters_descriptors",
         deps = _distinct(deps + list(children.values()) + no_parameters_deps),
@@ -4684,7 +4684,7 @@ def ledare_block(
             visibility = ["//visibility:private"],
         )
     script_srcs = [":" + stem + "_schematic_module"]
-    script_deps = ["//ledare/schematic/procedural:script"]
+    script_deps = [Label("//ledare/schematic/procedural:script")]
     script_data = [
         FINISH,
         front_end,
@@ -4851,8 +4851,8 @@ def ledare_block(
         data = [":%s_%s_schematic_circuit.binpb" % (name, pdk) for pdk in processes],
         deps = [
             ":" + name + "_parameters",
-            "//ledare/schematic/procedural:generated_module_circuits",
-        ] + ["//ledare/pdk:" + pdk + "_descriptor" for pdk in processes],
+            Label("//ledare/schematic/procedural:generated_module_circuits"),
+        ] + [Label("//ledare/pdk:" + pdk + "_descriptor") for pdk in processes],
     )
 
     # The block's own sources have no side effects.
@@ -4863,19 +4863,21 @@ def ledare_block(
         main_module = "ledare.lint.purity",
         args = ["$(rootpaths " + src + ")" for src in srcs],
         data = srcs,
-        deps = ["//ledare/lint:purity"],
+        deps = [Label("//ledare/lint:purity")],
     )
 
     # A track edit on its stick diagram, checked against the block's own
     # parameters on each of its processes; each variant's build checks its
     # own, as it draws from the edited diagram.
     if diagram:
+        stick_edit = Label("//ledare/layout/stick/frontend:stick_edit")
+        pdk_descriptors = Label("//ledare/layout/stick/frontend:pdk_descriptors")
         files = {
             pdk: struct(
                 parameters = ":%s_%s_parameters.binpb" % (name, pdk),
                 circuit = ":%s_%s_schematic_circuit.binpb" % (name, pdk),
                 images = ":%s_%s_net_images.binpb" % (name, pdk),
-                descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk,
+                descriptor = Label("//ledare/pdk:%s_descriptor_binpb" % pdk),
             )
             for pdk in processes
         }
@@ -4884,11 +4886,11 @@ def ledare_block(
             main_module = "ledare.layout.stick.edit",
             args = [
                 "--source=%s/%s" % (package, layout),
-                "--stick-edit=$(rlocationpath //ledare/layout/stick/frontend:stick_edit)",
+                "--stick-edit=$(rlocationpath %s)" % stick_edit,
                 "--descriptors=$(rlocationpath :%s_parameters_descriptors)" % name,
                 "--message=" + parameters_type,
                 "--pdks=" + ",".join(processes),
-                "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+                "--pdk-descriptors=$(rlocationpath %s)" % pdk_descriptors,
             ] + [
                 "--variant=%s:%s:%s" % (name, pdk, ":".join([
                     "$(rlocationpath %s)" % f
@@ -4898,14 +4900,14 @@ def ledare_block(
             ],
             data = [
                 ":%s_parameters_descriptors" % name,
-                "//ledare/layout/stick/frontend:pdk_descriptors",
-                "//ledare/layout/stick/frontend:stick_edit",
+                pdk_descriptors,
+                stick_edit,
             ] + [
                 f
                 for found in files.values()
                 for f in (found.parameters, found.circuit, found.images, found.descriptor)
             ],
-            deps = ["//ledare/layout/stick:edit"],
+            deps = [Label("//ledare/layout/stick:edit")],
         )
 
 def ledare_variant(
@@ -5466,7 +5468,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         # beside its parameters, as Stick's programs read it.
         parameters_binary = ":" + name + "_parameters_binary",
         schematic_circuit = ":" + name + "_schematic_circuit",
-        pdk_descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk,
+        pdk_descriptor = Label("//ledare/pdk:%s_descriptor_binpb" % pdk),
         visibility = private,
     )
 
@@ -5544,7 +5546,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         testonly = True,
         srcs = [layout],
         output_group = "gds",
-        visibility = ["//framework_tests/private:__pkg__"],
+        visibility = [Label("//framework_tests/private:__pkg__")],
     )
 
     # LVS runs at the same time as extraction, and the LVS test and the spec
@@ -5565,17 +5567,18 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
 
     # An image of the layout, for people and agents to look at. Built
     # only on request, also if the block fails its checks.
+    render = Label("//ledare/view/layout:render")
     native.genrule(
         name = name + "_render",
         srcs = [gds],
         outs = [name + ".png"],
         cmd = " ".join([
-            "$(execpath //ledare/view/layout:render)",
+            "$(execpath %s)" % render,
             "--gds=$<",
             "--pdk=" + pdk,
             "--out=$@",
         ]),
-        tools = ["//ledare/view/layout:render"],
+        tools = [render],
         tags = ["manual"],
         visibility = private,
     )
@@ -5584,14 +5587,14 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
     # plus Devices and Nets highlighting from the block's cells and circuit, to
     # pan and zoom in a browser or a T3 Code reply. Built only on request, as
     # the render is.
-    layer_files = "//ledare/pdk:%s_klayout_layer_files" % pdk
+    layer_files = Label("//ledare/pdk:%s_klayout_layer_files" % pdk)
     layout_view(
         name = name + "_gds_view",
         html = name + "_gds_view.html",
         layer_files = layer_files,
         layout = layout,
         mask_only = True,
-        pdk_descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk,
+        pdk_descriptor = Label("//ledare/pdk:%s_descriptor_binpb" % pdk),
         tags = ["manual"],
         visibility = private,
     )
@@ -5603,10 +5606,10 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         html = name + "_view.html",
         layer_files = layer_files,
         layout = layout,
-        pdk_descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk,
+        pdk_descriptor = Label("//ledare/pdk:%s_descriptor_binpb" % pdk),
         summary = name + "_view_summary.txt",
         tags = ["manual"],
-        visibility = ["//framework_tests/private:__pkg__"],
+        visibility = [Label("//framework_tests/private:__pkg__")],
     )
     layout_gds(
         name = name + "_gds",
@@ -5651,8 +5654,8 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         args = ["@$(rlocationpath :" + name + "_drc_arguments)"],
         data = [
             ":" + name + "_drc_arguments",
-            "//ledare/pdk:" + pdk + "_descriptor_binpb",
-            "//ledare/pdk:" + pdk + "_signoff_binpb",
+            Label("//ledare/pdk:" + pdk + "_descriptor_binpb"),
+            Label("//ledare/pdk:" + pdk + "_signoff_binpb"),
         ],
     )
     _lvs_arguments(
@@ -6065,7 +6068,7 @@ def _matching_check(name, block, pdk, drawn):
         check reads.
     """
     private = ["//visibility:private"]
-    descriptor = "//ledare/pdk:" + pdk + "_descriptor"
+    descriptor = Label("//ledare/pdk:" + pdk + "_descriptor")
 
     # The origins' program, which imports the block's code, by whose layout
     # it builds the schematic, to say whose code each module that it places
@@ -6074,7 +6077,7 @@ def _matching_check(name, block, pdk, drawn):
         name = name + "_origins_tool",
         testonly = True,
         main_module = "ledare.signoff.matching.matching_origins",
-        deps = ["//ledare/signoff/matching:matching_origins", block, descriptor],
+        deps = [Label("//ledare/signoff/matching:matching_origins"), block, descriptor],
         tags = ["manual"],
         visibility = private,
     )
@@ -6091,9 +6094,9 @@ def _matching_check(name, block, pdk, drawn):
     _matching_report(
         name = name + "_report",
         testonly = True,
-        answers = "//ledare/pdk:%s_matching_answers" % pdk,
+        answers = Label("//ledare/pdk:%s_matching_answers" % pdk),
         block = block,
-        descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk,
+        descriptor = Label("//ledare/pdk:%s_descriptor_binpb" % pdk),
         drawn = drawn,
         origins = ":" + name + "_origins",
         pdk = pdk,
@@ -6102,8 +6105,8 @@ def _matching_check(name, block, pdk, drawn):
         # that its children's drew, whose code each placed module is, and
         # the `matching` that it holds the groups to, filled from Ledare's
         # estimates, from the PDK's answers file of it.
-        runner = "//ledare/signoff/matching:matching_report",
-        signoff = "//ledare/pdk:%s_signoff_binpb" % pdk,
+        runner = Label("//ledare/signoff/matching:matching_report"),
+        signoff = Label("//ledare/pdk:%s_signoff_binpb" % pdk),
         tags = ["manual"],
         visibility = private,
     )
@@ -6185,8 +6188,8 @@ _POOL_CHECKS = {
     # junction, a guideline that reads each terminal's voltage.
     "diode_bias": struct(
         answers = "voltages",
-        program = "//ledare/signoff/diode_bias:diode_bias_program",
-        binary = "//ledare/signoff/diode_bias:diode_bias_report",
+        program = Label("//ledare/signoff/diode_bias:diode_bias_program"),
+        binary = Label("//ledare/signoff/diode_bias:diode_bias_report"),
         plans = False,
         signoff = True,
         cells = False,
@@ -6197,8 +6200,8 @@ _POOL_CHECKS = {
     ),
     "electromigration": struct(
         answers = "electromigration",
-        program = "//ledare/signoff/electromigration",
-        binary = "//ledare/signoff/electromigration:electromigration_report",
+        program = Label("//ledare/signoff/electromigration"),
+        binary = Label("//ledare/signoff/electromigration:electromigration_report"),
         plans = True,
         signoff = False,
         cells = True,
@@ -6211,8 +6214,8 @@ _POOL_CHECKS = {
     ),
     "high_voltage_wells": struct(
         answers = "",
-        program = "//ledare/signoff/high_voltage_wells:high_voltage_wells_program",
-        binary = "//ledare/signoff/high_voltage_wells:high_voltage_wells_report",
+        program = Label("//ledare/signoff/high_voltage_wells:high_voltage_wells_program"),
+        binary = Label("//ledare/signoff/high_voltage_wells:high_voltage_wells_report"),
         plans = False,
         signoff = True,
         cells = True,
@@ -6227,8 +6230,8 @@ _POOL_CHECKS = {
     # and voltage.
     "hot_carriers": struct(
         answers = "hot_carriers",
-        program = "//ledare/signoff/hot_carriers:hot_carriers_program",
-        binary = "//ledare/signoff/hot_carriers:hot_carriers_report",
+        program = Label("//ledare/signoff/hot_carriers:hot_carriers_program"),
+        binary = Label("//ledare/signoff/hot_carriers:hot_carriers_report"),
         plans = False,
         # Its program reads the PDK's answers of the check filled from
         # Ledare's estimates, its answers file (`answers`), and no sign-off
@@ -6245,8 +6248,8 @@ _POOL_CHECKS = {
     # guideline beside `poly_currents`' figure, which the same code holds.
     "narrow_poly": struct(
         answers = "narrow_poly",
-        program = "//ledare/signoff/poly_currents:narrow_poly_program",
-        binary = "//ledare/signoff/poly_currents:narrow_poly_report",
+        program = Label("//ledare/signoff/poly_currents:narrow_poly_program"),
+        binary = Label("//ledare/signoff/poly_currents:narrow_poly_report"),
         plans = False,
         # Its program reads the PDK's answers of the check filled from
         # Ledare's estimates, its answers file (`answers`), and no sign-off
@@ -6263,8 +6266,8 @@ _POOL_CHECKS = {
     # reserves.
     "poly_currents": struct(
         answers = "poly_currents",
-        program = "//ledare/signoff/poly_currents:poly_currents_program",
-        binary = "//ledare/signoff/poly_currents:poly_currents_report",
+        program = Label("//ledare/signoff/poly_currents:poly_currents_program"),
+        binary = Label("//ledare/signoff/poly_currents:poly_currents_report"),
         plans = False,
         signoff = False,
         cells = True,
@@ -6277,8 +6280,8 @@ _POOL_CHECKS = {
     # `resistor_currents`' figure, which the same code holds.
     "preferred_resistor_currents": struct(
         answers = "",
-        program = "//ledare/signoff/resistor_currents:preferred_resistor_currents_program",
-        binary = "//ledare/signoff/resistor_currents:preferred_resistor_currents_report",
+        program = Label("//ledare/signoff/resistor_currents:preferred_resistor_currents_program"),
+        binary = Label("//ledare/signoff/resistor_currents:preferred_resistor_currents_report"),
         plans = False,
         signoff = True,
         cells = False,
@@ -6289,8 +6292,8 @@ _POOL_CHECKS = {
     ),
     "resistor_currents": struct(
         answers = "",
-        program = "//ledare/signoff/resistor_currents:resistor_currents_program",
-        binary = "//ledare/signoff/resistor_currents:resistor_currents_report",
+        program = Label("//ledare/signoff/resistor_currents:resistor_currents_program"),
+        binary = Label("//ledare/signoff/resistor_currents:resistor_currents_report"),
         plans = False,
         signoff = True,
         cells = False,
@@ -6301,8 +6304,8 @@ _POOL_CHECKS = {
     ),
     "voltages": struct(
         answers = "voltages",
-        program = "//ledare/signoff/voltages:voltages_program",
-        binary = "//ledare/signoff/voltages:voltages_report",
+        program = Label("//ledare/signoff/voltages:voltages_program"),
+        binary = Label("//ledare/signoff/voltages:voltages_report"),
         plans = False,
         signoff = False,
         cells = False,
@@ -6320,7 +6323,7 @@ _SWEPT_POOL_CHECKS = {check: traits for check, traits in _POOL_CHECKS.items() if
 
 def _library_module(label):
     """The Python module of `label`, a library of one module, by its name."""
-    return label.removeprefix("//").replace("/", ".").replace(":", ".")
+    return "%s.%s" % (label.package.replace("/", "."), label.name)
 
 def _pool_check_argument(check, traits):
     """A check of `_SWEPT_POOL_CHECKS` as a sweep's `--pool-check` gives it.
@@ -6690,7 +6693,7 @@ def _block_answers(name, block, pdk, answers):
         testonly = True,
         block = block,
         pdk = pdk,
-        shared = "//ledare/pdk:%s_%s_answers" % (pdk, answers),
+        shared = Label("//ledare/pdk:%s_%s_answers" % (pdk, answers)),
         descriptor = inputs.descriptor,
         signoff = inputs.signoff,
         estimates = inputs.estimates,
@@ -6720,7 +6723,7 @@ def _pool_check_answers(prefix, pdk, check):
     answers = None
     if traits.answers:
         planned = ANSWERS[traits.answers].planned
-        answers = ":%s_%s_answers" % (prefix, traits.answers) if planned else "//ledare/pdk:%s_%s_answers" % (pdk, traits.answers)
+        answers = ":%s_%s_answers" % (prefix, traits.answers) if planned else Label("//ledare/pdk:%s_%s_answers" % (pdk, traits.answers))
     return struct(
         answers = answers,
         pool_answers = None if traits.plans else ":%s_pool_answers" % prefix,
@@ -6859,7 +6862,7 @@ def _mismatch_estimate_files(pdk):
     units of a group of resistors or capacitors deal as the block takes
     them."""
     return [
-        "//ledare/pdk:%s_%s_read_binpb" % (pdk, estimate)
+        Label("//ledare/pdk:%s_%s_read_binpb" % (pdk, estimate))
         for estimate in estimates_of(pdk, "mismatch")
     ]
 
@@ -6903,7 +6906,7 @@ def _layout_checks(name, block, pdk):
     layout_signoff(
         name = signoff + "_report",
         testonly = True,
-        answers = "//ledare/pdk:%s_signoff_answers" % pdk,
+        answers = Label("//ledare/pdk:%s_signoff_answers" % pdk),
         layout = layout,
         report = signoff + "_report.binpb",
         tags = ["manual"],
@@ -6928,8 +6931,8 @@ def _layout_checks(name, block, pdk):
         args = ["@$(rlocationpath :" + signoff + "_arguments)"],
         data = [
             ":" + signoff + "_arguments",
-            "//ledare/pdk:" + pdk + "_descriptor_binpb",
-            "//ledare/pdk:" + pdk + "_signoff_binpb",
+            Label("//ledare/pdk:" + pdk + "_descriptor_binpb"),
+            Label("//ledare/pdk:" + pdk + "_signoff_binpb"),
         ],
     )
 
@@ -6937,7 +6940,7 @@ def _layout_checks(name, block, pdk):
     # the pools' planners and readings' programs, are given, as they carry
     # none: its descriptor, and the coefficients of its estimates of each
     # finger's stress (`SIGNOFF_PDK_ATTRS`).
-    descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk
+    descriptor = Label("//ledare/pdk:%s_descriptor_binpb" % pdk)
     stress = _stress_coefficient_files(pdk)
 
     # The mirror images of nets must have the same parasitics, and the
@@ -6962,8 +6965,8 @@ def _layout_checks(name, block, pdk):
         block = block,
         layout = layout,
         extraction = extraction,
-        models = "//ledare/pdk:" + pdk + "_models",
-        mismatch_models = "//ledare/pdk:" + pdk + "_mismatch_models",
+        models = Label("//ledare/pdk:" + pdk + "_models"),
+        mismatch_models = Label("//ledare/pdk:" + pdk + "_mismatch_models"),
         tags = ["manual"],
         visibility = private,
         **calibrated
@@ -6988,7 +6991,7 @@ def _layout_checks(name, block, pdk):
         testonly = True,
         actual = ":" + symmetry + "_readings",
         tags = ["manual"],
-        visibility = ["//framework_tests/private:__pkg__"],
+        visibility = [Label("//framework_tests/private:__pkg__")],
     )
     _symmetry_report(
         name = symmetry + "_report",
@@ -6996,7 +6999,7 @@ def _layout_checks(name, block, pdk):
         layout = layout,
         descriptor = descriptor,
         readings = ":" + symmetry + "_readings",
-        runner = "//ledare/signoff/symmetry:symmetry_report",
+        runner = Label("//ledare/signoff/symmetry:symmetry_report"),
         tags = ["manual"],
         visibility = private,
     )
@@ -7076,14 +7079,15 @@ def _layout_checks(name, block, pdk):
         tool = target + "_tool"
         rust = getattr(traits, "binary", None)
         if not rust:
+            program = traits.program.same_package_label(traits.program.name + "_run")
             py_binary(
                 name = tool,
                 testonly = True,
-                main_module = _library_module(traits.program + "_run"),
+                main_module = _library_module(program),
                 deps = [
-                    traits.program + "_run",
-                    "//ledare/pdk:" + pdk + "_descriptor",
-                ] + (["//ledare/pdk:" + pdk + "_signoff"] if traits.signoff else []) + _stress_coefficients(pdk),
+                    program,
+                    Label("//ledare/pdk:" + pdk + "_descriptor"),
+                ] + ([Label("//ledare/pdk:" + pdk + "_signoff")] if traits.signoff else []) + _stress_coefficients(pdk),
                 tags = ["manual"],
                 visibility = private,
             )
@@ -7098,8 +7102,8 @@ def _layout_checks(name, block, pdk):
                 block = block,
                 descriptor = descriptor,
                 layout = layout,
-                models = "//ledare/pdk:" + pdk + "_models",
-                mismatch_models = "//ledare/pdk:" + pdk + "_mismatch_models",
+                models = Label("//ledare/pdk:" + pdk + "_models"),
+                mismatch_models = Label("//ledare/pdk:" + pdk + "_mismatch_models"),
                 stress = stress,
                 tags = ["manual"],
                 visibility = private,
@@ -7133,7 +7137,7 @@ def _layout_checks(name, block, pdk):
                 testonly = True,
                 actual = ":" + readings,
                 tags = ["manual"],
-                visibility = ["//framework_tests/private:__pkg__"],
+                visibility = [Label("//framework_tests/private:__pkg__")],
             )
 
             # What the pools are given, for the framework's tests that pin
@@ -7146,7 +7150,7 @@ def _layout_checks(name, block, pdk):
                 layout = layout,
                 pool_answers = ":%s_pool_answers" % name,
                 tags = ["manual"],
-                visibility = ["//framework_tests/private:__pkg__"],
+                visibility = [Label("//framework_tests/private:__pkg__")],
             )
         if getattr(traits, "channels", False):
             # Its own pool of channels, which the pool's readings read
@@ -7158,8 +7162,8 @@ def _layout_checks(name, block, pdk):
                 block = block,
                 descriptor = descriptor,
                 layout = layout,
-                models = "//ledare/pdk:" + pdk + "_models",
-                mismatch_models = "//ledare/pdk:" + pdk + "_mismatch_models",
+                models = Label("//ledare/pdk:" + pdk + "_models"),
+                mismatch_models = Label("//ledare/pdk:" + pdk + "_mismatch_models"),
                 stress = stress,
                 tags = ["manual"],
                 visibility = private,
@@ -7175,7 +7179,7 @@ def _layout_checks(name, block, pdk):
             answers = chosen.answers,
             pool_answers = chosen.pool_answers,
             descriptor = descriptor if rust else None,
-            signoff = "//ledare/pdk:%s_signoff_binpb" % pdk if rust and traits.signoff else None,
+            signoff = Label("//ledare/pdk:%s_signoff_binpb" % pdk) if rust and traits.signoff else None,
         )
 
 def _drawn_golden_arguments(ctx, info):
@@ -7363,9 +7367,9 @@ def layout_golden_test(
         data = [":" + arguments],
         deps = [
             block,
-            "//ledare/layout:block_golden",
+            Label("//ledare/layout:block_golden"),
         ] + [
-            "//ledare/pdk:" + pdk + "_descriptor"
+            Label("//ledare/pdk:" + pdk + "_descriptor")
             for pdk in processes
         ],
         tags = ["layout_golden"],
@@ -7416,7 +7420,7 @@ def _block_golden_test(name, block, prefix, processes, golden, golden_spdx, size
     _reading_test(
         name = name,
         size = size,
-        program = "//ledare/layout/golden:block_golden",
+        program = Label("//ledare/layout/golden:block_golden"),
         args = ["@$(rlocationpath :" + arguments + ")"],
         data = [":" + arguments],
         tags = ["layout_golden", "ledare_check_layout_golden"],
@@ -7533,9 +7537,9 @@ _sweep_arguments = rule(
 
 # The tools that a sweep of a block with a layout runs.
 _SWEEP_TOOLS = {
-    "klayout": "//third_party/klayout:strmrun",
-    "magic": "//third_party/magic",
-    "netgen": "//tools/netgen",
+    "klayout": Label("//third_party/klayout:strmrun"),
+    "magic": Label("//third_party/magic"),
+    "netgen": Label("//tools/netgen"),
 }
 
 def _children_arguments_impl(ctx):
@@ -7643,8 +7647,8 @@ def _children_test(name, block, pdk, spec_libraries = []):
         data = [":" + arguments],
         deps = [
             block,
-            "//ledare:children_run",
-            "//ledare/pdk:" + pdk + "_descriptor",
+            Label("//ledare:children_run"),
+            Label("//ledare/pdk:" + pdk + "_descriptor"),
         ] + spec_libraries,
     )
 
@@ -7835,7 +7839,7 @@ def _block_checks(
             circuit = name + "_" + pdk + "_schematic_circuit.binpb",
             images = name + "_" + pdk + "_net_images.binpb",
             parameters_binary = ":" + name + "_" + pdk + "_parameters_binary",
-            pdk_descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk,
+            pdk_descriptor = Label("//ledare/pdk:%s_descriptor_binpb" % pdk),
             visibility = visibility,
         )
         _parameters_view(
@@ -7844,7 +7848,7 @@ def _block_checks(
             circuit = ":" + name + "_" + pdk + "_schematic_circuit",
             parameters_binary = ":" + name + "_" + pdk + "_parameters_binary",
             pdk = pdk,
-            pdk_descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk,
+            pdk_descriptor = Label("//ledare/pdk:%s_descriptor_binpb" % pdk),
             raw_parameters_binary = ":" + name + "_" + pdk + "_parameters_file_binary" if pdk in raw_parameters_files else None,
             raw_requirements_binary = ":" + name + "_" + pdk + "_requirements_file_binary" if spec and pdk in raw_requirements_files else None,
             requirements_binary = ":" + name + "_" + pdk + "_requirements_binary" if spec else None,
@@ -7887,7 +7891,7 @@ def _block_checks(
                 html = name + "_" + pdk + "_bench_view.html",
                 parameters_binary = ":" + name + "_" + pdk + "_parameters_binary",
                 pdk = pdk,
-                pdk_descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk,
+                pdk_descriptor = Label("//ledare/pdk:%s_descriptor_binpb" % pdk),
                 requirements_binary = ":" + name + "_" + pdk + "_requirements_binary",
                 scenes = ":" + name + "_" + pdk + "_bench_scenes",
                 suffix = "_bench_view",
@@ -7908,20 +7912,25 @@ def _block_checks(
     # classes, as it is and scrambled (ledare/circuit/parity;
     # decisions/schematics.md, "The circuit's library is Python's and
     # Rust's, ..."), whichever language wrote it.
+    circuit_answers = Label("//ledare/circuit/parity:circuit_answers")
+    circuit_descriptors = {
+        pdk: Label("//ledare/pdk:%s_descriptor_binpb" % pdk)
+        for pdk in processes
+    }
     _check_test(
         "circuit_parity",
         name = name + "_circuit_parity_test",
         size = "small",
         main_module = "ledare.circuit.parity.parity",
-        args = ["--circuit_answers=$(rlocationpath //ledare/circuit/parity:circuit_answers)"] + [
-            "--circuit=$(rlocationpath :%s_%s_schematic_circuit.binpb):$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % (name, pdk, pdk)
+        args = ["--circuit_answers=$(rlocationpath %s)" % circuit_answers] + [
+            "--circuit=$(rlocationpath :%s_%s_schematic_circuit.binpb):$(rlocationpath %s)" % (name, pdk, circuit_descriptors[pdk])
             for pdk in processes
         ],
-        data = ["//ledare/circuit/parity:circuit_answers"] + [
+        data = [circuit_answers] + [
             ":%s_%s_schematic_circuit.binpb" % (name, pdk)
             for pdk in processes
-        ] + ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in processes],
-        deps = ["//ledare/circuit/parity"],
+        ] + circuit_descriptors.values(),
+        deps = [Label("//ledare/circuit/parity")],
     )
 
     # The spec checks' reports, before and after layout on each process,
@@ -8002,15 +8011,15 @@ def _block_checks(
         # check's and the electromigration pool's, which every check that
         # reads that pool reads.
         readers = [
-            "//ledare/signoff/symmetry:read_rust",
-            "//ledare/signoff:pool_readings_rust",
+            Label("//ledare/signoff/symmetry:read_rust"),
+            Label("//ledare/signoff:pool_readings_rust"),
         ]
 
         # The symmetry check's planner and its report's program, and the
         # planners of the electromigration check's pool and of the hot
         # carrier check's, Rust programs that every block shares.
-        symmetry = ["//ledare/signoff/symmetry:plan_rust", "//ledare/signoff/symmetry:symmetry_report"]
-        layout_pools = ["//ledare/signoff/electromigration:plan_rust", "//ledare/signoff/hot_carriers:plan_rust"]
+        symmetry = [Label("//ledare/signoff/symmetry:plan_rust"), Label("//ledare/signoff/symmetry:symmetry_report")]
+        layout_pools = [Label("//ledare/signoff/electromigration:plan_rust"), Label("//ledare/signoff/hot_carriers:plan_rust")]
         programs += symmetry + readers + layout_pools
         programs += [program for traits, program in pooled if not traits.signoff]
         checking += symmetry + readers + layout_pools
@@ -8095,18 +8104,18 @@ def _block_checks(
     # the runner plans and reports, and the expectation core holds the
     # quantiles that bound a statistic (ledare/spec/quantiles.rs), so that a
     # dependency that brought it back fails here, at analysis.
-    pdk_files = ["@%s//:%s" % (REPOSITORIES[pdk], pdk) for pdk in PDKS] + [
-        "//ledare/pdk:%s_%s" % (pdk, copy)
+    pdk_files = [Label("@%s//:%s" % (REPOSITORIES[pdk], pdk)) for pdk in PDKS] + [
+        Label("//ledare/pdk:%s_%s" % (pdk, copy))
         for pdk in PDKS
         for copy in ("models", "mismatch_models")
     ]
     drawing = [
-        "//ledare/layout/routing/lowering",
-        "//ledare/layout/routing/lowering/program:lower",
+        Label("//ledare/layout/routing/lowering"),
+        Label("//ledare/layout/routing/lowering/program:lower"),
         # Nor what draws a stick diagram or a procedural layout, the
         # framework's actions' own.
-        "//ledare/layout/stick:diagram",
-        "//ledare/layout/procedural:script",
+        Label("//ledare/layout/stick:diagram"),
+        Label("//ledare/layout/procedural:script"),
     ] if layout_files else []
 
     # A block without a layout has no layout check's programs (`checking`),
@@ -8129,7 +8138,7 @@ def _block_checks(
             size = "small",
             tags = ["ledare_check_check_imports"],
             programs = planners,
-            forbidden_targets = ["@pypi//scipy"],
+            forbidden_targets = [Label("@pypi//scipy")],
             why = "A spec check's program that builds the block under test carries no scipy, as the runner plans and reports, and the expectation core holds the quantiles that bound a Monte Carlo statistic, scipy's, compiled in (ledare/spec/quantiles.rs; decisions/netlists_and_simulation.md, \"A spec check's simulations and reports are rules ...\")",
         )
 
@@ -8219,19 +8228,19 @@ def _block_checks(
         deps = [
             block,
             measurement_types,
-            "//ledare/sweep:main",
-        ] + spec_libraries + ["//ledare/pdk:" + pdk for pdk in processes] + [
+            Label("//ledare/sweep:main"),
+        ] + spec_libraries + [Label("//ledare/pdk:" + pdk) for pdk in processes] + [
             # Ledare's estimates of a mismatch that a PDK's models don't
             # draw, which its variants' samples deal, and of a finger's
             # stress that they leave out, which its variants' extracted
             # fingers take, as the block's checks' do.
-            "//ledare/pdk:%s_%s" % (pdk, estimate)
+            Label("//ledare/pdk:%s_%s" % (pdk, estimate))
             for pdk in processes
             for estimate in estimates_of(pdk, "mismatch") + estimates_of(pdk, "stress")
         ] + [
             # And of a check's figures that a PDK leaves out, which its
             # variants' checks hold, as the block's checks do.
-            "//ledare/pdk:%s_%s" % (pdk, estimate)
+            Label("//ledare/pdk:%s_%s" % (pdk, estimate))
             for pdk in processes
             for estimate in estimates_of(pdk, "signoff")
         ] + (list({
@@ -8280,7 +8289,7 @@ def _qualification_table(name, reports, processes, unsimulated = {}, declined_es
         main_module = "ledare.spec.qualification",
         args = [target] + [_quoted(line) for line in reasons] + ["$(rlocationpaths %s)" % report for report in reports],
         data = reports,
-        deps = ["//ledare/spec:qualification"],
+        deps = [Label("//ledare/spec:qualification")],
     )
     ledare_table(
         name = binary + "_launcher",
@@ -8395,7 +8404,7 @@ def _layout_check_test(check, **kwargs):
         fail("no aggregate suite for Ledare check %s" % check)
     kwargs["tags"] = kwargs.get("tags", []) + ["ledare_check_" + check]
     if check in ("drc", "signoff"):
-        kwargs["program"] = "//ledare/signoff/answers_tests:answers_reading"
+        kwargs["program"] = Label("//ledare/signoff/answers_tests:answers_reading")
     _reading_test(**kwargs)
 
 def _package_check_suites():
@@ -8654,8 +8663,8 @@ def _signoff_table(name, block, processes, reports):
         testonly = True,
         block = block,
         reports = reports,
-        answers = {pdk: "//ledare/pdk:%s_table_answers" % pdk for pdk in processes},
-        descriptors = {pdk: "//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in processes},
+        answers = {pdk: Label("//ledare/pdk:%s_table_answers" % pdk) for pdk in processes},
+        descriptors = {pdk: Label("//ledare/pdk:%s_descriptor_binpb" % pdk) for pdk in processes},
         tags = ["manual"],
         visibility = ["//visibility:private"],
     )
@@ -8808,9 +8817,9 @@ def _signoff_data_targets(name, block, processes, reports, layout = False):
         _signoff_table_arguments(
             name = stem + "_arguments",
             testonly = True,
-            answers = {pdk: "//ledare/pdk:%s_table_answers" % pdk},
+            answers = {pdk: Label("//ledare/pdk:%s_table_answers" % pdk)},
             block = block,
-            descriptors = {pdk: "//ledare/pdk:%s_descriptor_binpb" % pdk},
+            descriptors = {pdk: Label("//ledare/pdk:%s_descriptor_binpb" % pdk)},
             exec_paths = True,
             processes = [pdk],
             reports = pdk_reports,

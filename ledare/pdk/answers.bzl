@@ -80,11 +80,11 @@ def answers_inputs(pdk, answers):
     columns = {name: True for name in planned}
 
     def part(name):
-        return "//ledare/pdk:%s_%s_read_binpb" % (pdk, name)
+        return Label("//ledare/pdk:%s_%s_read_binpb" % (pdk, name))
 
     return struct(
-        descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk,
-        signoff = "//ledare/pdk:%s_signoff_binpb" % pdk if traits.catalogue else None,
+        descriptor = Label("//ledare/pdk:%s_descriptor_binpb" % pdk),
+        signoff = Label("//ledare/pdk:%s_signoff_binpb" % pdk) if traits.catalogue else None,
         estimates = [part(name) for name in read if name not in columns],
         planned = [part(name) for name in planned],
     )
