@@ -229,8 +229,8 @@ beside the quad's rows rather than over them, so that no other net's conductor
 covers the quad's gates (see Matching). Above the supply's tap the two sides'
 columns join, each pair crossing the axis on four `m2` tracks of its own, as the
 rows engine crossed them (see "Nets that cross the axis cross on four m2 tracks"
-in [decisions/routing.md](../../docs/decisions/routing.md)): the outputs on the
-four next to the tap's rail, the inputs on the four above them.
+in [decisions/routing.md](../../docs/internal/decisions/routing.md)): the
+outputs on the four next to the tap's rail, the inputs on the four above them.
 
 Each port's pin is a strap over the cell's height, one column per net: the left
 one of `inn` and `outn`, the right one of `inp` and `outp`, mirror images;
@@ -289,8 +289,8 @@ more from the quad's upper row's n-diffusion, so that the solve holds that row
 to DF.14's 20 µm from the ground's tap, a step of its latch-up distance, rather
 than LU.4's 15 µm, which the matched rows, each 0.165 µm taller since their
 contacts are enclosed by 0.12 µm of m1, can't keep
-([decisions/rows.md](../../docs/decisions/rows.md), "As a lowering spreads the
-rows, ...").
+([decisions/rows.md](../../docs/internal/decisions/rows.md), "As a lowering
+spreads the rows, ...").
 
 The diagram is written for the parameter file's number of the pair's fingers: it
 accesses the drain of each place of the quad on its own, which two fingers a
@@ -380,7 +380,7 @@ The schematic's matched groups (`intents` in `preamp.schi`; see "Matching
 helpers and overrides" in
 [intents.md](../../docs/intents.md#matching-helpers-and-overrides) and "Blocks
 declare their groups at the levels their targets ask for" in
-[decisions/blocks.md](../../docs/decisions/blocks.md)):
+[decisions/blocks.md](../../docs/internal/decisions/blocks.md)):
 
 - the input pair M1 and M2, precise, as a comparator's input pair is: in front
   of the StrongARM, the preamplifier's offset is the comparator's input-referred

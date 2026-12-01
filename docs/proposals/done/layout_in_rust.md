@@ -158,10 +158,10 @@ package is deleted ([stick_blocks.md](stick_blocks.md), step 7). The drawing
 step is the one step of a block's layout build that still runs Python: the front
 end, the rows' placement, the expansion and the lowering are Rust programs. The
 standing decision already moves the layout's core to Rust in stages
-([layout_library.md](../../decisions/layout_library.md#the-layout-library), "The
-layout's geometric core moves to Rust in stages, ..."), and gives the reasons
-that still hold: Rust's types show what Python's don't, and enumeration and a
-solver need the speed. It kept three things in Python, the block APIs, GDS
+([layout_library.md](../../internal/decisions/layout_library.md#the-layout-library),
+"The layout's geometric core moves to Rust in stages, ..."), and gives the
+reasons that still hold: Rust's types show what Python's don't, and enumeration
+and a solver need the speed. It kept three things in Python, the block APIs, GDS
 writing and the tools' orchestration, when blocks wrote their layouts in Python.
 No block does now.
 
@@ -4235,7 +4235,7 @@ of its own. layout_library.md's "Layouts are rendered to PNG by KLayout's view,
 ## Open questions
 
 1. **Which GDS crate** (Decided 10). Answered by step 0a: `gdsii`, which
-   [layout_library.md, "GDS and rendering"](../../decisions/layout_library.md#gds-and-rendering)
+   [layout_library.md, "GDS and rendering"](../../internal/decisions/layout_library.md#gds-and-rendering)
    records with the rejected candidates ("GDS's records are framed, and its
    reals converted, by the gdsii crate, ..."). Commit b55ff0491 contains the
    trial implementation.
@@ -4253,13 +4253,13 @@ of its own. layout_library.md's "Layouts are rendered to PNG by KLayout's view,
    tolerance, however small the figure's move. Step 16a answered the first part:
    faer, simplicial, on one thread, its LU with COLAMD and partial pivoting as
    SuperLU's, which
-   [verification.md](../../decisions/verification.md#the-symmetry-test) records
-   with the rejected candidates ("Resistances between terminals come from a
-   sparse factorization of the net's network."), with the tolerance that a port
-   starts from: 1e-7 of the largest figure of its kind, about 23 times the
-   largest difference that the trial measured against SciPy, or no farther from
-   the exact figure than base's, where the network is so ill-conditioned that
-   base's own error passes 1e-7.
+   [verification.md](../../internal/decisions/verification.md#the-symmetry-test)
+   records with the rejected candidates ("Resistances between terminals come
+   from a sparse factorization of the net's network."), with the tolerance that
+   a port starts from: 1e-7 of the largest figure of its kind, about 23 times
+   the largest difference that the trial measured against SciPy, or no farther
+   from the exact figure than base's, where the network is so ill-conditioned
+   that base's own error passes 1e-7.
 
 ## Not chosen
 

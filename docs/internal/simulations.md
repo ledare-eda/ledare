@@ -1,0 +1,344 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
+# Simulation pool internals
+
+Internal reference for Ledare's sign-off planners, deck compilation, pool
+merging, profiling, and `pool_gate`. User-facing simulation concepts and
+`simulation_schedule` usage are in [simulations.md](../simulations.md).
+
+## A check's own measurements
+
+A sign-off check that simulates, as the symmetry test's calibration, the
+electromigration test and the hot carrier check's channels, states what it
+simulates in the program that plans its pool, never as a measurement type. The
+electromigration test's, the hot carrier check's and the symmetry test's
+planners are Rust programs, one for every block and PDK
+(`ledare/signoff/measure`, `em_plan.rs`, `channels_plan.rs` and
+`symmetry_plan.rs`; `//ledare/signoff/electromigration:plan_rust`,
+`//ledare/signoff/hot_carriers:plan_rust` and
+`//ledare/signoff/symmetry:plan_rust`), whose measurements are each a
+`Measurement` of the stages that every sign-off pool shares (the crate
+`signoff_prepared`, `ledare/signoff/measure/prepared.rs`): an entry's first
+stage, `Start::Once` of simulations complete once simulated or `Start::Step`
+with its state, and each later stage's `advance`, of that state and the stage's
+sessions' analyses, `Next::Step` or `Next::Done`. Each `Simulation` is a
+fixture, its condition and the deck compiler's plan of it, its analyses, probes
+and `device_currents`, which the stage compiles into its requests through the
+deck compiler's one conversion (`prepared_session`). An activity's metered
+transient is complete at once (`em_plan.rs`):
+
+```rust
+Measure::Period(name) => {
+    let found = period(hooks, name, &entry.condition)?;
+    Ok(Start::Once(vec![metered_transient(
+        &found,
+        self.dut,
+        &entry.condition,
+        false,
+    )?]))
+}
+```
+
+Their hooks are the block's spec of data's, built from its hooks' file by the
+runner's crate `spec_fixtures` (`ledare/signoff/measure/hooks.rs`), and the
+readings of the checks that read the pools are the readings' programs',
+`//ledare/signoff:pool_readings_rust` and, of the symmetry test's calibration,
+`//ledare/signoff/symmetry:read_rust`, from the pools' results.
+
+### Adaptive sign-off planners
+
+The symmetry test's calibration is an adaptive search in Rust, in the stages
+that every sign-off planner in Rust shares (`signoff_prepared::Measurement`,
+[ledare/signoff/measure/prepared.rs](../../ledare/signoff/measure/prepared.rs)).
+Where a group asks for the drops and the spec declares a typical DC state, it
+simulates that state, then the devices held at its currents, then each matched
+unit's Monte Carlo samples; where the comparison asks only for the units of
+groups of resistors or capacitors, as of the CDAC's capacitors, it simulates
+their samples at once, in its first stage; and where it asks for neither, it
+plans nothing. Each sample is in the complete session of its `session_seeds`,
+and then it is done
+([ledare/signoff/measure/symmetry_plan.rs](../../ledare/signoff/measure/symmetry_plan.rs)).
+Its pool's planner, `//ledare/signoff/symmetry:plan_rust`, plans each stage from
+the stage before, and its readings' program,
+`//ledare/signoff/symmetry:read_rust`, reduces the samples of the last:
+
+```rust
+impl Measurement for Calibration {
+    fn max_stages(&self, _: &str) -> u32 {
+        MAX_STAGES
+    }
+
+    fn advance(
+        &self,
+        _: &str,
+        state: &WorkflowState,
+        sessions: Vec<Vec<Analysis>>,
+    ) -> Result<Next, Fault> {
+        let state = calibration_state(state)?;
+        match state.phase {
+            0 => {
+                let bench = self.bench()?;
+                let held = held_devices(&bench.testbench, &self.package, first(&sessions)?)
+                    .map_err(Fault::Raised)?;
+                Ok(Next::Step {
+                    simulations: vec![Simulation {
+                        fixture: compile::Fixture {
+                            testbench: MessageField::some(held),
+                            ..Default::default()
+                        },
+                        condition: nominal(),
+                        plan: analysed(vec![op()], Vec::new()),
+                    }],
+                    state: state_bytes(&CalibrationState {
+                        phase: 1,
+                        ..Default::default()
+                    }),
+                })
+            }
+            ...
+        }
+    }
+    ...
+}
+```
+
+The state message belongs to the check's package. It carries everything needed
+between stages; a field set on `self` carries no workflow state.
+`data.state_as(MessageClass)` checks the state's type. A step contains at least
+one simulation. An early `Done` makes no later solver requests, and requesting
+more than `max_stages` is an error. A Rust planner's measurement steps alike,
+through `Measurement::max_stages` and `advance`: the electromigration test's DC
+state simulates its operating point, then each device held at its terminals'
+voltages, then is `Done`, its state, `DcTerminalsState`, holding each terminal's
+current and voltage (`em_plan.rs`).
+
+## Measuring a pool
+
+Build one pool at a time with Bazel's execution log and per-mnemonic CPU
+metrics. For example:
+
+```sh
+timeout -k 60 -s INT 3600 bazel build \
+  //blocks/double_tail:double_tail_gf180mcuD_simulations \
+  --execution_log_json_file=/tmp/double-tail-execution.json \
+  --build_event_json_file=/tmp/double-tail-events.json \
+  --experimental_record_metrics_for_all_mnemonics
+```
+
+The execution log gives each `LedareSimulate` action's wall time and cache
+status; the build events give CPU time aggregated by mnemonic. Cached actions
+measure cache access, not solver work, so keep those apart when comparing runs.
+Actions satisfied by the local action cache are absent from the execution log:
+it describes this invocation, not everything a cold build would execute.
+Ordinary builds should reuse the cache.
+
+To inspect cached request files, add `--remote_download_outputs=all`, or limit
+downloads with `--remote_download_outputs=minimal` and
+`--remote_download_regex='.*/(stage_[0-9]+\.binpb|(mismatch_)?requests_[0-9]+(/.*)?)$'`.
+Read the session requests and results named by the pool's merged
+`stage_<n>.binpb` plans; a directory in `bazel-bin` can retain files from an
+earlier build that this plan doesn't name. There is no tool yet that times a
+pool's requests separately.
+
+### Comparing pools across commits
+
+To check that a change leaves simulation pools' merged plans and solver requests
+unchanged (for instance, across changes to planning or deck compilation), use
+the manual tool `//ledare/spec/gate:pool_gate`. Building a multi-stage pool's
+later plans needs its earlier stages' simulations, so `list` can execute
+`LedareSimulate` actions on a cache miss.
+
+To check both the plans/requests and that no solver action's key changed at the
+changed commit (see
+[measurement_api.md, The steps](../proposals/done/measurement_api.md#the-steps)),
+run both `list` invocations in **one checkout, one Bazel output base, and with
+the same Bazel flags** (including `--remote_download_outputs=minimal`, which
+`list` sets):
+
+1. At the base commit, build all pools with `pool_gate list`. The shared disk
+   cache (`~/.cache/bazel-disk`) satisfies already-built layouts, extractions
+   and simulations as cache hits and populates this output base's local action
+   cache without a multi-hour cold rebuild.
+2. At the changed commit, in the same output base and with the same flags, run
+   `pool_gate list` with `--execution_log_json_file`. An action whose key is
+   unchanged is satisfied by the local action cache and is **absent** from the
+   execution log ([Measuring a pool](#measuring-a-pool)); any `LedareSimulate`
+   entry in the log — whether executed or a disk-cache hit — means a solver
+   action's key changed (or the download flags differed between the two runs).
+
+```sh
+# At the base commit, populating this output base's local action cache:
+timeout -k 60 -s INT 7200 bazel run //ledare/spec/gate:pool_gate -- \
+  list --timeout=7000 --output=/tmp/gate-before.txtpb
+
+# At the changed commit, in the same checkout, output base and flags:
+timeout -k 60 -s INT 7200 bazel run //ledare/spec/gate:pool_gate -- \
+  list --timeout=7000 --output=/tmp/gate-after.txtpb \
+  -- --execution_log_json_file=/tmp/gate-exec.json
+
+# Compare the two listings:
+timeout -k 60 -s INT 3600 bazel run //ledare/spec/gate:pool_gate -- \
+  compare /tmp/gate-before.txtpb /tmp/gate-after.txtpb
+```
+
+Where a comparison must also run without relying on the local action cache (for
+example, on a narrow subset of pools in a fresh output base), a dedicated empty
+`--disk_cache=<dir>` works as well; in that case `--execution_log_json_file`
+records `LedareSimulate` disk-cache hits too, so verify that every
+`LedareSimulate` entry in the log is a cache hit rather than executed.
+
+`list` finds every `spec_simulations`, `symmetry_simulations`,
+`electromigration_simulations` and `channel_simulations` target by rule kind
+across `//blocks/...`, `//ledare/...` and `//framework_tests/...` (excluding
+negative `fails_to_build_test` fixtures). Pass target patterns before `--` to
+narrow or exclude pools (for example `//blocks/ota/...` or `-//ledare/...`), and
+pass Bazel build flags after `--`. `list` enforces its own finite deadline
+(`--timeout=<seconds>`, default `3600`), stopping its Bazel child with `SIGINT`
+and escalating to `SIGKILL` after 60 s; wrap the outer `bazel run` in
+`timeout -k 60 -s INT <s>` as well. It builds with
+`--remote_download_outputs=minimal` and a `--remote_download_regex` that
+downloads only `stage_<n>.binpb`, `requests_<n>` and `mismatch_requests_<n>`,
+skipping result waveforms.
+
+For each pool, `list` records its rule kind, decodes every stage's merged
+`stage_<n>.binpb` (`ledare.spec.Preparation`), writes `Preparation.identity` on
+its own line apart from the SHA-256 of the decoded plan with `identity` cleared,
+and hashes each file in `requests_<n>` and `mismatch_requests_<n>` named by that
+stage's merged plan without scanning directories in `bazel-bin`. The output is a
+deterministic, sorted `ledare.spec.gate.PoolListing` textproto
+([gate.proto](../../ledare/spec/gate/gate.proto)).
+
+`compare` refuses empty listings, pools with no stages, and any pool whose
+stages disagree on `Preparation.identity` (a pool's identity must match across
+all of its stages). It reports every request whose bytes differ, every stage
+plan that differs apart from `Preparation.identity`, and each pool's pool-wide
+identity change on its own line. It exits 0 only when the listings match, or
+when only pool-wide identity changes occurred in pool kinds explicitly permitted
+by `--allow-identity-changes=<scope>`:
+
+- `--allow-identity-changes=spec` permits `spec_simulations` pools (step 3 of
+  [measurement_api.md](../proposals/done/measurement_api.md#the-steps), where
+  spec pools' first-round inputs change);
+- `--allow-identity-changes=signoff` permits `symmetry_simulations`,
+  `electromigration_simulations` and `channel_simulations` pools (step 7 of
+  [measurement_api.md](../proposals/done/measurement_api.md#the-steps), where
+  sign-off pools' Rust planners hash their own input);
+- individual rule names may also be given, comma-separated or repeated.
+
+For the no-solver-rerun check in one output base, verify that
+`--execution_log_json_file` holds **no `LedareSimulate` entry at all** (neither
+executed nor a disk-cache hit). When comparing across separate output bases with
+a dedicated empty `--disk_cache`, `--execution_log_json_file` records disk-cache
+hits as well as executed actions, so verify instead that every `LedareSimulate`
+record is a cache hit.
+
+#### Dealt Monte Carlo pairing and bound execution-log verification
+
+When a change legitimately alters only the dealt Monte Carlo mismatch values in
+`spec_simulations` or `symmetry_simulations` pools (Decided 4 of
+[measurement_api.md](../proposals/done/measurement_api.md#decided-4-inverse-normal-isolated-blake2b-and-pool_gate-pairing)),
+use pairing mode (`list --pairing` and
+`compare --allow-dealt-mismatch=<scope>`):
+
+```sh
+# At the base commit, warming this output base's local action cache:
+timeout -k 60 -s INT 7200 bazel run //ledare/spec/gate:pool_gate -- \
+  list --pairing --timeout=7000 --output=/tmp/gate-before.binpb
+
+# At the changed commit, in the same checkout, output base and flags:
+timeout -k 60 -s INT 7200 bazel run //ledare/spec/gate:pool_gate -- \
+  list --pairing --timeout=7000 --output=/tmp/gate-after.binpb
+
+# Compare with dealt-mismatch pairing limited to spec_simulations:
+timeout -k 60 -s INT 3600 bazel run //ledare/spec/gate:pool_gate -- \
+  compare --allow-dealt-mismatch=spec /tmp/gate-before.binpb /tmp/gate-after.binpb
+```
+
+`list --pairing` writes a binary `ledare.spec.gate.PoolListing` (`.binpb`,
+identified by `Stage.plan` being present on every stage) and builds with
+`--output_groups=+gate_artifacts` (`ledare/spec/simulation.bzl` exposes each
+stage's `stage_<n>.binpb`, `requests_<n>` and `mismatch_requests_<n>` in the
+`gate_artifacts` output group without adding actions). It captures a fresh
+`--execution_log_json_file` directly from its own successful build (refusing
+caller-supplied `--execution_log_*` flags) and embeds an `ExecutionLog` bound to
+the listing's `PoolListing.invocation_id` and `queried_pools`.
+
+For every pool and stage, `list --pairing`:
+
+- authenticates each `stage_<n>.binpb` manifest by verifying
+  `sha256(raw_bytes) == bep_digest` before decoding (failing where BEP reports
+  no digest or mismatched bytes);
+- reads the current build's BEP `gate_artifacts` tree inventory for
+  `requests_<n>` and `mismatch_requests_<n>` directly (never scanning
+  `bazel-bin`), requiring exact set equality against the plan-derived inventory
+  and, for `stage < final_stage`, against `default`'s `results_<n>` and
+  `mismatch_results_<n>` basenames;
+- verifies `sha256(raw_bytes) == bep_digest == stem`, zero unknown protobuf
+  fields, and canonical re-encoding equality on every request file;
+- unmerges every combined mismatch session
+  (`mismatch_requests_<n>/<combined.digest>.binpb`), verifies every
+  reconstructed member's SHA-256 against `CombinedSession.members`, re-merges
+  the members in recorded sorted order via `preparation_merge::combined_request`
+  and requires exact byte equality with the combined file on disk plus exact
+  `shared_outputs` equality;
+- records a `MismatchMember` per mismatch member with positive dealt Monte Carlo
+  eligibility (`.param ledare_sign=1` immediately followed by contiguous
+  `.param ledare_mm_0..N-1=0` before `.control`, and one exact compiler seeded
+  draw block `setseed <seed>` / `alterparam ledare_sign=1` /
+  `alterparam ledare_mm_0..N-1=<val>` / `mc_source` / `save ...` per positive
+  `<seed>_0.raw` output, with finite numeric `<val>`), stripping only those
+  seeded draw-block values (comparing any other `alterparam ledare_mm_*`
+  assignment strictly) and adjusting char-counted `shared` and `seams` offsets
+  accordingly.
+
+`compare --allow-dealt-mismatch=<scope>` accepts only `spec`
+(`spec_simulations`) or `symmetry` (`symmetry_simulations`) — never `signoff`,
+`electromigration` or `channel`. Pools outside `<scope>` are strictly compared.
+Inside `<scope>`, `compare` requires pairing listings on both sides, validates
+carried-forward `combined` prefixes on each side independently, checks that
+every raw `combined` slice on both sides is in `preparation_merge`'s exact order
+before normalizing, pairs active-stage simulations by
+`(invocation_id, stage, position)` under a strict pool-wide 1:1 digest
+bijection, normalizes every stage's full decoded `Preparation` (matching
+non-eligible `CombinedSession` entries by their exact bytes while sorting
+normalized slices canonically across carried-forward and newly added `combined`
+slices) and compares the normalized plans by deterministic encoded bytes
+(`encode_to_vec()`). Finally, it verifies `after.execution_log` against the
+exact derived set of pool+stage-qualified changed `--request` paths (including
+combined mismatch files holding a changed member) with exact 1-to-1
+multiplicity, reporting `cache_hit: true` changed-key disk-cache hits separately
+from `cache_hit: false` solver executions.
+
+To verify pairing mode on a clean tree with zero `LedareSimulate` entries, run
+two `list --pairing` passes in one output base: pass 1 warms the local action
+cache from `~/.cache/bazel-disk`, and pass 2 captures a bound `ExecutionLog`
+with 0 `LedareSimulate` entries.
+
+## Standalone execution internals
+
+A sweep runs a spec's tests in its own process through the runner's crate
+(`data_run.run`; [sweeps.md](../sweeps.md#a-spec-of-data)), and a block's test
+or script measures its bench's instances one call at a time (`data_run.calls`
+and `data_run.answered_alone`; [measurement_types.md](../measurement_types.md)),
+each under its explicit worker budget and through the same protocol as a check,
+with no testbench of its own. A sign-off check's pool runs in process by the
+Rust programs that its actions run (`ledare/signoff/local_pool.py`), a sweep's,
+a fixtures' generator's and a test's, through the loop of a pool's stages that a
+sweep's spec runs too (`ledare/spec/stages.py`). Each solver session there has a
+finite 3600-second deadline, which allows the existing slow extracted DC sweeps,
+and each of them takes `timeout=...` to change it; the actions of Bazel's pools
+and spec checks' reports have none
+([decisions/netlists_and_simulation.md](decisions/netlists_and_simulation.md),
+"A simulation pool's actions and a spec check's report actions have no deadline
+of their own"). A test that simulates a testbench of its own, as the PDKs'
+conformance tests do, compiles it with the deck compiler at a condition and
+simulates it with the kernel in process
+(`ledare/spec/measurements/framework/measured.py`: `compiled`, `simulated` and
+`analysed`), each session alone, held to its read-back of every seed that it
+simulated, as a script's call is (`sessions.simulated`, beside it); where its
+Monte Carlo samples share sessions, it shares their results
+(`ledare/sim/session_cache.py`), so that each session simulates once. Each finds
+ngspice in its runfiles with `kernel.ngspice`.

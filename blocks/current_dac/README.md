@@ -39,7 +39,7 @@ for byte, as before `bits` was. Its bench and spec measure three bits, and its
 diagram refuses another count, naming `bits`. The count is for Ledare's specimen
 of a script's array of subcells, `//framework_tests/private:current_dac_bits`,
 which draws five
-([decisions/blocks.md](../../docs/decisions/blocks.md#current-steering-dac)).
+([decisions/blocks.md](../../docs/internal/decisions/blocks.md#current-steering-dac)).
 
 ## Circuit and interface
 
@@ -173,7 +173,7 @@ at each code's levels and whose `show` draws four panels over integer code
 current, and reference input voltage), and CodeTransition
 (`measurements/code_transition.py`), whose controls it drives from code to code,
 against the final code's operating point
-([decisions/specs.md](../../docs/decisions/specs.md#measurement-types),
+([decisions/specs.md](../../docs/internal/decisions/specs.md#measurement-types),
 "CurrentSettling is no library type: ..."). Its tables choose the outputs'
 levels by the output case and the codes by the transition,
 `{0: lowest, 1: middle, ...}[condition()["output_case"]]`, and its expectations
@@ -185,9 +185,9 @@ characterization tool run the bench's instances as the spec's tests call them,
 at one condition, each alone through its type, as the spec measures it or with a
 finer step, the trapezoidal method, skewed edges or other samples
 (`bench_calls.py`;
-[decisions/specs.md](../../docs/decisions/specs.md#the-runner), "A block's test
-or script that measures beyond its spec runs its bench's instances as its spec's
-tests call them, ...").
+[decisions/specs.md](../../docs/internal/decisions/specs.md#the-runner), "A
+block's test or script that measures beyond its spec runs its bench's instances
+as its spec's tests call them, ...").
 
 ## Acceptance results
 

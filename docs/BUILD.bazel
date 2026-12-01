@@ -1,6 +1,10 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: Apache-2.0
 
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(default_package_metadata = ["//LICENSES:apache_2_0"])
@@ -9,5 +13,47 @@ exports_files([
     "layout_coverage.md",
     "proposals/done/pdk_rules.md",
 ])
+
+filegroup(
+    name = "public_docs",
+    srcs = glob(["*.md"]),
+    visibility = ["//visibility:public"],
+)
+
+genrule(
+    name = "public_docs_runfiles",
+    srcs = [":public_docs"],
+    outs = ["public_docs_runfiles.py"],
+    cmd = """
+        echo 'PUBLIC_DOC_RUNFILES: tuple[str, ...] = tuple("$(rlocationpaths :public_docs)".split())' > "$@"
+    """,
+)
+
+py_library(
+    name = "agents_md_lib",
+    srcs = [
+        "agents_md.py",
+        ":public_docs_runfiles",
+    ],
+    data = [":public_docs"],
+    deps = ["@rules_python//python/runfiles"],
+)
+
+py_binary(
+    name = "agents_md",
+    srcs = ["agents_md.py"],
+    main = "agents_md.py",
+    python_version = PYTHON_VERSION,
+    visibility = ["//visibility:public"],
+    deps = [":agents_md_lib"],
+)
+
+py_test(
+    name = "agents_md_test",
+    size = "small",
+    srcs = ["agents_md_test.py"],
+    python_version = PYTHON_VERSION,
+    deps = [":agents_md_lib"],
+)
 
 license_check(name = "license_query")

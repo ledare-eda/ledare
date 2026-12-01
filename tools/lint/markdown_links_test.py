@@ -196,6 +196,59 @@ class MarkdownLinksTest(unittest.TestCase):
         self.assertIn("README.md:7: 'missing.png': target 'missing.png'", errors[3])
         self.assertIn("'../outside.md'", errors[4])
 
+    def test_public_docs_cannot_link_to_internal_targets(self) -> None:
+        sources = {
+            "docs/guide.md": (
+                "# Guide\n\n"
+                "[ok doc](other.md)\n"
+                "[ok block](../blocks/inverter/README.md)\n"
+                "[ok src](../ledare/sweep/sweep.proto)\n"
+                "[bad internal](internal/decisions.md)\n"
+                "[bad internal dir](internal)\n"
+                "[bad proposal](proposals/foo.md)\n"
+                "[bad agents](../AGENTS.md)\n"
+                "[bad tests](../framework_tests/README.md)\n"
+                "[bad tools](../tools/lint/BUILD.bazel)\n"
+            ),
+            "docs/other.md": "# Other\n",
+            "docs/internal/decisions.md": (
+                "# Decisions\n\n"
+                "[ok public](../guide.md)\n"
+                "[ok proposal](../proposals/foo.md)\n"
+                "[ok agents](../../AGENTS.md)\n"
+                "[ok tests](../../framework_tests/README.md)\n"
+            ),
+            "docs/proposals/foo.md": (
+                "# Proposal\n\n[ok internal](../internal/decisions.md)\n"
+            ),
+            "AGENTS.md": "# Agents\n\n[ok internal](docs/internal/decisions.md)\n",
+            "blocks/inverter/README.md": "# Inverter\n",
+            "framework_tests/README.md": "# Tests\n",
+        }
+        documents = {name: markdown_links.parse(text) for name, text in sources.items()}
+        paths = {
+            *sources,
+            "docs/internal",
+            "ledare/sweep/sweep.proto",
+            "tools/lint/BUILD.bazel",
+        }
+        errors = markdown_links.problems(documents, paths)
+        self.assertEqual(len(errors), 6)
+        for error, expected in zip(
+            errors,
+            (
+                "docs/internal/decisions.md",
+                "docs/internal",
+                "docs/proposals/foo.md",
+                "AGENTS.md",
+                "framework_tests/README.md",
+                "tools/lint/BUILD.bazel",
+            ),
+            strict=True,
+        ):
+            self.assertIn("may not link to internal target", error)
+            self.assertIn(expected, error)
+
     def test_report_and_action_parameter_file(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

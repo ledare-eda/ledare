@@ -10,11 +10,11 @@ Status: built, steps 1 to 3: step 1, the `Noise` analysis and protocol support
 and refusal, and the MOSFET and resistor conformance tests (commit 54ed697cf);
 and step 3, the OTA's bench, spec, requirements and README across both PDKs
 before and after layout (commit 714db7ecf). Each decision is recorded in
-[decisions/netlists_and_simulation.md](../../decisions/netlists_and_simulation.md),
-[decisions/specs.md](../../decisions/specs.md) and
-[decisions/pdks_and_tools.md](../../decisions/pdks_and_tools.md). A scratch
-spike before step 1 ran ngspice's noise analysis through Ledare's decks and the
-unchanged solver kernel, on both PDKs, before and after layout; the
+[decisions/netlists_and_simulation.md](../../internal/decisions/netlists_and_simulation.md),
+[decisions/specs.md](../../internal/decisions/specs.md) and
+[decisions/pdks_and_tools.md](../../internal/decisions/pdks_and_tools.md). A
+scratch spike before step 1 ran ngspice's noise analysis through Ledare's decks
+and the unchanged solver kernel, on both PDKs, before and after layout; the
 [appendix](#appendix-the-spike) describes it (measured on `main` at 894bdc88, of
 2026-11-22).
 
@@ -56,7 +56,7 @@ deck's control section, as Ledare's decks run every analysis. Four things about
 it shape the design:
 
 - **KLU can't run it.** Every deck selects KLU
-  ([decisions/netlists_and_simulation.md](../../decisions/netlists_and_simulation.md),
+  ([decisions/netlists_and_simulation.md](../../internal/decisions/netlists_and_simulation.md),
   "Every deck selects the KLU solver, and each analysis its tolerance."), and
   ngspice then refuses: "Noise simulation is not (yet) supported with 'option
   KLU'". `option sparse` before the analysis and `option klu` after it switch

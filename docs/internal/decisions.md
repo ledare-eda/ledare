@@ -35,35 +35,35 @@ SPDX-License-Identifier: Apache-2.0
 
 ## What to read for a change
 
-[AGENTS.md](../AGENTS.md#before-changing-ledare) explains how to select entries.
-Use the rows that apply to the change. Links to long sections identify where to
-look for the governing decisions.
+[AGENTS.md](../../AGENTS.md#before-changing-ledare) explains how to select
+entries. Use the rows that apply to the change. Links to long sections identify
+where to look for the governing decisions.
 
 | Kind of change | Guide | Where to find decisions |
 | -- | -- | -- |
-| Add a block, change parameters or requirements, or declare a variant | [Writing a block](writing_a_block.md) | [All blocks](decisions/blocks.md#all-blocks), [Requirements](decisions/specs.md#requirements), [Quantities and units](decisions/specs.md#quantities-and-units) |
-| Write or edit a drawn schematic (`.schi`) | [Drawn schematics](schematic_format.md), [Symbols](schematic_symbols.md) | [Drawn schematics' files](decisions/schematics.md#drawn-schematics-files), [BUILD schematic](decisions/blocks.md#block-schematic) |
-| Write or edit a schematic script (`.schi.star`) | [Schematic scripts](schematic_scripts.md) | [Scripts](decisions/schematics.md#scripts), [BUILD schematic](decisions/blocks.md#block-schematic) |
-| Declare symmetry, matching or coupling intent | [Intents](intents.md) | [Intents](decisions/schematics.md#intents), [Symmetry and matching](decisions/schematics.md#symmetry-and-matching), [Verification](decisions/verification.md) for the corresponding checks |
-| Change the circuit format or netlister | [Drawn schematics](schematic_format.md) where applicable | [Circuits and drawings](decisions/schematics.md#circuits-and-drawings), [Netlists](decisions/netlists_and_simulation.md#netlists) |
-| Change the simulator, solver kernel or mismatch | [Simulations](simulations.md) | [The simulator](decisions/netlists_and_simulation.md#the-simulator), [Worker budgets](decisions/netlists_and_simulation.md#in-process-worker-budgets) |
-| Write a bench or spec | [Bench and spec format](bench_format.md), [Simulations](simulations.md) | [Bench and spec formats](decisions/specs.md#the-format-of-benches-and-specs), [Expectations](decisions/specs.md#expectations), [Spec hooks](decisions/specs.md#hooks-dc-states-and-activities) |
-| Write a measurement type | [Measurement types](measurement_types.md) | [Measurement types](decisions/specs.md#measurement-types), [Benches](decisions/specs.md#benches) |
-| Change simulation planning, pools or caching | [Simulations](simulations.md) | [Bazel measurements](decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel), [The runner](decisions/specs.md#the-runner) |
-| Place passives or child blocks, or change cells and pins | [Layout](layout.md) | [Passives](decisions/layout_library.md#resistors-capacitors-and-diodes), [Hierarchy and pins](decisions/layout_library.md#hierarchy-and-pins), [Composition](decisions/layout_library.md#composition) |
-| Edit a block's stick diagram (`.stk`) or cut it into subcells | [Stick format](stick_format.md), [Drawing a block](layout.md#drawing-a-block-from-its-stick-diagram), [Subcells](layout.md#subcells) | [Stick diagrams](decisions/routing.md#stick-diagrams) for the authored constructs being edited, [BUILD layout and subcells](decisions/blocks.md#block-layout) |
-| Change the Stick format, front end, expansion or build actions | [Stick format](stick_format.md), [Drawing a block](layout.md#drawing-a-block-from-its-stick-diagram) | [Stick diagrams](decisions/routing.md#stick-diagrams) for the stages being changed, [Routing on placed terminals](decisions/routing.md#routing-on-placed-terminals) for the IR contract |
-| Write or edit a procedural layout (`.stk.star`) | [Procedural layouts](procedural_layouts.md) | [Procedural layouts](decisions/routing.md#procedural-layouts) for the authored constructs, [BUILD layout](decisions/blocks.md#block-layout) |
-| Change the procedural layout format, host or build actions | [Procedural layouts](procedural_layouts.md) | [Procedural layouts](decisions/routing.md#procedural-layouts) for the stages being changed, [Routing on placed terminals](decisions/routing.md#routing-on-placed-terminals) for the IR contract |
-| Change native rows, frames, fingers, taps or dummies | [Rows](layout.md#rows) | [Native rows and frames](decisions/routing.md#native-rows-and-frames), [Rows' placement](decisions/rows.md#rows) |
-| Change the lowering or the draw program's lowering calls | [Lowering](lowering.md) | [Routing on placed terminals](decisions/routing.md#routing-on-placed-terminals), [The lowering](decisions/routing.md#the-lowering) |
-| Change DRC, LVS, extraction, matching or another layout check in Ledare | [Layout checks](layout.md#checks) | [Verification](decisions/verification.md) for the check and [report contract](decisions/verification.md#reports-and-their-tests) |
-| Explore parameters with a sweep | [Sweeps](sweeps.md) | [Sweeps](decisions/specs.md#sweeps) |
-| Change sign-off or qualification tables, reported areas, or their renderer | [Rendering the tables](writing_a_block.md#rendering-the-tables), [Sign-off tables](writing_a_block.md#sign-off-tables), [Qualification tables](writing_a_block.md#qualification-tables) | [Sign-off table](decisions/verification.md#the-sign-off-table), [Qualification tables](decisions/specs.md#qualification-tables) |
-| Change GDS reading or writing | [Layout](layout.md) | [GDS and rendering](decisions/layout_library.md#gds-and-rendering) |
-| Change a view or its renderer | The guide for the artifact, such as [Looking at a layout](writing_a_block.md#looking-at-a-layout) or [The interactive schematic view](schematic_format.md#the-interactive-view) | As applicable, [GDS and rendering](decisions/layout_library.md#gds-and-rendering), [Drawn schematics' files](decisions/schematics.md#drawn-schematics-files), [All blocks](decisions/blocks.md#all-blocks) for block views, [The runner](decisions/specs.md#the-runner) for bench and spec views, or [The sign-off table](decisions/verification.md#the-sign-off-table) for the sign-off view |
+| Add a block, change parameters or requirements, or declare a variant | [Writing a block](../writing_a_block.md) | [All blocks](decisions/blocks.md#all-blocks), [Requirements](decisions/specs.md#requirements), [Quantities and units](decisions/specs.md#quantities-and-units) |
+| Write or edit a drawn schematic (`.schi`) | [Drawn schematics](../schematic_format.md), [Symbols](../schematic_symbols.md) | [Drawn schematics' files](decisions/schematics.md#drawn-schematics-files), [BUILD schematic](decisions/blocks.md#block-schematic) |
+| Write or edit a schematic script (`.schi.star`) | [Schematic scripts](../schematic_scripts.md) | [Scripts](decisions/schematics.md#scripts), [BUILD schematic](decisions/blocks.md#block-schematic) |
+| Declare symmetry, matching or coupling intent | [Intents](../intents.md) | [Intents](decisions/schematics.md#intents), [Symmetry and matching](decisions/schematics.md#symmetry-and-matching), [Verification](decisions/verification.md) for the corresponding checks |
+| Change the circuit format or netlister | [Drawn schematics](../schematic_format.md) where applicable | [Circuits and drawings](decisions/schematics.md#circuits-and-drawings), [Netlists](decisions/netlists_and_simulation.md#netlists) |
+| Change the simulator, solver kernel or mismatch | [Simulations](../simulations.md) | [The simulator](decisions/netlists_and_simulation.md#the-simulator), [Worker budgets](decisions/netlists_and_simulation.md#in-process-worker-budgets) |
+| Write a bench or spec | [Bench and spec format](../bench_format.md), [Simulations](../simulations.md) | [Bench and spec formats](decisions/specs.md#the-format-of-benches-and-specs), [Expectations](decisions/specs.md#expectations), [Spec hooks](decisions/specs.md#hooks-dc-states-and-activities) |
+| Write a measurement type | [Measurement types](../measurement_types.md) | [Measurement types](decisions/specs.md#measurement-types), [Benches](decisions/specs.md#benches) |
+| Change simulation planning, pools or caching | [Simulations](../simulations.md) | [Bazel measurements](decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel), [The runner](decisions/specs.md#the-runner) |
+| Place passives or child blocks, or change cells and pins | [Layout](../layout.md) | [Passives](decisions/layout_library.md#resistors-capacitors-and-diodes), [Hierarchy and pins](decisions/layout_library.md#hierarchy-and-pins), [Composition](decisions/layout_library.md#composition) |
+| Edit a block's stick diagram (`.stk`) or cut it into subcells | [Stick format](../stick_format.md), [Drawing a block](../layout.md#drawing-a-block-from-its-stick-diagram), [Subcells](../layout.md#subcells) | [Stick diagrams](decisions/routing.md#stick-diagrams) for the authored constructs being edited, [BUILD layout and subcells](decisions/blocks.md#block-layout) |
+| Change the Stick format, front end, expansion or build actions | [Stick format](../stick_format.md), [Drawing a block](../layout.md#drawing-a-block-from-its-stick-diagram) | [Stick diagrams](decisions/routing.md#stick-diagrams) for the stages being changed, [Routing on placed terminals](decisions/routing.md#routing-on-placed-terminals) for the IR contract |
+| Write or edit a procedural layout (`.stk.star`) | [Procedural layouts](../procedural_layouts.md) | [Procedural layouts](decisions/routing.md#procedural-layouts) for the authored constructs, [BUILD layout](decisions/blocks.md#block-layout) |
+| Change the procedural layout format, host or build actions | [Procedural layouts](../procedural_layouts.md) | [Procedural layouts](decisions/routing.md#procedural-layouts) for the stages being changed, [Routing on placed terminals](decisions/routing.md#routing-on-placed-terminals) for the IR contract |
+| Change native rows, frames, fingers, taps or dummies | [Rows](../layout.md#rows) | [Native rows and frames](decisions/routing.md#native-rows-and-frames), [Rows' placement](decisions/rows.md#rows) |
+| Change the lowering or the draw program's lowering calls | [Lowering](../lowering.md) | [Routing on placed terminals](decisions/routing.md#routing-on-placed-terminals), [The lowering](decisions/routing.md#the-lowering) |
+| Change DRC, LVS, extraction, matching or another layout check in Ledare | [Layout checks](../layout.md#checks) | [Verification](decisions/verification.md) for the check and [report contract](decisions/verification.md#reports-and-their-tests) |
+| Explore parameters with a sweep | [Sweeps](../sweeps.md) | [Sweeps](decisions/specs.md#sweeps) |
+| Change sign-off or qualification tables, reported areas, or their renderer | [Rendering the tables](../writing_a_block.md#rendering-the-tables), [Sign-off tables](../writing_a_block.md#sign-off-tables), [Qualification tables](../writing_a_block.md#qualification-tables) | [Sign-off table](decisions/verification.md#the-sign-off-table), [Qualification tables](decisions/specs.md#qualification-tables) |
+| Change GDS reading or writing | [Layout](../layout.md) | [GDS and rendering](decisions/layout_library.md#gds-and-rendering) |
+| Change a view or its renderer | The guide for the artifact, such as [Looking at a layout](../writing_a_block.md#looking-at-a-layout) or [The interactive schematic view](../schematic_format.md#the-interactive-view) | As applicable, [GDS and rendering](decisions/layout_library.md#gds-and-rendering), [Drawn schematics' files](decisions/schematics.md#drawn-schematics-files), [All blocks](decisions/blocks.md#all-blocks) for block views, [The runner](decisions/specs.md#the-runner) for bench and spec views, or [The sign-off table](decisions/verification.md#the-sign-off-table) for the sign-off view |
 | Change PDK descriptors or EDA tooling | [Adding a PDK](layout.md#adding-a-pdk) | [PDKs and tools](decisions/pdks_and_tools.md) |
-| Change a block macro or a layout golden | [BUILD](writing_a_block.md#build), [Changing what layout code draws](layout.md#changing-what-layout-code-draws) | [All blocks](decisions/blocks.md#all-blocks), [Golden tests](decisions/layout_library.md#golden-tests) |
+| Change a block macro or a layout golden | [BUILD](../writing_a_block.md#build), [Changing what layout code draws](../layout.md#changing-what-layout-code-draws), [Internal golden suites](layout.md#internal-golden-suites-and-repo-block-updates) | [All blocks](decisions/blocks.md#all-blocks), [Golden tests](decisions/layout_library.md#golden-tests) |
 | Other changes | The guide for the area | [Decision areas](#decision-areas) |
 
 ## Decision areas
@@ -175,7 +175,7 @@ live in their upstream project's package under `third_party`, with Ledare's
 callers in their own packages depending directly on the port's targets. Each
 Rust port names its upstream source and copyright, carries an SPDX identifier in
 its source header, and attaches the licence text through Bazel package metadata.
-[The inventory](../third_party/licenses/README.md) links the licence text and
+[The inventory](../../third_party/licenses/README.md) links the licence text and
 describes what each translation changed. An inventory alone was rejected: a file
 copied or moved out of the repository would lose its notice. Code that gives
 another's results by its own method lists itself there too, as no translation.

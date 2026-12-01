@@ -19,26 +19,26 @@ text, in which the runner writes them, in the crates `reports` and `reading` and
 their extensions; and the spec test's and the tables' words, in `reading`, with
 Python's formats in one crate, the layout's `python_format`; spec.py, reports.py
 and reading.py are its wrappers, every report and table the same bytes
-([decisions/specs.md](../../decisions/specs.md), "The expectation core is the
-crate `expectations`, ..."). Step 4 is done: every bench holds its fixtures, its
-preparations and its readers apart
-([decisions/specs.md](../../decisions/specs.md), "A bench holds its fixtures,
-its preparations and its readers apart, ..."), every request and report the same
-bytes. Step 5 is done: the OTA's bench and specs are data, which the runner
-checks its blocks against, every report and table the Python's bytes, and its
-Python bench and specs are gone. Its measurement types run as programs of their
-own: their interface, `MeasurementType`, their roles, `ledare.Net` and
+([decisions/specs.md](../../internal/decisions/specs.md), "The expectation core
+is the crate `expectations`, ..."). Step 4 is done: every bench holds its
+fixtures, its preparations and its readers apart
+([decisions/specs.md](../../internal/decisions/specs.md), "A bench holds its
+fixtures, its preparations and its readers apart, ..."), every request and
+report the same bytes. Step 5 is done: the OTA's bench and specs are data, which
+the runner checks its blocks against, every report and table the Python's bytes,
+and its Python bench and specs are gone. Its measurement types run as programs
+of their own: their interface, `MeasurementType`, their roles, `ledare.Net` and
 `ledare.Source`, the protocol that a type's program speaks,
 `ledare_measurement`, and the OTA's types, AmplifierOffset, OperatingPoint,
 OpenLoopResponse and LoopGain in Ledare's library and AmplifierSwing in
 `blocks/ota`, each held to the Python bench's requests and figures on both PDKs,
 LoopGain as the OpenLoopResponse with a flag that it was split from (the user's
 decision of 2026-11-19)
-([decisions/specs.md](../../decisions/specs.md#measurement-types),
+([decisions/specs.md](../../internal/decisions/specs.md#measurement-types),
 [measurement_types.md](../../measurement_types.md)). And the format of benches
 and specs is built: its model's protos, its reader and its type checker, the
 crate `spec_format` in `ledare/spec/format`
-([decisions/specs.md](../../decisions/specs.md#the-format-of-benches-and-specs),
+([decisions/specs.md](../../internal/decisions/specs.md#the-format-of-benches-and-specs),
 [bench_format.md](../../bench_format.md)), with the OTA's bench and its two
 specs in it (`blocks/ota/ota.bench`, `ota.spec`, `ota_low_offset.spec`), checked
 against the types' descriptions; its words, keywords and names follow Stick's
@@ -60,7 +60,7 @@ top, `reference = condition().vdd / 2`, as a stick diagram does, and a spec a
 product of conditions too, `pvt = corners() * temperatures(-40, 27, 125)`, which
 the OTA's files bind, every request, report and table the same bytes (the user's
 decision of 2026-11-19, 10;
-[decisions/specs.md](../../decisions/specs.md#the-format-of-benches-and-specs),
+[decisions/specs.md](../../internal/decisions/specs.md#the-format-of-benches-and-specs),
 "A bench or a spec binds formulas at its top, ..."). Step 6 is done: every
 block's bench and spec are data, the double tail's last, each port's checks
 compared with its Python's check by check (`spec_comparison`) before its switch;
@@ -81,8 +81,8 @@ only Ledare's own fixtures write a Python bench and spec.
   its slew rates (the inventory below).
 - **The chain from a bench to an expectation is typed only as it runs.** A
   test's annotations are its own, as ty can't see through `@spec`
-  ([decisions/specs.md](../../decisions/specs.md#a-specs-class), "A test
-  receives each measurement's result by the name that declares it"), and a
+  ([decisions/specs.md](../../internal/decisions/specs.md#a-specs-class), "A
+  test receives each measurement's result by the name that declares it"), and a
   figure's dimension is known when it reaches `expect`, after its simulation. A
   spec that holds a phase margin to a limit in seconds fails at the end of a
   pool.
@@ -312,10 +312,10 @@ bench(
 on its own, and never how simulations are shared: the planner gives one
 simulation to the instances on one fixture, at one condition, whose analyses it
 can run together, as canonical requests share solver actions today
-([decisions.md](../../decisions.md), "Bench solver work is declared before
-checks run"). So the folded cascode's and the Miller OTA's `open_loop`, the
-OTA's `loop` and the preamplifier's `measure`, which read several figures from
-one simulation today, become instances of several types, whether or not the
+([decisions.md](../../internal/decisions.md), "Bench solver work is declared
+before checks run"). So the folded cascode's and the Miller OTA's `open_loop`,
+the OTA's `loop` and the preamplifier's `measure`, which read several figures
+from one simulation today, become instances of several types, whether or not the
 planner joins their analyses into the requests that they make today. A port may
 change a request and rerun its simulations (the user's decision of 2026-11-18):
 a library whose types follow today's benches' bundling to keep their requests
@@ -327,7 +327,7 @@ A spec is its conditions, references to its bench's measurement instances, and
 expectations, as today's `@spec` tests are; it names Monte Carlo and gradients
 around an instance; and it names, as fixtures, the DC states and activities that
 the layout's checks read
-([decisions/specs.md](../../decisions/specs.md#hooks-dc-states-and-activities)).
+([decisions/specs.md](../../internal/decisions/specs.md#hooks-dc-states-and-activities)).
 What a spec reads that no bench measures, a layout's size, an extracted
 coupling, the gradients that `blocks/process.py` assumes, is the framework's,
 named in expressions. The OTA's frequency response and offset, in outline:
@@ -459,8 +459,8 @@ gives.
 - **Monte Carlo and gradients stay the framework's:** they wrap a measurement
   instance, as `MonteCarlo` and `Gradients` wrap a declaration today, with their
   seeds, cases, statistics and confidence bounds
-  ([decisions/specs.md](../../decisions/specs.md), "Monte Carlo statistics" and
-  "Gradients").
+  ([decisions/specs.md](../../internal/decisions/specs.md), "Monte Carlo
+  statistics" and "Gradients").
 - **A search of several stages becomes a custom measurement type,** whose plan
   is its first `Step` and whose `advance` is today's, with its state message
   (the user's decision of 2026-11-18); the pools' stages
@@ -476,7 +476,7 @@ user's decision of 2026-11-18): a fixture may name its elements otherwise, a
 type may plan its own analyses where a bench shared one, and the planner joins
 what it can. What a port keeps is each report's figures. Where a port keeps a
 request, as it does by default, its solver actions keep their cache
-([decisions/netlists_and_simulation.md](../../decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel));
+([decisions/netlists_and_simulation.md](../../internal/decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel));
 a request holds the netlist, the analyses, the probes and the models, so a
 request is kept where:
 
@@ -671,12 +671,13 @@ comparators' three are unified, built before their ports: each reads the inputs
 at the clock's edge and integrates the currents summed, which moves the
 StrongARM's figures by rounding alone, gives both reset levels, and takes the
 regeneration's warm-up cycle as a parameter (the user's decision of 2026-11-20;
-[decisions/specs.md](../../decisions/specs.md#measurement-types), "The
+[decisions/specs.md](../../internal/decisions/specs.md#measurement-types), "The
 comparators' types read one kind of fixture, ..."). A CurrentSettling of the
 current DAC's update and the mirror bank's output step, which differed so in
 every part, their stimulus, their reference, their scale and what they read, is
 two custom types, CodeTransition and OutputStep (below), as the current DAC's
-port decided ([decisions/specs.md](../../decisions/specs.md#measurement-types),
+port decided
+([decisions/specs.md](../../internal/decisions/specs.md#measurement-types),
 "CurrentSettling is no library type: ...").
 
 The arguments that a spec passes to a result's methods today
@@ -770,8 +771,9 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    imports; and of reports, beside reports.py and reading.py, the crates
    `reports` and `reading` and their extensions, `ledare.spec._reports` and
    `ledare.spec._reading` (slice 2;
-   [decisions/specs.md](../../decisions/specs.md), "The expectation core is the
-   crate `expectations`, ..."). It moves in seven slices, each an MR that:
+   [decisions/specs.md](../../internal/decisions/specs.md), "The expectation
+   core is the crate `expectations`, ..."). It moves in seven slices, each an MR
+   that:
 
    - moves its slice's semantics to the crate, with Rust tests, and deletes them
      from the Python, whose API stays as it is, so that spec_test.py and the
@@ -1081,16 +1083,17 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    parameters and its data, reading no other state of its bench. Done when every
    bench is written so, and the reports keep their figures.
 
-   The pattern ([decisions/specs.md](../../decisions/specs.md), "A bench holds
-   its fixtures, its preparations and its readers apart, ..."): a bench's class
-   holds its configuration, the DUT, the condition and its constructor's values;
-   a fixture is a method, `<name>_testbench(...)`, that builds a testbench from
-   them and its own arguments; a preparation names fixtures and their analyses;
-   a reader is `def name(self: object, data, *parameters)`, which ty holds to
-   reading nothing of its bench; what several readers share, and what an
-   `advance` reads, are functions of data and parameters. What a reader needs
-   beside its results is a parameter of its measurement: the spec passes those
-   that it chooses, as a span or a load, and the bench binds those that its
+   The pattern ([decisions/specs.md](../../internal/decisions/specs.md), "A
+   bench holds its fixtures, its preparations and its readers apart, ..."): a
+   bench's class holds its configuration, the DUT, the condition and its
+   constructor's values; a fixture is a method, `<name>_testbench(...)`, that
+   builds a testbench from them and its own arguments; a preparation names
+   fixtures and their analyses; a reader is
+   `def name(self: object, data, *parameters)`, which ty holds to reading
+   nothing of its bench; what several readers share, and what an `advance`
+   reads, are functions of data and parameters. What a reader needs beside its
+   results is a parameter of its measurement: the spec passes those that it
+   chooses, as a span or a load, and the bench binds those that its
    configuration fixes, as the supply: the measurement is private, `_<name>`,
    and the bench's method `<name>(...)`, a call builder, returns its call with
    them bound, `_measure.call(supply=self.condition.vdd)`, which the spec
@@ -1131,7 +1134,7 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    the format's guide.
 
    **Built: the types as programs of their own**
-   ([decisions/specs.md](../../decisions/specs.md#measurement-types),
+   ([decisions/specs.md](../../internal/decisions/specs.md#measurement-types),
    [measurement_types.md](../../measurement_types.md)). `MeasurementType`, a
    `typing.Protocol`, and `Search` for a type of several stages; the roles,
    `ledare.Net` and `ledare.Source` (`ledare/spec/measurements/roles.proto`),
@@ -1167,7 +1170,7 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    its simulations once and moves no figure.
 
    **Built: the format of benches and specs**
-   ([decisions/specs.md](../../decisions/specs.md#the-format-of-benches-and-specs),
+   ([decisions/specs.md](../../internal/decisions/specs.md#the-format-of-benches-and-specs),
    [bench_format.md](../../bench_format.md)): the model's protos (format.proto,
    package `ledare.format`), the reader of a bench file, `<block>.bench`, and a
    spec file, `<spec>.spec`, into them through Ruff's parser, and the type
@@ -1190,15 +1193,15 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    `condition().supply_scale`, a figure of the framework's. What later ports add
    to the format, lists of expressions, type-owned stimuli, named sweep axes,
    are additions, and two changes are ruled out
-   ([decisions/specs.md](../../decisions/specs.md), "The format grows by
-   additions, ..."). Since the user's decisions of 2026-11-19, before (d2), the
-   format's words, keywords and names follow Stick's rule: a word stands before
-   `(` alone, with its brackets, `p().bias_current`, `condition().vdd`,
+   ([decisions/specs.md](../../internal/decisions/specs.md), "The format grows
+   by additions, ..."). Since the user's decisions of 2026-11-19, before (d2),
+   the format's words, keywords and names follow Stick's rule: a word stands
+   before `(` alone, with its brackets, `p().bias_current`, `condition().vdd`,
    `bench().offset`, `pi()`, and any other bare name is the file's, a bench's
    fixtures bound at its top, `follower = fixture(...)`, so that no name is
    reserved; and its files have no comments, a note being its entry's
    `doc = "..."`, which the model keeps
-   ([decisions/specs.md](../../decisions/specs.md#the-format-of-benches-and-specs),
+   ([decisions/specs.md](../../internal/decisions/specs.md#the-format-of-benches-and-specs),
    "The format's words, keywords and names follow Stick's rule, ..." and "A
    bench or spec file has no comments, ..."). The OTA's fixture `loop` became
    `in_use`, as its fixtures and measurements are one namespace; every output is
@@ -1213,7 +1216,8 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    does until the last MR.
 
    - **(a) Planning** (built). A spec check's plan is calls on its types'
-     programs ([decisions/specs.md](../../decisions/specs.md#the-runner)):
+     programs
+     ([decisions/specs.md](../../internal/decisions/specs.md#the-runner)):
      `spec_runner plan` reads the bench and the spec and checks them, as
      `//blocks/ota:ota_format_test` does; resolves each test's conditions as
      conditions.py does, the supply's cap among them; expands each population
@@ -1282,8 +1286,8 @@ requests and rerun simulations (the user's decision of 2026-11-18).
      the others alone, the loop's 15 of each check (`reused`); at the switch the
      runner's pool takes the Python pool's name and directories, so that its
      solver actions' keys are the Python's
-     ([decisions/specs.md](../../decisions/specs.md#the-runner), "The runner's
-     pool is the Python pool's rounds, ...").
+     ([decisions/specs.md](../../internal/decisions/specs.md#the-runner), "The
+     runner's pool is the Python pool's rounds, ...").
    - **(c) Expectations and the report** (built). `spec_runner report` evaluates
      each test's expectations at each condition through the expectation core's
      crates, natively: values and limits from the extracted results, the block's
@@ -1297,7 +1301,8 @@ requests and rerun simulations (the user's decision of 2026-11-18).
      measurements: the supply's cap, the estimates chosen and the stress, what
      the netlists dealt and read back, and the determinism of the block's
      generator and its fingers' places, which `dut` checks through runner.py's
-     helpers ([decisions/specs.md](../../decisions/specs.md#the-runner), "The
+     helpers
+     ([decisions/specs.md](../../internal/decisions/specs.md#the-runner), "The
      runner writes a spec check's report as runner.py writes a check of one
      shard, ..."). `//blocks/ota:ota_runner_report_test` holds the reports of
      the OTA's twelve checks to the Python checks' to the byte, both PDKs,
@@ -1318,7 +1323,7 @@ requests and rerun simulations (the user's decision of 2026-11-18).
      which its unit can't, and states a statistic divided by a quantity in a
      unit, `to(..., "<unit>")`, as Python's `.stated(...)` does, which the
      checker asks for
-     ([decisions/specs.md](../../decisions/specs.md#the-format-of-benches-and-specs),
+     ([decisions/specs.md](../../internal/decisions/specs.md#the-format-of-benches-and-specs),
      "An expression of a Monte Carlo statistic is the estimate's arithmetic,
      ...").
    - **(d) The hooks from data** (built). What reads a spec's DC states and
@@ -1331,20 +1336,20 @@ requests and rerun simulations (the user's decision of 2026-11-18).
      placed around the instance's block under test; a check's program imports it
      by the reference `ledare.spec.data_spec:<file>`, the runfile of the spec's
      file (`spec_data`), as it imports a Python spec's class, unchanged
-     ([decisions/specs.md](../../decisions/specs.md#the-runner), "The checks
-     read a spec of data's DC states and activities through a spec's class that
-     Python makes of it, ...", the plan's open question answered, with what it
-     rejected: a program of the runner's that writes the hooks' testbenches).
-     `//blocks/ota:ota_hooks_test` holds it side by side with the Python spec,
-     on ota, ota_fast and ota_low_offset on both PDKs: the same hooks and
-     reasons; each hook's testbench the Python's at the electromigration pool's
-     75 conditions and the nominal one; each check's first stage, the
-     electromigration pool's, the activities' channels' and the symmetry
-     calibration's, the same invocations and requests to the byte; and each
-     check's report, read from the Python check's own pool, the Python's to the
-     byte, the symmetry, electromigration, voltage and hot-carrier checks' and
-     the six others' that read the pool, and the children test's verdict, the
-     same. And its comparisons fail where a hook differs.
+     ([decisions/specs.md](../../internal/decisions/specs.md#the-runner), "The
+     checks read a spec of data's DC states and activities through a spec's
+     class that Python makes of it, ...", the plan's open question answered,
+     with what it rejected: a program of the runner's that writes the hooks'
+     testbenches). `//blocks/ota:ota_hooks_test` holds it side by side with the
+     Python spec, on ota, ota_fast and ota_low_offset on both PDKs: the same
+     hooks and reasons; each hook's testbench the Python's at the
+     electromigration pool's 75 conditions and the nominal one; each check's
+     first stage, the electromigration pool's, the activities' channels' and the
+     symmetry calibration's, the same invocations and requests to the byte; and
+     each check's report, read from the Python check's own pool, the Python's to
+     the byte, the symmetry, electromigration, voltage and hot-carrier checks'
+     and the six others' that read the pool, and the children test's verdict,
+     the same. And its comparisons fail where a hook differs.
      `//ledare/spec:data_spec_test` holds a steered state, an activity and its
      times, and what is refused, on Ledare's own fixture. What the plan didn't
      say: a plan's identity names its spec's class, so that a pool's plan, merge
@@ -1366,42 +1371,43 @@ requests and rerun simulations (the user's decision of 2026-11-18).
      code, which a sweep's Python spec doesn't run either. Its layout's checks
      read the spec of data's hooks through its class (d). The decision, in
      process rather than through the runner's programs, with what it rejected,
-     is [decisions/specs.md](../../decisions/specs.md#the-runner)'s "A sweep
-     runs a spec of data's tests through the runner's crate in process, ...".
-     `//blocks/ota:ota_sweep_data_test` holds a sweep of the OTA's spec of data
-     to the sweep of its Python spec, of ota on both PDKs, one variant drawing a
-     wider tail, and of ota_low_offset on sky130A, each through layout, DRC, LVS
-     and extraction: every variant's record the same bytes, its spec's reports
-     before and after layout, its layout's checks and their columns, in 4.5
-     minutes, the spec of data's simulating only the loop's sessions, which the
-     Python's don't share; and a spec of data of another limit records another
-     report. `//ledare/spec:data_run_test` holds a type made of its module, or
-     refused where the module lacks its class or its description is stale, and
-     an unknown test refused. What the plan didn't say: a sweep's report after
-     layout was named after its records, so that it said what a schematic rests
-     on, without Ledare's estimate of a finger's stress, where its check says
-     what its extracted netlist rests on; a sweep now names a report before its
-     records, as a check does, which the comparison found, and which moves every
-     block's sweep's `resting` after layout to what its check records.
-     `//blocks/ota:ota_data_sweep` and `ota_low_offset_data_sweep` run a sweep
-     of the spec of data until (e). On review: a variant's block under test
-     carries of its layout only what its tests read, its area and its fingers'
-     places and units, so that a `schematic_only` sweep of tests that read none,
-     as `test_operating_point` alone, needs no layout that draws, as the
-     Python's doesn't (`ota_sweep_data_test` holds a variant whose layout can't
-     draw); and a type holds no state between calls, which a sweep holds by a
-     fresh instance for each round's calls, as a program answers a file with one
-     ("A measurement type holds no state between calls, ...").
+     is [decisions/specs.md](../../internal/decisions/specs.md#the-runner)'s "A
+     sweep runs a spec of data's tests through the runner's crate in process,
+     ...". `//blocks/ota:ota_sweep_data_test` holds a sweep of the OTA's spec of
+     data to the sweep of its Python spec, of ota on both PDKs, one variant
+     drawing a wider tail, and of ota_low_offset on sky130A, each through
+     layout, DRC, LVS and extraction: every variant's record the same bytes, its
+     spec's reports before and after layout, its layout's checks and their
+     columns, in 4.5 minutes, the spec of data's simulating only the loop's
+     sessions, which the Python's don't share; and a spec of data of another
+     limit records another report. `//ledare/spec:data_run_test` holds a type
+     made of its module, or refused where the module lacks its class or its
+     description is stale, and an unknown test refused. What the plan didn't
+     say: a sweep's report after layout was named after its records, so that it
+     said what a schematic rests on, without Ledare's estimate of a finger's
+     stress, where its check says what its extracted netlist rests on; a sweep
+     now names a report before its records, as a check does, which the
+     comparison found, and which moves every block's sweep's `resting` after
+     layout to what its check records. `//blocks/ota:ota_data_sweep` and
+     `ota_low_offset_data_sweep` run a sweep of the spec of data until (e). On
+     review: a variant's block under test carries of its layout only what its
+     tests read, its area and its fingers' places and units, so that a
+     `schematic_only` sweep of tests that read none, as `test_operating_point`
+     alone, needs no layout that draws, as the Python's doesn't
+     (`ota_sweep_data_test` holds a variant whose layout can't draw); and a type
+     holds no state between calls, which a sweep holds by a fresh instance for
+     each round's calls, as a program answers a file with one ("A measurement
+     type holds no state between calls, ...").
    - **(d3) The format's canonical text** (built; the user's decision of
      2026-11-19), a printer from the model, as Stick has, before any further
      block is ported, after the format's names and docs and beside (d2)
-     ([decisions/specs.md](../../decisions/specs.md#the-format-of-benches-and-specs),
+     ([decisions/specs.md](../../internal/decisions/specs.md#the-format-of-benches-and-specs),
      "There is one canonical text of a bench or a spec, ...";
      [bench_format.md, Formatting](../../bench_format.md#formatting)).
      - It mirrors Stick's front end
        ([stick_format.md, Formatting](../../stick_format.md#formatting);
-       [decisions/routing.md](../../decisions/routing.md), "There is one
-       canonical text, which `print` writes; ..."): `print_bench` and
+       [decisions/routing.md](../../internal/decisions/routing.md), "There is
+       one canonical text, which `print` writes; ..."): `print_bench` and
        `print_spec` write the canonical text; `format(text, file)` reads a
        file's shape alone, as the reader does, and prints it; `spec_fmt` formats
        `*.bench` and `*.spec` in `//:format` and `//:format.check`, and Ruff's
@@ -1460,13 +1466,13 @@ requests and rerun simulations (the user's decision of 2026-11-18).
        else stays one `"..."` string however long; the formatter never changes a
        string's value, nor refuses one
        ([bench_format.md, Prose](../../bench_format.md#prose);
-       [decisions/specs.md](../../decisions/specs.md#the-format-of-benches-and-specs),
+       [decisions/specs.md](../../internal/decisions/specs.md#the-format-of-benches-and-specs),
        "A long prose string is printed as a `"""` block, ..."). The 35 prose
        strings of the OTA's files and Ledare's fixtures are all wrap-safe, 23 of
        them blocks now, and every report, plan, request and table is the same
        bytes. Stick's `why` does too
-       ([decisions/routing.md](../../decisions/routing.md#stick-diagrams)), so
-       that the formats agree.
+       ([decisions/routing.md](../../internal/decisions/routing.md#stick-diagrams)),
+       so that the formats agree.
    - **(e) The switch** (built). The data files are the OTA's: `ledare_block`
      takes them as the block's spec, `spec_of_data(...)`, the bench, the spec,
      the types, the descriptors, the parameters' and requirements' messages by
@@ -1476,9 +1482,10 @@ requests and rerun simulations (the user's decision of 2026-11-18).
      module, so that every program that reads the spec imports it: the
      requirements' tool, the checks that read its hooks and the sweep; and the
      types' libraries stand apart, `name_measurement_types`, which the sweep
-     alone carries ([decisions/specs.md](../../decisions/specs.md#the-runner),
-     "A block whose spec is data names its files in `ledare_block`'s `spec`,
-     ..."). Its spec checks are the Python's rules under the Python's names,
+     alone carries
+     ([decisions/specs.md](../../internal/decisions/specs.md#the-runner), "A
+     block whose spec is data names its files in `ledare_block`'s `spec`, ...").
+     Its spec checks are the Python's rules under the Python's names,
      `spec_simulations` and `spec_report`, which run the runner's actions where
      the block's LedareBlockInfo holds a spec of data, as a variant's macro
      can't know its block's spec when BUILD files load; so the runner's pool's
@@ -1530,7 +1537,7 @@ requests and rerun simulations (the user's decision of 2026-11-18).
      block, as a logic block's clock or a comparator's inputs do, needs the
      format and the testbench's builder to grow, a source's waveform and a
      transient's options, which the port of the first such block adds
-     ([decisions/specs.md](../../decisions/specs.md#the-format-of-benches-and-specs),
+     ([decisions/specs.md](../../internal/decisions/specs.md#the-format-of-benches-and-specs),
      "The format grows by additions, ..."), with its own side-by-side test.
 
 6. **The blocks, one by one** (done), a library type extracted when its second
@@ -1573,8 +1580,8 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    and the tests that read the files, and no layout, sign-off report or solver
    action; an edit of what a hook reads reruns the checks that read it; and an
    edit of the format's crate no layout or matching report
-   ([decisions/specs.md](../../decisions/specs.md#the-runner), "A spec of data
-   reaches only the actions that read it, ...").
+   ([decisions/specs.md](../../internal/decisions/specs.md#the-runner), "A spec
+   of data reaches only the actions that read it, ...").
 
    Ported: the voltage divider, its bench and spec as data, compared check by
    check with its Python's before the switch, all 16 checks, its four targets on
@@ -1586,7 +1593,7 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    `V/V`, never `1`, which moved its ratio's and its spread's units, every value
    the same, and a sheet resistance per square, `ohm/sq`, of a square, `sq`, the
    ratio of two lengths
-   ([decisions/specs.md](../../decisions/specs.md#quantities-and-units)).
+   ([decisions/specs.md](../../internal/decisions/specs.md#quantities-and-units)).
 
    Ported: the current mirror, its bench and spec as data, compared check by
    check with its Python's before the switch, all 24 checks, the mirror and its
@@ -1608,7 +1615,7 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    `testbench(mirror, input_current = condition()["iin"])`, which a test that
    measures it must sweep, and no DC state or activity reads one, which the
    checker holds
-   ([decisions/specs.md](../../decisions/specs.md#the-format-of-benches-and-specs),
+   ([decisions/specs.md](../../internal/decisions/specs.md#the-format-of-benches-and-specs),
    "An axis of the block's own is ..."). Of the four other blocks that sweep, it
    serves as built: the StrongARM's and the double tail's `common_mode`,
    fractions of the supply, `sweep("common_mode", q("0.3 1"), ...)`, with
@@ -1646,21 +1653,21 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    3 dB from there, interpolated in dB against the frequency's logarithm, unset
    where it doesn't fall so far within the analysis. A spec that holds the gain
    in dB states its limit in dB, which `expect` converts the gain into
-   ([decisions/specs.md](../../decisions/specs.md#measurement-types), "A library
-   type gives a figure in one unit, ..."). What it leaves to the preamplifiers'
-   port is their differential response, v(outp) − v(outn), per volt of the
-   inputs' difference, which two sources drive, 0.5 V each and 180° apart, so 1
-   V between them. That port added a type of its own for a fixture driven and
-   read differentially, DifferentialLowPassResponse (below): its roles a pair of
-   outputs and a pair of sources, each required, its response the outputs'
-   difference per volt of the full differential excitation, the difference of
-   the two sources' AC phasors, and its result LowPassResponseResult, whose
-   figures one function that both types call extracts from a response, moved out
-   of LowPassResponse's `extract`, as LoopGain shares OpenLoopResponse's result
-   and figures through gain.py
-   ([decisions/specs.md](../../decisions/specs.md#measurement-types), "A
-   measurement type measures one thing of one kind of fixture; ..."). So the RC
-   low-pass's files stayed as they were, and every role stays bound. *Not
+   ([decisions/specs.md](../../internal/decisions/specs.md#measurement-types),
+   "A library type gives a figure in one unit, ..."). What it leaves to the
+   preamplifiers' port is their differential response, v(outp) − v(outn), per
+   volt of the inputs' difference, which two sources drive, 0.5 V each and 180°
+   apart, so 1 V between them. That port added a type of its own for a fixture
+   driven and read differentially, DifferentialLowPassResponse (below): its
+   roles a pair of outputs and a pair of sources, each required, its response
+   the outputs' difference per volt of the full differential excitation, the
+   difference of the two sources' AC phasors, and its result
+   LowPassResponseResult, whose figures one function that both types call
+   extracts from a response, moved out of LowPassResponse's `extract`, as
+   LoopGain shares OpenLoopResponse's result and figures through gain.py
+   ([decisions/specs.md](../../internal/decisions/specs.md#measurement-types),
+   "A measurement type measures one thing of one kind of fixture; ..."). So the
+   RC low-pass's files stayed as they were, and every role stays bound. *Not
    chosen:* a second output and a second source on LowPassResponse, roles that a
    single-ended instance leaves unbound (a format addition, as every singular
    role is bound today, "A type's roles are ...", for one type that would
@@ -1677,7 +1684,8 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    domain at ground drives into the circuit; and EnergyPerCycle, a library type
    (below). Its fractions of the supply and of the load current stay numbers in
    `1`, which the spec multiplies into its budgets in V and A, as `(V/V)*V` is
-   no `V` ([decisions/specs.md](../../decisions/specs.md#quantities-and-units),
+   no `V`
+   ([decisions/specs.md](../../internal/decisions/specs.md#quantities-and-units),
    "A ratio of two quantities of one dimension is stated in that ratio's unit,
    ..."). What the format lacked for it was built at the port, a source's
    waveform in a transient (below). At the switch its reports and tables were
@@ -1687,7 +1695,7 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    `vsource(q("0 V"), transient = pulse(q("0 V"), condition().vdd, delay = ..., rise = ..., fall = ..., width = ..., period = ...))`,
    as parts.py's `pulse`, each time in s and written, each figure as the Python
    computes it, so that its testbench is the Python's to the byte
-   ([decisions/specs.md](../../decisions/specs.md#the-format-of-benches-and-specs),
+   ([decisions/specs.md](../../internal/decisions/specs.md#the-format-of-benches-and-specs),
    "A source's waveform in a transient that its bench fixes is its fixture's,
    ..."). It serves as built the inverter's and the buffer's cycles, a pulse
    into their input, and their activities', `delay = period / 4`, of the period
@@ -1704,7 +1712,7 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    (below). EnergyPerCycle, the energy that a window of a transient takes from a
    supply, its source's charge into the circuit times the supply's voltage,
    plans the transient that its parameters state, its window within it
-   ([decisions/specs.md](../../decisions/specs.md#measurement-types),
+   ([decisions/specs.md](../../internal/decisions/specs.md#measurement-types),
    "EnergyPerCycle is the energy that a window of a fixture's transient takes
    from a supply, ..."). It serves the inverter and the buffer as built, of
    their supply, `source = "VDD"`, over their cycle, `start = q("0 s")` and
@@ -1728,7 +1736,7 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    spec's inputs' level, which it took of a table by the PDK's name, is its
    requirement on each PDK since the port, `input_level_per_supply`, as a bench
    reads no PDK
-   ([decisions/specs.md](../../decisions/specs.md#the-format-of-benches-and-specs),
+   ([decisions/specs.md](../../internal/decisions/specs.md#the-format-of-benches-and-specs),
    "A spec reads the descriptor of the PDK that its check is on ..."); its
    feedback factor, a ratio of capacitances in `F/F`, is a number over
    `q("1 F/F")`, which its least DC gain, `to(q("1 V/V") * ..., "dB")`, and its
@@ -1747,7 +1755,7 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    slew rate, the levels, and the times and the output for looking at. The step
    is the type's drive, not the fixture's waveform, as its size and times are
    its parameters' and its reading reads at them
-   ([decisions/specs.md](../../decisions/specs.md#measurement-types),
+   ([decisions/specs.md](../../internal/decisions/specs.md#measurement-types),
    "SwitchedCapacitorStep is a switched-capacitor stage's step up and down:
    ..."); so the format gained no piecewise linear waveform at this port. What
    it leaves to the Miller OTA's port: no field, as its slew rates are the
@@ -1788,12 +1796,12 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    each net and probe that it bounds, whose sequence of inputs, which its
    parameters choose, is the type's, which drives the fixture's two sources
    itself
-   ([decisions/specs.md](../../decisions/specs.md#the-format-of-benches-and-specs),
+   ([decisions/specs.md](../../internal/decisions/specs.md#the-format-of-benches-and-specs),
    "A source's waveform in a transient that its bench fixes is its fixture's,
    ..."). And what the format lacked for them, each recorded in
-   [decisions/specs.md](../../decisions/specs.md): a role of a net inside the
-   block under test by its path, `ledare.Probe`, which OperatingPoint and
-   InputRecovery read and which the comparators' internal probes will; a
+   [decisions/specs.md](../../internal/decisions/specs.md): a role of a net
+   inside the block under test by its path, `ledare.Probe`, which OperatingPoint
+   and InputRecovery read and which the comparators' internal probes will; a
    source's AC phase, `ac_phase = q("180 deg")`, beside its magnitude, as
    parts.py's `ac_phase_degrees`; an expectation of every key of a measure's
    map, `each(recovery.least)`, labelled by its key,
@@ -1820,7 +1828,7 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    `each({"low": low.dc_gain, "high": high.dc_gain})`, in its written order, low
    then high, as its Python spec's dict held them, where a result's map reads
    sorted
-   ([decisions/specs.md](../../decisions/specs.md#the-format-of-benches-and-specs),
+   ([decisions/specs.md](../../internal/decisions/specs.md#the-format-of-benches-and-specs),
    "An expectation's value of several figures that the report names apart is
    `each(...)`, ..."). At the switch its reports and tables were the same bytes,
    and no solver action reran; the switched-capacitor stage's stepping in Python
@@ -1851,14 +1859,14 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    voltage; and PropagationDelay, a logic gate's delays from each edge of its
    input to the output's edge that it drives, timed at `level`, of the transient
    that its parameters state, as EnergyPerCycle states its own
-   ([decisions/specs.md](../../decisions/specs.md#measurement-types),
+   ([decisions/specs.md](../../internal/decisions/specs.md#measurement-types),
    "LogicTransfer is a logic gate's transfer curve: ..." and "PropagationDelay
    is a logic gate's delays: ..."). And what the format lacked for them: a logic
    block's driver, `driver(dut())`, an element of a fixture, a chain of four
    copies of the block, which the runner builds as `Netlist.build` builds
    blocks/drivers.py's, the user's choice over a bench's own module and several
    `dut()`s
-   ([decisions/specs.md](../../decisions/specs.md#the-format-of-benches-and-specs),
+   ([decisions/specs.md](../../internal/decisions/specs.md#the-format-of-benches-and-specs),
    "A logic block's driver is an element of its fixture, ..."). What it leaves
    to the buffer's port: the buffer's driver chains its first stage, its child
    `X1`, `driver(dut("X1"))`, and its delays are each held, as PropagationDelay
@@ -1881,7 +1889,7 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    and to a logic gate's interface, where its schema carries the block's
    children, as the runner's does but of an extracted block, whose SPICE text
    names none
-   ([decisions/specs.md](../../decisions/specs.md#the-format-of-benches-and-specs),
+   ([decisions/specs.md](../../internal/decisions/specs.md#the-format-of-benches-and-specs),
    "A logic block's driver is an element of its fixture, ...").
 
    Ported: the buck stage, its bench and spec as data, compared check by check
@@ -1902,7 +1910,7 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    `low - edge`, the runner refuses as it isn't more than 0, where it builds the
    fixture, as it refuses every pulse's times that ngspice would replace, built
    for this port
-   ([decisions/specs.md](../../decisions/specs.md#the-format-of-benches-and-specs),
+   ([decisions/specs.md](../../internal/decisions/specs.md#the-format-of-benches-and-specs),
    "A source's waveform in a transient that its bench fixes is its fixture's,
    ..."). At the switch its reports and tables were the same bytes, and no
    solver action reran; the messages that only its Python read, `Converter` and
@@ -1917,7 +1925,7 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    receiver, each driving its controls by code (Custom types, above); a
    CurrentSettling of its update and the mirror bank's output step is two custom
    types, as its port decided
-   ([decisions/specs.md](../../decisions/specs.md#measurement-types),
+   ([decisions/specs.md](../../internal/decisions/specs.md#measurement-types),
    "CurrentSettling is no library type: ..."). The Python changed first, so that
    both plan the same requests: its testbenches' nets named in letters and
    digits, as a drawing names them, its drivers' `drive<control>` and its
@@ -1938,16 +1946,16 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    tables of cases chosen by an axis of the block's own,
    `{0: lowest, 1: middle, ...}[condition()["output_case"]]`; and a list for a
    repeated quantity, `samples = [r().max_settling_time]`
-   ([decisions/specs.md](../../decisions/specs.md#the-format-of-benches-and-specs)).
+   ([decisions/specs.md](../../internal/decisions/specs.md#the-format-of-benches-and-specs)).
    At the switch its reports and tables were the same bytes, and no solver
    action reran. Its bench's tests and its characterization of a sweep's
    variants, which simulated the Python bench's testbenches, run the bench's
    instances as its spec's tests call them, at one condition, each alone through
    its type, as the spec measures it or with a finer step, another integration,
    skewed edges or other samples
-   ([decisions/specs.md](../../decisions/specs.md#the-runner), "A block's test
-   or script that measures beyond its spec runs its bench's instances as its
-   spec's tests call them, ...").
+   ([decisions/specs.md](../../internal/decisions/specs.md#the-runner), "A
+   block's test or script that measures beyond its spec runs its bench's
+   instances as its spec's tests call them, ...").
 
    Built before the comparators' ports: the library's ComparatorCycles,
    ComparatorOffset and RegenerationOffset, the library's first search, and the
@@ -1958,14 +1966,15 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    from its Python the probes that they saved without reading them; and their
    figures from the benches' own simulations are the double tail's to the bit
    and the StrongARM's within its rounding (the user's decision of 2026-11-20;
-   [decisions/specs.md](../../decisions/specs.md#measurement-types), "The
-   comparators' types read one kind of fixture, ..."). The benches' tests of
-   their searches are the types' now, on the blocks' fixtures, under gradients
-   and with a source at an input's gate. What their ports need of the format the
-   current DAC's port built: paths across collections, `every`, tables of cases
-   and lists of quantities, as the cycles' differences are; and the StrongARM's
-   port builds a piecewise linear waveform, `transient = pwl(...)`, its
-   activities' inputs' (the user's decision of 2026-11-20).
+   [decisions/specs.md](../../internal/decisions/specs.md#measurement-types),
+   "The comparators' types read one kind of fixture, ..."). The benches' tests
+   of their searches are the types' now, on the blocks' fixtures, under
+   gradients and with a source at an input's gate. What their ports need of the
+   format the current DAC's port built: paths across collections, `every`,
+   tables of cases and lists of quantities, as the cycles' differences are; and
+   the StrongARM's port builds a piecewise linear waveform,
+   `transient = pwl(...)`, its activities' inputs' (the user's decision of
+   2026-11-20).
 
    Ported: the CDAC, its bench and spec as data, compared check by check with
    its Python's before the switch, on both PDKs before layout and after it,
@@ -1981,7 +1990,7 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    records alike. What it lacked, built at the port: a bracketed pin's label
    with digits after its first letter, `DUT([top] [b0] ... [bd] [vss])`, as a
    net's name takes them
-   ([decisions/schematics.md](../../decisions/schematics.md#circuits-and-drawings),
+   ([decisions/schematics.md](../../internal/decisions/schematics.md#circuits-and-drawings),
    "A bracketed pin's label is a lower-case letter, then lower-case letters and
    digits, ..."). At the switch its reports and tables were the same bytes, and
    no solver action reran; the docs' examples of a Python bench's fixture,
@@ -2001,7 +2010,7 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    decisions' check, `is_true(every(cycles.cycles.decided))`, the format's
    functional check, built at its port, of ComparatorCycles' `decided`, the
    Python's `_decided` (the user's decision of 2026-11-20;
-   [decisions/specs.md](../../decisions/specs.md#the-format-of-benches-and-specs),
+   [decisions/specs.md](../../internal/decisions/specs.md#the-format-of-benches-and-specs),
    "A functional check, the Python's `expect_true`, is `is_true(...)`, ...");
    and its conditions sweep its own `common_mode`. The Python changed first, so
    that both plan the same requests: its regeneration read the inputs at the
@@ -2035,7 +2044,7 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    spec's supplies in the bench, so both were rejected. What the format lacked
    for it, built at the port: `schematic()`, the block's source schematic, its
    MOSFETs' multipliers
-   ([decisions/specs.md](../../decisions/specs.md#the-format-of-benches-and-specs),
+   ([decisions/specs.md](../../internal/decisions/specs.md#the-format-of-benches-and-specs),
    "A bench's and a spec's expressions read the block's source schematic, ...");
    a limit of each key's own, `each(point.weights)`, each output's ratio about
    its weight; the layout's coupling into a sensitive net,
@@ -2059,7 +2068,7 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    which a value across a collection reads at each of its keys,
    `sum(abs(layout().coupling["inp"]) * swings)`, its keys exactly the
    collection's, so that `sum`'s compensation adds the Python's terms to the bit
-   ([decisions/specs.md](../../decisions/specs.md#the-format-of-benches-and-specs),
+   ([decisions/specs.md](../../internal/decisions/specs.md#the-format-of-benches-and-specs),
    "A spec's formula may bind a dict by key, ..."). Its instances are the
    library's ComparatorCycles, ComparatorOffset and RegenerationOffset, its
    fixture its Python's testbench, its inputs a DAC's top plates that piecewise
@@ -2071,10 +2080,10 @@ requests and rerun simulations (the user's decision of 2026-11-18).
    position, which its spec holds every one of, as the Python's dict of the
    cycles that had one, a Python helper become a type's figure (the user's
    decision of 2026-11-20;
-   [decisions/specs.md](../../decisions/specs.md#measurement-types), "The
-   comparators' types read one kind of fixture, ..."). At the switch no solver
-   action reran, and its reports were the comparison's, its tables the same
-   bytes; its offsets' test and its coupling's regression run the spec's
+   [decisions/specs.md](../../internal/decisions/specs.md#measurement-types),
+   "The comparators' types read one kind of fixture, ..."). At the switch no
+   solver action reran, and its reports were the comparison's, its tables the
+   same bytes; its offsets' test and its coupling's regression run the spec's
    instances and its coupling test in process
    (blocks/double_tail/bench_calls.py, `data_run.run`); and the docs' examples
    of a Python bench and spec, which were its, are Ledare's own fixtures', the
@@ -2094,8 +2103,8 @@ requests and rerun simulations (the user's decision of 2026-11-18).
       of the spec of data to its Python spec's, record by record, every test,
       condition, expectation and figure, its allowlist of moved figures empty or
       each entry with its tolerance and why
-      ([decisions/specs.md](../../decisions/specs.md#the-runner), "A port holds
-      each check of its spec of data to its Python spec's, ...";
+      ([decisions/specs.md](../../internal/decisions/specs.md#the-runner), "A
+      port holds each check of its spec of data to its Python spec's, ...";
       [bench_format.md](../../bench_format.md)). A choice of the Python that the
       typed format refuses, as a ratio of voltages in `1`, is changed in the
       Python first, where its figures move and are named, so that the comparison
@@ -2202,9 +2211,9 @@ requests and rerun simulations (the user's decision of 2026-11-18).
     `pvt = corners() * temperatures(-40, 27, 125)`, which a test's conditions
     read; no `doc` on a formula, whose meaning goes in the `doc` of an entry
     that reads it (the user's decision of 2026-11-19;
-    [decisions/specs.md](../../decisions/specs.md), "A bench or a spec binds
-    formulas at its top, ..."). *Not chosen:* the expression repeated, as the
-    low-offset spec's reference was six times; formulas with `doc`; formulas
+    [decisions/specs.md](../../internal/decisions/specs.md), "A bench or a spec
+    binds formulas at its top, ..."). *Not chosen:* the expression repeated, as
+    the low-offset spec's reference was six times; formulas with `doc`; formulas
     interleaved with fixtures; textual expansion.
 11. **What the format lacks is built at the port of the first block that needs
     it,** decided: `every` and `each`; activities that drive their block,

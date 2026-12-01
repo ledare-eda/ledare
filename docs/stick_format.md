@@ -27,13 +27,6 @@ read, typed, evaluated and printed by the crate `formulas`, in
 diagram as its layout, `layout = "<block>.stk"`, and the framework's build
 actions draw it
 ([layout.md, Drawing a block from its stick diagram](layout.md#drawing-a-block-from-its-stick-diagram)).
-The decisions behind it are in
-[decisions/routing.md, Stick diagrams](decisions/routing.md#stick-diagrams), and
-how the front end was built in
-[proposals/done/stick.md](proposals/done/stick.md). The
-[routing view](proposals/done/routing_view.md) draws the diagram.
-[proposals/done/stick_blocks.md](proposals/done/stick_blocks.md) describes its
-expansion and the blocks' port to it.
 
 ## What a stick diagram does not say
 
@@ -46,10 +39,8 @@ expansion and the blocks' port to it.
   different layers; the diagram can say how much room for cuts it has
   (`cuts = `), and nothing else about it.
 - The short metal 1 pieces from a contact to the wire that collects it.
-- What a solve chose and nobody decided. The solve chooses it again. (A block
-  whose solve is too slow may keep a lockfile, which is built only if a block
-  needs one: [proposals/done/lowering.md](proposals/done/lowering.md), "The
-  lockfile".) The diagram states a choice where the design wants it (see
+- What a solve chose and nobody decided. The solve chooses it again. The diagram
+  states a choice where the design wants it (see
   [Stating a choice](#stating-a-choice)).
 - The schematic's intents. Its symmetry statements pair the points that it
   draws, and its other statements are techniques, which serve the intents and
@@ -190,10 +181,8 @@ blank lines within the comment and writes one blank line after it.
 
 A **subcell** is a top-level `def` of the block's own diagram: a part of the
 block's layout drawn apart, which a row of cells of the block's `layout(...)`,
-or of another subcell's, places by a call, `cells(name())`
-([proposals/done/stick_hierarchy.md](proposals/done/stick_hierarchy.md), "Phase
-2"). It has no schematic, module or target of its own: its devices and nets are
-its block's.
+or of another subcell's, places by a call, `cells(name())`. It has no schematic,
+module or target of its own: its devices and nets are its block's.
 
 ```python
 """The Miller OTA, its compensation drawn apart."""
@@ -384,19 +373,18 @@ layout(
 - **Symmetry across a cut.** A block with pairs and `parasitic_symmetry()` is
   compared whole and flat by its symmetry test, so a cut runs between rows,
   across the axis, and each subcell that draws a pair stands alone in its row of
-  cells with its axis on the frame's
-  ([proposals/done/stick_hierarchy.md](proposals/done/stick_hierarchy.md),
-  "Symmetry across a cut"). Its own statements hold its pins at the cut as
-  images, as a leaf's hold its pins, and a net on the axis has its pin there or
-  two pins that are images, both joined; the block's statement holds its own
-  wires between the subcells' pins, and lists a pin that has no image, as a pin
-  of a net on the axis that `pass_through` makes the block's. The flatten drops
-  a subcell's pins, so the symmetry test compares the block's wires to them as
-  any, and leaves out only the block's own pins of nets on the axis. The block
-  keeps one axis, its first frame's, about which its one fill is mirrored; a
-  pair about another frame's axis, or a subcell that is its own image top to
-  bottom, gets no fill of its own mirrored so, as in a block without subcells.
-  Ledare's fixture is `ledare/tests/subcell_test`'s `cut_paired`.
+  cells with its axis on the frame's. Its own statements hold its pins at the
+  cut as images, as a leaf's hold its pins, and a net on the axis has its pin
+  there or two pins that are images, both joined; the block's statement holds
+  its own wires between the subcells' pins, and lists a pin that has no image,
+  as a pin of a net on the axis that `pass_through` makes the block's. The
+  flatten drops a subcell's pins, so the symmetry test compares the block's
+  wires to them as any, and leaves out only the block's own pins of nets on the
+  axis. The block keeps one axis, its first frame's, about which its one fill is
+  mirrored; a pair about another frame's axis, or a subcell that is its own
+  image top to bottom, gets no fill of its own mirrored so, as in a block
+  without subcells. Ledare's fixture is `ledare/tests/subcell_test`'s
+  `cut_paired`.
 - **Its derived source** is the subcell printed apart as a whole diagram,
   without notes: the top-level formulas that it reads, transitively and in the
   file's order, then its own formulas, then its layout. The block's own layout
@@ -424,12 +412,11 @@ layout(
   refuses either directory where it holds what the run doesn't write, as an
   earlier run of another text leaves, before it writes anything. The build then
   draws each subcell by a chain of its own, and the block's layout places its
-  cells ([layout.md, Subcells](layout.md#subcells); decisions/routing.md, "A
-  subcell's part is a cut of its block's circuit, ..." and "A diagram's subcells
-  are drawn by chains of their own, ..."), as a tool that draws a diagram in its
-  process draws them too, its steps run in the process. Without `--subcells`, it
-  refuses a diagram with a subcell at each `def`; `stick_check`, the formatter
-  and the track edits read and check such a diagram whole.
+  cells ([layout.md, Subcells](layout.md#subcells)), as a tool that draws a
+  diagram in its process draws them too, its steps run in the process. Without
+  `--subcells`, it refuses a diagram with a subcell at each `def`;
+  `stick_check`, the formatter and the track edits read and check such a diagram
+  whole.
 
 ## Notes
 
@@ -925,9 +912,7 @@ O lands among its row's `vvdd` contacts rather than on the last (its README),
 nor one of a subcell's or a lone cell's several pins of a net. A script takes
 one by its place in `contacts(row, net)`'s list, or by its name with
 `terminal(name, source = ...)`
-([procedural_layouts.md](procedural_layouts.md#rows-of-cells);
-[decisions/routing.md](decisions/routing.md#stick-diagrams), "Picking one of a
-cell's several pins of a net, ...").
+([procedural_layouts.md](procedural_layouts.md#rows-of-cells)).
 
 ```
 inner(set: ContactSet, n: F<Int> = 1) -> ContactSet
@@ -1031,15 +1016,13 @@ its left and its right, terminal a at its left end turned 90 and at its right
 end turned 270, and the row is as high as the unit is wide. A resistor's half
 turn is the same geometry as its flip top to bottom only because its strip is
 symmetric left to right; `turned` means the turn, which for another kind of unit
-differs from the flip
-([decisions/routing.md, "`turned` turns a row's units counterclockwise, ..."](decisions/routing.md#stick-diagrams)).
-A mirrored row's pair is turned a quarter both or neither, which each variant
-refuses at the `turned` otherwise, as each lies as its image does:
-`turned = {"R1": 90, "R2": 270}` in `resistors("R1 | R2", ...)` lays the pair
-across with each one's a at the row's outer end, mirror images. Which way each
-turns is the nets', as a half turn's is: the placement checks that a turned
-pair's left end and its image's right end are on nets that are each other's
-mirror images, and says which to turn the other way.
+differs from the flip. A mirrored row's pair is turned a quarter both or
+neither, which each variant refuses at the `turned` otherwise, as each lies as
+its image does: `turned = {"R1": 90, "R2": 270}` in `resistors("R1 | R2", ...)`
+lays the pair across with each one's a at the row's outer end, mirror images.
+Which way each turns is the nets', as a half turn's is: the placement checks
+that a turned pair's left end and its image's right end are on nets that are
+each other's mirror images, and says which to turn the other way.
 
 `contacts` is the side of the capacitor's top plates on which its bottom plate's
 cuts stand, `"left"` or `"right"`, as drawn before any turn, today's
@@ -1055,10 +1038,9 @@ names its own capacitor, which each variant refuses at the `turned` otherwise.
 Turned a quarter, its width runs along y, and Magic reads its width and its
 length swapped: the cell records the turn, LVS compares the capacitor with its
 width and length swapped, as Magic reads them, and the extraction that
-post-layout simulation reads gives it back the schematic's
-([layout_library.md, "A cell records each MIM capacitor and resistor that it turns a quarter, ..."](decisions/layout_library.md#resistors-capacitors-and-diodes)).
-A terminal is named by its net, `contacts(chain, "out")`, and that names every
-terminal of the net in the row.
+post-layout simulation reads gives it back the schematic's. A terminal is named
+by its net, `contacts(chain, "out")`, and that names every terminal of the net
+in the row.
 
 A row of resistors brings its own tap, below it, whose metal 1 rail is the
 units' body: `body`, a rail on the body's net, which each variant holds it to,
@@ -1086,11 +1068,9 @@ ring's top or bottom it is not. It is a band of its own, which the frame's
 other terminal, its diffusion's, never the body, even where both are on one net.
 A P+ diode draws its own n-well around its diffusion and its tap, which its
 clearance keeps the space of wells from the rows beside it. A diode doesn't
-turn: the row takes no `turned`
-([decisions/routing.md, "A row of a diode is drawn as `passives::diode` draws one, ..."](decisions/routing.md#native-rows-and-frames)).
-`diodes("D1", body := rail("vss", pin = True))` is Ledare's case
-`ledare/layout/stick/cases/diodes_alone.stk`, an N+ diode from vss to g whose
-cathode a column over it takes to the cell's top.
+turn: the row takes no `turned`. `diodes("D1", body := rail("vss", pin = True))`
+is Ledare's case `ledare/layout/stick/cases/diodes_alone.stk`, an N+ diode from
+vss to g whose cathode a column over it takes to the cell's top.
 
 A passive row has no tracks of its own. Its terminals are joined by straps, each
 at its terminals' height and on the strap's layer: to each other, to a column
@@ -1116,15 +1096,14 @@ cells(
 ```
 
 A row of cells: the schematic's instances by name, left to right, each placed as
-the cell that its block's own target drew
-([proposals/done/stick_hierarchy.md](proposals/done/stick_hierarchy.md), "Phase
-1"). `pattern` is written as a row's, `|` the axis, `"XP | XN"`, and names
-instances only, each once; an instance stands in one row of cells at most in a
-variant. Or it is a subcell's call, `cells(name())`, which places the subcell
-alone (see [Subcells](#subcells)). The rows' declaration that it writes is
-declarations.proto's `Instances`, the rows' tests' `instances(...)`: the crates
-call it a row of instances, as their `CellRow` names a row of transistors or of
-taps already, and only Stick's word is `cells`.
+the cell that its block's own target drew. `pattern` is written as a row's, `|`
+the axis, `"XP | XN"`, and names instances only, each once; an instance stands
+in one row of cells at most in a variant. Or it is a subcell's call,
+`cells(name())`, which places the subcell alone (see [Subcells](#subcells)). The
+rows' declaration that it writes is declarations.proto's `Instances`, the rows'
+tests' `instances(...)`: the crates call it a row of instances, as their
+`CellRow` names a row of transistors or of taps already, and only Stick's word
+is `cells`.
 
 `mirrored` lists the instances mirrored left to right, each about its cell's own
 y axis, and `turned` turns an instance counterclockwise about its cell's origin,
@@ -1470,13 +1449,11 @@ bulk: so a block of PMOS alone states its substrate's tie, as the power switch's
 `vss_tie := rail("vss", pin = True)` does, its rail `vss`'s pin, and a block of
 passive rows or rows of cells alone does beside them, the tap spanning them, as
 Ledare's fixture `mim.stk` ties its substrate below its capacitor with
-`tie := rail("s", pin = True)` ([decisions/rows.md](decisions/rows.md#rows),
-"Taps are rows. ..."). The rows' placement refuses a rail of any other net that
-is no transistor's bulk, and a frame of rails alone. A diagram draws nothing
-after the lowering, so a tap beside the rows is a rail. `contact_rows` and
-`width` are the tap's options of today (`contact_rows`, `rail_width`). A tap's
-own width (today's `tap(width=)`, a guard ring's) has no keyword yet
-([proposals/done/stick.md](proposals/done/stick.md), "Open questions").
+`tie := rail("s", pin = True)`. The rows' placement refuses a rail of any other
+net that is no transistor's bulk, and a frame of rails alone. A diagram draws
+nothing after the lowering, so a tap beside the rows is a rail. `contact_rows`
+and `width` are the tap's options of today (`contact_rows`, `rail_width`). A
+tap's own width (today's `tap(width=)`, a guard ring's) has no keyword yet.
 
 `ring` names another rail of the same net, above this one: the two are the top
 and the bottom of one ring of taps, which also run up both sides, at the two
@@ -1589,13 +1566,12 @@ one place, whose `cuts` is its room; two joins of different things on one
 terminal land by a via each, as a passive row's terminal that a strap to a
 terminal above and a strap to a column both take. So one join can't land at two
 places on its terminal, as the voltage divider's heads land once with two cuts'
-room where its pictures landed twice
-([decisions/blocks.md](decisions/blocks.md), the voltage divider's), and a
-second landing waits for a terminal whose one landing fails the electromigration
-test, as none does (the resistor preamp's README, "Electromigration"); nor can a
-join step, a via at one height and the next layer's via higher up its column. A
-script writes either with a `via` for each landing or step, and a `segment`
-between the steps ([procedural_layouts.md](procedural_layouts.md#the-routing)).
+room where its pictures landed twice, and a second landing waits for a terminal
+whose one landing fails the electromigration test, as none does (the resistor
+preamp's README, "Electromigration"); nor can a join step, a via at one height
+and the next layer's via higher up its column. A script writes either with a
+`via` for each landing or step, and a `segment` between the steps
+([procedural_layouts.md](procedural_layouts.md#the-routing)).
 
 Which rows a wire may name: a track in a row's `above` names that row, and may
 name the nearest row above it too; a track in a row's `below` names that row,
@@ -1764,12 +1740,10 @@ lowering holds a parent's pad within the pin. The buffer lands on the inverter's
 m3 pins from m4, by via3, whose pad on m3 is 320 nm across on sky130A, and a
 via2 from below is 330 nm there, where m3's least width is 300 nm; on gf180mcuD
 both pads are 280 nm across, m3's least, and fit exactly. So the inverter writes
-`width = {"gf180mcuD": None, "sky130A": 330}[pdk()]`
-([decisions/routing.md](decisions/routing.md#stick-diagrams), "A block whose
-pins a parent lands on draws its pin columns a via's pad wide, ..."). Its length
-the column doesn't write: the lowering holds each exported pin piece that is a
-pad wide a pad long, the piece from a `pin = "bottom"` column's edge to its
-nearest join too, moving the join or the cell's edge as far as it lacks
+`width = {"gf180mcuD": None, "sky130A": 330}[pdk()]`. Its length the column
+doesn't write: the lowering holds each exported pin piece that is a pad wide a
+pad long, the piece from a `pin = "bottom"` column's edge to its nearest join
+too, moving the join or the cell's edge as far as it lacks
 ([the lowering](lowering.md#the-graphs-things)).
 
 The `width` statement sizes a net's metal on a layer, its columns' too, and lets
@@ -1863,9 +1837,8 @@ that held it, and say in the merge request which columns moved.
 An order that the lowering keeps narrows what it may choose, and is never what
 keeps the layout legal: the lowering keeps every two things apart that the PDK's
 rules require apart, whatever relation it chooses between them, with no order
-written ([proposals/done/lowering.md](proposals/done/lowering.md), "The orders'
-completion"). So the orders below are what a diagram means, and a diagram with
-fewer of them is still drawn correctly.
+written. So the orders below are what a diagram means, and a diagram with fewer
+of them is still drawn correctly.
 
 Left to right, the lowering keeps the written order between
 
@@ -2117,22 +2090,19 @@ are only other `end()`s, under every statement that pairs it, is placed by none,
 whichever way the two point: each gives the other no place, so its length is the
 lowering's, not the diagram's, and it is listed (see
 [The symmetry statements and their listed points](#the-symmetry-statements-and-their-listed-points)).
-The current lowering draws a free end toward its image along its track (a
-reaching end, [decisions/routing.md](decisions/routing.md), the wire length in
-"The lowering's objective is lexicographic, ..."): where the image lies behind
-it, back to as near its wire's last join as the rules allow, a stub; where it
-lies ahead, out toward it as far as the rules allow, as a crossing's two ends
-that a `half_turn` pairs end to end reach toward one another up to the opposing
-vias, whose length can balance the crossing's parasitics. One statement that
-places it is enough, as a crossing's `mirror_x` of the free end's track alone
-places what the frame's `mirror_x` pairs end to end. Nothing else holds a free
-end: no statement bounds its length, or places it against a clearance rather
-than at an image, and that waits for a block whose symmetry check fails on an
-unplaced end. A crossing's run between two columns is bounded through them, by
-`most_gap` (see [Stating a choice](#stating-a-choice)), as the resistor preamp's
-`outp` run on `o0`, from `outp_left` to `outp_step`, could be
-([decisions/routing.md](decisions/routing.md#stick-diagrams), "A wire's free
-end, `end()`, needs an image under a symmetry statement, ...").
+The current lowering draws a free end toward its image along its track: where
+the image lies behind it, back to as near its wire's last join as the rules
+allow, a stub; where it lies ahead, out toward it as far as the rules allow, as
+a crossing's two ends that a `half_turn` pairs end to end reach toward one
+another up to the opposing vias, whose length can balance the crossing's
+parasitics. One statement that places it is enough, as a crossing's `mirror_x`
+of the free end's track alone places what the frame's `mirror_x` pairs end to
+end. Nothing else holds a free end: no statement bounds its length, or places it
+against a clearance rather than at an image, and that waits for a block whose
+symmetry check fails on an unplaced end. A crossing's run between two columns is
+bounded through them, by `most_gap` (see [Stating a choice](#stating-a-choice)),
+as the resistor preamp's `outp` run on `o0`, from `outp_left` to `outp_step`,
+could be.
 
 ### Symmetry
 
@@ -2365,10 +2335,9 @@ What follows from the statements:
 - A `mirror_y` without `within` in a layout of one frame says that the drawing
   is its own image top to bottom as a whole: the drawn cell is marked so
   (`Cell.top_to_bottom`), and a block whose schematic declares mirror images
-  gets its fill mirrored across the cell's middle row as well as across its axis
-  ([decisions/layout_library.md](decisions/layout_library.md#composition), "A
-  block carries its own fill, ..."). One with `within`, or one of a frame among
-  several, says nothing of the whole.
+  gets its fill mirrored across the cell's middle row as well as across its
+  axis. One with `within`, or one of a frame among several, says nothing of the
+  whole.
 
 ### Other statements
 
@@ -2400,7 +2369,7 @@ exclude_fill(*rows: Ref<Cells>, why: Text) -> Statement
 | -- | -- |
 | `spacing(nets, nets, times = k)` | Wires of the first nets stand at least `k` times each metal's least space from those of the second, from m2 up: the layout's technique of that name. |
 | `least_spaces(nets = [...], layers = [...], why = "...")` | The layout's technique of that name: two nets' metal on the named layers may stand at the PDK's least space, where the layout draws it at Ledare's relaxed space otherwise; with `nets`, only where one of the two is of those nets. `"poly"` or `"diff"`, with no nets and no metal, keeps the rows' own figures at the least. |
-| `no_end_pads(nets = [...], layers = [...], why = "...")` | The layout's statement of that name, of nets and layers: G13 draws no end pad at the cuts of those nets' lines on those metals, and the lowering keeps no room for one ([decisions/routing.md](decisions/routing.md#routing-statements), "The lowering keeps the room of the end pad ..."). |
+| `no_end_pads(nets = [...], layers = [...], why = "...")` | The layout's statement of that name, of nets and layers: G13 draws no end pad at the cuts of those nets' lines on those metals, and the lowering keeps no room for one. |
 | `no_end_pads(layers = [...], at = [a, b], why = "...")` | The same at the vias of the joins that it names alone, the layout's `no_end_pads(..., at = ...)`: the vias that each join makes, which its `cuts` would name (see [Stating a choice](#stating-a-choice)), a `via` join's on its column, a strap's landing's on its rail, and a `contacts` or `gate` join's, or a part's, at each of its contacts or gate straps, the station of a column that rises from one among them. Its nets are its joins', so it takes no `nets`. G13 pads every other end of those nets, and the lowering keeps their rooms. A join and its image under a symmetry statement are named alike, on the same layers: G13 pads mirror images alike or not at all. |
 | `clear(row)`, `clear(first, last)` | No wire or column passes over the row except those of nets that its own transistors (dummies too) are on. With two names: over everything from `first` to `last` in `rows`, rails and channels too, except those of nets that the transistors and rails from `first` to `last` are on. |
 | `same_metal(devices, coverage = "none")` | The layout's technique of that name, for the members of one matched group that asks for the same metal (`EqualMetalCoverage`), the schematic's own, or a placed block's named by its members' paths (`["X1/M1", "X1/M2"]`): no metal over their gates (`"none"`), or the same share of each one's gates under each metal, within 1 % (`"equal"`). A subcell may name, at `"none"`, its part of a group that other diagrams draw too (see [Subcells](#subcells)). |
@@ -2498,11 +2467,9 @@ layer where the other track has no wire or on one where both have wires, as the
 written order keeps the wires apart and not their joins' pads. So a via whose
 pad rises past its own track's wire may stand beside the next track's wire,
 short of its end, unless an `above` names it, as the via just below a crossing
-on four tracks must be held below the crossing's lowest track
-([decisions/routing.md](decisions/routing.md#stick-diagrams), "Nets that cross
-the axis cross on four `m2` tracks, ..."). A statement between two things that
-never come near holds nothing, and isn't refused. There is no `right_of` or
-`below`: exchange the names.
+on four tracks must be held below the crossing's lowest track. A statement
+between two things that never come near holds nothing, and isn't refused. There
+is no `right_of` or `below`: exchange the names.
 
 `left_of` also orders a column against contacts that it doesn't join: one of `a`
 and `b` is a column, and the other a set of contacts or a part of one (see
@@ -2575,12 +2542,10 @@ construction is drawn: they pair its points, which the lowering holds at mirror
 places, and say nothing of the schematic's pairs. The matching test reads the
 drawn cell, and the symmetry test and the spec's checks, `layout().coupling` of
 the `Sensitive` and `Aggressor` nets among them, read its extraction; they hold
-the intents whatever the diagram says
-([decisions/schematics.md, Symmetry and matching](decisions/schematics.md#symmetry-and-matching),
-[decisions/verification.md](decisions/verification.md)). The lowering reads some
-intents itself, as today: it keeps other nets' routing off the gates of a
-matched group that asks for no unrelated conductors, the block's own or a placed
-block's, unless `allow_unrelated_conductors` names the group.
+the intents whatever the diagram says. The lowering reads some intents itself,
+as today: it keeps other nets' routing off the gates of a matched group that
+asks for no unrelated conductors, the block's own or a placed block's, unless
+`allow_unrelated_conductors` names the group.
 
 A statement of a matched group names the block's own devices by their names, a
 subcell's among them (`"M1"`), and a placed block's by their paths, its
@@ -2591,23 +2556,18 @@ module-local, so it never mixes names and paths. The matching test names such a
 group `X1:M1/M2`.
 
 A row's pattern, its dummies and its butting are techniques of the rows'
-placement, which checks them as it checks `place_rows`' rows today
-([decisions/rows.md](decisions/rows.md)).
+placement, which checks them as it checks `place_rows`' rows today.
 
 Every other statement but `require` is a technique or a choice, with the meaning
-of the layout's statement of its name
-([decisions/routing.md, "A stick diagram states each technique and choice as a statement, ..."](decisions/routing.md#stick-diagrams)),
-and is checked at three places:
+of the layout's statement of its name, and is checked at three places:
 
 1. **`resolve`**, for what the diagram, the schematic and the variant's values
    establish, as the statements' check refuses a layout's statement.
    [Each variant checks](#each-variant-checks) lists these checks.
 2. **The lowering**: the expansion, which puts the statement into the routing
    IR, and gives it to the drawing program, which checks and states it; and the
-   routing's lowering, which draws it
-   ([proposals/done/stick_blocks.md](proposals/done/stick_blocks.md), step 2).
-   The expansion refuses what needs the placed rows, and the routing's lowering
-   what needs the PDK's figures.
+   routing's lowering, which draws it. The expansion refuses what needs the
+   placed rows, and the routing's lowering what needs the PDK's figures.
 3. **`finish` and sign-off**, on the drawn cell, whoever drew it. `finish`
    checks each statement that the layout states against the cell's shapes: the
    rows' own metal and what is drawn after the routing, and for `shield`,
@@ -2731,8 +2691,7 @@ rows or the drawn cell, as below.
   shortfalls, which the block's exceptions file lists under `redundant_cuts`
   with a reason, which the sign-off table gives, as the diagram's statement
   gives none, and rates Not followed; the block's parameters state none, which
-  its layout's actions refuse
-  ([decisions/routing.md, "A stick diagram states cuts in the forms of today's statements, ..."](decisions/routing.md#stick-diagrams)).
+  its layout's actions refuse.
 - **`cut_choices(mode)`.** `resolve`: one at most. The lowering: it states it
   before it draws, and chooses the cuts in that mode.
 - **`left_of`, `above`.** Reading: an `above` that names contacts, and a
@@ -2797,15 +2756,12 @@ and lists, in the `Variant`:
   neither (see [Free ends](#free-ends)), by their places and the statements that
   pair them.
 
-`stick_check` prints the list, the
-[routing view](proposals/done/routing_view.md) shows it, and a block's test in
-`framework_tests` pins it, so that a new asymmetry is a test's failure. A listed
-point isn't refused, as a point without an image is the construction's, not an
-intent's shortfall; nor is a listed free end (decisions/routing.md, "Everything
-in a stick diagram is written out, ..."). A row of cells' pin that a statement
-gives no image as the rows place it, which the front end can't see, is listed so
-by the expansion, by the pin and the statement, at the join or `pass_through`
-that takes it (`Expanded.unpaired`).
+`stick_check` prints the list and the routing view shows it. A listed point
+isn't refused, as a point without an image is the construction's, not an
+intent's shortfall; nor is a listed free end. A row of cells' pin that a
+statement gives no image as the rows place it, which the front end can't see, is
+listed so by the expansion, by the pin and the statement, at the join or
+`pass_through` that takes it (`Expanded.unpaired`).
 
 A statement that compares points but pairs none, which would hold nothing, is
 refused at its place, with why:
@@ -2835,9 +2791,8 @@ accepted.
 
 The two lists are seen in different places, as the front end places no rows:
 
-- The front end's points: `stick_check` prints them, and
-  `//framework_tests/private:stick_diagrams_test` pins each block's. The build
-  doesn't show them.
+- The front end's points: `stick_check` prints them. The build doesn't show
+  them.
 - The cells' pins: the build's expand step prints them, in the words in which
   `stick_check` lists a point, at their places and with the variant, which Bazel
   shows as that action's output whenever it runs, and
@@ -2854,17 +2809,16 @@ pairs at mirror places, and one that pairs nothing holds no gap. The expansion
 refuses a statement that pairs nodes and has no centre, a written `about` that
 the graph doesn't take, pinned images that the rows place at different widths or
 another image wider than a pinned one, and a matched group whose centroids the
-gaps that the lowering derives could move apart
-([decisions/routing.md, "A group in several rows across a derived gap is declared symmetric top to bottom"](decisions/routing.md#stick-diagrams)).
-The lowering holds each pair at mirror places, and a point that is its own image
-on the axis; where the contacts keep one off the axis, its conflict says where
-the axis stands. It holds the gaps held equal as wide as each other, and refuses
-images that can't stand. `finish` checks no correspondence. The symmetry test
-compares the extraction through the schematic's mirror map, where its
-`ParasiticSymmetry` asks, and each matched group's wiring by the electrical
-properties that the group asks for; the matching test measures the groups'
-geometry. Neither reads the diagram's symmetry statements, so the schematic's
-symmetry intents hold on the drawn cell whatever the diagram pairs.
+gaps that the lowering derives could move apart. The lowering holds each pair at
+mirror places, and a point that is its own image on the axis; where the contacts
+keep one off the axis, its conflict says where the axis stands. It holds the
+gaps held equal as wide as each other, and refuses images that can't stand.
+`finish` checks no correspondence. The symmetry test compares the extraction
+through the schematic's mirror map, where its `ParasiticSymmetry` asks, and each
+matched group's wiring by the electrical properties that the group asks for; the
+matching test measures the groups' geometry. Neither reads the diagram's
+symmetry statements, so the schematic's symmetry intents hold on the drawn cell
+whatever the diagram pairs.
 
 ## Reading and checking
 
@@ -3210,21 +3164,14 @@ The lowering refuses a `cuts` on a via that isn't its to choose, too. Whatever
 else fails in the rows' placement or the lowering is a bug of theirs, as the
 orders that a diagram writes only narrow the solve's choices, unless the diagram
 leaves the lowering more than it can complete within reasonable work, which the
-diagram then gives it (decisions/routing.md, "A diagram that the lowering fails
-on, ...").
+diagram then gives it.
 
-`stick_check` (`//ledare/layout/stick/frontend:stick_check`) checks a diagram in
-every declared variant of its block, from the files that the block's targets
-write for each (its parameters, its circuit and its nets' images in binary, and
-the PDK's descriptor), and prints each diagnostic at its place with the variants
-that it holds in, then the points that the symmetry statements give no image.
-`//framework_tests/private:stick_diagrams_test` checks the blocks' diagrams so,
-the mirror bank's, the buck stage's, the current DAC's, the power switch's, the
-current mirror's, the preamplifier's, the OTA's, the inverter's, the Miller
-OTA's, the voltage divider's, the StrongARM's, the double tail's, the low-offset
-OTA's, the folded cascode's and the resistor-load preamplifier's, each in its
-package, which draws from it, and pins their unpaired points in
-`framework_tests/private/stick/`, in `<block>_unpaired.commented.txt` each.
+`stick_check` (`@ledare//ledare/layout/stick/frontend:stick_check`) checks a
+diagram in every declared variant of its block, from the files that the block's
+targets write for each (its parameters, its circuit and its nets' images in
+binary, and the PDK's descriptor), and prints each diagnostic at its place with
+the variants that it holds in, then the points that the symmetry statements give
+no image.
 
 ## Formatting
 
@@ -3291,16 +3238,14 @@ as it is, and its diagnostics fail both.
 
 Stick's front end makes three edits of a frame's tracks: `move`, `merge` and
 `split`. They are what a designer's search for a better order of a channel's
-tracks proposes
-([proposals/done/stick_blocks.md](proposals/done/stick_blocks.md), step 6b), and
-what an editor offers where its user drags a track. Each takes a document and
-gives a document, which prints as the canonical text, or diagnostics at their
-places. `apply` (`ledare/layout/stick/frontend/edit.rs`) makes one edit with the
-checks that the text alone shows; `edit` makes a sequence of them, and checks
-besides, in each variant that the document passes in, a merge's wires as the
-written order stands them there, and the result, which passes every check of
-each of those variants and leaves no point without an image that the document
-gave one.
+tracks proposes, and what an editor offers where its user drags a track. Each
+takes a document and gives a document, which prints as the canonical text, or
+diagnostics at their places. `apply` (`ledare/layout/stick/frontend/edit.rs`)
+makes one edit with the checks that the text alone shows; `edit` makes a
+sequence of them, and checks besides, in each variant that the document passes
+in, a merge's wires as the written order stands them there, and the result,
+which passes every check of each of those variants and leaves no point without
+an image that the document gave one.
 
 An edit keeps a track in its list: the run of tracks in `rows` between two bands
 (a channel), or one row's `above` or `below`. Across a band, or between a row's
@@ -3379,8 +3324,7 @@ a merge's points of the lower track read as the upper's, so that one that the
 lower left without an image would stand for one of the upper's that the merge
 leaves without one. A track's image is a variant's, by which tracks exist and
 pair, `within` and `about`, and the caller reads it in each `Variant`'s symmetry
-statements' judged lines (decisions/routing.md, "A track edit is one operation
-on the text, ...").
+statements' judged lines.
 
 An edit is of one scope's tracks (see [Subcells](#subcells)): the block's own
 layout's, or a subcell's, which the edit names (`apply_in`, `edit_in`,
@@ -3391,14 +3335,14 @@ track of the block's of the same label keeps its references. A split's new label
 is free in its scope: none of its labels and formulas, nor a top-level formula,
 which the scope may name.
 
-`stick_edit` (`//ledare/layout/stick/frontend:stick_edit`) makes one edit on a
-`.stk` file, in place with `--in-place` or to stdout, of the subcell's tracks
-with `--subcell=NAME`:
+`stick_edit` (`@ledare//ledare/layout/stick/frontend:stick_edit`) makes one edit
+on a `.stk` file, in place with `--in-place` or to stdout, of the subcell's
+tracks with `--subcell=NAME`:
 
 ```text
-bazel run //ledare/layout/stick/frontend:stick_edit -- [--in-place] [--subcell=NAME] FILE move TRACK --above=OTHER
-bazel run //ledare/layout/stick/frontend:stick_edit -- [--in-place] [--subcell=NAME] FILE merge UPPER LOWER --order=upper,lower,...
-bazel run //ledare/layout/stick/frontend:stick_edit -- [--in-place] [--subcell=NAME] FILE split TRACK NEW --below --wires=2,3
+bazel run @ledare//ledare/layout/stick/frontend:stick_edit -- [--in-place] [--subcell=NAME] FILE move TRACK --above=OTHER
+bazel run @ledare//ledare/layout/stick/frontend:stick_edit -- [--in-place] [--subcell=NAME] FILE merge UPPER LOWER --order=upper,lower,...
+bazel run @ledare//ledare/layout/stick/frontend:stick_edit -- [--in-place] [--subcell=NAME] FILE split TRACK NEW --below --wires=2,3
 ```
 
 Given a file alone, it reads the file's shape, as the formatter does, and knows
@@ -3417,95 +3361,3 @@ bazel run //blocks/<block>:<block>_stick_edit -- [--in-place] move TRACK --above
 ```
 
 A split's `--wires` counts the track's wires from 1.
-
-## Searching for a better track order
-
-A frame's tracks keep their written order strictly (see
-[What the order binds](#what-the-order-binds)), which costs area where another
-order would pack better. The search finds such orders and proposes them as track
-edits (see [Editing tracks](#editing-tracks)), which the designer accepts into
-the text, or doesn't. It runs only when the designer asks, never in a build, and
-edits a diagram only with `--apply`:
-
-```text
-bazel run //framework_tests/private:stick_search -- --block=<block> --output=<dir>
-    [--for=<pdk>] [--allow-loss=<percent>] [--singles=none] [--apply]
-    [--diagram=<path>] [--jobs=<count>] [--limits=<work>,<conflicts>,<budget>]
-    [--workers=<count>]
-```
-
-It takes every declared variant of the block that its diagram is of, and the
-block's checked-in diagram, or any copy that `--diagram` names:
-
-1. It draws the diagram strictly in each variant, as a build would.
-2. In each variant, it frees each channel's tracks in turn, the tracks between
-   two neighbouring bands of `rows`, a row's `above` with the channel above it
-   and its `below` with the one below, and then every track, of their written
-   order (the expansion's `--free`), at the build's limits, or at those that
-   `--limits` gives: the deterministic time, in CP-SAT's units, and the
-   conflicts that one solve may take, and the time that a metric's solves may
-   take in all (the lowering's `--work-limit`, `--conflict-limit` and
-   `--budget`). A freed lowering that meets a limit says which, at its value,
-   and the pass and the solve that met it, as the lowering's failure records
-   them, as "needs raised limits at work=10 (the `decide` pass's solve of the
-   wire length)": at the build's it needs raised limits, at `--limits` higher
-   ones still. `--workers=<count>` sets the CP-SAT worker count for the freed
-   draws' branching solves (the lowering's `--workers`, at most `--jobs`); when
-   left out, every-track (`*`) frees use up to 4 workers within `--jobs` and
-   per-channel frees use 1, with active draws scheduled so their combined worker
-   slots stay within `--jobs`. Only the freed draws take `--limits` and
-   `--workers`: every strict draw below, of a candidate, a combination or the
-   proposal, runs at the build's limits on 1 worker, as a build draws the text,
-   so that no proposal lowers only at raised limits.
-3. It writes each freed solve back as track edits: a track whose wires stand on
-   both sides of another of its list split, the tracks of each list ordered by
-   their heights, and neighbours at overlapping heights whose wires don't pass
-   each other merged. What the solve did that edits can't express, a wire of a
-   track standing above a wire of a list written above its own on their common
-   layer, it reports with the area left behind, whether or not the solve wrote
-   back as edits.
-4. It proposes single edits besides, of each list's neighbours alone: each swap,
-   each merge of two whose wires don't pass each other, and each split of a
-   track whose wires stand at two heights, of the counted variants' strict
-   draws, but those that a freed solve proposed in a write-back that `edit`
-   accepts (a refused one proposes nothing, so its edits are tried alone); each
-   with its image's edit, in one sequence, where a `mirror_y` or a `half_turn`
-   gives its tracks other tracks as images. `--singles=none` leaves them out.
-5. It draws each candidate, a sequence of edits that `edit` accepts in every
-   variant, strictly in every variant, as one text serves them all, and judges
-   it against the diagram's draws. The counted variants are every variant, or
-   with `--for=<pdk>` that PDK's alone, where every other must still lower and
-   pass `finish` but needn't improve:
-   - **better everywhere** where every variant passes, no counted variant is
-     worse and one is better;
-   - a **trade-off** where some counted variant is better and another worse,
-     which the report lists with each variant's change;
-   - with `--allow-loss=<p>`, a candidate worse in a counted variant by at most
-     `p` per cent of its strict area is admitted where it gains in total: the
-     mean of the counted variants' changes, each in per cent of the variant's
-     own strict area, is below zero, so that a small variant weighs as a large
-     one.
-6. It combines the admitted candidates, the best first by that mean: the best of
-   the prefixes of that order, then, round by round, each further one whose
-   edits after the combination's still apply and make that mean strictly better,
-   measured against the diagram's draws. It prunes the combination: each edit
-   whose removal makes no counted variant worse is dropped. It draws the
-   proposal strictly in every variant.
-
-Without `--for`, the search is a heuristic over the candidates that it tries,
-not an optimum across the variants, as its report says. It never proposes an
-order under `when`: a block has one diagram. It writes into `<dir>` the
-proposal's text (`proposal.stk`), its unified diff against the diagram
-(`proposal.diff`), its report (`report.txtpb`, search_report.proto) and a table
-(`table.md`) of each variant's strict draw, each freed solve, each candidate's
-verdict and changes, and the proposal, each draw with the limits that it was
-lowered at; nothing else is kept. The output is the search's own: it refuses one
-that holds the diagram, or anything but an earlier search's outputs, which it
-replaces whole. Nothing that it writes there follows a link: each file of its
-work is created anew, and each output is written whole and renamed onto its
-name, so that a link there is replaced, never written through; the text report
-is made only of a run that wrote its outputs, never of an earlier run's. Every
-draw of the diagram is of the text read at the start, in a copy of its own.
-`--apply` writes the proposal into the diagram, only where every variant's draw
-of it passed and the diagram is still the text that the search read. No lockfile
-records a search: the diagram's text is its only record.

@@ -8,8 +8,8 @@ SPDX-License-Identifier: Apache-2.0
 The circuit format, schematics and their intents: symmetry, matching and
 coupling declarations; schematic scripts; and drawn schematics' files.
 
-[Before changing Ledare](../../AGENTS.md#before-changing-ledare) explains how to
-select entries and follow references.
+[Before changing Ledare](../../../AGENTS.md#before-changing-ledare) explains how
+to select entries and follow references.
 
 ## Intents
 
@@ -550,10 +550,10 @@ Groups constrain matching independently of structural pairs. The random part of
 mismatch is measured by the spec's Monte Carlo populations; geometric intent
 asks for checkable layout properties while physical models are incomplete. The
 helper defaults and electrical overrides are in
-[intents.md](../intents.md#matching-helpers-and-overrides). *Rejected:* a target
-mismatch in millivolts or percent on a layout group (no model connects every
-layout effect to it); a stored grade interpreted by every checker (overrides
-would be incomplete); groups inferred from topology or layout (the
+[intents.md](../../intents.md#matching-helpers-and-overrides). *Rejected:* a
+target mismatch in millivolts or percent on a layout group (no model connects
+every layout effect to it); a stored grade interpreted by every checker
+(overrides would be incomplete); groups inferred from topology or layout (the
 implementation could erase its own requirement); last-declaration-wins semantics
 (could remove independent requirements).
 
@@ -620,7 +620,7 @@ ASCII art drawings for `.schi` and `.bench` files (replaced once all drawn
 blocks and benches moved to explicit geometry: ASCII diagrams were fragile to
 align, carried no real device or block symbols, and could not render clean
 vector schematics;
-[../proposals/done/schematic_geometry.md](../proposals/done/schematic_geometry.md)).
+[../proposals/done/schematic_geometry.md](../../proposals/done/schematic_geometry.md)).
 
 **A diode's pins are `a`, its anode, and `c`, its cathode.** The built-in diode
 symbol states the polarity visually (`a` at the anode, `c` at the cathode,
@@ -640,13 +640,13 @@ already a connection list, spread across coordinates and labels; code keeps each
 part, its value and its connections together. Keep drawings whose arrangement
 and wires help a reader follow the topology, as in the inverter's schematic; a
 block's bench draws its fixture in its `.bench`
-([bench_format.md, A bench](../bench_format.md#a-bench)). A testbench built with
-`Netlist` uses `Module.TESTBENCH` and builds with `ground(GROUND)`, preserving
-the names that analyses and probes use. *Rejected:* drawn schematics for every
-hand-written circuit (placement work without the readability benefit when every
-pin ends at a label); code for every testbench (a bench may have topology worth
-drawing); a new wiring API for Python testbenches (the existing `Netlist`
-already expresses these connections).
+([bench_format.md, A bench](../../bench_format.md#a-bench)). A testbench built
+with `Netlist` uses `Module.TESTBENCH` and builds with `ground(GROUND)`,
+preserving the names that analyses and probes use. *Rejected:* drawn schematics
+for every hand-written circuit (placement work without the readability benefit
+when every pin ends at a label); code for every testbench (a bench may have
+topology worth drawing); a new wiring API for Python testbenches (the existing
+`Netlist` already expresses these connections).
 
 **A manufacturable module's net that is no port is on two pins at least, and a
 port on one; a pin left open on purpose is `no_connect()` in its net's place,
@@ -1062,8 +1062,8 @@ that builds it); entries in a block's lists (an invariant takes none).
 ## Scripts
 
 A schematic in code, its format, its host and finish, and the Python that
-imports its generator ([../schematic_scripts.md](../schematic_scripts.md);
-[../proposals/done/procedural_schematics.md](../proposals/done/procedural_schematics.md)).
+imports its generator ([../schematic_scripts.md](../../schematic_scripts.md);
+[../proposals/done/procedural_schematics.md](../../proposals/done/procedural_schematics.md)).
 A change to a script reads the entries that govern the part it changes.
 
 **A schematic in code is a script, `<block>.schi.star`, that a Rust host
@@ -1212,7 +1212,7 @@ refuses one; a `ledare.MosfetSize` as the four sizes, and its `copies`; and a
 dummy switch's size from its switch's, `dummy_switch_size`. Reading a word's
 arguments, and where its errors stand, stay each front end's, so the host still
 words each refusal in its order
-([../proposals/done/schematic_format.md](../proposals/done/schematic_format.md),
+([../proposals/done/schematic_format.md](../../proposals/done/schematic_format.md),
 "The words, shared"). `word_of` and `DeviceWord::of` match every case of the
 declarations' intents and every device's kind, with no `_`, so that a case or a
 kind that declarations.proto gains fails to compile until it has a word
@@ -1239,7 +1239,7 @@ does, which would widen what a script may state).
 **What the hosts of procedural scripts share is one crate's, `procedural_host`,
 which depends on no circuit, schematic or layout crate.** ledare/procedural/
 holds what the schematic's host and the procedural layout's share
-([../proposals/done/procedural_layouts.md](../proposals/done/procedural_layouts.md),
+([../proposals/done/procedural_layouts.md](../../proposals/done/procedural_layouts.md),
 "The host"): the dialect, the bounds and the run, the places and the
 diagnostics, and `p()` and `value_in`, with the parameters' reading, their
 values, and the call and the refusals of an argument that the words read their
@@ -1348,8 +1348,8 @@ of it. So a script may call `symbol(...)` once at most using the same words as a
 `.schi` file (`box`, `triangle`, `trapezoid`, `drawn`, `pin`), with outline pin
 lists computed in Starlark from its parameters or children's ports, falling back
 to the default port-based box when omitted
-([../schematic_scripts.md](../schematic_scripts.md);
-[../proposals/done/schematic_geometry.md](../proposals/done/schematic_geometry.md),
+([../schematic_scripts.md](../../schematic_scripts.md);
+[../proposals/done/schematic_geometry.md](../../proposals/done/schematic_geometry.md),
 "Symbols" and Step 5A). The host validates the symbol through
 `schematic_geometry` and writes it to its own binary `ledare.schematic.Symbol`
 file beside the declarations (`--symbol`), never inside `Declarations`,
@@ -1435,10 +1435,10 @@ drawing, since deleted, which only its own tests and three fixtures used).
 ## Drawn schematics' files
 
 A drawn schematic as data, `<block>.schi`, its format, its front end and its
-build ([../schematic_format.md](../schematic_format.md);
-[../schematic_symbols.md](../schematic_symbols.md);
-[../proposals/done/schematic_format.md](../proposals/done/schematic_format.md);
-[../proposals/done/schematic_geometry.md](../proposals/done/schematic_geometry.md)).
+build ([../schematic_format.md](../../schematic_format.md);
+[../schematic_symbols.md](../../schematic_symbols.md);
+[../proposals/done/schematic_format.md](../../proposals/done/schematic_format.md);
+[../proposals/done/schematic_geometry.md](../../proposals/done/schematic_geometry.md)).
 A change to a `.schi` file, to its front end, ledare/schematic/format/, to its
 renderer, ledare/schematic/render/, or to its interactive view,
 ledare/view/schematic/, reads the applicable entries here and in
@@ -1602,11 +1602,11 @@ states `symbol = box(...)` / `triangle(...)` / `trapezoid(...)` or
 `drawn(box = ..., pins = ..., art = ...)` in a restricted, style-free SVG subset
 using semantic classes (`outline`, `pin`, `thin`, `fill`, `mark`, `label`),
 defaulting to a port-derived `box` when omitted
-([../schematic_symbols.md](../schematic_symbols.md)). *Rejected:* a box from the
-child's ports alone (amplifiers, comparators, and inverters lose their iconic
-shapes); a large ad-hoc vocabulary of marks and outlines (unbounded format
-surface); pins that each parent places independently (every parent would invent
-its own symbol for the same child).
+([../schematic_symbols.md](../../schematic_symbols.md)). *Rejected:* a box from
+the child's ports alone (amplifiers, comparators, and inverters lose their
+iconic shapes); a large ad-hoc vocabulary of marks and outlines (unbounded
+format surface); pins that each parent places independently (every parent would
+invent its own symbol for the same child).
 
 **A scene is what every reader of a schematic's picture reads, and it names
 parts and nets as the circuit does.** `schi_declarations` resolves geometry into
@@ -1647,7 +1647,7 @@ supply/ground labels) fail the build; aesthetic and readability checks
 (`CURRENT_FLOW`, `PAIR_ALIGNMENT`, `SIGNAL_LABEL`, `REDUNDANT_TRACK`,
 `FOUR_WAY_JUNCTION`, `TEXT_OVER_WIRE`, `TEXT_OVERFLOW`) print non-fatal notes to
 stderr
-([../schematic_symbols.md, Drawing and layout conventions](../schematic_symbols.md#drawing-and-layout-conventions)).
+([../schematic_symbols.md, Drawing and layout conventions](../../schematic_symbols.md#drawing-and-layout-conventions)).
 
 **A `.schi` file has no loops, functions or comprehensions: a block that needs
 one is a script.** The user's decision 03 of 2026-11-19. A value that depends on
@@ -1691,7 +1691,7 @@ draws and holds each part's box and the room of its name and size, which an
 intent's marks are drawn around, so no script measures an element ("The
 schematic view marks by colour, never dimming the rest, ...", below). A script
 states no drawing, so a `.schi.star` block's view fails analysis, saying so
-([../schematic_format.md](../schematic_format.md#the-interactive-view)).
+([../schematic_format.md](../../schematic_format.md#the-interactive-view)).
 *Rejected:* reasons in `circuit.proto` (above); a parser of the view's own, as
 the mock's Python over the `intents` list and its regular expressions over the
 SVG; the circuit's intents (a preset expanded is not what the file states); a

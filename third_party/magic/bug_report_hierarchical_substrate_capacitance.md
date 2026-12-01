@@ -14,9 +14,9 @@ has made the minimal layout that it offers to attach.
 
 - **Ledare isn't affected.** Production extraction flattens the GDS before Magic
   reads it (`ledare/layout/extraction.py`, `_flat`), as
-  [decisions/verification.md](../../docs/decisions/verification.md) decides. On
-  the flattened layout, the extraction with resistor networks and the lumped one
-  agree to five digits for every pair of nets on both PDKs.
+  [decisions/verification.md](../../docs/internal/decisions/verification.md)
+  decides. On the flattened layout, the extraction with resistor networks and
+  the lumped one agree to five digits for every pair of nets on both PDKs.
 - **What found it:** `ledare/layout/check_test.py`'s
   `test_hierarchical_layout_is_extracted_flat` took its reference from Magic's
   *hierarchical* lumped extraction. With the chain fixture of

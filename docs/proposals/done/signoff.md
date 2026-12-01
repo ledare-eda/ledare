@@ -2643,7 +2643,7 @@ matched groups.
 09. **The sign-off table tells a reader who doesn't know Ledare's checks what
     was checked**: a line per check that ran, with independently rated voltage
     rows by quantity under the same check key, as
-    [the sign-off table decision](../../decisions/verification.md#the-sign-off-table)
+    [the sign-off table decision](../../internal/decisions/verification.md#the-sign-off-table)
     specifies, in words, rather than every rule ("Magic's full DRC deck: no
     violations"), with detail only where there is more to say than that it
     passed, and a line for each hazard that nothing checked, with the reason
@@ -2757,10 +2757,10 @@ matched groups.
     second picture would be there only to save gf180mcuD's area, 10 % once
     commit 2b321a94c let the column that joins them stay narrow, and its 300 µm
     alternative at least width
-    ([decisions/blocks.md](../../decisions/blocks.md), "Where one picture draws
-    a block on both PDKs, its tap rows go on both, ..."). The user kept the
-    parameter on 2026-10-30, after 5c's 6 µm took away its other reason, that
-    sky130A's descriptor gave 15 µm.
+    ([decisions/blocks.md](../../internal/decisions/blocks.md), "Where one
+    picture draws a block on both PDKs, its tap rows go on both, ..."). The user
+    kept the parameter on 2026-10-30, after 5c's 6 µm took away its other
+    reason, that sky130A's descriptor gave 15 µm.
 
 14. **GF180MCU's LU.7 is held per region, each n-well's taps' contacts against
     its own channels and the substrate's against the rest, and the Miller OTA

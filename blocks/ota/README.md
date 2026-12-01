@@ -157,7 +157,7 @@ through the spec had chosen before, 600, 1000, 1200 and 600 nm, the tightest of
 eight that fitted the picture on both PDKs, made the picture's cell 2.20 and
 2.07 µm taller; the parameter that the sweep varied, `routing_gaps_nm`, went
 with it (see "The OTA and the fast OTA draw one layout" in
-[decisions/blocks.md](../../docs/decisions/blocks.md)).
+[decisions/blocks.md](../../docs/internal/decisions/blocks.md)).
 
 The cell is 31.46 × 11.455 µm (360.4 µm²) on gf180mcuD, 150 nm taller than at
 the port since the lowering keeps the room of DMF.5's end pads, and 27.97 × 9.91
@@ -233,7 +233,7 @@ a transistor's W/L as its width over twice its length and adds them up in an
 integer, so fingers 2 µm wide and long count as 0. Ledare's Magic starts the
 network of a net without a driver from the net itself (see "Every net between
 devices gets a resistor network" in
-[decisions/verification.md](../../docs/decisions/verification.md)).
+[decisions/verification.md](../../docs/internal/decisions/verification.md)).
 
 ## Variants
 
@@ -249,12 +249,12 @@ own layout: its own spec, stick diagram, parameters
 an `OtaLowOffsetRequirements`), from `:ota`'s library, with its golden file
 (`golden/ota_low_offset_layout_golden.txtpb`); no file is in two blocks' `srcs`
 (see "A block at other sizes, or for another use, is a variant of it" in
-[decisions/schematics.md](../../docs/decisions/schematics.md), and "ota_fast is
-a variant of the OTA; ota_low_offset is a block of its own" in
-[decisions/blocks.md](../../docs/decisions/blocks.md)). The schematic's mirrored
-pairs come with it, so both targets' layouts mirror the input pair and the load,
-whatever their targets need; its matched groups come with it too, but the pair's
-and the load's levels are in each target's parameters (see
+[decisions/schematics.md](../../docs/internal/decisions/schematics.md), and
+"ota_fast is a variant of the OTA; ota_low_offset is a block of its own" in
+[decisions/blocks.md](../../docs/internal/decisions/blocks.md)). The schematic's
+mirrored pairs come with it, so both targets' layouts mirror the input pair and
+the load, whatever their targets need; its matched groups come with it too, but
+the pair's and the load's levels are in each target's parameters (see
 [Matching](#matching)). Their targets are named after them, in this package:
 `//blocks/ota:ota_fast_sweep`, `//blocks/ota:ota_low_offset_sky130A_render`, and
 so on.
@@ -562,21 +562,22 @@ What the diagram draws:
   the pair's ends.
 - Every port's pin is a piece of the routing, as the base OTA's are ("The OTA
   keeps its signal pins on the same routes, for now, and exports its supplies on
-  their rails" in [decisions/blocks.md](../../docs/decisions/blocks.md)):
-  `out`'s on its column between the load and the pair, the inputs' on their
-  outer columns beside the pair's upper row, `inp`'s left of the axis and
-  `inn`'s right of it, as in the base OTA, `ibias`'s on the diode's `m1` strap,
-  and the supplies' on their rails, `vdd`'s the well tap's above the load and
-  `vss`'s the substrate tap's below the bias, each its own mirror image about
-  the axis. On the load's first strap, on M3's side, `vdd`'s pin gave M3's
-  sources a lower resistance to each other on `vdd` than M4's, their mirror
-  images', 76.6 against 79.3 ohms once the extraction took the metals' width
-  bias (SR.X), past the symmetry test's 2.59; with the pin taken off, the two
-  are equal. On the rail, M3's and M4's agree within 0.0003 ohms (limit 2.74).
-  `vss`'s pin, on the bias's first strap, stood on one side too, which no check
-  showed, as M5/M6's preset compares no drops. The symmetry holds for the
-  interface that the cell declares, each supply's rail its pin, joined as one
-  ideal connection, not for a supply joined at one point of the rail.
+  their rails" in
+  [decisions/blocks.md](../../docs/internal/decisions/blocks.md)): `out`'s on
+  its column between the load and the pair, the inputs' on their outer columns
+  beside the pair's upper row, `inp`'s left of the axis and `inn`'s right of it,
+  as in the base OTA, `ibias`'s on the diode's `m1` strap, and the supplies' on
+  their rails, `vdd`'s the well tap's above the load and `vss`'s the substrate
+  tap's below the bias, each its own mirror image about the axis. On the load's
+  first strap, on M3's side, `vdd`'s pin gave M3's sources a lower resistance to
+  each other on `vdd` than M4's, their mirror images', 76.6 against 79.3 ohms
+  once the extraction took the metals' width bias (SR.X), past the symmetry
+  test's 2.59; with the pin taken off, the two are equal. On the rail, M3's and
+  M4's agree within 0.0003 ohms (limit 2.74). `vss`'s pin, on the bias's first
+  strap, stood on one side too, which no check showed, as M5/M6's preset
+  compares no drops. The symmetry holds for the interface that the cell
+  declares, each supply's rail its pin, joined as one ideal connection, not for
+  a supply joined at one point of the rail.
 - Nothing but the quads' own nets' metal crosses them, which the diagram states
   (`clear(load1, load2)`, `clear(pair1, pair2)`, each with the tap row between
   its rows), the front end checks in the diagram and `finish` in the drawn cell.
@@ -811,19 +812,20 @@ columns either side of the axis, at the relaxed space, would each stand 15 nm
 further out over M1's and M2's gates, 1.09 % of each gate's area, past the 1 %
 that the pair's no unrelated conductors allows. For the same columns it states
 `no_end_pads`: the lowering keeps the room of DMF.5's end pads at its vias' cuts
-([decisions](../../docs/decisions/routing.md#routing-statements), "The lowering
-keeps the room of the end pad ..."), and the room at the landing where x's
-column ends would stand out's column further off, which its native pin window
-doesn't let it, while x's must stand between M2's gates; G13 found no room for
-those pads before either; it names those four landings by their joins' labels
-(`at = [out_top_end, x_top_end, out2_end, x2_end]`). It states `no_end_pads` on
-`m2` too at the six ends of the tail's, out's and x's collectors stacked over
-the upper pair row (`at = [x1_ends, out1_ends, tail1_left, tail1_right]`, the
-picture's `pair1.tail.sd.collect.via0` and `via4`, `pair1.out.sd.collect.via0`
-and `via1`, `pair1.x.sd.collect.via0` and `via1`): once the rooms covered the
-metal that G13's far station may hold, theirs stood the pair's two rows 5.17 µm
-apart, past the 5 µm that the pair's matching allows for compactness, and the
-rows fit only with all six released. Here matching wins over the pad guideline.
+([decisions](../../docs/internal/decisions/routing.md#routing-statements), "The
+lowering keeps the room of the end pad ..."), and the room at the landing where
+x's column ends would stand out's column further off, which its native pin
+window doesn't let it, while x's must stand between M2's gates; G13 found no
+room for those pads before either; it names those four landings by their joins'
+labels (`at = [out_top_end, x_top_end, out2_end, x2_end]`). It states
+`no_end_pads` on `m2` too at the six ends of the tail's, out's and x's
+collectors stacked over the upper pair row
+(`at = [x1_ends, out1_ends, tail1_left, tail1_right]`, the picture's
+`pair1.tail.sd.collect.via0` and `via4`, `pair1.out.sd.collect.via0` and `via1`,
+`pair1.x.sd.collect.via0` and `via1`): once the rooms covered the metal that
+G13's far station may hold, theirs stood the pair's two rows 5.17 µm apart, past
+the 5 µm that the pair's matching allows for compactness, and the rows fit only
+with all six released. Here matching wins over the pad guideline.
 
 ### Results
 
@@ -896,7 +898,7 @@ decks' earlier tolerance (below).
   at one place), and differed between machines from the same decks (sky130A's
   current factor before layout was 0.72 µV per %/mm on macOS and 0.037 on
   Linux). Under a gradient the static analyses now converge far below that
-  ([decisions/netlists_and_simulation.md](../../docs/decisions/netlists_and_simulation.md#the-simulator),
+  ([decisions/netlists_and_simulation.md](../../docs/internal/decisions/netlists_and_simulation.md#the-simulator),
   "Every deck selects the KLU solver, ..."), and the figures are the same on
   every machine.
 - The plain pair's NMOS part along x is its centroids' distance, 10.08 µm
@@ -936,12 +938,12 @@ The three blocks share the schematic's matched groups (`intents` in `ota.schi`;
 see "Matching helpers and overrides" in
 [intents.md](../../docs/intents.md#matching-helpers-and-overrides) and "Blocks
 declare their groups at the levels their targets ask for" in
-[decisions/blocks.md](../../docs/decisions/blocks.md)): the input pair M1 and
-M2, the load M3 and M4, and the tail mirror, M6 and the `tail_ratio` units of it
-that M5 is. The tail mirror is minimal in all three: it sets only the tail
-current, and moves both sides' currents alike. The pair's and the load's levels
-are each block's own, in its parameters (`input_matching` and `load_matching`),
-as their targets differ:
+[decisions/blocks.md](../../docs/internal/decisions/blocks.md)): the input pair
+M1 and M2, the load M3 and M4, and the tail mirror, M6 and the `tail_ratio`
+units of it that M5 is. The tail mirror is minimal in all three: it sets only
+the tail current, and moves both sides' currents alike. The pair's and the
+load's levels are each block's own, in its parameters (`input_matching` and
+`load_matching`), as their targets differ:
 
 - `ota`: moderate, as an amplifier's whose offset from mismatch is one of its
   targets: the spec limits it to 10 mV at 3 sigma, beside the gain and the

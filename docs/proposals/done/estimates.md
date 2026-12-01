@@ -1653,7 +1653,7 @@ and facts, as the record of what was weighed.
       figure" where it is. A line of the sign-off table says what came of a
       check "in a few words". The voltage check now renders independently rated
       rows by quantity, each naming its own estimates, as
-      [the sign-off table decision](../../decisions/verification.md#the-sign-off-table)
+      [the sign-off table decision](../../internal/decisions/verification.md#the-sign-off-table)
       specifies; the historical examples above show the former combined line.
     - *Options.*
       - (a) Two: "Ledare's estimate", a measured figure of a like device within

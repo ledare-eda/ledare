@@ -8,9 +8,7 @@ SPDX-License-Identifier: Apache-2.0
 A block whose parts follow from its parameters states its schematic as a
 Starlark file, `<block>.schi.star`, which a Rust host evaluates in a build
 action: the block's parameters and its children's circuits in, the circuit out,
-with no Python of the block's. This guide says how to write one. Why scripts are
-as they are is in
-[decisions/schematics.md, Scripts](decisions/schematics.md#scripts).
+with no Python of the block's. This guide says how to write one.
 
 ## When a schematic is a script
 
@@ -19,26 +17,22 @@ A schematic that a person designs is drawn, a `.schi` file
 can't say well: parts that follow from a parameter, as a capacitor array's bits
 or a divider's taps, ports that follow from a child's, and wiring that only
 connects pins to named nets, which a loop or a connection list says better than
-a picture
-([decisions/schematics.md](decisions/schematics.md#circuits-and-drawings),
-"Drawn schematics with explicit geometry for hand-designed cells, code for
-generated structure").
+a picture.
 
 ## The file and its BUILD
 
-The script is usually `<block>.schi.star` in the block's package (or another
-package's exported `.schi.star` file label, as `framework_tests` specimens
-reference blocks' schematics). Its name says its dialect: `.schi` for its role,
-as both fill a block's `schematic`, and `.star` the language, which editors,
-GitLab and Buildifier read it by. A `.schi.star` gives a block what a `.schi`
-gives it, its circuit, its intents and optionally its block symbol
-(`symbol(...)`), as a netlist that the script states, with no internal drawing.
-A procedural layout is Starlark of another dialect, `<block>.stk.star`
-([procedural_layouts.md](procedural_layouts.md)), whose words a schematic script
-doesn't have, so the name tells a reader which host runs a file. Its first
-statement is a docstring that says what the block is, as a `.schi` file's `doc`
-does; Buildifier's lint asks for it. The BUILD names it as its `schematic`, with
-the full name of the block's parameters message:
+The script is usually `<block>.schi.star` in the block's package. Its name says
+its dialect: `.schi` for its role, as both fill a block's `schematic`, and
+`.star` the language, which editors, GitLab and Buildifier read it by. A
+`.schi.star` gives a block what a `.schi` gives it, its circuit, its intents and
+optionally its block symbol (`symbol(...)`), as a netlist that the script
+states, with no internal drawing. A procedural layout is Starlark of another
+dialect, `<block>.stk.star` ([procedural_layouts.md](procedural_layouts.md)),
+whose words a schematic script doesn't have, so the name tells a reader which
+host runs a file. Its first statement is a docstring that says what the block
+is, as a `.schi` file's `doc` does; Buildifier's lint asks for it. The BUILD
+names it as its `schematic`, with the full name of the block's parameters
+message:
 
 ```starlark
 ledare_block(
@@ -56,23 +50,22 @@ The message is in a proto of the block's own, whose `py_proto_library` stays in
 that it gathers from `deps`, and fails, saying that it has no such message,
 where it isn't there. For a block with no parameters of its own,
 `parameters_type = "ledare.NoParameters"` needs no proto in `deps`: the build
-includes `//ledare:parameters_py_pb2` in its descriptor sets automatically. The
-generated module
+includes `@ledare//ledare:parameters_py_pb2` in its descriptor sets
+automatically. The generated module
 ([The Python that imports its generator](#the-python-that-imports-its-generator))
 looks among the `deps` of other packages and the proto libraries of the block's
 own package declared above it in the BUILD file, as the proto's usually are.
 
 A block's schematic is a Bazel file label for a script or a drawn schematic's
 `.schi` ([schematic_format.md](schematic_format.md)) — in the block's package or
-another package's exported schematic (as `framework_tests` takes a block's file
-as a specimen) — and its BUILD file fails to load, saying why, where it names no
-`schematic`, a `schematic` whose target name is neither `.schi.star` nor `.schi`
-(a bare `.star`, or a procedural layout's `.stk.star`, among them), a file whose
-basename without its extension isn't a module's name (a letter, then letters,
-digits and `_`, and no keyword of Python's, nor `ScriptGenerator` or the
-parameters' class, which the module imports), a missing `parameters_type`, or a
-file of `srcs` of the name that the build gives the file's Python module,
-`cdac.py`
+another package's exported schematic — and its BUILD file fails to load, saying
+why, where it names no `schematic`, a `schematic` whose target name is neither
+`.schi.star` nor `.schi` (a bare `.star`, or a procedural layout's `.stk.star`,
+among them), a file whose basename without its extension isn't a module's name
+(a letter, then letters, digits and `_`, and no keyword of Python's, nor
+`ScriptGenerator` or the parameters' class, which the module imports), a missing
+`parameters_type`, or a file of `srcs` of the name that the build gives the
+file's Python module, `cdac.py`
 ([The Python that imports its generator](#the-python-that-imports-its-generator)).
 
 A parent names its children in `children`, as any parent does: the field of its
@@ -223,20 +216,19 @@ group properties' words.
 
 - **Intents** are one list too, `intents([...])`, as a drawing's `intents=` is,
   in the author's order of the declarations, which means nothing to the circuit:
-  the finished module holds them canonical, merged and sorted
-  ([decisions/schematics.md, Intents](decisions/schematics.md#intents)). A
-  script that states none doesn't call it. Each declaration of
-  ledare/schematic/intents.py is a word, its class's name in snake case, which
-  takes what the class takes ([intents.md](intents.md)):
-  `Symmetric(("M1", "M2"))` is `symmetric("M1", "M2")`, and a helper,
-  `precise_match`, is its own name. A group property alone is the word of its
-  class over the members, as `common_centroid(["C0", "C1"])`,
-  `no_mim_above(...)` or `wiring_drop_match(...)`, one for each of the eighteen
-  geometric and two electrical properties, and combines with a preset on the
-  same members as `netlist.add_intents` combines them. A preset's `without`
-  names the geometric properties that it leaves out by the same words,
-  `"end_dummies"`, and its `electrical` the electrical ones in place of the
-  preset's, `["wiring_drop_match"]`, or `[]` for none.
+  the finished module holds them canonical, merged and sorted. A script that
+  states none doesn't call it. Each declaration of ledare/schematic/intents.py
+  is a word, its class's name in snake case, which takes what the class takes
+  ([intents.md](intents.md)): `Symmetric(("M1", "M2"))` is
+  `symmetric("M1", "M2")`, and a helper, `precise_match`, is its own name. A
+  group property alone is the word of its class over the members, as
+  `common_centroid(["C0", "C1"])`, `no_mim_above(...)` or
+  `wiring_drop_match(...)`, one for each of the eighteen geometric and two
+  electrical properties, and combines with a preset on the same members as
+  `netlist.add_intents` combines them. A preset's `without` names the geometric
+  properties that it leaves out by the same words, `"end_dummies"`, and its
+  `electrical` the electrical ones in place of the preset's,
+  `["wiring_drop_match"]`, or `[]` for none.
 
 - **A dummy switch's `ratio`** is exact: an int, `ratio = 1`, or a pair of ints,
   its numerator and its denominator, `ratio = (1, 2)`, as `Fraction(1, 2)`; a

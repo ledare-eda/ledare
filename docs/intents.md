@@ -138,11 +138,10 @@ compares where a group asks for it, and a contact's resistance dilutes a
 difference in the metal. `no_unrelated_conductors` asks that no other net's
 metal, poly or diffusion lie over or under 1 % of any member's gates, strips or
 plates, as GF180MCU's MP.10 asks. Each names a checked property, not a
-particular arrangement of rows. Existing checks and their tolerances are
-described in [proposals/done/matching.md](proposals/done/matching.md). A group
-of resistors or of MIM capacitors asks for the same properties, which the
-matching test measures on its strips and plates; one that its kind can't break,
-such as a plate's current direction, passes, and its report says why.
+particular arrangement of rows. A group of resistors or of MIM capacitors asks
+for the same properties, which the matching test measures on its strips and
+plates; one that its kind can't break, such as a plate's current direction,
+passes, and its report says why.
 
 ## Electrical scope and verification
 
@@ -201,8 +200,7 @@ nothing to read, and the block's target says so once, in its exceptions file:
 `unchecked { check: "drops" why: "..." }`; a group whose drops fall short, or
 whose members are off at the typical state, is listed by group under `drops` in
 its `known_violation` entries, and a shortfall of the coupling as
-`M1/M2: same coupling` under `symmetry` (see
-[the symmetry test](decisions/verification.md#the-symmetry-test)).
+`M1/M2: same coupling` under `symmetry`.
 
 A child's intents remain part of its module. Geometric matching checks continue
 to examine placed children in their parent environment. Electrical group checks
@@ -249,9 +247,7 @@ columns' order. These classifications carry no numerical acceptance limit,
 geometric spacing guarantee or waiver of another intent. The Spec explicitly
 records any coupling bound and supplies swings or other weights. There is no
 automatic coverage check requiring a bound for every sensitive net. Behavioral
-benches still check the resulting kickback, offset or settling. See
-[the coupling proposal](proposals/coupling.md#step-1-as-built) for the adopted
-blocks' regression ceilings and the implemented explicit shielding design.
+benches still check the resulting kickback, offset or settling.
 
 ## Speed-critical nets
 
@@ -362,9 +358,7 @@ at a high |V_DS| is a finding of its own, `MN: aging-critical`, which a block
 lists only with a reason about the device's stability. A longer device passes.
 Either polarity may be stated; a placed block's statement is named by its path,
 `X1:MN`. `describe_intents` lists it, and `Block.aging_critical` gives the
-stated devices. See [schematics.md](decisions/schematics.md#intents), "A block
-states as `AgingCritical(device)` ...", and
-[verification.md](decisions/verification.md#the-hot-carrier-check).
+stated devices.
 
 ## Dummy switches
 
@@ -440,8 +434,7 @@ states three.)
   it, and at other ratios. Where the complement is a port of the block's own, as
   the StrongARM's `clkb`, the field may be required instead of unset for none,
   which would leave that port nothing to drive in the schematic without the
-  dummies (decisions/schematics.md, "A dummy switch is a device of the schematic
-  ...").
+  dummies.
 - **The clock** of the switch is a clock port whose complement both ports state,
   each naming the other, as above. Validation refuses a complement that one port
   states alone, and one that names a third port as its own.

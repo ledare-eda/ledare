@@ -139,10 +139,39 @@ def parse(source: str) -> Document:
     return document
 
 
+_INTERNAL_PREFIXES = (
+    "docs/internal",
+    "docs/proposals",
+    "framework_tests",
+    "tools",
+)
+_INTERNAL_FILES = frozenset({"AGENTS.md"})
+
+
+def _is_public_doc(path: str) -> bool:
+    """Return True for public documentation under docs/."""
+    return (
+        path.startswith("docs/")
+        and not path.startswith("docs/internal/")
+        and not path.startswith("docs/proposals/")
+    )
+
+
+def _is_internal_target(target: str) -> bool:
+    """Return True for targets that public docs must not link to."""
+    if target in _INTERNAL_FILES:
+        return True
+    return any(
+        target == prefix or target.startswith(prefix + "/")
+        for prefix in _INTERNAL_PREFIXES
+    )
+
+
 def problems(documents: dict[str, Document], paths: set[str]) -> list[str]:
     """Check relative and repository-root links; remote URLs are never fetched."""
     errors = []
     for name, document in sorted(documents.items()):
+        public_doc = _is_public_doc(name)
         for link in document.links:
             url = urlsplit(link.destination)
             if url.scheme or url.netloc:
@@ -159,6 +188,10 @@ def problems(documents: dict[str, Document], paths: set[str]) -> list[str]:
             reason = ""
             if target not in paths:
                 reason = f"target {target!r} does not exist in the source tree"
+            elif public_doc and _is_internal_target(target):
+                reason = (
+                    f"public doc {name!r} may not link to internal target {target!r}"
+                )
             elif url.fragment and target in documents:
                 anchor = unquote(url.fragment)
                 if anchor not in documents[target].anchors:

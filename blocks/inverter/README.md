@@ -79,7 +79,7 @@ mark there, the buffer's fills them around its wires, and its sign-off says that
 its results leave out what a parent draws there.
 
 The supplies compose by rails and straps
-([decisions/layout_library.md](../../docs/decisions/layout_library.md),
+([decisions/layout_library.md](../../docs/internal/decisions/layout_library.md),
 "Supplies compose by rails and straps"). Each tap's rail goes on to the cell's
 left and right edges, to meet the rail of a neighbour that abuts it there at the
 same height, and the cell's other shapes keep their margins from those edges
@@ -198,8 +198,8 @@ It differs from the pictures where a diagram can't say what they drew:
 
 On sky130A the diagram draws the pin columns 330 nm wide, a via2 pad on m3,
 where m3's least width is 300 nm, so that the buffer's vias land on them
-([decisions/routing.md](../../docs/decisions/routing.md#stick-diagrams), "A
-block whose pins a parent lands on draws its pin columns a via's pad wide,
+([decisions/routing.md](../../docs/internal/decisions/routing.md#stick-diagrams),
+"A block whose pins a parent lands on draws its pin columns a via's pad wide,
 ..."): the cells are 20 nm wider than at the least width.
 
 gf180mcuD's cells are as the diagram draws them since the lowering keeps the
@@ -394,7 +394,7 @@ core devices' transients in place of the DC figures, the logic blocks'
 blocks/voltages.bzl): 1.05 of the DC figure for at most 5 % of a period on
 gf180mcuD, 1.10 for 5 % on sky130A, the measured worst rounded up with a margin,
 with its reason, which every overshoot meets
-([decisions/verification.md](../../docs/decisions/verification.md#the-voltage-check),
+([decisions/verification.md](../../docs/internal/decisions/verification.md#the-voltage-check),
 "A block may hold its devices' transients to a figure of its own, ..."). With
 the NMOS 1.3 µm wide, the voltage test reports 10 items past 1.95 V on sky130A,
 the worst 1.08 of it, MN's V_GB and V_GS, each past it for at most 3.3 % of a

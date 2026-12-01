@@ -96,7 +96,7 @@ steps checked against their blocks.
    declarations, and a `Variant` with the placed rows to the graph and the
    statements. Their dependency is decisions/routing.md's "Stick's expansion
    depends on its front end, never the reverse, ..."
-   ([Stick diagrams](../../decisions/routing.md#stick-diagrams)).
+   ([Stick diagrams](../../internal/decisions/routing.md#stick-diagrams)).
 2. **Step 2's bar is the drawn cell, not the pictures' graph.** Each of the
    seven example diagrams (`framework_tests/stick/*.stk`) lowers in every
    declared variant of its block but the Miller OTA's on sky130A, which the

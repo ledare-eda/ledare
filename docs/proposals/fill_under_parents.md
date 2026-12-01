@@ -418,21 +418,21 @@ Each step is an MR that leaves the tree working, and records its decisions in
 
 | Entry | Change |
 | -- | -- |
-| [decisions.md](../decisions.md), "A block carries its own fill, and a parent routes over a block only on the layers that the block leaves open" | A parent routes over a block on `m1` to `m5`, and the block's fill gives way under it |
-| [layout_library.md](../decisions/layout_library.md), "A block carries its own fill, ..." | The sentences on `leave_open`, the cascade and `finish`'s refusal are replaced by the rule above; "every block blocked on every layer" leaves its rejected alternatives |
-| [layout_library.md](../decisions/layout_library.md), "A block states where the foundry's fill is kept out, ..." | The ring of a parent's area that reaches into a block is every filled layer's least |
-| [routing.md](../decisions/routing.md), "A row of cells' cells hold the routing's metal off the layers that they fill" | Replaced: the lowering reads a cell's own shapes on `m1` to `m5`, whether or not the cell has fill there |
-| [routing.md](../decisions/routing.md), "A row of cells places the schematic's instances as the cells ..." | What it says of the layers that a cell states open is of `m1` to `m5`, in every cell |
-| [routing.md](../decisions/routing.md), "A native row's bound stands for the row's own layers." | What it says of a row of cells' bound and of the objects of the layers left open follows the same change |
-| [routing.md](../decisions/routing.md), "An order keeps a shape's wide-metal space from what it faces on its layer, ..." | A cell's shape stands for the layers beside its own (`open_also`) on `m1` to `m5` in every cell, not only on a layer left open |
-| [routing.md](../decisions/routing.md), "A wire or a strap lands on a row of cells' pins ..." | A row's own track takes no order against the row's bound |
-| [routing.md](../decisions/routing.md), "The lowering keeps other nets' routing off a placed block's matched gates, ...", "Layers that the child fills" | Removed; "Layers that the child leaves open" is said of `m1` to `m5` in every child |
-| [routing.md](../decisions/routing.md), "A stick diagram states the layers that its block leaves open ..." | Removed |
-| [routing.md](../decisions/routing.md), "A layout in code is a procedural layout: ..." | Its paragraph on `leave_open` is removed |
-| [routing.md](../decisions/routing.md), "A block's stick diagram is drawn by a chain of build actions, ..." | The drawing no longer states open layers (`Expanded.open_layers`) |
-| [verification.md](../decisions/verification.md), "A block's fill is extracted as floating metal, ..." | The header's and the Spec line's words; the refusal of a square that touches drawn metal |
-| [blocks.md](../decisions/blocks.md), "A block's layout is its stick diagram or its procedural layout, ..." | Its sentence on the layers that a block leaves open for its parents is removed |
-| [blocks.md](../decisions/blocks.md), the inverter's and the buffer's entries | No `leave_open` |
+| [decisions.md](../internal/decisions.md), "A block carries its own fill, and a parent routes over a block only on the layers that the block leaves open" | A parent routes over a block on `m1` to `m5`, and the block's fill gives way under it |
+| [layout_library.md](../internal/decisions/layout_library.md), "A block carries its own fill, ..." | The sentences on `leave_open`, the cascade and `finish`'s refusal are replaced by the rule above; "every block blocked on every layer" leaves its rejected alternatives |
+| [layout_library.md](../internal/decisions/layout_library.md), "A block states where the foundry's fill is kept out, ..." | The ring of a parent's area that reaches into a block is every filled layer's least |
+| [routing.md](../internal/decisions/routing.md), "A row of cells' cells hold the routing's metal off the layers that they fill" | Replaced: the lowering reads a cell's own shapes on `m1` to `m5`, whether or not the cell has fill there |
+| [routing.md](../internal/decisions/routing.md), "A row of cells places the schematic's instances as the cells ..." | What it says of the layers that a cell states open is of `m1` to `m5`, in every cell |
+| [routing.md](../internal/decisions/routing.md), "A native row's bound stands for the row's own layers." | What it says of a row of cells' bound and of the objects of the layers left open follows the same change |
+| [routing.md](../internal/decisions/routing.md), "An order keeps a shape's wide-metal space from what it faces on its layer, ..." | A cell's shape stands for the layers beside its own (`open_also`) on `m1` to `m5` in every cell, not only on a layer left open |
+| [routing.md](../internal/decisions/routing.md), "A wire or a strap lands on a row of cells' pins ..." | A row's own track takes no order against the row's bound |
+| [routing.md](../internal/decisions/routing.md), "The lowering keeps other nets' routing off a placed block's matched gates, ...", "Layers that the child fills" | Removed; "Layers that the child leaves open" is said of `m1` to `m5` in every child |
+| [routing.md](../internal/decisions/routing.md), "A stick diagram states the layers that its block leaves open ..." | Removed |
+| [routing.md](../internal/decisions/routing.md), "A layout in code is a procedural layout: ..." | Its paragraph on `leave_open` is removed |
+| [routing.md](../internal/decisions/routing.md), "A block's stick diagram is drawn by a chain of build actions, ..." | The drawing no longer states open layers (`Expanded.open_layers`) |
+| [verification.md](../internal/decisions/verification.md), "A block's fill is extracted as floating metal, ..." | The header's and the Spec line's words; the refusal of a square that touches drawn metal |
+| [blocks.md](../internal/decisions/blocks.md), "A block's layout is its stick diagram or its procedural layout, ..." | Its sentence on the layers that a block leaves open for its parents is removed |
+| [blocks.md](../internal/decisions/blocks.md), the inverter's and the buffer's entries | No `leave_open` |
 
 ## Risks
 

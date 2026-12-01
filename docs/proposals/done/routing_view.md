@@ -104,8 +104,8 @@ sharing one Canvas 2D viewport:
 - **Fragment isolation & `maud`:** Compile-time typed HTML via `maud`, same
   `--fragment`, `--id`, explicit `--height`, zero globals, and flat `#<id>`
   scoped CSS rules as `gds_view`
-  ([layout_library.md](../../decisions/layout_library.md#gds-and-rendering), "A
-  GDS file is shown by `gds_view`, ...").
+  ([layout_library.md](../../internal/decisions/layout_library.md#gds-and-rendering),
+  "A GDS file is shown by `gds_view`, ...").
 
 ### Full IR & lowering coverage (v1 target)
 
@@ -121,7 +121,7 @@ All inputs come from build outputs already written by Rust/Python build steps
   & inter-frame gaps.
 - **Freedom & constraints:** Each free item's nearest limit on each side, a hard
   limit or order only, by one meaning across and up and down
-  ([layout_library.md](../../decisions/layout_library.md#gds-and-rendering),
+  ([layout_library.md](../../internal/decisions/layout_library.md#gds-and-rendering),
   "The layout view calls a free item's nearest limit a hard limit ..."), vs.
   unordered peers; `mirror_x`, `half_turn`, `mirror_y` / `top_to_bottom`;
   `Distance` (`at_most` across x); `Within` (edge-flush `LEFT`/`RIGHT` vs.

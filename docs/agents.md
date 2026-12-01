@@ -1,0 +1,87 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
+# Working with Ledare
+
+Instructions and documentation map for people and coding agents designing,
+simulating, laying out and verifying analog blocks with Ledare.
+
+## Reading map
+
+Start with [concepts.md](concepts.md) if you are new to Ledare, then read the
+guides that apply to your task:
+
+| Task | Guide |
+| -- | -- |
+| Understand Ledare's model (blocks, parameters, requirements, intents, layouts) | [concepts.md](concepts.md) |
+| Add a block, configure `BUILD.bazel`, parameters, requirements, or variants | [writing_a_block.md](writing_a_block.md) |
+| Write or edit a drawn schematic (`.schi`) | [schematic_format.md](schematic_format.md), [schematic_symbols.md](schematic_symbols.md) |
+| Write or edit a schematic script (`.schi.star`) | [schematic_scripts.md](schematic_scripts.md) |
+| Declare symmetry, matching, coupling, aging, or dummy-switch intents | [intents.md](intents.md) |
+| Write or edit a bench (`.bench`) or spec (`.spec`) | [bench_format.md](bench_format.md) |
+| Write a custom measurement type | [measurement_types.md](measurement_types.md) |
+| Understand simulation pools, populations, operating points, and caching | [simulations.md](simulations.md) |
+| Write or edit a stick diagram (`.stk`) | [stick_format.md](stick_format.md) |
+| Write or edit a procedural layout (`.stk.star`) | [procedural_layouts.md](procedural_layouts.md) |
+| Understand rows, pins, passives, layout checks, failures, and goldens | [layout.md](layout.md) |
+| Understand routing lowering semantics, statements, and limits | [lowering.md](lowering.md) |
+| Check which analog layout techniques Ledare supports and checks | [layout_coverage.md](layout_coverage.md) |
+| Explore device sizes with a sweep | [sweeps.md](sweeps.md) |
+
+## Core rules
+
+- **Keep block code pure and reproducible.** Schematics (`.schi`, `.schi.star`),
+  layouts (`.stk`, `.stk.star`), benches (`.bench`), specs (`.spec`), and
+  measurement types have no side effects — no file or network I/O, subprocesses,
+  environment variable reads, or unseeded randomness. A block's layout is a
+  stick diagram or a procedural layout, never Python. Declare all simulation
+  work through benches and measurement types; spec checks read prepared results
+  and never start simulations.
+- **Use typed units and dimensions.** Express electrical and physical figures
+  with `ledare.Quantity` and a declared dimension
+  (`[(ledare.dimension) = "..."]`). Use `ledare.Length` and `ledare.Ratio` for
+  exact layout sizes.
+- **Keep parameters, requirements, and exceptions separate and explicit.**
+  Parameters describe a design; requirements judge it and stay fixed during a
+  sweep. Use the block's sweep binary (`:<block>_sweep`) to explore parameters
+  against fixed requirements. Use `ledare_variant` for another size or use of an
+  existing block.
+- **Do not weaken intent to hide layout shortfalls.** The schematic declares
+  symmetry and matching intent at the level the design requires; the layout
+  chooses techniques to meet it. Passing simulation cannot waive a declared
+  intent or physical check. Record accepted shortfalls and check opt-outs with
+  reasons in the target's exceptions file
+  (`exceptions = "<block>_exceptions.txtpb"`).
+- **Respect composition boundaries.** Every parent block depends on declared
+  child targets (`children = {...}`). Each child draws and qualifies its own
+  layout with fixed pins independently of its parent. An unfinished block (no
+  spec, or listing an unfinishing shortfall such as DRC or post-layout failure)
+  cannot be used by another block.
+- **Keep tables and temporary outputs out of the source tree.** Check reports
+  are build outputs. Render sign-off and qualification tables into a temporary
+  directory using `@ledare//ledare/tables:render` rather than committing
+  generated tables.
+
+## Workflow and Bazel
+
+- **Bound Bazel builds and tests with a finite SIGINT timeout**, for example
+  `timeout -k 60 -s INT 3600 bazel test ...`. Extracted sweeps and Monte Carlo
+  simulations can run for many minutes; an interrupted action starts over. Keep
+  test caching enabled and keep source files stable while measurements or sweeps
+  are running.
+- **Fix connectivity before physical sign-off.** For layout changes, fix opens
+  and shorts reported by `finish` before debugging DRC and LVS. LVS must pass
+  before post-layout simulation can run.
+- **Inspect visual artifacts when needed.** Build the interactive views and
+  renders provided by `ledare_block` (`:<block>_<pdk>_render`,
+  `:<block>_<pdk>_view`, `:<block>_<pdk>_schematic_view`,
+  `:<block>_<pdk>_parameters_view`, `:<block>_<pdk>_spec_view`,
+  `:<block>_<pdk>_signoff_view`). See
+  [writing_a_block.md](writing_a_block.md#looking-at-a-layout).
+- **Update layout goldens for intended drawing changes.** After an intentional
+  change to what a layout draws (or after adopting new parameters), update the
+  golden files with
+  `bazel run @ledare//ledare/layout:golden_update -- <target_pattern>` and
+  review the diff.

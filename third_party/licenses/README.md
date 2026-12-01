@@ -49,9 +49,9 @@ Apache-licensed and Xerox-noticed files say at their heads too.
 Lumiary-owned files under `third_party/` use Apache-2.0, including the tests,
 build files and documentation. Translations and patches use the licenses of
 their upstream sources. The
-[first-party SPDX policy](../../docs/decisions/pdks_and_tools.md) specifies the
-licenses for the rest of the repository, including GPL-3.0-only for `ledare/`
-and `framework_tests/`.
+[first-party SPDX policy](../../docs/internal/decisions/pdks_and_tools.md)
+specifies the licenses for the rest of the repository, including GPL-3.0-only
+for `ledare/` and `framework_tests/`.
 
 Patches carry the upstream and local SPDX attributions before the first diff.
 OR-Tools' patch context comes from its

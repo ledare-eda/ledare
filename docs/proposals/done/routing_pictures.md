@@ -11,12 +11,13 @@ its diagram since that proposal's step 5, and its step 7 deleted the pictures'
 package, `ledare/layout/routing/pictures/`, with its tools and tests, and their
 guide, pictures.md, which this page names as history. The decisions that outlive
 the pictures are in
-[decisions/routing.md](../../decisions/routing.md#stick-diagrams), under "The
-lowering", "Routing statements" and "Stick diagrams"; [What remains](#next)
-names the gaps below that still stand for a diagram, and where each is tracked
-now. The paper drawings and prototype comparisons kept here explain the design's
-development. Their measurements describe the implementations at the time, rather
-than the blocks' current geometry, qualification or solve time.
+[decisions/routing.md](../../internal/decisions/routing.md#stick-diagrams),
+under "The lowering", "Routing statements" and "Stick diagrams";
+[What remains](#next) names the gaps below that still stand for a diagram, and
+where each is tracked now. The paper drawings and prototype comparisons kept
+here explain the design's development. Their measurements describe the
+implementations at the time, rather than the blocks' current geometry,
+qualification or solve time.
 
 ## Current status
 
@@ -981,7 +982,7 @@ reported.
 These are the prototype's findings and measurements. Later work changed the
 blocks and the lowering; gap 21 records further performance work, and the
 current solver is described in
-[decisions/routing.md](../../decisions/routing.md#the-lowering).
+[decisions/routing.md](../../internal/decisions/routing.md#the-lowering).
 
 1. **A picture can reproduce an authored layout exactly.** Three of the four
    blocks do, the bank on one PDK. Where the results differ, the difference
@@ -1024,7 +1025,7 @@ current solver is described in
      that met every row, and without presolve the solver finds the optimum. Only
      the solver without presolve may now call a metric solve infeasible ("The
      metric solve runs HiGHS 1.11.0, ..." in
-     [decisions/routing.md](../../decisions/routing.md)).
+     [decisions/routing.md](../../internal/decisions/routing.md)).
 
    Exact reproduction isn't on offer this way, and the compaction is small, but
    orders on every layer gain nothing in return, so pictures generate only
@@ -1188,12 +1189,12 @@ default layout. What it found missing:
 ### Decisions
 
 The implementation follows the decisions in
-[decisions/routing.md](../../decisions/routing.md): block code imports the
-public pictures package, picture orders name the layers where their items face,
-and `draw` completes and turns orders from the lowering's proof. The reasons and
-rejected alternatives live there rather than in a second decision list here.
-Pictures are the default wherever they can draw a block's routing
-([All blocks](../../decisions/blocks.md#all-blocks)).
+[decisions/routing.md](../../internal/decisions/routing.md): block code imports
+the public pictures package, picture orders name the layers where their items
+face, and `draw` completes and turns orders from the lowering's proof. The
+reasons and rejected alternatives live there rather than in a second decision
+list here. Pictures are the default wherever they can draw a block's routing
+([All blocks](../../internal/decisions/blocks.md#all-blocks)).
 
 The notation added during the prototype belongs to the implemented language
 documented in pictures.md. The current reference and area decisions include the
@@ -1572,8 +1573,8 @@ proposal is built.
   solve uses CP-SAT behind a native boundary, starts each solve after the first
   from the point before it, and skips tie-breaks fixed by paths of differences
   as well as equalities (commit 2d555d169;
-  [The lowering](../../decisions/routing.md#the-lowering)). Repeated whole-graph
-  lowering and individual clearance/tie-break solves remain costs.
+  [The lowering](../../internal/decisions/routing.md#the-lowering)). Repeated
+  whole-graph lowering and individual clearance/tie-break solves remain costs.
 
   The folded cascode's picture, 82 lines by 309 columns over fifteen rows, drew
   in 40 lowerings deriving its gaps (`auto`), 178 s on a quiet machine, and in
@@ -2022,8 +2023,8 @@ collector (a contact's via or a spine, which the labels choose) and existing
 pictures say what they said. A rail keeps `•`: it draws no contact, so a via on
 it can only be a landing. The notation, what is refused and the names are in
 pictures.md ("Landings on a track"), and the decision, with the rejected
-alternatives, in [decisions/routing.md](../../decisions/routing.md) ("A column
-lands on a collector's track where it stands").
+alternatives, in [decisions/routing.md](../../internal/decisions/routing.md) ("A
+column lands on a collector's track where it stands").
 
 - **The glyph.** `◆` (U+25C6) has East Asian width A, as `•`, the box-drawing
   lines and the arrows have, so it is one column wherever the rest of a picture
@@ -2128,7 +2129,7 @@ bottom                                              ↓
   first vias also take their required enclosures. A landing on a rail fills the
   rail's height, and a landing on a track (`◆`) the track's width, along its
   column's. The current rules are in
-  [Routing statements](../../decisions/routing.md#routing-statements).
+  [Routing statements](../../internal/decisions/routing.md#routing-statements).
 - **The metric solve** takes the stated widths as fixed sizes. Where the wider
   wires need more room, `auto` gaps widen to it (gap 19); where a gap is pinned,
   the constraints contradict, and the conflict's lines name the widths and the

@@ -927,9 +927,9 @@ gap between its tail and its pair stood 1.11 µm wide to meet the second stage's
 bias's gates, which kept the access apart. With that gap stated `at_least(825)`
 it draws, 2612 µm², and the cell at the parameter files' sizes is 2047 µm², 26
 more (800 fails), which the block doesn't state: a number that holds one size's
-proof ([decisions/blocks.md](../../docs/decisions/blocks.md), "On gf180mcuD the
-Miller OTA's frames align at their bottom rails, ..."). An odd finger count
-where a mirrored row splits a device is placement's to refuse.
+proof ([decisions/blocks.md](../../docs/internal/decisions/blocks.md), "On
+gf180mcuD the Miller OTA's frames align at their bottom rails, ..."). An odd
+finger count where a mirrored row splits a device is placement's to refuse.
 
 ### Before and after
 
@@ -995,11 +995,11 @@ against 0.75 (Matching).
 On gf180mcuD the picture's `out` column, which it draws between the second stage
 and the compensation, first stood over the second stage's rows, 4.4 µm in from
 their right end, as nothing ordered it against them past the columns over them
-([decisions/routing.md](../../docs/decisions/routing.md), "A row is ordered
-against the nearest item beyond each of its brackets, ..."). It stands beside
-them since, the compensation 0.585 µm further right, and the table's gf180mcuD
-picture figures are that layout's: its cell, and its measurements, each within
-0.05 % of the first layout's.
+([decisions/routing.md](../../docs/internal/decisions/routing.md), "A row is
+ordered against the nearest item beyond each of its brackets, ..."). It stands
+beside them since, the compensation 0.585 µm further right, and the table's
+gf180mcuD picture figures are that layout's: its cell, and its measurements,
+each within 0.05 % of the first layout's.
 
 ### Electromigration
 
@@ -1331,9 +1331,9 @@ measure before step 5a). A well tap between the tail and the pair (`well_tail`),
 its rail landing on `vdd`'s straps D and V, holds it (5b-2, commit 3b891e2f4).
 gf180mcuD's tap rows meet its 20 µm, the worst M7's 9.48 µm, 0.47 of it, and its
 picture is its own, so it has none
-([decisions/blocks.md](../../docs/decisions/blocks.md), "Where one construction
-draws a block on both PDKs, its tap rows go on both, ..."). The sign-off test
-(`:miller_ota_sky130A_signoff`) holds the sky130A cell to 6 µm.
+([decisions/blocks.md](../../docs/internal/decisions/blocks.md), "Where one
+construction draws a block on both PDKs, its tap rows go on both, ..."). The
+sign-off test (`:miller_ota_sky130A_signoff`) holds the sky130A cell to 6 µm.
 
 - **The tap distance** of each sky130A row, its furthest point's, by the shared
   tap geometry (ledare/layout/rows/taps/taps.py):
@@ -1991,7 +1991,7 @@ The schematic's matched groups (`intents` in `miller_ota.schi`; see "Matching
 helpers and overrides" in
 [intents.md](../../docs/intents.md#matching-helpers-and-overrides) and "Blocks
 declare their groups at the levels their targets ask for" in
-[decisions/blocks.md](../../docs/decisions/blocks.md)):
+[decisions/blocks.md](../../docs/internal/decisions/blocks.md)):
 
 - the input pair M1 and M2, and the mirror M3 and M4, precise: the offset from
   mismatch is theirs, and the spec holds it to 1 % of the full scale at 3 sigma.

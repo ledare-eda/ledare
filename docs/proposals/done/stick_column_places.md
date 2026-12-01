@@ -102,9 +102,9 @@ held, which they don't, listed for when a block needs it.
   questions would close ([Lowering versus language](#lowering-versus-language)),
   and proposes no term.
 - **A pin's width,** which
-  [decisions/routing.md](../../decisions/routing.md#stick-diagrams), "A block
-  whose pins a parent lands on draws its pin columns a via's pad wide, ...",
-  decided.
+  [decisions/routing.md](../../internal/decisions/routing.md#stick-diagrams), "A
+  block whose pins a parent lands on draws its pin columns a via's pad wide,
+  ...", decided.
 - **A track held at a height over a child's gates.** Hierarchical Stick's
   `ledare/tests/known_failure_test/mismatched_parent` stays a Python layout
   because it runs `b`'s wire across the middle of its child's gates, a height
@@ -362,9 +362,9 @@ either. By the code at 79d507e2d, read and not run:
   least (placed.proto, `Object.spaces`). So a row of cells' own track takes an
   order against its row: without it the track was drawn over the child and
   refused by `finish`
-  ([decisions/routing.md](../../decisions/routing.md#stick-diagrams), "A wire or
-  a strap lands on a row of cells' pins ...", among its rejected). An unordered
-  column has no such order.
+  ([decisions/routing.md](../../internal/decisions/routing.md#stick-diagrams),
+  "A wire or a strap lands on a row of cells' pins ...", among its rejected). An
+  unordered column has no such order.
 - **A space of the bound's own on every layer that it stands for wouldn't hold
   it** (commit 316b242b0). Take a column that `over` fixes, whose run crosses a
   child's reserved layer where no drawn shape of the child's contests it. The
@@ -828,7 +828,7 @@ No entry is edited by this proposal; each step edits those that it changes.
 - [stick_format.md](../../stick_format.md): "Columns" and "Row ends" (step 1),
   "Stating a choice" (step 4), "Each variant checks" (both), "What a stick
   diagram does not say", whose list of distances gains `most_gap` (step 4).
-- [decisions/routing.md, Stick diagrams](../../decisions/routing.md#stick-diagrams):
+- [decisions/routing.md, Stick diagrams](../../internal/decisions/routing.md#stick-diagrams):
   - a new entry for `unordered`, which names both cases of a row of cells, the
     column's lane and the rail that it may not name, with the group brackets
     among its rejected alternatives (step 1);
@@ -844,15 +844,15 @@ No entry is edited by this proposal; each step edits those that it changes.
     it for a row's own track alone (step 7, done, with a new entry in The
     lowering, "A row of cells' cells hold the routing's metal off the layers
     that they fill, ...").
-- [decisions/routing.md, Routing on placed terminals](../../decisions/routing.md#routing-on-placed-terminals):
+- [decisions/routing.md, Routing on placed terminals](../../internal/decisions/routing.md#routing-on-placed-terminals):
   the IR's distance, beside the within (step 3), and its failure where no order
   holds its two items apart, a conflict (step 9).
 - [stick.md](stick.md), "Open questions", "A column between two bands' ends,
   whose order the rows' placement decides": closed by step 1.
 - [stick_blocks.md](stick_blocks.md#what-a-picture-says-that-a-stick-diagram-cant):
   the rows that the steps close.
-- [decisions/blocks.md](../../decisions/blocks.md): the Miller OTA's and the
-  resistor preamp's entries on the sizes that don't draw (step 2).
+- [decisions/blocks.md](../../internal/decisions/blocks.md): the Miller OTA's
+  and the resistor preamp's entries on the sizes that don't draw (step 2).
 
 ## Open questions
 

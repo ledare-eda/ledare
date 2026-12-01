@@ -792,9 +792,9 @@ spaces, the solve keeps the four via1s one cut each, past the parameters'
 statements, which the redundant cuts' check would fail.
 
 The lowering keeps the room of DMF.5's end pads at its vias' cuts on `m2` and up
-([decisions](../../docs/decisions/routing.md#routing-statements), "The lowering
-keeps the room of the end pad ..."). The diagram states `no_end_pads` at the
-ends of `f1`'s and `f2`'s `m2` collectors that face each other
+([decisions](../../docs/internal/decisions/routing.md#routing-statements), "The
+lowering keeps the room of the end pad ..."). The diagram states `no_end_pads`
+at the ends of `f1`'s and `f2`'s `m2` collectors that face each other
 (`at = [f1_end, f2_end]`), as the picture's layout did at its vias: their
 collectors end facing each other between the NMOS cascodes' contacts, whose
 native pin windows fix the collectors' end vias, with no room for either end's
@@ -806,7 +806,7 @@ The schematic's matched groups (`intents` in `folded_cascode.schi`; see
 "Matching helpers and overrides" in
 [intents.md](../../docs/intents.md#matching-helpers-and-overrides) and "Blocks
 declare their groups at the levels their targets ask for" in
-[decisions/blocks.md](../../docs/decisions/blocks.md)):
+[decisions/blocks.md](../../docs/internal/decisions/blocks.md)):
 
 - the input pair M1 and M2, the sinks M3 and M4 and the mirror M9 and M10,
   precise: the offset is theirs (on sky130A, at 3 sigma, the input pair's
