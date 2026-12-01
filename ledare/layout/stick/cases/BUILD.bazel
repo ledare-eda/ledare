@@ -5,6 +5,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//LICENSES:lint.bzl", "license_check")
 load(":draw_dependency.bzl", "draw_dependency_tests")
@@ -252,6 +253,7 @@ py_test(
     name = "fixture_goldens_test",
     size = "small",
     srcs = ["fixture_goldens_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":fixture_goldens",
         "//third_party/python:shard",
@@ -291,6 +293,7 @@ py_test(
             "//tools/lint:gpl_3_golden_spdx",
         ] + _STICK_DATA,
         main = "fixture_golden_test.py",
+        python_version = PYTHON_VERSION,
         shard_count = {
             "crossings": 8,
             "frames": 7,
@@ -340,6 +343,7 @@ py_test(
             "//tools/netgen",
         ] + _STICK_DATA,
         main = "dummies_check_test.py",
+        python_version = PYTHON_VERSION,
         deps = [
             ":fixture_goldens",
             "//ledare/layout:cells",
@@ -374,6 +378,7 @@ py_test(
     srcs = ["derived_gaps_test.py"],
     args = _STICK_ARGS,
     data = _STICK_DATA,
+    python_version = PYTHON_VERSION,
     shard_count = 30,
     deps = [
         ":fixture_goldens",
@@ -405,6 +410,7 @@ py_test(
     srcs = ["distances_met_test.py"],
     args = _STICK_ARGS,
     data = _STICK_DATA,
+    python_version = PYTHON_VERSION,
     shard_count = 4,
     deps = [
         ":fixture_goldens",
@@ -432,6 +438,7 @@ py_test(
     srcs = ["tap_distance_test.py"],
     args = _STICK_ARGS,
     data = _STICK_DATA,
+    python_version = PYTHON_VERSION,
     deps = [
         ":fixture_goldens",
         "//ledare/layout/rows/taps:tap_distance_testing",
@@ -453,6 +460,7 @@ py_test(
     srcs = ["rows_parity_test.py"],
     args = ["--place-rows=$(rlocationpath //ledare/layout/rows:place_rows)"] + _STICK_ARGS,
     data = _STICK_DATA + ["//ledare/layout/rows:place_rows"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":fixture_goldens",
         "//ledare/layout/drawers:rows_parity",
@@ -492,6 +500,7 @@ py_test(
             "//tools/netgen",
         ] + _STICK_DATA,
         main = "dummy_switches_check_test.py",
+        python_version = PYTHON_VERSION,
         deps = [
             ":fixture_goldens",
             "//ledare/circuit:circuit_py_pb2",
@@ -536,6 +545,7 @@ py_test(
             "//tools/netgen",
         ] + _STICK_DATA,
         main = "resistors_check_test.py",
+        python_version = PYTHON_VERSION,
         deps = [
             ":fixture_goldens",
             "//ledare/layout:cells",
@@ -574,6 +584,7 @@ py_test(
             "//tools/netgen",
         ] + _STICK_DATA,
         main = "diodes_check_test.py",
+        python_version = PYTHON_VERSION,
         deps = [
             ":fixture_goldens",
             "//ledare/circuit:external_spice",
@@ -621,6 +632,7 @@ py_test(
             "//tools/netgen",
         ] + _STICK_DATA,
         main = "landings_check_test.py",
+        python_version = PYTHON_VERSION,
         deps = [
             ":fixture_goldens",
             "//ledare/layout:cells",
@@ -668,6 +680,7 @@ py_test(
             "//tools/netgen",
         ] + _STICK_DATA,
         main = "capacitors_check_test.py",
+        python_version = PYTHON_VERSION,
         shard_count = 10,
         deps = [
             ":capacitors",
@@ -736,6 +749,7 @@ py_library(
         args = ["--family=" + family] + (["--case=" + case] if case else []) + _STICK_ARGS,
         data = _STICK_DATA,
         main = "choices_alone_test.py",
+        python_version = PYTHON_VERSION,
         shard_count = shards,
         deps = [
             ":fixture_goldens",
@@ -770,6 +784,7 @@ py_test(
     name = "choices_alone_sharding_test",
     size = "small",
     srcs = ["choices_alone_sharding_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":choices_alone_cases",
         ":fixture_goldens",
@@ -805,6 +820,7 @@ py_test(
             "//tools/netgen",
         ] + _STICK_DATA,
         main = "widths_check_test.py",
+        python_version = PYTHON_VERSION,
         shard_count = 10,
         deps = [
             ":fixture_goldens",
@@ -850,6 +866,7 @@ py_test(
             "//tools/netgen",
         ] + _STICK_DATA,
         main = "rings_check_test.py",
+        python_version = PYTHON_VERSION,
         shard_count = 10,
         deps = [
             ":fixture_goldens",
@@ -896,6 +913,7 @@ py_test(
             "//tools/netgen",
         ] + _STICK_DATA,
         main = "crossings_check_test.py",
+        python_version = PYTHON_VERSION,
         shard_count = 9,
         deps = [
             ":fixture_goldens",
@@ -942,6 +960,7 @@ py_test(
             "//tools/netgen",
         ] + _STICK_DATA,
         main = "frames_check_test.py",
+        python_version = PYTHON_VERSION,
         shard_count = 15,
         deps = [
             ":fixture_goldens",
@@ -977,6 +996,7 @@ py_test(
     srcs = ["widths_test.py"],
     args = _STICK_ARGS,
     data = _STICK_DATA,
+    python_version = PYTHON_VERSION,
     shard_count = 4,
     deps = [
         ":fixture_goldens",
@@ -1027,6 +1047,7 @@ py_test(
     name = "case_drawing_test",
     size = "small",
     srcs = ["case_drawing_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":case_drawing",
         "//ledare/layout/rows:placement",
@@ -1043,6 +1064,7 @@ py_test(
     srcs = ["passives_test.py"],
     args = _STICK_ARGS,
     data = ["//ledare/layout/rows:place_rows"] + _STICK_DATA,
+    python_version = PYTHON_VERSION,
     deps = [
         ":fixture_goldens",
         "//ledare:runfiles",
@@ -1070,6 +1092,7 @@ py_test(
     srcs = ["landings_test.py"],
     args = _STICK_ARGS,
     data = _STICK_DATA,
+    python_version = PYTHON_VERSION,
     shard_count = 4,
     deps = [
         ":fixture_goldens",
@@ -1103,6 +1126,7 @@ py_test(
     srcs = ["frames_test.py"],
     args = _STICK_ARGS,
     data = ["//ledare/layout/rows:place_rows"] + _STICK_DATA,
+    python_version = PYTHON_VERSION,
     shard_count = 4,
     deps = [
         ":fixture_goldens",
@@ -1136,6 +1160,7 @@ py_test(
     srcs = ["diagram_choices_test.py"],
     args = _STICK_ARGS,
     data = _STICK_DATA,
+    python_version = PYTHON_VERSION,
     shard_count = 3,
     deps = [
         ":fixture_goldens",
@@ -1164,6 +1189,7 @@ py_test(
     srcs = ["rings_opening_test.py"],
     args = _STICK_ARGS,
     data = _STICK_DATA,
+    python_version = PYTHON_VERSION,
     deps = [
         ":fixture_goldens",
         "//ledare/layout:cells",
@@ -1187,6 +1213,7 @@ py_test(
     srcs = ["room_test.py"],
     args = _STICK_ARGS,
     data = _STICK_DATA,
+    python_version = PYTHON_VERSION,
     shard_count = 4,
     deps = [
         ":cases_py_pb2",
@@ -1228,6 +1255,7 @@ py_test(
     srcs = ["orders_test.py"],
     args = _STICK_ARGS,
     data = _STICK_DATA,
+    python_version = PYTHON_VERSION,
     shard_count = 4,
     deps = [
         ":fixture_goldens",
@@ -1263,6 +1291,7 @@ py_test(
     srcs = ["messages_test.py"],
     args = _STICK_ARGS,
     data = _STICK_DATA,
+    python_version = PYTHON_VERSION,
     shard_count = 11,
     deps = [
         ":fixture_goldens",
@@ -1300,6 +1329,7 @@ py_test(
         args = _STICK_ARGS + [pdk],
         data = _STICK_DATA,
         main = "renaming_proxy_test.py",
+        python_version = PYTHON_VERSION,
         deps = [
             ":fixture_goldens",
             "//ledare/layout:choices",

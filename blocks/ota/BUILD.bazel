@@ -5,6 +5,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "spec_of_data")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
@@ -65,6 +66,7 @@ py_test(
     name = "amplifier_swing_test",
     size = "small",
     srcs = ["measurements/amplifier_swing_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":amplifier_swing_library",
         ":amplifier_swing_py_pb2",
@@ -228,6 +230,7 @@ py_test(
     name = "ota_test",
     size = "small",
     srcs = ["ota_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":ota",
         ":ota_parameters",
@@ -258,6 +261,7 @@ py_test(
         for pdk in _PARAMETERS_FILES
         for flag in ("cells", "circuit")
     ],
+    python_version = PYTHON_VERSION,
     deps = [
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
@@ -320,6 +324,7 @@ rust_test(
         "//ledare/spec/measurements/library:operating_point_description",
         "//ledare/spec/measurements/library:output_noise_description",
     ],
+    edition = RUST_EDITION,
     env = {
         "AMPLIFIER_OFFSET": "$(rlocationpath //ledare/spec/measurements/library:amplifier_offset_description)",
         "AMPLIFIER_SWING": "$(rlocationpath :amplifier_swing_description)",
@@ -358,6 +363,7 @@ py_test(
         ":ota_sweep_arguments",
     ],
     env = {"LEDARE_WORKERS": "4"},
+    python_version = PYTHON_VERSION,
     tags = ["cpu:4"],
     deps = [
         ":ota_sweep",

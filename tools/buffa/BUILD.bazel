@@ -3,6 +3,7 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 load(":defs.bzl", "buffa_rust_library")
 
@@ -17,6 +18,7 @@ exports_files(["defs.bzl"])
 rust_binary(
     name = "codegen",
     srcs = ["codegen.rs"],
+    edition = RUST_EDITION,
     deps = [
         "@crates//:buffa",
         "@crates//:buffa-codegen",
@@ -31,6 +33,7 @@ rust_test(
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
+    edition = RUST_EDITION,
     deps = [
         "@crates//:buffa",
         "@crates//:buffa-codegen",
@@ -61,6 +64,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     compile_data = [":sample_proto"],
+    edition = RUST_EDITION,
     rustc_env = {"SAMPLE_DESCRIPTOR_SET": "$(execpath :sample_proto)"},
     deps = [
         ":sample_rust_proto",
@@ -106,6 +110,7 @@ rust_test(
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
+    edition = RUST_EDITION,
     deps = [
         ":base_rust_proto",
         ":user_rust_proto",
@@ -131,6 +136,7 @@ rust_test(
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
+    edition = RUST_EDITION,
     deps = [
         ":base_rust_proto",
         ":ordered_user_rust_proto",

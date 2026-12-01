@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -35,6 +36,7 @@ rust_library(
         "ports.rs",
         "ports_tests.rs",
     ],
+    edition = RUST_EDITION,
     deps = [
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
@@ -50,6 +52,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":schematic_words",
+    edition = RUST_EDITION,
 )
 
 license_check(name = "license_query")

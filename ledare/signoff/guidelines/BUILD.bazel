@@ -4,6 +4,7 @@
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -26,6 +27,7 @@ rust_library(
     aliases = {"//third_party/drc:report_rust_proto": "drc_proto"},
     crate_name = "guidelines",
     crate_root = "guidelines.rs",
+    edition = RUST_EDITION,
     tags = ["judges"],
     deps = [
         "//ledare:exceptions_rust_proto",
@@ -45,6 +47,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":guidelines_rust",
+    edition = RUST_EDITION,
 )
 
 # The crate's lower case of a str and its tables of Python's Unicode,
@@ -54,6 +57,7 @@ rust_binary(
     name = "python_lower_probe",
     testonly = True,
     srcs = ["python_lower_probe.rs"],
+    edition = RUST_EDITION,
     tags = ["judges"],
     visibility = ["//visibility:private"],
     deps = [":guidelines_rust"],
@@ -69,6 +73,7 @@ py_test(
     size = "medium",
     srcs = ["python_lower_test.py"],
     data = [":python_lower_probe"],
+    python_version = PYTHON_VERSION,
     deps = [
         "//ledare:runfiles",
         "@rules_python//python/runfiles",
@@ -82,6 +87,7 @@ py_binary(
     name = "end_pads_fixtures",
     testonly = True,
     srcs = ["end_pads_fixtures.py"],
+    python_version = PYTHON_VERSION,
     visibility = ["//visibility:private"],
     deps = [
         "//ledare/circuit:circuit_py_pb2",
@@ -152,6 +158,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     data = [":fixtures"],
+    edition = RUST_EDITION,
     deps = [
         ":guidelines_rust",
         "//ledare/layout:cell_rust_proto",

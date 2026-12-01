@@ -5,6 +5,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
@@ -72,6 +73,7 @@ py_test(
         "//third_party/ngspice",
     ],
     env = {"MEASUREMENT_PROGRAM_RLOCATION": "$(rlocationpath :capacitor_weights_program)"},
+    python_version = PYTHON_VERSION,
     deps = [
         ":capacitor_weights_library",
         ":capacitor_weights_py_pb2",
@@ -162,6 +164,7 @@ rust_test(
         ":cdac_format_descriptors",
         ":cdac_gf180mcuD_schematic_circuit.binpb",
     ],
+    edition = RUST_EDITION,
     env = {
         "BENCH": "$(rlocationpath cdac.bench)",
         "CAPACITOR_WEIGHTS": "$(rlocationpath :capacitor_weights_description)",
@@ -206,6 +209,7 @@ py_test(
         ":cdac_parameters_descriptors",
         "//ledare/layout/procedural:script_layout",
     ],
+    python_version = PYTHON_VERSION,
     deps = [
         ":cdac",
         ":cdac_py_pb2",

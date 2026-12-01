@@ -3,6 +3,7 @@
 
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 
 # What `Layout.finish` runs, each check a crate of its own, a function of
@@ -64,6 +65,7 @@ rust_library(
         "pinning_tests.rs",
     ],
     crate_name = "pinning",
+    edition = RUST_EDITION,
     deps = [
         "//ledare:python_format_rust",
         "//ledare/layout/model:geometry_rust",
@@ -80,6 +82,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":pinning_rust",
+    edition = RUST_EDITION,
 )
 
 # connectivity.py's checks that a layout's shapes connect as their nets say:
@@ -96,6 +99,7 @@ rust_library(
         "connectivity_tests.rs",
     ],
     crate_name = "connectivity",
+    edition = RUST_EDITION,
     # Overflow checks, as Python's ints don't wrap: a length past 64 bits
     # panics rather than wraps.
     rustc_flags = ["-Coverflow-checks=on"],
@@ -124,6 +128,7 @@ rust_test(
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
+    edition = RUST_EDITION,
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
@@ -150,6 +155,7 @@ rust_test(
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
+    edition = RUST_EDITION,
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
@@ -178,6 +184,7 @@ rust_library(
         "placed_gates_tests.rs",
     ],
     crate_name = "placed_gates",
+    edition = RUST_EDITION,
     # Overflow checks, as Python's ints don't wrap: a length past 64 bits
     # panics rather than wraps.
     rustc_flags = ["-Coverflow-checks=on"],
@@ -200,6 +207,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":placed_gates_rust",
+    edition = RUST_EDITION,
     deps = ["@crates//:buffa"],
 )
 
@@ -217,6 +225,7 @@ rust_library(
         "fill_exclusion_tests.rs",
     ],
     crate_name = "fill_exclusion",
+    edition = RUST_EDITION,
     # Overflow checks, as Python's ints don't wrap: a length past 64 bits
     # panics rather than wraps.
     rustc_flags = ["-Coverflow-checks=on"],
@@ -238,6 +247,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":fill_exclusion_rust",
+    edition = RUST_EDITION,
     # Optimized, as the extension is built for the drawing actions (the exec
     # configuration's opt), so that the test holds the code that they run.
     # Overflow checks, as the crate's.
@@ -258,6 +268,7 @@ rust_library(
         "latchup_tests.rs",
     ],
     crate_name = "latchup",
+    edition = RUST_EDITION,
     # Overflow checks, as Python's ints don't wrap: a length past 64 bits
     # panics rather than wraps.
     rustc_flags = ["-Coverflow-checks=on"],
@@ -283,6 +294,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":latchup_rust",
+    edition = RUST_EDITION,
     deps = ["@crates//:buffa"],
 )
 
@@ -300,6 +312,7 @@ rust_library(
         "relaxed_room_tests.rs",
     ],
     crate_name = "relaxed_room",
+    edition = RUST_EDITION,
     # Overflow checks, as Python's ints don't wrap: a length past 64 bits
     # panics rather than wraps.
     rustc_flags = ["-Coverflow-checks=on"],
@@ -326,6 +339,7 @@ rust_test(
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
+    edition = RUST_EDITION,
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
@@ -348,6 +362,7 @@ rust_library(
         "relaxed_widths_tests.rs",
     ],
     crate_name = "relaxed_widths",
+    edition = RUST_EDITION,
     # Overflow checks, as Python's ints don't wrap: a length past 64 bits
     # panics rather than wraps.
     rustc_flags = ["-Coverflow-checks=on"],
@@ -374,6 +389,7 @@ rust_test(
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
+    edition = RUST_EDITION,
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
@@ -399,6 +415,7 @@ rust_library(
         "relaxed_fill_tests.rs",
     ],
     crate_name = "relaxed_fill",
+    edition = RUST_EDITION,
     # Overflow checks, as Python's ints don't wrap: a length past 64 bits
     # panics rather than wraps.
     rustc_flags = ["-Coverflow-checks=on"],
@@ -426,6 +443,7 @@ rust_test(
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
+    edition = RUST_EDITION,
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
@@ -449,6 +467,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    edition = RUST_EDITION,
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
     },
@@ -491,6 +510,7 @@ rust_library(
     ],
     crate_name = "techniques",
     crate_root = "techniques.rs",
+    edition = RUST_EDITION,
     deps = [
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
@@ -521,6 +541,7 @@ rust_test(
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
+    edition = RUST_EDITION,
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
@@ -543,6 +564,7 @@ rust_library(
         "relaxed_pads_tests.rs",
     ],
     crate_name = "relaxed_pads",
+    edition = RUST_EDITION,
     # Overflow checks, as Python's ints don't wrap: a length past 64 bits
     # panics rather than wraps.
     rustc_flags = ["-Coverflow-checks=on"],
@@ -574,6 +596,7 @@ rust_test(
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
+    edition = RUST_EDITION,
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
@@ -596,6 +619,7 @@ rust_library(
         "relaxed_caps_tests.rs",
     ],
     crate_name = "relaxed_caps",
+    edition = RUST_EDITION,
     # Overflow checks, as Python's ints don't wrap: a length past 64 bits
     # panics rather than wraps.
     rustc_flags = ["-Coverflow-checks=on"],
@@ -625,6 +649,7 @@ rust_test(
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
+    edition = RUST_EDITION,
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
@@ -646,6 +671,7 @@ rust_library(
         "joined_tests.rs",
     ],
     crate_name = "joined",
+    edition = RUST_EDITION,
     deps = ["//ledare/layout/model:geometry_rust"],
 )
 
@@ -656,6 +682,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":joined_rust",
+    edition = RUST_EDITION,
 )
 
 license_check(name = "license_query")
@@ -693,5 +720,6 @@ py_test(
         "BUILD.bazel",
         ":dependencies",
     ],
+    python_version = PYTHON_VERSION,
     deps = ["@rules_python//python/runfiles"],
 )

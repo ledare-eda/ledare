@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare:spec_check_test.bzl", "spec_measures_nothing_report_test", "spec_measures_nothing_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
@@ -70,6 +71,7 @@ py_test(
         ":measured_sweep",
         ":measured_sweep_arguments",
     ],
+    python_version = PYTHON_VERSION,
     deps = [
         "//ledare/sweep",
         "//ledare/sweep:sweep_py_pb2",

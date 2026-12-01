@@ -5,6 +5,7 @@ load("@protobuf//bazel/toolchains:proto_lang_toolchain.bzl", "proto_lang_toolcha
 load("@pypi//:requirements.bzl", "requirement")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(default_package_metadata = ["//LICENSES:apache_2_0"])
@@ -52,6 +53,7 @@ py_test(
     name = "shard_test",
     size = "small",
     srcs = ["shard_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [":shard"],
 )
 
@@ -65,6 +67,7 @@ py_test(
     name = "sharded_unittest_test",
     size = "small",
     srcs = ["sharded_unittest_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [":sharded_unittest"],
 )
 

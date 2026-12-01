@@ -5,6 +5,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
@@ -194,6 +195,7 @@ py_test(
     name = "circuits_test",
     size = "small",
     srcs = ["circuits_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":chain",
         ":testing",

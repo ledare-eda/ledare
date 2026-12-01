@@ -6,6 +6,7 @@ Rust reads and writes protobuf with buffa, ...")."""
 
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
 load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
 
 # What a buffa_rust_library's crate holds, for the crates of the protos that
 # import its files: the crate's name and the descriptor set of the files that
@@ -115,6 +116,7 @@ def buffa_rust_library(name, proto, deps = [], crate_name = None, ordered_maps =
         **kwargs
     )
     rust_library(
+        edition = RUST_EDITION,
         name = name,
         srcs = [":" + name + "_rs"],
         crate_name = crate,

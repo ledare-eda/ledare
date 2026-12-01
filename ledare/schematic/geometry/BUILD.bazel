@@ -3,6 +3,7 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
@@ -58,6 +59,7 @@ rust_library(
         "wire.rs",
     ],
     crate_name = "schematic_geometry",
+    edition = RUST_EDITION,
     deps = [
         ":scene_rust_proto",
         ":symbol_rust_proto",
@@ -74,6 +76,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":geometry",
+    edition = RUST_EDITION,
 )
 
 license_check(name = "license_query")

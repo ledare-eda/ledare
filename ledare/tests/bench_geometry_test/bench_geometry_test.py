@@ -40,6 +40,8 @@ _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 #   hooks' spec keeps the spec's descriptors (`DataSpec.descriptors`), a set
 #   that holds measurement.proto. The manifest and the planned operating_point
 #   requests kept their bytes.
+# - `_EXPECTED_HOOKS_SPEC_SHA256` was recorded again for protobuf 35, whose
+#   descriptor.proto changes the descriptor set embedded in the hooks' spec.
 # - `_EXPECTED_MANIFEST_SHA256` and `_EXPECTED_OPERATING_POINT_REQUESTS_SHA256`
 #   were recorded again when `Requests.views` (`FixtureView`) was added to
 #   `protocol.proto` and populated by `spec_runner plan` (measurement_api step
@@ -60,7 +62,7 @@ _EXPECTED_OPERATING_POINT_REQUESTS_SHA256 = (
     "7bfa0dc5d2a7edbc021fbc48c7c698222ae604229d67643e97deef2a5141a1c9"
 )
 _EXPECTED_HOOKS_SPEC_SHA256 = (
-    "62a63e732351c92067fec1b513b8a922a4f44524875028b7d44989417f9e8444"
+    "41a60d4a7c1d6bd635148f780448b37cdb4395573dc79e09d697b9d4bcfebb34"
 )
 
 

@@ -6,6 +6,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/view:bundle.bzl", "view_js_bundle")
 load("//LICENSES:lint.bzl", "license_check")
@@ -76,6 +77,7 @@ rust_library(
         ":bench_view_bundle",
     ],
     crate_name = "bench_view",
+    edition = RUST_EDITION,
     rustc_env = {
         "BENCH_VIEW_SCRIPT": "$(execpath :bench_view_bundle)",
     },
@@ -114,6 +116,7 @@ rust_library(
 rust_binary(
     name = "bench_view",
     srcs = ["bench_view.rs"],
+    edition = RUST_EDITION,
     deps = [
         ":bench_view_library",
         "//ledare/circuit:circuit_rust_proto",
@@ -134,6 +137,7 @@ rust_binary(
     name = "card_names",
     testonly = True,
     srcs = ["card_names.rs"],
+    edition = RUST_EDITION,
     deps = [
         ":bench_view_library",
         "//ledare/circuit:circuit_rust_proto",
@@ -150,6 +154,7 @@ py_test(
     srcs = ["card_names_test.py"],
     data = [":card_names"],
     env = {"CARD_NAMES": "$(rlocationpath :card_names)"},
+    python_version = PYTHON_VERSION,
     deps = [
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
@@ -167,6 +172,7 @@ py_test(
 rust_binary(
     name = "figure_requests",
     srcs = ["figure_requests.rs"],
+    edition = RUST_EDITION,
     deps = [
         "//ledare/spec/runner",
         "//ledare/spec/runner:preparation_rust_proto",
@@ -182,6 +188,7 @@ rust_binary(
     name = "live_markup",
     testonly = True,
     srcs = ["live_markup.rs"],
+    edition = RUST_EDITION,
     deps = [":bench_view_library"],
 )
 
@@ -204,6 +211,7 @@ rust_binary(
     name = "tab_curve_fixtures",
     testonly = True,
     srcs = ["tab_curve_fixtures.rs"],
+    edition = RUST_EDITION,
     deps = [
         ":bench_view_library",
         "//ledare/circuit:circuit_rust_proto",
@@ -257,6 +265,7 @@ rust_binary(
     name = "samples_fixture",
     testonly = True,
     srcs = ["samples_fixture.rs"],
+    edition = RUST_EDITION,
     deps = [
         ":bench_view_library",
         "//ledare/circuit:circuit_rust_proto",
@@ -329,6 +338,7 @@ rust_test(
     ],
     crate = ":bench_view_library",
     data = [":bench_view_test_descriptors"],
+    edition = RUST_EDITION,
     env = {"BENCH_VIEW_TEST_DESCRIPTORS": "$(rlocationpath :bench_view_test_descriptors)"},
     rustc_env = {
         "BENCH_VIEW_SCRIPT": "$(execpath :bench_view_bundle)",

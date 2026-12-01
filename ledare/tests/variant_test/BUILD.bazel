@@ -6,6 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "layout_action_test")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "rules_for_tests", "simulation_schedule", "spec_of_data")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
@@ -473,6 +474,7 @@ py_test(
     name = "parameters_library_test",
     size = "small",
     srcs = ["parameters_library_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":required_high_parameters",
         ":sized_long_parameters",
@@ -512,6 +514,7 @@ py_test(
         ":sized_long_gf180mcuD_schematic_circuit",
         ":unlaid_gf180mcuD_schematic_circuit",
     ],
+    python_version = PYTHON_VERSION,
     deps = [
         ":required_high_parameters",
         ":sized_long_parameters",

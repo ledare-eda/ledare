@@ -7,6 +7,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//blocks:voltages.bzl", "LOGIC_TRANSIENT_FIGURES")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//LICENSES:lint.bzl", "license_check")
@@ -265,6 +266,7 @@ py_test(
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
     ],
+    python_version = PYTHON_VERSION,
     deps = [
         ":buffer",
         ":buffer_parameters",
@@ -307,6 +309,7 @@ py_test(
         )
         for pdk in _PDKS
     ],
+    python_version = PYTHON_VERSION,
     deps = [
         ":buffer_parameters",
         ":inverter_x3_parameters",
@@ -344,6 +347,7 @@ rust_test(
         "//ledare/spec/measurements/library:logic_transfer_description",
         "//ledare/spec/measurements/library:propagation_delay_description",
     ],
+    edition = RUST_EDITION,
     env = {
         "BENCH": "$(rlocationpath buffer.bench)",
         "CIRCUIT": "$(rlocationpath :buffer_gf180mcuD_schematic_circuit.binpb)",

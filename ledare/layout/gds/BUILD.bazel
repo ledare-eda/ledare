@@ -3,6 +3,7 @@
 
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -27,6 +28,7 @@ rust_library(
         "stream.rs",
         "tests.rs",
     ],
+    edition = RUST_EDITION,
     deps = ["@gds_crates//:gdsii"],
 )
 
@@ -43,6 +45,7 @@ rust_test(
     # The test's alone, so that a new cells.gds compiles only the test.
     compile_data = ["testdata/cells.gds"],
     crate = ":gds",
+    edition = RUST_EDITION,
 )
 
 # What gdstk held of a GDS that it read and wrote of what it held: its
@@ -56,6 +59,7 @@ rust_library(
         "gdstk_held_tests.rs",
     ],
     crate_root = "gdstk_held.rs",
+    edition = RUST_EDITION,
     deps = [
         ":gds",
         "//third_party/gdstk:gdsii",
@@ -67,6 +71,7 @@ rust_test(
     size = "small",
     args = ["--test-threads=1"],
     crate = ":gdstk_held",
+    edition = RUST_EDITION,
 )
 
 # Prints what in each GDS file that its arguments name the tools would
@@ -75,6 +80,7 @@ rust_test(
 rust_binary(
     name = "gds_check",
     srcs = ["gds_check.rs"],
+    edition = RUST_EDITION,
     deps = [":gds"],
 )
 
@@ -84,6 +90,7 @@ rust_binary(
 py_binary(
     name = "write_cells",
     srcs = ["write_cells.py"],
+    python_version = PYTHON_VERSION,
     tags = ["manual"],
     visibility = ["//visibility:private"],
     deps = ["@pypi//gdstk"],

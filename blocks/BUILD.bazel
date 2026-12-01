@@ -4,6 +4,7 @@
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "BLOCK_TEST_CHECKS")
 load("//ledare/tables:tables.bzl", "ledare_table")
 load("//LICENSES:lint.bzl", "license_check")
@@ -66,6 +67,7 @@ py_binary(
     srcs = ["area_table.py"],
     args = _AREA_ARGS,
     data = _AREA_GOLDENS,
+    python_version = PYTHON_VERSION,
     deps = [
         "//ledare/layout:golden_py_pb2",
         "//ledare/tables:table_file",
@@ -86,6 +88,7 @@ py_test(
     name = "area_table_test",
     size = "small",
     srcs = ["area_table_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":area_table",
         "//ledare/layout:golden_py_pb2",
@@ -102,6 +105,7 @@ py_test(
     srcs = ["area_table_goldens_test.py"],
     args = ["--readme=$(rlocationpath README.md)"] + _AREA_ARGS,
     data = ["README.md"] + _AREA_GOLDENS,
+    python_version = PYTHON_VERSION,
     deps = [
         ":area_table",
         "@rules_python//python/runfiles",
@@ -134,6 +138,7 @@ py_binary(
     name = "tables",
     args = ["--default-pattern=//blocks/..."],
     main_module = "ledare.tables.render",
+    python_version = PYTHON_VERSION,
     deps = ["//ledare/tables:render"],
 )
 

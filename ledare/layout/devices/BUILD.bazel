@@ -4,6 +4,7 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/pdk:pdks.bzl", "PDKS")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -56,6 +57,7 @@ rust_library(
     ],
     crate_name = "devices",
     crate_root = "devices.rs",
+    edition = RUST_EDITION,
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         "//ledare/layout/model:geometry_rust",
@@ -76,6 +78,7 @@ rust_library(
     ],
     crate_name = "dummies",
     crate_root = "dummies.rs",
+    edition = RUST_EDITION,
     deps = [
         ":turned_rust",
         "//ledare/circuit:circuit_rust_proto",
@@ -95,6 +98,7 @@ rust_library(
     ],
     crate_name = "turned",
     crate_root = "turned.rs",
+    edition = RUST_EDITION,
     deps = [
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
@@ -112,6 +116,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":turned_rust",
+    edition = RUST_EDITION,
     deps = ["@crates//:buffa"],
 )
 
@@ -125,6 +130,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":dummies_rust",
+    edition = RUST_EDITION,
     deps = ["@crates//:buffa"],
 )
 
@@ -141,6 +147,7 @@ rust_library(
     ],
     crate_name = "passive_shapes",
     crate_root = "passive_shapes.rs",
+    edition = RUST_EDITION,
     deps = ["//ledare/layout/model:geometry_rust"],
 )
 
@@ -154,6 +161,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":passive_shapes_rust",
+    edition = RUST_EDITION,
 )
 
 # The fingers that a cell's channels are (proposals/done/
@@ -168,6 +176,7 @@ rust_library(
         "fingers_tests.rs",
     ],
     crate_name = "fingers",
+    edition = RUST_EDITION,
     # Overflow checks, as Python's ints don't wrap: a length past 64 bits
     # panics rather than wraps.
     rustc_flags = ["-Coverflow-checks=on"],
@@ -187,6 +196,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":fingers_rust",
+    edition = RUST_EDITION,
 )
 
 # What the modules' tests and their callers' can't reach: Python's
@@ -201,6 +211,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":devices_rust",
     data = ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS],
+    edition = RUST_EDITION,
     env = {
         pdk.upper(): "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk
         for pdk in PDKS
@@ -215,6 +226,7 @@ py_test(
     name = "primitives_test",
     size = "small",
     srcs = ["primitives_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":devices",
         "//ledare/layout:cells",
@@ -230,6 +242,7 @@ py_test(
     name = "passives_test",
     size = "small",
     srcs = ["passives_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":devices",
         "//ledare:units",
@@ -279,5 +292,6 @@ py_test(
         "BUILD.bazel",
         ":dependencies",
     ],
+    python_version = PYTHON_VERSION,
     deps = ["@rules_python//python/runfiles"],
 )

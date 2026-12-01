@@ -4,6 +4,7 @@
 """Tests whose Ledare worker budget is also reserved with Bazel."""
 
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load(":users.bzl", "USERS")
 
 visibility(USERS)
@@ -31,6 +32,7 @@ def parallel_py_test(name, workers = 1, env = {}, tags = [], **kwargs):
     if any([key in ("cpu", "resources:cpu") for key in kwargs.get("exec_properties", {})]):
         fail("parallel_py_test owns the CPU reservation; set workers instead")
     py_test(
+        python_version = PYTHON_VERSION,
         name = name,
         env = dict(env, LEDARE_WORKERS = str(workers)),
         tags = tags + ["cpu:" + str(workers)],

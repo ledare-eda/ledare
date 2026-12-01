@@ -6,6 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//LICENSES:lint.bzl", "license_check")
@@ -135,6 +136,7 @@ py_test(
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
     ],
+    python_version = PYTHON_VERSION,
     deps = [
         ":resistor_preamp",
         ":resistor_preamp_parameters",
@@ -159,6 +161,7 @@ py_test(
     name = "resistor_preamp_test",
     size = "small",
     srcs = ["resistor_preamp_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":resistor_preamp",
         ":resistor_preamp_parameters",
@@ -199,6 +202,7 @@ rust_test(
         "//ledare/spec/measurements/library:operating_point_description",
         "//ledare/spec/measurements/library:swept_offset_description",
     ],
+    edition = RUST_EDITION,
     env = {
         "BENCH": "$(rlocationpath resistor_preamp.bench)",
         "CIRCUIT": "$(rlocationpath :resistor_preamp_sky130A_schematic_circuit.binpb)",

@@ -7,6 +7,7 @@ measurement type through the public measurement API alone."""
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -55,6 +56,7 @@ py_test(
         "MEASUREMENT_DESCRIPTION_RLOCATION": "$(rlocationpath :dc_offset_description)",
         "MEASUREMENT_PROGRAM_RLOCATION": "$(rlocationpath :dc_offset_program)",
     },
+    python_version = PYTHON_VERSION,
     deps = [
         ":dc_offset_py_pb2",
         "//ledare/circuit:circuit_py_pb2",

@@ -16,14 +16,13 @@ single_version_override(
     version = "1.7.0",
 )
 
-bazel_dep(name = "protobuf", version = "33.4")
+bazel_dep(name = "protobuf", version = "35.0")
 
 # Hides protobuf's pure-Python runtime; see //third_party/python:protobuf.
 single_version_override(
     module_name = "protobuf",
     patch_strip = 1,
     patches = ["//third_party/python:protobuf_python_visibility.patch"],
-    version = "33.4",
 )
 
 bazel_dep(name = "rules_rust", version = "0.73.0")
@@ -250,14 +249,18 @@ use_repo(pnpm, "pnpm")
 # Rust toolchain
 # ---------------------------------------------------------------------------
 
-rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
+# The root project chooses the compiler. Every Ledare crate declares its
+# edition, so it does not depend on the root toolchain's default edition.
+rust = use_extension("@rules_rust//rust:extensions.bzl", "rust", dev_dependency = True)
 rust.toolchain(
-    edition = "2024",
     versions = ["1.97.1"],
 )
 use_repo(rust, "rust_toolchains")
 
-register_toolchains("@rust_toolchains//:all")
+register_toolchains(
+    "@rust_toolchains//:all",
+    dev_dependency = True,
+)
 
 # PyO3, which Ledare's Rust reaches Python through (decisions/pdks_and_tools.md,
 # "Ledare's Rust reaches Python through PyO3 extensions, ..."): the module's own

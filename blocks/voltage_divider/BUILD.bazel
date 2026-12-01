@@ -5,6 +5,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//LICENSES:lint.bzl", "license_check")
@@ -98,6 +99,7 @@ rust_test(
         ":voltage_divider_gf180mcuD_schematic_circuit.binpb",
         "//ledare/spec/measurements/library:operating_point_description",
     ],
+    edition = RUST_EDITION,
     env = {
         "BENCH": "$(rlocationpath voltage_divider.bench)",
         "CIRCUIT": "$(rlocationpath :voltage_divider_gf180mcuD_schematic_circuit.binpb)",
@@ -205,6 +207,7 @@ py_test(
         for target in ("voltage_divider", "voltage_divider_units2_2")
         for pdk in ("gf180mcuD", "sky130A")
     ],
+    python_version = PYTHON_VERSION,
     deps = [
         ":voltage_divider",
         ":voltage_divider_parameters",
@@ -318,6 +321,7 @@ py_test(
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
     ],
+    python_version = PYTHON_VERSION,
     deps = [
         ":voltage_divider",
         ":voltage_divider_parameters",

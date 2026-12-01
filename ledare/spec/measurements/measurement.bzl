@@ -15,6 +15,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_info.bzl", "PyInfo")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:single_cpu.bzl", "single_cpu_action")
 
 visibility("public")
@@ -217,6 +218,7 @@ def ledare_measurement(name, src, parameters, result, srcs = [], deps = [], visi
         deps = library_deps,
     )
     py_binary(
+        python_version = PYTHON_VERSION,
         name = name + "_program",
         srcs = [src] + srcs,
         main = src,
@@ -250,6 +252,7 @@ def ledare_measurement(name, src, parameters, result, srcs = [], deps = [], visi
         deps = deps,
     )
     py_test(
+        python_version = PYTHON_VERSION,
         name = name + "_purity",
         size = "small",
         main_module = "ledare.lint.purity",

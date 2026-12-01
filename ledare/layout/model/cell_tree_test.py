@@ -12,7 +12,8 @@ differences, each of what no writer of protobuf writes
 messages that hold one: buffa refuses a field of a known number in another
 wire type and a varint of ten bytes whose last holds bits past 64, which
 protobuf reads, and reads a tag of more than five bytes, which protobuf
-refuses."""
+refuses. Native decoding retains its generic DecodeError diagnostic across
+protobuf upgrades."""
 
 from __future__ import annotations
 
@@ -73,7 +74,9 @@ def python(data: bytes, path: str, at: int = 0) -> Outcome:
     try:
         library = cell_pb2.Library.FromString(data)
     except DecodeError as error:
-        return ("refused", "DecodeError", str(error))
+        # Protobuf 35 adds backend-specific details after the generic
+        # diagnostic. The native decoder keeps its existing words.
+        return ("refused", "DecodeError", str(error).partition(": ")[0])
     try:
         top = from_library(library)
         # Each cell's message's geometry, of the last of its name, as

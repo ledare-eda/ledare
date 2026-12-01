@@ -3,6 +3,7 @@
 
 load("@rules_license//rules:license.bzl", "license")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -24,6 +25,7 @@ rust_library(
     name = "gdsii",
     srcs = ["gdsii.rs"],
     crate_name = "gdstk_gdsii",
+    edition = RUST_EDITION,
     visibility = [
         "//ledare/layout/fill:__pkg__",
         "//ledare/layout/gds:__pkg__",
@@ -34,6 +36,7 @@ rust_library(
     name = "repetition",
     srcs = ["repetition.rs"],
     crate_name = "gdstk_repetition",
+    edition = RUST_EDITION,
     visibility = [
         "//ledare/layout/fill:__pkg__",
         "//ledare/layout/model:__pkg__",
@@ -44,6 +47,7 @@ rust_test(
     name = "repetition_test",
     size = "small",
     crate = ":repetition",
+    edition = RUST_EDITION,
 )
 
 license_check(name = "license_query")

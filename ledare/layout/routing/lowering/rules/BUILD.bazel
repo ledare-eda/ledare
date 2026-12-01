@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
+load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//ledare/layout/routing/lowering:directories.bzl", "lowering_directory")
 load("//ledare/layout/routing/lowering:rust.bzl", "rust_library", "rust_test")
 load("//ledare/layout/routing/lowering/testing:request_testing.bzl", "REQUEST_TESTING_DATA", "REQUEST_TESTING_DEPS", "REQUEST_TESTING_ENV")
@@ -26,6 +27,7 @@ rust_library(
         "cut_room_tests.rs",
     ],
     crate_name = "cut_room",
+    edition = RUST_EDITION,
     # Overflow checks (rust.bzl): a coordinate past 128 bits, which none of
     # 64 reaches, panics rather than wraps.
     deps = [
@@ -52,6 +54,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":cut_room_rust",
+    edition = RUST_EDITION,
     deps = ["//third_party/cpython:py_random"],
 )
 
@@ -69,6 +72,7 @@ rust_library(
     ],
     crate_name = "spacings",
     crate_root = "spacings.rs",
+    edition = RUST_EDITION,
     deps = [
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
@@ -94,6 +98,7 @@ rust_test(
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
+    edition = RUST_EDITION,
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
@@ -121,6 +126,7 @@ rust_library(
     ],
     crate_name = "via_choices",
     crate_root = "via_choices.rs",
+    edition = RUST_EDITION,
     deps = [
         "//ledare:literals_rust",
         "//ledare/layout/devices:devices_rust",
@@ -147,6 +153,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":via_choices_rust",
     data = REQUEST_TESTING_DATA,
+    edition = RUST_EDITION,
     env = REQUEST_TESTING_ENV,
     deps = REQUEST_TESTING_DEPS + [
         "//ledare:parameters_rust_proto",
@@ -171,6 +178,7 @@ rust_library(
     ],
     crate_name = "cuts",
     crate_root = "cuts.rs",
+    edition = RUST_EDITION,
     deps = [
         ":cut_room_rust",
         ":spacings_rust",
@@ -198,6 +206,7 @@ rust_test(
     size = "small",
     crate = ":cuts_rust",
     data = REQUEST_TESTING_DATA,
+    edition = RUST_EDITION,
     env = REQUEST_TESTING_ENV,
     tags = ["manual"],
     target_compatible_with = NATIVE,
@@ -236,6 +245,7 @@ rust_library(
         "raster_tests.rs",
     ],
     crate_name = "raster",
+    edition = RUST_EDITION,
     # Overflow checks (rust.bzl): a length past 64 bits panics rather than
     # wraps.
     deps = [
@@ -256,6 +266,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":raster_rust",
+    edition = RUST_EDITION,
     deps = ["//third_party/cpython:py_random"],
 )
 

@@ -3,6 +3,7 @@
 
 load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 
 # Shared HTML, Shadow DOM fragment, CSS chrome, safe inline-script JSON and
@@ -28,6 +29,7 @@ rust_library(
         "tip.css",
     ],
     crate_name = "view_common",
+    edition = RUST_EDITION,
     deps = [
         "//ledare/quantity:quantity_rust",
         "//ledare/view/common/alpine:alpine_js_library",
@@ -45,6 +47,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":view_common",
+    edition = RUST_EDITION,
 )
 
 # The Rust's writing of a table of figures (display.rs), which the script's
@@ -53,6 +56,7 @@ rust_binary(
     name = "display_table",
     testonly = True,
     srcs = ["display_table.rs"],
+    edition = RUST_EDITION,
     deps = [":view_common"],
 )
 

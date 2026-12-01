@@ -25,6 +25,7 @@ that the proposal's order places after `routing/`, but for the fixtures
 that `allow` names and a test's own `edges`)."""
 
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 
 visibility(["//ledare/layout/routing/lowering/..."])
 
@@ -141,6 +142,7 @@ def lowering_directory(name = "dependencies_test", allow = [], edges = {}):
     arguments += ["--allow=" + a for a in FORMATS + allow]
     arguments += ["--kind=" + k for k in KINDS + TEST_KINDS]
     py_test(
+        python_version = PYTHON_VERSION,
         name = name,
         size = "small",
         srcs = ["//%s/testing:dependencies_test.py" % LOWERING],

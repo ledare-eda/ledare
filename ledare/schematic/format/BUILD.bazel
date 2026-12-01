@@ -3,6 +3,7 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -49,6 +50,7 @@ rust_library(
         "words_tests.rs",
     ],
     crate_name = "schematic_format",
+    edition = RUST_EDITION,
     deps = [
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/file_format",
@@ -74,6 +76,7 @@ rust_library(
 rust_binary(
     name = "schi_declarations",
     srcs = ["schi_declarations.rs"],
+    edition = RUST_EDITION,
     deps = [
         ":format",
         "//ledare/circuit:circuit_rust_proto",
@@ -88,6 +91,7 @@ rust_binary(
 rust_binary(
     name = "schi_fmt",
     srcs = ["schi_fmt.rs"],
+    edition = RUST_EDITION,
     deps = [":format"],
 )
 
@@ -96,6 +100,7 @@ rust_binary(
 rust_binary(
     name = "schi_places",
     srcs = ["schi_places.rs"],
+    edition = RUST_EDITION,
     deps = [
         ":format",
         "//ledare/circuit:circuit_rust_proto",
@@ -110,6 +115,7 @@ rust_binary(
 rust_binary(
     name = "schi_shift",
     srcs = ["schi_shift.rs"],
+    edition = RUST_EDITION,
     deps = [":format"],
 )
 
@@ -142,6 +148,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":format",
     data = [":format_test_descriptors"],
+    edition = RUST_EDITION,
     env = {"FORMAT_TEST_DESCRIPTORS": "$(rlocationpath :format_test_descriptors)"},
     deps = ["@rules_rust//rust/runfiles"],
 )
@@ -164,6 +171,7 @@ rust_test(
         "fixtures_golden.commented.txt",
         ":format_test_descriptors",
     ] + glob(["fixtures/*.schi"]),
+    edition = RUST_EDITION,
     rustc_env = {"SPDX_HEADER": "$(execpath %s)" % _GOLDEN_SPDX},
     use_libtest_harness = False,
     deps = [
@@ -190,6 +198,7 @@ rust_test(
         "fixtures/formatting.schi",
         ":schi_fmt",
     ],
+    edition = RUST_EDITION,
     use_libtest_harness = False,
     deps = ["@rules_rust//rust/runfiles"],
 )
@@ -278,6 +287,7 @@ rust_test(
         "declare_fixtures_golden.commented.txt",
         ":format_test_descriptors",
     ] + glob(["declare_fixtures/*.schi"]) + [path + ".binpb" for path in _PARAMETERS],
+    edition = RUST_EDITION,
     rustc_env = {"SPDX_HEADER": "$(execpath %s)" % _GOLDEN_SPDX},
     use_libtest_harness = False,
     deps = [
@@ -314,6 +324,7 @@ rust_test(
         ":format_test_descriptors",
         ":schi_declarations",
     ],
+    edition = RUST_EDITION,
     use_libtest_harness = False,
     deps = [
         ":format",

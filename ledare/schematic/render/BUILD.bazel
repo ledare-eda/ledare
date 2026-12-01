@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -17,6 +18,7 @@ rust_library(
     name = "svg",
     srcs = ["svg_lib.rs"],
     crate_name = "schematic_svg",
+    edition = RUST_EDITION,
     deps = [
         "//ledare/schematic/geometry",
         "//ledare/schematic/geometry:scene_rust_proto",
@@ -28,6 +30,7 @@ rust_library(
 rust_binary(
     name = "schematic_svg",
     srcs = ["svg_main.rs"],
+    edition = RUST_EDITION,
     deps = [
         ":svg",
         "//ledare/schematic/geometry:scene_rust_proto",
@@ -41,6 +44,7 @@ rust_test(
     size = "small",
     args = ["--test-threads=1"],
     crate = ":svg",
+    edition = RUST_EDITION,
 )
 
 # Deterministic SVG / Scene -> PNG rasterizer (`schematic_png`;
@@ -54,6 +58,7 @@ rust_library(
         "@roboto//:regular",
     ],
     crate_name = "schematic_png",
+    edition = RUST_EDITION,
     rustc_env = {
         "ROBOTO_BOLD": "$(execpath @roboto//:bold)",
         "ROBOTO_REGULAR": "$(execpath @roboto//:regular)",
@@ -68,6 +73,7 @@ rust_library(
 rust_binary(
     name = "schematic_png",
     srcs = ["png_main.rs"],
+    edition = RUST_EDITION,
     deps = [
         ":png",
         ":svg",
@@ -81,6 +87,7 @@ rust_test(
     size = "small",
     args = ["--test-threads=1"],
     crate = ":png",
+    edition = RUST_EDITION,
 )
 
 descriptor_set(
@@ -94,6 +101,7 @@ rust_library(
     name = "showcases",
     testonly = True,
     srcs = ["showcases.rs"],
+    edition = RUST_EDITION,
     visibility = ["//visibility:private"],
     deps = [
         "//ledare/schematic/geometry",
@@ -162,6 +170,7 @@ rust_test(
         ":fixture_outlines_orientations_binpb",
         ":fixture_wires_and_annotations_binpb",
     ],
+    edition = RUST_EDITION,
     use_libtest_harness = False,
     deps = [
         ":svg",
@@ -185,6 +194,7 @@ rust_test(
         ":schematic_png",
         ":schematic_svg",
     ],
+    edition = RUST_EDITION,
     env = {
         "FIXTURE_DEVICES_ORIENTATIONS": "$(rlocationpath :fixture_devices_orientations_binpb)",
         "FIXTURE_EXAMPLE_SYMBOLS": "$(rlocationpath :fixture_example_symbols_binpb)",
@@ -220,6 +230,7 @@ rust_binary(
         ":scene_descriptors",
         "@protobuf//:protoc",
     ],
+    edition = RUST_EDITION,
     tags = ["manual"],
     visibility = ["//visibility:private"],
     deps = [

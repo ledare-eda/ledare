@@ -33,7 +33,6 @@ from typing import ClassVar, Literal, Protocol, TypeAlias, TypeVar, runtime_chec
 
 import numpy as np
 import numpy.typing as npt
-from google.protobuf.descriptor import FieldDescriptor
 from google.protobuf.message import Message
 
 from ledare.circuit import circuit_pb2
@@ -79,7 +78,7 @@ def roles(parameters: type[Message]) -> dict[str, tuple[Role, bool]]:
             continue
         role = kinds.get(item.message_type.full_name)
         if role is not None:
-            found[item.name] = (role, item.label == FieldDescriptor.LABEL_REPEATED)
+            found[item.name] = (role, item.is_repeated)
     return found
 
 

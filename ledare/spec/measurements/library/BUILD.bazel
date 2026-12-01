@@ -5,6 +5,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -399,6 +400,7 @@ py_test(
     size = "small",
     srcs = ["comparator_cycles_test.py"],
     data = [":comparator_cycles_program"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":comparator",
         ":comparator_cycles_library",
@@ -436,6 +438,7 @@ py_test(
         ":regeneration_offset_program",
         "//third_party/ngspice",
     ],
+    python_version = PYTHON_VERSION,
     deps = [
         ":comparator_cycles_py_pb2",
         ":comparator_offset_library",
@@ -491,6 +494,7 @@ py_test(
         "//ledare/pdk:cell_devices",
         "//third_party/ngspice",
     ],
+    python_version = PYTHON_VERSION,
     deps = [
         ":amplifier_offset_py_pb2",
         ":differential_low_pass_response_py_pb2",
@@ -536,6 +540,7 @@ py_test(
     size = "small",
     srcs = ["logic_transfer_test.py"],
     data = [":logic_transfer_program"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":logic_transfer_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
@@ -559,6 +564,7 @@ py_test(
     size = "small",
     srcs = ["propagation_delay_test.py"],
     data = [":propagation_delay_program"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":propagation_delay_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
@@ -588,6 +594,7 @@ py_test(
     size = "small",
     srcs = ["swept_offset_test.py"],
     data = [":swept_offset_program"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":swept_offset_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
@@ -614,6 +621,7 @@ py_test(
     size = "small",
     srcs = ["input_recovery_test.py"],
     data = [":input_recovery_program"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":input_recovery_py_pb2",
         "//ledare/circuit:circuit_py_pb2",

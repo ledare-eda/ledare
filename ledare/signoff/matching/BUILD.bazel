@@ -8,6 +8,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_judging_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
@@ -27,6 +28,7 @@ rust_library(
     ],
     crate_name = "matching_reading",
     crate_root = "matching_reading.rs",
+    edition = RUST_EDITION,
     tags = ["judges"],
     deps = [
         ":matching_report_rust_proto",
@@ -69,6 +71,7 @@ py_binary(
     testonly = True,
     srcs = ["three_digits_cases.py"],
     main = "three_digits_cases.py",
+    python_version = PYTHON_VERSION,
     visibility = ["//visibility:private"],
     deps = [
         ":matching_rules",
@@ -99,6 +102,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":matching_reading_rust",
     data = [":three_digits_cases"],
+    edition = RUST_EDITION,
     deps = [
         ":three_digits_cases_rust_proto",
         "//ledare/signoff:fixture_reading_rust",
@@ -127,6 +131,7 @@ rust_library(
     ],
     crate_name = "matching_rules",
     crate_root = "matching_rules.rs",
+    edition = RUST_EDITION,
     deps = [
         "//ledare:python_format_rust",
     ],
@@ -139,6 +144,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":matching_rules_rust",
+    edition = RUST_EDITION,
 )
 
 # The crate's rules, the level that a group meets and a group's name, printed
@@ -148,6 +154,7 @@ rust_binary(
     name = "matching_rules_probe",
     testonly = True,
     srcs = ["matching_rules_probe.rs"],
+    edition = RUST_EDITION,
     visibility = ["//visibility:private"],
     deps = [":matching_rules_rust"],
 )
@@ -159,6 +166,7 @@ py_test(
     size = "small",
     srcs = ["matching_rules_test.py"],
     data = [":matching_rules_probe"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":matching_rules",
         "//ledare:runfiles",
@@ -223,6 +231,7 @@ rust_library(
     ],
     crate_name = "matching_check",
     crate_root = "report.rs",
+    edition = RUST_EDITION,
     deps = [
         ":matching_cell_rust",
         ":matching_measures_rust",
@@ -255,6 +264,7 @@ rust_test(
     # The differential test reads gf180mcuD's descriptor for passives and
     # same wiring (report_tests.rs).
     data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    edition = RUST_EDITION,
     env = {"GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)"},
     deps = [
         "//ledare/layout/devices:fingers_rust",
@@ -274,6 +284,7 @@ rust_binary(
     name = "matching_report",
     srcs = ["matching_report.rs"],
     crate_root = "matching_report.rs",
+    edition = RUST_EDITION,
     deps = [
         ":matching_check_rust",
         ":matching_origins_rust_proto",
@@ -298,6 +309,7 @@ rust_test(
     size = "small",
     args = ["--test-threads=1"],
     crate = ":matching_report",
+    edition = RUST_EDITION,
 )
 
 # The program as its action builds it, optimized for the build's machine,
@@ -331,6 +343,7 @@ rust_library(
     ],
     crate_name = "matching_measures",
     crate_root = "matching_measures.rs",
+    edition = RUST_EDITION,
     # The judging programs' guard names it (//ledare/signoff:reading_measuring_crates_test);
     # matched_gates_test holds statements' covering constants to its own.
     visibility = [
@@ -361,6 +374,7 @@ rust_test(
     crate = ":matching_measures_rust",
     # The same wiring's tests read gf180mcuD's rules (wiring_tests.rs).
     data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    edition = RUST_EDITION,
     env = {"GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)"},
     deps = [
         "//ledare/pdk:pdk_rust_proto",
@@ -379,6 +393,7 @@ rust_library(
     ],
     crate_name = "matching_cell",
     crate_root = "cell.rs",
+    edition = RUST_EDITION,
     deps = [
         ":matching_measures_rust",
         "//ledare/circuit:circuit_rust_proto",
@@ -404,6 +419,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":matching_cell_rust",
+    edition = RUST_EDITION,
 )
 
 # The program as a sweep and a test measure a cell with it, run as a
@@ -450,6 +466,7 @@ py_test(
     name = "judged_testing_test",
     size = "small",
     srcs = ["judged_testing_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":judged_testing",
         ":matching_report_py_pb2",
@@ -465,6 +482,7 @@ py_test(
     size = "medium",
     srcs = ["matching_test.py"],
     data = glob(["testdata/*.txtpb"]),
+    python_version = PYTHON_VERSION,
     deps = [
         ":judged_testing",
         ":matching_origins",
@@ -513,6 +531,7 @@ py_test(
     name = "matching_passives_test",
     size = "small",
     srcs = ["matching_passives_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":judged_testing",
         ":matching_program",

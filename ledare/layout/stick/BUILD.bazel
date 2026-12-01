@@ -7,6 +7,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/pdk:pdks.bzl", "PDKS")
 load("//LICENSES:lint.bzl", "license_check")
@@ -215,6 +216,7 @@ py_test(
         ":stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
     ],
+    python_version = PYTHON_VERSION,
     deps = [
         ":diagram",
         ":drawer_fixtures",
@@ -336,6 +338,7 @@ rust_test(
         "//ledare/layout/stick/expansion:fixtures/%s.stk" % case
         for case in _FIXTURE_COMPARISONS
     ],
+    edition = RUST_EDITION,
     use_libtest_harness = False,
     deps = [
         "//ledare/circuit:circuit_rust_proto",
@@ -370,6 +373,7 @@ rust_library(
         "stick_arguments_tests.rs",
     ],
     crate_name = "stick_arguments",
+    edition = RUST_EDITION,
     visibility = [":after_stick"],
     deps = [
         "@crates//:lexopt",
@@ -383,6 +387,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":stick_arguments_rust",
+    edition = RUST_EDITION,
 )
 
 # stick_layout's failures, as its steps failed and its `main` printed them,
@@ -395,6 +400,7 @@ rust_library(
         "stick_failures_tests.rs",
     ],
     crate_name = "stick_failures",
+    edition = RUST_EDITION,
     visibility = [":after_stick"],
     deps = [
         ":stick_arguments_rust",
@@ -414,6 +420,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":stick_failures_rust",
+    edition = RUST_EDITION,
 )
 
 # A stick diagram's declarations and expansion steps on stick_layout's
@@ -427,6 +434,7 @@ rust_library(
         "stick_steps_tests.rs",
     ],
     crate_name = "stick_steps",
+    edition = RUST_EDITION,
     deps = [
         ":stick_arguments_rust",
         ":stick_failures_rust",
@@ -447,12 +455,14 @@ rust_test(
     # The program itself, which the tests of its stdin, its stdout and its
     # environment run.
     data = [":stick_steps"],
+    edition = RUST_EDITION,
     env = {"STICK_STEPS": "$(rootpath :stick_steps)"},
 )
 
 rust_binary(
     name = "stick_steps",
     srcs = ["stick_steps_main.rs"],
+    edition = RUST_EDITION,
     deps = [":stick_steps_rust"],
 )
 

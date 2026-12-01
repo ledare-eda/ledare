@@ -3,6 +3,7 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 load(":stick.bzl", "descriptor_set")
 
@@ -38,6 +39,7 @@ rust_library(
         "tests.rs",
         "variant.rs",
     ],
+    edition = RUST_EDITION,
     deps = [
         "//ledare/layout/model:part_rust_proto",
         "//ledare/circuit:circuit_rust",
@@ -85,6 +87,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":stick_frontend",
     data = [":stick_test_descriptors"],
+    edition = RUST_EDITION,
     env = {"STICK_TEST_DESCRIPTORS": "$(rlocationpath :stick_test_descriptors)"},
     deps = ["@rules_rust//rust/runfiles"],
 )
@@ -107,6 +110,7 @@ rust_test(
         "fixtures_golden.commented.txt",
         ":stick_test_descriptors",
     ] + glob(["fixtures/*.stk"]),
+    edition = RUST_EDITION,
     rustc_env = {"SPDX_HEADER": "$(execpath %s)" % _GOLDEN_SPDX},
     use_libtest_harness = False,
     deps = [
@@ -160,6 +164,7 @@ rust_test(
         "variant_fixtures_golden.commented.txt",
         ":stick_test_descriptors",
     ] + glob(["variant_fixtures/*.stk"]) + [fixture + ".binpb" for fixture in _VARIANT_FIXTURES],
+    edition = RUST_EDITION,
     rustc_env = {"SPDX_HEADER": "$(execpath %s)" % _GOLDEN_SPDX},
     use_libtest_harness = False,
     deps = [
@@ -174,6 +179,7 @@ rust_test(
 rust_binary(
     name = "stick_edit",
     srcs = ["stick_edit.rs"],
+    edition = RUST_EDITION,
     deps = [":stick_frontend"],
 )
 
@@ -183,6 +189,7 @@ rust_binary(
 rust_binary(
     name = "stick_fmt",
     srcs = ["stick_fmt.rs"],
+    edition = RUST_EDITION,
     deps = [":stick_frontend"],
 )
 
@@ -201,6 +208,7 @@ descriptor_set(
 rust_binary(
     name = "stick_check",
     srcs = ["stick_check.rs"],
+    edition = RUST_EDITION,
     deps = [":stick_frontend"],
 )
 
@@ -412,6 +420,7 @@ rust_test(
         "check_fixtures/%s_circuit.binpb" % block
         for block in _SUBCELL_IMAGES
     ],
+    edition = RUST_EDITION,
     rustc_env = {"SPDX_HEADER": "$(execpath %s)" % _GOLDEN_SPDX},
     use_libtest_harness = False,
     deps = [
@@ -481,6 +490,7 @@ rust_test(
         ":stick_check",
         ":stick_test_descriptors",
     ],
+    edition = RUST_EDITION,
     use_libtest_harness = False,
     deps = [
         ":stick_frontend",
@@ -686,6 +696,7 @@ rust_test(
         ":pdk_descriptors",
         ":stick_test_descriptors",
     ] + ["edit_fixtures/%s.stk" % fixture for fixture in _EDIT_CASES],
+    edition = RUST_EDITION,
     rustc_env = {"SPDX_HEADER": "$(execpath %s)" % _GOLDEN_SPDX},
     use_libtest_harness = False,
     deps = [
@@ -724,6 +735,7 @@ rust_test(
         ":stick_edit",
         ":stick_test_descriptors",
     ],
+    edition = RUST_EDITION,
     use_libtest_harness = False,
     deps = ["@rules_rust//rust/runfiles"],
 )

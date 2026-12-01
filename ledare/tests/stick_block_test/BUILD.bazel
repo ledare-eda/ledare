@@ -7,6 +7,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:layout_check_test.bzl", "layout_action_test")
 load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_variant", "simulation_schedule", "spec_of_data")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
@@ -149,6 +150,7 @@ py_test(
         ":drawn_wide_gf180mcuD.gds",
         ":drawn_wide_gf180mcuD_cells.binpb",
     ],
+    python_version = PYTHON_VERSION,
     deps = [
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:gds",
@@ -290,6 +292,7 @@ py_test(
         ":parent_drawn_gf180mcuD_layout_reference",
     ],
     main_module = "ledare.layout.drawer_lines",
+    python_version = PYTHON_VERSION,
     deps = [
         ":parent_drawn",
         "//ledare/layout:drawer_lines",
@@ -401,6 +404,7 @@ py_test(
         "//ledare/layout/stick/frontend:pdk_descriptors",
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
     ],
+    python_version = PYTHON_VERSION,
     deps = [
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
@@ -636,6 +640,7 @@ py_test(
         ":tapping_%s_cells.binpb" % pdk
         for pdk in ("gf180mcuD", "sky130A")
     ],
+    python_version = PYTHON_VERSION,
     deps = [
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
@@ -724,6 +729,7 @@ py_test(
         ":tapping_script_%s_cells.binpb" % pdk
         for pdk in ("gf180mcuD", "sky130A")
     ],
+    python_version = PYTHON_VERSION,
     deps = [
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
@@ -781,6 +787,7 @@ py_test(
         ":tapping_upright_%s_cells.binpb" % pdk
         for pdk in ("gf180mcuD", "sky130A")
     ],
+    python_version = PYTHON_VERSION,
     deps = [
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
@@ -807,6 +814,7 @@ py_test(
         for pdk in ("gf180mcuD", "sky130A")
         for output in ("cells.binpb", "stick")
     ],
+    python_version = PYTHON_VERSION,
     deps = [
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
@@ -935,6 +943,7 @@ py_test(
     srcs = ["parent_drawn_cache_test.py"],
     args = ["$(rlocationpath :parent_drawn_drawn_golden_arguments)"],
     data = [":parent_drawn_drawn_golden_arguments"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":parent_drawn",
         "//ledare:parameters",
@@ -971,6 +980,7 @@ py_test(
         ":drawn_%s_choices" % pdk
         for pdk in ("gf180mcuD", "sky130A")
     ],
+    python_version = PYTHON_VERSION,
     deps = [
         ":drawn",
         "//ledare:parameters",
@@ -1012,6 +1022,7 @@ py_test(
         ":drawn_%s_stick" % pdk
         for pdk in ("gf180mcuD", "sky130A")
     ],
+    python_version = PYTHON_VERSION,
     deps = [
         ":drawn",
         "//ledare:parameters",
@@ -1039,6 +1050,7 @@ py_test(
         ":drawn_sweep",
         ":drawn_sweep_arguments",
     ],
+    python_version = PYTHON_VERSION,
     deps = [
         ":drawn_py_pb2",
         "//ledare/sweep",
@@ -1083,6 +1095,7 @@ py_test(
         "//ledare/layout/stick/frontend:stick_edit",
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
     ],
+    python_version = PYTHON_VERSION,
     deps = [
         "//ledare/layout/stick:edit",
         "@rules_python//python/runfiles",
@@ -1405,6 +1418,7 @@ rust_test(
         ":turned_checks_gf180mcuD_circuit.binpb",
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
     ],
+    edition = RUST_EDITION,
     env = {
         "CELLS": "$(rlocationpath :turned_checks_gf180mcuD_cells.binpb)",
         "CIRCUIT": "$(rlocationpath :turned_checks_gf180mcuD_circuit.binpb)",
@@ -1447,6 +1461,7 @@ py_test(
             ("matched", "matching_report"),
         )
     ],
+    python_version = PYTHON_VERSION,
     deps = [
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
@@ -1487,6 +1502,7 @@ py_test(
             ("mim", "extracted.spice"),
         )
     ],
+    python_version = PYTHON_VERSION,
     deps = [
         "//ledare/signoff/lvs:lvs_report_py_pb2",
         "@rules_python//python/runfiles",
@@ -1913,6 +1929,7 @@ py_test(
             _OVER_PRECISE_TWINS[script],
         )
     ],
+    python_version = PYTHON_VERSION,
     deps = [
         "//ledare/layout:golden_py_pb2",
         "//ledare/layout/routing:graph_py_pb2",
@@ -1946,6 +1963,7 @@ py_test(
         for name in ("over_precise_waived", "over_precise_def")
         for output in ("cells.binpb", "matching_report")
     ],
+    python_version = PYTHON_VERSION,
     deps = [
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
@@ -1969,6 +1987,7 @@ py_test(
         ":over_precise_sweep",
         ":over_precise_sweep_arguments",
     ],
+    python_version = PYTHON_VERSION,
     deps = [
         "//ledare/sweep",
         "//ledare/sweep:sweep_py_pb2",

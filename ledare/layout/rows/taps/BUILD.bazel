@@ -4,6 +4,7 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/layout/rows:dependencies.bzl", "rows_dependencies")
 load("//ledare/pdk:pdks.bzl", "PDKS")
 load("//LICENSES:lint.bzl", "license_check")
@@ -51,6 +52,7 @@ rust_library(
         "taps_tests.rs",
     ],
     crate_name = "taps",
+    edition = RUST_EDITION,
     deps = [
         "//ledare:python_format_rust",
         "//ledare/layout/model:geometry_rust",
@@ -71,6 +73,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":taps_rust",
     data = ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS],
+    edition = RUST_EDITION,
     env = {
         pdk.upper(): "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk
         for pdk in PDKS
@@ -87,6 +90,7 @@ py_test(
     name = "taps_test",
     size = "small",
     srcs = ["taps_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":taps",
         "//ledare/layout:cells",

@@ -8,6 +8,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:listing.bzl", "UNSIMULATED", "estimates_of")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
@@ -101,6 +102,7 @@ buffa_rust_library(
 py_binary(
     name = "quantile_table",
     srcs = ["quantile_table.py"],
+    python_version = PYTHON_VERSION,
     visibility = ["//visibility:private"],
     deps = [
         ":quantiles_py_pb2",
@@ -147,6 +149,7 @@ py_test(
     name = "estimate_test",
     size = "small",
     srcs = ["estimate_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":spec",
         "//ledare/quantity",
@@ -161,6 +164,7 @@ py_test(
     name = "statistics_scipy_test",
     size = "small",
     srcs = ["statistics_scipy_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":expectations_extension",
         ":spec",
@@ -211,6 +215,7 @@ py_binary(
     name = "reading_program",
     testonly = True,
     main_module = "ledare.spec.reading",
+    python_version = PYTHON_VERSION,
     tags = ["manual"],
     deps = [":reading"],
 )
@@ -232,6 +237,7 @@ py_test(
     name = "sampling_error_test",
     size = "small",
     srcs = ["sampling_error_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":sampling_error",
         ":spec",
@@ -245,6 +251,7 @@ py_test(
     name = "reports_test",
     size = "small",
     srcs = ["reports_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":conditions",
         ":measurement_py_pb2",
@@ -273,6 +280,7 @@ py_test(
     name = "conditions_test",
     size = "small",
     srcs = ["conditions_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":conditions",
         ":measurement_py_pb2",
@@ -291,6 +299,7 @@ py_test(
     name = "statistics_test",
     size = "small",
     srcs = ["statistics_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":spec",
         "//ledare/quantity",
@@ -301,6 +310,7 @@ py_test(
     name = "hooks_test",
     size = "small",
     srcs = ["hooks_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":spec",
         "//ledare:parameters_py_pb2",
@@ -346,6 +356,7 @@ py_library(
 py_binary(
     name = "datasheet",
     srcs = ["datasheet.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":measurement_py_pb2",
         ":prefixes",
@@ -375,6 +386,7 @@ py_test(
     name = "qualification_test",
     size = "small",
     srcs = ["qualification_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":measurement_py_pb2",
         ":qualification",
@@ -389,6 +401,7 @@ py_test(
     name = "chosen_test",
     size = "small",
     srcs = ["chosen_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":reading",
         ":spec_report_py_pb2",
@@ -404,6 +417,7 @@ py_test(
     name = "datasheet_test",
     size = "small",
     srcs = ["datasheet_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":datasheet",
         ":measurement_py_pb2",
@@ -424,6 +438,7 @@ py_test(
     size = "small",
     srcs = ["unsimulated_kinds_test.py"],
     args = ["--kind=" + kind for kind in UNSIMULATED],
+    python_version = PYTHON_VERSION,
     deps = [":reading"],
 )
 
@@ -543,6 +558,7 @@ rust_library(
     ],
     crate_name = "expectations",
     crate_root = "expectations.rs",
+    edition = RUST_EDITION,
     rustc_env = {
         "GRADIENT_CASES": "$(execpath :_gradient_cases_table)",
         "QUANTILES": "$(execpath :quantiles_binpb)",
@@ -570,6 +586,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":expectations_rust",
+    edition = RUST_EDITION,
 )
 
 # The core's `hypot` and a sensitivity's worsts against CPython 3.12's
@@ -582,6 +599,7 @@ rust_test(
     srcs = ["hypot_cpython_test.rs"],
     args = ["--test-threads=1"],
     compile_data = ["//ledare:testdata/hypot_cpython.commented.txt"],
+    edition = RUST_EDITION,
     deps = [":expectations_rust"],
 )
 
@@ -606,6 +624,7 @@ py_test(
     name = "expectations_extension_test",
     size = "small",
     srcs = ["expectations_extension_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":expectations_extension",
         "//ledare/quantity:quantity_py_pb2",
@@ -645,6 +664,7 @@ rust_library(
     compile_data = [":spec_report_descriptors"],
     crate_name = "reports",
     crate_root = "reports.rs",
+    edition = RUST_EDITION,
     rustc_env = {
         "SPEC_REPORT_DESCRIPTORS": "$(execpath :spec_report_descriptors)",
     },
@@ -667,6 +687,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":reports_rust",
     data = [":text_format_test_descriptors"],
+    edition = RUST_EDITION,
     env = {
         "TEXT_FORMAT_TEST_DESCRIPTORS": "$(rlocationpath :text_format_test_descriptors)",
     },
@@ -729,6 +750,7 @@ py_test(
     name = "text_format_python_test",
     size = "small",
     srcs = ["text_format_python_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":measurement_py_pb2",
         ":reports",
@@ -759,6 +781,7 @@ py_test(
     name = "report_text_test",
     size = "small",
     srcs = ["report_text_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":measurement_py_pb2",
         ":report_text",
@@ -785,6 +808,7 @@ py_test(
     name = "reports_extension_test",
     size = "small",
     srcs = ["reports_extension_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":measurement_py_pb2",
         ":reports_extension",
@@ -810,6 +834,7 @@ rust_library(
     ],
     crate_name = "reading",
     crate_root = "reading.rs",
+    edition = RUST_EDITION,
     tags = ["judges"],
     deps = [
         ":expectations_rust",
@@ -831,6 +856,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":reading_rust",
+    edition = RUST_EDITION,
     deps = [
         "//ledare/quantity:quantity_rust_proto",
         "//ledare/signoff/lvs:lvs_report_rust_proto",
@@ -859,6 +885,7 @@ py_test(
     name = "reading_extension_test",
     size = "small",
     srcs = ["reading_extension_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":reading_extension",
         ":spec_report_py_pb2",
@@ -982,6 +1009,7 @@ py_test(
         "testdata/source_updates.txtpb",
         "//third_party/ngspice",
     ],
+    python_version = PYTHON_VERSION,
     deps = [
         ":conditions",
         ":preparation",
@@ -1044,6 +1072,7 @@ py_test(
     name = "readback_test",
     size = "small",
     srcs = ["readback_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":preparation",
         "//ledare/pdk",
@@ -1111,6 +1140,7 @@ py_test(
     name = "preparation_test",
     size = "small",
     srcs = ["preparation_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":preparation",
         ":preparation_py_pb2",
@@ -1126,6 +1156,7 @@ py_test(
     size = "small",
     srcs = ["stages_test.py"],
     data = ["testdata/stages.txtpb"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":measurement_py_pb2",
         ":preparation_py_pb2",
@@ -1255,6 +1286,7 @@ py_test(
         "//ledare/tests/data_spec_test:loaded.spec",
         "//ledare/tests/data_spec_test:loaded_descriptors",
     ],
+    python_version = PYTHON_VERSION,
     deps = ["//ledare:runfiles"] + [
         ":conditions",
         ":data_run",
@@ -1292,6 +1324,7 @@ py_test(
 py_binary(
     name = "data_spec_writer",
     main_module = "ledare.spec.data_spec",
+    python_version = PYTHON_VERSION,
     deps = [":data_spec"],
 )
 
@@ -1311,6 +1344,7 @@ py_test(
     # The program that writes a spec's hooks, whose file it holds to the
     # whole spec's.
     env = {"HOOKS_SPEC": "$(rlocationpath //ledare/spec/runner:hooks_spec)"},
+    python_version = PYTHON_VERSION,
     deps = [
         ":conditions",
         ":data_spec",

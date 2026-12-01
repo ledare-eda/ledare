@@ -5,6 +5,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block")
 load("//LICENSES:lint.bzl", "license_check")
 load(":lowered.bzl", "lowered")
@@ -65,6 +66,7 @@ py_test(
     srcs = ["inspection_test.py"],
     args = ["$(rlocationpaths :assisted_pair_%s_lowered)" % pdk for pdk in _PDKS],
     data = [":assisted_pair_%s_lowered" % pdk for pdk in _PDKS],
+    python_version = PYTHON_VERSION,
     deps = [
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cells",
@@ -91,6 +93,7 @@ py_binary(
         for pdk in _PDKS
     ] + ["$(rlocationpaths :assisted_pair_%s_lowered)" % pdk for pdk in _PDKS] + ["--"],
     data = [":assisted_pair_%s.gds" % pdk for pdk in _PDKS] + [":assisted_pair_%s_lowered" % pdk for pdk in _PDKS],
+    python_version = PYTHON_VERSION,
     deps = [
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout/routing:inspection",

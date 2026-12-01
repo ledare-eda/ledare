@@ -8,6 +8,7 @@ Python through PyO3 extensions, ...")."""
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_rust//rust:defs.bzl", "rustfmt_aspect")
 load("@rules_rust_pyo3//:defs.bzl", "pyo3_extension")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
 
 def _rustfmt_checks_impl(ctx):
     return [OutputGroupInfo(rustfmt_checks = ctx.attr.crate[OutputGroupInfo].rustfmt_checks)]
@@ -63,6 +64,7 @@ def pyo3_module(name, module, srcs, deps = [], py_deps = [], visibility = None, 
     """
     extension = name + "_pyo3"
     pyo3_extension(
+        edition = RUST_EDITION,
         name = extension,
         srcs = srcs,
         module_name = module,

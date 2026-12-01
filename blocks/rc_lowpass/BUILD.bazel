@@ -5,6 +5,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
@@ -63,6 +64,7 @@ py_test(
         "//third_party/ngspice",
     ],
     env = {"MEASUREMENT_PROGRAM_RLOCATION": "$(rlocationpath :input_capacitance_program)"},
+    python_version = PYTHON_VERSION,
     deps = [
         ":input_capacitance_library",
         ":input_capacitance_py_pb2",
@@ -160,6 +162,7 @@ rust_test(
         ":rc_lowpass_gf180mcuD_schematic_circuit.binpb",
         "//ledare/spec/measurements/library:low_pass_response_description",
     ],
+    edition = RUST_EDITION,
     env = {
         "BENCH": "$(rlocationpath rc_lowpass.bench)",
         "CIRCUIT": "$(rlocationpath :rc_lowpass_gf180mcuD_schematic_circuit.binpb)",

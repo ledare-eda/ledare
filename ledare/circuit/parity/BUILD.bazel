@@ -8,6 +8,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary")
 load("//ledare:dependency_test.bzl", "no_target_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/circuit:crates.bzl", "circuit_crates")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/pdk:pdks.bzl", "PDKS")
@@ -53,6 +54,7 @@ rust_binary(
     name = "circuit_answers",
     testonly = True,
     srcs = ["circuit_answers.rs"],
+    edition = RUST_EDITION,
     deps = [
         ":parity_rust_proto",
         "//ledare/circuit:circuit_rust",
@@ -94,6 +96,7 @@ py_test(
     name = "parity_test",
     size = "small",
     srcs = ["parity_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":parity",
         ":parity_py_pb2",
@@ -196,6 +199,7 @@ py_binary(
     testonly = True,
     srcs = ["testdata/wire_cases.py"],
     main = "testdata/wire_cases.py",
+    python_version = PYTHON_VERSION,
     visibility = ["//visibility:private"],
     deps = [
         "//ledare/circuit:circuit_py_pb2",
@@ -225,6 +229,7 @@ py_binary(
     testonly = True,
     srcs = ["testdata/deep_cases.py"],
     main = "testdata/deep_cases.py",
+    python_version = PYTHON_VERSION,
     visibility = ["//visibility:private"],
     deps = [
         "//ledare/circuit:circuit_py_pb2",
@@ -270,6 +275,7 @@ py_test(
         for package in _PACKAGES
     ],
     data = _PACKAGES,
+    python_version = PYTHON_VERSION,
     deps = [
         "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
@@ -293,6 +299,7 @@ py_test(
     ],
     data = [":circuit_answers"] + _PACKAGES + _PDKS + [path + ".binpb" for path in _REQUESTS],
     main_module = "ledare.circuit.parity.parity",
+    python_version = PYTHON_VERSION,
     deps = [":parity"],
 )
 

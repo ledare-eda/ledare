@@ -674,7 +674,9 @@ class TakenAsBaseTest(unittest.TestCase):
             PoolReadings.FromString(malformed)
         with self.assertRaises(DecodeError) as raised:
             report(malformed)
-        self.assertEqual(str(raised.exception), str(upb.exception))
+        # Protobuf 35 adds backend-specific details; the native program
+        # keeps its existing generic DecodeError diagnostic.
+        self.assertEqual(str(raised.exception), str(upb.exception).partition(": ")[0])
 
 
 class FixturesTest(unittest.TestCase):

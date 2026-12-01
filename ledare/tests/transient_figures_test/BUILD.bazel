@@ -4,6 +4,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:layout_check_test.bzl", "check_arguments_test")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
@@ -156,6 +157,7 @@ py_test(
     size = "large",
     srcs = ["kicked_sweep_test.py"],
     data = [":kicked_sweep"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":kicked",
         "//ledare:runfiles",

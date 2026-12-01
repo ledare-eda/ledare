@@ -4,6 +4,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/tests/turned_passives_test:spec_view_analysis_test.bzl", "spec_view_actions_test")
@@ -222,6 +223,7 @@ py_test(
         "EXT_VIEW_DATA": "$(rlocationpath :ext_block_sky130A_parameters_view_data)",
         "EXT_VIEW_HTML": "$(rlocationpath :ext_block_sky130A_parameters_view)",
     },
+    python_version = PYTHON_VERSION,
     deps = [
         ":aliased_hierarchy_py_pb2",
         "//ledare:parameters_py_pb2",
@@ -267,6 +269,7 @@ py_test(
         "SPEC_VIEW_HTML": "$(rlocationpath :aliased_leaf_sky130A_spec_view)",
         "SPEC_VIEW_SAVED_CURVES": "$(rlocationpath :aliased_leaf_sky130A_spec_view_saved_curves)",
     },
+    python_version = PYTHON_VERSION,
     deps = [
         "@rules_python//python/runfiles",
     ],

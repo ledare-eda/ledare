@@ -4,6 +4,7 @@
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -22,6 +23,7 @@ rust_library(
     ],
     crate_name = "tap_distance",
     crate_root = "tap_distance.rs",
+    edition = RUST_EDITION,
     deps = [
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust",
@@ -40,6 +42,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":tap_distance_rust",
+    edition = RUST_EDITION,
 )
 
 # An inverter on both PDKs, read on their rules and on rules made for the
@@ -49,6 +52,7 @@ py_binary(
     name = "tap_distance_fixtures",
     testonly = True,
     srcs = ["tap_distance_fixtures.py"],
+    python_version = PYTHON_VERSION,
     visibility = ["//visibility:private"],
     deps = [
         "//ledare:units",
@@ -105,6 +109,7 @@ rust_test(
     srcs = ["tap_distance_fixtures_test.rs"],
     args = ["--test-threads=1"],
     data = [":fixtures"],
+    edition = RUST_EDITION,
     deps = [
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/rows/taps:taps_rust",
@@ -120,6 +125,7 @@ py_test(
     size = "small",
     srcs = ["tap_distance_test.py"],
     data = ["fixtures/at_500_sky130A.report.binpb"],
+    python_version = PYTHON_VERSION,
     deps = [
         "//ledare:exceptions_py_pb2",
         "//ledare:runfiles",

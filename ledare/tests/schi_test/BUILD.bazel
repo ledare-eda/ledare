@@ -5,6 +5,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/schematic/procedural:script.bzl", "generated_module")
 load("//LICENSES:lint.bzl", "license_check")
@@ -78,6 +79,7 @@ py_test(
         "alike_golden.commented.txt",
         "//tools/lint:gpl_3_golden_spdx",
     ],
+    python_version = PYTHON_VERSION,
     # The front end's program and the finish's, which it runs as the build's
     # actions do, are in the runfiles of :alike, the generated module, which
     # names them.

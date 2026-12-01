@@ -3,6 +3,7 @@
 
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -17,6 +18,7 @@ rust_library(
         "tests.rs",
     ],
     crate_name = "solver_kernel",
+    edition = RUST_EDITION,
     deps = [
         "//ledare/sim:session_rust_proto",
         "@crates//:sha2",
@@ -34,6 +36,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":solver",
+    edition = RUST_EDITION,
     deps = ["@crates//:libc"],
 )
 
@@ -45,6 +48,7 @@ rust_binary(
     name = "kernel",
     srcs = ["main.rs"],
     data = ["//third_party/ngspice"],
+    edition = RUST_EDITION,
     rustc_env = {"NGSPICE_RLOCATION": "$(rlocationpath //third_party/ngspice)"},
     deps = [
         ":solver",
@@ -71,6 +75,7 @@ py_test(
         "KERNEL_RLOCATION": "$(rlocationpath :kernel)",
         "NGSPICE_RLOCATION": "$(rlocationpath //third_party/ngspice)",
     },
+    python_version = PYTHON_VERSION,
     deps = [
         "//ledare/sim:kernel_lib",
         "//ledare/sim:session_py_pb2",

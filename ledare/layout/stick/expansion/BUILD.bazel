@@ -5,6 +5,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
@@ -129,6 +130,7 @@ rust_library(
         "written.rs",
     ],
     crate_root = "lib.rs",
+    edition = RUST_EDITION,
     deps = [
         ":expansion_rust_proto",
         "//ledare:parameters_rust_proto",
@@ -159,6 +161,7 @@ rust_library(
         "expanded_text_tests.rs",
     ],
     crate_root = "expanded_text.rs",
+    edition = RUST_EDITION,
     visibility = [
         ":users",
         "//ledare/layout/procedural:__pkg__",
@@ -178,6 +181,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":expanded_text",
+    edition = RUST_EDITION,
     deps = [
         "//ledare:parameters_rust_proto",
         "@crates//:buffa",
@@ -191,6 +195,7 @@ rust_library(
     testonly = True,
     srcs = ["testing.rs"],
     crate_name = "stick_expansion_testing",
+    edition = RUST_EDITION,
     visibility = ["//visibility:private"],
     deps = [
         "//ledare/circuit:circuit_rust_proto",
@@ -391,6 +396,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":stick_expansion",
     data = [":expansion_test_descriptors"] + _BLOCK,
+    edition = RUST_EDITION,
     env = {
         "EXPANSION_TEST_DESCRIPTORS": "$(rlocationpath :expansion_test_descriptors)",
         "FIXTURE_CELLS": "$(rlocationpath fixtures/library.binpb)",
@@ -478,6 +484,7 @@ rust_test(
         "fixtures_golden.commented.txt",
         ":expansion_test_descriptors",
     ] + _BLOCK + glob(["fixtures/*.stk"]) + [fixture + ".binpb" for fixture in _FIXTURES],
+    edition = RUST_EDITION,
     rustc_env = {"SPDX_HEADER": "$(execpath %s)" % _GOLDEN_SPDX},
     use_libtest_harness = False,
     deps = [
@@ -540,6 +547,7 @@ rust_test(
         "fixtures/%s.binpb" % fixture
         for fixture in _SKY130A_FIXTURES
     ],
+    edition = RUST_EDITION,
     rustc_env = {"SPDX_HEADER": "$(execpath %s)" % _GOLDEN_SPDX},
     use_libtest_harness = False,
     deps = [
@@ -562,6 +570,7 @@ rust_test(
 rust_binary(
     name = "stick_declarations",
     srcs = ["stick_declarations.rs"],
+    edition = RUST_EDITION,
     deps = [
         ":stick_expansion",
         "//ledare/layout:statements_rust_proto",
@@ -599,6 +608,7 @@ rust_test(
         "//ledare/layout/stick/frontend:check_fixtures/empty_net_images.binpb",
         "//ledare/layout/stick/frontend:check_fixtures/rc_circuit.binpb",
     ] + _BLOCK,
+    edition = RUST_EDITION,
     use_libtest_harness = False,
     deps = [
         "//ledare/layout/rows:placement_rust_proto",
@@ -615,6 +625,7 @@ rust_test(
 rust_binary(
     name = "stick_expand",
     srcs = ["stick_expand.rs"],
+    edition = RUST_EDITION,
     deps = [
         ":expanded_text",
         ":stick_expansion",
@@ -653,6 +664,7 @@ rust_test(
         ":expansion_test_descriptors",
         ":stick_expand",
     ] + _BLOCK,
+    edition = RUST_EDITION,
     use_libtest_harness = False,
     deps = [
         ":expanded_text",
@@ -831,6 +843,7 @@ py_test(
         "//ledare/layout/stick/frontend:pdk_descriptors",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
+    python_version = PYTHON_VERSION,
     deps = [
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",

@@ -1,11 +1,11 @@
 # Suggested settings for a project that uses Ledare as a Bazel module: copy
 # this file to your repository's top as its .bazelrc, or import it from yours.
 #
-# Not yet enough for a project of its own: this file assumes the packaging
-# of Ledare as a module that docs/proposals/bazel_sweeps.md leaves open. Until
-# then, a package outside Ledare's repository can't load ledare.bzl, whose
-# load visibility (`USERS`, ledare/users.bzl) names Ledare's own packages, and
-# Ledare's MODULE.bazel registers its C++ toolchain for its own build alone.
+# MODULE.bazel supports a standalone project using Ledare's public APIs.
+# A package outside Ledare's repository still can't load ledare.bzl, whose
+# load visibility (`USERS`, ledare/users.bzl) names Ledare's own packages.
+# Ledare's MODULE.bazel registers its C++ toolchain for its own build alone;
+# this template uses the host's compiler unless you register another.
 #
 # Every active line is safe in any project whose MODULE.bazel has
 # `bazel_dep(name = "ledare")`: as copied, this file builds a C++ and a
@@ -70,20 +70,16 @@ test --test_output=errors
 # toolchain, it fails the build's toolchain resolution.
 # common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
 
-# Needs Python 3.12 as your project's default interpreter, as the lines
-# below say: the aspect's tool is Ledare's Python, whose wheels are 3.12's,
-# and with another default its analysis fails ("No matching wheel for current
-# configuration"). Every ledare.Quantity field of your protos states its
-# dimension, as Ledare's do: the build fails on one that doesn't.
+# Every ledare.Quantity field of your protos states its dimension, as Ledare's
+# do: the build fails on one that doesn't. The aspect's tool selects its own
+# Python 3.12 interpreter independently of your project's default.
 # build --aspects=@ledare//ledare/lint:quantity_dimensions.bzl%quantity_dimensions
 # build --output_groups=+quantity_dimensions
 
 # Needs `bazel_dep(name = "rules_python", ...)` in your MODULE.bazel, for
-# the label, and, for Ledare's Python, Python 3.12 as the default
-# interpreter, as Ledare's wheels are 3.12's:
-# `python.toolchain(python_version = "3.12", is_default = True)`. A program
-# then starts the hermetic interpreter from a shell script rather than from
-# a stub that the host's Python runs first, as in Ledare's own build. Without
+# the label. A program then starts the hermetic interpreter from a shell
+# script rather than from a stub that the host's Python runs first, as in
+# Ledare's own build. Without
 # the dependency, the label fails to load: "No repository visible as
 # '@rules_python' from main repository".
 # build --@rules_python//python/config_settings:bootstrap_impl=script

@@ -8,6 +8,7 @@ load("@rules_multirun//:defs.bzl", "command", "multirun")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -18,6 +19,7 @@ package(
 py_binary(
     name = "markdown_format",
     srcs = ["markdown_format.py"],
+    python_version = PYTHON_VERSION,
     deps = [
         requirement("mdformat"),
         requirement("mdformat-gfm"),
@@ -53,6 +55,7 @@ py_binary(
     ],
     data = ["@aspect_rules_lint//format:ruff"],
     main = "ruff_format.py",
+    python_version = PYTHON_VERSION,
     deps = ["@rules_python//python/runfiles"],
 )
 
@@ -77,6 +80,7 @@ py_binary(
         ":clang_format_runfile",
     ],
     data = ["@llvm_toolchain//:clang-format"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":sources",
         "@rules_python//python/runfiles",
@@ -98,6 +102,7 @@ py_binary(
         ":stick_fmt_runfile",
     ],
     data = ["//ledare/layout/stick/frontend:stick_fmt"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":sources",
         "@rules_python//python/runfiles",
@@ -120,6 +125,7 @@ py_binary(
         ":schi_fmt_runfile",
     ],
     data = ["//ledare/schematic/format:schi_fmt"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":sources",
         "@rules_python//python/runfiles",
@@ -143,6 +149,7 @@ py_binary(
         ":spec_fmt_runfile",
     ],
     data = ["//ledare/spec/format:spec_fmt"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":sources",
         "@rules_python//python/runfiles",
@@ -155,6 +162,7 @@ py_test(
     srcs = ["schi_format_test.py"],
     data = [":schi_format"],
     env = {"SCHI_FORMAT_RUNFILE": "$(rlocationpath :schi_format)"},
+    python_version = PYTHON_VERSION,
     deps = ["@rules_python//python/runfiles"],
 )
 
@@ -170,6 +178,7 @@ py_test(
         "RUFF_FORMAT_RUNFILE": "$(rlocationpath :ruff_format)",
         "SPEC_FORMAT_RUNFILE": "$(rlocationpath :spec_format)",
     },
+    python_version = PYTHON_VERSION,
     deps = ["@rules_python//python/runfiles"],
 )
 
@@ -179,6 +188,7 @@ py_test(
     srcs = ["stick_format_test.py"],
     data = [":stick_format"],
     env = {"STICK_FORMAT_RUNFILE": "$(rlocationpath :stick_format)"},
+    python_version = PYTHON_VERSION,
     deps = ["@rules_python//python/runfiles"],
 )
 
@@ -188,6 +198,7 @@ py_test(
     srcs = ["textproto_format_test.py"],
     data = [":textproto_format"],
     env = {"TEXTPROTO_FORMAT_RUNFILE": "$(rlocationpath :textproto_format)"},
+    python_version = PYTHON_VERSION,
     deps = [
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
@@ -365,6 +376,7 @@ py_test(
         "STARLARK_CHECK_RUNFILE": "$(rlocationpath :code_format_Starlark_with_buildifier.check)",
         "STARLARK_FORMAT_RUNFILE": "$(rlocationpath :code_format_Starlark_with_buildifier)",
     },
+    python_version = PYTHON_VERSION,
     deps = ["@rules_python//python/runfiles"],
 )
 
@@ -380,6 +392,7 @@ py_test(
         "MARKDOWN_CHECK_RUNFILE": "$(rlocationpath :code_format_Markdown_with_prettier.check)",
         "MARKDOWN_FORMAT_RUNFILE": "$(rlocationpath :code_format_Markdown_with_prettier)",
     },
+    python_version = PYTHON_VERSION,
     deps = ["@rules_python//python/runfiles"],
 )
 
@@ -459,6 +472,7 @@ py_binary(
     args = ["$(rlocationpath :checks)"],
     data = [":checks"],
     main = "format_check.py",
+    python_version = PYTHON_VERSION,
     deps = ["@rules_python//python/runfiles"],
 )
 
@@ -466,6 +480,7 @@ py_test(
     name = "format_check_test",
     size = "small",
     srcs = ["format_check_test.py"],
+    python_version = PYTHON_VERSION,
     deps = [":format.check"],
 )
 

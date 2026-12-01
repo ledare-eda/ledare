@@ -4,6 +4,7 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -25,6 +26,7 @@ rust_library(
     ],
     crate_name = "fill",
     crate_root = "fill.rs",
+    edition = RUST_EDITION,
     deps = [
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
@@ -42,6 +44,7 @@ rust_test(
     size = "small",
     args = ["--test-threads=1"],
     crate = ":fill_rust",
+    edition = RUST_EDITION,
     deps = ["@crates//:buffa"],
 )
 
@@ -55,6 +58,7 @@ rust_binary(
         "//ledare/pdk:gf180mcuD_fill_files",
         "//ledare/pdk:sky130A_fill_files",
     ],
+    edition = RUST_EDITION,
     deps = [
         ":fill_rust",
         "//ledare:runfiles_rust",
@@ -71,6 +75,7 @@ rust_test(
     name = "fill_program_test",
     size = "small",
     crate = ":fill_program",
+    edition = RUST_EDITION,
 )
 
 # What a block's own fill is called in its GDS (fill.rs's `SUFFIX`), which
@@ -88,6 +93,7 @@ rust_library(
     testonly = True,
     srcs = ["fill_testing.rs"],
     crate_name = "fill_testing",
+    edition = RUST_EDITION,
     deps = [
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
@@ -120,6 +126,7 @@ _FILL_TEST_DATA = [
         # (decisions/netlists_and_simulation.md).
         args = ["--test-threads=1"],
         data = _FILL_TEST_DATA + ["//ledare/pdk:%s_descriptor_binpb" % pdk],
+        edition = RUST_EDITION,
         env = {
             "DESCRIPTOR": "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk,
             "FILL_PROGRAM": "$(rlocationpath :fill_program)",
@@ -165,6 +172,7 @@ _PDK_FILL_FILES = {
             "//ledare/pdk:%s_descriptor_binpb" % pdk,
             _PDK_ROOTS[pdk],
         ],
+        edition = RUST_EDITION,
         env = {
             "DESCRIPTOR": "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk,
             "FILL_PROGRAM": "$(rlocationpath :fill_program)",
@@ -200,6 +208,7 @@ py_test(
         "//ledare/layout/procedural:script_layout",
         "//ledare/layout/stick/cases:cases_descriptors",
     ],
+    python_version = PYTHON_VERSION,
     deps = [
         "//ledare:parameters_py_pb2",
         "//ledare:runfiles",
