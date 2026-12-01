@@ -18,14 +18,14 @@
 entries {
   name: "miller_ota sky130A"
   drawn {
-    sha256: "d164971bea3ba0ee13b8d10eb1b4d3c3e37fdae4296ea9bc4e68e014b87ff403"
-    shapes: 5863
+    sha256: "21216dee08343f5f5225512475cfa5e1ee7ac119f0dfe34c9970c69041f1c208"
+    shapes: 6232
     pins: 9
     cells: 1
-    bbox { x0: -8.41 y0: -0.28 x1: 25.035 y1: 31.155 }
-    description_sha256: "87894e1920db48f5fc95f592a0c8bc68958bc1f9053805f8b60fc2a444b8036d"
-    pins_sha256: "382257d93245351d8a8f336bed80e65281f3e5b14c4c0dd20226436100f5bc7b"
-    shapes_sha256: "e023a50b5ebd5ecd76c48c61efde152b75960bf77559c3c80624597829c0cd50"
-    other_sha256: "e78941a9b9c1f7bd4f1f21b55c4b55b3d83caf32ba7c10df753364705b5d4a21"
+    bbox { x0: -8.41 y0: -0.28 x1: 23.075 y1: 40.33 }
+    description_sha256: "46bd18e3e1288c4b19d9fee2ddb90b7bca291f0654d83398b9c4775da58a874a"
+    pins_sha256: "66e755394601fa9724c73b65e5533e65d1dcc14f9bfdbf1bcee9cacc55419dcf"
+    shapes_sha256: "74a5f9d0ba1fe25164f786312fe0149b3a6efca7882ebd62fb12e40dbf09b4b2"
+    other_sha256: "e9e0a072b88a44c54b4cc70f6fedd6adf157857aa52a515b87bdf8aaed533736"
   }
 }

@@ -11,7 +11,8 @@
 # 60 uA per side. With CC below, the unity-gain frequency is at least
 # 96.2 MHz (at ss, 125 C and 0.9 of the supply), against 66.2 MHz, and the
 # 3-sigma offset 7.85 mV against 16.5 mV, at 0.5 um long. Eight fingers,
-# four in each of the pair's places in its row. 0.56 um long, twice the
+# two in each of each member's four places, in a quad of two rows
+# (README.md, "The common-centroid quads"). 0.56 um long, twice the
 # least, as GF180MCU's MP.9 asks of a matched pair (proposals/done/signoff.md,
 # step 8b-4): at it, with W kept, the unity-gain frequency is at least 91.3 MHz
 # before layout and 89.5 MHz after, against 96.2 and 94.3 MHz at 0.5 um, and
@@ -55,9 +56,12 @@ driver {
 # 0.66 pF, with RZ below: the phase margin is at least 68.2 deg (at sf,
 # 125 C and 0.9 of the supply). 20 x 20 um (0.81 pF) gave 75.7 deg, but the
 # unity-gain frequency fell to 83.1 MHz and the rising step settled in
-# 40.8 ns rather than 37.4 ns.
-cc_width { um: 18 }
-cc_length { um: 18 }
+# 40.8 ns rather than 37.4 ns. Drawn 6.805 x 47 um, 662.1 fF by GF's model
+# against the 18 um square's 661.9 fF, about 2 um below the cell's top edge,
+# as tall as the quads' core lets it stand (README.md, "The common-centroid
+# quads").
+cc_width { um: 6.805 }
+cc_length { um: 47 }
 # About 1.7 kohm (1029 ohm/sq, plus 170 ohm of heads). 1 um long
 # (1.2 kohm) left the phase margin 60.4 deg at sf, 125 C and 0.9 of the
 # supply.

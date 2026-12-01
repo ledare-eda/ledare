@@ -2,96 +2,183 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 # What miller_ota.stk's symmetry statements list, the points that none gives an image and the free ends that none places, in the variants that pass, as stick_diagrams_test writes them.
-miller_ota.stk:45:81: the free end of a wire on "inn" on `t_inp_inn` is placed by no symmetry statement: the statement at line 120 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in miller_ota on gf180mcuD)
+miller_ota.stk:47:81: the free end of a wire on "inn" on `t_inp_inn` is placed by no symmetry statement: the statement at line 169 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in miller_ota on gf180mcuD)
                 t_inp_inn := track(wire("inp", inp_left, inp_step), wire("inn", end(), inn_right)),
                                                                                 ^^^^^
-miller_ota.stk:47:43: the free end of a wire on "inp" on `t_inp_inn_2` is placed by no symmetry statement: the statement at line 120 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in miller_ota on gf180mcuD)
+miller_ota.stk:49:43: the free end of a wire on "inp" on `t_inp_inn_2` is placed by no symmetry statement: the statement at line 169 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in miller_ota on gf180mcuD)
                     wire("inp", inp_left, end()),
                                           ^^^^^
-miller_ota.stk:56:21: "vdd" at `vdd_link` on `top` has no image under the symmetry statement at line 108 that compares it (in miller_ota on gf180mcuD)
+miller_ota.stk:58:21: "vdd" at `vdd_link` on `top` has no image under the symmetry statement at line 157 that compares it (in miller_ota on gf180mcuD)
                     vdd_link_top := via(vdd_link),
                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-miller_ota.stk:62:36: "ibias" at `tail`'s gate straps of "ibias" on `t_ibias_tail` has no image under the symmetry statement at line 108 that compares it (in miller_ota on gf180mcuD)
-                    wire("ibias", [gate(tail, "ibias"), ibias], ibias_link_tail := via(ibias_link)),
-                                   ^^^^^^^^^^^^^^^^^^^
-miller_ota.stk:62:57: "ibias" at `ibias` on `t_ibias_tail` has no image under the symmetry statement at line 108 that compares it (in miller_ota on gf180mcuD)
-                    wire("ibias", [gate(tail, "ibias"), ibias], ibias_link_tail := via(ibias_link)),
-                                                        ^^^^^
-miller_ota.stk:62:65: "ibias" at `ibias_link` on `t_ibias_tail` has no image under the symmetry statement at line 108 that compares it (in miller_ota on gf180mcuD)
-                    wire("ibias", [gate(tail, "ibias"), ibias], ibias_link_tail := via(ibias_link)),
-                                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-miller_ota.stk:75:69: "y" at `y` on `t_y_input` has no image under the symmetry statement at line 108 that compares it (in miller_ota on gf180mcuD)
-                t_y_input := track(wire("y", [contacts(input, "y"), y])),
-                                                                    ^
-miller_ota.stk:76:69: "x" at `x` on `t_x_input` has no image under the symmetry statement at line 108 that compares it (in miller_ota on gf180mcuD)
-                t_x_input := track(wire("x", [contacts(input, "x"), x])),
-                                                                    ^
-miller_ota.stk:88:46: "y" at `load`'s contacts of "y" on `t_y_load` has no image under the symmetry statement at line 108 that compares it (in miller_ota on gf180mcuD)
-                t_y_load := track(wire("y", [contacts(load, "y"), y], y_link_load := via(y_link))),
-                                             ^^^^^^^^^^^^^^^^^^^
-miller_ota.stk:88:67: "y" at `y` on `t_y_load` has no image under the symmetry statement at line 108 that compares it (in miller_ota on gf180mcuD)
-                t_y_load := track(wire("y", [contacts(load, "y"), y], y_link_load := via(y_link))),
-                                                                  ^
-miller_ota.stk:88:71: "y" at `y_link` on `t_y_load` has no image under the symmetry statement at line 108 that compares it (in miller_ota on gf180mcuD)
-                t_y_load := track(wire("y", [contacts(load, "y"), y], y_link_load := via(y_link))),
-                                                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^
-miller_ota.stk:89:67: "x" at `x` on `t_x_load` has no image under the symmetry statement at line 108 that compares it (in miller_ota on gf180mcuD)
-                t_x_load := track(wire("x", [contacts(load, "x"), x])),
-                                                                  ^
-miller_ota.stk:91:39: "vss" at `vss_left` on `ground` has no image under the symmetry statement at line 108 that compares it (in miller_ota on gf180mcuD)
+miller_ota.stk:87:64: "x" at `x` on `t_x1` has no image under the symmetry statements at lines 157, 179 that compare it (in miller_ota on gf180mcuD)
+                t_x1 := track(wire("x", [contacts(quad1, "x"), x])),
+                                                               ^
+miller_ota.stk:88:64: "y" at `y` on `t_y1` has no image under the symmetry statements at lines 157, 179 that compare it (in miller_ota on gf180mcuD)
+                t_y1 := track(wire("y", [contacts(quad1, "y"), y])),
+                                                               ^
+miller_ota.stk:98:64: "x" at `x` on `t_x2` has no image under the symmetry statements at lines 157, 179 that compare it (in miller_ota on gf180mcuD)
+                t_x2 := track(wire("x", [contacts(quad2, "x"), x])),
+                                                               ^
+miller_ota.stk:99:64: "y" at `y` on `t_y2` has no image under the symmetry statements at lines 157, 179 that compare it (in miller_ota on gf180mcuD)
+                t_y2 := track(wire("y", [contacts(quad2, "y"), y])),
+                                                               ^
+miller_ota.stk:116:43: "x" at `x_load` on `t_link` has no image under the symmetry statement at line 157 that compares it (in miller_ota on gf180mcuD)
+                t_link := track(wire("x", x_load, x), wire("y", y, y_load)),
+                                          ^^^^^^
+miller_ota.stk:116:51: "x" at `x` on `t_link` has no image under the symmetry statement at line 157 that compares it (in miller_ota on gf180mcuD)
+                t_link := track(wire("x", x_load, x), wire("y", y, y_load)),
+                                                  ^
+miller_ota.stk:116:65: "y" at `y` on `t_link` has no image under the symmetry statement at line 157 that compares it (in miller_ota on gf180mcuD)
+                t_link := track(wire("x", x_load, x), wire("y", y, y_load)),
+                                                                ^
+miller_ota.stk:116:68: "y" at `y_load` on `t_link` has no image under the symmetry statement at line 157 that compares it (in miller_ota on gf180mcuD)
+                t_link := track(wire("x", x_load, x), wire("y", y, y_load)),
+                                                                   ^^^^^^
+miller_ota.stk:125:31: "y" at `load1`'s contacts of "y" on `t_y_load1` has no image under the symmetry statement at line 157 that compares it (in miller_ota on gf180mcuD)
+                    wire("y", contacts(load1, "y"), y_load, y_link_load := via(y_link)),
+                              ^^^^^^^^^^^^^^^^^^^^
+miller_ota.stk:125:53: "y" at `y_load` on `t_y_load1` has no image under the symmetry statement at line 157 that compares it (in miller_ota on gf180mcuD)
+                    wire("y", contacts(load1, "y"), y_load, y_link_load := via(y_link)),
+                                                    ^^^^^^
+miller_ota.stk:125:61: "y" at `y_link` on `t_y_load1` has no image under the symmetry statement at line 157 that compares it (in miller_ota on gf180mcuD)
+                    wire("y", contacts(load1, "y"), y_load, y_link_load := via(y_link)),
+                                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^
+miller_ota.stk:127:46: "x" at `x_load` on `t_x_load1` has no image under the symmetry statement at line 157 that compares it (in miller_ota on gf180mcuD)
+                t_x_load1 := track(wire("x", x_load, contacts(load1, "x"))),
+                                             ^^^^^^
+miller_ota.stk:127:54: "x" at `load1`'s contacts of "x" on `t_x_load1` has no image under the symmetry statement at line 157 that compares it (in miller_ota on gf180mcuD)
+                t_x_load1 := track(wire("x", x_load, contacts(load1, "x"))),
+                                                     ^^^^^^^^^^^^^^^^^^^^
+miller_ota.stk:128:17: `load1`'s contacts of "x" in its left half has no image under the symmetry statement at line 157 that compares it (in miller_ota on gf180mcuD)
+                load1 := row("M3 | M4", sd = "up", dummies = 1, butted = True),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+miller_ota.stk:128:17: `load1`'s contacts of "y" in its right half has no image under the symmetry statement at line 157 that compares it (in miller_ota on gf180mcuD)
+                load1 := row("M3 | M4", sd = "up", dummies = 1, butted = True),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+miller_ota.stk:136:46: "y" at `load2`'s contacts of "y" on `t_y_load2` has no image under the symmetry statement at line 157 that compares it (in miller_ota on gf180mcuD)
+                t_y_load2 := track(wire("y", contacts(load2, "y"), y_load)),
+                                             ^^^^^^^^^^^^^^^^^^^^
+miller_ota.stk:136:68: "y" at `y_load` on `t_y_load2` has no image under the symmetry statement at line 157 that compares it (in miller_ota on gf180mcuD)
+                t_y_load2 := track(wire("y", contacts(load2, "y"), y_load)),
+                                                                   ^^^^^^
+miller_ota.stk:137:46: "x" at `x_load` on `t_x_load2` has no image under the symmetry statement at line 157 that compares it (in miller_ota on gf180mcuD)
+                t_x_load2 := track(wire("x", x_load, contacts(load2, "x"))),
+                                             ^^^^^^
+miller_ota.stk:137:54: "x" at `load2`'s contacts of "x" on `t_x_load2` has no image under the symmetry statement at line 157 that compares it (in miller_ota on gf180mcuD)
+                t_x_load2 := track(wire("x", x_load, contacts(load2, "x"))),
+                                                     ^^^^^^^^^^^^^^^^^^^^
+miller_ota.stk:138:17: `load2`'s contacts of "x" in its right half has no image under the symmetry statement at line 157 that compares it (in miller_ota on gf180mcuD)
+                load2 := row("M4 | M3", sd = "up", dummies = 1, butted = True),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+miller_ota.stk:138:17: `load2`'s contacts of "y" in its left half has no image under the symmetry statement at line 157 that compares it (in miller_ota on gf180mcuD)
+                load2 := row("M4 | M3", sd = "up", dummies = 1, butted = True),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+miller_ota.stk:139:39: "vss" at `vss_left` on `ground` has no image under the symmetry statement at line 157 that compares it (in miller_ota on gf180mcuD)
                 ground := rail("vss", vss_left, vss_right, width = p().rail_width),
                                       ^^^^^^^^
-miller_ota.stk:182:81: the free end of a wire on "inn" on `t_inp_inn` is placed by no symmetry statement: the statement at line 276 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in miller_ota on sky130A)
+miller_ota.stk:234:81: the free end of a wire on "inn" on `t_inp_inn` is placed by no symmetry statement: the statement at line 365 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in miller_ota on sky130A)
                 t_inp_inn := track(wire("inp", inp_left, inp_step), wire("inn", end(), inn_right)),
                                                                                 ^^^^^
-miller_ota.stk:184:43: the free end of a wire on "inp" on `t_inp_inn_2` is placed by no symmetry statement: the statement at line 276 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in miller_ota on sky130A)
+miller_ota.stk:236:43: the free end of a wire on "inp" on `t_inp_inn_2` is placed by no symmetry statement: the statement at line 365 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in miller_ota on sky130A)
                     wire("inp", inp_left, end()),
                                           ^^^^^
-miller_ota.stk:216:69: "y" at `y` on `t_y_input` has no image under the symmetry statement at line 263 that compares it (in miller_ota on sky130A)
-                t_y_input := track(wire("y", [contacts(input, "y"), y])),
-                                                                    ^
-miller_ota.stk:217:69: "x" at `x` on `t_x_input` has no image under the symmetry statement at line 263 that compares it (in miller_ota on sky130A)
-                t_x_input := track(wire("x", [contacts(input, "x"), x])),
-                                                                    ^
-miller_ota.stk:222:47: "out" at `out_right` on `t_out_cc` has no image under the symmetry statement at line 263 that compares it (in miller_ota on sky130A)
+miller_ota.stk:270:64: "x" at `x` on `t_x1` has no image under the symmetry statements at lines 352, 375 that compare it (in miller_ota on sky130A)
+                t_x1 := track(wire("x", [contacts(quad1, "x"), x])),
+                                                               ^
+miller_ota.stk:271:64: "y" at `y` on `t_y1` has no image under the symmetry statements at lines 352, 375 that compare it (in miller_ota on sky130A)
+                t_y1 := track(wire("y", [contacts(quad1, "y"), y])),
+                                                               ^
+miller_ota.stk:281:64: "x" at `x` on `t_x2` has no image under the symmetry statements at lines 352, 375 that compare it (in miller_ota on sky130A)
+                t_x2 := track(wire("x", [contacts(quad2, "x"), x])),
+                                                               ^
+miller_ota.stk:282:64: "y" at `y` on `t_y2` has no image under the symmetry statements at lines 352, 375 that compare it (in miller_ota on sky130A)
+                t_y2 := track(wire("y", [contacts(quad2, "y"), y])),
+                                                               ^
+miller_ota.stk:299:47: "out" at `out_right` on `t_out_cc` has no image under the symmetry statement at line 352 that compares it (in miller_ota on sky130A)
                 t_out_cc := track(wire("out", out_right, contacts(cc, "out"), layer = "m4")),
                                               ^^^^^^^^^
-miller_ota.stk:222:58: "out" at `cc`'s contacts of "out" on `t_out_cc` has no image under the symmetry statement at line 263 that compares it (in miller_ota on sky130A)
+miller_ota.stk:299:58: "out" at `cc`'s contacts of "out" on `t_out_cc` has no image under the symmetry statement at line 352 that compares it (in miller_ota on sky130A)
                 t_out_cc := track(wire("out", out_right, contacts(cc, "out"), layer = "m4")),
                                                          ^^^^^^^^^^^^^^^^^^^
-miller_ota.stk:223:45: "y" at `y` on `t_y_lane` has no image under the symmetry statement at line 263 that compares it (in miller_ota on sky130A)
+miller_ota.stk:300:45: "y" at `y` on `t_y_lane` has no image under the symmetry statement at line 352 that compares it (in miller_ota on sky130A)
                 t_y_lane := track(wire("y", y, y_lane, layer = "m4")),
                                             ^
-miller_ota.stk:223:48: "y" at `y_lane` on `t_y_lane` has no image under the symmetry statement at line 263 that compares it (in miller_ota on sky130A)
+miller_ota.stk:300:48: "y" at `y_lane` on `t_y_lane` has no image under the symmetry statement at line 352 that compares it (in miller_ota on sky130A)
                 t_y_lane := track(wire("y", y, y_lane, layer = "m4")),
                                                ^^^^^^
-miller_ota.stk:231:67: "y" at `y` on `t_y_load` has no image under the symmetry statement at line 263 that compares it (in miller_ota on sky130A)
-                t_y_load := track(wire("y", [contacts(load, "y"), y])),
-                                                                  ^
-miller_ota.stk:232:67: "x" at `x` on `t_x_load` has no image under the symmetry statement at line 263 that compares it (in miller_ota on sky130A)
-                t_x_load := track(wire("x", [contacts(load, "x"), x])),
-                                                                  ^
-miller_ota.stk:234:67: "y" at `y` on `t_y_driver` has no image under the symmetry statement at line 263 that compares it (in miller_ota on sky130A)
-                t_y_driver := track(wire("y", [gate(driver, "y"), y])),
-                                                                  ^
-miller_ota.stk:238:31: "y" at `y_lane` on `t_out_driver` has no image under the symmetry statement at line 263 that compares it (in miller_ota on sky130A)
+miller_ota.stk:301:43: "x" at `x_load` on `t_link` has no image under the symmetry statement at line 352 that compares it (in miller_ota on sky130A)
+                t_link := track(wire("x", x_load, x), wire("y", y, y_load)),
+                                          ^^^^^^
+miller_ota.stk:301:51: "x" at `x` on `t_link` has no image under the symmetry statement at line 352 that compares it (in miller_ota on sky130A)
+                t_link := track(wire("x", x_load, x), wire("y", y, y_load)),
+                                                  ^
+miller_ota.stk:301:65: "y" at `y` on `t_link` has no image under the symmetry statement at line 352 that compares it (in miller_ota on sky130A)
+                t_link := track(wire("x", x_load, x), wire("y", y, y_load)),
+                                                                ^
+miller_ota.stk:301:68: "y" at `y_load` on `t_link` has no image under the symmetry statement at line 352 that compares it (in miller_ota on sky130A)
+                t_link := track(wire("x", x_load, x), wire("y", y, y_load)),
+                                                                   ^^^^^^
+miller_ota.stk:309:46: "y" at `load1`'s contacts of "y" on `t_y_load1` has no image under the symmetry statement at line 352 that compares it (in miller_ota on sky130A)
+                t_y_load1 := track(wire("y", contacts(load1, "y"), y_load)),
+                                             ^^^^^^^^^^^^^^^^^^^^
+miller_ota.stk:309:68: "y" at `y_load` on `t_y_load1` has no image under the symmetry statement at line 352 that compares it (in miller_ota on sky130A)
+                t_y_load1 := track(wire("y", contacts(load1, "y"), y_load)),
+                                                                   ^^^^^^
+miller_ota.stk:310:46: "x" at `x_load` on `t_x_load1` has no image under the symmetry statement at line 352 that compares it (in miller_ota on sky130A)
+                t_x_load1 := track(wire("x", x_load, contacts(load1, "x"))),
+                                             ^^^^^^
+miller_ota.stk:310:54: "x" at `load1`'s contacts of "x" on `t_x_load1` has no image under the symmetry statement at line 352 that compares it (in miller_ota on sky130A)
+                t_x_load1 := track(wire("x", x_load, contacts(load1, "x"))),
+                                                     ^^^^^^^^^^^^^^^^^^^^
+miller_ota.stk:311:17: `load1`'s contacts of "x" in its left half has no image under the symmetry statement at line 352 that compares it (in miller_ota on sky130A)
+                load1 := row("M3 | M4", sd = "up", dummies = 1),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+miller_ota.stk:311:17: `load1`'s contacts of "y" in its right half has no image under the symmetry statement at line 352 that compares it (in miller_ota on sky130A)
+                load1 := row("M3 | M4", sd = "up", dummies = 1),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+miller_ota.stk:319:46: "y" at `load2`'s contacts of "y" on `t_y_load2` has no image under the symmetry statement at line 352 that compares it (in miller_ota on sky130A)
+                t_y_load2 := track(wire("y", contacts(load2, "y"), y_load)),
+                                             ^^^^^^^^^^^^^^^^^^^^
+miller_ota.stk:319:68: "y" at `y_load` on `t_y_load2` has no image under the symmetry statement at line 352 that compares it (in miller_ota on sky130A)
+                t_y_load2 := track(wire("y", contacts(load2, "y"), y_load)),
+                                                                   ^^^^^^
+miller_ota.stk:320:46: "x" at `x_load` on `t_x_load2` has no image under the symmetry statement at line 352 that compares it (in miller_ota on sky130A)
+                t_x_load2 := track(wire("x", x_load, contacts(load2, "x"))),
+                                             ^^^^^^
+miller_ota.stk:320:54: "x" at `load2`'s contacts of "x" on `t_x_load2` has no image under the symmetry statement at line 352 that compares it (in miller_ota on sky130A)
+                t_x_load2 := track(wire("x", x_load, contacts(load2, "x"))),
+                                                     ^^^^^^^^^^^^^^^^^^^^
+miller_ota.stk:321:17: `load2`'s contacts of "x" in its right half has no image under the symmetry statement at line 352 that compares it (in miller_ota on sky130A)
+                load2 := row("M4 | M3", sd = "up", dummies = 1),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+miller_ota.stk:321:17: `load2`'s contacts of "y" in its left half has no image under the symmetry statement at line 352 that compares it (in miller_ota on sky130A)
+                load2 := row("M4 | M3", sd = "up", dummies = 1),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+miller_ota.stk:322:47: "y" at `driver`'s gate straps of "y" on `t_y_driver` has no image under the symmetry statement at line 352 that compares it (in miller_ota on sky130A)
+                t_y_driver := track(wire("y", gate(driver, "y"), y_load)),
+                                              ^^^^^^^^^^^^^^^^^
+miller_ota.stk:322:66: "y" at `y_load` on `t_y_driver` has no image under the symmetry statement at line 352 that compares it (in miller_ota on sky130A)
+                t_y_driver := track(wire("y", gate(driver, "y"), y_load)),
+                                                                 ^^^^^^
+miller_ota.stk:326:31: "y" at `y_lane` on `t_out_driver` has no image under the symmetry statement at line 352 that compares it (in miller_ota on sky130A)
                     wire("y", y_lane, contacts(rz, "y"), layer = "m4"),
                               ^^^^^^
-miller_ota.stk:238:39: "y" at `rz`'s contacts of "y" on `t_out_driver` has no image under the symmetry statement at line 263 that compares it (in miller_ota on sky130A)
+miller_ota.stk:326:39: "y" at `rz`'s contacts of "y" on `t_out_driver` has no image under the symmetry statement at line 352 that compares it (in miller_ota on sky130A)
                     wire("y", y_lane, contacts(rz, "y"), layer = "m4"),
                                       ^^^^^^^^^^^^^^^^^
-miller_ota.stk:243:21: "vss" at `vss_left` on `ground` has no image under the symmetry statement at line 263 that compares it (in miller_ota on sky130A)
+miller_ota.stk:331:21: "vss" at `vss_left` on `ground` has no image under the symmetry statement at line 352 that compares it (in miller_ota on sky130A)
                     vss_left,
                     ^^^^^^^^
-miller_ota.stk:379:9: "vss" at `ground`'s right end has no image under the symmetry statement at line 108 that compares it (in miller_ota on gf180mcuD)
+miller_ota.stk:469:9: "vss" at `ground`'s right end has no image under the symmetry statement at line 157 that compares it (in miller_ota on gf180mcuD)
         strap("vss", ground, vss_right, ground2, layer = "m2", when = gf180),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-miller_ota.stk:379:30: "vss" at `vss_right` on `ground` has no image under the symmetry statement at line 108 that compares it (in miller_ota on gf180mcuD)
+miller_ota.stk:469:30: "vss" at `vss_right` on `ground` has no image under the symmetry statement at line 157 that compares it (in miller_ota on gf180mcuD)
         strap("vss", ground, vss_right, ground2, layer = "m2", when = gf180),
                              ^^^^^^^^^
-miller_ota.stk:382:9: "vss" at `ground`'s right end has no image under the symmetry statement at line 263 that compares it (in miller_ota on sky130A)
+miller_ota.stk:472:9: "vss" at `ground`'s right end has no image under the symmetry statement at line 352 that compares it (in miller_ota on sky130A)
         strap("vss", ground, vss_right, ground3, layer = "m2", when = not gf180),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-miller_ota.stk:382:30: "vss" at `vss_right` on `ground` has no image under the symmetry statement at line 263 that compares it (in miller_ota on sky130A)
+miller_ota.stk:472:30: "vss" at `vss_right` on `ground` has no image under the symmetry statement at line 352 that compares it (in miller_ota on sky130A)
         strap("vss", ground, vss_right, ground3, layer = "m2", when = not gf180),
                              ^^^^^^^^^

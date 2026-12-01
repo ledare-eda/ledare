@@ -27,8 +27,11 @@ pictures, a picture per PDK, the last block that the rows engine drew: on
 gf180mcuD three frames of rows side by side, the matched core, the second stage
 in a well of its own and the compensation; on sky130A the core's one stack, the
 second stage split across its axis, and the compensation beside it (see
-[Layout](#layout)). The rows engine's layouts, measured below as they were, and
-its [layout findings](#layout-findings) record why that composition was needed.
+[Layout](#layout)); since 2026-12-01 its input pair and mirror are
+common-centroid quads, two rows each, which meet every rule of the sign-off (see
+[The common-centroid quads](#the-common-centroid-quads)). The rows engine's
+layouts, measured below as they were, and its
+[layout findings](#layout-findings) record why that composition was needed.
 
 - `miller_ota.schi`: the schematic
   ([schematic_format.md](../../docs/schematic_format.md)). The mirror's diode is
@@ -193,14 +196,15 @@ extraction.
   `2 * source_ratio / tail_ratio` times the mirror load's, preserving the DC
   balance. Finger counts are even and unit widths legal; finger width changes
   the device model as well as the drawing.
-- CC is 14.615 × 26 µm, about 0.773 pF, matched on the 5 nm grid to the 19.5 µm
+- CC is 12.655 × 30 µm, about 0.773 pF, matched on the 5 nm grid to the 19.5 µm
   square that the 1 pF sweep chose against the original 20 µm square. It
   balances phase margin at low capacitance against bandwidth at high
   capacitance; drawing it taller and narrower uses the height freed by laying RZ
-  across (90°) while stopping at 26 µm to keep an `m4` lane below the cell's top
-  edge (see [Layout](#layout)). Halving the load did not justify halving CC or
-  current: the first stage, its mirror pole and the feedback network still
-  matter.
+  across (90°), and since the quads the core's taller height, up to the 30 µm
+  that SkyWater's MIM allows (14.615 × 26 µm before, stopped there to keep an
+  `m4` lane below the cell's top edge; see [Layout](#layout)). Halving the load
+  did not justify halving CC or current: the first stage, its mirror pole and
+  the feedback network still matter.
 - RZ is three parallel 4.3 µm poly strips, about 1.8 kΩ in total, laid across
   (90°) under CC on sky130A (and turned over, 180°, on gf180mcuD). The model's
   head contribution gives short strips a larger relative global resistance
@@ -629,6 +633,58 @@ diffusion within sky130A's 6 µm of a tap (see
 At the least widths, as the port drew them, they were 1934 and 1240 µm², 11.2 %
 and 14.1 % smaller than the rows engine's layouts, 2177 and 1443 µm², which the
 sections after [Before and after](#before-and-after) describe as they were.
+
+### The common-centroid quads
+
+Since the sign-off rework (2026-12-01) the input pair and the mirror are quads,
+two rows each, in both cores, and every rule of the sign-off is met on both
+PDKs; the cells are **57.24 × 55.85 µm (3197 µm²) on gf180mcuD** and **31.49 ×
+40.61 µm (1279 µm²) on sky130A**, against the 3500 µm² limit.
+
+- **The pair** is `M1 M2 | M1 M2` over `M2 M1 | M2 M1`, two fingers a place, a
+  dummy at each row's end: four places a member, a common centroid with equal
+  second moments, the precise level's, which one mirrored row of two places a
+  member couldn't give (centroids 3.12 µm apart on sky130A, 4.32 µm on
+  gf180mcuD). The upper row turns its sources and drains down and the lower row
+  up, to one channel between them of five tracks, `x1`, `y1`, `tail`, `x2`,
+  `y2`, each row's drains on its own side of `tail`, and a `mirror_y` over the
+  two rows, `x` paired with `y`, holds them alike: each drain's track runs
+  beside `tail` once near and once far, and each column crosses `tail` once. So
+  M1's drain and M2's couple to `tail` alike, 0.4183 against 0.4177 fF per
+  finger on sky130A and 0.4956 against 0.4951 on gf180mcuD, where the single
+  row's channel, `x` between `y` and `tail`, had `x` 20 % above `y`. `x`'s and
+  `y`'s columns land in the channel's middle and leave it down through the lower
+  row, over its contacts, to a link track below the pair; columns beside the
+  mirror's rows carry them on. The pair states
+  `same_metal(["M1", "M2"], coverage = "equal")`: with two cuts at every via the
+  lowering otherwise stood `x`'s column over M1's gates in the lower row on
+  sky130A, 6.4 % of their area against M2's 1.2 %.
+- **The mirror** is `M3 | M4` over `M4 | M3`, two fingers a place sharing their
+  drain, so that every finger has a gate on each side and the rows end on `vss`,
+  where one finger a place ended a diffusion at every finger; a `vss` tap row
+  stands between its rows (`mid`), for sky130A's 6 µm, and on gf180mcuD because
+  its butted rows can't stand beside each other.
+- **gf180mcuD's core** has a well tap between the tail and the pair
+  (`well_tail`), as sky130A's has: it holds the pair's well's tap contacts to
+  GF180MCU's LU.7 (2.6 % without it), lets the tail's row be butted (LU.8, with
+  M7's rows, which the block declined for 1.5 % of its area before), and keeps
+  `ibias`'s gate access apart from the inputs'. `ibias`'s run to the second
+  stage over the right half has a mirror image over the left, a free end that
+  the core's `mirror_x` places, without which `inn` coupled 0.37 fF to `ibias`
+  against `inp`'s 0.32; `tail`'s columns stand outside the inputs', which
+  screens them alike from the `vdd` and `vss` columns beyond.
+- **No single cuts.** The diagram states none: every connection holds two cuts
+  on both PDKs, which the gf180mcuD cell pays for with 2.6 µm of height.
+- **CC is taller and narrower** (the user's suggestion), as the quads made the
+  cores taller: 6.805 × 47 µm on gf180mcuD (from 18 × 18), 662.1 fF against
+  661.9 by GF's model, and 12.655 × 30 µm on sky130A (from 14.615 × 26), 773.4
+  fF either way, 30 µm being the most that SkyWater's MIM allows.
+
+Of the 24 size variants that framework_tests draws, the diagram draws 13 (11
+before): the mirror's twice the fingers or the length on both PDKs now draw, and
+sky130A's pair at twice its fingers or length no longer does, as its inputs'
+columns then find no room between the pair's rows and the `vdd` columns within
+the top rail.
 
 ### The stick diagram
 
@@ -1954,8 +2010,11 @@ the load's taps set the rails' width, and the solver finds the right-hand
 landing 0.565 µm past the rail's end. The tail's row, M5, stands beside the
 input pair's, PMOS beside PMOS, which a butted row may not, and the second
 stage's source rows, M7, butted, made the picture's cell 1.5 % larger (2234
-against 2202 µm²), which the block declines (its exceptions file). sky130A
-answers LU.8 unchecked.
+against 2202 µm²), which the block declined (its exceptions file) until the
+quads, since which a well tap stands between the tail and the pair on gf180mcuD
+too and both rows are butted (see
+[The common-centroid quads](#the-common-centroid-quads)). sky130A answers LU.8
+unchecked.
 
 ### Single cuts
 
@@ -2020,18 +2079,22 @@ M6 isn't in a group with the mirror, though its density against the mirror's
 sets the offset without mismatch (Design): on gf180mcuD it is 0.5 µm long where
 the mirror is 1 µm, so they aren't of one unit.
 
-What the layout meets (`:miller_ota_<pdk>_matching`; the rules that each group
-falls short of are those that `known_violation` in its exceptions file lists):
+What the layout meets (`:miller_ota_<pdk>_matching`), on both PDKs, since the
+pair and the mirror are quads (see
+[The common-centroid quads](#the-common-centroid-quads)):
 
-| Group | Level | Meets | Falls short of |
-| -- | -- | -- | -- |
-| M1, M2 | precise | moderate | common centroid (centroids 3.12 µm apart along x on sky130A, 4.32 µm on gf180mcuD) |
-| M3, M4 | precise | moderate | common centroid (2.56 and 3.04 µm) |
-| M8, M5 | minimal | minimal |  |
-| M8, M5, M7 | minimal without same well | minimal without same well |  |
+| Group | Level | Meets |
+| -- | -- | -- |
+| M1, M2 | precise | precise |
+| M3, M4 | precise | precise |
+| M8, M5 | minimal | minimal |
+| M8, M5, M7 | minimal without same well | minimal without same well |
 
-The pair and the mirror meet every rule of moderate on both PDKs, with a dummy
-at each end of their rows (finding 8): two places per member in one mirrored row
+The rest of this section, and the same coupling after layout below, describe the
+single mirrored rows as they were before the quads, which fell short of a common
+centroid, and the pair of its same coupling, both listed then. The pair and the
+mirror met every rule of moderate on both PDKs, with a dummy at each end of
+their rows (finding 8): two places per member in one mirrored row
 (`M1 M2 | M1 M2`), whose centroids are 3.12 and 2.56 µm apart on sky130A (0.27
 and 0.29 of the group's extent), half of each member's fingers with their source
 on the left, and each member's gates under the same metal, their own nets': in
@@ -2544,3 +2607,37 @@ What a foundry's sign-off asks of the block, a line per check on each PDK, with
 what checked it and what came of it, is in its sign-off table, which
 `bazel run //blocks/miller_ota:miller_ota_signoff_table` prints
 ([Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)).
+Every rule's line is OK on both PDKs since the quads (see
+[The common-centroid quads](#the-common-centroid-quads)); its exceptions file
+lists no rule's shortfall, and declines one guideline, gf180mcuD's source's
+distance to its taps for the input pair.
+
+### The input's excursion and V_GB on sky130A
+
+In the slewing activity the switched-capacitor stage's step kicks `inn` below
+`vss`, -0.462 V at fs with passives hl, for a fraction of a nanosecond in each
+period, which put M1's gate 2.411 V below its n-well, on `vdd`, 1.24 of Ledare's
+rough estimate of a gate-to-body figure for sky130A, 1.95 V, SKY130's V_GS
+figure held to the body as GF180MCU's and IHP's limits for a device's life hold
+it (`ledare/pdk/sky130A_estimates.txtpb`). The exceptions file listed it.
+
+Here the rule falls short, not the block. The excursion is the stage's, not the
+bench's: a step of the sampling capacitor's plate divides onto `inn` through the
+feedback capacitor before the amplifier can answer, whatever its edge. While it
+lasts M1 conducts the whole tail current, its channel inverted between its gate
+and its n-well, so that its oxide sees V_GS, about 1.66 V, which the check holds
+to 1.95 V apart; and SkyWater's own ranges for pfet_01v8, where its models are
+valid, take V_GS to -1.95 V and V_BS to +1.95 V together, a gate 3.9 V below its
+body, which no figure of SkyWater's narrows. So the block holds its core PMOS's
+V_GB to 3.9 V in place of the estimate (`estimate_overrides` in `BUILD.bazel`),
+and its sign-off line says so.
+
+Tying the pair's bodies to their sources, as the folded cascode does, keeps V_GB
+within the estimate as it stands (V_GB is then V_SG), and was tried: the body
+effect it removes is what holds M2's drain out of its linear region with the
+output at its range's low end, where `y` stands high, and without it the gain
+there fell to 51.3 dB at sf, 125 °C and 1.62 V before layout, against 54.2 dB;
+it also puts an n-well on a signal net, which the well bias's LU.9 asks against.
+Ledare's estimate itself would be the place to fix this for every block (holding
+V_GB only where the channel isn't inverted, or by SkyWater's ranges together),
+which this block leaves as a follow-up.

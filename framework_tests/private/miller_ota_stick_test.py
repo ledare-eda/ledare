@@ -12,7 +12,7 @@ or from a copy changed in memory:
 - its frames per PDK, three on gf180mcuD and two on sky130A, by the
   frames' `when`, the compensation's capacitor and resistor rows among
   them, placed natively, which draw none of the routing's lower layers;
-- its techniques: `clear` over the input pair's row and the mirror's,
+- its techniques: `clear` over the input pair's rows and the mirror's,
   which the front end checks against the diagram, refusing sky130A's out
   column written within the rows' ends (`finish`'s refusal of ibias's
   metal over the mirror in the drawn cell is stated_techniques_test's);
@@ -111,24 +111,27 @@ def _drawn(name: str) -> diagram_drawer.DrawnLayout:
     return _layout().draw(params(name), pdks.load(name))
 
 
-# sky130A's out column left of the core, between the rows' left ends and
-# the input pair's, which a test below moves within the pair's and the
-# mirror's.
+# sky130A's out column left of the core, between the rails' left ends and
+# the vdd column, which a test below moves within the input pair's rows and
+# the mirror's.
 _OUT_COLUMN = (
     "                out_left := column(\n"
     '                    "out",\n'
-    "                    unordered = [top, source, well_tail, well, substrate, ground],\n"
+    "                    unordered = [top, source, well_tail, well, substrate, mid, ground],\n"
     '                    to = ["top", "bottom"],\n'
     "                    pin = True,\n"
     "                ),\n"
 )
-_OUT_LEFT = (
-    "                left_end(top, source, well_tail, well, substrate, ground),\n"
-    + _OUT_COLUMN
-    + "                left_end(input),\n"
+_RAILS_END = (
+    "                left_end(top, source, well_tail, well, substrate, mid, ground),\n"
 )
-_LEFT_ENDS = "                left_end(top, source, well_tail, input, well, substrate, ground),\n"
-_TAIL_END = "                left_end(tail, load, driver),\n"
+# The quads' left ends in sky130A's core, after its tail and x columns, which
+# gf180mcuD's core writes otherwise.
+_QUADS_END = (
+    '                tail_left := column("tail"),\n'
+    '                x_load := column("x"),\n'
+    "                left_end(quad1, quad2, load1, load2),\n"
+)
 
 
 class MillerOtaFramesTest(unittest.TestCase):
@@ -158,13 +161,13 @@ class MillerOtaFramesTest(unittest.TestCase):
 
 class MillerOtaTechniquesTest(unittest.TestCase):
     def test_a_column_over_the_pair_breaks_clear(self) -> None:
-        # sky130A's out column written right of the rows' left ends, where
-        # it stands within the input pair's row and the mirror's, which
+        # sky130A's out column written right of the input pair's and the
+        # mirror's left ends, where it stands within their rows, which
         # `clear` keeps to their own nets: the front end refuses the
         # diagram before any row is declared.
-        text = _changed(_OUT_LEFT, _LEFT_ENDS)
-        assert text.count(_TAIL_END) == 1
-        moved = text.replace(_TAIL_END, _TAIL_END + _OUT_COLUMN)
+        text = _changed(_RAILS_END + _OUT_COLUMN, _RAILS_END)
+        assert text.count(_QUADS_END) == 1
+        moved = text.replace(_QUADS_END, _QUADS_END + _OUT_COLUMN)
         with self.assertRaises(diagram.DiagramError) as raised:
             _layout(moved).draw(params("sky130A"), pdks.load("sky130A"))
         self.assertEqual(raised.exception.stage, "declarations")

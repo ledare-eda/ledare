@@ -62,6 +62,19 @@ _SPEC_OF_DATA = spec_of_data(
 ledare_block(
     name = "miller_ota",
     srcs = [],
+    # The core PMOS's gate-to-body voltage on sky130A, held to the figure
+    # that SkyWater's own ranges give it rather than to Ledare's estimate,
+    # V_GS's 1.95 V: the switched-capacitor stage's step kicks inn below vss
+    # while M1 conducts strongly, so its channel, not its n-well, faces its
+    # gate (README.md, "Sign-off").
+    estimate_overrides = {
+        "sky130A": {
+            "estimated_gate_body_voltage": {
+                "value": {"core: pmos": 3.9},
+                "why": "SkyWater's ranges for pfet_01v8, where its models are valid, take V_GS to -1.95 V and V_BS to +1.95 V together, a gate 3.9 V below its body, and the voltage check holds V_GS and the body's bias to those figures apart; Ledare's estimate holds V_GB to V_GS's figure, as GF180MCU's and IHP's limits for a device's life do, but here only the input pair's gate passes it, when the switched-capacitor stage's step kicks inn below vss for a fraction of a nanosecond in each period with M1 strongly on, its channel inverted between its gate and its n-well, so that its oxide sees V_GS, which stays within 1.95 V; tying the pair's bodies to their sources would keep V_GB within the estimate, but takes the body effect that holds M2's drain out of its linear region with the output at its range's low end, where the gain then falls short (README.md, \"Sign-off\")",
+            },
+        },
+    },
     exceptions = "miller_ota_exceptions.txtpb",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "miller_ota.stk",
