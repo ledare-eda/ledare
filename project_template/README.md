@@ -1,9 +1,9 @@
 # Ledare project template
 
 Use these files to get started with
-[Ledare](https://github.com/ledare-eda/ledare) in your own Bazel project. Bazel
-fetches and builds the EDA toolchain and PDKs automatically (Linux x86-64 and
-Apple Silicon macOS), so no host-installed EDA tools are required.
+[Ledare](https://github.com/ledare-eda/ledare). Bazel fetches and builds the EDA
+toolchain and PDKs automatically (Linux x86-64 and Apple Silicon macOS), so no
+host-installed EDA tools are required.
 
 ## Quick-start guide
 
