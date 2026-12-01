@@ -20,7 +20,7 @@ from python.runfiles import runfiles
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
-from ledare.sim import netlister
+from ledare.sim.compile import netlister_testing
 
 
 def _binary() -> Path:
@@ -213,7 +213,7 @@ class CardNamesTest(unittest.TestCase):
     def test_every_kind_is_named_as_the_netlister_writes_it(self) -> None:
         for name, pdk in _pdks():
             package = _package(pdk)
-            written = _written(netlister.circuit(package, pdk))
+            written = _written(netlister_testing.circuit(package, pdk))
             named = _named(package, pdk)
             with self.subTest(pdk=name):
                 for module in package.modules:

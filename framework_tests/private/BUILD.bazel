@@ -870,7 +870,7 @@ py_test(
         "//ledare/pdk:gf180mcuD",
         "//ledare/schematic",
         "//ledare/sim:mismatch",
-        "//ledare/sim:netlister",
+        "//ledare/sim/compile:netlister_testing",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
@@ -3817,8 +3817,8 @@ spec_view_actions_test(
 )
 
 # First-round `Requests` of real schematic and post-layout pools (built by
-# `LedareRunnerPlan` without simulating), for `probed_parity_test`.
-_PROBED_POOLS = {
+# `LedareRunnerPlan` without simulating), for `pool_views_test`.
+_VIEWED_POOLS = {
     "buffer_sky130A_postlayout": "//blocks/buffer:buffer_sky130A_postlayout_simulations",
     "buffer_sky130A_schematic": "//blocks/buffer:buffer_sky130A_simulations",
     "double_tail_gf180mcuD_postlayout": "//blocks/double_tail:double_tail_gf180mcuD_postlayout_simulations",
@@ -3832,21 +3832,22 @@ _PROBED_POOLS = {
 
 [
     pool_first_requests(
-        name = "probed_first_" + name,
+        name = "viewed_first_" + name,
         testonly = True,
         pool = pool,
     )
-    for name, pool in _PROBED_POOLS.items()
+    for name, pool in _VIEWED_POOLS.items()
 ]
 
-# Holds the runner's Rust probe walk (`decode.probed`) to Python's
-# `ledare.sim.simulator.probed` on real blocks' fixtures, schematic and
-# post-layout extracted, across sky130A and gf180mcuD.
+# The views of nine real pools' first rounds, and the probe walk on their
+# fixtures and on dac_comparator's generated extractions, held to what
+# ledare/sim/simulator.py's walk answered on main, recorded there before step
+# 8 of proposals/measurement_api.md deleted it.
 py_test(
-    name = "probed_parity_test",
+    name = "pool_views_test",
     size = "small",
-    srcs = ["probed_parity_test.py"],
-    data = [":probed_first_" + name for name in sorted(_PROBED_POOLS)] + [
+    srcs = ["pool_views_test.py"],
+    data = [":viewed_first_" + name for name in sorted(_VIEWED_POOLS)] + [
         "//blocks/dac_comparator:dac_comparator_gf180mcuD_extracted_for_framework_tests",
         "//blocks/dac_comparator:dac_comparator_gf180mcuD_schematic_circuit.binpb",
         "//blocks/dac_comparator:dac_comparator_sky130A_extracted_for_framework_tests",
@@ -3858,16 +3859,17 @@ py_test(
         "DAC_COMPARATOR_SKY130A_SCHEMATIC": "$(rlocationpath //blocks/dac_comparator:dac_comparator_sky130A_schematic_circuit.binpb)",
         "DAC_COMPARATOR_SKY130A_SPICE": "$(rlocationpath //blocks/dac_comparator:dac_comparator_sky130A_extracted_for_framework_tests)",
         "POOL_FIRST_FILES": " ".join([
-            "$(rlocationpaths :probed_first_" + name + ")"
-            for name in sorted(_PROBED_POOLS)
+            "$(rlocationpaths :viewed_first_" + name + ")"
+            for name in sorted(_VIEWED_POOLS)
         ]),
     },
     deps = [
         "//blocks/strongarm:decision_threshold_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:pdk_py_pb2",
-        "//ledare/schematic",
-        "//ledare/sim:simulator",
+        "//ledare/pdk:sky130A",
         "//ledare/sim/compile:compile_py_pb2",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements:protocol_py_pb2",

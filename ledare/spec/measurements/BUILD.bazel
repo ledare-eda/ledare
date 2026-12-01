@@ -333,7 +333,6 @@ py_test(
         "//ledare/sim:gradient",
         "//ledare/sim:mismatch",
         "//ledare/sim:session_py_pb2",
-        "//ledare/sim:simulator",
         "//ledare/sim/compile:compile_py_pb2",
         "//ledare/spec:conditions",
         "//ledare/spec:preparation_py_pb2",
@@ -350,6 +349,7 @@ py_test(
     size = "small",
     srcs = ["program_test.py"],
     data = [
+        "//ledare/pdk:cell_devices",
         "//ledare/spec/measurements/library:amplifier_offset_description",
         "//ledare/spec/measurements/library:amplifier_offset_program",
     ],
@@ -365,7 +365,6 @@ py_test(
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/quantity",
         "//ledare/schematic",
-        "//ledare/sim:simulator",
         "//ledare/sim/compile:compile_py_pb2",
         "//ledare/spec:conditions",
         "//ledare/spec:measurement_py_pb2",

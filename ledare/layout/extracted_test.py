@@ -17,8 +17,7 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
 from ledare.signoff import verification_pb2
-from ledare.sim import netlister
-from ledare.sim.netlister import NetlistError
+from ledare.sim.compile import netlister_testing
 
 
 def _schematic(pdk: pdk_lib.Pdk) -> Block:
@@ -91,7 +90,9 @@ C0 y vss 1f
         )
         bench.add("V1", parts.vsource(1.0), p="vdd", n="gnd")
         bench.add("V2", parts.vsource(0.5), p="in", n="gnd")
-        text = netlister.circuit(bench.build("bench", [ground("gnd")]).package, None)
+        text = netlister_testing.circuit(
+            bench.build("bench", [ground("gnd")]).package, None
+        )
         name = f"{self.schematic.name}_extracted"
         self.assertIn(f"XDUT out in vdd 0 {name}\n", text)
         # The netlister writes the .subckt card on one line.
@@ -160,15 +161,15 @@ C0 y vss 1f
         ):
             bench.add(name, dut, a=f"a{name}", y=f"y{name}", vdd="vdd", vss="gnd")
         package = bench.build("bench", [ground("gnd")]).package
-        text = netlister.circuit(package, self.pdk.descriptor)
+        text = netlister_testing.circuit(package, self.pdk.descriptor)
         self.assertEqual(text.count(f".subckt {self.schematic.name} "), 1)
         self.assertEqual(text.count(f".subckt {self.schematic.name}_extracted "), 1)
         # Without the renaming, the netlist would define the subcircuit twice.
         for module in package.modules:
             if module.WhichOneof("body") == "external_spice":
                 module.external_spice.subckt = self.schematic.name
-        with self.assertRaisesRegex(NetlistError, "are both subcircuit"):
-            netlister.circuit(package, self.pdk.descriptor)
+        with self.assertRaisesRegex(ValueError, "are both subcircuit"):
+            netlister_testing.circuit(package, self.pdk.descriptor)
 
     def test_ends_is_renamed(self) -> None:
         spice = self.spice.replace(".ends\n", f".ends {self.schematic.name}\n")

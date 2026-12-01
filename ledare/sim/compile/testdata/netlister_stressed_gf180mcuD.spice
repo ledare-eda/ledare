@@ -1,0 +1,10 @@
+* SPDX-FileCopyrightText: Lumiary AB
+* SPDX-License-Identifier: GPL-3.0-only
+
+.subckt ext a b
+X0 b a b b nfet_03v3 w=1u l=2.8e-07 sa=3e-07 sb=3e-07 ledare_stress=0.5
+.ends
+
+* testbench bench_abb5bc3df15c
+XDUT a 0 ext
+VVA a 0 DC 1.0

@@ -1,0 +1,19 @@
+* SPDX-FileCopyrightText: Lumiary AB
+* SPDX-License-Identifier: GPL-3.0-only
+
+.subckt cell_2dc0fca4aeb4 in out vdd vss
+XX1 in vss child_435c60fde039
+XX2 out vdd child_435c60fde039
+XMN out in vss vss nfet_03v3 w=0.44u l=0.28u nf=2 m=1 ad=0.1144p pd=1.48u as=0.1936p ps=2.64u par=1
+XMP out in vdd vdd pfet_03v3 w=0.44u l=0.28u nf=2 m=1 ad=0.1144p pd=1.48u as=0.1936p ps=2.64u par=1
+.ends cell_2dc0fca4aeb4
+
+.subckt child_435c60fde039 a b
+XR a b b ppolyf_u_1k r_width=1u r_length=1u m=1
+.ends child_435c60fde039
+
+* testbench bench_82c46faf5798
+XDUT in out vdd 0 cell_2dc0fca4aeb4
+CCL out 0 1e-15
+VVDD vdd 0 DC 1.8
+VVIN in 0 DC 0.9

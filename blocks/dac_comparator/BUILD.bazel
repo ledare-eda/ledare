@@ -77,7 +77,7 @@ alias(
 )
 
 # Multi-level extracted SPICE exposed only to framework_tests's
-# probed_parity_test (framework_tests/README.md).
+# pool_views_test (framework_tests/README.md).
 alias(
     name = "dac_comparator_gf180mcuD_extracted_for_framework_tests",
     testonly = True,

@@ -52,7 +52,8 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import section_files
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
-from ledare.sim import kernel, netlister
+from ledare.sim import kernel
+from ledare.sim.compile import netlister_testing
 
 # The characters of a name and of a node, but for their first, by the case
 # of their letters.
@@ -206,7 +207,7 @@ def _deck(
     bench.add("VA", parts.vsource(1.0), p="a", n="gnd")
     bench.add("DUT", dut, a="a", b="gnd")
     package = bench.build("bench", [ground("gnd")]).package
-    circuit = netlister.circuit(
+    circuit = netlister_testing.circuit(
         package,
         pdk.descriptor if pdk is not None else None,
         stress_scales=None if scale is None else {dut.name: scale},
@@ -232,7 +233,7 @@ def _numbers(kind: str) -> list[str]:
 def _refused(module: str, cards: list[str], pdk: pdk_lib.Pdk | None) -> str:
     """The netlister's refusal of module `module` of `cards`."""
     try:
-        netlister.circuit(
+        netlister_testing.circuit(
             _deck_package(_block(module, ["a", "b"], cards)),
             pdk.descriptor if pdk is not None else None,
             stress_scales={module: 1.0}
@@ -240,7 +241,7 @@ def _refused(module: str, cards: list[str], pdk: pdk_lib.Pdk | None) -> str:
             and pdk.descriptor.simulation.HasField("stress_subcircuits")
             else None,
         )
-    except netlister.NetlistError as error:
+    except ValueError as error:
         return str(error)
     raise AssertionError(f"the netlister writes {cards}")
 
