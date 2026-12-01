@@ -6,7 +6,7 @@
 // and sign-off file, which hold the PDK's answers alone. Each fills a
 // figure that the PDK answers unchecked, or data that its models lack,
 // never what they give; every result that rests on one names it, and how
-// far to trust it (docs/decisions/pdks_and_tools.md,
+// far to trust it (docs/internal/decisions/pdks_and_tools.md,
 // "Estimates"). Each is compiled to a binary of its own,
 // `<pdk>_<name>.binpb`, of which a build step extracts the part that a
 // program reads and names to load (estimates.py). pdk.proto and

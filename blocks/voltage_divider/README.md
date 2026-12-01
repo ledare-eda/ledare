@@ -14,8 +14,8 @@ chains follow from the parameters
   evaluates, with no Python of the block's. The unit resistors are a matched
   group at the moderate level, as resistors that set a ratio are (see "Matching
   helpers and overrides" in `docs/intents.md` and "Blocks declare their groups
-  at the levels their targets ask for" in `docs/decisions/blocks.md`). The
-  layout and the tests import its generator from the module that the build
+  at the levels their targets ask for" in `docs/internal/decisions/blocks.md`).
+  The layout and the tests import its generator from the module that the build
   writes, `blocks.voltage_divider.voltage_divider`, and read the chain's nets
   from its circuit.
 - `voltage_divider.bench`: the bench, as data

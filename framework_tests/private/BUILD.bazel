@@ -3426,7 +3426,7 @@ _LAYOUT_VIEWS = [
 # where it may stand; Logical stands every pair that the lowering mirrors
 # mirrored, a row's contacts in their order, and reports no conflict, on every
 # block's view, read from its page and its summary (layout_view_regions_test.py;
-# docs/decisions/layout_library.md, "The layout view draws where a free item
+# docs/internal/decisions/layout_library.md, "The layout view draws where a free item
 # may stand ..." and "The Logical placement across is solved exactly ...").
 # Its views are built by the blocks' layout actions, which other tests build
 # too.

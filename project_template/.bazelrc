@@ -15,7 +15,7 @@
 # commented out, and says what it needs or does: uncomment it once your
 # project has that, or wants it. Every line but the
 # required one is optional: Ledare works without it, at worst without what
-# it buys. What belongs here: docs/decisions/blocks.md, "Ledare is a Bazel
+# it buys. What belongs here: docs/internal/decisions/blocks.md, "Ledare is a Bazel
 # module that other projects use, ...".
 #
 # Labels below name Ledare's module by its module name, `ledare`

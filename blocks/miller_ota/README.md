@@ -480,8 +480,9 @@ SKY130 parameters.
   on gf180mcuD (66.6° and 66.6° after layout), and at most about 92° and 80°.
   That margin doesn't cover much of the resistor's and the capacitor's spread
   (below), which the spec doesn't vary, as its tests name no passive corner and
-  so measure with typical resistors and capacitors (`docs/decisions/specs.md`,
-  "A test names the passive corners at which it measures, ...").
+  so measure with typical resistors and capacitors
+  (`docs/internal/decisions/specs.md`, "A test names the passive corners at
+  which it measures, ...").
 - **The second stage's current sets the rising slew rate.** As the output rises,
   M7 charges the load and CC, and the stage's feedback network, so
   `source_ratio` sets how fast; as it falls, M6, whose gate the first stage
@@ -635,18 +636,18 @@ The block draws from `miller_ota.stk` (proposals/done/stick_blocks.md, step 5),
 which holds both PDKs' constructions by frames per variant: gf180mcuD's `core`
 and sky130A's are alternatives of one label, each under its `when`, the second
 stage's frame is gf180mcuD's alone, and the compensation is shared
-(docs/decisions/routing.md, "A frame takes `when`, as an entry does, ..."). The
-sections below describe the pictures that it replaced, whose constructions it
-keeps. At the port its cells were 70.01 × 35.05 µm (2454 µm²) on gf180mcuD, 0.5
-% larger than the pictures' 2443 µm², and 41.67 × 31.41 µm (1309 µm²) on
-sky130A, 4.6 % smaller than 1373 µm². On 2026-11-26, laying RZ across (`90°`),
-drawing CC taller and narrower (`14.615 × 26 µm`) and closing `compensation_gap`
-to `0` on sky130A brought sky130A's cell to **33.445 × 31.435 µm (1051 µm²)**,
-19.7 % smaller than 1309 µm² (`gf180mcuD` is unchanged, 2346 µm²). Every
-expectation of the spec passes after layout (sky130A's gain at a low output
-54.75 dB, its tightest), and the sign-off's ratings are unchanged; gf180mcuD's
-route end pads (DMF.5) leave 28 landings without a pad since the lowering keeps
-their room (38 at the port), where the pictures left 26.
+(docs/internal/decisions/routing.md, "A frame takes `when`, as an entry does,
+..."). The sections below describe the pictures that it replaced, whose
+constructions it keeps. At the port its cells were 70.01 × 35.05 µm (2454 µm²)
+on gf180mcuD, 0.5 % larger than the pictures' 2443 µm², and 41.67 × 31.41 µm
+(1309 µm²) on sky130A, 4.6 % smaller than 1373 µm². On 2026-11-26, laying RZ
+across (`90°`), drawing CC taller and narrower (`14.615 × 26 µm`) and closing
+`compensation_gap` to `0` on sky130A brought sky130A's cell to **33.445 × 31.435
+µm (1051 µm²)**, 19.7 % smaller than 1309 µm² (`gf180mcuD` is unchanged, 2346
+µm²). Every expectation of the spec passes after layout (sky130A's gain at a low
+output 54.75 dB, its tightest), and the sign-off's ratings are unchanged;
+gf180mcuD's route end pads (DMF.5) leave 28 landings without a pad since the
+lowering keeps their room (38 at the port), where the pictures left 26.
 
 **What it writes otherwise than the pictures:**
 
@@ -1150,8 +1151,8 @@ and 0.24 of the 500 µA where the models are valid, and 199.4 µA per µm on
 gf180mcuD (sf, passives lh, 125 °C, 3.63 V), 0.20 of HRES.11's 1 mA. Neither
 check holds a peak: the tests report it unchecked, as neither PDK's source says
 whether its figure is an average, an RMS or a peak
-(`docs/decisions/verification.md`, "A block's resistors are held to the PDK's
-current figure per µm of their width ...").
+(`docs/internal/decisions/verification.md`, "A block's resistors are held to the
+PDK's current figure per µm of their width ...").
 
 ### The bottom rails on one line
 

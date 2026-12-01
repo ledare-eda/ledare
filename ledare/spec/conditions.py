@@ -25,7 +25,7 @@ allow the devices of its class is capped there (`supply_cap`), on any PDK:
 `pvt`'s 1.1 of the nominal supply, and any scale of `supplies`, simulate at
 1.95 V on sky130A, 1.083 of its 1.8 V, beyond which SKY130's models of its
 core devices aren't valid, and at 1.1 of 3.3 V on gf180mcuD, its figure for
-their life (docs/decisions/specs.md, "A supply that a test states
+their life (docs/internal/decisions/specs.md, "A supply that a test states
 is capped at the highest that the PDK's voltage figures allow, ..."). A spec
 check's report states the cap, and which tests' supplies it lowered
 (`SpecReport.supply_cap`). A use's supplies (`use_supplies`), which the

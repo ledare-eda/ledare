@@ -8,7 +8,7 @@ nearest limits as the lowering orders against them, so the item, as the
 lowering placed it, stands within it, and so does it as Logical stands it,
 whose placement holds the orders, a row's contacts in their order, and stands
 a mirror pair mirrored about its axis, or reports the inputs that can't hold
-together (docs/decisions/layout_library.md, "The layout view draws where a free
+together (docs/internal/decisions/layout_library.md, "The layout view draws where a free
 item may stand ..." and "The Logical placement across is solved exactly ...").
 """
 

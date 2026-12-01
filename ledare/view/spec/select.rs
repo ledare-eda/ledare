@@ -17,7 +17,7 @@
 //! - `rest`, the table with "What the results rest on" open.
 //!
 //! The selectors of the sections that the view no longer has name the
-//! nearest thing of it (docs/decisions/specs.md): `expect:` a line;
+//! nearest thing of it (docs/internal/decisions/specs.md): `expect:` a line;
 //! `measurement:<name>` and `fixture:<name>`, the first line in the spec's
 //! order that the measurement or the fixture measures, under "How it is
 //! measured"; `state:`, `activity:` and `overview`, `rest`; `list:spec` and

@@ -22,7 +22,7 @@ substrate, which the top plate's parasitic capacitance is to.
   are a matched group at the precise level, as a DAC's are: their ratios set its
   linearity (see "Matching helpers and overrides" in `docs/intents.md` and
   "Blocks declare their groups at the levels their targets ask for" in
-  `docs/decisions/blocks.md`).
+  `docs/internal/decisions/blocks.md`).
 - `cdac.bench` and its type, CapacitorWeights
   (`measurements/capacitor_weights.py`): each bit's weight, the fraction of a
   step on its bottom plate that reaches the floating top plate, C_k / (C_total +
