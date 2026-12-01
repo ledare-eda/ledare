@@ -57,6 +57,7 @@ ledare_block(
     exceptions = "inverter_exceptions.txtpb",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "inverter.stk",
+    layout_golden = "inverter_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.inverter.InverterParameters",
     requirements_files = {

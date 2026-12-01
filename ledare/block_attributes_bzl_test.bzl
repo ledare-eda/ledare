@@ -9,7 +9,7 @@ layout_file.bzl's."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
 load("//ledare/pdk:pdks.bzl", "PDKS")
-load(":block_attributes.bzl", "children_problem", "processes_of")
+load(":block_attributes.bzl", "children_problem", "layout_golden_problem", "processes_of")
 
 visibility(["//ledare/..."])
 
@@ -209,6 +209,57 @@ def _children_impl(ctx):
 
 _children_test = unittest.make(_children_impl)
 
+def _layout_golden_impl(ctx):
+    """`layout_golden` is optional; `golden_spdx` requires `layout_golden`."""
+    env = unittest.begin(ctx)
+    for variant in (False, True):
+        asserts.equals(env, None, layout_golden_problem("x", False, None, None, variant = variant))
+        asserts.equals(env, None, layout_golden_problem("x", True, None, None, variant = variant))
+        asserts.equals(env, None, layout_golden_problem("x", True, "x_layout_golden.txtpb", None, variant = variant))
+        asserts.equals(env, None, layout_golden_problem("x", True, "golden/x_layout_golden.txtpb", "//tools/lint:gpl_3_golden_spdx", variant = variant))
+        for bad in (
+            "",
+            True,
+            "golden/*.txtpb",
+            "golden/x_?.txtpb",
+            "golden/[ab].txtpb",
+            ":x_layout_golden.txtpb",
+            "/x_layout_golden.txtpb",
+            "golden/",
+            "golden//x.txtpb",
+            "./x_layout_golden.txtpb",
+            "../x_layout_golden.txtpb",
+            "golden/../x_layout_golden.txtpb",
+        ):
+            asserts.equals(
+                env,
+                "layout_golden: x's layout_golden is %r, not a relative golden file path within its package (e.g. \"x_layout_golden.txtpb\")" % (bad,),
+                layout_golden_problem("x", True, bad, None, variant = variant),
+            )
+        asserts.equals(
+            env,
+            "golden_spdx: x has no layout golden to write a notice into",
+            layout_golden_problem("x", False, None, "//tools/lint:gpl_3_golden_spdx", variant = variant),
+        )
+        asserts.equals(
+            env,
+            "golden_spdx: x sets golden_spdx without layout_golden; set `layout_golden = \"x_layout_golden.txtpb\"` to pin a layout golden, or omit golden_spdx",
+            layout_golden_problem("x", True, None, "//tools/lint:gpl_3_golden_spdx", variant = variant),
+        )
+    asserts.equals(
+        env,
+        "layout_golden: x has no layout, whose golden this would be",
+        layout_golden_problem("x", False, "x_layout_golden.txtpb", None, variant = False),
+    )
+    asserts.equals(
+        env,
+        "layout_golden: x states has_layout = False, so it has no layout, whose layout_golden this would be",
+        layout_golden_problem("x", False, "x_layout_golden.txtpb", None, variant = True),
+    )
+    return unittest.end(env)
+
+_layout_golden_test = unittest.make(_layout_golden_impl)
+
 def block_attributes_bzl_test_suite(name):
     """The tests of block_attributes.bzl, `<name>_<case>` each, and `name`, a suite.
 
@@ -218,6 +269,7 @@ def block_attributes_bzl_test_suite(name):
     tests = {
         "block_processes": _block_processes_test,
         "children": _children_test,
+        "layout_golden": _layout_golden_test,
         "pdks": _pdks_test,
         "values": _values_test,
         "variant_processes": _variant_processes_test,

@@ -168,8 +168,9 @@ respective APIs.
 
 Every shape has a net. Connection checks catch shorts, opens and conductors that
 connect nothing while a layout is made; DRC, LVS, geometric matching, extracted
-electrical checks and the post-layout spec check different properties. Golden
-hashes make changes to what a layout draws visible in review.
+electrical checks and the post-layout spec check different properties. Optional
+golden hashes (`layout_golden`) can pin what a layout draws so geometry changes
+are visible in review.
 
 ## Where layout is going: techniques stated, not drawn
 

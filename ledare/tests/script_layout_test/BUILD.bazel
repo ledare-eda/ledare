@@ -68,6 +68,7 @@ ledare_block(
     exceptions = "exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "drawn.stk.star",
+    layout_golden = "drawn_layout_golden.txtpb",
     parameters_files = _DRAWN_PARAMETERS,
     parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
     schematic = "drawn.schi.star",
@@ -105,6 +106,7 @@ ledare_variant(
     block = ":drawn",
     exceptions = "exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout_golden = "drawn_variant_layout_golden.txtpb",
     parameters = {
         pdk: {
             "fingers": 2,
@@ -135,6 +137,7 @@ ledare_variant(
     block = ":drawn",
     exceptions = "exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout_golden = "drawn_abutting_layout_golden.txtpb",
     parameters = {
         pdk: {"abut": True}
         for pdk in ("gf180mcuD", "sky130A")
@@ -324,6 +327,7 @@ ledare_block(
     exceptions = "exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "paired.stk.star",
+    layout_golden = "paired_layout_golden.txtpb",
     parameters = {
         pdk: {"single_cuts": [{
             "nets": [
@@ -474,6 +478,7 @@ ledare_block(
     exceptions = "exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "stacked.stk.star",
+    layout_golden = "stacked_layout_golden.txtpb",
     parameters = {
         "gf180mcuD": {"single_cuts": [{
             "nets": ["q"],
@@ -525,6 +530,7 @@ ledare_block(
     exceptions = "exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "placing.stk",
+    layout_golden = "placing_layout_golden.txtpb",
     # None of its own: its child's are all its parameters.
     parameters = {
         "gf180mcuD": {},
@@ -658,6 +664,7 @@ ledare_block(
     exceptions = "exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "drawn_cut.stk.star",
+    layout_golden = "drawn_cut_layout_golden.txtpb",
     parameters_files = _DRAWN_PARAMETERS,
     parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
     schematic = "drawn_cut.schi.star",
@@ -681,6 +688,7 @@ ledare_block(
     exceptions = "exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "drawn_turned.stk.star",
+    layout_golden = "drawn_turned_layout_golden.txtpb",
     parameters_files = _DRAWN_PARAMETERS,
     parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
     schematic = "drawn_turned.schi.star",
@@ -706,6 +714,7 @@ ledare_block(
     exceptions = "exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "drawn_nested.stk.star",
+    layout_golden = "drawn_nested_layout_golden.txtpb",
     parameters_files = _DRAWN_PARAMETERS,
     parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
     schematic = "drawn_nested.schi.star",
@@ -738,6 +747,7 @@ ledare_block(
     exceptions = "exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "cut_across.stk.star",
+    layout_golden = "cut_across_layout_golden.txtpb",
     # Two fingers of drawn's widths, so that each transistor's one drain
     # stands under its gate's access, at its middle, where the block joins
     # upper's drains straight down to lower's gates.
@@ -807,6 +817,7 @@ ledare_variant(
     block = ":drawn_nested",
     exceptions = "exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout_golden = "drawn_nested_flat_layout_golden.txtpb",
     parameters = {
         pdk: {"flat": True}
         for pdk in ("gf180mcuD", "sky130A")
@@ -822,6 +833,7 @@ ledare_block(
     exceptions = "exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "quarter.stk.star",
+    layout_golden = "quarter_layout_golden.txtpb",
     parameters_files = _DRAWN_PARAMETERS,
     parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
     schematic = "quarter.schi.star",
@@ -848,6 +860,7 @@ ledare_block(
     exceptions = "exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "diode_row.stk.star",
+    layout_golden = "diode_row_layout_golden.txtpb",
     parameters_files = _DRAWN_PARAMETERS,
     parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
     schematic = "diode_row.schi.star",
@@ -933,6 +946,7 @@ ledare_block(
     exceptions = "exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "sliced.stk.star",
+    layout_golden = "sliced_layout_golden.txtpb",
     parameters_files = _DRAWN_PARAMETERS,
     parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
     schematic = "sliced.schi.star",
@@ -959,6 +973,7 @@ ledare_block(
     exceptions = "exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "paired_list.stk.star",
+    layout_golden = "paired_list_layout_golden.txtpb",
     parameters = {
         pdk: {"single_cuts": [{
             "nets": [
@@ -996,6 +1011,7 @@ ledare_block(
     exceptions = "exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "sliced_row.stk.star",
+    layout_golden = "sliced_row_layout_golden.txtpb",
     parameters = {
         pdk: {}
         for pdk in ("gf180mcuD", "sky130A")

@@ -65,6 +65,7 @@ ledare_block(
     exceptions = "turned_rc_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "turned_rc_drawn.stk",
+    layout_golden = "turned_rc_drawn_layout_golden.txtpb",
     parameters = {pdk: {
         "c_length": {"um": 8},
         "c_turn": 90,
@@ -91,6 +92,7 @@ ledare_block(
     exceptions = "turned_rc_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "turned_rc_script.stk.star",
+    layout_golden = "turned_rc_script_layout_golden.txtpb",
     parameters = {pdk: {
         "c_length": {"um": 8},
         "c_turn": 90,
@@ -118,6 +120,7 @@ ledare_block(
     exceptions = "turned_rc_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "turned_rc_drawn.stk",
+    layout_golden = "turned_rc_drawn_270_layout_golden.txtpb",
     parameters = {pdk: {
         "c_length": {"um": 8},
         "c_turn": 270,
@@ -145,6 +148,7 @@ ledare_block(
     exceptions = "turned_rc_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "turned_rc_script.stk.star",
+    layout_golden = "turned_rc_script_270_layout_golden.txtpb",
     parameters = {pdk: {
         "c_length": {"um": 8},
         "c_turn": 270,

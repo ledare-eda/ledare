@@ -61,6 +61,7 @@ ledare_block(
     exceptions = "drawn_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "drawn.stk",
+    layout_golden = "drawn_layout_golden.txtpb",
     parameters_files = _DRAWN_PARAMETERS,
     parameters_type = "ledare.tests.stick_block_test.DrawnParameters",
     schematic = "drawn.schi.star",
@@ -100,6 +101,7 @@ ledare_variant(
     block = ":drawn",
     exceptions = "drawn_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout_golden = "drawn_variant_layout_golden.txtpb",
     parameters = {"gf180mcuD": {"w": {"nm": 880}}},
 )
 
@@ -123,6 +125,7 @@ _WIDE = {
         block = ":drawn",
         exceptions = "drawn_exceptions.txtpb",
         golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+        layout_golden = name + "_layout_golden.txtpb",
         parameters = {"gf180mcuD": _WIDE | extra},
     )
     for name, extra in (
@@ -224,6 +227,7 @@ ledare_variant(
     block = ":drawn",
     exceptions = "drawn_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout_golden = "drawn_opened_layout_golden.txtpb",
     parameters = {pdk: {"open": True} for pdk in ("gf180mcuD", "sky130A")},
     visibility = ["//ledare/tests/subcell_test:__pkg__"],
 )
@@ -252,6 +256,7 @@ ledare_block(
     exceptions = "parents_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "parent_drawn.stk",
+    layout_golden = "parent_drawn_layout_golden.txtpb",
     # None of its own: its child's are all its parameters.
     parameters = {
         "gf180mcuD": {},
@@ -330,6 +335,7 @@ ledare_block(
     exceptions = "parents_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "grandparent_drawn.stk",
+    layout_golden = "grandparent_drawn_layout_golden.txtpb",
     # None of its own: its child's are all its parameters.
     parameters = {
         "gf180mcuD": {},
@@ -535,6 +541,7 @@ ledare_variant(
     block = ":drawn",
     exceptions = "drawn_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout_golden = "drawn_railed_layout_golden.txtpb",
     parameters = {pdk: {
         "open": True,
         "rail": True,
@@ -558,6 +565,7 @@ ledare_block(
     exceptions = "parents_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "placing.stk",
+    layout_golden = "placing_layout_golden.txtpb",
     # None of its own: its child's are all its parameters.
     parameters = {
         "gf180mcuD": {},
@@ -586,6 +594,7 @@ ledare_variant(
     block = ":drawn",
     exceptions = "drawn_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout_golden = "drawn_tapped_layout_golden.txtpb",
     parameters = {pdk: {
         "open": True,
         "tap_pin": True,
@@ -606,6 +615,7 @@ ledare_block(
     exceptions = "parents_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "tapping.stk",
+    layout_golden = "tapping_layout_golden.txtpb",
     # None of its own: its child's are all its parameters.
     parameters = {
         "gf180mcuD": {},
@@ -690,6 +700,7 @@ ledare_block(
     exceptions = "parents_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "tapping_script.stk.star",
+    layout_golden = "tapping_script_layout_golden.txtpb",
     parameters = {
         pdk: {"single_cuts": [{
             "nets": [
@@ -752,6 +763,7 @@ ledare_block(
     exceptions = "parents_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "tapping_upright.stk",
+    layout_golden = "tapping_upright_layout_golden.txtpb",
     # None of its own: its child's are all its parameters.
     parameters = {
         "gf180mcuD": {},
@@ -1161,6 +1173,7 @@ ledare_block(
     exceptions = "parents_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "quartered.stk",
+    layout_golden = "quartered_layout_golden.txtpb",
     # None of its own: its children's are all its parameters.
     parameters = {
         "gf180mcuD": {},
@@ -1190,6 +1203,7 @@ ledare_block(
     exceptions = "matched_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "matched.stk",
+    layout_golden = "matched_layout_golden.txtpb",
     parameters_files = _DRAWN_PARAMETERS,
     parameters_type = "ledare.tests.stick_block_test.DrawnParameters",
     schematic = "matched.schi.star",
@@ -1267,6 +1281,7 @@ ledare_block(
     exceptions = "mim_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "mim.stk",
+    layout_golden = "mim_layout_golden.txtpb",
     parameters = {pdk: {
         "l": {"um": 8},
         "w": {"um": 5},
@@ -1319,6 +1334,7 @@ ledare_block(
     exceptions = "mim_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "capped.stk",
+    layout_golden = "capped_layout_golden.txtpb",
     # None of its own: its child's are all its parameters.
     parameters = {
         "gf180mcuD": {},
@@ -1380,6 +1396,7 @@ ledare_block(
     exceptions = "matched_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "turned_checks.stk",
+    layout_golden = "turned_checks_layout_golden.txtpb",
     parameters = {
         "gf180mcuD": {"w": {"nm": 560}},
         "sky130A": {"w": {"nm": 420}},
@@ -1519,6 +1536,7 @@ ledare_block(
     exceptions = "precise_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "precise.stk",
+    layout_golden = "precise_layout_golden.txtpb",
     parameters_files = _DRAWN_PARAMETERS,
     parameters_type = "ledare.tests.stick_block_test.DrawnParameters",
     schematic = "precise.schi.star",
@@ -1544,6 +1562,7 @@ ledare_block(
     exceptions = "precise_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "precise_kept.stk",
+    layout_golden = "precise_kept_layout_golden.txtpb",
     parameters_files = _DRAWN_PARAMETERS,
     parameters_type = "ledare.tests.stick_block_test.DrawnParameters",
     schematic = "precise.schi.star",
@@ -1595,6 +1614,7 @@ ledare_block(
     exceptions = "over_precise_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "over_precise.stk",
+    layout_golden = "over_precise_layout_golden.txtpb",
     # None of its own: its children's are all its parameters.
     parameters = {
         "gf180mcuD": {},
@@ -1621,6 +1641,7 @@ ledare_variant(
     block = ":over_precise",
     exceptions = "over_precise_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout_golden = "over_precise_waived_layout_golden.txtpb",
     parameters = {pdk: {"statement": "waived"} for pdk in ("gf180mcuD", "sky130A")},
 )
 
@@ -1638,6 +1659,7 @@ ledare_block(
     exceptions = "over_precise_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "over_precise.stk",
+    layout_golden = "over_precise_none_layout_golden.txtpb",
     parameters = {pdk: {"statement": "none"} for pdk in ("gf180mcuD", "sky130A")},
     parameters_type = "ledare.tests.stick_block_test.OverPreciseParameters",
     schematic = "over_precise_none.schi.star",
@@ -1663,6 +1685,7 @@ ledare_variant(
     block = ":over_precise",
     exceptions = "over_precise_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout_golden = "over_precise_unequal_layout_golden.txtpb",
     parameters = {pdk: {"statement": "unequal"} for pdk in ("gf180mcuD", "sky130A")},
 )
 
@@ -1675,6 +1698,7 @@ ledare_variant(
     block = ":over_precise",
     exceptions = "over_precise_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout_golden = "over_precise_equal_layout_golden.txtpb",
     parameters = {pdk: {"statement": "equal"} for pdk in ("gf180mcuD", "sky130A")},
 )
 
@@ -1688,6 +1712,7 @@ ledare_block(
     exceptions = "over_precise_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "over_precise_def.stk",
+    layout_golden = "over_precise_def_layout_golden.txtpb",
     # None of its own: its child's are all its parameters.
     parameters = {
         "gf180mcuD": {},
@@ -1724,6 +1749,7 @@ ledare_block(
     exceptions = "over_precise_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "over_precise.stk.star",
+    layout_golden = "over_precise_script_layout_golden.txtpb",
     # None of its own: its children's are all its parameters.
     parameters = {
         "gf180mcuD": {},
@@ -1752,6 +1778,7 @@ ledare_variant(
     block = ":over_precise_script",
     exceptions = "over_precise_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout_golden = "over_precise_script_waived_layout_golden.txtpb",
     parameters = {pdk: {"statement": "waived"} for pdk in ("gf180mcuD", "sky130A")},
 )
 
@@ -1764,6 +1791,7 @@ ledare_block(
     exceptions = "over_precise_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "over_precise.stk.star",
+    layout_golden = "over_precise_script_none_layout_golden.txtpb",
     parameters = {pdk: {"statement": "none"} for pdk in ("gf180mcuD", "sky130A")},
     parameters_type = "ledare.tests.stick_block_test.OverPreciseParameters",
     schematic = "over_precise_none.schi.star",
@@ -1786,6 +1814,7 @@ ledare_variant(
     block = ":over_precise_script",
     exceptions = "over_precise_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout_golden = "over_precise_script_equal_layout_golden.txtpb",
     parameters = {pdk: {"statement": "equal"} for pdk in ("gf180mcuD", "sky130A")},
 )
 
@@ -1798,6 +1827,7 @@ ledare_variant(
     block = ":over_precise_script",
     exceptions = "over_precise_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout_golden = "over_precise_script_unequal_layout_golden.txtpb",
     parameters = {pdk: {"statement": "unequal"} for pdk in ("gf180mcuD", "sky130A")},
 )
 
@@ -1838,6 +1868,7 @@ ledare_block(
     exceptions = "over_precise_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "over_precise_outer.stk.star",
+    layout_golden = "over_precise_outer_layout_golden.txtpb",
     parameters = {pdk: {"statement": "waived"} for pdk in ("gf180mcuD", "sky130A")},
     parameters_type = "ledare.tests.stick_block_test.OverPreciseOuterParameters",
     schematic = "over_precise_outer.schi.star",
@@ -1859,6 +1890,7 @@ ledare_variant(
     block = ":over_precise_outer",
     exceptions = "over_precise_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout_golden = "over_precise_outer_equal_layout_golden.txtpb",
     parameters = {pdk: {"statement": "equal"} for pdk in ("gf180mcuD", "sky130A")},
 )
 

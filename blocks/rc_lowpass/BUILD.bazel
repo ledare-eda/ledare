@@ -93,6 +93,7 @@ ledare_block(
     exceptions = "rc_lowpass_exceptions.txtpb",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "rc_lowpass.stk",
+    layout_golden = "rc_lowpass_layout_golden.txtpb",
     parameters_files = {
         "gf180mcuD": "parameters/gf180mcuD.txtpb",
         "sky130A": "parameters/sky130A.txtpb",

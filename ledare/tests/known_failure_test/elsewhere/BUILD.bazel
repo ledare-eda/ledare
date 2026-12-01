@@ -21,6 +21,7 @@ ledare_variant(
     block = "//ledare/tests/known_failure_test:mismatched_parent",
     exceptions = "mismatched_parent_elsewhere_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout_golden = "mismatched_parent_elsewhere_layout_golden.txtpb",
     parameters = {"gf180mcuD": {}},
 )
 

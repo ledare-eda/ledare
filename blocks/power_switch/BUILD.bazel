@@ -57,6 +57,7 @@ ledare_block(
     exceptions = "power_switch_exceptions.txtpb",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "power_switch.stk",
+    layout_golden = "power_switch_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.power_switch.PowerSwitchParameters",
     # The SAR ADC's analog domain, which the switch powers, draws what its

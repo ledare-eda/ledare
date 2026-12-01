@@ -233,10 +233,10 @@ uses, and change with each of them).
 **Tests of Ledare that need real blocks are in framework_tests.** A block's
 package holds what a production block would have: the tests that `ledare_block`
 makes (the spec before and after layout, DRC, LVS, matching, parasitic symmetry,
-golden, parameters and purity), its variants, an alternative layout's among
-them, and its custom measurement types. Tests that inspect a block's layout
-through Ledare's internal drawers, Stick front end, or sign-off APIs live under
-`framework_tests/private/block_layouts/` so `blocks/` stays outside
+optional golden, parameters and purity), its variants, an alternative layout's
+among them, and its custom measurement types. Tests that inspect a block's
+layout through Ledare's internal drawers, Stick front end, or sign-off APIs live
+under `framework_tests/private/block_layouts/` so `blocks/` stays outside
 `//ledare:internal`. A test that checks Ledare with a block as a realistic
 specimen is in `framework_tests`: what the lowering completes or `finish`
 reports on it, an error that Ledare raises for it, that names don't move what it

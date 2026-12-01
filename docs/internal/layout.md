@@ -64,10 +64,15 @@ Python drawing, `<name>_<pdk>_profile`, went with it
 
 ## Internal golden suites and repo block updates
 
-In addition to each block's own golden (`<block>_layout_golden.txtpb`,
-documented in
-[layout.md, Changing what layout code draws](../layout.md#changing-what-layout-code-draws)),
-this repository maintains framework-level layout baselines:
+Layout goldens are opt-in on `ledare_block` and `ledare_variant` for downstream
+projects (`layout_golden = "<path>"`). Within this repository, every layout
+block and variant in the block packages under `blocks/` explicitly sets
+`layout_golden` (enforced by
+`//framework_tests/private:blocks_layout_goldens_test`), so framework changes
+keep regression coverage over the real blocks (documented in
+[layout.md, Changing what layout code draws](../layout.md#changing-what-layout-code-draws)).
+In addition to each block's own golden, this repository maintains
+framework-level layout baselines:
 
 - `framework_tests/private/golden/<layout>_size_variants_golden.txtpb`, checked
   by `//framework_tests/private:<layout>_size_variants_golden`: the blocks'

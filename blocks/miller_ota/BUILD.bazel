@@ -77,6 +77,7 @@ ledare_block(
     exceptions = "miller_ota_exceptions.txtpb",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "miller_ota.stk",
+    layout_golden = "miller_ota_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.miller_ota.MillerOtaParameters",
     # What the SAR ADC states about the switched-capacitor stage in front

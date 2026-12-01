@@ -28,6 +28,7 @@ ledare_variant(
     block = "//ledare/tests/variant_test:sized",
     exceptions = "sized_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout_golden = "sized_wide_layout_golden.txtpb",
     parameters = {"gf180mcuD": {"w": {"um": 3}}},
     parameters_files = {"gf180mcuD": "wide.txtpb"},
     requirements = {"gf180mcuD": {"max_area": {
@@ -215,6 +216,7 @@ ledare_variant(
     block = "//ledare/tests/variant_test:sized",
     exceptions = "sized_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout_golden = "sized_unfinished_layout_golden.txtpb",
     parameters = {"gf180mcuD": {}},
     requirements = {"gf180mcuD": {"max_gate_coupling": {
         "unit": "F",

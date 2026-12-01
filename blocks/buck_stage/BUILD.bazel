@@ -117,6 +117,7 @@ ledare_block(
     exceptions = "buck_stage_exceptions.txtpb",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "buck_stage.stk",
+    layout_golden = "buck_stage_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.buck_stage.BuckStageParameters",
     requirements_files = {

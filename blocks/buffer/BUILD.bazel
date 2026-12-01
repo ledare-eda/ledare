@@ -137,6 +137,7 @@ ledare_variant(
     block = "//blocks/inverter",
     exceptions = "inverter_x3_exceptions.txtpb",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
+    layout_golden = "inverter_x3_layout_golden.txtpb",
     parameters = {
         "gf180mcuD": {
             "wn": {"um": 3.0},
@@ -204,6 +205,7 @@ ledare_block(
     exceptions = "buffer_exceptions.txtpb",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "buffer.stk",
+    layout_golden = "buffer_layout_golden.txtpb",
     # No values of its own: its stages' are all its parameters.
     parameters = {pdk: {} for pdk in _PDKS},
     parameters_type = "blocks.buffer.BufferParameters",

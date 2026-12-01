@@ -2966,25 +2966,34 @@ without saying so), or by cell (no group may hold devices of two cells
 together); the n-wells' rectangles for their outline (a well drawn as several
 rectangles has edges inside it that are none).
 
-**Every block's golden test recognises its layouts' fingers.** `block_golden`
-runs `fingers` on each layout that it reads or draws, the blocks it places
-included: block_golden.rs, by `tree_fingers`, on the cells that the block's
-layout actions drew, with their circuit, in its own golden test, and
-block_golden.py on the size variants that `framework_tests`' tests of them draw,
-which hands what it found to block_golden.rs to report. It fails, naming the
-entries, if they aren't the schematic's; the entries are pinned as before.
-`--update` writes the golden file all the same, and names those entries without
-failing, so that `golden_update` goes on to the other files; the test fails
-until they are fixed. So the recognition that the matching test relies on is
-tried on every block's layout, and on the stick-diagram and procedural layouts
-at sizes that change the fingers' parity and widths, where the matching test
-(below) measures only the layouts of the block's parameters. Every block and
-variant passes. *Rejected:* a test per block for the fingers alone (a target in
-every block's package, which the matching test would replace); the rows engine's
-test pictures only (blocks place blocks, put passives beside rows and draw rows
-that no test picture has); `--update` failing for fingers that aren't the
-schematic's too (`golden_update` would stop at the first such block, and leave
-the later blocks' files as they were).
+**Every pinned layout golden test recognises its layouts' fingers.**
+`block_golden` runs `fingers` on each layout that it reads or draws, the blocks
+it places included: block_golden.rs, by `tree_fingers`, on the cells that the
+block's layout actions drew, with their circuit, in its own golden test (when
+opted in via `layout_golden`), and block_golden.py on the size variants that
+`framework_tests`' tests of them draw, which hands what it found to
+block_golden.rs to report. Independent of `layout_golden`, `signoff`
+(`ledare/signoff/program/program.rs`) recognises fingers across the cell
+hierarchy and both supported PDKs surface recognition failures through their
+tap-distance checks (`matching` and `electromigration` also run `tree_fingers`
+when those checks inspect devices, though matching can skip recognition when a
+block declares no checked groups and electromigration returns early when a
+target has no DC state or activity). Opting out of `layout_golden` omits the
+golden hash comparison and `block_golden.rs`'s consistency check comparing the
+layout action's `Drawing` cells and bounding box against its `Library`. It
+fails, naming the entries, if they aren't the schematic's; the entries are
+pinned as before. `--update` writes the golden file all the same, and names
+those entries without failing, so that `golden_update` goes on to the other
+files; the test fails until they are fixed. So the recognition that the matching
+test relies on is tried on every pinned layout, and on the stick-diagram and
+procedural layouts at sizes that change the fingers' parity and widths, where
+the matching test (below) measures only the layouts of the block's parameters.
+Every block and variant passes. *Rejected:* a test per block for the fingers
+alone (a target in every block's package, which the matching test would
+replace); the rows engine's test pictures only (blocks place blocks, put
+passives beside rows and draw rows that no test picture has); `--update` failing
+for fingers that aren't the schematic's too (`golden_update` would stop at the
+first such block, and leave the later blocks' files as they were).
 
 **A layout's matched groups are measured by a check per block and PDK, from the
 drawn cell.** Its action, `:<block>_<pdk>_matching_report`

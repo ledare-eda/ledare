@@ -102,6 +102,7 @@ ledare_block(
     exceptions = "cdac_exceptions.txtpb",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "cdac.stk.star",
+    layout_golden = "cdac_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.cdac.CdacParameters",
     # The budget that the SAR ADC gives the array (requirements/sar_adc.bzl):
