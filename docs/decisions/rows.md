@@ -1196,9 +1196,9 @@ The crates, each a `rust_library` with its tests beside it:
   (ledare/pdk), the PDK's figures;
 - `python_format`, `ledare_literals` and `mirrored`: Python's formats and
   divisions and Ledare's literals, a float and a quoted name, which the crates'
-  words and floats follow, and `mirrored!`, by which each extension lists its
-  copies of value types' methods (layout_library.md, "A value type's data may be
-  in both languages, ...").
+  words and floats follow, and `mirrored!`, by which `_core` lists its copies of
+  value types' methods, the rows' placement's having gone with their Python
+  (layout_library.md, "A value type's data may be in both languages, ...").
 
 The two extensions are split as the Bazel targets are kept apart:
 `ledare.layout._core` links `tech`, `figures`, `geometry`, `joined`, `spacing`,

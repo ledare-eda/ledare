@@ -204,7 +204,8 @@ class FoundryLvsTest(unittest.TestCase):
         wide = -(-wide // (2 * tech.grid)) * 2 * tech.grid
         pitch = wide + tech.drawn_space("m3")
         pitch = -(-pitch // (2 * tech.grid)) * 2 * tech.grid
-        x = tech.snap_up(drawing.bbox.x1 + drawing.clearance + pitch // 2)
+        drawn = Rect.bounding(s.rect for s in drawing.shapes)
+        x = tech.snap_up(drawn.x1 + drawing.clearance + pitch // 2)
         shapes: list[Shape] = []
         columns: list[tuple[str, int]] = []
         for net, name in (("vss", "body"), ("a0", "a"), ("b0", "b")):
@@ -220,7 +221,7 @@ class FoundryLvsTest(unittest.TestCase):
             shapes += primitives.via(tech, start.layer, "m3", x, y, net)
             columns.append((net, x))
             x += pitch
-        box = Rect.bounding([drawing.bbox, *(s.rect for s in shapes)])
+        box = Rect.bounding([drawn, *(s.rect for s in shapes)])
         rects = [
             (net, Rect(at - wide // 2, box.y0, at - wide // 2 + wide, box.y1))
             for net, at in columns

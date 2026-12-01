@@ -149,7 +149,7 @@ class PlacementTest(unittest.TestCase):
                         )
                         self.assertEqual(result.pins[c.name], c.shape)
                         self.assertEqual(result.anchors[c.name], "cc")
-                        self.assertEqual(result.anchors[c.obstacle], "cc")
+                        self.assertEqual(result.anchors[f"native.{c.name}"], "cc")
                     bottom = next(
                         s.rect for s in result.shapes if s.layer == rules.bottom
                     )

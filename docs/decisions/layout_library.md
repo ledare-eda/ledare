@@ -635,14 +635,13 @@ of the extension's `Shape` and `Pin` (the spacing's, the devices' and the
 statements'), as a function of Python's on them may have a copy there. A method
 of theirs that the Rust needs, or a function on them, is a method of the marked
 struct, in the file that defines it, never a free function or arithmetic written
-inline on its fields, and is listed in the `mirrored!` of the extension that
-links its crate (the macro is the crate `mirrored`'s): core_extension.rs's, or
-placement_extension.rs's for the rows' crate, which `_core` doesn't link, as the
-lowering may import `_core` but not the placement. It is listed by its path, its
+inline on its fields, and is listed in core_extension.rs's `mirrored!` (the
+macro is the crate `mirrored`'s), the one registry since the rows' placement's
+went with the last of the Python that its copies mirrored
+(proposals/cpython_shaped_helpers.md, step 5). It is listed by its path, its
 crate's and module's, and its trait's for a trait's
-(`devices::mos::Group::region`, `cornered::Cornered::Ord::cmp`,
-`rows::declarations::Taps::on`, whose defaults are `Taps`'), with the Python
-that it copies. mirrored_test.py calls each listed copy through its extension's
+(`devices::mos::Group::region`, `cornered::Cornered::Ord::cmp`), with the Python
+that it copies. mirrored_test.py calls each listed copy through `_core`'s
 `_testing_copies` and `_testing_call`, apart from the API, and holds it to
 Python's: on every pair of rectangles with corners in 0..3, which is every order
 of their edges, ties too, and at the ends of 64 bits and at random large values,
@@ -651,10 +650,20 @@ holds, the copy says so, by None or a panic (`Facing::need` past 64 bits), and
 the test holds it to that; where Python raises, by the error's words
 (`Group::region`'s, `Gap::at_least`'s) or a KeyError's key. A method whose
 Python went while the Rust kept it, as `Group::flip`, `MosRow::bulk` and
-`Facing::faces` did in deletion E, and `Obstacle::clears` with its type's Python
-in deletion F, is the Rust's alone: listed apart (mirrored_test.py's
-`RUST_ONLY`), as the build checks every method of a marked type, with no copy to
-hold it to, and tested in its crate on the cases that its copy had.
+`Facing::faces` did in deletion E, `Obstacle::clears` with its type's Python in
+deletion F, and the rows' placement's eleven in cpython_shaped_helpers.md's step
+5, is the Rust's alone: listed apart (mirrored_test.py's `RUST_ONLY`), as the
+build checks every method of a marked type, with no copy to hold it to, and
+tested in its crate on the cases that its copy had. Those eleven are tested on
+the cases that mirrored_test.py made, made again in their tests
+(devices_tests.rs's and native_tests.rs's `mirrored_cases`), each answer held to
+an oracle that states what the Python did, and a few dozen of the Python's own
+answers, recorded before it went (ledare/layout/record_mirrored_cases.py), held
+as anchors: `Row::extent`, `Drawing::bbox`, `Contact::obstacle`,
+`TapDistance::moved` and `describe`, whose recorded answers are its oracle, as
+it writes Python's formats, `Ring::moved`, and the declarations' names and
+`Taps::on`, whose Python was no method but `Taps`' defaults, which stay as data,
+and an expression that only the test wrote.
 
 `Rect`, `Transform`, `Shape` and `Pin` are no copies: they are the extension's
 types, `_core`'s `Rect` and `Transform` holding `geometry::Rect` and
@@ -717,9 +726,9 @@ overflows otherwise flood Bazel's log and the XML report made from it.
 *Rejected:* a process-wide silent hook or discarding stderr for the whole test
 (hide diagnostics outside the calls whose answers the test checks).
 
-The test reads every Rust source of the repository's own that the two
-extensions, `_core` and `_placement`, build from, whatever its package (a rule
-gives it them), without its comments and with its string and char literals
+The test reads every Rust source of the repository's own that the extension
+`_core` builds from, whatever its package (a rule gives it them), the rows'
+crate's among them, without its comments and with its string and char literals
 emptied, `->` an arrow in generics, and the build fails on:
 
 - a listed copy that answers otherwise than Python's, on the test's cases;

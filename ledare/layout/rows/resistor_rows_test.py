@@ -99,7 +99,7 @@ class RowStringTest(unittest.TestCase):
         self.assertEqual(loads.images(), {"R1": "R2", "R2": "R1"})
         chain = native.resistors("R0 R1 R2", name="chain", flipped=("R1",))
         self.assertEqual(
-            (chain.names, chain.right, chain.flipped),
+            (chain.left, chain.right, chain.flipped),
             (("R0", "R1", "R2"), None, ("R1",)),
         )
         self.assertEqual(
@@ -212,7 +212,7 @@ class PlacementTest(unittest.TestCase):
                 # What moves with it, and its bound, of its own layers.
                 for c in (*placed.contacts, placed.rail):
                     self.assertEqual(result.anchors[c.name], "loads")
-                    self.assertEqual(result.anchors[c.obstacle], "loads")
+                    self.assertEqual(result.anchors[f"native.{c.name}"], "loads")
                 self.assertEqual(result.objects["row.loads"], placed.active)
                 self.assertFalse(
                     set(result.object_layers["row.loads"])

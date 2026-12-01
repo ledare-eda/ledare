@@ -3,8 +3,8 @@
 
 """Each Rust copy of a Python value type's method, held to the Python that
 it copies (decisions/layout_library.md, "A value type's data may be in
-both languages, ..."): every one that an extension's `mirrored!` lists,
-core_extension.rs's and placement_extension.rs's, against Python's,
+both languages, ..."): every one that the extension's `mirrored!` lists,
+core_extension.rs's, against Python's,
 exhaustively where the answer depends on how the coordinates are ordered,
 and at the ends of 64 bits and at random large values where it is
 arithmetic; and every method of a Rust type marked as a copy of a Python
@@ -36,24 +36,12 @@ from typing import Any, NamedTuple, cast
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import _core
-from ledare.layout.cell import Shape
 from ledare.layout.connectivity import Cornered
-from ledare.layout.devices import mos, passives
+from ledare.layout.devices import mos
 from ledare.layout.devices.mos import Dimensions, Group
 from ledare.layout.geometry import Rect
-from ledare.layout.rows import _placement
-from ledare.layout.rows.declarations import Taps, Transistors
 from ledare.layout.rows.facing import Facing
-from ledare.layout.rows.native import (
-    CapacitorUnits,
-    Instances,
-    NativeContact,
-    NativeRing,
-    Resistors,
-    TapDistance,
-)
 from ledare.layout.rows.placed import AtLeast, Gap
-from ledare.layout.rows.taps.taps import Furthest
 from ledare.layout.statements import (
     Alike,
     AllowUnrelatedConductors,
@@ -95,10 +83,23 @@ DATA = {
 # The methods of the marked types whose Python went while the Rust kept
 # them, the Rust's alone: no copy, each tested in its crate
 # (devices_tests.rs, planning_tests.rs, placed_tests.rs and spacing_tests.rs,
-# of the cases that their copies had here).
+# of the cases that their copies had here; devices_tests.rs's and
+# native_tests.rs's `mirrored_cases` of those recorded from the Python before
+# it went, where the rows' placement's registry went with them).
 RUST_ONLY = {
     "devices::mos::Group::flip",
+    "devices::mos::Row::extent",
+    "devices::passives::Drawing::bbox",
+    "rows::declarations::CapacitorUnits::names",
+    "rows::declarations::Instances::names",
+    "rows::declarations::Resistors::names",
+    "rows::declarations::Taps::on",
+    "rows::declarations::Transistors::names",
     "rows::facing::Facing::faces",
+    "rows::native::Contact::obstacle",
+    "rows::native::Ring::moved",
+    "rows::native::TapDistance::describe",
+    "rows::native::TapDistance::moved",
     "rows::planning::MosRow::bulk",
     "spacing::Obstacle::clears",
 }
@@ -179,68 +180,6 @@ def _gaps() -> Iterator[tuple[Gap]]:
             yield (AtLeast(nm),)
 
 
-def _tap_fields(t: TapDistance) -> tuple[Any, ...]:
-    far = t.furthest
-    return (far.distance, far.x, far.y, far.tolerance, t.limit, list(t.taps))
-
-
-def _ring_fields(r: NativeRing) -> tuple[Any, ...]:
-    return (
-        (_corners(r.columns[0]), _corners(r.columns[1])),
-        [(s.layer, _corners(s.rect), s.net) for s in r.shapes],
-    )
-
-
-def _native_contacts() -> Iterator[tuple[NativeContact]]:
-    shape = Shape("m1", Rect(0, 0, 1, 1))
-    for name in (
-        "a",
-        "pair.vss.sd.0",
-        "µ",
-        "",
-        "row.rail",
-        "native.x",
-        "a.b.c",
-        " ",
-        "M1.d.sd.12",
-        "loads.R1.a",
-        "x" * 300,
-    ):
-        yield (NativeContact(name, shape, Rect(0, 0, 1, 1), "sd", None),)
-
-
-def _tap_distances() -> Iterator[tuple[TapDistance]]:
-    for distance, x, y, tolerance in (
-        (0.0, 0.0, 0.0, 5.0),
-        (3000.125, 1.5, -2.25, 5.0),
-        (1e10, 1e15, -1e15, 0.0),
-        (0.3, 0.1, 0.2, 0.125),
-        (12345.678901, -6789.123456, 98765.4321, 5.0),
-        (float("inf"), 0.0, 0.0, 5.0),
-    ):
-        for taps in (("t",), ("below", "above")):
-            for limit in (0, 6000, 15000, 123456, 20001):
-                found = Furthest(distance, x, y, tolerance)
-                yield (TapDistance(found, limit, taps),)
-
-
-def _moved_distances() -> Iterator[tuple[TapDistance, int, int]]:
-    for (found,), (dx, dy) in itertools.product(
-        _tap_distances(), ((0, 0), (5, -7), (2**53 + 1, -(2**53) - 1), (-1000, 3))
-    ):
-        yield found, dx, dy
-
-
-def _rings() -> Iterator[tuple[NativeRing, int, int]]:
-    for left, right in itertools.islice(itertools.product(SMALL, SMALL), 0, None, 7):
-        shapes = (Shape("m1", left, "vss"), Shape("tap", right, "vss"))
-        ring = NativeRing(
-            "r", "vss", "ptap", ("top", "bottom"), ("a",), (left, right), shapes
-        )
-        for dx, dy in ((0, 0), (3, -2), (-5, 7)):
-            yield ring, dx, dy
-
-
 def _facings(
     family: str | None = None, start: int = 0, stop: int | None = None
 ) -> Iterator[tuple[Facing]]:
@@ -276,92 +215,6 @@ def _strap_widths() -> Iterator[tuple[Dimensions, str]]:
         dimensions = mos.dimensions(tech, 500)
         for layer in (*tech.conductors, "poly", "nowhere"):
             yield dimensions, layer
-
-
-def _built() -> Iterator[tuple[mos.Row]]:
-    """Rows of every order of their diffusion's and their butted taps'
-    edges, of none, one or two taps, and at the ends of 64 bits."""
-    for active in SMALL:
-        for count in range(3):
-            for butts in itertools.islice(
-                itertools.combinations(SMALL[::4], count), 40
-            ):
-                yield (mos.Row([], [], 0, 1, active, "nmos", butts=list(butts)),)
-    for active, butt in itertools.product(LARGE[::5], LARGE[::7]):
-        yield (mos.Row([], [], 0, 1, active, "pmos", butts=[butt]),)
-
-
-def _boundings() -> Iterator[tuple[list[Rect]]]:
-    yield ([],)
-    for count in (1, 2, 3):
-        for rects in itertools.islice(itertools.combinations(SMALL, count), 2000):
-            yield (list(rects),)
-    yield (LARGE[:20],)
-
-
-def _drawings() -> Iterator[tuple[passives.Drawing]]:
-    """Drawings of the rectangles that `_boundings` bounds, none among
-    them."""
-    for (rects,) in _boundings():
-        yield (passives.Drawing([Shape("m1", r) for r in rects], [], False, 0),)
-
-
-# Devices' names, of a row's string or not, as the rows name them.
-_NAMES = ["M1", "M2", "µ", "a b", "", "M'1"]
-
-
-def _transistors() -> Iterator[tuple[Transistors]]:
-    for count in range(4):
-        for left in itertools.product(_NAMES[:4], repeat=count):
-            for right in (None, (), left[::-1], ("M9",)):
-                yield (Transistors(left, right, sd="up", source=None),)
-
-
-def _resistors() -> Iterator[tuple[Resistors]]:
-    for count in range(1, 4):
-        for left in itertools.permutations(_NAMES, count):
-            yield (Resistors(left, None, "r"),)
-            right = tuple(f"{name}'" for name in left)
-            yield (Resistors(left, right, "r", flipped=left[:1]),)
-
-
-def _capacitor_units() -> Iterator[tuple[CapacitorUnits]]:
-    for count in range(1, 4):
-        for places in itertools.product([*_NAMES[:4], "-"], repeat=count):
-            if all(p == "-" for p in places):
-                continue
-            yield (CapacitorUnits(places, "u", "down"),)
-
-
-def _instances() -> Iterator[tuple[Instances]]:
-    for count in range(1, 4):
-        for left in itertools.permutations(_NAMES, count):
-            yield (Instances(left, None, "r"),)
-            right = tuple(f"{name}'" for name in left)
-            yield (Instances(left, right, "r", mirrored=left[:1]),)
-            yield (Instances(left, None, "r", turned=((left[-1], 90),)),)
-
-
-def _nets() -> Iterator[tuple[str]]:
-    for net in (*_NAMES, "vss", "vdd", 'v"dd', "\x85", "名", "a\\b"):
-        yield (net,)
-
-
-def _taps_fields(net: str, found: Any) -> None:
-    taps = Taps(net, source=None)
-    _equal(
-        found,
-        (
-            taps.name,
-            taps.net,
-            repr(taps.rail_width),
-            repr(taps.contact_rows),
-            repr(taps.width),
-            taps.ring,
-            taps.around,
-            taps.source,
-        ),
-    )
 
 
 def _cornereds() -> Iterator[tuple[Cornered, Cornered]]:
@@ -595,61 +448,10 @@ CASES: dict[str, tuple[str, CaseGenerator, Callable[..., None]]] = {
         _each_group,
         lambda g, f: _equal(f, _answer(lambda: g.regions[-1])),
     ),
-    "devices::mos::Row::extent": (
-        "Row.extent",
-        _built,
-        lambda r, f: _equal(f, _corners(r.extent)),
-    ),
-    "devices::passives::Drawing::bbox": (
-        "Drawing.bbox",
-        _drawings,
-        lambda d, f: _equal(tuple(f), _answer(lambda: _corners(d.bbox))),
-    ),
     "devices::mos::Dimensions::strap_width": (
         "Dimensions.strap_widths",
         _strap_widths,
         lambda d, layer, f: _equal(f, _answer(lambda: d.strap_widths[layer])),
-    ),
-    "rows::declarations::Transistors::names": (
-        "Transistors.left + (Transistors.right or ())",
-        _transistors,
-        lambda t, f: _equal(f, list(t.left + (t.right or ()))),
-    ),
-    "rows::declarations::Resistors::names": (
-        "Resistors.names",
-        _resistors,
-        lambda r, f: _equal(f, list(r.names)),
-    ),
-    "rows::declarations::Instances::names": (
-        "Instances.names",
-        _instances,
-        lambda r, f: _equal(f, list(r.names)),
-    ),
-    "rows::declarations::CapacitorUnits::names": (
-        "CapacitorUnits.names",
-        _capacitor_units,
-        lambda r, f: _equal(f, list(r.names)),
-    ),
-    "rows::declarations::Taps::on": ("Taps(net, source=None)", _nets, _taps_fields),
-    "rows::native::Contact::obstacle": (
-        "NativeContact.obstacle",
-        _native_contacts,
-        lambda c, f: _equal(f, c.obstacle),
-    ),
-    "rows::native::TapDistance::moved": (
-        "TapDistance.moved",
-        _moved_distances,
-        lambda t, dx, dy, f: _equal(tuple(f), _tap_fields(t.moved(dx, dy))),
-    ),
-    "rows::native::TapDistance::describe": (
-        "TapDistance.describe",
-        _tap_distances,
-        lambda t, f: _equal(f, t.describe()),
-    ),
-    "rows::native::Ring::moved": (
-        "NativeRing.moved",
-        _rings,
-        lambda r, dx, dy, f: _equal(tuple(f), _ring_fields(r.moved(dx, dy))),
     ),
     "rows::placed::Gap::at_least": (
         "AtLeast(nm)",
@@ -722,9 +524,10 @@ CASES: dict[str, tuple[str, CaseGenerator, Callable[..., None]]] = {
     },
 }
 
-# The extensions that list copies: the core's, and the rows' placement's,
-# whose crates the core doesn't link.
-EXTENSIONS = (_core, _placement)
+# The extensions that list copies: the core's alone, since the rows'
+# placement's copies went with their Python (proposals/cpython_shaped_helpers.md,
+# step 5).
+EXTENSIONS = (_core,)
 
 
 def _copies() -> list[tuple[str, str]]:
@@ -741,7 +544,7 @@ _LISTING = {
 }
 
 
-# Per-method visit inventory (39 methods, 5,110,123 calls). Every path
+# Per-method visit inventory (28 methods, 5,055,286 calls). Every path
 # retains its count from before `Rect`'s and `Transform`'s copies went, with
 # the types (proposals/done/layout_in_rust.md, step 2), and from before
 # `Obstacle.clears`' Python went (deletion F).
@@ -774,17 +577,6 @@ VISITS = {
     "statements::Ordered::Display::fmt": 45,
     "statements::Sided::Display::fmt": 45,
     "statements::AllowUnrelatedConductors::Display::fmt": 45,
-    "devices::mos::Row::extent": 50_016,
-    "devices::passives::Drawing::bbox": 2_668,
-    "rows::native::Contact::obstacle": 11,
-    "rows::native::TapDistance::moved": 240,
-    "rows::native::TapDistance::describe": 60,
-    "rows::native::Ring::moved": 558,
-    "rows::declarations::Transistors::names": 340,
-    "rows::declarations::Resistors::names": 312,
-    "rows::declarations::Instances::names": 468,
-    "rows::declarations::CapacitorUnits::names": 152,
-    "rows::declarations::Taps::on": 12,
 }
 
 
@@ -1142,8 +934,6 @@ class MirroredTest(unittest.TestCase):
 
         with self.assertRaises(TypeError):
             _core._testing_call("rows::placed::Gap::at_least", object())
-        with self.assertRaises(TypeError):
-            _placement._testing_call("rows::declarations::Taps::on", object())
 
     def test_no_copy_is_listed_by_both_extensions(self) -> None:
         self.assertEqual(len(_copies()), len(_LISTING))
@@ -1159,8 +949,8 @@ class MirroredTest(unittest.TestCase):
         for unit in UNITS:
             counts[unit.path] += unit.count
         self.assertEqual(dict(counts), VISITS)
-        self.assertEqual(sum(counts.values()), 5_110_123)
-        self.assertEqual(len(counts), 39)
+        self.assertEqual(sum(counts.values()), 5_055_286)
+        self.assertEqual(len(counts), 28)
 
     def test_each_method_of_a_marked_type_is_a_listed_copy(self) -> None:
         """A method of a Rust type marked as a Python value type's copy,
@@ -1169,7 +959,6 @@ class MirroredTest(unittest.TestCase):
         impl of a marked name that the scan doesn't read."""
         sources = _sources()
         self.assertIn("geometry.rs", {p.name for p in sources})
-        self.assertIn("placement_extension.rs", {p.name for p in sources})
         scan = _extension_scan()
         self.assertEqual(scan.refused, [])
         listed = {path for path, _ in _copies()}
@@ -1185,7 +974,6 @@ class MirroredTest(unittest.TestCase):
         for found in (
             "spacing::Obstacle::",
             "devices::mos::Group::",
-            "rows::declarations::Transistors::",
         ):
             self.assertTrue(any(c.startswith(found) for c in copies), found)
 

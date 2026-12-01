@@ -77,10 +77,6 @@ class Drawing:
     # others.
     clearance: int
 
-    @property
-    def bbox(self) -> Rect:
-        return Rect.bounding(shape.rect for shape in self.shapes)
-
 
 def _shape(layer: str, x0: int, y0: int, x1: int, y1: int, net: str) -> Shape:
     return Shape(layer, Rect(x0, y0, x1, y1), net)

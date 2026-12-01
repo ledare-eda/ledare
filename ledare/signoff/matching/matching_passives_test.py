@@ -911,7 +911,8 @@ def _joined(pdk: Pdk, kind: str, reversed_: bool) -> tuple[Block, Cell]:
             if kind == "resistor"
             else passives.capacitor(tech, name, devices[name].pdk_capacitor)
         )
-        moved = Transform(x - drawing.bbox.x0, 0)
+        drawn = Rect.bounding(s.rect for s in drawing.shapes)
+        moved = Transform(x - drawn.x0, 0)
         for shape in drawing.shapes:
             placed = shape.transformed(moved)
             cell.add(placed.layer, placed.rect, placed.net)
@@ -928,7 +929,7 @@ def _joined(pdk: Pdk, kind: str, reversed_: bool) -> tuple[Block, Cell]:
             if (t.device, t.name) == (name, "body")
         ]
         layer = terminal.layer
-        x = moved.rect(drawing.bbox).x1 + (80_000 if k == 1 else 2_000)
+        x = moved.rect(drawn).x1 + (80_000 if k == 1 else 2_000)
     width = tech.width(layer)
     top = max(r.y1 for r in ends) + 20_000
     for r in ends:

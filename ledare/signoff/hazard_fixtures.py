@@ -335,7 +335,7 @@ def _repaired(drawing: PlacedDrawing, block: Block, y: int, rail: Rect) -> list[
         (c,) = [t.shape.rect for t in built.terminals if t.name == "c"]
         dy = tech.snap_down(rail.cy - a.cy)
         left = tech.snap_up(drawn.x1 + max(margin, built.clearance))
-        dx = left - built.bbox.x0
+        dx = left - Rect.bounding(shape.rect for shape in built.shapes).x0
         moved = Transform(dx, dy)
         diode = [
             Shape(s.layer, s.rect, s.net, cell_pb2.Shape.GENERATED)

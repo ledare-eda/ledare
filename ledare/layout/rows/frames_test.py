@@ -235,7 +235,8 @@ class PlacementTest(unittest.TestCase):
                             assert after.tap_distance is not None
                             dx, dy = position.offset, after.offset - before.offset
                             self.assertEqual(
-                                after.tap_distance, before.tap_distance.moved(dx, dy)
+                                after.tap_distance,
+                                testing.tap_distance_moved(before.tap_distance, dx, dy),
                             )
                             far = after.tap_distance.furthest
                             self.assertLessEqual(after.active.x0, far.x)
@@ -243,7 +244,8 @@ class PlacementTest(unittest.TestCase):
                             self.assertLessEqual(after.active.y0, far.y)
                             self.assertLessEqual(far.y, after.active.y1)
                             self.assertIn(
-                                after.tap_distance.describe(), placed.description
+                                testing.tap_distance_words(after.tap_distance),
+                                placed.description,
                             )
 
     def test_each_frame_is_placed_as_place_rows_places_its_rows(self) -> None:
