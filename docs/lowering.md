@@ -690,15 +690,16 @@ stress or the block's spec; electrical exceptions remain the verifier's
 responsibility.
 
 A complete two-transistor example exercises explicit reflection, lowering and
-inspection together: Ledare's fixture `@ledare//ledare/tests/assisted_pair`, a
+inspection together: Ledare's fixture `//ledare/tests/assisted_pair`, a
 symmetric pair drawn by the drawing program from its stick diagram, whose own
-checks hold it to DRC and LVS on both PDKs. Write its GDS, as its build drew it,
-and the textproto reports of its nets with the pinned Bazel version:
+checks hold it to DRC and LVS on both PDKs. In a Ledare checkout, write its GDS,
+as its build drew it, and the textproto reports of its nets with the pinned
+Bazel version:
 
 ```sh
-timeout 180s bazelisk run @ledare//ledare/tests/assisted_pair:inspection_example -- \
+timeout 180s bazelisk run //ledare/tests/assisted_pair:inspection_example -- \
   --pdk=gf180mcuD --out="$PWD/scratch/inspection_example"
-timeout 180s bazelisk run @ledare//ledare/view/layout:render -- \
+timeout 180s bazelisk run //ledare/view/layout:render -- \
   --pdk=gf180mcuD --gds="$PWD/scratch/inspection_example/layout.gds" \
   --out="$PWD/scratch/inspection_example/layout.png"
 ```
