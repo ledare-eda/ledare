@@ -394,6 +394,7 @@ bench. `measurement.bzl` and the measurement API targets are
 
 ```python
 load("@ledare//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
 
 proto_library(
     name = "amplifier_swing_proto",
@@ -411,10 +412,12 @@ ledare_measurement(
     result = ":ota_proto",
     deps = [
         "@ledare//ledare/quantity",
-        "@pypi//numpy",
     ],
 )
 ```
+
+(`numpy` is already available to measurement modules via
+`@ledare//ledare/spec/measurements`.)
 
 It makes:
 

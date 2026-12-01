@@ -39,7 +39,7 @@ class ProjectTemplateToolchainTest(unittest.TestCase):
 
     def test_drift_in_versions_hashes_sysroot_and_registration_fails(self) -> None:
         mutations = [
-            (r'(version = ")[^"]+', r"\g<1>0.0.0"),
+            (r'(name = "toolchains_llvm", version = ")[^"]+', r"\g<1>0.0.0"),
             (r'("": ")[^"]+', r"\g<1>0.0.0"),
             (r'("darwin-aarch64": ")[^"]+', r"\g<1>0.0.0"),
             (r'("linux-x86_64": ")[^"]+', r"\g<1>0.0.0"),
@@ -57,12 +57,12 @@ class ProjectTemplateToolchainTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             template = root / "MODULE.bazel"
-            for old, new in mutations:
+            for index, (old, new) in enumerate(mutations):
                 with self.subTest(old=old):
                     modified, count = re.subn(old, new, self.source, count=1)
                     self.assertEqual(count, 1)
                     template.write_text(modified)
-                    report = root / "report"
+                    report = root / f"report_{index}"
                     with self.assertRaisesRegex(SystemExit, "toolchain must match"):
                         main(self.module, template, report)
                     self.assertFalse(report.exists())

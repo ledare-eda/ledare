@@ -1863,10 +1863,19 @@ and an update changes the shared constants instead of every target. The
 repository-owned dependency graphs in the lint build; external dependencies and
 the independent DRC package own their requirements. A companion check verifies
 that MODULE.bazel registers the shared Python version: module files cannot load
-`.bzl` constants. The root project chooses the Rust compiler; Ledare's own root
-build pins it. Relying on root language defaults was rejected because toolchain
-extensions give that choice to the consuming project. Repeating version literals
-was rejected because they drift and make upgrades touch hundreds of targets.
+`.bzl` constants. `project_template/MODULE.bazel` likewise declares direct
+`protobuf` and `rules_python` dependencies matching Ledare's versions and
+registers the shared Python version with `is_default = True` (checked by
+`//tools/lint:project_template_language_versions`), so adopting projects can
+load `proto_library` and `py_test`, enable `bootstrap_impl=script` in
+`project_template/.bazelrc`, and analyze `py_library` targets such as
+`ledare_measurement`'s `<name>_library` in wildcard builds (`bazel test //...`,
+`bazel build --config=lint //...`) against Ledare's Python 3.12 wheels rather
+than `rules_python`'s 3.11 default. The root project chooses the Rust compiler;
+Ledare's own root build pins it. Relying on root language defaults in Ledare's
+own targets was rejected because toolchain extensions give that choice to the
+consuming project. Repeating version literals was rejected because they drift
+and make upgrades touch hundreds of targets.
 
 **Ledare declares protobuf 35 and uses the matching Python 7.35 wheel.** The
 dependency graph already selects 35 through Abseil's Gloop dependency. The root

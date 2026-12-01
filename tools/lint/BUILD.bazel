@@ -34,6 +34,17 @@ module_language_versions(
     module = "//:MODULE.bazel",
 )
 
+module_language_versions(
+    name = "project_template_language_versions",
+    match_deps = [
+        "protobuf",
+        "rules_python",
+    ],
+    match_module = "//:MODULE.bazel",
+    module = "@project_template_files//:MODULE.bazel",
+    require_default = True,
+)
+
 py_binary(
     name = "module_language_versions_tool",
     srcs = ["module_language_versions.py"],
@@ -48,7 +59,16 @@ py_test(
         "module_language_versions.py",
         "module_language_versions_test.py",
     ],
+    data = [
+        "//:MODULE.bazel",
+        "@project_template_files//:MODULE.bazel",
+    ],
+    env = {
+        "MODULE_RUNFILE": "$(rlocationpath //:MODULE.bazel)",
+        "TEMPLATE_RUNFILE": "$(rlocationpath @project_template_files//:MODULE.bazel)",
+    },
     python_version = PYTHON_VERSION,
+    deps = ["@rules_python//python/runfiles"],
 )
 
 [

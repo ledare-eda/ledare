@@ -9,6 +9,17 @@ git_override(
     remote = "https://github.com/ledare-eda/ledare.git",
 )
 
+# Direct dependencies for declaring block/measurement protos (`proto_library`),
+# custom measurement types (`ledare_measurement`), and Python tests (`py_test`).
+bazel_dep(name = "protobuf", version = "35.0")
+bazel_dep(name = "rules_python", version = "1.7.0")
+
+python = use_extension("@rules_python//python/extensions:python.bzl", "python")
+python.toolchain(
+    is_default = True,
+    python_version = "3.12",
+)
+
 # The LLVM extension accepts only root-module usages. Keep this registration
 # in sync with Ledare; its lint build checks the marked sections.
 # BEGIN pinned C/C++ toolchain
