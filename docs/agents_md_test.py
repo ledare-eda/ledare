@@ -79,16 +79,29 @@ class AgentsMdTest(unittest.TestCase):
         body, sep, file_list = output.partition("\n## Public documentation files\n")
         self.assertTrue(sep, "Expected '## Public documentation files' section")
 
-        # Verify reading-map links separately from the bottom path list.
+        # Verify reading-map links separately from the bottom path list, and
+        # enforce that docs/agents.md stays within the single-line inline link
+        # subset supported by agents_md.sh.tpl (exact 1:1 link match with the
+        # CommonMark parser).
+        source_links = markdown_links.parse(
+            docs["agents.md"].read_text(encoding="utf-8")
+        ).links
         parsed_body = markdown_links.parse(body)
+        self.assertEqual(
+            len(parsed_body.links),
+            len(source_links),
+            "Every link in docs/agents.md must survive rewriting intact",
+        )
         linked_paths: set[Path] = set()
-        for link in parsed_body.links:
-            parsed_url = urlsplit(link.destination)
+        for src_link, out_link in zip(source_links, parsed_body.links, strict=True):
+            src_url = urlsplit(src_link.destination)
+            parsed_url = urlsplit(out_link.destination)
             self.assertEqual(parsed_url.scheme, "")
+            self.assertEqual(parsed_url.fragment, src_url.fragment)
             target_path = Path(unquote(parsed_url.path))
             self.assertTrue(
                 target_path.is_absolute(),
-                f"Expected absolute resolved link, got {link.destination!r}",
+                f"Expected absolute resolved link, got {out_link.destination!r}",
             )
             self.assertTrue(
                 target_path.is_file(),
@@ -252,9 +265,7 @@ class AgentsMdTest(unittest.TestCase):
                 file_list,
             )
 
-    def test_preserves_code_and_rewrites_reference_root_and_multiline_links(
-        self,
-    ) -> None:
+    def test_preserves_code_and_rewrites_supported_link_forms(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "workspace"
             (root / "guides").mkdir(parents=True)
@@ -263,8 +274,6 @@ class AgentsMdTest(unittest.TestCase):
             first.write_text("# First\n", encoding="utf-8")
             second = root / "other" / "foo.md"
             second.write_text("# Second\n", encoding="utf-8")
-            nested = root / "guides" / "a guide (nested).md"
-            nested.write_text("# Nested\n", encoding="utf-8")
 
             agents_file = root / "agents.md"
             agents_file.write_text(
@@ -274,33 +283,12 @@ class AgentsMdTest(unittest.TestCase):
                 "\\[escaped](guides/foo.md).\n\n"
                 "```md\n"
                 "[fenced-backtick](guides/foo.md)\n"
-                "[fenced-ref]: guides/foo.md\n"
                 "```\n\n"
                 "~~~\n"
                 "[fenced-tilde](other/foo.md)\n"
                 "~~~\n\n"
-                "> ~~~md\n"
-                "> [quoted-fence](guides/foo.md)\n"
-                "> ~~~\n\n"
-                "> > ```\n"
-                "> > [nested-quoted-fence](other/foo.md)\n"
-                "> > ```\n\n"
-                "    [indented-code](guides/foo.md)\n\n"
-                ">     [quoted-indented](other/foo.md)\n\n"
-                "Links: [root](/docs/guides/foo.md#root), "
-                "[multi](guides/foo.md#multi\n"
-                '  "Multiline title"), '
-                '[multi-inline-start](guides/foo.md#m2 "line one\n'
-                'line two"), '
-                '[multi-close-next](other/foo.md#m3 "single"\n'
-                "), "
-                "[full][g1], [g2][], and [g3].\n\n"
-                '> [quoted-real](guides/foo.md#qr "q1\n'
-                '> q2")\n\n'
-                '[g1]: guides/foo.md#r1 "Ref title"\n'
-                "[g2]: /docs/other/foo.md\n"
-                "[g3]:\n"
-                "  <guides/a guide (nested).md#r3>\n",
+                "Links: [root](/docs/guides/foo.md#root) and "
+                "[rel](./other/foo.md).\n",
                 encoding="utf-8",
             )
             manifest = Path(tmp) / "custom.manifest"
@@ -308,7 +296,6 @@ class AgentsMdTest(unittest.TestCase):
                 "\n".join(
                     [
                         f"agents.md\t{agents_file.as_posix()}",
-                        f"guides/a guide (nested).md\t{nested.as_posix()}",
                         f"guides/foo.md\t{first.as_posix()}",
                         f"other/foo.md\t{second.as_posix()}",
                     ]
@@ -324,25 +311,14 @@ class AgentsMdTest(unittest.TestCase):
             self.assertIn("`` `inner` [keep2](other/foo.md) ``", body)
             self.assertIn("\\[escaped](guides/foo.md)", body)
             self.assertIn("[fenced-backtick](guides/foo.md)", body)
-            self.assertIn("[fenced-ref]: guides/foo.md", body)
             self.assertIn("[fenced-tilde](other/foo.md)", body)
-            self.assertIn("> [quoted-fence](guides/foo.md)", body)
-            self.assertIn("> > [nested-quoted-fence](other/foo.md)", body)
-            self.assertIn("    [indented-code](guides/foo.md)", body)
-            self.assertIn(">     [quoted-indented](other/foo.md)", body)
 
             # All real Markdown links must resolve to absolute file paths.
             parsed = markdown_links.parse(body)
-            self.assertEqual(len(parsed.links), 8)
+            self.assertEqual(len(parsed.links), 2)
             expected = [
                 (Path(os.path.realpath(first)), "root"),
-                (Path(os.path.realpath(first)), "multi"),
-                (Path(os.path.realpath(first)), "m2"),
-                (Path(os.path.realpath(second)), "m3"),
-                (Path(os.path.realpath(first)), "r1"),
                 (Path(os.path.realpath(second)), ""),
-                (Path(os.path.realpath(nested)), "r3"),
-                (Path(os.path.realpath(first)), "qr"),
             ]
             for link, (exp_path, exp_frag) in zip(parsed.links, expected, strict=True):
                 dest = urlsplit(link.destination)

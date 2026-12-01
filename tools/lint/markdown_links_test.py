@@ -226,6 +226,7 @@ class MarkdownLinksTest(unittest.TestCase):
                 "[bad main retired tools](https://github.com/ledare-eda/ledare/blob/main/tools/blocks/retired.md)\n"
                 "[bad slashed ref retired tools](https://github.com/ledare-eda/ledare/blob/t3/split-internal-public-docs/tools/blocks/retired.md)\n"
                 "[bad short sha tools readme](https://github.com/ledare-eda/ledare/blob/27a2d9148/tools/magic/README.md)\n"
+                "[bad short sha tools existing public suffix](https://github.com/ledare-eda/ledare/blob/27a2d9148/tools/blocks/inverter/README.md)\n"
                 "[ok github public](https://github.com/ledare-eda/ledare/blob/main/docs/other.md)\n"
                 "[ok sha public nested agents](https://github.com/ledare-eda/ledare/blob/0123456789abcdef0123456789abcdef01234567/blocks/new/AGENTS.md)\n"
                 "[ok main public nested agents](https://github.com/ledare-eda/ledare/blob/main/blocks/new/AGENTS.md)\n"
@@ -274,7 +275,7 @@ class MarkdownLinksTest(unittest.TestCase):
             paths,
             enforce_ledare_public_docs=True,
         )
-        self.assertEqual(len(errors), 25)
+        self.assertEqual(len(errors), 26)
         for error, expected in zip(
             errors,
             (
@@ -301,6 +302,7 @@ class MarkdownLinksTest(unittest.TestCase):
                 "tools/blocks/retired.md",
                 "tools/blocks/retired.md",
                 "tools/magic/README.md",
+                "tools/blocks/inverter/README.md",
                 "docs/internal/decisions.md",
                 "framework_tests/README.md",
             ),

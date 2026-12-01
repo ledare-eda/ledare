@@ -149,7 +149,11 @@ _INTERNAL_PREFIXES = (
 _INTERNAL_FILES = frozenset({"AGENTS.md"})
 _PUBLIC_FALLBACK_PREFIXES = ("blocks/", "ledare/")
 _UNAMBIGUOUS_SINGLE_REFS = frozenset({"HEAD", "main", "master"})
-_COMMIT_SHA_RE = re.compile(r"^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$")
+# Full SHA-1/SHA-256 object IDs, or abbreviated Git commit IDs (7-39 hex chars
+# containing at least one digit so plain English words like "defaced" do not match).
+_COMMIT_SHA_RE = re.compile(
+    r"^(?:(?=[0-9a-fA-F]{7,39}$)(?=.*[0-9])[0-9a-fA-F]+|[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$"
+)
 _GITHUB_REPO_PREFIX_RE = re.compile(
     r"^/ledare-eda/ledare/(?:blob|tree|raw|edit|blame|commits)/(.+)$",
     re.IGNORECASE,
@@ -235,7 +239,11 @@ def _hosted_internal_target(url: SplitResult, repo_entries: set[str]) -> str | N
         ):
             seen_known_tree = True
     # Fallback for historical or absent paths under ambiguous refs: scan
-    # left-to-right so the top-level repository tree decides.
+    # left-to-right so the top-level repository tree decides. Ambiguous slashed
+    # refs referencing absent files with an internal segment (for example
+    # feature/tools/docs/future.md, which is syntactically indistinguishable
+    # from branch feature + internal path tools/docs/future.md without network
+    # ref resolution) fail closed.
     for index in range(1, len(segments)):
         candidate = "/".join(segments[index:])
         if _is_internal_target(candidate):
