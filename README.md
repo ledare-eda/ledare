@@ -8,9 +8,8 @@ SPDX-License-Identifier: Apache-2.0
 Analog integrated circuit design with [Ledare](docs/concepts.md): an
 agent-friendly library and workflow for designing analog blocks like software,
 with reviewed code, automated tests and reusable blocks, on open source PDKs
-(SKY130 and GF180MCU) and an open source toolchain. Ledare is built to be used
-with coding agents and is not currently ergonomic to author by hand without one.
-Works on Linux x86-64 and Mac ARM.
+(SKY130 and GF180MCU) and an open source toolchain. Works on Linux x86-64 and
+Mac ARM.
 
 Ledare is alpha-quality software that evolves quickly and has frequent breaking
 API changes. It is not recommended for tape-out without independent
