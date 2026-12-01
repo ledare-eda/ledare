@@ -759,7 +759,7 @@ fn a_subcell_placed_twice_holds_each_placements_rows() {
 
 /// MN in a ring whose tap rows stand 2 um off: its sources' nearest taps
 /// are the ring's columns, beside its row, each drawn again between the
-/// ring's tap rows, on both PDKs (!1271's review).
+/// ring's tap rows, on both PDKs (commit f70c56c76).
 #[test]
 fn a_source_nearest_a_rings_column_is_held_to_it() {
     for pdk in PDKS {
@@ -780,7 +780,7 @@ fn a_source_nearest_a_rings_column_is_held_to_it() {
 /// walks the parts, as a hierarchy of any depth is walked
 /// (decisions/layout_library.md), and finds what it finds of the cell
 /// alone, where the Python raised a RecursionError at its own limit and
-/// found the same with it raised (!1271's review).
+/// found the same with it raised (commit f70c56c76).
 #[test]
 fn a_deep_chains_sources_are_held_unbounded() {
     let deep = found("deep_gf180mcuD");

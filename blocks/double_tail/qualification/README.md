@@ -76,13 +76,13 @@ at the gaps that each layout derives: the pictures' at the parameter files'
 sizes from the block's own tests, the rest from the block's sweep
 (`double_tail_sweep`, its `--layout` the authored construction's for its
 columns), on 2026-10-25, but GF180's pictures' column, of 2026-10-31, after step
-8c's metal around the matched contacts and !317's around their first via1s
-(proposals/done/signoff.md), from the block's own tests, its offsets of the
-spec's 176 samples rather than 30; GF180's authored construction's column is the
-sweep's, before step 8c and !317, until the sweep runs again. SKY130's
-decisions, which the spec states at up to 1.1 of the supply, and the delayed
-`clkb` are of 2026-10-30, at 1.95 V, 1.083 of it, where the spec now caps that
-supply, the highest at which SKY130's models are valid
+8c's metal around the matched contacts and commit 5e67809eb's around their first
+via1s (proposals/done/signoff.md), from the block's own tests, its offsets of
+the spec's 176 samples rather than 30; GF180's authored construction's column is
+the sweep's, before step 8c and commit 5e67809eb, until the sweep runs again.
+SKY130's decisions, which the spec states at up to 1.1 of the supply, and the
+delayed `clkb` are of 2026-10-30, at 1.95 V, 1.083 of it, where the spec now
+caps that supply, the highest at which SKY130's models are valid
 (proposals/done/signoff.md, decision 3): the pictures' from the block's own
 tests at main, the rest from the sweep with `--tests` (below). Of their figures
 only the energy moved, 0.029 pJ less in each column, at sf, 125 °C and the cap,
@@ -278,8 +278,8 @@ done
 
 Sweep the procedural layout with its block's sweep,
 `//blocks/double_tail:double_tail_procedural_sweep`, on the same files (until
-its port, these records' variants set `routing: AUTHORED`, and until !316 their
-commands appended
+its port, these records' variants set `routing: AUTHORED`, and until commit
+509770f16 their commands appended
 `--layout=blocks.double_tail.double_tail_authored_layout:double_tail_authored_layout`,
 a layout generator of its own then). `parameters_gf180mcuD.txtpb` runs the full
 spec at the five GF180 points above, `switches_sky130A.txtpb` at the four SKY130

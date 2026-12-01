@@ -9,7 +9,7 @@
 // before; this is what a program reads. In the package's root, as the
 // program that writes it, draw/'s, and the drawers that read it, drawers/'s,
 // both depend on it (proposals/done/layout_in_rust.md, step 7c-1; Sol's review of
-// !1379).
+// Commit d5eedcf6d).
 
 syntax = "proto3";
 

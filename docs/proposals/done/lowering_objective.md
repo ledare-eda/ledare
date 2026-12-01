@@ -7,35 +7,36 @@ SPDX-License-Identifier: Apache-2.0
 
 Status: decided by the user on 2026-11-20 and, for questions 4 and 5, on
 2026-11-21 ([Decided](#decided)). Steps 1 to 4 are built ([Steps](#steps)): step
-1 by 010cff90c, step 2 by ccd2bffc9, step 3 by !936 and step 4 by !946, whose
-drawing request checks and draws the decided point, which moved no block's
-layout and two of Ledare's fixtures among equal optima, its costliest decide
-pass the folded cascode's, 50.5 units. Of Part 1, the first request whose decide
-pass leaves every row where it stands still assembles its draw pass again on
-those rows, which checks and draws the point as a drawing request's does, rather
-than drawing from the decide pass's own model, whose rows stand free. Step 6 has
-measured the objective's variants on every block layout
+1 by 010cff90c, step 2 by ccd2bffc9, step 3 by commit 17da50180 and step 4 by
+commit cf0522df1, whose drawing request checks and draws the decided point,
+which moved no block's layout and two of Ledare's fixtures among equal optima,
+its costliest decide pass the folded cascode's, 50.5 units. Of Part 1, the first
+request whose decide pass leaves every row where it stands still assembles its
+draw pass again on those rows, which checks and draws the point as a drawing
+request's does, rather than drawing from the decide pass's own model, whose rows
+stand free. Step 6 has measured the objective's variants on every block layout
 ([Step 6: the objective, measured](#step-6-the-objective-measured)): at K = 100
 the box moves 8 of the 45 layouts, each to a smaller or nearly equal cell, and
 without the line ends the padless ends and DMF.5's findings double, so the line
-ends stay. Step 7 is built by !973: the decide pass's lengths are one level at K
-= 100, the line ends kept before it, which moves the 8 layouts that step 6
-measured, the buffer, which places the inverter's cell, and the procedural
-voltage divider on gf180mcuD, which step 6 didn't draw. Step 5 is built by
-!1024: a ring's conductor pieces reach the next row in the decide pass's model,
-which holds clear of the column the via that on gf180mcuD it stood in the
-opening, and every golden draws byte for byte. Step 8 is built by !1026
-([Step 8 in detail](#step-8-in-detail)): the end pads' room holds two vias
-stacked at one point to one axis, which removes the 36 crossed stacks of the
-gf180mcuD layouts, moving 15 of them, each to a cell as small or smaller. Every
-step is built. Written on 2026-11-20 from a study of the lowering's code at
-c5894ed1b and from measurements on the 45 block layouts that lower, which
-[the appendix](#appendix-the-measurements) gives with their commands, and
-revised after !914's review: the decide pass's one complete solve in place of a
-settled second stage, the guard rings investigated, and the probes published. It
-follows [lowering.md](lowering.md), whose steps made the lowering one pure solve
-with open choices, and it answers what that proposal left: the solve is run in
-stages whose models differ, and its objective was never examined.
+ends stay. Step 7 is built by commit 7bfca6948: the decide pass's lengths are
+one level at K = 100, the line ends kept before it, which moves the 8 layouts
+that step 6 measured, the buffer, which places the inverter's cell, and the
+procedural voltage divider on gf180mcuD, which step 6 didn't draw. Step 5 is
+built by Commit 21094c6fa: a ring's conductor pieces reach the next row in the
+decide pass's model, which holds clear of the column the via that on gf180mcuD
+it stood in the opening, and every golden draws byte for byte. Step 8 is built
+by commit f6c15779c ([Step 8 in detail](#step-8-in-detail)): the end pads' room
+holds two vias stacked at one point to one axis, which removes the 36 crossed
+stacks of the gf180mcuD layouts, moving 15 of them, each to a cell as small or
+smaller. Every step is built. Written on 2026-11-20 from a study of the
+lowering's code at c5894ed1b and from measurements on the 45 block layouts that
+lower, which [the appendix](#appendix-the-measurements) gives with their
+commands, and revised after commit 83b775444: the decide pass's one complete
+solve in place of a settled second stage, the guard rings investigated, and the
+probes published. It follows [lowering.md](lowering.md), whose steps made the
+lowering one pure solve with open choices, and it answers what that proposal
+left: the solve is run in stages whose models differ, and its objective was
+never examined.
 
 ## The premises
 
@@ -145,17 +146,17 @@ rejects is under [Not chosen](#not-chosen).
     if no more ends were left padless without them, and step 6 counts twice as
     many: on the 23 layouts on gf180mcuD, the padless ends go from 421 to 844
     and DMF.5's findings from 396 to 828. The end pads' room that the lowering
-    keeps since !801 doesn't hold what the level holds. What the level costs,
-    4.0 % of the 45 layouts' area and 14 % of the current DAC's on gf180mcuD, is
-    what the pads that DMF.5 asks for cost; a block that would rather have the
-    area states its rooms or `no_end_pads`.
+    keeps since commit f52b666f5 doesn't hold what the level holds. What the
+    level costs, 4.0 % of the 45 layouts' area and 14 % of the current DAC's on
+    gf180mcuD, is what the pads that DMF.5 asks for cost; a block that would
+    rather have the area states its rooms or `no_end_pads`.
 06. **The coordinates' ties stay as they are,** each as low as it can be, in the
     graph's order. The low-offset OTA's columns aren't theirs to place, and no
     other case is known of the rule costing a block.
 07. **Crossed via stacks are the end pads' room's to hold, released by
     `no_end_pads`, and no term of the objective.** A cross that G13 can't pad is
     the guideline's matter, which the lowering holds by default and a block
-    releases with a reason, as !801 has the pads' room.
+    releases with a reason, as commit f52b666f5 has the pads' room.
 08. **The single-cut pass keeps its two solves.** They choose nothing that a
     later pass reads, and the early conflict and the room read them.
 09. **Steps 1 to 4 are built now, and steps 6 and 7 once step 5 of
@@ -287,10 +288,10 @@ side and gap.
 every transient row: the rows of the cuts' options, the open orders' rows, equal
 coverage's rows with its places' variables, and the gates' budgets. Coordinates
 solved after it could break a statement that the decision met: the review of
-!914 showed a transient `x >= 10` give x = 10 before it and x = 0 after. It runs
-today after the draw pass's last solve, for the proof, and it stays after the
-last solve. The single-cut pass's stage between its two solves holds the rows
-alone, and drops nothing.
+Commit 83b775444 showed a transient `x >= 10` give x = 10 before it and x = 0
+after. It runs today after the draw pass's last solve, for the proof, and it
+stays after the last solve. The single-cut pass's stage between its two solves
+holds the rows alone, and drops nothing.
 
 Measured on the 45 layouts, each decide pass re-solved so from its recorded
 model ([CP-SAT's work](#cp-sats-work)):
@@ -396,7 +397,7 @@ four steps.
 What stayed was an opening in the model, which no layout used. A layout that
 decided a wire through it was refused at the drawing request, which proves
 against the shapes as placed again: no wrong drawing either way. Step 5 closed
-it (!1024), as follows:
+it (commit 21094c6fa), as follows:
 
 - **In the lowering:** `placing::moving` to take a shape's top from another row
   than its bottom. `Rows.edges` says that already, a shape's bottom and top each
@@ -489,8 +490,8 @@ and the lengths' by question 4.
 - **A via's orientation against the via stacked on it.** A two-cut via1 one way
   under a via2 the other makes a cross on m2 that G13 can't pad, 16 on the
   current DAC and 12 on the buck stage. This is the end pads' room's to hold, as
-  !801's entry lists among its later stages, not the objective's: the room of a
-  via reads the via stacked on it, and `no_end_pads` releases it.
+  Commit f52b666f5's entry lists among its later stages, not the objective's:
+  the room of a via reads the via stacked on it, and `no_end_pads` releases it.
 
 ### Bounded trades
 
@@ -619,7 +620,7 @@ requalified once on a lowering that draws what it decides.
    `placed_rings` fills it for a ring's conductor pieces, the one change in the
    rows' crate, agreed with its thread first. *Acceptance:* a fixture whose wire
    the lowering decides through a ring's opening before the change is held clear
-   of the piece after it; every golden byte for byte. Built by !1024:
+   of the piece after it; every golden byte for byte. Built by commit 21094c6fa:
    rings_opening_test's via beyond a ringed NMOS's right column, which on
    gf180mcuD the decide pass stood above the bottom tap's piece and below the
    row's, so that the drawing request refused the two sides, now stands 255 nm
@@ -638,11 +639,11 @@ requalified once on a lowering that draws what it decides.
    statement that it no longer needs, as the voltage divider's `two_y` and the
    resistor preamp's four `left_of`s, unless the solve needs it as a hint. The
    mirror bank's contact orders stay, as hints for the solve, by the user's
-   decision of 2026-11-22 (!974, closed): without them its decide passes take
-   19.7 units of work against 10.6 for the same cell (decisions/routing.md, "A
-   statement that the lowering would meet unstated may stay, ...").
-   *Acceptance:* every block's suite passes; each MR says what moved of the area
-   and the figures.
+   decision of 2026-11-22, based on the mirror-bank order-removal experiment:
+   without them its decide passes take 19.7 units of work against 10.6 for the
+   same cell (decisions/routing.md, "A statement that the lowering would meet
+   unstated may stay, ..."). *Acceptance:* every block's suite passes; each MR
+   says what moved of the area and the figures.
 8. **Crossed stacks,** in the end pads' room, released by `no_end_pads`
    ([Step 8 in detail](#step-8-in-detail)). *Acceptance:* a fixture of Ledare's
    draws the cross with the room released and none with it kept; `no_end_pads`
@@ -841,25 +842,25 @@ Two blocks' DMF.5 findings rise, though their padless ends don't: the deck read
 no end at a cross, where G13 left the cut ends padless all the same. The current
 DAC's "Route end pads" goes from OK to Not OK, 8 ends left without a pad for
 metal spacing, where G13 widens xc's m2 track 30 nm toward the room on one side
-alone, past the room's growth of 15 nm, which !801 measured and rejected growing
-further. The low-offset OTA's 8 are two via2s of one net on m3 that its nearer
-rows stand 515 nm apart, whose pads want one room, as the rooms of one net don't
-keep apart. Both are the room's gaps of their own, not the stacks'
-(decisions/routing.md, "The lowering keeps the room of the end pad ...", its
-later stages).
+alone, past the room's growth of 15 nm, which commit f52b666f5 measured and
+rejected growing further. The low-offset OTA's 8 are two via2s of one net on m3
+that its nearer rows stand 515 nm apart, whose pads want one room, as the rooms
+of one net don't keep apart. Both are the room's gaps of their own, not the
+stacks' (decisions/routing.md, "The lowering keeps the room of the end pad ...",
+its later stages).
 
-**The review (!1026).** The first reading of a stack's point followed one
-landing down, and gave a landing on a track of several vias none, so a chain of
-three landings, `v1` at a pin, `v2` on its track and `v3` on `v2`'s, took `v2`
-along y under `v3` along x with no statement, and G13 refused all four of their
-m3 pads; and a stack on a collector's landing went unheld. The point now follows
-a chain to its first via, and a collector's landing has its own, each case a
-fixture of end_rooms_test.py that is refused without `no_end_pads` and released
-by it. No block layout has either: on both PDKs every layout draws as it did
-with the first reading, so the table above stands. The review measured the
-low-offset OTA's 8 as the objective's trade-off, not a fault: its stacks held
-along y leave no end padless and its cell 37.755 um tall as before, for 3.7 um
-more wire, at the same connections by one cut and line ends, so the objective
+**The review (commit f6c15779c).** The first reading of a stack's point followed
+one landing down, and gave a landing on a track of several vias none, so a chain
+of three landings, `v1` at a pin, `v2` on its track and `v3` on `v2`'s, took
+`v2` along y under `v3` along x with no statement, and G13 refused all four of
+their m3 pads; and a stack on a collector's landing went unheld. The point now
+follows a chain to its first via, and a collector's landing has its own, each
+case a fixture of end_rooms_test.py that is refused without `no_end_pads` and
+released by it. No block layout has either: on both PDKs every layout draws as
+it did with the first reading, so the table above stands. The review measured
+the low-offset OTA's 8 as the objective's trade-off, not a fault: its stacks
+held along y leave no end padless and its cell 37.755 um tall as before, for 3.7
+um more wire, at the same connections by one cut and line ends, so the objective
 takes x, which nothing tells of the conflict of the two rooms of one net there,
 which the solve doesn't model.
 
@@ -945,7 +946,8 @@ OTA 10 nm for 330 nm and the StrongARM with four tracks 10 nm for 480 nm.
   more wire, and the free copy with it. The contact orders could go, but they
   stay, as hints for the solve, by the user's decision of 2026-11-22: without
   them its decide passes take 19.7 units of work against 10.6, and
-  `mirror_bank_stick_test` 177 s alone against 88.6 (!974, closed).
+  `mirror_bank_stick_test` 177 s alone against 88.6 in the order-removal
+  experiment.
 - **The voltage divider without `two_y` draws the stated cell,** 3,610 by 24,290
   nm, at every K, node for node: its 10.4 % growth stops, and `two_y` can go.
 - **The resistor preamp's steps stand by the axis unstated at K = 10 and 100,**

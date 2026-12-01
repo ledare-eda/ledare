@@ -678,15 +678,16 @@ PDK.
   a cut of its block's circuit, ...").
 - **Matched gates across hierarchy** were built after Phase 2, in five MRs: a
   block's `same_metal` names its subcells' devices, and G13 keeps off their
-  gates (!1054); the rows record placed blocks' matched groups (!1055); the
-  parent's lowering keeps other nets' routing off them (!1058); a parent names a
-  placed block's group by its members' paths, `"XC/M1"` (!1057); and the folded
-  cascode's cut specimen states its same metal in the block's own layout
-  (!1063). A group split across subcells followed, for completeness (the user's
-  decision of 2026-11-23; matched gates' MR E): each subcell states the same
-  metal of its part at `"none"`, beside the block's own statement of the group
-  whole, its lowering told that its request is a cut's; groups are a module's
-  own, so only a subcell's cut can split one, never a child block.
+  gates (commit 0d4b27d13); the rows record placed blocks' matched groups
+  (commit 917b2239a); the parent's lowering keeps other nets' routing off them
+  (commit 15936ee68); a parent names a placed block's group by its members'
+  paths, `"XC/M1"` (commit 2e7fc6f87); and the folded cascode's cut specimen
+  states its same metal in the block's own layout (commit cc4693770). A group
+  split across subcells followed, for completeness (the user's decision of
+  2026-11-23; matched gates' MR E): each subcell states the same metal of its
+  part at `"none"`, beside the block's own statement of the group whole, its
+  lowering told that its request is a cut's; groups are a module's own, so only
+  a subcell's cut can split one, never a child block.
 - **The checks that read a scope** are the guard rings', the well bias's and the
   source taps', each in the scope's frame, and the sign-off table's, which
   reports a subcell's stated records by its path. A subcell has no sign-off of
@@ -878,17 +879,17 @@ Two choices of the thread that built Phase 3, which the user didn't overrule:
 
 | MR | What |
 | -- | -- |
-| P0, !1056 | The form: the host calls `layout()` once the top level has run, and refuses a word that declares, states or routes at the top level, naming `layout()`. All 165 scripts moved into it, and no drawing changed. |
-| P1, !1059 | `most_gap` and `no_end_pads`, by nets or by vias (`at`), as Stick's expansion writes them. No `unordered`: a script orders only what it states. |
-| P3a, !1064 | The rules that hold a call tree of subcells together moved into a crate of their own, `//ledare/layout/model:cuts_rust`, over a neutral summary of each cut that Stick's front end and the host both fill. A refactor: every front-end golden unchanged. |
-| P2, !1060 | Children: `cells` and its statements, `contact_set`, `left`, `right`, `meet` and `exclude_fill`; a cell's pin a terminal, which `land` lands on; `export` of one for `pass_through`; a cell's rail continued. The build gives a script's actions the children's cells. |
-| P5, !1068 | `same_metal` and `allow_unrelated_conductors` name a placed block's matched group by its members' paths (`"X1/M1"`), as a diagram's do. |
-| P7, !1070 | The holds that Stick's expansion writes of columns, straps and symmetry statements: `within`, `rail_bound`, `support`, an order's `own` and `label`, `top_to_bottom` and `alike`; each placed row's objects traced to its row's word. |
-| P3b, !1069 | Subcells in the host: a top-level function given to `cells`, its cut read from its declarations, the host's three modes (the plan, a subcell's run, the block's), the crate's rules split into a check of the plan and one after each cut's run, and the drawing in a tool's process at the block's `subcell_depth`. |
-| P4, !1072 | Subcells in the build: the plan an action of its own, then the diagram's template for each level, running each subcell's host run and drawing; `subcell_depth` beside a script; the parameters' single cuts naming a subcell's via by its path. Ledare's fixtures cut a block mirrored, turned a half and a quarter, two levels deep, and across its axis. |
-| A, !1086 | Subcells with arguments in scripts, the user's decision of 2026-11-23 "for completeness": `subcell(fn, *args, **kwargs)` binds a top-level function to plain values, checked at its call with Starlark's binding to its parameters, which a row of cells places, each call a cut of its own named after its function and its arguments, `slice(1)`, its part recording them, so that the subcell's own run calls the function again; a call placed once, and no function placing a call of itself. `cells("row", fn)` and every part and golden of it unchanged. Ledare's fixture `sliced` draws three calls of `slice(i)`, the middle mirrored, each placing a call of `unit(i)`, through DRC and LVS on both PDKs. |
+| P0, commit 77e3c8593 | The form: the host calls `layout()` once the top level has run, and refuses a word that declares, states or routes at the top level, naming `layout()`. All 165 scripts moved into it, and no drawing changed. |
+| P1, commit baab0d27f | `most_gap` and `no_end_pads`, by nets or by vias (`at`), as Stick's expansion writes them. No `unordered`: a script orders only what it states. |
+| P3a, commit c9b1dd34d | The rules that hold a call tree of subcells together moved into a crate of their own, `//ledare/layout/model:cuts_rust`, over a neutral summary of each cut that Stick's front end and the host both fill. A refactor: every front-end golden unchanged. |
+| P2, commit b3169cbec | Children: `cells` and its statements, `contact_set`, `left`, `right`, `meet` and `exclude_fill`; a cell's pin a terminal, which `land` lands on; `export` of one for `pass_through`; a cell's rail continued. The build gives a script's actions the children's cells. |
+| P5, commit e93bd6b8b | `same_metal` and `allow_unrelated_conductors` name a placed block's matched group by its members' paths (`"X1/M1"`), as a diagram's do. |
+| P7, commit f8979ecd2 | The holds that Stick's expansion writes of columns, straps and symmetry statements: `within`, `rail_bound`, `support`, an order's `own` and `label`, `top_to_bottom` and `alike`; each placed row's objects traced to its row's word. |
+| P3b, commit af5578386 | Subcells in the host: a top-level function given to `cells`, its cut read from its declarations, the host's three modes (the plan, a subcell's run, the block's), the crate's rules split into a check of the plan and one after each cut's run, and the drawing in a tool's process at the block's `subcell_depth`. |
+| P4, commit b90a6caf4 | Subcells in the build: the plan an action of its own, then the diagram's template for each level, running each subcell's host run and drawing; `subcell_depth` beside a script; the parameters' single cuts naming a subcell's via by its path. Ledare's fixtures cut a block mirrored, turned a half and a quarter, two levels deep, and across its axis. |
+| A, commit a70bfe4bc | Subcells with arguments in scripts, the user's decision of 2026-11-23 "for completeness": `subcell(fn, *args, **kwargs)` binds a top-level function to plain values, checked at its call with Starlark's binding to its parameters, which a row of cells places, each call a cut of its own named after its function and its arguments, `slice(1)`, its part recording them, so that the subcell's own run calls the function again; a call placed once, and no function placing a call of itself. `cells("row", fn)` and every part and golden of it unchanged. Ledare's fixture `sliced` draws three calls of `slice(i)`, the middle mirrored, each placing a call of `unit(i)`, through DRC and LVS on both PDKs. |
 | A2 | Several cells in a script's row of cells: a list pattern, `cells("bits", [subcell(bit, i) for i in range(n)])`, its subcells and the schematic's instances side by side. The rule that a subcell stands alone in its row, the rows' crate's and `Layout`'s, narrowed, with the Stick thread's agreement, to a subcell with an axis of its own or one that draws a member of a pair; the plan refuses either among other cells at its row (crate `cuts`, `Tree::among_refused`), and a subcell in a row with an axis at its `cells`, as a mirrored row's halves are each other's images and each call a cell of its own. A diagram's front end still places a subcell alone. Ledare's fixtures `sliced_row`, three calls of `slice(i)` in one row, the middle mirrored, beside an instance, and `paired_list`, `paired`'s mirrored row written as a list, through DRC and LVS on both PDKs. |
-| P8, !1073 | The topology that no script word wrote: `correspondence` of nodes that the script made, a node paired with itself among them; a landing between two vias (`via(on = ...)`); an access onto a via made before (`landing`, `envelope`), between facing terminals alone, an envelope's vias on the landing's track where the lowering's solve finds them; and frames side by side in `place_rows`, which hold no row of cells, as a diagram's don't. The guard on a matched group's centroids across a derived gap became one implementation (`rows/centroids.rs`), which Stick's front end and the host both run. |
+| P8, commit fe86cf826 | The topology that no script word wrote: `correspondence` of nodes that the script made, a node paired with itself among them; a landing between two vias (`via(on = ...)`); an access onto a via made before (`landing`, `envelope`), between facing terminals alone, an envelope's vias on the landing's track where the lowering's solve finds them; and frames side by side in `place_rows`, which hold no row of cells, as a diagram's don't. The guard on a matched group's centroids across a derived gap became one implementation (`rows/centroids.rs`), which Stick's front end and the host both run. |
 
 Left out by choice: tracks, columns, bands and joins, as a script states the
 graph; the symmetry statements as words, as `image` and `correspondence` write
@@ -1088,22 +1089,23 @@ Step 10's syntax and step 11's placement and drawing go side by side, and step
 **Phase 3: scripts with a diagram's reach,** as near-IR
 ([What was built](#what-was-built)).
 
-14. **P0, the form** (!1056): `def layout():`, and every script moved into it.
-15. **P1, two small words** (!1059): `most_gap` and `no_end_pads`.
-16. **P3a, the cut rules shared** (!1064): the crate `cuts`, over a neutral
-    summary of each cut, with no change of behaviour.
-17. **P2, children** (!1060): rows of cells and their statements, a cell's pin a
-    terminal, `export` of it, and the build.
-18. **P5, path statements** (!1068): a placed block's matched group named by its
-    members' paths.
-19. **P7, the holds** (!1070): `within`, `rail_bound`, `support`, `own`,
-    `label`, `top_to_bottom` and `alike`.
-20. **P3b, subcells in the host** (!1069): the form, the cut from the
+14. **P0, the form** (commit 77e3c8593): `def layout():`, and every script moved
+    into it.
+15. **P1, two small words** (commit baab0d27f): `most_gap` and `no_end_pads`.
+16. **P3a, the cut rules shared** (commit c9b1dd34d): the crate `cuts`, over a
+    neutral summary of each cut, with no change of behaviour.
+17. **P2, children** (commit b3169cbec): rows of cells and their statements, a
+    cell's pin a terminal, `export` of it, and the build.
+18. **P5, path statements** (commit e93bd6b8b): a placed block's matched group
+    named by its members' paths.
+19. **P7, the holds** (commit f8979ecd2): `within`, `rail_bound`, `support`,
+    `own`, `label`, `top_to_bottom` and `alike`.
+20. **P3b, subcells in the host** (commit af5578386): the form, the cut from the
     declarations, the three modes and the in-process drawing.
-21. **P4, subcells in the build** (!1072): the plan's action and the diagram's
-    levels, `subcell_depth` beside a script, and Ledare's fixtures.
-22. **P8, the topology** (!1073): correspondences of existing nodes, landings
-    between vias, accesses onto a via made before, and frames.
+21. **P4, subcells in the build** (commit b90a6caf4): the plan's action and the
+    diagram's levels, `subcell_depth` beside a script, and Ledare's fixtures.
+22. **P8, the topology** (commit fe86cf826): correspondences of existing nodes,
+    landings between vias, accesses onto a via made before, and frames.
 23. **P6, the record:** procedural_layouts.md and the decisions made one with
     what was built, and this proposal moved to `done/`.
 

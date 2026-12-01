@@ -287,9 +287,9 @@ checks carry no PDK file at all, both judged at analysis. The DRC tests read the
 PDK's answers from `//ledare/pdk:<pdk>_signoff` ("A sign-off answer is in a file
 that only its readers load, ..."), and `:<pdk>` adds the copies for what
 simulates, so that a change to the copies reruns no block's DRC, LVS or
-extraction, as it reran every one on both PDKs while `:<pdk>` held them (!253).
-*Rejected:* one target with the copies (every change to them reruns every
-layout's checks); the PDK's tree but KLayout's technology files, as
+extraction, as it reran every one on both PDKs while `:<pdk>` held them (commit
+69ae9a662). *Rejected:* one target with the copies (every change to them reruns
+every layout's checks); the PDK's tree but KLayout's technology files, as
 `<pdk>_verification` and the DRC package held it (sky130A's 2,792 files, of
 which 45 are Magic's and netgen's setup: the rest, which none of them opens,
 xschem's symbols, the libraries' Magic layouts and LibreLane's files among them,
@@ -337,36 +337,36 @@ gf180mcuD.txtpb reran 1,054 actions, 0.98 h of action time, every layout,
 planning, DRC, LVS, extraction and check of the PDK, and one in
 gf180mcuD_signoff.txtpb 149, every sign-off, matching, resistor current and
 high-voltage wells' report (the poly checks' have read it since), where each now
-reruns its compile alone (!313). A file that doesn't parse fails at its compile,
-naming the textproto, the line and the column, including a sign-off-only hazard
-placed in the descriptor (`DescriptorSignoff` has no field for it); PDK-specific
-semantic checks — quantity units and dimensions, conditionally required figures
-(`high_voltage_wells.limits.above`), and a descriptor hazard misplaced in
-`<pdk>_signoff.txtpb` — live in `//ledare/pdk:pdk_files_test`, which reads the
-compiled `.binpb` files, and an error that names a PDK's file names its
-textproto, which a human edits. Each `binary_proto` action passes only its own
-`proto_library`'s transitive descriptor sets (`pdk_proto` alone for
-descriptors), so that an edit of signoff.proto reruns no descriptor's compile.
-The textprotos are private to ledare/pdk
-(`exports_files(..., visibility = ["//visibility:private"])`), as Bazel 9
-exports to every package a source file that a rule names, so that a target
-elsewhere that names one fails with a visibility error, and in the package only
-the compiles read them: an aquery finds no other action with one among its
-inputs or runfiles (!313). A block's parameters and requirements reach its
-programs written again by an action, its parameters also where the block merges
-no values (blocks.md, "`ledare_block` states a block's loading-time facts,
-..."), as textprotos, the format of every block's built parameters; the other
-textprotos are goldens, qualification tables and fixtures, each read by a few
-tests, and sweeps' inputs, which `bazel run` reads. *Rejected:* the textprotos
-in the runfiles, as they were (an edit of a comment reran every program that
-loads them); protoc's `--encode` (its errors name the file as `input`,
-`input:3:9`); a Python compiler per message (Python on the build path, and
-duplicated textproto compilation beside `//tools/proto:binary_proto`); the
-textprotos visible, as Bazel exports them by default (a target elsewhere could
-read one again, and rerun on every comment, without a word); a block's built
-parameters compiled too (every reader of a block's parameters, the merge, the
-sweeps and the tools that print them, reads them as text, and writing a block's
-file again spares as much).
+reruns its compile alone (commit 333a32fbf). A file that doesn't parse fails at
+its compile, naming the textproto, the line and the column, including a
+sign-off-only hazard placed in the descriptor (`DescriptorSignoff` has no field
+for it); PDK-specific semantic checks — quantity units and dimensions,
+conditionally required figures (`high_voltage_wells.limits.above`), and a
+descriptor hazard misplaced in `<pdk>_signoff.txtpb` — live in
+`//ledare/pdk:pdk_files_test`, which reads the compiled `.binpb` files, and an
+error that names a PDK's file names its textproto, which a human edits. Each
+`binary_proto` action passes only its own `proto_library`'s transitive
+descriptor sets (`pdk_proto` alone for descriptors), so that an edit of
+signoff.proto reruns no descriptor's compile. The textprotos are private to
+ledare/pdk (`exports_files(..., visibility = ["//visibility:private"])`), as
+Bazel 9 exports to every package a source file that a rule names, so that a
+target elsewhere that names one fails with a visibility error, and in the
+package only the compiles read them: an aquery finds no other action with one
+among its inputs or runfiles (commit 333a32fbf). A block's parameters and
+requirements reach its programs written again by an action, its parameters also
+where the block merges no values (blocks.md, "`ledare_block` states a block's
+loading-time facts, ..."), as textprotos, the format of every block's built
+parameters; the other textprotos are goldens, qualification tables and fixtures,
+each read by a few tests, and sweeps' inputs, which `bazel run` reads.
+*Rejected:* the textprotos in the runfiles, as they were (an edit of a comment
+reran every program that loads them); protoc's `--encode` (its errors name the
+file as `input`, `input:3:9`); a Python compiler per message (Python on the
+build path, and duplicated textproto compilation beside
+`//tools/proto:binary_proto`); the textprotos visible, as Bazel exports them by
+default (a target elsewhere could read one again, and rerun on every comment,
+without a word); a block's built parameters compiled too (every reader of a
+block's parameters, the merge, the sweeps and the tools that print them, reads
+them as text, and writing a block's file again spares as much).
 
 **The devices that ngspice builds of each subcircuit cell are a file of their
 own per PDK, `<pdk>_cell_devices.txtpb`, of a message of their own
@@ -617,46 +617,46 @@ verdicts read the PDK's sign-off answers have a program of their own, ..."). The
 high-voltage wells' rule, which its check's report holds too, is a message of a
 file of its own, high_voltage_well_rule.proto, which signoff.proto imports, so
 that the report's readers load none of signoff.proto. A cquery found it so
-(!313), and each block's `name_signoff_imports_test` holds it of its layout
-generator and of the programs of its checks that don't load a sign-off file, as
-ledare/pdk's `signoff_imports_test` does of the programs that every block's
-checks share, and ledare/signoff's `reading_signoff_crates_test` of the other
-tests' program, signoff/reading_tests, by the crates that it links
+(commit 333a32fbf), and each block's `name_signoff_imports_test` holds it of its
+layout generator and of the programs of its checks that don't load a sign-off
+file, as ledare/pdk's `signoff_imports_test` does of the programs that every
+block's checks share, and ledare/signoff's `reading_signoff_crates_test` of the
+other tests' program, signoff/reading_tests, by the crates that it links
 (ledare/dependency_test.bzl). In a build of every sign-off table, a new message
 and field of `Signoff` in pdk.proto reran 2,513 actions, 3.8 h of action time,
 every planning, layout and check of both PDKs, where in signoff.proto they rerun
 261, 0.29 h, the five reports of the programs that load a sign-off file and the
-compiles, and no planning (!313). So an edit of one of the file's answers reruns
-those checks' actions, every matching report of the PDK's blocks among them, and
-those tests, the sweep tests too, and no layout, DRC, LVS, extraction, planning
-or simulation, where an edit of a value of the descriptor reruns every layout
-and every check of both PDKs, as the blocks' generators load both descriptors
-(proposals/framework_feedback.md, "An edit to a PDK's descriptor reruns every
-block's layout checks"). A step that builds a check answers its hazard in the
-sign-off file, with its message in signoff.proto, and makes its program depend
-on it; an answer moves to the descriptor, and its message to pdk.proto, only
-where a program that draws or simulates comes to read it. It extends
-verification.md's "A report is in a file that only its readers load" from
-reports to figures. *Rejected:* every answer in the descriptor, as 2a had them
-(an edit of a figure that one check reads reran every program); the split by
-kind, every answer but the tap distance in the sign-off file, as !282's review
-proposed (the supply cap reads the voltages in every planner, and the pool's
-planner the electromigration limits, so that every planner would load the file,
-and an edit of any answer in it would rerun every planning action, the larger
-part of what a descriptor's edit reruns); the voltages in a file of their own,
-beside the models that every simulating program loads (an edit of them would
-spare only the layouts and their DRC, LVS, extraction and matching, for a third
-file); `pdk.load` merging the file where a target has it (a program's answers
-would depend on its dependencies, and a check without the file would read an
-empty answer, where `signoff.load` fails); a file per hazard (fifteen a PDK,
-where the actions that read the file are a check's of the pool's results or the
-cell, seconds each); the sign-off file's messages in pdk.proto, as they were
-until !313 (above); `Pdk.signoff` a `Signoff`, with pdk.proto importing
-signoff.proto (an import cycle as the files stand, as signoff.proto imports
-pdk.proto; with the messages that both use moved, every program would import
-signoff.proto's generated code); the sign-off file a message of its own hazards
-alone, beside the catalogue (its fifteen fields declared twice, where the
-descriptor's four are); the catalogue as the two messages, read side by side
+compiles, and no planning (commit 333a32fbf). So an edit of one of the file's
+answers reruns those checks' actions, every matching report of the PDK's blocks
+among them, and those tests, the sweep tests too, and no layout, DRC, LVS,
+extraction, planning or simulation, where an edit of a value of the descriptor
+reruns every layout and every check of both PDKs, as the blocks' generators load
+both descriptors (proposals/framework_feedback.md, "An edit to a PDK's
+descriptor reruns every block's layout checks"). A step that builds a check
+answers its hazard in the sign-off file, with its message in signoff.proto, and
+makes its program depend on it; an answer moves to the descriptor, and its
+message to pdk.proto, only where a program that draws or simulates comes to read
+it. It extends verification.md's "A report is in a file that only its readers
+load" from reports to figures. *Rejected:* every answer in the descriptor, as 2a
+had them (an edit of a figure that one check reads reran every program); the
+split by kind, every answer but the tap distance in the sign-off file, as commit
+62b8bf346 proposed (the supply cap reads the voltages in every planner, and the
+pool's planner the electromigration limits, so that every planner would load the
+file, and an edit of any answer in it would rerun every planning action, the
+larger part of what a descriptor's edit reruns); the voltages in a file of their
+own, beside the models that every simulating program loads (an edit of them
+would spare only the layouts and their DRC, LVS, extraction and matching, for a
+third file); `pdk.load` merging the file where a target has it (a program's
+answers would depend on its dependencies, and a check without the file would
+read an empty answer, where `signoff.load` fails); a file per hazard (fifteen a
+PDK, where the actions that read the file are a check's of the pool's results or
+the cell, seconds each); the sign-off file's messages in pdk.proto, as they were
+until commit 333a32fbf (above); `Pdk.signoff` a `Signoff`, with pdk.proto
+importing signoff.proto (an import cycle as the files stand, as signoff.proto
+imports pdk.proto; with the messages that both use moved, every program would
+import signoff.proto's generated code); the sign-off file a message of its own
+hazards alone, beside the catalogue (its fifteen fields declared twice, where
+the descriptor's four are); the catalogue as the two messages, read side by side
 (`hazards`' reflection and each reader of an answer would read two messages);
 the loader in pdk.py (every program imports it).
 
@@ -899,27 +899,27 @@ DC states, and the check reports a transient's unchecked (verification.md, "A
 block's resistors are held to the PDK's current figure per µm of their width
 ..."). The current that a PDK prefers, below that figure, is a hazard of its
 own, `preferred_resistor_currents`, answered by the same message, as step 8b-3
-of proposals/done/signoff.md proposed with !306, and the user approved with it
-(verification.md, "The current that a PDK prefers in a resistor is a hazard of
-its own, ...", which weighs it against a second figure of `resistor_currents`):
-sky130A's is the same sentence's "(preferred use ≤ 100 µA/µm)", `guideline` set
-by its word, of a kind of its own, `PREFERRED_USE`, a preference that the source
-states without a reason, within the range where its models are valid, as
-SkyWater says no more of it: its models hold to 500 µA, so the 100 µA is no edge
-of their validity, and nothing says that it bounds a resistor's life. gf180mcuD
-answers it unchecked, as its manual states those limits alone. They are in the
-PDKs' sign-off files. `DescriptorTest` requires a figure or a reason of every
-resistor class, and of no other, in each answer, and a preferred figure below
-the class's figure where both are given. *Rejected:* a figure per strip, by its
-cell's width (a resistor's strips share its current, and a block sizes a
-resistor by their number); one kind for all figures of a PDK (a PDK's sources
-differ by hazard: SKY130's voltage and current figures are both its models', but
-GF180MCU's are its manual's limits); the preferred figure of the kind of the
-figure beside it, `MODEL_VALIDITY`, as !306 first had it (the table would say
-that the models end at 100 µA and that it isn't about a resistor's life, neither
-of which SkyWater says); the preferred figure beside the other in
-`ResistorCurrentFigure` (the catalogue marks a guideline by its answer,
-`guideline`, so each figure would need a mark of its own).
+of proposals/done/signoff.md proposed with commit fb4d76562, and the user
+approved with it (verification.md, "The current that a PDK prefers in a resistor
+is a hazard of its own, ...", which weighs it against a second figure of
+`resistor_currents`): sky130A's is the same sentence's "(preferred use ≤ 100
+µA/µm)", `guideline` set by its word, of a kind of its own, `PREFERRED_USE`, a
+preference that the source states without a reason, within the range where its
+models are valid, as SkyWater says no more of it: its models hold to 500 µA, so
+the 100 µA is no edge of their validity, and nothing says that it bounds a
+resistor's life. gf180mcuD answers it unchecked, as its manual states those
+limits alone. They are in the PDKs' sign-off files. `DescriptorTest` requires a
+figure or a reason of every resistor class, and of no other, in each answer, and
+a preferred figure below the class's figure where both are given. *Rejected:* a
+figure per strip, by its cell's width (a resistor's strips share its current,
+and a block sizes a resistor by their number); one kind for all figures of a PDK
+(a PDK's sources differ by hazard: SKY130's voltage and current figures are both
+its models', but GF180MCU's are its manual's limits); the preferred figure of
+the kind of the figure beside it, `MODEL_VALIDITY`, as commit fb4d76562 first
+had it (the table would say that the models end at 100 µA and that it isn't
+about a resistor's life, neither of which SkyWater says); the preferred figure
+beside the other in `ResistorCurrentFigure` (the catalogue marks a guideline by
+its answer, `guideline`, so each figure would need a mark of its own).
 
 **A PDK's poly figures are a most current per µm of a run's width and a least
 width of a run whose DC drop is critical, as a multiple of the poly layer's
@@ -1050,42 +1050,42 @@ the least metal around it on every side: GF180MCU's 0.12 um, CO.6iii for a
 contact's Metal1 and Vn.3iii and Vn.4iii for a Via1's Metal1 and Metal2,
 guidelines; SKY130's 0.12 um, TCONOVLP for an mcon's li, a guideline too; in the
 descriptor, as the rows and the lowering draw by it (decided by the user,
-2026-10-30; the Via1's since !317; SKY130's by proposals/done/pdk_rules.md's
-decision 10, G22, a guideline as the user decided on 2026-11-06).**
-`MatchedCuts.limits` (`MatchedCutRules.enclosures`), each a `CutEnclosure`: a
-cut of the descriptor's layout, a conductor that it joins and the figure, in nm,
-at least the descriptor's own enclosure of the cut by it, on its sides and its
-ends, which `DescriptorTest` requires. gf180mcuD's are the contact by m1, 120
-nm, from the design manual's 7.12, "Minimum Metal1 overlap of contact on all
-sides for minimum contact resistance variation (guideline)", and via1 by m1 and
-by m2, 120 nm each, from 7.14's third items of Vn.3 and Vn.4, "Minimum Metaln
-overlap of Vian on all sides for minimum Vian resistance variation (guideline)"
-and "Minimum Metal[n+1] overlap of Vian on all sides ...", at n = 1, which the
-deck doesn't code (drm_16): a matched device's straps are Metal1, so its cuts
-are its contacts and its first Via1s, every Via1 on the Metal1 that joins its
-contacts, as the user decided (verification.md, "The matched cuts hold each
-matched device's contacts ..."). Via2 to Via4 have no figure, as no cut that the
-check holds is one, which the source says, their cost measured (verification.md,
-"A matched device's vias above its first via1s keep ..."). sky130A's is the mcon
-by li, 120 nm, from the criteria page's Table 4, "Physical Criteria"
-(assumptions/04-physical.csv, line 45), "Minimum mcon overlap onto LI for
-reproducible contact resistance" (TCONOVLP), read as li's enclosure of an mcon
-on every side, as CO.6iii is read; the periphery rules' ct.4 asks 0, and no deck
-codes TCONOVLP. A matched device's straps are li and m1 there, so its held cuts
-with a figure are the mcons between them. The licon and the vias have none: the
-periphery rules' other enclosures of licon, mcon and via to via4 (li.5, m1.4 and
-m1.5, via.4a and via.5a, m2.4 and m2.5, via2.4 and via2.5, m3.4, via3.4 and
-via3.5, m4.3, via4.4, m5.3) are rules that its decks check, none recommended
-beyond them, and its only recommendation on cuts is x.18's redundant ones. It is
-a guideline: a criterion for reproducible contact resistance, where ct.4 asks 0
-and no deck codes it, as CO.6iii is one, though the DRC package's ledger reads
-its kind as a rule's; so a block may decline it with its reason
-(verification.md, "The matched cuts hold each matched device's contacts ...").
-Its sign-off file names no guideline of the package's deck for it
-(`PackageGuidelines.matched_cuts`), as none codes it, so no deck's findings are
-compared with the check's; a coded guideline left unnamed doesn't pass unseen,
-as its deck's findings, unjudged, fail the DRC test. The answer is in the
-descriptor, with the tap distance's (`IN_DESCRIPTOR`), as the rows and the
+2026-10-30; the Via1's since commit 5e67809eb; SKY130's by
+proposals/done/pdk_rules.md's decision 10, G22, a guideline as the user decided
+on 2026-11-06).** `MatchedCuts.limits` (`MatchedCutRules.enclosures`), each a
+`CutEnclosure`: a cut of the descriptor's layout, a conductor that it joins and
+the figure, in nm, at least the descriptor's own enclosure of the cut by it, on
+its sides and its ends, which `DescriptorTest` requires. gf180mcuD's are the
+contact by m1, 120 nm, from the design manual's 7.12, "Minimum Metal1 overlap of
+contact on all sides for minimum contact resistance variation (guideline)", and
+via1 by m1 and by m2, 120 nm each, from 7.14's third items of Vn.3 and Vn.4,
+"Minimum Metaln overlap of Vian on all sides for minimum Vian resistance
+variation (guideline)" and "Minimum Metal[n+1] overlap of Vian on all sides
+...", at n = 1, which the deck doesn't code (drm_16): a matched device's straps
+are Metal1, so its cuts are its contacts and its first Via1s, every Via1 on the
+Metal1 that joins its contacts, as the user decided (verification.md, "The
+matched cuts hold each matched device's contacts ..."). Via2 to Via4 have no
+figure, as no cut that the check holds is one, which the source says, their cost
+measured (verification.md, "A matched device's vias above its first via1s keep
+..."). sky130A's is the mcon by li, 120 nm, from the criteria page's Table 4,
+"Physical Criteria" (assumptions/04-physical.csv, line 45), "Minimum mcon
+overlap onto LI for reproducible contact resistance" (TCONOVLP), read as li's
+enclosure of an mcon on every side, as CO.6iii is read; the periphery rules'
+ct.4 asks 0, and no deck codes TCONOVLP. A matched device's straps are li and m1
+there, so its held cuts with a figure are the mcons between them. The licon and
+the vias have none: the periphery rules' other enclosures of licon, mcon and via
+to via4 (li.5, m1.4 and m1.5, via.4a and via.5a, m2.4 and m2.5, via2.4 and
+via2.5, m3.4, via3.4 and via3.5, m4.3, via4.4, m5.3) are rules that its decks
+check, none recommended beyond them, and its only recommendation on cuts is
+x.18's redundant ones. It is a guideline: a criterion for reproducible contact
+resistance, where ct.4 asks 0 and no deck codes it, as CO.6iii is one, though
+the DRC package's ledger reads its kind as a rule's; so a block may decline it
+with its reason (verification.md, "The matched cuts hold each matched device's
+contacts ..."). Its sign-off file names no guideline of the package's deck for
+it (`PackageGuidelines.matched_cuts`), as none codes it, so no deck's findings
+are compared with the check's; a coded guideline left unnamed doesn't pass
+unseen, as its deck's findings, unjudged, fail the DRC test. The answer is in
+the descriptor, with the tap distance's (`IN_DESCRIPTOR`), as the rows and the
 lowering read it (`Tech.matched_enclosure`, `Tech::holds_matched_cuts`; rows.md,
 "A matched device's contacts are enclosed by the PDK's figure on every side,
 ..."; routing.md, "A matched device's first vias, ..."), so that its edit reruns
@@ -1096,7 +1096,7 @@ devices' alone, decision 15); in the sign-off file (the rows and the lowering
 read it); a hazard of `redundant_cuts`' message, as the proposal first filed it
 (another guideline of another quantity); Via2 to Via4's figures beside Via1's
 (the table would cite them as held, where no cut that the check holds is one, as
-!308's review found of every via's before the first vias were held); sky130A
+Commit afbf3fa04 found of every via's before the first vias were held); sky130A
 unchecked, as it was until G22 (its reason, "SkyWater's periphery rules
 recommend no enclosure of a contact or a via beyond the rules that DRC checks",
 is true of the periphery rules, and TCONOVLP's criterion asks 0.12 um, which
@@ -1293,12 +1293,12 @@ load, and a resistor or capacitor class by each size that the PDK publishes for
 it, in the form that it publishes it, an area as an area and a width as a width,
 and, for a size of which it publishes no figure, by its generator's limit, which
 then holds as a published rule does; each with its source, or unchecked with
-why.** The user decided the passives' part on !398. `Signoff.device_sizes`
-(`DeviceSizes`), in the sign-off file, answers each class of the descriptor once
-(`ClassSizes`), which `DescriptorTest` holds, for the device sizes' check
-(verification.md, "A device's sizes are held to what its class allows, ...").
-`model_bins` answers both PDKs' transistors: their figures are
-`<pdk>_model_bins.binpb` (model_bins.proto), which `pdk_model_bins` extracts
+why.** The user decided the passives' part on commit f94f932eb.
+`Signoff.device_sizes` (`DeviceSizes`), in the sign-off file, answers each class
+of the descriptor once (`ClassSizes`), which `DescriptorTest` holds, for the
+device sizes' check (verification.md, "A device's sizes are held to what its
+class allows, ..."). `model_bins` answers both PDKs' transistors: their figures
+are `<pdk>_model_bins.binpb` (model_bins.proto), which `pdk_model_bins` extracts
 from Ledare's copy of the PDK's models, `<pdk>_models`, which the simulations
 include, and which only that check and its tests carry (`<pdk>_model_bins`), so
 that a PDK update moves them and no copy in the repository goes stale ("A
@@ -1446,12 +1446,13 @@ distance's or the matched cuts'; a pinned figure that a pinned PDK's file no
 longer gives as the estimate states it, so that an update that changes one shows
 in the estimate that rests on it; an estimate of a voltage figure that its
 derivation gives as a descriptor's, SKY130's ranges or V_GS figures, and that
-differs from the descriptor's (!341); and a PDK whose estimates aren't those
-that `ESTIMATES` gives it. The results quote the firmness, the basis's kind and
-its source: "Ledare's estimated resistor mismatch, 3.47 % µm (another PDK's
-figure: SKY130's res_high_po and res_xhigh_po)". *Rejected* (decision 8): three
-levels, a third for the PDK's own figures (the basis's kind says so already); no
-level (a reader would have to know which kinds are measured).
+differs from the descriptor's (commit 180a69aa2); and a PDK whose estimates
+aren't those that `ESTIMATES` gives it. The results quote the firmness, the
+basis's kind and its source: "Ledare's estimated resistor mismatch, 3.47 % µm
+(another PDK's figure: SKY130's res_high_po and res_xhigh_po)". *Rejected*
+(decision 8): three levels, a third for the PDK's own figures (the basis's kind
+says so already); no level (a reader would have to know which kinds are
+measured).
 
 **Each estimate is compiled to a binary of its own, of which a build step
 extracts the part that programs read, so that an edit of one reruns its readers
@@ -1497,8 +1498,9 @@ imports estimates.proto, nor does a spec report, whose readers import nothing of
 it, so that an edit of its messages reruns only the programs that load an
 estimate, as `estimates_imports_test` holds of block code's libraries, the
 spec's and the layout's, and of the programs that every block's checks share.
-What an edit reruns, by kind (the mismatches' measured in !319, a new check's
-figure's in !341; the rest by the programs that carry them, unmeasured):
+What an edit reruns, by kind (the mismatches' measured in commit a333586f9, a
+new check's figure's in commit 180a69aa2; the rest by the programs that carry
+them, unmeasured):
 
 - an estimate's citations, derivation, spread or pins: its compile and its
   extractions, which write the same bytes, and the estimates' test;
@@ -1517,17 +1519,18 @@ figure's in !341; the rest by the programs that carry them, unmeasured):
   reads, and the listing of its readers, so their reports on both PDKs, the
   readers' programs being one for both (the sign-off checks') or carrying the
   listing for both (the voltage check's, the matching check's), and their tests;
-  no planning (measured in !341: two of gf180mcuD's estimates of voltage
-  figures, six figures, reran the 68 voltage reports, every sky130A one and 12
-  of gf180mcuD's writing the same bytes, the tests of the 26 that changed, every
-  sign-off table's check and 12 of Ledare's tests, and nothing else);
+  no planning (measured in commit 180a69aa2: two of gf180mcuD's estimates of
+  voltage figures, six figures, reran the 68 voltage reports, every sky130A one
+  and 12 of gf180mcuD's writing the same bytes, the tests of the 26 that
+  changed, every sign-off table's check and 12 of Ledare's tests, and nothing
+  else);
 - a check's figure, or the words that results quote: the answers actions of its
   readers on its PDK, and their reports there and their tests; of an
   electromigration figure, as licon's, the electromigration check's reports
   alone, as the planning reads the pool's programs' file, which it doesn't fill
   (before the answers files, every pool's planning on its PDK reran too, writing
   the same bytes: of licon's, sky130A's, about 90 actions and 211 s of their
-  logged time, measured in !345);
+  logged time, measured in commit 9e5cdc518);
 - a column that the pool's planning reads (`plans`), or its words: its PDK's
   answers actions of the pool's programs and of the electromigration report,
   every pool's planning on its PDK and the reports of the checks that read the
@@ -1547,16 +1550,16 @@ figure's in !341; the rest by the programs that carry them, unmeasured):
   voltage and high-voltage wells reports there; the 15 simulation actions of the
   inverter's pool at 125 °C, and no other; and the inverter's spec checks'
   planning and reports, which read its requirements, simulating nothing
-  (measured in !345);
+  (measured in commit 9e5cdc518);
 - a block's decline of a mismatch, or its figure in place of one (blocks.md, "A
   block declines one of Ledare's estimates ..."): its spec checks' planning and
   reports on the PDKs that have the estimate, the Monte Carlo sessions whose
   requests it changes, and its tests and tables; its reason, the tests, the
   tables and the sign-off view's manual data action (`name_<pdk>_signoff_data`)
-  alone, as no check's action gets it (measured in !322: the Miller OTA's
-  decline reran its gf180mcuD checks' planning, merges, 14 sessions and two
-  reports, nothing on sky130A). *Rejected:* one binary per PDK (an edit of one
-  estimate would rerun the readers of every one); a source file per estimate
+  alone, as no check's action gets it (measured in commit 9b1205e30: the Miller
+  OTA's decline reran its gf180mcuD checks' planning, merges, 14 sessions and
+  two reports, nothing on sky130A). *Rejected:* one binary per PDK (an edit of
+  one estimate would rerun the readers of every one); a source file per estimate
   (one file per PDK is Ledare's list of its gaps, read in one place, and the
   compile splits it as finely); one listing of every estimate in every reader (a
   new check's figure would rerun every planning action of both PDKs); a planning
@@ -1662,48 +1665,48 @@ at a use's temperature that the PDK covers, as sky130A's uses' 90 °C, the colum
 holds nothing, and the test refuses the decline; at one above the hottest, as
 the inverter's 125 °C there, the check measures nothing, and fails; a block that
 judges the column wrong for it overrides it. The override as a derating, and
-that a decline can't pass, are the coordinator's calls on !345. An estimate of a
-layer's figures alone, as licon's, is a check's figure, which the action holds
-and the test holds again to the block's own, in mA a contact, or leaves
-unchecked where the block declines it. *Rejected:* each program filling its own
-answers (three readers of one rule; and then, in each program's process, which a
-port to Rust would have to fill again, where a file is what any program reads);
-one file of every estimate of a PDK for all its readers (each reader would rerun
-on an edit of an estimate that it doesn't read); a block's declines of a check's
-figures in the files (a decline would rerun the fill and the check's action,
-which measures against every estimate); estimates.proto's messages in the
-reports (their readers would import signoff.proto); the report's words without
-each item's estimate (a line couldn't tell which items rest on which figure); a
-decline or an override in the action's arguments (each edit would rerun the
-check), but of a column that planning reads, whose decline changes what the pool
-simulates; the column's override reaching the test alone, as a check's figure's
-(the test would need each layer's figure of the PDK's hottest column to derate
-it again, where the action has them); the four checks beside the
-electromigration check finding the use covered from the pool's plan rather than
-the column (a pool that plans nothing would read as one that covers nothing);
-every item's value on every PDK (the reports of a PDK's own figures would change
-for no reader).
+that a decline can't pass, are the coordinator's calls on commit 9e5cdc518. An
+estimate of a layer's figures alone, as licon's, is a check's figure, which the
+action holds and the test holds again to the block's own, in mA a contact, or
+leaves unchecked where the block declines it. *Rejected:* each program filling
+its own answers (three readers of one rule; and then, in each program's process,
+which a port to Rust would have to fill again, where a file is what any program
+reads); one file of every estimate of a PDK for all its readers (each reader
+would rerun on an edit of an estimate that it doesn't read); a block's declines
+of a check's figures in the files (a decline would rerun the fill and the
+check's action, which measures against every estimate); estimates.proto's
+messages in the reports (their readers would import signoff.proto); the report's
+words without each item's estimate (a line couldn't tell which items rest on
+which figure); a decline or an override in the action's arguments (each edit
+would rerun the check), but of a column that planning reads, whose decline
+changes what the pool simulates; the column's override reaching the test alone,
+as a check's figure's (the test would need each layer's figure of the PDK's
+hottest column to derate it again, where the action has them); the four checks
+beside the electromigration check finding the use covered from the pool's plan
+rather than the column (a pool that plans nothing would read as one that covers
+nothing); every item's value on every PDK (the reports of a PDK's own figures
+would change for no reader).
 
 **An estimate from another PDK's figures for a device class takes those of that
 PDK's class of the same role, as the descriptors name their classes by role; and
 gf180mcuD's estimate of a poly resistor's voltage holds each of its poly
 resistor classes.** gf180mcuD's forward bias "class for class" is the user's
 decision (proposals/done/estimates.md, decision 9); that the next such estimate
-follows it, and `poly_p`, are the coordinator's calls on !341. Each descriptor
-names its device classes by the same roles, by which a block asks for devices
-("Devices by role"): `core`, the process's thin-oxide devices, GF180MCU's 3.3 V
-ones and SKY130's 1.8 V ones, and `thick_oxide`, its thick-oxide devices at a 5
-V supply, GF180MCU's 6 V devices and SKY130's g5v0d10v5. So gf180mcuD's forward
-bias takes SKY130's V_BS range of each class and polarity, 0.3 V for the core
-NMOS, 0.1 V for the core PMOS and 0 V for the thick-oxide devices
-(`estimated_forward_bias`), as the estimates' test holds
+follows it, and `poly_p`, are the coordinator's calls on commit 180a69aa2. Each
+descriptor names its device classes by the same roles, by which a block asks for
+devices ("Devices by role"): `core`, the process's thin-oxide devices,
+GF180MCU's 3.3 V ones and SKY130's 1.8 V ones, and `thick_oxide`, its
+thick-oxide devices at a 5 V supply, GF180MCU's 6 V devices and SKY130's
+g5v0d10v5. So gf180mcuD's forward bias takes SKY130's V_BS range of each class
+and polarity, 0.3 V for the core NMOS, 0.1 V for the core PMOS and 0 V for the
+thick-oxide devices (`estimated_forward_bias`), as the estimates' test holds
 (`test_a_descriptors_figure_is_the_descriptors`), and its diffusion's stress
 SKY130's coefficients of each class (below). Its poly resistors' voltage,
 res_high_po's 5.0 V, holds `poly_high` and `poly_p` alike
 (`estimated_poly_resistor_voltage`): GF gives neither a voltage, and decision 9
-is of "a poly resistor's voltage", taken before !335 added `poly_p`. *Rejected:*
-the classes matched by their supplies (GF180MCU's 3.3 V devices lie between
-SKY130's two classes, so no range is theirs by voltage); 0.3 V for both
+is of "a poly resistor's voltage", taken before commit e5cfe60b5 added `poly_p`.
+*Rejected:* the classes matched by their supplies (GF180MCU's 3.3 V devices lie
+between SKY130's two classes, so no range is theirs by voltage); 0.3 V for both
 polarities, and the current of GF's own diode model at the excursion, which
 would need a figure of current (decision 9's alternatives); `poly_high` alone
 (GF's unsalicided p+ poly, a poly resistor too, would answer its voltage

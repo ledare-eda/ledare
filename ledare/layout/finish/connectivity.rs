@@ -99,7 +99,7 @@ thread_local! {
 
 /// Whether `key` is new to `seen`, which then holds it: one probe of a set,
 /// as the Python's dicts' `setdefault` was, where a scan of the keys so far
-/// made a net's pieces quadratic (!1180's review). Every deduplication of
+/// made a net's pieces quadratic (commit a4f1eeaed). Every deduplication of
 /// `check`'s goes through it, which the tests count.
 fn first_time<K: Hash + Eq>(seen: &mut HashSet<K>, key: K) -> bool {
     #[cfg(test)]

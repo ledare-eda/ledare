@@ -23,11 +23,11 @@ tap-rail connections and checks from the drawn cell. The mirror bank offered
 Step 3 implemented column spacing through `Stack.spacing`, checked from the
 drawn metal; [Step 3 as built](#step-3-as-built) records it. Step 4 used the
 classifications to complete the column-placement order deterministically
-([Step 4 as built](#step-4-as-built)). !230 deleted steps 2 to 4 with the rows
-engine (step 9 of [composition.md](done/composition.md)); stick diagrams state
-shields and spacings as techniques, which `finish` checks in the drawn cell
-([stick_format.md](../stick_format.md#other-statements)). Step 5 remains a
-proposal. These statements extended a stack's local routing in the
+([Step 4 as built](#step-4-as-built)). Commit 6e86266a7 deleted steps 2 to 4
+with the rows engine (step 9 of [composition.md](done/composition.md)); stick
+diagrams state shields and spacings as techniques, which `finish` checks in the
+drawn cell ([stick_format.md](../stick_format.md#other-statements)). Step 5
+remains a proposal. These statements extended a stack's local routing in the
 `Plan`/`Stack` model, rather than the former flat `RowsPlan` or
 `Layout.plan_rows` API (see [groups.md](groups.md)). Structural correspondence
 (`Symmetric`, `Mirrored`), electrical equality (`ParasiticSymmetry` and matching
@@ -48,26 +48,28 @@ measured coupling and routing costs, but does not use the mirror bank or supply
 that mapping. This work addresses what
 [layout_coverage.md](../layout_coverage.md)'s gap summary counts among the gaps
 that the stress-test findings hit most often, "Aggressors and sensitive nets
-that the engine isn't told" (7 findings: !33/2, !33/6, !34/3, !36/3, !36/4,
-!36/6, !36/10, and the StrongARM's !33/10, which came after that count), and
-which [matching.md](done/matching.md) and [groups.md](groups.md) leave to a
-proposal of its own: how a block says which of its nets must stay quiet and
-which switch, how the rows keep the two apart or put a grounded wire between
-them, and how each is checked and measured. It builds on the plan of
+that the engine isn't told" (7 findings: commit 09d0bf6fe, commit e50b94e83,
+commit 7d00ab13a, Commit 7d00ab13a, commit 7d00ab13a, and the StrongARM's commit
+09d0bf6fe, which came after that count), and which
+[matching.md](done/matching.md) and [groups.md](groups.md) leave to a proposal
+of its own: how a block says which of its nets must stay quiet and which switch,
+how the rows keep the two apart or put a grounded wire between them, and how
+each is checked and measured. It builds on the plan of
 [rows_scaffolding.md](done/rows_scaffolding.md) and its placing of columns
-(layout.md, "What the library decides", deleted with the rows engine in !230),
-on groups.md's keep-outs (its step 10, built by !69, `columns="clear"` on a
-group, and its library's rule 5), and on the port roles and edges that a
-schematic declares (!49). A scratch spike measured what spacing and shielding
-buy and cost, on the mirror bank and the double tail, on both PDKs, and on pairs
-of parallel wires, and what the techniques already built, pins that reach only
-their edge (!49) and pairs that cross next to their rows (!56), do for the same
-coupling. Its first numbers are of the branch of !67 at 21fce8f, which `main`
-has merged since (6ecfd85) with no change to the rows or to the two blocks'
-layouts; the rest are of 6ecfd85, which gives the first ones again to the last
-digit. The [appendix](#appendix-the-spike) records the original scratch probes;
-their simulation APIs are historical. The retained block benches now declare
-solver work and read prepared results ([simulations.md](../simulations.md)).
+(layout.md, "What the library decides", deleted with the rows engine in commit
+6e86266a7), on groups.md's keep-outs (its step 10, built by commit 13ce59872,
+`columns="clear"` on a group, and its library's rule 5), and on the port roles
+and edges that a schematic declares (commit 2a727628a). A scratch spike measured
+what spacing and shielding buy and cost, on the mirror bank and the double tail,
+on both PDKs, and on pairs of parallel wires, and what the techniques already
+built, pins that reach only their edge (commit 2a727628a) and pairs that cross
+next to their rows (commit 1edb49733), do for the same coupling. Its first
+numbers are of the branch of commit 6ecfd8564 at 21fce8f, which `main` has
+merged since (6ecfd85) with no change to the rows or to the two blocks' layouts;
+the rest are of 6ecfd85, which gives the first ones again to the last digit. The
+[appendix](#appendix-the-spike) records the original scratch probes; their
+simulation APIs are historical. The retained block benches now declare solver
+work and read prepared results ([simulations.md](../simulations.md)).
 
 ## Summary
 
@@ -80,13 +82,13 @@ prescribe physical neighbours. The original measurements below explain why
 explicit techniques still matter. Three cases measure what the original routing
 cost:
 
-- **The mirror bank** (`blocks/mirror_bank`, its README's finding 3 until !147).
-  `ibias`, the gate of every unit, has its column on the axis, and `outd`, the
-  output that a DAC would switch most, has its two a column pitch from it over
-  the cell's height. A 1 V step on `outd` kicks `ibias` by 7.05 mV on GF180MCU,
-  against 2.77 mV in the schematic, and every other output's current with it:
-  `outa` takes 45 ns longer to settle within 1 %, and 50 ns longer within 0.2 %
-  (the spike, which reproduces the README).
+- **The mirror bank** (`blocks/mirror_bank`, its README's finding 3 until commit
+  815ed4e94). `ibias`, the gate of every unit, has its column on the axis, and
+  `outd`, the output that a DAC would switch most, has its two a column pitch
+  from it over the cell's height. A 1 V step on `outd` kicks `ibias` by 7.05 mV
+  on GF180MCU, against 2.77 mV in the schematic, and every other output's
+  current with it: `outa` takes 45 ns longer to settle within 1 %, and 50 ns
+  longer within 0.2 % (the spike, which reproduces the README).
 - **The double tail** (`blocks/double_tail`, findings 3, 4 and 6). In its wanted
   picture, the quad of its input pair, as the rows draw it with its pairs
   crossing above the rows and every pin over the cell's height, the clock's
@@ -134,14 +136,14 @@ edges declared, through DRC, LVS, extraction and simulation. It found:
 - **What is built comes first.** In the double tail's quad, the outputs' unequal
   coupling to the inputs is in pins over the cell's height and in the inputs'
   columns climbing to their crossing above the rows. With the ports' edges
-  declared and pins that reach only them (!49), and the quad's pairs crossing
-  below it (!56), the outputs' columns don't overlap the inputs' in height, and
-  couple nothing to them on either PDK. The kickback at the nominal condition is
-  then 163 µV on GF180MCU and 289 µV on SKY130, against 249 and 545 µV as the
-  quad was drawn and 186 and 417 µV with its outputs' columns two pitches from
-  its inputs', in a cell 21 % (30 %) narrower; at its worst condition, 194 µV
-  against 347 and 246 µV on GF180MCU, and 471 µV against 686 and 515 µV on
-  SKY130. Spacing has nothing left to do there.
+  declared and pins that reach only them (commit 2a727628a), and the quad's
+  pairs crossing below it (commit 1edb49733), the outputs' columns don't overlap
+  the inputs' in height, and couple nothing to them on either PDK. The kickback
+  at the nominal condition is then 163 µV on GF180MCU and 289 µV on SKY130,
+  against 249 and 545 µV as the quad was drawn and 186 and 417 µV with its
+  outputs' columns two pitches from its inputs', in a cell 21 % (30 %) narrower;
+  at its worst condition, 194 µV against 347 and 246 µV on GF180MCU, and 471 µV
+  against 686 and 515 µV on SKY130. Spacing has nothing left to do there.
 - **Spacing moves coupling as well as taking it away.** In the quad as drawn,
   the outputs' columns two pitches from the inputs' take the outputs' unequal
   coupling from 1.03 to 0.01 fF (0.02 fF on SKY130), but `fn`'s column takes the
@@ -229,12 +231,12 @@ What comes now and what waits:
 
 |  | Steps | Evidence | Measure, or what it waits for |
 | -- | -- | -- | -- |
-| Built | 1. Typed net classifications, the coupling measure that a spec reads as `layout().coupling`, the mirror bank and the double tail declaring theirs and bounding the weighted sum against regressions | the 7 findings and !33/10; the spike's extraction gives each aggressor's coupling, such as `outd`'s 6.26 and 9.56 fF to `ibias`, and in the double tail the outputs', `fn`'s and `fp`'s unequal couplings to the inputs, which the symmetry test can't see | the extraction; the double tail's kickback |
+| Built | 1. Typed net classifications, the coupling measure that a spec reads as `layout().coupling`, the mirror bank and the double tail declaring theirs and bounding the weighted sum against regressions | the 7 findings and commit 09d0bf6fe; the spike's extraction gives each aggressor's coupling, such as `outd`'s 6.26 and 9.56 fF to `ibias`, and in the double tail the outputs', `fn`'s and `fp`'s unequal couplings to the inputs, which the symmetry test can't see | the extraction; the double tail's kickback |
 | Built | 2. `Shield` of columns, its rule and its check from the cell; the mirror bank chose it, and its picture states it | the spike: the shield takes 46 % (GF180MCU) and 30 % (SKY130) of `ibias`'s coupling to `outd` in no area, and 39 % and 30 % of what layout adds to the kick | `layout().coupling`, which ranks it and fails no layout; the mirror bank's step test (step 6) |
-| Built | 3. `Spacing` of columns | the mirror bank's ten pitches preserve `same metal` at 0.875 % on GF180MCU, versus 4.375 % with a shield, while reducing the bias kick from 7.115 to 5.800 mV with unchanged area | `finish` checks the metal gap; the bank's replay selected it until !147 removed it; production adoption remains a separate sweep choice |
+| Built | 3. `Spacing` of columns | the mirror bank's ten pitches preserve `same metal` at 0.875 % on GF180MCU, versus 4.375 % with a shield, while reducing the bias kick from 7.115 to 5.800 mV with unchanged area | `finish` checks the metal gap; the bank's replay selected it until commit 815ed4e94 removed it; production adoption remains a separate sweep choice |
 | Built | 4. Deterministic column-placement priority from the classifications | sensitive units first, unclassified units next, aggressors last; the existing kind/reach/name order breaks ties | an ordinary completed Plan, editable through `with_columns`; shields and spacing remain explicit choices |
 | Gated | 5. Spacing and shields of tracks | a block where tracks carry a share of the coupling that a bench sees (the double tail's tracks on SKY130 carry about a fifth of `fn`'s coupling to `clkb`, alike on both sides) | raw shapes, as the capacitor array draws them |
-| Built in part | 6. The mirror bank's step bench and nominal regression check; the application limit remains gated | the bank README's finding 3 (until !147); the standalone DAC now supplies separate array evidence | the bank still needs a use that maps its voltage steps, receiver load, source impedance and sampling-error allocation into its step test; the DAC opens groups proposal's steps 6 to 8, but does not instantiate the bank |
+| Built in part | 6. The mirror bank's step bench and nominal regression check; the application limit remains gated | the bank README's finding 3 (until commit 815ed4e94); the standalone DAC now supplies separate array evidence | the bank still needs a use that maps its voltage steps, receiver load, source impedance and sampling-error allocation into its step test; the DAC opens groups proposal's steps 6 to 8, but does not instantiate the bank |
 
 Planes under sensitive wiring, and moving a net's columns to another layer, are
 rejected for now: nothing measures what a plane buys, and the rows' layers are
@@ -252,23 +254,23 @@ for the current electrical-contract and simulation APIs, and
 
 | Finding | Block | What couples | What it costs |
 | -- | -- | -- | -- |
-| !33/2 | StrongARM | inputs' pins over the cell, beside the outputs' columns | `inn` 0.303 fF to `outp` on SKY130; 0.010 fF since !49's pins |
-| !33/6 | StrongARM | the clock's column on the axis, between the outputs' pins | 1.20 fF to each output on SKY130, nothing measurable there and 7 ps (1 %) on GF180MCU |
-| !33/10 | StrongARM | the same column, next to the outputs' crossing's steps, which aren't mirror images | 6.1 aF more to `outn` than to `outp` on GF180MCU (0.32 of the symmetry test's tolerance), nearly all of the offset without mismatch after layout: 0.85 rather than −0.05 mV at tt, 0.95 rather than 0.05 mV at ss and 125 °C, and 19 ps (2.7 %) of the worst decision |
-| !34/3 | mirror bank | `outd`'s columns a pitch from `ibias`'s, over 31 µm | a 1 V step on `outd` kicks `ibias` by 7.05 mV, against 2.77 mV in the schematic |
-| !36/3 | double tail | the pins of each stage passing the other | the inputs move 111 µV (GF180MCU) and 399 µV (SKY130) by half the supply, after the decision |
-| !36/4 | double tail | the outputs couple unequally to each input | the symmetry test can't see it |
-| !36/6 | double tail | the clocks' columns and tracks beside the inputs and `fn`, `fp` | 1.43 fF to each input in the wanted picture, 2.7 mV at each clock edge |
-| !36/10 | double tail | columns placed by kind, reach and name | which columns are neighbours is chance; "a picture can move a net's terminals ... but not ask for space between two columns, or for a shield" |
+| commit 09d0bf6fe | StrongARM | inputs' pins over the cell, beside the outputs' columns | `inn` 0.303 fF to `outp` on SKY130; 0.010 fF since commit 2a727628a's pins |
+| commit 09d0bf6fe | StrongARM | the clock's column on the axis, between the outputs' pins | 1.20 fF to each output on SKY130, nothing measurable there and 7 ps (1 %) on GF180MCU |
+| commit 09d0bf6fe | StrongARM | the same column, next to the outputs' crossing's steps, which aren't mirror images | 6.1 aF more to `outn` than to `outp` on GF180MCU (0.32 of the symmetry test's tolerance), nearly all of the offset without mismatch after layout: 0.85 rather than −0.05 mV at tt, 0.95 rather than 0.05 mV at ss and 125 °C, and 19 ps (2.7 %) of the worst decision |
+| commit e50b94e83 | mirror bank | `outd`'s columns a pitch from `ibias`'s, over 31 µm | a 1 V step on `outd` kicks `ibias` by 7.05 mV, against 2.77 mV in the schematic |
+| commit 7d00ab13a | double tail | the pins of each stage passing the other | the inputs move 111 µV (GF180MCU) and 399 µV (SKY130) by half the supply, after the decision |
+| commit 7d00ab13a | double tail | the outputs couple unequally to each input | the symmetry test can't see it |
+| commit 7d00ab13a | double tail | the clocks' columns and tracks beside the inputs and `fn`, `fp` | 1.43 fF to each input in the wanted picture, 2.7 mV at each clock edge |
+| commit 7d00ab13a | double tail | columns placed by kind, reach and name | which columns are neighbours is chance; "a picture can move a net's terminals ... but not ask for space between two columns, or for a shield" |
 
 The READMEs classify them as *intent* (the engine isn't told which nets are
 aggressors and which sensitive), as the engine's order of columns, and, for
-!33/10, as the symmetry test's tolerance, "the same for every capacitance,
-whatever swings across it": "A tolerance that weighs a coupling by how far the
-other net swings would have shown it in any block." The mirror bank's README
-notes that its schematic already says which nets are which: `ibias` is a `bias`
-port, the outputs `out` ports, `vss` a `ground`, "but nothing in the layout
-reads them".
+Commit 09d0bf6fe, as the symmetry test's tolerance, "the same for every
+capacitance, whatever swings across it": "A tolerance that weighs a coupling by
+how far the other net swings would have shown it in any block." The mirror
+bank's README notes that its schematic already says which nets are which:
+`ibias` is a `bias` port, the outputs `out` ports, `vss` a `ground`, "but
+nothing in the layout reads them".
 
 Three more READMEs measure an aggressor's coupling, outside the gap's findings:
 
@@ -299,14 +301,14 @@ Three more READMEs measure an aggressor's coupling, outside the gap's findings:
   (`blocks/cdac/cdac.stk.star`): its DNL after layout was 0.005 LSB with them
   and 0.06 LSB without, on SKY130.
 - **Pins and crossings.** A port whose schematic declares an edge can have pins
-  that reach only that edge (!49), and a pair can cross in the channel that a
-  `crossing(...)` item names (!56). Both shorten columns that run past other
-  nets; the double tail declares no edges, and its quad crosses above the rows
-  unless its parameters say otherwise.
-- **Keep-outs**, built by !69 as groups.md's step 10: a group whose columns are
-  `clear` keeps the columns of nets that aren't its own off its rows' span, a
-  rule of `place_columns` (its rule 5). It serves matching.md's "no unrelated
-  metal", other nets' metal over matched gates.
+  that reach only that edge (commit 2a727628a), and a pair can cross in the
+  channel that a `crossing(...)` item names (commit 1edb49733). Both shorten
+  columns that run past other nets; the double tail declares no edges, and its
+  quad crosses above the rows unless its parameters say otherwise.
+- **Keep-outs**, built by commit 13ce59872 as groups.md's step 10: a group whose
+  columns are `clear` keeps the columns of nets that aren't its own off its
+  rows' span, a rule of `place_columns` (its rule 5). It serves matching.md's
+  "no unrelated metal", other nets' metal over matched gates.
 
 ### What the checks see
 
@@ -316,9 +318,9 @@ Three more READMEs measure an aggressor's coupling, outside the gap's findings:
   nets of a pair within 0.01 fF and 1 %, or the test fails. That tolerance is
   the same for every capacitance, whatever swings across it: the StrongARM's
   clock passes at 0.32 of it, and is nearly all of that block's offset without
-  mismatch (!33/10). The test doesn't compare `C(inp, outp)` with
+  mismatch (commit 09d0bf6fe). The test doesn't compare `C(inp, outp)` with
   `C(inp, outn)`, which mirror symmetry doesn't make equal and which the
-  outputs' swing turns into a difference between the inputs (!36/4).
+  outputs' swing turns into a difference between the inputs (commit 7d00ab13a).
 - **The same coupling**, which the symmetry test checks for a precise matched
   group since matching.md's step 5: each member's drain's capacitance to each
   net that the members share, per finger, within the same 0.01 fF and 1 %. In
@@ -352,12 +354,12 @@ Three more READMEs measure an aggressor's coupling, outside the gap's findings:
   `Sensitive(net)` and `Aggressor(net)` in `intents=`. Role defaults are read
   alongside them. They select what `layout().coupling` measures; they add
   neither a numerical guarantee nor a layout technique by themselves.
-- **Edges** (!49): where a parent joins a port is intent, which the port
-  declares (`out("outp", edge="top")`), and how far its pins reach is technique,
-  which the plan states and validation keeps to the edge. The same split serves
-  here: which nets are sensitive and which aggress is the circuit's, and is the
-  schematic's; how far apart their columns stand, and what stands between, is
-  the plan's.
+- **Edges** (commit 2a727628a): where a parent joins a port is intent, which the
+  port declares (`out("outp", edge="top")`), and how far its pins reach is
+  technique, which the plan states and validation keeps to the edge. The same
+  split serves here: which nets are sensitive and which aggress is the
+  circuit's, and is the schematic's; how far apart their columns stand, and what
+  stands between, is the plan's.
 
 ## The spike
 
@@ -721,7 +723,7 @@ limit.
   µV on SKY130, until the falling edge). Here a clock's common move returns at
   its next edge, and a SAR's two arrays turn it into a difference only by their
   mismatch: 1 % of 2 mV is 20 µV. The StrongARM's clock shows that equal within
-  the tolerance isn't always enough (!33/10).
+  the tolerance isn't always enough (commit 09d0bf6fe).
 - **The outputs couple unequally, and the kickback sees it.** In the quad above
   the rows, each input's columns stand beside the other side's output:
   `C(outn, inp)` is 1.38 fF and `C(outp, inp)` 0.35 fF (1.44 and 0.42 fF on
@@ -850,12 +852,12 @@ Non-goals:
 
 - **Substrate coupling.** Guard rings are groups proposal's step 9, gated on a
   measure of substrate coupling that nothing has: Magic's substrate is no model
-  of it (!34/1). Wells only as wide as their rows are its steps 3 and 4. This
-  proposal is about capacitance between wires.
+  of it (commit e50b94e83). Wells only as wide as their rows are its steps 3 and
+  4\. This proposal is about capacitance between wires.
 - **Coupling inside the transistors.** The drain's strap beside its own gate is
   the device's wiring and the picture's (fingers), not a routing rule's.
-- **A pair's own nets coupling to each other** (!36/2: 3.7 fF between `fn` and
-  `fp` on a crossing's four tracks). Each is the other's image, so
+- **A pair's own nets coupling to each other** (commit 7d00ab13a: 3.7 fF between
+  `fn` and `fp` on a crossing's four tracks). Each is the other's image, so
   `layout().coupling` excludes their mutual capacitor. The crossing's style
   (rows_scaffolding.md's step 2, `TWO_TRACKS`) controls that capacitance;
   electrical matching requirements are declared separately (concepts.md).
@@ -916,10 +918,11 @@ from ledare.schematic.intents import (
   that switch: clocks, outputs that swing, a DAC's switched outputs, nodes that
   fall from a supply in each cycle. Either may name ports or internal nets, and
   a net may be in both. The StrongARM's outputs are aggressors of its inputs
-  (!33/2) and victims of its clock (!33/10); the double tail's `fn` and `fp`
-  integrate the input and kick it back. The StrongARM could add `Sensitive` for
-  `inp`, `inn`, `outp` and `outn`, `Aggressor` for `outp` and `outn`, and its
-  internal nodes in both, as the double tail's `fn` and `fp`.
+  (commit 09d0bf6fe) and victims of its clock (commit 09d0bf6fe); the double
+  tail's `fn` and `fp` integrate the input and kick it back. The StrongARM could
+  add `Sensitive` for `inp`, `inn`, `outp` and `outn`, `Aggressor` for `outp`
+  and `outn`, and its internal nodes in both, as the double tail's `fn` and
+  `fp`.
 - A `bias` port is sensitive and a `clock` port an aggressor without being
   named: their roles say so, and the mirror bank's README noted that nothing
   read them. A block whose bias port isn't sensitive has nothing to bound in its
@@ -1013,8 +1016,8 @@ step alike in a DAC, so their capacitances add
   StrongARM's drawn layout would set its own, and the benches see what the
   difference costs within their limits, on GF180MCU 0.25 mV of offset without
   mismatch at the offset test's common mode, half the supply, against the 5 mV
-  that it allows the mean, and 19 ps (2.7 %) of the worst decision. For !33/10
-  the measure points and ranks; it doesn't gate.
+  that it allows the mean, and 19 ps (2.7 %) of the worst decision. For commit
+  09d0bf6fe the measure points and ranks; it doesn't gate.
 - Before layout it is zero, as the schematic has no wiring; after it, the
   extracted netlist's, which the post-layout block carries (`ExternalSpice`). So
   the expectation is the same before and after layout, as the area's is, and a
@@ -1075,8 +1078,8 @@ and an aggressor.
 
 ## Shields and spacing in the plan
 
-Built as steps 2 to 4, and deleted with the rows engine in !230; stick diagrams
-state shields and spacings instead
+Built as steps 2 to 4, and deleted with the rows engine in commit 6e86266a7;
+stick diagrams state shields and spacings instead
 ([stick_format.md](../stick_format.md#other-statements)).
 
 ### The statements
@@ -1165,7 +1168,7 @@ layout.rows(core)
 ### The rules
 
 To layout.md's "What the library decides" (deleted with the rows engine in
-!230), beside groups proposal's rule 5:
+Commit 6e86266a7), beside groups proposal's rule 5:
 
 - **The columns' x.** A column's free places are those at least a column pitch
   from every placed column whose extent overlaps its own, outside the spans that
@@ -1194,7 +1197,7 @@ To layout.md's "What the library decides" (deleted with the rows engine in
   neighbour from the inputs' columns beside the group. All three are limits on
   where `place_columns` may put a column, so they are one search: this
   proposal's step 2 adds its limit to the search that groups proposal's step 10
-  built in !69.
+  built in commit 13ce59872.
 - **Rings** are about the substrate, which nothing here measures. A tap row
   across the cell is also a grounded rail between two channels, a capacitive
   shield too, which the extraction would see; an own extent narrows it to the
@@ -1266,7 +1269,7 @@ completed/authored plans retain their stored choices.
 
 | MR | What | Evidence, and measure | Changes what is drawn |
 | -- | -- | -- | -- |
-| 1 (built) | The declaration: `Sensitive(net)` and `Aggressor(net)` in `intents=` or `Netlist.add_intents`, the `Sensitive` and `Aggressor` intents, `Block.sensitive` and `Block.aggressors` with the roles' defaults, validation; the coupling measure, which a spec reads as `layout().coupling`, and writing_a_block.md's section on specs. The mirror bank and the double tail declare their nets; their specs bound the weighted coupling against regressions, from what their layouts take, with a quarter more; their READMEs say why it is no budget's | the 7 findings and !33/10. On the spike's extracted netlists, `layout().coupling["ibias"]` in the mirror bank gives `outa` 1.13, `outb` 1.12, `outc` 2.54 and `outd` 6.26 fF on GF180MCU (11.05 fF in all), and 2.39, 2.38, 4.96 and 9.56 fF on SKY130 (19.28 fF); `layout().coupling["inp"]` in the double tail's plain pair gives ±0.09 fF from the outputs and ±0.67 fF from `fn` and `fp` on GF180MCU, ±0.28 and ±0.97 fF on SKY130, and 0.00 fF from the clocks; in its quad above the rows on GF180MCU, +1.03 fF from `outn` and −1.02 fF from `outp`, and −0.05 and +0.04 fF from `fn` and `fp`. Measured by the extraction, and by the double tail's kickback | no shapes; the module names and golden hashes of the two blocks that declare, as declaring matched groups did, and no other block's |
+| 1 (built) | The declaration: `Sensitive(net)` and `Aggressor(net)` in `intents=` or `Netlist.add_intents`, the `Sensitive` and `Aggressor` intents, `Block.sensitive` and `Block.aggressors` with the roles' defaults, validation; the coupling measure, which a spec reads as `layout().coupling`, and writing_a_block.md's section on specs. The mirror bank and the double tail declare their nets; their specs bound the weighted coupling against regressions, from what their layouts take, with a quarter more; their READMEs say why it is no budget's | the 7 findings and commit 09d0bf6fe. On the spike's extracted netlists, `layout().coupling["ibias"]` in the mirror bank gives `outa` 1.13, `outb` 1.12, `outc` 2.54 and `outd` 6.26 fF on GF180MCU (11.05 fF in all), and 2.39, 2.38, 4.96 and 9.56 fF on SKY130 (19.28 fF); `layout().coupling["inp"]` in the double tail's plain pair gives ±0.09 fF from the outputs and ±0.67 fF from `fn` and `fp` on GF180MCU, ±0.28 and ±0.97 fF on SKY130, and 0.00 fF from the clocks; in its quad above the rows on GF180MCU, +1.03 fF from `outn` and −1.02 fF from `outp`, and −0.05 and +0.04 fF from `fn` and `fp`. Measured by the extraction, and by the double tail's kickback | no shapes; the module names and golden hashes of the two blocks that declare, as declaring matched groups did, and no other block's |
 | 2 (built) | `Shield`: the stack-local statement and immutable editor, storage within `Plan.placement`, the proto, validation, the rule in `place_columns` beside rule 5, the shields' columns joined to their rails, `describe` listing them, and the check from the cell in `techniques.py`, which `finish` runs. `rows_check_test` cases through DRC and LVS on both PDKs: a shield of a net on the axis and of a mirror pair, two shielded columns sharing a shield. Then the mirror bank chooses `shield("ibias", by="vss")`, by a parameter and a sweep; its README's Matching and the reason that `known_violations` gives for the same coupling (`_COUPLING`) change with it, as `outd`'s drains then couple 0.21 rather than 0.39 fF a finger to `ibias` on GF180MCU and 0.42 rather than 0.60 fF on SKY130, and 0.49 rather than 0.28 fF and 0.58 rather than 0.37 fF to `vss` | original spike (current sweep in Step 2 as built): −46 % (GF180MCU) and −30 % (SKY130) of `ibias`'s coupling to `outd`, the kick 7.05 to 5.38 mV and 6.16 to 5.27 mV, `outa` within 1 % 17 and 11 ns sooner, no area. Measured by `coupling`, which ranks it | the mirror bank chooses grounded ibias flanks; other layouts unchanged |
 | 3 (built) | `Spacing`: the stack-local statement and editor, its rule beside the shield's in `place_columns`, and its check from the cell, as designed above | evidence gate met: the [mirror-bank comparison](#column-spacing-evidence) measures a useful transient/matching trade-off against shielding and existing routing choices | no by default; then a block may adopt it after its sweep |
 | 4 (built) | Complete the existing `Stack.columns` order from `Sensitive` and `Aggressor`, including bias/clock role defaults. A mirror pair or twins are one unit; either member's sensitivity wins over aggression. Within each class retain kind, reach and segment order | deterministic completion, validation, manual override and Plan serialization; no coupling-benefit evidence gate | defaults may change; completed/authored plans keep their explicit order |
@@ -1281,10 +1284,11 @@ completed/authored plans retain their stored choices.
 Dependencies: 2's coupling measure (`layout().coupling`) needs 1; its rule and
 the mirror bank's transient bench do not. 2 adds its limit to where
 `place_columns` puts a column, beside the keep-outs that groups proposal's step
-10 built in !69. 3 adds its limit to the same search, now built. 4 reads 1's
-classifications; it adds no shields or spacing and needs neither a scorecard nor
-a coupling estimator. 5 needs 2. Step 6's bench and nominal regression check
-need neither step 1 nor a DAC; its application limits need the DAC.
+10 built in commit 13ce59872. 3 adds its limit to the same search, now built. 4
+reads 1's classifications; it adds no shields or spacing and needs neither a
+scorecard nor a coupling estimator. 5 needs 2. Step 6's bench and nominal
+regression check need neither step 1 nor a DAC; its application limits need the
+DAC.
 
 ### Column spacing evidence
 
@@ -1612,11 +1616,11 @@ techniques that a level would ask for unneeded, not enough, partly undone by
 what they move, or harmful, case by case.
 
 **A net either sensitive or an aggressor.** A latch's outputs are both (the
-StrongARM's, !33/2 and !33/10), and so are an input stage's integrating nodes:
-declared sensitive only, the double tail's `fn` and `fp` would be missing from
-`layout().coupling["inp"]`, which would then score the spaced quad as rid of
-nearly all of the inputs' unequal coupling, where `fn`'s and `fp`'s had taken
-the outputs' place and cost 18 µV (82 µV) of kickback.
+StrongARM's, commit 09d0bf6fe and commit 09d0bf6fe), and so are an input stage's
+integrating nodes: declared sensitive only, the double tail's `fn` and `fp`
+would be missing from `layout().coupling["inp"]`, which would then score the
+spaced quad as rid of nearly all of the inputs' unequal coupling, where `fn`'s
+and `fp`'s had taken the outputs' place and cost 18 µV (82 µV) of kickback.
 
 **The roles' defaults stored with the declarations.** Every block with a `bias`
 or `clock` port would get a new module name and new golden hashes with the first
@@ -1722,9 +1726,8 @@ estimate; the completion default does not depend on one.
 
 ## Appendix: the spike
 
-Historical scratch code, not retained as production tooling (`scratch/` is
-git-ignored), run on the branch of !67 at 21fce8f and again on 6ecfd85; the MR's
-description has it. The targets are tagged `manual` and `no-typecheck`.
+The historical scratch code ran at commits 21fce8f and 6ecfd8564. Its targets
+were tagged `manual` and `no-typecheck`.
 
 - `scratch/coupling/columns.py`: `routing.place_columns`, copied with three
   rules (apart, force, shield), patched into `routing` and `generating` while a

@@ -183,9 +183,10 @@ stated that the diagram leaves to the lowering:
   diagram's strap took no `pin`, so the diagram exported an m2 stub over the
   bias row's gate strap, its ends free, on the axis, whose via took the gate
   head two cuts and made the cell on gf180mcuD 225 nm taller. Since a strap
-  takes a pin (!971), the diode's strap of two joins, `contacts` and `gate`, is
-  the pin, `pin = True`, as the picture's was: the stub is gone, the cell on
-  gf180mcuD 225 nm lower, 353.3 µm² from 360.4, and the others the same size.
+  takes a pin (commit 96d5af336), the diode's strap of two joins, `contacts` and
+  `gate`, is the pin, `pin = True`, as the picture's was: the stub is gone, the
+  cell on gf180mcuD 225 nm lower, 353.3 µm² from 360.4, and the others the same
+  size.
 - The supplies' pins: the picture exported the first of the load's and the bias
   row's straps to the rails, which a rail's `contacts` can't; the diagram's pins
   are the rails' metal. With `vdd`'s pin the whole rail, M3's and M4's wiring on
@@ -733,14 +734,14 @@ its tap rows between the quads' rows, which cost what "The tap rows" says.
 `stick_pictures_test` held it to them before the port, with two differences
 pinned, each what a diagram couldn't say: `ibias`'s pin, an `m2` stub over the
 bias row's gate strap, where the picture exported the diode's `m1` strap (a
-strap took no pin then, as in the base OTA; since a strap takes one, !971, the
-diode's strap is the pin, the stub is gone and the cell on gf180mcuD is 170 nm
-lower, 1061 µm² from 1066); and `vss`'s `m2` strip, on a track of its own just
-below the substrate tap's rail `vss2`, which `S` and `R` join each by a via of
-their own, where the picture drew it on the rail's line (a track stands between
-bands, never on one). The strip keeps the inputs' couplings to `vdd` alike as
-the picture's did: 0.3655 and 0.3678 fF on sky130A, 17 % of the symmetry test's
-0.0137 fF apart, against the picture's 10 %.
+strap took no pin then, as in the base OTA; since a strap takes one, commit
+96d5af336, the diode's strap is the pin, the stub is gone and the cell on
+gf180mcuD is 170 nm lower, 1061 µm² from 1066); and `vss`'s `m2` strip, on a
+track of its own just below the substrate tap's rail `vss2`, which `S` and `R`
+join each by a via of their own, where the picture drew it on the rail's line (a
+track stands between bands, never on one). The strip keeps the inputs' couplings
+to `vdd` alike as the picture's did: 0.3655 and 0.3678 fF on sky130A, 17 % of
+the symmetry test's 0.0137 fF apart, against the picture's 10 %.
 
 It states what the picture's Python stated beside it: `clear` over each quad,
 the frame's `mirror_x` and its half turns, `least_spaces` and the per-via
@@ -1091,8 +1092,8 @@ was measured on; finding 11 is the picture's.
     a plain pair in the quads' places, that its figures are at least 5 µm and 5
     µV per %/mm where the quads', their centroids at one place, are under a
     tenth of that, and that it fails the limit that the spec's assumed gradients
-    set on sky130A only (see Gradients). The engine was never told; !230 deleted
-    it.
+    set on sky130A only (see Gradients). The engine was never told; commit
+    6e86266a7 deleted it.
 11. **The quad's inputs couple to each other.** `inn` and `inp` couple 2.16 fF
     (gf180mcuD) and 7.15 fF (sky130A), against 0.03 fF on each in the base OTA,
     and in the plain pair at the same sizes. Each input crosses the axis on four

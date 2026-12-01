@@ -206,7 +206,7 @@ fn a_deep_chain_of_subcells_is_walked_by_instance_as_python_recurses() {
     // 899 levels, the deepest that the walk takes (`LEVELS`, as Python's
     // recursion bounds it): each shape's path within the cell and its
     // place, in the order of the walk; one more level, the recursion's
-    // limit (Sol's review of !1317).
+    // limit (commit 3dfeab420).
     let part = Part::default();
     let block = Module::default();
     let blocks = HashMap::new();
@@ -251,7 +251,7 @@ fn a_deep_chain_of_subcells_is_walked_by_instance_as_python_recurses() {
 #[test]
 fn a_cut_recorded_again_keeps_its_place_and_takes_the_last_value() {
     // As a dict of the Python's holds them, by layer, net and rectangle
-    // (Sol's review of !1317, which indexed them).
+    // (commit 3dfeab420, which indexed them).
     let cut = |net: &str, x0: i64, scope: &str| Flat {
         layer: "via1".into(),
         rect: Rect::new(x0, 0, x0 + 260, 260),
@@ -343,7 +343,7 @@ fn a_row_instance_takes_its_placements_new_place_or_keeps_a_flattened_one() {
     // Four placements, the second a subcell's that the flatten took out:
     // an instance of the first keeps its place, of the fourth takes the
     // third, and of the second keeps its placement as it stood (Opus's
-    // review of !1334).
+    // Commit ee14e3396).
     use draw_rows::Object;
     let placement = |name: &str| Placement {
         name: name.into(),
@@ -390,7 +390,7 @@ fn a_subcells_records_are_written_again_as_cell_py_writes_them() {
     // What the Python drops of a record it reads from a subcell's library
     // drops, and a statement's `why` of parameters.proto is written, "" where
     // it was left out; a scope's turn of none of the four refused (Opus's
-    // review of !1334).
+    // Commit ee14e3396).
     use cell_rust_proto::ledare::{EndPadOutcome, G13Line, G13Outcome, Shape, SubcellScope, shape};
     use parameters_rust_proto::ledare::{NoMatchedEnclosures, SingleCuts};
     let scoped = Shape {
@@ -461,7 +461,7 @@ fn a_subcells_turns_stand_where_its_placement_turns_them() {
     // A quarter turn kept in any placer, a half turn only in a placer that
     // is a subcell itself, whose own placer composes it again; its plates
     // where the placement puts them; a turn of none of the four refused
-    // (Opus's review of !1334).
+    // (commit ee14e3396).
     use cell_rust_proto::ledare::TurnedDevice;
     let record = |device: &str, rotation: i32| TurnedDevice {
         device: device.into(),
@@ -577,7 +577,7 @@ fn a_scopes_blocks_are_sorted_and_an_n_well_takes_its_taps_net() {
 #[test]
 fn a_subcells_partial_same_metal_takes_its_path() {
     // Of the subcell's own drawing, its path; of a subcell that it
-    // flattened, both paths (Opus's review of !1334).
+    // flattened, both paths (commit ee14e3396).
     use cell_rust_proto::ledare::PartialSameMetal;
     let partial = |scope: &str| PartialSameMetal {
         members: vec!["M1".into()],
@@ -592,7 +592,7 @@ fn a_subcells_partial_same_metal_takes_its_path() {
 #[test]
 fn the_rows_dummies_are_named_by_the_numbers_that_no_device_has() {
     // `dummy1`, `dummy2`, ..., skipping the module's devices' and
-    // instances' names (`_named_dummies`; Opus's review of !1334).
+    // instances' names (`_named_dummies`; commit ee14e3396).
     let taken = HashSet::from(["M1", "dummy2"]);
     assert_eq!(
         records::dummy_names(&taken, 3),
@@ -610,7 +610,7 @@ fn the_rows_dummies_are_named_by_the_numbers_that_no_device_has() {
 fn a_nested_scope_stands_where_its_transform_and_then_the_placement_put_it() {
     // A scope turned a quarter at (10, 0), in a subcell placed at (100, 0):
     // its transform followed by the placement's, at (110, 0), turned a
-    // quarter; its path within the subcell's (Opus's review of !1334).
+    // quarter; its path within the subcell's (commit ee14e3396).
     use cell_rust_proto::ledare::SubcellScope;
     let scope = SubcellScope {
         path: "inner".into(),
@@ -1240,7 +1240,7 @@ fn the_librarys_sources_merge_below_identical_parents_as_python_merges_them() {
     // each placing a `terminal`, one of its shape GENERATED and one BLOCK:
     // the library merges the two `terminal`s by name, by object, and
     // writes the first again with the merged source (Sol's review of
-    // !1340, where the program wrote GENERATED).
+    // Commit 36ab72377, where the program wrote GENERATED).
     use cell_rust_proto::ledare::shape::Source;
     let shared = cell_message("shared", &[], &[("T", "terminal")], false);
     let nodes = vec![
@@ -1285,7 +1285,7 @@ fn the_librarys_sources_merge_below_identical_parents_as_python_merges_them() {
 #[test]
 fn two_copies_of_a_cell_in_another_order_of_its_shapes_are_one() {
     // Alike in their fingerprints, which sort the shapes: the first kept,
-    // in its order, and no refusal (Sol's review of !1340, where the
+    // in its order, and no refusal (commit 36ab72377, where the
     // program refused them as not drawn yet).
     use cell_rust_proto::ledare::shape::Source;
     let g = Source::GENERATED;
@@ -1345,7 +1345,7 @@ fn a_placed_subcell_is_named_by_its_path_and_a_deep_chain_is_fingerprinted() {
     // A subcell's cell placed below the drawn cell's, by its path
     // (`cell.walk()`), and two copies of a chain of 5,000 cells, each
     // fingerprinted once, children first, with no stack of the Rust's own
-    // (Sol's review of !1340).
+    // (commit 36ab72377).
     let mut nodes = vec![
         node(
             "top",
@@ -1395,7 +1395,7 @@ fn a_placed_subcell_is_named_by_its_path_and_a_deep_chain_is_fingerprinted() {
 fn a_cell_placed_past_64_bits_is_pythons_overflow_error() {
     // As `Shape.transformed` raised it, of its class apart, which a drawer
     // in a tool's process raises again, in the words that the program
-    // prints (Sol's second re-check of !1379).
+    // prints (Sol's second re-check of commit d5eedcf6d).
     let Stop::Failed(failure) = overflow_in("b") else {
         panic!("no failure");
     };
@@ -1545,7 +1545,7 @@ fn the_pins_cover_reads_its_neighbours_as_its_whole_group() {
 
 /// A pin whose rectangle is inverted, in a group that enough pins read to
 /// be indexed, reads its group whole, as the scan did: no square of the
-/// index holds it (!1479's review's case, a pin (3000, 0, 0, 100) on metal
+/// index holds it (commit 2805c7bff's case, a pin (3000, 0, 0, 100) on metal
 /// (-100, -100, 4000, 200)).
 #[test]
 fn an_inverted_pin_reads_its_group_whole() {
@@ -1586,7 +1586,7 @@ fn an_inverted_pin_reads_its_group_whole() {
 
 /// A group that fewer than `INDEXED` pins read is scanned, its index never
 /// built, as an index of a few vast shapes fills many squares for one lookup
-/// (!1479's review: eight shapes ~500 um square and fewer than `INDEXED`
+/// (commit 2805c7bff: eight shapes ~500 um square and fewer than `INDEXED`
 /// pins); at `INDEXED` pins the group builds its index once.
 #[test]
 fn a_group_that_few_pins_read_builds_no_index() {
@@ -1657,7 +1657,7 @@ fn finishs_refusals_of_another_class_than_layout_errors_keep_it() {
     // class than LayoutError itself, said after the step's banner, of that
     // class, which the failure's record names (draw_failure.proto's
     // `refusal_class`), so that a caller names it as the Python's harness
-    // did (Sol's re-check of !1517): the rules' TechError; a rectangle's
+    // did (Sol's re-check of commit 40db0c9a9): the rules' TechError; a rectangle's
     // and a bound's ValueError, the extension's; protobuf's ValueError of a
     // value past a field's range; mos.py's MosError and passives.py's
     // PassivesError; a techniques check's ValueError; and what the step

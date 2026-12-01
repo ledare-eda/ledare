@@ -112,7 +112,7 @@ impl Quantity for f64 {
     // Python's float arithmetic, as x86 gives it, its NaN among them, on
     // every CPU: a ratio of two values that overflowed to infinities, as
     // the voltage check's of readings of 1e308 V against a limit of 1e308
-    // kV (!1405's review), is x86's NaN.
+    // kV (commit 6873e8e68), is x86's NaN.
     fn plus(&self, other: &f64) -> Result<f64, Infallible> {
         Ok(signoff_numpy::add(*self, *other))
     }

@@ -1222,48 +1222,49 @@ says why ("the MIM plate's space"), so that DMF.5's or G13's finding stands,
 explained, rather than a DRC error: the end pads that G13 read at a via of two
 cuts side by side 1.275 µm below a leg's foot, each read again with the other's
 pad, stood 1.14 µm from the decks' plate, of the plate's own net (MIMTM.1 ×4 on
-!1124's turned units, plate_end_pad_test). *Rejected:* moving existing routes to
-make room (changes ports and matching), widening a child from its parent's room
-(makes its cell context dependent), a fixed extra grid step as the full G13
-figure (does not read the PDK's 10 %), pads on all cuts (adds metal outside
-DMF.5's end-landing case), the lines too paired only about a stated symmetry
-(the current DAC's lines below the figure went from 12 to 20, each current
-mirror's from 1 to 3), deciding lines one at a time in the order drawn (another
-order, or a mirror of the cell, widens differently), naming the first shape that
-stops an addition in the order drawn (a line between two nets' metal named
-either by the order in which they were drawn, so that a refactor changed the
-golden hash with no shape moved) or in the canonical order (a mirror of the cell
-names the other), judging pads one cut at a time (the first of two that want the
-same room takes it, by the order of the cuts; on the gf180mcuD blocks most such
-pairs were one net's, which the same-net fill now draws together), and measuring
-spaces along x or y alone (blocks room at diagonal corners that DRC passes), and
-keeping a waived group of the layout's own off G13's metal (stricter than its
-lowering and than a placed block's waived group, so a block's waived pair kept
-G13 from widening its own line beside the pair over their gates: the folded
-cascode's sinks, whose columns of x and out now widen over them, 8.67 to 9.05 %
-of each one's gate area), holding only the drawn bottom plate from other nets'
-metal (a pad of the plate's own net below a short leg stands past it and within
-the decks' plate's space), and trusting the lowering's room for an end pad to
-hold the plate's space (G13 alone knows the pads that it draws; a room that
-misses one, or that nothing holds from the plate, would draw a DRC error).
+Commit 41121506a's turned units, plate_end_pad_test). *Rejected:* moving
+existing routes to make room (changes ports and matching), widening a child from
+its parent's room (makes its cell context dependent), a fixed extra grid step as
+the full G13 figure (does not read the PDK's 10 %), pads on all cuts (adds metal
+outside DMF.5's end-landing case), the lines too paired only about a stated
+symmetry (the current DAC's lines below the figure went from 12 to 20, each
+current mirror's from 1 to 3), deciding lines one at a time in the order drawn
+(another order, or a mirror of the cell, widens differently), naming the first
+shape that stops an addition in the order drawn (a line between two nets' metal
+named either by the order in which they were drawn, so that a refactor changed
+the golden hash with no shape moved) or in the canonical order (a mirror of the
+cell names the other), judging pads one cut at a time (the first of two that
+want the same room takes it, by the order of the cuts; on the gf180mcuD blocks
+most such pairs were one net's, which the same-net fill now draws together), and
+measuring spaces along x or y alone (blocks room at diagonal corners that DRC
+passes), and keeping a waived group of the layout's own off G13's metal
+(stricter than its lowering and than a placed block's waived group, so a block's
+waived pair kept G13 from widening its own line beside the pair over their
+gates: the folded cascode's sinks, whose columns of x and out now widen over
+them, 8.67 to 9.05 % of each one's gate area), holding only the drawn bottom
+plate from other nets' metal (a pad of the plate's own net below a short leg
+stands past it and within the decks' plate's space), and trusting the lowering's
+room for an end pad to hold the plate's space (G13 alone knows the pads that it
+draws; a room that misses one, or that nothing holds from the plate, would draw
+a DRC error).
 
 **G13 fills with a net's metal the notch that an end pad would leave beside more
 of the net, where the fill keeps the rules, and draws the pad with it.**
 GF180MCU 3.3 allows no notch under the least space, and the KLayout deck's space
 checks (Mn.2a, MT.2a, PL.3a) measure one net's shapes as two nets', so a pad
 nearer than the space to more of its net, where the net's metal doesn't cover
-the room between them, is a violation. !407 left such pads out: on f310fc47,
-1,016 cut ends of the gf180mcuD blocks' cells, and 244 more whose pads wanted
-the same room as another's. The pass (`relaxed_fill::notch_fill`) now fills the
-room between the two shapes over the run along which they face each other, as
-the lowering fills two routed shapes' gap (routing.md, "The lowering fills the
-gap between two shapes of one net ..."), nearest notches first, and once more
-for a notch that a fill leaves. It fills only between metal that the layer
-already joins, so that it joins nothing there that only other layers join, as
-the lowering doesn't. The fill keeps what a pad keeps, other nets' spaces, pins,
-cuts and gates and the abutment margins, joins no capacitor's bottom plate,
-which would put other cuts on it (MIMTM.10 on gf180mcuD), and stands over no
-transistor's gate, whose cover a matched group needs alike and a parent can't
+the room between them, is a violation. Commit f64649eed left such pads out: on
+f310fc47, 1,016 cut ends of the gf180mcuD blocks' cells, and 244 more whose pads
+wanted the same room as another's. The pass (`relaxed_fill::notch_fill`) now
+fills the room between the two shapes over the run along which they face each
+other, as the lowering fills two routed shapes' gap (routing.md, "The lowering
+fills the gap between two shapes of one net ..."), nearest notches first, and
+once more for a notch that a fill leaves. It fills only between metal that the
+layer already joins, so that it joins nothing there that only other layers join,
+as the lowering doesn't. The fill keeps what a pad keeps, other nets' spaces,
+pins, cuts and gates and the abutment margins, joins no capacitor's bottom
+plate, which would put other cuts on it (MIMTM.10 on gf180mcuD), and stands over
+no transistor's gate, whose cover a matched group needs alike and a parent can't
 tell of a child's. A notch at a corner, or over a run under the least width,
 where a fill would trade it for a width violation, or beside metal that only
 other layers join to the pad's, keeps the pad out. Two pads of one net that
@@ -1487,15 +1488,15 @@ tell apart (testdata/cornered.txtpb), but on those that it names, where
 KLayout's arithmetic parts from the exact, and cornered_answers_test computes
 them again through the pinned `klayout` package, at the version that runs DRC,
 so that an upgrade that changes an answer fails until the file is written again.
-Its cost is a fraction of a percent of drawing the largest layouts (!499). And
-on a layer whose decks hold a stub of wide metal to the wide metal's space, as
-the descriptor says (`Layer.wide_stubs`), it names a stub of a piece of one
-net's metal that holds wide metal whose metal so held stands nearer another
-shape of the layer than that space, by the euclidean distance of the deck's
-separation, with the plate and the other shape, on the cell's metal and its
-blocks' flattened (`spacing::wide_stubs`). It reads the piece as the decks do,
-its shapes merged: its wide region is the merged metal's opening, the metal that
-a square of the wide width reaches inside it, however it is drawn in pieces
+Its cost is a fraction of a percent of drawing the largest layouts (commit
+6dd282493). And on a layer whose decks hold a stub of wide metal to the wide
+metal's space, as the descriptor says (`Layer.wide_stubs`), it names a stub of a
+piece of one net's metal that holds wide metal whose metal so held stands nearer
+another shape of the layer than that space, by the euclidean distance of the
+deck's separation, with the plate and the other shape, on the cell's metal and
+its blocks' flattened (`spacing::wide_stubs`). It reads the piece as the decks
+do, its shapes merged: its wide region is the merged metal's opening, the metal
+that a square of the wide width reaches inside it, however it is drawn in pieces
 (sky130A's own.drc:45 to 53), and the held metal is the merged metal's edges,
 but the wide region's own: on sky130A's m1 to m4 those within the space of the
 wide region, its halo, as the deck clips the attached features' edges (m1.3a,
@@ -1577,14 +1578,14 @@ cases, 6 are of the first two kinds (`EXACT`, cornered_tests.rs), and a probe of
 the crate against the one that copied KLayout, on two million seeded random sets
 within KLayout's coordinates, found differences of those kinds alone, KLayout's
 own answers on each the copy's: 2 in 700 000 sets at both PDKs' routing layers'
-widths and spaces on their 5 nm grid, each a shield rounded so (!1363 gives its
-counts). Where the two part, DRC, which runs KLayout, still decides what the
-decks find: a corner that only KLayout's rounding finds is DRC's to name, as
-every corner was before `finish` read them; and one that only the crate finds,
-along edges of millimetres, under KLayout's tolerance or within the space of its
-32-bit limits, `finish` names, which DRC would pass. No layout's drawing nor
-block's sign-off changed. *Rejected:* keeping the translation, under the GPL (it
-would bind every binary that Ledare distributes); a clean-room rewrite of
+widths and spaces on their 5 nm grid, each a shield rounded so (commit db0c5dae0
+gives its counts). Where the two part, DRC, which runs KLayout, still decides
+what the decks find: a corner that only KLayout's rounding finds is DRC's to
+name, as every corner was before `finish` read them; and one that only the crate
+finds, along edges of millimetres, under KLayout's tolerance or within the space
+of its 32-bit limits, `finish` names, which DRC would pass. No layout's drawing
+nor block's sign-off changed. *Rejected:* keeping the translation, under the GPL
+(it would bind every binary that Ledare distributes); a clean-room rewrite of
 KLayout's exact bits, its scan's order and its rounding of a crossing (only its
 source tells them, so that the rewrite would follow the code that it set out to
 leave, for differences that the probe found in 2 of 700 000 sets at the PDKs'
@@ -1935,28 +1936,29 @@ ring, where their own fill doesn't stand, and nothing where no two are that
 near; `finish` refuses one that reaches further. Not one box over every member:
 one far from the others would stretch it over what stands between, another
 block's exclusion among it, which the box then stands too near (Sol's review of
-!947: areas at 0 to 5, 10 to 15 and 75 to 80 um, another block's NDMY at 40 to
-45 um 5 um above them). `finish` checks the exclusion's space on every shape of
-it that the cell and the blocks that it places draw, its placed blocks', the
-statements' boxes and its own devices', so that no break of DE.4 among them is
-drawn without a refusal, before the block's DRC, its backstop, would find it:
-merged and netless as the decks read the layer, they keep the space, measured as
-the deck measures it, Euclidean, notches within one piece included: two shapes
-facing across a gap under the space that the layer doesn't cover
-(`Rect::facing_gap`) and corners under it (the crate `cornered`), `finish`'s own
-notch checks of a net, read on the layer (`fill_exclusion::crowded`), naming the
-statement whose box is one of the two or the instance whose marker it is. It
-doesn't read a block drawn elsewhere, an external GDS, whose shapes `Cell.flat`
-doesn't give: its markers are left to the block's DRC at sign-off, which runs
-DE.4 on the written GDS, the external cell's geometry in it. Such a block states
-no area, so no statement draws a box over it, and the rows' placement refuses
-one, so it waives no space beside it. The placement waives the space only where
-it shows that the layer keeps it, else keeping the whole space (routing.md, "At
-a seam between two cells, ..."). A statement whose box would stand near its own
-cell's devices' exclusion names those devices too, as layout/fill's fixture of a
-MIM capacitor 1.2 um over a resistor (testdata/capacitor_over.txtpb; stated in
-fill_exclusion_test.py's `test_passive_rows`) states both rows. The descriptor
-names the layers: `fill_exclusion`, NDMY, the dummy COMP's exclusion, and
+Commit 25a95b335: areas at 0 to 5, 10 to 15 and 75 to 80 um, another block's
+NDMY at 40 to 45 um 5 um above them). `finish` checks the exclusion's space on
+every shape of it that the cell and the blocks that it places draw, its placed
+blocks', the statements' boxes and its own devices', so that no break of DE.4
+among them is drawn without a refusal, before the block's DRC, its backstop,
+would find it: merged and netless as the decks read the layer, they keep the
+space, measured as the deck measures it, Euclidean, notches within one piece
+included: two shapes facing across a gap under the space that the layer doesn't
+cover (`Rect::facing_gap`) and corners under it (the crate `cornered`),
+`finish`'s own notch checks of a net, read on the layer
+(`fill_exclusion::crowded`), naming the statement whose box is one of the two or
+the instance whose marker it is. It doesn't read a block drawn elsewhere, an
+external GDS, whose shapes `Cell.flat` doesn't give: its markers are left to the
+block's DRC at sign-off, which runs DE.4 on the written GDS, the external cell's
+geometry in it. Such a block states no area, so no statement draws a box over
+it, and the rows' placement refuses one, so it waives no space beside it. The
+placement waives the space only where it shows that the layer keeps it, else
+keeping the whole space (routing.md, "At a seam between two cells, ..."). A
+statement whose box would stand near its own cell's devices' exclusion names
+those devices too, as layout/fill's fixture of a MIM capacitor 1.2 um over a
+resistor (testdata/capacitor_over.txtpb; stated in fill_exclusion_test.py's
+`test_passive_rows`) states both rows. The descriptor names the layers:
+`fill_exclusion`, NDMY, the dummy COMP's exclusion, and
 `stated_fill_exclusions`, the others that cover the stated areas alone: on
 GF180MCU PMNDMY, 152/5, "Dummy Poly & Metal Exclude Mark"
 (06_Drawn_layer10.csv), which drm_13.rst's items c and e use for dummy poly2 and
@@ -2003,9 +2005,9 @@ PDK's KLayout density deck counts as metal); a check action with a sign-off line
 techniques do); the space between the pieces that don't merge alone, of the
 placed blocks' markers and the boxes (it missed a notch within one piece, as the
 deck fixture's U whose mouth is 19.995 um, and a box near the cell's own MIM's
-NDMY, Sol's re-check of !947); the deck's own DE.4, run on the drawn layer (a
-KLayout run in every `finish`, where `finish`'s notch checks measure as it
-does); an external block's NDMY read from its GDS in `finish` (gdstk reads a
+NDMY, Sol's re-check of commit 25a95b335); the deck's own DE.4, run on the drawn
+layer (a KLayout run in every `finish`, where `finish`'s notch checks measure as
+it does); an external block's NDMY read from its GDS in `finish` (gdstk reads a
 file, so a temporary one in every generator's `finish`, and its polygons need
 cutting into rectangles, for blocks that none of today's places; DRC at sign-off
 reads it already).
@@ -2375,21 +2377,22 @@ subject isn't the tap distance draws sky130A at Magic's 15 um, ..."), draws with
 the copy's rules, and a tool that draws a parent with it draws the children that
 it places with it (`child_cells.drawn`). Keyed by the name, a parent drawn with
 a copy placed the cells that an earlier draw with the descriptor had cached,
-either way round: !297's test of the buffer at 6 um passed a stage that the rows
-refuse there, which drawn by itself failed. The key is the object's identity, as
-a `Pdk` compares and hashes by its descriptor, a message, which hashes not at
-all; the entry keeps the `Pdk`, so that its identity isn't another's. It costs a
-draw per copy alone: no action makes one, and the Miller OTA's passive-corner
-sweep makes one a run. Schematic generators still cache by the name, so a copy
-must leave what a circuit reads as it is: the grid and the device, resistor and
-capacitor classes, their sizes, models and nominal supply. A copy that changes
-the sign-off answers, as Ledare's fixtures' tap distance, or the simulation's
-sections, as the passive-corner sweep's, leaves them; one that changes them gets
-the descriptor's circuits under the copy's name. *Rejected:* the name (a copy
-shared the descriptor's cells); the descriptor's serialized bytes (equal copies
-would share, but every look up of a child would serialize the descriptor, where
-identity is what `pdk.load` already gives); a `Pdk` that compares and hashes by
-identity (every comparison of two PDKs would change for the cache's sake).
+either way round: commit 4f51b3de7's test of the buffer at 6 um passed a stage
+that the rows refuse there, which drawn by itself failed. The key is the
+object's identity, as a `Pdk` compares and hashes by its descriptor, a message,
+which hashes not at all; the entry keeps the `Pdk`, so that its identity isn't
+another's. It costs a draw per copy alone: no action makes one, and the Miller
+OTA's passive-corner sweep makes one a run. Schematic generators still cache by
+the name, so a copy must leave what a circuit reads as it is: the grid and the
+device, resistor and capacitor classes, their sizes, models and nominal supply.
+A copy that changes the sign-off answers, as Ledare's fixtures' tap distance, or
+the simulation's sections, as the passive-corner sweep's, leaves them; one that
+changes them gets the descriptor's circuits under the copy's name. *Rejected:*
+the name (a copy shared the descriptor's cells); the descriptor's serialized
+bytes (equal copies would share, but every look up of a child would serialize
+the descriptor, where identity is what `pdk.load` already gives); a `Pdk` that
+compares and hashes by identity (every comparison of two PDKs would change for
+the cache's sake).
 
 **A module has one layout within a hierarchy.** A GDS has one cell per name, so
 two different cells of one module can't both be in it. A block may offer
@@ -2525,13 +2528,13 @@ and on the port nothing needs checking: no second declaration, no port that
 doesn't exist); refusing a pin that reaches one edge only of a port that
 declares none, as the rows engine did, which proposals/framework_feedback.md
 proposed of a picture's arrow in `draw` once the resistor preamplifier's review
-had asked for its edges (!210): it would refuse blocks that no parent places for
-what only a parent can judge; the blocks that draw one, the power switch's
-`sleep`, `vdd` and `vvdd` and the divider's `out`, no parent places, and the
-divider's `out` reaches the edge on its joint's side, which the bottom leg's
-parity decides; and the edge is a parent's intent, which a block without a
-parent would make up, where a block whose parent is known declares it in one
-word.
+had asked for its edges (commit 64b0fff25): it would refuse blocks that no
+parent places for what only a parent can judge; the blocks that draw one, the
+power switch's `sleep`, `vdd` and `vvdd` and the divider's `out`, no parent
+places, and the divider's `out` reaches the edge on its joint's side, which the
+bottom leg's parity decides; and the edge is a parent's intent, which a block
+without a parent would make up, where a block whose parent is known declares it
+in one word.
 
 **`finish` checks the pins from the drawn cell.** The crate `pinning`'s
 `unreached` checks that each port with an edge has a pin that reaches that edge
@@ -2622,19 +2625,19 @@ them and `finish`'s checks of shorts, opens and notches hold of the composed
 cell. Rules between two layers are left to DRC: half of each layer's own spacing
 covers an n-well against diffusion on both PDKs. The rule holds only for cells
 that state it: measured on every block's default layout (31 on the two PDKs; the
-table is in !138's description), every one has shapes within the margins of all
-four edges, and keeping them everywhere would make the cells a median 11 %
-larger, up to 187 % where GF180MCU's NDMY keeps 10 um from each edge, put four
-past their specs' area limits and change every golden, for parents that place
-cells by the clearance between their actual shapes, as a row of cells does, and
-gain nothing from it. *Rejected:* enforcing it everywhere (above); half the
-layer's spacing for every shape (wide metal facing a neighbour's narrow shape,
-or a bottom plate, would be too near it); a boundary stored in each cell, wider
-than its shapes (a parent would place by a box that nothing drew, and a side
-without a rail or a pin would have nothing to meet); margins from the rows' own
-placement (the edge is where the routing ends, which only the lowering knows);
-exempting markers whose shapes merge with a neighbour's, such as NDMY (no cell
-that abuts draws one yet).
+table is in commit f9dbcd439's description), every one has shapes within the
+margins of all four edges, and keeping them everywhere would make the cells a
+median 11 % larger, up to 187 % where GF180MCU's NDMY keeps 10 um from each
+edge, put four past their specs' area limits and change every golden, for
+parents that place cells by the clearance between their actual shapes, as a row
+of cells does, and gain nothing from it. *Rejected:* enforcing it everywhere
+(above); half the layer's spacing for every shape (wide metal facing a
+neighbour's narrow shape, or a bottom plate, would be too near it); a boundary
+stored in each cell, wider than its shapes (a parent would place by a box that
+nothing drew, and a side without a rail or a pin would have nothing to meet);
+margins from the rows' own placement (the edge is where the routing ends, which
+only the lowering knows); exempting markers whose shapes merge with a
+neighbour's, such as NDMY (no cell that abuts draws one yet).
 
 **Supplies compose by rails and straps, by a convention of each PDK.** A cell's
 supplies reach its neighbours as its signals do, at its edges, so that a parent
@@ -2919,21 +2922,21 @@ are Ledare's.** The format's subtleties are to be someone else's work
 (proposals/done/layout_in_rust.md, Decided 10): gdsii reads each record's length
 and header, checks that its payload fits its data type, and converts the 8-byte
 reals, base 16 with a 56-bit fraction, to and from `f64`. Its event parser and
-writer, which step 0a used, lose what the format allows, as !1153's review
+writer, which step 0a used, lose what the format allows, as commit 7fd019eeb
 found: FORMAT, MASK and ENDMASKS dropped, FONTS's and REFLIBS's fields of 44
 bytes cut to their text, LIBDIRSIZE, SRFNAME and LIBSECUR refused, reals through
 `f64`. So Ledare reads the records with gdsii's record iterator, past a record
 type that it doesn't know reading the header itself and starting it again, holds
 each record's data type and length and the records' order and count itself
 (records.rs), and writes each record as a header and its payload, which no API
-of gdsii's writes as it was read. On step 0a's trial (!1150), gdsii 0.3.0 and
-gds21 0.2.0 each read every block's GDS as gdstk drew it and as the PDK's fill
-filled it and wrote each back as the same bytes. gdsii is maintained, has a
-seventh of gds21's dependencies and was the faster; gds21 has had no release
-since a pre-release of January 2023. It is in a crate repository of its own,
-`@gds_crates`, as resvg is, so that its crates' features change nothing that the
-solver kernel, the lowering or Stick link ("Rust crates come from crates.io
-through crate_universe, ..." in pdks_and_tools.md), pinned exactly;
+of gdsii's writes as it was read. On step 0a's trial (commit b55ff0491), gdsii
+0.3.0 and gds21 0.2.0 each read every block's GDS as gdstk drew it and as the
+PDK's fill filled it and wrote each back as the same bytes. gdsii is maintained,
+has a seventh of gds21's dependencies and was the faster; gds21 has had no
+release since a pre-release of January 2023. It is in a crate repository of its
+own, `@gds_crates`, as resvg is, so that its crates' features change nothing
+that the solver kernel, the lowering or Stick link ("Rust crates come from
+crates.io through crate_universe, ..." in pdks_and_tools.md), pinned exactly;
 `//framework_tests/private:gds_round_trip_test` holds every block's files to the
 same bytes, which an upgrade or another crate must keep. A polygon of more than
 8,190 points is written as several XY records, as gdstk and KLayout write it.
@@ -2978,11 +2981,12 @@ gdstk writes for Ledare and KLayout reads, layers past 255 and names of any
 length, so that a GDS that a block supplies isn't refused for what newer tools
 read. *Rejected:* the crate's own types in the API (another crate couldn't take
 its place without a change to every reader); the reals as `f64` (the largest
-normalized real became unwritable, and another lost its last bit, !1153's
-review); layers as signed numbers (40000 read as -25536); strings borrowed from
-the file's bytes (every reader would carry their lifetime, to save little on
-files of a few MB); an array's pitches in place of its points (inexact where the
-count doesn't divide them, and the file wouldn't be written back as it was).
+normalized real became unwritable, and another lost its last bit, commit
+7fd019eeb's review); layers as signed numbers (40000 read as -25536); strings
+borrowed from the file's bytes (every reader would carry their lifetime, to save
+little on files of a few MB); an array's pitches in place of its points (inexact
+where the count doesn't divide them, and the file wouldn't be written back as it
+was).
 
 **Layouts are rendered to PNG by KLayout's view, with the PDK's layer
 properties.** Looking at a layout is how to see why it is large or where a wire
@@ -3434,33 +3438,33 @@ topological order of the hard constraints, ties as the estimate's order on that
 half; the two halves are solved apart and each place takes the larger of its two
 distances, which keeps every constraint, as both lower bounds and sums hold for
 the larger. So the solve moves a place only in a view whose inputs the halves
-solved apart broke (!1345's description counts the views, and what each broke).
-A final check of the result reports anything of the model that doesn't hold and
-isn't named. Tests: a seeded property test checks 20,000 instances drawn from
-placements (places on the axis, pairs, fixed and free places, ties and zeros,
-orders of gap 0 and more, on one side and across), which must place with no
-conflict and keep the model, and 5,000 random ones against a search of every
-whole-number placement, where a conflict is reported only where the search finds
-none; framework_tests/private/layout_view_regions_test.py holds the regions, the
-pairs, the contacts (from the drawing's own rectangles and the summary's count)
-and no conflict on every block's view. Left as they are: a free pair that no
-order puts on a side takes its estimate's side, which can be the other side than
-the lowering's; a slot's column may stand on the slot's end, as the slot's order
-has gap 0; frames' boxes, drawn around their rows and columns, may overlap where
-a frame's place isn't ordered against its neighbour's (as on the Miller OTA).
-*Rejected:* the halves solved apart and ordered by the estimate alone (it lost
-orders the estimate reversed and moved places past their limits); one order for
-both halves (it moved places that no constraint asked to, where the halves took
-ties differently); sides by a count of the estimate, and a greedy repair of
-sides (they left pairs unmirrored, or called a satisfiable input contradictory);
-every free place forced off the axis (it called a place that gap-0 orders hold
-on the axis contradictory); the fixed places' order between neighbours only (it
-lost relations across ties); a fixed pair on one side taken as two places (it
-dropped a mirror relation unreported); the order of the places chosen before the
-contacts' and the frames' orders constrain it (it reversed a row's contacts); an
-order of a cycle dropped silently (a place drawn where its inputs say it can't
-stand, unexplained); the solver's own adjacencies reported as conflicts (a
-report must be a contradiction of the inputs).
+solved apart broke (commit 0f4a26b77's description counts the views, and what
+each broke). A final check of the result reports anything of the model that
+doesn't hold and isn't named. Tests: a seeded property test checks 20,000
+instances drawn from placements (places on the axis, pairs, fixed and free
+places, ties and zeros, orders of gap 0 and more, on one side and across), which
+must place with no conflict and keep the model, and 5,000 random ones against a
+search of every whole-number placement, where a conflict is reported only where
+the search finds none; framework_tests/private/layout_view_regions_test.py holds
+the regions, the pairs, the contacts (from the drawing's own rectangles and the
+summary's count) and no conflict on every block's view. Left as they are: a free
+pair that no order puts on a side takes its estimate's side, which can be the
+other side than the lowering's; a slot's column may stand on the slot's end, as
+the slot's order has gap 0; frames' boxes, drawn around their rows and columns,
+may overlap where a frame's place isn't ordered against its neighbour's (as on
+the Miller OTA). *Rejected:* the halves solved apart and ordered by the estimate
+alone (it lost orders the estimate reversed and moved places past their limits);
+one order for both halves (it moved places that no constraint asked to, where
+the halves took ties differently); sides by a count of the estimate, and a
+greedy repair of sides (they left pairs unmirrored, or called a satisfiable
+input contradictory); every free place forced off the axis (it called a place
+that gap-0 orders hold on the axis contradictory); the fixed places' order
+between neighbours only (it lost relations across ties); a fixed pair on one
+side taken as two places (it dropped a mirror relation unreported); the order of
+the places chosen before the contacts' and the frames' orders constrain it (it
+reversed a row's contacts); an order of a cycle dropped silently (a place drawn
+where its inputs say it can't stand, unexplained); the solver's own adjacencies
+reported as conflicts (a report must be a contradiction of the inputs).
 
 **A host page drives the layout view's focus through
 `root._layoutView.focus(spec)`, embedding the layout fragment as the spec view
@@ -3692,42 +3696,42 @@ PDK repeats it, so a change of its wording moved each with every hash the same.
 A blank line elsewhere, as between a script's `fail`'s paragraphs and its call,
 keeps what follows it, and an error of a target's own parameters keeps its
 listing. *Rejected:* the listing pinned (30 entries of nine goldens moved at
-!230 with every hash the same); cutting at the first blank line (an error of
-paragraphs would lose all but its first). A failing test names each entry that
-changed and how (which facts did, or that the drawing or only the description
-differs, or how the error changed, on one line with its line breaks as `\n`,
-from where the errors first differ if that is past the 160 characters shown),
-and writes the golden file it would write into its outputs, with every error as
-its entry pins it, not shortened. The summary, also when updating, names the
-entries that drew before and now fail, so accepting new errors doesn't hide lost
-coverage; `--dump` writes each entry's Drawing with a shape, pin or placement
-per line, so that a diff of two runs shows each one that changed whole, with its
-layer and net. The crate `golden`'s tests (golden_tests.rs), draw_finishing's of
-the canonical form (finishing_tests.rs), `block_golden_test`,
-`golden:block_golden_test` and `golden:golden_update_test` test the machinery
-itself, so that a mistake in it doesn't first show when the golden files are
-needed. *Rejected:* hashing GDS bytes (they follow the order in which shapes
-were added, which a refactor may change without changing the layout, and say
-nothing of the fingers drawn or the rows' description); a cell's shapes,
-placements, pins and dummies alone, as the Drawing had them (a change to what
-the fill, the checks or the sign-off read of a cell, such as whether a stick
-diagram's cell is drawn top to bottom, passed every golden, and so would one to
-a field added later); sorting every repeated field of `Geometry`, also one added
-later (a field whose order means something would hide a change of its order,
-where one kept in its order at worst shows a refactor's reordering); checking in
-GDS files (binary diffs that say nothing, of megabytes); the drawings themselves
-as golden files (hundreds of thousands of lines to review, where a hash with
-facts says which layouts changed and `--dump` how); hashing only the shapes (a
-change to the fingers drawn or to the rows' description would pass); one hash of
-the drawing and its description (rewording the description would change the hash
-of every entry with rows, and the update would accept any shape that the same
-change moved); pinning only an error's type (a picture that fails for another
-reason, another net shorted or another rule broken, would pass); hashing an
-error's message apart, as the description is (the diff would show that an error
-changed, not what it says now; the description is hashed as every entry with
-rows has one, of many lines, where errors are few); the orders that a layout's
-lowerings took (`Layout.lowered_choices`), hashed apart as the routing pictures'
-completed orders were until they went with the pictures
+Commit 6e86266a7 with every hash the same); cutting at the first blank line (an
+error of paragraphs would lose all but its first). A failing test names each
+entry that changed and how (which facts did, or that the drawing or only the
+description differs, or how the error changed, on one line with its line breaks
+as `\n`, from where the errors first differ if that is past the 160 characters
+shown), and writes the golden file it would write into its outputs, with every
+error as its entry pins it, not shortened. The summary, also when updating,
+names the entries that drew before and now fail, so accepting new errors doesn't
+hide lost coverage; `--dump` writes each entry's Drawing with a shape, pin or
+placement per line, so that a diff of two runs shows each one that changed
+whole, with its layer and net. The crate `golden`'s tests (golden_tests.rs),
+draw_finishing's of the canonical form (finishing_tests.rs),
+`block_golden_test`, `golden:block_golden_test` and `golden:golden_update_test`
+test the machinery itself, so that a mistake in it doesn't first show when the
+golden files are needed. *Rejected:* hashing GDS bytes (they follow the order in
+which shapes were added, which a refactor may change without changing the
+layout, and say nothing of the fingers drawn or the rows' description); a cell's
+shapes, placements, pins and dummies alone, as the Drawing had them (a change to
+what the fill, the checks or the sign-off read of a cell, such as whether a
+stick diagram's cell is drawn top to bottom, passed every golden, and so would
+one to a field added later); sorting every repeated field of `Geometry`, also
+one added later (a field whose order means something would hide a change of its
+order, where one kept in its order at worst shows a refactor's reordering);
+checking in GDS files (binary diffs that say nothing, of megabytes); the
+drawings themselves as golden files (hundreds of thousands of lines to review,
+where a hash with facts says which layouts changed and `--dump` how); hashing
+only the shapes (a change to the fingers drawn or to the rows' description would
+pass); one hash of the drawing and its description (rewording the description
+would change the hash of every entry with rows, and the update would accept any
+shape that the same change moved); pinning only an error's type (a picture that
+fails for another reason, another net shorted or another rule broken, would
+pass); hashing an error's message apart, as the description is (the diff would
+show that an error changed, not what it says now; the description is hashed as
+every entry with rows has one, of many lines, where errors are few); the orders
+that a layout's lowerings took (`Layout.lowered_choices`), hashed apart as the
+routing pictures' completed orders were until they went with the pictures
 (proposals/done/routing_pictures.md): the cell's geometry, which the drawing's
 hash pins, holds what the orders produce, so a hash of them would change every
 golden that a refactor of the solve's ties churns for no geometry that the hash
@@ -3749,14 +3753,14 @@ package: its layout on every PDK of its parameters, with the cells of the blocks
 it places, an entry per PDK, so that a reviewer reads its diff. Every use of a
 block is to depend on a declared target with the whole suite, the spec before
 and after layout, DRC, LVS, matching, symmetry and this golden (proposed in
-!154), so a size that no target declares needn't draw, and what a layout draws
-at such sizes says nothing about the block. It is Ledare's to know (the next
-decision). A layout that a block keeps beside its own, the StrongARM's four
-tracks, is a variant's, which its parameters choose (blocks.md, "A block is its
-schematic, bench and spec, ..."), whose golden is a variant's; one of another
-kind, the double tail's procedural layout, is a block's of its own, whose golden
-is that block's (blocks.md, "The double tail's procedural layout is a block of
-its own, ..."). The test still recognises each layout's fingers
+Commit d2ebd35f8), so a size that no target declares needn't draw, and what a
+layout draws at such sizes says nothing about the block. It is Ledare's to know
+(the next decision). A layout that a block keeps beside its own, the StrongARM's
+four tracks, is a variant's, which its parameters choose (blocks.md, "A block is
+its schematic, bench and spec, ..."), whose golden is a variant's; one of
+another kind, the double tail's procedural layout, is a block's of its own,
+whose golden is that block's (blocks.md, "The double tail's procedural layout is
+a block of its own, ..."). The test still recognises each layout's fingers
 (verification.md, "Every block's golden test recognises its layouts' fingers").
 *Rejected:* qualifying a block over a grid of its parameters, as a pcell is (the
 whole suite at every point, for sizes that nothing uses, or a grid that claims
@@ -4022,15 +4026,15 @@ difference fails it with the commands that rewrite the file, and it writes the
 file that `--update` would write into its outputs. *Rejected:* the SHA-256 alone
 of every output (a failure would say only "differs"); hashing the binary outputs
 with the run's paths normalized (a change within a path would pass; Sol's review
-of !1630); the text form of every output (the cells would make a golden file of
-tens of MB); recording the command line (it is the test's input); recording only
-once the Python drawing goes (the expectations would have nothing to agree with
-when they were written); replaying the Python's stored runs of the lowering, or
-a run recorded beside the golden file, once the Python drawing went (a case's
-change would hold to a result that no program returned any more); extending the
-shared stand-in, routing/lowering's lower_proxy, with a result's edit (its users
-rewrite requests, and draw_test's stand-in replays, renames and keeps flags of
-its own).
+of commit bfb6dec16); the text form of every output (the cells would make a
+golden file of tens of MB); recording the command line (it is the test's input);
+recording only once the Python drawing goes (the expectations would have nothing
+to agree with when they were written); replaying the Python's stored runs of the
+lowering, or a run recorded beside the golden file, once the Python drawing went
+(a case's change would hold to a result that no program returned any more);
+extending the shared stand-in, routing/lowering's lower_proxy, with a result's
+edit (its users rewrite requests, and draw_test's stand-in replays, renames and
+keeps flags of its own).
 
 ## Deferred
 

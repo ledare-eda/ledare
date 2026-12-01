@@ -403,7 +403,7 @@ fn the_tile_s_bits_are_every_processor_s() {
 
 /// A row whose regions' currents cancel exactly at every time carries
 /// nothing: each of its figures exactly nought, as base's were, the group
-/// of noughts held to nought (the review of !1338).
+/// of noughts held to nought (commit 3ffc6dce8).
 #[test]
 fn a_row_that_cancels_exactly_is_nought() {
     let w = [1.0, 0.25, 3.0, 0.75];
@@ -796,7 +796,7 @@ fn grouping_preserves_the_direction_of_nearly_equal_peaks() {
 /// Peaks that tie in exact arithmetic, though the computed ones don't: the
 /// direction is the positive one, whose average is 1.375, not the computed
 /// negative one's 0.875, which would pass gf180mcuD's m1 bidirectional limit
-/// of 1.0 where the steady figure, 0.5, is within its 0.67 (!1383's review).
+/// of 1.0 where the steady figure, 0.5, is within its 0.67 (commit 7f988ccf8).
 #[test]
 fn peaks_tied_exactly_take_the_positive_direction() {
     let h = 2f64.powi(-53);

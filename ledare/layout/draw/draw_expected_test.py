@@ -119,7 +119,7 @@ class ExpectedTest(unittest.TestCase):
             )
             # A part of a path that only looks like a temporary directory's,
             # anywhere but right in the test's, is the run's own (Sol's
-            # re-check of !1630).
+            # re-check of commit bfb6dec16).
             for words in (b"outer/tmpaaaaaaaa/body", f"{tmp}/w/tmpaaaaaaaa".encode()):
                 self.assertNotEqual(
                     draw_expected.normalized(words),
@@ -131,7 +131,7 @@ class ExpectedTest(unittest.TestCase):
     def test_a_binary_output_is_held_exactly_a_paths_bytes_among_it(self) -> None:
         # Bytes that differ only where a temporary directory's name would
         # stand differ, in a cell's scope and in a request (Sol's review of
-        # !1630): only a run's words are normalized.
+        # Commit bfb6dec16): only a run's words are normalized.
         self.assertTrue(
             _held(
                 _library("outer/tmpaaaaaaaa/body"), _library("outer/tmpbbbbbbbb/body")
@@ -146,7 +146,7 @@ class ExpectedTest(unittest.TestCase):
 
     def test_a_cell_placed_elsewhere_is_named_with_its_place(self) -> None:
         # X1 moved by 1 nm: the cell's summary names it and its x, not only
-        # the file's hash (Sol's review of !1630).
+        # the file's hash (commit bfb6dec16).
         lines = _held(_library(x=0), _library(x=1))
         self.assertIn("  +      x: 1", lines)
         self.assertIn('      name: "X1"', [line[3:] for line in lines])
@@ -168,7 +168,7 @@ class ExpectedTest(unittest.TestCase):
     ) -> None:
         # The drawing's state hashed as the program wrote it: a `terminal`
         # written twice, the first another value, parses as the same message
-        # and is held apart (Sol's re-check of !1630).
+        # and is held apart (Sol's re-check of commit bfb6dec16).
         state = placed_pb2.Placed(terminal="refuse")
         emitted = state.SerializeToString()
         twice = placed_pb2.Placed(terminal="crowded").SerializeToString() + emitted

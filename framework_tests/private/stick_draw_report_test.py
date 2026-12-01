@@ -96,7 +96,7 @@ class FailureKindTest(unittest.TestCase):
         # own, of the kind that `failure_of` gave the class that the
         # Python's step raised it as, which its record names where it isn't
         # LayoutError (draw_failure.proto's `refusal_class`; Sol's review of
-        # !1517): a LayoutError refused, a TechError invalid, any other
+        # Commit 40db0c9a9): a LayoutError refused, a TechError invalid, any other
         # class unspecified; and the drawing stopped at the tool's
         # deadline, DEADLINE.
         for refusal_class, kind in (

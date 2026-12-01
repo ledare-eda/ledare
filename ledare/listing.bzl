@@ -496,7 +496,7 @@ CHECKS = {
     # transistor has nothing at risk, which no opt-out needs to say. A
     # foundry's rule, which a foundry rejects though GF180MCU's deck doesn't
     # code it, so a listed shortfall marks the target unfinished, as DRC's
-    # does (decided by the user, !283).
+    # does (decided by the user, commit 30a628178).
     "tap_distance": struct(
         figure = True,
         layout = True,

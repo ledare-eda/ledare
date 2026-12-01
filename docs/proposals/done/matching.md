@@ -39,21 +39,22 @@ dummies are a statement of its declaration"; and in blocks.md, "Blocks declare
 their groups at the levels their targets ask for, and list what their layouts
 fall short of, each with why" and "The mirror bank's dummies are the rows'".
 Step 7, gates clear of columns, isn't built and won't be: the keep-out is
-groups.md's step 10, a group whose columns are clear, which is built (!69), so
-that there is one keep-out, on a group. The rest is a proposal; [Steps](#steps)
-says where the implementation differs from it.
+groups.md's step 10, a group whose columns are clear, which is built (commit
+13ce59872), so that there is one keep-out, on a group. The rest is a proposal;
+[Steps](#steps) says where the implementation differs from it.
 
-It builds on [layout_coverage.md](../../layout_coverage.md) (MR !39) and on the
-rows plan of [rows_scaffolding.md](rows_scaffolding.md) (!28), whose steps 1a
-and 1b are merged (!37, !41) and whose step 1c, plans that blocks can edit, is
-to come. When a step below is merged, its decision goes into
-[decisions/](../../decisions) and this file is updated. The measurements are of
-`main` at 7d00ab1 and of the folded cascode of the open MR !40, made by scratch
-probes that the [appendix](#appendix-the-probes) describes. The code that the
-Summary and the Background describe as today's is `main` at 7d00ab1, before step
-1: since step 1, groups have a level that validation checks, and `netlist.match`
-needs it; since step 5, the symmetry test compares the members of groups of
-MOSFETs by their parasitics.
+It builds on [layout_coverage.md](../../layout_coverage.md) (commit 608ac3853)
+and on the rows plan of [rows_scaffolding.md](rows_scaffolding.md) (commit
+d8808d15f), whose steps 1a and 1b are merged (commit a47703430, commit
+d424bbe74) and whose step 1c, plans that blocks can edit, is to come. When a
+step below is merged, its decision goes into [decisions/](../../decisions) and
+this file is updated. The measurements are of `main` at 7d00ab1 and of the
+folded cascode of the open commit e3aa89cb5, made by scratch probes that the
+[appendix](#appendix-the-probes) describes. The code that the Summary and the
+Background describe as today's is `main` at 7d00ab1, before step 1: since step
+1, groups have a level that validation checks, and `netlist.match` needs it;
+since step 5, the symmetry test compares the members of groups of MOSFETs by
+their parasitics.
 
 ## Summary
 
@@ -65,8 +66,9 @@ layout_coverage.md finds that 8 of the 17 matching techniques have no check at
 all, that `netlist.match` records a `MatchGroup` that nothing in the layout or
 the checks reads, and that nothing in Ledare tells a common-centroid layout from
 a plain pair. The stress-test blocks say the same in their findings: the engine
-and the checks aren't told how well pairs must match, or against what (!34/7,
-!38/10, !40/2), or which nets are sensitive (!36/4).
+and the checks aren't told how well pairs must match, or against what (commit
+e50b94e83, Commit 519cf51f0, commit e3aa89cb5), or which nets are sensitive
+(commit 7d00ab13a).
 
 This proposal adds:
 
@@ -94,10 +96,10 @@ This proposal adds:
   its own shapes can change, and reports each rule's value and limit. A block
   lists the rules that it falls short of on purpose, group by group. A sweep
   shows it as a column.
-- **Then the rows engine:** options of the plan (!28) for dummies at a row's
-  ends and for keeping columns off matched gates, each first chosen by a block
-  through its parameters, as !28's first options are; and the groups as intent
-  for a solver.
+- **Then the rows engine:** options of the plan (commit d8808d15f) for dummies
+  at a row's ends and for keeping columns off matched gates, each first chosen
+  by a block through its parameters, as commit d8808d15f's first options are;
+  and the groups as intent for a solver.
 
 On the eight blocks whose layouts have transistors that must match (29 groups,
 at the levels their designers would likely declare, 48 cases over the PDKs):
@@ -110,21 +112,22 @@ at the levels their designers would likely declare, 48 cases over the PDKs):
   rows (in every block but the mirror bank); other nets' metal over the gates in
   15 of the 16 precise cases, 1.7 to 28 % of the gate area, as the rows ran
   columns, and every port's pin, across every row, when these were measured
-  (before !49 let pins stop at an edge); no common centroid for the plain pairs
-  that the StrongARM and the double tail draw instead of quads (4.6 and 3.9 µm
-  apart on SKY130); opposite current directions in mirrored pairs of single
-  fingers; and unequal diffusion lengths in the ratioed mirrors (the current
-  mirror's members 68 % apart on SKY130, the bank's 30 %).
+  (before commit 2a727628a let pins stop at an edge); no common centroid for the
+  plain pairs that the StrongARM and the double tail draw instead of quads (4.6
+  and 3.9 µm apart on SKY130); opposite current directions in mirrored pairs of
+  single fingers; and unequal diffusion lengths in the ratioed mirrors (the
+  current mirror's members 68 % apart on SKY130, the bank's 30 %).
 - The check tells the low-offset OTA's quads (centroids 0 nm apart) from the
   plain pair at its sizes (20.2 µm apart on GF180MCU, 84.5 µm on SKY130), which
-  its spec, Monte Carlo and the symmetry test pass alike on GF180MCU (!38/10).
+  its spec, Monte Carlo and the symmetry test pass alike on GF180MCU (commit
+  519cf51f0).
 - SKY130's models have the length-of-diffusion (LOD) terms of STI stress, but no
   netlist gives a transistor its SA and SB. Given those the rows draw, the
   models would move the current mirror's ratio by −5.8 % at tt (its limit is ±10
   %), and still by −1.5 % with a dummy at each end of its row; and the mirror
   bank's end-unit outputs by −1880 ppm against the reference, about six times
   the most that its wiring moves an output post-layout on SKY130 (+304 ppm,
-  !34/1).
+  Commit e50b94e83).
 - The wiring's drops in the mirrors, at their currents, are at most 28 % of the
   drops rule's limit, a tenth of the random spread of the members' gate voltages
   (the mirror bank's sources on SKY130: 21.4 µV against 76.3 µV, as step 5
@@ -174,27 +177,27 @@ names, not the drawn cell.
 
 So a group's members that aren't each other's mirror image are compared by
 nothing: the mirror bank's `outc` and `outd` units, each its own mirror image
-(!34/7); nor are the nets that mirrored pairs give no mirror image, such as the
-OTA load's gate net `x`; and a pair drawn side by side passes everything a quad
-passes.
+(commit e50b94e83); nor are the nets that mirrored pairs give no mirror image,
+such as the OTA load's gate net `x`; and a pair drawn side by side passes
+everything a quad passes.
 
 ### What the stress-test blocks found
 
 | Finding | Block | What it says |
 | -- | -- | -- |
-| !33/8 | StrongARM | A picture can't say dummies; the mirrored latch's single fingers conduct in opposite directions |
-| !34/1, !34/12 | Mirror bank | `outc`'s and `outd`'s units' sources are 46.6 and 48.2 µV apart, the reference's 10.4 µV above those two's mean, and `outd`'s gates 6.0 µV above the reference's (GF180MCU), from the wiring |
-| !34/3 | Mirror bank | `outd`'s columns run beside `ibias`'s, the gate of every unit, over 31 µm |
-| !34/7 | Mirror bank | Nothing checks the matching: the centroids are at the middle because the picture happens to make the rows' heights symmetric; end units have 9.0 µm of diffusion beyond their outer gates, centre units 26.0 µm |
-| !36/4 | Double tail | The symmetry test can't see one net coupling unequally to a pair's two nets |
-| !36/8, !38/7, !40/8 | Double tail, OTAs, folded cascode | No dummies; what they are for can't be simulated |
-| !36/12 | Double tail | Mirroring reverses a single finger's current, and the rows don't warn of odd finger counts in mirrored pairs |
-| !38/10 | Low-offset OTA | No check sees whether a picture matches as the target needs: the plain pair passes the spec, Monte Carlo and the symmetry test as the quads do |
-| !40/2 | Folded cascode | A mirrored pair is a common centroid in one mirrored row only as ABBA BAAB, and nothing says so |
+| commit 09d0bf6fe | StrongARM | A picture can't say dummies; the mirrored latch's single fingers conduct in opposite directions |
+| commit e50b94e83 | Mirror bank | `outc`'s and `outd`'s units' sources are 46.6 and 48.2 µV apart, the reference's 10.4 µV above those two's mean, and `outd`'s gates 6.0 µV above the reference's (GF180MCU), from the wiring |
+| commit e50b94e83 | Mirror bank | `outd`'s columns run beside `ibias`'s, the gate of every unit, over 31 µm |
+| commit e50b94e83 | Mirror bank | Nothing checks the matching: the centroids are at the middle because the picture happens to make the rows' heights symmetric; end units have 9.0 µm of diffusion beyond their outer gates, centre units 26.0 µm |
+| commit 7d00ab13a | Double tail | The symmetry test can't see one net coupling unequally to a pair's two nets |
+| commit 7d00ab13a, commit 519cf51f0, commit e3aa89cb5 | Double tail, OTAs, folded cascode | No dummies; what they are for can't be simulated |
+| commit 7d00ab13a | Double tail | Mirroring reverses a single finger's current, and the rows don't warn of odd finger counts in mirrored pairs |
+| commit 519cf51f0 | Low-offset OTA | No check sees whether a picture matches as the target needs: the plain pair passes the spec, Monte Carlo and the symmetry test as the quads do |
+| commit e3aa89cb5 | Folded cascode | A mirrored pair is a common centroid in one mirrored row only as ABBA BAAB, and nothing says so |
 
 The findings are those of the blocks' READMEs on `main` at 7d00ab1
-(`blocks/<block>/README.md`), and !40's of its README at `t3code/folded-cascode`
-7f417dd.
+(`blocks/<block>/README.md`), and commit e3aa89cb5's of its README at
+`t3code/folded-cascode` 7f417dd.
 
 ## Goals and non-goals
 
@@ -213,9 +216,10 @@ Goals:
 Non-goals:
 
 - **Sensitive nets and aggressors.** The findings ask for that intent too
-  (!33/6, !34/3, !36/4): which nets swing, which must stay quiet. It has the
-  same shape (a declaration in the schematic, checks, then the generator), and
-  is left to a proposal of its own, [coupling.md](../coupling.md).
+  (commit 09d0bf6fe, commit e50b94e83, commit 7d00ab13a): which nets swing,
+  which must stay quiet. It has the same shape (a declaration in the schematic,
+  checks, then the generator), and is left to a proposal of its own,
+  [coupling.md](../coupling.md).
 - **Choosing the picture.** Whether a pair is a quad stays the designer's
   choice; the test says whether the choice meets the level.
 - **Matching targets in millivolts or percent.** The spec states those and Monte
@@ -262,15 +266,15 @@ mirror's `M2 M1 M2`), and a mirrored pair needn't be in a group.
 Variants that share a schematic generator but not a target need levels of their
 own. The OTA's `ota`, `ota_fast` and `ota_low_offset` all use `ota:ota`, and the
 low-offset one's input pair and load are to be precise where the others' are
-moderate: a low offset is its target (!38). So `matching=` may also be a
-function of the parameters, as `@generator`'s `ports=` may be, and such a family
-states its levels in its parameters: for the OTA, a level for the pair and one
-for the load in `OtaParameters`, set to precise in `parameters/ota_low_offset/`.
-Levels in the parameters are part of the module's content, as its sizes are.
-Giving them beside the spec in `ledare_block` instead was rejected with step 1
-(decisions/schematics.md, "Matched groups say which parts must match, and how
-well, by a level"), and step 4 made the OTA's fields of
-`ledare.MatchGroup.Level` (decisions/schematics.md, "A family's levels are
+moderate: a low offset is its target (commit 519cf51f0). So `matching=` may also
+be a function of the parameters, as `@generator`'s `ports=` may be, and such a
+family states its levels in its parameters: for the OTA, a level for the pair
+and one for the load in `OtaParameters`, set to precise in
+`parameters/ota_low_offset/`. Levels in the parameters are part of the module's
+content, as its sizes are. Giving them beside the spec in `ledare_block` instead
+was rejected with step 1 (decisions/schematics.md, "Matched groups say which
+parts must match, and how well, by a level"), and step 4 made the OTA's fields
+of `ledare.MatchGroup.Level` (decisions/schematics.md, "A family's levels are
 fields of its parameters").
 
 ### Levels
@@ -322,8 +326,8 @@ a mirror a mirror. The checks scale per unit (below).
 
 Keep it, give it a level, and make the checks read it:
 `Netlist.match(*members: str, level: Level)`, the level keyword-only and
-required, `Level = Literal["minimal", "moderate", "precise"]` as !28's plan
-types are literals, and in `circuit.proto`:
+required, `Level = Literal["minimal", "moderate", "precise"]` as commit
+d8808d15f's plan types are literals, and in `circuit.proto`:
 
 ```proto
 // Devices or instances that must match, at a level (see
@@ -418,9 +422,10 @@ Notes on the rules:
   these examples into claim/helper requirements; the DAC README keeps their
   measurements and alternatives.
 - **Current direction** fails a mirrored pair of single fingers, whose halves
-  face opposite ways (!33/8, !36/12), and a mirrored row with an odd number of
-  fingers in a place: the OTA's `M1 M2 | M1 M2` with three fingers a place has a
-  third of M1's sources on the left and two thirds of M2's.
+  face opposite ways (commit 09d0bf6fe, commit 7d00ab13a), and a mirrored row
+  with an odd number of fingers in a place: the OTA's `M1 M2 | M1 M2` with three
+  fingers a place has a third of M1's sources on the left and two thirds of
+  M2's.
 - **Interdigitation** is the moderate form of common centroid. A side-by-side
   pair (`M1 | M2`) has its centroids half the group's extent apart or more, so a
   gradient along the row reaches it whole; interdigitated over two places or
@@ -433,10 +438,10 @@ Notes on the rules:
   common centroid is the quadratic term. A one-row ABBA (`M1 M2 M2 M1`) and the
   current mirror's ratioed `M2 M1 M2` (137 % apart) are common centroids that
   leave it, so they meet moderate's interdigitation but not precise; a precise
-  pair is a quad, or ABBA BAAB in one row (!40/2). A single row is a common
-  centroid along y trivially, so it is dispersion, not "along x and along y",
-  that tells ABBA from ABBA BAAB. Dispersion leaves out the cross term c·xy. A
-  cross-coupled quad puts each member on one diagonal, so the term changes the
+  pair is a quad, or ABBA BAAB in one row (commit e3aa89cb5). A single row is a
+  common centroid along y trivially, so it is dispersion, not "along x and along
+  y", that tells ABBA from ABBA BAAB. Dispersion leaves out the cross term c·xy.
+  A cross-coupled quad puts each member on one diagonal, so the term changes the
   two members in opposite directions, and no quad of two rows cancels it; every
   quad measured has equal M_xx and M_yy and opposite M_xy. Whether precise
   should ask for it is an open question.
@@ -589,15 +594,15 @@ centroids, on GF180MCU / SKY130.
 | StrongARM | M7, M8 and M9, M10 | reset switches | minimal | 3.7 and 5.3 / 1.6 and 2.5 | minimal |  |
 | mirror bank | M0 to M4 (2 : 2 : 2 : 4 : 8) | the bank | precise | 0 / 0 | minimal | diffusion lengths (30 %), dispersion, the same coupling, unrelated metal (3.5 / 4.1 %); same metal on SKY130 (3.6 to 4.8 %) |
 | mirror bank | M1, M2 | the unit outputs | precise | 0 / 0 | moderate | unrelated metal (2.6 / 3.3 %) |
-| double tail (!36) | M1, M2 | input pair | precise | 7.0 / 3.9 | minimal | interdigitation and common centroid, dummies, compactness (the tail M0 in its array); unrelated metal on GF180MCU (28 %) |
+| double tail (commit 7d00ab13a) | M1, M2 | input pair | precise | 7.0 / 3.9 | minimal | interdigitation and common centroid, dummies, compactness (the tail M0 in its array); unrelated metal on GF180MCU (28 %) |
 | double tail | M5, M6 | switches | moderate | 1.6 / 0.5 | minimal | interdigitation; current direction and dummies on SKY130 |
 | double tail | M7, M8 | NMOS latch | moderate | 4.0 / 2.4 | minimal | current direction, interdigitation, dummies |
 | double tail | M9, M10 | PMOS latch | moderate | 1.6 / 0.9 | minimal | interdigitation |
 | double tail | M3, M4 | precharge switches | minimal | 0.8 / 0.4 | minimal |  |
-| low-offset OTA (!38) | M1, M2 | input pair, quad | precise | 0 / 0 | minimal | dummies, unrelated metal (8.3 / 2.1 %) |
+| low-offset OTA (commit 519cf51f0) | M1, M2 | input pair, quad | precise | 0 / 0 | minimal | dummies, unrelated metal (8.3 / 2.1 %) |
 | low-offset OTA | M3, M4 | load, quad | precise | 0 / 0 | minimal | dummies, unrelated metal (9.3 / 2.3 %) |
 | low-offset OTA | M6, M5 (1 : 2) | tail mirror | minimal | 0 / 0 | minimal |  |
-| folded cascode (!40) | M1, M2 | input pair, quad | precise | 0 / – | minimal | dummies, unrelated metal (14.7 %) |
+| folded cascode (commit e3aa89cb5) | M1, M2 | input pair, quad | precise | 0 / – | minimal | dummies, unrelated metal (14.7 %) |
 | folded cascode | M3, M4 | sinks, quad | precise | 0 / – | minimal | dummies, unrelated metal (8.5 %) |
 | folded cascode | M9, M10 | mirror, ABBA BAAB | precise | 0 / – | minimal | dummies, unrelated metal (7.3 %) |
 | folded cascode | MB1, M3, M4 | the sinks with their diode | moderate | 3.7 in y / – | minimal | interdigitation, dummies, diffusion lengths (174 %), same metal |
@@ -617,21 +622,22 @@ over it), dummies in 12 (all but the mirror bank's), interdigitation and common
 centroid in 4 (the StrongARM's and the double tail's plain pairs, on both PDKs),
 compactness in 2 (the double tail's pair), diffusion lengths, dispersion and the
 same coupling in 2 (the mirror bank's bank, whose reference is centre units only
-and whose unit outputs end units only, !34/7), same metal in 1 (the bank on
-SKY130). Two cases reach moderate, the mirror bank's unit outputs on both PDKs.
+and whose unit outputs end units only, commit e50b94e83), same metal in 1 (the
+bank on SKY130). Two cases reach moderate, the mirror bank's unit outputs on
+both PDKs.
 
 So what keeps the blocks below the levels they would ask for is mostly not the
 pictures: every quad and the ABBA BAAB row meet common centroid, dispersion,
 compactness and the well edges. It was two things that a picture couldn't say
 and the rows didn't do when this was measured: dummies, which a row states since
 step 6, and gates clear of other nets' columns, which a group whose columns are
-clear keeps since groups.md's step 10 (!69); and, in the ratioed mirrors,
-diffusion lengths, which dummies bring closer but don't make equal. Some of the
-nets over the precise pairs' gates are those that layout_coverage.md's
-"Aggressors away from sensitive nets" row worries about: the clock's column on
-the StrongARM's input pair (`clk`, with `outn`, `outp` and `vdd`, on SKY130),
-the latch clock `clkb` on the double tail's (GF180MCU), and `out`, the folded
-cascode's aggressor, on its input pair's.
+clear keeps since groups.md's step 10 (commit 13ce59872); and, in the ratioed
+mirrors, diffusion lengths, which dummies bring closer but don't make equal.
+Some of the nets over the precise pairs' gates are those that
+layout_coverage.md's "Aggressors away from sensitive nets" row worries about:
+the clock's column on the StrongARM's input pair (`clk`, with `outn`, `outp` and
+`vdd`, on SKY130), the latch clock `clkb` on the double tail's (GF180MCU), and
+`out`, the folded cascode's aggressor, on its input pair's.
 
 ### Pictures compared
 
@@ -655,8 +661,8 @@ apart):
 | a pair of one size | `M1 M2 M2 M1` (ABBA) | 0 / 0 | minimal: common centroid passes; dispersion (160 %) and diffusion lengths (62 / 64 %) fail |
 | a pair of one size | `M1 M2 M2 M1 M2 M1 M1 M2` (ABBA BAAB) | 0 / 0 | minimal: common centroid, dispersion and diffusion lengths pass |
 
-The low-offset OTA's quads and its plain pair are !38/10's comparison: on
-GF180MCU its spec, Monte Carlo and the symmetry test passed the plain pair
+The low-offset OTA's quads and its plain pair are commit 519cf51f0's comparison:
+on GF180MCU its spec, Monte Carlo and the symmetry test passed the plain pair
 (53.38 × 17.25 µm there, as the probe draws it too) as well as the quads, and
 the matching test tells them apart by 20 µm or more. The pair of one size is the
 current mirror at a ratio of 1, declared precise: 2 fingers a member, and 4 for
@@ -686,13 +692,13 @@ the two, so the outputs' higher drain voltage, which both have, cancels.
 These are what dummies and the diffusion-length rule are for. They don't fail
 these specs, but the current mirror's move takes more than half its limit, and
 the mirror bank's is about six times the most that its wiring moves an output
-post-layout on SKY130 (+304 ppm over the spec's conditions, !34/1; on GF180MCU,
-whose models leave LOD out, the wiring moves an output by at most +165 ppm). A
-dummy at each end of the current mirror's row leaves a quarter of its move, two
-a ninth: in a ratioed mirror, dummies alone don't make the diffusion lengths
-equal, which is why that rule is moderate's beside them. A spread of 2 % in the
-rule's sum, its limit, is a small part of the moves above (68 % gives −5.8 %, 18
-% gives −0.65 %). On GF180MCU the moves would be zero.
+post-layout on SKY130 (+304 ppm over the spec's conditions, commit e50b94e83; on
+GF180MCU, whose models leave LOD out, the wiring moves an output by at most +165
+ppm). A dummy at each end of the current mirror's row leaves a quarter of its
+move, two a ninth: in a ratioed mirror, dummies alone don't make the diffusion
+lengths equal, which is why that rule is moderate's beside them. A spread of 2 %
+in the rule's sum, its limit, is a small part of the moves above (68 % gives
+−5.8 %, 18 % gives −0.65 %). On GF180MCU the moves would be zero.
 
 ### The same drops and coupling
 
@@ -705,10 +711,10 @@ furthest apart, a tenth of their σ:
 
 | Mirror | Net | Members' means | Apart | At the block's current | Limit |
 | -- | -- | -- | -- | -- | -- |
-| mirror bank, GF180MCU | `vss`, sources | M0 99.2, M1 and M2 99.0, M3 90.8, M4 90.9 Ω | 8.4 Ω, M0 and M3 | 10.5 µV: the reference's sources 10.4 µV above `outc`'s and `outd`'s mean, as !34/1 measured | 86 µV |
-| mirror bank, GF180MCU | `ibias`, gates | M4 4.8 Ω above M0, M1 to M3 within 0.8 Ω of it | 4.8 Ω, M0 and M4 | 6.0 µV: `outd`'s gates above the reference's, as !34/12 measured | 75 µV |
-| mirror bank, SKY130 | `vss`, sources | M0 136.4, M1 and M2 122.6, M3 119.1, M4 126.0 Ω | 17.3 Ω, M0 and M3 | 21.6 µV: the reference 13 to 22 µV above every output, as !34/1 measured | 88 µV |
-| mirror bank, SKY130 | `ibias`, gates | M4 1.8 Ω above M0 | 1.8 Ω | 2.3 µV, as !34/12 measured | 76 µV |
+| mirror bank, GF180MCU | `vss`, sources | M0 99.2, M1 and M2 99.0, M3 90.8, M4 90.9 Ω | 8.4 Ω, M0 and M3 | 10.5 µV: the reference's sources 10.4 µV above `outc`'s and `outd`'s mean, as commit e50b94e83 measured | 86 µV |
+| mirror bank, GF180MCU | `ibias`, gates | M4 4.8 Ω above M0, M1 to M3 within 0.8 Ω of it | 4.8 Ω, M0 and M4 | 6.0 µV: `outd`'s gates above the reference's, as commit e50b94e83 measured | 75 µV |
+| mirror bank, SKY130 | `vss`, sources | M0 136.4, M1 and M2 122.6, M3 119.1, M4 126.0 Ω | 17.3 Ω, M0 and M3 | 21.6 µV: the reference 13 to 22 µV above every output, as commit e50b94e83 measured | 88 µV |
+| mirror bank, SKY130 | `ibias`, gates | M4 1.8 Ω above M0 | 1.8 Ω | 2.3 µV, as commit e50b94e83 measured | 76 µV |
 | current mirror, GF180MCU | `vss`, sources | M1 61.6, M2 60.7 Ω | 0.9 Ω | 4.5 µV | 317 µV |
 | current mirror, SKY130 | `vss`, sources | M1 124.8, M2 135.9 Ω | 11.1 Ω | 55 µV | 293 µV |
 
@@ -722,9 +728,9 @@ within 0.001 µV of each other, in both OTAs on both PDKs.
 
 The same-coupling rule: the mirror bank's outputs' capacitance to `ibias`, per
 finger, is 0.282, 0.281, 0.317 and 0.391 fF for `outa` to `outd` on GF180MCU
-(the 6.26 fF of !34/3 over 16 fingers), and 0.596, 0.595, 0.619 and 0.598 fF on
-SKY130 (M0, the diode, is left out); both fail. In the OTAs' load the diode M3
-is left out, which leaves M4 alone, and nothing to compare.
+(the 6.26 fF of commit e50b94e83 over 16 fingers), and 0.596, 0.595, 0.619 and
+0.598 fF on SKY130 (M0, the diode, is left out); both fail. In the OTAs' load
+the diode M3 is left out, which leaves M4 alone, and nothing to compare.
 
 ## How the declaration reaches the rest of Ledare
 
@@ -796,14 +802,15 @@ declares groups.
 ### The rows engine's generator, and plans
 
 Today's rows draw what a picture says. A group's level changes nothing the rows
-draw until a block chooses an option, in the order !28 sets for new choices: the
-option in the library's vocabulary, unused, with the golden hashes unchanged;
-then a block that chooses it through its parameters, compared by a sweep; and
-the generator choosing it by itself only by a decision of its own, recorded with
-measurements across blocks, as that changes every block drawn from such a
-picture.
+draw until a block chooses an option, in the order commit d8808d15f sets for new
+choices: the option in the library's vocabulary, unused, with the golden hashes
+unchanged; then a block that chooses it through its parameters, compared by a
+sweep; and the generator choosing it by itself only by a decision of its own,
+recorded with measurements across blocks, as that changes every block drawn from
+such a picture.
 
-The measurements point at two options of the plan (after !28's step 1c):
+The measurements point at two options of the plan (after commit d8808d15f's step
+1c):
 
 - **Dummies at a row's ends**: `Transistors(..., dummies=1)`, fingers of the
   row's width and length at each end of its diffusion (each half's outer end, in
@@ -818,48 +825,49 @@ The measurements point at two options of the plan (after !28's step 1c):
   only where it ends on the bulk, as the mirror bank's rows end on `vss`. A
   picture can't say them today, and the mirror bank's schematic dummies cost it
   a parameter that only the layout needs, a turning steered by their gates
-  (!34/2) and a quarter of each row's diffusion (!34/11). Drawn this way they
-  are devices that the schematic doesn't have, so every check that compares the
-  layout's devices with the schematic's must know them: LVS; the extraction's
-  names check (`names.check`), which reports an extracted device that is no
-  schematic device as a naming error, with which the post-layout and symmetry
-  tests fail (decisions/verification.md); and the fingers' recognition (step 2),
-  which takes a channel that matches no device as an error. The layout reports
-  its dummies, each with its nets, as `Layout.drawn` reports each device's
-  fingers, and each of those checks takes a device that matches a reported dummy
-  as one; the symmetry test's terminals (`names.matched`) already skip devices
-  that aren't the schematic's. How LVS should take them is an open question.
+  (commit e50b94e83) and a quarter of each row's diffusion (commit e50b94e83).
+  Drawn this way they are devices that the schematic doesn't have, so every
+  check that compares the layout's devices with the schematic's must know them:
+  LVS; the extraction's names check (`names.check`), which reports an extracted
+  device that is no schematic device as a naming error, with which the
+  post-layout and symmetry tests fail (decisions/verification.md); and the
+  fingers' recognition (step 2), which takes a channel that matches no device as
+  an error. The layout reports its dummies, each with its nets, as
+  `Layout.drawn` reports each device's fingers, and each of those checks takes a
+  device that matches a reported dummy as one; the symmetry test's terminals
+  (`names.matched`) already skip devices that aren't the schematic's. How LVS
+  should take them is an open question.
 - **Gates clear of columns**: a row whose gates no `m3` column crosses but its
   own nets' (the library placing crossing columns over its source and drain
   regions, or beside it). Not built: groups.md's step 10 took its place, a group
-  whose columns are clear, built in !69 (the rows engine's decision "A group
-  whose columns are clear keeps other nets' columns beside its rows", deleted
-  with it in !230). When this was written, every port's column spanned the cell
-  as its pin, by a library rule that a parent's `Layout.connect` relied on.
-  Since !49, how far a port's pin reaches is a plan statement
-  (`Port(net, reach=)`), bounded by the edge that the schematic declares on the
-  port, and `connect` joins pins where they overlap, so this option needs only
-  the keep-out itself. All but one of the precise cases had 1.7 to 28 % of their
-  gates under other nets' columns before !49; [groups.md](../groups.md) gives
-  the figures since, and puts this keep-out on a group of rows instead (its step
-  10, `clear`), so that there is one keep-out; that is built, and step 7 below
-  isn't.
+  whose columns are clear, built in commit 13ce59872 (the rows engine's decision
+  "A group whose columns are clear keeps other nets' columns beside its rows",
+  deleted with it in commit 6e86266a7). When this was written, every port's
+  column spanned the cell as its pin, by a library rule that a parent's
+  `Layout.connect` relied on. Since commit 2a727628a, how far a port's pin
+  reaches is a plan statement (`Port(net, reach=)`), bounded by the edge that
+  the schematic declares on the port, and `connect` joins pins where they
+  overlap, so this option needs only the keep-out itself. All but one of the
+  precise cases had 1.7 to 28 % of their gates under other nets' columns before
+  commit 2a727628a; [groups.md](../groups.md) gives the figures since, and puts
+  this keep-out on a group of rows instead (its step 10, `clear`), so that there
+  is one keep-out; that is built, and step 7 below isn't.
 
 The generator can also say more where it already refuses a picture: when a
 mirrored pair is put at its own mirrored places (`M9 M10 | M10 M9`), its error
-can name the one-row common centroid that works, ABBA BAAB, as !40/2 asks. What
-the generator doesn't do is change the picture to meet a level: the arrangement
-is the designer's, and the test reports on it. `DrawnRows` needn't carry
-fingers' positions for the test, which reads the cell.
+can name the one-row common centroid that works, ABBA BAAB, as commit e3aa89cb5
+asks. What the generator doesn't do is change the picture to meet a level: the
+arrangement is the designer's, and the test reports on it. `DrawnRows` needn't
+carry fingers' positions for the test, which reads the cell.
 
 ### A solver
 
-!28's directions include enumerating a picture's plans and keeping their Pareto
-front on a scorecard, and a solver that writes plans. Groups and levels are part
-of what such a solver is told: a level's rules as constraints, which a plan's
-drawing must pass, and the report's values (how far apart the centroids are, how
-much of the gates is under metal) as terms of its score. They don't depend on
-the engine, so they stay valid whatever produces the plan.
+Commit d8808d15f's directions include enumerating a picture's plans and keeping
+their Pareto front on a scorecard, and a solver that writes plans. Groups and
+levels are part of what such a solver is told: a level's rules as constraints,
+which a plan's drawing must pass, and the report's values (how far apart the
+centroids are, how much of the gates is under metal) as terms of its score. They
+don't depend on the engine, so they stay valid whatever produces the plan.
 
 ## Steps
 
@@ -874,16 +882,16 @@ decisions/.
 | 4 | Blocks declare their groups, one MR per block, each README saying which level and why, and what its layout meets; the OTA's levels in its parameters | Module names only | Each block's `_matching` passes, or lists the rules its groups are known to fall short of |
 | 5 | The parasitic rules for groups, in the symmetry test: groups compared in blocks with no pairs, and on the nets that mirrored pairs give no mirror image; the operating point that each spec with groups names; σ of two units by Monte Carlo; `known_mismatches` read by the symmetry test; in the same MR, the shortfalls of the blocks that have declared their groups by then (the mirror bank's bank, the same coupling on both PDKs) | no | `mirror_test`: synthetic networks where a member's sources are farther from the pin, where a net without a pin feeds a diode, where a non-member's current flows, and where a drain couples more per finger, and a diode member left out; the mirror bank's and the current mirror's numbers above as cases |
 | 6 | Dummies at a row's ends as a plan option, unused, which the layout reports; `names.check`, the fingers and LVS taking them; then the mirror bank choosing them in place of `MD`, through its parameters, with a sweep | no; then the mirror bank | `rows_check_test` cases through DRC and LVS on both PDKs, a row ending on its bulk and one ending on another net; `names.check` and the fingers with reported dummies and with a device that is no schematic device or dummy; the matching test on them |
-| 7 | Gates clear of columns as a plan option, unused (the plan statement for how far pins reach came with !49); then a block with a precise pair choosing it. Not built: groups.md's step 10, a group whose columns are clear, took its place (!69) | no; then that block | as 6, and a parent connecting to a block's shorter pin |
+| 7 | Gates clear of columns as a plan option, unused (the plan statement for how far pins reach came with commit 2a727628a); then a block with a precise pair choosing it. Not built: groups.md's step 10, a group whose columns are clear, took its place (commit 13ce59872) | no; then that block | as 6, and a parent connecting to a block's shorter pin |
 
 1 comes first; 2 can go beside it; 3 needs both; 4 needs 3; 5 needs 1, and the
 blocks that have declared groups by then list its shortfalls in its MR; 6 needs
-2 and !28's step 1c; 7 needs !28's step 1c; and both need 3 for their tests.
-Later, each when a block needs it: SA and SB per finger in the netlists that
-SKY130's simulations use; rules for groups of resistors and capacitors (the
-capacitor array's placement test becoming its matching test) and of instances.
-The gradient model came with gradient.md's steps 2 to 5, for linear gradients of
-MOSFETs.
+2 and commit d8808d15f's step 1c; 7 needs commit d8808d15f's step 1c; and both
+need 3 for their tests. Later, each when a block needs it: SA and SB per finger
+in the netlists that SKY130's simulations use; rules for groups of resistors and
+capacitors (the capacitor array's placement test becoming its matching test) and
+of instances. The gradient model came with gradient.md's steps 2 to 5, for
+linear gradients of MOSFETs.
 
 Steps 1 and 2 were done in one MR. Step 1's validation also reports a member
 named twice in a group, and an ideal element (a source, say) as a member, beside
@@ -893,9 +901,9 @@ too, so that no rule measures a member with fingers missing; and "every block"
 is each block's golden test, which recognises the fingers of every layout it
 draws, of the block's parameters and their variants, and checks their number per
 device. It can't check their sources and runs of diffusion against the rows'
-plan, as a `Layout` didn't keep the plans it drew then (it does since !69,
-`Layout.plans`); the rows engine's test pictures and `rows_check_test`'s layouts
-check those.
+plan, as a `Layout` didn't keep the plans it drew then (it does since commit
+13ce59872, `Layout.plans`); the rows engine's test pictures and
+`rows_check_test`'s layouts check those.
 
 Step 3's test gives the probe's verdicts (see the
 [appendix](#appendix-the-probes)) on each of the 94 groups and PDKs that the
@@ -1158,7 +1166,7 @@ symmetry map from the axis.
 
 **Checking matching only through the post-layout spec and Monte Carlo.** They
 see neither gradients nor the diffusion's and the well's edges, so a plain pair
-passes as a quad does (!38/10). They stay what checks the random part.
+passes as a quad does (commit 519cf51f0). They stay what checks the random part.
 
 **Checking the rows engine's own account of what it drew** (`DrawnRows`) instead
 of the cell. It would trust the code it checks, and miss raw shapes and blocks
@@ -1182,7 +1190,7 @@ unchecked for as long as it keeps the pair.
 group would have all its rules unchecked for as long as it is listed, and today
 every moderate and precise group would be listed, for dummies or unrelated
 metal: the low-offset OTA's quads, drawn as a plain pair, would still pass, the
-regression of !38/10 that the test is for.
+regression of commit 519cf51f0 that the test is for.
 
 **A limit in ohms for the drops**, the symmetry test's for pairs. A pair's
 mirror images can be wired alike, so a difference beyond extraction's asymmetry
@@ -1255,13 +1263,13 @@ for nothing that a gradient along either reaches.
 - **Where a net's current leaves it.** Which node is at 0 V doesn't change the
   members' differences, but where the current that a net's terminals don't
   exchange among themselves leaves it does: at the block's pin when it is drawn
-  alone, where a parent connects the net in the parent (!34/1 measured both).
-  Decided with step 5: the pin, which stands in for the parent's connection
-  (decisions/verification.md, "The symmetry test compares the members of matched
-  groups"); a parent's symmetry test doesn't compare its children's groups again
-  with its own wiring, and rejects a `known_mismatches` entry for one
-  (decisions/verification.md, "The symmetry test reads the parasitic rules of
-  `known_mismatches`"). It could, as its matching test does their geometric
+  alone, where a parent connects the net in the parent (commit e50b94e83
+  measured both). Decided with step 5: the pin, which stands in for the parent's
+  connection (decisions/verification.md, "The symmetry test compares the members
+  of matched groups"); a parent's symmetry test doesn't compare its children's
+  groups again with its own wiring, and rejects a `known_mismatches` entry for
+  one (decisions/verification.md, "The symmetry test reads the parasitic rules
+  of `known_mismatches`"). It could, as its matching test does their geometric
   rules, once a block places one with groups of MOSFETs.
 - **The cross term of dispersion, and odd terms in one row.** No quad of two
   rows cancels a gradient's xy term, and a one-row ABBA BAAB leaves a cubic one
@@ -1280,7 +1288,7 @@ parameter files from `t3code/folded-cascode` (its imports moved into `scratch`).
 The measurements were first made at 608ac38, with copies of the double tail's
 and the low-offset OTA's files from their branches, and are the same on 7d00ab1,
 where those blocks are merged and the rows engine is split into a generator and
-a library (!41).
+a library (commit d424bbe74).
 
 - `probe.py` recognises the fingers as
   [the rules](#from-the-drawn-cells-geometry) describe and measures every

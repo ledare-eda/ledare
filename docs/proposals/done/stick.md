@@ -13,42 +13,43 @@ but the Miller OTA's on sky130A. No block draws from one yet. The format is
 defined in [stick_format.md](../../stick_format.md), and the decisions are in
 [decisions/routing.md, Stick diagrams](../../decisions/routing.md#stick-diagrams),
 with buffa's in decisions/pdks_and_tools.md and the build's inputs in
-decisions/blocks.md. !481 explored the format on paper: readers' translations of
-four blocks, seven example documents, sketches of a view, and a comparison with
-today's layout files. That MR stays unmerged as the record. Two proposals build
-on this one: [routing_view.md](routing_view.md), the view that draws a stick
-diagram and any lowered layout, and [stick_blocks.md](stick_blocks.md), the
-lowering of a stick diagram to the routing IR and the blocks' port from
-pictures. An editor will be a proposal of its own.
+decisions/blocks.md. The paper prototype explored the format: readers'
+translations of four blocks, seven example documents, sketches of a view, and a
+comparison with today's layout files. That MR stays unmerged as the record. Two
+proposals build on this one: [routing_view.md](routing_view.md), the view that
+draws a stick diagram and any lowered layout, and
+[stick_blocks.md](stick_blocks.md), the lowering of a stick diagram to the
+routing IR and the blocks' port from pictures. An editor will be a proposal of
+its own.
 
 Built, MR by MR:
 
-- **The build's inputs** (!509): each variant's merged parameters in binary,
-  `name_<pdk>_parameters.binpb`, and its circuit from its schematic alone,
-  `name_<pdk>_schematic_circuit.binpb`.
-- **Step 1, buffa in the build** (!510): the crates, `buffa_rust_library` in
-  `tools/buffa/defs.bzl`, its test, and the circuit's crate,
-  `//ledare/circuit:circuit_rust_proto`.
-- **Step 2, read and print** (!511): Ruff's crates, `Schema`, `read`, `print`,
-  `format` and `stick_fmt`, `.stk` files in `//:format` and `//:format.check`,
-  Ledare's fixtures of reading, and the seven examples in
+- **The build's inputs** (commit f57ad331d): each variant's merged parameters in
+  binary, `name_<pdk>_parameters.binpb`, and its circuit from its schematic
+  alone, `name_<pdk>_schematic_circuit.binpb`.
+- **Step 1, buffa in the build** (commit 42e521769): the crates,
+  `buffa_rust_library` in `tools/buffa/defs.bzl`, its test, and the circuit's
+  crate, `//ledare/circuit:circuit_rust_proto`.
+- **Step 2, read and print** (commit d12976f0c): Ruff's crates, `Schema`,
+  `read`, `print`, `format` and `stick_fmt`, `.stk` files in `//:format` and
+  `//:format.check`, Ledare's fixtures of reading, and the seven examples in
   `framework_tests/stick/`, read and printed back byte for byte by
   `//framework_tests:stick_diagrams_test`.
-- **Step 3, each variant's values** (!512): `switches` and `evaluate`, with
-  Ledare's fixtures of evaluation, and the seven evaluated in their blocks' 21
-  declared variants and PDKs.
-- **The checks' contract** (!513, docs): which checks of each statement are
-  `resolve`'s, the lowering's and `finish`'s
+- **Step 3, each variant's values** (commit 9b7b951f3): `switches` and
+  `evaluate`, with Ledare's fixtures of evaluation, and the seven evaluated in
+  their blocks' 21 declared variants and PDKs.
+- **The checks' contract** (commit 28f48f5dc, docs): which checks of each
+  statement are `resolve`'s, the lowering's and `finish`'s
   ([stick_format.md, Intents, and where each statement is checked](../../stick_format.md#intents-and-where-each-statement-is-checked)).
-- **Step 4, the checks in each variant** (!514): `Facts`, the nets' images under
-  the schematic's pairs (`name_<pdk>_net_images.binpb`, written by the circuit's
-  action), `resolve` and its `Variant`, `stick_check`, Ledare's check fixtures,
-  and the seven resolved in every variant, their unpaired points pinned in
-  `framework_tests/stick/<block>_unpaired.txt`. The checks found nothing to
-  correct in the seven.
-- **Step 5, the decisions and the reference** (!515, which moved this page): the
-  decisions recorded, stick_format.md made to say what the front end settled,
-  and the decisions that a stick diagram departs from saying so.
+- **Step 4, the checks in each variant** (commit 6e6c2bf06): `Facts`, the nets'
+  images under the schematic's pairs (`name_<pdk>_net_images.binpb`, written by
+  the circuit's action), `resolve` and its `Variant`, `stick_check`, Ledare's
+  check fixtures, and the seven resolved in every variant, their unpaired points
+  pinned in `framework_tests/stick/<block>_unpaired.txt`. The checks found
+  nothing to correct in the seven.
+- **Step 5, the decisions and the reference** (commit cf1a538d1, which moved
+  this page): the decisions recorded, stick_format.md made to say what the front
+  end settled, and the decisions that a stick diagram departs from saying so.
 
 Where the steps departed from this page:
 
@@ -102,7 +103,7 @@ scale, in the **layout view** ([routing_view.md](routing_view.md)).
 - **Mistakes that a picture draws are refused.** A column on the wrong net is a
   diagnostic at its place in the text.
 
-Against it, from !481's paper tests: a stick diagram is four to five times as
+Against it, from the paper prototype: a stick diagram is four to five times as
 long as the picture, and its geometry and symmetry can't be reviewed without a
 view. The routing view answers the second.
 
@@ -275,8 +276,8 @@ pub fn resolve(document: &Document, switches: &Switches, evaluated: &Evaluated, 
   (`MatchGroup.geometry`: `same_metal` serves `EQUAL_METAL_COVERAGE`, and
   `allow_unrelated_conductors` names a group of `NO_UNRELATED_CONDUCTORS`). The
   build writes the circuit from the schematic alone, before the layout
-  (`name_<pdk>_schematic_circuit.binpb`, a binary `Package`, !509), and
-  `circuit_rust_proto` reads it. The circuit lacks one thing that the checks
+  (`name_<pdk>_schematic_circuit.binpb`, a binary `Package`, commit f57ad331d),
+  and `circuit_rust_proto` reads it. The circuit lacks one thing that the checks
   need: the images of its nets under the schematic's pairs, which `single_cuts`
   and `least_spaces` read. It holds the pairs (`SymmetryPair`, `MirroredPair`),
   and Python computes the images from them over the package's modules
@@ -329,14 +330,14 @@ the same. Two of its answers the `Schema` takes from the raw
 The solver kernel and the merge tool keep prost (`@rrprd//:prost`): what the
 kernel links and the bytes that the merge tool writes are in every solver
 action's key, so a change to either reruns every simulation, about 28 CPU-hours
-at !191 (decisions/netlists_and_simulation.md, "A solver action runs the kernel
-alone, ..." and "Merging is a Rust program, ..."). Keeping them on prost means
-that no upgrade of buffa reruns a simulation. A codec of the kernel's own is out
-of scope.
+at commit 22a235d3c (decisions/netlists_and_simulation.md, "A solver action runs
+the kernel alone, ..." and "Merging is a Rust program, ..."). Keeping them on
+prost means that no upgrade of buffa reruns a simulation. A codec of the
+kernel's own is out of scope.
 
 ## Decided
 
-In discussion of !481 and of this proposal. Each is recorded in
+In discussion of the paper prototype and of this proposal. Each is recorded in
 [decisions/routing.md, Stick diagrams](../../decisions/routing.md#stick-diagrams),
 but buffa's, in decisions/pdks_and_tools.md.
 
@@ -396,11 +397,11 @@ but buffa's, in decisions/pdks_and_tools.md.
 
 ## Steps
 
-Each step is an MR, or a few. The seven example documents of !481, which are in
-this format since its version 18, are the fixtures of real blocks: they go in
-`framework_tests`, which may depend on the blocks' descriptors and circuits, as
-a test of Ledare that needs real blocks does. The rules' own fixtures are
-Ledare's, in the crate.
+Each step is an MR, or a few. The seven example documents of the paper
+prototype, which are in this format since its version 18, are the fixtures of
+real blocks: they go in `framework_tests`, which may depend on the blocks'
+descriptors and circuits, as a test of Ledare that needs real blocks does. The
+rules' own fixtures are Ledare's, in the crate.
 
 1. **buffa in the build.**
 
@@ -427,15 +428,15 @@ Ledare's, in the crate.
    diagnostic at its place, in golden files.
 
 3. **Each variant's values.** `switches` and `evaluate`, on each variant's
-   merged parameters in binary, which the build writes (!509). Done when every
-   formula of the seven evaluates in every declared variant of their blocks, and
-   Ledare's fixtures fail each way that a formula can.
+   merged parameters in binary, which the build writes (commit f57ad331d). Done
+   when every formula of the seven evaluates in every declared variant of their
+   blocks, and Ledare's fixtures fail each way that a formula can.
 
 4. **The checks in each variant.** `Facts` from each variant's circuit, which
-   the build writes from its schematic (!509), and the images of its nets under
-   the schematic's pairs, which the action that writes the circuit writes too.
-   `resolve` with every check of stick_format.md's "Each variant checks", each
-   statement's included, as
+   the build writes from its schematic (commit f57ad331d), and the images of its
+   nets under the schematic's pairs, which the action that writes the circuit
+   writes too. `resolve` with every check of stick_format.md's "Each variant
+   checks", each statement's included, as
    [stick_format.md, Intents, and where each statement is checked](../../stick_format.md#intents-and-where-each-statement-is-checked)
    assigns them to it, and none of the lowering's or `finish`'s; and `read`
    refuses a blank `why`, which `Layout.state` refuses today. A `stick_check`
@@ -475,8 +476,8 @@ Answered by the steps:
 
 - **Narrowing** of a `T?` by a test of `== None`, which the format had ruled out
   "until a diagram needs it": three of the seven need it, and step 2 built it.
-- **Four changes to !481's version 17**, which stick_format.md states, and which
-  step 2 built as it states them:
+- **Four changes to the paper prototype's version 17**, which stick_format.md
+  states, and which step 2 built as it states them:
   - every file ends in `layout(...)`, and a frame takes its symmetry statements
     as `symmetry`: in version 17 a file ends in a `frame` or a `side_by_side`,
     and which statements a frame takes depends on where it stands;

@@ -9,7 +9,7 @@
 # proposals/done/measurement_api.md); don't edit them: python_baselines_test
 # holds the Rust programs to them.
 
-source: "Recorded at commit e13e4b00c78fae664681b5d4ac0fb21b3a8e7399 (main 6f21b9c50 with !1776 and !1777), whose pools and readings actions ran the Python planners and readings programs, by `bazel build` of each pool's readings targets, `//blocks/<block>:<block>_<pdk>_electromigration_readings` (nine files, `<block>_<pdk>_<check>_readings.binpb`) and `//blocks/<block>:<block>_<pdk>_symmetry_readings`, then `sha256sum` and `stat -c %s` of each file in bazel-bin."
+source: "Recorded at commit e13e4b00c78fae664681b5d4ac0fb21b3a8e7399 (main 6f21b9c50 with commit c0cde38f6 and commit 2aa61c907), whose pools and readings actions ran the Python planners and readings programs, by `bazel build` of each pool's readings targets, `//blocks/<block>:<block>_<pdk>_electromigration_readings` (nine files, `<block>_<pdk>_<check>_readings.binpb`) and `//blocks/<block>:<block>_<pdk>_symmetry_readings`, then `sha256sum` and `stat -c %s` of each file in bazel-bin."
 pools {
   block: "//blocks/ota:ota"
   pdk: "gf180mcuD"

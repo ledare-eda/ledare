@@ -176,7 +176,7 @@ class RunDrawingTest(unittest.TestCase):
     stopped, as lowered.py's ProgramError; its SystemExit of a line that it
     refuses, a signal that stops it and a failure of no record, an empty
     one, one that doesn't decode or one of no kind, as a fault of Ledare's,
-    the signal named, the program's words carried (Sol's review of !1379,
+    the signal named, the program's words carried (commit d5eedcf6d,
     and its re-checks)."""
 
     def _run(
@@ -238,7 +238,7 @@ class RunDrawingTest(unittest.TestCase):
         # lowering's failure, here a refusal's for short, and that limit
         # apart, each decoded as the lowering's caller decodes its result's
         # (draw_failure.proto's `stage`, `refusal_class` and `room_limit`;
-        # Sol's review of !1517).
+        # Commit 40db0c9a9).
         with self.assertRaises(diagram_drawer.DrawingRefused) as caught:
             self._run(
                 DrawFailure(
@@ -274,7 +274,7 @@ class RunDrawingTest(unittest.TestCase):
         # A stand-in that starts a process of its own, as the program starts
         # the lowering's, and waits: stopped at the deadline, a
         # DrawingStopped naming it, and the process that it started with it
-        # (Sol's review of !1517).
+        # (commit 40db0c9a9).
         with tempfile.TemporaryDirectory() as directory:
             started = Path(directory) / "started"
             program = Path(directory) / "draw"
@@ -386,7 +386,7 @@ class RunDrawingTest(unittest.TestCase):
         # No record, an empty one, one byte that doesn't decode, and a
         # record of no kind: a RuntimeError of the status and the program's
         # own words, never the record's decoding error (Sol's second
-        # re-check of !1379).
+        # re-check of commit d5eedcf6d).
         for name, record in (
             ("none", None),
             ("empty", b""),
@@ -407,7 +407,7 @@ class ChildrenGivenTest(unittest.TestCase):
         """A child's cells written where a `|` is in the path, which the
         drawing program's `--child-cells`, split at its last `|`, would cut,
         as no path that the build gives holds one: refused, naming it (Sol's
-        re-check of !1379)."""
+        re-check of commit d5eedcf6d)."""
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory) / "has|bar"
             work.mkdir()

@@ -25,7 +25,7 @@ package(
 # routing/ and finish/ are left out too, though they come after stick/, as
 # the routing IR, the lowering and finish's checks are what a front end and
 # the drawing stand on, which must not depend on a front end's command line
-# (Sol's re-check of !1455).
+# (Sol's re-check of commit 7a6e951d6).
 package_group(
     name = "after_stick",
     packages = [
@@ -460,7 +460,7 @@ rust_binary(
 # the simulator's package, whatever target gives it (`data` among them), so
 # that an edit of those reruns none of a diagram's declarations and
 # expansion actions, as stick_layout.py's dependency tests held of the
-# Python's program before it (Sol's review of !1464); and what carries
+# Python's program before it (commit 20748fd6d); and what carries
 # them, so that the test can tell.
 _NOT_STICK_STEPS = [
     "ledare/sim/",

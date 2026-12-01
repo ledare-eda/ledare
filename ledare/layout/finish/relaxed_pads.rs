@@ -107,7 +107,7 @@ thread_local! {
 }
 
 /// Whether `nets`, a matched member's, hold `net`: one lookup of a set,
-/// however many nets the member has (!1203's review).
+/// however many nets the member has (commit 3005a3253).
 fn member_holds(nets: &HashSet<String>, net: &str) -> bool {
     #[cfg(test)]
     PROBES.with(|probes| probes.set(probes.get() + 1));
@@ -171,9 +171,9 @@ pub trait Candidates<E> {
 /// the sweep's pairs (`meeting`) and kept as shapes are added
 /// (`Components`). A cut's reading takes the shapes about it, or the
 /// components at it, of its landing conductors alone: a capacitor's net
-/// holds its thousands of cuts, which no cut's landings are among (!1207),
+/// holds its thousands of cuts, which no cut's landings are among (commit 2d208e41a),
 /// and a net's thousands of vias stand on as many shapes of their own
-/// (!1203's re-check). The index files each shape by its span normalized
+/// (commit 3005a3253). The index files each shape by its span normalized
 /// (`spanned`), and counts what it inspects (`about`), which the tests
 /// hold.
 #[derive(Debug, Default)]
@@ -222,7 +222,7 @@ impl Components {
     /// Identical rectangles are one box to the sweep, so that coincident
     /// shapes give it one box and one pair, not every pair of them, where
     /// adding each to the index compared it with every one added before
-    /// (!1211's re-check): a box that touches itself joins its shapes, and
+    /// (commit 6ccc798ba): a box that touches itself joins its shapes, and
     /// one that touches another joins its shapes and the other's, as each
     /// shape of either touches each of the other's.
     fn built(places: &[usize], all: &[Scoped]) -> Components {
@@ -248,7 +248,7 @@ impl Components {
                 components.gather(&members, &mut gathered, class);
             }
         }
-        // Each pair joined as the sweep finds it, none held (!1211's
+        // Each pair joined as the sweep finds it, none held (commit 6ccc798ba's
         // re-check).
         let steps = meeting::each(&spans, &spans, 0, |i, j| {
             if i < j && touching(&boxes[i], &boxes[j]) {
@@ -1048,7 +1048,7 @@ type Found = (usize, Scoped, Scoped, Scoped);
 /// was first decided, which Python's dict kept as a key's value was
 /// replaced: the outcomes come in a canonical order, two keys that tie in
 /// it, as two cuts of one rectangle but for `relaxed_strip` do, in that
-/// order (!1203's review).
+/// order (commit 3005a3253).
 #[derive(Default)]
 struct Decided {
     outcomes: HashMap<EndKey, (usize, EndPad)>,
@@ -1589,7 +1589,7 @@ fn tied_pads(
     }
     // A group's pads on a layer, which every pad on that layer of a net of
     // the group ties, are looked up once a traversal: after the first,
-    // they are all tied already (!1203's re-check).
+    // they are all tied already (commit 3005a3253).
     let mut expanded: HashSet<(usize, &str)> = HashSet::new();
     let mut tied = seeds.clone();
     let mut todo: Vec<usize> = tied.iter().copied().collect();

@@ -7,13 +7,14 @@ SPDX-License-Identifier: Apache-2.0
 
 Status: decided by the user on 2026-10-31, every decision taken, and decision
 9's uses changed on 2026-11-02 ([Decisions](#decisions)), and built: steps 1a,
-the estimate and its names (!319), 1b, declines and overrides (!322), 2, the
-voltage divider's Monte Carlo test of its ratio (!323), 3, sky130A's check
-figures (!337), 4, gf180mcuD's check figures (!341), 5, sky130A's
-electromigration above 90 °C and of licon, with the inverter's use at 125 °C
-(!345), and 6, GF's own matching for its unsalicided p+ poly resistor (!335).
-Each decision is recorded in decisions/. Its [Steps](#steps) were an order of
-merge requests, not of priority.
+the estimate and its names (commit a333586f9), 1b, declines and overrides
+(commit 9b1205e30), 2, the voltage divider's Monte Carlo test of its ratio
+(commit bb5bacd3c), 3, sky130A's check figures (commit e63b4af53), 4,
+gf180mcuD's check figures (commit 180a69aa2), 5, sky130A's electromigration
+above 90 °C and of licon, with the inverter's use at 125 °C (commit 9e5cdc518),
+and 6, GF's own matching for its unsalicided p+ poly resistor (commit
+e5cfe60b5). Each decision is recorded in decisions/. Its [Steps](#steps) were an
+order of merge requests, not of priority.
 
 The user decided on 2026-10-31, or agreed to in direction, six things, which
 this proposal takes as given ([Summary](#summary)):
@@ -51,16 +52,16 @@ recorded, in the user's words, where it belongs:
 
 Everything else was proposed, and the user decided it on 2026-10-31 by taking
 every recommendation of [Decisions](#decisions): "For the open decisions in
-!312, please mark the recommendations as decided". That includes that an
-estimate loosens nothing and never changes what a layout draws, the file's path
-and form, one binary per estimate, the attributes by which a block declines or
-overrides one, every step, and the coordinator's call that a check's figure
-needs no measured basis.
+Commit ade3100fa, please mark the recommendations as decided". That includes
+that an estimate loosens nothing and never changes what a layout draws, the
+file's path and form, one binary per estimate, the attributes by which a block
+declines or overrides one, every step, and the coordinator's call that a check's
+figure needs no measured basis.
 
 It builds on [signoff.md](signoff.md)'s catalogue of hazards, and on the compile
-of the PDKs' files that !313 built: each descriptor and sign-off file compiled
-to a binary proto that programs load, and the sign-off file's messages in a
-proto of their own, signoff.proto, apart from pdk.proto
+of the PDKs' files that commit 333a32fbf built: each descriptor and sign-off
+file compiled to a binary proto that programs load, and the sign-off file's
+messages in a proto of their own, signoff.proto, apart from pdk.proto
 ([What reruns](#what-reruns)).
 
 ## Summary
@@ -84,7 +85,7 @@ doesn't publish", so today each gap is unchecked:
   resistors alone is refused, and one of MOSFETs and resistors together
   under-reports its spread without a word
   ([framework_feedback.md](../framework_feedback.md), "GF180's resistors have no
-  mismatch", !191).
+  mismatch", commit 22a235d3c).
 
 So on gf180mcuD a matched resistor's area buys nothing in any statistic, and a
 search that shrinks it pays nothing for it.
@@ -1291,14 +1292,14 @@ the PDK's new one.
 
 ## What reruns
 
-!313 made a PDK's descriptor and sign-off file binary protos that programs load,
-written deterministically, so that an edit that changes no answer, a comment's,
-reruns the compile alone (decisions/pdks_and_tools.md, "A PDK's descriptor and
-sign-off file are compiled to binary protos, ..."). An edit of a sign-off answer
-reruns the actions and tests of the checks that read it ("A sign-off answer is
-in a file that only its readers load, ..."); an edit of a descriptor's answer
-reruns every layout and check of both PDKs, as every block's generator loads
-both descriptors.
+Commit 333a32fbf made a PDK's descriptor and sign-off file binary protos that
+programs load, written deterministically, so that an edit that changes no
+answer, a comment's, reruns the compile alone (decisions/pdks_and_tools.md, "A
+PDK's descriptor and sign-off file are compiled to binary protos, ..."). An edit
+of a sign-off answer reruns the actions and tests of the checks that read it ("A
+sign-off answer is in a file that only its readers load, ..."); an edit of a
+descriptor's answer reruns every layout and check of both PDKs, as every block's
+generator loads both descriptors.
 
 Estimates load the same way, one binary each:
 
@@ -1309,7 +1310,7 @@ Estimates load the same way, one binary each:
   the words that results quote, a library of its own, which a program names to
   load ([Loading an estimate](#loading-an-estimate)), so that an edit of its
   citations, its derivation, its spread or its pins reruns that step alone,
-  whose output stays the same (!319).
+  whose output stays the same (commit a333586f9).
 - **A check's figure.** Its readers are the check's program, its test, the
   sign-off tables' checks and the sweep, as a sign-off answer's. An edit reruns
   those actions on that PDK, the tests that read their reports, and the tables'
@@ -1324,7 +1325,7 @@ Estimates load the same way, one binary each:
   form for a cell is added or removed, which reruns every Monte Carlo solver
   action of the PDK, as an edit of `added` does today; it reads the form alone,
   which a build step extracts, so an edit of the coefficient or the words reruns
-  no copy (!319).
+  no copy (commit a333586f9).
 - **A decline or an override.** Adding or removing a decline of a model's data,
   or changing an override's value, reruns the block's planning on that PDK and
   the simulations that it changes, and the tests and tables; of a check's
@@ -1335,9 +1336,9 @@ Estimates load the same way, one binary each:
   alone.
 - **A new estimate** adds a binary and its readers' dependency on it, and
   changes `ESTIMATES`' listing of its kind, which a build step extracts for the
-  programs that read that kind (!319): one of a model's data reruns every
-  planning action that deals the kind, on both PDKs, one of a check's figure
-  none. It changes every sign-off table of its PDK, where a line that was
+  programs that read that kind (commit a333586f9): one of a model's data reruns
+  every planning action that deals the kind, on both PDKs, one of a check's
+  figure none. It changes every sign-off table of its PDK, where a line that was
   Unlisted is rated, or every table whose rows rest on it, whose checks fail
   until they are updated (decisions.md, "A check's reports are build outputs,
   ..."). So the change that adds an estimate updates them, and fixes, lists,
@@ -1351,8 +1352,8 @@ Estimates load the same way, one binary each:
   block's layout checks");
 - in the sign-off file: the spec's planning would load it for a model's data, so
   that an edit of any answer reruns every planning action, as the split by kind
-  that !282's review proposed would have (decisions/pdks_and_tools.md), and the
-  file would hold Ledare's figures beside the PDK's;
+  that commit 62b8bf346 proposed would have (decisions/pdks_and_tools.md), and
+  the file would hold Ledare's figures beside the PDK's;
 - one binary per PDK: an edit of one estimate would rerun the readers of every
   one;
 - a source file per estimate: one file per PDK is Ledare's list of its gaps,
@@ -1453,15 +1454,16 @@ requests, not of priority. Each estimate's figure is decision 9's.
 
 5. **sky130A's electromigration**: the column above 90 °C, through the pool's
    planning, and `licon`'s figures, with the uses' temperatures (decision 9). As
-   built (!345): every check that reads the pool loads the column, as each finds
-   its use's temperature covered by it, and a block's decline or override of it
-   reaches them, its override the block's own derating, so that a decline can't
-   pass on sky130A: at 90 °C nothing rests on the column, and at 125 °C the use
-   is then uncovered; `licon`'s figure holds every licon, on poly too, where
-   GF180MCU holds its contact on poly lower, 0.21 mA at 110 °C and 0.14 mA at
-   125 °C (the coordinator's call on !345); and, as decision 9 was decided, the
-   inverter's use alone states 125 °C, where it carries at most 0.23 of the
-   column, and every other sky130A use stays at 90 °C, where no figure moved.
+   built (commit 9e5cdc518): every check that reads the pool loads the column,
+   as each finds its use's temperature covered by it, and a block's decline or
+   override of it reaches them, its override the block's own derating, so that a
+   decline can't pass on sky130A: at 90 °C nothing rests on the column, and at
+   125 °C the use is then uncovered; `licon`'s figure holds every licon, on poly
+   too, where GF180MCU holds its contact on poly lower, 0.21 mA at 110 °C and
+   0.14 mA at 125 °C (the coordinator's call on commit 9e5cdc518); and, as
+   decision 9 was decided, the inverter's use alone states 125 °C, where it
+   carries at most 0.23 of the column, and every other sky130A use stays at 90
+   °C, where no figure moved.
 
 6. **GF's own matching for a resistor class of the four** (decision 1), under
    the rule as it stands, which needs no estimate: ppolyf_u, the unsalicided p+
@@ -1473,7 +1475,7 @@ requests, not of priority. Each estimate's figure is decision 9's.
    `0.7071*par_r*1e-06/sqrt(par*(r_l)*(r_w))*mm_mis_r`, beside its form for a
    cell that the models deal (`agauss`) and its form for one that they don't
    (`added`); and the conformance test holding the class's spread to `par_r`
-   (!335).
+   (commit e5cfe60b5).
 
 The readers that Ledare lacked, a thermal model and gf180mcuD's stress on each
 finger's SA and SB, are each a proposal of its own, the second built
@@ -1485,9 +1487,9 @@ for one to read (decision 10).
 The user decided every one on 2026-10-31. Three of the first draft's, in answers
 that the design above records: the MIM's reading, rough estimates, and the four
 questions in place of an order. Then these ten, renumbered, two of them new, 9
-and 10, by taking each recommendation: "For the open decisions in !312, please
-mark the recommendations as decided". Each keeps its options and facts, as the
-record of what was weighed.
+and 10, by taking each recommendation: "For the open decisions in commit
+ade3100fa, please mark the recommendations as decided". Each keeps its options
+and facts, as the record of what was weighed.
 
 01. **Does a figure that is in GF's Xyce models and model document, but switched
     off in the ngspice port without a reason, count as published by the PDK?**
@@ -1689,19 +1691,20 @@ record of what was weighed.
 
       And whether sky130A's uses then state 125 °C, which their comments give no
       other reason to hold at 90 °C than that their source covers no hotter one.
-      Decided by the user on 2026-11-02, on !345, once step 5 had measured it:
-      the inverter's use alone states 125 °C, and every other sky130A use stays
-      at 90 °C, SKY130's own limits. In the user's words: "Since the blocks are
-      demos for the framework, I think it would be reasonable to let only one
-      block be specified for 125 C for SKY130, and leave the rest at 90 C. The
-      inverter could be an interesting candidate, because then the buffer, which
-      uses it, should still pass at 90 C." So one block exercises the column,
-      and a parent at 90 °C places a child whose own use states 125 °C.
-      *Rejected:* every sky130A use at 125 °C, so that a use's life is checked
-      where its spec checks that it works (measured on step 5: five targets in
-      three packages fell short, the buffer and its second stage, both double
-      tails and the resistor-load preamplifier, each to be fixed, listed or
-      overridden); none (the column exercised by Ledare's fixtures alone).
+      Decided by the user on 2026-11-02, on commit 9e5cdc518, once step 5 had
+      measured it: the inverter's use alone states 125 °C, and every other
+      sky130A use stays at 90 °C, SKY130's own limits. In the user's words:
+      "Since the blocks are demos for the framework, I think it would be
+      reasonable to let only one block be specified for 125 C for SKY130, and
+      leave the rest at 90 C. The inverter could be an interesting candidate,
+      because then the buffer, which uses it, should still pass at 90 C." So one
+      block exercises the column, and a parent at 90 °C places a child whose own
+      use states 125 °C. *Rejected:* every sky130A use at 125 °C, so that a
+      use's life is checked where its spec checks that it works (measured on
+      step 5: five targets in three packages fell short, the buffer and its
+      second stage, both double tails and the resistor-load preamplifier, each
+      to be fixed, listed or overridden); none (the column exercised by Ledare's
+      fixtures alone).
 10. **The estimates whose reader Ledare lacks: build the reader here, or in a
     proposal of its own?** New in the second draft.
     - *Facts.* Two gaps have a basis but nothing in Ledare that would read an

@@ -167,7 +167,7 @@ class ArgumentsTest(unittest.TestCase):
         program = files.Rlocation(own_path("ledare/signoff/reading_tests/reading"))
         assert program is not None
         manifest = _directory() / "other_repository.manifest"
-        manifest.write_text(f"mic+/ledare/signoff/reading_tests/reading {program}\n")
+        manifest.write_text(f"ledare+/ledare/signoff/reading_tests/reading {program}\n")
         environment = {
             name: value
             for name, value in os.environ.items()
@@ -176,7 +176,7 @@ class ArgumentsTest(unittest.TestCase):
         environment["RUNFILES_MANIFEST_FILE"] = str(manifest)
         with (
             mock.patch.dict(os.environ, environment, clear=True),
-            mock.patch.object(arguments, "_repository", lambda: "mic+"),
+            mock.patch.object(arguments, "_repository", lambda: "ledare+"),
         ):
             self.assertEqual(arguments.declined(["e|w"]), {"e": "w"})
         # Of the main repository, its canonical name the runfiles' "_main".
@@ -185,7 +185,8 @@ class ArgumentsTest(unittest.TestCase):
             arguments._program(""), "_main/ledare/signoff/reading_tests/reading"
         )
         self.assertEqual(
-            arguments._program("mic+"), "mic+/ledare/signoff/reading_tests/reading"
+            arguments._program("ledare+"),
+            "ledare+/ledare/signoff/reading_tests/reading",
         )
 
     def test_a_lone_surrogate_is_refused(self) -> None:

@@ -5,30 +5,31 @@ SPDX-License-Identifier: Apache-2.0
 
 # Groups: explicit plans and composition
 
-Status: the rows engine, on which this proposal built, was deleted in !230 (step
-9 of [composition.md](done/composition.md)), and with it plans, stacks, their
-composition and groups; native rows keep its row items (`row(...)`, `tap(...)`),
-and stick diagrams compose frames of rows side by side instead
-([stick_format.md](../stick_format.md#the-layout-and-its-frames)). The rest of
-this proposal describes what it built as it was. The single-stack migration
-(!91) and the independent-stack/own-region slice were implemented. `Plan` owns a
-`Stack` or nested `Beside` composition, with local routing, typed references and
-plan-local IDs. Composed stacks have independent axes, dimensions and row
-counts, explicit local body membership and tap coverage, and module-wide finger
-allocation. Bounded terminal/rail accesses and declared adjacent-corridor trees
-are also implemented, including fanout and exposed boundary stacks at nested
-joins. Passive stacks now supply intrinsic device, terminal, via and body-return
-demands before packing, with straight adjacent joins and the same corridor
-routing. The complete fixed-size Miller composition was the Miller OTA's GF180
-layout: 2177 rather than 2930 µm², clean DRC/LVS, no new matching or coupling
-failures, and every post-layout specification passed; SKY130's candidate passed
-the electrical specs but was 7.7% larger and added a well-edge mismatch, so the
-single stack stayed its layout there. Both are gone: no block's layout draws a
-plan since the Miller OTA draws from routing pictures
-(proposals/done/composition.md, step 7, !229), and step 9 of routing_pictures.md
-deletes the rows engine's routing. Instance attachments, hidden child-access
-exports and shared-well construction remain follow-ups. Existing single-stack
-helpers retain their syntax and geometry.
+Status: the rows engine, on which this proposal built, was deleted in commit
+6e86266a7 (step 9 of [composition.md](done/composition.md)), and with it plans,
+stacks, their composition and groups; native rows keep its row items
+(`row(...)`, `tap(...)`), and stick diagrams compose frames of rows side by side
+instead ([stick_format.md](../stick_format.md#the-layout-and-its-frames)). The
+rest of this proposal describes what it built as it was. The single-stack
+migration (commit 244e402fb) and the independent-stack/own-region slice were
+implemented. `Plan` owns a `Stack` or nested `Beside` composition, with local
+routing, typed references and plan-local IDs. Composed stacks have independent
+axes, dimensions and row counts, explicit local body membership and tap
+coverage, and module-wide finger allocation. Bounded terminal/rail accesses and
+declared adjacent-corridor trees are also implemented, including fanout and
+exposed boundary stacks at nested joins. Passive stacks now supply intrinsic
+device, terminal, via and body-return demands before packing, with straight
+adjacent joins and the same corridor routing. The complete fixed-size Miller
+composition was the Miller OTA's GF180 layout: 2177 rather than 2930 µm², clean
+DRC/LVS, no new matching or coupling failures, and every post-layout
+specification passed; SKY130's candidate passed the electrical specs but was
+7.7% larger and added a well-edge mismatch, so the single stack stayed its
+layout there. Both are gone: no block's layout draws a plan since the Miller OTA
+draws from routing pictures (proposals/done/composition.md, step 7, commit
+1104ded4f), and step 9 of routing_pictures.md deletes the rows engine's routing.
+Instance attachments, hidden child-access exports and shared-well construction
+remain follow-ups. Existing single-stack helpers retain their syntax and
+geometry.
 
 Original steps 1 (Python row items), 2 (crossings beside rows), 3 (serial
 annotation groups) and 10 (groups that keep unrelated columns clear) are built.
@@ -42,13 +43,6 @@ row as the smallest stack. A stack owns its local axis and routing; serial
 annotations inherit them. There is no preliminary permanent API for parts beside
 each other on a single global axis. Neither the old Python API nor old
 serialized plans are compatibility requirements.
-
-The experiments in [!84](https://gitlab.com/lumiary/mic/-/merge_requests/84) and
-the separate review draft in
-[!89](https://gitlab.com/lumiary/mic/-/merge_requests/89) are reference
-material, not implementation dependencies. Their useful cases become small
-production regressions as the mechanisms arrive. This is the maintained
-proposal; there is no separate contract document to reconcile.
 
 ## The implemented foundation
 
@@ -215,27 +209,27 @@ The original step numbers are retained for references elsewhere:
 
 | Original step | State and next work |
 | -- | -- |
-| 1: rows in Python | Built in !50; concise helpers now create the underlying stack and plan. |
-| 2: crossings beside rows | Built in !56; crossings remain local to their stack. |
-| 3: groups that share | Serial annotations and nesting built in !69. They inherit the enclosing stack's frame and region. |
+| 1: rows in Python | Built in commit 94bea01b8; concise helpers now create the underlying stack and plan. |
+| 2: crossings beside rows | Built in commit 1edb49733; crossings remain local to their stack. |
+| 3: groups that share | Serial annotations and nesting built in commit 13ce59872. They inherit the enclosing stack's frame and region. |
 | 4: own extent | Independent stack extents, explicit local body membership and tap coverage are implemented. Shared wells remain a later construction. |
 | 5: beside | Whole stacks with independent axes and unequal row counts are implemented. Bounded adjacent-corridor connections are implemented. One-row stacks cover rows beside rows. Miller supplies the integration case and post-layout measure. |
 | 6: checked pattern claims | Evidence gate open through the DAC; implement claims checked from actual channels, independently of helpers. |
 | 7: arrangement helpers | After claims, generate rows plus claims, including compatible diffusion neighbours and explicit rejection of unsupported ratios. |
 | 8: dummy rows | After helpers, extend row-end dummies to checked array coverage, without requiring rings. |
 | 9: guard rings | Deferred until a substrate-coupling measure exists. Needs own extent, then physical ring checks. |
-| 10: clear columns | Built in !69; its independent check now runs in each translated frame. Ring-specific checks wait for rings. |
+| 10: clear columns | Built in commit 13ce59872; its independent check now runs in each translated frame. Ring-specific checks wait for rings. |
 
 The implementation sequence for 4 and 5 is:
 
-1. **One production model (completed in !91).** Migrate all current callers,
-   storage, queries and edits; test ownership and ID stability; preserve
-   geometry and run the whole repository's checks.
-2. **Independent stacks and own regions (implemented in !95).** Build unequal
-   side-by-side stacks in one module cell, with explicit frame attribution,
-   global finger allocation and independent shape checks. Prove legal local
-   wells/taps and rejected coverage cases on both PDKs. There is no general
-   router yet.
+1. **One production model (completed in commit 244e402fb).** Migrate all current
+   callers, storage, queries and edits; test ownership and ID stability;
+   preserve geometry and run the whole repository's checks.
+2. **Independent stacks and own regions (implemented in commit 882f7f61b).**
+   Build unequal side-by-side stacks in one module cell, with explicit frame
+   attribution, global finger allocation and independent shape checks. Prove
+   legal local wells/taps and rejected coverage cases on both PDKs. There is no
+   general router yet.
 3. **Bounded accesses and declared connections (first slice implemented).**
    Terminal-track and tap-rail exits reserve their demands before local packing;
    ordered corridors join adjacent children with m2 arms/m3 trunks. Fanout and
@@ -259,9 +253,9 @@ The implementation sequence for 4 and 5 is:
    the area and physical checks, including rejected sharing cases.
 6. **Further Miller integration and adoption.** Compare fixed-size compositions,
    then sweep design choices through ordinary cached targets. Adoption needs
-   area against the !57 ceilings, matching checks and the complete post-layout
-   Spec on both PDKs. StrongARM and the OTAs follow as measured cases, not
-   assumed wins. No existing tolerance or waiver is relaxed.
+   area against the commit c4fadabc0 ceilings, matching checks and the complete
+   post-layout Spec on both PDKs. StrongARM and the OTAs follow as measured
+   cases, not assumed wins. No existing tolerance or waiver is relaxed.
 
 Each step may be split into reviewable implementation MRs. Physical evaluation
 of the band can proceed alongside connection work; its production API should
@@ -586,8 +580,8 @@ cross-stack tap service.
 The extra work is checking the connected union's width, corners, notches and
 external spacing on both PDKs, and its actual well-edge matching. A sum of legal
 rectangles is not by itself a proof of a legal connected well. This technique is
-credible as a later alternative, but the !84 experiments tested only rectangular
-wells. It is not in the first implementation scope.
+credible as a later alternative, but the early experiments tested only
+rectangular wells. It is not in the first implementation scope.
 
 The next small construction spike should exercise the band on unequal inverters
 and Miller, retaining local taps. Vary the height and width of either run, add a
@@ -676,12 +670,12 @@ select another terminal or a different side. Multiple access names may reach the
 same net, such as separate signal and compensation exits. They are internal
 geometry, not module pins or new schematic nets.
 
-The first connection slice was exercised in `connection_cases.py`, until !230
-deleted it. Once connections are declared, every access must participate and
-every net shared by stacks must have a declared connecting path. Internal nets
-receive only their local routing and bounded exits; they are not promoted to
-full-height local ports. Root ports retain their reach to the final cell
-envelope, including later geometry. This is checked even for a plan with no
+The first connection slice was exercised in `connection_cases.py`, until commit
+6e86266a7 deleted it. Once connections are declared, every access must
+participate and every net shared by stacks must have a declared connecting path.
+Internal nets receive only their local routing and bounded exits; they are not
+promoted to full-height local ports. Root ports retain their reach to the final
+cell envelope, including later geometry. This is checked even for a plan with no
 connection declarations, which can still use the existing imperative metal API.
 
 Corridors belong to an adjacent pair of direct children of a `Beside`. A nested
@@ -783,9 +777,9 @@ through the existing API: corridor lane order, a different named ground tap, a
 different terminal of the same signal net, or resistor orientation.
 `framework_tests/miller_ota_routing_test.py` retained each default failure and
 repaired plan through serialization, DRC, LVS and extraction-name checks, until
-!230 deleted it. These demonstrate physical expressiveness without automatic
-rescue; they do not establish electrical or matching qualification at those
-changed sizes.
+Commit 6e86266a7 deleted it. These demonstrate physical expressiveness without
+automatic rescue; they do not establish electrical or matching qualification at
+those changed sizes.
 
 ## From declarations to geometry
 
@@ -873,7 +867,7 @@ implementation. The single-stack ownership, selector, stale-reference and
 deterministic storage cases became production regressions in
 `rows/graph_test.py`. Cross-stack and route reference, edit, storage and
 geometry cases became production regressions in `layout/connection_test.py`,
-until !230 deleted them; the probe itself is not production code.
+until commit 6e86266a7 deleted them; the probe itself is not production code.
 
 ## Checks and composition scope
 
@@ -933,43 +927,46 @@ adoption decisions.
 
 ### Step 1 as built
 
-!50 introduced Python row items, partial turnings, source-aware errors and
-completion. The new explicit stack preserves those semantics. Golden tests cover
-the row geometry; the migration also tests the changed API and storage.
+Commit 94bea01b8 introduced Python row items, partial turnings, source-aware
+errors and completion. The new explicit stack preserves those semantics. Golden
+tests cover the row geometry; the migration also tests the changed API and
+storage.
 
 ### Step 2 as built
 
-!56 made crossing channels explicit and checked crossings from the drawn cell.
-StrongARM and double-tail offered input quads crossing next to the pair, but
-their measurements did not justify adopting that choice. Retain the configurable
-technique and its physical checks.
+Commit 1edb49733 made crossing channels explicit and checked crossings from the
+drawn cell. StrongARM and double-tail offered input quads crossing next to the
+pair, but their measurements did not justify adopting that choice. Retain the
+configurable technique and its physical checks.
 
 ### Step 3 as built
 
-!69 introduced nested serial annotations before own extents. Their flattened
-rows draw as before unless a group requests a clear-column policy. Labels now
-live in their stack's namespace; an annotation creates no local axis.
+Commit 13ce59872 introduced nested serial annotations before own extents. Their
+flattened rows draw as before unless a group requests a clear-column policy.
+Labels now live in their stack's namespace; an annotation creates no local axis.
 
 ### Step 10 as built
 
-!69 added `columns="clear"`, checked from the drawn cell. The low-offset OTA
-keeps its pair clear, Miller its pair and mirror, on both PDKs; StrongARM's
-selected parameters keep neither clear. This excludes unrelated columns, not
-every conductor of another matched member. Rings remain separate work.
+Commit 13ce59872 added `columns="clear"`, checked from the drawn cell. The
+low-offset OTA keeps its pair clear, Miller its pair and mirror, on both PDKs;
+StrongARM's selected parameters keep neither clear. This excludes unrelated
+columns, not every conductor of another matched member. Rings remain separate
+work.
 
 ### What one stack can't say
 
 | Technique | Findings | What it costs today |
 | -- | -- | -- |
-| A guard ring around one group | !38/6, !40/8 | Tap rows span the cell. The low-offset OTA has four on SKY130, each about 2 µm of height with its channel, where its designer wanted a ring around each quad; without the substrate tap row between the load and the pair, the pair's upper row is 20.9 µm from a tap (15 µm allowed). The folded cascode's input pair, in a well of its own on `tail`, has a tap row below it and none above, where a ring would close it. |
-| Common centroid in two dimensions, with dummies around the array | !34/2, !34/4, !34/7, !34/11 | The mirror bank draws its array as a picture of six rows. Its dummies are a schematic device, `MD`, sized by a parameter that only the layout needs; at the units' length they are 25 % of each row's diffusion, and their gates steer the rows' turning. Nothing knows the array's centre, and nothing checks it. |
-| Rows beside rows; a device on one side only | !40/7 | A picture's rows are centred one above the other, and a device in a mirrored row is split across the axis. So the folded cascode's seven bias devices go into the core's rows with two fingers each, and `bnc`'s columns run 51.8 µm through the core beside the inputs' pins, coupling 2.19 fF to each. Beside the rows they would leave the cell's area as it is. |
-| Wells only as wide as their rows | !40/3 | The folded cascode's input-pair well is 40.7 × 13.6 µm under rows 24.8 µm wide (GF180MCU). Its capacitance to the substrate is on `tail`: 68.4 fF of `tail`'s 112.7 fF, at about 1.8 fF per µm of width. |
-| Full-width rows | !33/9, !34/11, !38/6, !38/8, and !36/11 | The StrongARM is 155 µm² for 28 µm² of diffusion on SKY130 (188 µm² before !49's pins), and about half of the fast OTA is empty. In the double tail's wanted picture, 23 `m3` columns take 14.5 µm of its 15.8 µm width on SKY130. |
+| A guard ring around one group | commit 519cf51f0, commit e3aa89cb5 | Tap rows span the cell. The low-offset OTA has four on SKY130, each about 2 µm of height with its channel, where its designer wanted a ring around each quad; without the substrate tap row between the load and the pair, the pair's upper row is 20.9 µm from a tap (15 µm allowed). The folded cascode's input pair, in a well of its own on `tail`, has a tap row below it and none above, where a ring would close it. |
+| Common centroid in two dimensions, with dummies around the array | commit e50b94e83, commit e50b94e83 | The mirror bank draws its array as a picture of six rows. Its dummies are a schematic device, `MD`, sized by a parameter that only the layout needs; at the units' length they are 25 % of each row's diffusion, and their gates steer the rows' turning. Nothing knows the array's centre, and nothing checks it. |
+| Rows beside rows; a device on one side only | commit e3aa89cb5 | A picture's rows are centred one above the other, and a device in a mirrored row is split across the axis. So the folded cascode's seven bias devices go into the core's rows with two fingers each, and `bnc`'s columns run 51.8 µm through the core beside the inputs' pins, coupling 2.19 fF to each. Beside the rows they would leave the cell's area as it is. |
+| Wells only as wide as their rows | commit e3aa89cb5 | The folded cascode's input-pair well is 40.7 × 13.6 µm under rows 24.8 µm wide (GF180MCU). Its capacitance to the substrate is on `tail`: 68.4 fF of `tail`'s 112.7 fF, at about 1.8 fF per µm of width. |
+| Full-width rows | commit 09d0bf6fe, commit e50b94e83, commit 519cf51f0, and commit 7d00ab13a | The StrongARM is 155 µm² for 28 µm² of diffusion on SKY130 (188 µm² before commit 2a727628a's pins), and about half of the fast OTA is empty. In the double tail's wanted picture, 23 `m3` columns take 14.5 µm of its 15.8 µm width on SKY130. |
 
 layout_coverage.md's summary counts four findings under "One stack of rows, each
-across the cell" (!33/9, !34/11, !38/6, !38/8). Its aspect-ratio row lists a
-fifth, !36/11, in which the columns set the width.
+across the cell" (commit 09d0bf6fe, commit e50b94e83, commit 519cf51f0). Its
+aspect-ratio row lists a fifth, commit 7d00ab13a, in which the columns set the
+width.
 
 ## Pattern claims, helpers and dummies
 
@@ -1043,9 +1040,9 @@ the flat cell's shapes:
 - the rules come from `Tech`.
 
 Its StrongARM on SKY130 is the README's then, with every pin over the cell's
-height: 188 µm² for 28 µm² of diffusion. Since !49, whose inputs' pins reach
-only the bottom, it is 9.89 × 15.655 µm, 155 µm², for the same diffusion (its
-golden file's bbox).
+height: 188 µm² for 28 µm² of diffusion. Since commit 2a727628a, whose inputs'
+pins reach only the bottom, it is 9.89 × 15.655 µm, 155 µm², for the same
+diffusion (its golden file's bbox).
 
 | Layout | Cell (µm) | Area (µm²) | Diffusion | Rows' widths, from the top (µm) | Row fill | n-wells (all on `vdd`): width, and as wide as their rows |
 | -- | -- | -- | -- | -- | -- | -- |

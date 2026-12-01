@@ -6,9 +6,9 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: a measurement API for measurement types, the deck compilation a step of its own, and sign-off's measuring in Rust
 
 Status: done on 2026-12-01: every step built, 0 to 8, step 3 in 3a to 3c, 4 in
-4a to 4j, 5 in 5a to 5d, 7 in 7a to 7h, and 8 in 8a to 8d with the ledare/sim
-half's MRs, flat_devices.py's (!1795) and the read-back's (!1798), every one
-merged, the last on main `81d3d61c2` ([The steps](#the-steps), 8). The deck
+4a to 4j, 5 in 5a to 5d, 7 in 7a to 7h, and 8 in 8a to 8d. The ledare/sim
+changes included flat_devices.py (commit 0a6b525d8) and the read-back (commit
+81d3d61c2), the last step to land ([The steps](#the-steps), 8). The deck
 compiler, the runner's decoding of ngspice's plots, and sign-off's own
 measurements, with their planners and their readings, are Rust; the measurement
 types and their API stay Python (layout_in_rust's Decided 1), as do the
@@ -1161,8 +1161,8 @@ exception that Decided 4 names, for every spec check and sign-off pool of
    - `preparation.merge`, which stages.py calls for a sweep's rounds, and
      `check_read_back`, which sessions.py calls for a block's test, until they
      go through the runner's crate, which has both (the merge tool,
-     readback.rs). Done for the read-back by !1798: `check_read_back` calls the
-     runner's `checked` through `ledare.spec._readback`. `merge` stays
+     readback.rs). Done for the read-back by commit 81d3d61c2: `check_read_back`
+     calls the runner's `checked` through `ledare.spec._readback`. `merge` stays
      ([What stays open](#what-stays-open)).
    - spec.py's `Spec` and data_spec.py's class of a spec of data. No check's
      planner reads their hooks after step 7, but others import them:
@@ -1215,19 +1215,20 @@ exception that Decided 4 names, for every spec check and sign-off pool of
 
    The ledare/sim half is six MRs. The first three move the callers:
 
-   - **!1788** moves ngspice's lookup to kernel.py and the tests that simulated
-     through `_Simulator` onto measured.py's `compiled`, `simulated` and
-     `analysed`.
-   - **!1790** writes the LVS reference netlist by the crate's `subcircuits`
-     (`//ledare/sim:reference_netlist`, dummies.py's `netlist`).
-   - **!1791** moves the tests outside ledare/sim that held its Python onto the
-     crate (the test-only `_netlister`) or oracles of their own (raw_testing.py,
-     framework_tests/private:pool_views_test).
+   - **commit 8a7366a5f** moves ngspice's lookup to kernel.py and the tests that
+     simulated through `_Simulator` onto measured.py's `compiled`, `simulated`
+     and `analysed`.
+   - **commit 716cb8b5c** writes the LVS reference netlist by the crate's
+     `subcircuits` (`//ledare/sim:reference_netlist`, dummies.py's `netlist`).
+   - **commit fe26b0159** moves the tests outside ledare/sim that held its
+     Python onto the crate (the test-only `_netlister`) or oracles of their own
+     (raw_testing.py, framework_tests/private:pool_views_test).
 
-   **!1793** makes an `Activity` hold its transient's numbers. **!1796** deletes
-   simulator.py, netlister.py and spice_writer.py, cuts rawfile.py to
-   `RawFileError` and gradient.py, mismatch.py, readback.py and tolerances.py to
-   what their users read, and ports ledare/sim's own tests of them:
+   **commit 1f639bdc1** makes an `Activity` hold its transient's numbers.
+   **commit 95a3a85d6** deletes simulator.py, netlister.py and spice_writer.py,
+   cuts rawfile.py to `RawFileError` and gradient.py, mismatch.py, readback.py
+   and tolerances.py to what their users read, and ports ledare/sim's own tests
+   of them:
 
    - the decks to whole decks that simulator.py wrote (decks_test.py);
    - their behaviour in ngspice and the operating point's capture
@@ -1235,10 +1236,10 @@ exception that Decided 4 names, for every spec check and sign-off pool of
    - the analyses' refusals to the API's (measurement_type_test.py).
 
    Python that stays goes over the Rust that the programs run, so that each has
-   one implementation: **!1795** put flat_devices.py over the readings'
-   programs' walk (`signoff_devices::flat_devices`), and **!1798**
-   preparation.py's `check_read_back`, for the sessions simulated in process,
-   over the runner's `checked` (readback.rs), through the extension
+   one implementation: **commit 0a6b525d8** put flat_devices.py over the
+   readings' programs' walk (`signoff_devices::flat_devices`), and **commit
+   81d3d61c2** preparation.py's `check_read_back`, for the sessions simulated in
+   process, over the runner's `checked` (readback.rs), through the extension
    `ledare.spec._readback`, deleting readback.py's check, so that readback.py
    keeps `ReadbackError` and the docstring that explains the read-back. The
    check takes a session's limits as the pools do, which part from the deleted
@@ -1252,9 +1253,9 @@ exception that Decided 4 names, for every spec check and sign-off pool of
    own copy of the dealing, an oracle that they hold the deck compiler to, not a
    second implementation.
 
-   Every MR of step 8 is merged, the last, !1798, on main `81d3d61c2`. The
-   closing moved this proposal to `proposals/done`, and its citations with it
-   but those that [What stays open](#what-stays-open) lists.
+   Step 8 finished with commit 81d3d61c2. The closing moved this proposal to
+   `proposals/done`, and its citations with it but those that
+   [What stays open](#what-stays-open) lists.
 
 Each step that changes a guide changes it in the same MR:
 [measurement_types.md](../../measurement_types.md) at steps 1 to 3, and
@@ -1278,7 +1279,7 @@ Each with the change that closes it:
     leaves them as they are.
 - **`stress.shift` and the deck compiler's `shift`** (ledare/sim/stress.py,
   ledare/sim/compile/stress.rs) are two implementations of the estimate's
-  formula. Since !1798, Python's is only the tests' oracle
+  formula. Since commit 81d3d61c2, Python's is only the tests' oracle
   (stress_subcircuits_test.py, stress_models_ngspice_test.py and
   readback_test.py) and stress.py's statement of what `lines` writes, which the
   crate's computes operation for operation. The next MR that edits stress.py
@@ -1296,9 +1297,10 @@ Each with the change that closes it:
 - **deck.rs's error that names `readback.SOURCE`:** `readback_for` refuses a PDK
   whose subcircuits take the scale of the stress's estimate where no source
   reads back what ngspice simulated of it, in words that end
-  "(readback.SOURCE)", which !1798 deleted with readback.py's sources. The words
-  are in the deck compiler's binary, so a change reruns every deck compilation,
-  with the same outputs. The next MR that changes deck.rs's code rewords it.
+  "(readback.SOURCE)", which commit 81d3d61c2 deleted with readback.py's
+  sources. The words are in the deck compiler's binary, so a change reruns every
+  deck compilation, with the same outputs. The next MR that changes deck.rs's
+  code rewords it.
 - **The Python that step 8 kept,** each with what takes it:
   - kernel.py's `execute` and session_cache.py, for the callers that simulate in
     process: a later proposal of ledare/sim's.
@@ -1306,7 +1308,7 @@ Each with the change that closes it:
     tool, Rust's `preparation_merge`, as a process: a binding that calls its
     crate in process, in a later proposal of ledare/spec's. `check_read_back`
     beside it, which sessions.py calls, is a wrapper of the runner's check since
-    !1798, and goes with the loops that call it.
+    Commit 81d3d61c2, and goes with the loops that call it.
   - spec.py's `Spec` and data_spec.py's class, for their other importers (the
     requirements' message, the children test, the sweep, sampling_error.py's
     `Estimate` and three blocks' scripts): a later proposal of ledare/spec's.
@@ -1316,8 +1318,9 @@ Each with the change that closes it:
 
 ## Step 4: the deck compiler in Rust
 
-Detailed from main `f0c6e76d8` (after step 3, `!1728`). Where a choice had to be
-made without the lead, this section takes the conservative option and states it.
+Detailed from main `f0c6e76d8` (after step 3, `commit f0c6e76d8`). Where a
+choice had to be made without the lead, this section takes the conservative
+option and states it.
 
 ### Where the deck compiler's code stands after step 3
 
@@ -1522,7 +1525,7 @@ The Python being ported or swapped at `f0c6e76d8`:
   and MR 4i (`data_run` and `measured.py`) uses the exact same Rust crate so
   changes 0 pool requests.
 - **What step 0's `//ledare/spec/gate:pool_gate` needs added (MR 4g, as noted in
-  `!1713`):**
+  `commit 02399424d`):**
   1. **Expose current-build gate artifacts and bind the execution log.** Add
      `OutputGroupInfo(gate_artifacts = depset(stage_manifests + request_dirs + mismatch_request_dirs))`
      to `_pool` and `_runner_pool` in `ledare/spec/simulation.bzl` (touching
@@ -1684,7 +1687,8 @@ The Python being ported or swapped at `f0c6e76d8`:
 
 ### Decided 3: whether `LedareMeasurementCompile` stays its own action
 
-Step 0 (`!1713`, `sky130A`, single-CPU) established the Python baseline:
+Step 0 (`commit 02399424d`, `sky130A`, single-CPU) established the Python
+baseline:
 
 - Cold Python startup eliminated once compiled by Rust: **115.3–117.1 ms CPU**
   per non-empty planning or advance action.
@@ -1729,8 +1733,8 @@ eliminating the extra actions and the 1.24 GiB intermediate file clearly wins).
 
 ### Budget for full-pool comparison runs
 
-Across `//blocks/...`, `//ledare/...` and `//framework_tests/...`, `!1713`
-recorded **1,143 pools** (**476** `spec_simulations`, **221**
+Across `//blocks/...`, `//ledare/...` and `//framework_tests/...`,
+`commit 02399424d` recorded **1,143 pools** (**476** `spec_simulations`, **221**
 `symmetry_simulations`, **223** `electromigration_simulations`, **223**
 `channel_simulations`), **3,014 stages** and **11,026 request files** (**9,510**
 `requests_<n>`, **1,516** `mismatch_requests_<n>`).
@@ -1795,7 +1799,7 @@ recorded **1,143 pools** (**476** `spec_simulations`, **221**
 
 ```mermaid
 flowchart LR
-  S3["Step 3 (!1728)"] --> M4a["4a: compile.proto + probed.rs (Decided 6)"]
+  S3["Step 3 (commit f0c6e76d8)"] --> M4a["4a: compile.proto + probed.rs (Decided 6)"]
   M4a --> M4b["4b: gradient, stress, readback + final_plans + comparison rule"]
   M4b --> M4c["4c: mismatch (Decided 4)"]
   M4b --> M4d["4d: spice_writer"]
@@ -1803,7 +1807,7 @@ flowchart LR
   M4d --> M4e
   M4e --> M4f1["4f-1: deck compiler library"]
   M4f1 --> M4f2["4f-2: compile_rust binary"]
-  S0["Step 0 (!1713)"] --> M4g["4g: pool_gate MC pairing + exec log"]
+  S0["Step 0 (commit 02399424d)"] --> M4g["4g: pool_gate MC pairing + exec log"]
   M4f2 --> M4h["4h: swap LedareMeasurementCompile (MC requests change)"]
   M4g --> M4h
   M4h --> M4i["4i: swap data_run and measured.py (_compile)"]
@@ -1819,7 +1823,7 @@ flowchart LR
 | **4e** | Port `netlister.rs` (`_Mismatch`, `_per_instance`, `_placed` preserving traversal/insertion order, `circuit`, flattened noise devices) | ~950–1,150 lines | `<name>_compile_comparison` (adds byte-identical `netlister.circuit` + `Dealer`/`Stressed`/`Mosfets`/devices check) | 4c, 4d |
 | **4f-1** | Port `tolerances.rs` and `deck.rs` (`condition_of`, four per-field annotation walks, `driven`, `_structure`, `_deck`, `compile_simulation`, char-counted `shared`/`seams`; natural split: adaptation vs emission) | ~1,100–1,300 lines | `<name>_compile_comparison` (adds per-simulation Python vs Rust `PlannedSimulation` comparison across all rounds `0..=stages`, Decided 4 pairing for MC) | 4e |
 | **4f-2** | Add `//ledare/spec/measurements/framework:compile_rust` CLI (`_paired`, per-call errors, `compile_rust_cell_devices_test`) and Rust `compare_responses`; measure peak RSS on 1.12 GiB `code_transfer` | ~600–750 lines | `<name>_compile_comparison` (switches to sequential end-to-end `:compile` vs `:compile_rust` across `0..=stages`, including `stage == stages` `done`/error responses) | 4f-1 |
-| **4g** | Add `OutputGroupInfo(gate_artifacts)` to pools and extend `//ledare/spec/gate:pool_gate` (`list --pairing` with BEP tree-inventory authentication + bound `ExecutionLog`, raw hash + combined re-merge, positive dealt-MC eligibility, carried-forward prefix + deterministic-bytes full-plan compare, `--allow-dealt-mismatch=spec\|symmetry`) | ~950–1,150 lines | strict `pool_gate` for `simulation.bzl`; two-pass `list --pairing` + `compare` on `main` across all 1,143 pools + adversarial mutations | Step 0 (`!1713`) |
+| **4g** | Add `OutputGroupInfo(gate_artifacts)` to pools and extend `//ledare/spec/gate:pool_gate` (`list --pairing` with BEP tree-inventory authentication + bound `ExecutionLog`, raw hash + combined re-merge, positive dealt-MC eligibility, carried-forward prefix + deterministic-bytes full-plan compare, `--allow-dealt-mismatch=spec\|symmetry`) | ~950–1,150 lines | strict `pool_gate` for `simulation.bzl`; two-pass `list --pairing` + `compare` on `main` across all 1,143 pools + adversarial mutations | Step 0 (`commit 02399424d`) |
 | **4h** | Swap `spec_simulations._compiler` (`LedareMeasurementCompile`) to `compile_rust`; measure Rust vs Step 0 times and peak RSS (Decided 3); update decision docs | ~100–150 lines | Every queried `<name>_compile_comparison` target green before swap (0 `LedareSimulate`) | 4f-2, 4g |
 | **4i** | Add `_compile` PyO3 extension (`compile_extension.rs`); swap `data_run.py` and `measured.py` onto Rust (with lazy Noise-only runfiles `cell_devices`) | ~300–450 lines | `<name>_compile_comparison` / extension parity test holding `_compile.compile_bytes` byte-identical to `compile_rust` | 4h |
 | **4j** | *(Conditional on 4h's Decided 3 measurements)* Record keeping `LedareMeasurementCompile` separate in `specs.md`, or fold into `spec_runner gather` | ~30 lines (doc) or ~450 lines (fold) | none (doc) or strict `pool_gate` across all 1,143 pools (fold) | 4h (and 4i if folding) |
@@ -1858,7 +1862,7 @@ flowchart LR
     `//ledare/spec/measurements:{api_allowlist_test,api_allowlist_found_test,programs_spec_test}`,
     `//framework_tests/public_api/...`, `//ledare/lint:every_proto`,
     `quantity_dimensions` and `bazel test //...` pass.
-  - *Depends on:* Step 3 (`!1728`).
+  - *Depends on:* Step 3 (`commit f0c6e76d8`).
 
 - **4b. Leaf helpers (`gradient.rs`, `stress.rs`, `readback.rs`),
   `RunnerPoolInfo.final_plans`, and comparison target scaffold.**
@@ -2180,7 +2184,7 @@ flowchart LR
     vs 4g: 0 diffs, 0 identity diffs, 0 `LedareSimulate`) and full-repo two-pass
     `list --pairing` + `compare` across all 1,143 pools succeed;
     `//ledare/sim:kernel_closure_test` and `bazel test //...` pass.
-  - *Depends on:* Step 0 (`!1713`; independent of 4a–4f).
+  - *Depends on:* Step 0 (`commit 02399424d`; independent of 4a–4f).
 
 - **4h. Swap `LedareMeasurementCompile` (`spec_simulations._compiler`) to Rust
   *(the MR where Monte Carlo requests change)*.**
@@ -2277,12 +2281,12 @@ flowchart LR
 
 ## Step 7: sign-off's measuring in Rust
 
-Detailed from main `e57cd53f6` (steps 0 to 5 merged, including step 5d `!1760`
-and Deletion G `790d5f2b7`), incorporating the lead's step-6 decisions: one
-implementation of passive estimates in `//ledare/pdk:estimates_rust` (wrapped by
-`estimates.py` via PyO3), strict gates on **7d** and **7g** with no `pool_gate`
-`CalibrationState` pairing, and deletion of the replaced Python sign-off
-measuring files left to step 8.
+Detailed from main `e57cd53f6` (steps 0 to 5 merged, including step 5d
+`commit e57cd53f6` and Deletion G `790d5f2b7`), incorporating the lead's step-6
+decisions: one implementation of passive estimates in
+`//ledare/pdk:estimates_rust` (wrapped by `estimates.py` via PyO3), strict gates
+on **7d** and **7g** with no `pool_gate` `CalibrationState` pairing, and
+deletion of the replaced Python sign-off measuring files left to step 8.
 
 ### Where sign-off's measuring stands after step 5
 
@@ -2886,8 +2890,8 @@ across seeds `1..=128` for all 7 varying calibration classes (`gf180` MOSFET
 `res_high_po_0p35` `res_match`/`rend`, `sky130` MIM `czero`) yields **0 `f64`
 differences** and **0 `.12g` differences** between CPython 3.12's
 `statistics.NormalDist.inv_cdf` and the AS 241 `PPND16` formula in
-`ledare/sim/compile/mismatch.rs`, consistent with step 4h (`!1751`, 0 changed
-requests across 12,642 spec-pool MC simulations).
+`ledare/sim/compile/mismatch.rs`, consistent with step 4h (`commit 446c1d3b0`, 0
+changed requests across 12,642 spec-pool MC simulations).
 
 Because the probe found zero dealt-value differences across every draw the 41
 active symmetry pools make (≤ 58 calibrations, ≤ 232 pool-stage requests, ≤ 208
@@ -3631,11 +3635,11 @@ untrue, and the closing checked each against the code:
   simulation drives its fixture's sources otherwise than the fixture only by its
   drives, ...", at step 1, done; the closing drops its citation of
   netlists_and_simulation.md's "Operating points may update independent DC
-  sources", which !1796 removed, and adds Decided 2's rejected message; and
-  "What a type sees of its fixture is a `FixtureView` ..." says, by Decided 2,
-  that a source's value there is `SourceValue` too. The program entry's
-  sentences on the API's packages and boundary moved to an entry of their own,
-  below.
+  sources", which commit 95a3a85d6 removed, and adds Decided 2's rejected
+  message; and "What a type sees of its fixture is a `FixtureView` ..." says, by
+  Decided 2, that a source's value there is `SourceValue` too. The program
+  entry's sentences on the API's packages and boundary moved to an entry of
+  their own, below.
 - [specs.md, The runner](../../decisions/specs.md#the-runner): "The runner plans
   a spec check as calls on its types' programs: ...", "The runner's pool is the
   Python pool's rounds, ..." (a plan's identity of the first round's calls and
@@ -3652,11 +3656,12 @@ untrue, and the closing checked each against the code:
   "Bench measurements declare solver work before checks run.", at steps 1 and 7;
   "A spec check's simulations and reports are rules that read the block's
   LedareBlockInfo, ...", at steps 1 and 4; "ngspice's raw plots are read for the
-  tools and the runner by the crate `raw_plot` ...", at step 2 and by !1796.
-  Done. "Mismatch is dealt by device: ...", at step 4, done; the closing drops
-  mismatch.py's dealing, which !1796 deleted, and states Decided 4's principle.
-  "Probes walk the circuit.", at step 3, its second home; the closing makes the
-  Rust walk its only one, as !1796 deleted simulator.py's.
+  tools and the runner by the crate `raw_plot` ...", at step 2 and by commit
+  95a3a85d6. Done. "Mismatch is dealt by device: ...", at step 4, done; the
+  closing drops mismatch.py's dealing, which commit 95a3a85d6 deleted, and
+  states Decided 4's principle. "Probes walk the circuit.", at step 3, its
+  second home; the closing makes the Rust walk its only one, as commit 95a3a85d6
+  deleted simulator.py's.
 - [verification.md](../../decisions/verification.md), at step 7: the symmetry
   test's "Symmetry calibration uses fixed chunks of at least 32 seeds ...", the
   planner's `session_seeds`; "The symmetry calibration is planned by the group

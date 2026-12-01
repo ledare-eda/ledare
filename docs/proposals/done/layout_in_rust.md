@@ -636,7 +636,7 @@ These depend on no other step, start at once, and run beside Part A.
      fill_exclusion_test's mirrored capacitor now the crate `fill_exclusion`'s
      Rust tests, on the shapes that `capacitor` drew. `abut` stays, which the
      drawing step calls, and `add` and `pin`, which only layout_test's tests of
-     them call, as !1187 left them.
+     them call, as commit 56950da72 left them.
 
    Done when no layout is a Python generator and the port's size is a measured
    list of files and functions. Done.
@@ -850,7 +850,7 @@ These depend on no other step, start at once, and run beside Part A.
    `//ledare/...` and `//framework_tests/...`. Then, done, a child's cells that
    hold a subcell's cell refused where both programs read them, as the Python's
    flatten took a child's flagged top for a subcell of the layout's own, and the
-   two handed the lowering different requests (!1353's review;
+   two handed the lowering different requests (commit ce28d38c7;
    layout_library.md, "A placed block's cell is the one that its own layout
    drew, ..."). 7b, done, the build's action: each drawing step of layout.bzl,
    the block's and each subcell's, of a diagram and of a script, runs the
@@ -1185,7 +1185,7 @@ Detailed into its MRs once Part A's step 7 is in. In order:
       the top in a RecursionError, where Python's recursion went some 1,000
       frames deep, so that a straight chain of 301 modules with no devices,
       whose `check` passed and whose `dummy_devices` was empty in Python, is
-      refused by both (Sol's review of !1497).
+      refused by both (commit 4caebae70).
     - **11c-1: the extraction beside the Python,** a crate and program in
       `extraction/`, in two MRs:
       - **11c-1a: the flattening,** the crate `extraction`'s `flat`: the filled
@@ -1197,11 +1197,11 @@ Detailed into its MRs once Part A's step 7 is in. In order:
         order, the same bytes by construction: integers composed exactly rounded
         otherwise where a way down's translations summed past what a double
         holds to the unit, a chain of 4,550 placements 1 nm off (Sol's review of
-        !1490). Gate: flat_parity.bzl, an aspect, holds every block's flat GDS,
-        217 both ways, to `_flat`'s bytes, a failure of either no parity, and
-        its test fixtures that turn, reflect, array, magnify, label and fill
-        their cells as gdstk reads them. What no layout reaches it refuses in
-        its own words: a path, a polygon that gdstk cut, an absolute
+        Commit f4e047a61). Gate: flat_parity.bzl, an aspect, holds every block's
+        flat GDS, 217 both ways, to `_flat`'s bytes, a failure of either no
+        parity, and its test fixtures that turn, reflect, array, magnify, label
+        and fill their cells as gdstk reads them. What no layout reaches it
+        refuses in its own words: a path, a polygon that gdstk cut, an absolute
         magnification or angle, a real that isn't normalized, a label's
         magnification or angle, composed, past what a GDS real's exponent holds,
         which gdstk wrapped into another byte, a property's value padded with
@@ -1210,9 +1210,9 @@ Detailed into its MRs once Part A's step 7 is in. In order:
         writes the copy, as its test of 1,200 levels holds. Each polygon is
         placed once at each level of its way down, as gdstk placed it: a chain
         of d levels with a polygon at each takes d(d+1)/2 placements, 1.28 s at
-        4,000 levels (the re-check of !1490), which is inherent to replaying
-        gdstk's roundings at each level. No block's action runs it; only the
-        parity aspect, applied by hand.
+        4,000 levels (the re-check of commit f4e047a61), which is inherent to
+        replaying gdstk's roundings at each level. No block's action runs it;
+        only the parity aspect, applied by hand.
       - **11c-1b: the program,** `extract_program` and the crate's `extract`:
         both of Magic's runs (eda.rs's runners), the readers of `.ext` and
         `.res.ext` (`readers`), the diodes in the netlists' units, the floating
@@ -1226,13 +1226,13 @@ Detailed into its MRs once Part A's step 7 is in. In order:
         Each sum of floats is CPython 3.12's compensated `sum` (Neumaier's), in
         Python's order: a plain sum wrote 0.0107304687f where Python wrote
         0.0107304688f of a floating node's four couplings (Sol's review of
-        !1502), which the 217 blocks happen not to reach. Magic's `.ext` and
-        `.res.ext` records are read by the kinds that Magic writes, each other
-        kind refused by its name, and every field that the extraction reads
-        checked: a node's quoted name and its place in whole units, a device's
-        class and corners, a MOSFET's four quoted terminals, a MIM capacitor's
-        size, one scale record in each file, the same in all. No block's action
-        runs the program yet.
+        Commit d01216bf7), which the 217 blocks happen not to reach. Magic's
+        `.ext` and `.res.ext` records are read by the kinds that Magic writes,
+        each other kind refused by its name, and every field that the extraction
+        reads checked: a node's quoted name and its place in whole units, a
+        device's class and corners, a MOSFET's four quoted terminals, a MIM
+        capacitor's size, one scale record in each file, the same in all. No
+        block's action runs the program yet.
     - **11c-2: the diffusions,** the crate's `diffusions`: `_diffusions`,
       `_strips` and `_stretch`, each figure Python's floating point, its sums
       CPython 3.12's compensated `sum`, of the flat layout's booleans, exact by
@@ -1246,13 +1246,13 @@ Detailed into its MRs once Part A's step 7 is in. In order:
       way that a diffusion lies. Every mutation of the figures fails the
       fixtures or the parity: the cut as far as the next gate (`d <= gate`)
       needs one on a branch of the drain that the gate doesn't cross, a fixture
-      that Sol's review of !1511 drew. A depth of 0 raises Python's
+      that commit 45f58c1cc drew. A depth of 0 raises Python's
       ZeroDivisionError, and the probe refuses a GDS of another unit than 1 nm
-      as the flat copy does. !1511 refused a transistor whose figures would read
-      a boolean of a polygon with a hole, which gdstk links into its outline by
-      a cut that a later boolean may split pieces along; 11d-1 reads the hole
-      whole instead, the user's decided exception to "Python's answer or a
-      refusal" (verification.md, as above).
+      as the flat copy does. Commit 45f58c1cc refused a transistor whose figures
+      would read a boolean of a polygon with a hole, which gdstk links into its
+      outline by a cut that a later boolean may split pieces along; 11d-1 reads
+      the hole whole instead, the user's decided exception to "Python's answer
+      or a refusal" (verification.md, as above).
     - **11d: the switch,** in three MRs:
       - **11d-1, the switch itself:** `LedareExtract` runs the program
         (layout.bzl's `_extract`), and `extract_verified` and the tests run it
@@ -1262,13 +1262,13 @@ Detailed into its MRs once Part A's step 7 is in. In order:
         alone carried extraction.py or eda.py, and none does after. Magic's
         device records are read by every class that it writes of the PDKs'
         cells, as their tech files' extract sections give them, sky130A's P+
-        diode a `subckt` that no block draws and !1502's check refused; a test
-        reads both descriptors and both tech files. A piece with a hole is read
-        whole, as the slabs read it, where !1511 refused it: the Rust departs
-        from Python only where gdstk's link of the hole crossed a gate and
-        Python split one channel in two, and the stick case of a dummy switch
-        whose diffusions join round its poly's end, which !1511 refused, is
-        Python's to the last bit on both PDKs.
+        diode a `subckt` that no block draws and commit d01216bf7's check
+        refused; a test reads both descriptors and both tech files. A piece with
+        a hole is read whole, as the slabs read it, where commit 45f58c1cc
+        refused it: the Rust departs from Python only where gdstk's link of the
+        hole crossed a gate and Python split one channel in two, and the stick
+        case of a dummy switch whose diffusions join round its poly's end, which
+        commit 45f58c1cc refused, is Python's to the last bit on both PDKs.
       - **11d-2a, the Python's tests moved to Rust, nothing deleted:** what
         extraction.py and floating.py gave of every input that their tests and
         the parities' fixtures fed them, recorded from the live Python
@@ -1528,14 +1528,14 @@ Each MR's hand-in bar, for its review's findings:
       and the natural order of names is `circuit::names::natural`.
     - **15b. The taps:** the tap distance, the tap contacts and the butted taps,
       which share the fingers, the tap distances and a finger's item. The tie of
-      device classes is broken by name, with the test that pins it, as !1217
-      broke it. Done: the crates `tap_distance`, `tap_contacts` and
+      device classes is broken by name, with the test that pins it, as commit
+      064b0b25e broke it. Done: the crates `tap_distance`, `tap_contacts` and
       `butted_taps`, each in its package, their modules' Python handing them the
       fingers, the taps' drawing and a cell's own taps as plain data, and each
       cell's dummies once a cell (cell_tree.py); the tap distance measures a run
       through the measure that its caller gives, its Python's `taps.measure`, so
-      that !1217's subprocess test, unchanged, holds the tie in Rust, and a Rust
-      program will give the crate `taps`' own.
+      that commit 064b0b25e's subprocess test, unchanged, holds the tie in Rust,
+      and a Rust program will give the crate `taps`' own.
     - **15c. The U-shaped diffusion, the redundant cuts and the routing over
       resistors,** with passive_units.py, which matching reads too. Done: the
       crates `u_shaped_diffusion`, `redundant_cuts` and `resistor_routing`, each
@@ -2445,7 +2445,7 @@ Each MR's hand-in bar, for its review's findings:
     deletes with graph_texts.py, their last user in routing. The recorders of
     the lowering's requests, the parity gates and the recording's format went
     once every case had moved (L1, done), after the capacitor units' recorder
-    and gate, which went with script_rows.py (!1682):
+    and gate, which went with script_rows.py (commit 91a5397c8):
     `//framework_tests:lowering_requests_record`, which recorded the requests
     that lowered.py hands the lowering's program, with the lowering's and the
     Stick cases' test libraries that it ran; `routing_paths_requests_record` and
@@ -2738,9 +2738,9 @@ Each MR's hand-in bar, for its review's findings:
       `test_an_instance_is_placed_once` on pre-placed `Cell.place`, and
       `test_a_row_from_its_message_places_the_cells_alike`, keeping
       `testdata/cell_rows_{loaded,two}.stk` and deleting the other 5
-      `testdata/cell_rows_*.stk` files) until Python `Layout` is deleted in MR
-      10\. Zero transitive path to `//ledare/layout:layout` on `pinning_test`,
-      `draw_passive_rows_test`, `draw_abutting_pins_test`, and
+      `testdata/cell_rows_*.stk` files) until Python `Layout` is deleted in
+      change 10. Zero transitive path to `//ledare/layout:layout` on
+      `pinning_test`, `draw_passive_rows_test`, `draw_abutting_pins_test`, and
       `draw_cell_rows_test` (`abutting_pins_test` and `cell_rows_test` keep
       `:layout` only for those MR 10 Python-`Layout`-API tests, plus
       `//ledare/tests/chain_fixture:testing` on `cell_rows_test`).
@@ -3572,9 +3572,9 @@ under [What stays open](#what-stays-open).
 - **The devices' crate's other sums past 64 bits**, done: `tap_row` and the
   strap stack under it, a row's gates, pitches and span, the guard rings'
   columns, `via`, `row_regions`, `enclose_rects`, `at_least` and `via_pad`
-  refuse past 64 bits by the crate's checked sums (!1481, !1494), within -2 to
-  +3 % of main's time but `cuts`' 2 %, every answer and refusal main's on
-  100,000 random calls of each.
+  refuse past 64 bits by the crate's checked sums (commit 3824282e1, commit
+  33a6db512), within -2 to +3 % of main's time but `cuts`' 2 %, every answer and
+  refusal main's on 100,000 random calls of each.
 
 - **The pins' cover within one layer and net**, done: each group that eight pins
   or more read is indexed once by the crate `relaxed_room`'s `Near`, in the
@@ -3582,16 +3582,16 @@ under [What stays open](#what-stays-open).
   scan's: 40,000 pins on one layer and net take 45 ms where they took 1,164.
 
 - **The fingers' runs read against every diffusion of the cell** (fingers.rs's
-  `recognised`), done: the runs index the flat cell's diffusion (`Bands`,
-  !1378), a cell's own polys, regions and implants are indexed (`RectIndex`,
+  `recognised`), done: the runs index the flat cell's diffusion (`Bands`, Commit
+  d567289dd), a cell's own polys, regions and implants are indexed (`RectIndex`,
   `MosfetIndex`), and the matching report builds the modules once for every
   sibling (`read_with_modules` and its kin), so that 10,000 distinct tested
   siblings take 1.61 s where they took 153.3 s. The two scans that it left are
   under [What stays open](#what-stays-open).
 
 - **The rows' result message serialized at each placing again**
-  (`Layout._place_again`, about 2.8 ms a draw on buck_stage, !1266): gone with
-  step 8, as the program makes the message itself.
+  (`Layout._place_again`, about 2.8 ms a draw on buck_stage, commit 4b4703c89):
+  gone with step 8, as the program makes the message itself.
 
 - **block_golden.py's reading half,** done at 12c: its `--drawing`, `--cells`
   and `--circuit` mode, `Drawn` and `read`, and block_golden_test.py's tests of
@@ -3618,10 +3618,10 @@ under [What stays open](#what-stays-open).
   reproduce CPython's startup checks, text-I/O environment, surrogate escapes,
   ..." rules out (19c, 19d): a message writes a path with lossy U+FFFD.
 
-- **The fixture generators' models** (!1406, Sol's review), done: the six that
-  carried them read the processes' descriptors, and the checks' record_readings
-  and recordings tests, which simulate, carry the models themselves. Their
-  kernel is under [What stays open](#what-stays-open).
+- **The fixture generators' models** (commit eb8107bf0, Sol's review), done: the
+  six that carried them read the processes' descriptors, and the checks'
+  record_readings and recordings tests, which simulate, carry the models
+  themselves. Their kernel is under [What stays open](#what-stays-open).
 
 ## What stays open
 
@@ -3672,7 +3672,7 @@ port are [cpython_shaped_helpers.md](../cpython_shaped_helpers.md)'s.
   bytes alone (18f's gate). One MR rewrites them together, with the follow-ups
   below that wait on the same files, such as fingers.py's and dummies.py's
   comments, programs.py's raising of `ToolError` and core_extension.rs's
-  `fingerprint`, as procedural_layouts.md's citations were (!896).
+  `fingerprint`, as procedural_layouts.md's citations were (commit 7fcc3a5c5).
 
 - **graph_messages.py's `Unheld`** (18c): its docstring says that the lowering's
   caller refuses the request that holds it, a LayoutError in its words
@@ -3691,9 +3691,9 @@ port are [cpython_shaped_helpers.md](../cpython_shaped_helpers.md)'s.
   or the tie's case (draw/lowering_cases/'s
   `a_tie_between_an_escape_and_the_edge_takes_the_smaller_cell`): no test of the
   lowering's, Rust's or Python's, fails with the cell's box weighing 1 nm of
-  wire a nm in place of 100 (!1544's review), as the tie's case ties at 1 too. A
-  fixture of real placement where a larger box buys a wire saving between 1 and
-  100 times its growth tells them apart.
+  wire a nm in place of 100 (commit 787f8d263), as the tie's case ties at 1 too.
+  A fixture of real placement where a larger box buys a wire saving between 1
+  and 100 times its growth tells them apart.
 
 - **A case where the proof alone holds an object's own space,** with the next MR
   that edits the proof's check of it (passes/proofs.rs's `declared`) or the open
@@ -3726,7 +3726,7 @@ port are [cpython_shaped_helpers.md](../cpython_shaped_helpers.md)'s.
   refuses only within the last few hundred nm of i64::MAX, and long before that
   a long gate or array exhausts memory, as the drawing draws it whole: under a 4
   GB cap a gate 10 m long (1e10 nm) failed to allocate where one 0.1 m long drew
-  (!1481's re-check, through rows/building.rs' `redrawn`), and a ring taller
+  (commit 3824282e1, through rows/building.rs' `redrawn`), and a ring taller
   than 64 bits whose spans each fit does the same (rows/rings.rs' comment says
   so). A guard is a limit on the lengths that a declaration or a recorded cell
   may state, a rule of its own, which sign-off's redraw
@@ -3734,25 +3734,25 @@ port are [cpython_shaped_helpers.md](../cpython_shaped_helpers.md)'s.
   `planning::group` would then read. With it, or the next MR that edits
   sources.rs: its `shiftable` and `shifted` as the rows crate's new
   `checked_shifted`, and its comment that the rows crate "doesn't check", which
-  !1481 made dated.
+  Commit 3824282e1 made dated.
 
 - **The matched cuts' shapes read twice** in `signoff_cells`, for their findings
   (`measured`, the shapes that touch each cut's reach) and for their judgements
-  (`matched_judgements`, those that overlap it), as base read them (!1277): each
-  reads the enclosure layers where both run, the judgements only where cuts were
-  found (program.rs's `cuts_found`) and the findings only where the hazard gives
-  limits; the cuts' discovery reads its own (`find_matched_cuts`). On the 62
-  sign-off actions of the blocks and the framework tests, the program optimized
-  and run by hand, best of five: the second reading of the layers' shapes and
-  nets costs 47 ms of the actions' 22.1 s, at most 6.1 ms in one (buck_stage's
-  on sky130A, of 244 ms), and the two loops of queries and enclosures 30 and 45
-  ms, which one query would share only in part. Read once, the layers held by
-  `Cells` as its matched cuts are, both enclosures of one query, each of its own
-  shapes (the touching ones and the overlapping ones), the judgements' shortcut
-  of a net without shapes kept before the cut is grown; with the next MR that
-  edits the crate, as an edit of it reruns the report actions of the programs
-  that link it, every block's sign-off report and its matching report (through
-  `matching_check_rust`).
+  (`matched_judgements`, those that overlap it), as base read them (commit
+  0074b68c0): each reads the enclosure layers where both run, the judgements
+  only where cuts were found (program.rs's `cuts_found`) and the findings only
+  where the hazard gives limits; the cuts' discovery reads its own
+  (`find_matched_cuts`). On the 62 sign-off actions of the blocks and the
+  framework tests, the program optimized and run by hand, best of five: the
+  second reading of the layers' shapes and nets costs 47 ms of the actions' 22.1
+  s, at most 6.1 ms in one (buck_stage's on sky130A, of 244 ms), and the two
+  loops of queries and enclosures 30 and 45 ms, which one query would share only
+  in part. Read once, the layers held by `Cells` as its matched cuts are, both
+  enclosures of one query, each of its own shapes (the touching ones and the
+  overlapping ones), the judgements' shortcut of a net without shapes kept
+  before the cut is grown; with the next MR that edits the crate, as an edit of
+  it reruns the report actions of the programs that link it, every block's
+  sign-off report and its matching report (through `matching_check_rust`).
 
 - **The two quadratic scans that the fingers' runs left** (fingers.rs's
   `recognised`): `matching_measures::contact_places` (48 % of `measured`
@@ -3809,7 +3809,7 @@ port are [cpython_shaped_helpers.md](../cpython_shaped_helpers.md)'s.
   extension throughout, as high_voltage_wells_report.rs names
   high_voltage_wells.py, and signoff/python_int.rs names it too, as do the
   schemas' comments of ledare/pdk/signoff.proto's `HighVoltageWells` and of
-  high_voltage_wells_report.proto (!1355's review). An edit of the crate, the
+  high_voltage_wells_report.proto (commit 8cb21ac42). An edit of the crate, the
   program or the report's schema reruns every block's high-voltage wells'
   reports, of signoff.proto every check that reads it, and of python_int.rs
   every program that links it, so the next MR that edits each names the crate in
@@ -3821,9 +3821,9 @@ port are [cpython_shaped_helpers.md](../cpython_shaped_helpers.md)'s.
   crate's opening pointing to the deleted module's docstring for what the check
   holds, which verification.md's entry on the hot carrier check says meanwhile;
   hot_carriers_report.rs and hot_carriers_report.proto, signoff/python_int.rs,
-  signoff/channels.py and hot_carriers_reading.py name it too, as do (!1360's
-  review) ledare/pdk/signoff.proto's `HotCarriers`, the PDKs' sign-off and
-  estimates files (gf180mcuD_signoff.txtpb, sky130A_signoff.txtpb,
+  signoff/channels.py and hot_carriers_reading.py name it too, as do (commit
+  fcb4c4edb's review) ledare/pdk/signoff.proto's `HotCarriers`, the PDKs'
+  sign-off and estimates files (gf180mcuD_signoff.txtpb, sky130A_signoff.txtpb,
   gf180mcuD_estimates.txtpb, sky130A_estimates.txtpb),
   ledare/schematic/intents.py's `AgingCritical` and the crate's nd.rs. An edit
   of the crate, the program or its report reruns every block's hot carrier
@@ -3844,7 +3844,7 @@ port are [cpython_shaped_helpers.md](../cpython_shaped_helpers.md)'s.
   ledare/spec/conditions.py and ledare/sim/tolerances.py name voltages.py or
   diode_bias.py, and so do blocks/cdac/requirements/sar_adc.bzl's comment of the
   lifetimes and signoff/pool_program.py's `_unread`, of voltages.py's `pool_of`
-  (!1365's review). An edit of each reruns the actions that read it, every
+  (commit a8089ebe8). An edit of each reruns the actions that read it, every
   block's of the protos and of conditions.py, of pool_program.py every block's
   poly currents' and narrow poly's reports and arguments, which their Python
   programs import, and of sar_adc.bzl the analysis of the blocks that load it,
@@ -3945,7 +3945,7 @@ port are [cpython_shaped_helpers.md](../cpython_shaped_helpers.md)'s.
   the earlier cells' shapes cloned as now and borrowed: 21.7 s and 25.9 s of
   2,500 cells, 125.6 s and 102.0 s of 5,000, 555.0 s and 546.5 s of 10,000, so
   that the clone of `others`, which this entry first named, costs nothing that
-  shows, and borrowing was dropped. !1292's re-check's 33, 52 and 87 ms at
+  shows, and borrowing was dropped. Commit 7098ef9e9's 33, 52 and 87 ms at
   2,500, 5,000 and 10,000 cells were the drawing program's own work to the
   lowering once its names were indexed, apart from the placement. The plan: each
   check of a placement reads only the earlier cells within the rules' reach of
@@ -4021,13 +4021,13 @@ port are [cpython_shaped_helpers.md](../cpython_shaped_helpers.md)'s.
   so. That MR moves the crate `eda` into `fill/` too (step 9), which reruns the
   fill's, LVS's and the extraction's programs.
 
-- **The fixture generators' simulator kernel** (!1406, Sol's review): seven of
-  the 22 checks' fixture generators, conformance's and those of diode_bias,
-  electromigration, high_voltage_wells, hot_carriers, resistor_currents and
-  voltages, carry the solver kernel and ngspice in their runfiles, though none
-  simulates: the pool checks' read their readings as recorded, and
-  electromigration's and conformance's never simulated. A change of the kernel
-  or of ngspice reruns them, their outputs the same bytes.
+- **The fixture generators' simulator kernel** (commit eb8107bf0, Sol's review):
+  seven of the 22 checks' fixture generators, conformance's and those of
+  diode_bias, electromigration, high_voltage_wells, hot_carriers,
+  resistor_currents and voltages, carry the solver kernel and ngspice in their
+  runfiles, though none simulates: the pool checks' read their readings as
+  recorded, and electromigration's and conformance's never simulated. A change
+  of the kernel or of ngspice reruns them, their outputs the same bytes.
 
   The kernel is data of `//ledare/sim:kernel_lib`, and ngspice of the kernel and
   of `//ledare/sim:simulator`, which the generators reach through about 36
@@ -4181,7 +4181,7 @@ Each closed in the step that made it untrue, or in step 18:
   done for the drawn and filled layouts' GDS and the fill's and LVS's tools
   (10b, 11a) and the extraction's (11d); its claims of the deleted callers in
   the past tense, each with what calls the code now, and "Python retains the
-  block APIs" as "No block API is Python" (18d, !1707).
+  block APIs" as "No block API is Python" (18d, commit 5a795b02d).
 - layout_library.md, "A value type's data may be in both languages, ...":
   carried to [cpython_shaped_helpers.md](../cpython_shaped_helpers.md), whose
   steps 3 and 5 revise its value-type contract and its mirrored-method
@@ -4198,7 +4198,7 @@ Each closed in the step that made it untrue, or in step 18:
 - routing.md, "A block's stick diagram is drawn by a chain of build actions,
   ...", at step 7: the drawing step's program. Done at 7b, with the subcells'
   and the procedural layouts' entries that name it, and the drawing program as
-  the lowering's caller (18c, !1704).
+  the lowering's caller (18c, commit c18143c6e).
 - layout_library.md's entries on the golden tests, at step 12, where they named
   the Python that hashes and updates: a block's own golden test's program at
   12a, golden_update's at 12b and the others' at 12c, done; golden.py's mentions
@@ -4206,7 +4206,7 @@ Each closed in the step that made it untrue, or in step 18:
 - verification.md, "The checks that read the electromigration check's pool,
   ...", as its programs moved: at 16c, 16d and 16g, done; the pool's `Given` and
   `Simulations`, bound to their benches by signoff/pool_simulations.py (18a,
-  !1706).
+  Commit c2886da35).
 - verification.md, "Resistances between terminals come from a sparse
   factorization of the net's network.", at 16a: done, every check that factors
   with faer (18a).
@@ -4237,8 +4237,8 @@ of its own. layout_library.md's "Layouts are rendered to PNG by KLayout's view,
 1. **Which GDS crate** (Decided 10). Answered by step 0a: `gdsii`, which
    [layout_library.md, "GDS and rendering"](../../decisions/layout_library.md#gds-and-rendering)
    records with the rejected candidates ("GDS's records are framed, and its
-   reals converted, by the gdsii crate, ..."); the trial's measurements are in
-   its MR, !1150.
+   reals converted, by the gdsii crate, ..."). Commit b55ff0491 contains the
+   trial implementation.
 
 2. **Sign-off's tolerance and its solver** (Decided 8). Which sparse solver from
    crates.io, chosen by trial as the GDS crate was (Open question 1), on the

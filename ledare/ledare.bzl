@@ -3096,7 +3096,7 @@ def _drawer_reference(info, path, draws = True):
         program, which `files` then holds: a tool that reads the reference
         alone, as the matching check reads its generator, is given the
         program's path but not the program, so that an edit of the program
-        reruns none of its actions (Sol's review of !1379).
+        reruns none of its actions (commit d5eedcf6d).
 
     Returns:
       A struct of `reference`, `files`, and `runfiles` (the drawing program's
@@ -6207,7 +6207,7 @@ _POOL_CHECKS = {
         cells = True,
         children = True,
         # The action's peak in Bazel's execution log, at most 553 MB over
-        # the 57 reports (the Miller OTA's on gf180mcuD, !333).
+        # the 57 reports (the Miller OTA's on gf180mcuD, commit 1ac7d29a4).
         memory = 1024,
         mnemonic = "LedareElectromigrationReport",
         progress_message = "Measuring the current in the wires of %{label}",
@@ -7456,7 +7456,7 @@ def _sweep_arguments_impl(ctx):
 
     # The block's own figures for its devices' transients, by which its
     # `volts` column counts the voltages as its voltage test holds them
-    # (decided by the user on !380), with why, as the test gets them.
+    # (decided by the user on commit ca077a802), with why, as the test gets them.
     args += transient_figure_arguments(info.transient_figures, info.processes)
 
     # The children on each process, and whose code each other block that

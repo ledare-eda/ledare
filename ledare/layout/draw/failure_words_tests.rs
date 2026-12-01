@@ -226,7 +226,7 @@ fn the_statements_calls_are_scanned_once() {
     // brackets open, the first of a string to the scan that starts there,
     // before 100,000 bytes: each statement's place found of one scan of the
     // text, where scanning from each read the text to its end 64 times over
-    // (Sol's review of !1362).
+    // (commit 2e3a464f4).
     const N: usize = 64;
     let mut text = String::new();
     for _ in 0..N {

@@ -706,7 +706,7 @@ modules {
 # crossed maps each to itself, a symmetry, which would make the pair one
 # to declare symmetric. The search for one finds it at its 1250th try, but
 # gives up after 1000, so that the mirrored pair stands. (The case of the
-# review of !788.)
+# Commit 2583184cf.)
 modules {
   name: "unpaired"
   kind: MANUFACTURABLE

@@ -1228,7 +1228,7 @@ rust_binary(
 # fixtures in their process by it, as the blocks' tests do: test-only, so
 # that no library or binary there, a directory that the layering doesn't
 # list, can take it, as the build refuses a target that isn't test-only one
-# that is (Sol's review of !1415; ledare/tests/script_layout_test's
+# that is (commit afcbb585b; ledare/tests/script_layout_test's
 # draws_untested_test holds it); and for the stick cases' tests, which run
 # it as a process on the cases, as data, linking nothing of draw/'s, which
 # stick/cases' draw_dependency_test holds: no target there but a test

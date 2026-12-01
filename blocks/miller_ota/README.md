@@ -131,7 +131,7 @@ other plate is on `inn`, and below it, to the array.
   and CC by the mismatch that Ledare reads from GF's matching figure (its
   qualification table's notes); neither moves the offset, a DC operating point
   at which RZ, in series with CC, carries no current: RZ's estimate moved the
-  3-sigma offset by less than one part in 10^10 (!319).
+  3-sigma offset by less than one part in 10^10 (commit a333586f9).
 - **Supply current: the bias current times 1 + `tail_ratio` + `source_ratio`,
   within 20 %**, which checks that the copies of M8 are current sources; **and
   at most 560 µA**, what the folded cascode draws for the same stage on
@@ -796,16 +796,16 @@ What they draw, and why:
   frames' boxes, wells included. At 5 µm between the envelopes, the wells 4.14
   µm apart, the pair's well-edge sums were 0.23 and 0.244, 0.0143 apart against
   a tolerance of 0.0149; at 5.86 µm they are 0.202 and 0.214, 0.0114 apart
-  against 0.0143, in today's layout (Matching; 0.210 and 0.222 before !407,
-  0.223 and 0.235 before step 8c, 0.222 and 0.233 with the frames aligned at
-  their tops, 0.228 and 0.240 at the least widths). The routing alone needs
-  less. So the bias mirror's M7 stands in a well apart from M8's and M5's, which
-  the same well, GF180MCU's MP.13 as one connected n-well, refuses; its group
-  asks for no same well (Matching). Measured on today's layout, a band of n-well
-  across the gap at the core's well's top joins the wells and passes the rule,
-  but leaves M7's well edges and distance as they were and takes the pair apart
-  by 0.0138 against 0.0144 at 1 µm tall, 0.0140 and 0.0141 against 0.0144 at 2
-  and 3 µm, 96 to 98 % of its tolerance; a band 6 µm tall (0.0151 against
+  against 0.0143, in today's layout (Matching; 0.210 and 0.222 before commit
+  f64649eed, 0.223 and 0.235 before step 8c, 0.222 and 0.233 with the frames
+  aligned at their tops, 0.228 and 0.240 at the least widths). The routing alone
+  needs less. So the bias mirror's M7 stands in a well apart from M8's and M5's,
+  which the same well, GF180MCU's MP.13 as one connected n-well, refuses; its
+  group asks for no same well (Matching). Measured on today's layout, a band of
+  n-well across the gap at the core's well's top joins the wells and passes the
+  rule, but leaves M7's well edges and distance as they were and takes the pair
+  apart by 0.0138 against 0.0144 at 1 µm tall, 0.0140 and 0.0141 against 0.0144
+  at 2 and 3 µm, 96 to 98 % of its tolerance; a band 6 µm tall (0.0151 against
   0.0145), the wells joined along their whole height (0.115 against 0.014), or
   the gap closed, which also leaves no room for its lanes, fails the pair; and
   M7's rows in the core's well, as sky130A's picture draws them, would mean
@@ -857,8 +857,8 @@ What they draw, and why:
 - **gf180mcuD's frames align at their bottom rails**, so that `vss`'s run along
   their line lands on all three and each frame stands as tall as its own routing
   needs; aligned at their tops the core stood as tall as the second stage: the
-  cell was 3.30 µm taller as !262 drew it, and 2.12 µm taller with its bottom
-  rails level too
+  cell was 3.30 µm taller as commit b542cbaf7 drew it, and 2.12 µm taller with
+  its bottom rails level too
   ([The bottom rails on one line](#the-bottom-rails-on-one-line)).
 
 - **On gf180mcuD `vdd`'s step to the second stage's top rail lands on the core's
@@ -892,18 +892,18 @@ What they draw, and why:
   joined the three top-edge pins with a trunk across the cell on both PDKs: a
   scratch parent that placed the block, the inputs and `ibias` its ports, joined
   each at y = 25.92 µm on gf180mcuD and 30.63 µm on sky130A, the trunk's middle
-  (measured at !293; no test pinned it). On sky130A's adopted layout (14.615 ×
-  26 µm CC, `compensation_gap = 0`), the compensation's `m4` stands below the
-  cell's top edge at y = 31.155 µm: CC's `n` plate reaches y = 29.865 µm (1.290
-  µm short) and `out`'s column reaches y = 30.065 µm (1.090 µm short; `capm`
-  reaches 30.100 µm, 1.055 µm short), against 29.805 µm (1.325 µm short of
-  31.130 µm) with the 19.5 µm square CC before it. Matching CC's height to the
-  core's (14.115 × 26.915 µm) put `out`'s `m4` at y = 31.120 µm, only 0.035 µm
-  short of the edge, so CC stops at 26 µm. Earlier, before the well tap between
-  the tail and the pair stood the edge 0.57 µm higher (to 31.04 µm, with `out`'s
-  column at 30.165 µm and CC's `n` plate at 29.965 µm, 0.875 µm short), it had
-  been 0.305 µm short, less than an `m4` wire and its spacing, and the trunk
-  found no room on sky130A (proposals/framework_feedback.md, "A parent's
+  (measured at commit 3b891e2f4; no test pinned it). On sky130A's adopted layout
+  (14.615 × 26 µm CC, `compensation_gap = 0`), the compensation's `m4` stands
+  below the cell's top edge at y = 31.155 µm: CC's `n` plate reaches y = 29.865
+  µm (1.290 µm short) and `out`'s column reaches y = 30.065 µm (1.090 µm short;
+  `capm` reaches 30.100 µm, 1.055 µm short), against 29.805 µm (1.325 µm short
+  of 31.130 µm) with the 19.5 µm square CC before it. Matching CC's height to
+  the core's (14.115 × 26.915 µm) put `out`'s `m4` at y = 31.120 µm, only 0.035
+  µm short of the edge, so CC stops at 26 µm. Earlier, before the well tap
+  between the tail and the pair stood the edge 0.57 µm higher (to 31.04 µm, with
+  `out`'s column at 30.165 µm and CC's `n` plate at 29.965 µm, 0.875 µm short),
+  it had been 0.305 µm short, less than an `m4` wire and its spacing, and the
+  trunk found no room on sky130A (proposals/framework_feedback.md, "A parent's
   `connect` across a block needs a free `m4` lane below the edge that its pins
   reach, ...").
 
@@ -1017,19 +1017,19 @@ second stage's 0.377 mA and the supplies' 0.501 to 0.521 mA, the most at ff and
 
 The pictures drew every wire at its layer's least width, with one cut where each
 landed, and `known_overcurrents` listed 13 shortfalls on gf180mcuD, until step 7
-of proposals/done/electromigration.md (!262). The parameters state the widths
-now (`parameters/gf180mcuD.txtpb`):
+of proposals/done/electromigration.md (commit b542cbaf7). The parameters state
+the widths now (`parameters/gf180mcuD.txtpb`):
 
 - **`wire_width`, 0.9 µm**: `vdd`'s and `vss`'s wires from `m2` up, and `out`'s
   on `m2` and `m3` (`width(("vdd", "vss"), 900)` and
-  `width("out", 900, layers=("m2", "m3"))` in `techniques`, !260). Two 0.26 µm
-  cuts 0.26 µm apart, in pads 0.06 µm beyond them, need 0.9 µm, so where two
-  such wires meet the lowering draws 2 x 2 cuts; at 0.88 µm each would be one.
-  `out`'s run onto CC's bottom plate, terminal b, is `m5` within the plate's
-  0.44 µm window, which a 0.9 µm wire doesn't fit, and carries no DC current, so
-  the width leaves `m4` and `m5` out, and the via up to it is one cut, its pads
-  on them narrow. Its lane to CC, its feed and its column K, is `m4` at its
-  least too (see [`out`'s lane on m4](#outs-lane-on-m4)).
+  `width("out", 900, layers=("m2", "m3"))` in `techniques`, commit c6f0367c9).
+  Two 0.26 µm cuts 0.26 µm apart, in pads 0.06 µm beyond them, need 0.9 µm, so
+  where two such wires meet the lowering draws 2 x 2 cuts; at 0.88 µm each would
+  be one. `out`'s run onto CC's bottom plate, terminal b, is `m5` within the
+  plate's 0.44 µm window, which a 0.9 µm wire doesn't fit, and carries no DC
+  current, so the width leaves `m4` and `m5` out, and the via up to it is one
+  cut, its pads on them narrow. Its lane to CC, its feed and its column K, is
+  `m4` at its least too (see [`out`'s lane on m4](#outs-lane-on-m4)).
 - **`rail_width`, 0.9 µm**: every tap row's `m1` rail that carries current, from
   0.38 µm, so that a strap's landing on it is 2 x 2 cuts too; the second stage's
   middle well tap's, since 8b-1, which carries none, at its least (`UNLOADED`;
@@ -1041,7 +1041,7 @@ now (`parameters/gf180mcuD.txtpb`):
   its step does now ([The pictures](#the-pictures)).
 
 The worst ratio of each to its limit, of every condition and pin, before and
-after !262 (the frames then aligned at their tops;
+after commit b542cbaf7 (the frames then aligned at their tops;
 [The bottom rails on one line](#the-bottom-rails-on-one-line) gives what moved
 since):
 
@@ -1087,14 +1087,15 @@ the limits hold a current, keeps each side near its balanced current: on
 gf180mcuD the mirror's diode side's `via2` (`x`) carries 0.36 of its limit
 rather than 0.34 at `idle`, and `vdd`'s `m1` 0.67 rather than 0.66; on sky130A
 `out`'s `m2` 0.25 rather than 0.23, averaged in one direction; the worst stays
-0.86 and 0.60 (on the layout of !268, whose frames align at their bottom rails).
-The inputs held apart, open loop, a loop saturated for good, which the stage's
-input range keeps it from, put twice its current through the diode side for good
-(`x`'s `via2` at 0.69 on the layout before !268), which is why the spec declares
-the slewing rather than a state held apart. Its 75 transients a PDK take 37 s of
-action time on gf180mcuD and 180 s on sky130A; the test solves every time of the
-period, 49 s on gf180mcuD and 34 s on sky130A at a load of 7 to 14, 58 and 39 s
-at a suite's load near 40, so its size is medium (BUILD.bazel).
+0.86 and 0.60 (on the layout of commit 18d176680, whose frames align at their
+bottom rails). The inputs held apart, open loop, a loop saturated for good,
+which the stage's input range keeps it from, put twice its current through the
+diode side for good (`x`'s `via2` at 0.69 on the layout before commit
+18d176680), which is why the spec declares the slewing rather than a state held
+apart. Its 75 transients a PDK take 37 s of action time on gf180mcuD and 180 s
+on sky130A; the test solves every time of the period, 49 s on gf180mcuD and 34 s
+on sky130A at a load of 7 to 14, 58 and 39 s at a suite's load near 40, so its
+size is medium (BUILD.bazel).
 
 The cell was 65.10 × 34.19 µm, 2226 µm², from 63.82 × 30.31 µm, 1934 µm², 15.1 %
 more, against 3500 µm²; 2021 µm² since the frames align at their bottom rails,
@@ -1108,7 +1109,7 @@ each, 1.56 µm taller, and its lane between the second stage and the compensatio
 ([`out`'s lane on m4](#outs-lane-on-m4)).
 
 The spec after layout on gf180mcuD, the worst of each measurement over its
-conditions, before and after !262:
+conditions, before and after commit b542cbaf7:
 
 |  | Before | After | Limit |
 | -- | -: | -: | -: |
@@ -1154,8 +1155,8 @@ current figure per µm of their width ...").
 
 ### The bottom rails on one line
 
-!262's widths left the core's ground rail setting the cell's bottom on
-gf180mcuD. The frames stood aligned at their top rows, so that the top rails
+Commit b542cbaf7's widths left the core's ground rail setting the cell's bottom
+on gf180mcuD. The frames stood aligned at their top rows, so that the top rails
 stood level for `vdd`'s `m2` run between them, and `vss`'s lane E stepped from
 the second stage's ground rail down to the core's, a line below it in the
 picture: two 0.9 µm `m2` runs and their 0.28 µm space, 1.18 µm (0.56 µm at the
@@ -1171,7 +1172,7 @@ probes over `draw_miller_ota`):
 
 | Frames aligned at | The bottom rails | The top rails | Cell | Lowerings |
 | -- | -- | -- | -- | -- |
-| their tops (!262) | a step, E, 1.18 µm | one `m2` run, level | 65.10 × 34.19 µm, 2226 µm² | 17 |
+| their tops (commit b542cbaf7) | a step, E, 1.18 µm | one `m2` run, level | 65.10 × 34.19 µm, 2226 µm² | 17 |
 | their tops | one `m2` run, level | one `m2` run, level | 65.10 × 33.01 µm, 2149 µm² | 13 |
 | their bottom rails, RZ's tap's too | one `m2` run, level, on to RZ's tap | a step, G, 2.4 µm | 65.43 × 30.89 µm, 2021 µm² | 5 |
 
@@ -1182,19 +1183,20 @@ probes over `draw_miller_ota`):
   that holds the run. 1.18 µm less tall, 77 µm² smaller, but the core still
   stands as tall as the second stage.
 - **Aligned at their bottom rails** (`align=("ground", "ground2", "rz")`), the
-  layout's since !268: each frame stands as tall as its own routing needs, the
-  core 28.48 µm, 3.47 µm less than as !262 drew it and 2.29 µm less than with
-  the bottom rails level at the tops; the second stage, the tallest, sets the
-  cell's height, its top rail 2.4 µm above the core's, and the inputs' crossing
-  above the core's top rail stands below the cell's top. `vdd` steps between the
-  top rails on a lane of its own, G (see [The pictures](#the-pictures) for its
-  place), `vss` runs on one line from the core's ground rail by the second
-  stage's to RZ's tap's, its lanes E and M gone, and `y` straight into RZ along
-  the line above, its lane J gone. Against !262's layout, 3.30 µm less tall and
-  0.33 µm wider, for G: 205 µm², 9.2 %, smaller; against the bottom rails level
-  at the tops, 2.12 µm less tall, 128 µm² smaller. `y`'s run stands within RZ's
-  terminal, 0.14 µm above where `vss`'s run below it would let it, which lifts
-  the second stage's driver 0.115 µm.
+  layout's since commit 18d176680: each frame stands as tall as its own routing
+  needs, the core 28.48 µm, 3.47 µm less than as commit b542cbaf7 drew it and
+  2.29 µm less than with the bottom rails level at the tops; the second stage,
+  the tallest, sets the cell's height, its top rail 2.4 µm above the core's, and
+  the inputs' crossing above the core's top rail stands below the cell's top.
+  `vdd` steps between the top rails on a lane of its own, G (see
+  [The pictures](#the-pictures) for its place), `vss` runs on one line from the
+  core's ground rail by the second stage's to RZ's tap's, its lanes E and M
+  gone, and `y` straight into RZ along the line above, its lane J gone. Against
+  commit b542cbaf7's layout, 3.30 µm less tall and 0.33 µm wider, for G: 205
+  µm², 9.2 %, smaller; against the bottom rails level at the tops, 2.12 µm less
+  tall, 128 µm² smaller. `y`'s run stands within RZ's terminal, 0.14 µm above
+  where `vss`'s run below it would let it, which lifts the second stage's driver
+  0.115 µm.
 
 The size variants that draw on gf180mcuD (`framework_tests`) are 4 to 10 %
 smaller: the input pair's fingers doubled 2517 µm² (from 2784), its length
@@ -1250,15 +1252,15 @@ What moved, on gf180mcuD:
 ### `out`'s lane on m4
 
 On gf180mcuD `out`'s lane to CC, its feed from M6's drains' track and its column
-K, is `m4` (!272), which `out`'s width, `layers=("m2", "m3")`, leaves at its
-least, and its via up to CC's terminal on `m5` stands on K's top, from which the
-`m5` run goes on to the terminal. The feed rises to `m4` through a via stacked
-on the track's end contact's via (its `m2` stub has no length), as a collector's
-contact joins its track's layer alone. The lane carries only what charges CC,
-which a DC state doesn't, so at 0.9 µm on `m2` and `m3`, as !262 drew it, it
-only made the cell wider. The lowering keeps the via's `m4` pad the capacitor
-rules' space, 1.2 µm, from CC's bottom plate, `m4` too, as it kept the hop's via
-before.
+K, is `m4` (commit b69545f62), which `out`'s width, `layers=("m2", "m3")`,
+leaves at its least, and its via up to CC's terminal on `m5` stands on K's top,
+from which the `m5` run goes on to the terminal. The feed rises to `m4` through
+a via stacked on the track's end contact's via (its `m2` stub has no length), as
+a collector's contact joins its track's layer alone. The lane carries only what
+charges CC, which a DC state doesn't, so at 0.9 µm on `m2` and `m3`, as commit
+b542cbaf7 drew it, it only made the cell wider. The lowering keeps the via's
+`m4` pad the capacitor rules' space, 1.2 µm, from CC's bottom plate, `m4` too,
+as it kept the hop's via before.
 
 - **The cell**: 64.01 × 30.89 µm, 1977.3 µm², from 65.425 × 30.89 µm, 2021.0
   µm²: 1.415 µm narrower, 43.7 µm² (2.16 %) smaller. The gap between the second
@@ -1326,12 +1328,12 @@ which its descriptor gives. The sky130A core's tail row, M5 with M8, the middle
 of its three PMOS rows between its top tap row and the well tap below the pair,
 was 8.18 µm from its taps (8.29 µm by step 1's probe, 10.19 µm by the rows'
 measure before step 5a). A well tap between the tail and the pair (`well_tail`),
-its rail landing on `vdd`'s straps D and V, holds it (5b-2, !293). gf180mcuD's
-tap rows meet its 20 µm, the worst M7's 9.48 µm, 0.47 of it, and its picture is
-its own, so it has none ([decisions/blocks.md](../../docs/decisions/blocks.md),
-"Where one construction draws a block on both PDKs, its tap rows go on both,
-..."). The sign-off test (`:miller_ota_sky130A_signoff`) holds the sky130A cell
-to 6 µm.
+its rail landing on `vdd`'s straps D and V, holds it (5b-2, commit 3b891e2f4).
+gf180mcuD's tap rows meet its 20 µm, the worst M7's 9.48 µm, 0.47 of it, and its
+picture is its own, so it has none
+([decisions/blocks.md](../../docs/decisions/blocks.md), "Where one construction
+draws a block on both PDKs, its tap rows go on both, ..."). The sign-off test
+(`:miller_ota_sky130A_signoff`) holds the sky130A cell to 6 µm.
 
 - **The tap distance** of each sky130A row, its furthest point's, by the shared
   tap geometry (ledare/layout/rows/taps/taps.py):
@@ -1466,8 +1468,8 @@ before the compensation (`compensation_extra_gap`). Those fields went with them
 (decisions/blocks.md, "A parameter that no layout of the block draws is deleted
 from its proto"), and with them the composition sweeps, whose results are below;
 the repaired plans were `framework_tests/miller_ota_routing_test.py`'s own,
-until !230 deleted the engine, its API (`Layout.rows`, `Layout.stack`, plans)
-and that test.
+until commit 6e86266a7 deleted the engine, its API (`Layout.rows`,
+`Layout.stack`, plans) and that test.
 
 ### Complete composition at fixed device sizes
 
@@ -1548,7 +1550,7 @@ pinned the parameters only) report corridor arm/via conflicts; the evaluator
 does not search for a repair. All six newly failing variants had explicit
 repairs using the plan API, retained in
 `framework_tests/miller_ota_routing_test.py`, a test of the plan API rather than
-of this block, until !230 deleted both:
+of this block, until commit 6e86266a7 deleted both:
 
 | Size variant | Authored repair |
 | -- | -- |
@@ -2051,17 +2053,17 @@ per member in one mirrored row can't give (ABBA BAAB, four places per member, as
 the folded cascode's mirror, would; the block doesn't try it, as every
 measurement after layout here is of these rows). The pair's well-edge sums are
 0.202 and 0.214 on gf180mcuD, 0.0114 apart against a tolerance of 0.0143 (0.210
-and 0.222 before !407, 0.0119 apart against 0.0144; 0.223 and 0.235 before step
-8c's metal around the matched contacts, against 0.0147; 0.222 and 0.233 with the
-frames aligned at their tops, 0.228 and 0.240 at the least widths; 0.13 and 0.14
-in the rows engine's layout, whose core's well reached further past the pair),
-0.218 each on sky130A (0.219 without its well tap between the tail and the
-pair). They meet no unrelated conductors, as the pictures keep their rows clear
-(`clear`), and in the rows engine's layouts each was in a group whose columns
-were clear: `vss`'s and `out`'s columns, which crossed the pair's gates (14.1 %
-of each member's gate area on sky130A, 4.5 % on gf180mcuD), and `out`'s and
-`vdd`'s, which crossed the mirror's (5.5 % and 10 %), stood beside their rows
-(see
+and 0.222 before commit f64649eed, 0.0119 apart against 0.0144; 0.223 and 0.235
+before step 8c's metal around the matched contacts, against 0.0147; 0.222 and
+0.233 with the frames aligned at their tops, 0.228 and 0.240 at the least
+widths; 0.13 and 0.14 in the rows engine's layout, whose core's well reached
+further past the pair), 0.218 each on sky130A (0.219 without its well tap
+between the tail and the pair). They meet no unrelated conductors, as the
+pictures keep their rows clear (`clear`), and in the rows engine's layouts each
+was in a group whose columns were clear: `vss`'s and `out`'s columns, which
+crossed the pair's gates (14.1 % of each member's gate area on sky130A, 4.5 % on
+gf180mcuD), and `out`'s and `vdd`'s, which crossed the mirror's (5.5 % and 10
+%), stood beside their rows (see
 [Keeping columns off the pair and the mirror](#keeping-columns-off-the-pair-and-the-mirror)).
 
 After layout, the symmetry test compares the drops in the pair's and the
@@ -2113,8 +2115,8 @@ layout, and from the block's sweep through the spec before and after layout
 (`second_stage`). On sky130A the costs in the spec's terms, phase margins,
 frequencies, slew rates and settling times, are at the stage's 1 pF load; the
 geometry, the areas and the couplings don't depend on the load. The rows engine,
-which !230 deleted, is `main`'s at 1803ba2, the merge of the groups proposal's
-train.
+which commit 6e86266a7 deleted, is `main`'s at 1803ba2, the merge of the groups
+proposal's train.
 
 ### 1. The second stage has no place beside the first stage's rows
 
@@ -2266,8 +2268,9 @@ refuses a plan whose pins don't reach them), but it plans every pin over the
 cell's height whatever edge the port names. The rows engine's decisions kept
 "full" as the generator's default so that the golden hashes stayed unchanged, a
 reason of migration, not of design; pins that reach the edge the schematic names
-would be better for every block that names one, as !33/2, !38/2, !36/3 and !40/4
-measured too. The plan's `Port` states the reach.*
+would be better for every block that names one, as commit 09d0bf6fe, commit
+519cf51f0, commit 7d00ab13a and commit e3aa89cb5 measured too. The plan's `Port`
+states the reach.*
 
 The engine plans every pin over the cell's height. The inputs' pins, `inn(L)` at
 -4.68 µm and `inp(R)` at 4.68 µm on sky130A, then run past CC's wire to `out`
@@ -2353,24 +2356,25 @@ the block draws its vias and wires itself.
 The second stage's 300 µA (sky130A) and 360 µA (gf180mcuD) reach `out` through
 straps, tracks and columns of the minimum width, from `vdd`'s pins, like every
 other current. The supply current is 0.6 % lower after layout on both PDKs; the
-spec sees nothing else of it. The pictures that draw it since !229 draw the same
-widths, and the electromigration test (`:miller_ota_gf180mcuD_electromigration`)
-finds what they carry at 125 °C against GF180MCU's limits, the most at ff and
-1.1 of the supply, 1.5 % more than at tt and the nominal supply: `vdd`'s `m3`
-strap, 0.28 µm, 1.86 mA per µm where a parent joins it at one end, 2.78 of its
-limit, `vss`'s 2.67; one `via1` and `via2` where a `vdd` strap lands on the top
-rail, 0.429 mA, 2.38; `vss`'s and `out`'s vias, 0.377 mA, 2.10; the supplies'
-`m2` tracks and `out`'s strap, 2.01; the supplies' `m1` rails, 0.38 µm, 1.63 and
-1.48; and `out`'s `m2` track, which carries half its current to the strap, 1.01.
-`known_overcurrents` listed them, with those figures, until the pictures stated
-widths (`width`, and the rails' `rail_widths`) on gf180mcuD, 0.9 µm, where the
-worst is now 0.86 ([Electromigration](#electromigration)). On sky130A, held to
-SKY130's limits at its use's 90 °C (its standard cells' tech LEF), the same
-least widths pass: its supplies carry less, 0.296 and 0.316 mA in `vss` and
-`vdd` at most, and the limits are higher, 0.29 mA a `via1` and 6.8 mA per µm of
-`m3`, against 0.18 and 0.67 on gf180mcuD. The most, at sf and 1.1 of the supply
-and the low resistances, is one `via1` where a `vss` strap lands on the bottom
-rail, 0.175 mA, 0.60 of its limit, and `vdd`'s on the top rail, 0.56.
+spec sees nothing else of it. The pictures that draw it since commit 1104ded4f
+draw the same widths, and the electromigration test
+(`:miller_ota_gf180mcuD_electromigration`) finds what they carry at 125 °C
+against GF180MCU's limits, the most at ff and 1.1 of the supply, 1.5 % more than
+at tt and the nominal supply: `vdd`'s `m3` strap, 0.28 µm, 1.86 mA per µm where
+a parent joins it at one end, 2.78 of its limit, `vss`'s 2.67; one `via1` and
+`via2` where a `vdd` strap lands on the top rail, 0.429 mA, 2.38; `vss`'s and
+`out`'s vias, 0.377 mA, 2.10; the supplies' `m2` tracks and `out`'s strap, 2.01;
+the supplies' `m1` rails, 0.38 µm, 1.63 and 1.48; and `out`'s `m2` track, which
+carries half its current to the strap, 1.01. `known_overcurrents` listed them,
+with those figures, until the pictures stated widths (`width`, and the rails'
+`rail_widths`) on gf180mcuD, 0.9 µm, where the worst is now 0.86
+([Electromigration](#electromigration)). On sky130A, held to SKY130's limits at
+its use's 90 °C (its standard cells' tech LEF), the same least widths pass: its
+supplies carry less, 0.296 and 0.316 mA in `vss` and `vdd` at most, and the
+limits are higher, 0.29 mA a `via1` and 6.8 mA per µm of `m3`, against 0.18 and
+0.67 on gf180mcuD. The most, at sf and 1.1 of the supply and the low
+resistances, is one `via1` where a `vss` strap lands on the bottom rail, 0.175
+mA, 0.60 of its limit, and `vdd`'s on the top rail, 0.56.
 
 ### 8. Dummies
 
@@ -2421,9 +2425,9 @@ now meet the dummies rule on gf180mcuD too.
 ### 9. The inputs cross the axis at the top of the cell, beside `out`'s columns
 
 *Picture-vocabulary when measured: the rows put every crossing in the channel
-above the top row. From !56 a block's items could place it (`crossing("inp")`,
-the groups proposal's step 2), which this block didn't try; not rows beside
-rows.*
+above the top row. From commit 1edb49733 a block's items could place it
+(`crossing("inp")`, the groups proposal's step 2), which this block didn't try;
+not rows beside rows.*
 
 The pair's row, `M1 M2 | M1 M2`, puts each input on both sides of the axis, so
 the inputs cross it, and the rows put the crossing in the top channel, above the
@@ -2484,7 +2488,7 @@ This block's rows were written as Python items from the start, for the rows
 engine, whose layouts the pictures replaced; what writing the pictures taught
 about Ledare is in
 [proposals/framework_feedback.md](../../docs/proposals/framework_feedback.md)
-(!229). What was clear:
+(commit 1104ded4f). What was clear:
 
 - **The rows read as the layout.** A row string per row, top to bottom,
   `tap(...)` between them: the nine lines of the plan are the floorplan's rows,

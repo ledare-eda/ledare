@@ -205,7 +205,7 @@ class DefaultWorkersTest(unittest.TestCase):
         # GiB, as for the jobs: each job's share of three quarters of the
         # available memory holds 0.5 for the variant and 0.5 a simulation.
         for cpus, jobs, available, expected in [
-            # One variant, as !304's two sweeps: every CPU, not 4.
+            # One variant, as commit 37b5193d0's two sweeps: every CPU, not 4.
             (32, 1, 61, 32),
             # The CPUs that taskset leaves the sweep, not the machine's.
             (6, 1, 61, 6),
@@ -2478,7 +2478,7 @@ class TableTest(unittest.TestCase):
     def test_volts_holds_the_blocks_own_figure_for_its_transients(self) -> None:
         """`volts` holds the voltages as the block's voltage test holds them,
         each item of a class that the block's own figure for its transients
-        holds within it needing no entry (decided by the user on !380), as
+        holds within it needing no entry (decided by the user on commit ca077a802), as
         ledare.bzl gives the block's figures to its sweep
         (`--transient-figure`), by process: one past it still counts."""
 

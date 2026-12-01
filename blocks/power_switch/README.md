@@ -175,8 +175,8 @@ gf180mcuD the sign-off rates two guidelines lower: DMF.5's route end pads, 14
 landings without a pad where the picture's had 6, and G13's relaxed cut
 enclosure, OK before, 8 cuts at the least enclosure, where two neighbouring
 cuts' pads want the same room, which the lowering's room for DMF.5's end pads
-(!801) leaves as they were. The fill: gf180mcuD's 3 squares, which stood beside
-the substrate tap, are gone, and sky130A's are 31 rather than 37.
+(commit f52b666f5) leaves as they were. The fill: gf180mcuD's 3 squares, which
+stood beside the substrate tap, are gone, and sky130A's are 31 rather than 37.
 
 ### The tap rows
 

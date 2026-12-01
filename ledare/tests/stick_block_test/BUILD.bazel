@@ -273,7 +273,7 @@ ledare_block(
 # build's, but for its files (ledare/layout/drawer_lines.py): at the
 # parameters, on the PDK and with the child's cells that the build's own
 # line gives, read from it as stick_layout read them; and the block's cells
-# held to the build's, byte for byte (Sol's review of !1447). Medium, as it
+# held to the build's, byte for byte (commit 6597fdc5c). Medium, as it
 # draws the block once.
 py_test(
     name = "parent_drawn_drawer_lines_test",

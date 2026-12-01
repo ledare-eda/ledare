@@ -195,7 +195,7 @@ fn us_on_one_net_are_one_finding() {
 }
 
 /// Three Us of one count each, on nets drawn z, a and aa: their findings
-/// come a, aa, z, as the Python ordered its items (!1269's review).
+/// come a, aa, z, as the Python ordered its items (commit 4eb6293ae).
 #[test]
 fn the_items_come_in_order() {
     let u = ("1", "0.2", "0.2");

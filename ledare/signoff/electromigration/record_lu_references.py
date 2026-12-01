@@ -18,7 +18,7 @@ test drew them (each constant's doc says how), and read back from the file
 each time that this writes it, as NumPy's powers round as its CPU dispatches
 them (x86's without AVX-512 drew 28 of the 120 a unit in the last place
 apart, and Apple silicon's up to 1.35e-16 of a grid's largest; Sol's review
-of !1406). The exact references follow from them, the same on every CPU.
+of commit eb8107bf0). The exact references follow from them, the same on every CPU.
 SciPy's solutions are the writing machine's, as an LU's last digits are its
 BLAS's (OpenBLAS's Nehalem kernel solved the chain a relative 1.0 apart).
 record_lu_references_test.py holds the file to what this writes of its own

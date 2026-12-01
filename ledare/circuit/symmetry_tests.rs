@@ -1063,7 +1063,7 @@ fn a_cycle_of_blocks_on_their_axes_is_unsupported() {
 fn many_pairs_each_of_one_mirror_image_are_mapped_in_one_pass() {
     // 1,000 disjoint pairs, each part's one mirror image forced, set in the
     // search's own maps and the paired parts skipped: each net to its
-    // image, as a pair of each gives it (!1299's review measured 3,000 at
+    // image, as a pair of each gives it (commit 1364fac89 measured 3,000 at
     // 1.71 s, where the search copied its maps for each pair).
     let count = 1000;
     let mut devices = Vec::new();

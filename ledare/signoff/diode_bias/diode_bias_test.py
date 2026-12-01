@@ -686,7 +686,7 @@ class FixturesTest(unittest.TestCase):
     def test_the_deferred_fixtures_tell_the_pool_part(self) -> None:
         """The diode bias's fixtures whose readings defer the pool's
         part tell each program so, so that a check that read it would be
-        refused where the fixture is written (!1365's review)."""
+        refused where the fixture is written (commit a8089ebe8)."""
         for case in ("idle", "no_diode"):
             fixture = diode_bias_fixtures.CASES[case]("gf180mcuD")
             assert isinstance(fixture, fixture_files.PoolFixture)

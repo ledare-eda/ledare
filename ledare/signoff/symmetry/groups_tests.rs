@@ -649,7 +649,7 @@ fn the_worst_is_the_first_of_those_tied_with_the_most() {
 
 /// A passive's share of its drop, of potentials and a drop that finite
 /// readings overflowed to infinities, is x86's NaN on every CPU, where
-/// arm64's has the sign bit clear (!1405's review); of a NaN potential, that
+/// arm64's has the sign bit clear (commit 6873e8e68); of a NaN potential, that
 /// NaN; and else the quotient.
 #[test]
 fn a_share_of_infinities_is_x86s_nan() {

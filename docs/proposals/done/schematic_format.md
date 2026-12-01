@@ -1382,6 +1382,7 @@ Of 2026-11-19.
     depended on there or copied.
 09. **Parts and intents share their definitions and code with the scripts**
     where they can, as Rust's enums, to keep the two in step.
-10. **Long prose is written as !787 writes a bench's,** a wrapped `"""` block.
+10. **Long prose is written as commit 52dbdedc4 writes a bench's,** a wrapped
+    `"""` block.
 11. **`copies` beside `size`,** applied to scripts too, so that the two formats
     stay consistent.

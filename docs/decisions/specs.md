@@ -866,51 +866,51 @@ the core converts the value, compares it and records it; the core takes nothing
 else, and a functional check is `is_true(...)`'s.** Specs and benches are to
 become data, and a figure's unit was stated where nothing checked it: in its
 result's comment ("in seconds"), in `expect`'s unit string, and in the
-requirement's field (`.seconds`); the unit messages of !641, a message for each
-quantity, hold neither compound units nor dB (proposals/done/units.md, "Why").
-So a test gives the core its measurement's quantity, `gain` in V/V, with no
-unit, and a limit that is a quantity, as a requirement's
-`{ value: 40 unit: "dB" }`: the value is converted into the limit's unit,
-compared there and recorded in it, the measurement's `unit` the limit's, so that
-its report says what the requirement says and a requirement's 30 stays exactly
-30 (the user's decision of 2026-11-18). A value of another dimension than its
-limit raises, as does a value or a limit that is a number, 0 too, or a message
-that isn't a quantity, and a unit beside the value, as a number's unit string
-was, each naming what to write instead (proposals/done/units.md, step 3, which
-removed the old forms outright, as the user decided on 2026-11-18); so does a
-range whose bounds are in two units, a tolerance of `within` in another unit
-than the unit of its target's differences (`difference_unit`: dB about a level,
-K about degC, the target's own else), and `within_relative` about a level or
-degC, whose 0 is no quantity. A label's measurements are in one unit at every
-condition; a check's conditions run in shards of their own, so the spec test
-fails a label that two of them record in two units (`reports.unit_problems`), as
-its worst and the tables compare them, and a run in one process, as a sweep's,
-records it as its test's error and drops its summary (`reports.summarize`). What
-a spec computes is an expression, whose units the format combines,
-`0.95 * condition().vdd`, where a Python spec made a quantity of it by hand,
-unchecked, as no arithmetic on quantities was added (the user's decision of
-2026-11-16). The framework gives the units of what it derives: a statistic's are
-its samples' ("Monte Carlo statistics"), and a gradient sensitivity's are its
-values' differences over the gradient's, `V/(V/m)` and `V/(%/mm)` of an offset,
-which the library combines as expressions (`quotient`), never as values; the
-gradients' sensitivities take quantities alone, in their normative unit unless
-the spec names another. `every` and `each` take quantities, each value converted
-into its limit's unit, a key's own where a mapping gives one, and `every`
-conditions, which `is_true` takes; `holds = "SUPPLY_WIRING"` takes a quantity of
-a voltage's dimension, read in V. A functional check, `is_true(...)`, records 1
-or 0 of no unit, held to at least 1, the one measurement that isn't a
-quantity's. *Rejected:* the limit converted into the value's unit (a
-requirement's 30 dB would be recorded as 31.62 V/V, which no document states); a
-message for each quantity (proposals/done/units.md, "Rejected"); units carried
-through arithmetic by Python quantity objects (specs and benches are to become
-data, whose expressions are where units will be checked, so the Python would be
-replaced); unit strings (unchecked, beside the requirement's typed field); a
-tolerance in any unit of its target's differences' dimension (a range's bounds
-would be in two units); 0 as a number for any quantity (0 °C isn't no
-temperature); the old forms kept as a shorthand for a quantity (a compatibility
-layer, which would stay; proposals/done/units.md, "Rejected"); a functional
-check as a quantity in `1` (every report of one would change, and a condition
-has no unit).
+requirement's field (`.seconds`); the unit messages of commit d41834859, a
+message for each quantity, hold neither compound units nor dB
+(proposals/done/units.md, "Why"). So a test gives the core its measurement's
+quantity, `gain` in V/V, with no unit, and a limit that is a quantity, as a
+requirement's `{ value: 40 unit: "dB" }`: the value is converted into the
+limit's unit, compared there and recorded in it, the measurement's `unit` the
+limit's, so that its report says what the requirement says and a requirement's
+30 stays exactly 30 (the user's decision of 2026-11-18). A value of another
+dimension than its limit raises, as does a value or a limit that is a number, 0
+too, or a message that isn't a quantity, and a unit beside the value, as a
+number's unit string was, each naming what to write instead
+(proposals/done/units.md, step 3, which removed the old forms outright, as the
+user decided on 2026-11-18); so does a range whose bounds are in two units, a
+tolerance of `within` in another unit than the unit of its target's differences
+(`difference_unit`: dB about a level, K about degC, the target's own else), and
+`within_relative` about a level or degC, whose 0 is no quantity. A label's
+measurements are in one unit at every condition; a check's conditions run in
+shards of their own, so the spec test fails a label that two of them record in
+two units (`reports.unit_problems`), as its worst and the tables compare them,
+and a run in one process, as a sweep's, records it as its test's error and drops
+its summary (`reports.summarize`). What a spec computes is an expression, whose
+units the format combines, `0.95 * condition().vdd`, where a Python spec made a
+quantity of it by hand, unchecked, as no arithmetic on quantities was added (the
+user's decision of 2026-11-16). The framework gives the units of what it
+derives: a statistic's are its samples' ("Monte Carlo statistics"), and a
+gradient sensitivity's are its values' differences over the gradient's,
+`V/(V/m)` and `V/(%/mm)` of an offset, which the library combines as expressions
+(`quotient`), never as values; the gradients' sensitivities take quantities
+alone, in their normative unit unless the spec names another. `every` and `each`
+take quantities, each value converted into its limit's unit, a key's own where a
+mapping gives one, and `every` conditions, which `is_true` takes;
+`holds = "SUPPLY_WIRING"` takes a quantity of a voltage's dimension, read in V.
+A functional check, `is_true(...)`, records 1 or 0 of no unit, held to at least
+1, the one measurement that isn't a quantity's. *Rejected:* the limit converted
+into the value's unit (a requirement's 30 dB would be recorded as 31.62 V/V,
+which no document states); a message for each quantity (proposals/done/units.md,
+"Rejected"); units carried through arithmetic by Python quantity objects (specs
+and benches are to become data, whose expressions are where units will be
+checked, so the Python would be replaced); unit strings (unchecked, beside the
+requirement's typed field); a tolerance in any unit of its target's differences'
+dimension (a range's bounds would be in two units); 0 as a number for any
+quantity (0 °C isn't no temperature); the old forms kept as a shorthand for a
+quantity (a compatibility layer, which would stay; proposals/done/units.md,
+"Rejected"); a functional check as a quantity in `1` (every report of one would
+change, and a condition has no unit).
 
 **A measurement gives its figures as quantities, in the unit in which its bench
 computes them, as the framework gives a layout's size, and declares its result's
@@ -2929,8 +2929,8 @@ its device's name and its multiplier, a number,
 `schematic().mosfets["M3"].multiplier`, in any expression, a hook's too.** The
 mirror bank's outputs weigh 1, 1, 2 and 4 of its reference, each its
 transistor's multiplier over M0's, which its Python bench read from the circuit
-(`outputs(dut)`, !825) so that the bench restates none of what the schematic
-says; its bench passes each type each output's weight as
+(`outputs(dut)`, commit fece5a387) so that the bench restates none of what the
+schematic says; its bench passes each type each output's weight as
 `schematic().mosfets["M3"].multiplier / schematic().mosfets["M0"].multiplier`.
 The check's `dut` program writes the schematic's package into the block under
 test (`BlockUnderTest.schematic`), the one that `block_under_test` is given of a
@@ -2945,11 +2945,11 @@ no simulated figure, and the hooks are given it (`_hooks.Hooks`). It reads what
 its first user needs, MOSFETs' multipliers, a whole number each, and another
 device's or field is added at the port that first needs it (the user's decision
 11). *Rejected:* the weights stated in the bench, `weights = [1, 1, 2, 4]` (a
-restatement of the circuit's ratios, which !825 moved out of the bench); the
-types reading the circuit themselves, each output's transistor and its drain's
-ammeter (a fixture that carries an extracted block's source schematic beside its
-netlist, the protocol's `Annotated`, and a role kind of a schematic's device,
-for what one word reads).
+restatement of the circuit's ratios, which commit fece5a387 moved out of the
+bench); the types reading the circuit themselves, each output's transistor and
+its drain's ammeter (a fixture that carries an extracted block's source
+schematic beside its netlist, the protocol's `Annotated`, and a role kind of a
+schematic's device, for what one word reads).
 
 **A spec's expressions read the layout's coupling into a sensitive net,
 `layout().coupling["ibias"]`, a map by aggressor of the capacitance in F that
@@ -5486,9 +5486,9 @@ variant of the child for that use. The test checks and doesn't inherit: each use
 still states its own. A use that has no electromigration check states no
 lifetime and is exempt, and so is every child of a parent that has none: one
 whose exceptions file's `unchecked` names `electromigration`, as decided, and,
-decided on step 6 of proposals/done/electromigration.md (!256), one without a
-layout, whose wires nothing holds to the limits and which can't list the
-opt-out. The children test reads each child's use from BUILD
+decided on step 6 of proposals/done/electromigration.md (commit 81ad717a1), one
+without a layout, whose wires nothing holds to the limits and which can't list
+the opt-out. The children test reads each child's use from BUILD
 (`--child-use=<field>|<spec>|<requirements>`, beside its `--child`, the
 requirements empty when the parent has no layout or no spec, or for a child
 without a layout), its spec and its requirements on the process, which the
@@ -5536,9 +5536,9 @@ a tool that compares designs by their margins, read the one that the check wrote
 conditions"). And a stale report can't be read: whatever needs a report fails to
 build when its check or its simulations do, where `bazel-testlogs` kept the last
 report that passed, of the layout before, and a table was refreshed from one
-before its simulations' failure was seen (!210). Rendering retains failures,
-confidence bounds and missing verification: a table names a check's failures as
-its report does, a listed post-layout shortfall too, as it fails
+before its simulations' failure was seen (commit 64b0fff25). Rendering retains
+failures, confidence bounds and missing verification: a table names a check's
+failures as its report does, a listed post-layout shortfall too, as it fails
 (verification.md, "A post-layout shortfall is listed by expectation, ..."). The
 overview's measured areas, the cells' bounding boxes in the committed layout
 goldens, render without drawing (`//blocks:area_table`, which `//blocks:tables`
@@ -5654,20 +5654,20 @@ a sweep reads neither the block's `known_violations` nor its target's
 `unchecked`, so it counts the block's listed shortfalls too, and a spec that
 declares no DC state and no activity reads `-`; a variant of a comparator
 simulates its activities' 60 transients, about 12.5 minutes of CPU on SKY130
-before !253, which a variant after it with the same schematic reads (next
-entry). *Rejected:* a sweep with its own conditions or figures of merit, which
-would drift from the spec; a Bazel target per variant, which builds one at a
-time and can't be generated from a grid; counting the wires and cuts over their
-limits (a net's layer that falls short would count once for each, where
+before commit 69ae9a662, which a variant after it with the same schematic reads
+(next entry). *Rejected:* a sweep with its own conditions or figures of merit,
+which would drift from the spec; a Bazel target per variant, which builds one at
+a time and can't be generated from a grid; counting the wires and cuts over
+their limits (a net's layer that falls short would count once for each, where
 `known_violations` lists it once); forked workers (the deadlock above; and what
 a worker inherited, a lock, a test's patch or a program's PDK, was nowhere
 stated); 4 workers a variant whatever the machine (two sweeps of one variant ran
-4 simulations at a time on 32 CPUs until restarted with `--workers=28`, !304);
-the CPUs and memory read from a container's cgroup (cgroup v1 and v2 state them
-differently, a limit may be an ancestor's, and a sweep in a container can state
-its flags); the workers counted first (fewer variants at once, whose layouts,
-DRC, LVS and extractions, one at a time in each, would leave CPUs idle between
-their simulations).
+4 simulations at a time on 32 CPUs until restarted with `--workers=28`, commit
+37b5193d0); the CPUs and memory read from a container's cgroup (cgroup v1 and v2
+state them differently, a limit may be an ancestor's, and a sweep in a container
+can state its flags); the workers counted first (fewer variants at once, whose
+layouts, DRC, LVS and extractions, one at a time in each, would leave CPUs idle
+between their simulations).
 
 **A sweep has two sign-off columns, as there are two tests: `signoff`, the
 checks of a variant's cell and circuit, and `volts`, the checks that read the
@@ -5712,56 +5712,56 @@ activities kick past a rail, ..."), a small set that covers them, as
 signoff/voltages/voltages_words.rs's `cover` chooses it, and by its item an item
 that no node puts there. `volts` holds the voltages to the block's own figure
 for a class's transients where it gives one, as its voltage test does, an item
-within it counting no entry (decided by the user on !380): ledare.bzl gives the
-sweep the block's `transient_figures` (`--transient-figure`), and the voltages'
-function of their shortfalls holds the report to them as the test does
-(`voltages_reading::hold`), which leaves the report as it was, so that the
-record keeps what the check measured. So the column counts against what the
-block's voltage test holds the voltages to, the block's own figure included, and
-counts what the block lists: a listing accepts a shortfall, which the column
-still counts, where a figure says what falls short. A sweep's variants take the
-figures of the target whose sweep it is, as they take its spec: a block's, or a
-`ledare_variant`'s, which states its own and doesn't inherit its block's
-(blocks.md, "A variant is made from its block's target, ..."). What the block
-takes of Ledare's estimates of a check's figures the sweep doesn't get, as
-before (`sweep_estimate_arguments`): `volts` and `signoff` count against the
-estimates whatever the block declines or overrides of them, which the user left
-as it was in choosing that `volts` hold the block's own figure for its
-transients. A column reads `-` where nothing was measured: no check of it ran,
-as the PDK answers each unchecked, or, for `volts`, the spec declares no DC
-state and no activity; as neither reads `known_violations` or `unchecked`, each
-counts what the block lists. A `schematic_only` sweep, which draws no layout,
-runs the well bias, which reads the circuit, and the checks that read the pool
-but the high-voltage wells, which read the drawn marker, so that a screening
-sweep of sizes and bias meets the voltage figures before any layout. With a
-layout, the columns simulate nothing more than `em`; a `schematic_only` sweep,
-which runs no `em`, simulates the pool for `volts`, which
-proposals/done/signoff.md's step 9 measured, a cost that the user approved with
-!307 (2026-10-31), which could be revisited. *Rejected:* one column for both, a
-verdict a variant (decision 8: it doesn't say whether a shortfall is drawn or
-simulated); leaving the cell's checks out (they cost a variant milliseconds); a
-`schematic_only` sweep that runs `volts` only where its file asks (a screening
-sweep would meet the voltage figures only where its author knew to ask, where
-decision 8 has every one meet them); one that runs the DC states alone, or only
-the use's supply against each class, which simulates nothing (it leaves the
-activities' excursions, which the switching blocks list, unmet before layout,
-and reads as a pass where it checked a part); `volts` left out of a
-`schematic_only` sweep (the voltage figures met only after layout, which
-decision 8 rejects); counting the items over their figures, as each test names
-them with nothing listed (8 for the inverter on gf180mcuD, where 2 nodes put
-them there: as counting `em`'s wires, above); the sweep's own code of each check
-(it would drift from what the actions run); each check's program run in process,
-as !307 ran it, of files that the sweep wrote of the variant's circuit and cells
-and a command line that it built as ledare.bzl builds the action's, the program
-building the variant's spec again (two places knew the command line, which a
-build check guarded for the parent's children alone; the checks took 0.10 s a
-variant of the inverter on gf180mcuD and 0.16 s on sky130A either way); each
-check simulating its pool in process through the run's shared sessions (it
-planned and read the pool again for each check: 0.85 s a variant of the inverter
-on gf180mcuD, where reading the variant's plan took 0.11 s); each check
-simulating the pool again where it failed (each of them would wait out a hung
-session's timeout, an hour); a list of the checks in the sweep (a check that
-joins `_POOL_CHECKS` would have to join it too).
+within it counting no entry (decided by the user on commit ca077a802):
+ledare.bzl gives the sweep the block's `transient_figures`
+(`--transient-figure`), and the voltages' function of their shortfalls holds the
+report to them as the test does (`voltages_reading::hold`), which leaves the
+report as it was, so that the record keeps what the check measured. So the
+column counts against what the block's voltage test holds the voltages to, the
+block's own figure included, and counts what the block lists: a listing accepts
+a shortfall, which the column still counts, where a figure says what falls
+short. A sweep's variants take the figures of the target whose sweep it is, as
+they take its spec: a block's, or a `ledare_variant`'s, which states its own and
+doesn't inherit its block's (blocks.md, "A variant is made from its block's
+target, ..."). What the block takes of Ledare's estimates of a check's figures
+the sweep doesn't get, as before (`sweep_estimate_arguments`): `volts` and
+`signoff` count against the estimates whatever the block declines or overrides
+of them, which the user left as it was in choosing that `volts` hold the block's
+own figure for its transients. A column reads `-` where nothing was measured: no
+check of it ran, as the PDK answers each unchecked, or, for `volts`, the spec
+declares no DC state and no activity; as neither reads `known_violations` or
+`unchecked`, each counts what the block lists. A `schematic_only` sweep, which
+draws no layout, runs the well bias, which reads the circuit, and the checks
+that read the pool but the high-voltage wells, which read the drawn marker, so
+that a screening sweep of sizes and bias meets the voltage figures before any
+layout. With a layout, the columns simulate nothing more than `em`; a
+`schematic_only` sweep, which runs no `em`, simulates the pool for `volts`,
+which proposals/done/signoff.md's step 9 measured, a cost that the user approved
+with Commit 8172e1ee7 (2026-10-31), which could be revisited. *Rejected:* one
+column for both, a verdict a variant (decision 8: it doesn't say whether a
+shortfall is drawn or simulated); leaving the cell's checks out (they cost a
+variant milliseconds); a `schematic_only` sweep that runs `volts` only where its
+file asks (a screening sweep would meet the voltage figures only where its
+author knew to ask, where decision 8 has every one meet them); one that runs the
+DC states alone, or only the use's supply against each class, which simulates
+nothing (it leaves the activities' excursions, which the switching blocks list,
+unmet before layout, and reads as a pass where it checked a part); `volts` left
+out of a `schematic_only` sweep (the voltage figures met only after layout,
+which decision 8 rejects); counting the items over their figures, as each test
+names them with nothing listed (8 for the inverter on gf180mcuD, where 2 nodes
+put them there: as counting `em`'s wires, above); the sweep's own code of each
+check (it would drift from what the actions run); each check's program run in
+process, as commit 8172e1ee7 ran it, of files that the sweep wrote of the
+variant's circuit and cells and a command line that it built as ledare.bzl
+builds the action's, the program building the variant's spec again (two places
+knew the command line, which a build check guarded for the parent's children
+alone; the checks took 0.10 s a variant of the inverter on gf180mcuD and 0.16 s
+on sky130A either way); each check simulating its pool in process through the
+run's shared sessions (it planned and read the pool again for each check: 0.85 s
+a variant of the inverter on gf180mcuD, where reading the variant's plan took
+0.11 s); each check simulating the pool again where it failed (each of them
+would wait out a hung session's timeout, an hour); a list of the checks in the
+sweep (a check that joins `_POOL_CHECKS` would have to join it too).
 
 **A sweep's variants share their sessions' results within a run, and its spec
 after layout simulates alone.** A sweep that varies the layout keeps the
@@ -5853,23 +5853,23 @@ fails the tests that measure it. The gain is in the good case, which is the
 usual one: a layout is drawn once, in its action, not again in every check and
 planning action that measures it, each of which took half a minute for the
 folded cascode, whose picture derived its gaps in 40 lowerings then (19 since
-!205). `ledare/tests/layout_size_test` checks that `ledare_block` gives the
-layout's cells to both tests. The datasheet and the sweep's table raise a prefix
-to the power of its unit's first symbol, which the prefix belongs to, so that
-4.3e-10 m^2 reads 430 µm^2 and 1e-4 A/V^2 reads 100 µA/V^2. *Rejected:* the
-runner drawing the layout in the test's process, with the layout generator that
-`ledare_block` names, as it did, so that a layout that can't be drawn fails only
-the tests that measure it, and a spec without a test that measures the layout
-doesn't wait for it (each check and planning action that measured it drew it
-again, half a minute each for the folded cascode, after its layout action had
-drawn it: compute spent in every run in which the layout draws, the usual case,
-to keep the other tests of a layout that doesn't, which its layout action
-reports anyway, running); the checks after layout reading the cells, and the
-check before layout and its planning drawing in process (the same draws again,
-if fewer: the folded cascode's first planning round took 27 s, though the 9 of
-the 17 blocks' specs that have no gradient test planned without drawing);
-measuring area only after layout, from the drawn cell (a layout that outgrows
-its limit would be found only after DRC, LVS and extraction, and a
+Commit b4b63650e). `ledare/tests/layout_size_test` checks that `ledare_block`
+gives the layout's cells to both tests. The datasheet and the sweep's table
+raise a prefix to the power of its unit's first symbol, which the prefix belongs
+to, so that 4.3e-10 m^2 reads 430 µm^2 and 1e-4 A/V^2 reads 100 µA/V^2.
+*Rejected:* the runner drawing the layout in the test's process, with the layout
+generator that `ledare_block` names, as it did, so that a layout that can't be
+drawn fails only the tests that measure it, and a spec without a test that
+measures the layout doesn't wait for it (each check and planning action that
+measured it drew it again, half a minute each for the folded cascode, after its
+layout action had drawn it: compute spent in every run in which the layout
+draws, the usual case, to keep the other tests of a layout that doesn't, which
+its layout action reports anyway, running); the checks after layout reading the
+cells, and the check before layout and its planning drawing in process (the same
+draws again, if fewer: the folded cascode's first planning round took 27 s,
+though the 9 of the 17 blocks' specs that have no gradient test planned without
+drawing); measuring area only after layout, from the drawn cell (a layout that
+outgrows its limit would be found only after DRC, LVS and extraction, and a
 `schematic_only` sweep couldn't screen area); reading the cell's size from the
 GDS (the action writes the same cells as data, which a check reads without a GDS
 reader, with the fingers that the places need); a limit declared as data on the
@@ -6011,10 +6011,10 @@ that a parent places); an area test that a block without a layout passes
   layout code that makes a cell a little larger pass without a new limit: since
   the golden files came (6fd9f52), no change of the rows engine moved a block's
   cell, and the StrongARM's own changes moved its cell by 16 % (its new layout,
-  5fb7514) and 18 % (its pins, !49), both smaller. The limit's comment, in the
-  block's requirement files, says that the limit is what the block took, so that
-  a search reads it as a budget, not as what a use requires, and a change that
-  needs more raises it, with its reason.
+  5fb7514) and 18 % (its pins, commit 2a727628a), both smaller. The limit's
+  comment, in the block's requirement files, says that the limit is what the
+  block took, so that a search reads it as a budget, not as what a use requires,
+  and a change that needs more raises it, with its reason.
 
 [blocks/README.md](../../blocks/README.md#area-and-power) lists each block's
 limits and where they come from. This replaces the rule that a block whose
@@ -6220,13 +6220,13 @@ test's statistic is the same in every run, but a change that redeals them, a
 dealing of Ledare's or a device renamed, moves it by its sampling error, and a
 tolerance chosen by hand doesn't say whether it allows that:
 `operating_point_test` held the current mirror's unit sigma, of 100 samples, to
-5.2 ± 0.2 mV, 4 %, where 100 samples know a sigma to about 7 %, and !191's
-dealing moved it to 5.64 mV. So a test checks a mean or a standard deviation
-with `assert_mean` and `assert_sigma` (`spec/sampling_error.py`), which fail
-unless what it expects lies within the statistic's two-sided interval at 99.9 %:
-Student's t's for a mean, the chi-square's for a standard deviation against the
-population's, and the F distribution's against another estimate of it, from
-independent samples, as the 5.2 mV of 100 of ngspice's draws that
+5.2 ± 0.2 mV, 4 %, where 100 samples know a sigma to about 7 %, and commit
+22a235d3c's dealing moved it to 5.64 mV. So a test checks a mean or a standard
+deviation with `assert_mean` and `assert_sigma` (`spec/sampling_error.py`),
+which fail unless what it expects lies within the statistic's two-sided interval
+at 99.9 %: Student's t's for a mean, the chi-square's for a standard deviation
+against the population's, and the F distribution's against another estimate of
+it, from independent samples, as the 5.2 mV of 100 of ngspice's draws that
 proposals/done/matching.md measured, or the PDK's models' own spreads in the
 conformance test. A redeal then fails a check one time in a thousand, on average
 where the other estimate is a figure that doesn't redeal, as the probe's. A test
@@ -6239,10 +6239,10 @@ sigma, against the probe's 100 samples, may pass a factor of the square root of
 has no expected value, as the residual between a device and its fingers written
 apart, says at what confidence its samples hold it; a range that states only an
 order of magnitude, a unit sigma of millivolts, is neither. *Rejected:* pinning
-the statistic that the reproducible samples give, as !191 did (every redeal
-fails it, and it checks what these samples give, not that they spread as the
-population does); a tolerance chosen by hand (too tight or too loose for n, and
-silent about which: the parallel devices' 0.6 to 1.6, of 24 samples, held at
+the statistic that the reproducible samples give, as commit 22a235d3c did (every
+redeal fails it, and it checks what these samples give, not that they spread as
+the population does); a tolerance chosen by hand (too tight or too loose for n,
+and silent about which: the parallel devices' 0.6 to 1.6, of 24 samples, held at
 97.7 % and passed their doubling one time in seven); the spec's bounds at 95 %
 (two-sided, an interval at 90 %, which a redeal leaves one time in ten); a level
 per test (a test could widen its interval until it passes).

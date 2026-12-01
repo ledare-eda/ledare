@@ -592,7 +592,7 @@ R7 vdd vdd.t1 3
         # of the netlist: the bias's 0.3 fF to each drain (C2, C3), each
         # drain's 1 fF to vss (C0, C1), the gates and drains on their pins,
         # and the tail's 10 ohms from each source to M6's drain (R0, R1);
-        # each limit the tolerances' of the larger value (!1370's review).
+        # each limit the tolerances' of the larger value (commit 653653136).
         c_abs, c_rel = 0.01, 0.01  # fF, compare.rs's CAPACITANCE_TOLERANCE
         r_abs, r_rel = _RESISTANCE_TOLERANCE
         expected = [
@@ -1304,7 +1304,7 @@ class GroupCouplingTest(unittest.TestCase):
             self.assertEqual({c.net for c in shortfalls}, {"ibias"})
             self.assertEqual(_rule(pair, mirror_rules.COUPLING).comparisons, [])
             # Every row of the bank's coupling, passing ones too, in its
-            # order, of the fixture (!1376's review): M1 to M4, the diode M0
+            # order, of the fixture (commit a73041267): M1 to M4, the diode M0
             # left out as its drain is on the gates' net, two by two but M1
             # and M2, which the pairs compare (`covered`, once on each net);
             # on ibias each drain's coupling per finger, on vss each drain's
@@ -1765,7 +1765,7 @@ class PassiveGroupsTest(unittest.TestCase):
             self._mirrored_array((8.0, 2.1), c2_units=4)
         # The report's program refuses them in its pairs' comparison, before
         # the groups': the crate's comparison of the groups alone refuses
-        # them too (!1376's review).
+        # them too (commit a73041267).
         package, spice = self._mirrored_pair((8.0, 2.1), c2_units=4)
         with self.assertRaisesRegex(
             RuntimeError,

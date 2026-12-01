@@ -164,7 +164,7 @@ fn a_room_is_asked_of_a_conflict_between_native_rows_alone() {
 fn an_os_error_is_of_its_errnos_class() {
     // CPython's OSError of each errno that it names a class of, as
     // `type(OSError(errno, "")).__name__` names it on Linux; any other a
-    // plain OSError (Sol's review of !1362).
+    // plain OSError (commit 2e3a464f4).
     for (errno, expected) in [
         (1, "PermissionError"),
         (2, "FileNotFoundError"),

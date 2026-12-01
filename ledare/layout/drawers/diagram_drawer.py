@@ -291,7 +291,7 @@ def run_drawing(
     fails, what the
     Python's drawing raised of the same failure, from the record that it
     writes of it, each part apart (`--failure`, draw_failure.proto; Sol's
-    review of !1379), never from its words: its refusal, a DrawingRefused of
+    Commit d5eedcf6d), never from its words: its refusal, a DrawingRefused of
     its words, and of the lowering's own refusal what they were made from
     (`_refused`); an error that the step didn't catch, its class's
     (`_raised`);
@@ -300,7 +300,7 @@ def run_drawing(
     of one that doesn't decode or of one of no kind, a RuntimeError of its
     status and its own words, unread, as a fault of Ledare's, a signal named
     as lowered.py names one that stops the lowering's program (Sol's second
-    re-check of !1379)."""
+    re-check of commit d5eedcf6d)."""
     with tempfile.TemporaryDirectory() as directory:
         written = Path(directory) / "failure.binpb"
         ran = _ran([str(program), *line, f"--failure={written}"], deadline)
@@ -474,7 +474,7 @@ def children_given(children: ChildCells | None, work: Path) -> list[str]:
     this process (`child_cells.drawn`). A LayoutError, naming it, for a
     `work` whose path holds a `|`: the program splits the argument at its
     last `|`, as a target may hold one and no path that the build gives
-    does (Sol's re-check of !1379)."""
+    does (Sol's re-check of commit d5eedcf6d)."""
     if "|" in str(work):
         raise LayoutError(
             f"{work}: a child's cells are written here for the drawing program, "
@@ -607,7 +607,7 @@ def drawn_output[T](path: Path, read: Callable[[bytes], T], name: str) -> T:
     """The drawing program's output at `path` read by `read`, which a drawer
     asked it for: a LayoutError naming it, a fault of Ledare's, where the
     program wrote none or what it wrote doesn't read, never "nothing to
-    hold" (Sol's re-check of !1415)."""
+    hold" (Sol's re-check of commit afcbb585b)."""
     try:
         data = path.read_bytes()
     except FileNotFoundError:
@@ -676,7 +676,7 @@ def read_drawn(
     (`--placed-again`, `rows_inputs.placed_again`), or, where it sent none,
     those that the steps placed; a drawing that wrote one of them not, or
     not readably, or rows that are none of those, is a fault of Ledare's
-    (Sol's review of !1415 and its re-check, and of !1578)."""
+    (commit afcbb585b and its re-check, and of commit 9fa4d1a6b)."""
     name = block.name
     library, cell = drawn_output(directory / "cells.binpb", _library_and_cell, name)
     given = rows.read_bytes()
@@ -1160,7 +1160,7 @@ def children_digest(children: ChildCells | None) -> bytes:
     given. Not their sources: the drawing program names a child by its
     source, its `--child-cells` target, only in its refusals' words and in
     what it read, never in a cell that it draws, so two sources of one
-    Library draw one cell (Sol's review of !1379)."""
+    Library draw one cell (commit d5eedcf6d)."""
     libraries = sorted(
         c.library.SerializeToString(deterministic=True) for c in children or ()
     )

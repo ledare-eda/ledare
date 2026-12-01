@@ -292,7 +292,7 @@ class ChildCellsTest(unittest.TestCase):
         the child whose target lays it out, at any depth: a parent whose
         dependencies hold two layouts of one schematic generator, as a
         block's and its low-offset variant's, is drawn by the one that its
-        child's target has (the review of !697 found a sweep refusing it)."""
+        child's target has (commit 887171fec found a sweep refusing it)."""
         declared = (ChildLayout("x", low_offset_layout),)
         p = _chain(1, 2, self.pdk)
         cells = child_cells.drawn(chain(p, self.pdk), self.pdk, declared)
@@ -354,7 +354,7 @@ class ChildCellsTest(unittest.TestCase):
         and given by its module, as the build gives a parent every declared
         child's cells: where it draws a placed module's other cells, both
         are given, which a row of cells refuses, as the build's does (the
-        review of !928; the crate `child_cells`'
+        Commit 28684ea7c; the crate `child_cells`'
         `a_module_of_no_cells_two_different_or_of_another_pdk_is_refused_in_the_pythons_words`);
         where it draws another module, it isn't given."""
         declared = (

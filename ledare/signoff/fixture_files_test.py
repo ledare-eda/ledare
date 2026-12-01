@@ -3,7 +3,7 @@
 
 """Tests what the fixtures' files refuse (fixture_files.py): a circuit's
 report of a case that gives bins of its own, which the program's report of
-the circuit alone wouldn't hold (!1303's review), and a file that names no
+the circuit alone wouldn't hold (commit 958e7da20), and a file that names no
 case or no part; and a pool check's fixture's files, the report that its
 check's program writes of them, and a fixture whose readings defer their
 pool's part refused where the check reads it."""
@@ -146,7 +146,7 @@ class PoolTest(unittest.TestCase):
     def test_a_deferred_read_that_no_probe_tells(self) -> None:
         """Where every probe of a deferred read fails otherwise, as of a
         file it couldn't write, no part is named as read (the re-check of
-        !1360), where every part was."""
+        Commit fcb4c4edb), where every part was."""
         real = fixture_files.programs.run
         calls: list[int] = []
 
@@ -177,7 +177,7 @@ class PoolTest(unittest.TestCase):
         before a file is written, so that two hazards' types swapped fail
         the build, where a golden of reports that hold their types' shared
         fields alone, the cell and the PDK, would be written again by them
-        and pass (!1355's review); and a type given for no program."""
+        and pass (commit 8cb21ac42); and a type given for no program."""
         path = self.directory / "held_sky130A.resistor_currents_report.binpb"
         for messages, words in (
             (

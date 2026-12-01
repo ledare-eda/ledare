@@ -47,7 +47,7 @@ class SchiFormatTest(unittest.TestCase):
         self.env["BUILD_WORKING_DIRECTORY"] = str(self.root)
         files = runfiles.Create()
         assert files is not None
-        formatter = files.Rlocation("mic/tools/format/schi_format")
+        formatter = files.Rlocation(os.environ["SCHI_FORMAT_RUNFILE"])
         assert formatter is not None
         self.formatter = formatter
         subprocess.run(

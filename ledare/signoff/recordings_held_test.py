@@ -46,7 +46,7 @@ class HeldTest(unittest.TestCase):
     def test_off_x86_a_figure_that_isnt_finite_is_held_exactly(self) -> None:
         # Its field's scale of its finite figures alone, so that an infinity
         # can't make every difference beside it nothing (Sol's review of
-        # !1406).
+        # Commit eb8107bf0).
         inf, nan = math.inf, math.nan
         rtol = recordings_held.RTOL
         with mock.patch.object(recordings_held, "on_x86", return_value=False):

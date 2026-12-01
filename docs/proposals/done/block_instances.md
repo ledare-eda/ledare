@@ -6,9 +6,10 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: every use of a block is a declared, fully tested target
 
 Status: built; steps 0 to 10 are built, and every block with a spec keeps its
-limits in a requirements message of its own (!181, !185). The rule is decided;
-this is its design. It builds on !152 and on the golden change, which makes each
-target's golden pin only its own parameters; both have merged.
+limits in a requirements message of its own (commit de3dd7b77, commit
+0778d4b5a). The rule is decided; this is its design. It builds on commit
+f3c1abb07 and on the golden change, which makes each target's golden pin only
+its own parameters; both have merged.
 
 ## The buffer, before and after
 
@@ -170,9 +171,9 @@ message InverterRequirements {
 
 - **How a measurement is made stays code.** `ota_fast` measures the unity-gain
   frequency on the follower's loop, so it stays a block unless the OTA's spec
-  measures the loop too, which it came to (!183), when `ota_fast` became a
-  variant; `ota_low_offset` measures more and draws its own layout, so it stays
-  a block.
+  measures the loop too, which it came to (commit e0559422e), when `ota_fast`
+  became a variant; `ota_low_offset` measures more and draws its own layout, so
+  it stays a block.
 
 ## Variants
 
@@ -199,23 +200,23 @@ since step 5, so a variant depends on the block's targets, never on its sources.
   has only the spec before layout, the children test and the sweep, as its block
   has.
 - **A variant states whether its block has a layout** (the user's decision,
-  built in !178, replacing !171's, which refused a variant of a block without
-  one). Ledare accepts a block with only a schematic, a bench and a spec, which
-  is useful work, though not silicon-ready. Whether a block has a layout decides
-  whether the targets of the layout and the spec after it exist, which must be
-  known when BUILD files load, and only the block's own BUILD file states it,
-  which a variant in another package can't read. So a variant of a block without
-  one states `has_layout = False` (True by default); its parameters and
-  requirements, which every target of the variant reads, fail to build, naming
-  the block and the fix, where that disagrees with the block's LedareBlockInfo,
-  either way. It is written twice, but never wrong without an error; so a layout
-  added to a block, or removed, breaks each variant that doesn't say so, in
-  every package, until it does. A parent with a layout needs children with
-  layouts. *Rejected:* refusing such a variant, as !171 did (a block without a
-  layout is accepted, and its variants are as useful); a variant without the
-  layout's targets, and with no checks of its layout, where its block has them;
-  the layout's targets for a block without one, passing trivially (a DRC of
-  nothing that passes misleads).
+  built in commit 11deeec9e, replacing commit 93dec1937's, which refused a
+  variant of a block without one). Ledare accepts a block with only a schematic,
+  a bench and a spec, which is useful work, though not silicon-ready. Whether a
+  block has a layout decides whether the targets of the layout and the spec
+  after it exist, which must be known when BUILD files load, and only the
+  block's own BUILD file states it, which a variant in another package can't
+  read. So a variant of a block without one states `has_layout = False` (True by
+  default); its parameters and requirements, which every target of the variant
+  reads, fail to build, naming the block and the fix, where that disagrees with
+  the block's LedareBlockInfo, either way. It is written twice, but never wrong
+  without an error; so a layout added to a block, or removed, breaks each
+  variant that doesn't say so, in every package, until it does. A parent with a
+  layout needs children with layouts. *Rejected:* refusing such a variant, as
+  commit 93dec1937 did (a block without a layout is accepted, and its variants
+  are as useful); a variant without the layout's targets, and with no checks of
+  its layout, where its block has them; the layout's targets for a block without
+  one, passing trivially (a DRC of nothing that passes misleads).
 - **Sizes and known failures** are loading-time attributes, so a variant states
   its own `size`, `shard_count` and `known_*`. Ledare's defaults rarely need
   changing, as solver work runs in actions of its own. No reason is inherited,
@@ -276,21 +277,21 @@ checked (the current mirror's five); the rest stay sweep points.
 
 ## Migration
 
-0. Intents, built (!159): the schematic's `Block.requirements`,
+0. Intents, built (commit 8d34b4767): the schematic's `Block.requirements`,
    `EffectiveRequirement` and the circuit proto's `Constraint` became
    `Block.intents`, `EffectiveIntent` and `circuit_pb2.Intent`, so that
    "requirements" means a use's and "constraint" layout's.
-1. Spelled-out names, built (!161), a mechanical rename that changed no
-   behaviour: `*Params` messages became `*Parameters` (`InverterParameters`),
+1. Spelled-out names, built (commit 34c0c2d0d), a mechanical rename that changed
+   no behaviour: `*Params` messages became `*Parameters` (`InverterParameters`),
    `params/` became `parameters/`, `ledare_block`'s `params` (files) became
    `parameters_files`, and generated targets followed
    (`<name>_<pdk>_parameters`), in code, textproto headers and docs; so did
    `Spec.parameters`, the generators' `parameters=` and a sweep variant's
    `parameters`.
 2. Requirements and the four attributes, in two parts:
-   - 2a, built (!164): requirements as data. `units.proto` gained `Energy`,
-     `Area` and `Angle`; a block's requirements message stands beside its
-     parameters message, its `requirements/<pdk>.txtpb` hold the values, and
+   - 2a, built (commit 56e280bf9): requirements as data. `units.proto` gained
+     `Energy`, `Area` and `Angle`; a block's requirements message stands beside
+     its parameters message, its `requirements/<pdk>.txtpb` hold the values, and
      `ledare_block` checks each process's when built
      (`<name>_<pdk>_requirements`). The spec declares both types,
      `Spec[InverterParameters, InverterRequirements]`, and reads
@@ -298,37 +299,37 @@ checked (the current mirror's five); the rest stay sweep points.
      files, and a sweep varies parameters only. The inverter, the buffer and the
      base OTA moved their limits. A block not yet moved declared
      `NoRequirements`, so that `git grep 'NoRequirements]'` listed the blocks
-     still to move, until !181 moved the last (decisions/specs.md, "What a use
-     requires of a block is data").
-   - 2b, built (!166): the `parameters` and `requirements` dicts mapped onto
-     messages. `ledare_block` passes each process's dict as `json.encode` to the
-     step that builds `<name>_<pdk>_parameters` (`ledare/merged_parameters.py`)
-     or `_requirements`, which checks each value's kind and field name, then
-     merges it over the file with `json_format.ParseDict`, as `overrides`
-     merged, but `[]` empties a repeated field. The steps import the block's
-     code from `<name>_code`, so a base block states values too, and every
-     process key is checked against `ledare/pdk/pdks.bzl` when the BUILD file
-     loads. `overrides` went; the current mirror's five variants, the voltage
-     divider's `units2_2` and the double tail's authored sizes state theirs as
-     dicts, with the same parameters as before (decisions/schematics.md, "A
-     block sized for another target states its parameters as what differs from
-     its base's").
-3. The SAR ADC's budget, built (!167): `SAR_ADC` in `blocks/cdac/sar_adc.bzl`
-   holds the column width and the stage load per process in the requirements'
-   dict form (`{"um": 37.575}`, `{"farads": 1e-12}`), which the seven blocks'
-   BUILD files load into their `requirements` on their own processes;
-   `sar_adc.py` went. Its load visibility and `//blocks:users` share
-   `blocks/users.bzl`, and decisions/blocks.md has the guideline for such files.
-   Each block's new requirements message has the field that its spec checks:
-   `max_width` for the StrongARM, the double tail and the two preamplifiers,
-   `min_width` and `stage_load` for the array, and `load` for the folded cascode
-   and the Miller OTA. `units.nm_to_m` gives a length in meters as the double
-   that the constant was, for a length's limit (`units.length_m`) and the
-   layout's size that it is compared with (`Spec.layout_size`), which multiplied
-   by 1e-9 before and moved by an ulp. The blocks' other conditions and limits
-   stayed constants of their specs, which each message's comment said, until
-   !185 moved them.
-4. Built files, built (!165): tests and binaries read the
+     still to move, until commit de3dd7b77 moved the last (decisions/specs.md,
+     "What a use requires of a block is data").
+   - 2b, built (commit b73b6e4a3): the `parameters` and `requirements` dicts
+     mapped onto messages. `ledare_block` passes each process's dict as
+     `json.encode` to the step that builds `<name>_<pdk>_parameters`
+     (`ledare/merged_parameters.py`) or `_requirements`, which checks each
+     value's kind and field name, then merges it over the file with
+     `json_format.ParseDict`, as `overrides` merged, but `[]` empties a repeated
+     field. The steps import the block's code from `<name>_code`, so a base
+     block states values too, and every process key is checked against
+     `ledare/pdk/pdks.bzl` when the BUILD file loads. `overrides` went; the
+     current mirror's five variants, the voltage divider's `units2_2` and the
+     double tail's authored sizes state theirs as dicts, with the same
+     parameters as before (decisions/schematics.md, "A block sized for another
+     target states its parameters as what differs from its base's").
+3. The SAR ADC's budget, built (commit 8e4e9bd92): `SAR_ADC` in
+   `blocks/cdac/sar_adc.bzl` holds the column width and the stage load per
+   process in the requirements' dict form (`{"um": 37.575}`,
+   `{"farads": 1e-12}`), which the seven blocks' BUILD files load into their
+   `requirements` on their own processes; `sar_adc.py` went. Its load visibility
+   and `//blocks:users` share `blocks/users.bzl`, and decisions/blocks.md has
+   the guideline for such files. Each block's new requirements message has the
+   field that its spec checks: `max_width` for the StrongARM, the double tail
+   and the two preamplifiers, `min_width` and `stage_load` for the array, and
+   `load` for the folded cascode and the Miller OTA. `units.nm_to_m` gives a
+   length in meters as the double that the constant was, for a length's limit
+   (`units.length_m`) and the layout's size that it is compared with
+   (`Spec.layout_size`), which multiplied by 1e-9 before and moved by an ulp.
+   The blocks' other conditions and limits stayed constants of their specs,
+   which each message's comment said, until Commit 0778d4b5a moved them.
+4. Built files, built (commit cc027680a): tests and binaries read the
    `:<name>_<pdk>_parameters` and `:<name>_<pdk>_requirements` that BUILD passes
    them. `ledare_block` makes the parameters' target on every PDK (an alias of
    the file where nothing merges over it), as 2a made the requirements';
@@ -338,17 +339,18 @@ checked (the current mirror's five); the rest stay sweep points.
    outside `ledare_block` and `dac_comparator`'s composition take the built
    parameters too. Before, block and framework tests and
    `double_tail_inspection.py` built `parameters/` runfiles paths by hand,
-   reading the files, not the merged values. Replaced by !176, after step 9.
+   reading the files, not the merged values. Replaced by commit e4696e8fe, after
+   step 9.
 5. `LedareBlockInfo`, and `ledare_block`'s checks as rules that read it, a kind
    of check per MR, with the same targets and goldens:
-   - 5a, built (!168): the provider. A block's `name` (`name_library` for a
-     known post-layout failure) is a rule that forwards `name_code`, the block's
-     `py_library`, and returns `LedareBlockInfo`, whose fields
-     `ledare/block_info.bzl` lists. It replaces `_BlockParametersInfo`, as what
-     the matching test's aspect reads; the checks' actions and results are as
-     before (decisions/blocks.md, "A block's name is a rule that forwards its
-     code and returns LedareBlockInfo").
-   - 5b, built (!169): the spec checks before and after layout.
+   - 5a, built (commit 7294a3f37): the provider. A block's `name`
+     (`name_library` for a known post-layout failure) is a rule that forwards
+     `name_code`, the block's `py_library`, and returns `LedareBlockInfo`, whose
+     fields `ledare/block_info.bzl` lists. It replaces `_BlockParametersInfo`,
+     as what the matching test's aspect reads; the checks' actions and results
+     are as before (decisions/blocks.md, "A block's name is a rule that forwards
+     its code and returns LedareBlockInfo").
+   - 5b, built (commit 85a6f053f): the spec checks before and after layout.
      `name_<pdk>_simulations` (`spec_simulations` in ledare/spec/simulation.bzl)
      plans and simulates from the block's provider, its files and `simulations`
      schedule on the process, and `name_<pdk>_arguments` writes the test's
@@ -361,22 +363,22 @@ checked (the current mirror's five); the rest stay sweep points.
      from the file (decisions/netlists_and_simulation.md, "A spec check's
      simulations and arguments are rules that read the block's LedareBlockInfo,
      ...").
-   - 5c, built (!170): the layout and what checks it, DRC, LVS and extraction.
-     `name_<pdk>_layout` (`block_layout` in ledare/layout/layout.bzl) draws the
-     layout with the provider's `layout_generator`, from its entry point and
-     parameter file on the process, and returns the layout's files as
-     `LedareLayoutInfo`, from which the LVS, extraction and `_gds` rules read
-     them; `name_<pdk>_drc_arguments` and `name_<pdk>_lvs_arguments` write the
-     DRC and LVS tests' arguments, which ledare/signoff/symmetry/check.py reads
-     as `@<rlocation>`. `_layout_targets` makes them on each process, for a
-     block with a layout, from the block's `name` and what is chosen when BUILD
-     files load: the names, the tests' sizes and PDK, and a known post-layout
-     failure. The tools run with the arguments of before, and every GDS,
-     netlist, extraction and report is as before (decisions/verification.md, "A
-     block's layout, LVS and extraction are rules that read its LedareBlockInfo,
-     ...").
-   - 5d, built (!171): the symmetry, matching and golden tests, and the sweep.
-     The symmetry test's pool, `name_<pdk>_symmetry_simulations`
+   - 5c, built (commit 1d42727dc): the layout and what checks it, DRC, LVS and
+     extraction. `name_<pdk>_layout` (`block_layout` in
+     ledare/layout/layout.bzl) draws the layout with the provider's
+     `layout_generator`, from its entry point and parameter file on the process,
+     and returns the layout's files as `LedareLayoutInfo`, from which the LVS,
+     extraction and `_gds` rules read them; `name_<pdk>_drc_arguments` and
+     `name_<pdk>_lvs_arguments` write the DRC and LVS tests' arguments, which
+     ledare/signoff/symmetry/check.py reads as `@<rlocation>`. `_layout_targets`
+     makes them on each process, for a block with a layout, from the block's
+     `name` and what is chosen when BUILD files load: the names, the tests'
+     sizes and PDK, and a known post-layout failure. The tools run with the
+     arguments of before, and every GDS, netlist, extraction and report is as
+     before (decisions/verification.md, "A block's layout, LVS and extraction
+     are rules that read its LedareBlockInfo, ...").
+   - 5d, built (commit 93dec1937): the symmetry, matching and golden tests, and
+     the sweep. The symmetry test's pool, `name_<pdk>_symmetry_simulations`
      (`symmetry_simulations` in ledare/spec/simulation.bzl), plans the
      calibration from the block's provider and the layout's (its circuit and
      process) and extraction, with its own planner, which it takes as 5b's pools
@@ -399,7 +401,7 @@ checked (the current mirror's five); the rest stay sweep points.
      and the purity test of its sources (decisions/blocks.md, "`ledare_block`
      states a block's loading-time facts, and makes its checks from its
      target").
-6. `children`, the filling in and the children test, built (!172).
+6. `children`, the filling in and the children test, built (commit 01b85c00b).
    `ledare_block`'s `children` maps each child field of the parent's parameters
    to the child's target, and its LedareBlockInfo names the children, with their
    labels, generators and built parameter files. `name_<pdk>_parameters` is then
@@ -418,61 +420,61 @@ checked (the current mirror's five); the rest stay sweep points.
    that names the array's and the StrongARM's targets, and
    `composed_parameters.py` went. It has no spec yet, so it was marked work in
    progress (`work_in_progress`), which let a block omit `spec`, until a block's
-   spec became optional without it (!182): it has no spec checks, requirements
-   or sweep, but every other check, and no other block can use it until it has a
-   spec. Its hand-written check test gave way to the block's DRC, LVS and
-   symmetry tests, but for the tests of its placement's own rules, and its
-   parameters, layout, LVS, symmetry report and golden are as before, as are
+   spec became optional without it (commit 4e04a0f00): it has no spec checks,
+   requirements or sweep, but every other check, and no other block can use it
+   until it has a spec. Its hand-written check test gave way to the block's DRC,
+   LVS and symmetry tests, but for the tests of its placement's own rules, and
+   its parameters, layout, LVS, symmetry report and golden are as before, as are
    those of `mismatched_parent`, the matching test's fixture, which names its
    child too (decisions/schematics.md, "A parent names its children's targets;
    the build fills in their fields, and a test checks the instances", and
    decisions/specs.md, "A block may lack a spec; ...").
-7. `ledare_variant` and `(ledare.variant)`, built (!173). A variant's `name` is
-   `_block`, the rule of a block's `name`, with the block's target in its
-   `deps`, which it forwards; it returns LedareBlockInfo with the block's entry
-   points, binaries and children and the variant's own label, processes, files
-   and known mismatches. `_block_parameters`, given the block, builds the
-   variant's parameters with the block's merger: per process, the block's built
-   file, then the variant's file, merged as a sweep's variant merges
-   (`parameters.replaced`), then its dict, then the block's children's fields,
-   filled in again, which the variant may not set; `_variant_requirements`
-   builds its requirements alike, with the block's checker. Outside the package
-   of the block whose parameters message it is, its `owner` in LedareBlockInfo
-   (also for a variant of a variant), a variant may set only the fields that the
-   block exposes with `[(ledare.variant) = true]`, an option of
-   ledare/parameters.proto, which the merger checks, naming the field and the
-   exposed ones; a oneof's members are exposed alike. The fields that blocks
-   expose are their public API, for the user to decide on: this step proposed
-   the inverter's `wn`, `wp` and `l`, for step 8's buffer, and the inverter
-   exposes `wn` and `wp`, which the buffer's second stage sets, but not `l`,
-   which no variant in another package sets (decided after step 10).
+7. `ledare_variant` and `(ledare.variant)`, built (commit 856dd8259). A
+   variant's `name` is `_block`, the rule of a block's `name`, with the block's
+   target in its `deps`, which it forwards; it returns LedareBlockInfo with the
+   block's entry points, binaries and children and the variant's own label,
+   processes, files and known mismatches. `_block_parameters`, given the block,
+   builds the variant's parameters with the block's merger: per process, the
+   block's built file, then the variant's file, merged as a sweep's variant
+   merges (`parameters.replaced`), then its dict, then the block's children's
+   fields, filled in again, which the variant may not set;
+   `_variant_requirements` builds its requirements alike, with the block's
+   checker. Outside the package of the block whose parameters message it is, its
+   `owner` in LedareBlockInfo (also for a variant of a variant), a variant may
+   set only the fields that the block exposes with `[(ledare.variant) = true]`,
+   an option of ledare/parameters.proto, which the merger checks, naming the
+   field and the exposed ones; a oneof's members are exposed alike. The fields
+   that blocks expose are their public API, for the user to decide on: this step
+   proposed the inverter's `wn`, `wp` and `l`, for step 8's buffer, and the
+   inverter exposes `wn` and `wp`, which the buffer's second stage sets, but not
+   `l`, which no variant in another package sets (decided after step 10).
    `_block_checks` makes a variant's checks, a block's with a layout; a variant
    of a block without one failed to build at its parameters (`check_layout`),
-   until a variant could state `has_layout = False` (!178; "Variants", above),
-   and one on a process that the block lacks and one of a block without a spec
-   (!182) still do. A variant states its own size, shards and known failures,
-   and takes its block's schedules unless it states its own. The current
-   mirror's five variants and the voltage divider's `units2_2` are
-   `ledare_variant`s, with the same targets but for their code, binaries and
-   purity tests, and the same parameters (message bodies), goldens and results;
-   `ota_fast` stayed a block, as its spec measured the loop, until !183
-   (decisions/schematics.md, "A block at other sizes, or for another use, is a
-   variant of it; ..." and "A variant states its parameters as what differs from
-   its block's, ..."; decisions/blocks.md, "A variant is made from its block's
-   target, ...").
-8. The buffer: `inverter_x3` and `children`, built (!174). The buffer declares
-   `inverter_x3`, a `ledare_variant` of the inverter in its package at the
-   second stage's widths, which the inverter exposes to a variant outside its
-   package, as the merger checks. Its requirements are the buffer's use of it:
-   the buffer's 100 fF load, which the buffer and the variant both put into
-   their `requirements` from `_LOAD` in the buffer's BUILD file, so that it is
-   written once; and in `requirements/inverter_x3/<pdk>.txtpb`, a delay a
-   quarter over what it takes alone at that load, the inverter's energy budget,
-   twice the load's C V², at that load, and its cell's area with a quarter more.
-   (Until the delay limits were set from what the cells took, after step 10, it
-   took the buffer's delay limit, and both took the load and the limit from a
-   `.bzl` file.) It passes its whole suite (its margins are in the buffer's
-   README, "Its stages"). The buffer names its stages,
+   until a variant could state `has_layout = False` (commit 11deeec9e;
+   "Variants", above), and one on a process that the block lacks and one of a
+   block without a spec (commit 4e04a0f00) still do. A variant states its own
+   size, shards and known failures, and takes its block's schedules unless it
+   states its own. The current mirror's five variants and the voltage divider's
+   `units2_2` are `ledare_variant`s, with the same targets but for their code,
+   binaries and purity tests, and the same parameters (message bodies), goldens
+   and results; `ota_fast` stayed a block, as its spec measured the loop, until
+   commit e0559422e (decisions/schematics.md, "A block at other sizes, or for
+   another use, is a variant of it; ..." and "A variant states its parameters as
+   what differs from its block's, ..."; decisions/blocks.md, "A variant is made
+   from its block's target, ...").
+8. The buffer: `inverter_x3` and `children`, built (commit e9ad4d269). The
+   buffer declares `inverter_x3`, a `ledare_variant` of the inverter in its
+   package at the second stage's widths, which the inverter exposes to a variant
+   outside its package, as the merger checks. Its requirements are the buffer's
+   use of it: the buffer's 100 fF load, which the buffer and the variant both
+   put into their `requirements` from `_LOAD` in the buffer's BUILD file, so
+   that it is written once; and in `requirements/inverter_x3/<pdk>.txtpb`, a
+   delay a quarter over what it takes alone at that load, the inverter's energy
+   budget, twice the load's C V², at that load, and its cell's area with a
+   quarter more. (Until the delay limits were set from what the cells took,
+   after step 10, it took the buffer's delay limit, and both took the load and
+   the limit from a `.bzl` file.) It passes its whole suite (its margins are in
+   the buffer's README, "Its stages"). The buffer names its stages,
    `{"first": "//blocks/inverter", "second": ":inverter_x3"}`, with its
    judgement beside them that the inverter's requirements cover the first
    stage's use, at 15.8 fF on gf180mcuD, where it meets the inverter's energy
@@ -493,29 +495,29 @@ checked (the current mirror's five); the rest stay sweep points.
    `buffer_layout_test` still draws the stages' join range at sizes that no
    target declares, which aren't uses.
 9. The matching test: a placed cell that no test of its own draws can now only
-   be the parent's own module, built (!175). The matching test fails, naming the
-   instance and whose code made its module, for a cell placed, in the cell or in
-   a cell of the parent's own code, that another block's code made and that
-   isn't one that a block's own test draws (`untested` in the MatchingReport),
-   whatever `known_mismatches` lists; inside a cell that a block's own test
-   draws, that test looks. It tells another block's code as the children test
-   does, from the same `--other` arguments, which `_other_arguments` in
-   ledare.bzl writes for both tests, by `whose` in ledare/child.py, which both
-   use. Cells of the parent's own code are measured as before, their shortfalls
-   the parent's, and the cells that blocks' own tests draw are found at any
-   depth. Sweeps, which call `matching.report` without the tested cells and
-   without whose code the modules are, keep reporting, every shortfall the
-   parent's. Every block's matching report is as before, and every cell of
-   another block's code that a block places is drawn by its own tests
-   (decisions/verification.md, "A cell placed that another block's code made is
-   one that a test of its own draws, ...", and decisions/layout_library.md, "A
-   block's layout is made in the process that needs it, ...", whose reason
-   narrows to sweeps and tests).
+   be the parent's own module, built (commit 8826d86b7). The matching test
+   fails, naming the instance and whose code made its module, for a cell placed,
+   in the cell or in a cell of the parent's own code, that another block's code
+   made and that isn't one that a block's own test draws (`untested` in the
+   MatchingReport), whatever `known_mismatches` lists; inside a cell that a
+   block's own test draws, that test looks. It tells another block's code as the
+   children test does, from the same `--other` arguments, which
+   `_other_arguments` in ledare.bzl writes for both tests, by `whose` in
+   ledare/child.py, which both use. Cells of the parent's own code are measured
+   as before, their shortfalls the parent's, and the cells that blocks' own
+   tests draw are found at any depth. Sweeps, which call `matching.report`
+   without the tested cells and without whose code the modules are, keep
+   reporting, every shortfall the parent's. Every block's matching report is as
+   before, and every cell of another block's code that a block places is drawn
+   by its own tests (decisions/verification.md, "A cell placed that another
+   block's code made is one that a test of its own draws, ...", and
+   decisions/layout_library.md, "A block's layout is made in the process that
+   needs it, ...", whose reason narrows to sweeps and tests).
 
-After step 9, built (!176): tests and binaries get a block's built parameters
-and requirements from its parameters library, `:<name>_parameters`, which
-`ledare_block` and `ledare_variant` make, a testonly module typed by the block's
-generator and spec with the files in its runfiles, in place of step 4's
+After step 9, built (commit e4696e8fe): tests and binaries get a block's built
+parameters and requirements from its parameters library, `:<name>_parameters`,
+which `ledare_block` and `ledare_variant` make, a testonly module typed by the
+block's generator and spec with the files in its runfiles, in place of step 4's
 arguments: `built_parameters`, `built_requirements`, their
 `--parameters-file=<pdk>=...` and `--requirements-file=...`, and
 `ledare/built.py` went, and every test reads the same values as before
@@ -524,33 +526,33 @@ requirements from its parameters library, ..."). `layout_golden_test`,
 `picture_explain(_test)` and the new `layout_matching_test` take a library's
 label, and `parameters_library` builds the double tail's authored sizes.
 
-10. Sweeps report the undeclared instances, built (!177): a variant that changes
-    a child's field places a cell that no target declares, which the sweep's
-    report names, as the children test would, so that a winner that needs one
-    becomes a variant of the child. `name_sweep_arguments` writes each process's
-    children, `--child=<pdk>=<field>|...`, and, from the `_depended_on` aspect,
-    the other blocks that the block depends on, `--other`, as the children
-    test's arguments have them. The sweep builds each variant's schematic and
-    the benches of all its spec's tests, and classifies their modules with
-    `undeclared` in ledare/children.py, the children test's classification,
-    which `misplaced` words for the test; it names each module that the test
-    would fail for in the variant's `undeclared` (`UndeclaredInstance` in
-    sweep.proto): its first instance, how many more, the generator that made it,
-    the nearest child, the one whose field the variant changed where that holds
-    the module's parameters, else the one whose parameters differ in the fewest
-    fields, and how their parameters differ. If the benches can't be built at
-    the variant's parameters, `undeclared_error` says why. The table gains a
-    column `undeclared` when a variant has any, and lists them after it, in the
-    children test's words (`wording`), with what a winner that needs one does.
-    The variant is checked all the same, and the sweep doesn't fail for it.
-    Swept before and after, the reports of the inverter's and the resistor
-    preamplifier's variants, without children, and of the buffer's variants at
-    its stages' own sizes and with its first stage at `inverter_x3`'s, are alike
-    byte for byte, and the buffer's with a wider second stage differs only by
-    its `undeclared` entry (sweeps.md, "Children"; decisions/schematics.md, "A
-    parent names its children's targets, ...").
+10. Sweeps report the undeclared instances, built (commit 5d14e4c75): a variant
+    that changes a child's field places a cell that no target declares, which
+    the sweep's report names, as the children test would, so that a winner that
+    needs one becomes a variant of the child. `name_sweep_arguments` writes each
+    process's children, `--child=<pdk>=<field>|...`, and, from the
+    `_depended_on` aspect, the other blocks that the block depends on,
+    `--other`, as the children test's arguments have them. The sweep builds each
+    variant's schematic and the benches of all its spec's tests, and classifies
+    their modules with `undeclared` in ledare/children.py, the children test's
+    classification, which `misplaced` words for the test; it names each module
+    that the test would fail for in the variant's `undeclared`
+    (`UndeclaredInstance` in sweep.proto): its first instance, how many more,
+    the generator that made it, the nearest child, the one whose field the
+    variant changed where that holds the module's parameters, else the one whose
+    parameters differ in the fewest fields, and how their parameters differ. If
+    the benches can't be built at the variant's parameters, `undeclared_error`
+    says why. The table gains a column `undeclared` when a variant has any, and
+    lists them after it, in the children test's words (`wording`), with what a
+    winner that needs one does. The variant is checked all the same, and the
+    sweep doesn't fail for it. Swept before and after, the reports of the
+    inverter's and the resistor preamplifier's variants, without children, and
+    of the buffer's variants at its stages' own sizes and with its first stage
+    at `inverter_x3`'s, are alike byte for byte, and the buffer's with a wider
+    second stage differs only by its `undeclared` entry (sweeps.md, "Children";
+    decisions/schematics.md, "A parent names its children's targets, ...").
 
-After step 10, built (!181): the last seven blocks that declared
+After step 10, built (commit de3dd7b77): the last seven blocks that declared
 `NoRequirements` moved their limits into requirements, the current mirror, the
 RC filter, the voltage divider, the mirror bank, the current DAC, `ota_fast` and
 `ota_low_offset`, each with a message of its own and files whose comments say
@@ -562,26 +564,26 @@ own tests and layout. No block declares `NoRequirements`, which stays for
 Ledare's fixtures (decisions/specs.md, "What a use requires of a block is
 data").
 
-Then, built (!183): the OTA's spec reads the unity-gain frequency and the phase
-margin from the follower's own loop, as `ota_fast`'s did, and measures the
-output range over 200 mV of input either way in steps of 0.1 mV, so that
-`ota_fast` is a `ledare_variant` of `ota`, with an `OtaRequirements` of its own,
-and its spec and `OtaFastRequirements` went (decisions/blocks.md, "ota_fast is a
-variant of the OTA; ota_low_offset is a block of its own"). The OTA's verdicts
-are as before: its loop has 2.4 to 7.0 % less bandwidth than its open-loop bench
-and 1.1 to 3.8° more phase margin, and its output range moves by at most 5 nV.
-`ota_fast`'s reports are as before but for its output range, which the finer
-steps move by up to 7 mV. The low-offset OTA's spec reads the loop too, so that
-the family measures alike: its loop has 0.9 to 1.1 % (gf180mcuD) and 7.6 to 8.5
-% (sky130A) less bandwidth than its open-loop bench and 0.4 to 6.3° more phase
-margin, and its verdicts are as before; the follower's open-loop bench gives the
-open-loop gain at DC only.
+Then, built (commit e0559422e): the OTA's spec reads the unity-gain frequency
+and the phase margin from the follower's own loop, as `ota_fast`'s did, and
+measures the output range over 200 mV of input either way in steps of 0.1 mV, so
+that `ota_fast` is a `ledare_variant` of `ota`, with an `OtaRequirements` of its
+own, and its spec and `OtaFastRequirements` went (decisions/blocks.md, "ota_fast
+is a variant of the OTA; ota_low_offset is a block of its own"). The OTA's
+verdicts are as before: its loop has 2.4 to 7.0 % less bandwidth than its
+open-loop bench and 1.1 to 3.8° more phase margin, and its output range moves by
+at most 5 nV. `ota_fast`'s reports are as before but for its output range, which
+the finer steps move by up to 7 mV. The low-offset OTA's spec reads the loop
+too, so that the family measures alike: its loop has 0.9 to 1.1 % (gf180mcuD)
+and 7.6 to 8.5 % (sky130A) less bandwidth than its open-loop bench and 0.4 to
+6.3° more phase margin, and its verdicts are as before; the follower's open-loop
+bench gives the open-loop gain at DC only.
 
-Then, built (!185): the seven blocks around the SAR ADC's capacitor array, which
-had moved only its budget, moved the rest of their conditions and limits, so
-that every block with a spec keeps its limits in its requirements. What the
-converter states about each role that two or more of them fill, on every
-process, joined the column width and the stage load in `SAR_ADC`: the
+Then, built (commit 0778d4b5a): the seven blocks around the SAR ADC's capacitor
+array, which had moved only its budget, moved the rest of their conditions and
+limits, so that every block with a spec keeps its limits in its requirements.
+What the converter states about each role that two or more of them fill, on
+every process, joined the column width and the stage load in `SAR_ADC`: the
 comparator's clock, load, DAC, smallest input, time to decide it and offset, of
 which the preamplifiers read the clock, the input and the offset; the
 preamplifier's load, gain, outputs' common mode, large input, share of the
@@ -611,7 +613,7 @@ use requires of a block is data").
 - **specs.md, "Every block's spec bounds its power, and its area once it has a
   layout …"**: the limits move to requirement files; concepts.md's table of a
   block's parts gains them. Step 6 let a block marked work in progress lack a
-  spec; since !182 any block may ("A block may lack a spec; ...").
+  spec; since commit 4e04a0f00 any block may ("A block may lack a spec; ...").
 - **layout_library.md, "A block's layout is made in the process that needs it,
   not read from its GDS"**: its reason narrows to sweeps and tests.
 - **verification.md, "A placed block's groups are measured in the parent, …"**,

@@ -255,7 +255,7 @@ fn a_port_bound_to_a_parent_s_own_net_is_named_at_every_level() {
 #[test]
 fn a_port_forwarded_through_a_module_keeps_its_ancestor_s_net() {
     // 中's p bound to é's own 線, a prefix past the top's, then forwarded on
-    // by fwd's port to L: L's p names é's 線, not 中's (!1320's review). A
+    // by fwd's port to L: L's p names é's 線, not 中's (commit 1635847c2). A
     // sibling D walked after them binds its own 線 the same way, the path
     // walked back past é first.
     let package = Package {

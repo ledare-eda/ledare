@@ -52,7 +52,7 @@ A card's words (`words`, `element`) are Ledare's reading, not ngspice's:
 ngspice splits a card into its words in a later step (`inp_remove_ws`),
 which the reader stops before. `element` reads a card that names a device
 and gives its parameters, refusing every form whose words could be read
-otherwise, and !473's read-back holds what ngspice simulated of the stress
+otherwise, and commit df0219ff0's read-back holds what ngspice simulated of the stress
 copy's edit of such a card (ledare/sim/readback.py).
 """
 

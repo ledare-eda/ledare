@@ -113,7 +113,7 @@ check_arguments_test(
 
 # Its sweep gets the figure as its voltage test does, by which its `volts`
 # column counts the voltages as the test holds them (decided by the user
-# on !380).
+# on commit ca077a802).
 check_arguments_test(
     name = "kicked_sweep_arguments_test",
     arguments = [

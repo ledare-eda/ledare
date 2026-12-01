@@ -1007,8 +1007,8 @@ clauses, and what checked them; MRs 10, 12 and 13 the `LeftOut`s of the form
 electromigration's lines write (table.py:2335, 2420, and 1523 and 1532, both
 electromigration's, done in MR 13, with the poly lines' "Over <activities>,
 unchecked: <why>"), and `_hooks` of the voltages' and the electromigration
-check's pool's lines; MRs 10 and 11 the stated junctions' (`forward_bias`); MR
-12 of its four families' lines (pool_shared.rs, `problems`) the resistor
+check's pool's lines; MRs 10 and 11 the stated junctions' (`forward_bias`);
+change 12 of its four families' lines (pool_shared.rs, `problems`) the resistor
 currents' "<what> unchecked: <why>" and "Over <activities>, unchecked: <why>"
 (table.py:2420 and 2425) and the diode bias's "Unchecked: <why>", each
 re-derived from the items' reasons in their order, and `_hooks` in each line's

@@ -27,8 +27,9 @@ few lines, in decisions.md.
 
 - **A figure's unit is stated where nothing checks it.** A bench's comment says
   "in seconds", a spec gives `expect` "s", and a requirement's field is read as
-  `.seconds`. Since !641 the OTA's results but its gain are unit messages, whose
-  type gives `expect` their unit, but specs state about 180 units as strings.
+  `.seconds`. Since commit d41834859 the OTA's results but its gain are unit
+  messages, whose type gives `expect` their unit, but specs state about 180
+  units as strings.
 - **A message for each quantity can't hold the units that analog specs need.**
   Noise densities (V/Hz^(1/2), V^2/Hz), slopes (V/s, Hz/V, ppm/K) and
   transconductances (A/V) would each need the framework to declare a message, so
@@ -327,8 +328,8 @@ over a unit, as a density or a slope.
    relative margin, `within`'s tolerance, one unit per label, and statistics in
    one unit. Done when `spec_test.py` covers each and every report is unchanged,
    as no spec uses them yet. It replaces the entry of decisions/specs.md that
-   !641 added, "A measurement returns its figures as unit messages ...", and
-   edits its section Monte Carlo statistics.
+   Commit d41834859 added, "A measurement returns its figures as unit messages
+   ...", and edits its section Monte Carlo statistics.
 
 3. **Every figure that a spec compares becomes a quantity, outright,** with no
    shorthand for the old messages kept (the user's decision of 2026-11-18):
@@ -359,12 +360,12 @@ over a unit, as a density or a slope.
      its readers in five specs take through `value_in`. `conditions.Condition`'s
      `vdd` and `temperature_c` stay numbers in volts and °C, as benches give
      them to circuits;
-   - the values that specs hold to limits: the OTA's unit messages since !641
-     become quantities, its transfer curve's arrays staying doubles (What stays
-     out), and its gain, a number of dB, one in `V/V`, held to its requirement
-     in dB; measurements now give their figures as quantities, as the DACs' DNL
-     and INL in `LSB`, which their specs pass straight to `expect` (What stays
-     out); the framework's gradient sensitivities are over `%/mm`;
+   - the values that specs hold to limits: the OTA's unit messages since commit
+     d41834859 become quantities, its transfer curve's arrays staying doubles
+     (What stays out), and its gain, a number of dB, one in `V/V`, held to its
+     requirement in dB; measurements now give their figures as quantities, as
+     the DACs' DNL and INL in `LSB`, which their specs pass straight to `expect`
+     (What stays out); the framework's gradient sensitivities are over `%/mm`;
    - `units.proto`'s messages of one quantity but `Length` go, and so do
      `expect`'s numbers with unit strings and its unit messages; `units.proto`
      keeps `Length` and `Ratio`.
@@ -379,10 +380,10 @@ over a unit, as a density or a slope.
 
 ## Rejected
 
-- **A message for each quantity** (`units.proto`, !641). Each compound unit
-  would need one, which the framework declares. A oneof of units in each
-  message, with conversions as field options, would add dB and dBV, but no
-  compound unit.
+- **A message for each quantity** (`units.proto`, commit d41834859). Each
+  compound unit would need one, which the framework declares. A oneof of units
+  in each message, with conversions as field options, would add dB and dBV, but
+  no compound unit.
 - **The old messages kept as shorthand for a quantity.** A compatibility layer,
   which would stay (the user's decision of 2026-11-18); porting outright is
   mechanical.

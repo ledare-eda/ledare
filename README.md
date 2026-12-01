@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Lumiary AB
 SPDX-License-Identifier: Apache-2.0
 -->
 
-# mic
+# Ledare
 
 Analog integrated circuit design with [Ledare](docs/concepts.md): a library and
 workflow for designing analog blocks like software, with reviewed code,

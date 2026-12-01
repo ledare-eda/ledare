@@ -89,7 +89,7 @@ def _made_up(
     condition, of which 0.2 mA leaves at its end b and 0.1 mA through its
     body: its current is its ends' larger, 0.3 mA, what leaves through its
     body counting for nothing, as resistor_currents.py's `current_a` held
-    it (!1350's review)."""
+    it (commit 77d849af8)."""
     resistors = [
         flat
         for flat, _, device in flat_devices(spec.dut)

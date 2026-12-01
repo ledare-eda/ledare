@@ -12,7 +12,7 @@ held its solve, and each of potentials of a backward error at most
 `BACKWARD`.
 
 No test here holds the chain's figures (Sol's review and re-check of
-!1406). SciPy's solution of it is no solution: of its matrix in doubles,
+Commit eb8107bf0). SciPy's solution of it is no solution: of its matrix in doubles,
 which is nonsingular, its residual reaches 1.68e7 against a right-hand side
 of 1, and it is 2.8e6 of the largest exact potential from the exact
 solution, so that a chain of 1e12 everywhere, of a residual of 2, is nearer

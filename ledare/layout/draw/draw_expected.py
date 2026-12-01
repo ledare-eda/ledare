@@ -19,7 +19,7 @@ statements, devices drawn, rows, cell and checks, and each cell of the cells
 by its shapes on each layer, its pins and each cell that it places, where
 and how turned. A binary output, a file, the drawing's state or a request,
 is hashed exactly as the program wrote or sent it, so that a change of any
-byte fails, a path's among them (Sol's review of !1630); a file that its
+byte fails, a path's among them (commit bfb6dec16); a file that its
 summary reads and that doesn't decode keeps its hash, beside why. In a run's
 words, which are text, the paths of the test's temporary files and of its
 runfiles are written as `<tmp>` and `<runfiles>`, and the lines of

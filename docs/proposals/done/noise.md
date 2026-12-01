@@ -6,10 +6,10 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: small-signal noise, measured and held by a spec
 
 Status: built, steps 1 to 3: step 1, the `Noise` analysis and protocol support
-(!1044); step 2, `OutputNoise`, the PDK resistor noise declarations and refusal,
-and the MOSFET and resistor conformance tests (!1047); and step 3, the OTA's
-bench, spec, requirements and README across both PDKs before and after layout
-(!1049). Each decision is recorded in
+(commit fe545c53b); step 2, `OutputNoise`, the PDK resistor noise declarations
+and refusal, and the MOSFET and resistor conformance tests (commit 54ed697cf);
+and step 3, the OTA's bench, spec, requirements and README across both PDKs
+before and after layout (commit 714db7ecf). Each decision is recorded in
 [decisions/netlists_and_simulation.md](../../decisions/netlists_and_simulation.md),
 [decisions/specs.md](../../decisions/specs.md) and
 [decisions/pdks_and_tools.md](../../decisions/pdks_and_tools.md). A scratch

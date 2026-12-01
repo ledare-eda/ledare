@@ -218,7 +218,7 @@ pub fn refused() -> Vec<(&'static str, graph::Graph)> {
 
 /// A via at a pin of the rail up to m2, whose run down to the bottom edge,
 /// shorter the lower the via, pulls it down the rail: no Python test's,
-/// a case of its own (!1544's review), which no recording held.
+/// a case of its own (commit 787f8d263), which no recording held.
 pub fn pulled_down() -> graph::Graph {
     graph::Graph {
         nodes: vec![

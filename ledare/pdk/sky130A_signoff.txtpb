@@ -81,7 +81,7 @@ resistor_currents {
 # 500 uA where its models are valid, so of a kind of its own: a resistor
 # over it fails as over a rule unless its block lists it
 # (proposals/done/signoff.md, decision 5). DC, as resistor_currents' figure. A
-# hazard of its own, as !306 proposed and the user approved with it
+# hazard of its own, as commit fb4d76562 proposed and the user approved with it
 # (decisions/verification.md, "The current that a PDK prefers in a resistor is
 # a hazard of its own, ...").
 preferred_resistor_currents {

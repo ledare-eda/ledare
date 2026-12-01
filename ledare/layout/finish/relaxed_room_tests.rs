@@ -817,7 +817,7 @@ fn a_reach_and_a_distance_past_64_bits_are_pythons_ints() {
 /// A query reads no more squares than its layers have shapes in, where it
 /// covers more: two small shapes a kilometre apart, a reach past them all,
 /// read two squares, not the half a million between them, and give what
-/// reading every square would (!1199's check of 4a's `Near`).
+/// reading every square would (commit 1f33ff9c9's check of 4a's `Near`).
 #[test]
 fn a_wide_query_over_far_apart_shapes_reads_only_their_squares() {
     let index = near(vec![
@@ -843,7 +843,7 @@ fn a_wide_query_over_far_apart_shapes_reads_only_their_squares() {
 /// from each other: 10,000 queries across the whole comb, each over three
 /// of the rows between, which hold none, read no square. Each covers
 /// 15,000 squares, more than are occupied, where the old index read every
-/// one of the layer's occupied squares, 100 million in all (!1210's
+/// one of the layer's occupied squares, 100 million in all (commit 05a9f3efe's
 /// review; its re-check). One on a row of teeth reads that row and its
 /// 5,000 squares, and gives their shapes.
 #[test]
@@ -877,7 +877,7 @@ fn a_wide_query_over_empty_rows_reads_no_square() {
 /// A placed piece 40 cm square beside a small one: the vast one is kept
 /// apart, filling no square, and found by a query whose squares meet its
 /// own, as the squares that it would have filled gave it, where filing it
-/// in them filled 40 billion (!1211's re-check); a query far from it and
+/// in them filled 40 billion (commit 6ccc798ba); a query far from it and
 /// one inverted across squares, which reads none, find neither.
 #[test]
 fn a_vast_shape_fills_no_square() {
@@ -1128,7 +1128,7 @@ fn an_addition_grows_the_plate_through_metal_drawn_before() {
 fn a_plates_reaches_are_each_once_in_the_order_of_its_parts() {
     // `Plate::reaches`, which relaxed_widths_tests.rs's and
     // relaxed_pads_tests.rs's ports of GrownPlateTest copy, outside its
-    // crate, as the Python's `dict.fromkeys` gave them (!1737's review):
+    // crate, as the Python's `dict.fromkeys` gave them (commit 4d7a17b7b):
     // a reach that two parts share comes once, where its first part has
     // it, and distinct reaches each in their part's order.
     let (a, b, c) = (

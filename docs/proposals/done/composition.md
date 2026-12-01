@@ -5,12 +5,14 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: composition, stacks and passives beside each other in pictures
 
-Status: agreed and built: steps 1 (!209), 2 (!210), 3 (!213), 4 (!216), 5
-(!217), 6 (!220), 7 (!229), 8 (!206) and 9 (!230). The user agreed to this
-design and to the decisions in section 6 (!197). Each MR that builds a step
-records its decisions in decisions/ then, and edits this text where it departs
-from it. This is gap 15 of [routing_pictures.md](routing_pictures.md) ("Blocks
-beside blocks"), and replaces that proposal's "Composition (paper)".
+Status: agreed and built: steps 1 (commit 36f4d983c), 2 (commit 64b0fff25), 3
+(commit f3db4c8a9), 4 (commit edfb989bf), 5 (commit 5817c7c83), 6 (commit
+1fa1ad132), 7 (commit 1104ded4f), 8 (commit 955e74c2f) and 9 (commit 6e86266a7).
+The user agreed to this design and to the decisions in section 6 (commit
+589360fe7). Each MR that builds a step records its decisions in decisions/ then,
+and edits this text where it departs from it. This is gap 15 of
+[routing_pictures.md](routing_pictures.md) ("Blocks beside blocks"), and
+replaces that proposal's "Composition (paper)".
 
 When this was agreed, three blocks were still laid out by the rows engine
 (`Layout.rows`): `miller_ota`, `current_dac` and `resistor_preamp`. All three
@@ -393,9 +395,9 @@ What it draws differently:
   track inside its contacts kept them within the driver's span, which the
   lowering refused.
 
-**Built** (!229, `blocks/miller_ota/miller_ota_layout.py`, its README's
-"Layout"), both pictures as drawn above but where they didn't lower or measure
-so:
+**Built** (commit 1104ded4f, `blocks/miller_ota/miller_ota_layout.py`, its
+README's "Layout"), both pictures as drawn above but where they didn't lower or
+measure so:
 
 - **M8's drain joins its gates in its row** (`ibias.sd+g`), and `ibias`'s column
   on the axis lands on the tail's gates' access only: on gf180mcuD the proof
@@ -485,8 +487,8 @@ What it draws differently:
 - **`vss`'s strap** rises on the axis between the loads to their tap, and
   `vdd`'s straps outside join their upper heads by `m1` runs, as today.
 
-**Built** (!210, `blocks/resistor_preamp/resistor_preamp_layout.py`, its
-README's "Layout"), as drawn above but where the drawing lowered or measured
+**Built** (commit 64b0fff25, `blocks/resistor_preamp/resistor_preamp_layout.py`,
+its README's "Layout"), as drawn above but where the drawing lowered or measured
 otherwise:
 
 - **Every input's and output's column stands beside the quad**, so that only
@@ -608,33 +610,34 @@ entry, as AGENTS.md says.
    authored routing, with explicit spacing" (`place_rows` takes rows and taps).
    *Evidence:* Ledare's fixtures in `ledare` (a resistor pair above transistor
    rows, a resistor chain), with DRC and LVS on both PDKs; no golden changes.
-   **Built** (!209): `resistors(...)` rows in `place_rows`, the fixtures in
-   `ledare/layout/routing/pictures/resistor_cases.py` (those two, and a turned
-   pair of two strips each between a PMOS and an NMOS row), checked by
-   `:resistors_check_test_<pdk>`.
+   **Built** (commit 36f4d983c): `resistors(...)` rows in `place_rows`, the
+   fixtures in `ledare/layout/routing/pictures/resistor_cases.py` (those two,
+   and a turned pair of two strips each between a PMOS and an NMOS row), checked
+   by `:resistors_check_test_<pdk>`.
 2. **The resistor-load preamplifier's picture** (sky130A). *Evidence:* its
    golden and render, DRC, LVS, the symmetry and matching tests, and its spec
    after layout, the README's table measured again; its `known_mismatches`
-   checked. **Built** (!210): its README gives the evidence. The input pair
-   meets its precise matching, which the rows engine's columns over it fell
-   short of, and `known_mismatches` is empty; the cell is 6.7 % larger, wider
-   and shorter, and its bandwidth after layout 0.7 % lower.
+   checked. **Built** (commit 64b0fff25): its README gives the evidence. The
+   input pair meets its precise matching, which the rows engine's columns over
+   it fell short of, and `known_mismatches` is empty; the cell is 6.7 % larger,
+   wider and shorter, and its bandwidth after layout 0.7 % lower.
 3. **The divider's picture**, its authored construction kept beside it
    (decisions/blocks.md, "The voltage divider's layout is its picture, ...").
    *Evidence:* goldens, its spec after layout on both PDKs. Any time after step
-   1\. **Built** (!213): its README gives the evidence. A picture names each
-   unit, so the divider has a picture of each chain that its targets declare, 2
-   \+ 1 and 2 + 2, and refuses another, which the user accepted; lifting it waits
-   for a picture-editing tool (framework_feedback.md, "A picture can't be edited
-   structurally, ..."), as a notation that named no unit (!215) was declined.
-   Its pins are `m3`, which a parent's `connect` joins, `vin`'s and `vss`'s
-   straps beside the row, which widen the cell by 0.92 µm on gf180mcuD and 0.66
-   µm on sky130A; the vias between the chain and those pins move the 2 + 1 ratio
-   after layout by +0.0570 % on gf180mcuD and +0.0464 % on sky130A, against the
-   authored construction's +0.0041 % and +0.0011 %, within the 0.1 % limit.
+   1\. **Built** (commit f3db4c8a9): its README gives the evidence. A picture
+   names each unit, so the divider has a picture of each chain that its targets
+   declare, 2 + 1 and 2 + 2, and refuses another, which the user accepted;
+   lifting it waits for a picture-editing tool (framework_feedback.md, "A
+   picture can't be edited structurally, ..."), as a notation that named no unit
+   (commit 0799d6898) was declined. Its pins are `m3`, which a parent's
+   `connect` joins, `vin`'s and `vss`'s straps beside the row, which widen the
+   cell by 0.92 µm on gf180mcuD and 0.66 µm on sky130A; the vias between the
+   chain and those pins move the 2 + 1 ratio after layout by +0.0570 % on
+   gf180mcuD and +0.0464 % on sky130A, against the authored construction's
+   +0.0041 % and +0.0011 %, within the 0.1 % limit.
 4. **Capacitor rows**, with the lowering's object's own space (a capacitor's
    plate). *Evidence:* fixtures of a capacitor over a resistor, with DRC and LVS
-   on both PDKs; no golden changes. **Built** (!216):
+   on both PDKs; no golden changes. **Built** (commit edfb989bf):
    `capacitors("CC", name="cc", contacts="left")` rows in `place_rows`, one
    capacitor each, its contacts' side stated, its top plates centred on the
    axis, ending a well as a row of resistors does; the fixtures in
@@ -653,7 +656,7 @@ entry, as AGENTS.md says.
    named after its own names for columns and lines" (the positional margin); and
    pictures.md's rail rule. *Evidence:* fixtures of two stacks and a passive
    frame, with DRC and LVS on both PDKs; every one-frame golden unchanged.
-   **Built** (!217): `frame("core", *rows, gaps=...)` and
+   **Built** (commit 5817c7c83): `frame("core", *rows, gaps=...)` and
    `Layout.place_frames(*frames, gaps=[...], align="top")`, `align` stated, each
    gap between frames pinned, `auto` and `at_least` refused there until step 6;
    the lowering's `$frame.<name>`, every row's x within its frame, and its room
@@ -671,46 +674,47 @@ entry, as AGENTS.md says.
 6. **The free gaps between frames** (`at_least`, `auto`), placed again by the
    rules at their new heights. It changes the gap entry above again. *Evidence:*
    the fixtures' gaps derived and pinned by their tests; every one-frame golden
-   unchanged. **Built** (!220): `place_frames` takes `auto` and `at_least(n)`
-   between frames as `place_rows` takes them between rows, every gap `auto`
-   where none are given; the room frees them, each at least as placed, the
-   pinned held; and `Layout._widened`, from `draw`'s and `lower`'s loops, places
-   the frames again with the room's gaps as least values, each frame as far from
-   the one before as they or the rules at the new heights ask, and the lowering
-   solves again there. `frame_cases.py`'s TOP draws its gaps `auto`, BOTTOM
-   `at_least(2500)` between the stages and `at_least(1000)` before the
-   compensation, and a third case, WIDE, draws TOP's picture on a block whose
-   resistor, twelve strips in parallel, is wider than its capacitor: its second
-   stage's lower rows, widened, face the resistor, which the rules keep 650 nm
-   from them on gf180mcuD, where the room found 0, and 960 nm on sky130A, where
-   it found 900 (section 1's example). The derived gaps between frames are TOP's
-   2260 and 1725 nm on gf180mcuD, 1620 and 1550 on sky130A; BOTTOM's 2500 and
-   1655, 2500 and 2180; WIDE's 2260 and 650, 1620 and 960. The aligned rows stay
-   kept rather than tied, as no layout of frames states a side edge's pin; and
-   `draw` refuses a matched group whose members stand in unequal shares on both
-   sides of a gap between frames that the lowering may move, deriving it, or as
-   the rules set a pinned one again at new heights (decisions/routing.md, "A gap
-   between native rows is pinned, ..." and "A group in several rows across a
-   derived gap is declared symmetric top to bottom").
+   unchanged. **Built** (commit 1fa1ad132): `place_frames` takes `auto` and
+   `at_least(n)` between frames as `place_rows` takes them between rows, every
+   gap `auto` where none are given; the room frees them, each at least as
+   placed, the pinned held; and `Layout._widened`, from `draw`'s and `lower`'s
+   loops, places the frames again with the room's gaps as least values, each
+   frame as far from the one before as they or the rules at the new heights ask,
+   and the lowering solves again there. `frame_cases.py`'s TOP draws its gaps
+   `auto`, BOTTOM `at_least(2500)` between the stages and `at_least(1000)`
+   before the compensation, and a third case, WIDE, draws TOP's picture on a
+   block whose resistor, twelve strips in parallel, is wider than its capacitor:
+   its second stage's lower rows, widened, face the resistor, which the rules
+   keep 650 nm from them on gf180mcuD, where the room found 0, and 960 nm on
+   sky130A, where it found 900 (section 1's example). The derived gaps between
+   frames are TOP's 2260 and 1725 nm on gf180mcuD, 1620 and 1550 on sky130A;
+   BOTTOM's 2500 and 1655, 2500 and 2180; WIDE's 2260 and 650, 1620 and 960. The
+   aligned rows stay kept rather than tied, as no layout of frames states a side
+   edge's pin; and `draw` refuses a matched group whose members stand in unequal
+   shares on both sides of a gap between frames that the lowering may move,
+   deriving it, or as the rules set a pinned one again at new heights
+   (decisions/routing.md, "A gap between native rows is pinned, ..." and "A
+   group in several rows across a derived gap is declared symmetric top to
+   bottom").
 7. **The Miller OTA's pictures**, one per PDK as above, with the fields of the
    alternatives that decision 7 drops removed from its proto. *Evidence:*
    goldens, renders, DRC, LVS, the symmetry and matching tests and the whole
    spec after layout on both PDKs, with sky130A's passive corners and the
    overlap check (`sky130_passive_sweep`, `sky130_overlap_sensitivity`); README
-   tables measured again. **Built** (!229): its README gives the evidence. A
-   symmetry declaration on a picture of frames holds one frame, which
-   `frame="core"` names (decisions/routing.md, "On a picture of frames side by
-   side, a symmetry declaration holds one frame, ..."), which frame_cases.py's
-   PAIRS, two pairs side by side each mirrored about its own axis, checks on
-   both PDKs. The pictures depart from section 3's where it says ("**Built**"
-   there). The proto drops `second_stage`, `source_rows`, `driver_rows`,
-   `source_bottom_tap`, `frame_alignment`, `pair_columns` and `load_columns`,
-   and `compensation_extra_gap` for `compensation_gap`, the least gap between
-   the compensation and the rows beside it; the composition sweeps go, and
-   `miller_ota_routing_test` keeps the rows engine's composed plan as its own,
-   until step 9.
+   tables measured again. **Built** (commit 1104ded4f): its README gives the
+   evidence. A symmetry declaration on a picture of frames holds one frame,
+   which `frame="core"` names (decisions/routing.md, "On a picture of frames
+   side by side, a symmetry declaration holds one frame, ..."), which
+   frame_cases.py's PAIRS, two pairs side by side each mirrored about its own
+   axis, checks on both PDKs. The pictures depart from section 3's where it says
+   ("**Built**" there). The proto drops `second_stage`, `source_rows`,
+   `driver_rows`, `source_bottom_tap`, `frame_alignment`, `pair_columns` and
+   `load_columns`, and `compensation_extra_gap` for `compensation_gap`, the
+   least gap between the compensation and the rows beside it; the composition
+   sweeps go, and `miller_ota_routing_test` keeps the rows engine's composed
+   plan as its own, until step 9.
 8. **`current_dac`'s picture**, independent of the rest. *Evidence:* as 7.
-   **Done** (!206): its README gives the evidence.
+   **Done** (commit 955e74c2f): its README gives the evidence.
 9. **Deleting the rows engine's routing**: `//ledare/layout/rows:rows` and
    `:boundary_test`; `//ledare/layout:frames` and `:connections`, whose
    `frames.check` and `connections.check` check its compositions in `finish`,
@@ -725,8 +729,8 @@ entry, as AGENTS.md says.
    out of it, as pictures.md, writing_a_block.md and layout_coverage.md link to
    them and pictures use them, and the links to `layout.md#plans` (concepts.md,
    layout_coverage.md) are repointed. *Evidence:* `bazel test //...` and every
-   block's golden unchanged. **Built** (!230): every block's golden is
-   unchanged, and the picture layouts' size variants' change only in their
+   block's golden unchanged. **Built** (commit 6e86266a7): every block's golden
+   is unchanged, and the picture layouts' size variants' change only in their
    errors' wording (a device's places "in the rows", where there is no plan).
    `Layout.connect`'s `joined` and `covered` moved to `geometry`. Beyond the
    step's list, what of the placement only the engine used went too: plan.proto
@@ -753,7 +757,7 @@ entry, as AGENTS.md says.
 
 ## 6. Decisions
 
-The user agreed to these on !197.
+The user agreed to these on commit 589360fe7.
 
 1. **Frames are built**, and the Miller OTA keeps its composition on gf180mcuD.
    One stack (`OWN_ROWS`) would still put the compensation beside the stack, as
@@ -776,8 +780,8 @@ The user agreed to these on !197.
    gf180mcuD frames at the top, and on sky130A the core's ground rail and the
    compensation's resistor's tap's, which aligned at their rows' bottoms stood
    50 nm apart, as a resistor row's envelope holds its tap's implant (step 7,
-   which built it, !229). *Rejected:* the ground rail drawn taller to meet the
-   resistor's (`rail_widths`), a number for one PDK's implant.
+   which built it, commit 1104ded4f). *Rejected:* the ground rail drawn taller
+   to meet the resistor's (`rail_widths`), a number for one PDK's implant.
 4. **The preamplifier's loads stand together on the axis**, one passive row, as
    matched resistors are drawn: their matching asks for them next to each other
    (concepts.md, "Symmetry and matching"), and its spec after layout decides

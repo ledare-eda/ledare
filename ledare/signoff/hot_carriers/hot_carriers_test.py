@@ -172,7 +172,7 @@ _BARE = circuit_pb2.Package(top="t", modules=[circuit_pb2.Module(name="t", netli
 # The program's report of the cycling inverter on gf180mcuD where the check
 # holds no device's findings, as it reports an error or reads no channel:
 # the spec's declarations, the rule and its source, the use's conditions
-# and the MOSFETs counted, recorded of the program (!1360's review), so
+# and the MOSFETs counted, recorded of the program (commit fcb4c4edb), so
 # that a change of what the program writes in process fails where the
 # readings' file and the process would change alike.
 _INVERTER = """
@@ -577,7 +577,7 @@ class FixturesTest(unittest.TestCase):
         tell the program so of each, the electromigration check's pool and
         the check's own channels, so that a check that read either, even
         alone or first, would be refused where the fixture is written
-        (!1360's review)."""
+        (commit fcb4c4edb)."""
         program = hot_carriers_fixtures.PROGRAMS[hot_carriers_program.HAZARD]
         for case in ("unanswered", "bare", "bare_unanswered"):
             fixture = hot_carriers_fixtures.CASES[case]("gf180mcuD")
@@ -593,7 +593,7 @@ class FixturesTest(unittest.TestCase):
     def test_a_deferred_part_named_where_the_check_reads_it(self) -> None:
         """The cycling inverter's readings, their pool's part held and the
         channels deferred, which the check reads after the pool: refused,
-        naming the channels, not the pool (!1360's review); and of readings
+        naming the channels, not the pool (commit fcb4c4edb); and of readings
         that defer both, the pool, which the check reads first, and not the
         channels, which it never reaches."""
         spec = inverter_spec(cls=LogicSpec)

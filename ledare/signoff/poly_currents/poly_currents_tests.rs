@@ -278,7 +278,7 @@ fn nets_held_to_a_width_where_the_drop_is_critical() {
         (0.0, false, false)
     );
     // A run judged critical by its judged drop, though its own is less,
-    // 1 um wide, wider than the limit, as base held it (!1400's review).
+    // 1 um wide, wider than the limit, as base held it (commit 9e40de205).
     let mut judged = run_of("a", 1.0, 1.0, 0.9999998);
     judged.judged_drop_mv = Some(1.0000002);
     let nets = held(&[judged], &ats(), NARROW, 2.0, 0.18, 1.0).expect("held");
@@ -570,7 +570,7 @@ fn most_of(values: impl IntoIterator<Item = f64>) -> f64 {
 }
 
 /// A NaN among the candidates is the most, where `f64::max` would pass
-/// over it (!1388's review).
+/// over it (commit e273eab81).
 #[test]
 fn the_most_of_currents_keeps_a_nan() {
     assert!(most_of([f64::NAN, 1e-3]).is_nan());
@@ -603,7 +603,7 @@ fn keyed(report: &PolyCurrentsReport) -> Vec<((String, u64, u64, u64), PolyRun)>
 /// the same, and of the activity alone, none. The activity's readings are
 /// given under the declared DC state's name, at a condition of their own,
 /// so that only their kind leaves them out, as base's test gave a waveform
-/// (`test_an_activity_is_left_out`; !1388's review).
+/// (`test_an_activity_is_left_out`; commit e273eab81).
 #[test]
 fn an_activity_is_left_out() {
     let resistor = drawn("resistor_gf180mcuD");

@@ -450,7 +450,7 @@ fn dense_solve(mut a: Vec<Vec<f64>>, mut b: Vec<f64>) -> Vec<f64> {
 
 /// Twenty random networks, seeded, of 3 to 29 nodes, as mirror_test.py's
 /// `PotentialsTest` drew them before mirror.py's `_potentials` went
-/// (!1377's review): a random tree of resistors of 0.1 to 100 ohms that
+/// (commit aadc0bc0f): a random tree of resistors of 0.1 to 100 ohms that
 /// joins them, up to as many again between two of them, some beside
 /// another (asserted), and currents of -1 to 1 A into three nodes drawn
 /// apart. Each node's potential is that of the network's Laplacian,

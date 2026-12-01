@@ -182,7 +182,7 @@ class MillerOtaLayoutTest(unittest.TestCase):
     def test_the_tap_rows_rails_are_as_tall_as_stated(self) -> None:
         # On gf180mcuD every tap row's rail as tall as rail_width states,
         # or on a matched group's net taller, as a first via's cuts at the
-        # PDK's figure need (!317), but the one that carries no current,
+        # PDK's figure need (commit 5e67809eb), but the one that carries no current,
         # at its least. sky130A states none.
         for name in PDKS:
             with self.subTest(pdk=name):

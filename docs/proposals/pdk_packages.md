@@ -9,10 +9,11 @@ Status: proposed on 2026-11-30, from a design discussion with the user, whose
 decisions are recorded in [The user's decisions](#the-users-decisions). Nothing
 is built. The figures were counted at main `79865681c`, and again at `a150faf0e`
 on 2026-12-01, after [measurement_api.md](done/measurement_api.md) was done and
-!1783, !1786 and !1808 merged ([Scope](#scope)); no build was run and nothing
-was prototyped, so each step's cost is an estimate from reading the code.
-Revised on 2026-12-01 after an independent review, which found readers of a
-PDK's facts that the design had given no place
+Commit 39f1a5b42, commit 4867140b2 and commit c36513f8b merged
+([Scope](#scope)); no build was run and nothing was prototyped, so each step's
+cost is an estimate from reading the code. Revised on 2026-12-01 after an
+independent review, which found readers of a PDK's facts that the design had
+given no place
 ([What crosses the boundary today](#what-crosses-the-boundary-today)).
 
 ## What
@@ -68,13 +69,14 @@ Out of scope:
 
 - **Loading Ledare from another Bazel module.** That is a project of its own.
   Three parts of it have merged since this was proposed: Ledare's block macros
-  bind their own labels with `Label(...)` (!1786;
+  bind their own labels with `Label(...)` (commit 4867140b2;
   [blocks.md](../decisions/blocks.md#all-blocks), "Block macros bind their own
   dependencies in Ledare's repository."), Ledare's programs find their runfiles
-  in the repository that owns them, not under `_main/` (!1783), and a downstream
-  module can build the pinned OR-Tools without an override (!1808). What remains
-  of it, visibility and the root module's patches and `.bazelrc` at least, is no
-  part of this proposal, which doesn't make any of it worse.
+  in the repository that owns them, not under `_main/` (commit 39f1a5b42), and a
+  downstream module can build the pinned OR-Tools without an override (commit
+  c36513f8b). What remains of it, visibility and the root module's patches and
+  `.bazelrc` at least, is no part of this proposal, which doesn't make any of it
+  worse.
 - **A second simulator, extractor or DRC engine.** The interfaces allow one. No
   step builds one.
 - **Choosing a PDK by configuration.** See [Not chosen](#not-chosen).

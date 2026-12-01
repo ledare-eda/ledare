@@ -240,17 +240,17 @@ tests' programs on what measures, as signoff/reading.py was on
 signoff/symmetry/mirror.py, the simulator and the electromigration check, and
 signoff/answers_reading.py on eda.py (each test loaded numpy and scipy, or
 gdstk, and held them in its runfiles, to read a report); a cquery that a merge
-request's author ran by hand, as it was (!281 broke the rule without a failure);
-a list of the actions' programs in the test (each check's new tool would need
-its edit, which nothing reminds its author of); the inventory alone, without the
-tag (a judging library's tag sits beside its comment, and the scan finds a
-tagged library that the inventory misses); moving the table's composing out of
-the judging crates (would duplicate every check's verdict and listing logic, or
-require every judge to expose a structured CLI mode across a subprocess
-boundary); a sign-off view composed by a `bazel run` binary as the table is
-(would need no action and no exemption, but the views are pages that a build
-writes); a sign-off view that parses the rendered markdown table (its regular
-expressions read a reason's words as structure, and the user decided on
+request's author ran by hand, as it was (commit 912a971ca broke the rule without
+a failure); a list of the actions' programs in the test (each check's new tool
+would need its edit, which nothing reminds its author of); the inventory alone,
+without the tag (a judging library's tag sits beside its comment, and the scan
+finds a tagged library that the inventory misses); moving the table's composing
+out of the judging crates (would duplicate every check's verdict and listing
+logic, or require every judge to expose a structured CLI mode across a
+subprocess boundary); a sign-off view composed by a `bazel run` binary as the
+table is (would need no action and no exemption, but the views are pages that a
+build writes); a sign-off view that parses the rendered markdown table (its
+regular expressions read a reason's words as structure, and the user decided on
 2026-11-26 that the view reads protobuf data with no major logic).
 
 **A sign-off check's tests read fixtures that a test-only generator of its
@@ -407,14 +407,15 @@ message of the sign-off file, reruns two of the ten tests of each layout's
 checks: in //ledare/..., //framework_tests/... and the blocks' packages,
 signoff_pb2.py is in the runfiles of 210 tests, the 134 of DRC and the sign-off
 checks among them, where it was in 759, every one of the 670 tests of the 67
-layouts' checks among them (an aquery, !313, !321). *Rejected:* one program for
-every test, as it was (every test loaded the catalogue for two verdicts, and
-signoff.proto's code through signoff/matching/matching.py and the high-voltage
-wells' report too); the high-voltage wells' test with the DRC and sign-off
-tests, for its report's message (its verdict reads no answer, and it parted the
-four pool checks' tests, which share one verdict's shape); the rule's fields
-copied into the high-voltage wells' report, so that it imports no sign-off
-message (two schemas of one answer); a test program per check (above).
+layouts' checks among them (an aquery, commit 333a32fbf, commit 9a33bab31).
+*Rejected:* one program for every test, as it was (every test loaded the
+catalogue for two verdicts, and signoff.proto's code through
+signoff/matching/matching.py and the high-voltage wells' report too); the
+high-voltage wells' test with the DRC and sign-off tests, for its report's
+message (its verdict reads no answer, and it parted the four pool checks' tests,
+which share one verdict's shape); the rule's fields copied into the high-voltage
+wells' report, so that it imports no sign-off message (two schemas of one
+answer); a test program per check (above).
 
 **A report action has no deadline of its own, and keeps to one CPU by its
 environment.** As a pool's actions and a spec check's report actions have none
@@ -425,16 +426,16 @@ test that reads a report is small, and no attribute sizes a check's test,
 however long its check takes. Each action runs through `single_cpu_action`,
 reserving one CPU, with `LEDARE_WORKERS`, BLAS and OpenMP at one thread, which
 the tests got from `--test_env` and an action doesn't: numpy's BLAS took up to
-31 threads outside a test (framework_feedback.md, !271). It reserves 512 MB, and
-the electromigration check's 1024: the action's peak in Bazel's execution log,
-at most 553 MB over the 57 reports (the Miller OTA's on gf180mcuD, !333).
-*Rejected:* a deadline in the check's code (a loaded machine exceeds one that a
-quiet one meets, failing a build for the load, as "... have no deadline of their
-own" found of simulations); the programs capping their own threads (the
-environment caps every action alike; of the programs run outside Bazel, the
-sweep's caps its own, netlists_and_simulation.md, "Every Bazel action and test
-uses one CPU unless it declares more", and a check's run by hand is
-framework_feedback.md's proposal).
+31 threads outside a test (framework_feedback.md, commit 7a7faac7a). It reserves
+512 MB, and the electromigration check's 1024: the action's peak in Bazel's
+execution log, at most 553 MB over the 57 reports (the Miller OTA's on
+gf180mcuD, commit 1ac7d29a4). *Rejected:* a deadline in the check's code (a
+loaded machine exceeds one that a quiet one meets, failing a build for the load,
+as "... have no deadline of their own" found of simulations); the programs
+capping their own threads (the environment caps every action alike; of the
+programs run outside Bazel, the sweep's caps its own,
+netlists_and_simulation.md, "Every Bazel action and test uses one CPU unless it
+declares more", and a check's run by hand is framework_feedback.md's proposal).
 
 **A report action fails where its check can't run; what the check finds of the
 block, its errors among them, is in its report, which the test fails on.** DRC's
@@ -544,10 +545,10 @@ check's report is spec_report.proto's, which only the spec checks' programs and
 the readers of reports import; each measurement at its condition against its
 limit is measurement.proto's, which spec_report.proto imports, so that a field
 of the report, as `ChosenMismatch`'s, reruns no layout and no check of one
-(!322), and block code carries neither, as it carries no spec library. Each
-check's program loads its own report alone and holds no other check's code:
-DRC's actions run the DRC package's `//third_party/drc:check` and the adapter
-signoff/drc/adapt.rs, LVS's signoff/lvs/lvs_main.rs, of its crate
+(commit 9b1205e30), and block code carries neither, as it carries no spec
+library. Each check's program loads its own report alone and holds no other
+check's code: DRC's actions run the DRC package's `//third_party/drc:check` and
+the adapter signoff/drc/adapt.rs, LVS's signoff/lvs/lvs_main.rs, of its crate
 signoff/lvs/lvs.rs, the symmetry check's signoff/symmetry/symmetry_report.rs,
 the matching check's signoff/matching/matching_report.rs, the electromigration
 check's its package's signoff/electromigration/electromigration_report.rs, the
@@ -581,13 +582,14 @@ reruns the planning too, which writes the same requests where the edit leaves
 them, so that no simulation reruns. When one program planned and reported, a
 field added to the symmetry report reran the current mirror's symmetry pools'
 planning and reports alone, its DRC, LVS, matching and electromigration actions
-cache hits (!280). When every report was in signoff/verification.proto, which
-every check's program loaded, !280's two fields of the symmetry report reran
-every layout's DRC, LVS, matching and electromigration actions too; and when
-spec_report.proto imported it for LvsReport, !277's fields reran every layout
-and every spec check's planning and reports, 1170 s of planning on three blocks,
-though none of their outputs changed. A PDK's answers to what sign-off checks
-are held to the same rule, a check's figure in a file that only its readers load
+cache hits (commit ea179842d). When every report was in
+signoff/verification.proto, which every check's program loaded, commit
+ea179842d's two fields of the symmetry report reran every layout's DRC, LVS,
+matching and electromigration actions too; and when spec_report.proto imported
+it for LvsReport, commit 4042632f8's fields reran every layout and every spec
+check's planning and reports, 1170 s of planning on three blocks, though none of
+their outputs changed. A PDK's answers to what sign-off checks are held to the
+same rule, a check's figure in a file that only its readers load
 (pdks_and_tools.md, "A sign-off answer is in a file that only its readers load,
 ..."). *Rejected:* every report in signoff/verification.proto, as it was (each
 step of proposals/done/signoff.md that changes one check's report would rerun
@@ -886,16 +888,16 @@ block and no chip can use it.** A listed shortfall of `drc`, of a hazard that a
 deck answers (`antenna`), of `tap_distance`, of `device_sizes` or of
 `postlayout`, the checks of `CHECKS` whose `unfinished` is set
 (proposals/done/signoff.md, decisions 10 and 12, the tap distance's decided by
-the user on !283: a foundry's rule, which GF180MCU's deck doesn't code and the
-foundry rejects all the same; the device sizes' since G27 of
+the user on commit 30a628178: a foundry's rule, which GF180MCU's deck doesn't
+code and the foundry rejects all the same; the device sizes' since G27 of
 proposals/done/pdk_rules.md, "A device's sizes are held to what its class
 allows, ...", where only a generator states the size too, as the user decided on
-!398), keeps the block's tests green and its other checks running, so that it
-can be worked on in main. Otherwise a parent would build on a block that isn't
-finished, and the only record of that would be an entry in the child's
-exceptions file, which nobody reading the parent would look at. Because Bazel
-decides when a BUILD file loads whether `name` is the block or a failing target
-and who may see `name_library`, `BUILD.bazel` declares
+Commit f94f932eb), keeps the block's tests green and its other checks running,
+so that it can be worked on in main. Otherwise a parent would build on a block
+that isn't finished, and the only record of that would be an entry in the
+child's exceptions file, which nobody reading the parent would look at. Because
+Bazel decides when a BUILD file loads whether `name` is the block or a failing
+target and who may see `name_library`, `BUILD.bazel` declares
 `unfinished = ["<pdk>", ...]` for the processes on which the exceptions file
 lists an unfinishing check, and `name_exceptions` fails unless `unfinished`
 matches the file's unfinishing processes both ways. `name` is then a target that
@@ -1442,8 +1444,8 @@ passes LVS", "An extracted netlist says where each transistor is" and "Nets are
 extracted with only the pins labelled, then renamed"). *Rejected:* keeping the
 readers in eda.py, as before (an edit of a deck's runner reran every spec
 check's planning and reports, 336 planning actions and 12 reports on three
-blocks at !277, with no changed output); re-exporting the readers through eda.py
-(callers would still load the tool runners).
+blocks at commit 4042632f8, with no changed output); re-exporting the readers
+through eda.py (callers would still load the tool runners).
 
 **LVS's program runs Magic and netgen alone, and the extraction's what extracts
 with parasitics: LVS's program runs the tools, the extraction's extracts and
@@ -1603,7 +1605,7 @@ adjacency lists, and device sorting uses names rather than pointers. The local
 time, and Magic runs with `TZ=UTC`. Tests compare raw results from fresh
 processes; electrical comparison across versions is separate, since changing the
 ordering may also renumber nodes. The old patch's name-only coupling sort left
-ties for hierarchical duplicate endpoint names (!170); the upgrade's
+ties for hierarchical duplicate endpoint names (commit 1d42727dc); the upgrade's
 qualification records explicit coverage of that case rather than presuming
 upstream's different keys fix every tie. *Rejected:* disabling address
 randomization (addresses still vary with the environment, and Docker can refuse
@@ -1665,25 +1667,25 @@ switch (schematics.md, "A dummy switch is a device of the schematic that
 or on two, depending on the order of the net's devices and of the search, and
 one node joined its two diffusions, a path that the layout doesn't have; the
 StrongARM's dummy switches were one node on one output and two on the other, and
-its symmetry test failed on both PDKs (!386's description has the figures).
-Ledare's Magic is patched (`third_party/magic/extresist_tied_terminals.patch`):
-a terminal of a MOSFET whose source and drain are one type is the source's on
-the device's left or bottom side and the drain's on its right or top side, as
-extraction writes such a device's terminals, low side first (below), so that
-each side's node has its own side's diffusion. A device with one terminal on the
-net is reached on one side only and keeps its place, as before. A test extracts
-the dummy switch cases (`dummy_switch_cases.py`), as drawn, as their mirror
-image, turned a quarter and both: the stepped case's sides were one node on both
-PDKs. *Rejected:* listing the differences under `symmetry` (the extracted
-network has a path that the layout doesn't, and the listing would hide a real
-difference on the outputs); arranging the row so that Magic extracts both sides
-alike (which side is merged depends on the order of the net's devices, which no
-layout states); the side reached first as the source (it was the patch's first
-rule: each side's diffusion then went on the other side's node wherever the
-right or top side was reached first, in 8 of the 16 extractions of the cases, as
-drawn, mirrored, turned and both, on both PDKs); clearing the marks of other
-devices' source regions (the side reached first would still take the source's
-node).
+its symmetry test failed on both PDKs (commit c52e2bd44's description has the
+figures). Ledare's Magic is patched
+(`third_party/magic/extresist_tied_terminals.patch`): a terminal of a MOSFET
+whose source and drain are one type is the source's on the device's left or
+bottom side and the drain's on its right or top side, as extraction writes such
+a device's terminals, low side first (below), so that each side's node has its
+own side's diffusion. A device with one terminal on the net is reached on one
+side only and keeps its place, as before. A test extracts the dummy switch cases
+(`dummy_switch_cases.py`), as drawn, as their mirror image, turned a quarter and
+both: the stepped case's sides were one node on both PDKs. *Rejected:* listing
+the differences under `symmetry` (the extracted network has a path that the
+layout doesn't, and the listing would hide a real difference on the outputs);
+arranging the row so that Magic extracts both sides alike (which side is merged
+depends on the order of the net's devices, which no layout states); the side
+reached first as the source (it was the patch's first rule: each side's
+diffusion then went on the other side's node wherever the right or top side was
+reached first, in 8 of the 16 extractions of the cases, as drawn, mirrored,
+turned and both, on both PDKs); clearing the marks of other devices' source
+regions (the side reached first would still take the source's node).
 
 **A transistor with its source and drain on one net has each side's diffusion.**
 A MOSFET's source and drain are one terminal type, so Magic finds its diffusion
@@ -1694,8 +1696,8 @@ missing second terminal none: the device was written with one side's share of
 its diffusion as its drain's and `as=0 ps=0`. Which side depended on the tiles,
 so mirror images differed: the StrongARM's dummy switches gave one output 0.22
 µm² more junction than the other on GF180MCU, and its extracted netlist an
-offset of 7.1 mV that the layout doesn't have (!386's description has the
-figures). Ledare's Magic is patched
+offset of 7.1 mV that the layout doesn't have (commit c52e2bd44's description
+has the figures). Ledare's Magic is patched
 (`third_party/magic/extract_tied_terminal_areas.patch`): each terminal's edges
 are recorded by the side of the gate that they are on, and a MOSFET's single
 terminal beside the gate on two opposite sides is split into one for each side,
@@ -1709,12 +1711,13 @@ dummy shares with its switch on the node beside the switch, as much as the
 switch's finger there has, and the diffusion between its gate and the row's end
 on the other node; a dummy whose sides a U of diffusion joins, and a transistor
 whose gate bends, each keep one terminal. Re-extracting the blocks changes only
-their tied end dummies' lines (!386's description). *Rejected:* listing the
-StrongARM's offset as a shortfall after layout (it is the extraction's, not the
-layout's); giving the single terminal both sides' area (its drain and source are
-separate junctions, each beside its own nodes of the resistor network);
-correcting the areas in Ledare after extraction (it would need the shapes that
-Magic already reads, and every block's netlist would pass through it).
+their tied end dummies' lines (commit c52e2bd44's description). *Rejected:*
+listing the StrongARM's offset as a shortfall after layout (it is the
+extraction's, not the layout's); giving the single terminal both sides' area
+(its drain and source are separate junctions, each beside its own nodes of the
+resistor network); correcting the areas in Ledare after extraction (it would
+need the shapes that Magic already reads, and every block's netlist would pass
+through it).
 
 **Extraction leaves resistors' heads to their models.** The models of Ledare's
 resistors have the resistance of their heads, the poly at each end of the body
@@ -2197,13 +2200,13 @@ decision, at step 11d-1): Ledare's own fixtures draw such holes, which the
 extraction read under Python, and a refusal would have stopped them for a fault
 of Python's. No block has a hole that a cut crossed: the 217 netlists are the
 Python's. *Rejected:* refusing a transistor whose figures read a boolean of a
-piece with a hole, as !1511 did (it refused the stick case, whose figures are
-Python's, and every hole however drawn, as no geometry tells where a cut falls);
-Clipper's joins emulated to place each cut (Clipper's internals, to reproduce
-Python's error); the crate `geometry`'s rectangles alone (the gates of 316
-polygons); a polygon clipping crate (each would have to give Clipper's polygons,
-its tree and gdstk's precision of 1e-3 nm, for figures that no shape of a
-layout's needs off the whole nm).
+piece with a hole, as commit 45f58c1cc did (it refused the stick case, whose
+figures are Python's, and every hole however drawn, as no geometry tells where a
+cut falls); Clipper's joins emulated to place each cut (Clipper's internals, to
+reproduce Python's error); the crate `geometry`'s rectangles alone (the gates of
+316 polygons); a polygon clipping crate (each would have to give Clipper's
+polygons, its tree and gdstk's precision of 1e-3 nm, for figures that no shape
+of a layout's needs off the whole nm).
 
 ## Net names
 
@@ -3234,13 +3237,13 @@ and no resistor under a MIM in any block on either PDK. As intents are part of a
 module's content, every module with a moderate or a precise group was renamed,
 and every simulation of those blocks reran, the cost that the user accepted for
 an intent that says what it asks (proposals/done/ signoff.md, decision 18).
-*Rejected:* the rule brought by the same metal's intent, as !301 first built it
-(it renamed and reran nothing, but one intent carried two rules, which a group
-couldn't ask for apart); a hazard of the sign-off catalogue (it holds matched
-groups, which the matching test reads, and the catalogue's answers are a PDK's,
-where this rule is Ledare's on every PDK, as the proposal has it); the same
-metal's own verdict (a MIM over every member alike passes it, and its failure
-would name another rule than G.MIM's).
+*Rejected:* the rule brought by the same metal's intent, as commit 56136bbf9
+first built it (it renamed and reran nothing, but one intent carried two rules,
+which a group couldn't ask for apart); a hazard of the sign-off catalogue (it
+holds matched groups, which the matching test reads, and the catalogue's answers
+are a PDK's, where this rule is Ledare's on every PDK, as the proposal has it);
+the same metal's own verdict (a MIM over every member alike passes it, and its
+failure would name another rule than G.MIM's).
 
 **A matched group from moderate up asks for non-minimum sizes, a geometric
 intent of its own, `NON_MINIMUM_SIZE` (`NonMinimumSize`): GF180MCU's MP.9, every
@@ -3901,12 +3904,12 @@ mA at 125 °C (`estimated_licon_electromigration`), for every licon, on
 diffusion, a tap or poly, as decision 9 takes it; GF180MCU holds its contact on
 poly lower, 0.21 mA at 110 °C and 0.14 mA at 125 °C, against which the
 resistor-load preamplifier's heads' contacts, 0.135 mA at its use's 90 °C, would
-be at 0.64 (the coordinator's call on !345 records it, and takes decision 9 as
-written). Neither gives a bidirectional figure, which would loosen the check's
-reading of each direction against the steady limit. `li` and `capm` stay
-unlimited: no source found gives either a figure. The uses on sky130A state 90
-°C, but for the inverter's, which states 125 °C, so that one block exercises the
-column (specs.md, "A use states where its chip runs for its lifetime, ...").
+be at 0.64 (the coordinator's call on commit 9e5cdc518 records it, and takes
+decision 9 as written). Neither gives a bidirectional figure, which would loosen
+the check's reading of each direction against the steady limit. `li` and `capm`
+stay unlimited: no source found gives either a figure. The uses on sky130A state
+90 °C, but for the inverter's, which states 125 °C, so that one block exercises
+the column (specs.md, "A use states where its chip runs for its lifetime, ...").
 *Rejected* (proposals/done/electromigration.md, decision 3, and
 proposals/done/estimates.md, decision 9): IHP's limits at 105 °C (another
 process's figures, at a cooler temperature than the column's); Shine and
@@ -3944,41 +3947,41 @@ at its worst, so that a rail is one wire however its shapes were drawn and
 wherever stubs join it, and an L's arms are two. The current density at a point
 isn't checked. Halved, the bounds move each of today's blocks' worst figures by
 at most 0.015 of its limit, and those at 0.1 of it or more by up to 2.7 %,
-mostly up, 14 of 473 by more than 1 %, with two cuts by default (!325;
-framework_feedback.md). A figure far below its limit can be a small difference
-of large currents, as a pad's sideways current between stacked cuts, and needn't
-settle, though it moves little against the limit, below 0.1 of it by at most
-0.0022 (check_tests.rs' inverter's `vss` `m2`, 0.02 of its limit, moves by up to
-5.3 % at a halving where its via1s' currents move by 0.05 %). Two shapes of a
-net's metal that overlap only at a corner fail the test where the diagonal
-across their overlap is narrower than either shape's least side: staggered along
-both axes, they leave the union two concave corners facing each other across the
-overlap, and the metal narrows to the diagonal between them, which no
-cross-section crosses (two 1.5 µm wires that overlap 0.3 µm by 0.3 µm would read
-as 1.5 µm wide where they are 0.42 µm), and which DRC bounds only at the least
-width; another shape that fills a corner doesn't change it. A cut or a contact
-joins the cells under it, as one node, its edges grid lines, as on the metal's
-edges alone a cell that stuck out past a cut joined the metal beyond it, and one
-that straddled two cuts' corners joined the cuts past the metal between them: at
-the preamplifier's `vss` landing on gf180mcuD, where two via1s and two via2s
-alternate corner to corner on an `m2` pad, the pad read under 1e-12 mA per µm
-where it carries 0.16 of its limit. Each compact array of cuts, no longer than
-the widest conductor that it joins is wide, is one resistor whose cuts share its
-current, and each other cut, as a finger's row of contacts, its own; cuts are
-held to their limit per cut. Diffusion, taps and poly join nothing, as no DC
-current flows through a gate: a contact on one is a node of its own, where its
-share of what enters the shape's region (touching shapes of its net, diffusion
-and taps together) enters, by its cuts; the poly checks alone mesh poly, in
-networks of their own ("The current in a layout's poly is held to the PDK's
-figure per µm of a run's width, ..."). Current enters at each MOSFET finger's
-source and drain, the device's shared equally by its fingers (fingers.py), and
-at each resistor strip's heads; a resistor that draws current where the cell has
-none of its strips fails, as a strip that no resistor has does. What enters a
-region that no contact joins to metal, as series devices share, adds up to
-nothing at each state, within 0.1 % of the sum of the sizes of the devices'
-currents into it at that state, and so does what enters a piece of a net's metal
-that no pin leads out of, or the test fails: a numerical check that the
-simulated currents balance (`KCL_TOLERANCE`), not a design limit, which
+mostly up, 14 of 473 by more than 1 %, with two cuts by default (commit
+725557e22; framework_feedback.md). A figure far below its limit can be a small
+difference of large currents, as a pad's sideways current between stacked cuts,
+and needn't settle, though it moves little against the limit, below 0.1 of it by
+at most 0.0022 (check_tests.rs' inverter's `vss` `m2`, 0.02 of its limit, moves
+by up to 5.3 % at a halving where its via1s' currents move by 0.05 %). Two
+shapes of a net's metal that overlap only at a corner fail the test where the
+diagonal across their overlap is narrower than either shape's least side:
+staggered along both axes, they leave the union two concave corners facing each
+other across the overlap, and the metal narrows to the diagonal between them,
+which no cross-section crosses (two 1.5 µm wires that overlap 0.3 µm by 0.3 µm
+would read as 1.5 µm wide where they are 0.42 µm), and which DRC bounds only at
+the least width; another shape that fills a corner doesn't change it. A cut or a
+contact joins the cells under it, as one node, its edges grid lines, as on the
+metal's edges alone a cell that stuck out past a cut joined the metal beyond it,
+and one that straddled two cuts' corners joined the cuts past the metal between
+them: at the preamplifier's `vss` landing on gf180mcuD, where two via1s and two
+via2s alternate corner to corner on an `m2` pad, the pad read under 1e-12 mA per
+µm where it carries 0.16 of its limit. Each compact array of cuts, no longer
+than the widest conductor that it joins is wide, is one resistor whose cuts
+share its current, and each other cut, as a finger's row of contacts, its own;
+cuts are held to their limit per cut. Diffusion, taps and poly join nothing, as
+no DC current flows through a gate: a contact on one is a node of its own, where
+its share of what enters the shape's region (touching shapes of its net,
+diffusion and taps together) enters, by its cuts; the poly checks alone mesh
+poly, in networks of their own ("The current in a layout's poly is held to the
+PDK's figure per µm of a run's width, ..."). Current enters at each MOSFET
+finger's source and drain, the device's shared equally by its fingers
+(fingers.py), and at each resistor strip's heads; a resistor that draws current
+where the cell has none of its strips fails, as a strip that no resistor has
+does. What enters a region that no contact joins to metal, as series devices
+share, adds up to nothing at each state, within 0.1 % of the sum of the sizes of
+the devices' currents into it at that state, and so does what enters a piece of
+a net's metal that no pin leads out of, or the test fails: a numerical check
+that the simulated currents balance (`KCL_TOLERANCE`), not a design limit, which
 tolerates what the floor leaves out ("A capacitor's current enters its plates
 where they face each other, ..."). What enters a net is taken by region, each
 region's share at the nodes of its contacts or plates (`Feeds`), not as a vector
@@ -4182,9 +4185,9 @@ differs by at most what was left out, and the sizes by exactly it, so a balance
 fails only where it fails with every current too, in exact arithmetic (rounding
 can tip one at the boundary), and the floor never fails one that held: on a
 piece without a pin, a device's 1.2 pA beside a quiet passive's −0.4 pA balance,
-0.8 pA together, where 1.2 pA alone wouldn't (!1142's review). The price is what
-it lets pass: where Q is what was left out, projected onto the piece, what is
-left may exceed the cutoff without it by up to 1.001 Q, and the cutoff with
+0.8 pA together, where 1.2 pA alone wouldn't in that experiment. The price is
+what it lets pass: where Q is what was left out, projected onto the piece, what
+is left may exceed the cutoff without it by up to 1.001 Q, and the cutoff with
 every current by up to 2.001 Q, unseen, as a kept device's +10 pA beside twenty
 quiet passives' +0.9 pA each, 28 pA with every current; a numerical check, it
 gives that up rather than fail a balance that holds. A current that the check
@@ -4551,10 +4554,10 @@ its tolerance, linear between the times, its excursions summed
 (signoff/voltages/voltages.rs's `time_past`; the report's `past`), which is the
 time when the exact value is past the figure, by the rule that makes a time over
 it, so that a rail that is the figure, as gf180mcuD's 3.63 V at 1.1 of the
-supply, counts none (!380 measured what the opposite bound would count); a
-finding within its figure keeps neither, so that a block without one writes the
-report that it wrote, and no request of the pool changes. The figure reaches the
-voltage test, the sign-off table and the block's sweep
+supply, counts none (commit ca077a802 measured what the opposite bound would
+count); a finding within its figure keeps neither, so that a block without one
+writes the report that it wrote, and no request of the pool changes. The figure
+reaches the voltage test, the sign-off table and the block's sweep
 (`--transient-figure=<pdk>|<class>|<peak>|<duty>|<why>`, listing.bzl's
 `transient_figure_arguments`), never the check's action, so that an edit of a
 figure reruns them alone. The test holds each finding of the class over its
@@ -4577,8 +4580,8 @@ figure meets among them, but those that an override of an estimate holds, which
 no such figure would, a peak as an `at_most` stands two tolerances above the
 worst ratio and a duty a point of a period above the longest time past, rounded
 up to a whole percent, a point above how far holding the logic blocks' items to
-three tolerances in place of one moved their times past (!380), or, where that
-duty reaches a whole period, that no figure holds them. *Rejected:*
+three tolerances in place of one moved their times past (commit ca077a802), or,
+where that duty reaches a whole period, that no figure holds them. *Rejected:*
 
 - a figure in `known_violation` for `voltages`, "core: transients" (an entry is
   an accepted shortfall, which rates the line Not OK);
@@ -4602,7 +4605,7 @@ duty reaches a whole period, that no figure holds them. *Rejected:*
 - a figure refused when the BUILD file loads for a class whose voltage figures
   the block also overrides an estimate of (it refused the whole class for one
   estimate's items, even an estimate that the figure never holds, as the forward
-  bias's, !380's review);
+  bias's, commit ca077a802);
 - the forward bias by the same figure (the user's: it is another hazard).
 
 **The voltage check reads the electromigration check's simulations, whose
@@ -4617,8 +4620,8 @@ signoff/measure/extract.rs), and the voltage check reads them from the pool's
 results through its readings (`voltages`), planning nothing. Its requests are
 what they were, so the pool's solver actions stay cached: on gf180mcuD, whose
 uses' supplies are unchanged, every one was a cache hit when the bench began to
-keep the voltages (!282). An activity's measurement keeps each terminal's
-voltage over the period beside its current (`ActivityTerminals`,
+keep the voltages (commit 62b8bf346). An activity's measurement keeps each
+terminal's voltage over the period beside its current (`ActivityTerminals`,
 `VoltageWaveforms`), read from the net of its 0 V source on the device's side,
 `metered<k>_<terminal>` (`metered_voltages`), which the transient saves as a net
 of the testbench, at the times of its currents (`period`, extract.rs). The
@@ -4750,26 +4753,26 @@ forward bias and an NMOS's are held to different figures, 0.1 V and 0.3 V on
 SKY130 and in Ledare's estimates of gf180mcuD's, so that one entry for both, at
 a node that is a PMOS's drain and an NMOS's, as a logic gate's output is,
 accepted an NMOS's junction to three times the voltage of a PMOS's, under a
-reason that names a PMOS's (!341's review; the polarity named at the user's
-request, !391). The item is accepted by the entry of a node that covers it for
-its cause, whose `at_most` its ratio is within, or, where no node puts it there,
-by its item's entry; it fails where no such entry is listed or it is beyond each
-that is, a node's entry fails where its node puts no item over its figure by its
-cause, and an item's entry fails where a node puts the item there. Mirror images
-are why a node covers within the tolerances: the double tail's M7: V_GD, between
-its two outputs, is as far, to a few picovolts, in the mirror-image activities
-that kick `outp` and `outn`, so either node covers it, where the worst alone
-would name whichever the solver puts the further. The test's summary groups the
-items over their figures by the nodes that cover them, `outn or outp` where
-several do, then by where and when each is worst, and the printer offers a
-deterministic small cover for each cause: the node that covers the most of its
-items not yet covered, the first by name of those that cover as many, until each
-is. *Rejected:*
+reason that names a PMOS's (commit 180a69aa2; the polarity named at the user's
+request, commit 9414319d5). The item is accepted by the entry of a node that
+covers it for its cause, whose `at_most` its ratio is within, or, where no node
+puts it there, by its item's entry; it fails where no such entry is listed or it
+is beyond each that is, a node's entry fails where its node puts no item over
+its figure by its cause, and an item's entry fails where a node puts the item
+there. Mirror images are why a node covers within the tolerances: the double
+tail's M7: V_GD, between its two outputs, is as far, to a few picovolts, in the
+mirror-image activities that kick `outp` and `outn`, so either node covers it,
+where the worst alone would name whichever the solver puts the further. The
+test's summary groups the items over their figures by the nodes that cover them,
+`outn or outp` where several do, then by where and when each is worst, and the
+printer offers a deterministic small cover for each cause: the node that covers
+the most of its items not yet covered, the first by name of those that cover as
+many, until each is. *Rejected:*
 
 - one bound per node, the largest over its items whatever their causes (the
   user's rejection: it hid an overshoot at 1.15 under a forward bias at 3.28 at
   the double tail's `tail2`, which could grow to three times its figure unseen);
-- one "forward bias" for both polarities, as !341 left it (above);
+- one "forward bias" for both polarities, as commit 180a69aa2 left it (above);
 - "a PMOS's forward bias", framework_feedback.md's proposal (it reads as prose
   in the test's failure, "by a PMOS's forward bias", but as a key,
   `mid: a PMOS's forward bias`, in a block's constant and the sign-off table, an
@@ -4847,22 +4850,22 @@ simulations writes a report of its own, ...").
 **The current that a PDK prefers in a resistor is a hazard of its own,
 `preferred_resistor_currents`, a guideline beside `resistor_currents`' figure,
 which the resistor current check's code holds in an action and a test of their
-own (proposed with !306, and the user approved it with !306 on 2026-10-31; step
-8b-3 of proposals/done/signoff.md, SKY130's "preferred use ≤ 100 µA/µm" of
-res_high_po, which the proposal's catalogue held in `resistor_currents`, marked
-a guideline; its decision 5).** The reasons: the catalogue marks a guideline by
-its answer (`guideline`), so the preferred figure as a second figure of
-`resistor_currents` would need a guideline mark of its own beside each figure;
-the table's one line of the check would be rated on two figures of two kinds, a
-resistor over the model's range reading as one over the guideline; and the
-listing would need a second `at_most` in an entry, or a second item form,
-`R1: preferred`, which `CHECKS` and the test would tell from `R1`. As a hazard
-of its own, gf180mcuD's absent guideline is its unchecked answer, which the
-sign-off table doesn't list, the table rates the guideline on a line of its own
-on sky130A, and a resistor is listed as `R1`. Its answer is a `ResistorCurrents`
-of its own, marked `guideline`, of a kind of its own (pdks_and_tools.md, "A
-PDK's resistor current figures are each resistor class's, ..."). Its action,
-`:<block>_<pdk>_preferred_resistor_currents_report`, runs
+own (proposed with commit fb4d76562, and the user approved it with commit
+fb4d76562 on 2026-10-31; step 8b-3 of proposals/done/signoff.md, SKY130's
+"preferred use ≤ 100 µA/µm" of res_high_po, which the proposal's catalogue held
+in `resistor_currents`, marked a guideline; its decision 5).** The reasons: the
+catalogue marks a guideline by its answer (`guideline`), so the preferred figure
+as a second figure of `resistor_currents` would need a guideline mark of its own
+beside each figure; the table's one line of the check would be rated on two
+figures of two kinds, a resistor over the model's range reading as one over the
+guideline; and the listing would need a second `at_most` in an entry, or a
+second item form, `R1: preferred`, which `CHECKS` and the test would tell from
+`R1`. As a hazard of its own, gf180mcuD's absent guideline is its unchecked
+answer, which the sign-off table doesn't list, the table rates the guideline on
+a line of its own on sky130A, and a resistor is listed as `R1`. Its answer is a
+`ResistorCurrents` of its own, marked `guideline`, of a kind of its own
+(pdks_and_tools.md, "A PDK's resistor current figures are each resistor class's,
+..."). Its action, `:<block>_<pdk>_preferred_resistor_currents_report`, runs
 signoff/resistor_currents/resistor_currents_report.rs built of its hazard
 (`preferred_resistor_currents_report`), so it measures as the figure's does, at
 the same DC states and conditions, with the peaks over the activities unchecked,
@@ -4875,12 +4878,13 @@ guideline; the sign-off table's line, "Preferred resistor currents", after the
 figure's, says that it is one. Its opt-out is the electromigration check's, as
 every check's of the pool is. gf180mcuD answers it unchecked. It costs each
 layout an action and a test more, each reading the pool in seconds. *Rejected*
-(with !306): a second figure of each class in `ResistorCurrentFigure`, held by
-the same check (above); the guideline's findings in the resistor current check's
-report and test, two keys of one action, as the symmetry test's drops (that
-report would hold two answers' sources, kinds and findings, where every other
-check of the pool reports one hazard's, to save an action of seconds per
-layout); a message of its own (the same quantity in the same form).
+(with commit fb4d76562): a second figure of each class in
+`ResistorCurrentFigure`, held by the same check (above); the guideline's
+findings in the resistor current check's report and test, two keys of one
+action, as the symmetry test's drops (that report would hold two answers'
+sources, kinds and findings, where every other check of the pool reports one
+hazard's, to save an action of seconds per layout); a message of its own (the
+same quantity in the same form).
 
 ## The poly checks
 
@@ -5513,10 +5517,10 @@ a passed pin's drawing found again by its rectangle (ownership read from
 geometry, which a hand-drawn shape, or a second pin on the same metal, could
 match), rating "Route end pads" by the pass's padless outcomes that the deck
 doesn't flag too (it would have rated the current DAC and the current mirrors
-Not OK before !1026, for ends that their finished cells pad), and widening the
-deck's DMF.5 to the end of a crossing arm or of a bar (it rests on an analogy
-with Vn.3's note 1, and would add 64 findings on 10 layouts; the folded
-cascode's 310 nm bar of two cuts, padless, is no end by either reading).
+Not OK before commit f6c15779c, for ends that their finished cells pad), and
+widening the deck's DMF.5 to the end of a crossing arm or of a bar (it rests on
+an analogy with Vn.3's note 1, and would add 64 findings on 10 layouts; the
+folded cascode's 310 nm bar of two cuts, padless, is no end by either reading).
 
 **Each process has separate Rules and Guidelines parts; guideline findings are
 on by default and a block declines one by ID, with a reason and a pin of each
@@ -6059,10 +6063,10 @@ too ("too much of a wall of text", 2026-11-27). A device that the block chose,
 as the voltage divider's poly resistor, for which GF180MCU gives no voltage, or
 the cdac's capacitors, isn't an opt-out: the block has it for what it does, and
 the PDK or Ledare doesn't support checking it, so its line is Unlisted or
-Unsupported. The user decided on 2026-10-31 (!309), as more sign-off checks,
-some of them PDK-specific, were added, not to list what the PDK doesn't support:
-"When I read the signoff checks document for a GF180MCU block, there is very
-little value in seeing that a check was not done because it can't be done
+Unsupported. The user decided on 2026-10-31 (commit 78b1e0862), as more sign-off
+checks, some of them PDK-specific, were added, not to list what the PDK doesn't
+support: "When I read the signoff checks document for a GF180MCU block, there is
+very little value in seeing that a check was not done because it can't be done
 because the PDK doesn't support it"; and then to list Ledare's gaps: "maybe it
 would be useful to list Ledare functionality gaps in the signoff docs too. That
 could be something that a block author wants to know about. Showing them as
@@ -6075,88 +6079,89 @@ listed, so that a reader doesn't take its lines for every check that sign-off
 asks. Each part's heading counts the block's ratings first, in the user's order
 — OK, Unchecked, Not OK in Rules, and OK, Unchecked, Not followed in Guidelines
 — then the Unsupported lines after a semicolon, each only where a line is of it,
-as the user asked on !305 ("I would prefer if the ones with a count of zero
-would not be listed"): "gf180mcuD rules: 11 OK, 1 Unchecked, 2 Not OK",
+as the user asked on commit d9997a1c4 ("I would prefer if the ones with a count
+of zero would not be listed"): "gf180mcuD rules: 11 OK, 1 Unchecked, 2 Not OK",
 "gf180mcuD guidelines: 12 OK, 3 Not followed" and "sky130A guidelines: 12 OK; 3
 Unsupported". No line of the chip's, as it is neither the block's gap nor
-Ledare's, and the count after a semicolon, as !305 had it, were proposed with
-!309, for the user to confirm. `Slot::line` (ledare/signoff/table/lines.rs)
-takes every line of `slots` and holds the Unlisted ones apart, which the table
-neither lists nor counts, in one place, so that the rule is one line of code and
-each check's rating stays what its tests pin. A line checked in part, as the
-voltages with a quantity that no figure holds, is rated on what was checked, and
-Unlisted where that is nothing, but Unchecked where the block's BUILD.bazel
-leaves the rest out, as the Spec line of a target that leaves its Monte Carlo or
-gradients unsimulated, which the introduction's Unchecked says in brief and
-docs/writing_a_block.md, "Sign-off tables", whole. A line unchecked through the
-block and through the PDK or Ledare too is rated by whether the block could
-change it: Unchecked, as the resistor currents of a spec that refuses DC states,
-which a DC state would hold, though no figure holds its activities' currents;
-Unlisted, as a hazard that the PDK answers unchecked, which the block's
-`unchecked` names too. A line that the PDK and Ledare both leave unchecked is
-rated by which of them would have to change for it to be checked: Unsupported
-where Ledare would, whether or not the PDK would too; Unlisted where the PDK
-alone would. A failing test's line, and a listing of a hazard that the PDK
-answers unchecked, are Not OK (or Not followed in Guidelines) whatever else the
-line is, so listed. A check with nothing at risk in the block, no matched group,
-no resistor, no well, identifies no issue: OK. So does a check of the
-electromigration check's pool where the block has none of what it holds, with a
-spec or without one ("No MOSFET", "No poly"), as the MOS capacitors' gate area's
-"No MOSFET wired as a capacitor": the check runs on every layout, and its line
-says that nothing is at risk, what checked it the count that found so ("Circuit
-inventory: no MOSFET", "Flattened layout: no poly"), not the hazard's source,
-whose figure held nothing. A guideline that only a limit of the spec can hold
-has no line in a block without what it is of ("A guideline of the PDK's that
-only a limit of the block's spec can hold ..."), as no check of Ledare's runs
-there: its line would rate a limit of what the block doesn't have. A placed
-block's shortfall that its own block's test checks and lists is an issue of the
-parent's cell too: Not OK (or Not followed in Guidelines). Each process has a
-line for DRC, LVS, matching, symmetry and the drops, for each hazard of its
-catalogue in the catalogue's order, and for the spec, but those rated Unlisted,
-as a hazard that the PDK answers unchecked is, unless the block lists it or its
-test fails, where it is Not OK (or Not followed in Guidelines); a check's named
-by its key, the drops' of their own as they are a check of their own ("The
-symmetry test reads `symmetry` and `drops`, ..."). So no process is left without
-a line: DRC's, or, of a block without a layout, the line that says so, and the
-spec's are never Unlisted. What checked it: the decks with their options, a
-hazard's deck on its own line, the figures' source and their kind where it isn't
-a rule's (model validity, a guideline), and the DC states, the activities and
-the conditions read. What came of it: a check that passed says so ("No
-violations", "Every rule met", "None falls short"); a check that holds a figure
-gives its worst ratio and the items at it, those that its test holds over their
-figures first (within the analysis's tolerance, so that an item at its figure
-exactly comes after them), each in natural order, M9 before M10, the first three
-and how many more where there are more than four; where an item is over, the
-worst is the most of those that are, and an item above its figure that meets it
-within that tolerance isn't named beside them, so that a Not OK line names what
-falls short; where none is, such an item at the worst says that it meets its
-figure within the tolerance of the analysis that gave it (!341); what the block
-lists, by why, each item with the `at_most` that it accepts, a node and its
-cause where the block lists that (step 7c), and, of every check, that listing it
-marks the block unfinished where it does; what the check left out, and why (a
-layer that no source limits, a quantity that the PDK gives no figure for, a hook
-that the spec refuses, the supplies that the spec's tests state above the cap,
-and, since 8b, what the PDK's answers say that DRC's decks as they run and the
-matching test's rules leave out of its sources, `Signoff.left_out`, a sentence
-each, "Density isn't checked: its rules are a die's, ..." on the DRC line, "MP.6
-is held in part: ..." on gf180mcuD's matching line, where a group was checked:
-pdks_and_tools.md, "What a check leaves out of a PDK's sources is the PDK's
-answer, ...", and, since 8b-4, the non-minimum size from each PDK's `matching`
-answer, on a separate Matched pair size guideline line, with its source on
-gf180mcuD and Ledare's rough estimate on sky130A: "A PDK's matched sizes are a
-multiple of each device class's least L and W, ..."); a figure that is a least,
-the tap contacts', as the worst value's ratio to it, below 1 where it falls
-short and at 1 too ("Worst 1.1 of at least 3 %"), and a bound that the block
-accepts of it in the same terms ("at least 0.89 of the figure"); and, for a
-block without a layout, one line that its layout's checks don't apply. A passing
-line gives no place, no worst item's value, state or condition, no count of what
-was compared, and not the cell's name, whose content hash every change of the
-circuit moves; a failing line gives its test's words, which do. So a change that
-moves a ratio by less than its second figure leaves the table as it was, unless
-the ratio sits at a rounding boundary, which a small change crosses, moving the
-ratio and the items at it; two mirror images that round alike are both named,
-whichever the solver puts ahead, and two that straddle a boundary are not, as
-proposals/done/signoff.md's step 7c found of its mirror nodes. *Rejected:*
+Ledare's, and the count after a semicolon, as commit d9997a1c4 had it, were
+proposed with Commit 78b1e0862, for the user to confirm. `Slot::line`
+(ledare/signoff/table/lines.rs) takes every line of `slots` and holds the
+Unlisted ones apart, which the table neither lists nor counts, in one place, so
+that the rule is one line of code and each check's rating stays what its tests
+pin. A line checked in part, as the voltages with a quantity that no figure
+holds, is rated on what was checked, and Unlisted where that is nothing, but
+Unchecked where the block's BUILD.bazel leaves the rest out, as the Spec line of
+a target that leaves its Monte Carlo or gradients unsimulated, which the
+introduction's Unchecked says in brief and docs/writing_a_block.md, "Sign-off
+tables", whole. A line unchecked through the block and through the PDK or Ledare
+too is rated by whether the block could change it: Unchecked, as the resistor
+currents of a spec that refuses DC states, which a DC state would hold, though
+no figure holds its activities' currents; Unlisted, as a hazard that the PDK
+answers unchecked, which the block's `unchecked` names too. A line that the PDK
+and Ledare both leave unchecked is rated by which of them would have to change
+for it to be checked: Unsupported where Ledare would, whether or not the PDK
+would too; Unlisted where the PDK alone would. A failing test's line, and a
+listing of a hazard that the PDK answers unchecked, are Not OK (or Not followed
+in Guidelines) whatever else the line is, so listed. A check with nothing at
+risk in the block, no matched group, no resistor, no well, identifies no issue:
+OK. So does a check of the electromigration check's pool where the block has
+none of what it holds, with a spec or without one ("No MOSFET", "No poly"), as
+the MOS capacitors' gate area's "No MOSFET wired as a capacitor": the check runs
+on every layout, and its line says that nothing is at risk, what checked it the
+count that found so ("Circuit inventory: no MOSFET", "Flattened layout: no
+poly"), not the hazard's source, whose figure held nothing. A guideline that
+only a limit of the spec can hold has no line in a block without what it is of
+("A guideline of the PDK's that only a limit of the block's spec can hold ..."),
+as no check of Ledare's runs there: its line would rate a limit of what the
+block doesn't have. A placed block's shortfall that its own block's test checks
+and lists is an issue of the parent's cell too: Not OK (or Not followed in
+Guidelines). Each process has a line for DRC, LVS, matching, symmetry and the
+drops, for each hazard of its catalogue in the catalogue's order, and for the
+spec, but those rated Unlisted, as a hazard that the PDK answers unchecked is,
+unless the block lists it or its test fails, where it is Not OK (or Not followed
+in Guidelines); a check's named by its key, the drops' of their own as they are
+a check of their own ("The symmetry test reads `symmetry` and `drops`, ..."). So
+no process is left without a line: DRC's, or, of a block without a layout, the
+line that says so, and the spec's are never Unlisted. What checked it: the decks
+with their options, a hazard's deck on its own line, the figures' source and
+their kind where it isn't a rule's (model validity, a guideline), and the DC
+states, the activities and the conditions read. What came of it: a check that
+passed says so ("No violations", "Every rule met", "None falls short"); a check
+that holds a figure gives its worst ratio and the items at it, those that its
+test holds over their figures first (within the analysis's tolerance, so that an
+item at its figure exactly comes after them), each in natural order, M9 before
+M10, the first three and how many more where there are more than four; where an
+item is over, the worst is the most of those that are, and an item above its
+figure that meets it within that tolerance isn't named beside them, so that a
+Not OK line names what falls short; where none is, such an item at the worst
+says that it meets its figure within the tolerance of the analysis that gave it
+(commit 180a69aa2); what the block lists, by why, each item with the `at_most`
+that it accepts, a node and its cause where the block lists that (step 7c), and,
+of every check, that listing it marks the block unfinished where it does; what
+the check left out, and why (a layer that no source limits, a quantity that the
+PDK gives no figure for, a hook that the spec refuses, the supplies that the
+spec's tests state above the cap, and, since 8b, what the PDK's answers say that
+DRC's decks as they run and the matching test's rules leave out of its sources,
+`Signoff.left_out`, a sentence each, "Density isn't checked: its rules are a
+die's, ..." on the DRC line, "MP.6 is held in part: ..." on gf180mcuD's matching
+line, where a group was checked: pdks_and_tools.md, "What a check leaves out of
+a PDK's sources is the PDK's answer, ...", and, since 8b-4, the non-minimum size
+from each PDK's `matching` answer, on a separate Matched pair size guideline
+line, with its source on gf180mcuD and Ledare's rough estimate on sky130A: "A
+PDK's matched sizes are a multiple of each device class's least L and W, ...");
+a figure that is a least, the tap contacts', as the worst value's ratio to it,
+below 1 where it falls short and at 1 too ("Worst 1.1 of at least 3 %"), and a
+bound that the block accepts of it in the same terms ("at least 0.89 of the
+figure"); and, for a block without a layout, one line that its layout's checks
+don't apply. A passing line gives no place, no worst item's value, state or
+condition, no count of what was compared, and not the cell's name, whose content
+hash every change of the circuit moves; a failing line gives its test's words,
+which do. So a change that moves a ratio by less than its second figure leaves
+the table as it was, unless the ratio sits at a rounding boundary, which a small
+change crosses, moving the ratio and the items at it; two mirror images that
+round alike are both named, whichever the solver puts ahead, and two that
+straddle a boundary are not, as proposals/done/signoff.md's step 7c found of its
+mirror nodes. *Rejected:*
 
 - the worst item alone, as the tests print it (which of two mirror images that
   round alike is worst is the solver's noise, so the file would change with a
@@ -6164,7 +6169,7 @@ proposals/done/signoff.md's step 7c found of its mirror nodes. *Rejected:*
 - the worst over every item, over its figure or not (gf180mcuD's inverter's
   Voltages line, Not OK for its listed overshoot, named a forward bias at 1.07
   of Ledare's 0.1 V, which meets it within the transient's 7.4 mV, in place of
-  the eight items that fall short: !341's review);
+  the eight items that fall short: commit 180a69aa2);
 - the worst item's value, place, state and condition (each moves with a change
   of the layout or the bench that leaves the ratio as it was);
 - every item with its ratio (a table of each check's findings, which the test's
@@ -6176,23 +6181,24 @@ proposals/done/signoff.md's step 7c found of its mirror nodes. *Rejected:*
   unfinished state, as a pass), and an unchecked or unsupported line rated Not
   OK (the user: "unchecked should not result in a 'Not OK' rating");
 - the PDK's lines listed, Unsupported, each process's heading counting them
-  after a semicolon, "gf180mcuD: 13 OK, 1 Not OK; 8 Unsupported", as !305 had it
-  (the user saw "very little value" in them, and they grow with each check that
-  one PDK answers and the other answers unchecked, a line in every table of that
-  process);
+  after a semicolon, "gf180mcuD: 13 OK, 1 Not OK; 8 Unsupported", as commit
+  d9997a1c4 had it (the user saw "very little value" in them, and they grow with
+  each check that one PDK answers and the other answers unchecked, a line in
+  every table of that process);
 - the PDK's lines listed, but not counted (the user asked "not list or count the
   unsupported checks at all");
 - the PDK's lines in a section of their own at the end of each process (the same
   lines, moved: they are alike in every table of the process, and the PDK's
   sign-off file, `<pdk>_signoff.txtpb`, gives each hazard that it answers
   unchecked once, with why);
-- Ledare's gaps unlisted too, as !309 first had it (the user: "maybe it would be
-  useful to list Ledare functionality gaps in the signoff docs too. That could
-  be something that a block author wants to know about"), or kept in
+- Ledare's gaps unlisted too, as commit 78b1e0862 first had it (the user: "maybe
+  it would be useful to list Ledare functionality gaps in the signoff docs too.
+  That could be something that a block author wants to know about"), or kept in
   layout_coverage.md and framework_feedback.md alone, as the user said first;
-- a line of the chip's, listed Unsupported, or rated and dropped, as !309 first
-  had it (it is neither the block's gap nor Ledare's, and alike in every table,
-  and the introduction names it, where a dropped line said it nowhere);
+- a line of the chip's, listed Unsupported, or rated and dropped, as commit
+  78b1e0862 first had it (it is neither the block's gap nor Ledare's, and alike
+  in every table, and the introduction names it, where a dropped line said it
+  nowhere);
 - one Unchecked for what the block leaves unchecked and what no block can check,
   as the table first had it (a reader judging the block couldn't tell an opt-out
   that the block could undo from what every block on the process shares, and the
@@ -6322,22 +6328,22 @@ against an estimate only where an item that it held falls short: one that is Not
 OK (or Not followed) for the PDK's figures or Ledare's own rules alone, its
 estimate's items meeting it, is rated plainly Not OK (or Not followed), and its
 result says what the estimate held, "...; every group that it holds meets it"
-(the coordinator's call on !337). The heading counts "sky130A rules: 15 OK (2
-against Ledare's estimates), 2 Not OK (1 against Ledare's estimate)" and
-"gf180mcuD guidelines: 12 OK, 3 Not followed (1 against Ledare's estimate)", the
-ratings' counts unchanged, and the introduction says, where a line is against an
-estimate, that such a line is held to a figure that the PDK doesn't publish,
-which Ledare chose, and isn't the foundry's sign-off. *Rejected:* a rating of
-its own, "OK (estimated)" (a shortfall against an estimate is a shortfall,
-decision 4, and the words after the rating say what it rests on, as the spec
-line's do); a Not OK or Not followed line against every estimate that its check
-held (a group's missing dummies would read as the estimate's shortfall); the
-lines against estimates counted apart, after a semicolon, as the Unsupported
-ones are (they are the block's OK, Not OK and Not followed, whose counts a
-reader adds); the spec lines that rest on a mismatch estimate counted too (their
-words are of a model's data, which every Monte Carlo result of the PDK rests on,
-and the count is of check figures held to a figure that the PDK doesn't
-publish).
+(the coordinator's call on commit e63b4af53). The heading counts "sky130A rules:
+15 OK (2 against Ledare's estimates), 2 Not OK (1 against Ledare's estimate)"
+and "gf180mcuD guidelines: 12 OK, 3 Not followed (1 against Ledare's estimate)",
+the ratings' counts unchanged, and the introduction says, where a line is
+against an estimate, that such a line is held to a figure that the PDK doesn't
+publish, which Ledare chose, and isn't the foundry's sign-off. *Rejected:* a
+rating of its own, "OK (estimated)" (a shortfall against an estimate is a
+shortfall, decision 4, and the words after the rating say what it rests on, as
+the spec line's do); a Not OK or Not followed line against every estimate that
+its check held (a group's missing dummies would read as the estimate's
+shortfall); the lines against estimates counted apart, after a semicolon, as the
+Unsupported ones are (they are the block's OK, Not OK and Not followed, whose
+counts a reader adds); the spec lines that rest on a mismatch estimate counted
+too (their words are of a model's data, which every Monte Carlo result of the
+PDK rests on, and the count is of check figures held to a figure that the PDK
+doesn't publish).
 
 **The voltage check has independent supply, gate and channel, junction, passive
 and block-owned transient rows, under the single `voltages` key.**
@@ -6498,37 +6504,38 @@ evaluate the limit, with no error, leaves the line Unchecked. Each kind:
   lines are Unchecked, saying so.
 
 *Rejected:* - Not OK where the spec states no limit (the user, above); - the
-role carried by a label, `resistor_spread` and `drop_budget`, as !425 built it,
-the core refusing the first on what isn't a spread (no block writer would know
-or remember to name a mismatch statistic so, a role's name in place of the
-quantity's, which displaced the name that described the measurement,
-`ratio_3sigma`; the user, rejecting it); a field of the spec's report that names
-the limits (the spec would state the role apart from the limit, where the core
-records it with each measurement); - of 5.3 item 7, any limit after layout, as
-the extraction gives every net its resistance (every block's line would be OK,
-holding a supply's wiring no more than any wire's), the symmetry test's drops (a
-matched group's equal drops, a check of the layout, not of a supply's), and a
-check of the layers that the supplies run on (a check of geometry, and the top
-metal's use is mostly the chip's); - of 5.4 item 4, every Monte Carlo limit of a
-block with a resistor, whatever its samples vary (a test whose samples leave the
-resistors at nominal holds nothing of them, and one that varies them may bound
-what they don't move, as the Miller OTA's offset, which this step first rated
-OK, until its review), a mean that states it (it bounds no spread), the table
-telling a spread's bound from a mean's by its ratio to its estimate, the
-chi-square's of its samples (a heuristic, which would put scipy's quantiles in
-the table, where the spec knows the kind when the block states it), and a least
-width and length of Ledare's (a check of geometry, on a figure that the use's
-accuracy sets, not a source); - the guidelines in the table's code (a PDK's data
-in Ledare's Python, pdks_and_tools.md, "Ledare's Python names no PDK"), in the
-rules index (read by its test alone, proposals/done/pdk_rules.md, "Where the
-answers live") or as a hazard of `Signoff` (a hazard is a check's, answered by
-its figures, a deck or as unchecked on every PDK, where these are no check's,
-and a PDK without them would answer unchecked a hazard that its sources don't
-have); - the kinds as a PDK's own, in its sign-off file (a spec, block code,
-states them, and names no PDK); - the block's resistors and ports from a check's
-report (none lists every device and port whatever the spec declares, the
-resistor currents' only at DC states, and a field of the sign-off report would
-rerun every layout's sign-off action to carry what the circuit has).
+role carried by a label, `resistor_spread` and `drop_budget`, as commit
+e96b4a7c0 built it, the core refusing the first on what isn't a spread (no block
+writer would know or remember to name a mismatch statistic so, a role's name in
+place of the quantity's, which displaced the name that described the
+measurement, `ratio_3sigma`; the user, rejecting it); a field of the spec's
+report that names the limits (the spec would state the role apart from the
+limit, where the core records it with each measurement); - of 5.3 item 7, any
+limit after layout, as the extraction gives every net its resistance (every
+block's line would be OK, holding a supply's wiring no more than any wire's),
+the symmetry test's drops (a matched group's equal drops, a check of the layout,
+not of a supply's), and a check of the layers that the supplies run on (a check
+of geometry, and the top metal's use is mostly the chip's); - of 5.4 item 4,
+every Monte Carlo limit of a block with a resistor, whatever its samples vary (a
+test whose samples leave the resistors at nominal holds nothing of them, and one
+that varies them may bound what they don't move, as the Miller OTA's offset,
+which this step first rated OK, until its review), a mean that states it (it
+bounds no spread), the table telling a spread's bound from a mean's by its ratio
+to its estimate, the chi-square's of its samples (a heuristic, which would put
+scipy's quantiles in the table, where the spec knows the kind when the block
+states it), and a least width and length of Ledare's (a check of geometry, on a
+figure that the use's accuracy sets, not a source); - the guidelines in the
+table's code (a PDK's data in Ledare's Python, pdks_and_tools.md, "Ledare's
+Python names no PDK"), in the rules index (read by its test alone,
+proposals/done/pdk_rules.md, "Where the answers live") or as a hazard of
+`Signoff` (a hazard is a check's, answered by its figures, a deck or as
+unchecked on every PDK, where these are no check's, and a PDK without them would
+answer unchecked a hazard that its sources don't have); - the kinds as a PDK's
+own, in its sign-off file (a spec, block code, states them, and names no PDK); -
+the block's resistors and ports from a check's report (none lists every device
+and port whatever the spec declares, the resistor currents' only at DC states,
+and a field of the sign-off report would rerun every layout's sign-off action to
+carry what the circuit has).
 
 **A layout's gaps held equal have a line of the sign-off table, "Gaps held
 equal", in Rules beside Symmetry: OK where each stated set's gaps are drawn
@@ -6688,9 +6695,9 @@ exceptions binary under its key:
 - a listed shortfall of the tap distance marks the block unfinished, as DRC's
   does ("A block that lists what a foundry or its use rejects is unfinished,
   ..."): LU.3 and LU.4 are GF180MCU's rules, which its deck doesn't code and a
-  foundry rejects all the same (decided by the user, !283); one of the well
-  bias, the tap contacts, the contact coverage, the redundant cuts or the
-  matched cuts, guidelines that no foundry rejects, is a trade-off that a
+  foundry rejects all the same (decided by the user, commit 30a628178); one of
+  the well bias, the tap contacts, the contact coverage, the redundant cuts or
+  the matched cuts, guidelines that no foundry rejects, is a trade-off that a
   finished block may accept, with why ("The well bias is held on the circuit,
   ...");
 - what kept a check from measuring the cell is in the report's `errors`, by
@@ -6875,10 +6882,10 @@ ledare/signoff/device_sizes/device_sizes.rs, in the sign-off checks' action
   sizes one that the PDK's published rules refuse, or, for a size of which they
   give no figure, its generator, whose limit is then the PDK's statement and
   holds as theirs do, with no waiver (pdks_and_tools.md, "A PDK's device sizes
-  are each class's, ...", which the user decided on !398). A rule is held in the
-  form that it is published, an area as an area, as the deck that codes it holds
-  it: a gf180mcuD MIM of 50 by 200 µm meets MIMTM.8b's 10000 µm², which its
-  generator's 100 µm a side would refuse.
+  are each class's, ...", which the user decided on commit f94f932eb). A rule is
+  held in the form that it is published, an area as an area, as the deck that
+  codes it holds it: a gf180mcuD MIM of 50 by 200 µm meets MIMTM.8b's 10000 µm²,
+  which its generator's 100 µm a side would refuse.
 
 *Rejected:* the drawn devices read from the cell (what LVS holds to the circuit
 already, and a schematic-only sweep would have nothing to read; a deck that
@@ -6970,8 +6977,8 @@ checks' action, reads the cell flat:
   joined where two shapes of the net touch away from any cut (`runs`), and its
   figure the longest of its shortest paths: so an L of li whose arms are 8 and 9
   squares, one mcon at its start, is 15 squares from it, where each arm alone is
-  within 10, as !301's review found the check, per shape, missed; a shape that
-  no cut reaches is wholly a run;
+  within 10, as commit 56136bbf9 found the check, per shape, missed; a shape
+  that no cut reaches is wholly a run;
 - an item is a net and its layer, "vdd: diff", "vss: li", the net as the cell
   names it, a placed block's port by its parent's net (`cell.Nets`), as the
   electromigration check names its items, each the worst of its runs; each
@@ -7079,24 +7086,25 @@ new single cut on a stated net is a change of the exceptions file that review
 reads, and the rendered table shows where the cuts are; a count in the statement
 would be one more figure per PDK and variant, as the statement is the layout's,
 which draws both. What the stricter reading cost each layout, with the nets that
-each block states, is the merge request's (!325). *Rejected:* "a second cut
-fits", each connection by one cut held where its shapes have room for two, as
-the check read from !303 to !317 (a block's single vias drew no complaint
-wherever the routing left no room, which was 2,523 of the layouts' cuts, almost
-every routing via: the user's argument above); "fits" redefined, the pads grown
-into free space with nothing moved (it would still pass every via whose
-neighbours leave no free space, the same complaint unmade, where making room
-moves what the lowering may move); direct drawing doubled by default (its author
-draws it to control every shape, so the API makes two cuts one argument and the
-check holds the result, as the user decided); a maximum count in the statement
-(above); listing the single cuts in the exceptions file alone (the lowering and
-the rows would still make room on the listed nets, which the statement tells
-them not to). For the record of the named vias' cuts: an owner on every shape of
-the cell (a field of every shape for one check); a via's point and layers, the
-check finding its cuts there (another via's cut may stand within its pads); a
-marker layer or a label in the GDS (what DRC, LVS and the golden hashes read,
-for what the check can read from the cell's data); the check reading the routing
-(no check's action reads it, and the cell is what the sign-off judges).
+each block states, is in commit 725557e22. *Rejected:* "a second cut fits", each
+connection by one cut held where its shapes have room for two, as the check read
+from commit ff33bfa9e to commit 5e67809eb (a block's single vias drew no
+complaint wherever the routing left no room, which was 2,523 of the layouts'
+cuts, almost every routing via: the user's argument above); "fits" redefined,
+the pads grown into free space with nothing moved (it would still pass every via
+whose neighbours leave no free space, the same complaint unmade, where making
+room moves what the lowering may move); direct drawing doubled by default (its
+author draws it to control every shape, so the API makes two cuts one argument
+and the check holds the result, as the user decided); a maximum count in the
+statement (above); listing the single cuts in the exceptions file alone (the
+lowering and the rows would still make room on the listed nets, which the
+statement tells them not to). For the record of the named vias' cuts: an owner
+on every shape of the cell (a field of every shape for one check); a via's point
+and layers, the check finding its cuts there (another via's cut may stand within
+its pads); a marker layer or a label in the GDS (what DRC, LVS and the golden
+hashes read, for what the check can read from the cell's data); the check
+reading the routing (no check's action reads it, and the cell is what the
+sign-off judges).
 
 **The matched cuts hold each matched device's contacts, the cuts of the straps
 over them up to "m1", and its first vias, every cut on the "m1" of its net that
@@ -7106,16 +7114,16 @@ capacitors or instances, nor the vias above the first (decided by the user,
 2026-10-30, proposals/done/signoff.md's decision 15 and its step 8c; the first
 vias asked for on 2026-10-31, "do the first via rule because I think it's
 valuable to have all of GF180's guidelines encoded", every via1 on the joined
-"m1" decided by the user on 2026-10-31, built in !317; SKY130's mcons since
-proposals/done/pdk_rules.md's G22); a block declines them with a statement and
-why (`no_matched_enclosures`), which its sign-off accepts, Not followed.**
-GF180MCU's CO.6iii, "Minimum Metal1 overlap of contact on all sides for minimum
-contact resistance variation (guideline)", and the third items of 7.14's Vn.3
-and Vn.4, "Minimum Metaln overlap of Vian on all sides for minimum Vian
-resistance variation (guideline)" and the same of Metal[n+1], 0.12 um each, are
-now geometric outputs of the package's guideline deck. On gf180mcuD a matched
-device's cuts are its under Metal1 straps, and every Via1 on the Metal1 that
-joins them, so the PDK's answer gives CO.6iii's figure and Vn.3iii's and
+"m1" decided by the user on 2026-10-31, built in commit 5e67809eb; SKY130's
+mcons since proposals/done/pdk_rules.md's G22); a block declines them with a
+statement and why (`no_matched_enclosures`), which its sign-off accepts, Not
+followed.** GF180MCU's CO.6iii, "Minimum Metal1 overlap of contact on all sides
+for minimum contact resistance variation (guideline)", and the third items of
+7.14's Vn.3 and Vn.4, "Minimum Metaln overlap of Vian on all sides for minimum
+Vian resistance variation (guideline)" and the same of Metal[n+1], 0.12 um each,
+are now geometric outputs of the package's guideline deck. On gf180mcuD a
+matched device's cuts are its under Metal1 straps, and every Via1 on the Metal1
+that joins them, so the PDK's answer gives CO.6iii's figure and Vn.3iii's and
 Vn.4iii's for Via1, by Metal1 and by Metal2 (pdks_and_tools.md, "A PDK's matched
 cuts are each cut of a matched device's, ..."). The user held them on matched
 devices, where a cut's resistance varying is mismatch, and had the rows and the
@@ -7164,16 +7172,16 @@ the user decided for compliance over the area (step 8c): sources and drains
 alone, measured before, drew every layout but the preamplifier at less area, at
 most 1.6 % where the gates cost up to 5.8 %, and the StrongARM's spec after
 layout then fell short of its ceiling on the clock's coupling, 528 aF against
-520\. The first vias, measured before (!317): on the layouts of !310, all 616
-that stand within the figure of a matched device's cut below, in 13 gf180mcuD
-layouts, fell short, at worst none of Metal1 past a side, a cut flush with a
-strap's or a head's edge, and 10 nm of Metal2, a track's or a pad's. Held as
-this entry reads them, every gf180mcuD layout draws, at most 6.6 % larger (the
-current DAC, and the mirror bank 6.5 %), none of its first via1s short
-(proposals/done/signoff.md, step 8c, gives each layout's cost and how many it
-holds). SKY130's criteria page asks the same of li over an mcon, TCONOVLP, 0.12
-um "for reproducible contact resistance", a criterion that no deck codes, which
-proposals/done/pdk_rules.md's decision 10 had G22 answer with the answer's
+520\. The first vias, measured before (commit 5e67809eb): on the layouts of
+commit 8995a488c, all 616 that stand within the figure of a matched device's cut
+below, in 13 gf180mcuD layouts, fell short, at worst none of Metal1 past a side,
+a cut flush with a strap's or a head's edge, and 10 nm of Metal2, a track's or a
+pad's. Held as this entry reads them, every gf180mcuD layout draws, at most 6.6
+% larger (the current DAC, and the mirror bank 6.5 %), none of its first via1s
+short (proposals/done/signoff.md, step 8c, gives each layout's cost and how many
+it holds). SKY130's criteria page asks the same of li over an mcon, TCONOVLP,
+0.12 um "for reproducible contact resistance", a criterion that no deck codes,
+which proposals/done/pdk_rules.md's decision 10 had G22 answer with the answer's
 reason. A matched device's straps are li and m1 on sky130A, so its held cuts are
 its licons, the mcons between its straps and its first via1s, and sky130A's
 answer gives the mcons' li alone a figure, as no criterion or rule of SkyWater's
@@ -7239,7 +7247,7 @@ its reason); a statement in the layout code (a variant on a PDK differs from its
 block by its parameters, as the four tracks' crossing does); a statement of a
 device of a group alone (the group's members' cuts are drawn alike); a shared
 cut waived where the first of its devices declines (another group's shortfall at
-a cut that it shares, a rail's via, disappeared, as !432's review found); the
+a cut that it shares, a rail's via, disappeared, as commit 7ae90cf95 found); the
 records summed by their reason (a stale statement beside a live one with the
 same reason, or a child's beside another's, passed).
 
@@ -7253,17 +7261,17 @@ capacitance doesn't depend on its plates' cuts' resistance) and instances (a
 child draws its devices whatever its parent's groups say, "A child's layout
 never depends on its parent"), as the matching test holds none of their rules
 yet; the narrow reading, the via1s within the PDK's figure of a cut below, where
-the rows draw the strap or head, as !317 first held them (634 first via1s, which
-left 410 that this reading holds short and passed: a via that the routing moves
-off a strap passed at less area, and the current mirror's, which stand past its
-straps, held none); the landings of the accesses from a matched strap or head
-alone, the routing's "m1" and the rails left out (60 vias on tap rails that the
-routing joins to matched devices' sources were short, and the check would need a
-carve-out for them that the PDK doesn't make); the vias above the first, Via2 to
-Via4 (below, "A matched device's vias above its first via1s keep ..."); on
-sky130A, its licons' li and its vias' metal at TCONOVLP's figure (SkyWater asks
-it of an mcon alone); a figure that no deck codes left without a word in the
-sign-off file (a missing entry would pass unseen).
+the rows draw the strap or head, as commit 5e67809eb first held them (634 first
+via1s, which left 410 that this reading holds short and passed: a via that the
+routing moves off a strap passed at less area, and the current mirror's, which
+stand past its straps, held none); the landings of the accesses from a matched
+strap or head alone, the routing's "m1" and the rails left out (60 vias on tap
+rails that the routing joins to matched devices' sources were short, and the
+check would need a carve-out for them that the PDK doesn't make); the vias above
+the first, Via2 to Via4 (below, "A matched device's vias above its first via1s
+keep ..."); on sky130A, its licons' li and its vias' metal at TCONOVLP's figure
+(SkyWater asks it of an mcon alone); a figure that no deck codes left without a
+word in the sign-off file (a missing entry would pass unseen).
 
 **A matched device's vias above its first via1s keep their layers' own
 enclosures: GF180MCU's Vn.3iii and Vn.4iii are held at Via1 alone, Via2 to Via4

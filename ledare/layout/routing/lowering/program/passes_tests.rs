@@ -8284,7 +8284,7 @@ mod pin_lengths {
     }
 
     /// A child on gf180mcuD whose one tap row's rail, its port x's, is m2,
-    /// 285 nm along x by 280 across, from 0 to 285, as Sol's review of !969
+    /// 285 nm along x by 280 across, from 0 to 285, as commit 0a1bfd2bd
     /// drew it, continued left by c to the cell's left edge, and exported
     /// with c as one pin where `exported`. The rail stands on m2 drawn
     /// before the routing, 400 nm deeper, which holds the run's area, so
@@ -8356,7 +8356,7 @@ mod pin_lengths {
         // and exported with it, the rail and c are one pin, which the rule
         // holds 380 nm long from c's far edge to the rail's right end: c
         // runs to -95, where its metal and its grid step alone take it to
-        // -5, 290 nm in all, as Sol's review of !969 found it. Not
+        // -5, 290 nm in all, as commit 0a1bfd2bd found it. Not
         // exported, c is drawn as short as before, no pin.
         let held = drawn(&rail_child(true));
         assert_eq!(only_pin(&held), (-95, 0, 285, 280));

@@ -205,7 +205,7 @@ fn connections(
 
 /// The modules of `block`'s instances, by name, the last of a name's, as
 /// `Block.instance` finds one in its dict: read once a walk of the block,
-/// not once an instance (Sol's review of !1310).
+/// not once an instance (commit dacb8fe9f).
 struct Children<'b> {
     block: &'b Module,
     modules: HashMap<&'b str, &'b str>,
@@ -476,7 +476,7 @@ impl Walking<'_> {
     /// that it places, in turn, each path within the cell and each shape
     /// where it stands in it. A walk of a stack, as the Python's recursion
     /// walks, each subcell's shapes moved as it ends, each transform in
-    /// turn, and each path built once (Sol's review of !1317).
+    /// turn, and each path built once (commit 3dfeab420).
     #[allow(clippy::too_many_arguments)]
     fn subcell_by_instance<'t>(
         &self,

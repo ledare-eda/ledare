@@ -80,7 +80,7 @@ fn a_childs_cells_of_no_target_or_no_path_are_refused_in_the_pythons_words() {
         ))
     );
     // Each part apart, as a caller in a tool's process raises it again
-    // (draw_failure.proto; Sol's review of !1379).
+    // (draw_failure.proto; commit d5eedcf6d).
     let Some(Failure::Raised(raised)) = missing else {
         panic!("a missing file is raised");
     };

@@ -482,7 +482,7 @@ fn a_sum_is_python_s_compensated_sum() {
 
 #[test]
 fn a_floating_node_s_total_is_python_s_sum_in_magic_s_order() {
-    // !1502's review: four couplings in Magic's order, whose total that
+    // Commit d01216bf7: four couplings in Magic's order, whose total that
     // adds them in turn writes 0.0107304687f of a and c.
     let netlist = spice(
         "a b c d",
@@ -540,7 +540,7 @@ fn a_record_that_magic_doesn_t_write_so_is_refused() {
             "device fet nfet 1 2 3 4 \"b\" \"g\" \"d\" \"s\"",
             "device of class fet of nfet",
         ),
-        // The wrong class of a MOSFET, and an unmatched quote (!1502's
+        // The wrong class of a MOSFET, and an unmatched quote (commit d01216bf7's
         // re-check).
         (
             "device csubckt nfet 1 2 3 4 \"b\" \"g\" \"d\" \"s\" \"",
@@ -578,7 +578,7 @@ fn a_record_that_magic_doesn_t_write_so_is_refused() {
     );
     assert!(refusal("tech gf180mcuD\n", &readers::EXT_KINDS).contains("0 scale records"));
     assert!(refusal(&ext(scale), &readers::EXT_KINDS).contains("2 scale records"));
-    // A bare rnode in a .res.ext file, and a bare scale (!1502's re-check).
+    // A bare rnode in a .res.ext file, and a bare scale (commit d01216bf7).
     assert!(refusal(&ext("rnode"), &readers::RES_EXT_KINDS).contains("rnode record whose words"));
     assert!(refusal("scale\n", &readers::EXT_KINDS).contains("scale record whose words"));
     // A number with an underscore, which Python's float read and Magic never
@@ -621,7 +621,7 @@ fn a_mim_capacitor_without_its_size_is_refused() {
 #[test]
 fn a_diode_factor_below_1_is_refused() {
     // Of 0, though the other factor is 1, where no division by it is made
-    // (!1502's re-check).
+    // (commit d01216bf7).
     let mut pdk = pdk();
     pdk.diode_classes[0]
         .spice

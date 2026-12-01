@@ -118,13 +118,13 @@ each other point changes only the named field. Only the base is checked by
 their results below are those of the last run, on 2026-10-26, with the gaps
 `auto` and the array's symmetry top to bottom stated (the base's from its own
 tests; on GF180, the other points' are before step 8c's metal around the matched
-contacts and !317's around their first via1s, until the sweep runs again). On
-SKY130 the two tests that state the supply, the ratios and the output range,
-which `pvt` takes to 1.1 of it, ran again at every point on 2026-10-30, at 1.95
-V, 1.083 of it, where the spec now caps that supply, the highest at which
-SKY130's models are valid (proposals/done/signoff.md, decision 3); the bank's
-other tests are at the nominal supply or none, so their results are those of
-2026-10-26. Each derives gaps that read the same from the top as from the
+contacts and commit 5e67809eb's around their first via1s, until the sweep runs
+again). On SKY130 the two tests that state the supply, the ratios and the output
+range, which `pvt` takes to 1.1 of it, ran again at every point on 2026-10-30,
+at 1.95 V, 1.083 of it, where the spec now caps that supply, the highest at
+which SKY130's models are valid (proposals/done/signoff.md, decision 3); the
+bank's other tests are at the nominal supply or none, so their results are those
+of 2026-10-26. Each derives gaps that read the same from the top as from the
 bottom: without that statement, the 3.6 µm units on GF180 derived the middle
 pair 35 nm off the array's middle, and common centroid failed.
 
@@ -138,9 +138,9 @@ layout, `outc`'s output resistance falls short at fs and -40 °C, where it sinks
 2.5 % more than its nominal current from 1.552 V, below 0.8 of the supply, 1.56
 V. The cap doesn't cause it: at 1.98 V all four outputs fell short after layout
 at ff and fs, -40 °C, from 1.552 to 1.5838 V against at least 1.584 V, on main
-just before the cap (c7b1782e) and on main of 2026-10-28 (96b48d29, before !231
-changed the solver's tolerances), though the run of 2026-10-26 passed them. No
-limit or sample population changes to accept the point.
+just before the cap (c7b1782e) and on main of 2026-10-28 (96b48d29, before
+commit 4420cf9f5 changed the solver's tolerances), though the run of 2026-10-26
+passed them. No limit or sample population changes to accept the point.
 
 | Point | GF180 area (µm²) | SKY130 area (µm²) | Last sweep |
 | -- | -: | -: | -- |

@@ -510,17 +510,17 @@ it states what the picture's drawing held:
   `m2`'s least width, 0.14 µm, it carried 1.03 of SKY130's limit, where the
   picture's two runs, one from each landing, carried 0.55 each. Each output's
   strap is 0.17 µm wide, the strap's own width (`strap(..., width = 170)`,
-  !990), at 0.85 of the limit, the least width on `m2`'s 10 nm steps that keeps
-  15 % of it; 0.16 µm would be 0.90. Their crossings' and the quad's tracks stay
-  at `m2`'s least width. The diagram stated the outputs' `m2` 0.2 µm wide
-  (`width`) before a strap could be sized apart from its net's other wires on a
-  layer, at 0.72 of the limit, which widened those tracks too, for 0.18 µm of
-  the cell's height: the cell is 16.58 × 43.5 µm, 721.2 µm², from 43.675 µm and
-  724.1 µm², and its bandwidth after layout 733.1 MHz from 728.7. An `m4` strap
-  from each terminal to its column, at `m4`'s least width, 0.3 µm, drew a cell
-  0.18 µm shorter, its wires and cuts within 0.70 of their limits, for a stack
-  of vias up to `m4` at each end and metal on a layer that the block otherwise
-  leaves to its parents.
+  Commit 51e725f22), at 0.85 of the limit, the least width on `m2`'s 10 nm steps
+  that keeps 15 % of it; 0.16 µm would be 0.90. Their crossings' and the quad's
+  tracks stay at `m2`'s least width. The diagram stated the outputs' `m2` 0.2 µm
+  wide (`width`) before a strap could be sized apart from its net's other wires
+  on a layer, at 0.72 of the limit, which widened those tracks too, for 0.18 µm
+  of the cell's height: the cell is 16.58 × 43.5 µm, 721.2 µm², from 43.675 µm
+  and 724.1 µm², and its bandwidth after layout 733.1 MHz from 728.7. An `m4`
+  strap from each terminal to its column, at `m4`'s least width, 0.3 µm, drew a
+  cell 0.18 µm shorter, its wires and cuts within 0.70 of their limits, for a
+  stack of vias up to `m4` at each end and metal on a layer that the block
+  otherwise leaves to its parents.
 
 The rows engine's layout, which drew the block until the picture replaced it,
 offered three choices in the parameters, which went with it

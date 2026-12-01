@@ -56,7 +56,7 @@ def _runfile(path: str) -> Path:
 def _repository() -> str:
     """The canonical name of this module's repository, "" of the main one:
     Ledare's own build's, or of a build that has Ledare as a module, its
-    repository's, "mic+"."""
+    repository's, "ledare+"."""
     files = runfiles.Create()
     return files.CurrentRepository() if files is not None else ""
 

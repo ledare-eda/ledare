@@ -72,7 +72,7 @@ fn outcome(x0: i64, metal: &str, drawn: bool) -> EndPadOutcome {
 /// keeps the vias' pads 1.275 um and the rooms of their end pads 1.2 um
 /// below where the leg leaves the decks' plate, but G13's reading of each
 /// cut again with the other's pad asks pads 1.14 um from it, which the
-/// deck refuses (MIMTM.1 x4 at 4e2e37ed9's parent, as the review of !1136
+/// deck refuses (MIMTM.1 x4 at 4e2e37ed9's parent, as commit 74e9dbce8
 /// found). G13 draws none of them on m4, each outcome saying the plate's
 /// space, as the Python's finish recorded them, every outcome whole; and
 /// the finished cell, as the drawing wrote its GDS, passes DRC.

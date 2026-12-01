@@ -37,7 +37,7 @@ from ledare.schematic.schematic import Netlist, inout
 SIDE = 5000
 
 # How far below the leg's foot the via's pad stands: the capacitor's
-# space, 1.2 um, and 75 nm, as the reproducer of !1124's turned units
+# space, 1.2 um, and 75 nm, as the reproducer of commit 41121506a's turned units
 # found it.
 GAP = 1275
 

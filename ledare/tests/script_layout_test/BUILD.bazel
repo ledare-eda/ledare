@@ -573,7 +573,7 @@ layout_action_test(
     outputs = {"--report": "ledare/tests/script_layout_test/placing_gf180mcuD_matching_report.binpb"},
     target_under_test = ":placing_gf180mcuD_matching_report",
     # Nor the drawing program, which the check never runs, so that an edit
-    # of the program reruns no matching report (Sol's review of !1379).
+    # of the program reruns no matching report (commit d5eedcf6d).
     unread = [
         "ledare/layout/draw/draw",
         "ledare/tests/script_layout_test/drawn.stk.star",
@@ -1325,7 +1325,7 @@ py_test(
 # drawn_nested's drawing lines on gf180mcuD, the block's and each level's,
 # its manifest (`_manifest`) and every file that they read (`_files`), which
 # draw/'s draw_test runs by the program and by the Python reference, a
-# step at a time and whole (Sol's review of !1439): a script's levels, as a
+# step at a time and whole (commit b1c0cfdee): a script's levels, as a
 # layout's own targets of them are private to this package.
 filegroup(
     name = "drawn_nested_lines_for_draw_test_manifest",
@@ -1345,7 +1345,7 @@ filegroup(
 # here that isn't a test can take the drawing program neither by its own
 # target, which draw/'s `users` don't list this directory for, nor by the
 # test-only one that its tests take (`draw_for_tests`), which the build
-# refuses to a target that isn't test-only (Sol's review of !1415).
+# refuses to a target that isn't test-only (commit afcbb585b).
 filegroup(
     name = "draws_untested",
     testonly = False,

@@ -3,7 +3,7 @@
 
 //! The guard rings' rules read of gf180mcuD's descriptor: how many contacts
 //! fit in a region, as `primitives::cuts` counts them, and a region whose
-//! arithmetic would pass 64 bits refused as an overflow (!1269's review).
+//! arithmetic would pass 64 bits refused as an overflow (commit 4eb6293ae).
 
 use buffa::Message;
 use pdk_rust_proto::ledare::Pdk;
@@ -47,7 +47,7 @@ fn a_side_wider_than_64_bits_is_refused_as_an_overflow() {
 /// A pitch below 0, of contacts 1,000 nm square 1,001 nm apart less, on a
 /// grid of 1 nm: the first contact of a region 1 nm wide at `i64::MAX` -
 /// 200 has the highest edge, past 64 bits, which the last's doesn't show;
-/// refused as an overflow, where the primitive panicked (!1269's re-check).
+/// refused as an overflow, where the primitive panicked (commit 4eb6293ae).
 #[test]
 fn a_negative_pitch_s_first_contact_past_64_bits_is_refused() {
     let mut pdk = descriptor();

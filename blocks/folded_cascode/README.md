@@ -727,7 +727,7 @@ accepts 35 single cuts, where the picture's 47.
 
 The picture's layout stated its single cuts in the parameters (`single_cuts`,
 since reserved), by the vias' names in its picture. Measured on gf180mcuD
-(!332), against the six nets stated whole, as main had them:
+(commit d360b33d6), against the six nets stated whole, as main had them:
 
 |  | Stated whole | Stated by vias |
 | -- | -- | -- |
@@ -1092,11 +1092,11 @@ the mirror as one: 10.1 µm taller on gf180mcuD (95.30 against 85.16 µm) and 7.
 against 74.40° at tt on gf180mcuD) and the same symmetry. An error that named
 the four-place order where a mirrored pair is each its own image, and a line in
 layout.md, would serve every block. Since this finding,
-proposals/done/matching.md (!43) names ABBA BAAB among the arrangements of its
-precise level, and layout_coverage.md ("Techniques by name", from concepts.md in
-!45) cites the finding as a reason to name techniques rather than orders of
-places; both say where layout is to go, and the error and layout.md still say
-nothing of it.
+proposals/done/matching.md (commit 20cb9d1ee) names ABBA BAAB among the
+arrangements of its precise level, and layout_coverage.md ("Techniques by name",
+from concepts.md in Commit 91ebd1fa1) cites the finding as a reason to name
+techniques rather than orders of places; both say where layout is to go, and the
+error and layout.md still say nothing of it.
 
 ### 3. Wells span the cell, so the input pair's well is mostly not under the pair
 
@@ -1141,7 +1141,7 @@ let a block choose.
 
 *Intent: where a parent connects `out`, and which nets are aggressors and which
 sensitive. The twins' columns are a trade-off that the rows engine's decisions
-recorded, deleted with it in !230.*
+recorded, deleted with it in commit 6e86266a7.*
 
 `out` is a port, so its pin is a strap over the cell's height, and `x`, its
 twin, has a column that is its mirror image, as tall: both have terminals only

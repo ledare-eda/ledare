@@ -271,7 +271,7 @@ class ItemsTest(unittest.TestCase):
         """A row's field that holds itself, or is nested deeper than
         Python's recursion goes, is a RecursionError of its `repr`, where the
         extension's read of it once overflowed the stack and ended the
-        process (!1202's review)."""
+        process (commit 03c406a0d)."""
         holding: list[object] = []
         holding.append(holding)
         deep: list[object] = []

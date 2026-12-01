@@ -1,5 +1,5 @@
 {
-  "checksum": "5f67fdeb2a8bf37c8c17a00c3dedc63654922f47d26e4a6458c458e0c23c2fba",
+  "checksum": "5ccea44721e402bbb69e17947e1df446ca687c7d0e7d580c44e244a78ac044ad",
   "crates": {
     "autocfg 1.5.1": {
       "name": "autocfg",

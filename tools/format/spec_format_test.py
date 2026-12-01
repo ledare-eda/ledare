@@ -63,8 +63,8 @@ class SpecFormatTest(unittest.TestCase):
         self.env["BUILD_WORKING_DIRECTORY"] = str(self.root)
         files = runfiles.Create()
         assert files is not None
-        formatter = files.Rlocation("mic/tools/format/spec_format")
-        ruff = files.Rlocation("mic/tools/format/ruff_format")
+        formatter = files.Rlocation(os.environ["SPEC_FORMAT_RUNFILE"])
+        ruff = files.Rlocation(os.environ["RUFF_FORMAT_RUNFILE"])
         assert formatter is not None and ruff is not None
         self.formatter = formatter
         self.ruff = ruff

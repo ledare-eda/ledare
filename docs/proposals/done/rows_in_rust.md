@@ -20,24 +20,26 @@ later ([Open questions](#open-questions)); the lowering moved as
 
 Built, MR by MR:
 
-- **Step 1, this proposal** (!520).
-- **Step 2, PyO3 in the build** (!522): rules_rust_pyo3, `pyo3_module`, the two
-  extensions, `_core` and `_placement`, with their stubs; Clippy on their own
-  Rust followed (!527).
-- **Step 3, buffa for protos that import others** (!521).
-- **Step 4, exact arithmetic** (!523).
-- **Step 5, the rules** (!524): the crates `tech` and `figures`.
-- **Step 6, the spacing and geometry's algorithms** (!528): the crates
-  `spacing`, `geometry` and `joined`.
-- **Steps 7 and 8, the devices' drawing and the tap distance** (!531): the
-  crates `devices` and `taps`, and the registry of value types' copies.
+- **Step 1, this proposal** (commit e885ef6a0).
+- **Step 2, PyO3 in the build** (commit 3a0bd6b72): rules_rust_pyo3,
+  `pyo3_module`, the two extensions, `_core` and `_placement`, with their stubs;
+  Clippy on their own Rust followed (commit 45dab1cb5).
+- **Step 3, buffa for protos that import others** (commit db1a5e812).
+- **Step 4, exact arithmetic** (commit c6df4884b).
+- **Step 5, the rules** (commit 8b2f4900b): the crates `tech` and `figures`.
+- **Step 6, the spacing and geometry's algorithms** (commit cfcf8d866): the
+  crates `spacing`, `geometry` and `joined`.
+- **Steps 7 and 8, the devices' drawing and the tap distance** (commit
+  fddc54d0e): the crates `devices` and `taps`, and the registry of value types'
+  copies.
 - **Steps 9 and 10, the declarations, the rows' checks, the mirroring and the
-  planning** (!533), in the crate `rows`.
-- **Step 11, building, stacking, rings and the rows' taps** (!534).
-- **Step 12, the assembly and `rows:placed`** (!541): the crate `placed` behind
-  `_core`, the three messages, `place`, and `Layout` placing through it.
+  planning** (commit 38b188ab7), in the crate `rows`.
+- **Step 11, building, stacking, rings and the rows' taps** (commit 5699fbadf).
+- **Step 12, the assembly and `rows:placed`** (commit 9fcce141f): the crate
+  `placed` behind `_core`, the three messages, `place`, and `Layout` placing
+  through it.
 - **Steps 13 and 14, the placement's inputs beside it, and the decisions and the
-  guides** (!541): rows/inputs.py.
+  guides** (commit 9fcce141f): rows/inputs.py.
 
 What changed from the plan:
 

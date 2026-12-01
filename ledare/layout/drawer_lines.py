@@ -56,7 +56,7 @@ _ARGUMENTS: list[str] = []
 # The flags whose values name files, by their names, held without them:
 # the variant's files, the diagram or the script, what the steps before the
 # drawing wrote, and what the drawing writes. Any other flag is held with
-# its value, whatever it holds (Sol's re-check of !1379).
+# its value, whatever it holds (Sol's re-check of commit d5eedcf6d).
 _FILES = frozenset(
     {
         "--descriptors",
@@ -97,7 +97,7 @@ def normal(line: list[str]) -> list[str]:
     by its name alone (`_FILES`), a child's cells by the child's target, a
     callee's by its def's name, its part's directory's; the in-process
     caller's own flag left out; and every other word as it is, a flag's
-    value held whatever it holds (Sol's review of !1379, and its
+    value held whatever it holds (commit d5eedcf6d, and its
     re-check)."""
     found = []
     for word in line:
@@ -160,7 +160,7 @@ def children_given(line: list[str]) -> ChildCells:
     program refuses them (draw_inputs.rs, `children_of`): a ValueError for
     an argument of no target or no path, and for cells that hold a
     subcell's cell, which a child's own layout flattens (Sol's review of
-    !1447)."""
+    Commit 6597fdc5c)."""
     found = []
     for word in line:
         if not word.startswith("--child-cells="):
@@ -268,7 +268,7 @@ class DrawerLinesTest(unittest.TestCase):
             drawn == built_cells, "the block's cells differ from the build's"
         )
         # And the cell that the drawer gives, of those cells (Sol's review of
-        # !1379).
+        # Commit d5eedcf6d).
         self.assertEqual(
             given.library(pdk_name), cell_pb2.Library.FromString(built_cells)
         )

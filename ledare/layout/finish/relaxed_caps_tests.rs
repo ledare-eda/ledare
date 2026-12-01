@@ -255,7 +255,7 @@ fn a_matched_groups_caps_all_or_none() {
 /// The caps of a matched group of 200 members, a gate each, 3 um apart:
 /// the sweep finds each cap's gate's own channel, in a few steps a box,
 /// where every reading of the groups scanned the group's channels for
-/// every cap, 200² (!1203's re-check); and every cap is lengthened, as the
+/// every cap, 200² (commit 3005a3253); and every cap is lengthened, as the
 /// group's are all drawn.
 #[test]
 fn a_matched_groups_channels_are_read_once_a_cap() {
@@ -303,7 +303,7 @@ fn a_matched_groups_channels_are_read_once_a_cap() {
 /// from the others: each matched group takes its own gate's cap, and the
 /// sweep finds the 10,000 pairs in a few dozen steps a box, where an index
 /// of 2 um squares gave each gate every channel of the square, 100,000,000
-/// in all (!1210's review).
+/// in all (commit 05a9f3efe).
 #[test]
 fn ten_thousand_pairs_in_one_square_are_found_in_a_few_steps_each() {
     let side: i64 = 100;
@@ -341,7 +341,7 @@ fn ten_thousand_pairs_in_one_square_are_found_in_a_few_steps_each() {
 /// for its spacing, and the withholding runs down the chain, each gate's
 /// cap withheld for its group. Each group is read once as it is linked and
 /// once as it withholds, where the rounds read every group at each of the
-/// chain's 1,999 rounds (!1210's review).
+/// chain's 1,999 rounds (commit 05a9f3efe).
 #[test]
 fn a_chain_of_matched_groups_is_read_once_a_group() {
     let gf = gf();
@@ -385,7 +385,7 @@ fn a_chain_of_matched_groups_is_read_once_a_group() {
 }
 
 /// A strip or a mirror image with an edge past 64 bits names the first
-/// such edge, as Python's `Rect` did (!1210's review): a cap 25 nm past a
+/// such edge, as Python's `Rect` did (commit 05a9f3efe): a cap 25 nm past a
 /// gate that ends at the most, and a rectangle from the least mirrored
 /// about x = 0.
 #[test]
@@ -487,7 +487,7 @@ fn two_childrens_pairs_are_the_parents() {
 /// Two gates of one rectangle but for `relaxed_strip`, which `_shape_key`
 /// ties, come in the order in which their caps were first decided, as
 /// Python's dict kept them, however often the rounds run, in either order
-/// given (!1203's review, for the end caps).
+/// given (commit 3005a3253, for the end caps).
 #[test]
 fn gates_that_tie_come_in_the_order_decided() {
     let gf = gf();
@@ -522,7 +522,7 @@ fn gates_that_tie_come_in_the_order_decided() {
 }
 
 /// Inverted gates and channels, as only a native caller can give, meet as
-/// the index of squares before the sweep read them (!1211's re-check): a
+/// the index of squares before the sweep read them (commit 6ccc798ba): a
 /// channel inverted across squares, from x = 2,001 back to 1,999, is in no
 /// square, and so meets no gate, nor does a gate inverted across squares;
 /// a channel inverted within one square, from x = 2,101 back to 2,099, is
@@ -550,7 +550,7 @@ fn inverted_gates_and_channels_meet_as_the_squares_read_them() {
 
 /// 1,000 candidates over 1,000 channels of one group, each over every
 /// channel: each candidate holds the group once, 1,000 in all, where
-/// holding a group's ID for each pair held 1,000,000 (!1211's re-check).
+/// holding a group's ID for each pair held 1,000,000 (commit 6ccc798ba).
 #[test]
 fn a_candidate_holds_each_group_once() {
     let gates: Vec<Kept> = (0..1000)
@@ -957,7 +957,7 @@ fn a_mirrored_nets_gate_without_its_image_is_capped_alike_or_not_at_all() {
     // A gate of p, whose net's mirror image is q, with no gate of q: its
     // cap goes without, as no gate of q is capped alike, and the words say
     // so (the old relaxed_rules_test.py's `WordsTest` held `NO_IMAGE_CAP`'s text;
-    // !1740's review).
+    // Commit 4083ff6ed).
     assert_eq!(
         caps(&gate("p", 0), &[("p", "q"), ("q", "p")], &[]),
         [(
@@ -974,7 +974,7 @@ fn a_cap_that_would_leave_a_notch_in_its_nets_poly_goes_without() {
     // More of a's poly 155 nm below where the cap would end, apart from it,
     // under poly's 240: the cap would leave a notch in a's poly, so it goes
     // without, and the words say so (the old relaxed_rules_test.py's `WordsTest`
-    // held `CAP_NOTCH`'s text; !1740's review).
+    // held `CAP_NOTCH`'s text; commit 4083ff6ed).
     let near = s("poly", -140, -500, 140, -400, "a");
     let found = caps(&with(&gate("a", 0), &[near]), &[], &[]);
     let got: Vec<(Option<Rect>, &str)> = found.iter().map(|c| (c.2, c.3.as_str())).collect();
@@ -985,7 +985,7 @@ fn a_cap_that_would_leave_a_notch_in_its_nets_poly_goes_without() {
 fn the_fills_and_the_caps_words_are_spelled_out() {
     // Six words that the old relaxed_rules_test.py's `WordsTest` alone held to
     // their text, each against it, so that none is left unchecked once the
-    // Python goes (!1740's review). The scenes above and in
+    // Python goes (commit 4083ff6ed). The scenes above and in
     // relaxed_fill_tests.rs reach four of them through their passes too;
     // `FILL_NOTCH` and `FILL_NECK` no scene reaches.
     for (constant, text) in [

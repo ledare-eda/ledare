@@ -541,11 +541,13 @@ class IndexTest(unittest.TestCase):
         rule.exemptions.append("unavailable exception marker")
         rules_index.validate(index, ledger, descriptor, steps, listing, root)
 
-    def test_built_step_needs_provenance(self) -> None:
+    def test_built_step_needs_commit(self) -> None:
         index, ledger, descriptor, steps, listing, root = _inputs()
         step = next(step for step in steps.steps if step.built_parts)
-        step.built_parts[0].mr = ""
-        with self.assertRaisesRegex(ValueError, "built part lacks work or MR"):
+        step.built_parts[0].commit = "abc123"
+        with self.assertRaisesRegex(
+            ValueError, "built part needs work and a full commit SHA"
+        ):
             rules_index.validate(index, ledger, descriptor, steps, listing, root)
 
     def test_partial_answer_names_its_rest(self) -> None:

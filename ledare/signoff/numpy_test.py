@@ -275,7 +275,7 @@ class NumpyTest(unittest.TestCase):
         """On an x86-64 machine, `X86` holds, so that numpy.rs is held to the
         machine's NumPy there and `_x86_maximum` to it in turn: a guard that
         took x86 for another machine would hold both to `_x86_maximum`
-        alone, and skip the test of it, passing on nothing (!1372's
+        alone, and skip the test of it, passing on nothing (commit d3855b4ac's
         review)."""
         if platform.machine().lower() not in ("x86_64", "amd64"):
             self.skipTest("the machine isn't x86-64")

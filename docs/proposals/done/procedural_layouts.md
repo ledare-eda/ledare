@@ -2170,7 +2170,8 @@ the pictures.
   splits the block; where it fails, the parent routes otherwise, or the block's
   layout stays Python's until a level that draws directly can leave a layer open
   (the user's decision 1). Since built: a script's `leave_open`, Stick's word
-  (!890), which the fixture's script states on sky130A, its parent on both PDKs.
+  (commit 2aab208a0), which the fixture's script states on sky130A, its parent
+  on both PDKs.
 - **The preparatory MRs' goldens.** 5a's change, which a level-2 port can't
   avoid; 6a's matched gates, the two feedback-gate pairs each in the other
   order. The lowering's tie rules make a moved tie possible, and its MR reviews
@@ -2204,10 +2205,10 @@ Not designed here, each for a change of its own:
 - **Old citations in sources whose edit would draw layouts again,** in `_core`'s
   crates and the extensions' sources (9b, 10), were updated after the proposal,
   with the dead code that the ports left, so that every drawing ran again once
-  and every cell stayed the same bytes (!896).
+  and every cell stayed the same bytes (commit 7fcc3a5c5).
 - **A script's `leave_open`,** which a parent's `connect` over a script's child
-  on sky130A needs, was built after the proposal, Stick's word (!890;
-  [Risks](#risks), the first).
+  on sky130A needs, was built after the proposal, Stick's word (commit
+  2aab208a0; [Risks](#risks), the first).
 - **No bound on the counts that a word asks for.** The host bounds a script's
   steps and the depth of its calls, but `row(..., dummies = 10000)` is one step,
   and the rows' declarations take any whole number from 0, so a script that asks
@@ -2364,8 +2365,9 @@ decisions").
 Of 2026-11-19, but the sixteenth and the seventeenth, of 2026-11-20. The first
 seven set the proposal's scope and form before it was written; the eight after
 them settle the questions that it left open, each as it recommended, after the
-independent review of !803; the sixteenth settles what the independent review of
-!834, step 2b, found; the seventeenth names the scripts' files, step 9a.
+independent commit fb1088c9e; the sixteenth settles what the independent review
+of Commit ad9a2ea68, step 2b, found; the seventeenth names the scripts' files,
+step 9a.
 
 01. **Level 2 only:** procedural layouts that write the layout IR. Children,
     passives drawn directly and direct drawing such as `leave_open` stay

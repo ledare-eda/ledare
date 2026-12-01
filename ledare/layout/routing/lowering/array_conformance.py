@@ -12,6 +12,7 @@ from collections.abc import Sequence
 
 from python.runfiles import runfiles
 
+from ledare import runfiles as ledare_runfiles
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Shape
 from ledare.layout.routing.lowering import array_conformance_pb2
@@ -23,11 +24,10 @@ def read_arrays(
 ) -> array_conformance_pb2.ArrayResponse:
     """Read both the decks' and the stricter rule's arrays through Rust."""
     files = runfiles.Create()
-    binary = (
-        files.Rlocation("mic/ledare/layout/routing/lowering/program/array_conformance")
-        if files is not None
-        else None
+    path = ledare_runfiles.own_path(
+        "ledare/layout/routing/lowering/program/array_conformance"
     )
+    binary = files.Rlocation(path) if files is not None else None
     if binary is None:
         raise FileNotFoundError(
             "the test-only Rust array reader is not in the runfiles"

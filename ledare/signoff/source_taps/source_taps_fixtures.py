@@ -120,7 +120,7 @@ def _ringed(pdk: pdk_lib.Pdk, gap: int = 2000) -> tuple[Block, Cell]:
     """MN, an NMOS from s to d, its body vss, in a ring of vss whose tap rows
     stand `gap` above and below it, so that the ring's columns stand
     nearest its sources, and MP in a ring of vdd above it, recorded as
-    `finish` records them (!1271's review)."""
+    `finish` records them (commit f70c56c76)."""
     core = pdk.device_class("core")
     netlist = Netlist()
     netlist.add(

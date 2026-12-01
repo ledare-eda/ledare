@@ -392,8 +392,8 @@ def validate(
         _require(step.id and step.work and step.owner, "incomplete step")
         for part in step.built_parts:
             _require(
-                bool(part.work) and bool(re.fullmatch(r"!\d+", part.mr)),
-                f"{step.id}: built part lacks work or MR",
+                bool(part.work) and bool(re.fullmatch(r"[0-9a-f]{40}", part.commit)),
+                f"{step.id}: built part needs work and a full commit SHA",
             )
     checks = check_keys(listing)
     # What a block's GDS can hold: the layers that its layout draws, and

@@ -752,8 +752,8 @@ results for the paired candidate above.
 
 ### Versions and controls
 
-The baseline is Mic `ebb376961`, Magic 8.3.685 with its thirteen local patches.
-The Magic-only candidate is
+The baseline is Ledare at commit `ebb376961`, with Magic 8.3.685 and its
+thirteen local patches. The Magic-only candidate is
 [8.3.703](https://github.com/RTimothyEdwards/magic/releases/tag/8.3.703), peeled
 commit `2c6d97b2f21003fa1778d5658eb02b32724399ab`, source archive SHA256
 `ea97ea4bd1e9cde85098a37edca469e5c60cb2eb2121b60498767202b4f33123`. Both PDK

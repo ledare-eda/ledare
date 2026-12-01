@@ -38,8 +38,8 @@ Completed:
   check the edits on the blocks' composed pictures and symmetry declarations.
 - **Composition and migration:** passive rows and frames side by side are
   [agreed and built](composition.md), including the Miller OTA's pictures
-  (!229). The rows engine's routing was deleted in !230; native row placement
-  remains in `//ledare/layout/rows:placement`.
+  (commit 1104ded4f). The rows engine's routing was deleted in commit 6e86266a7;
+  native row placement remains in `//ledare/layout/rows:placement`.
 
 The layouts using pictures are in `blocks/<block>/<block>_layout.py` for
 `current_mirror`, `inverter`, `ota`, `mirror_bank`, `strongarm`, `double_tail`,
@@ -419,7 +419,7 @@ which the bank's stick diagram replaced, proposals/done/stick_blocks.md, step 4)
 declares four symmetries, each limited to the lines from `r3` to `r2`, including
 the local half turn of finding 1.
 
-| Listing (`bank_authored_layout.py`, removed in !147; GF180 nominal, about 200 statements) | Picture |
+| Listing (`bank_authored_layout.py`, removed in commit 815ed4e94; GF180 nominal, about 200 statements) | Picture |
 | -- | -- |
 | Per tap: `pin` on the rail, landing `via`, m2 feeds through the `S`, `T` and `V` vias | `─── vss ───•━━•━━║━━•━━•` on each tap band. The feed passes under `I` at the inner taps. |
 | Per row: `collect` the ibias gate, feed to `I`, `order r*.gate_channel` | `ibias.g ↑`/`↓` on the gap lines between rows and taps |
@@ -1201,15 +1201,15 @@ later extensions too; the open proposals are identified in the gap audit below.
 
 ## What the rows engine draws that a picture can't
 
-This audit describes the rows engine's routing as it was; !230 deleted it (step
-9 of composition.md). With ends at nothing, a picture draws the rows engine's
-crossing on four tracks (pictures.md, "Ends at nothing"). To find what else the
-rows engine draws that a picture can't, agents ported `rows_check_test`'s cases
-whose nets cross the axis, and the preamplifier, to pictures on the rows
-engine's rows, as close to the rows engine's layouts as pictures allow, and
-checked both layouts of each through DRC, LVS, extraction and the
-parasitic-symmetry check on both PDKs (the preamplifier has parameters for
-gf180mcuD only). `crossing_cases.py` in the pictures package keeps the four
+This audit describes the rows engine's routing as it was; commit 6e86266a7
+deleted it (step 9 of composition.md). With ends at nothing, a picture draws the
+rows engine's crossing on four tracks (pictures.md, "Ends at nothing"). To find
+what else the rows engine draws that a picture can't, agents ported
+`rows_check_test`'s cases whose nets cross the axis, and the preamplifier, to
+pictures on the rows engine's rows, as close to the rows engine's layouts as
+pictures allow, and checked both layouts of each through DRC, LVS, extraction
+and the parasitic-symmetry check on both PDKs (the preamplifier has parameters
+for gf180mcuD only). `crossing_cases.py` in the pictures package keeps the four
 cases, once `rows_check_test`'s, which `:crossings_check_test_<pdk>` checks.
 
 | Case | PDK | Rows engine: cell, worst | Picture: cell, worst |
@@ -1268,13 +1268,13 @@ proposal is built.
   (decisions/layout_library.md, "Where a parent joins a port is the schematic's,
   ..."), as the resistor-load preamplifier's picture drew its inputs and `ibias`
   to the bottom edge with no edge in its schematic until its review declared
-  `edge="bottom"` (!210). A port exports a wire, never a terminal, as
-  `Design.export` may, and a run that ends at a port alone has nothing to hold
-  its end, so a draft of the voltage divider's pictures drew its input's pin as
-  an `m1` run from its first unit's terminal to the cell's edge, which a
+  `edge="bottom"` (commit 64b0fff25). A port exports a wire, never a terminal,
+  as `Design.export` may, and a run that ends at a port alone has nothing to
+  hold its end, so a draft of the voltage divider's pictures drew its input's
+  pin as an `m1` run from its first unit's terminal to the cell's edge, which a
   parent's `connect` can't join, as no `m1` run at a resistor's head holds its
-  via's pad; its pins are `m3` straps now (!213; framework_feedback.md, "An `m1`
-  pin can't be widened for `connect`").
+  via's pad; its pins are `m3` straps now (commit f3db4c8a9;
+  framework_feedback.md, "An `m1` pin can't be widened for `connect`").
 
 - **Gap 2: Rails and landings.** The rows engine's tap rails span the cell, past
   its columns, and its supplies' columns land on them anywhere, between the
@@ -1311,8 +1311,8 @@ proposal is built.
   (blocks/inverter). What lands on a rail is a via: no run of `m1` ends at one,
   so the voltage divider's last unit, whose end stands just above its row's
   rail, joins it through vias and `m2`, where its authored construction draws
-  one `m1` wire (!213; framework_feedback.md, "A picture can't join a terminal
-  to its row's rail on `m1`").
+  one `m1` wire (commit f3db4c8a9; framework_feedback.md, "A picture can't join
+  a terminal to its row's rail on `m1`").
 
 - **Gap 8: A via that two rows' straps share.** Where two rows' contacts don't
   face each other (the latch's resets and PMOS row on sky130A, 0.055 µm apart),
@@ -1348,8 +1348,8 @@ proposal is built.
   against 792.1 MHz), cross the axis on four adjacent tracks, which
   `spacing(("outn",), ("outp",), times=2)` would spread, so its picture keeps
   them apart elsewhere by order, an input's column between their columns and its
-  sources' track between their tracks (!210). *Proposal:* a spacing confined to
-  some lines or columns.
+  sources' track between their tracks (commit 64b0fff25). *Proposal:* a spacing
+  confined to some lines or columns.
 
 - **Gap 17: A route that depends on the parameters.** The double tail's authored
   construction lands a supply's via beside the rail's outer strap where the rail
@@ -1406,24 +1406,24 @@ proposal is built.
   (`r5.ibias.gate.access.via (m1, ibias) and r5.ibias.sd.access.escape   (m1, ibias)`),
   and collected below their rows instead, against the gate access's notch
   (`$native_notch:r5.ibias.gate.access:0`); accessed over their rows, toward the
-  gates, they lower (!206). `draw` finds no order because `Expansion.relate`
-  finds no extent for an access's escape, where a collector's escapes take their
-  collector's, nor for a notch. It is kin to the notch that gap 5's fix fills
-  between a gate access's pad and a same-net drain strap. A join between two
-  rows' facing contacts, one of which a collector takes too, fails alike: the
-  resistor-load preamplifier's reference drain joined to the replica's middle
-  source on the axis (`ref.sd↕`) gives
+  gates, they lower (commit 955e74c2f). `draw` finds no order because
+  `Expansion.relate` finds no extent for an access's escape, where a collector's
+  escapes take their collector's, nor for a notch. It is kin to the notch that
+  gap 5's fix fills between a gate access's pad and a same-net drain strap. A
+  join between two rows' facing contacts, one of which a collector takes too,
+  fails alike: the resistor-load preamplifier's reference drain joined to the
+  replica's middle source on the axis (`ref.sd↕`) gives
   `replica.ref.sd.collect.via1 (m1, ref) and   reference.ref.sd.join (m1, ref) lack a proven separation`,
   the collector's via against the join's strap on the same contact; a stub from
-  the drain to that via draws (!210). *Proposal:* the proof takes two shapes of
-  one net that touch or overlap as one conductor, or the lowering fills between
-  them as it fills that notch; or an access's escape and its notch take the
-  access's extent, so that `draw` orders them as drawn. Since step 10's first MR
-  of proposals/done/lowering.md, the completion offers every relation that keeps
-  two objects apart and reads no extent (decisions/routing.md, "A picture's
-  layout completes its orders in the lowering's solve, ..."), so such a pair is
-  completed where any relation fits; the blocks keep the workarounds above,
-  which nothing has tried without.
+  the drain to that via draws (commit 64b0fff25). *Proposal:* the proof takes
+  two shapes of one net that touch or overlap as one conductor, or the lowering
+  fills between them as it fills that notch; or an access's escape and its notch
+  take the access's extent, so that `draw` orders them as drawn. Since step 10's
+  first MR of proposals/done/lowering.md, the completion offers every relation
+  that keeps two objects apart and reads no extent (decisions/routing.md, "A
+  picture's layout completes its orders in the lowering's solve, ..."), so such
+  a pair is completed where any relation fits; the blocks keep the workarounds
+  above, which nothing has tried without.
 
 - **Gap 19: Row gaps that the routing needs.** **Built:** room estimates and
   derived `auto` / `at_least` gaps between rows and frames, with images' row
@@ -1452,33 +1452,34 @@ proposal is built.
   still. This revisits the current mirror's choice to reserve its channel rather
   than search placements during lowering (decisions/routing.md). Reordering rows
   or fingers stays a placement solver's job. With frames of rows side by side
-  (!217), each frame's gaps are derived so, every row's x kept within its frame,
-  and the frames placed again aligned; and since composition.md's step 6 (!220)
-  the gaps between frames too, the frames placed again by the rules at their new
-  heights, at least the room's gaps apart. So between frames the room's gaps are
-  least values, which the rules there may widen, and nothing says which rule did
-  (framework_feedback.md, "Nothing says what set a gap between frames"); and a
-  pinned gap between frames may narrow when they are placed again, as the rules
-  there ask less ("Nothing says that the rules set a pinned gap between frames,
-  ..."). **Built, the first step:** a conflict that relates coordinates across
-  native rows ends with the least gaps at which the constraints hold, each row's
-  order and x kept, as `place_rows` takes them (lowering.md, "When constraints
-  contradict"; decisions/routing.md, "A lowering that can't hold on native rows
-  says what room between them it needs"). They are the least for the lowering's
+  (commit 5817c7c83), each frame's gaps are derived so, every row's x kept
+  within its frame, and the frames placed again aligned; and since
+  composition.md's step 6 (commit 1fa1ad132) the gaps between frames too, the
+  frames placed again by the rules at their new heights, at least the room's
+  gaps apart. So between frames the room's gaps are least values, which the
+  rules there may widen, and nothing says which rule did (framework_feedback.md,
+  "Nothing says what set a gap between frames"); and a pinned gap between frames
+  may narrow when they are placed again, as the rules there ask less ("Nothing
+  says that the rules set a pinned gap between frames, ..."). **Built, the first
+  step:** a conflict that relates coordinates across native rows ends with the
+  least gaps at which the constraints hold, each row's order and x kept, as
+  `place_rows` takes them (lowering.md, "When constraints contradict";
+  decisions/routing.md, "A lowering that can't hold on native rows says what
+  room between them it needs"). They are the least for the lowering's
   constraints, the orders that `draw` added at those gaps among them: the layout
   may draw with less, and the proof may then want orders that need more, which
   the next error gives. Where orders that `draw` turned left to right fail so,
   the error gives the room that the last of them need by line. No lowering that
   holds changed. The measurements, on the preamplifier, the StrongARM, the
-  mirror bank, the OTA, the inverter and `landing_cases`' TRACK, are in !186's
-  description and pinned by their tests. **The second step's design.** A gap
-  that `Layout.place_rows` is given as `at_least(n)`, or `auto` (`at_least(0)`),
-  is one that the lowering may widen; `auto` is the normal form, and what no
-  gaps given mean; a number stays pinned, as every gap is now, so that what a
-  stated gap means doesn't change. (Numbers as lower bounds, the wording above,
-  would change it: the OTA's sweep's `tighter` variant, which doesn't fit on
-  sky130A, would draw there as a wider variant, under its name, rather than
-  fail.)
+  mirror bank, the OTA, the inverter and `landing_cases`' TRACK, are in commit
+  b03f840ed's description and pinned by their tests. **The second step's
+  design.** A gap that `Layout.place_rows` is given as `at_least(n)`, or `auto`
+  (`at_least(0)`), is one that the lowering may widen; `auto` is the normal
+  form, and what no gaps given mean; a number stays pinned, as every gap is now,
+  so that what a stated gap means doesn't change. (Numbers as lower bounds, the
+  wording above, would change it: the OTA's sweep's `tighter` variant, which
+  doesn't fit on sky130A, would draw there as a wider variant, under its name,
+  rather than fail.)
 
   - *How the gaps enter the solve.* Placement puts each row as near as `n` and
     the rules let it, and the lowering solves there, the rows pinned, as now: a
@@ -1529,20 +1530,21 @@ proposal is built.
     "Rows"; decisions/routing.md, "A gap between native rows is pinned, or at
     least a value, ..."). The preamplifier's gaps are all `auto`; the inverter
     keeps its own, as the routing needs no more than the rules' and its 180 nm
-    on gf180mcuD are the buffer's. The measurements are in !187's description
-    and pinned by the tests. **Adopted by the picture blocks** (!189): the
-    current mirror's channel, the OTA's, the mirror bank's and the double tail's
-    gaps, the authored construction's too, are `auto`, as the preamplifier's and
-    the power switch's were, each requalified against its unchanged spec, and
-    the inverter states only its least on gf180mcuD, `at_least(180)`, for the
-    buffer. The measurements are in !189's description. **Adopted by the
-    StrongARM** (!193), both its pictures, once a picture's point that is its
-    own image is held on the axis (decisions/routing.md, "A point that is its
-    own image is held on the axis"), as at `auto` its clock's column drifted off
-    it on gf180mcuD: its gaps are `auto`, since the ceiling on the clock's
-    coupling into the outputs that set one on gf180mcuD went
-    (strongarm_layout.py, `place_strongarm`). Requalified against its unchanged
-    spec; the measurements are in the MR's description.
+    on gf180mcuD are the buffer's. The measurements are in commit abd7c4237's
+    description and pinned by the tests. **Adopted by the picture blocks**
+    (commit be62d729c): the current mirror's channel, the OTA's, the mirror
+    bank's and the double tail's gaps, the authored construction's too, are
+    `auto`, as the preamplifier's and the power switch's were, each requalified
+    against its unchanged spec, and the inverter states only its least on
+    gf180mcuD, `at_least(180)`, for the buffer. The measurements are in commit
+    be62d729c's description. **Adopted by the StrongARM** (commit d631136fc),
+    both its pictures, once a picture's point that is its own image is held on
+    the axis (decisions/routing.md, "A point that is its own image is held on
+    the axis"), as at `auto` its clock's column drifted off it on gf180mcuD: its
+    gaps are `auto`, since the ceiling on the clock's coupling into the outputs
+    that set one on gf180mcuD went (strongarm_layout.py, `place_strongarm`).
+    Requalified against its unchanged spec; the measurements are in the MR's
+    description.
 
 - **Gap 20: A collector of one side of a row's bundle.** A collector takes all
   of a row's contacts on its net, its whole bundle (pictures.md, "Labels"),
@@ -1558,18 +1560,20 @@ proposal is built.
   drew any. The resistor-load preamplifier's quad, four fingers a place, labels
   each of its two drains a place on its own too, 16 stubs joined in pairs, and
   draws the parameter file's sixteen fingers of each input transistor only
-  (!210). *Proposal:* in a mirrored row, a collector whose labels stand on one
-  side of the axis's column takes that side's contacts of its bundle, so that
-  each side's track collects what the rows engine's does, at any finger count; a
-  picture whose collectors cross the axis keeps the whole bundle.
+  (commit 64b0fff25). *Proposal:* in a mirrored row, a collector whose labels
+  stand on one side of the axis's column takes that side's contacts of its
+  bundle, so that each side's track collects what the rows engine's does, at any
+  finger count; a picture whose collectors cross the axis keeps the whole
+  bundle.
 
-- **Gap 21: A large picture's lowering time.** The timings below record !200 and
-  !205, before later changes to cuts, matching, G13 and the metric solver; they
-  are historical comparisons. The current metric solve uses CP-SAT behind a
-  native boundary, starts each solve after the first from the point before it,
-  and skips tie-breaks fixed by paths of differences as well as equalities
-  (!327; [The lowering](../../decisions/routing.md#the-lowering)). Repeated
-  whole-graph lowering and individual clearance/tie-break solves remain costs.
+- **Gap 21: A large picture's lowering time.** The timings below record commit
+  8e2d7b1b9 and Commit b4b63650e, before later changes to cuts, matching, G13
+  and the metric solver; they are historical comparisons. The current metric
+  solve uses CP-SAT behind a native boundary, starts each solve after the first
+  from the point before it, and skips tie-breaks fixed by paths of differences
+  as well as equalities (commit 2d555d169;
+  [The lowering](../../decisions/routing.md#the-lowering)). Repeated whole-graph
+  lowering and individual clearance/tie-break solves remain costs.
 
   The folded cascode's picture, 82 lines by 309 columns over fifteen rows, drew
   in 40 lowerings deriving its gaps (`auto`), 178 s on a quiet machine, and in
@@ -1578,8 +1582,8 @@ proposal is built.
   for each of its 1,260 variables, proved apart every pair of shapes, and
   checked its differences for a cycle in as many passes over every edge as it
   has variables, wherever its orders contradicted. **Done:** the rule-space
-  cache (`Tech.spaces`, !190, 209 to 178 s), and the lowering's own time (!200),
-  every layout the same:
+  cache (`Tech.spaces`, commit 7e49f0a71, 209 to 178 s), and the lowering's own
+  time (commit 8e2d7b1b9), every layout the same:
 
   - a tie-break that the rows settle isn't solved, and the others are solved
     over the variables not yet fixed (decisions/routing.md, "The metric solve
@@ -1597,13 +1601,13 @@ proposal is built.
     which bounds nothing, and building the constraints looks up what it found by
     scanning the graph.
 
-  **Done** too (!203): the checks in other processes no longer draw the layout
-  again. The layout action writes, beside its GDS, cells, netlist and circuit,
-  the golden test's canonical `Drawing` (golden.proto, binary), with what only a
-  drawing in progress knows (`Layout.drawn`, `Layout.describe()`). A block's
-  golden test, and a variant's, reads each process's `Drawing`, and recognises
-  the fingers in its cells and circuit; the matching test reads the cells
-  (`cell.from_library`) and builds the schematic; the spec checks and the
+  **Done** too (commit 34a423022): the checks in other processes no longer draw
+  the layout again. The layout action writes, beside its GDS, cells, netlist and
+  circuit, the golden test's canonical `Drawing` (golden.proto, binary), with
+  what only a drawing in progress knows (`Layout.drawn`, `Layout.describe()`). A
+  block's golden test, and a variant's, reads each process's `Drawing`, and
+  recognises the fingers in its cells and circuit; the matching test reads the
+  cells (`cell.from_library`) and builds the schematic; the spec checks and the
   planning of their simulations, before layout too, take the cells as an input
   of their actions, for the layout's size (`layout().area`) and `places.attach`.
   What no layout action draws is still drawn in process: the layouts kept beside
@@ -1627,31 +1631,32 @@ proposal is built.
   and 463 s of wall time rather than 495 s, as its critical path is the folded
   cascode's picture test, which draws in process.
 
-  **Done** too (!205): the lowerings that `draw` repeated. At `auto`, the folded
-  cascode's rows were placed six times, each placement lowered again for each
-  pass of orders that `draw` added and turned; stated in the expansion from the
-  start, the 106 orders that it added gave the same layout in 2 lowerings rather
-  than 40. The expansion ordered each item below only the first item that its
-  scan found on the nearest line above it; it now orders it below every item
-  that faces it there (decisions/routing.md, "A picture's item faces every item
-  that faces it on the nearest line above it"), so that the rows' first room
-  counts their orders: the folded cascode places its rows three times, in 19
-  lowerings, and `draw` adds 40 orders, 32 of them between diagonal neighbours,
-  which no rule of the expansion can tell from the many that never come close.
-  Of the 106, 2 were between two vias that one column joins, the rule that this
-  gap proposed: stated alone they cut 40 lowerings to 34, and with the new rule
-  nothing more, whose orders prove those vias apart. Lowering without the
-  tie-breaks where the proof is to fail drew every block's layout the same, but
-  took longer, 43.5 s rather than 29.5 s at a load average of 25: the
-  separations at an untied point ask more of the metric's clearance queries, and
-  a lowering whose proof holds is lowered twice.
+  **Done** too (commit b4b63650e): the lowerings that `draw` repeated. At
+  `auto`, the folded cascode's rows were placed six times, each placement
+  lowered again for each pass of orders that `draw` added and turned; stated in
+  the expansion from the start, the 106 orders that it added gave the same
+  layout in 2 lowerings rather than 40. The expansion ordered each item below
+  only the first item that its scan found on the nearest line above it; it now
+  orders it below every item that faces it there (decisions/routing.md, "A
+  picture's item faces every item that faces it on the nearest line above it"),
+  so that the rows' first room counts their orders: the folded cascode places
+  its rows three times, in 19 lowerings, and `draw` adds 40 orders, 32 of them
+  between diagonal neighbours, which no rule of the expansion can tell from the
+  many that never come close. Of the 106, 2 were between two vias that one
+  column joins, the rule that this gap proposed: stated alone they cut 40
+  lowerings to 34, and with the new rule nothing more, whose orders prove those
+  vias apart. Lowering without the tie-breaks where the proof is to fail drew
+  every block's layout the same, but took longer, 43.5 s rather than 29.5 s at a
+  load average of 25: the separations at an untied point ask more of the
+  metric's clearance queries, and a lowering whose proof holds is lowered twice.
 
   The picture blocks' draws, through `LayoutGenerator.draw`, back to back on a
   quiet machine of 32 cores, at a load average that fell from 5.3 to 1.7 during
-  main's and was 1.6 to 1.7 during !200's; and !205's twice, back to back with
-  !200's, at 1.4 to 2.9 (the slower of each pair):
+  main's and was 1.6 to 1.7 during commit 8e2d7b1b9's; and commit b4b63650e's
+  twice, back to back with Commit 8e2d7b1b9's, at 1.4 to 2.9 (the slower of each
+  pair):
 
-  | Block | PDK | Lowerings | main | !200 | Lowerings, !205 | !205 |
+  | Block | PDK | Lowerings | main | commit 8e2d7b1b9 | Lowerings, commit b4b63650e | commit b4b63650e |
   | -- | -- | -- | -- | -- | -- | -- |
   | folded cascode, `auto` | gf180mcuD | 40 | 182.1 s | 24.6 s | 19 | 10.2 s |
   | folded cascode, gaps stated | gf180mcuD | 10 | 44.7 s | 6.6 s | 10 | 5.6 s |
@@ -1672,7 +1677,7 @@ proposal is built.
   The OTA, the current mirror and the inverter took 0.3 s or less on both, and
   the double tail's authored construction 1.0 to 1.2 s, now 0.2 to 0.3 s. Four
   of the blocks' layouts moved by 35 to 100 nm, each requalified against its
-  unchanged spec (!205's description): the folded cascode's and the
+  unchanged spec (commit b4b63650e's description): the folded cascode's and the
   preamplifier's within their boxes and gaps, and the low-offset OTA's channel
   of its inputs' crossing, 40 nm narrower on gf180mcuD and 35 nm wider on
   sky130A. So did the layout that the folded cascode's README compares at the
@@ -1681,29 +1686,30 @@ proposal is built.
   than 21. An order that the expansion states holds whether the proof needs it
   or not, so it may cost room that `draw` wouldn't have (decisions/routing.md,
   "A picture's item faces every item that faces it on the nearest line above
-  it", says how). Drawn both with the rule before !205 and with !205's, the
-  picture blocks and their size variants, each `MosfetSize` field of their
-  parameters with one more finger, twice the fingers, 3/2 and 2/3 of the width,
-  twice the length or twice the multiplier, 315 drawings in all (95 more that
-  both refuse alike), moved only the low-offset OTA's in area or gaps, all 30 of
-  its drawings: on gf180mcuD 11 a gap 40 nm narrower and 3 up to 150 nm wider
-  (at most 0.59 % of the area, with twice the input pair's fingers), on sky130A
-  16 a gap 35 nm wider (at most 0.11 %). Each of its moves comes from three
-  orders of its pair's upper row below its own gates' accesses (gap 22), without
-  which it draws as before !205; the other orders that !205 states which the
-  layouts before it neither stated nor added, a median of 25 a drawing and at
-  most 67, cost these drawings no area or gap, which holds for this corpus and
-  not beyond it. The folded cascode's 26 drawings took 784 s and 980 lowerings
-  before !205, 357 s and 470 with it. *Left:*
+  it", says how). Drawn both with the rule before commit b4b63650e and with
+  commit b4b63650e's, the picture blocks and their size variants, each
+  `MosfetSize` field of their parameters with one more finger, twice the
+  fingers, 3/2 and 2/3 of the width, twice the length or twice the multiplier,
+  315 drawings in all (95 more that both refuse alike), moved only the
+  low-offset OTA's in area or gaps, all 30 of its drawings: on gf180mcuD 11 a
+  gap 40 nm narrower and 3 up to 150 nm wider (at most 0.59 % of the area, with
+  twice the input pair's fingers), on sky130A 16 a gap 35 nm wider (at most 0.11
+  %). Each of its moves comes from three orders of its pair's upper row below
+  its own gates' accesses (gap 22), without which it draws as before commit
+  b4b63650e; the other orders that commit b4b63650e states which the layouts
+  before it neither stated nor added, a median of 25 a drawing and at most 67,
+  cost these drawings no area or gap, which holds for this corpus and not beyond
+  it. The folded cascode's 26 drawings took 784 s and 980 lowerings before
+  commit b4b63650e, 357 s and 470 with it. *Left:*
 
   - `draw` lowers the whole graph again for each pass of orders that it adds
     (`_completions`), and places the rows again where their room doesn't fit
-    (`_needs`). At !205, 32 of the folded cascode's 40 added orders were between
-    diagonal neighbours, which the expansion couldn't distinguish from the many
-    that never came close. Keeping completions across new placements was
-    subsequently tried and rejected: it can draw a different layout from the
-    same gaps stated ("A gap between native rows is pinned, or at least a value,
-    ..." in the area decisions).
+    (`_needs`). At commit b4b63650e, 32 of the folded cascode's 40 added orders
+    were between diagonal neighbours, which the expansion couldn't distinguish
+    from the many that never came close. Keeping completions across new
+    placements was subsequently tried and rejected: it can draw a different
+    layout from the same gaps stated ("A gap between native rows is pinned, or
+    at least a value, ..." in the area decisions).
   - The clearance queries and tie-breaks that remain are the solver's own
     solves, now CP-SAT's, behind a native boundary. The earlier SciPy call
     timings above do not describe the current solver.
@@ -1718,29 +1724,30 @@ proposal is built.
   keeps the via's `m1` pad an `m1` spacing off the row's bound, its own
   contact's metal included, though the contact's escape keeps it clear of the
   row's other metal already. Which of them it orders depends on what stands
-  nearest: before !205, where its own collector or access was the first item
-  that the scan found (gap 21), and since, wherever it stands on the nearest
-  line, which costs the low-offset OTA's channel of its inputs' crossing up to
-  150 nm on gf180mcuD and 35 nm on sky130A, the only moves of !205's corpus in
-  area or gaps (gap 21). Not ordering a row against them, a probe of !205 found,
-  on the picture blocks at their own sizes: without the accesses' orders, the
-  double tail 75 nm lower on gf180mcuD, the preamplifier 150 nm lower and the
-  low-offset OTA's gaps as they were before !205; without the collectors' too,
-  the current mirror 12 to 13 % lower (its collector's channel 160 nm rather
-  than 670 on gf180mcuD, 65 rather than 470 on sky130A), the power switch 20 %
-  (its two channels 0 rather than 1565 and 1675 nm) and the folded cascode 1.85
-  µm, as each collector's track then lies over its own row. None of these
-  layouts is evaluated: no DRC, LVS, symmetry, matching or spec ran on them. The
-  rows engine kept its tracks in the channels between its rows, as a picture
-  draws them. A track over matched devices couples to their gates and diffusions
-  and can disturb their matching and symmetry, so a track over its own row is
-  likely a technique that a picture states, for the rows or the tracks that it
-  names (concepts.md, "Where layout is going"), which the symmetry and matching
-  tests judge, rather than a default that moves every picture's tracks; an
-  access's landing on its own contact, which puts nothing of another net between
-  them, is nearer a rule's fix. *Proposal:* none yet; evaluate the accesses
-  alone first, then a statement for tracks over their own rows, each with the
-  blocks' symmetry and matching tests and the spec after layout.
+  nearest: before commit b4b63650e, where its own collector or access was the
+  first item that the scan found (gap 21), and since, wherever it stands on the
+  nearest line, which costs the low-offset OTA's channel of its inputs' crossing
+  up to 150 nm on gf180mcuD and 35 nm on sky130A, the only moves of commit
+  b4b63650e's corpus in area or gaps (gap 21). Not ordering a row against them,
+  a probe of commit b4b63650e found, on the picture blocks at their own sizes:
+  without the accesses' orders, the double tail 75 nm lower on gf180mcuD, the
+  preamplifier 150 nm lower and the low-offset OTA's gaps as they were before
+  commit b4b63650e; without the collectors' too, the current mirror 12 to 13 %
+  lower (its collector's channel 160 nm rather than 670 on gf180mcuD, 65 rather
+  than 470 on sky130A), the power switch 20 % (its two channels 0 rather than
+  1565 and 1675 nm) and the folded cascode 1.85 µm, as each collector's track
+  then lies over its own row. None of these layouts is evaluated: no DRC, LVS,
+  symmetry, matching or spec ran on them. The rows engine kept its tracks in the
+  channels between its rows, as a picture draws them. A track over matched
+  devices couples to their gates and diffusions and can disturb their matching
+  and symmetry, so a track over its own row is likely a technique that a picture
+  states, for the rows or the tracks that it names (concepts.md, "Where layout
+  is going"), which the symmetry and matching tests judge, rather than a default
+  that moves every picture's tracks; an access's landing on its own contact,
+  which puts nothing of another net between them, is nearer a rule's fix.
+  *Proposal:* none yet; evaluate the accesses alone first, then a statement for
+  tracks over their own rows, each with the blocks' symmetry and matching tests
+  and the spec after layout.
 
 ### Supported limitations
 
@@ -1780,23 +1787,23 @@ proposal is built.
   the expansion orders the vias (`_against`). With orders on every layer, as at
   first, the lowering separated every layer that their pads share, `m3`
   included, wherever their x, so that the tracks were an `m3` pad and its
-  spacing apart, 0.66 µm on gf180mcuD and 0.63 µm on sky130A. Since !132 a
-  picture's orders name the layers where their items face, which brings most
-  tracks to `m2`'s pitch (the four tracks' outer pairs 0.56 and 0.42 µm apart):
-  the table's cells are 0.2 to 1.7 µm lower than with orders on every layer, the
-  crossing cases' on gf180mcuD 0.4 to 1.6 µm narrower too, and the StrongARM's
-  four tracks' 17.81 and 15.705 µm tall rather than 18.21 and 16.545 µm. Where
-  the two tracks' first column vias are on one column of one net, which joins
-  them, the expansion still orders them, and the four tracks' middle two stay
-  0.66 and 0.63 µm apart. *Proposal:* no order between two vias that one column
-  joins. **Fixed:** the expansion orders no two vias that one column joins: the
-  column's wire puts one below the other and joins their `m3` pads, and the
-  proof still covers their other shapes, through the orders of the tracks that
-  they join, or an order that `draw` adds on any layer but the column's. The
-  four tracks are all a pitch of `m2` apart, 0.56 and 0.42 µm, and the
-  StrongARM's four tracks 17.70 and 15.415 µm tall; its three levels are 0.01
-  and 0.08 µm lower, and the crossing cases 0.10 to 0.30 µm (gf180mcuD) and 0.21
-  to 0.63 µm (sky130A).
+  spacing apart, 0.66 µm on gf180mcuD and 0.63 µm on sky130A. Since commit
+  54ade08dd a picture's orders name the layers where their items face, which
+  brings most tracks to `m2`'s pitch (the four tracks' outer pairs 0.56 and 0.42
+  µm apart): the table's cells are 0.2 to 1.7 µm lower than with orders on every
+  layer, the crossing cases' on gf180mcuD 0.4 to 1.6 µm narrower too, and the
+  StrongARM's four tracks' 17.81 and 15.705 µm tall rather than 18.21 and 16.545
+  µm. Where the two tracks' first column vias are on one column of one net,
+  which joins them, the expansion still orders them, and the four tracks' middle
+  two stay 0.66 and 0.63 µm apart. *Proposal:* no order between two vias that
+  one column joins. **Fixed:** the expansion orders no two vias that one column
+  joins: the column's wire puts one below the other and joins their `m3` pads,
+  and the proof still covers their other shapes, through the orders of the
+  tracks that they join, or an order that `draw` adds on any layer but the
+  column's. The four tracks are all a pitch of `m2` apart, 0.56 and 0.42 µm, and
+  the StrongARM's four tracks 17.70 and 15.415 µm tall; its three levels are
+  0.01 and 0.08 µm lower, and the crossing cases 0.10 to 0.30 µm (gf180mcuD) and
+  0.21 to 0.63 µm (sky130A).
 
 - **Gap 5: Rows as obstacles of every layer.** A column outside a band's
   brackets is kept from the row's active area by the largest spacing of any
@@ -1952,33 +1959,34 @@ proposal is built.
   states `clear("load")` and `clear("pair")`, and the StrongARM's picture can't
   state `clear("pair")`, as its clock rises over the pair. The resistor-load
   preamplifier's picture states `clear("quad1", "mid", "quad2")` over its quad,
-  every input's and output's column beside it (!210), where the rows engine's
-  group kept other nets' columns beside the quad but the quad's own crossed nets
-  over it, 10.6 % of each member's gates: on sky130A one `m3` column centred on
-  a contact covers the edges of the gates beside it, which the precise level's 1
-  % allows about once.
+  every input's and output's column beside it (commit 64b0fff25), where the rows
+  engine's group kept other nets' columns beside the quad but the quad's own
+  crossed nets over it, 10.6 % of each member's gates: on sky130A one `m3`
+  column centred on a contact covers the edges of the gates beside it, which the
+  precise level's 1 % allows about once.
 
 - **Gap 15: Blocks beside blocks** (`Beside`, `PassiveStack`, `Access`,
   `Corridor`, `Route`). A picture draws one stack of native rows, and routed no
   resistor's or capacitor's terminal. *Design, agreed:*
   [composition.md](composition.md): stacks of rows and passive rows side by side
   in one picture, the gaps between them derived as gap 19 derives the rows'.
-  **Step 1 built** (!209): rows of resistors among a stack's rows, whose
-  terminals a picture's labels route (pictures.md, "Passive terminals"); **step
-  2** (!210), the resistor-load preamplifier's picture, its loads such a row
-  above its quad; **step 3** (!213), the voltage divider's pictures, a row of
-  resistors alone, a picture for each chain that its targets declare, as a
-  picture names each resistor; **step 4** (!216), rows of a capacitor, whose
-  terminals' labels a picture routes by runs on their metal, as composition.md's
-  paper compensation draws them, which its fixture lowered as drawn; **step 5**
-  (!217), frames of rows side by side, aligned at their tops or bottoms, the
-  gaps between them pinned, one picture of them all, the margin a field per
-  frame and each row's rail its own, which a two-stage amplifier's stages and
-  compensation lowered as drawn on both PDKs; **step 6** (!220), the gaps
-  between frames derived, `auto` and `at_least` as between rows, the frames
-  placed again by the rules at their new heights; **step 7** (!229), symmetry
-  declared within a frame (`frame=`) and the Miller OTA's pictures, a picture
-  per PDK, the last block that the rows engine drew; **step 9** (!230), the rows
+  **Step 1 built** (commit 36f4d983c): rows of resistors among a stack's rows,
+  whose terminals a picture's labels route (pictures.md, "Passive terminals");
+  **step 2** (commit 64b0fff25), the resistor-load preamplifier's picture, its
+  loads such a row above its quad; **step 3** (commit f3db4c8a9), the voltage
+  divider's pictures, a row of resistors alone, a picture for each chain that
+  its targets declare, as a picture names each resistor; **step 4** (commit
+  edfb989bf), rows of a capacitor, whose terminals' labels a picture routes by
+  runs on their metal, as composition.md's paper compensation draws them, which
+  its fixture lowered as drawn; **step 5** (commit 5817c7c83), frames of rows
+  side by side, aligned at their tops or bottoms, the gaps between them pinned,
+  one picture of them all, the margin a field per frame and each row's rail its
+  own, which a two-stage amplifier's stages and compensation lowered as drawn on
+  both PDKs; **step 6** (commit 1fa1ad132), the gaps between frames derived,
+  `auto` and `at_least` as between rows, the frames placed again by the rules at
+  their new heights; **step 7** (commit 1104ded4f), symmetry declared within a
+  frame (`frame=`) and the Miller OTA's pictures, a picture per PDK, the last
+  block that the rows engine drew; **step 9** (commit 6e86266a7), the rows
   engine's routing deleted.
 
 - **Gap 16: Infeasible orders.** An infeasible lowering listed every row of the
@@ -2116,10 +2124,10 @@ bottom                                              ↓
   GF180MCU keeps 0.36 µm between the cuts of an array of 4 × 4 or more (V\*.2b),
   which its descriptor now states.
 - **Pads and landings.** A contact's via can hold multiple cuts within the rows'
-  metal and the segment that it joins (since !310); matched devices' first vias
-  also take their required enclosures. A landing on a rail fills the rail's
-  height, and a landing on a track (`◆`) the track's width, along its column's.
-  The current rules are in
+  metal and the segment that it joins (since commit 8995a488c); matched devices'
+  first vias also take their required enclosures. A landing on a rail fills the
+  rail's height, and a landing on a track (`◆`) the track's width, along its
+  column's. The current rules are in
   [Routing statements](../../decisions/routing.md#routing-statements).
 - **The metric solve** takes the stated widths as fixed sizes. Where the wider
   wires need more room, `auto` gaps widen to it (gap 19); where a gap is pinned,
@@ -2148,13 +2156,13 @@ room for a number, columns aren't to scale, and an image would need it twice); a
 multiple of the least width (`m3`'s least is twice `m2`'s on sky130A); a width
 derived from a current and the PDK's electromigration limits (the layout states
 the width, and the electromigration check judges the result); "at least" a
-width. Since !260 a width may name its layers (`layers=`); a width over a region
-of the picture, some of a net's columns or rows, and a second width on a net's
-other layers were weighed on !272 and aren't built, as no block would gain from
-them but by 11 µm² on one and about 7 µm² on another; since !298 it may name a
-metal where a net has only its vias' pads (decisions/routing.md, "A picture's
-width names the metals that it sizes (`layers=`), and a metal where a net has
-only its vias' pads; ...").
+width. Since commit c6f0367c9 a width may name its layers (`layers=`); a width
+over a region of the picture, some of a net's columns or rows, and a second
+width on a net's other layers were weighed on commit b69545f62 and aren't built,
+as no block would gain from them but by 11 µm² on one and about 7 µm² on
+another; since commit 2b321a94c it may name a metal where a net has only its
+vias' pads (decisions/routing.md, "A picture's width names the metals that it
+sizes (`layers=`), and a metal where a net has only its vias' pads; ...").
 
 ## Composition
 

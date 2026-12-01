@@ -1070,7 +1070,7 @@ pub fn cell_message(name: &str, geometry: &Geometry) -> cell_rust_proto::ledare:
 
 /// How many pins must read a group of shapes for its index to pay: a group
 /// that fewer read is scanned whole by each, as an index of a few vast
-/// shapes fills many squares for one lookup (!1479's review: eight shapes
+/// shapes fills many squares for one lookup (commit 2805c7bff: eight shapes
 /// 500 µm square and one pin, 333 ms indexed, 1.8 µs scanned in Python).
 const INDEXED: usize = 8;
 

@@ -8,7 +8,7 @@ the pool of its activity for the voltage check, counts its `volts` as the
 block's voltage test holds them, its gate's quantities within the block's
 own figure for its core devices' transients, so that it reads "ok", where
 without the figure the node that kicks them, `g`, would be one shortfall
-(decided by the user on !380); and the record keeps the check's own
+(decided by the user on commit ca077a802); and the record keeps the check's own
 report, its items over their figures as the check measured them."""
 
 from __future__ import annotations

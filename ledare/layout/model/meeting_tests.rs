@@ -181,7 +181,7 @@ fn linear(
 
 #[test]
 fn the_steps_are_bounded_by_the_boxes_and_the_pairs_that_meet() {
-    // !1205's re-checks. Crosses all on one centre, their arms indexed,
+    // Commit a4469038c's re-checks. Crosses all on one centre, their arms indexed,
     // against squares in their diagonal quadrant: a tree of bounds, every
     // node of which holds both arms, read every node for each square.
     linear(
@@ -197,7 +197,7 @@ fn the_steps_are_bounded_by_the_boxes_and_the_pairs_that_meet() {
     // nodes, the short ones gone before the queries, each inside the long
     // one's extent in y, so that each walks its node and meets it alone: a
     // node's walk reads its active extents, not the slots that those gone
-    // left, as a hash set's walk read its capacity (!1205's re-checks).
+    // left, as a hash set's walk read its capacity (commit a4469038c's re-checks).
     linear(
         |n| {
             let long = Rect::new(0, 0, 10 * n, 1000);
@@ -284,7 +284,7 @@ fn taking_takes_what_a_scan_finds() {
 /// 1,000 boxes that all meet, nested from (0, 0) out to (1000 + i, 1500):
 /// the first query takes them all, about 160 steps a box (the trees' depth
 /// squared at most), where the sweep's pairs are every pair, a million,
-/// 3,017,000 steps (!1211's re-check); and 10,000 disjoint boxes in one
+/// 3,017,000 steps (commit 6ccc798ba); and 10,000 disjoint boxes in one
 /// square, each queried by its own, about 140 steps each, where a grid's
 /// square read them all for each, 50,005,000.
 #[test]
@@ -312,7 +312,7 @@ fn taking_is_bounded_whatever_the_overlap() {
 /// Boxes at the ends of 64 bits, queried from `i64::MIN`: a box taken is
 /// never given again, though its slot's coordinate is `i64::MIN` too, where
 /// marking a taken slot by `i64::MIN` gave it to every query from there
-/// (!1211's re-check); and a box met but not taken (`meeting`) is given
+/// (commit 6ccc798ba); and a box met but not taken (`meeting`) is given
 /// again until taken.
 #[test]
 fn a_box_taken_is_never_given_again() {

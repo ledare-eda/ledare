@@ -1322,7 +1322,7 @@ fn what_the_check_raises_is_said_as_the_python_raised_it() {
     // Each of `Raised`'s, as the extension raises it (`raising`) and the
     // drawing step says it: a ValueError after its banner, the rules'
     // TechError among them; another class in a traceback, a KeyError's
-    // words its key's repr (Sol's re-check of !1317).
+    // words its key's repr (Sol's re-check of commit 3dfeab420).
     use crate::{Failure, Raised, Said};
     let said = |raised: Raised| raised.raising().said();
     let traceback = |class: &'static str, words: &str| Said::Traceback(class, words.to_string());

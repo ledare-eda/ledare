@@ -465,7 +465,7 @@ fn split_at_bar(given: &[u8], at: usize) -> Option<(&[u8], &[u8])> {
 /// layout action drew, each from "<target>'s layout" (`children_of`), split
 /// at its last `|`, as a target may hold one, a child's drawn in a tool's
 /// process named by its source, and no path that the build gives does
-/// (Sol's review of !1379): an argument of no target or no path refused in
+/// (commit d5eedcf6d): an argument of no target or no path refused in
 /// its words. Each library is
 /// decoded, as `Library.FromString` decoded it; its tree is made when a row
 /// first places it.

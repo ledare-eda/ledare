@@ -21,10 +21,10 @@ has made the minimal layout that it offers to attach.
   `test_hierarchical_layout_is_extracted_flat` took its reference from Magic's
   *hierarchical* lumped extraction. With the chain fixture of
   `ledare/tests/chain_fixture`, whose leaf has a net inside it (`x`, between two
-  NMOS), the reference came out 4–11 % above production on `x`→`vss`. MR !950
-  makes the reference the flattened GDS's lumped extraction, restores the 0.1 %
-  bound, and rewrites the decision's sentence that named the hierarchical
-  extraction as the reference.
+  NMOS), the reference came out 4–11 % above production on `x`→`vss`. Commit
+  3fc1a5aa4 makes the reference the flattened GDS's lumped extraction, restores
+  the 0.1 % bound, and rewrites the decision's sentence that named the
+  hierarchical extraction as the reference.
 - **The probes** are in the Stick hierarchy thread's scratch directory,
   `scratch/stick_hierarchy/xcap/` (`probe.py`, `probe2.py`, `probe3.py`), run as
   `bazel run` targets on the fixture's built cells. Their outputs were in

@@ -147,7 +147,7 @@ py_test(
 )
 
 # A reproducer of a defect of the lowering's, the Stick thread's to fix (its
-# !1109's hold of a MIM capacitor's bottom plate as its decks grow it): the
+# Commit bdb566dac's hold of a MIM capacitor's bottom plate as its decks grow it): the
 # turned fixture on gf180mcuD with two cuts across x at every via of its
 # channels, the stubs' and the drops', whose stubs' vias' pads the lowering
 # stands 1.14 um below the feet, where DRC finds MIMTM.1 four times; at the

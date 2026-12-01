@@ -498,9 +498,9 @@ and `bazel build :mirror_bank_<pdk>_stick` writes the expansion as text:
   inner `vss` contact on its side (`left_of`, with `inner`). The lowering stands
   them there unstated too, and the two orders stay as hints for its solve:
   without them its decide passes take 19.7 units of work against 10.6, for the
-  same cell (!974, closed). The middle rows' collectors are each other's images
-  in y; layer separation reduces the effect of their rightward branches on the
-  crossing ("The shield").
+  same cell. The middle rows' collectors are each other's images in y; layer
+  separation reduces the effect of their rightward branches on the crossing
+  ("The shield").
 - Six `m3` columns stand right of the array, from the left `shield_left`,
   `ibias`, `shield_right`, `vss`, `outc` and `outd`: `ibias` between its
   shields, which land on every tap row's rail on `m2`, as `vss`'s does.
@@ -548,10 +548,10 @@ Before and after layout, the range over each test's conditions:
 
 The compliance's worst after layout is the qualification table's today: on
 sky130A 0.291 V, 90 % of its 0.324 V limit at 0.9 of the supply, moved from
-0.285 V by SKY130's stress model (!457, !460), and on gf180mcuD 0.283 V, from
-0.281 V, by Ledare's rough estimate of the stress (!458). The spreads, the
-coupling and the area are today's too, and the other rows' ranges as at the
-port.
+0.285 V by SKY130's stress model (commit a2f888119, commit b9e1813c8), and on
+gf180mcuD 0.283 V, from 0.281 V, by Ledare's rough estimate of the stress
+(commit 987361fc9). The spreads, the coupling and the area are today's too, and
+the other rows' ranges as at the port.
 
 The port from the routing picture to the diagram moved none of the worst values
 that the spec records of the rows above the coupling by more than 0.1 mV, and
@@ -584,18 +584,19 @@ weights (`outa` and `outb`), +284 to +471 ppm (`outc`) and +263 to +438 ppm
 (`outd`) on gf180mcuD, and by +375 to +586, +785 to +1221 and +597 to +929 ppm
 on sky130A, at least 12 times inside the 1.5 % tolerance; the compliance by up
 to 0.4 mV (gf180mcuD) and 4.7 mV (sky130A), before the extraction's stress
-(!457, !460 and !458) took its worst after layout 1.4 and 5.0 mV above the
-schematic's, the highest output by up to 32 and 46 mV down, and the input by 0.3
-and 0.5 mV up. (A ratio's move in ppm of its weight is the change of the ratio
-over its weight, the measure of the 1.5 % tolerance.) `vss` carries the units'
-source current to its column at the cell's right edge, and the symmetry test
-finds the members' mean potentials on it and on `ibias` at most 21.5 µV
-(gf180mcuD, the gates' on `ibias`) and 53.6 µV (sky130A, the sources' on `vss`)
-apart (see [Matching](#matching)). The currents are small, 45 µA in all through
-`vss`. In a DAC, `ibias` is the sensitive net, the gate of every unit, and the
-outputs are aggressors; their wiring has 5.19, 5.17, 19.49 and 20.54 fF to the
-block's other nets (`outa` to `outd`) on gf180mcuD and 6.82, 6.81, 23.35 and
-24.23 fF on sky130A, which a DAC's settling would see.
+(commit a2f888119, commit b9e1813c8 and commit 987361fc9) took its worst after
+layout 1.4 and 5.0 mV above the schematic's, the highest output by up to 32 and
+46 mV down, and the input by 0.3 and 0.5 mV up. (A ratio's move in ppm of its
+weight is the change of the ratio over its weight, the measure of the 1.5 %
+tolerance.) `vss` carries the units' source current to its column at the cell's
+right edge, and the symmetry test finds the members' mean potentials on it and
+on `ibias` at most 21.5 µV (gf180mcuD, the gates' on `ibias`) and 53.6 µV
+(sky130A, the sources' on `vss`) apart (see [Matching](#matching)). The currents
+are small, 45 µA in all through `vss`. In a DAC, `ibias` is the sensitive net,
+the gate of every unit, and the outputs are aggressors; their wiring has 5.19,
+5.17, 19.49 and 20.54 fF to the block's other nets (`outa` to `outd`) on
+gf180mcuD and 6.82, 6.81, 23.35 and 24.23 fF on sky130A, which a DAC's settling
+would see.
 
 ### Dummies and turning
 
@@ -687,9 +688,10 @@ over 14 % of M3's and M4's (10.8, 10.6 and 7.2 % on sky130A): the bank's
 precise geometric requirement. Stated in the routing picture that the bank drew
 then, the same metal held neither way: kept off the gates
 (`same_metal(..., coverage="none")`), the lowering refuses after its solver's
-budget runs out (!320); covered alike (`coverage="equal"`), it refuses in under
-4 s on either PDK, as what covers M0's gates stands where the rows' contacts put
-it, and M3's collectors can't stand where they would cover as much.
+budget runs out (commit 3bfb2c465); covered alike (`coverage="equal"`), it
+refuses in under 4 s on either PDK, as what covers M0's gates stands where the
+rows' contacts put it, and M3's collectors can't stand where they would cover as
+much.
 
 After layout, the symmetry test (`:mirror_bank_<pdk>_symmetry`) compares the
 members by precise's parasitic rules, at the typical DC state that the spec

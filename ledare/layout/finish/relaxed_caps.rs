@@ -260,7 +260,7 @@ type CapKey = (String, Rect, Rect);
 /// Each end's latest cap by its gate and end, with the order in which it
 /// was first decided, which Python's dict kept as a key's value was
 /// replaced: the caps come in a canonical order, two gates that tie in it,
-/// one rectangle but for `relaxed_strip`, in that order (!1203's review).
+/// one rectangle but for `relaxed_strip`, in that order (commit 3005a3253).
 #[derive(Default)]
 struct Decided {
     caps: HashMap<GateEnd, (usize, EndCap)>,
@@ -304,7 +304,7 @@ impl Decided {
 /// so that its work is bounded by the gates, the channels and the pairs
 /// that meet, where an index's squares read every channel in them for
 /// each gate, and every reading of the groups before it scanned each
-/// group's channels for every cap (!1203's re-check, !1210's review).
+/// group's channels for every cap (commit 3005a3253, commit 05a9f3efe).
 fn matched_caps<'g>(
     gates: &'g [Kept],
     found: &[Candidate],
@@ -329,7 +329,7 @@ fn matched_caps<'g>(
     // Each pair taken as the sweep finds it, none held: where the index of
     // squares before the sweep read the channel for the gate
     // (`squares_meet`), which an inverted one across squares is in none of
-    // and one inverted within a square is in that one (!1211's re-check),
+    // and one inverted within a square is in that one (commit 6ccc798ba),
     // and where they overlap; each candidate's groups each once, as the
     // pairs come, so that a candidate over many channels of one group holds
     // the group once.
@@ -507,7 +507,7 @@ pub fn end_caps(
     // already, withholds the rest of its proposals, each of which leaves its
     // other groups out in turn, each group once. The rounds of every group
     // did as much, until none withheld more, but read every group at each
-    // (!1210's review); what is withheld, and why, is the same.
+    // (commit 05a9f3efe); what is withheld, and why, is the same.
     let group_caps = matched_caps(gates, &found, matched);
     let mut mine: Vec<Vec<usize>> = Vec::with_capacity(group_caps.len());
     let mut groups_of: HashMap<usize, Vec<usize>> = HashMap::new();

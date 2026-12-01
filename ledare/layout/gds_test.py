@@ -1174,7 +1174,7 @@ class GdstkTest(unittest.TestCase):
         """The crate's files of the case, in turn, are those of its digest
         in `WRITTEN`, on every machine; not held where a subtest failed, as
         the digest is then partial, and the subtest's failure says why, so
-        that no replacement digest of a partial case is printed (!1410's
+        that no replacement digest of a partial case is printed (commit 6c2044a0f's
         review)."""
         if self._partial:
             return
@@ -1250,7 +1250,7 @@ class GdstkTest(unittest.TestCase):
         """The same cells in the same order, and in each every record the
         same and in the same order, its labels and references too, but a
         relaxed strips' union's polygons, which cover, union by union, what
-        the union's shapes cover, as MR !1208's gate held every block's."""
+        the union's shapes cover, as commit 73cc0bf44's gate held every block's."""
         mine, gdstks = _read(new), _read(old)
         self.assertEqual(list(mine), list(gdstks))
         cells = top.cells()

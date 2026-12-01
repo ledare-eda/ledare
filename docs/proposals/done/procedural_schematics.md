@@ -502,31 +502,31 @@ its own beside the host's ([Step 7 in detail](#step-7-in-detail)).
    `blocks/current_dac/current_dac.schi.star`, the trial: a fresh agent ported
    it from the guide and the first two scripts in one round to the same bytes on
    both PDKs, read none of the framework's code, and added to the guide what a
-   generator's calls are in a script and the Python that Starlark lacks (!773's
-   description holds the trial's record). Ported last: the DAC comparator,
-   `blocks/dac_comparator/dac_comparator.schi.star`, which reads the plates from
-   `child("dac").ports` and places the array twice, and whose circuits are the
-   same bytes on both PDKs.
+   generator's calls are in a script and the Python that Starlark lacks (commit
+   86cf81733's description holds the trial's record). Ported last: the DAC
+   comparator, `blocks/dac_comparator/dac_comparator.schi.star`, which reads the
+   plates from `child("dac").ports` and places the array twice, and whose
+   circuits are the same bytes on both PDKs.
 
 6. **`@generator` out of block code:** the guide of a block's generator in code
    goes, and the rest of
    [What it changes of the decisions](#what-it-changes-of-the-decisions) is
-   edited. Built without the check, the user's decision on !776: `@generator`
-   stays in Ledare as it is, for its tests and fixtures and the three tests of
-   blocks that make a parent of their own, and nothing refuses it in a block's
-   code, as the Python that a block's author may write is being narrowed as a
-   whole. An aspect that scanned block code's sources was built and reviewed,
-   and the review evaded it with a helper module, an alias bound again in a
-   function's scope and a re-export; moving `@generator` into a `testonly`
-   library would change the imports of 55 files (schematics.md, "A block's code
-   makes no generator in code, ..."). writing_a_block.md's "Schematic generator"
-   is "Schematic", a drawing or a script; schematic_scripts.md's "Porting a
-   Python generator" kept its byte comparison, as "Changing a script without
-   changing its circuit", which serves any change meant to keep the circuit, and
-   the Python that Starlark lacks, and lost its table of a generator's calls,
-   which taught `@generator`, as no block has one left to port; intents.md,
-   layout.md and schematic_syntax.md teach a script's words where they taught
-   `Netlist.add`. The decisions are in
+   edited. Built without the check, the user's decision on commit 636bc1f1c:
+   `@generator` stays in Ledare as it is, for its tests and fixtures and the
+   three tests of blocks that make a parent of their own, and nothing refuses it
+   in a block's code, as the Python that a block's author may write is being
+   narrowed as a whole. An aspect that scanned block code's sources was built
+   and reviewed, and the review evaded it with a helper module, an alias bound
+   again in a function's scope and a re-export; moving `@generator` into a
+   `testonly` library would change the imports of 55 files (schematics.md, "A
+   block's code makes no generator in code, ..."). writing_a_block.md's
+   "Schematic generator" is "Schematic", a drawing or a script;
+   schematic_scripts.md's "Porting a Python generator" kept its byte comparison,
+   as "Changing a script without changing its circuit", which serves any change
+   meant to keep the circuit, and the Python that Starlark lacks, and lost its
+   table of a generator's calls, which taught `@generator`, as no block has one
+   left to port; intents.md, layout.md and schematic_syntax.md teach a script's
+   words where they taught `Netlist.add`. The decisions are in
    [What it changes of the decisions](#what-it-changes-of-the-decisions).
 
 7. **The finish in Rust,** in crates of its own, `circuit`, `pdk_classes` and
@@ -1563,7 +1563,8 @@ Six MRs: five that each write a part of the finish in Rust and hold it to the
 Python, on every block's circuit and on a corpus of cases, and one that writes
 the finish itself, switches the build and the generated module to it, and
 deletes the Python finish. Steps 1 to 6 come before it, and the words of every
-intent (!779), whose `DeclaredIntent` arms the finish expands, before 7b.
+intent (commit ef777eacc), whose `DeclaredIntent` arms the finish expands,
+before 7b.
 
 ### The crates
 
@@ -1758,7 +1759,7 @@ vocabulary, `schematic_words`, whose Rust a test holds to the Python's.
   `Unsupported`.
 - No function's depth of calls follows from its input, so that none overflows
   its stack, which aborts its process, where the Python's recursion passes its
-  limit (the review of !788 found the first port's to overflow a thread of 2 MiB
+  limit (commit 2583184cf found the first port's to overflow a thread of 2 MiB
   at blocks 250 deep on each other's axes). Each search's recursive inner
   `search` keeps its calls on a stack of its own, each frame what the Python's
   call holds (`Guess`, `Step`), taken in the Python's order. The Python's

@@ -50,7 +50,7 @@ pub enum Failure {
 
 /// An error that the Python's step didn't catch, each part apart, as a
 /// caller in a tool's process raises it again (draw_failure.proto, Sol's
-/// review of !1379): what it failed of, `at`, the input's path as given or
+/// Commit d5eedcf6d): what it failed of, `at`, the input's path as given or
 /// the program's; its class, as Python names it; its words, as its `str()` gives them, a KeyError's its key's repr; and an
 /// OSError's errno, strerror and filename, as `open` raised it.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
@@ -106,7 +106,7 @@ impl Raised {
 /// The error of `class` and `words` that the Python's step raised of
 /// what it failed of, `at`, and didn't catch: a traceback, which a caller
 /// in a tool's process raises again of its class (Sol's second re-check of
-/// !1379).
+/// Commit d5eedcf6d).
 pub fn raised(
     at: impl Into<Vec<u8>>,
     class: impl Into<String>,
@@ -285,7 +285,7 @@ pub fn diagram_of(given: &OsStr) -> Result<PathBuf, Failure> {
 /// pathlib's `is_dir` answers: of a missing file, a file in the path's
 /// middle, a bad descriptor or a loop, no, as it ignores them; of any other
 /// error of its stat, that OSError, as it raised it, which ended the
-/// Python's step in a traceback (Sol's review of !1455).
+/// Python's step in a traceback (commit 7a6e951d6).
 pub fn is_dir(given: &OsStr, path: &Path) -> Result<bool, Failure> {
     match std::fs::metadata(path) {
         Ok(found) => Ok(found.is_dir()),

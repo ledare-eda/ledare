@@ -121,25 +121,26 @@ The current figures, before and after layout on each PDK, are the block's
 qualification table, which
 `bazel run //blocks/buck_stage:buck_stage_qualification_table` prints
 ([Qualification tables](../../docs/writing_a_block.md#qualification-tables)).
-When the final layout was drawn (2026-11-06, on !438's extraction) the drops
-after layout were 29.3 and 28.3 mV of 32.4 on sky130A and 44.7 and 45.9 mV of
-59.4 on gf180mcuD, and the cells 2546 and 5009 µm², which set the area's and the
-energy's limits. Without the workarounds of Ledare's limitations (see
-[Layout](#layout)), gf180mcuD's drops and energy are as they were, and its cell
-80.16 × 61.80 µm, 4953 µm². Drawn from its stick diagram (2026-11-19), the cells
-were 2529 µm² on sky130A and 80.16 × 59.43 µm, 4764 µm², on gf180mcuD, 80.16 ×
-59.475 µm, 4768 µm², since the lowering keeps the room of DMF.5's end pads; the
-drops and the energy after layout moved by at most 0.3 % of their limits, and
-`lx`'s undershoot by at most 2.4 %, on sky130A, 762 mV against 737 of its 1 V.
-Between the final layout and the port, the extraction's stress moved the drops
-after layout, the cell unchanged: SKY130's stress model (!457, !460) on sky130A
-and Ledare's rough estimate of the stress (!458, !470) on gf180mcuD. Today the
-high side's drop after layout was 31.75 mV on sky130A, 2 % of its 32.4 mV limit
-left, and the low side's 27.83 mV; on gf180mcuD 52.48 and 42.85 mV, of 59.4 mV,
-88 and 72 % of it. So MP is 2200 µm on sky130A (2026-11-20; see
-[Sizes](#sizes)), whose drops after layout are 28.64 and 27.82 mV, 88 and 86 %
-of the limit, its energy 88.7 pJ a period, 80.5 % of 110.2, and its cell 127.94
-× 24.10 µm, 3083 µm², 96.9 % of 3182 µm²: the limits stay where they were set.
+When the final layout was drawn (2026-11-06, on commit 80d19e22f's extraction)
+the drops after layout were 29.3 and 28.3 mV of 32.4 on sky130A and 44.7 and
+45.9 mV of 59.4 on gf180mcuD, and the cells 2546 and 5009 µm², which set the
+area's and the energy's limits. Without the workarounds of Ledare's limitations
+(see [Layout](#layout)), gf180mcuD's drops and energy are as they were, and its
+cell 80.16 × 61.80 µm, 4953 µm². Drawn from its stick diagram (2026-11-19), the
+cells were 2529 µm² on sky130A and 80.16 × 59.43 µm, 4764 µm², on gf180mcuD,
+80.16 × 59.475 µm, 4768 µm², since the lowering keeps the room of DMF.5's end
+pads; the drops and the energy after layout moved by at most 0.3 % of their
+limits, and `lx`'s undershoot by at most 2.4 %, on sky130A, 762 mV against 737
+of its 1 V. Between the final layout and the port, the extraction's stress moved
+the drops after layout, the cell unchanged: SKY130's stress model (commit
+a2f888119, commit b9e1813c8) on sky130A and Ledare's rough estimate of the
+stress (commit 987361fc9, commit af2db936c) on gf180mcuD. Today the high side's
+drop after layout was 31.75 mV on sky130A, 2 % of its 32.4 mV limit left, and
+the low side's 27.83 mV; on gf180mcuD 52.48 and 42.85 mV, of 59.4 mV, 88 and 72
+% of it. So MP is 2200 µm on sky130A (2026-11-20; see [Sizes](#sizes)), whose
+drops after layout are 28.64 and 27.82 mV, 88 and 86 % of the limit, its energy
+88.7 pJ a period, 80.5 % of 110.2, and its cell 127.94 × 24.10 µm, 3083 µm²,
+96.9 % of 3182 µm²: the limits stay where they were set.
 
 ## Forward bias
 
@@ -220,20 +221,21 @@ layout, 51.0 mV, its energy 3.8 pJ higher, 134 pJ a period, and the cell 277 µm
 larger, 5264 µm², so MP is 0.30 µm long.
 
 On sky130A the wiring adds to each drop whatever MP's size: about 14 mV at 1000
-to 1800 µm of MP with the wires 1.5 µm wide, on the extraction before !438's
-fixes, after which 1800 µm added 14.0 mV, and 16.5 to 16.1 mV at 1800 to 2600 µm
-since SKY130's stress model (!457, !460), so the switch takes what is left. MP
-was 1800 µm and MN 400 µm, which left 10 and 13 % of the limit after layout, and
-2 and 14 % once the stress model moved the drops. A sweep of MP from 1800 to
-2600 µm, in fingers of 4 µm (2026-11-20), measured the trade: each 200 µm more
-drops 1.7 to 0.9 mV less after layout and costs about 277 µm² of cell, 8.7 % of
-the area's limit, and about 1 pJ a period. 2000 µm left 7 %; 2200 µm, the least
-swept that leaves 10 %, leaves 11.6 %, its cell at 96.9 % of the area's limit
-and its energy at 80.5 % of its own; 2400 µm, which leaves 15 %, and 2600 µm
-fail the area's limit. So MP is 2200 µm in 550 fingers, and MN 400 µm, which
-leave 12 and 14 % of the limit after layout. The fingers are 4 µm wide: the
-rows' reach rule holds each MP row within sky130A's 6 µm of the tap between
-them, which left 5 µm fingers no room for the tracks beside them.
+to 1800 µm of MP with the wires 1.5 µm wide, on the extraction before commit
+80d19e22f's fixes, after which 1800 µm added 14.0 mV, and 16.5 to 16.1 mV at
+1800 to 2600 µm since SKY130's stress model (commit a2f888119, commit
+b9e1813c8), so the switch takes what is left. MP was 1800 µm and MN 400 µm,
+which left 10 and 13 % of the limit after layout, and 2 and 14 % once the stress
+model moved the drops. A sweep of MP from 1800 to 2600 µm, in fingers of 4 µm
+(2026-11-20), measured the trade: each 200 µm more drops 1.7 to 0.9 mV less
+after layout and costs about 277 µm² of cell, 8.7 % of the area's limit, and
+about 1 pJ a period. 2000 µm left 7 %; 2200 µm, the least swept that leaves 10
+%, leaves 11.6 %, its cell at 96.9 % of the area's limit and its energy at 80.5
+% of its own; 2400 µm, which leaves 15 %, and 2600 µm fail the area's limit. So
+MP is 2200 µm in 550 fingers, and MN 400 µm, which leave 12 and 14 % of the
+limit after layout. The fingers are 4 µm wide: the rows' reach rule holds each
+MP row within sky130A's 6 µm of the tap between them, which left 5 µm fingers no
+room for the tracks beside them.
 
 ## Electromigration
 

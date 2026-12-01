@@ -36,7 +36,7 @@ class StandInTest(unittest.TestCase):
     def test_the_stand_in_takes_the_programs_own_command_line(self) -> None:
         # `lower - -` alone, its request from stdin and its result to stdout:
         # a run that it is given replayed, and any other command line
-        # refused, status 2, as `lower` refuses it (Sol's review of !1361,
+        # refused, status 2, as `lower` refuses it (commit 4dd779556,
         # where the stand-in took any); under a directory of a plain name,
         # and of one that holds a byte of no UTF-8 (where its launcher
         # couldn't be written), where the file system takes such a name.
@@ -120,7 +120,7 @@ class StandInTest(unittest.TestCase):
         # A run given of a request that the program never makes, as a case's
         # change keyed by bytes that the program doesn't send, refused,
         # naming its request's sha256, where the request that the program
-        # makes runs live (Sol's review of !1647, where it passed unseen); a
+        # makes runs live (commit 6d1fb0ae8, where it passed unseen); a
         # given run that it replays, none.
         work = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
         program = work / "program"

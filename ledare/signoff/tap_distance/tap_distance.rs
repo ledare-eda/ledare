@@ -21,7 +21,7 @@
 //! reports and the circuit doesn't have, which no view of the circuit's
 //! devices names (`findings_of`). A run is held to
 //! the least that any of its devices' classes allows, and of classes that
-//! allow as little, the first by name (`least`), as !1217 broke the tie.
+//! allow as little, the first by name (`least`), as commit 064b0b25e broke the tie.
 //! The descriptor's answer says what it holds a run to: its figures, each
 //! class's rules by the run's space to an n-well; a hazard that a deck
 //! answers is DRC's, and one that is unchecked the report lists without a

@@ -58,7 +58,7 @@ AFTER_ROUTING = [
     "ledare/layout/finish",
     "ledare/layout/golden",
     # What people and agents look at, the layout's viewer among them
-    # (!1214), which the proposal's `view/` became.
+    # (commit c320a6cff), which the proposal's `view/` became.
     "ledare/view",
 ]
 DRAWING = ["//ledare/layout:layout", "//ledare/layout:core_extension"]

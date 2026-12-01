@@ -24,8 +24,8 @@ a branch that [the appendix](#appendix-the-measurements) names. It changes no
 code. It was revised twice before the decisions. The thread "Hierarchical
 Stick", which owns Stick's front end and expansion and builds steps 1 and 4,
 asked for what it says of rows of cells, symmetry over them, a column's lane,
-and a column that nothing places. !943's review then found that a space of the
-bound's own doesn't keep a column off a child's reserved layer, so step 1
+and a column that nothing places. Commit 316b242b0 then found that a space of
+the bound's own doesn't keep a column off a child's reserved layer, so step 1
 refuses that pair and step 7 makes the lowering hold it, and that the preamp's
 two pairs of steps have two least bounds.
 
@@ -53,9 +53,9 @@ The user's, as [lowering_objective.md](lowering_objective.md) records them:
 
 |  | Gap | Found by | What it cost |
 | -- | -- | -- | -- |
-| 1 | Nothing holds a column at a distance from the axis | the resistor preamp (!930), the low-offset OTA (!899) | four `left_of`s against unrelated contacts, and a single cut at two landings |
-| 2 | A column's side of a band's end follows from the rows' widths, which a diagram doesn't know | the Miller OTA (!858), the resistor preamp | 8 of 24 size variants, and 1 of 6 |
-| 3 | A column that passes a row stands within its ends, or clear of them by half its width, and nowhere between | the double tail (!895) | an m2 jog beside each of two gate vias, and 4 gf180mcuD size variants |
+| 1 | Nothing holds a column at a distance from the axis | the resistor preamp (commit 1d27eae06), the low-offset OTA (commit 2101f3eef) | four `left_of`s against unrelated contacts, and a single cut at two landings |
+| 2 | A column's side of a band's end follows from the rows' widths, which a diagram doesn't know | the Miller OTA (commit c6408e108), the resistor preamp | 8 of 24 size variants, and 1 of 6 |
+| 3 | A column that passes a row stands within its ends, or clear of them by half its width, and nowhere between | the double tail (commit 84e29338a) | an m2 jog beside each of two gate vias, and 4 gf180mcuD size variants |
 | 4 | A pin column's pin piece is only as long as the gap to its nearest join | Hierarchical Stick's fixture child, `ledare/tests/stick_block_test/drawn.stk` | its `g` pin spans the whole cell on sky130A |
 
 What the study found, which the sections below give in full:
@@ -182,14 +182,14 @@ on that track ends free, facing the step across the axis.
   - `over` stands a column on a contact, but only on one that its own wire
     joins, and a step joins no contact.
   - `left_of` against contacts holds a column clear of each contact's support,
-    on every layer, 0.5 µm here (!930). Against the quad's innermost drains,
-    0.58 µm from the axis, that leaves a step 0.08 µm, and it needs 0.14.
-    Against the tail contacts second from the axis it leaves a window of ±0.66
-    µm, which is what the port wrote. The window is the quad's contact pitch's,
-    nothing that the crossing states.
+    on every layer, 0.5 µm here (commit 1d27eae06). Against the quad's innermost
+    drains, 0.58 µm from the axis, that leaves a step 0.08 µm, and it needs
+    0.14. Against the tail contacts second from the axis it leaves a window of
+    ±0.66 µm, which is what the port wrote. The window is the quad's contact
+    pitch's, nothing that the crossing states.
   - `least_gap` and `exact_gap` name bands and frames.
-- **What decides it unstated.** Not a tie, as !930 read it. Without the
-  `left_of`s the steps stand at ±3.26 µm (the inputs') and ±3.29 µm (the
+- **What decides it unstated.** Not a tie, as commit 1d27eae06 read it. Without
+  the `left_of`s the steps stand at ±3.26 µm (the inputs') and ±3.29 µm (the
   outputs'), the rows' span is 43,165 nm against 43,425, and the wire length's
   level is 577,695 nm against 530,215. The span is read first, so the lowering
   takes 260 nm of height for 47.5 µm of the wire level, most of it the free
@@ -261,7 +261,8 @@ twice as long widen the reference past the replica.
   brackets say that already.
 - **What the format then asks:** a side of the input row's end, and neither
   holds. Written within, the lowering's conflict is 0.115 µm. Written outside,
-  the riser's wire must clear the end by its half width, 0.155 µm (!895).
+  the riser's wire must clear the end by its half width, 0.155 µm (commit
+  84e29338a).
 - **What the diagram does today:** it defines the riser twice, under `when` by
   PDK, within the row on gf180mcuD and outside it on sky130A beside its via, an
   m2 run between.
@@ -365,7 +366,7 @@ either. By the code at 79d507e2d, read and not run:
   a strap lands on a row of cells' pins ...", among its rejected). An unordered
   column has no such order.
 - **A space of the bound's own on every layer that it stands for wouldn't hold
-  it** (!943's review). Take a column that `over` fixes, whose run crosses a
+  it** (commit 316b242b0). Take a column that `over` fixes, whose run crosses a
   child's reserved layer where no drawn shape of the child's contests it. The
   completion can find each of the four relations between the column and the
   bound contradicted and leave the pair without one. The proof of the objects'
@@ -577,10 +578,11 @@ The three ways to hold the length, weighed:
   `x1_via := via(X)`. Today's `left_of` against contacts takes a column and
   holds its run without its joins' pads. Each of the low-offset OTA's upper
   landings has a two-cut pad 770 nm wide, which overlaps the next drain
-  contact's via pad across x (!899). That stands the channel's tracks 410 nm
-  apart where the other channel's stand 350, and unbalances the coupling. Held
-  clear, the pad might let the tracks pack alike with two cuts. Not measured
-  here, and not proposed until a block needs it: the OTA's single cuts hold.
+  contact's via pad across x (commit 2101f3eef). That stands the channel's
+  tracks 410 nm apart where the other channel's stand 350, and unbalances the
+  coupling. Held clear, the pad might let the tracks pack alike with two cuts.
+  Not measured here, and not proposed until a block needs it: the OTA's single
+  cuts hold.
 - **`least_gap` and `exact_gap` between two columns** are the same relation with
   the other bound, added when a block needs one.
 - **`most_gap` between two rows,** as the low-offset OTA's pair rows within the
@@ -997,9 +999,9 @@ python3 $W/tracks.py $W/out/rp_base.txtpb $W/out/rp_free.txtpb
 
 With a bound, every track and column stands where the merged cell has it
 (`compare.py`). Of the 260 nm, 190 are between the crossing's lowest track and
-the quad's tracks, and 70 above the crossing (`tracks.py`). !930 measured the
-symmetry test: 4 mismatches without the orders, up to 5.04 times the tolerance,
-and none with them, the nearest point at 19.1 %.
+the quad's tracks, and 70 above the crossing (`tracks.py`). Commit 1d27eae06
+measured the symmetry test: 4 mismatches without the orders, up to 5.04 times
+the tolerance, and none with them, the nearest point at 19.1 %.
 
 **The low-offset OTA, sky130A.** `stk/lo_free.stk` is the diagram without the
 one cut at the upper pair row's two landings, "no cuts" below. The coupling is
@@ -1036,9 +1038,9 @@ $W/symmetry.sh lo_base_most_1030 $T 'X@x1,O@out1,1030' -
 | No cuts; at most 600 apart | refused: X's and O's metal 3 lack a proven separation |  |  |  |  |  |  |
 
 The cell is 86.65 µm wide in each. The picture stood X and O at ±515 with 39 %
-(!899). The symmetry test's nearest mirror comparison, the inputs' capacitances
-to `vdd`, is 16.9 % as merged, 17.0 % without the cuts and 20.8 % with the
-columns by the axis.
+(commit 2101f3eef). The symmetry test's nearest mirror comparison, the inputs'
+capacitances to `vdd`, is 16.9 % as merged, 17.0 % without the cuts and 20.8 %
+with the columns by the axis.
 
 **The Miller OTA.** `lists/miller_free7.txt` frees the incidental pairs: `vdd`'s
 columns against the tail, the input and the source rows and the two `vss` rails

@@ -877,7 +877,7 @@ fn spread_of(
 /// The share of a passive's drop, `across`, that its wiring takes, of its
 /// ends' potentials `a` and `b`: x86's NaN of two infinite potentials, or of
 /// an infinite drop over an infinite one, which finite readings can
-/// overflow to, on every CPU (signoff_numpy; !1405's review).
+/// overflow to, on every CPU (signoff_numpy; commit 6873e8e68).
 fn share(a: f64, b: f64, across: f64) -> f64 {
     signoff_numpy::divide(signoff_numpy::subtract(a, b), across)
 }

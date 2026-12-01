@@ -181,7 +181,7 @@ fn the_parameters_message_is_read_from_its_texts_header() {
 fn a_diagram_under_a_directory_that_cant_be_searched_is_its_permission_error() {
     // pathlib's `is_dir` ignores a missing file, a loop and a file in a
     // path's middle, and raises the rest, which ended the Python's step in
-    // a traceback (Sol's review of !1455).
+    // a traceback (commit 7a6e951d6).
     use std::os::unix::fs::PermissionsExt;
     let at = directory("denied");
     let denied = at.join("denied");
@@ -239,7 +239,7 @@ fn non_utf8_paths_open_directly_and_format_with_lossy_fffd() {
 #[test]
 fn the_banner_reads_a_part_as_the_step_read_it() {
     // A part of more unknown fields than buffa's default bound, which the
-    // step read: its name in the banner too (Sol's review of !1455).
+    // step read: its name in the banner too (commit 7a6e951d6).
     let at = directory("unknown_fields");
     let mut bytes = Part {
         name: "held".to_string(),
