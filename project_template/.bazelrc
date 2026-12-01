@@ -1,0 +1,126 @@
+# Suggested settings for a project that uses Ledare as a Bazel module: copy
+# this file to your repository's top as its .bazelrc, or import it from yours.
+#
+# Not yet enough for a project of its own: this file assumes the packaging
+# of Ledare as a module that docs/proposals/bazel_sweeps.md leaves open. Until
+# then, a package outside Ledare's repository can't load ledare.bzl, whose
+# load visibility (`USERS`, ledare/users.bzl) names Ledare's own packages, and
+# Ledare's MODULE.bazel registers its C++ toolchain for its own build alone.
+#
+# Every active line is safe in any project whose MODULE.bazel has
+# `bazel_dep(name = "ledare")`: as copied, this file builds a C++ and a
+# Python target of such a project. REQUIRED marks a line without which Ledare's
+# module doesn't load. A line that needs more of your project, a dependency
+# of its own, a toolchain or a linker, or that acts on actions of yours, is
+# commented out, and says what it needs or does: uncomment it once your
+# project has that, or wants it. Every line but the
+# required one is optional: Ledare works without it, at worst without what
+# it buys. What belongs here: docs/decisions/blocks.md, "Ledare is a Bazel
+# module that other projects use, ...".
+#
+# Labels below name Ledare's module by its module name, `ledare`
+# (`module(name = "ledare")` in its MODULE.bazel), as
+# `bazel_dep(name = "ledare")` makes it `@ledare`. If yours names its
+# repository otherwise, with `bazel_dep`'s `repo_name`, write that name for
+# `@ledare` below.
+
+# REQUIRED. Ledare's MODULE.bazel isolates some usages of rules_rust's crate
+# extension (`isolate = True`), which Bazel loads only with this.
+common --experimental_isolated_extension_usages
+
+# For macOS: ARM64 Macs start at macOS 11. rules_cc's older default hides
+# C++ aligned allocation from Abseil, which Ledare's tools build with; the
+# same baseline for the tools built for the exec configuration.
+build --enable_platform_specific_config
+build:macos --macos_minimum_os=11.0
+build:macos --host_macos_minimum_os=11.0
+
+# Python packages without generated __init__.py files, as Ledare's build
+# makes them. Ledare's own build has always set this; the packaging work
+# says whether Ledare needs it.
+build --incompatible_default_to_explicit_init_py
+
+# A sandboxed action reads its runfiles from their manifest, so building
+# the runfiles trees on disk costs time and inodes alone; `bazel run` still
+# builds its binary's. A binary run from bazel-bin needs
+# --build_runfile_links.
+build --nobuild_runfile_links
+
+# Each test runs on one CPU, as Bazel counts it: numpy's and the BLAS
+# libraries' thread pools, and Ledare's workers in process, at one each.
+test --test_env=OMP_NUM_THREADS=1
+test --test_env=OPENBLAS_NUM_THREADS=1
+test --test_env=MKL_NUM_THREADS=1
+test --test_env=VECLIB_MAXIMUM_THREADS=1
+test --test_env=LEDARE_WORKERS=1
+
+# A failing test's log, printed.
+test --test_output=errors
+
+# --- Lines that need more of your project, or act on its own actions:
+# --- uncomment each once it has what the line says, or wants what it does.
+
+# Needs a C++ toolchain that your MODULE.bazel registers. Ledare's registers
+# its LLVM toolchain as a dev dependency, for its own build, so yours
+# registers one, as Ledare's does (its `bazel_dep(name = "toolchains_llvm",
+# ...)`, `llvm.toolchain(...)`, `llvm.sysroot(...)` and
+# `register_toolchains("@llvm_toolchain//:all")`). Then this keeps Bazel
+# from also configuring the host's compiler, with which a target that your
+# toolchain doesn't cover would quietly build. Without a registered
+# toolchain, it fails the build's toolchain resolution.
+# common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
+
+# Needs Python 3.12 as your project's default interpreter, as the lines
+# below say: the aspect's tool is Ledare's Python, whose wheels are 3.12's,
+# and with another default its analysis fails ("No matching wheel for current
+# configuration"). Every ledare.Quantity field of your protos states its
+# dimension, as Ledare's do: the build fails on one that doesn't.
+# build --aspects=@ledare//ledare/lint:quantity_dimensions.bzl%quantity_dimensions
+# build --output_groups=+quantity_dimensions
+
+# Needs `bazel_dep(name = "rules_python", ...)` in your MODULE.bazel, for
+# the label, and, for Ledare's Python, Python 3.12 as the default
+# interpreter, as Ledare's wheels are 3.12's:
+# `python.toolchain(python_version = "3.12", is_default = True)`. A program
+# then starts the hermetic interpreter from a shell script rather than from
+# a stub that the host's Python runs first, as in Ledare's own build. Without
+# the dependency, the label fails to load: "No repository visible as
+# '@rules_python' from main repository".
+# build --@rules_python//python/config_settings:bootstrap_impl=script
+
+# Need a linker that takes `--threads=N`, as LLD does, which Ledare's LLVM
+# toolchain links with: GNU gold rejects it ("--threads=1: unexpected
+# argument"). Bazel counts each action as one CPU, so a linker's own threads
+# must not each claim the machine, the exec configuration's tools' included.
+# build --linkopt=-Wl,--threads=1
+# build --host_linkopt=-Wl,--threads=1
+
+# Needs `bazel_dep(name = "rules_rust", ...)` in your MODULE.bazel, for the
+# label. One CPU for rustc, as for the linker above, and the same setting as
+# Ledare's own build, which keeps its Rust outputs, and so a shared cache's
+# entries, the same.
+# build --@rules_rust//rust/settings:codegen_units=1
+
+# Sessions keyed by their requests (docs/proposals/bazel_sweeps.md, from its
+# step 2). What they buy: a solver session that any pool, stage, block or
+# branch simulated is a cache hit for every other, locally and in a remote
+# cache, rather than simulated again in each. What they cost:
+# - They act on your whole build, not on Ledare's actions alone. The first
+#   turns path mapping on for every action that opts into it, yours and your
+#   rule sets' included; the second then turns it off again for every action
+#   but Ledare's solver's, LedareSimulate, so that an action of yours that
+#   opts in runs unmapped, its output under bazel-out/<configuration>/
+#   rather than bazel-out/cfg/, and shares nothing across configurations.
+#   To keep yours mapped, add their mnemonics to the second line's exception
+#   (`^(?!LedareSimulate$|YourMnemonic$).*$`).
+# - Path mapping needs a sandboxed or a remote spawn, Bazel's default: with
+#   --spawn_strategy=local, LedareSimulate fails.
+# - Both flags are experimental, which a Bazel release may change.
+# Without them, sessions run, correct, keyed by their pool's paths, and
+# aren't shared. Uncomment both, or neither.
+# build --experimental_output_paths=strip
+# build --modify_execution_info=^(?!LedareSimulate$).*$=-supports-path-mapping
+
+# A cache of action results across your checkouts and branches, the
+# sessions' among them; or a remote cache, for a team's. Choose a path.
+# build --disk_cache=~/.cache/bazel-disk

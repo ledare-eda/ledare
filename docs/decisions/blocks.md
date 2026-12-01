@@ -23,6 +23,42 @@ tools, but those tools and their tests belong in Ledare and accept the caller's
 target patterns. *Rejected:* framework algorithms in an example block package,
 or a reusable tool that assumes all blocks live under `blocks`.
 
+**Ledare is a Bazel module that other projects use, so none of its tools, rules,
+macros, visibility or checks names or requires this repository's own
+conventions: its `scratch/`, its `//blocks/...`, its `.bazelrc` or its CI.** Its
+docs may use them in examples, as this repository's, and `project_template/`
+holds what a project that adopts Ledare sets. A project that uses Ledare has its
+own packages, its own `.bazelrc` and its own way of building, and may have no
+git-ignored `scratch/` and no `blocks/`. So a rule that lets a target in
+`scratch/` do what others may not, a tool whose default target pattern is
+`//blocks/...`, or a check that holds only because this repository's `.bazelrc`
+sets a flag, works here and fails there, or holds here and not there, silently.
+
+What Ledare asks of a build's settings is of two kinds, which
+`project_template/.bazelrc` marks, each with what it needs of the project's
+MODULE.bazel, and this repository's `.bazelrc` carries both:
+
+- **A setting that Ledare's module needs to load,** marked required, as
+  `--experimental_isolated_extension_usages` for the isolated extension usages
+  of its MODULE.bazel. Ledare adds one only where no design without it does what
+  Ledare needs, and says so beside it.
+- **Any other setting,** an optimization or a check of the project's own, which
+  Ledare works without, at worst without what it buys, as path mapping for
+  sessions keyed by their requests (proposals/bazel_sweeps.md). No result of
+  Ledare's depends on one.
+
+A tool takes the caller's target patterns (above). A mechanism that Ledare needs
+of a package, as that no block may use a sweep's variants, is a property of the
+targets that the package declares, not of its path. No change adds a name of
+this repository's packages to Ledare; those that Ledare has (`USERS` in
+ledare/users.bzl, `_UNFINISHED_USERS` in ledare.bzl, and visibility lists that
+name `//scratch/...`) are for this repository's own packages, and go as Ledare
+is packaged as a module. *Rejected:* a convention required of every user, as a
+`scratch/` package that Ledare treats otherwise (a project's layout is its own,
+and a requirement that only this repository meets fails every other's build, or
+holds a check there to nothing); and a result that depends on an optional
+setting, which a project without it would get otherwise, silently.
+
 **Block macros bind their own dependencies in Ledare's repository.** Use
 `Label(...)` in the defining `.bzl` file for framework targets and Ledare's
 external dependencies. Where an argument embeds a path expansion, use the same
