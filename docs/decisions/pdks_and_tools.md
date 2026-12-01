@@ -1965,9 +1965,11 @@ availability cannot define a build's result); a Git scan inside the action
 SPDX notices, applied and checked by pinned HawkEye.** Files in `blocks/`,
 `docs/` and `tools/` use [Apache-2.0](../../LICENSES/Apache-2.0.txt). Files in
 `framework_tests/` and `ledare/` use
-[GPL-3.0-only](../../LICENSES/GPL-3.0-only.txt). The policy in
+[GPL-3.0-only](../../LICENSES/GPL-3.0-only.txt). Files under `project_template/`
+use [0BSD](../../LICENSES/0BSD.txt) and omit SPDX headers so adopting projects
+can copy them directly. The policy in
 [`tools/lint/spdx_policy.bzl`](../../tools/lint/spdx_policy.bzl) lists the file
-extensions that HawkEye checks in every first-party directory, including `.h.in`
+extensions that HawkEye checks in the configured directories, including `.h.in`
 and `.sh.tpl` templates. Plain text that accepts a leading `#` comment header
 uses `.commented.txt`. A blanket rule for `.txt` would also select files that
 must preserve literal content. A textproto's two schema lines follow its SPDX
