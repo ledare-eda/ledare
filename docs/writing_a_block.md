@@ -1842,8 +1842,8 @@ test of the inverter's depends on it, and BUILD passes it nothing:
 
 ```starlark
 py_test(
-    name = "inverter_layout_test",
-    srcs = ["inverter_layout_test.py"],
+    name = "inverter_parameters_test",
+    srcs = ["inverter_parameters_test.py"],
     deps = [
         ":inverter",
         ":inverter_parameters",

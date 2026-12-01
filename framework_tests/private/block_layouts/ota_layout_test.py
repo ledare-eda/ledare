@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-only
 
 """The OTAs' layouts, on both PDKs: the OTA's and `ota_fast`'s, drawn from
 its stick diagram (ota.stk), and the low-offset OTA's, drawn from its own

@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-only
 
 """voltage_divider_procedural's procedural layout
 (voltage_divider.stk.star), drawn in the test's process

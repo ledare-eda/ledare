@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-only
 
 """The bank's layout, drawn from its stick diagram (mirror_bank.stk): the
 cells that its layout actions drew have every finger, a dummy at each end

@@ -278,76 +278,13 @@ py_test(
     ],
 )
 
-# The cells that its layout actions drew from its diagram, their fingers,
-# dummies and pins on both PDKs; that each of its diagram's symmetry
-# statements pairs nodes in the expansion that those actions drew from, on
-# both PDKs; and its diagram's refusal of other than four reference
-# fingers, its front end run in the test's process at those parameters
-# (mirror_bank_layout_test.py).
-py_test(
-    name = "mirror_bank_layout_test",
-    size = "small",
-    srcs = ["mirror_bank_layout_test.py"],
-    args = [
-        "--%s=%s=$(rlocationpath :mirror_bank_%s_%s.binpb)" % (flag, pdk, pdk, flag)
-        for pdk in _PARAMETERS_FILES
-        for flag in ("cells", "circuit")
-    ] + [
-        arg
-        for pdk in _PARAMETERS_FILES
-        for arg in (
-            "--stick",
-            pdk,
-            "$(rlocationpaths :mirror_bank_%s_stick)" % pdk,
-        )
-    ] + [
-        "--diagram=$(rlocationpath mirror_bank.stk)",
-        "--descriptors=$(rlocationpath :mirror_bank_parameters_descriptors)",
-        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
-        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
-        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
-        "--draw=$(rlocationpath //ledare/layout/draw:draw)",
-    ],
-    data = [
-        ":mirror_bank_%s_%s.binpb" % (pdk, kind)
-        for pdk in _PARAMETERS_FILES
-        for kind in ("cells", "circuit")
-    ] + [
-        ":mirror_bank_%s_stick" % pdk
-        for pdk in _PARAMETERS_FILES
-    ] + [
-        "mirror_bank.stk",
-        ":mirror_bank_parameters_descriptors",
-        "//ledare/layout/draw",
-        "//ledare/layout/stick:stick_declarations",
-        "//ledare/layout/stick:stick_expand",
-        "//ledare/layout/stick/frontend:pdk_descriptors",
-    ],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":mirror_bank",
-        ":mirror_bank_parameters",
-        ":mirror_bank_py_pb2",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout:fingers",
-        "//ledare/layout/drawers:diagram_drawer",
-        "//ledare/layout/stick:diagram",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-        "@rules_python//python/runfiles",
-    ],
-)
-
 # The diagram, which Ledare's tests in framework_tests take as a specimen:
 # the stick harness draws it, and pins the points that its symmetry
 # statements leave without an image (framework_tests/README.md).
 filegroup(
     name = "mirror_bank_diagram",
     srcs = ["mirror_bank.stk"],
-    visibility = ["//framework_tests/private:__pkg__"],
+    visibility = ["//framework_tests/private:__subpackages__"],
 )
 
 # mirror_bank's drawing lines on gf180mcuD, its manifest and every file that

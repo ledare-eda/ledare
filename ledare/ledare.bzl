@@ -3611,13 +3611,20 @@ def _check_exceptions(name, processes, exceptions, unfinished):
     if native.existing_rule(label.name):
         fail("exceptions: %s's exceptions (%r) must be a direct source .txtpb file in this package, not a rule target" % (name, exceptions))
 
+# Ledare's own tests on real blocks as specimens (decisions/blocks.md,
+# "Tests of Ledare that need real blocks are in framework_tests."). Targets
+# with this visibility stay private to their own package outside Ledare's
+# repository (and to every other block and scratch package inside it).
+_FRAMEWORK_PRIVATE_TESTS = [
+    Label("//framework_tests/private:__subpackages__"),
+]
+
 # What may use an unfinished target's library, `name_library`, beside its
 # own package: scratch code, and Ledare's tests on real blocks, which take
 # a block as a specimen rather than rely on its results (decisions/
 # blocks.md, "Tests of Ledare that need real blocks are in
 # framework_tests.").
-_UNFINISHED_USERS = [
-    Label("//framework_tests/private:__subpackages__"),
+_UNFINISHED_USERS = _FRAMEWORK_PRIVATE_TESTS + [
     Label("//scratch:__subpackages__"),
 ]
 
@@ -4555,7 +4562,7 @@ def ledare_block(
     spec_deps = []
     process = None
     if data:
-        spec_data(name = name + "_data_spec", data = data, visibility = ["//visibility:private"])
+        spec_data(name = name + "_data_spec", data = data, visibility = _FRAMEWORK_PRIVATE_TESTS)
         hooks_spec(name = name + "_hooks_spec", data = ":" + name + "_data_spec", visibility = ["//visibility:private"])
         spec_deps = [Label("//ledare/spec:data_spec")]
         if data.process:
@@ -4638,7 +4645,7 @@ def ledare_block(
     _parameters_descriptors(
         name = name + "_parameters_descriptors",
         deps = _distinct(deps + list(children.values()) + no_parameters_deps),
-        visibility = ["//visibility:private"],
+        visibility = _FRAMEWORK_PRIVATE_TESTS,
     )
 
     # Each PDK's deterministic binary parameters (`.binpb`), which every
@@ -5445,8 +5452,10 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         with, as nothing has judged its statistics; empty for none.
     """
 
-    # The layout's targets are private to the package: elsewhere, a layout is
-    # only used through name_<pdk>_gds, which fails to build, printing the
+    # The layout's targets are private to the package (with specimen read
+    # access for `//framework_tests/private/...` on `_layout`, `_stick`,
+    # `_layout_script`, and `_drc_arguments`): elsewhere, a layout is only
+    # used through name_<pdk>_gds, which fails to build, printing the
     # entries, if the block is unfinished there.
     private = ["//visibility:private"]
     _layout_reference(
@@ -5472,7 +5481,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         parameters_binary = ":" + name + "_parameters_binary",
         schematic_circuit = ":" + name + "_schematic_circuit",
         pdk_descriptor = Label("//ledare/pdk:%s_descriptor_binpb" % pdk),
-        visibility = private,
+        visibility = _FRAMEWORK_PRIVATE_TESTS,
     )
 
     # What each of the actions that draw a block from its stick diagram
@@ -5484,7 +5493,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         name = name + "_stick",
         srcs = [layout],
         output_group = "stick",
-        visibility = private,
+        visibility = _FRAMEWORK_PRIVATE_TESTS,
     )
 
     # What each drawing of a block drawn from its stick diagram chose, in
@@ -5537,7 +5546,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         name = name + "_layout_script",
         srcs = [layout],
         output_group = "layout_script",
-        visibility = private,
+        visibility = _FRAMEWORK_PRIVATE_TESTS,
     )
 
     # The GDS as drawn and as filled, the files that the PDK's tools read,
@@ -5645,7 +5654,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         signoff = ":" + name + "_signoff_report",
         pdk = pdk,
         tags = ["manual"],
-        visibility = private,
+        visibility = _FRAMEWORK_PRIVATE_TESTS,
     )
 
     # The tests' answers program, which reads the PDK's descriptor and

@@ -3,8 +3,6 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_python//python:py_test.bzl", "py_test")
-load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//LICENSES:lint.bzl", "license_check")
@@ -115,83 +113,7 @@ ledare_variant(
 filegroup(
     name = "voltage_divider_diagram",
     srcs = ["voltage_divider.stk"],
-    visibility = ["//framework_tests/private:__pkg__"],
-)
-
-# The layout drawn from its diagram at the sizes that its targets declare,
-# in the test's process as a tool draws it, each draw a fraction of a
-# second: where its pins stand, a diagram parent's join of each over the
-# cells that the build drew (voltage_divider_parent.stk), the widths that
-# its parameters state, and the chains that it refuses
-# (voltage_divider_layout_test.py). The tests of Ledare on its diagram are
-# //framework_tests/private:voltage_divider_stick_test.
-py_test(
-    name = "voltage_divider_layout_test",
-    size = "small",
-    srcs = ["voltage_divider_layout_test.py"],
-    args = [
-        "--diagram=$(rlocationpath voltage_divider.stk)",
-        "--parent=$(rlocationpath voltage_divider_parent.stk)",
-        "--descriptors=$(rlocationpath :voltage_divider_parameters_descriptors)",
-        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
-        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
-        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
-        "--draw=$(rlocationpath //ledare/layout/draw:draw)",
-    ] + [
-        "--cells=%s|%s|$(rlocationpath :%s_%s_cells.binpb)" % (target, pdk, target, pdk)
-        for target in ("voltage_divider", "voltage_divider_units2_2")
-        for pdk in ("gf180mcuD", "sky130A")
-    ] + [
-        "--drawing=%s|%s|$(rlocationpath :%s_%s_drawing.binpb)" % (target, pdk, target, pdk)
-        for target in ("voltage_divider", "voltage_divider_units2_2")
-        for pdk in ("gf180mcuD", "sky130A")
-    ] + [
-        "--stick-files",
-    ] + [
-        "$(rlocationpaths :%s_%s_stick)" % (target, pdk)
-        for target in ("voltage_divider", "voltage_divider_units2_2")
-        for pdk in ("gf180mcuD", "sky130A")
-    ],
-    data = [
-        "voltage_divider.stk",
-        "voltage_divider_parent.stk",
-        ":voltage_divider_parameters_descriptors",
-        "//ledare/layout/draw",
-        "//ledare/layout/stick:stick_declarations",
-        "//ledare/layout/stick:stick_expand",
-        "//ledare/layout/stick/frontend:pdk_descriptors",
-    ] + [
-        ":%s_%s_cells.binpb" % (target, pdk)
-        for target in ("voltage_divider", "voltage_divider_units2_2")
-        for pdk in ("gf180mcuD", "sky130A")
-    ] + [
-        ":%s_%s_drawing.binpb" % (target, pdk)
-        for target in ("voltage_divider", "voltage_divider_units2_2")
-        for pdk in ("gf180mcuD", "sky130A")
-    ] + [
-        ":%s_%s_stick" % (target, pdk)
-        for target in ("voltage_divider", "voltage_divider_units2_2")
-        for pdk in ("gf180mcuD", "sky130A")
-    ],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":voltage_divider",
-        ":voltage_divider_parameters",
-        ":voltage_divider_py_pb2",
-        ":voltage_divider_units2_2_parameters",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout:child_cells",
-        "//ledare/layout:golden_py_pb2",
-        "//ledare/layout/drawers:diagram_drawer",
-        "//ledare/layout/rows:placed_py_pb2",
-        "//ledare/layout/stick:diagram",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/schematic/procedural:testing",
-        "@rules_python//python/runfiles",
-    ],
+    visibility = ["//framework_tests/private:__subpackages__"],
 )
 
 # The divider's procedural layout (voltage_divider.stk.star),
@@ -247,67 +169,11 @@ ledare_variant(
     },
 )
 
-# What draws the block's script in a test's process (ScriptLayout,
-# ledare/layout/procedural/script_layout.py): the script, the descriptor
-# set by which the host reads its parameters, and the host.
-_SCRIPT_ARGUMENTS = [
-    "--script=$(rlocationpath voltage_divider.stk.star)",
-    "--descriptors=$(rlocationpath :voltage_divider_procedural_parameters_descriptors)",
-    "--host=$(rlocationpath //ledare/layout/procedural:script_layout)",
-]
-
-_SCRIPT_DATA = [
-    "voltage_divider.stk.star",
-    ":voltage_divider_procedural_parameters_descriptors",
-    "//ledare/layout/procedural:script_layout",
-]
-
-# Where the procedural layout puts its pins, at both targets' sizes and at
-# 1 + 2 and 3 + 1, whose top legs' parity differs from the chain's, drawn
-# in the test's process from its script; that a diagram parent,
-# voltage_divider_parent.stk, reaches every pin from outside the
-# cell and finishes, drawn in the test's process from the cells that the
-# script drew, by Stick's programs; and that a leg without units is refused,
-# naming its field, before the script draws it.
-py_test(
-    name = "voltage_divider_procedural_layout_test",
-    size = "small",
-    srcs = ["voltage_divider_procedural_layout_test.py"],
-    args = _SCRIPT_ARGUMENTS + [
-        "--parent=$(rlocationpath voltage_divider_parent.stk)",
-        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
-        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
-        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
-        "--draw=$(rlocationpath //ledare/layout/draw)",
-    ],
-    data = _SCRIPT_DATA + [
-        "voltage_divider_parent.stk",
-        "//ledare/layout/draw",
-        "//ledare/layout/stick:stick_declarations",
-        "//ledare/layout/stick:stick_expand",
-        "//ledare/layout/stick/frontend:pdk_descriptors",
-    ],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":voltage_divider",
-        ":voltage_divider_parameters",
-        ":voltage_divider_procedural_parameters",
-        ":voltage_divider_py_pb2",
-        ":voltage_divider_units2_2_procedural_parameters",
-        "//ledare:parameters",
-        "//ledare/layout:cells",
-        "//ledare/layout:child_cells",
-        "//ledare/layout/drawers:diagram_drawer",
-        "//ledare/layout/drawers:script_drawer",
-        "//ledare/layout/procedural:script",
-        "//ledare/layout/stick:diagram",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/schematic",
-        "//ledare/schematic/procedural:testing",
-        "@rules_python//python/runfiles",
-    ],
+# The procedural layout script, exposed to Ledare's tests in framework_tests.
+filegroup(
+    name = "voltage_divider_procedural_script",
+    srcs = ["voltage_divider.stk.star"],
+    visibility = ["//framework_tests/private:__subpackages__"],
 )
 
 # Interactive views exposed only to framework_tests's layout_view_blocks_test

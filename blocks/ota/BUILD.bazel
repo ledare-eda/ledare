@@ -240,36 +240,6 @@ py_test(
     ],
 )
 
-# The cells that the layout actions of the block and of ota_fast drew from
-# their diagram, ota.stk, and of the low-offset OTA from its own,
-# ota_low_offset.stk, on both PDKs: every finger and a pin of each port
-# (ota_layout_test.py). Small: it reads the cells alone.
-py_test(
-    name = "ota_layout_test",
-    size = "small",
-    srcs = ["ota_layout_test.py"],
-    args = [
-        "--%s=%s:%s=$(rlocationpath :%s_%s_%s.binpb)" % (flag, variant, pdk, variant, pdk, flag)
-        for variant in ("ota", "ota_fast", "ota_low_offset")
-        for pdk in _PARAMETERS_FILES
-        for flag in ("cells", "circuit")
-    ],
-    data = [
-        ":%s_%s_%s.binpb" % (variant, pdk, flag)
-        for variant in ("ota", "ota_fast", "ota_low_offset")
-        for pdk in _PARAMETERS_FILES
-        for flag in ("cells", "circuit")
-    ],
-    python_version = PYTHON_VERSION,
-    deps = [
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout:fingers",
-        "@rules_python//python/runfiles",
-    ],
-)
-
 # The diagrams, which Ledare's tests in framework_tests take as specimens:
 # the stick harness draws them, ota_stick_test and ota_low_offset_stick_test
 # hold what the pictures' tests held on them, and stick_diagrams_test pins
@@ -278,13 +248,13 @@ py_test(
 filegroup(
     name = "ota_diagram",
     srcs = ["ota.stk"],
-    visibility = ["//framework_tests/private:__pkg__"],
+    visibility = ["//framework_tests/private:__subpackages__"],
 )
 
 filegroup(
     name = "ota_low_offset_diagram",
     srcs = ["ota_low_offset.stk"],
-    visibility = ["//framework_tests/private:__pkg__"],
+    visibility = ["//framework_tests/private:__subpackages__"],
 )
 
 # The descriptors of ota.proto's messages and the condition's, for
