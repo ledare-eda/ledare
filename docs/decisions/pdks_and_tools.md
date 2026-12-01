@@ -1857,8 +1857,10 @@ first shipped in 23.1.3; MODULE.bazel pins both 23.1.5 archives by SHA-256. The
 shared release keeps compiler and formatter behavior aligned on these hosts. Mac
 builds target macOS 11.0, the first ARM64 release, for both targets and build
 tools, instead of rules_cc's legacy 10.11 default, which hides C++ aligned
-allocation from Abseil. *Rejected:* the host's Apple linker (no pinned linker,
-and Linux's LLD flags would need to be removed); editing the installed SDK or
+allocation from Abseil. Ledare registers that toolchain in its own root build.
+The LLVM extension accepts only the root module, so downstream builds select
+their own compiler. *Rejected:* the host's Apple linker (no pinned linker, and
+Linux's LLD flags would need to be removed); editing the installed SDK or
 forcing an older one (changes or constrains the host instead of fixing the
 pinned tool); keeping Linux on an older compiler (different compiler and
 formatter behavior between these hosts).
@@ -2131,36 +2133,37 @@ and answers with a status that says so (routing/lowering/solve/cpsat_c.cc).
 
 **OR-Tools' CP-SAT is built from source by Bazel, at a pinned commit of
 OR-Tools' main, in a configuration of its own: optimized, and C++20, which
-OR-Tools needs.** MODULE.bazel takes it by `archive_override` with its sha256,
-its MODULE.bazel trimmed by a patch to the modules that CP-SAT's library loads,
-and builds only that library. Every module that the repository used before keeps
-its version but abseil, at OR-Tools' 20260817.0, which only protoc used, whose
-generated code stays the same bytes: rules_cc, bazel_skylib and zlib, of which
-OR-Tools asks newer releases, are pinned at the repository's, which ngspice,
-KLayout, Magic and Tcl build with, and protobuf stays at 33.4, which a patch
-lets OR-Tools build with. A transition (third_party/ortools/native.bzl) builds
-OR-Tools' targets, and the code that uses them, optimized and as C++20, whose
-other C++ builds as C++17 at the default mode. The code that uses them is the
-solver's C++ (routing/lowering/solve/cpsat.h and its C ABI), the pin's
-reproducers (third_party/ortools/reproducers_test.cc), and the Rust that links
-the solver, the lowering's program and the crates' tests that solve, which
-native.bzl's `native_binary` and `native_test` build there; `native_clippy`
-checks such a target's Rust there for `--config=lint`, as lint's own
-configuration builds OR-Tools' C++ as C++17, which it doesn't build in. Those
-targets are compatible with that configuration alone, so that
-`bazel build //...` reaches them through the transition, and lint's
-configuration sets its flag, so that clang-tidy reads them. A cold build of
-CP-SAT's library took 67 s on 32 cores, 1,858 s of its actions, and 3 s from the
-disk cache. The patches, the reproducers of the issues whose fixes the pin
-holds, and when to move it are in third_party/ortools/README.md; the solver's
-own decision is routing.md, "The metric solve runs CP-SAT, ...". *Rejected:* the
-registry's 9.15 (three wrong answers in its presolve); protobuf 35 for the
-repository (it changes the PyPI runtime and every generated module, and so every
-Python action); C++20, or optimization, for the whole repository (every C++ tool
-would build again, and every check that they run would run again); OR-Tools' own
-MODULE.bazel (its pip, maven and Go extensions would join the repository's,
-pip's querying PyPI for OR-Tools' requirements); `git_override`
-(`archive_override` keeps the archive in the repository cache).
+OR-Tools needs.** MODULE.bazel fetches it as a checksum-pinned `http_archive`.
+The archive uses the repositories visible to Ledare, so a downstream module can
+build the same solver with Ledare's patches and without an override. CP-SAT uses
+Abseil, protobuf and zlib. The upstream BUILD files load Skylib and Go rules
+while Bazel reads their packages. Abseil stays at 20260817.0, protobuf at 33.4
+with its compatibility patch, and rules_cc, bazel_skylib and zlib keep the
+versions that Ledare's tools build with. A transition
+(third_party/ortools/native.bzl) builds OR-Tools' targets and the code that uses
+them with optimization and C++20. Ledare's other C++ builds as C++17 in the
+default mode. The code that uses them is the solver's C++
+(routing/lowering/solve/cpsat.h and its C ABI), the pin's reproducers
+(third_party/ortools/reproducers_test.cc), and the Rust that links the solver,
+the lowering's program and the crates' tests that solve, which native.bzl's
+`native_binary` and `native_test` build there; `native_clippy` checks such a
+target's Rust there for `--config=lint`, as lint's own configuration builds
+OR-Tools' C++ as C++17, which it doesn't build in. Those targets are compatible
+with that configuration alone, so that `bazel build //...` reaches them through
+the transition, and lint's configuration sets its flag, so that clang-tidy reads
+them. A cold build of CP-SAT's library took 67 s on 32 cores, 1,858 s of its
+actions, and 3 s from the disk cache. The patches, the reproducers of the issues
+whose fixes the pin holds, and when to move it are in
+third_party/ortools/README.md; the solver's own decision is routing.md, "The
+metric solve runs CP-SAT, ...". *Rejected:* the registry's 9.15 (three wrong
+answers in its presolve); protobuf 35 for the repository (it changes the PyPI
+runtime and every generated module, and so every Python action); C++20, or
+optimization, for the whole repository (every C++ tool would build again, and
+every check that they run would run again); OR-Tools' own MODULE.bazel (its pip,
+maven and Go extensions would join the repository's, pip's querying PyPI for
+OR-Tools' requirements); `archive_override` (it takes effect only in the root
+module); `git_repository` (the checksummed archive can be reused from the
+repository cache).
 
 **Rust crates come from crates.io through crate_universe, each pinned by its
 checksum in lockfiles under //third_party/rust.** MODULE.bazel names each crate

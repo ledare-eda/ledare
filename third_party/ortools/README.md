@@ -5,8 +5,8 @@ SPDX-License-Identifier: Apache-2.0
 
 # OR-Tools
 
-MODULE.bazel takes OR-Tools from GitHub at a pinned commit of its main branch,
-for CP-SAT, the metric solve's solver
+MODULE.bazel fetches OR-Tools with `http_archive` at a pinned commit of its main
+branch, for CP-SAT, the metric solve's solver
 (`ledare/layout/routing/lowering/solve/cpsat.h`; decisions/routing.md, "The
 metric solve runs CP-SAT, ..."), and builds only the C++ library that CP-SAT
 needs, in a configuration of its own (`native.bzl`; decisions/pdks_and_tools.md,
@@ -25,17 +25,25 @@ Python, and #5293's and #5564's, which MODULE.bazel fetches, at a commit and by
 checksum, rather than copying them in, as neither carries a license; and the
 creep's three rows, on which 1506bf8c8, the pin before, ran out of memory.
 
-Move to v10.0's tag once it exists, with this package's patches, dropping each
-that the tag makes moot, and check that `reproducers_test` and
+Replace the archive with `bazel_dep` at the same apparent name when an
+appropriate release is in the Bazel Central Registry and has the fixes that
+Ledare needs. To qualify a release, check that `reproducers_test` and
 `//ledare/layout/routing/lowering/solve:cpsat_rust_test` pass, regenerating
 `metric_expectations.txtpb` where only the work moves
-(`metric_expectations_update`), and that the layouts' goldens hold.
+(`metric_expectations_update`), and that the layouts' goldens hold. Also build
+the lowering tool from a module that depends on Ledare.
+
+For a downstream smoke test, give the consumer a root BUILD file, declare
+`bazel_dep(name = "mic", repo_name = "ledare_fixture")`, and use
+`local_path_override` to select the Ledare checkout under test. Register the
+consumer's C++ and Rust toolchains, with Rust edition 2024, and build
+`@ledare_fixture//ledare/layout/routing/lowering/program:lower` with
+`--experimental_isolated_extension_usages`. On macOS, set both
+`--macos_minimum_os` and `--host_macos_minimum_os` to `11.0`, as in Ledare's
+`.bazelrc`.
 
 ## Patches
 
-- `module.patch` trims OR-Tools' MODULE.bazel to the modules that CP-SAT's
-  library loads and builds, without its Java, Go, Python and other solvers'
-  dependencies, whose extensions would otherwise join the repository's.
 - `protobuf_33.patch` calls `RepeatedField::Resize`, which protobuf 33.4 has,
   for `resize`, which OR-Tools takes from protobuf 35 and which does the same,
   so that OR-Tools builds with the repository's protobuf. Drop it with the move
