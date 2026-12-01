@@ -28,7 +28,7 @@ load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
 load(":dependency_test.bzl", "no_dependency_test", "no_judging_test")
 load(":layout_file.bzl", "layout_problem")
 load(":listing.bzl", "CHECKS", "ESTIMATES", "ESTIMATE_READERS", "GUIDELINE_CHECKS", "GUIDELINE_MATCHING_RULES", "LINE_BREAKS", "check_estimates", "check_transient_figures", "check_unsimulated", "estimate_arguments", "estimate_figure_arguments", "estimate_reason_arguments", "estimates_of", "planned_estimate_arguments", "sweep_estimate_arguments", "transient_figure_arguments", "unsimulated_arguments", "unsimulated_words")
-load(":single_cpu.bzl", "single_cpu_action")
+load(":single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
 load(":users.bzl", "USERS")
 
 visibility(USERS)
@@ -7372,6 +7372,7 @@ def layout_golden_test(
         main_module = "ledare.layout.block_golden",
         args = ["@$(rlocationpath :" + arguments + ")"],
         data = [":" + arguments],
+        env = SINGLE_CPU_ENV,
         deps = [
             block,
             Label("//ledare/layout:block_golden"),
@@ -8348,6 +8349,7 @@ def _check_test(check, **kwargs):
     if check not in BLOCK_TEST_CHECKS:
         fail("no aggregate suite for Ledare check %s" % check)
     kwargs["tags"] = kwargs.get("tags", []) + ["ledare_check_" + check]
+    kwargs["env"] = SINGLE_CPU_ENV | kwargs.get("env", {})
     py_test(python_version = PYTHON_VERSION, **kwargs)
 
 # The checks of a layout whose tests the tests' Rust programs judge, every

@@ -5,6 +5,7 @@
 
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load(":users.bzl", "USERS")
 
 visibility(USERS)
@@ -34,7 +35,7 @@ def parallel_py_test(name, workers = 1, env = {}, tags = [], **kwargs):
     py_test(
         python_version = PYTHON_VERSION,
         name = name,
-        env = dict(env, LEDARE_WORKERS = str(workers)),
+        env = SINGLE_CPU_ENV | env | {"LEDARE_WORKERS": str(workers)},
         tags = tags + ["cpu:" + str(workers)],
         **kwargs
     )

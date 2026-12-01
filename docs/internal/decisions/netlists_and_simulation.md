@@ -1443,16 +1443,20 @@ pool, three targets per check rather than four (the sign-off checks' pools share
 
 **Every Bazel action and test uses one CPU unless it declares more.** Bazel
 counts an action or test as one CPU, so a tool that spreads over the machine in
-each of its concurrent actions oversubscribes it. Tests get `LEDARE_WORKERS=1`
-and one BLAS/OpenMP thread (`OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`,
-`MKL_NUM_THREADS`, `VECLIB_MAXIMUM_THREADS`) from .bazelrc; simulation, planning
-and report actions reserve `cpu: 1` with the same environment. Serial Starlark
-actions and profiling binaries share `SINGLE_CPU_ENV` from single_cpu.bzl,
-including the solver actions, so a backend's cap cannot drift between callers.
-The test settings in .bazelrc and runtime `threads.CAPS` repeat the caps because
-neither can load Starlark. `VECLIB_MAXIMUM_THREADS` holds Accelerate's BLAS,
-which SciPy's macOS 14+ wheels use. ty runs with `TY_MAX_PARALLELISM=1`, the
-Ruff launchers set `RAYON_NUM_THREADS=1`, rustc gets `codegen_units=1`, LLD
+each of its concurrent actions oversubscribes it. Ledare's own tests get
+`LEDARE_WORKERS=1` and one BLAS/OpenMP thread (`OMP_NUM_THREADS`,
+`OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS`, `VECLIB_MAXIMUM_THREADS`) from
+.bazelrc; simulation, planning and report actions reserve `cpu: 1` with the same
+environment. Serial Starlark actions, macro-generated Python tests
+(`_check_test`, `layout_golden_test`, `ledare_measurement`'s purity test,
+`parallel_py_test` and `rendered_table_test`) and profiling binaries share
+`SINGLE_CPU_ENV` from single_cpu.bzl, including the solver actions, so a
+backend's cap cannot drift between callers and adopting projects do not need
+global `test --test_env=...` lines in `project_template/.bazelrc`. The test
+settings in .bazelrc and runtime `threads.CAPS` repeat the caps because neither
+can load Starlark. `VECLIB_MAXIMUM_THREADS` holds Accelerate's BLAS, which
+SciPy's macOS 14+ wheels use. ty runs with `TY_MAX_PARALLELISM=1`, the Ruff
+launchers set `RAYON_NUM_THREADS=1`, rustc gets `codegen_units=1`, LLD
 `--threads=1` in the target and exec configurations, and the Rust tests,
 including the merge tool's and the solver kernel's, `--test-threads=1`. A new
 action, test or tool is capped alike, and a test that needs more declares it

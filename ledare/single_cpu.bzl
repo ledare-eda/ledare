@@ -17,9 +17,10 @@ def _resources_1g(_os, _inputs):
 # a resource set as a function of its own, defined at the top level.
 _MEMORY = {512: _resources, 1024: _resources_1g}
 
-# Shared by serial actions, profiling binaries and their analysis tests.
-# .bazelrc's test environment and threads.py's runtime CAPS are separate
-# entry points that cannot load Starlark; keep their caps in sync with this.
+# Shared by serial actions, macro-generated Python tests, profiling binaries
+# and their analysis tests. Ledare's own .bazelrc test environment and
+# threads.py's runtime CAPS are separate entry points that cannot load Starlark;
+# keep their caps in sync with this.
 SINGLE_CPU_ENV = {
     "LEDARE_WORKERS": "1",
     "MKL_NUM_THREADS": "1",
