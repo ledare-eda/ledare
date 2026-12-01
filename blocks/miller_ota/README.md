@@ -196,15 +196,16 @@ extraction.
   `2 * source_ratio / tail_ratio` times the mirror load's, preserving the DC
   balance. Finger counts are even and unit widths legal; finger width changes
   the device model as well as the drawing.
-- CC is 12.655 × 30 µm, about 0.773 pF, matched on the 5 nm grid to the 19.5 µm
-  square that the 1 pF sweep chose against the original 20 µm square. It
-  balances phase margin at low capacitance against bandwidth at high
-  capacitance; drawing it taller and narrower uses the height freed by laying RZ
-  across (90°), and since the quads the core's taller height, up to the 30 µm
-  that SkyWater's MIM allows (14.615 × 26 µm before, stopped there to keep an
-  `m4` lane below the cell's top edge; see [Layout](#layout)). Halving the load
-  did not justify halving CC or current: the first stage, its mirror pole and
-  the feedback network still matter.
+- CC is two units of 16.4 × 11.51 µm in parallel, about 0.773 pF, matched on the
+  5 nm grid to the 19.5 µm square that the 1 pF sweep chose against the original
+  20 µm square. It balances phase margin at low capacitance against bandwidth at
+  high capacitance; drawing it taller and narrower uses the height freed by
+  laying RZ across (90°), and since the quads the core's taller height, as two
+  units one above the other, as a unit of SkyWater's MIM is at most 30 µm a side
+  (12.655 × 30 µm in one unit before, and 14.615 × 26 µm before the quads,
+  stopped there to keep an `m4` lane below the cell's top edge; see
+  [Layout](#layout)). Halving the load did not justify halving CC or current:
+  the first stage, its mirror pole and the feedback network still matter.
 - RZ is three parallel 4.3 µm poly strips, about 1.8 kΩ in total, laid across
   (90°) under CC on sky130A (and turned over, 180°, on gf180mcuD). The model's
   head contribution gives short strips a larger relative global resistance
@@ -303,13 +304,14 @@ the schematic and stick-diagram columns are of the layout adopted then (CC
 14.615 × 26 µm, RZ laid across, `compensation_gap = 0`, with dummies, fill and
 stress, the pair and the mirror in single mirrored rows), at up to 1.95 V, on
 2026-11-26. Since 2026-12-01 the adopted layout is the quads' (see
-[The common-centroid quads](#the-common-centroid-quads); CC 12.655 × 30 µm, 1279
-µm²), measured by the spec's own conditions, with typical passives, but not
-through the passive-corner sweep again: after layout the gain at the output's
-low end is 54.66 dB against 54.19 dB, its tightest figure, the unity-gain
-frequency 82.18 MHz, the phase margin 72.85°, the rising step's settling 37.22
-ns, and the offset's 95 % bounds 10.31 mV (3-sigma, against 10.8 mV) and 1.073
-mV (mean, against 1.08 mV).
+[The common-centroid quads](#the-common-centroid-quads); CC two units of 16.4 ×
+11.51 µm, 1211 µm²), measured by the spec's own conditions, with typical
+passives, but not through the passive-corner sweep again: after layout the gain
+at the output's low end is 54.66 dB against 54.19 dB, the unity-gain frequency
+82.73 MHz, the phase margin 73.11°, the rising step's settling 37.28 ns, and the
+offset's 95 % bounds 10.31 mV (3-sigma, against 10.8 mV) and 1.073 mV (mean,
+against 1.08 mV), its tightest figure; with CC in one unit of 12.655 × 30 µm
+they were the same within 0.3° and 0.6 MHz.
 
 |  | Schematic | Extracted, rows engine | Extracted, picture | Extracted, diagram | Limit |
 | -- | -- | -- | -- | -- | -- |
@@ -646,8 +648,8 @@ sections after [Before and after](#before-and-after) describe as they were.
 
 Since the sign-off rework (2026-12-01) the input pair and the mirror are quads,
 two rows each, in both cores, and every rule of the sign-off is met on both
-PDKs; the cells are **57.24 × 55.85 µm (3197 µm²) on gf180mcuD** and **31.49 ×
-40.61 µm (1279 µm²) on sky130A**, against the 3500 µm² limit.
+PDKs; the cells are **57.24 × 55.85 µm (3197 µm²) on gf180mcuD** and **30.42 ×
+39.80 µm (1211 µm²) on sky130A**, against the 3500 µm² limit.
 
 - **The pair** is `M1 M2 | M1 M2` over `M2 M1 | M2 M1`, two fingers a place, a
   dummy at each row's end: four places a member, a common centroid with equal
@@ -685,10 +687,18 @@ PDKs; the cells are **57.24 × 55.85 µm (3197 µm²) on gf180mcuD** and **31.49
   on both PDKs, which the gf180mcuD cell pays for with 2.6 µm of height.
 - **CC is taller and narrower** (the user's suggestion), as the quads made the
   cores taller: 6.805 × 47 µm on gf180mcuD (from 18 × 18), 662.1 fF against
-  661.9 by GF's model, and 12.655 × 30 µm on sky130A (from 14.615 × 26), 773.4
-  fF either way, 30 µm being the most that SkyWater's MIM allows. CC's `m4`
-  stands 6.5 µm below the cell's top edge on sky130A (1.09 µm before) and 2.3 µm
-  on gf180mcuD, which keeps an `m4` lane there for a parent's trunk.
+  661.9 by GF's model, and on sky130A two units of 16.4 × 11.51 µm in parallel
+  (from 14.615 × 26 µm), 773.4 fF either way. A unit of SkyWater's MIM is at
+  most 30 µm a side, so sky130A's CC is two (`cc_multiplier`), on one bottom
+  plate, turned a quarter (`turned = {"CC": 270}`) so that they stand one above
+  the other and its bottom plate's strip runs along its top. An `m4` strap from
+  `out`'s column joins that strip, where an `m4` track of the core joined the
+  plate's strip on its left before, and `y`'s lane down to RZ beside it is `m2`,
+  as CC's plate on `m4` now faces it. One unit of 12.655 × 30 µm, as long as the
+  MIM allows, was the first version, which left the core's height unused above
+  it. CC's `m4` stands 1.11 µm below the cell's top edge on sky130A (1.09 µm
+  before the quads) and 2.3 µm on gf180mcuD, which keeps an `m4` lane there for
+  a parent's trunk.
 - **sky130A's input transients have a figure of the block's own**, 1.25 of the
   DC figures for at most 15 % of a period, for `inn`'s excursion below `vss`
   while the stage slews (see [Sign-off](#sign-off)).

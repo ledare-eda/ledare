@@ -41,6 +41,10 @@ message MillerOtaParameters {
   // Identical RZ strips in parallel. Longer strips can retain the same
   // total resistance with less relative process spread from their heads.
   int32 rz_multiplier = 13 [default = 1];
+  // Identical CC units in parallel, each `cc_width` by `cc_length` on one
+  // bottom plate: a PDK's MIM unit has a most width and length (30 um on
+  // sky130A), so a capacitor longer than one unit is several.
+  int32 cc_multiplier = 26 [default = 1];
   // The least gap between the core's rows and the second stage's, from
   // the one's rows' envelopes (their diffusion and taps) to the other's,
   // on gf180mcuD, whose picture places the second stage in a frame of its

@@ -2895,25 +2895,34 @@ freed height at the same capacitance and narrowing the compensation frame;
 closing `compensation_gap` to 0 lets routing set the gap, where the inputs'
 couplings to `out` pass the symmetry test. CC's sides follow the cores' height:
 since the input pair and the mirror are quads (below), which made both cores
-taller, CC is 12.655 × 30 µm on sky130A (14.615 × 26 µm before), 773.4 fF by
-SkyWater's model as the 19.5 µm square was, at 30 µm, the most length that
-SkyWater's MIM allows (33 µm broke it), and 6.805 × 47 µm on gf180mcuD (the 18
-µm square before), 662.1 fF by GF's model against the square's 661.9; each
-matched on the 5 nm grid by the model's area and perimeter terms, and each the
-user's suggestion for area (2026-12-01). CC's `m4` stands 6.5 µm below the
-cell's top edge on sky130A (1.09 µm before) and 2.3 µm on gf180mcuD, which keeps
-an `m4` lane there for a parent's trunk across the top pins. gf180mcuD's CC is
-11.2 µm narrower than the square; its cell, drawn with the square beside the
-quads' core, was 3474 µm², 0.7 % under the area limit, against 3197 µm² now.
-gf180mcuD keeps `turned = {"RZ": 180}`. The README's "Layout" and "Results"
-record the area, spacing sweep, passive-corner sweep and overlap check of the
-14.615 × 26 µm CC, and "The common-centroid quads" the figures since.
-*Rejected:* keeping the 19.5 µm square CC over an upright (180°) RZ (wider
-compensation frame, larger cell); keeping the 5 µm `compensation_gap` (costs
-width when the closed gap passes symmetry on today's layout); CC as tall as the
-core, on sky130A past the MIM's most length, and on gf180mcuD within a µm of the
-top edge (too little `m4` clearance below it for a parent's trunk); gf180mcuD's
-square kept beside the taller core (3474 µm², 0.7 % below the area limit).
+taller, CC on sky130A is two units of 16.4 × 11.51 µm in parallel
+(`cc_multiplier`, 14.615 × 26 µm in one unit before), 773.4 fF by SkyWater's
+model as the 19.5 µm square was, and 6.805 × 47 µm on gf180mcuD (the 18 µm
+square before), 662.1 fF by GF's model against the square's 661.9; each matched
+on the 5 nm grid by the model's area and perimeter terms, and each the user's
+suggestion (2026-12-01). A unit of SkyWater's MIM is at most 30 µm a side (33 µm
+broke it), so sky130A's two units stand one above the other on one bottom plate,
+turned a quarter (`turned = {"CC": 270}`), its bottom plate's strip along their
+top, which an `m4` strap from `out`'s column joins, above the source row's `out`
+track (`above`); `y`'s lane down to RZ beside CC is `m2`, as CC's top plate's
+`m4` faces it there, which nothing orders against a passive's plate. CC's `m4`
+stands 1.11 µm below the cell's top edge on sky130A (1.09 µm before the quads)
+and 2.3 µm on gf180mcuD, which keeps an `m4` lane there for a parent's trunk
+across the top pins. gf180mcuD's CC is 11.2 µm narrower than the square; its
+cell, drawn with the square beside the quads' core, was 3474 µm², 0.7 % under
+the area limit, against 3197 µm² now. gf180mcuD keeps `turned = {"RZ": 180}`.
+The README's "Layout" and "Results" record the area, spacing sweep,
+passive-corner sweep and overlap check of the 14.615 × 26 µm CC, and "The
+common-centroid quads" the figures since. *Rejected:* keeping the 19.5 µm square
+CC over an upright (180°) RZ (wider compensation frame, larger cell); keeping
+the 5 µm `compensation_gap` (costs width when the closed gap passes symmetry on
+today's layout); CC as tall as the core, on sky130A past the MIM's most length,
+and on gf180mcuD within a µm of the top edge (too little `m4` clearance below it
+for a parent's trunk); sky130A's CC in one unit as long as the MIM allows,
+12.655 × 30 µm (the core's height unused above it, the cell 1.1 µm wider); its
+two units with 16.5 µm sides (0.91 µm of `m4` clearance below the top edge);
+gf180mcuD's square kept beside the taller core (3474 µm², 0.7 % below the area
+limit).
 
 **On gf180mcuD the Miller OTA's supplies and output are 0.9 µm wide, and the
 rails that carry their current as tall, as electromigration asks of a landing's
@@ -3127,7 +3136,7 @@ other. With them the exceptions file lists no rule's shortfall on either PDK:
 the common centroids, the pair's same coupling and the single cuts that it
 listed are gone (the diagram states no `single_cuts`, at 2.6 µm more of
 gf180mcuD's height), and so are gf180mcuD's butted taps, its tail's row and M7's
-now butted. It costs area: 3197 µm² on gf180mcuD (2346 before) and 1279 on
+now butted. It costs area: 3197 µm² on gf180mcuD (2346 before) and 1211 on
 sky130A (1051), within the 3500 µm² that the spec allows, every test passing
 after layout. On gf180mcuD `ibias`'s run to the second stage, beside the inputs'
 gate accesses over the core's right half, has a mirror image over the left half,

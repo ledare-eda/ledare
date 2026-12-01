@@ -67,6 +67,15 @@ class OverlapSensitivityTest(unittest.TestCase):
             with self.subTest(lines=lines), self.assertRaises(ValueError):
                 tool.without_overlap(_parsed(*lines))
 
+    def test_takes_as_many_mims_as_cc_has_units(self) -> None:
+        """Two units in parallel, as sky130A's CC is, where two are
+        expected; one where two are, refused."""
+        two = [_MIM, _MIM.replace("XMIM", "XMIM2"), "C1 n out 2f"]
+        _, lines, _ = tool.without_overlap(_parsed(*two), units=2)
+        self.assertEqual(lines, ["C1 n out 2f"])
+        with self.assertRaises(ValueError):
+            tool.without_overlap(_parsed(_MIM, "C1 n out 2f"), units=2)
+
     def test_changed_gds_is_rejected_before_loading_the_netlist(self) -> None:
         pdk = pdk_lib.Pdk(pdk_pb2.Pdk(name="sky130A"))
         with tempfile.TemporaryDirectory() as temporary:

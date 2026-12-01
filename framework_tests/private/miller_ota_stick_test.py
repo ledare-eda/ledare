@@ -138,7 +138,8 @@ class MillerOtaFramesTest(unittest.TestCase):
     def test_drawn_on_native_frames(self) -> None:
         # Native frames, three on gf180mcuD and two on sky130A, whose
         # second stage the core's rows hold, the compensation's capacitor
-        # and resistor rows among them, and the routing lowered from the
+        # (as many plates as its units, two on sky130A) and resistor rows
+        # among them, and the routing lowered from the
         # expansion: the native placement draws none of the routing's lower
         # layers (the capacitor's bottom plate is m3 on sky130A).
         for name in _PDKS:
@@ -152,7 +153,7 @@ class MillerOtaFramesTest(unittest.TestCase):
                     if name == "gf180mcuD"
                     else ["core", "compensation"],
                 )
-                self.assertEqual(layout.plates, {"CC": 1})
+                self.assertEqual(layout.plates, {"CC": params(name).cc_multiplier})
                 self.assertEqual(layout.strips, {"RZ": params(name).rz_multiplier})
                 self.assertFalse(
                     any(s.layer in ("m2", "via1", "via2") for s in native.shapes)

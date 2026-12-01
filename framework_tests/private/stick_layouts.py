@@ -54,7 +54,7 @@ from pathlib import Path
 
 from google.protobuf.message import Message
 
-from ledare.layout import dummies, gds
+from ledare.layout import dummies, gds, turned
 from ledare.layout.cell import Shape
 from ledare.layout.draw_failure_pb2 import DrawFailure
 from ledare.layout.drawers import diagram_drawer
@@ -591,9 +591,14 @@ def check(outcome: Outcome, directory: Path, magic: Path, netgen: Path) -> Outco
     drawing = directory / "layout.gds"
     spice = directory / "schematic.spice"
     gds.write(layout.cell, layout.tech, drawing)
+    # As the block's own LVS states them (verified.py): its dummies, and its
+    # MIM capacitors that the cell turns a quarter, width and length swapped.
     spice.write_text(
         dummies.netlist(
-            layout.schematic.package, dummies.by_module(layout.cell), pdk.descriptor
+            layout.schematic.package,
+            dummies.by_module(layout.cell),
+            pdk.descriptor,
+            turned.by_module(layout.cell.library(outcome.variant.pdk)),
         )
     )
     start = time.perf_counter()

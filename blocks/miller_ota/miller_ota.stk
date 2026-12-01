@@ -227,7 +227,7 @@ layout(
                 ),
                 right_end(top, source, well_tail, well, substrate, mid, ground),
                 vss_right := column("vss", to = ["top", "bottom"], pin = True),
-                y_lane := column("y", layer = "m4"),
+                y_lane := column("y", layer = "m2"),
             ],
             rows = [
                 t3 := track(wire("inn", inn_left, end()), wire("inp", inp_step, inp_right)),
@@ -244,7 +244,9 @@ layout(
                     vdd_right,
                     width = p().rail_width,
                 ),
-                t_out_source := track(wire("out", out_left, contacts(source, "out"), out_right)),
+                t_out_source := track(
+                    wire("out", out_left, contacts(source, "out"), out_source := via(out_right)),
+                ),
                 source := row("M7 | M7", sd = "up", dummies = 1),
                 t_ibias_source := track(wire("ibias", [gate(source, "ibias"), ibias])),
                 t_vdd_tail := track(wire("vdd", vdd_left, contacts(tail, "vdd"), vdd_right)),
@@ -296,7 +298,6 @@ layout(
                     vdd_right,
                     width = p().rail_width,
                 ),
-                t_out_cc := track(wire("out", out_right, contacts(cc, "out"), layer = "m4")),
                 t_y_lane := track(wire("y", y, y_lane, layer = "m4")),
                 t_link := track(wire("x", x_load, x), wire("y", y, y_load)),
                 substrate := rail(
@@ -448,7 +449,8 @@ layout(
                 right_end(cc, rz, ground3),
             ],
             rows = [
-                cc := capacitors("CC", contacts = "left"),
+                cc := capacitors("CC", contacts = "left", when = gf180),
+                cc := capacitors("CC", contacts = "left", turned = {"CC": 270}, when = not gf180),
                 rz := resistors(
                     "RZ",
                     ground3 := rail("vss"),
@@ -469,6 +471,13 @@ layout(
         strap("vss", ground, vss_right, ground2, layer = "m2", when = gf180),
         strap("vss", ground2, ground3, layer = "m2", when = gf180),
         strap("out", out_cc_cc := via(out_cc), contacts(cc, "out"), layer = "m5", when = gf180),
+        strap(
+            "out",
+            out_cc_core := via(out_right),
+            contacts(cc, "out"),
+            layer = "m4",
+            when = not gf180,
+        ),
         strap("vss", ground, vss_right, ground3, layer = "m2", when = not gf180),
     ],
     statements = [
@@ -476,6 +485,7 @@ layout(
         above(ibias_link_source, ibias_link_tail, when = gf180),
         above(y_link_load, y_link_driver, when = gf180),
         above(out_cc_cc, out_cc_driver, when = gf180),
+        above(out_cc_core, out_source, when = not gf180),
         least_gap(core, second, p().stage_gap, when = gf180),
         least_gap(second, compensation, p().compensation_gap, when = gf180),
         least_gap(core, compensation, p().compensation_gap, when = not gf180),

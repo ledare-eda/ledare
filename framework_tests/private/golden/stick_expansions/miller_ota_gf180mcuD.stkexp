@@ -1666,157 +1666,157 @@ provenance:
   strap.x.load1-load1.gate/load1.x.sd.4.joint: miller_ota.stk:143:28: the joint of the diode strap.x.load1-load1.gate beside one of `load1`'s contacts of "x", at its gate straps' height
   load2.x.gate.0: miller_ota.stk:144:50: one of `load2`'s gate straps of "x"
   strap.x.load2-load2.gate/load2.x.sd.4.joint: miller_ota.stk:144:28: the joint of the diode strap.x.load2-load2.gate beside one of `load2`'s contacts of "x", at its gate straps' height
-  vss2.top: miller_ota.stk:391:17: the end of `vss2` at the cell's top edge
-  vss2.bottom: miller_ota.stk:391:17: the end of `vss2` at the cell's bottom edge
-  ibias2.top: miller_ota.stk:392:17: the end of `ibias2` at the cell's top edge
-  out.top: miller_ota.stk:393:17: the end of `out` at the cell's top edge
-  out.bottom: miller_ota.stk:393:17: the end of `out` at the cell's bottom edge
-  vdd2.top: miller_ota.stk:394:17: the end of `vdd2` at the cell's top edge
-  vdd2.bottom: miller_ota.stk:394:17: the end of `vdd2` at the cell's bottom edge
-  source_0.vdd.sd.10: miller_ota.stk:412:21: one of `source_0`'s contacts of "vdd"
-  well2/source_0.vdd.sd.10: miller_ota.stk:412:21: the pin of `well2` where one of `source_0`'s contacts of "vdd" is strapped to it
-  source_0.vdd.sd.11: miller_ota.stk:412:21: one of `source_0`'s contacts of "vdd"
-  well2/source_0.vdd.sd.11: miller_ota.stk:412:21: the pin of `well2` where one of `source_0`'s contacts of "vdd" is strapped to it
-  source_0.vdd.sd.12: miller_ota.stk:412:21: one of `source_0`'s contacts of "vdd"
-  well2/source_0.vdd.sd.12: miller_ota.stk:412:21: the pin of `well2` where one of `source_0`'s contacts of "vdd" is strapped to it
-  source_0.vdd.sd.13: miller_ota.stk:412:21: one of `source_0`'s contacts of "vdd"
-  well2/source_0.vdd.sd.13: miller_ota.stk:412:21: the pin of `well2` where one of `source_0`'s contacts of "vdd" is strapped to it
-  source_0.vdd.sd.14: miller_ota.stk:412:21: one of `source_0`'s contacts of "vdd"
-  well2/source_0.vdd.sd.14: miller_ota.stk:412:21: the pin of `well2` where one of `source_0`'s contacts of "vdd" is strapped to it
-  source_0.vdd.sd.15: miller_ota.stk:412:21: one of `source_0`'s contacts of "vdd"
-  well2/source_0.vdd.sd.15: miller_ota.stk:412:21: the pin of `well2` where one of `source_0`'s contacts of "vdd" is strapped to it
-  source_0.vdd.sd.16: miller_ota.stk:412:21: one of `source_0`'s contacts of "vdd"
-  well2/source_0.vdd.sd.16: miller_ota.stk:412:21: the pin of `well2` where one of `source_0`'s contacts of "vdd" is strapped to it
-  source_0.vdd.sd.17: miller_ota.stk:412:21: one of `source_0`'s contacts of "vdd"
-  well2/source_0.vdd.sd.17: miller_ota.stk:412:21: the pin of `well2` where one of `source_0`'s contacts of "vdd" is strapped to it
-  source_0.vdd.sd.18: miller_ota.stk:412:21: one of `source_0`'s contacts of "vdd"
-  well2/source_0.vdd.sd.18: miller_ota.stk:412:21: the pin of `well2` where one of `source_0`'s contacts of "vdd" is strapped to it
-  source_0.vdd.sd.19: miller_ota.stk:412:21: one of `source_0`'s contacts of "vdd"
-  well2/source_0.vdd.sd.19: miller_ota.stk:412:21: the pin of `well2` where one of `source_0`'s contacts of "vdd" is strapped to it
-  vdd_link_well2: miller_ota.stk:413:21: the via where `vdd_link` lands on `well2`
-  vdd2@well2.pin: miller_ota.stk:414:21: the pin of `well2` where `vdd2` lands on `well2`
-  vdd2@well2: miller_ota.stk:414:21: the via where `vdd2` lands on `well2`
-  well2.left_end: miller_ota.stk:410:17: the pin at `well2`'s left end
-  source_0.out.sd.1: miller_ota.stk:417:54: one of `source_0`'s contacts of "out"
-  t_out_source_0.out/source_0.out.sd.1.via: miller_ota.stk:417:54: the via of the wire of "out" on `t_out_source_0` over one of `source_0`'s contacts of "out"
-  source_0.out.sd.2: miller_ota.stk:417:54: one of `source_0`'s contacts of "out"
-  t_out_source_0.out/source_0.out.sd.2.via: miller_ota.stk:417:54: the via of the wire of "out" on `t_out_source_0` over one of `source_0`'s contacts of "out"
-  source_0.out.sd.3: miller_ota.stk:417:54: one of `source_0`'s contacts of "out"
-  t_out_source_0.out/source_0.out.sd.3.via: miller_ota.stk:417:54: the via of the wire of "out" on `t_out_source_0` over one of `source_0`'s contacts of "out"
-  source_0.out.sd.4: miller_ota.stk:417:54: one of `source_0`'s contacts of "out"
-  t_out_source_0.out/source_0.out.sd.4.via: miller_ota.stk:417:54: the via of the wire of "out" on `t_out_source_0` over one of `source_0`'s contacts of "out"
-  source_0.out.sd.5: miller_ota.stk:417:54: one of `source_0`'s contacts of "out"
-  t_out_source_0.out/source_0.out.sd.5.via: miller_ota.stk:417:54: the via of the wire of "out" on `t_out_source_0` over one of `source_0`'s contacts of "out"
-  source_0.out.sd.6: miller_ota.stk:417:54: one of `source_0`'s contacts of "out"
-  t_out_source_0.out/source_0.out.sd.6.via: miller_ota.stk:417:54: the via of the wire of "out" on `t_out_source_0` over one of `source_0`'s contacts of "out"
-  source_0.out.sd.7: miller_ota.stk:417:54: one of `source_0`'s contacts of "out"
-  t_out_source_0.out/source_0.out.sd.7.via: miller_ota.stk:417:54: the via of the wire of "out" on `t_out_source_0` over one of `source_0`'s contacts of "out"
-  source_0.out.sd.8: miller_ota.stk:417:54: one of `source_0`'s contacts of "out"
-  t_out_source_0.out/source_0.out.sd.8.via: miller_ota.stk:417:54: the via of the wire of "out" on `t_out_source_0` over one of `source_0`'s contacts of "out"
-  source_0.out.sd.9: miller_ota.stk:417:54: one of `source_0`'s contacts of "out"
-  t_out_source_0.out/source_0.out.sd.9.via: miller_ota.stk:417:54: the via of the wire of "out" on `t_out_source_0` over one of `source_0`'s contacts of "out"
-  out@t_out_source_0: miller_ota.stk:417:81: the landing of `out` on the wire of "out" on `t_out_source_0` among the sets in its brackets
-  source_0.ibias.gate.0: miller_ota.stk:423:26: one of `source_0`'s gate straps of "ibias"
-  t_ibias_source_0.ibias/source_0.ibias.gate.0.via: miller_ota.stk:423:26: the via of the wire of "ibias" on `t_ibias_source_0` over one of `source_0`'s gate straps of "ibias"
-  ibias_link_source: miller_ota.stk:422:25: the via where `ibias_link` joins the wire of "ibias" on `t_ibias_source_0`
-  ibias2@t_ibias_source_0: miller_ota.stk:423:51: the landing of `ibias2` on the wire of "ibias" on `t_ibias_source_0` among the sets in its brackets
-  vdd2@well_mid.pin: miller_ota.stk:426:41: the pin of `well_mid` where `vdd2` lands on `well_mid`
-  vdd2@well_mid: miller_ota.stk:426:41: the via where `vdd2` lands on `well_mid`
-  source_1.ibias.gate.0: miller_ota.stk:427:58: one of `source_1`'s gate straps of "ibias"
-  t_ibias_source_1.ibias/source_1.ibias.gate.0.via: miller_ota.stk:427:58: the via of the wire of "ibias" on `t_ibias_source_1` over one of `source_1`'s gate straps of "ibias"
-  ibias2@t_ibias_source_1: miller_ota.stk:427:83: the landing of `ibias2` on the wire of "ibias" on `t_ibias_source_1` among the sets in its brackets
-  source_1.out.sd.1: miller_ota.stk:429:54: one of `source_1`'s contacts of "out"
-  t_out_source_1.out/source_1.out.sd.1.via: miller_ota.stk:429:54: the via of the wire of "out" on `t_out_source_1` over one of `source_1`'s contacts of "out"
-  source_1.out.sd.2: miller_ota.stk:429:54: one of `source_1`'s contacts of "out"
-  t_out_source_1.out/source_1.out.sd.2.via: miller_ota.stk:429:54: the via of the wire of "out" on `t_out_source_1` over one of `source_1`'s contacts of "out"
-  source_1.out.sd.3: miller_ota.stk:429:54: one of `source_1`'s contacts of "out"
-  t_out_source_1.out/source_1.out.sd.3.via: miller_ota.stk:429:54: the via of the wire of "out" on `t_out_source_1` over one of `source_1`'s contacts of "out"
-  source_1.out.sd.4: miller_ota.stk:429:54: one of `source_1`'s contacts of "out"
-  t_out_source_1.out/source_1.out.sd.4.via: miller_ota.stk:429:54: the via of the wire of "out" on `t_out_source_1` over one of `source_1`'s contacts of "out"
-  source_1.out.sd.5: miller_ota.stk:429:54: one of `source_1`'s contacts of "out"
-  t_out_source_1.out/source_1.out.sd.5.via: miller_ota.stk:429:54: the via of the wire of "out" on `t_out_source_1` over one of `source_1`'s contacts of "out"
-  source_1.out.sd.6: miller_ota.stk:429:54: one of `source_1`'s contacts of "out"
-  t_out_source_1.out/source_1.out.sd.6.via: miller_ota.stk:429:54: the via of the wire of "out" on `t_out_source_1` over one of `source_1`'s contacts of "out"
-  source_1.out.sd.7: miller_ota.stk:429:54: one of `source_1`'s contacts of "out"
-  t_out_source_1.out/source_1.out.sd.7.via: miller_ota.stk:429:54: the via of the wire of "out" on `t_out_source_1` over one of `source_1`'s contacts of "out"
-  source_1.out.sd.8: miller_ota.stk:429:54: one of `source_1`'s contacts of "out"
-  t_out_source_1.out/source_1.out.sd.8.via: miller_ota.stk:429:54: the via of the wire of "out" on `t_out_source_1` over one of `source_1`'s contacts of "out"
-  source_1.out.sd.9: miller_ota.stk:429:54: one of `source_1`'s contacts of "out"
-  t_out_source_1.out/source_1.out.sd.9.via: miller_ota.stk:429:54: the via of the wire of "out" on `t_out_source_1` over one of `source_1`'s contacts of "out"
-  out@t_out_source_1: miller_ota.stk:429:81: the landing of `out` on the wire of "out" on `t_out_source_1` among the sets in its brackets
-  source_1.vdd.sd.10: miller_ota.stk:430:44: one of `source_1`'s contacts of "vdd"
-  well_bottom/source_1.vdd.sd.10: miller_ota.stk:430:44: the pin of `well_bottom` where one of `source_1`'s contacts of "vdd" is strapped to it
-  source_1.vdd.sd.11: miller_ota.stk:430:44: one of `source_1`'s contacts of "vdd"
-  well_bottom/source_1.vdd.sd.11: miller_ota.stk:430:44: the pin of `well_bottom` where one of `source_1`'s contacts of "vdd" is strapped to it
-  source_1.vdd.sd.12: miller_ota.stk:430:44: one of `source_1`'s contacts of "vdd"
-  well_bottom/source_1.vdd.sd.12: miller_ota.stk:430:44: the pin of `well_bottom` where one of `source_1`'s contacts of "vdd" is strapped to it
-  source_1.vdd.sd.13: miller_ota.stk:430:44: one of `source_1`'s contacts of "vdd"
-  well_bottom/source_1.vdd.sd.13: miller_ota.stk:430:44: the pin of `well_bottom` where one of `source_1`'s contacts of "vdd" is strapped to it
-  source_1.vdd.sd.14: miller_ota.stk:430:44: one of `source_1`'s contacts of "vdd"
-  well_bottom/source_1.vdd.sd.14: miller_ota.stk:430:44: the pin of `well_bottom` where one of `source_1`'s contacts of "vdd" is strapped to it
-  source_1.vdd.sd.15: miller_ota.stk:430:44: one of `source_1`'s contacts of "vdd"
-  well_bottom/source_1.vdd.sd.15: miller_ota.stk:430:44: the pin of `well_bottom` where one of `source_1`'s contacts of "vdd" is strapped to it
-  source_1.vdd.sd.16: miller_ota.stk:430:44: one of `source_1`'s contacts of "vdd"
-  well_bottom/source_1.vdd.sd.16: miller_ota.stk:430:44: the pin of `well_bottom` where one of `source_1`'s contacts of "vdd" is strapped to it
-  source_1.vdd.sd.17: miller_ota.stk:430:44: one of `source_1`'s contacts of "vdd"
-  well_bottom/source_1.vdd.sd.17: miller_ota.stk:430:44: the pin of `well_bottom` where one of `source_1`'s contacts of "vdd" is strapped to it
-  source_1.vdd.sd.18: miller_ota.stk:430:44: one of `source_1`'s contacts of "vdd"
-  well_bottom/source_1.vdd.sd.18: miller_ota.stk:430:44: the pin of `well_bottom` where one of `source_1`'s contacts of "vdd" is strapped to it
-  source_1.vdd.sd.19: miller_ota.stk:430:44: one of `source_1`'s contacts of "vdd"
-  well_bottom/source_1.vdd.sd.19: miller_ota.stk:430:44: the pin of `well_bottom` where one of `source_1`'s contacts of "vdd" is strapped to it
-  vdd2@well_bottom.pin: miller_ota.stk:430:71: the pin of `well_bottom` where `vdd2` lands on `well_bottom`
-  vdd2@well_bottom: miller_ota.stk:430:71: the via where `vdd2` lands on `well_bottom`
-  driver_0.vss.sd.7: miller_ota.stk:431:43: one of `driver_0`'s contacts of "vss"
-  substrate2/driver_0.vss.sd.7: miller_ota.stk:431:43: the pin of `substrate2` where one of `driver_0`'s contacts of "vss" is strapped to it
-  driver_0.vss.sd.8: miller_ota.stk:431:43: one of `driver_0`'s contacts of "vss"
-  substrate2/driver_0.vss.sd.8: miller_ota.stk:431:43: the pin of `substrate2` where one of `driver_0`'s contacts of "vss" is strapped to it
-  driver_0.vss.sd.9: miller_ota.stk:431:43: one of `driver_0`'s contacts of "vss"
-  substrate2/driver_0.vss.sd.9: miller_ota.stk:431:43: the pin of `substrate2` where one of `driver_0`'s contacts of "vss" is strapped to it
-  driver_0.vss.sd.10: miller_ota.stk:431:43: one of `driver_0`'s contacts of "vss"
-  substrate2/driver_0.vss.sd.10: miller_ota.stk:431:43: the pin of `substrate2` where one of `driver_0`'s contacts of "vss" is strapped to it
-  driver_0.vss.sd.11: miller_ota.stk:431:43: one of `driver_0`'s contacts of "vss"
-  substrate2/driver_0.vss.sd.11: miller_ota.stk:431:43: the pin of `substrate2` where one of `driver_0`'s contacts of "vss" is strapped to it
-  driver_0.vss.sd.12: miller_ota.stk:431:43: one of `driver_0`'s contacts of "vss"
-  substrate2/driver_0.vss.sd.12: miller_ota.stk:431:43: the pin of `substrate2` where one of `driver_0`'s contacts of "vss" is strapped to it
-  driver_0.vss.sd.13: miller_ota.stk:431:43: one of `driver_0`'s contacts of "vss"
-  substrate2/driver_0.vss.sd.13: miller_ota.stk:431:43: the pin of `substrate2` where one of `driver_0`'s contacts of "vss" is strapped to it
-  vss2@substrate2.pin: miller_ota.stk:431:70: the pin of `substrate2` where `vss2` lands on `substrate2`
-  vss2@substrate2: miller_ota.stk:431:70: the via where `vss2` lands on `substrate2`
-  driver_0.out.sd.1: miller_ota.stk:433:34: one of `driver_0`'s contacts of "out"
-  t_out_driver_0.out.driver_0/driver_0.out.sd.1.via: miller_ota.stk:433:34: the via of the wire of "out" on `t_out_driver_0` over one of `driver_0`'s contacts of "out"
-  driver_0.out.sd.2: miller_ota.stk:433:34: one of `driver_0`'s contacts of "out"
-  t_out_driver_0.out.driver_0/driver_0.out.sd.2.via: miller_ota.stk:433:34: the via of the wire of "out" on `t_out_driver_0` over one of `driver_0`'s contacts of "out"
-  driver_0.out.sd.3: miller_ota.stk:433:34: one of `driver_0`'s contacts of "out"
-  t_out_driver_0.out.driver_0/driver_0.out.sd.3.via: miller_ota.stk:433:34: the via of the wire of "out" on `t_out_driver_0` over one of `driver_0`'s contacts of "out"
-  driver_0.out.sd.4: miller_ota.stk:433:34: one of `driver_0`'s contacts of "out"
-  t_out_driver_0.out.driver_0/driver_0.out.sd.4.via: miller_ota.stk:433:34: the via of the wire of "out" on `t_out_driver_0` over one of `driver_0`'s contacts of "out"
-  driver_0.out.sd.5: miller_ota.stk:433:34: one of `driver_0`'s contacts of "out"
-  t_out_driver_0.out.driver_0/driver_0.out.sd.5.via: miller_ota.stk:433:34: the via of the wire of "out" on `t_out_driver_0` over one of `driver_0`'s contacts of "out"
-  driver_0.out.sd.6: miller_ota.stk:433:34: one of `driver_0`'s contacts of "out"
-  t_out_driver_0.out.driver_0/driver_0.out.sd.6.via: miller_ota.stk:433:34: the via of the wire of "out" on `t_out_driver_0` over one of `driver_0`'s contacts of "out"
-  out_lane@t_out_driver_0: miller_ota.stk:433:67: the via where `out_lane` joins the wire of "out" on `t_out_driver_0`
-  out@t_out_driver_0: miller_ota.stk:433:61: the landing of `out` on the wire of "out" on `t_out_driver_0` among the sets in its brackets
-  out_cc_driver: miller_ota.stk:434:43: the junction where `out_cc` joins the wire of "out" on `t_out_driver_0`
-  driver_0.y.gate.0: miller_ota.stk:438:61: one of `driver_0`'s gate straps of "y"
-  t_y_driver_0.y.y_link_driver/driver_0.y.gate.0.via: miller_ota.stk:438:61: the via of the wire of "y" on `t_y_driver_0` over one of `driver_0`'s gate straps of "y"
-  y_link_driver: miller_ota.stk:438:31: the via where `y_link` joins the wire of "y" on `t_y_driver_0`
-  y_rz@t_y_driver_0: miller_ota.stk:438:82: the via where `y_rz` joins the wire of "y" on `t_y_driver_0`
-  rz.RZ.a: miller_ota.stk:439:37: one of `rz`'s terminals of "y"
-  vss2@ground2.pin: miller_ota.stk:441:40: the pin of `ground2` where `vss2` lands on `ground2`
-  vss2@ground2: miller_ota.stk:441:40: the via where `vss2` lands on `ground2`
-  cc.CC.a: miller_ota.stk:461:21: one of `cc`'s terminals of "n"
-  rz.RZ.b: miller_ota.stk:462:21: one of `rz`'s terminals of "n"
-  strap.n.cc-rz/rz.RZ.b.via: miller_ota.stk:462:21: the via of the strap strap.n.cc-rz on one of `rz`'s terminals of "n"
-  strap.vss.ground-ground2/ground.pin: miller_ota.stk:469:9: the pin where the strap strap.vss.ground-ground2 lands on `ground`
-  strap.vss.ground-ground2/ground: miller_ota.stk:469:9: the via where the strap strap.vss.ground-ground2 lands on `ground`
-  strap.vss.ground-ground2/ground2.pin: miller_ota.stk:469:9: the pin where the strap strap.vss.ground-ground2 lands on `ground2`
-  strap.vss.ground-ground2/ground2: miller_ota.stk:469:9: the via where the strap strap.vss.ground-ground2 lands on `ground2`
-  strap.vss.ground2-ground3/ground2.pin: miller_ota.stk:470:9: the pin where the strap strap.vss.ground2-ground3 lands on `ground2`
-  strap.vss.ground2-ground3/ground2: miller_ota.stk:470:9: the via where the strap strap.vss.ground2-ground3 lands on `ground2`
-  strap.vss.ground2-ground3/ground3.pin: miller_ota.stk:470:9: the pin where the strap strap.vss.ground2-ground3 lands on `ground3`
-  strap.vss.ground2-ground3/ground3: miller_ota.stk:470:9: the via where the strap strap.vss.ground2-ground3 lands on `ground3`
-  cc.CC.b: miller_ota.stk:471:48: one of `cc`'s terminals of "out"
-  out_cc_cc: miller_ota.stk:471:22: the via where `out_cc` joins the strap strap.out.out_cc_cc-cc
+  vss2.top: miller_ota.stk:392:17: the end of `vss2` at the cell's top edge
+  vss2.bottom: miller_ota.stk:392:17: the end of `vss2` at the cell's bottom edge
+  ibias2.top: miller_ota.stk:393:17: the end of `ibias2` at the cell's top edge
+  out.top: miller_ota.stk:394:17: the end of `out` at the cell's top edge
+  out.bottom: miller_ota.stk:394:17: the end of `out` at the cell's bottom edge
+  vdd2.top: miller_ota.stk:395:17: the end of `vdd2` at the cell's top edge
+  vdd2.bottom: miller_ota.stk:395:17: the end of `vdd2` at the cell's bottom edge
+  source_0.vdd.sd.10: miller_ota.stk:413:21: one of `source_0`'s contacts of "vdd"
+  well2/source_0.vdd.sd.10: miller_ota.stk:413:21: the pin of `well2` where one of `source_0`'s contacts of "vdd" is strapped to it
+  source_0.vdd.sd.11: miller_ota.stk:413:21: one of `source_0`'s contacts of "vdd"
+  well2/source_0.vdd.sd.11: miller_ota.stk:413:21: the pin of `well2` where one of `source_0`'s contacts of "vdd" is strapped to it
+  source_0.vdd.sd.12: miller_ota.stk:413:21: one of `source_0`'s contacts of "vdd"
+  well2/source_0.vdd.sd.12: miller_ota.stk:413:21: the pin of `well2` where one of `source_0`'s contacts of "vdd" is strapped to it
+  source_0.vdd.sd.13: miller_ota.stk:413:21: one of `source_0`'s contacts of "vdd"
+  well2/source_0.vdd.sd.13: miller_ota.stk:413:21: the pin of `well2` where one of `source_0`'s contacts of "vdd" is strapped to it
+  source_0.vdd.sd.14: miller_ota.stk:413:21: one of `source_0`'s contacts of "vdd"
+  well2/source_0.vdd.sd.14: miller_ota.stk:413:21: the pin of `well2` where one of `source_0`'s contacts of "vdd" is strapped to it
+  source_0.vdd.sd.15: miller_ota.stk:413:21: one of `source_0`'s contacts of "vdd"
+  well2/source_0.vdd.sd.15: miller_ota.stk:413:21: the pin of `well2` where one of `source_0`'s contacts of "vdd" is strapped to it
+  source_0.vdd.sd.16: miller_ota.stk:413:21: one of `source_0`'s contacts of "vdd"
+  well2/source_0.vdd.sd.16: miller_ota.stk:413:21: the pin of `well2` where one of `source_0`'s contacts of "vdd" is strapped to it
+  source_0.vdd.sd.17: miller_ota.stk:413:21: one of `source_0`'s contacts of "vdd"
+  well2/source_0.vdd.sd.17: miller_ota.stk:413:21: the pin of `well2` where one of `source_0`'s contacts of "vdd" is strapped to it
+  source_0.vdd.sd.18: miller_ota.stk:413:21: one of `source_0`'s contacts of "vdd"
+  well2/source_0.vdd.sd.18: miller_ota.stk:413:21: the pin of `well2` where one of `source_0`'s contacts of "vdd" is strapped to it
+  source_0.vdd.sd.19: miller_ota.stk:413:21: one of `source_0`'s contacts of "vdd"
+  well2/source_0.vdd.sd.19: miller_ota.stk:413:21: the pin of `well2` where one of `source_0`'s contacts of "vdd" is strapped to it
+  vdd_link_well2: miller_ota.stk:414:21: the via where `vdd_link` lands on `well2`
+  vdd2@well2.pin: miller_ota.stk:415:21: the pin of `well2` where `vdd2` lands on `well2`
+  vdd2@well2: miller_ota.stk:415:21: the via where `vdd2` lands on `well2`
+  well2.left_end: miller_ota.stk:411:17: the pin at `well2`'s left end
+  source_0.out.sd.1: miller_ota.stk:418:54: one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.1.via: miller_ota.stk:418:54: the via of the wire of "out" on `t_out_source_0` over one of `source_0`'s contacts of "out"
+  source_0.out.sd.2: miller_ota.stk:418:54: one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.2.via: miller_ota.stk:418:54: the via of the wire of "out" on `t_out_source_0` over one of `source_0`'s contacts of "out"
+  source_0.out.sd.3: miller_ota.stk:418:54: one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.3.via: miller_ota.stk:418:54: the via of the wire of "out" on `t_out_source_0` over one of `source_0`'s contacts of "out"
+  source_0.out.sd.4: miller_ota.stk:418:54: one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.4.via: miller_ota.stk:418:54: the via of the wire of "out" on `t_out_source_0` over one of `source_0`'s contacts of "out"
+  source_0.out.sd.5: miller_ota.stk:418:54: one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.5.via: miller_ota.stk:418:54: the via of the wire of "out" on `t_out_source_0` over one of `source_0`'s contacts of "out"
+  source_0.out.sd.6: miller_ota.stk:418:54: one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.6.via: miller_ota.stk:418:54: the via of the wire of "out" on `t_out_source_0` over one of `source_0`'s contacts of "out"
+  source_0.out.sd.7: miller_ota.stk:418:54: one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.7.via: miller_ota.stk:418:54: the via of the wire of "out" on `t_out_source_0` over one of `source_0`'s contacts of "out"
+  source_0.out.sd.8: miller_ota.stk:418:54: one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.8.via: miller_ota.stk:418:54: the via of the wire of "out" on `t_out_source_0` over one of `source_0`'s contacts of "out"
+  source_0.out.sd.9: miller_ota.stk:418:54: one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.9.via: miller_ota.stk:418:54: the via of the wire of "out" on `t_out_source_0` over one of `source_0`'s contacts of "out"
+  out@t_out_source_0: miller_ota.stk:418:81: the landing of `out` on the wire of "out" on `t_out_source_0` among the sets in its brackets
+  source_0.ibias.gate.0: miller_ota.stk:424:26: one of `source_0`'s gate straps of "ibias"
+  t_ibias_source_0.ibias/source_0.ibias.gate.0.via: miller_ota.stk:424:26: the via of the wire of "ibias" on `t_ibias_source_0` over one of `source_0`'s gate straps of "ibias"
+  ibias_link_source: miller_ota.stk:423:25: the via where `ibias_link` joins the wire of "ibias" on `t_ibias_source_0`
+  ibias2@t_ibias_source_0: miller_ota.stk:424:51: the landing of `ibias2` on the wire of "ibias" on `t_ibias_source_0` among the sets in its brackets
+  vdd2@well_mid.pin: miller_ota.stk:427:41: the pin of `well_mid` where `vdd2` lands on `well_mid`
+  vdd2@well_mid: miller_ota.stk:427:41: the via where `vdd2` lands on `well_mid`
+  source_1.ibias.gate.0: miller_ota.stk:428:58: one of `source_1`'s gate straps of "ibias"
+  t_ibias_source_1.ibias/source_1.ibias.gate.0.via: miller_ota.stk:428:58: the via of the wire of "ibias" on `t_ibias_source_1` over one of `source_1`'s gate straps of "ibias"
+  ibias2@t_ibias_source_1: miller_ota.stk:428:83: the landing of `ibias2` on the wire of "ibias" on `t_ibias_source_1` among the sets in its brackets
+  source_1.out.sd.1: miller_ota.stk:430:54: one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.1.via: miller_ota.stk:430:54: the via of the wire of "out" on `t_out_source_1` over one of `source_1`'s contacts of "out"
+  source_1.out.sd.2: miller_ota.stk:430:54: one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.2.via: miller_ota.stk:430:54: the via of the wire of "out" on `t_out_source_1` over one of `source_1`'s contacts of "out"
+  source_1.out.sd.3: miller_ota.stk:430:54: one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.3.via: miller_ota.stk:430:54: the via of the wire of "out" on `t_out_source_1` over one of `source_1`'s contacts of "out"
+  source_1.out.sd.4: miller_ota.stk:430:54: one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.4.via: miller_ota.stk:430:54: the via of the wire of "out" on `t_out_source_1` over one of `source_1`'s contacts of "out"
+  source_1.out.sd.5: miller_ota.stk:430:54: one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.5.via: miller_ota.stk:430:54: the via of the wire of "out" on `t_out_source_1` over one of `source_1`'s contacts of "out"
+  source_1.out.sd.6: miller_ota.stk:430:54: one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.6.via: miller_ota.stk:430:54: the via of the wire of "out" on `t_out_source_1` over one of `source_1`'s contacts of "out"
+  source_1.out.sd.7: miller_ota.stk:430:54: one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.7.via: miller_ota.stk:430:54: the via of the wire of "out" on `t_out_source_1` over one of `source_1`'s contacts of "out"
+  source_1.out.sd.8: miller_ota.stk:430:54: one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.8.via: miller_ota.stk:430:54: the via of the wire of "out" on `t_out_source_1` over one of `source_1`'s contacts of "out"
+  source_1.out.sd.9: miller_ota.stk:430:54: one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.9.via: miller_ota.stk:430:54: the via of the wire of "out" on `t_out_source_1` over one of `source_1`'s contacts of "out"
+  out@t_out_source_1: miller_ota.stk:430:81: the landing of `out` on the wire of "out" on `t_out_source_1` among the sets in its brackets
+  source_1.vdd.sd.10: miller_ota.stk:431:44: one of `source_1`'s contacts of "vdd"
+  well_bottom/source_1.vdd.sd.10: miller_ota.stk:431:44: the pin of `well_bottom` where one of `source_1`'s contacts of "vdd" is strapped to it
+  source_1.vdd.sd.11: miller_ota.stk:431:44: one of `source_1`'s contacts of "vdd"
+  well_bottom/source_1.vdd.sd.11: miller_ota.stk:431:44: the pin of `well_bottom` where one of `source_1`'s contacts of "vdd" is strapped to it
+  source_1.vdd.sd.12: miller_ota.stk:431:44: one of `source_1`'s contacts of "vdd"
+  well_bottom/source_1.vdd.sd.12: miller_ota.stk:431:44: the pin of `well_bottom` where one of `source_1`'s contacts of "vdd" is strapped to it
+  source_1.vdd.sd.13: miller_ota.stk:431:44: one of `source_1`'s contacts of "vdd"
+  well_bottom/source_1.vdd.sd.13: miller_ota.stk:431:44: the pin of `well_bottom` where one of `source_1`'s contacts of "vdd" is strapped to it
+  source_1.vdd.sd.14: miller_ota.stk:431:44: one of `source_1`'s contacts of "vdd"
+  well_bottom/source_1.vdd.sd.14: miller_ota.stk:431:44: the pin of `well_bottom` where one of `source_1`'s contacts of "vdd" is strapped to it
+  source_1.vdd.sd.15: miller_ota.stk:431:44: one of `source_1`'s contacts of "vdd"
+  well_bottom/source_1.vdd.sd.15: miller_ota.stk:431:44: the pin of `well_bottom` where one of `source_1`'s contacts of "vdd" is strapped to it
+  source_1.vdd.sd.16: miller_ota.stk:431:44: one of `source_1`'s contacts of "vdd"
+  well_bottom/source_1.vdd.sd.16: miller_ota.stk:431:44: the pin of `well_bottom` where one of `source_1`'s contacts of "vdd" is strapped to it
+  source_1.vdd.sd.17: miller_ota.stk:431:44: one of `source_1`'s contacts of "vdd"
+  well_bottom/source_1.vdd.sd.17: miller_ota.stk:431:44: the pin of `well_bottom` where one of `source_1`'s contacts of "vdd" is strapped to it
+  source_1.vdd.sd.18: miller_ota.stk:431:44: one of `source_1`'s contacts of "vdd"
+  well_bottom/source_1.vdd.sd.18: miller_ota.stk:431:44: the pin of `well_bottom` where one of `source_1`'s contacts of "vdd" is strapped to it
+  source_1.vdd.sd.19: miller_ota.stk:431:44: one of `source_1`'s contacts of "vdd"
+  well_bottom/source_1.vdd.sd.19: miller_ota.stk:431:44: the pin of `well_bottom` where one of `source_1`'s contacts of "vdd" is strapped to it
+  vdd2@well_bottom.pin: miller_ota.stk:431:71: the pin of `well_bottom` where `vdd2` lands on `well_bottom`
+  vdd2@well_bottom: miller_ota.stk:431:71: the via where `vdd2` lands on `well_bottom`
+  driver_0.vss.sd.7: miller_ota.stk:432:43: one of `driver_0`'s contacts of "vss"
+  substrate2/driver_0.vss.sd.7: miller_ota.stk:432:43: the pin of `substrate2` where one of `driver_0`'s contacts of "vss" is strapped to it
+  driver_0.vss.sd.8: miller_ota.stk:432:43: one of `driver_0`'s contacts of "vss"
+  substrate2/driver_0.vss.sd.8: miller_ota.stk:432:43: the pin of `substrate2` where one of `driver_0`'s contacts of "vss" is strapped to it
+  driver_0.vss.sd.9: miller_ota.stk:432:43: one of `driver_0`'s contacts of "vss"
+  substrate2/driver_0.vss.sd.9: miller_ota.stk:432:43: the pin of `substrate2` where one of `driver_0`'s contacts of "vss" is strapped to it
+  driver_0.vss.sd.10: miller_ota.stk:432:43: one of `driver_0`'s contacts of "vss"
+  substrate2/driver_0.vss.sd.10: miller_ota.stk:432:43: the pin of `substrate2` where one of `driver_0`'s contacts of "vss" is strapped to it
+  driver_0.vss.sd.11: miller_ota.stk:432:43: one of `driver_0`'s contacts of "vss"
+  substrate2/driver_0.vss.sd.11: miller_ota.stk:432:43: the pin of `substrate2` where one of `driver_0`'s contacts of "vss" is strapped to it
+  driver_0.vss.sd.12: miller_ota.stk:432:43: one of `driver_0`'s contacts of "vss"
+  substrate2/driver_0.vss.sd.12: miller_ota.stk:432:43: the pin of `substrate2` where one of `driver_0`'s contacts of "vss" is strapped to it
+  driver_0.vss.sd.13: miller_ota.stk:432:43: one of `driver_0`'s contacts of "vss"
+  substrate2/driver_0.vss.sd.13: miller_ota.stk:432:43: the pin of `substrate2` where one of `driver_0`'s contacts of "vss" is strapped to it
+  vss2@substrate2.pin: miller_ota.stk:432:70: the pin of `substrate2` where `vss2` lands on `substrate2`
+  vss2@substrate2: miller_ota.stk:432:70: the via where `vss2` lands on `substrate2`
+  driver_0.out.sd.1: miller_ota.stk:434:34: one of `driver_0`'s contacts of "out"
+  t_out_driver_0.out.driver_0/driver_0.out.sd.1.via: miller_ota.stk:434:34: the via of the wire of "out" on `t_out_driver_0` over one of `driver_0`'s contacts of "out"
+  driver_0.out.sd.2: miller_ota.stk:434:34: one of `driver_0`'s contacts of "out"
+  t_out_driver_0.out.driver_0/driver_0.out.sd.2.via: miller_ota.stk:434:34: the via of the wire of "out" on `t_out_driver_0` over one of `driver_0`'s contacts of "out"
+  driver_0.out.sd.3: miller_ota.stk:434:34: one of `driver_0`'s contacts of "out"
+  t_out_driver_0.out.driver_0/driver_0.out.sd.3.via: miller_ota.stk:434:34: the via of the wire of "out" on `t_out_driver_0` over one of `driver_0`'s contacts of "out"
+  driver_0.out.sd.4: miller_ota.stk:434:34: one of `driver_0`'s contacts of "out"
+  t_out_driver_0.out.driver_0/driver_0.out.sd.4.via: miller_ota.stk:434:34: the via of the wire of "out" on `t_out_driver_0` over one of `driver_0`'s contacts of "out"
+  driver_0.out.sd.5: miller_ota.stk:434:34: one of `driver_0`'s contacts of "out"
+  t_out_driver_0.out.driver_0/driver_0.out.sd.5.via: miller_ota.stk:434:34: the via of the wire of "out" on `t_out_driver_0` over one of `driver_0`'s contacts of "out"
+  driver_0.out.sd.6: miller_ota.stk:434:34: one of `driver_0`'s contacts of "out"
+  t_out_driver_0.out.driver_0/driver_0.out.sd.6.via: miller_ota.stk:434:34: the via of the wire of "out" on `t_out_driver_0` over one of `driver_0`'s contacts of "out"
+  out_lane@t_out_driver_0: miller_ota.stk:434:67: the via where `out_lane` joins the wire of "out" on `t_out_driver_0`
+  out@t_out_driver_0: miller_ota.stk:434:61: the landing of `out` on the wire of "out" on `t_out_driver_0` among the sets in its brackets
+  out_cc_driver: miller_ota.stk:435:43: the junction where `out_cc` joins the wire of "out" on `t_out_driver_0`
+  driver_0.y.gate.0: miller_ota.stk:439:61: one of `driver_0`'s gate straps of "y"
+  t_y_driver_0.y.y_link_driver/driver_0.y.gate.0.via: miller_ota.stk:439:61: the via of the wire of "y" on `t_y_driver_0` over one of `driver_0`'s gate straps of "y"
+  y_link_driver: miller_ota.stk:439:31: the via where `y_link` joins the wire of "y" on `t_y_driver_0`
+  y_rz@t_y_driver_0: miller_ota.stk:439:82: the via where `y_rz` joins the wire of "y" on `t_y_driver_0`
+  rz.RZ.a: miller_ota.stk:440:37: one of `rz`'s terminals of "y"
+  vss2@ground2.pin: miller_ota.stk:442:40: the pin of `ground2` where `vss2` lands on `ground2`
+  vss2@ground2: miller_ota.stk:442:40: the via where `vss2` lands on `ground2`
+  cc.CC.a: miller_ota.stk:463:21: one of `cc`'s terminals of "n"
+  rz.RZ.b: miller_ota.stk:464:21: one of `rz`'s terminals of "n"
+  strap.n.cc-rz/rz.RZ.b.via: miller_ota.stk:464:21: the via of the strap strap.n.cc-rz on one of `rz`'s terminals of "n"
+  strap.vss.ground-ground2/ground.pin: miller_ota.stk:471:9: the pin where the strap strap.vss.ground-ground2 lands on `ground`
+  strap.vss.ground-ground2/ground: miller_ota.stk:471:9: the via where the strap strap.vss.ground-ground2 lands on `ground`
+  strap.vss.ground-ground2/ground2.pin: miller_ota.stk:471:9: the pin where the strap strap.vss.ground-ground2 lands on `ground2`
+  strap.vss.ground-ground2/ground2: miller_ota.stk:471:9: the via where the strap strap.vss.ground-ground2 lands on `ground2`
+  strap.vss.ground2-ground3/ground2.pin: miller_ota.stk:472:9: the pin where the strap strap.vss.ground2-ground3 lands on `ground2`
+  strap.vss.ground2-ground3/ground2: miller_ota.stk:472:9: the via where the strap strap.vss.ground2-ground3 lands on `ground2`
+  strap.vss.ground2-ground3/ground3.pin: miller_ota.stk:472:9: the pin where the strap strap.vss.ground2-ground3 lands on `ground3`
+  strap.vss.ground2-ground3/ground3: miller_ota.stk:472:9: the via where the strap strap.vss.ground2-ground3 lands on `ground3`
+  cc.CC.b: miller_ota.stk:473:48: one of `cc`'s terminals of "out"
+  out_cc_cc: miller_ota.stk:473:22: the via where `out_cc` joins the strap strap.out.out_cc_cc-cc
   vss_left/substrate-top: miller_ota.stk:10:17: a piece of `vss_left`
   vss_left/mid-substrate: miller_ota.stk:10:17: a piece of `vss_left`
   vss_left/ground-mid: miller_ota.stk:10:17: a piece of `vss_left`
@@ -1978,107 +1978,107 @@ provenance:
   strap.x.load1-load1.gate/load1.x.sd.4-load1.x.gate.0: miller_ota.stk:143:17: a piece of the diode strap.x.load1-load1.gate's bus
   strap.x.load2-load2.gate/load2.x.sd.4: miller_ota.stk:144:28: the diode strap.x.load2-load2.gate's strap from one of `load2`'s contacts of "x" to its gate straps
   strap.x.load2-load2.gate/load2.x.gate.0-load2.x.sd.4: miller_ota.stk:144:17: a piece of the diode strap.x.load2-load2.gate's bus
-  vss2/substrate2-top: miller_ota.stk:391:17: a piece of `vss2`
-  vss2/ground2-substrate2: miller_ota.stk:391:17: a piece of `vss2`
-  vss2/bottom-ground2: miller_ota.stk:391:17: a piece of `vss2`
-  ibias2/t_ibias_source_0-top: miller_ota.stk:392:17: a piece of `ibias2`
-  ibias2/t_ibias_source_1-t_ibias_source_0: miller_ota.stk:392:17: a piece of `ibias2`
-  out/t_out_source_0-top: miller_ota.stk:393:17: a piece of `out`
-  out/t_out_source_1-t_out_source_0: miller_ota.stk:393:17: a piece of `out`
-  out/t_out_driver_0-t_out_source_1: miller_ota.stk:393:17: a piece of `out`
-  out/bottom-t_out_driver_0: miller_ota.stk:393:17: a piece of `out`
-  vdd2/well2-top: miller_ota.stk:394:17: a piece of `vdd2`
-  vdd2/well_mid-well2: miller_ota.stk:394:17: a piece of `vdd2`
-  vdd2/well_bottom-well_mid: miller_ota.stk:394:17: a piece of `vdd2`
-  vdd2/bottom-well_bottom: miller_ota.stk:394:17: a piece of `vdd2`
-  out_cc/t_out_driver_0-cc: miller_ota.stk:406:17: a piece of `out_cc`
-  well2/source_0.vdd.sd.10.strap: miller_ota.stk:412:21: the strap on m1 from one of `source_0`'s contacts of "vdd" to `well2`
-  well2/source_0.vdd.sd.11.strap: miller_ota.stk:412:21: the strap on m1 from one of `source_0`'s contacts of "vdd" to `well2`
-  well2/source_0.vdd.sd.12.strap: miller_ota.stk:412:21: the strap on m1 from one of `source_0`'s contacts of "vdd" to `well2`
-  well2/source_0.vdd.sd.13.strap: miller_ota.stk:412:21: the strap on m1 from one of `source_0`'s contacts of "vdd" to `well2`
-  well2/source_0.vdd.sd.14.strap: miller_ota.stk:412:21: the strap on m1 from one of `source_0`'s contacts of "vdd" to `well2`
-  well2/source_0.vdd.sd.15.strap: miller_ota.stk:412:21: the strap on m1 from one of `source_0`'s contacts of "vdd" to `well2`
-  well2/source_0.vdd.sd.16.strap: miller_ota.stk:412:21: the strap on m1 from one of `source_0`'s contacts of "vdd" to `well2`
-  well2/source_0.vdd.sd.17.strap: miller_ota.stk:412:21: the strap on m1 from one of `source_0`'s contacts of "vdd" to `well2`
-  well2/source_0.vdd.sd.18.strap: miller_ota.stk:412:21: the strap on m1 from one of `source_0`'s contacts of "vdd" to `well2`
-  well2/source_0.vdd.sd.19.strap: miller_ota.stk:412:21: the strap on m1 from one of `source_0`'s contacts of "vdd" to `well2`
-  well2/left_end-vdd_link: miller_ota.stk:410:17: `well2`'s metal taken on beyond its left end
-  t_out_source_0.out/source_0.out.sd.1.escape: miller_ota.stk:417:54: the escape from one of `source_0`'s contacts of "out" to the wire of "out" on `t_out_source_0`
-  t_out_source_0.out/source_0.out.sd.2.escape: miller_ota.stk:417:54: the escape from one of `source_0`'s contacts of "out" to the wire of "out" on `t_out_source_0`
-  t_out_source_0.out/source_0.out.sd.3.escape: miller_ota.stk:417:54: the escape from one of `source_0`'s contacts of "out" to the wire of "out" on `t_out_source_0`
-  t_out_source_0.out/source_0.out.sd.4.escape: miller_ota.stk:417:54: the escape from one of `source_0`'s contacts of "out" to the wire of "out" on `t_out_source_0`
-  t_out_source_0.out/source_0.out.sd.5.escape: miller_ota.stk:417:54: the escape from one of `source_0`'s contacts of "out" to the wire of "out" on `t_out_source_0`
-  t_out_source_0.out/source_0.out.sd.6.escape: miller_ota.stk:417:54: the escape from one of `source_0`'s contacts of "out" to the wire of "out" on `t_out_source_0`
-  t_out_source_0.out/source_0.out.sd.7.escape: miller_ota.stk:417:54: the escape from one of `source_0`'s contacts of "out" to the wire of "out" on `t_out_source_0`
-  t_out_source_0.out/source_0.out.sd.8.escape: miller_ota.stk:417:54: the escape from one of `source_0`'s contacts of "out" to the wire of "out" on `t_out_source_0`
-  t_out_source_0.out/source_0.out.sd.9.escape: miller_ota.stk:417:54: the escape from one of `source_0`'s contacts of "out" to the wire of "out" on `t_out_source_0`
-  t_out_source_0.out/source_0.out.sd.1-source_0.out.sd.2: miller_ota.stk:417:41: a piece of the wire of "out" on `t_out_source_0`
-  t_out_source_0.out/source_0.out.sd.2-source_0.out.sd.3: miller_ota.stk:417:41: a piece of the wire of "out" on `t_out_source_0`
-  t_out_source_0.out/source_0.out.sd.3-source_0.out.sd.4: miller_ota.stk:417:41: a piece of the wire of "out" on `t_out_source_0`
-  t_out_source_0.out/source_0.out.sd.4-source_0.out.sd.5: miller_ota.stk:417:41: a piece of the wire of "out" on `t_out_source_0`
-  t_out_source_0.out/source_0.out.sd.5-source_0.out.sd.6: miller_ota.stk:417:41: a piece of the wire of "out" on `t_out_source_0`
-  t_out_source_0.out/source_0.out.sd.6-source_0.out.sd.7: miller_ota.stk:417:41: a piece of the wire of "out" on `t_out_source_0`
-  t_out_source_0.out/source_0.out.sd.7-source_0.out.sd.8: miller_ota.stk:417:41: a piece of the wire of "out" on `t_out_source_0`
-  t_out_source_0.out/source_0.out.sd.8-source_0.out.sd.9: miller_ota.stk:417:41: a piece of the wire of "out" on `t_out_source_0`
-  t_ibias_source_0.ibias/source_0.ibias.gate.0.escape: miller_ota.stk:423:26: the escape from one of `source_0`'s gate straps of "ibias" to the wire of "ibias" on `t_ibias_source_0`
-  t_ibias_source_0.ibias/ibias_link-source_0.ibias.gate.0: miller_ota.stk:420:21: a piece of the wire of "ibias" on `t_ibias_source_0`
-  t_ibias_source_1.ibias/source_1.ibias.gate.0.escape: miller_ota.stk:427:58: the escape from one of `source_1`'s gate straps of "ibias" to the wire of "ibias" on `t_ibias_source_1`
-  t_out_source_1.out/source_1.out.sd.1.escape: miller_ota.stk:429:54: the escape from one of `source_1`'s contacts of "out" to the wire of "out" on `t_out_source_1`
-  t_out_source_1.out/source_1.out.sd.2.escape: miller_ota.stk:429:54: the escape from one of `source_1`'s contacts of "out" to the wire of "out" on `t_out_source_1`
-  t_out_source_1.out/source_1.out.sd.3.escape: miller_ota.stk:429:54: the escape from one of `source_1`'s contacts of "out" to the wire of "out" on `t_out_source_1`
-  t_out_source_1.out/source_1.out.sd.4.escape: miller_ota.stk:429:54: the escape from one of `source_1`'s contacts of "out" to the wire of "out" on `t_out_source_1`
-  t_out_source_1.out/source_1.out.sd.5.escape: miller_ota.stk:429:54: the escape from one of `source_1`'s contacts of "out" to the wire of "out" on `t_out_source_1`
-  t_out_source_1.out/source_1.out.sd.6.escape: miller_ota.stk:429:54: the escape from one of `source_1`'s contacts of "out" to the wire of "out" on `t_out_source_1`
-  t_out_source_1.out/source_1.out.sd.7.escape: miller_ota.stk:429:54: the escape from one of `source_1`'s contacts of "out" to the wire of "out" on `t_out_source_1`
-  t_out_source_1.out/source_1.out.sd.8.escape: miller_ota.stk:429:54: the escape from one of `source_1`'s contacts of "out" to the wire of "out" on `t_out_source_1`
-  t_out_source_1.out/source_1.out.sd.9.escape: miller_ota.stk:429:54: the escape from one of `source_1`'s contacts of "out" to the wire of "out" on `t_out_source_1`
-  t_out_source_1.out/source_1.out.sd.1-source_1.out.sd.2: miller_ota.stk:429:41: a piece of the wire of "out" on `t_out_source_1`
-  t_out_source_1.out/source_1.out.sd.2-source_1.out.sd.3: miller_ota.stk:429:41: a piece of the wire of "out" on `t_out_source_1`
-  t_out_source_1.out/source_1.out.sd.3-source_1.out.sd.4: miller_ota.stk:429:41: a piece of the wire of "out" on `t_out_source_1`
-  t_out_source_1.out/source_1.out.sd.4-source_1.out.sd.5: miller_ota.stk:429:41: a piece of the wire of "out" on `t_out_source_1`
-  t_out_source_1.out/source_1.out.sd.5-source_1.out.sd.6: miller_ota.stk:429:41: a piece of the wire of "out" on `t_out_source_1`
-  t_out_source_1.out/source_1.out.sd.6-source_1.out.sd.7: miller_ota.stk:429:41: a piece of the wire of "out" on `t_out_source_1`
-  t_out_source_1.out/source_1.out.sd.7-source_1.out.sd.8: miller_ota.stk:429:41: a piece of the wire of "out" on `t_out_source_1`
-  t_out_source_1.out/source_1.out.sd.8-source_1.out.sd.9: miller_ota.stk:429:41: a piece of the wire of "out" on `t_out_source_1`
-  well_bottom/source_1.vdd.sd.10.strap: miller_ota.stk:430:44: the strap on m1 from one of `source_1`'s contacts of "vdd" to `well_bottom`
-  well_bottom/source_1.vdd.sd.11.strap: miller_ota.stk:430:44: the strap on m1 from one of `source_1`'s contacts of "vdd" to `well_bottom`
-  well_bottom/source_1.vdd.sd.12.strap: miller_ota.stk:430:44: the strap on m1 from one of `source_1`'s contacts of "vdd" to `well_bottom`
-  well_bottom/source_1.vdd.sd.13.strap: miller_ota.stk:430:44: the strap on m1 from one of `source_1`'s contacts of "vdd" to `well_bottom`
-  well_bottom/source_1.vdd.sd.14.strap: miller_ota.stk:430:44: the strap on m1 from one of `source_1`'s contacts of "vdd" to `well_bottom`
-  well_bottom/source_1.vdd.sd.15.strap: miller_ota.stk:430:44: the strap on m1 from one of `source_1`'s contacts of "vdd" to `well_bottom`
-  well_bottom/source_1.vdd.sd.16.strap: miller_ota.stk:430:44: the strap on m1 from one of `source_1`'s contacts of "vdd" to `well_bottom`
-  well_bottom/source_1.vdd.sd.17.strap: miller_ota.stk:430:44: the strap on m1 from one of `source_1`'s contacts of "vdd" to `well_bottom`
-  well_bottom/source_1.vdd.sd.18.strap: miller_ota.stk:430:44: the strap on m1 from one of `source_1`'s contacts of "vdd" to `well_bottom`
-  well_bottom/source_1.vdd.sd.19.strap: miller_ota.stk:430:44: the strap on m1 from one of `source_1`'s contacts of "vdd" to `well_bottom`
-  substrate2/driver_0.vss.sd.7.strap: miller_ota.stk:431:43: the strap on m1 from one of `driver_0`'s contacts of "vss" to `substrate2`
-  substrate2/driver_0.vss.sd.8.strap: miller_ota.stk:431:43: the strap on m1 from one of `driver_0`'s contacts of "vss" to `substrate2`
-  substrate2/driver_0.vss.sd.9.strap: miller_ota.stk:431:43: the strap on m1 from one of `driver_0`'s contacts of "vss" to `substrate2`
-  substrate2/driver_0.vss.sd.10.strap: miller_ota.stk:431:43: the strap on m1 from one of `driver_0`'s contacts of "vss" to `substrate2`
-  substrate2/driver_0.vss.sd.11.strap: miller_ota.stk:431:43: the strap on m1 from one of `driver_0`'s contacts of "vss" to `substrate2`
-  substrate2/driver_0.vss.sd.12.strap: miller_ota.stk:431:43: the strap on m1 from one of `driver_0`'s contacts of "vss" to `substrate2`
-  substrate2/driver_0.vss.sd.13.strap: miller_ota.stk:431:43: the strap on m1 from one of `driver_0`'s contacts of "vss" to `substrate2`
-  t_out_driver_0.out.driver_0/driver_0.out.sd.1.escape: miller_ota.stk:433:34: the escape from one of `driver_0`'s contacts of "out" to the wire of "out" on `t_out_driver_0`
-  t_out_driver_0.out.driver_0/driver_0.out.sd.2.escape: miller_ota.stk:433:34: the escape from one of `driver_0`'s contacts of "out" to the wire of "out" on `t_out_driver_0`
-  t_out_driver_0.out.driver_0/driver_0.out.sd.3.escape: miller_ota.stk:433:34: the escape from one of `driver_0`'s contacts of "out" to the wire of "out" on `t_out_driver_0`
-  t_out_driver_0.out.driver_0/driver_0.out.sd.4.escape: miller_ota.stk:433:34: the escape from one of `driver_0`'s contacts of "out" to the wire of "out" on `t_out_driver_0`
-  t_out_driver_0.out.driver_0/driver_0.out.sd.5.escape: miller_ota.stk:433:34: the escape from one of `driver_0`'s contacts of "out" to the wire of "out" on `t_out_driver_0`
-  t_out_driver_0.out.driver_0/driver_0.out.sd.6.escape: miller_ota.stk:433:34: the escape from one of `driver_0`'s contacts of "out" to the wire of "out" on `t_out_driver_0`
-  t_out_driver_0.out.driver_0/driver_0.out.sd.1-driver_0.out.sd.2: miller_ota.stk:433:21: a piece of the wire of "out" on `t_out_driver_0`
-  t_out_driver_0.out.driver_0/driver_0.out.sd.2-driver_0.out.sd.3: miller_ota.stk:433:21: a piece of the wire of "out" on `t_out_driver_0`
-  t_out_driver_0.out.driver_0/driver_0.out.sd.3-driver_0.out.sd.4: miller_ota.stk:433:21: a piece of the wire of "out" on `t_out_driver_0`
-  t_out_driver_0.out.driver_0/driver_0.out.sd.4-driver_0.out.sd.5: miller_ota.stk:433:21: a piece of the wire of "out" on `t_out_driver_0`
-  t_out_driver_0.out.driver_0/driver_0.out.sd.5-driver_0.out.sd.6: miller_ota.stk:433:21: a piece of the wire of "out" on `t_out_driver_0`
-  t_out_driver_0.out.driver_0/driver_0.out.sd.6-out_lane: miller_ota.stk:433:21: a piece of the wire of "out" on `t_out_driver_0`
-  t_out_driver_0.out.out_lane/out_lane-out_cc: miller_ota.stk:434:21: a piece of the wire of "out" on `t_out_driver_0`
-  t_y_driver_0.y.y_link_driver/driver_0.y.gate.0.escape: miller_ota.stk:438:61: the escape from one of `driver_0`'s gate straps of "y" to the wire of "y" on `t_y_driver_0`
-  t_y_driver_0.y.y_link_driver/y_link-driver_0.y.gate.0: miller_ota.stk:438:21: a piece of the wire of "y" on `t_y_driver_0`
-  t_y_driver_0.y.y_link_driver/driver_0.y.gate.0-y_rz: miller_ota.stk:438:21: a piece of the wire of "y" on `t_y_driver_0`
-  t_y_driver_0.y.y_rz/y_rz-rz.RZ.a: miller_ota.stk:439:21: a piece of the wire of "y" on `t_y_driver_0`
-  strap.n.cc-rz/rz.RZ.b-cc.CC.a: miller_ota.stk:459:17: the piece of the strap strap.n.cc-rz from one of `rz`'s terminals of "n" up to the one of `cc`'s terminals of "n" that faces it
-  strap.vss.ground-ground2/ground-vss_right: miller_ota.stk:469:9: a piece of the strap strap.vss.ground-ground2
-  strap.vss.ground-ground2/vss_right-ground2: miller_ota.stk:469:9: a piece of the strap strap.vss.ground-ground2
-  strap.vss.ground2-ground3/ground2-ground3: miller_ota.stk:470:9: a piece of the strap strap.vss.ground2-ground3
-  strap.out.out_cc_cc-cc/out_cc-cc.CC.b: miller_ota.stk:471:9: a piece of the strap strap.out.out_cc_cc-cc
+  vss2/substrate2-top: miller_ota.stk:392:17: a piece of `vss2`
+  vss2/ground2-substrate2: miller_ota.stk:392:17: a piece of `vss2`
+  vss2/bottom-ground2: miller_ota.stk:392:17: a piece of `vss2`
+  ibias2/t_ibias_source_0-top: miller_ota.stk:393:17: a piece of `ibias2`
+  ibias2/t_ibias_source_1-t_ibias_source_0: miller_ota.stk:393:17: a piece of `ibias2`
+  out/t_out_source_0-top: miller_ota.stk:394:17: a piece of `out`
+  out/t_out_source_1-t_out_source_0: miller_ota.stk:394:17: a piece of `out`
+  out/t_out_driver_0-t_out_source_1: miller_ota.stk:394:17: a piece of `out`
+  out/bottom-t_out_driver_0: miller_ota.stk:394:17: a piece of `out`
+  vdd2/well2-top: miller_ota.stk:395:17: a piece of `vdd2`
+  vdd2/well_mid-well2: miller_ota.stk:395:17: a piece of `vdd2`
+  vdd2/well_bottom-well_mid: miller_ota.stk:395:17: a piece of `vdd2`
+  vdd2/bottom-well_bottom: miller_ota.stk:395:17: a piece of `vdd2`
+  out_cc/t_out_driver_0-cc: miller_ota.stk:407:17: a piece of `out_cc`
+  well2/source_0.vdd.sd.10.strap: miller_ota.stk:413:21: the strap on m1 from one of `source_0`'s contacts of "vdd" to `well2`
+  well2/source_0.vdd.sd.11.strap: miller_ota.stk:413:21: the strap on m1 from one of `source_0`'s contacts of "vdd" to `well2`
+  well2/source_0.vdd.sd.12.strap: miller_ota.stk:413:21: the strap on m1 from one of `source_0`'s contacts of "vdd" to `well2`
+  well2/source_0.vdd.sd.13.strap: miller_ota.stk:413:21: the strap on m1 from one of `source_0`'s contacts of "vdd" to `well2`
+  well2/source_0.vdd.sd.14.strap: miller_ota.stk:413:21: the strap on m1 from one of `source_0`'s contacts of "vdd" to `well2`
+  well2/source_0.vdd.sd.15.strap: miller_ota.stk:413:21: the strap on m1 from one of `source_0`'s contacts of "vdd" to `well2`
+  well2/source_0.vdd.sd.16.strap: miller_ota.stk:413:21: the strap on m1 from one of `source_0`'s contacts of "vdd" to `well2`
+  well2/source_0.vdd.sd.17.strap: miller_ota.stk:413:21: the strap on m1 from one of `source_0`'s contacts of "vdd" to `well2`
+  well2/source_0.vdd.sd.18.strap: miller_ota.stk:413:21: the strap on m1 from one of `source_0`'s contacts of "vdd" to `well2`
+  well2/source_0.vdd.sd.19.strap: miller_ota.stk:413:21: the strap on m1 from one of `source_0`'s contacts of "vdd" to `well2`
+  well2/left_end-vdd_link: miller_ota.stk:411:17: `well2`'s metal taken on beyond its left end
+  t_out_source_0.out/source_0.out.sd.1.escape: miller_ota.stk:418:54: the escape from one of `source_0`'s contacts of "out" to the wire of "out" on `t_out_source_0`
+  t_out_source_0.out/source_0.out.sd.2.escape: miller_ota.stk:418:54: the escape from one of `source_0`'s contacts of "out" to the wire of "out" on `t_out_source_0`
+  t_out_source_0.out/source_0.out.sd.3.escape: miller_ota.stk:418:54: the escape from one of `source_0`'s contacts of "out" to the wire of "out" on `t_out_source_0`
+  t_out_source_0.out/source_0.out.sd.4.escape: miller_ota.stk:418:54: the escape from one of `source_0`'s contacts of "out" to the wire of "out" on `t_out_source_0`
+  t_out_source_0.out/source_0.out.sd.5.escape: miller_ota.stk:418:54: the escape from one of `source_0`'s contacts of "out" to the wire of "out" on `t_out_source_0`
+  t_out_source_0.out/source_0.out.sd.6.escape: miller_ota.stk:418:54: the escape from one of `source_0`'s contacts of "out" to the wire of "out" on `t_out_source_0`
+  t_out_source_0.out/source_0.out.sd.7.escape: miller_ota.stk:418:54: the escape from one of `source_0`'s contacts of "out" to the wire of "out" on `t_out_source_0`
+  t_out_source_0.out/source_0.out.sd.8.escape: miller_ota.stk:418:54: the escape from one of `source_0`'s contacts of "out" to the wire of "out" on `t_out_source_0`
+  t_out_source_0.out/source_0.out.sd.9.escape: miller_ota.stk:418:54: the escape from one of `source_0`'s contacts of "out" to the wire of "out" on `t_out_source_0`
+  t_out_source_0.out/source_0.out.sd.1-source_0.out.sd.2: miller_ota.stk:418:41: a piece of the wire of "out" on `t_out_source_0`
+  t_out_source_0.out/source_0.out.sd.2-source_0.out.sd.3: miller_ota.stk:418:41: a piece of the wire of "out" on `t_out_source_0`
+  t_out_source_0.out/source_0.out.sd.3-source_0.out.sd.4: miller_ota.stk:418:41: a piece of the wire of "out" on `t_out_source_0`
+  t_out_source_0.out/source_0.out.sd.4-source_0.out.sd.5: miller_ota.stk:418:41: a piece of the wire of "out" on `t_out_source_0`
+  t_out_source_0.out/source_0.out.sd.5-source_0.out.sd.6: miller_ota.stk:418:41: a piece of the wire of "out" on `t_out_source_0`
+  t_out_source_0.out/source_0.out.sd.6-source_0.out.sd.7: miller_ota.stk:418:41: a piece of the wire of "out" on `t_out_source_0`
+  t_out_source_0.out/source_0.out.sd.7-source_0.out.sd.8: miller_ota.stk:418:41: a piece of the wire of "out" on `t_out_source_0`
+  t_out_source_0.out/source_0.out.sd.8-source_0.out.sd.9: miller_ota.stk:418:41: a piece of the wire of "out" on `t_out_source_0`
+  t_ibias_source_0.ibias/source_0.ibias.gate.0.escape: miller_ota.stk:424:26: the escape from one of `source_0`'s gate straps of "ibias" to the wire of "ibias" on `t_ibias_source_0`
+  t_ibias_source_0.ibias/ibias_link-source_0.ibias.gate.0: miller_ota.stk:421:21: a piece of the wire of "ibias" on `t_ibias_source_0`
+  t_ibias_source_1.ibias/source_1.ibias.gate.0.escape: miller_ota.stk:428:58: the escape from one of `source_1`'s gate straps of "ibias" to the wire of "ibias" on `t_ibias_source_1`
+  t_out_source_1.out/source_1.out.sd.1.escape: miller_ota.stk:430:54: the escape from one of `source_1`'s contacts of "out" to the wire of "out" on `t_out_source_1`
+  t_out_source_1.out/source_1.out.sd.2.escape: miller_ota.stk:430:54: the escape from one of `source_1`'s contacts of "out" to the wire of "out" on `t_out_source_1`
+  t_out_source_1.out/source_1.out.sd.3.escape: miller_ota.stk:430:54: the escape from one of `source_1`'s contacts of "out" to the wire of "out" on `t_out_source_1`
+  t_out_source_1.out/source_1.out.sd.4.escape: miller_ota.stk:430:54: the escape from one of `source_1`'s contacts of "out" to the wire of "out" on `t_out_source_1`
+  t_out_source_1.out/source_1.out.sd.5.escape: miller_ota.stk:430:54: the escape from one of `source_1`'s contacts of "out" to the wire of "out" on `t_out_source_1`
+  t_out_source_1.out/source_1.out.sd.6.escape: miller_ota.stk:430:54: the escape from one of `source_1`'s contacts of "out" to the wire of "out" on `t_out_source_1`
+  t_out_source_1.out/source_1.out.sd.7.escape: miller_ota.stk:430:54: the escape from one of `source_1`'s contacts of "out" to the wire of "out" on `t_out_source_1`
+  t_out_source_1.out/source_1.out.sd.8.escape: miller_ota.stk:430:54: the escape from one of `source_1`'s contacts of "out" to the wire of "out" on `t_out_source_1`
+  t_out_source_1.out/source_1.out.sd.9.escape: miller_ota.stk:430:54: the escape from one of `source_1`'s contacts of "out" to the wire of "out" on `t_out_source_1`
+  t_out_source_1.out/source_1.out.sd.1-source_1.out.sd.2: miller_ota.stk:430:41: a piece of the wire of "out" on `t_out_source_1`
+  t_out_source_1.out/source_1.out.sd.2-source_1.out.sd.3: miller_ota.stk:430:41: a piece of the wire of "out" on `t_out_source_1`
+  t_out_source_1.out/source_1.out.sd.3-source_1.out.sd.4: miller_ota.stk:430:41: a piece of the wire of "out" on `t_out_source_1`
+  t_out_source_1.out/source_1.out.sd.4-source_1.out.sd.5: miller_ota.stk:430:41: a piece of the wire of "out" on `t_out_source_1`
+  t_out_source_1.out/source_1.out.sd.5-source_1.out.sd.6: miller_ota.stk:430:41: a piece of the wire of "out" on `t_out_source_1`
+  t_out_source_1.out/source_1.out.sd.6-source_1.out.sd.7: miller_ota.stk:430:41: a piece of the wire of "out" on `t_out_source_1`
+  t_out_source_1.out/source_1.out.sd.7-source_1.out.sd.8: miller_ota.stk:430:41: a piece of the wire of "out" on `t_out_source_1`
+  t_out_source_1.out/source_1.out.sd.8-source_1.out.sd.9: miller_ota.stk:430:41: a piece of the wire of "out" on `t_out_source_1`
+  well_bottom/source_1.vdd.sd.10.strap: miller_ota.stk:431:44: the strap on m1 from one of `source_1`'s contacts of "vdd" to `well_bottom`
+  well_bottom/source_1.vdd.sd.11.strap: miller_ota.stk:431:44: the strap on m1 from one of `source_1`'s contacts of "vdd" to `well_bottom`
+  well_bottom/source_1.vdd.sd.12.strap: miller_ota.stk:431:44: the strap on m1 from one of `source_1`'s contacts of "vdd" to `well_bottom`
+  well_bottom/source_1.vdd.sd.13.strap: miller_ota.stk:431:44: the strap on m1 from one of `source_1`'s contacts of "vdd" to `well_bottom`
+  well_bottom/source_1.vdd.sd.14.strap: miller_ota.stk:431:44: the strap on m1 from one of `source_1`'s contacts of "vdd" to `well_bottom`
+  well_bottom/source_1.vdd.sd.15.strap: miller_ota.stk:431:44: the strap on m1 from one of `source_1`'s contacts of "vdd" to `well_bottom`
+  well_bottom/source_1.vdd.sd.16.strap: miller_ota.stk:431:44: the strap on m1 from one of `source_1`'s contacts of "vdd" to `well_bottom`
+  well_bottom/source_1.vdd.sd.17.strap: miller_ota.stk:431:44: the strap on m1 from one of `source_1`'s contacts of "vdd" to `well_bottom`
+  well_bottom/source_1.vdd.sd.18.strap: miller_ota.stk:431:44: the strap on m1 from one of `source_1`'s contacts of "vdd" to `well_bottom`
+  well_bottom/source_1.vdd.sd.19.strap: miller_ota.stk:431:44: the strap on m1 from one of `source_1`'s contacts of "vdd" to `well_bottom`
+  substrate2/driver_0.vss.sd.7.strap: miller_ota.stk:432:43: the strap on m1 from one of `driver_0`'s contacts of "vss" to `substrate2`
+  substrate2/driver_0.vss.sd.8.strap: miller_ota.stk:432:43: the strap on m1 from one of `driver_0`'s contacts of "vss" to `substrate2`
+  substrate2/driver_0.vss.sd.9.strap: miller_ota.stk:432:43: the strap on m1 from one of `driver_0`'s contacts of "vss" to `substrate2`
+  substrate2/driver_0.vss.sd.10.strap: miller_ota.stk:432:43: the strap on m1 from one of `driver_0`'s contacts of "vss" to `substrate2`
+  substrate2/driver_0.vss.sd.11.strap: miller_ota.stk:432:43: the strap on m1 from one of `driver_0`'s contacts of "vss" to `substrate2`
+  substrate2/driver_0.vss.sd.12.strap: miller_ota.stk:432:43: the strap on m1 from one of `driver_0`'s contacts of "vss" to `substrate2`
+  substrate2/driver_0.vss.sd.13.strap: miller_ota.stk:432:43: the strap on m1 from one of `driver_0`'s contacts of "vss" to `substrate2`
+  t_out_driver_0.out.driver_0/driver_0.out.sd.1.escape: miller_ota.stk:434:34: the escape from one of `driver_0`'s contacts of "out" to the wire of "out" on `t_out_driver_0`
+  t_out_driver_0.out.driver_0/driver_0.out.sd.2.escape: miller_ota.stk:434:34: the escape from one of `driver_0`'s contacts of "out" to the wire of "out" on `t_out_driver_0`
+  t_out_driver_0.out.driver_0/driver_0.out.sd.3.escape: miller_ota.stk:434:34: the escape from one of `driver_0`'s contacts of "out" to the wire of "out" on `t_out_driver_0`
+  t_out_driver_0.out.driver_0/driver_0.out.sd.4.escape: miller_ota.stk:434:34: the escape from one of `driver_0`'s contacts of "out" to the wire of "out" on `t_out_driver_0`
+  t_out_driver_0.out.driver_0/driver_0.out.sd.5.escape: miller_ota.stk:434:34: the escape from one of `driver_0`'s contacts of "out" to the wire of "out" on `t_out_driver_0`
+  t_out_driver_0.out.driver_0/driver_0.out.sd.6.escape: miller_ota.stk:434:34: the escape from one of `driver_0`'s contacts of "out" to the wire of "out" on `t_out_driver_0`
+  t_out_driver_0.out.driver_0/driver_0.out.sd.1-driver_0.out.sd.2: miller_ota.stk:434:21: a piece of the wire of "out" on `t_out_driver_0`
+  t_out_driver_0.out.driver_0/driver_0.out.sd.2-driver_0.out.sd.3: miller_ota.stk:434:21: a piece of the wire of "out" on `t_out_driver_0`
+  t_out_driver_0.out.driver_0/driver_0.out.sd.3-driver_0.out.sd.4: miller_ota.stk:434:21: a piece of the wire of "out" on `t_out_driver_0`
+  t_out_driver_0.out.driver_0/driver_0.out.sd.4-driver_0.out.sd.5: miller_ota.stk:434:21: a piece of the wire of "out" on `t_out_driver_0`
+  t_out_driver_0.out.driver_0/driver_0.out.sd.5-driver_0.out.sd.6: miller_ota.stk:434:21: a piece of the wire of "out" on `t_out_driver_0`
+  t_out_driver_0.out.driver_0/driver_0.out.sd.6-out_lane: miller_ota.stk:434:21: a piece of the wire of "out" on `t_out_driver_0`
+  t_out_driver_0.out.out_lane/out_lane-out_cc: miller_ota.stk:435:21: a piece of the wire of "out" on `t_out_driver_0`
+  t_y_driver_0.y.y_link_driver/driver_0.y.gate.0.escape: miller_ota.stk:439:61: the escape from one of `driver_0`'s gate straps of "y" to the wire of "y" on `t_y_driver_0`
+  t_y_driver_0.y.y_link_driver/y_link-driver_0.y.gate.0: miller_ota.stk:439:21: a piece of the wire of "y" on `t_y_driver_0`
+  t_y_driver_0.y.y_link_driver/driver_0.y.gate.0-y_rz: miller_ota.stk:439:21: a piece of the wire of "y" on `t_y_driver_0`
+  t_y_driver_0.y.y_rz/y_rz-rz.RZ.a: miller_ota.stk:440:21: a piece of the wire of "y" on `t_y_driver_0`
+  strap.n.cc-rz/rz.RZ.b-cc.CC.a: miller_ota.stk:461:17: the piece of the strap strap.n.cc-rz from one of `rz`'s terminals of "n" up to the one of `cc`'s terminals of "n" that faces it
+  strap.vss.ground-ground2/ground-vss_right: miller_ota.stk:471:9: a piece of the strap strap.vss.ground-ground2
+  strap.vss.ground-ground2/vss_right-ground2: miller_ota.stk:471:9: a piece of the strap strap.vss.ground-ground2
+  strap.vss.ground2-ground3/ground2-ground3: miller_ota.stk:472:9: a piece of the strap strap.vss.ground2-ground3
+  strap.out.out_cc_cc-cc/out_cc-cc.CC.b: miller_ota.stk:473:9: a piece of the strap strap.out.out_cc_cc-cc
   t_tail_tail.tail/tail.tail.sd.2: miller_ota.stk:61:62: the access from the wire of "tail" on `t_tail_tail` to one of `tail`'s contacts of "tail"
   t_tail_tail.tail/tail.tail.sd.3: miller_ota.stk:61:62: the access from the wire of "tail" on `t_tail_tail` to one of `tail`'s contacts of "tail"
   t_tail_tail.tail/tail.tail.sd.4: miller_ota.stk:61:62: the access from the wire of "tail" on `t_tail_tail` to one of `tail`'s contacts of "tail"
@@ -2116,33 +2116,33 @@ provenance:
   t_x_load1.x/load1.x.sd.4: miller_ota.stk:127:54: the access from the wire of "x" on `t_x_load1` to one of `load1`'s contacts of "x"
   t_y_load2.y/load2.y.sd.5: miller_ota.stk:136:46: the access from the wire of "y" on `t_y_load2` to one of `load2`'s contacts of "y"
   t_x_load2.x/load2.x.sd.4: miller_ota.stk:137:54: the access from the wire of "x" on `t_x_load2` to one of `load2`'s contacts of "x"
-  t_out_source_0.out/source_0.out.sd.1: miller_ota.stk:417:54: the access from the wire of "out" on `t_out_source_0` to one of `source_0`'s contacts of "out"
-  t_out_source_0.out/source_0.out.sd.2: miller_ota.stk:417:54: the access from the wire of "out" on `t_out_source_0` to one of `source_0`'s contacts of "out"
-  t_out_source_0.out/source_0.out.sd.3: miller_ota.stk:417:54: the access from the wire of "out" on `t_out_source_0` to one of `source_0`'s contacts of "out"
-  t_out_source_0.out/source_0.out.sd.4: miller_ota.stk:417:54: the access from the wire of "out" on `t_out_source_0` to one of `source_0`'s contacts of "out"
-  t_out_source_0.out/source_0.out.sd.5: miller_ota.stk:417:54: the access from the wire of "out" on `t_out_source_0` to one of `source_0`'s contacts of "out"
-  t_out_source_0.out/source_0.out.sd.6: miller_ota.stk:417:54: the access from the wire of "out" on `t_out_source_0` to one of `source_0`'s contacts of "out"
-  t_out_source_0.out/source_0.out.sd.7: miller_ota.stk:417:54: the access from the wire of "out" on `t_out_source_0` to one of `source_0`'s contacts of "out"
-  t_out_source_0.out/source_0.out.sd.8: miller_ota.stk:417:54: the access from the wire of "out" on `t_out_source_0` to one of `source_0`'s contacts of "out"
-  t_out_source_0.out/source_0.out.sd.9: miller_ota.stk:417:54: the access from the wire of "out" on `t_out_source_0` to one of `source_0`'s contacts of "out"
-  t_ibias_source_0.ibias/source_0.ibias.gate.0: miller_ota.stk:423:26: the access from the wire of "ibias" on `t_ibias_source_0` to one of `source_0`'s gate straps of "ibias"
-  t_ibias_source_1.ibias/source_1.ibias.gate.0: miller_ota.stk:427:58: the access from the wire of "ibias" on `t_ibias_source_1` to one of `source_1`'s gate straps of "ibias"
-  t_out_source_1.out/source_1.out.sd.1: miller_ota.stk:429:54: the access from the wire of "out" on `t_out_source_1` to one of `source_1`'s contacts of "out"
-  t_out_source_1.out/source_1.out.sd.2: miller_ota.stk:429:54: the access from the wire of "out" on `t_out_source_1` to one of `source_1`'s contacts of "out"
-  t_out_source_1.out/source_1.out.sd.3: miller_ota.stk:429:54: the access from the wire of "out" on `t_out_source_1` to one of `source_1`'s contacts of "out"
-  t_out_source_1.out/source_1.out.sd.4: miller_ota.stk:429:54: the access from the wire of "out" on `t_out_source_1` to one of `source_1`'s contacts of "out"
-  t_out_source_1.out/source_1.out.sd.5: miller_ota.stk:429:54: the access from the wire of "out" on `t_out_source_1` to one of `source_1`'s contacts of "out"
-  t_out_source_1.out/source_1.out.sd.6: miller_ota.stk:429:54: the access from the wire of "out" on `t_out_source_1` to one of `source_1`'s contacts of "out"
-  t_out_source_1.out/source_1.out.sd.7: miller_ota.stk:429:54: the access from the wire of "out" on `t_out_source_1` to one of `source_1`'s contacts of "out"
-  t_out_source_1.out/source_1.out.sd.8: miller_ota.stk:429:54: the access from the wire of "out" on `t_out_source_1` to one of `source_1`'s contacts of "out"
-  t_out_source_1.out/source_1.out.sd.9: miller_ota.stk:429:54: the access from the wire of "out" on `t_out_source_1` to one of `source_1`'s contacts of "out"
-  t_out_driver_0.out.driver_0/driver_0.out.sd.1: miller_ota.stk:433:34: the access from the wire of "out" on `t_out_driver_0` to one of `driver_0`'s contacts of "out"
-  t_out_driver_0.out.driver_0/driver_0.out.sd.2: miller_ota.stk:433:34: the access from the wire of "out" on `t_out_driver_0` to one of `driver_0`'s contacts of "out"
-  t_out_driver_0.out.driver_0/driver_0.out.sd.3: miller_ota.stk:433:34: the access from the wire of "out" on `t_out_driver_0` to one of `driver_0`'s contacts of "out"
-  t_out_driver_0.out.driver_0/driver_0.out.sd.4: miller_ota.stk:433:34: the access from the wire of "out" on `t_out_driver_0` to one of `driver_0`'s contacts of "out"
-  t_out_driver_0.out.driver_0/driver_0.out.sd.5: miller_ota.stk:433:34: the access from the wire of "out" on `t_out_driver_0` to one of `driver_0`'s contacts of "out"
-  t_out_driver_0.out.driver_0/driver_0.out.sd.6: miller_ota.stk:433:34: the access from the wire of "out" on `t_out_driver_0` to one of `driver_0`'s contacts of "out"
-  t_y_driver_0.y.y_link_driver/driver_0.y.gate.0: miller_ota.stk:438:61: the access from the wire of "y" on `t_y_driver_0` to one of `driver_0`'s gate straps of "y"
+  t_out_source_0.out/source_0.out.sd.1: miller_ota.stk:418:54: the access from the wire of "out" on `t_out_source_0` to one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.2: miller_ota.stk:418:54: the access from the wire of "out" on `t_out_source_0` to one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.3: miller_ota.stk:418:54: the access from the wire of "out" on `t_out_source_0` to one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.4: miller_ota.stk:418:54: the access from the wire of "out" on `t_out_source_0` to one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.5: miller_ota.stk:418:54: the access from the wire of "out" on `t_out_source_0` to one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.6: miller_ota.stk:418:54: the access from the wire of "out" on `t_out_source_0` to one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.7: miller_ota.stk:418:54: the access from the wire of "out" on `t_out_source_0` to one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.8: miller_ota.stk:418:54: the access from the wire of "out" on `t_out_source_0` to one of `source_0`'s contacts of "out"
+  t_out_source_0.out/source_0.out.sd.9: miller_ota.stk:418:54: the access from the wire of "out" on `t_out_source_0` to one of `source_0`'s contacts of "out"
+  t_ibias_source_0.ibias/source_0.ibias.gate.0: miller_ota.stk:424:26: the access from the wire of "ibias" on `t_ibias_source_0` to one of `source_0`'s gate straps of "ibias"
+  t_ibias_source_1.ibias/source_1.ibias.gate.0: miller_ota.stk:428:58: the access from the wire of "ibias" on `t_ibias_source_1` to one of `source_1`'s gate straps of "ibias"
+  t_out_source_1.out/source_1.out.sd.1: miller_ota.stk:430:54: the access from the wire of "out" on `t_out_source_1` to one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.2: miller_ota.stk:430:54: the access from the wire of "out" on `t_out_source_1` to one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.3: miller_ota.stk:430:54: the access from the wire of "out" on `t_out_source_1` to one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.4: miller_ota.stk:430:54: the access from the wire of "out" on `t_out_source_1` to one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.5: miller_ota.stk:430:54: the access from the wire of "out" on `t_out_source_1` to one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.6: miller_ota.stk:430:54: the access from the wire of "out" on `t_out_source_1` to one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.7: miller_ota.stk:430:54: the access from the wire of "out" on `t_out_source_1` to one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.8: miller_ota.stk:430:54: the access from the wire of "out" on `t_out_source_1` to one of `source_1`'s contacts of "out"
+  t_out_source_1.out/source_1.out.sd.9: miller_ota.stk:430:54: the access from the wire of "out" on `t_out_source_1` to one of `source_1`'s contacts of "out"
+  t_out_driver_0.out.driver_0/driver_0.out.sd.1: miller_ota.stk:434:34: the access from the wire of "out" on `t_out_driver_0` to one of `driver_0`'s contacts of "out"
+  t_out_driver_0.out.driver_0/driver_0.out.sd.2: miller_ota.stk:434:34: the access from the wire of "out" on `t_out_driver_0` to one of `driver_0`'s contacts of "out"
+  t_out_driver_0.out.driver_0/driver_0.out.sd.3: miller_ota.stk:434:34: the access from the wire of "out" on `t_out_driver_0` to one of `driver_0`'s contacts of "out"
+  t_out_driver_0.out.driver_0/driver_0.out.sd.4: miller_ota.stk:434:34: the access from the wire of "out" on `t_out_driver_0` to one of `driver_0`'s contacts of "out"
+  t_out_driver_0.out.driver_0/driver_0.out.sd.5: miller_ota.stk:434:34: the access from the wire of "out" on `t_out_driver_0` to one of `driver_0`'s contacts of "out"
+  t_out_driver_0.out.driver_0/driver_0.out.sd.6: miller_ota.stk:434:34: the access from the wire of "out" on `t_out_driver_0` to one of `driver_0`'s contacts of "out"
+  t_y_driver_0.y.y_link_driver/driver_0.y.gate.0: miller_ota.stk:439:61: the access from the wire of "y" on `t_y_driver_0` to one of `driver_0`'s gate straps of "y"
   left_of(vss_left, vdd_left)/vss_left/substrate-top/vdd_left/top-top: miller_ota.stk:11:17: the order of `vss_left` left of `vdd_left`, as `columns` writes them and their metal on m3 overlaps in height
   left_of(vss_left, tail_left)/vss_left/substrate-top/tail_left/t_tail_pair-t_tail_tail: miller_ota.stk:13:17: the order of `vss_left` left of `tail_left`, as `columns` writes them and their metal on m3 overlaps in height
   left_of(vss_left, inn_left)/vss_left/substrate-top/inn_left/t3-top: miller_ota.stk:14:17: the order of `vss_left` left of `inn_left`, as `columns` writes them and their metal on m3 overlaps in height
@@ -2723,31 +2723,31 @@ provenance:
   left_of(well, vss_right)/row.well/vss_right/substrate-top: miller_ota.stk:42:17: the order of `vss_right` right of the right end of `well`, as `columns` writes them
   left_of(load1, vss_right)/row.load1/vss_right/substrate-top: miller_ota.stk:42:17: the order of `vss_right` right of the right end of `load1`, as `columns` writes them
   left_of(load2, vss_right)/row.load2/vss_right/substrate-top: miller_ota.stk:42:17: the order of `vss_right` right of the right end of `load2`, as `columns` writes them
-  left_of(vss2, ibias2)/vss2/substrate2-top/ibias2/t_ibias_source_0-top: miller_ota.stk:392:17: the order of `vss2` left of `ibias2`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(vss2, out)/vss2/substrate2-top/out/t_out_source_0-top: miller_ota.stk:393:17: the order of `vss2` left of `out`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(vss2, vdd2)/vss2/substrate2-top/vdd2/well2-top: miller_ota.stk:394:17: the order of `vss2` left of `vdd2`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(vss2, out_lane)/vss2/substrate2-top/out_lane@t_out_driver_0: miller_ota.stk:405:17: the order of `vss2` left of `out_lane`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(ibias2, out)/ibias2/t_ibias_source_0-top/out/t_out_source_0-top: miller_ota.stk:393:17: the order of `ibias2` left of `out`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(ibias2, vdd2)/ibias2/t_ibias_source_0-top/vdd2/well2-top: miller_ota.stk:394:17: the order of `ibias2` left of `vdd2`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(out, vdd2)/out/t_out_source_0-top/vdd2/well2-top: miller_ota.stk:394:17: the order of `out` left of `vdd2`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(out, out_lane)/out/t_out_source_0-top/out_lane@t_out_driver_0: miller_ota.stk:405:17: the order of `out` left of `out_lane`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(vdd2, out_lane)/vdd2/well2-top/out_lane@t_out_driver_0: miller_ota.stk:405:17: the order of `vdd2` left of `out_lane`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(out_lane, out_cc)/out_lane@t_out_driver_0/out_cc/t_out_driver_0-cc: miller_ota.stk:406:17: the order of `out_lane` left of `out_cc`, as `columns` writes them and their metal on m4 overlaps in height
-  above(t_out_source_0, t_ibias_source_0)/t_out_source_0.out/source_0.out.sd.1-source_0.out.sd.2/t_ibias_source_0.ibias/ibias_link-source_0.ibias.gate.0: miller_ota.stk:419:17: the order of `t_out_source_0` above `t_ibias_source_0`, as the frame's lines write them and both have wires on m2
-  above(t_out_source_0, t_ibias_source_1)/t_out_source_0.out/source_0.out.sd.1-source_0.out.sd.2/t_ibias_source_1.ibias/source_1.ibias.gate.0.via: miller_ota.stk:427:17: the order of `t_out_source_0` above `t_ibias_source_1`, as the frame's lines write them and both have wires on m2
-  above(t_out_source_0, t_out_source_1)/t_out_source_0.out/source_0.out.sd.1-source_0.out.sd.2/t_out_source_1.out/source_1.out.sd.1-source_1.out.sd.2: miller_ota.stk:429:17: the order of `t_out_source_0` above `t_out_source_1`, as the frame's lines write them and both have wires on m2
-  above(t_out_source_0, t_out_driver_0)/t_out_source_0.out/source_0.out.sd.1-source_0.out.sd.2/t_out_driver_0.out.driver_0/driver_0.out.sd.1-driver_0.out.sd.2: miller_ota.stk:432:17: the order of `t_out_source_0` above `t_out_driver_0`, as the frame's lines write them and both have wires on m2
-  above(t_out_source_0, t_y_driver_0)/t_out_source_0.out/source_0.out.sd.1-source_0.out.sd.2/t_y_driver_0.y.y_link_driver/y_link-driver_0.y.gate.0: miller_ota.stk:437:17: the order of `t_out_source_0` above `t_y_driver_0`, as the frame's lines write them and both have wires on m2
-  above(t_ibias_source_0, t_ibias_source_1)/t_ibias_source_0.ibias/ibias_link-source_0.ibias.gate.0/t_ibias_source_1.ibias/source_1.ibias.gate.0.via: miller_ota.stk:427:17: the order of `t_ibias_source_0` above `t_ibias_source_1`, as the frame's lines write them and both have wires on m2
-  above(t_ibias_source_0, t_out_source_1)/t_ibias_source_0.ibias/ibias_link-source_0.ibias.gate.0/t_out_source_1.out/source_1.out.sd.1-source_1.out.sd.2: miller_ota.stk:429:17: the order of `t_ibias_source_0` above `t_out_source_1`, as the frame's lines write them and both have wires on m2
-  above(t_ibias_source_0, t_out_driver_0)/t_ibias_source_0.ibias/ibias_link-source_0.ibias.gate.0/t_out_driver_0.out.driver_0/driver_0.out.sd.1-driver_0.out.sd.2: miller_ota.stk:432:17: the order of `t_ibias_source_0` above `t_out_driver_0`, as the frame's lines write them and both have wires on m2
-  above(t_ibias_source_0, t_y_driver_0)/t_ibias_source_0.ibias/ibias_link-source_0.ibias.gate.0/t_y_driver_0.y.y_link_driver/y_link-driver_0.y.gate.0: miller_ota.stk:437:17: the order of `t_ibias_source_0` above `t_y_driver_0`, as the frame's lines write them and both have wires on m2
-  above(t_ibias_source_1, t_out_source_1)/t_ibias_source_1.ibias/source_1.ibias.gate.0.via/t_out_source_1.out/source_1.out.sd.1-source_1.out.sd.2: miller_ota.stk:429:17: the order of `t_ibias_source_1` above `t_out_source_1`, as the frame's lines write them and both have wires on m2
-  above(t_ibias_source_1, t_out_driver_0)/t_ibias_source_1.ibias/source_1.ibias.gate.0.via/t_out_driver_0.out.driver_0/driver_0.out.sd.1-driver_0.out.sd.2: miller_ota.stk:432:17: the order of `t_ibias_source_1` above `t_out_driver_0`, as the frame's lines write them and both have wires on m2
-  above(t_ibias_source_1, t_y_driver_0)/t_ibias_source_1.ibias/source_1.ibias.gate.0.via/t_y_driver_0.y.y_link_driver/y_link-driver_0.y.gate.0: miller_ota.stk:437:17: the order of `t_ibias_source_1` above `t_y_driver_0`, as the frame's lines write them and both have wires on m2
-  above(t_out_source_1, t_out_driver_0)/t_out_source_1.out/source_1.out.sd.1-source_1.out.sd.2/t_out_driver_0.out.driver_0/driver_0.out.sd.1-driver_0.out.sd.2: miller_ota.stk:432:17: the order of `t_out_source_1` above `t_out_driver_0`, as the frame's lines write them and both have wires on m2
-  above(t_out_source_1, t_y_driver_0)/t_out_source_1.out/source_1.out.sd.1-source_1.out.sd.2/t_y_driver_0.y.y_link_driver/y_link-driver_0.y.gate.0: miller_ota.stk:437:17: the order of `t_out_source_1` above `t_y_driver_0`, as the frame's lines write them and both have wires on m2
-  above(t_out_driver_0, t_y_driver_0)/t_out_driver_0.out.driver_0/driver_0.out.sd.1-driver_0.out.sd.2/t_y_driver_0.y.y_link_driver/y_link-driver_0.y.gate.0: miller_ota.stk:437:17: the order of `t_out_driver_0` above `t_y_driver_0`, as the frame's lines write them and both have wires on m2
+  left_of(vss2, ibias2)/vss2/substrate2-top/ibias2/t_ibias_source_0-top: miller_ota.stk:393:17: the order of `vss2` left of `ibias2`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vss2, out)/vss2/substrate2-top/out/t_out_source_0-top: miller_ota.stk:394:17: the order of `vss2` left of `out`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vss2, vdd2)/vss2/substrate2-top/vdd2/well2-top: miller_ota.stk:395:17: the order of `vss2` left of `vdd2`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vss2, out_lane)/vss2/substrate2-top/out_lane@t_out_driver_0: miller_ota.stk:406:17: the order of `vss2` left of `out_lane`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(ibias2, out)/ibias2/t_ibias_source_0-top/out/t_out_source_0-top: miller_ota.stk:394:17: the order of `ibias2` left of `out`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(ibias2, vdd2)/ibias2/t_ibias_source_0-top/vdd2/well2-top: miller_ota.stk:395:17: the order of `ibias2` left of `vdd2`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(out, vdd2)/out/t_out_source_0-top/vdd2/well2-top: miller_ota.stk:395:17: the order of `out` left of `vdd2`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(out, out_lane)/out/t_out_source_0-top/out_lane@t_out_driver_0: miller_ota.stk:406:17: the order of `out` left of `out_lane`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vdd2, out_lane)/vdd2/well2-top/out_lane@t_out_driver_0: miller_ota.stk:406:17: the order of `vdd2` left of `out_lane`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(out_lane, out_cc)/out_lane@t_out_driver_0/out_cc/t_out_driver_0-cc: miller_ota.stk:407:17: the order of `out_lane` left of `out_cc`, as `columns` writes them and their metal on m4 overlaps in height
+  above(t_out_source_0, t_ibias_source_0)/t_out_source_0.out/source_0.out.sd.1-source_0.out.sd.2/t_ibias_source_0.ibias/ibias_link-source_0.ibias.gate.0: miller_ota.stk:420:17: the order of `t_out_source_0` above `t_ibias_source_0`, as the frame's lines write them and both have wires on m2
+  above(t_out_source_0, t_ibias_source_1)/t_out_source_0.out/source_0.out.sd.1-source_0.out.sd.2/t_ibias_source_1.ibias/source_1.ibias.gate.0.via: miller_ota.stk:428:17: the order of `t_out_source_0` above `t_ibias_source_1`, as the frame's lines write them and both have wires on m2
+  above(t_out_source_0, t_out_source_1)/t_out_source_0.out/source_0.out.sd.1-source_0.out.sd.2/t_out_source_1.out/source_1.out.sd.1-source_1.out.sd.2: miller_ota.stk:430:17: the order of `t_out_source_0` above `t_out_source_1`, as the frame's lines write them and both have wires on m2
+  above(t_out_source_0, t_out_driver_0)/t_out_source_0.out/source_0.out.sd.1-source_0.out.sd.2/t_out_driver_0.out.driver_0/driver_0.out.sd.1-driver_0.out.sd.2: miller_ota.stk:433:17: the order of `t_out_source_0` above `t_out_driver_0`, as the frame's lines write them and both have wires on m2
+  above(t_out_source_0, t_y_driver_0)/t_out_source_0.out/source_0.out.sd.1-source_0.out.sd.2/t_y_driver_0.y.y_link_driver/y_link-driver_0.y.gate.0: miller_ota.stk:438:17: the order of `t_out_source_0` above `t_y_driver_0`, as the frame's lines write them and both have wires on m2
+  above(t_ibias_source_0, t_ibias_source_1)/t_ibias_source_0.ibias/ibias_link-source_0.ibias.gate.0/t_ibias_source_1.ibias/source_1.ibias.gate.0.via: miller_ota.stk:428:17: the order of `t_ibias_source_0` above `t_ibias_source_1`, as the frame's lines write them and both have wires on m2
+  above(t_ibias_source_0, t_out_source_1)/t_ibias_source_0.ibias/ibias_link-source_0.ibias.gate.0/t_out_source_1.out/source_1.out.sd.1-source_1.out.sd.2: miller_ota.stk:430:17: the order of `t_ibias_source_0` above `t_out_source_1`, as the frame's lines write them and both have wires on m2
+  above(t_ibias_source_0, t_out_driver_0)/t_ibias_source_0.ibias/ibias_link-source_0.ibias.gate.0/t_out_driver_0.out.driver_0/driver_0.out.sd.1-driver_0.out.sd.2: miller_ota.stk:433:17: the order of `t_ibias_source_0` above `t_out_driver_0`, as the frame's lines write them and both have wires on m2
+  above(t_ibias_source_0, t_y_driver_0)/t_ibias_source_0.ibias/ibias_link-source_0.ibias.gate.0/t_y_driver_0.y.y_link_driver/y_link-driver_0.y.gate.0: miller_ota.stk:438:17: the order of `t_ibias_source_0` above `t_y_driver_0`, as the frame's lines write them and both have wires on m2
+  above(t_ibias_source_1, t_out_source_1)/t_ibias_source_1.ibias/source_1.ibias.gate.0.via/t_out_source_1.out/source_1.out.sd.1-source_1.out.sd.2: miller_ota.stk:430:17: the order of `t_ibias_source_1` above `t_out_source_1`, as the frame's lines write them and both have wires on m2
+  above(t_ibias_source_1, t_out_driver_0)/t_ibias_source_1.ibias/source_1.ibias.gate.0.via/t_out_driver_0.out.driver_0/driver_0.out.sd.1-driver_0.out.sd.2: miller_ota.stk:433:17: the order of `t_ibias_source_1` above `t_out_driver_0`, as the frame's lines write them and both have wires on m2
+  above(t_ibias_source_1, t_y_driver_0)/t_ibias_source_1.ibias/source_1.ibias.gate.0.via/t_y_driver_0.y.y_link_driver/y_link-driver_0.y.gate.0: miller_ota.stk:438:17: the order of `t_ibias_source_1` above `t_y_driver_0`, as the frame's lines write them and both have wires on m2
+  above(t_out_source_1, t_out_driver_0)/t_out_source_1.out/source_1.out.sd.1-source_1.out.sd.2/t_out_driver_0.out.driver_0/driver_0.out.sd.1-driver_0.out.sd.2: miller_ota.stk:433:17: the order of `t_out_source_1` above `t_out_driver_0`, as the frame's lines write them and both have wires on m2
+  above(t_out_source_1, t_y_driver_0)/t_out_source_1.out/source_1.out.sd.1-source_1.out.sd.2/t_y_driver_0.y.y_link_driver/y_link-driver_0.y.gate.0: miller_ota.stk:438:17: the order of `t_out_source_1` above `t_y_driver_0`, as the frame's lines write them and both have wires on m2
+  above(t_out_driver_0, t_y_driver_0)/t_out_driver_0.out.driver_0/driver_0.out.sd.1-driver_0.out.sd.2/t_y_driver_0.y.y_link_driver/y_link-driver_0.y.gate.0: miller_ota.stk:438:17: the order of `t_out_driver_0` above `t_y_driver_0`, as the frame's lines write them and both have wires on m2
   above(t3, top)/t3.inn/inn_left-right/row.top: miller_ota.stk:46:17: the order of `t3` above `top`, the nearest band below it in `rows`
   above(t3, top)/t3.inp/inp_step-inp_right/row.top: miller_ota.stk:46:17: the order of `t3` above `top`, the nearest band below it in `rows`
   above(t_inp_inn, top)/t_inp_inn.inp/inp_left-inp_step/row.top: miller_ota.stk:47:17: the order of `t_inp_inn` above `top`, the nearest band below it in `rows`
@@ -2798,38 +2798,38 @@ provenance:
   above(t_y_load2, load2)/t_y_load2.y/load2.y.sd.5-y_load/row.load2: miller_ota.stk:136:17: the order of `t_y_load2` above `load2`, the nearest band below it in `rows`
   above(mid, t_x_load2)/row.mid/t_x_load2.x/x_load-load2.x.sd.4: miller_ota.stk:137:17: the order of `t_x_load2` below `mid`, the nearest band above it in `rows`
   above(t_x_load2, load2)/t_x_load2.x/x_load-load2.x.sd.4/row.load2: miller_ota.stk:137:17: the order of `t_x_load2` above `load2`, the nearest band below it in `rows`
-  above(well2, t_out_source_0)/row.well2/t_out_source_0.out/source_0.out.sd.1-source_0.out.sd.2: miller_ota.stk:417:17: the order of `t_out_source_0` below `well2`, the nearest band above it in `rows`
-  above(t_out_source_0, source_0)/t_out_source_0.out/source_0.out.sd.1-source_0.out.sd.2/row.source_0: miller_ota.stk:417:17: the order of `t_out_source_0` above `source_0`, the nearest band below it in `rows`
-  above(source_0, t_ibias_source_0)/row.source_0/t_ibias_source_0.ibias/ibias_link-source_0.ibias.gate.0: miller_ota.stk:419:17: the order of `t_ibias_source_0` below `source_0`, the nearest band above it in `rows`
-  above(t_ibias_source_0, well_mid)/t_ibias_source_0.ibias/ibias_link-source_0.ibias.gate.0/row.well_mid: miller_ota.stk:419:17: the order of `t_ibias_source_0` above `well_mid`, the nearest band below it in `rows`
-  above(well_mid, t_ibias_source_1)/native.well_mid.rail/t_ibias_source_1.ibias/source_1.ibias.gate.0.via: miller_ota.stk:427:17: the order of `t_ibias_source_1` below `well_mid`, the nearest band above it in `rows`
-  above(t_ibias_source_1, source_1)/t_ibias_source_1.ibias/source_1.ibias.gate.0.via/row.source_1: miller_ota.stk:427:17: the order of `t_ibias_source_1` above `source_1`, the nearest band below it in `rows`
-  above(source_1, t_out_source_1)/row.source_1/t_out_source_1.out/source_1.out.sd.1-source_1.out.sd.2: miller_ota.stk:429:17: the order of `t_out_source_1` below `source_1`, the nearest band above it in `rows`
-  above(t_out_source_1, well_bottom)/t_out_source_1.out/source_1.out.sd.1-source_1.out.sd.2/row.well_bottom: miller_ota.stk:429:17: the order of `t_out_source_1` above `well_bottom`, the nearest band below it in `rows`
-  above(substrate2, t_out_driver_0)/row.substrate2/t_out_driver_0.out.driver_0/driver_0.out.sd.1-driver_0.out.sd.2: miller_ota.stk:432:17: the order of `t_out_driver_0` below `substrate2`, the nearest band above it in `rows`
-  above(t_out_driver_0, driver_0)/t_out_driver_0.out.driver_0/driver_0.out.sd.1-driver_0.out.sd.2/row.driver_0: miller_ota.stk:432:17: the order of `t_out_driver_0` above `driver_0`, the nearest band below it in `rows`
-  above(substrate2, t_out_driver_0)/row.substrate2/t_out_driver_0.out.out_lane/out_lane-out_cc: miller_ota.stk:432:17: the order of `t_out_driver_0` below `substrate2`, the nearest band above it in `rows`
-  above(t_out_driver_0, driver_0)/t_out_driver_0.out.out_lane/out_lane-out_cc/row.driver_0: miller_ota.stk:432:17: the order of `t_out_driver_0` above `driver_0`, the nearest band below it in `rows`
-  above(driver_0, t_y_driver_0)/row.driver_0/t_y_driver_0.y.y_link_driver/y_link-driver_0.y.gate.0: miller_ota.stk:437:17: the order of `t_y_driver_0` below `driver_0`, the nearest band above it in `rows`
-  above(t_y_driver_0, ground2)/t_y_driver_0.y.y_link_driver/y_link-driver_0.y.gate.0/strap.vss.ground-ground2/ground-vss_right: miller_ota.stk:437:17: the order of `t_y_driver_0` above the strap strap.vss.ground-ground2, which stands at the height of `ground2`, the nearest band below it in `rows`
-  above(t_y_driver_0, ground2)/t_y_driver_0.y.y_link_driver/y_link-driver_0.y.gate.0/strap.vss.ground2-ground3/ground2-ground3: miller_ota.stk:437:17: the order of `t_y_driver_0` above the strap strap.vss.ground2-ground3, which stands at the height of `ground2`, the nearest band below it in `rows`
-  above(t_y_driver_0, ground2)/t_y_driver_0.y.y_link_driver/y_link-driver_0.y.gate.0/row.ground2: miller_ota.stk:437:17: the order of `t_y_driver_0` above `ground2`, the nearest band below it in `rows`
-  above(driver_0, t_y_driver_0)/row.driver_0/t_y_driver_0.y.y_rz/y_rz-rz.RZ.a: miller_ota.stk:437:17: the order of `t_y_driver_0` below `driver_0`, the nearest band above it in `rows`
-  above(t_y_driver_0, ground2)/t_y_driver_0.y.y_rz/y_rz-rz.RZ.a/strap.vss.ground-ground2/ground-vss_right: miller_ota.stk:437:17: the order of `t_y_driver_0` above the strap strap.vss.ground-ground2, which stands at the height of `ground2`, the nearest band below it in `rows`
-  above(t_y_driver_0, ground2)/t_y_driver_0.y.y_rz/y_rz-rz.RZ.a/strap.vss.ground2-ground3/ground2-ground3: miller_ota.stk:437:17: the order of `t_y_driver_0` above the strap strap.vss.ground2-ground3, which stands at the height of `ground2`, the nearest band below it in `rows`
-  above(t_y_driver_0, ground2)/t_y_driver_0.y.y_rz/y_rz-rz.RZ.a/native.ground2.rail: miller_ota.stk:437:17: the order of `t_y_driver_0` above `ground2`, the nearest band below it in `rows`
+  above(well2, t_out_source_0)/row.well2/t_out_source_0.out/source_0.out.sd.1-source_0.out.sd.2: miller_ota.stk:418:17: the order of `t_out_source_0` below `well2`, the nearest band above it in `rows`
+  above(t_out_source_0, source_0)/t_out_source_0.out/source_0.out.sd.1-source_0.out.sd.2/row.source_0: miller_ota.stk:418:17: the order of `t_out_source_0` above `source_0`, the nearest band below it in `rows`
+  above(source_0, t_ibias_source_0)/row.source_0/t_ibias_source_0.ibias/ibias_link-source_0.ibias.gate.0: miller_ota.stk:420:17: the order of `t_ibias_source_0` below `source_0`, the nearest band above it in `rows`
+  above(t_ibias_source_0, well_mid)/t_ibias_source_0.ibias/ibias_link-source_0.ibias.gate.0/row.well_mid: miller_ota.stk:420:17: the order of `t_ibias_source_0` above `well_mid`, the nearest band below it in `rows`
+  above(well_mid, t_ibias_source_1)/native.well_mid.rail/t_ibias_source_1.ibias/source_1.ibias.gate.0.via: miller_ota.stk:428:17: the order of `t_ibias_source_1` below `well_mid`, the nearest band above it in `rows`
+  above(t_ibias_source_1, source_1)/t_ibias_source_1.ibias/source_1.ibias.gate.0.via/row.source_1: miller_ota.stk:428:17: the order of `t_ibias_source_1` above `source_1`, the nearest band below it in `rows`
+  above(source_1, t_out_source_1)/row.source_1/t_out_source_1.out/source_1.out.sd.1-source_1.out.sd.2: miller_ota.stk:430:17: the order of `t_out_source_1` below `source_1`, the nearest band above it in `rows`
+  above(t_out_source_1, well_bottom)/t_out_source_1.out/source_1.out.sd.1-source_1.out.sd.2/row.well_bottom: miller_ota.stk:430:17: the order of `t_out_source_1` above `well_bottom`, the nearest band below it in `rows`
+  above(substrate2, t_out_driver_0)/row.substrate2/t_out_driver_0.out.driver_0/driver_0.out.sd.1-driver_0.out.sd.2: miller_ota.stk:433:17: the order of `t_out_driver_0` below `substrate2`, the nearest band above it in `rows`
+  above(t_out_driver_0, driver_0)/t_out_driver_0.out.driver_0/driver_0.out.sd.1-driver_0.out.sd.2/row.driver_0: miller_ota.stk:433:17: the order of `t_out_driver_0` above `driver_0`, the nearest band below it in `rows`
+  above(substrate2, t_out_driver_0)/row.substrate2/t_out_driver_0.out.out_lane/out_lane-out_cc: miller_ota.stk:433:17: the order of `t_out_driver_0` below `substrate2`, the nearest band above it in `rows`
+  above(t_out_driver_0, driver_0)/t_out_driver_0.out.out_lane/out_lane-out_cc/row.driver_0: miller_ota.stk:433:17: the order of `t_out_driver_0` above `driver_0`, the nearest band below it in `rows`
+  above(driver_0, t_y_driver_0)/row.driver_0/t_y_driver_0.y.y_link_driver/y_link-driver_0.y.gate.0: miller_ota.stk:438:17: the order of `t_y_driver_0` below `driver_0`, the nearest band above it in `rows`
+  above(t_y_driver_0, ground2)/t_y_driver_0.y.y_link_driver/y_link-driver_0.y.gate.0/strap.vss.ground-ground2/ground-vss_right: miller_ota.stk:438:17: the order of `t_y_driver_0` above the strap strap.vss.ground-ground2, which stands at the height of `ground2`, the nearest band below it in `rows`
+  above(t_y_driver_0, ground2)/t_y_driver_0.y.y_link_driver/y_link-driver_0.y.gate.0/strap.vss.ground2-ground3/ground2-ground3: miller_ota.stk:438:17: the order of `t_y_driver_0` above the strap strap.vss.ground2-ground3, which stands at the height of `ground2`, the nearest band below it in `rows`
+  above(t_y_driver_0, ground2)/t_y_driver_0.y.y_link_driver/y_link-driver_0.y.gate.0/row.ground2: miller_ota.stk:438:17: the order of `t_y_driver_0` above `ground2`, the nearest band below it in `rows`
+  above(driver_0, t_y_driver_0)/row.driver_0/t_y_driver_0.y.y_rz/y_rz-rz.RZ.a: miller_ota.stk:438:17: the order of `t_y_driver_0` below `driver_0`, the nearest band above it in `rows`
+  above(t_y_driver_0, ground2)/t_y_driver_0.y.y_rz/y_rz-rz.RZ.a/strap.vss.ground-ground2/ground-vss_right: miller_ota.stk:438:17: the order of `t_y_driver_0` above the strap strap.vss.ground-ground2, which stands at the height of `ground2`, the nearest band below it in `rows`
+  above(t_y_driver_0, ground2)/t_y_driver_0.y.y_rz/y_rz-rz.RZ.a/strap.vss.ground2-ground3/ground2-ground3: miller_ota.stk:438:17: the order of `t_y_driver_0` above the strap strap.vss.ground2-ground3, which stands at the height of `ground2`, the nearest band below it in `rows`
+  above(t_y_driver_0, ground2)/t_y_driver_0.y.y_rz/y_rz-rz.RZ.a/native.ground2.rail: miller_ota.stk:438:17: the order of `t_y_driver_0` above `ground2`, the nearest band below it in `rows`
   core.mirror_x(nets = {"inn": "inp"}, columns = {inn_left: inp_right, inp_left: inn_right, ibias: ibias}, within = [t3, t3]): miller_ota.stk:147:17: the correspondence of a mirror_x of `core`
   core.mirror_x(nets = {"inn": "inp"}, columns = {inn_left: inp_right, inp_left: inn_right, ibias: ibias}, within = [t0, t0]): miller_ota.stk:152:17: the correspondence of a mirror_x of `core`
   core.mirror_x(nets = {"inn": "inp"}, columns = {vss_left: vss_right, vdd_left: vdd_right, inn_left: inp_right, inp_left: inn_right, tail_left: tail_right, ibias: ibias, inn_step: inp_step}): miller_ota.stk:157:17: the correspondence of a mirror_x of `core`
   core.half_turn(nets = {"inn": "inp"}, columns = {inn_left: inp_right, inp_left: inn_right, inn_step: inp_step, ibias: ibias}, within = [t3, t0]): miller_ota.stk:169:17: the correspondence of a half_turn of `core`
   core.mirror_y(nets = {"inn": "inp", "x": "y"}, within = [quad1, quad2]): miller_ota.stk:179:17: the correspondence of a mirror_y of `core`
-  width(["vdd", "vss"], p().wire_width): miller_ota.stk:484:9: the statement width(["vdd", "vss"], p().wire_width)
-  width(["out"], p().wire_width, layers = ["m2", "m3"]): miller_ota.stk:485:9: the statement width(["out"], p().wire_width, layers = ["m2", "m3"])
-  same_metal(["M1", "M2"], coverage = "equal"): miller_ota.stk:486:9: the statement same_metal(["M1", "M2"], coverage = "equal")
-  right_end(ground)/strap.vss.ground-ground2/ground: miller_ota.stk:469:9: the landing strap.vss.ground-ground2/ground held at `ground`'s right end, as the rows place it
-  left_end(ground2)/strap.vss.ground-ground2/ground2: miller_ota.stk:469:9: the landing strap.vss.ground-ground2/ground2 held at `ground2`'s left end, as the rows place it
-  right_end(ground2)/strap.vss.ground2-ground3/ground2: miller_ota.stk:470:9: the landing strap.vss.ground2-ground3/ground2 held at `ground2`'s right end, as the rows place it
-  left_end(ground3)/strap.vss.ground2-ground3/ground3: miller_ota.stk:470:9: the landing strap.vss.ground2-ground3/ground3 held at `ground3`'s left end, as the rows place it
+  width(["vdd", "vss"], p().wire_width): miller_ota.stk:494:9: the statement width(["vdd", "vss"], p().wire_width)
+  width(["out"], p().wire_width, layers = ["m2", "m3"]): miller_ota.stk:495:9: the statement width(["out"], p().wire_width, layers = ["m2", "m3"])
+  same_metal(["M1", "M2"], coverage = "equal"): miller_ota.stk:496:9: the statement same_metal(["M1", "M2"], coverage = "equal")
+  right_end(ground)/strap.vss.ground-ground2/ground: miller_ota.stk:471:9: the landing strap.vss.ground-ground2/ground held at `ground`'s right end, as the rows place it
+  left_end(ground2)/strap.vss.ground-ground2/ground2: miller_ota.stk:471:9: the landing strap.vss.ground-ground2/ground2 held at `ground2`'s left end, as the rows place it
+  right_end(ground2)/strap.vss.ground2-ground3/ground2: miller_ota.stk:472:9: the landing strap.vss.ground2-ground3/ground2 held at `ground2`'s right end, as the rows place it
+  left_end(ground3)/strap.vss.ground2-ground3/ground3: miller_ota.stk:472:9: the landing strap.vss.ground2-ground3/ground3 held at `ground3`'s left end, as the rows place it
   left_end(substrate), x_load, right_end(substrate)/x_load/t_x_load1-t_link: miller_ota.stk:21:17: the hold of `x_load` within the width of `substrate`, as `columns` writes it between the band's ends
   left_end(mid), x_load, right_end(mid)/x_load/t_x_load1-t_link: miller_ota.stk:21:17: the hold of `x_load` within the width of `mid`, as `columns` writes it between the band's ends
   left_end(top), ibias, right_end(top)/ibias/t_ibias_tail-top: miller_ota.stk:24:17: the hold of `ibias` within the width of `top`, as `columns` writes it between the band's ends
@@ -2840,33 +2840,33 @@ provenance:
   left_end(well), y, right_end(well)/y/t_y2-t_y1: miller_ota.stk:27:17: the hold of `y` within the width of `well`, as `columns` writes it between the band's ends
   left_end(substrate), y_load, right_end(substrate)/y_load/t_y_load1-t_link: miller_ota.stk:29:17: the hold of `y_load` within the width of `substrate`, as `columns` writes it between the band's ends
   left_end(mid), y_load, right_end(mid)/y_load/t_y_load1-t_link: miller_ota.stk:29:17: the hold of `y_load` within the width of `mid`, as `columns` writes it between the band's ends
-  left_end(well2), vss2, right_end(well2)/vss2/substrate2-top: miller_ota.stk:391:17: the hold of `vss2` within the width of `well2`, as `columns` writes it between the band's ends
-  left_end(source_0), vss2, right_end(source_0)/vss2/substrate2-top: miller_ota.stk:391:17: the hold of `vss2` within the width of `source_0`, as `columns` writes it between the band's ends
-  left_end(well_mid), vss2, right_end(well_mid)/vss2/substrate2-top: miller_ota.stk:391:17: the hold of `vss2` within the width of `well_mid`, as `columns` writes it between the band's ends
-  left_end(source_1), vss2, right_end(source_1)/vss2/substrate2-top: miller_ota.stk:391:17: the hold of `vss2` within the width of `source_1`, as `columns` writes it between the band's ends
-  left_end(well_bottom), vss2, right_end(well_bottom)/vss2/substrate2-top: miller_ota.stk:391:17: the hold of `vss2` within the width of `well_bottom`, as `columns` writes it between the band's ends
-  left_end(substrate2), vss2, right_end(substrate2)/vss2/substrate2-top: miller_ota.stk:391:17: the hold of `vss2` within the width of `substrate2`, as `columns` writes it between the band's ends
-  left_end(driver_0), vss2, right_end(driver_0)/vss2/substrate2-top: miller_ota.stk:391:17: the hold of `vss2` within the width of `driver_0`, as `columns` writes it between the band's ends
-  left_end(ground2), vss2, right_end(ground2)/vss2/substrate2-top: miller_ota.stk:391:17: the hold of `vss2` within the width of `ground2`, as `columns` writes it between the band's ends
-  left_end(well2), ibias2, right_end(well2)/ibias2/t_ibias_source_0-top: miller_ota.stk:392:17: the hold of `ibias2` within the width of `well2`, as `columns` writes it between the band's ends
-  left_end(source_0), ibias2, right_end(source_0)/ibias2/t_ibias_source_0-top: miller_ota.stk:392:17: the hold of `ibias2` within the width of `source_0`, as `columns` writes it between the band's ends
-  left_end(well_mid), ibias2, right_end(well_mid)/ibias2/t_ibias_source_0-top: miller_ota.stk:392:17: the hold of `ibias2` within the width of `well_mid`, as `columns` writes it between the band's ends
-  left_end(well2), out, right_end(well2)/out/t_out_source_0-top: miller_ota.stk:393:17: the hold of `out` within the width of `well2`, as `columns` writes it between the band's ends
-  left_end(source_0), out, right_end(source_0)/out/t_out_source_0-top: miller_ota.stk:393:17: the hold of `out` within the width of `source_0`, as `columns` writes it between the band's ends
-  left_end(well_mid), out, right_end(well_mid)/out/t_out_source_0-top: miller_ota.stk:393:17: the hold of `out` within the width of `well_mid`, as `columns` writes it between the band's ends
-  left_end(source_1), out, right_end(source_1)/out/t_out_source_0-top: miller_ota.stk:393:17: the hold of `out` within the width of `source_1`, as `columns` writes it between the band's ends
-  left_end(well_bottom), out, right_end(well_bottom)/out/t_out_source_0-top: miller_ota.stk:393:17: the hold of `out` within the width of `well_bottom`, as `columns` writes it between the band's ends
-  left_end(substrate2), out, right_end(substrate2)/out/t_out_source_0-top: miller_ota.stk:393:17: the hold of `out` within the width of `substrate2`, as `columns` writes it between the band's ends
-  left_end(driver_0), out, right_end(driver_0)/out/t_out_source_0-top: miller_ota.stk:393:17: the hold of `out` within the width of `driver_0`, as `columns` writes it between the band's ends
-  left_end(ground2), out, right_end(ground2)/out/t_out_source_0-top: miller_ota.stk:393:17: the hold of `out` within the width of `ground2`, as `columns` writes it between the band's ends
-  left_end(well2), vdd2, right_end(well2)/vdd2/well2-top: miller_ota.stk:394:17: the hold of `vdd2` within the width of `well2`, as `columns` writes it between the band's ends
-  left_end(source_0), vdd2, right_end(source_0)/vdd2/well2-top: miller_ota.stk:394:17: the hold of `vdd2` within the width of `source_0`, as `columns` writes it between the band's ends
-  left_end(well_mid), vdd2, right_end(well_mid)/vdd2/well2-top: miller_ota.stk:394:17: the hold of `vdd2` within the width of `well_mid`, as `columns` writes it between the band's ends
-  left_end(source_1), vdd2, right_end(source_1)/vdd2/well2-top: miller_ota.stk:394:17: the hold of `vdd2` within the width of `source_1`, as `columns` writes it between the band's ends
-  left_end(well_bottom), vdd2, right_end(well_bottom)/vdd2/well2-top: miller_ota.stk:394:17: the hold of `vdd2` within the width of `well_bottom`, as `columns` writes it between the band's ends
-  left_end(substrate2), vdd2, right_end(substrate2)/vdd2/well2-top: miller_ota.stk:394:17: the hold of `vdd2` within the width of `substrate2`, as `columns` writes it between the band's ends
-  left_end(driver_0), vdd2, right_end(driver_0)/vdd2/well2-top: miller_ota.stk:394:17: the hold of `vdd2` within the width of `driver_0`, as `columns` writes it between the band's ends
-  left_end(ground2), vdd2, right_end(ground2)/vdd2/well2-top: miller_ota.stk:394:17: the hold of `vdd2` within the width of `ground2`, as `columns` writes it between the band's ends
+  left_end(well2), vss2, right_end(well2)/vss2/substrate2-top: miller_ota.stk:392:17: the hold of `vss2` within the width of `well2`, as `columns` writes it between the band's ends
+  left_end(source_0), vss2, right_end(source_0)/vss2/substrate2-top: miller_ota.stk:392:17: the hold of `vss2` within the width of `source_0`, as `columns` writes it between the band's ends
+  left_end(well_mid), vss2, right_end(well_mid)/vss2/substrate2-top: miller_ota.stk:392:17: the hold of `vss2` within the width of `well_mid`, as `columns` writes it between the band's ends
+  left_end(source_1), vss2, right_end(source_1)/vss2/substrate2-top: miller_ota.stk:392:17: the hold of `vss2` within the width of `source_1`, as `columns` writes it between the band's ends
+  left_end(well_bottom), vss2, right_end(well_bottom)/vss2/substrate2-top: miller_ota.stk:392:17: the hold of `vss2` within the width of `well_bottom`, as `columns` writes it between the band's ends
+  left_end(substrate2), vss2, right_end(substrate2)/vss2/substrate2-top: miller_ota.stk:392:17: the hold of `vss2` within the width of `substrate2`, as `columns` writes it between the band's ends
+  left_end(driver_0), vss2, right_end(driver_0)/vss2/substrate2-top: miller_ota.stk:392:17: the hold of `vss2` within the width of `driver_0`, as `columns` writes it between the band's ends
+  left_end(ground2), vss2, right_end(ground2)/vss2/substrate2-top: miller_ota.stk:392:17: the hold of `vss2` within the width of `ground2`, as `columns` writes it between the band's ends
+  left_end(well2), ibias2, right_end(well2)/ibias2/t_ibias_source_0-top: miller_ota.stk:393:17: the hold of `ibias2` within the width of `well2`, as `columns` writes it between the band's ends
+  left_end(source_0), ibias2, right_end(source_0)/ibias2/t_ibias_source_0-top: miller_ota.stk:393:17: the hold of `ibias2` within the width of `source_0`, as `columns` writes it between the band's ends
+  left_end(well_mid), ibias2, right_end(well_mid)/ibias2/t_ibias_source_0-top: miller_ota.stk:393:17: the hold of `ibias2` within the width of `well_mid`, as `columns` writes it between the band's ends
+  left_end(well2), out, right_end(well2)/out/t_out_source_0-top: miller_ota.stk:394:17: the hold of `out` within the width of `well2`, as `columns` writes it between the band's ends
+  left_end(source_0), out, right_end(source_0)/out/t_out_source_0-top: miller_ota.stk:394:17: the hold of `out` within the width of `source_0`, as `columns` writes it between the band's ends
+  left_end(well_mid), out, right_end(well_mid)/out/t_out_source_0-top: miller_ota.stk:394:17: the hold of `out` within the width of `well_mid`, as `columns` writes it between the band's ends
+  left_end(source_1), out, right_end(source_1)/out/t_out_source_0-top: miller_ota.stk:394:17: the hold of `out` within the width of `source_1`, as `columns` writes it between the band's ends
+  left_end(well_bottom), out, right_end(well_bottom)/out/t_out_source_0-top: miller_ota.stk:394:17: the hold of `out` within the width of `well_bottom`, as `columns` writes it between the band's ends
+  left_end(substrate2), out, right_end(substrate2)/out/t_out_source_0-top: miller_ota.stk:394:17: the hold of `out` within the width of `substrate2`, as `columns` writes it between the band's ends
+  left_end(driver_0), out, right_end(driver_0)/out/t_out_source_0-top: miller_ota.stk:394:17: the hold of `out` within the width of `driver_0`, as `columns` writes it between the band's ends
+  left_end(ground2), out, right_end(ground2)/out/t_out_source_0-top: miller_ota.stk:394:17: the hold of `out` within the width of `ground2`, as `columns` writes it between the band's ends
+  left_end(well2), vdd2, right_end(well2)/vdd2/well2-top: miller_ota.stk:395:17: the hold of `vdd2` within the width of `well2`, as `columns` writes it between the band's ends
+  left_end(source_0), vdd2, right_end(source_0)/vdd2/well2-top: miller_ota.stk:395:17: the hold of `vdd2` within the width of `source_0`, as `columns` writes it between the band's ends
+  left_end(well_mid), vdd2, right_end(well_mid)/vdd2/well2-top: miller_ota.stk:395:17: the hold of `vdd2` within the width of `well_mid`, as `columns` writes it between the band's ends
+  left_end(source_1), vdd2, right_end(source_1)/vdd2/well2-top: miller_ota.stk:395:17: the hold of `vdd2` within the width of `source_1`, as `columns` writes it between the band's ends
+  left_end(well_bottom), vdd2, right_end(well_bottom)/vdd2/well2-top: miller_ota.stk:395:17: the hold of `vdd2` within the width of `well_bottom`, as `columns` writes it between the band's ends
+  left_end(substrate2), vdd2, right_end(substrate2)/vdd2/well2-top: miller_ota.stk:395:17: the hold of `vdd2` within the width of `substrate2`, as `columns` writes it between the band's ends
+  left_end(driver_0), vdd2, right_end(driver_0)/vdd2/well2-top: miller_ota.stk:395:17: the hold of `vdd2` within the width of `driver_0`, as `columns` writes it between the band's ends
+  left_end(ground2), vdd2, right_end(ground2)/vdd2/well2-top: miller_ota.stk:395:17: the hold of `vdd2` within the width of `ground2`, as `columns` writes it between the band's ends
   native.top.rail: miller_ota.stk:53:17: the rail of `top`, as the rows place it
   row.top: miller_ota.stk:53:17: the bound of `top`, as the rows place it
   metal.top.vdd: miller_ota.stk:53:17: the metal on "vdd" of `top`, as the rows place it
@@ -2969,94 +2969,94 @@ provenance:
   native.ground.rail: miller_ota.stk:139:17: the rail of `ground`, as the rows place it
   row.ground: miller_ota.stk:139:17: the bound of `ground`, as the rows place it
   metal.ground.vss: miller_ota.stk:139:17: the metal on "vss" of `ground`, as the rows place it
-  native.well2.rail: miller_ota.stk:410:17: the rail of `well2`, as the rows place it
-  row.well2: miller_ota.stk:410:17: the bound of `well2`, as the rows place it
-  metal.well2.vdd: miller_ota.stk:410:17: the metal on "vdd" of `well2`, as the rows place it
-  native.source_0.ibias.gate.0: miller_ota.stk:418:17: the support of one of `source_0`'s gate straps of "ibias", as the rows place it
-  native.source_0.out.sd.1: miller_ota.stk:418:17: the support of one of `source_0`'s contacts of "out", as the rows place it
-  native.source_0.out.sd.2: miller_ota.stk:418:17: the support of one of `source_0`'s contacts of "out", as the rows place it
-  native.source_0.out.sd.3: miller_ota.stk:418:17: the support of one of `source_0`'s contacts of "out", as the rows place it
-  native.source_0.out.sd.4: miller_ota.stk:418:17: the support of one of `source_0`'s contacts of "out", as the rows place it
-  native.source_0.out.sd.5: miller_ota.stk:418:17: the support of one of `source_0`'s contacts of "out", as the rows place it
-  native.source_0.out.sd.6: miller_ota.stk:418:17: the support of one of `source_0`'s contacts of "out", as the rows place it
-  native.source_0.out.sd.7: miller_ota.stk:418:17: the support of one of `source_0`'s contacts of "out", as the rows place it
-  native.source_0.out.sd.8: miller_ota.stk:418:17: the support of one of `source_0`'s contacts of "out", as the rows place it
-  native.source_0.out.sd.9: miller_ota.stk:418:17: the support of one of `source_0`'s contacts of "out", as the rows place it
-  native.source_0.vdd.sd.10: miller_ota.stk:418:17: the support of one of `source_0`'s contacts of "vdd", as the rows place it
-  native.source_0.vdd.sd.11: miller_ota.stk:418:17: the support of one of `source_0`'s contacts of "vdd", as the rows place it
-  native.source_0.vdd.sd.12: miller_ota.stk:418:17: the support of one of `source_0`'s contacts of "vdd", as the rows place it
-  native.source_0.vdd.sd.13: miller_ota.stk:418:17: the support of one of `source_0`'s contacts of "vdd", as the rows place it
-  native.source_0.vdd.sd.14: miller_ota.stk:418:17: the support of one of `source_0`'s contacts of "vdd", as the rows place it
-  native.source_0.vdd.sd.15: miller_ota.stk:418:17: the support of one of `source_0`'s contacts of "vdd", as the rows place it
-  native.source_0.vdd.sd.16: miller_ota.stk:418:17: the support of one of `source_0`'s contacts of "vdd", as the rows place it
-  native.source_0.vdd.sd.17: miller_ota.stk:418:17: the support of one of `source_0`'s contacts of "vdd", as the rows place it
-  native.source_0.vdd.sd.18: miller_ota.stk:418:17: the support of one of `source_0`'s contacts of "vdd", as the rows place it
-  native.source_0.vdd.sd.19: miller_ota.stk:418:17: the support of one of `source_0`'s contacts of "vdd", as the rows place it
-  row.source_0: miller_ota.stk:418:17: the bound of `source_0`, as the rows place it
-  metal.source_0.ibias: miller_ota.stk:418:17: the metal on "ibias" of `source_0`, as the rows place it
-  metal.source_0.out: miller_ota.stk:418:17: the metal on "out" of `source_0`, as the rows place it
-  metal.source_0.vdd: miller_ota.stk:418:17: the metal on "vdd" of `source_0`, as the rows place it
-  native.well_mid.rail: miller_ota.stk:426:17: the rail of `well_mid`, as the rows place it
-  row.well_mid: miller_ota.stk:426:17: the bound of `well_mid`, as the rows place it
-  metal.well_mid.vdd: miller_ota.stk:426:17: the metal on "vdd" of `well_mid`, as the rows place it
-  native.source_1.ibias.gate.0: miller_ota.stk:428:17: the support of one of `source_1`'s gate straps of "ibias", as the rows place it
-  native.source_1.out.sd.1: miller_ota.stk:428:17: the support of one of `source_1`'s contacts of "out", as the rows place it
-  native.source_1.out.sd.2: miller_ota.stk:428:17: the support of one of `source_1`'s contacts of "out", as the rows place it
-  native.source_1.out.sd.3: miller_ota.stk:428:17: the support of one of `source_1`'s contacts of "out", as the rows place it
-  native.source_1.out.sd.4: miller_ota.stk:428:17: the support of one of `source_1`'s contacts of "out", as the rows place it
-  native.source_1.out.sd.5: miller_ota.stk:428:17: the support of one of `source_1`'s contacts of "out", as the rows place it
-  native.source_1.out.sd.6: miller_ota.stk:428:17: the support of one of `source_1`'s contacts of "out", as the rows place it
-  native.source_1.out.sd.7: miller_ota.stk:428:17: the support of one of `source_1`'s contacts of "out", as the rows place it
-  native.source_1.out.sd.8: miller_ota.stk:428:17: the support of one of `source_1`'s contacts of "out", as the rows place it
-  native.source_1.out.sd.9: miller_ota.stk:428:17: the support of one of `source_1`'s contacts of "out", as the rows place it
-  native.source_1.vdd.sd.10: miller_ota.stk:428:17: the support of one of `source_1`'s contacts of "vdd", as the rows place it
-  native.source_1.vdd.sd.11: miller_ota.stk:428:17: the support of one of `source_1`'s contacts of "vdd", as the rows place it
-  native.source_1.vdd.sd.12: miller_ota.stk:428:17: the support of one of `source_1`'s contacts of "vdd", as the rows place it
-  native.source_1.vdd.sd.13: miller_ota.stk:428:17: the support of one of `source_1`'s contacts of "vdd", as the rows place it
-  native.source_1.vdd.sd.14: miller_ota.stk:428:17: the support of one of `source_1`'s contacts of "vdd", as the rows place it
-  native.source_1.vdd.sd.15: miller_ota.stk:428:17: the support of one of `source_1`'s contacts of "vdd", as the rows place it
-  native.source_1.vdd.sd.16: miller_ota.stk:428:17: the support of one of `source_1`'s contacts of "vdd", as the rows place it
-  native.source_1.vdd.sd.17: miller_ota.stk:428:17: the support of one of `source_1`'s contacts of "vdd", as the rows place it
-  native.source_1.vdd.sd.18: miller_ota.stk:428:17: the support of one of `source_1`'s contacts of "vdd", as the rows place it
-  native.source_1.vdd.sd.19: miller_ota.stk:428:17: the support of one of `source_1`'s contacts of "vdd", as the rows place it
-  row.source_1: miller_ota.stk:428:17: the bound of `source_1`, as the rows place it
-  metal.source_1.ibias: miller_ota.stk:428:17: the metal on "ibias" of `source_1`, as the rows place it
-  metal.source_1.out: miller_ota.stk:428:17: the metal on "out" of `source_1`, as the rows place it
-  metal.source_1.vdd: miller_ota.stk:428:17: the metal on "vdd" of `source_1`, as the rows place it
-  native.well_bottom.rail: miller_ota.stk:430:17: the rail of `well_bottom`, as the rows place it
-  row.well_bottom: miller_ota.stk:430:17: the bound of `well_bottom`, as the rows place it
-  metal.well_bottom.vdd: miller_ota.stk:430:17: the metal on "vdd" of `well_bottom`, as the rows place it
-  native.substrate2.rail: miller_ota.stk:431:17: the rail of `substrate2`, as the rows place it
-  row.substrate2: miller_ota.stk:431:17: the bound of `substrate2`, as the rows place it
-  metal.substrate2.vss: miller_ota.stk:431:17: the metal on "vss" of `substrate2`, as the rows place it
-  native.driver_0.y.gate.0: miller_ota.stk:436:17: the support of one of `driver_0`'s gate straps of "y", as the rows place it
-  native.driver_0.out.sd.1: miller_ota.stk:436:17: the support of one of `driver_0`'s contacts of "out", as the rows place it
-  native.driver_0.out.sd.2: miller_ota.stk:436:17: the support of one of `driver_0`'s contacts of "out", as the rows place it
-  native.driver_0.out.sd.3: miller_ota.stk:436:17: the support of one of `driver_0`'s contacts of "out", as the rows place it
-  native.driver_0.out.sd.4: miller_ota.stk:436:17: the support of one of `driver_0`'s contacts of "out", as the rows place it
-  native.driver_0.out.sd.5: miller_ota.stk:436:17: the support of one of `driver_0`'s contacts of "out", as the rows place it
-  native.driver_0.out.sd.6: miller_ota.stk:436:17: the support of one of `driver_0`'s contacts of "out", as the rows place it
-  native.driver_0.vss.sd.7: miller_ota.stk:436:17: the support of one of `driver_0`'s contacts of "vss", as the rows place it
-  native.driver_0.vss.sd.8: miller_ota.stk:436:17: the support of one of `driver_0`'s contacts of "vss", as the rows place it
-  native.driver_0.vss.sd.9: miller_ota.stk:436:17: the support of one of `driver_0`'s contacts of "vss", as the rows place it
-  native.driver_0.vss.sd.10: miller_ota.stk:436:17: the support of one of `driver_0`'s contacts of "vss", as the rows place it
-  native.driver_0.vss.sd.11: miller_ota.stk:436:17: the support of one of `driver_0`'s contacts of "vss", as the rows place it
-  native.driver_0.vss.sd.12: miller_ota.stk:436:17: the support of one of `driver_0`'s contacts of "vss", as the rows place it
-  native.driver_0.vss.sd.13: miller_ota.stk:436:17: the support of one of `driver_0`'s contacts of "vss", as the rows place it
-  row.driver_0: miller_ota.stk:436:17: the bound of `driver_0`, as the rows place it
-  metal.driver_0.out: miller_ota.stk:436:17: the metal on "out" of `driver_0`, as the rows place it
-  metal.driver_0.vss: miller_ota.stk:436:17: the metal on "vss" of `driver_0`, as the rows place it
-  metal.driver_0.y: miller_ota.stk:436:17: the metal on "y" of `driver_0`, as the rows place it
-  native.ground2.rail: miller_ota.stk:441:17: the rail of `ground2`, as the rows place it
-  row.ground2: miller_ota.stk:441:17: the bound of `ground2`, as the rows place it
-  metal.ground2.vss: miller_ota.stk:441:17: the metal on "vss" of `ground2`, as the rows place it
-  native.cc.CC.a: miller_ota.stk:451:17: the support of one of `cc`'s terminals of "n", as the rows place it
-  native.cc.CC.b: miller_ota.stk:451:17: the support of one of `cc`'s terminals of "out", as the rows place it
-  row.cc: miller_ota.stk:451:17: the bound of `cc`, as the rows place it
-  native.rz.RZ.b: miller_ota.stk:452:17: the support of one of `rz`'s terminals of "n", as the rows place it
-  native.rz.RZ.a: miller_ota.stk:452:17: the support of one of `rz`'s terminals of "y", as the rows place it
-  native.rz.rail: miller_ota.stk:452:17: the rail of `rz`, as the rows place it
-  row.rz: miller_ota.stk:452:17: the bound of `rz`, as the rows place it
-  metal.rz.n: miller_ota.stk:452:17: the metal on "n" of `rz`, as the rows place it
-  metal.rz.vss: miller_ota.stk:452:17: the metal on "vss" of `rz`, as the rows place it
-  metal.rz.y: miller_ota.stk:452:17: the metal on "y" of `rz`, as the rows place it
+  native.well2.rail: miller_ota.stk:411:17: the rail of `well2`, as the rows place it
+  row.well2: miller_ota.stk:411:17: the bound of `well2`, as the rows place it
+  metal.well2.vdd: miller_ota.stk:411:17: the metal on "vdd" of `well2`, as the rows place it
+  native.source_0.ibias.gate.0: miller_ota.stk:419:17: the support of one of `source_0`'s gate straps of "ibias", as the rows place it
+  native.source_0.out.sd.1: miller_ota.stk:419:17: the support of one of `source_0`'s contacts of "out", as the rows place it
+  native.source_0.out.sd.2: miller_ota.stk:419:17: the support of one of `source_0`'s contacts of "out", as the rows place it
+  native.source_0.out.sd.3: miller_ota.stk:419:17: the support of one of `source_0`'s contacts of "out", as the rows place it
+  native.source_0.out.sd.4: miller_ota.stk:419:17: the support of one of `source_0`'s contacts of "out", as the rows place it
+  native.source_0.out.sd.5: miller_ota.stk:419:17: the support of one of `source_0`'s contacts of "out", as the rows place it
+  native.source_0.out.sd.6: miller_ota.stk:419:17: the support of one of `source_0`'s contacts of "out", as the rows place it
+  native.source_0.out.sd.7: miller_ota.stk:419:17: the support of one of `source_0`'s contacts of "out", as the rows place it
+  native.source_0.out.sd.8: miller_ota.stk:419:17: the support of one of `source_0`'s contacts of "out", as the rows place it
+  native.source_0.out.sd.9: miller_ota.stk:419:17: the support of one of `source_0`'s contacts of "out", as the rows place it
+  native.source_0.vdd.sd.10: miller_ota.stk:419:17: the support of one of `source_0`'s contacts of "vdd", as the rows place it
+  native.source_0.vdd.sd.11: miller_ota.stk:419:17: the support of one of `source_0`'s contacts of "vdd", as the rows place it
+  native.source_0.vdd.sd.12: miller_ota.stk:419:17: the support of one of `source_0`'s contacts of "vdd", as the rows place it
+  native.source_0.vdd.sd.13: miller_ota.stk:419:17: the support of one of `source_0`'s contacts of "vdd", as the rows place it
+  native.source_0.vdd.sd.14: miller_ota.stk:419:17: the support of one of `source_0`'s contacts of "vdd", as the rows place it
+  native.source_0.vdd.sd.15: miller_ota.stk:419:17: the support of one of `source_0`'s contacts of "vdd", as the rows place it
+  native.source_0.vdd.sd.16: miller_ota.stk:419:17: the support of one of `source_0`'s contacts of "vdd", as the rows place it
+  native.source_0.vdd.sd.17: miller_ota.stk:419:17: the support of one of `source_0`'s contacts of "vdd", as the rows place it
+  native.source_0.vdd.sd.18: miller_ota.stk:419:17: the support of one of `source_0`'s contacts of "vdd", as the rows place it
+  native.source_0.vdd.sd.19: miller_ota.stk:419:17: the support of one of `source_0`'s contacts of "vdd", as the rows place it
+  row.source_0: miller_ota.stk:419:17: the bound of `source_0`, as the rows place it
+  metal.source_0.ibias: miller_ota.stk:419:17: the metal on "ibias" of `source_0`, as the rows place it
+  metal.source_0.out: miller_ota.stk:419:17: the metal on "out" of `source_0`, as the rows place it
+  metal.source_0.vdd: miller_ota.stk:419:17: the metal on "vdd" of `source_0`, as the rows place it
+  native.well_mid.rail: miller_ota.stk:427:17: the rail of `well_mid`, as the rows place it
+  row.well_mid: miller_ota.stk:427:17: the bound of `well_mid`, as the rows place it
+  metal.well_mid.vdd: miller_ota.stk:427:17: the metal on "vdd" of `well_mid`, as the rows place it
+  native.source_1.ibias.gate.0: miller_ota.stk:429:17: the support of one of `source_1`'s gate straps of "ibias", as the rows place it
+  native.source_1.out.sd.1: miller_ota.stk:429:17: the support of one of `source_1`'s contacts of "out", as the rows place it
+  native.source_1.out.sd.2: miller_ota.stk:429:17: the support of one of `source_1`'s contacts of "out", as the rows place it
+  native.source_1.out.sd.3: miller_ota.stk:429:17: the support of one of `source_1`'s contacts of "out", as the rows place it
+  native.source_1.out.sd.4: miller_ota.stk:429:17: the support of one of `source_1`'s contacts of "out", as the rows place it
+  native.source_1.out.sd.5: miller_ota.stk:429:17: the support of one of `source_1`'s contacts of "out", as the rows place it
+  native.source_1.out.sd.6: miller_ota.stk:429:17: the support of one of `source_1`'s contacts of "out", as the rows place it
+  native.source_1.out.sd.7: miller_ota.stk:429:17: the support of one of `source_1`'s contacts of "out", as the rows place it
+  native.source_1.out.sd.8: miller_ota.stk:429:17: the support of one of `source_1`'s contacts of "out", as the rows place it
+  native.source_1.out.sd.9: miller_ota.stk:429:17: the support of one of `source_1`'s contacts of "out", as the rows place it
+  native.source_1.vdd.sd.10: miller_ota.stk:429:17: the support of one of `source_1`'s contacts of "vdd", as the rows place it
+  native.source_1.vdd.sd.11: miller_ota.stk:429:17: the support of one of `source_1`'s contacts of "vdd", as the rows place it
+  native.source_1.vdd.sd.12: miller_ota.stk:429:17: the support of one of `source_1`'s contacts of "vdd", as the rows place it
+  native.source_1.vdd.sd.13: miller_ota.stk:429:17: the support of one of `source_1`'s contacts of "vdd", as the rows place it
+  native.source_1.vdd.sd.14: miller_ota.stk:429:17: the support of one of `source_1`'s contacts of "vdd", as the rows place it
+  native.source_1.vdd.sd.15: miller_ota.stk:429:17: the support of one of `source_1`'s contacts of "vdd", as the rows place it
+  native.source_1.vdd.sd.16: miller_ota.stk:429:17: the support of one of `source_1`'s contacts of "vdd", as the rows place it
+  native.source_1.vdd.sd.17: miller_ota.stk:429:17: the support of one of `source_1`'s contacts of "vdd", as the rows place it
+  native.source_1.vdd.sd.18: miller_ota.stk:429:17: the support of one of `source_1`'s contacts of "vdd", as the rows place it
+  native.source_1.vdd.sd.19: miller_ota.stk:429:17: the support of one of `source_1`'s contacts of "vdd", as the rows place it
+  row.source_1: miller_ota.stk:429:17: the bound of `source_1`, as the rows place it
+  metal.source_1.ibias: miller_ota.stk:429:17: the metal on "ibias" of `source_1`, as the rows place it
+  metal.source_1.out: miller_ota.stk:429:17: the metal on "out" of `source_1`, as the rows place it
+  metal.source_1.vdd: miller_ota.stk:429:17: the metal on "vdd" of `source_1`, as the rows place it
+  native.well_bottom.rail: miller_ota.stk:431:17: the rail of `well_bottom`, as the rows place it
+  row.well_bottom: miller_ota.stk:431:17: the bound of `well_bottom`, as the rows place it
+  metal.well_bottom.vdd: miller_ota.stk:431:17: the metal on "vdd" of `well_bottom`, as the rows place it
+  native.substrate2.rail: miller_ota.stk:432:17: the rail of `substrate2`, as the rows place it
+  row.substrate2: miller_ota.stk:432:17: the bound of `substrate2`, as the rows place it
+  metal.substrate2.vss: miller_ota.stk:432:17: the metal on "vss" of `substrate2`, as the rows place it
+  native.driver_0.y.gate.0: miller_ota.stk:437:17: the support of one of `driver_0`'s gate straps of "y", as the rows place it
+  native.driver_0.out.sd.1: miller_ota.stk:437:17: the support of one of `driver_0`'s contacts of "out", as the rows place it
+  native.driver_0.out.sd.2: miller_ota.stk:437:17: the support of one of `driver_0`'s contacts of "out", as the rows place it
+  native.driver_0.out.sd.3: miller_ota.stk:437:17: the support of one of `driver_0`'s contacts of "out", as the rows place it
+  native.driver_0.out.sd.4: miller_ota.stk:437:17: the support of one of `driver_0`'s contacts of "out", as the rows place it
+  native.driver_0.out.sd.5: miller_ota.stk:437:17: the support of one of `driver_0`'s contacts of "out", as the rows place it
+  native.driver_0.out.sd.6: miller_ota.stk:437:17: the support of one of `driver_0`'s contacts of "out", as the rows place it
+  native.driver_0.vss.sd.7: miller_ota.stk:437:17: the support of one of `driver_0`'s contacts of "vss", as the rows place it
+  native.driver_0.vss.sd.8: miller_ota.stk:437:17: the support of one of `driver_0`'s contacts of "vss", as the rows place it
+  native.driver_0.vss.sd.9: miller_ota.stk:437:17: the support of one of `driver_0`'s contacts of "vss", as the rows place it
+  native.driver_0.vss.sd.10: miller_ota.stk:437:17: the support of one of `driver_0`'s contacts of "vss", as the rows place it
+  native.driver_0.vss.sd.11: miller_ota.stk:437:17: the support of one of `driver_0`'s contacts of "vss", as the rows place it
+  native.driver_0.vss.sd.12: miller_ota.stk:437:17: the support of one of `driver_0`'s contacts of "vss", as the rows place it
+  native.driver_0.vss.sd.13: miller_ota.stk:437:17: the support of one of `driver_0`'s contacts of "vss", as the rows place it
+  row.driver_0: miller_ota.stk:437:17: the bound of `driver_0`, as the rows place it
+  metal.driver_0.out: miller_ota.stk:437:17: the metal on "out" of `driver_0`, as the rows place it
+  metal.driver_0.vss: miller_ota.stk:437:17: the metal on "vss" of `driver_0`, as the rows place it
+  metal.driver_0.y: miller_ota.stk:437:17: the metal on "y" of `driver_0`, as the rows place it
+  native.ground2.rail: miller_ota.stk:442:17: the rail of `ground2`, as the rows place it
+  row.ground2: miller_ota.stk:442:17: the bound of `ground2`, as the rows place it
+  metal.ground2.vss: miller_ota.stk:442:17: the metal on "vss" of `ground2`, as the rows place it
+  native.cc.CC.a: miller_ota.stk:452:17: the support of one of `cc`'s terminals of "n", as the rows place it
+  native.cc.CC.b: miller_ota.stk:452:17: the support of one of `cc`'s terminals of "out", as the rows place it
+  row.cc: miller_ota.stk:452:17: the bound of `cc`, as the rows place it
+  native.rz.RZ.b: miller_ota.stk:454:17: the support of one of `rz`'s terminals of "n", as the rows place it
+  native.rz.RZ.a: miller_ota.stk:454:17: the support of one of `rz`'s terminals of "y", as the rows place it
+  native.rz.rail: miller_ota.stk:454:17: the rail of `rz`, as the rows place it
+  row.rz: miller_ota.stk:454:17: the bound of `rz`, as the rows place it
+  metal.rz.n: miller_ota.stk:454:17: the metal on "n" of `rz`, as the rows place it
+  metal.rz.vss: miller_ota.stk:454:17: the metal on "vss" of `rz`, as the rows place it
+  metal.rz.y: miller_ota.stk:454:17: the metal on "y" of `rz`, as the rows place it
