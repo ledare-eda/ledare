@@ -213,17 +213,19 @@ extraction.
   desired total resistance. Their process variation is correlated, so this is
   not statistical averaging. The existing resistor multiplier and compensation
   layout draw and connect all three.
-- `compensation_gap` is 0 on sky130A (auto; routing sets 1.66 µm between the
-  core's rows and the compensation's box), where `inn`–`out` is 0.5131 fF
-  against `inp`–`out` at 0.5216 fF, 0.56 of the symmetry limit (see
-  [Layout](#layout) and the [spacing sweep](sweeps/sky130A_spacing.txtpb)).
-  Earlier layouts had needed 5 µm — the pre-dummy picture failed at 0 and 3 µm,
-  and the rows engine's layout added 5 µm to its lane's room
-  (`compensation_extra_gap`) when narrower rows brought `inn`–`out` to 1.00538
-  fF against `inp`–`out` at 1.03953 fF (1.00448 against 1.02172 fF at 3 µm,
-  1.00448 against 1.02007 fF at 5 µm, taking the cell from 1208 to 1366 µm²).
-  The mirrored-net tolerance remains 0.01 fF plus 1 % of the larger value; no
-  waiver was added.
+- `compensation_gap` is 0 on sky130A (auto; routing then set 1.66 µm between the
+  core's rows and the compensation's box), where `inn`–`out` was 0.5131 fF
+  against `inp`–`out` at 0.5216 fF, 0.56 of the symmetry limit, in the
+  single-row layout with CC in one 14.615 × 26 µm unit (see [Layout](#layout)
+  and the [spacing sweep](sweeps/sky130A_spacing.txtpb)); in the quads' layout
+  with CC in two units, 0.5417 against 0.5420 fF, 0.02 of the limit (see
+  [The common-centroid quads](#the-common-centroid-quads)). Earlier layouts had
+  needed 5 µm — the pre-dummy picture failed at 0 and 3 µm, and the rows
+  engine's layout added 5 µm to its lane's room (`compensation_extra_gap`) when
+  narrower rows brought `inn`–`out` to 1.00538 fF against `inp`–`out` at 1.03953
+  fF (1.00448 against 1.02172 fF at 3 µm, 1.00448 against 1.02007 fF at 5 µm,
+  taking the cell from 1208 to 1366 µm²). The mirrored-net tolerance remains
+  0.01 fF plus 1 % of the larger value; no waiver was added.
 
 A shorter single RZ in the original sizing improves nominal-passive midpoint
 phase margin from 66.5° to 81.3°, but its worst actual passive corner is 49.8°.
@@ -357,22 +359,26 @@ values (a device renamed or resized) may fail it.
 
 The known MIM extraction artifact in
 [finding 5](#5-on-sky130a-extraction-counts-the-mim-capacitors-top-plate-metal-as-coupling-to-its-bottom-plate)
-matters to this choice. The adopted diagram's extraction adds 38.4017 fF between
-`n` and `out` (the pre-dummy picture's 33.5868 fF, the rows engine's 33.5817
-fF), beside CC's explicit MIM model. Three 3.9 µm RZ strips passed the native
+matters to this choice. The quads' extraction with CC in two units adds 37.5407
+fF between `n` and `out` (the single-row diagram's, CC in one 14.615 × 26 µm
+unit, 38.4017 fF, the pre-dummy picture's 33.5868 fF, the rows engine's 33.5817
+fF), beside CC's explicit MIM models. Three 3.9 µm RZ strips passed the native
 extraction of the rows engine's layout but, with that parasitic capacitance
 removed, the high-output phase margin was only 59.70° at `ll`, sf, 125 °C and
 1.98 V (2026-10-18). The 4.3 µm strips pass this conservative AC check over all
 four passive corners and all 45 PVT conditions at 0.2, 0.5 and 0.8 VDD: 540
-operating points and 1260 passing expectations, without errors. In the adopted
-diagram's layout (2026-11-26) the minima are 62.52° at the midpoint, 62.90° at
-the low endpoint and 62.00° at the high endpoint (`ll`, sf, 125 °C, 1.95 V), and
-the minimum midpoint bandwidth 72.94 MHz (`lh`, ss, 125 °C, 1.62 V); in the
-pre-dummy picture's layout 62.53°, 62.91°, 61.96° and 71.51 MHz; in the rows
-engine's, on 2026-10-19 at up to 1.98 V, 62.24°, 62.62°, 61.65° and 71.55 MHz,
-kept clear, and 62.26°, 62.64°, 61.67° and 71.41 MHz without the groups. These
-deliberately perturbed circuits are kept separate from the verified source
-extraction, as the reproduction instructions below describe.
+operating points and 1260 passing expectations, without errors. In the quads'
+layout with CC in two units (2026-12-01) the minima are 62.26° at the midpoint,
+62.65° at the low endpoint and 61.76° at the high endpoint, all at `ll`, and the
+minimum midpoint bandwidth 73.24 MHz (`lh`); in the single-row diagram's layout
+(2026-11-26) 62.52° at the midpoint, 62.90° at the low endpoint and 62.00° at
+the high endpoint (`ll`, sf, 125 °C, 1.95 V), and the minimum midpoint bandwidth
+72.94 MHz (`lh`, ss, 125 °C, 1.62 V); in the pre-dummy picture's layout 62.53°,
+62.91°, 61.96° and 71.51 MHz; in the rows engine's, on 2026-10-19 at up to 1.98
+V, 62.24°, 62.62°, 61.65° and 71.55 MHz, kept clear, and 62.26°, 62.64°, 61.67°
+and 71.41 MHz without the groups. These deliberately perturbed circuits are kept
+separate from the verified source extraction, as the reproduction instructions
+below describe.
 
 ### Reproducing the re-sizing
 
@@ -708,14 +714,16 @@ PDKs; the cells are **57.24 × 55.85 µm (3197 µm²) on gf180mcuD** and **30.42
 
 Of the 24 size variants that framework_tests draws, the diagram draws 13 (11
 before): the mirror's twice the fingers or the length on both PDKs now draw, and
-sky130A's pair at twice its fingers or length no longer does, as its inputs'
-columns then find no room between the pair's rows and the `vdd` columns within
-the top rail. `vdd`'s columns beyond the rails, as on gf180mcuD, with the
-inputs' and `tail`'s columns free of the rails' ends, were tried: the pair at
-twice its length then drew, but at twice its fingers the lowering's solve
-reached its work limit, the mirror at twice its fingers stopped drawing, and the
-inputs' couplings to `vss` came 0.0205 fF apart, past the symmetry test's 0.016
-fF.
+sky130A's pair at twice its fingers or length no longer does. Its rows then
+stand wider than the tail's row. The diagram writes `tail`'s columns within the
+tail row's ends, among its `tail` contacts, and outside the pair's rows, and no
+place is both, so the expansion refuses them. Freed of the tail row's ends, as
+on gf180mcuD, they and the inputs' columns then find no room between the pair's
+rows and the `vdd` columns within the top rail. `vdd`'s columns beyond the rails
+too, as on gf180mcuD, were tried: the pair at twice its length then drew, but at
+twice its fingers the lowering's solve reached its work limit, the mirror at
+twice its fingers stopped drawing, and the inputs' couplings to `vss` came
+0.0205 fF apart, past the symmetry test's 0.016 fF.
 
 ### The stick diagram
 
@@ -2672,7 +2680,11 @@ the block gives the estimate a figure of its own for its core PMOS alone, 2.45
 V, the measured worst rounded up, so that a larger excursion fails
 (`estimate_overrides` in `BUILD.bazel`), and every other figure stays
 SkyWater's; its sign-off line says "against the block's own figure, in place of
-Ledare's estimate".
+Ledare's estimate". The figure bounds only the peak V_GB of every core PMOS, at
+DC and in transients, and no duration: the 13.6 ns is evidence for the judgment,
+and nothing enforces it, so a longer excursion no higher than 2.45 V would pass,
+as would another core PMOS's V_GB up to it. An override states one figure per
+device class and polarity, which is as narrow as Ledare can hold it.
 
 Two other ways were tried and rejected in review. The estimate overridden to 3.9
 V, the V_GB that SkyWater's V_GS and V_BS ranges allow together, could never

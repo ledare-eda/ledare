@@ -3208,7 +3208,10 @@ of model validity, so here the rule is too strict for the block rather than the
 block wrong. The block gives the estimate a figure of its own for its core PMOS
 alone (`estimate_overrides`), which a larger excursion fails, and every other
 figure stays SkyWater's; the simulations give terminal voltages and currents,
-not the oxide's field, and no lifetime was computed, which its reason says.
+not the oxide's field, and no lifetime was computed, which its reason says. The
+figure bounds only the peak V_GB of every core PMOS, at DC and in transients:
+the 13.6 ns is evidence for the judgment, and nothing enforces it, as an
+override states one figure per device class and polarity and no duration.
 *Rejected:* the estimate overridden to 3.9 V, the V_GB that SkyWater's V_GS and
 V_BS ranges allow together (the descriptor holds both already, so the figure
 could never fail: a check in name only, which the PR's first review found); a
