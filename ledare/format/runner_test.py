@@ -71,7 +71,7 @@ class RunnerTest(unittest.TestCase):
         fixed = self._run("fix")
         self.assertEqual(fixed.returncode, 0, fixed.stdout + fixed.stderr)
 
-    def _lint(self) -> subprocess.CompletedProcess[str]:
+    def _lint(self, *selection: str) -> subprocess.CompletedProcess[str]:
         # The source repository renames files so BUILD files do not create
         # package boundaries. Check the original names, not `.source` names.
         with tempfile.TemporaryDirectory() as directory:
@@ -86,7 +86,7 @@ class RunnerTest(unittest.TestCase):
                 args.extend(
                     ["--source=" + str(file), "--name=" + name, "--path=" + name]
                 )
-            return self._run("lint", *args)
+            return self._run("lint", *args, *selection)
 
     def test_all_formats_are_checked_fixed_and_idempotent(self) -> None:
         before = {name: (self.root / name).read_bytes() for name in _FILES}
@@ -118,6 +118,68 @@ class RunnerTest(unittest.TestCase):
         self.assertNotEqual(linted.returncode, 0)
         self.assertIn("F401", linted.stdout + linted.stderr)
         self.assertIn("does not exist", linted.stdout + linted.stderr)
+
+    def test_formats_can_be_disabled_individually(self) -> None:
+        formats = {"schi", "stk", "spec", "bench", "star", "py", "bazel", "bzl", "md"}
+        for name in _FILES:
+            kind = "bazel" if name.endswith(".bazel") else Path(name).suffix[1:]
+            selection = ",".join(sorted(formats - {kind}))
+            original = (self.root / name).read_bytes()
+            for mode in ["check", "fix"]:
+                with self.subTest(name=name, mode=mode):
+                    result = self._run(mode, "--formatters=" + selection, name)
+                    self.assertEqual(
+                        result.returncode, 0, result.stdout + result.stderr
+                    )
+                    self.assertEqual((self.root / name).read_bytes(), original)
+        checked = self._run("check", "--formatters=")
+        self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+
+    def test_lint_checkers_can_be_disabled_individually(self) -> None:
+        self._fix()
+        checks = {
+            "schi",
+            "stk",
+            "spec",
+            "bench",
+            "star",
+            "bazel",
+            "bzl",
+            "md",
+            "ruff",
+            "markdown_links",
+        }
+        for name, original in _FILES.items():
+            kind = "bazel" if name.endswith(".bazel") else Path(name).suffix[1:]
+            if kind == "py":
+                continue
+            file = self.root / name
+            canonical = file.read_bytes()
+            file.write_text(original)
+            with self.subTest(checker=kind):
+                rejected = self._lint()
+                self.assertNotEqual(rejected.returncode, 0, name)
+                disabled = self._lint("--checkers=" + ",".join(sorted(checks - {kind})))
+                self.assertEqual(
+                    disabled.returncode, 0, disabled.stdout + disabled.stderr
+                )
+            file.write_bytes(canonical)
+        for checker, name, invalid in [
+            ("ruff", "example.py", '"""Example."""\n\nimport os\n'),
+            ("markdown_links", "notes.md", "# Notes\n\n[missing](missing.py)\n"),
+        ]:
+            file = self.root / name
+            canonical = file.read_bytes()
+            file.write_text(invalid)
+            rejected = self._lint()
+            self.assertNotEqual(rejected.returncode, 0)
+            disabled = self._lint("--checkers=" + ",".join(sorted(checks - {checker})))
+            self.assertEqual(disabled.returncode, 0, disabled.stdout + disabled.stderr)
+            file.write_bytes(canonical)
+        for name in _FILES:
+            (self.root / name).write_text("invalid { syntax")
+        disabled = self._lint("--checkers=")
+        self.assertEqual(disabled.returncode, 0, disabled.stdout + disabled.stderr)
 
     def test_invalid_data_is_not_overwritten(self) -> None:
         file = self.root / "bad.schi"

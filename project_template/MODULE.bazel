@@ -14,7 +14,6 @@ project_sources = use_repo_rule("@ledare//ledare/format:sources.bzl", "project_s
 project_sources(
     name = "project_sources",
     exclude = [
-        "node_modules",
         "scratch",
     ],
     root = "//:MODULE.bazel",

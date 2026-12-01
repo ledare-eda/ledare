@@ -1909,7 +1909,12 @@ schematics, Stick, benches, specs, Starlark scripts and Bazel files, Python and
 Markdown. They use the same native formatters, Ruff, Buildifier and mdformat as
 Ledare's own commands; Buildifier's fixable warnings are shared and exclude
 integer-division, whose fix would change a script's arithmetic. The project
-selects its Python lint configuration. Check modes explicitly disable Ruff
+selects its Python lint configuration. `ledare_format` is a symbolic macro;
+`ledare_lint` is a rule. The template explicitly lists each format and checker
+in their `formatters` and `checkers` attributes so users can remove entries
+individually, including Ruff and Markdown link checking. An empty list disables
+all checks for that target. Implicitly enabling every format was rejected
+because it hides the project's choices. Check modes explicitly disable Ruff
 fixes, including fixes enabled by the project's configuration.
 
 `ledare_lint` checks a declared, watched source view across BUILD package

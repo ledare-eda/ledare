@@ -23,6 +23,15 @@ from ledare.format.tool_paths import FIX_WARNINGS, TOOL_RUNFILES
 
 _DATA_TOOLS = {".schi": "schi", ".stk": "stick", ".spec": "spec", ".bench": "spec"}
 _STAR_NAMES = {"BUILD", "WORKSPACE"}
+_FORMATTERS = {"schi", "stk", "spec", "bench", "star", "py", "bazel", "bzl", "md"}
+_CHECKERS = (_FORMATTERS - {"py"}) | {"ruff", "markdown_links"}
+
+
+def _formatter(name: str) -> str:
+    file = Path(name)
+    if file.name in _STAR_NAMES or file.suffix == ".bazel":
+        return "bazel"
+    return file.suffix.removeprefix(".")
 
 
 @dataclass(frozen=True)
@@ -175,7 +184,14 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--path", action="append", default=[])
     parser.add_argument("--python-config")
     parser.add_argument("--report", type=Path)
-    args = parser.parse_args(argv)
+    parser.add_argument("--formatters", default=",".join(sorted(_FORMATTERS)))
+    parser.add_argument("--checkers", default=",".join(sorted(_CHECKERS)))
+    args = parser.parse_intermixed_args(argv)
+    selection = args.checkers if args.mode == "lint" else args.formatters
+    enabled = set(selection.split(",")) if selection else set()
+    allowed = _CHECKERS if args.mode == "lint" else _FORMATTERS
+    if unknown := enabled - allowed:
+        parser.error(f"unknown formatter/checker: {', '.join(sorted(unknown))}")
     if args.mode == "lint":
         if len(args.source) != len(args.name):
             parser.error("each --source needs one --name")
@@ -190,15 +206,17 @@ def main(argv: Sequence[str]) -> int:
         if directory:
             os.chdir(directory)
         sources = [Source(str(path), path) for path in project_files(args.files)]
-    status = _python(
-        [source for source in sources if _kind(source.name) == ".py"],
-        args.mode,
-        args.python_config,
-    )
+    status = 0
+    if ("ruff" if args.mode == "lint" else "py") in enabled:
+        status = _python(
+            [source for source in sources if _kind(source.name) == ".py"],
+            args.mode,
+            args.python_config,
+        )
     for source in sources:
-        if _kind(source.name) != ".py":
+        if _kind(source.name) != ".py" and _formatter(source.name) in enabled:
             status |= _format(source, args.mode == "fix")
-    if args.mode == "lint":
+    if args.mode == "lint" and "markdown_links" in enabled:
         documents = {
             source.name: markdown_links.parse(source.path.read_text())
             for source in sources
@@ -208,8 +226,8 @@ def main(argv: Sequence[str]) -> int:
         for error in errors:
             print(error, file=sys.stderr)
         status |= bool(errors)
-        if not status and args.report:
-            args.report.touch()
+    if args.mode == "lint" and not status and args.report:
+        args.report.touch()
     if args.mode == "check":
         print("format.check: FAILED" if status else "format.check: PASSED", flush=True)
     return int(bool(status))
