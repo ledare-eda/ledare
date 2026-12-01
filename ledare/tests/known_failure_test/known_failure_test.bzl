@@ -6,9 +6,9 @@ blocks that list shortfalls that no fixture has."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ledare:block_info.bzl", "LedareBlockInfo")
-load("//ledare:users.bzl", "USERS")
+load("//ledare:internal.bzl", "INTERNAL")
 
-visibility(USERS)
+visibility(INTERNAL)
 
 def _fails_to_build_impl(ctx):
     env = analysistest.begin(ctx)

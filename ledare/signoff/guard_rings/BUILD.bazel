@@ -10,7 +10,7 @@ load("//LICENSES:lint.bzl", "license_check")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 # The guard rings' check in Rust (guard_rings.rs), which the sign-off

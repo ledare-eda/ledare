@@ -12,7 +12,7 @@ load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 # ledare.spec.measurements.framework._decode: links only the runner's
@@ -72,7 +72,7 @@ rust_library(
     name = "prepared_session",
     srcs = ["prepared_session.rs"],
     edition = RUST_EDITION,
-    visibility = ["//ledare:users"],
+    visibility = ["//ledare:internal"],
     deps = [
         "//ledare/sim/compile",
         "//ledare/sim/compile:session_buffa_proto",
@@ -162,7 +162,7 @@ pyo3_module(
     name = "compile_extension",
     srcs = ["compile_extension.rs"],
     module = "_compile",
-    visibility = ["//ledare:users"],
+    visibility = ["//ledare:internal"],
     deps = [
         ":compile_protocol",
         "//ledare/sim/compile",

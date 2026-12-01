@@ -14,9 +14,9 @@ the copies of its models that simulations include, `<pdk>_models` and
 A new PDK is added here with them.
 """
 
-load("//ledare:users.bzl", "USERS")
+load("//ledare:internal.bzl", "INTERNAL")
 
-visibility(USERS)
+visibility(INTERNAL)
 PDKS = [
     "gf180mcuD",
     "sky130A",

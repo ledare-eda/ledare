@@ -21,7 +21,7 @@ load(":rust_sources.bzl", "rust_sources")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 exports_files(["layout.bzl"])
@@ -205,7 +205,7 @@ py_library(
 # Shared test-only runner that places stick rows and draws scripts through
 # Ledare's Rust binaries (`stick_declarations`, `place_rows`, `script_layout`,
 # `draw`), without Python's `Layout` or `case_drawing`/`script_rows`. Visible
-# to `ledare/signoff` (via `//ledare:users`); callers supply the fixture label
+# to `ledare/signoff` (via `//ledare:internal`); callers supply the fixture label
 # and parameter descriptor set.
 py_library(
     name = "placed_rows_testing",

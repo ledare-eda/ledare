@@ -10,7 +10,7 @@ load("//LICENSES:lint.bzl", "license_check")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 # The package's guideline findings judged by what a block declines, in Rust,

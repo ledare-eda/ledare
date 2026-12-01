@@ -769,18 +769,18 @@ variant under `--experimental_use_hermetic_linux_sandbox`:
 |  | `pool_gate`'s default query, `//blocks/...`, `//ledare/...` and `//framework_tests/...` |
 
 Ledare already names this repository's packages in places that a module that
-uses it would meet: `USERS` (ledare/users.bzl:5-15), which limits who may load
-ledare.bzl to `//ledare/...`, `//blocks/...`, `//framework_tests/private/...`,
-`//tools/format` and `//scratch/...`; `_UNFINISHED_USERS`
-(ledare/ledare.bzl:3617-3620), `//framework_tests/private` and `//scratch`; and
-visibility lists in ledare/layout's packages that name `//scratch/...`. They are
-this proposal's only where its targets need them: sweep.bzl is public, and a
-sweep's variants are guarded by their provider, not by visibility. The rest is
-[left open](#what-this-leaves-open), and until it is done no package of another
-module can load ledare.bzl: the review's downstream module, which declared
-`//sizing`, couldn't (`USERS`). So step 0 claims sweeps from any package of this
-repository, and a module's own sweeps wait on a downstream fixture module that
-builds one ([The steps](#the-steps)).
+uses it would meet: `USERS` (ledare/internal.bzl:5-15), which limits who may
+load ledare.bzl to `//ledare/...`, `//blocks/...`,
+`//framework_tests/private/...`, `//tools/format` and `//scratch/...`;
+`_UNFINISHED_USERS` (ledare/ledare.bzl:3617-3620), `//framework_tests/private`
+and `//scratch`; and visibility lists in ledare/layout's packages that name
+`//scratch/...`. They are this proposal's only where its targets need them:
+sweep.bzl is public, and a sweep's variants are guarded by their provider, not
+by visibility. The rest is [left open](#what-this-leaves-open), and until it is
+done no package of another module can load ledare.bzl: the review's downstream
+module, which declared `//sizing`, couldn't (`USERS`). So step 0 claims sweeps
+from any package of this repository, and a module's own sweeps wait on a
+downstream fixture module that builds one ([The steps](#the-steps)).
 
 ## The prototype
 

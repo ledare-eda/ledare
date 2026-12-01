@@ -11,7 +11,7 @@ load("//tools/proto:binary_proto.bzl", "binary_proto")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 # The extraction in Rust, beside extraction.py, which it replaces step by

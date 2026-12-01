@@ -18,7 +18,7 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 # simulated. `<block>_<pdk>_bench_view` (ledare/ledare.bzl) builds it.
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 # What the view shows, which the program fills and then renders, and which

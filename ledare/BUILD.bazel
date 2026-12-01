@@ -14,21 +14,21 @@ load("//tools/pyo3:defs.bzl", "pyo3_module")
 load(":block_attributes_bzl_test.bzl", "block_attributes_bzl_test_suite")
 load(":dependency_test.bzl", "judging_libraries", "no_target_test")
 load(":dependency_test_bzl_test.bzl", "dependency_test_bzl_test_suite")
+load(":internal.bzl", "INTERNAL")
 load(":layout_file_bzl_test.bzl", "layout_file_bzl_test_suite")
 load(":listing_bzl_test.bzl", "listing_bzl_test_suite")
 load(":parallel.bzl", "parallel_py_test")
 load(":runfiles.bzl", "python_runfiles_repo")
 load(":threads.bzl", "threads_main")
-load(":users.bzl", "USERS")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 package_group(
-    name = "users",
-    packages = USERS,
+    name = "internal",
+    packages = INTERNAL,
 )
 
 exports_files([
@@ -428,7 +428,7 @@ rust_library(
     crate_name = "os_error",
     edition = RUST_EDITION,
     visibility = [
-        "//ledare:users",
+        "//ledare:internal",
         "//third_party/cpython:__pkg__",
     ],
     deps = ["@crates//:libc"],

@@ -8,9 +8,9 @@ sign-off checks' pools, as the symmetry test's simulations
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ledare/spec:simulation.bzl", "SimulationsInfo")
-load(":users.bzl", "USERS")
+load(":internal.bzl", "INTERNAL")
 
-visibility(USERS)
+visibility(INTERNAL)
 
 def _absent(env, target, action, flags):
     """Asserts that `action` has no argument of any of `flags`."""

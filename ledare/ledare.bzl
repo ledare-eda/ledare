@@ -26,12 +26,12 @@ load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_ac
 load(":block_attributes.bzl", "children_problem", "processes_of")
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
 load(":dependency_test.bzl", "no_dependency_test", "no_judging_test")
+load(":internal.bzl", "INTERNAL")
 load(":layout_file.bzl", "layout_problem")
 load(":listing.bzl", "CHECKS", "ESTIMATES", "ESTIMATE_READERS", "GUIDELINE_CHECKS", "GUIDELINE_MATCHING_RULES", "LINE_BREAKS", "check_estimates", "check_transient_figures", "check_unsimulated", "estimate_arguments", "estimate_figure_arguments", "estimate_reason_arguments", "estimates_of", "planned_estimate_arguments", "sweep_estimate_arguments", "transient_figure_arguments", "unsimulated_arguments", "unsimulated_words")
 load(":single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
-load(":users.bzl", "USERS")
 
-visibility(USERS)
+visibility(INTERNAL)
 
 simulation_schedule = _simulation_schedule
 

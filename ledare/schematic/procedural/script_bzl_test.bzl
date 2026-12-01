@@ -8,10 +8,10 @@ BUILD file that fails to load can't be a test's target, so they call the
 functions, as listing_bzl_test.bzl calls listing.bzl's."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
-load("//ledare:users.bzl", "USERS")
+load("//ledare:internal.bzl", "INTERNAL")
 load(":script.bzl", "schematic_problems", "shared_module_problems")
 
-visibility(USERS)
+visibility(INTERNAL)
 
 def _problems(schematic = None, parameters_type = None, srcs = []):
     return schematic_problems("cdac", schematic, parameters_type, srcs)

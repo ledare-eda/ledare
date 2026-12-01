@@ -20,11 +20,11 @@ LedareSpecDataInfo (decisions/specs.md, "The runner plans a spec check as
 calls on its types' programs, ...").
 """
 
+load("//ledare:internal.bzl", "INTERNAL")
 load("//ledare:single_cpu.bzl", "single_cpu_action")
-load("//ledare:users.bzl", "USERS")
 load("//ledare/spec/measurements:measurement.bzl", "LedareMeasurementInfo")
 
-visibility(USERS)
+visibility(INTERNAL)
 
 LedareSpecDataInfo = provider(
     doc = """A block's bench and spec as data, and what reads them, which

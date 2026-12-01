@@ -16,7 +16,7 @@ load(":crates.bzl", "circuit_crates")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 exports_files(["testdata/inverter.txtpb"])

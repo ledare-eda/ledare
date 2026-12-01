@@ -50,14 +50,14 @@ MODULE.bazel, and this repository's `.bazelrc` carries both:
 A tool takes the caller's target patterns (above). A mechanism that Ledare needs
 of a package, as that no block may use a sweep's variants, is a property of the
 targets that the package declares, not of its path. No change adds a name of
-this repository's packages to Ledare; those that Ledare has (`USERS` in
-ledare/users.bzl, `_UNFINISHED_USERS` in ledare.bzl, and visibility lists that
-name `//scratch/...`) are for this repository's own packages, and go as Ledare
-is packaged as a module. *Rejected:* a convention required of every user, as a
-`scratch/` package that Ledare treats otherwise (a project's layout is its own,
-and a requirement that only this repository meets fails every other's build, or
-holds a check there to nothing); and a result that depends on an optional
-setting, which a project without it would get otherwise, silently.
+this repository's packages to Ledare; those that Ledare has (`INTERNAL` in
+ledare/internal.bzl, `_UNFINISHED_USERS` in ledare.bzl, and visibility lists
+that name `//scratch/...`) are for this repository's own packages, and go as
+Ledare is packaged as a module. *Rejected:* a convention required of every user,
+as a `scratch/` package that Ledare treats otherwise (a project's layout is its
+own, and a requirement that only this repository meets fails every other's
+build, or holds a check there to nothing); and a result that depends on an
+optional setting, which a project without it would get otherwise, silently.
 
 **Block macros bind their own dependencies in Ledare's repository.** Use
 `Label(...)` in the defining `.bzl` file for framework targets and Ledare's
@@ -226,8 +226,8 @@ Standalone fixture block packages live under `ledare/tests/` to keep the
 framework's top-level directory focused on its implementation. The one narrow
 exception is `framework_tests/public_api/`, a test package that verifies
 declaring, purity-checking and running a measurement type through the public
-measurement API alone. It sits outside `//ledare:users` and `measurement.bzl`'s
-`_FRAMEWORK`. Internal visibility grants access to
+measurement API alone. It sits outside `//ledare:internal` and
+`measurement.bzl`'s `_FRAMEWORK`. Internal visibility grants access to
 `//framework_tests/private/...` so `public_api` exercises the same visibility as
 outside callers. The dependencies run from `framework_tests/private` to `blocks`
 to `ledare`, tests included. A block's package gives its targets the visibility

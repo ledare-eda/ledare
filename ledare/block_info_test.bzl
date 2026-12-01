@@ -6,9 +6,9 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_python//python:py_info.bzl", "PyInfo")
 load(":block_info.bzl", "LedareBlockInfo")
-load(":users.bzl", "USERS")
+load(":internal.bzl", "INTERNAL")
 
-visibility(USERS)
+visibility(INTERNAL)
 
 def _short_paths(files):
     return {pdk: file.short_path for pdk, file in files.items()}

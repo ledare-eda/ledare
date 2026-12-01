@@ -14,7 +14,7 @@ load("//tools/proto:descriptor_set.bzl", "descriptor_set")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 # golden.proto's descriptors and those of the files that it imports, which

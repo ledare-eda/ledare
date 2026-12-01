@@ -8,11 +8,11 @@ before, with the fill's record: a file of each PDK and set of readers
 in place of filling them (decisions/pdks_and_tools.md, "A check's figure
 that the PDK leaves out is filled from Ledare's estimate ...")."""
 
+load("//ledare:internal.bzl", "INTERNAL")
 load("//ledare:listing.bzl", "ESTIMATE_READERS", "estimates_planned", "estimates_read_by")
 load("//ledare:single_cpu.bzl", "single_cpu_action")
-load("//ledare:users.bzl", "USERS")
 
-visibility(USERS)
+visibility(INTERNAL)
 
 # The sets of readers, each a file of each PDK, by its name, each a struct of:
 #

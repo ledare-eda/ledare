@@ -10,7 +10,7 @@ load(":tables.bzl", "ledare_table", "rendered_table_test")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 exports_files(["tables.bzl"])

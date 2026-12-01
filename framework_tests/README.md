@@ -12,7 +12,7 @@ need real blocks are in framework_tests" in
 [decisions/blocks.md](../docs/internal/decisions/blocks.md).
 
 The [public API tests](public_api/BUILD.bazel) exercise measurement types from a
-subpackage outside `//ledare:users`.
+subpackage outside `//ledare:internal`.
 
 What belongs here, for any block:
 

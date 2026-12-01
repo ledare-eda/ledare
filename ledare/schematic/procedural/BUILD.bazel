@@ -17,7 +17,7 @@ load(":script_bzl_test.bzl", "script_bzl_test_suite")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 _GOLDEN_SPDX = "//tools/lint:gpl_3_golden_spdx"

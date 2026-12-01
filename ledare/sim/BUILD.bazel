@@ -13,7 +13,7 @@ load(":tool_files.bzl", "tool_files")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 proto_library(

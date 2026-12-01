@@ -16,7 +16,7 @@ load(":variants_fixture.bzl", "variants_fixture_layout")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 # The rules that a KLayout DRC deck checked, read from its report, which

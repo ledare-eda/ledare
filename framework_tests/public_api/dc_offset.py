@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""A minimal measurement type declared outside `//ledare:users`.
+"""A minimal measurement type declared outside `//ledare:internal`.
 
 Exercises the public measurement API (`//ledare/spec/measurements`,
 `//ledare/quantity`, `//ledare/circuit:circuit_py_pb2`), a pure helper library

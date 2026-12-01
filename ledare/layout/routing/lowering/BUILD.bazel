@@ -14,7 +14,7 @@ load(":rust.bzl", "rust_binary", "rust_library", "rust_test")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 # The lowering's results and rows as records (rows.py, results.py,

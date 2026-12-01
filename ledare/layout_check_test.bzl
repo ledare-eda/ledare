@@ -7,10 +7,10 @@ LedareLayoutInfo."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ledare/layout:layout.bzl", "LedareExtractionInfo", "LedareLayoutInfo")
+load(":internal.bzl", "INTERNAL")
 load(":runfiles.bzl", "rlocationpath")
-load(":users.bzl", "USERS")
 
-visibility(USERS)
+visibility(INTERNAL)
 
 def _passes(argv, flag, path, joined = False):
     """The arguments of `argv` that pass the file at `path` as `flag`.

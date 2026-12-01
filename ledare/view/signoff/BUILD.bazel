@@ -15,7 +15,7 @@ load("//LICENSES:lint.bzl", "license_check")
 # judging code" and "The sign-off table").
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 view_js_bundle(

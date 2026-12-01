@@ -6,9 +6,9 @@
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
-load(":users.bzl", "USERS")
+load(":internal.bzl", "INTERNAL")
 
-visibility(USERS)
+visibility(INTERNAL)
 
 def parallel_py_test(name, workers = 1, env = {}, tags = [], **kwargs):
     """Declare a test's worker limit and CPU reservation together.

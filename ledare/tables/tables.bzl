@@ -14,12 +14,12 @@ sign-off table, ...").
 """
 
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:internal.bzl", "INTERNAL")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:runfiles.bzl", _rlocationpath = "rlocationpath")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
-load("//ledare:users.bzl", "USERS")
 
-visibility(USERS)
+visibility(INTERNAL)
 
 # The tag by which `//ledare/tables:render` finds the launchers.
 TAG = "ledare_table"

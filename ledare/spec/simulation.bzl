@@ -13,12 +13,12 @@ runner's pool is the Python pool's rounds, ...").
 """
 
 load("//ledare:block_info.bzl", "LedareBlockInfo", "check_process")
+load("//ledare:internal.bzl", "INTERNAL")
 load("//ledare:listing.bzl", "estimate_arguments")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
-load("//ledare:users.bzl", "USERS")
 load("//ledare/layout:layout.bzl", "LedareExtractionInfo", "LedareLayoutInfo", "extracted_netlist", "layout_process")
 
-visibility(USERS)
+visibility(INTERNAL)
 
 SimulationsInfo = provider(
     doc = """A pool's simulations, as the test that reads them names them:

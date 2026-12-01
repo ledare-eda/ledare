@@ -11,7 +11,7 @@ load("//LICENSES:lint.bzl", "license_check")
 # `ledare/exceptions.proto`, docs/proposals/done/exceptions_file.md).
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 rust_library(

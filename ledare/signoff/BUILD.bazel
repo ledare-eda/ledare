@@ -20,7 +20,7 @@ load(":heavy.bzl", "HEAVY", "MEASURING")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 # The symmetry test's verdict and summary and LVS's words in Rust, the crate

@@ -13,7 +13,7 @@ load("//tools/proto:descriptor_set.bzl", "descriptor_set")
 # `ledare/parameters.py`).
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 rust_library(

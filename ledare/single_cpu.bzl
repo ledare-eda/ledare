@@ -3,9 +3,9 @@
 
 """The serial environment and action registration for a one-CPU budget."""
 
-load(":users.bzl", "USERS")
+load(":internal.bzl", "INTERNAL")
 
-visibility(USERS)
+visibility(INTERNAL)
 
 def _resources(_os, _inputs):
     return {"cpu": 1, "memory": 512}

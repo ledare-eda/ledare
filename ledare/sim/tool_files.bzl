@@ -3,9 +3,9 @@
 
 """The files that an action that runs a tool holds in its key."""
 
-load("//ledare:users.bzl", "USERS")
+load("//ledare:internal.bzl", "INTERNAL")
 
-visibility(USERS)
+visibility(INTERNAL)
 
 def _tool_files_impl(ctx):
     tool = ctx.attr.tool[DefaultInfo]

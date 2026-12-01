@@ -8,12 +8,12 @@ which take it, and its planning's and each of the checks' report actions,
 which read those files, as analysis tests read their arguments."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//ledare:internal.bzl", "INTERNAL")
 load("//ledare:ledare.bzl", "rules_for_tests")
 load("//ledare:spec_check_test.bzl", "spec_simulations_test")
-load("//ledare:users.bzl", "USERS")
 load("//ledare/spec:simulation.bzl", "channel_simulations", "electromigration_simulations")
 
-visibility(USERS)
+visibility(INTERNAL)
 
 def _pool_actions_test_impl(ctx):
     env = analysistest.begin(ctx)

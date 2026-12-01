@@ -4,9 +4,9 @@
 """The gradient case order, which the expectation core reads as a generated
 Rust constant, by which the runner plans a population and reduces it."""
 
-load("//ledare:users.bzl", "USERS")
+load("//ledare:internal.bzl", "INTERNAL")
 
-visibility(USERS)
+visibility(INTERNAL)
 GRADIENT_CASES = tuple([
     (parameter, polarity, axis, sign)
     for parameter in ("threshold", "current_factor")

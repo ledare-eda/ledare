@@ -22,7 +22,7 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 # "The circuit's library is Python's and Rust's, ...").
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 # For //ledare/circuit:crates_listed_test, which reads it.

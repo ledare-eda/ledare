@@ -15,7 +15,7 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 # ledare/layout/stick/frontend.
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 # The model of a bench file and a spec file.

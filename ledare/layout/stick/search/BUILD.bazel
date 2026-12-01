@@ -14,7 +14,7 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 # the draws are framework_tests' program's, whose reports it reads.
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 # The draw report (draw_report.proto), which framework_tests'

@@ -14,9 +14,9 @@ through any attribute, as a crate that an extension links statically
 transitive closure belongs to an allowlist of rule kinds, exact packages and
 named build tools (`allowed_dependencies_test`)."""
 
-load(":users.bzl", "USERS")
+load(":internal.bzl", "INTERNAL")
 
-visibility(USERS)
+visibility(INTERNAL)
 
 def _name(label):
     return "//%s:%s" % (label.package, label.name) if not label.repo_name else str(label)

@@ -23,7 +23,7 @@ load(":pdks.bzl", "PDKS", "REPOSITORIES")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 py_test(
