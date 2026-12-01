@@ -44,7 +44,7 @@ view, which pairs nicely with Ledare's interactive HTML viewers for schematics,
 layouts, simulation results, and sign-off reports. Command-line agents such as
 Claude Code (`claude`) also work well.
 
-### Set up the Bazel repository
+### Set up the project directory
 
 Create a new directory, download the project template (this directory), and
 initialize a Git repository:
