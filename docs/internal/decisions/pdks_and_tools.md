@@ -1875,7 +1875,8 @@ than `rules_python`'s 3.11 default. Its direct `rules_rust` dependency, matched
 the same way, lets `project_template/.bazelrc` set
 `--@rules_rust//rust/settings:codegen_units=1` as Ledare's root build does:
 without it, rustc in an adopting project splits each crate, Ledare's included,
-across several threads, while Bazel schedules each action as one CPU, and
+into several code generation units that it can run in parallel, while Bazel
+schedules each action as one CPU, and
 `@rules_rust` is not visible to a root module that does not depend on it. The
 root project chooses the Rust compiler;
 Ledare's own root build pins it. Relying on root language defaults in Ledare's

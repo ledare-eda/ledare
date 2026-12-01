@@ -15,8 +15,8 @@ bazel_dep(name = "protobuf", version = "35.0")
 bazel_dep(name = "rules_python", version = "1.7.0")
 
 # Makes `@rules_rust` visible to .bazelrc's one-codegen-unit setting, which
-# keeps each rustc action, Ledare's crates and their dependencies included, on
-# one CPU.
+# compiles each crate, Ledare's and their dependencies included, as one code
+# generation unit rather than several that rustc can run in parallel.
 bazel_dep(name = "rules_rust", version = "0.73.0")
 
 python = use_extension("@rules_python//python/extensions:python.bzl", "python")
