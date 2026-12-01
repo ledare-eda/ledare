@@ -75,8 +75,8 @@ filegroup(
     name = "examples",
     testonly = True,
     srcs = [
-        "example.txt",
-        "example_2.txt",
+        "example.commented.txt",
+        "example_2.commented.txt",
     ],
 )
 
@@ -84,14 +84,14 @@ ledare_table(
     name = "example_writer_launcher",
     testonly = True,
     data = [
-        "example.txt",
+        "example.commented.txt",
         ":examples",
     ],
     path = "example table.md",
     writer = ":example_writer",
     writer_args = [
         "--line=| Layout: Unchecked | with $ and \\| and ' in its reason |  |",
-        "$(rlocationpath example.txt)",
+        "$(rlocationpath example.commented.txt)",
         "$(rlocationpaths :examples)",
     ],
 )

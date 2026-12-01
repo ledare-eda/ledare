@@ -672,14 +672,14 @@ stub on the axis over their shared via until a strap could take a pin.
 
 The crossing's free ends, `outp`'s on `high` and `outn`'s on `low`, and the
 inputs' on their tracks, stay listed as ends that no statement places
-(`framework_tests/private/stick/double_tail_unpaired.txt`). The crossings cases
-place theirs by a `mirror_x` of each end line's own that leaves the steps
-unpaired, each end at the other net's step's mirror place; here each step stands
-on the other output's side, N carrying outn left of the axis and P outp right of
-it, so that place lies within the other output's own `m4` run on the same line,
-and the lowering refuses it (decisions/blocks.md, "The double tail's layout is
-its stick diagram, ..."). The inputs' ends face only each other's, on tracks
-with no column to give them a place.
+(`framework_tests/private/stick/double_tail_unpaired.commented.txt`). The
+crossings cases place theirs by a `mirror_x` of each end line's own that leaves
+the steps unpaired, each end at the other net's step's mirror place; here each
+step stands on the other output's side, N carrying outn left of the axis and P
+outp right of it, so that place lies within the other output's own `m4` run on
+the same line, and the lowering refuses it (decisions/blocks.md, "The double
+tail's layout is its stick diagram, ..."). The inputs' ends face only each
+other's, on tracks with no column to give them a place.
 
 ### The procedural layout
 

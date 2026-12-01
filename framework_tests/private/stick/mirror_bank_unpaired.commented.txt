@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 # What mirror_bank.stk's symmetry statements list, the points that none gives an image and the free ends that none places, in the variants that pass, as stick_diagrams_test writes them.
 mirror_bank.stk:58:46: "outb" at `outb_left` on `t_outb` has no image under the symmetry statements at lines 106, 107, 112 that compare it (in mirror_bank on gf180mcuD, mirror_bank on sky130A)
                 t_outb := track(wire("outb", outb_left, outb_right, layer = "m4", pin = True)),

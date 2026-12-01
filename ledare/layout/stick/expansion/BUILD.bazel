@@ -29,6 +29,8 @@ package(
     default_visibility = [":users"],
 )
 
+_GOLDEN_SPDX = "//tools/lint:gpl_3_golden_spdx"
+
 package_group(
     name = "users",
     packages = [
@@ -457,7 +459,7 @@ _FIXTURES = [
 # on its rows as the rows' crate places step 1's declarations of it: the
 # graph, with its pins' native areas, its accesses' envelopes and each
 # name's provenance, or the diagnostics of the stage that refuses it, as
-# fixtures_golden.txt holds them. After a change that is meant to change
+# fixtures_golden.commented.txt holds them. After a change that is meant to change
 # them, update the golden file with
 # `bazel run //ledare/layout/stick/expansion:fixtures_test -- --update`.
 rust_test(
@@ -466,15 +468,17 @@ rust_test(
     srcs = ["fixtures_test.rs"],
     args = [
         "--descriptors=$(rlocationpath :expansion_test_descriptors)",
-        "--golden=$(rlocationpath fixtures_golden.txt)",
+        "--golden=$(rlocationpath fixtures_golden.commented.txt)",
     ] + _BLOCK_ARGS + [
         "$(rlocationpath %s.stk):$(rlocationpath %s.binpb)" % (fixture, fixture)
         for fixture in _FIXTURES
     ],
+    compile_data = [_GOLDEN_SPDX],
     data = [
-        "fixtures_golden.txt",
+        "fixtures_golden.commented.txt",
         ":expansion_test_descriptors",
     ] + _BLOCK + glob(["fixtures/*.stk"]) + [fixture + ".binpb" for fixture in _FIXTURES],
+    rustc_env = {"SPDX_HEADER": "$(execpath %s)" % _GOLDEN_SPDX},
     use_libtest_harness = False,
     deps = [
         ":expanded_text",
@@ -492,7 +496,7 @@ rust_test(
 # The fixtures of a column unordered against a row of cells that fills its
 # layer, which the lowering keeps off the cells on either PDK, and of one
 # whose cells fill the column's layer in one cell alone, each expanded on
-# sky130A too, on its rows as placed there, as fixtures_sky130A_golden.txt
+# sky130A too, on its rows as placed there, as fixtures_sky130A_golden.commented.txt
 # holds them; updated as fixtures_test is,
 # `bazel run //ledare/layout/stick/expansion:fixtures_sky130A_test -- --update`.
 _SKY130A_FIXTURES = [
@@ -509,7 +513,7 @@ rust_test(
     srcs = ["fixtures_test.rs"],
     args = [
         "--descriptors=$(rlocationpath :expansion_test_descriptors)",
-        "--golden=$(rlocationpath fixtures_sky130A_golden.txt)",
+        "--golden=$(rlocationpath fixtures_sky130A_golden.commented.txt)",
         "--pdk-name=sky130A",
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
         "--pdk=$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
@@ -523,11 +527,12 @@ rust_test(
         )
         for fixture in _SKY130A_FIXTURES
     ],
+    compile_data = [_GOLDEN_SPDX],
     data = [
         "fixtures/circuit.binpb",
         "fixtures/library_sky130A.binpb",
         "fixtures/net_images.binpb",
-        "fixtures_sky130A_golden.txt",
+        "fixtures_sky130A_golden.commented.txt",
         ":expansion_test_descriptors",
         "//ledare/layout/stick/frontend:pdk_descriptors",
         "//ledare/pdk:sky130A_descriptor_binpb",
@@ -535,6 +540,7 @@ rust_test(
         "fixtures/%s.binpb" % fixture
         for fixture in _SKY130A_FIXTURES
     ],
+    rustc_env = {"SPDX_HEADER": "$(execpath %s)" % _GOLDEN_SPDX},
     use_libtest_harness = False,
     deps = [
         ":expanded_text",

@@ -80,9 +80,9 @@ schematic(
         resistance_critical("M1.s"),
     ],
     doc = """
-        A fixture of Ledare's, whose circuit alike_golden.txt holds: a differential pair with its
-        resistive loads and a capacitor between its outputs, its tail a mirror of a diode, and an
-        equalizer with its dummy switch, on one output alone, so that the pairs are mirrored, not
-        symmetric. Its tail is an unlabelled net, which an intent names by its first pin.
+        A fixture of Ledare's, whose circuit alike_golden.commented.txt holds: a differential pair
+        with its resistive loads and a capacitor between its outputs, its tail a mirror of a diode,
+        and an equalizer with its dummy switch, on one output alone, so that the pairs are mirrored,
+        not symmetric. Its tail is an unlabelled net, which an intent names by its first pin.
     """,
 )

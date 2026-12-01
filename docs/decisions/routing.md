@@ -7366,18 +7366,18 @@ image lies behind it, and out toward it, as a crossing's ends that a `half_turn`
 pairs reach toward one another up to the opposing vias, where it lies ahead). A
 block's test in `framework_tests` pins each diagram's list, merged across its
 variants, in a file of its own,
-`framework_tests/private/stick/<block>_unpaired.txt`, so that a new asymmetry
-fails a test and one block's port changes one file. A statement that compares
-points but pairs none, which would hold nothing, is refused at its place, with
-why: by `resolve` where the text gives none of its points an image, as a
-`half_turn` over a lone track whose joins all reach the row on one side has none
-(a half turn turns up into down); and by the expansion where the front end pairs
-its points but the rows place no point of the partner net at a mirror place, so
-that its correspondence comes out empty, as a `half_turn` that swaps two nets
-over two channels whose contacts, as placed, mirror onto the same net's (the
-front end compares sets by net, without places), unless something else of it
-shows: a cell's pin without an image that it lists (`Expanded.unpaired`), from
-its sets or from a `pass_through`, a point that is its own image, or a
+`framework_tests/private/stick/<block>_unpaired.commented.txt`, so that a new
+asymmetry fails a test and one block's port changes one file. A statement that
+compares points but pairs none, which would hold nothing, is refused at its
+place, with why: by `resolve` where the text gives none of its points an image,
+as a `half_turn` over a lone track whose joins all reach the row on one side has
+none (a half turn turns up into down); and by the expansion where the front end
+pairs its points but the rows place no point of the partner net at a mirror
+place, so that its correspondence comes out empty, as a `half_turn` that swaps
+two nets over two channels whose contacts, as placed, mirror onto the same net's
+(the front end compares sets by net, without places), unless something else of
+it shows: a cell's pin without an image that it lists (`Expanded.unpaired`),
+from its sets or from a `pass_through`, a point that is its own image, or a
 `mirror_y` without `within` in a layout of one frame, which marks the drawing
 its own image top to bottom for the fill: in a layout of one frame alone, as no
 statement speaks of several frames as a whole (one in a frame among several, or

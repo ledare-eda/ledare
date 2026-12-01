@@ -25,7 +25,7 @@ from a copy changed in memory, on gf180mcuD:
 What it says elsewhere is held elsewhere: the points that its symmetry
 statements leave without an image, x's access to the mirror's gates and
 out's pin, as its picture's `Expansion.asymmetric` listed them, by
-stick_diagrams_test (stick/folded_cascode_unpaired.txt); its routing as
+stick_diagrams_test (stick/folded_cascode_unpaired.commented.txt); its routing as
 expanded, its orders among it, by stick_expansions_golden; the cell that
 the harness lowers, with DRC and LVS, by
 stick_folded_cascode_check_test_gf180mcuD; its cell at its derived gaps

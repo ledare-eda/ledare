@@ -6,11 +6,11 @@ the build writes of it, alike.py, which runs the drawn schematic's front
 end, `schi_declarations`, and the finish, at two sizes on both PDKs: the
 circuit and the images of its nets that the finish writes, as the build's
 two actions write them, are the module's package and the images that
-Python makes of it, and all of them are as alike_golden.txt holds them, the
+Python makes of it, and all of them are as alike_golden.commented.txt holds them, the
 package and the images as text, with the intents as the block describes
 them (proposals/done/schematic_format.md, steps 3 and 4).
 
-    alike_test --golden=<alike_golden.txt's rlocation path> [--update]
+    alike_test --golden=PATH --spdx-header=PATH [--update]
 
 With `--update`, run by `bazel run`, it writes the golden file into the
 source tree."""
@@ -41,11 +41,11 @@ from ledare.tests.schi_test.alike import alike
 from ledare.tests.schi_test.alike_pb2 import AlikeParameters
 
 # The golden file in the source tree, and the target that writes it.
-SOURCE = "ledare/tests/schi_test/alike_golden.txt"
+SOURCE = "ledare/tests/schi_test/alike_golden.commented.txt"
 TARGET = "//ledare/tests/schi_test:alike_test"
 
-# The golden file's rlocation path (`--golden`).
-_GOLDEN: list[str] = []
+_GOLDEN: Path
+_SPDX_HEADER: str
 
 # The width of the loads, which differs between the PDKs, as each PDK has
 # its own parameters: gf180mcuD's poly_high is 1 µm wide at least, and
@@ -178,7 +178,8 @@ def _described(name: str, built: Block, images: bytes) -> str:
 
 def _golden_text(cases: list[str]) -> str:
     return (
-        "# The circuit that alike.schi builds through the module that the build\n"
+        _SPDX_HEADER
+        + "# The circuit that alike.schi builds through the module that the build\n"
         "# writes of it, at each size on each PDK, as alike_test writes it. After a\n"
         "# change that is meant to change them, update it with\n"
         f"#   bazel run {TARGET} -- --update\n" + "".join(f"\n{case}" for case in cases)
@@ -226,7 +227,7 @@ class AlikeTest(unittest.TestCase):
                 described.append(_described(name, built, images))
         # Each size on each PDK is a circuit of its own.
         self.assertEqual(len(names), 4)
-        golden = Path(_located(_GOLDEN[0])).read_text(encoding="utf-8")
+        golden = _GOLDEN.read_text(encoding="utf-8")
         expected = _golden_text(described)
         if golden != expected:
             self.fail(
@@ -257,9 +258,11 @@ def _update() -> int:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--golden", required=True)
+    parser.add_argument("--spdx-header", required=True)
     parser.add_argument("--update", action="store_true")
     known, rest = parser.parse_known_args()
+    _GOLDEN = Path(_located(known.golden))
+    _SPDX_HEADER = Path(_located(known.spdx_header)).read_text(encoding="utf-8")
     if known.update:
         sys.exit(_update())
-    _GOLDEN.append(known.golden)
     unittest.main(argv=[sys.argv[0], *rest])

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Writes hypot_cpython.txt, CPython 3.12's `math.hypot` of random vectors to the
+"""Writes hypot_cpython.commented.txt, CPython 3.12's `math.hypot` of random vectors to the
 bit, which `//ledare:portable_hypot_rust_test` and
 `//ledare/spec:hypot_cpython_test` hold `portable_hypot::hypot`
 (ledare/portable_hypot.rs) and a sensitivity's worsts to, so that no test
@@ -20,7 +20,7 @@ Written once with the repository's interpreter, CPython 3.12 (MODULE.bazel's
 cross-platform bit-exactness; rerun it, from the repository's root, to write
 the file again:
 
-    bazel run //ledare:hypot_cpython -- $PWD/ledare/testdata/hypot_cpython.txt
+    bazel run //ledare:hypot_cpython -- $PWD/ledare/testdata/hypot_cpython.commented.txt
 
 The seed is fixed, so that another run of the same interpreter writes the
 same file; a change of interpreter whose `math.hypot` computes otherwise
@@ -35,6 +35,9 @@ import random
 import struct
 import sys
 from collections.abc import Sequence
+from pathlib import Path
+
+from python.runfiles import runfiles
 
 _SPECIAL = (
     0.0,
@@ -109,9 +112,12 @@ def lines(found: Sequence[Sequence[float]]) -> list[str]:
 
 
 def main(argv: Sequence[str]) -> None:
-    (path,) = argv
-    with open(path, "w") as out:
-        out.write("\n".join(lines(vectors())) + "\n")
+    header, path = argv
+    files = runfiles.Create()
+    located = files.Rlocation(header) if files is not None else None
+    assert located is not None, header
+    spdx = Path(located).read_text(encoding="utf-8")
+    Path(path).write_text(spdx + "\n".join(lines(vectors())) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

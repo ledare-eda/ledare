@@ -11,6 +11,10 @@ Do not copy, adapt, transcribe, or otherwise incorporate external code anywhere
 outside `third_party/`. Preserve upstream attribution and license terms when
 adding code there.
 
+When adding non-code files, prefer formats and suffixes that support SPDX
+headers. See [the SPDX policy](tools/lint/spdx_policy.bzl) for supported
+suffixes.
+
 ## Before changing Ledare
 
 Read [docs/concepts.md](docs/concepts.md) and

@@ -38,7 +38,7 @@ exports_files([
     "ledare.bzl",
     "listing.bzl",
     "parallel.bzl",
-    "testdata/hypot_cpython.txt",
+    "testdata/hypot_cpython.commented.txt",
 ])
 
 py_library(
@@ -334,16 +334,19 @@ rust_test(
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
-    compile_data = ["testdata/hypot_cpython.txt"],
+    compile_data = ["testdata/hypot_cpython.commented.txt"],
     crate = "//third_party/cpython:portable_hypot",
-    rustc_env = {"HYPOT_CPYTHON": "$(execpath testdata/hypot_cpython.txt)"},
+    rustc_env = {"HYPOT_CPYTHON": "$(execpath testdata/hypot_cpython.commented.txt)"},
 )
 
-# Writes testdata/hypot_cpython.txt again, as its docstring says how.
+# Writes testdata/hypot_cpython.commented.txt again, as its docstring says how.
 py_binary(
     name = "hypot_cpython",
     srcs = ["testdata/hypot_cpython.py"],
+    args = ["$(rlocationpath //tools/lint:gpl_3_golden_spdx)"],
+    data = ["//tools/lint:gpl_3_golden_spdx"],
     main = "testdata/hypot_cpython.py",
+    deps = ["@rules_python//python/runfiles"],
 )
 
 # Maps Rust `std::io::Error` values to Python's PEP 3151 `OSError` subclass

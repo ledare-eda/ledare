@@ -27,7 +27,7 @@ LVS, by stick_current_dac_check_test_<pdk>, the expansions and
 declarations of the build's actions by stick_chain_test, its cells at its
 derived gaps against those gaps, its rooms and its orders pinned by
 derived_gaps_test, the points that its symmetry statement leaves without
-an image by stick_diagrams_test (stick/current_dac_unpaired.txt), and its
+an image by stick_diagrams_test (stick/current_dac_unpaired.commented.txt), and its
 layout's cells by the block's own golden.
 
     current_dac_stick_test --diagram=<rlocation> --descriptors=<rlocation>

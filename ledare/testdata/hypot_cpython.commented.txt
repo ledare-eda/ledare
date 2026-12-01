@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 # CPython 3.12.12's math.hypot, written by hypot_cpython.py; each line: the coordinates' bits = the length's.
 0000000000000000 0000000000000000 = 0000000000000000
 0000000000000000 8000000000000000 = 0000000000000000

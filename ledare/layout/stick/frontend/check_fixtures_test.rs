@@ -3,7 +3,7 @@
 
 //! Checks each of Ledare's check fixtures (check_fixtures/*.stk) in its
 //! variant on gf180mcuD and on sky130A, and compares what comes of it with
-//! check_fixtures_golden.txt. A fixture's variant is its parameters,
+//! check_fixtures_golden.commented.txt. A fixture's variant is its parameters,
 //! `<name>.txtpb` beside it, a `StickTestParameters`, and the block that its
 //! diagram is of: check_fixtures/circuit.txtpb, a `ledare.Package`, and the
 //! images of its nets under its pairs, check_fixtures/net_images.txtpb, or,
@@ -121,9 +121,10 @@ fn main() -> ExitCode {
     let pdks: Vec<Pdk> = PDKS.iter().map(|pdk| Pdk::new(*pdk)).collect();
     let schema = Schema::new(&pool, PARAMETERS, &pdks).expect("the fixtures' schema");
     fixtures.sort();
-    let mut actual = String::from(
-        "# What each fixture of check_fixtures/ checks to, as check_fixtures_test writes it.\n",
-    );
+    let mut actual = String::from(concat!(
+        include_str!(env!("SPDX_HEADER")),
+        "# What each fixture of check_fixtures/ checks to, as check_fixtures_test writes it.\n"
+    ));
     for (fixture, parameters, block) in &fixtures {
         let name = Path::new(fixture)
             .file_name()

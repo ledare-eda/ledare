@@ -29,7 +29,7 @@ from a copy changed in memory:
 What it says elsewhere is held elsewhere: the points that its symmetry
 statements leave without an image, none, as its picture's
 `Expansion.asymmetric` had none, by stick_diagrams_test
-(stick/resistor_preamp_unpaired.txt); its routing as expanded, its orders
+(stick/resistor_preamp_unpaired.commented.txt); its routing as expanded, its orders
 among it, by stick_expansions_golden; the cell that the harness lowers,
 with DRC and LVS, by stick_resistor_preamp_check_test_sky130A; the
 expansions and declarations of the build's actions by stick_chain_test;

@@ -3,7 +3,7 @@
 
 //! Tests of reading, typing and printing, on format_test.proto's
 //! parameters. Each rule of reading's diagnostic is fixtures_test's, in
-//! fixtures_golden.txt; the words' test is words_tests.rs.
+//! fixtures_golden.commented.txt; the words' test is words_tests.rs.
 
 use std::sync::Arc;
 

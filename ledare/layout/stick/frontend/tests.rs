@@ -4,7 +4,7 @@
 //! Tests of reading, printing, evaluating and resolving, on
 //! stick_test.proto's parameters, of what `resolve` judges of the symmetry
 //! statements, and of the facts of the matched groups. Each rule of
-//! reading's diagnostic is fixtures_test's, in fixtures_golden.txt. The
+//! reading's diagnostic is fixtures_test's, in fixtures_golden.commented.txt. The
 //! schema and the diagnostics are the crate `formulas`' and its tests'.
 
 use formulas::print::quote;

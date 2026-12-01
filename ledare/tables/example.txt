@@ -1,1 +1,0 @@
-| Spec: OK | Worst 0.52 of its limit |

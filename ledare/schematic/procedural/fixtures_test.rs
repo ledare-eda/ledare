@@ -5,7 +5,7 @@
 //! procedural_test.proto's parameters, fixtures/parameters.txtpb or the
 //! fixture's own beside it, and the children `left` and `right` of
 //! fixtures/children/, and compares what comes of it with
-//! fixtures_golden.txt: the declarations as `describe` writes them, or each
+//! fixtures_golden.commented.txt: the declarations as `describe` writes them, or each
 //! error rendered at its place.
 //!
 //! `bazel run //ledare/schematic/procedural:fixtures_test -- --update` writes
@@ -96,9 +96,10 @@ fn main() -> ExitCode {
         })
         .collect();
     fixtures.sort();
-    let mut actual = String::from(
-        "# What each fixture of fixtures/ declares, or its errors, as fixtures_test writes it.\n",
-    );
+    let mut actual = String::from(concat!(
+        include_str!(env!("SPDX_HEADER")),
+        "# What each fixture of fixtures/ declares, or its errors, as fixtures_test writes it.\n"
+    ));
     for fixture in &fixtures {
         let (script, parameters) = match fixture.split_once(':') {
             Some((script, parameters)) => (script, parameters.to_string()),

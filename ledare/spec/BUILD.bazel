@@ -580,7 +580,7 @@ rust_test(
     size = "small",
     srcs = ["hypot_cpython_test.rs"],
     args = ["--test-threads=1"],
-    compile_data = ["//ledare:testdata/hypot_cpython.txt"],
+    compile_data = ["//ledare:testdata/hypot_cpython.commented.txt"],
     deps = [":expectations_rust"],
 )
 

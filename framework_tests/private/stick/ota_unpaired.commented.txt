@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 # What ota.stk's symmetry statements list, the points that none gives an image and the free ends that none places, in the variants that pass, as stick_diagrams_test writes them.
 ota.stk:16:17: `load`'s gate straps of "x" in its left half has no image under the symmetry statement at line 72 that compares it (in ota on gf180mcuD, ota on sky130A, ota_fast on gf180mcuD, ota_fast on sky130A)
                 load := row(

@@ -3,7 +3,7 @@
 
 //! Evaluates each of Ledare's variant fixtures (variant_fixtures/*.stk) in
 //! its variant on gf180mcuD and on sky130A, and compares what comes of it
-//! with variant_fixtures_golden.txt. A fixture's variant is its parameters,
+//! with variant_fixtures_golden.commented.txt. A fixture's variant is its parameters,
 //! `<name>.txtpb` beside it, a `StickTestParameters` that the build encodes
 //! in binary. Where a variant evaluates, the golden file holds each named
 //! formula's value and each position's, with their sources; where it
@@ -140,10 +140,11 @@ fn main() -> ExitCode {
     let pdks: Vec<Pdk> = PDKS.iter().map(|pdk| Pdk::new(*pdk)).collect();
     let schema = Schema::new(&pool, PARAMETERS, &pdks).expect("the fixtures' schema");
     fixtures.sort();
-    let mut actual = String::from(
+    let mut actual = String::from(concat!(
+        include_str!(env!("SPDX_HEADER")),
         "# What each fixture of variant_fixtures/ evaluates to, as variant_fixtures_test \
-         writes it.\n",
-    );
+         writes it.\n"
+    ));
     for (fixture, parameters) in &fixtures {
         let name = Path::new(fixture)
             .file_name()

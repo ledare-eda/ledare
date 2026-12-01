@@ -3224,7 +3224,7 @@ current mirror's, the preamplifier's, the OTA's, the inverter's, the Miller
 OTA's, the voltage divider's, the StrongARM's, the double tail's, the low-offset
 OTA's, the folded cascode's and the resistor-load preamplifier's, each in its
 package, which draws from it, and pins their unpaired points in
-`framework_tests/private/stick/`, in `<block>_unpaired.txt` each.
+`framework_tests/private/stick/`, in `<block>_unpaired.commented.txt` each.
 
 ## Formatting
 

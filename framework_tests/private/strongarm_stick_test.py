@@ -30,7 +30,7 @@ and its four tracks' the variant strongarm_four_tracks's:
 What it says elsewhere is held elsewhere: the points that its symmetry
 statements leave without an image, the crossing's, as its picture's
 `Expansion.asymmetric` listed them, by stick_diagrams_test
-(stick/strongarm_unpaired.txt); its routing as expanded, its orders among
+(stick/strongarm_unpaired.commented.txt); its routing as expanded, its orders among
 it, by stick_expansions_golden; the cell that the harness lowers, with DRC
 and LVS, by stick_strongarm_check_test_<pdk>; its cells at its derived gaps
 against those gaps stated by derived_gaps_test; its layouts drawn with the

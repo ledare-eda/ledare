@@ -26,7 +26,7 @@ Its pictures' test held what the edit tools accept on its two pictures,
 which go with the pictures (Acceptance, "The pictures' removal, step 7").
 What it says elsewhere is held elsewhere: the points that its symmetry
 statements leave without an image, none, by stick_diagrams_test
-(stick/inverter_unpaired.txt); its routing as expanded by
+(stick/inverter_unpaired.commented.txt); its routing as expanded by
 stick_expansions_golden; the cells that the harness lowers, with DRC and
 LVS, by its check tests; its cells at their derived gaps against those gaps
 stated by derived_gaps_test; its layouts drawn with the order completion

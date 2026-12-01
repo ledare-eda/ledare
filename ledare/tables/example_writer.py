@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """A table's writer for the tests of ledare/tables: it writes its
-`--line`s, then the lines of each file in the runfiles that it names, to the
+`--line`s, then the lines of each file after its comment header, to the
 path that `--output` gives, as a block's table's writer does."""
 
 from __future__ import annotations
@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Sequence
+from itertools import dropwhile
 from pathlib import Path
 
 from python.runfiles import runfiles
@@ -28,7 +29,10 @@ def main(argv: Sequence[str]) -> int:
         if located is None:
             print(f"{source} isn't in the runfiles", file=sys.stderr)
             return 1
-        texts.append(Path(located).read_text())
+        lines = Path(located).read_text(encoding="utf-8").splitlines(keepends=True)
+        texts.extend(
+            dropwhile(lambda line: line.startswith("#") or not line.strip(), lines)
+        )
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text("".join(line + "\n" for line in args.line) + "".join(texts))

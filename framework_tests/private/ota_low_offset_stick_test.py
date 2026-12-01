@@ -30,7 +30,7 @@ the build's actions by stick_chain_test, its cells at its derived gaps
 against those gaps by derived_gaps_test, its layouts drawn with the order
 completion perturbed by its proof's soundness tests, the points that its
 symmetry statements leave without an image by stick_diagrams_test
-(stick/ota_low_offset_unpaired.txt), and its layout's cells by the block's
+(stick/ota_low_offset_unpaired.commented.txt), and its layout's cells by the block's
 own golden. The pictures' test's explanation of the overlay and its edits
 went with the pictures: a diagram has neither.
 

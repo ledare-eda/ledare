@@ -30,7 +30,7 @@ cells that the harness lowers, with DRC and LVS, by
 stick_voltage_divider_check_test_<pdk>, the expansions and declarations of
 the build's actions by stick_chain_test, the points that its symmetry
 statements leave without an image by stick_diagrams_test
-(stick/voltage_divider_unpaired.txt), and its own layout's rules, its pins
+(stick/voltage_divider_unpaired.commented.txt), and its own layout's rules, its pins
 and a parent's connect of each, by the block's voltage_divider_layout_test.
 
     voltage_divider_stick_test --diagram=<rlocation> --descriptors=<rlocation>

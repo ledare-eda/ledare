@@ -3,7 +3,7 @@
 
 //! Reads each of the front end's fixtures (fixtures/*.schi) against
 //! format_test.proto's parameters, and compares what comes of it with
-//! fixtures_golden.txt: a fixture that reads prints back to itself, or the
+//! fixtures_golden.commented.txt: a fixture that reads prints back to itself, or the
 //! golden file holds the text that it prints, which the formatter prints
 //! too and which reads; one that doesn't read has each diagnostic at its
 //! place.
@@ -87,8 +87,10 @@ fn main() -> ExitCode {
     let pool = Arc::new(DescriptorPool::decode(&bytes).expect("a descriptor set"));
     let schema = Schema::new(pool, PARAMETERS).expect("the fixtures' schema");
     fixtures.sort();
-    let mut actual =
-        String::from("# What each fixture of fixtures/ reads to, as fixtures_test writes it.\n");
+    let mut actual = String::from(concat!(
+        include_str!(env!("SPDX_HEADER")),
+        "# What each fixture of fixtures/ reads to, as fixtures_test writes it.\n"
+    ));
     for fixture in &fixtures {
         let name = Path::new(fixture)
             .file_name()

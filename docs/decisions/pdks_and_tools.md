@@ -1961,14 +1961,17 @@ Markdown (misread code, references and nested markup); network checks (external
 availability cannot define a build's result); a Git scan inside the action
 (unavailable on remote workers).
 
-**First-party source and Markdown files carry Lumiary AB's SPDX notices, applied
-and checked by pinned HawkEye.** Files in `blocks/`, `docs/` and `tools/` use
-[Apache-2.0](../../LICENSES/Apache-2.0.txt). Files in `framework_tests/` and
-`ledare/` use [GPL-3.0-only](../../LICENSES/GPL-3.0-only.txt). The policy in
+**First-party source, Markdown and `.commented.txt` files carry Lumiary AB's
+SPDX notices, applied and checked by pinned HawkEye.** Files in `blocks/`,
+`docs/` and `tools/` use [Apache-2.0](../../LICENSES/Apache-2.0.txt). Files in
+`framework_tests/` and `ledare/` use
+[GPL-3.0-only](../../LICENSES/GPL-3.0-only.txt). The policy in
 [`tools/lint/spdx_policy.bzl`](../../tools/lint/spdx_policy.bzl) lists the file
 extensions that HawkEye checks in every first-party directory, including `.h.in`
-and `.sh.tpl` templates. A textproto's two schema lines follow its SPDX notice
-where present. Layout and sign-off report golden writers use the notices
+and `.sh.tpl` templates. Plain text that accepts a leading `#` comment header
+uses `.commented.txt`. A blanket rule for `.txt` would also select files that
+must preserve literal content. A textproto's two schema lines follow its SPDX
+notice where present. Layout and sign-off report golden writers use the notices
 supplied by their Bazel declarations. Stick expansion goldens use `.stkexp`,
 which selects HawkEye's script style through the shared extension list.
 `//:format` runs HawkEye after the language formatters. `//:format.check` checks

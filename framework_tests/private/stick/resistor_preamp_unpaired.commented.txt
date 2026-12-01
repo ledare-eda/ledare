@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 # What resistor_preamp.stk's symmetry statements list, the points that none gives an image and the free ends that none places, in the variants that pass, as stick_diagrams_test writes them.
 resistor_preamp.stk:50:78: the free end of a wire on "outp" on `o2` is placed by no symmetry statement: the statement at line 160 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in resistor_preamp on sky130A)
                 o2 := track(wire("outn", outn_left, outn_step), wire("outp", end(), outp_right)),

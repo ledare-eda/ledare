@@ -32,7 +32,7 @@ derived gaps against those gaps by derived_gaps_test, its layouts drawn
 with the order completion perturbed by its proof's soundness tests, and its
 layout's cells by the block's own golden. Its diagram declares no symmetry,
 as its picture declared none, so stick_diagrams_test pins no point without
-an image (stick/current_mirror_unpaired.txt).
+an image (stick/current_mirror_unpaired.commented.txt).
 
     current_mirror_stick_test --diagram=<rlocation> --descriptors=<rlocation>
         --stick-declarations=<rlocation> --stick-expand=<rlocation>

@@ -5,7 +5,7 @@
 //! variant on gf180mcuD, or on the PDK that `--pdk-name` names, whose
 //! descriptor `--pdk` gives, on its rows as the rows' crate places step 1's
 //! declarations of it, and compares what comes of it with
-//! fixtures_golden.txt: the graph, its pins' native areas and its accesses'
+//! fixtures_golden.commented.txt: the graph, its pins' native areas and its accesses'
 //! envelopes written out, and each name's provenance; or the diagnostics,
 //! at their places, of the stage that refuses it; and before it, the
 //! statements that the rows draw by, which `stick_declarations` writes
@@ -160,8 +160,9 @@ fn main() -> ExitCode {
         Schema::new(&pool, PARAMETERS, &[Pdk::new(&pdk_name)]).expect("the fixtures' parameters");
     fixtures.sort();
     let mut actual = format!(
-        "# What each fixture of fixtures/ that it names expands to on {pdk_name}, as \
+        "{}# What each fixture of fixtures/ that it names expands to on {pdk_name}, as \
          fixtures_test writes it.\n",
+        include_str!(env!("SPDX_HEADER")),
     );
     for (fixture, parameters) in &fixtures {
         let name = Path::new(fixture)
