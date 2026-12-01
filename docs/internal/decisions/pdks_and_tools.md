@@ -1876,9 +1876,8 @@ the same way, lets `project_template/.bazelrc` set
 `--@rules_rust//rust/settings:codegen_units=1` as Ledare's root build does:
 without it, rustc in an adopting project splits each crate, Ledare's included,
 into several code generation units that it can run in parallel, while Bazel
-schedules each action as one CPU, and
-`@rules_rust` is not visible to a root module that does not depend on it. The
-root project chooses the Rust compiler;
+schedules each action as one CPU, and `@rules_rust` is not visible to a root
+module that does not depend on it. The root project chooses the Rust compiler;
 Ledare's own root build pins it. Relying on root language defaults in Ledare's
 own targets was rejected because toolchain extensions give that choice to the
 consuming project. Repeating version literals was rejected because they drift
