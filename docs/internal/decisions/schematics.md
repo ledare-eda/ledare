@@ -1725,19 +1725,22 @@ on `window` gated by a matching `data-probe-group` (`<block>@<pdk>` from Bazel
 rules so same-named targets in different packages stay isolated, defaulting to
 `<title>@<pdk>`) so unrelated circuits on one page never select or clear each
 other. The zoom scales by exp(−deltaY × 0.005) on a Ctrl or ⌘ wheel, as the
-layout view's, about the pointer, and pans by the frame's native scroll. The
-drawing is the renderer's for a page (`schematic_svg::render_embedded`): the
-file's drawing with its rules inside the view's Shadow Root, in the host's
-theme's CSS variables with fallbacks of the system's colours, and targets for a
-pointer; a file's output is unchanged, so the golden SVGs hold it. *Rejected:*
-Alpine in each fragment (a page of two would start two); `#id`-prefixed inline
-Rust CSS `format!` strings (no CSS tooling/formatting and weaker isolation than
-Declarative Shadow DOM); a component registered by name with `Alpine.data` (a
-name that every fragment shares, and markup with directives that a started
-Alpine initializes before the script has registered it); markup under `x-ignore`
-that the script releases (Alpine runs an added `x-data` again); rewriting the
-renderer's style in the view (the mock's regular expressions); the layout view's
-canvas (the drawing is an SVG, which the browser draws sharp at every zoom).
+layout view's, and by Safari's `gesturestart`/`gesturechange`/`gestureend`
+`scale` on trackpad pinch (suppressed while a two-finger touch pinch is active
+so iOS Safari never double-zooms), about the pointer, and pans by the frame's
+native scroll. The drawing is the renderer's for a page
+(`schematic_svg::render_embedded`): the file's drawing with its rules inside the
+view's Shadow Root, in the host's theme's CSS variables with fallbacks of the
+system's colours, and targets for a pointer; a file's output is unchanged, so
+the golden SVGs hold it. *Rejected:* Alpine in each fragment (a page of two
+would start two); `#id`-prefixed inline Rust CSS `format!` strings (no CSS
+tooling/formatting and weaker isolation than Declarative Shadow DOM); a
+component registered by name with `Alpine.data` (a name that every fragment
+shares, and markup with directives that a started Alpine initializes before the
+script has registered it); markup under `x-ignore` that the script releases
+(Alpine runs an added `x-data` again); rewriting the renderer's style in the
+view (the mock's regular expressions); the layout view's canvas (the drawing is
+an SVG, which the browser draws sharp at every zoom).
 
 **The schematic view scrolls nothing but itself: a pinned intent's row is
 brought into view by its list's own scroll offsets, never by `scrollIntoView`.**
