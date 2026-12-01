@@ -6,9 +6,9 @@ load("@npm//:prettier/package_json.bzl", prettier_bin = "bin")
 load("@pypi//:requirements.bzl", "requirement")
 load("@rules_multirun//:defs.bzl", "command", "multirun")
 load("@rules_python//python:py_binary.bzl", "py_binary")
-load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("//ledare/format:buildifier.bzl", _FIX_WARNINGS = "FIX_WARNINGS")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -68,9 +68,9 @@ genrule(
 
 # The files that a formatter of one suffix formats, which Git and
 # rules_lint's Git attributes give.
-py_library(
+alias(
     name = "sources",
-    srcs = ["sources.py"],
+    actual = "//ledare/format:sources",
 )
 
 py_binary(
@@ -213,106 +213,6 @@ py_test(
 # true division, or `a // b` for a floor (procedural_layouts.md, "What it
 # reads"). buildifier_warnings_test holds the list to buildifier's own, less
 # that one, and that the fix leaves `/` alone.
-_FIX_WARNINGS = [
-    "allowed-symbol-load-locations",
-    "attr-applicable_licenses",
-    "attr-cfg",
-    "attr-license",
-    "attr-licenses",
-    "attr-non-empty",
-    "attr-output-default",
-    "attr-single-file",
-    "build-args-kwargs",
-    "bzl-visibility",
-    "confusing-name",
-    "constant-glob",
-    "ctx-actions",
-    "ctx-args",
-    "deprecated-function",
-    "depset-items",
-    "depset-iteration",
-    "depset-union",
-    "dict-concatenation",
-    "dict-method-named-arg",
-    "duplicated-name",
-    "filetype",
-    "function-docstring",
-    "function-docstring-args",
-    "function-docstring-header",
-    "function-docstring-return",
-    "git-repository",
-    "http-archive",
-    "keyword-positional-params",
-    "list-append",
-    "load",
-    "make-location",
-    "module-docstring",
-    "name-conventions",
-    "native-android",
-    "native-build",
-    "native-cc-binary",
-    "native-cc-common",
-    "native-cc-debug-package-info",
-    "native-cc-fdo-prefetch-hints",
-    "native-cc-fdo-profile",
-    "native-cc-import",
-    "native-cc-info",
-    "native-cc-library",
-    "native-cc-memprof-profile",
-    "native-cc-objc-import",
-    "native-cc-objc-library",
-    "native-cc-propeller-optimize",
-    "native-cc-proto",
-    "native-cc-shared-library",
-    "native-cc-shared-library-hint-info",
-    "native-cc-shared-library-info",
-    "native-cc-test",
-    "native-cc-toolchain",
-    "native-cc-toolchain-suite",
-    "native-java-binary",
-    "native-java-common",
-    "native-java-import",
-    "native-java-info",
-    "native-java-library",
-    "native-java-lite-proto",
-    "native-java-package-config",
-    "native-java-plugin",
-    "native-java-plugin-info",
-    "native-java-proto",
-    "native-java-runtime",
-    "native-java-test",
-    "native-java-toolchain",
-    "native-package",
-    "native-proto",
-    "native-proto-common",
-    "native-proto-info",
-    "native-proto-lang-toolchain",
-    "native-proto-lang-toolchain-info",
-    "native-py",
-    "native-sh-binary",
-    "native-sh-library",
-    "native-sh-test",
-    "no-effect",
-    "output-group",
-    "overly-nested-depset",
-    "package-name",
-    "package-on-top",
-    "positional-args",
-    "print",
-    "provider-params",
-    "redefined-variable",
-    "repository-name",
-    "return-value",
-    "rule-impl-return",
-    "skylark-comment",
-    "skylark-docstring",
-    "string-iteration",
-    "uninitialized",
-    "unnamed-macro",
-    "unreachable",
-    "unsorted-dict-items",
-    "unused-variable",
-]
 
 # rules_lint's language dispatch does not include .txtpb, .stk, .schi or .bench files,
 # and gives .spec files to Python's, which ruff_format leaves to spec_format. C and C++

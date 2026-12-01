@@ -1,0 +1,12 @@
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+
+[tool.ruff.lint]
+# NPY002 bans NumPy's global random state: every draw comes from a generator
+# that is seeded where it is made, so a run repeats.
+select = ["ANN", "E4", "E7", "E9", "F", "I", "NPY002"]
+# Every function is annotated. Any is allowed where nothing narrower exists.
+# E741 forbids the name `l`, which is the conventional name of a device's
+# length, as `w` is of its width.
+ignore = ["ANN401", "E741"]

@@ -1,0 +1,11 @@
+load("@ledare//ledare/format:defs.bzl", "ledare_format", "ledare_lint")
+load("@project_sources//:paths.bzl", "PATHS")
+
+ledare_format(name = "format")
+
+ledare_lint(
+    name = "lint",
+    srcs = ["@project_sources//:files"],
+    paths = PATHS,
+    python_config = "pyproject.toml",
+)

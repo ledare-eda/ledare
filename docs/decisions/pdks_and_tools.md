@@ -1903,6 +1903,33 @@ Linux and macOS. *Rejected:* total memory (ignores other uses of RAM),
 handwritten bindings to Darwin's structures (duplicates psutil's maintained
 native implementation for two callers).
 
+**Adopting projects use `ledare/format` for block-source formatting and lint.**
+`ledare_format` declares `format` and `format.check` commands for drawn
+schematics, Stick, benches, specs, Starlark scripts and Bazel files, Python and
+Markdown. They use the same native formatters, Ruff, Buildifier and mdformat as
+Ledare's own commands; Buildifier's fixable warnings are shared and exclude
+integer-division, whose fix would change a script's arithmetic. The project
+selects its Python lint configuration. Check modes explicitly disable Ruff
+fixes, including fixes enabled by the project's configuration.
+
+`ledare_lint` checks a declared, watched source view across BUILD package
+boundaries, including unreferenced files, and exposes its report in the existing
+`rules_lint_human` output group. The view renames source files so that BUILD
+files do not create packages in it, and retains original names for language
+dispatch and diagnostics. The project owns its exclusions. Lint runs without Git
+or source writes in a sandbox, and checks local Markdown links as well as code
+and data formatting. Data-format checks know syntax and canonical text, not
+block schemas or PDKs. Formatting commands use Git discovery and attributes as
+Ledare's do. Repository-specific SPDX and licensing policies remain in Ledare's
+own tooling. The nested `project_template` workspace is ignored by Ledare's
+package discovery and license inventory, while its documentation remains
+link-checked.
+
+Repeating formatter versions and safe-fix flags in the template was rejected
+because they would drift. Importing Ledare's complete formatter target was
+rejected because it includes its own LLVM and SPDX setup. Ruff and Buildifier
+are regular module dependencies because adopting projects run them too.
+
 **Authored Markdown is formatted by pinned mdformat with its GFM extension and
 80-column prose wrapping, through `//:format` and `//:format.check`.** The
 formatter understands paragraphs, lists, tables, links and code blocks, so

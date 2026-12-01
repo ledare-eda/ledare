@@ -13,7 +13,7 @@ from collections.abc import Sequence
 
 from python.runfiles import runfiles
 
-from tools.format.sources import files
+from ledare.format.sources import files
 from tools.format.stick_fmt_runfile import STICK_FMT_RUNFILE
 
 

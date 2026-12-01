@@ -24,6 +24,8 @@ def _source_files_impl(rctx):
                     (directory == root and (path.basename in ["scratch", "node_modules"] or path.basename.startswith("bazel-")))):
                     continue
                 relative = str(path).removeprefix(str(root) + "/")
+                if any([relative == item or relative.startswith(item + "/") for item in rctx.attr.exclude]):
+                    continue
                 paths.append(relative)
                 if path.is_dir:
                     children.append(path)
@@ -51,6 +53,7 @@ def _source_files_impl(rctx):
 source_files = repository_rule(
     implementation = _source_files_impl,
     attrs = {
+        "exclude": attr.string_list(),
         "filenames": attr.string_list(),
         "inventory": attr.bool(default = False),
         # A suffix for each exposed file, to keep BUILD files from creating packages.
