@@ -4,12 +4,12 @@
 # MODULE.bazel supports a standalone project using Ledare's public APIs.
 # A package outside Ledare's repository still can't load ledare.bzl, whose
 # load visibility (`USERS`, ledare/users.bzl) names Ledare's own packages.
-# Ledare's MODULE.bazel registers its C++ toolchain for its own build alone;
-# this template uses the host's compiler unless you register another.
+# MODULE.bazel registers the same pinned LLVM toolchain and Linux sysroot
+# as Ledare. Host compiler detection is disabled below.
 #
-# Every active line is safe in any project whose MODULE.bazel has
-# `bazel_dep(name = "ledare")`: as copied, this file builds a C++ and a
-# Python target of such a project. REQUIRED marks a line without which Ledare's
+# Every active line works with the accompanying MODULE.bazel, including its
+# LLVM registration. If importing this file alone, register that toolchain in
+# your MODULE.bazel too. REQUIRED marks a line without which Ledare's
 # module doesn't load. A line that needs more of your project, a dependency
 # of its own, a toolchain or a linker, or that acts on actions of yours, is
 # commented out, and says what it needs or does: uncomment it once your
@@ -27,6 +27,13 @@
 # REQUIRED. Ledare's MODULE.bazel isolates some usages of rules_rust's crate
 # extension (`isolate = True`), which Bazel loads only with this.
 common --experimental_isolated_extension_usages
+
+# Use only the compiler registered in MODULE.bazel, without host fallback.
+common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
+
+# LLD's internal workers fit the single CPU Bazel assigns each link action.
+build --linkopt=-Wl,--threads=1
+build --host_linkopt=-Wl,--threads=1
 
 # For macOS: ARM64 Macs start at macOS 11. rules_cc's older default hides
 # C++ aligned allocation from Abseil, which Ledare's tools build with; the
@@ -60,16 +67,6 @@ test --test_output=errors
 # --- Lines that need more of your project, or act on its own actions:
 # --- uncomment each once it has what the line says, or wants what it does.
 
-# Needs a C++ toolchain that your MODULE.bazel registers. Ledare's registers
-# its LLVM toolchain as a dev dependency, for its own build, so yours
-# registers one, as Ledare's does (its `bazel_dep(name = "toolchains_llvm",
-# ...)`, `llvm.toolchain(...)`, `llvm.sysroot(...)` and
-# `register_toolchains("@llvm_toolchain//:all")`). Then this keeps Bazel
-# from also configuring the host's compiler, with which a target that your
-# toolchain doesn't cover would quietly build. Without a registered
-# toolchain, it fails the build's toolchain resolution.
-# common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
-
 # Every ledare.Quantity field of your protos states its dimension, as Ledare's
 # do: the build fails on one that doesn't. The aspect's tool selects its own
 # Python 3.12 interpreter independently of your project's default.
@@ -83,13 +80,6 @@ test --test_output=errors
 # the dependency, the label fails to load: "No repository visible as
 # '@rules_python' from main repository".
 # build --@rules_python//python/config_settings:bootstrap_impl=script
-
-# Need a linker that takes `--threads=N`, as LLD does, which Ledare's LLVM
-# toolchain links with: GNU gold rejects it ("--threads=1: unexpected
-# argument"). Bazel counts each action as one CPU, so a linker's own threads
-# must not each claim the machine, the exec configuration's tools' included.
-# build --linkopt=-Wl,--threads=1
-# build --host_linkopt=-Wl,--threads=1
 
 # Needs `bazel_dep(name = "rules_rust", ...)` in your MODULE.bazel, for the
 # label. One CPU for rustc, as for the linker above, and the same setting as

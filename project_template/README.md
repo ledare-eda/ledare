@@ -16,10 +16,13 @@ Claude Code (`claude`) also work well.
 ### Install Bazelisk
 
 Install [Bazelisk](https://github.com/bazelbuild/bazelisk), which automatically
-downloads and runs the Bazel version pinned in `.bazelversion`. Bazel fetches
-and builds the EDA toolchain and PDKs automatically (Linux x86-64 and Apple
-Silicon macOS), so no host-installed EDA tools are required. You also need `git`
-on your `PATH`.
+downloads and runs the Bazel version pinned in `.bazelversion`. Bazel downloads
+the pinned LLVM compiler and builds the EDA toolchain and PDKs automatically
+(Linux x86-64 and Apple Silicon macOS), so no host-installed compiler or EDA
+tools are required. On macOS, install Apple
+[Command Line Tools](https://developer.apple.com/xcode/resources/)
+(`xcode-select --install`) for the system SDK. You also need `git` on your
+`PATH`.
 
 - **macOS:** `brew install bazelisk`
 - **Linux:** Download the Linux binary (for example `bazelisk-linux-amd64`) from

@@ -12,7 +12,7 @@ load("//LICENSES:lint.bzl", "license_check", "license_lint_root")
 load(":language_versions.bzl", "module_language_versions")
 load(":language_versions_test.bzl", "language_versions_test")
 load(":markdown_links.bzl", "markdown_links")
-load(":project_template.bzl", "project_template_bazelversion")
+load(":project_template.bzl", "project_template_bazelversion", "project_template_toolchain")
 load(":spdx_policy.bzl", "SPDX_COPYRIGHT_HOLDER", "SPDX_DIRECTORIES", "spdx_configs")
 load(":textproto_headers.bzl", "textproto_headers")
 
@@ -131,7 +131,7 @@ eslint_bin.eslint_binary(name = "eslint")
 
 project_template_bazelversion(
     name = "project_template_bazelversion",
-    template_version = "//:project_template/.bazelversion",
+    template_version = "@project_template_files//:.bazelversion",
     version = "//:.bazelversion",
 )
 
@@ -140,6 +140,39 @@ py_binary(
     srcs = ["project_template_bazelversion.py"],
     main = "project_template_bazelversion.py",
     python_version = PYTHON_VERSION,
+)
+
+project_template_toolchain(
+    name = "project_template_toolchain",
+    module = "//:MODULE.bazel",
+    template = "@project_template_files//:MODULE.bazel",
+)
+
+py_binary(
+    name = "project_template_toolchain_tool",
+    srcs = ["project_template_toolchain.py"],
+    main = "project_template_toolchain.py",
+    python_version = PYTHON_VERSION,
+)
+
+# Small: checks source pins and deliberate drift without building a compiler.
+py_test(
+    name = "project_template_toolchain_test",
+    size = "small",
+    srcs = [
+        "project_template_toolchain.py",
+        "project_template_toolchain_test.py",
+    ],
+    data = [
+        "//:MODULE.bazel",
+        "@project_template_files//:MODULE.bazel",
+    ],
+    env = {
+        "MODULE_RUNFILE": "$(rlocationpath //:MODULE.bazel)",
+        "TEMPLATE_RUNFILE": "$(rlocationpath @project_template_files//:MODULE.bazel)",
+    },
+    python_version = PYTHON_VERSION,
+    deps = ["@rules_python//python/runfiles"],
 )
 
 markdown_links(
