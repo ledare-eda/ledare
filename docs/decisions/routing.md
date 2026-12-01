@@ -22,12 +22,10 @@ which a Rust host evaluates and the same drawing step draws. See
 [proposals/done/procedural_layouts.md](../proposals/done/procedural_layouts.md)
 for which blocks use them and what remains.
 
-Every change here reads "Routing on placed terminals", the principles; the other
-sections are by topic: read the one for your change, and any entry elsewhere
-whose title governs it (AGENTS.md, "Before changing Ledare"). Entries refer to
-others by title, in this directory or in [../decisions.md](../decisions.md),
-which holds the decisions that apply across Ledare. See "Recording decisions" in
-AGENTS.md before adding one.
+For a change to the routing IR, its implementation or its clients, also scan
+[Routing on placed terminals](#routing-on-placed-terminals) for decisions about
+the contract. [Before changing Ledare](../../AGENTS.md#before-changing-ledare)
+explains how to select entries and follow references.
 
 ## Routing on placed terminals
 
@@ -6789,9 +6787,10 @@ statements and cuts. A leaf block's BUILD names its diagram as its layout
 layout.md, "Drawing a block from its stick diagram"). The blocks' port is
 [proposals/done/stick_blocks.md](../proposals/done/stick_blocks.md), and how the
 front end was built is [proposals/done/stick.md](../proposals/done/stick.md). A
-change to the format, its front end, its expansion or the actions that draw a
-diagram reads this section; a change to stick_format.md that departs from an
-entry here edits the entry too.
+change to a block's drawing reads the entries for the constructs it edits. A
+change to the format, front end, expansion or build actions also reads the
+entries governing the stages it changes. When the guide's contract changes,
+update the governing decision too.
 
 **A stick diagram is a stored text of a block's rows and routing, a client of
 the routing IR distinct from it, which its expansion compiles into the IR.** A
@@ -10440,11 +10439,12 @@ block's layout is its stick diagram or its procedural layout, one of them:
 it was built and what remains is
 [proposals/done/procedural_layouts.md](../proposals/done/procedural_layouts.md),
 and of its children, subcells and frames, near-IR, Phase 3 of
-[proposals/done/stick_hierarchy.md](../proposals/done/stick_hierarchy.md). A
-change to the format, its host or the actions that draw a script reads this
-section. Its last entries are how a block adopts a construction on placed
-terminals, and the schematic's assistance, `matched_nets` and the inspection,
-which were a section of their own while the construction was Python's.
+[proposals/done/stick_hierarchy.md](../proposals/done/stick_hierarchy.md). For a
+script edit, read the entries governing the constructs you edit. For a change to
+the format, host or build actions, read the entries governing the stages you
+change and the applicable [routing IR decisions](#routing-on-placed-terminals).
+The final entries cover adoption, schematic intent assistance through
+`matched_nets` and inspection.
 
 **A layout in code is a procedural layout: a Starlark script,
 `<block>.stk.star`, which a Rust host evaluates in a build action, data in and

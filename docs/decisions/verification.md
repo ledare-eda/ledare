@@ -15,13 +15,11 @@ the butted taps, the source's distance to its taps, the guard rings, the
 U-shaped diffusion, the MOS capacitors' gate area, the speed-critical fanout and
 the routing over resistors.
 
-Its sections are by topic: a change reads the one for it, and any entry
-elsewhere whose title governs it (AGENTS.md, "Before changing Ledare"). A change
-to a check of a layout, or one that adds a check, also reads
-[Reports and their tests](#reports-and-their-tests). Entries refer to others by
-title, in this directory or in [../decisions.md](../decisions.md), which holds
-the decisions that apply across Ledare. See "Recording decisions" in AGENTS.md
-before adding one.
+For a new or changed layout check, also scan
+[Reports and their tests](#reports-and-their-tests) for the applicable report,
+exception and test contracts.
+[Before changing Ledare](../../AGENTS.md#before-changing-ledare) explains how to
+select entries and follow references.
 
 ## Reports and their tests
 

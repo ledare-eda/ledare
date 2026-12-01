@@ -10,11 +10,8 @@ mean, how each answers what sign-off checks, Ledare's estimates of what they
 don't publish, how the EDA tools are built and run, and type checking of scratch
 code.
 
-Its sections are by topic: a change reads the one for it, and any entry
-elsewhere whose title governs it (AGENTS.md, "Before changing Ledare"). Entries
-refer to others by title, in this directory or in
-[../decisions.md](../decisions.md), which holds the decisions that apply across
-Ledare. See "Recording decisions" in AGENTS.md before adding one.
+[Before changing Ledare](../../AGENTS.md#before-changing-ledare) explains how to
+select entries and follow references.
 
 ## PDKs
 

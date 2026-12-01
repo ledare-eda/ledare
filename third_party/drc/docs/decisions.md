@@ -9,6 +9,12 @@ google/skywater-pdk@7198cf647113f56041e02abf3eb623692820c5e1.
 
 # Package decisions
 
+For a package change, start with package independence. Scan the bold decision
+titles below and read entries that govern the runner, deck, reports or
+configuration being changed.
+
+<a id="package-independence"></a>
+
 **The package names no user and depends on no circuit or framework package.**
 
 Its code, data and documents describe the PDKs, tools and checks. Its targets

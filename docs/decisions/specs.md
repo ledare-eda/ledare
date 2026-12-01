@@ -15,11 +15,8 @@ Monte Carlo samples, the hooks that checks read (its DC states and activities),
 sweeps, and quantities and their units. How measurements run is in
 [netlists_and_simulation.md](netlists_and_simulation.md).
 
-Its sections are by topic: a change reads the one for it, and any entry
-elsewhere whose title governs it (AGENTS.md, "Before changing Ledare"). Entries
-refer to others by title, in this directory or in
-[../decisions.md](../decisions.md), which holds the decisions that apply across
-Ledare. See "Recording decisions" in AGENTS.md before adding one.
+[Before changing Ledare](../../AGENTS.md#before-changing-ledare) explains how to
+select entries and follow references.
 
 ## A block without a spec
 
@@ -2237,8 +2234,8 @@ later).
 Benches and specs as data files (proposals/done/measurements.md, step 5), which
 the crate `spec_format` in `ledare/spec/format` reads into its model and checks
 ([bench_format.md](../bench_format.md)), and the runner, in
-`ledare/spec/runner`, plans ("The runner", below). A change to the format, its
-reader, its checker or its printer reads this section.
+`ledare/spec/runner`, plans ("The runner", below). For changes to the format,
+reader, checker or printer, read the entries governing the part you change.
 
 **A block's bench and spec are data, `<block>.bench` and `<spec>.spec`, which
 the runner checks, and so are Ledare's fixtures', but for a unit test's spec
@@ -3583,7 +3580,8 @@ tests of a spec of data. A change to the runner, its actions (`spec_simulations`
 and `spec_report` in ledare/spec/simulation.bzl and report.bzl), a block's spec
 of data (`spec_of_data` and `spec_data` of runner.bzl), what it reads of a block
 (`ledare/spec/dut`), a spec of data's class (ledare/spec/data_spec.py) or how a
-sweep runs one (ledare/spec/data_run.py) reads this section.
+sweep runs one (ledare/spec/data_run.py) reads the entries governing the stages
+it changes.
 
 **A block whose spec is data names its files in `ledare_block`'s `spec`,
 `spec_of_data(...)`: the bench, the spec, the measurement types, the descriptors

@@ -9,10 +9,14 @@ google/skywater-pdk@7198cf647113f56041e02abf3eb623692820c5e1.
 
 # Geometric DRC for SKY130 and GF180MCU
 
+## Overview
+
 This package runs the pinned PDKs' decks on a GDS with one top cell. It supports
 `sky130A` and `gf180mcuD`, using Magic and KLayout built by Bazel. It writes a
 binary protobuf report even when the layout breaks rules. A tool failure fails
 the run and produces no report.
+
+## Running a check
 
 Run it from the repository root:
 

@@ -9,11 +9,8 @@ Netlisting, the simulator, how Monte Carlo samples deal each device's mismatch,
 and how bench measurements, Monte Carlo populations and gradient cases run in
 Bazel. How a spec uses gradients is in [specs.md](specs.md).
 
-Its sections are by topic: a change reads the one for it, and any entry
-elsewhere whose title governs it (AGENTS.md, "Before changing Ledare"). Entries
-refer to others by title, in this directory or in
-[../decisions.md](../decisions.md), which holds the decisions that apply across
-Ledare. See "Recording decisions" in AGENTS.md before adding one.
+[Before changing Ledare](../../AGENTS.md#before-changing-ledare) explains how to
+select entries and follow references.
 
 ## Netlists
 
