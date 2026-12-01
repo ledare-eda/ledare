@@ -67,9 +67,7 @@ from ledare.spec.conditions import Condition
 from ledare.spec.measurements.framework.protocol import condition_proto
 from ledare.spec.spec import Activity, Spec, activity, operating_point
 
-# The module that a spec of data's class is of, as a plan's identity names
-# it (ledare/spec/preparation.py, `_configuration`), and as a reference
-# names it.
+# The module that a spec of data's class is of, as a reference names it.
 MODULE = "ledare.spec.data_spec"
 
 # The file of a spec of data that a reference names, by its suffix.

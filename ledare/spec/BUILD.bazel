@@ -35,16 +35,12 @@ gradient_cases_rust(
 )
 
 # The hooks that a block's spec declares and the statistics that the checks
-# compute (spec.py), and the sign-off checks' own measurements (bench.py).
-# The quantiles that bound a Monte Carlo statistic are scipy's, which the
-# expectation core compiles in (quantiles.rs), so that no check's program
-# carries scipy.
+# compute (spec.py). The quantiles that bound a Monte Carlo statistic are
+# scipy's, which the expectation core compiles in (quantiles.rs), so that no
+# check's program carries scipy.
 py_library(
     name = "spec",
-    srcs = [
-        "bench.py",
-        "spec.py",
-    ],
+    srcs = ["spec.py"],
     deps = [
         ":conditions",
         ":expectations_extension",
@@ -53,7 +49,6 @@ py_library(
         "//ledare/pdk",
         "//ledare/quantity",
         "//ledare/schematic",
-        "//ledare/sim:session_py_pb2",
         "//third_party/python:protobuf",
         "@pypi//numpy",
     ],
@@ -75,17 +70,6 @@ py_library(
         "//ledare/sim:gradient",
         "//ledare/sim:mismatch",
         "//ledare/sim:simulator_lib",
-    ],
-)
-
-py_test(
-    name = "bench_test",
-    size = "small",
-    srcs = ["bench_test.py"],
-    deps = [
-        ":measurement_py_pb2",
-        ":spec",
-        "//ledare/quantity",
     ],
 )
 
@@ -976,11 +960,6 @@ py_proto_library(
     deps = [":spec_report_proto"],
 )
 
-alias(
-    name = "bench",
-    actual = ":spec",
-)
-
 proto_library(
     name = "preparation_proto",
     srcs = ["preparation.proto"],
@@ -1025,28 +1004,19 @@ py_test(
     ],
 )
 
+# A pool's stage merged by the merge tool, and a session's read-back held to
+# Ledare's estimate of each finger's stress (preparation.py), which the loop
+# of a pool's stages and a sweep's and a test's spec calls take.
 py_library(
     name = "preparation",
     srcs = ["preparation.py"],
-    # The merge tool, which `local` and `merge` run.
+    # The merge tool, which `merge` runs.
     data = ["//ledare/spec/merge:preparation_merge"],
     deps = [
-        ":bench",
         ":preparation_py_pb2",
-        ":spec",
-        "//ledare:parallel",
         "//ledare:runfiles",
-        "//ledare/pdk",
-        "//ledare/pdk:stress_estimates",
-        "//ledare/sim:kernel_lib",
-        "//ledare/sim:mismatch",
-        "//ledare/sim:rawfile",
         "//ledare/sim:readback",
-        "//ledare/sim:session_cache",
-        "//ledare/sim:session_py_pb2",
-        "//ledare/sim:simulator",
         "//ledare/sim:stress",
-        "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
@@ -1102,34 +1072,37 @@ py_library(
     ],
 )
 
+# The merge tool's wrapper (preparation_test.py).
 py_test(
     name = "preparation_test",
     size = "small",
     srcs = ["preparation_test.py"],
+    deps = [
+        ":preparation",
+        ":preparation_py_pb2",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:session_py_pb2",
+    ],
+)
+
+# The loop of a pool's stages on stages that the Python catalog planned,
+# recorded, and the recording's refusals (stages_test.py).
+py_test(
+    name = "stages_test",
+    size = "small",
+    srcs = ["stages_test.py"],
     data = ["testdata/stages.txtpb"],
     deps = [
         ":measurement_py_pb2",
-        ":preparation",
         ":preparation_py_pb2",
-        ":reading",
         ":recorded_plans",
         ":recorded_plans_py_pb2",
-        ":spec",
-        ":spec_report_py_pb2",
         ":stages",
-        "//ledare:parameters_py_pb2",
         "//ledare:runfiles",
-        "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:gf180mcuD_estimated_diffusion_stress_coefficients",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/quantity",
-        "//ledare/schematic",
-        "//ledare/schematic:parts",
         "//ledare/sim:kernel_lib",
         "//ledare/sim:session_py_pb2",
-        "//ledare/sim:simulator",
     ],
 )
 
@@ -1308,7 +1281,6 @@ py_test(
         ":conditions",
         ":data_spec",
         ":data_spec_py_pb2",
-        ":preparation",
         ":spec",
         "//ledare:runfiles",
         "//ledare:units",

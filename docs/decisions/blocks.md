@@ -508,18 +508,18 @@ extends the preamp's. No check draws the other block's cells (layout_library.md,
 `name_schematic` names the block's modules as its `name` does. And the programs
 that draw a layout, `stick_steps`, `place_rows`, the procedural layouts' host
 and the drawing program, are Rust's, carrying no Python and so no spec library,
-as no block's code does, so that an edit of spec.py or bench.py redraws no
-layout. A layout of Python's was code of the block's own, `layout_py_srcs` and
-`layout_deps`, in `name_code` alone, which the split kept out of the checks'
-programs (measured where the lowering was Python that solved with SciPy, about
-1,300 actions of a sign-off rebuild, SciPy's 1,538 files in each), until step 1
-of proposals/done/layout_in_rust.md deleted it: the two libraries now hold the
-same files and differ in their children's targets alone. *Rejected:* `name`
-without the layout, with `name_layout` beside it (every parent, test and binary
-that draws would name a second target, where the programs that draw nothing are
-a few of Ledare's); the planners on `name`, as they were (each carried the
-routing, scipy and HiGHS, and an edit of its block's layout code reran every
-planning action of the block).
+as no block's code does, so that an edit of spec.py redraws no layout. A layout
+of Python's was code of the block's own, `layout_py_srcs` and `layout_deps`, in
+`name_code` alone, which the split kept out of the checks' programs (measured
+where the lowering was Python that solved with SciPy, about 1,300 actions of a
+sign-off rebuild, SciPy's 1,538 files in each), until step 1 of
+proposals/done/layout_in_rust.md deleted it: the two libraries now hold the same
+files and differ in their children's targets alone. *Rejected:* `name` without
+the layout, with `name_layout` beside it (every parent, test and binary that
+draws would name a second target, where the programs that draw nothing are a few
+of Ledare's); the planners on `name`, as they were (each carried the routing,
+scipy and HiGHS, and an edit of its block's layout code reran every planning
+action of the block).
 
 **A block's layout is its stick diagram or its procedural layout, one of them:
 `layout = "<block>.stk"` or `layout = "<block>.stk.star"`, which the framework's

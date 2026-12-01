@@ -326,8 +326,8 @@ mod _runner {
         }
 
         /// The stages that the check's pool plans, its rounds but the last:
-        /// as many as its types' longest search, or 1, as a sweep's Python
-        /// pool plans them (`preparation.local`).
+        /// as many as its types' longest search, or 1, as a sweep's pool
+        /// runs them in process (data_run.py, through stages.py).
         fn stages(&self) -> u32 {
             self.loaded
                 .types

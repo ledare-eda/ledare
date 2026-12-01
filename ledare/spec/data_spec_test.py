@@ -43,7 +43,7 @@ from ledare.schematic.schematic import (
 from ledare.signoff import testing
 from ledare.signoff.electromigration.testing import lifetime
 from ledare.signoff.electromigration.testing_pb2 import Use
-from ledare.spec import data_spec, data_spec_pb2, preparation
+from ledare.spec import data_spec, data_spec_pb2
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.data_spec import MODULE, Files, spec_class
 from ledare.spec.measurements.framework.protocol import fixture_proto
@@ -443,14 +443,6 @@ class DataSpecTest(unittest.TestCase):
         ).instance("XDRIVER")
         for copy in chain.blocks.values():
             self.assertIs(copy, twins.instance("X1"))
-
-    def test_a_plan_s_identity_names_its_class(self) -> None:
-        # As a Python spec's names its class, so that a plan of the spec of
-        # data's belongs to it.
-        spec = _spec(self.pdk)
-        found = preparation._configuration(spec)
-        assert isinstance(found, tuple)
-        self.assertEqual(found[:3], ("spec", MODULE, "loaded"))
 
     def test_a_reference_names_its_file_as_a_program_imports_a_class(self) -> None:
         files = _files()

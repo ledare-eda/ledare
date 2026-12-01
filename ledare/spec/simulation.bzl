@@ -5,9 +5,9 @@
 
 A spec check's pool is planned by the runner (ledare/spec/runner), on the
 block under test that its `dut` program writes, under the check's name,
-`<check>_simulations`; a sign-off check's, by its own program
-(ledare/signoff/measure/prepared.rs, or ledare/spec/preparation.py of the
-symmetry test's); each with one layout of directories, so that
+`<check>_simulations`; a sign-off check's, by its own Rust planner, on the
+stages that every sign-off pool shares (ledare/signoff/measure/prepared.rs);
+each with one layout of directories, so that
 a request that two plan is one solver action (decisions/specs.md, "The
 runner's pool is the Python pool's rounds, ...").
 """

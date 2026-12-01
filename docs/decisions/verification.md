@@ -3749,7 +3749,7 @@ the passive corners whose resistances differ on a PDK, as GF180MCU's "hh" and
 "hl" don't (the check would choose corners for the PDK, and SKY130's "hh" and
 "hl" differ in its metals' resistances, though not in its poly resistors'); one
 bench whose measurements take the corner and the supply as arguments (a bench is
-at one condition, whose PDK `preparation.local` simulates with).
+at one condition, whose PDK's models simulate it).
 
 **Of tied places, the first is named, apart from what is judged: figures within
 1e-6 of each other are tied, so that no solver's last bits name a place, a

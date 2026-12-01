@@ -225,7 +225,9 @@ class Block(Part):
     # (ledare/spec/dut/block.py, `with_stress`, `with_recorded_stress`).
     # On a PDK whose subcircuits take it, the netlister refuses an extracted
     # MOSFET's instance without one. Not part of the circuit, but of a plan's
-    # identity (ledare/spec/preparation.py).
+    # identity: a fixture carries it beside the circuit (`Annotated` in
+    # ledare/sim/compile/compile.proto), which the runner's round's identity
+    # hashes (ledare/spec/runner/rounds.rs).
     stress_scale: float | None = field(default=None, compare=False, repr=False)
 
     # The source circuit of an extracted block, for classifications, net names

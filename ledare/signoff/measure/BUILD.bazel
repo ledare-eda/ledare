@@ -138,7 +138,8 @@ rust_library(
 )
 
 # Of gf180mcuD's descriptor, a stage of a measurement given by hand, of the
-# current mirror fed in its testbench, its requests compiled.
+# current mirror fed in its testbench, its requests compiled; and of
+# sky130A's, a population's sessions of its seeds.
 rust_test(
     name = "prepared_rust_test",
     size = "small",
@@ -146,9 +147,13 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":prepared_rust",
-    data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    data = [
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
     env = {
         "GF180MCUD_DESCRIPTOR": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "SKY130A_DESCRIPTOR": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
     },
     deps = [
         "//ledare/circuit:circuit_rust_proto",

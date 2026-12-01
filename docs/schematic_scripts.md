@@ -431,9 +431,10 @@ better, is checked by the circuit's bytes:
    request and result files of the block's `*_simulations` targets, built before
    and after with `--remote_download_all`, which only then are all on disk. A
    bench that gives a measurement a new argument, as the names that it reads
-   from its block, changes its plan files' `identity`, which hashes each
-   reader's arguments (`Preparation.identity`, ledare/spec/preparation.py), and
-   that is expected: the requests' bytes are what must stay.
+   from its block, changes its plan files' `identity`, which hashes the first
+   round's calls, their arguments among them, and its compile inputs
+   (`Preparation.identity`, ledare/spec/runner/rounds.rs), and that is expected:
+   the requests' bytes are what must stay.
 
 ## Starlark is not Python
 
