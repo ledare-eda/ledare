@@ -90,8 +90,8 @@ class MirroredShardingTest(unittest.TestCase):
                     self.assertEqual(outers, list(range(size)), (path, family))
             totals[path] = sum(unit.count for unit in units)
         self.assertEqual(dict(totals), cases.VISITS)
-        self.assertEqual(sum(totals.values()), 5_110_123)
-        self.assertEqual(len(totals), 39)
+        self.assertEqual(sum(totals.values()), 5_055_286)
+        self.assertEqual(len(totals), 28)
 
     def test_discovered_shards_partition_units_and_structural_tests_once(self) -> None:
         structural = unittest.defaultTestLoader.getTestCaseNames(cases.MirroredTest)

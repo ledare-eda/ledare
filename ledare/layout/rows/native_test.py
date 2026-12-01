@@ -249,7 +249,7 @@ class NativeTest(unittest.TestCase):
                     name = r.declaration.name
                     for c in (*r.contacts, *((r.rail,) if r.rail else ())):
                         self.assertEqual(result.anchors[c.name], name)
-                        self.assertEqual(result.anchors[c.obstacle], name)
+                        self.assertEqual(result.anchors[f"native.{c.name}"], name)
                     self.assertEqual(result.anchors[r.obstacle], name)
                 self.assertEqual(set(result.objects) - set(result.anchors), set())
                 implants = [
@@ -917,9 +917,10 @@ class TapDescriptionTest(unittest.TestCase):
                 assert before is not None and after is not None
                 self.assertGreater(after.furthest.distance, before.furthest.distance)
                 self.assertEqual(after.taps, (name,))
-                self.assertIn(after.describe(), widened.description)
-                self.assertIn("furthest point (", after.describe())
-                self.assertIn(f"limit {after.limit / 1000:g} um", after.describe())
+                words = testing.tap_distance_words(after)
+                self.assertIn(words, widened.description)
+                self.assertIn("furthest point (", words)
+                self.assertIn(f"limit {after.limit / 1000:g} um", words)
             self.assertIsNone(widened.rows[0].tap_distance)
             self.assertIsNone(widened.rows[-1].tap_distance)
 
@@ -1043,7 +1044,7 @@ class TapDistanceTest(unittest.TestCase):
         self.assertEqual(n.tap_distance.taps, ("below", "above"))
         self.assertEqual(n.tap_distance.furthest, measured.furthest)
         self.assertEqual(n.tap_distance.limit, limit)
-        self.assertIn(n.tap_distance.describe(), placed.description)
+        self.assertIn(testing.tap_distance_words(n.tap_distance), placed.description)
         self.assertIn("held by tap rows below and above", placed.description)
 
     def test_a_row_held_together_at_one_step_and_alone_at_the_next(self) -> None:
@@ -1149,7 +1150,9 @@ class TapDistanceTest(unittest.TestCase):
                 )
                 self.assertEqual(description.limit, limit)
                 self.assertEqual(description.taps, ("below", "above"))
-                self.assertIn(description.describe(), placed.description)
+                self.assertIn(
+                    testing.tap_distance_words(description), placed.description
+                )
                 described.append(description.furthest)
         self.assertEqual(described[0], described[1])
 

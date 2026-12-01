@@ -52,7 +52,7 @@ tests, of the schematic's devices given by name.
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Literal
 
@@ -131,11 +131,6 @@ class Resistors(_Statement):
     def __post_init__(self) -> None:
         super().__post_init__()
         crate.check_resistors(self)
-
-    @property
-    def names(self) -> tuple[str, ...]:
-        """The resistors, left to right."""
-        return self.left + (self.right or ())
 
     def images(self) -> dict[str, str]:
         """Each resistor of a mirrored row and its mirror image."""
@@ -234,11 +229,6 @@ class CapacitorUnits(_Statement):
         super().__post_init__()
         crate.check_capacitor_units(self)
 
-    @property
-    def names(self) -> tuple[str, ...]:
-        """Its capacitors, each once, in the order of their first places."""
-        return tuple(dict.fromkeys(p for p in self.places if p != "-"))
-
     def images(self) -> dict[str, str]:
         """None: a row of units has no axis."""
         return {}
@@ -305,7 +295,7 @@ class Instances(_Statement):
 
     def __post_init__(self) -> None:
         super().__post_init__()
-        names = " ".join(self.names)
+        names = " ".join(crate.instances_names(self))
         mirrored, turned = self.mirrored, self.turned
         if isinstance(mirrored, str) or not all(isinstance(n, str) for n in mirrored):
             raise _mirrored_wrong(self.source, names, self.name, mirrored)
@@ -326,11 +316,6 @@ class Instances(_Statement):
                 )
             )
         crate.check_instances(self)
-
-    @property
-    def names(self) -> tuple[str, ...]:
-        """The instances, left to right."""
-        return self.left + (self.right or ())
 
     def __repr__(self) -> str:
         return crate.instances_code(self)
@@ -397,11 +382,6 @@ class NativeContact:
     no_cuts: tuple[tuple[str, str], ...] = ()
     scope: str = ""
 
-    @property
-    def obstacle(self) -> str:
-        """The name of this contact's supporting rectangle in NativeRows.objects."""
-        return "native." + self.name
-
 
 @dataclass(frozen=True)
 class TapDistance:
@@ -415,23 +395,6 @@ class TapDistance:
     furthest: Furthest
     limit: int
     taps: tuple[str, ...]
-
-    def moved(self, dx: int, dy: int) -> TapDistance:
-        return replace(
-            self,
-            furthest=replace(
-                self.furthest, x=self.furthest.x + dx, y=self.furthest.y + dy
-            ),
-        )
-
-    def describe(self) -> str:
-        far = self.furthest
-        rows = "tap row" if len(self.taps) == 1 else "tap rows"
-        return (
-            f"furthest point ({far.x / 1000:g}, {far.y / 1000:g}) um, "
-            f"tap distance {far.distance / 1000:.3f} um, "
-            f"limit {self.limit / 1000:g} um, held by {rows} " + " and ".join(self.taps)
-        )
 
 
 @dataclass
@@ -640,15 +603,6 @@ class NativeRing:
     columns: tuple[Rect, Rect]
     shapes: tuple[Shape, ...]
     around: str = ""
-
-    def moved(self, dx: int, dy: int) -> NativeRing:
-        return replace(
-            self,
-            columns=(self.columns[0].moved(dx, dy), self.columns[1].moved(dx, dy)),
-            shapes=tuple(
-                Shape(s.layer, s.rect.moved(dx, dy), s.net) for s in self.shapes
-            ),
-        )
 
 
 @dataclass(frozen=True)

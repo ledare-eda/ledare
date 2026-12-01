@@ -520,10 +520,7 @@ py_library(
     name = "mirrored_cases",
     testonly = True,
     srcs = ["mirrored_test.py"],
-    data = [
-        ":core_extension_rust_sources",
-        "//ledare/layout/rows:placement_extension_rust_sources",
-    ],
+    data = [":core_extension_rust_sources"],
     deps = [
         ":cells",
         ":core_extension",
@@ -531,9 +528,6 @@ py_library(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout/devices",
         "//ledare/layout/rows:placed",
-        "//ledare/layout/rows:placement",
-        "//ledare/layout/rows:placement_extension",
-        "//ledare/layout/rows/taps",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
@@ -541,8 +535,9 @@ py_library(
     ],
 )
 
-# All 15,246,640 visits in 301 method/family/outer units, four one-CPU shards,
-# since `Rect`'s and `Transform`'s copies went with the types: in a run of
+# All 15,191,803 visits in 290 method/family/outer units, four one-CPU shards,
+# since `Rect`'s and `Transform`'s copies went with the types, and the rows'
+# placement's with their Python (54,837 visits, 11 units): in a run of
 # //ledare/layout/..., its shard maximum 8.8 s, where it was 19.5 s with them.
 # Four avoids extra setup and scheduling waves. Retain medium pending low-load
 # full-suite sizing. Focused timings alone do not set the size.

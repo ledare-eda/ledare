@@ -24,6 +24,7 @@ beside them."""
 from __future__ import annotations
 
 import os
+import re
 import unittest
 from collections.abc import Sequence
 from typing import Any, cast
@@ -153,6 +154,39 @@ class DeclarationTest(unittest.TestCase):
         ):
             native.Instances(("X1",), None, "r", turned=(("X1", True),))
 
+    def test_a_mirrored_rows_refusal_names_both_its_halves(self) -> None:
+        """A row of cells whose ``mirrored`` or ``turned`` is wrong is refused
+        before the crate reads it, naming its instances left to right, both
+        halves of a mirrored row, as the crate's `Instances::names` gives
+        them."""
+        for mirrored, turned, words in (
+            (
+                "X1",
+                (),
+                "instances('X1 X2', name='pair'): mirrored is 'X1'; it names "
+                "instances, as mirrored=('X1',)",
+            ),
+            (
+                ("X1",),
+                (("X1", True),),
+                "instances('X1 X2', name='pair'): turned is (('X1', True),); it "
+                "gives instances their turns in degrees, as turned=(('X1', 90),)",
+            ),
+        ):
+            with self.subTest(mirrored=mirrored, turned=turned):
+                with self.assertRaises(RowsError) as raised:
+                    native.Instances(
+                        ("X1",),
+                        ("X2",),
+                        "pair",
+                        mirrored=cast(Any, mirrored),
+                        turned=cast(Any, turned),
+                    )
+                self.assertRegex(
+                    str(raised.exception),
+                    f"instance_rows_test\\.py:\\d+: {re.escape(words)}$",
+                )
+
     def test_the_tests_row_of_cells_is_refused_after_its_callers_line(
         self,
     ) -> None:
@@ -201,7 +235,11 @@ class PlacementTest(unittest.TestCase):
                 )
                 for contact in placed.contacts:
                     self.assertEqual(found.pins[contact.name], contact.shape)
-                    self.assertEqual(found.objects[contact.obstacle], contact.region)
+                    # A contact's supporting rectangle, by its obstacle's
+                    # name, `native.` and its own.
+                    self.assertEqual(
+                        found.objects[f"native.{contact.name}"], contact.region
+                    )
                 # Each cell a unit, 2000 nm wide, the second right of the
                 # first, their boxes' bottoms level and the row centred.
                 first, second = placed.placements

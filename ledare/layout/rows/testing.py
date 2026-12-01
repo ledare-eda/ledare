@@ -47,6 +47,7 @@ from ledare.layout.rows.native import (
     Instances,
     Native,
     NativeRows,
+    TapDistance,
     _mirrored_wrong,
     request,
 )
@@ -722,4 +723,28 @@ def place_frames(
     )
     return placed_request(
         found, frames=frames, mosfets=devices, rail_widths=rail_widths
+    )
+
+
+def tap_distance_words(found: TapDistance) -> str:
+    """What the rows' description says of a row's tap distance, as the
+    crate writes it (rows/native.rs's `TapDistance::describe`), which a
+    test holds the description to: its furthest point and distance in um,
+    the PDK's limit, and the tap rows that hold it."""
+    far = found.furthest
+    rows = "tap row" if len(found.taps) == 1 else "tap rows"
+    return (
+        f"furthest point ({far.x / 1000:g}, {far.y / 1000:g}) um, "
+        f"tap distance {far.distance / 1000:.3f} um, "
+        f"limit {found.limit / 1000:g} um, held by {rows} " + " and ".join(found.taps)
+    )
+
+
+def tap_distance_moved(found: TapDistance, dx: int, dy: int) -> TapDistance:
+    """A row's tap distance where its frame moved by (dx, dy): its furthest
+    point moved, its distance, limit and tap rows kept, as the crate moves
+    it (rows/native.rs's `TapDistance::moved`)."""
+    far = found.furthest
+    return dataclasses.replace(
+        found, furthest=dataclasses.replace(far, x=far.x + dx, y=far.y + dy)
     )

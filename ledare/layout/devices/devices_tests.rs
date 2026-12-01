@@ -1378,3 +1378,515 @@ fn a_flipped_group_is_itself_turned_the_other_way() {
     }
     assert_eq!(cases, 48);
 }
+
+/// The cases that mirrored_test.py held `Row::extent` and `Drawing::bbox`
+/// to while their Python lived (proposals/cpython_shaped_helpers.md, step
+/// 5), each made as the Python's generators made it, its answer held to an
+/// oracle: the rectangles' bounding box, in 128 bits, as Python's ints
+/// hold them past 64 bits' ends, and the Python's words of no rectangles.
+/// A few dozen of the Python's own answers, recorded at a150faf0e by
+/// ledare/layout/record_mirrored_cases.py, are held as anchors, each case
+/// written as the record writes it; every oracle agreed with the whole
+/// record, 52,684 cases, once, before it went.
+mod mirrored_cases {
+    use super::super::{Rect, Shape, mos, passives};
+    use std::collections::HashMap;
+
+    /// Recorded cases: each copy's path, a case's inputs and the Python's
+    /// answer, as the record wrote them.
+    const ANCHORS: &[(&str, &str, &str)] = &[
+        // devices::mos::Row::extent: 28 of 50016.
+        (
+            "devices::mos::Row::extent",
+            r#"(Row(Rect(0, 0, 1, 1), 'nmos', []),)"#,
+            r#"(0, 0, 1, 1)"#,
+        ),
+        (
+            "devices::mos::Row::extent",
+            r#"(Row(Rect(0, 0, 1, 1), 'nmos', [Rect(0, 0, 1, 1)]),)"#,
+            r#"(0, 0, 1, 1)"#,
+        ),
+        (
+            "devices::mos::Row::extent",
+            r#"(Row(Rect(0, 0, 1, 1), 'nmos', [Rect(0, 1, 1, 3)]),)"#,
+            r#"(0, 0, 1, 3)"#,
+        ),
+        (
+            "devices::mos::Row::extent",
+            r#"(Row(Rect(0, 0, 1, 1), 'nmos', [Rect(0, 0, 2, 3)]),)"#,
+            r#"(0, 0, 2, 3)"#,
+        ),
+        (
+            "devices::mos::Row::extent",
+            r#"(Row(Rect(0, 0, 2, 3), 'nmos', [Rect(0, 0, 3, 1), Rect(1, 0, 2, 3)]),)"#,
+            r#"(0, 0, 3, 3)"#,
+        ),
+        (
+            "devices::mos::Row::extent",
+            r#"(Row(Rect(0, 2, 3, 3), 'nmos', [Rect(0, 1, 1, 3), Rect(0, 0, 2, 3)]),)"#,
+            r#"(0, 0, 3, 3)"#,
+        ),
+        (
+            "devices::mos::Row::extent",
+            r#"(Row(Rect(1, 0, 3, 3), 'nmos', [Rect(0, 0, 3, 1)]),)"#,
+            r#"(0, 0, 3, 3)"#,
+        ),
+        (
+            "devices::mos::Row::extent",
+            r#"(Row(Rect(2, 2, 3, 3), 'nmos', [Rect(1, 1, 3, 3), Rect(2, 0, 3, 3)]),)"#,
+            r#"(1, 0, 3, 3)"#,
+        ),
+        (
+            "devices::mos::Row::extent",
+            r#"(Row(Rect(-9223372036854775808, -9223372036854775808, -9223372036854775807, -9223372036854775807), 'pmos', [Rect(-9223372036854775808, -9223372036854775808, -9223372036854775807, -9223372036854775807)]),)"#,
+            r#"(-9223372036854775808, -9223372036854775808, -9223372036854775807, -9223372036854775807)"#,
+        ),
+        (
+            "devices::mos::Row::extent",
+            r#"(Row(Rect(-9223372036854775808, -9223372036854775808, -9223372036854775807, -9223372036854775807), 'pmos', [Rect(-9223372036854775808, -9223372036854775808, -9223372036854775807, 9223372036854775807)]),)"#,
+            r#"(-9223372036854775808, -9223372036854775808, -9223372036854775807, 9223372036854775807)"#,
+        ),
+        (
+            "devices::mos::Row::extent",
+            r#"(Row(Rect(-9223372036854775808, -9223372036854775808, -9223372036854775807, -9223372036854775807), 'pmos', [Rect(-9223372036854775808, -9223372036854775807, -9223372036854775807, 9223372036854775807)]),)"#,
+            r#"(-9223372036854775808, -9223372036854775808, -9223372036854775807, 9223372036854775807)"#,
+        ),
+        (
+            "devices::mos::Row::extent",
+            r#"(Row(Rect(-9223372036854775808, -9223372036854775808, -9223372036854775807, -9223372036854775807), 'pmos', [Rect(-9223372036854775808, -1, -9223372036854775807, 0)]),)"#,
+            r#"(-9223372036854775808, -9223372036854775808, -9223372036854775807, 0)"#,
+        ),
+        (
+            "devices::mos::Row::extent",
+            r#"(Row(Rect(-9223372036854775808, -9223372036854775808, -9223372036854775807, 9007199254740993), 'pmos', [Rect(1, 9007199254740993, 9007199254740993, 9223372036854775806)]),)"#,
+            r#"(-9223372036854775808, -9223372036854775808, 9007199254740993, 9223372036854775806)"#,
+        ),
+        (
+            "devices::mos::Row::extent",
+            r#"(Row(Rect(-9223372036854775808, -9007199254740993, -9007199254740993, 9223372036854775806), 'pmos', [Rect(0, -9223372036854775808, 9223372036854775806, 9223372036854775807)]),)"#,
+            r#"(-9223372036854775808, -9223372036854775808, 9223372036854775806, 9223372036854775807)"#,
+        ),
+        (
+            "devices::mos::Row::extent",
+            r#"(Row(Rect(-9223372036854775808, -9007199254740993, 1, 0), 'pmos', [Rect(-9007199254740993, 9007199254740993, 0, 9223372036854775806)]),)"#,
+            r#"(-9223372036854775808, -9007199254740993, 1, 9223372036854775806)"#,
+        ),
+        (
+            "devices::mos::Row::extent",
+            r#"(Row(Rect(-9223372036854775808, -9223372036854775807, 9223372036854775807, 9223372036854775806), 'pmos', [Rect(-9223372036854775808, -9007199254740993, 9007199254740993, 0)]),)"#,
+            r#"(-9223372036854775808, -9223372036854775807, 9223372036854775807, 9223372036854775806)"#,
+        ),
+        (
+            "devices::mos::Row::extent",
+            r#"(Row(Rect(-9223372036854775807, -9223372036854775808, 0, 9007199254740993), 'pmos', [Rect(1, -9223372036854775808, 9007199254740993, 9007199254740993)]),)"#,
+            r#"(-9223372036854775807, -9223372036854775808, 9007199254740993, 9007199254740993)"#,
+        ),
+        (
+            "devices::mos::Row::extent",
+            r#"(Row(Rect(-9223372036854775807, -9223372036854775808, 9223372036854775806, -1), 'pmos', [Rect(-9007199254740993, 1, 9007199254740993, 9223372036854775806)]),)"#,
+            r#"(-9223372036854775807, -9223372036854775808, 9223372036854775806, 9223372036854775806)"#,
+        ),
+        (
+            "devices::mos::Row::extent",
+            r#"(Row(Rect(-9007199254740993, 9223372036854775806, -1, 9223372036854775807), 'pmos', [Rect(-9223372036854775808, -9223372036854775807, 9223372036854775807, 9223372036854775807)]),)"#,
+            r#"(-9223372036854775808, -9223372036854775807, 9223372036854775807, 9223372036854775807)"#,
+        ),
+        (
+            "devices::mos::Row::extent",
+            r#"(Row(Rect(-9007199254740993, 0, 9007199254740993, 9007199254740993), 'pmos', [Rect(1, -9223372036854775808, 9223372036854775807, 0)]),)"#,
+            r#"(-9007199254740993, -9223372036854775808, 9223372036854775807, 9007199254740993)"#,
+        ),
+        (
+            "devices::mos::Row::extent",
+            r#"(Row(Rect(-1, -1, 0, 9223372036854775806), 'pmos', [Rect(-9007199254740993, -1, 9223372036854775807, 1)]),)"#,
+            r#"(-9007199254740993, -1, 9223372036854775807, 9223372036854775806)"#,
+        ),
+        (
+            "devices::mos::Row::extent",
+            r#"(Row(Rect(-1, -1, 9223372036854775806, 0), 'pmos', [Rect(-9223372036854775807, -9223372036854775807, -1, 9007199254740993)]),)"#,
+            r#"(-9223372036854775807, -9223372036854775807, 9223372036854775806, 9007199254740993)"#,
+        ),
+        (
+            "devices::mos::Row::extent",
+            r#"(Row(Rect(0, -9223372036854775807, 9007199254740993, 9223372036854775806), 'pmos', [Rect(9007199254740993, -9223372036854775808, 9223372036854775807, -9007199254740993)]),)"#,
+            r#"(0, -9223372036854775808, 9223372036854775807, 9223372036854775806)"#,
+        ),
+        (
+            "devices::mos::Row::extent",
+            r#"(Row(Rect(1, -9223372036854775807, 9007199254740993, 0), 'pmos', [Rect(-1, -9007199254740993, 1, 9223372036854775807)]),)"#,
+            r#"(-1, -9223372036854775807, 9007199254740993, 9223372036854775807)"#,
+        ),
+        (
+            "devices::mos::Row::extent",
+            r#"(Row(Rect(9007199254740993, -9223372036854775808, 9223372036854775806, 9223372036854775807), 'pmos', [Rect(-9223372036854775807, -9223372036854775807, 1, 0)]),)"#,
+            r#"(-9223372036854775807, -9223372036854775808, 9223372036854775806, 9223372036854775807)"#,
+        ),
+        (
+            "devices::mos::Row::extent",
+            r#"(Row(Rect(9007199254740993, -1, 9223372036854775807, 0), 'pmos', [Rect(-9223372036854775807, 0, -9007199254740993, 9007199254740993)]),)"#,
+            r#"(-9223372036854775807, -1, 9223372036854775807, 9007199254740993)"#,
+        ),
+        (
+            "devices::mos::Row::extent",
+            r#"(Row(Rect(9223372036854775806, 9223372036854775806, 9223372036854775807, 9223372036854775807), 'pmos', [Rect(9007199254740993, -1, 9223372036854775807, 1)]),)"#,
+            r#"(9007199254740993, -1, 9223372036854775807, 9223372036854775807)"#,
+        ),
+        (
+            "devices::mos::Row::extent",
+            r#"(Row(Rect(9223372036854775806, 9223372036854775806, 9223372036854775807, 9223372036854775807), 'pmos', [Rect(9223372036854775806, 9223372036854775806, 9223372036854775807, 9223372036854775807)]),)"#,
+            r#"(9223372036854775806, 9223372036854775806, 9223372036854775807, 9223372036854775807)"#,
+        ),
+        // devices::passives::Drawing::bbox: 26 of 2668.
+        (
+            "devices::passives::Drawing::bbox",
+            r#"(Drawing([]),)"#,
+            r#"(None, 'no rectangles to bound')"#,
+        ),
+        (
+            "devices::passives::Drawing::bbox",
+            r#"(Drawing([Rect(0, 0, 1, 1)]),)"#,
+            r#"((0, 0, 1, 1), None)"#,
+        ),
+        (
+            "devices::passives::Drawing::bbox",
+            r#"(Drawing([Rect(0, 0, 1, 2)]),)"#,
+            r#"((0, 0, 1, 2), None)"#,
+        ),
+        (
+            "devices::passives::Drawing::bbox",
+            r#"(Drawing([Rect(0, 0, 1, 3)]),)"#,
+            r#"((0, 0, 1, 3), None)"#,
+        ),
+        (
+            "devices::passives::Drawing::bbox",
+            r#"(Drawing([Rect(0, 1, 1, 2)]),)"#,
+            r#"((0, 1, 1, 2), None)"#,
+        ),
+        (
+            "devices::passives::Drawing::bbox",
+            r#"(Drawing([Rect(0, 1, 1, 3)]),)"#,
+            r#"((0, 1, 1, 3), None)"#,
+        ),
+        (
+            "devices::passives::Drawing::bbox",
+            r#"(Drawing([Rect(0, 1, 1, 2), Rect(0, 2, 1, 3)]),)"#,
+            r#"((0, 1, 1, 3), None)"#,
+        ),
+        (
+            "devices::passives::Drawing::bbox",
+            r#"(Drawing([Rect(0, 0, 2, 2), Rect(1, 1, 3, 3)]),)"#,
+            r#"((0, 0, 3, 3), None)"#,
+        ),
+        (
+            "devices::passives::Drawing::bbox",
+            r#"(Drawing([Rect(0, 0, 3, 2), Rect(1, 1, 2, 2)]),)"#,
+            r#"((0, 0, 3, 2), None)"#,
+        ),
+        (
+            "devices::passives::Drawing::bbox",
+            r#"(Drawing([Rect(1, 0, 2, 3), Rect(2, 2, 3, 3)]),)"#,
+            r#"((1, 0, 3, 3), None)"#,
+        ),
+        (
+            "devices::passives::Drawing::bbox",
+            r#"(Drawing([Rect(0, 0, 1, 1), Rect(0, 0, 1, 3), Rect(0, 1, 1, 3)]),)"#,
+            r#"((0, 0, 1, 3), None)"#,
+        ),
+        (
+            "devices::passives::Drawing::bbox",
+            r#"(Drawing([Rect(0, 0, 1, 1), Rect(0, 0, 2, 1), Rect(1, 1, 2, 3)]),)"#,
+            r#"((0, 0, 2, 3), None)"#,
+        ),
+        (
+            "devices::passives::Drawing::bbox",
+            r#"(Drawing([Rect(0, 0, 1, 1), Rect(0, 2, 2, 3), Rect(2, 1, 3, 2)]),)"#,
+            r#"((0, 0, 3, 3), None)"#,
+        ),
+        (
+            "devices::passives::Drawing::bbox",
+            r#"(Drawing([Rect(0, 0, 1, 1), Rect(1, 0, 2, 1), Rect(2, 1, 3, 2)]),)"#,
+            r#"((0, 0, 3, 2), None)"#,
+        ),
+        (
+            "devices::passives::Drawing::bbox",
+            r#"(Drawing([Rect(0, 0, 1, 2), Rect(0, 0, 1, 3), Rect(0, 1, 1, 3)]),)"#,
+            r#"((0, 0, 1, 3), None)"#,
+        ),
+        (
+            "devices::passives::Drawing::bbox",
+            r#"(Drawing([Rect(0, 0, 1, 2), Rect(0, 0, 2, 1), Rect(1, 2, 2, 3)]),)"#,
+            r#"((0, 0, 2, 3), None)"#,
+        ),
+        (
+            "devices::passives::Drawing::bbox",
+            r#"(Drawing([Rect(0, 0, 1, 2), Rect(0, 2, 2, 3), Rect(2, 1, 3, 2)]),)"#,
+            r#"((0, 0, 3, 3), None)"#,
+        ),
+        (
+            "devices::passives::Drawing::bbox",
+            r#"(Drawing([Rect(0, 0, 1, 2), Rect(1, 0, 2, 1), Rect(2, 1, 3, 2)]),)"#,
+            r#"((0, 0, 3, 2), None)"#,
+        ),
+        (
+            "devices::passives::Drawing::bbox",
+            r#"(Drawing([Rect(0, 0, 1, 3), Rect(0, 1, 1, 2), Rect(0, 0, 2, 1)]),)"#,
+            r#"((0, 0, 2, 3), None)"#,
+        ),
+        (
+            "devices::passives::Drawing::bbox",
+            r#"(Drawing([Rect(0, 0, 1, 3), Rect(0, 0, 2, 2), Rect(1, 1, 3, 3)]),)"#,
+            r#"((0, 0, 3, 3), None)"#,
+        ),
+        (
+            "devices::passives::Drawing::bbox",
+            r#"(Drawing([Rect(0, 0, 1, 3), Rect(0, 0, 3, 2), Rect(1, 1, 2, 3)]),)"#,
+            r#"((0, 0, 3, 3), None)"#,
+        ),
+        (
+            "devices::passives::Drawing::bbox",
+            r#"(Drawing([Rect(0, 0, 1, 3), Rect(1, 1, 2, 2), Rect(1, 1, 2, 3)]),)"#,
+            r#"((0, 0, 2, 3), None)"#,
+        ),
+        (
+            "devices::passives::Drawing::bbox",
+            r#"(Drawing([Rect(0, 1, 1, 2), Rect(0, 2, 1, 3), Rect(0, 1, 2, 3)]),)"#,
+            r#"((0, 1, 2, 3), None)"#,
+        ),
+        (
+            "devices::passives::Drawing::bbox",
+            r#"(Drawing([Rect(0, 1, 1, 2), Rect(0, 1, 2, 3), Rect(0, 1, 3, 3)]),)"#,
+            r#"((0, 1, 3, 3), None)"#,
+        ),
+        (
+            "devices::passives::Drawing::bbox",
+            r#"(Drawing([Rect(0, 1, 1, 2), Rect(0, 1, 3, 3), Rect(1, 0, 3, 3)]),)"#,
+            r#"((0, 0, 3, 3), None)"#,
+        ),
+        (
+            "devices::passives::Drawing::bbox",
+            r#"(Drawing([Rect(-9223372036854775808, -9223372036854775808, -9223372036854775807, -9223372036854775807), Rect(-9223372036854775808, -9223372036854775808, -9223372036854775807, -9007199254740993), Rect(-9223372036854775808, -9223372036854775808, -9223372036854775807, -1), Rect(-9223372036854775808, -9223372036854775808, -9223372036854775807, 0), Rect(-9223372036854775808, -9223372036854775808, -9223372036854775807, 1), Rect(-9223372036854775808, -9223372036854775808, -9223372036854775807, 9007199254740993), Rect(-9223372036854775808, -9223372036854775808, -9223372036854775807, 9223372036854775806), Rect(-9223372036854775808, -9223372036854775808, -9223372036854775807, 9223372036854775807), Rect(-9223372036854775808, -9223372036854775807, -9223372036854775807, -9007199254740993), Rect(-9223372036854775808, -9223372036854775807, -9223372036854775807, -1), Rect(-9223372036854775808, -9223372036854775807, -9223372036854775807, 0), Rect(-9223372036854775808, -9223372036854775807, -9223372036854775807, 1), Rect(-9223372036854775808, -9223372036854775807, -9223372036854775807, 9007199254740993), Rect(-9223372036854775808, -9223372036854775807, -9223372036854775807, 9223372036854775806), Rect(-9223372036854775808, -9223372036854775807, -9223372036854775807, 9223372036854775807), Rect(-9223372036854775808, -9007199254740993, -9223372036854775807, -1), Rect(-9223372036854775808, -9007199254740993, -9223372036854775807, 0), Rect(-9223372036854775808, -9007199254740993, -9223372036854775807, 1), Rect(-9223372036854775808, -9007199254740993, -9223372036854775807, 9007199254740993), Rect(-9223372036854775808, -9007199254740993, -9223372036854775807, 9223372036854775806)]),)"#,
+            r#"((-9223372036854775808, -9223372036854775808, -9223372036854775807, 9223372036854775807), None)"#,
+        ),
+    ];
+
+    /// Every rectangle with corners among `coordinates` (`_rects`).
+    fn rects(coordinates: &[i64]) -> Vec<Rect> {
+        let mut sorted = coordinates.to_vec();
+        sorted.sort_unstable();
+        sorted.dedup();
+        let spans = combinations(&sorted, 2);
+        let mut found = Vec::new();
+        for x in &spans {
+            for y in &spans {
+                found.push(Rect::new(x[0], y[0], x[1], y[1]));
+            }
+        }
+        found
+    }
+
+    /// `itertools.combinations(items, count)`, in its order.
+    fn combinations<T: Clone>(items: &[T], count: usize) -> Vec<Vec<T>> {
+        if count == 0 {
+            return vec![Vec::new()];
+        }
+        let mut found = Vec::new();
+        for (k, item) in items.iter().enumerate() {
+            for mut rest in combinations(&items[k + 1..], count - 1) {
+                rest.insert(0, item.clone());
+                found.push(rest);
+            }
+        }
+        found
+    }
+
+    fn small() -> Vec<Rect> {
+        rects(&[0, 1, 2, 3])
+    }
+
+    fn large() -> Vec<Rect> {
+        let (low, high) = (i64::MIN, i64::MAX);
+        rects(&[
+            low,
+            low + 1,
+            -(1 << 53) - 1,
+            -1,
+            0,
+            1,
+            (1 << 53) + 1,
+            high - 1,
+            high,
+        ])
+    }
+
+    fn every<T: Clone>(items: &[T], step: usize) -> Vec<T> {
+        items.iter().step_by(step).cloned().collect()
+    }
+
+    fn rect(r: &Rect) -> String {
+        format!("Rect({}, {}, {}, {})", r.x0, r.y0, r.x1, r.y1)
+    }
+
+    fn corners(r: &Rect) -> String {
+        format!("({}, {}, {}, {})", r.x0, r.y0, r.x1, r.y1)
+    }
+
+    fn list(items: impl Iterator<Item = String>) -> String {
+        format!("[{}]", items.collect::<Vec<_>>().join(", "))
+    }
+
+    /// A rectangle's corners in 128 bits.
+    fn wide(r: &Rect) -> [i128; 4] {
+        [r.x0, r.y0, r.x1, r.y1].map(i128::from)
+    }
+
+    /// The oracle: the box that bounds `rects`, its least x0 and y0 and its
+    /// greatest x1 and y1, in 128 bits; None of no rectangle.
+    fn bounding(rects: &[Rect]) -> Option<[i128; 4]> {
+        rects.iter().map(wide).reduce(|a, b| {
+            [
+                a[0].min(b[0]),
+                a[1].min(b[1]),
+                a[2].max(b[2]),
+                a[3].max(b[3]),
+            ]
+        })
+    }
+
+    /// Each anchor of `path` held to the cases made: its inputs among
+    /// them, written alike, and its answer theirs.
+    fn anchored(path: &str, cases: impl Iterator<Item = (String, String)>) {
+        let answers: HashMap<String, String> = cases.collect();
+        let mut held = 0;
+        for (anchor, inputs, answer) in ANCHORS {
+            if *anchor != path {
+                continue;
+            }
+            assert_eq!(
+                answers.get(*inputs).map(String::as_str),
+                Some(*answer),
+                "{path}: {inputs}"
+            );
+            held += 1;
+        }
+        assert!(held > 0, "{path}: no anchor");
+    }
+
+    fn row(active: Rect, kind: &str, butts: Vec<Rect>) -> mos::Row {
+        mos::Row {
+            shapes: Vec::new(),
+            terminals: Vec::new(),
+            bottom: 0,
+            top: 1,
+            active,
+            kind: kind.to_string(),
+            net: String::new(),
+            rail: None,
+            contact_rows: 1,
+            fingers: Vec::new(),
+            dummies: Vec::new(),
+            end: 0,
+            butts,
+        }
+    }
+
+    /// `Row.extent`'s cases (`_built`).
+    fn rows() -> Vec<mos::Row> {
+        let mut rows = Vec::new();
+        let small = small();
+        for active in &small {
+            for count in 0..3 {
+                for butts in combinations(&every(&small, 4), count).into_iter().take(40) {
+                    rows.push(row(*active, "nmos", butts));
+                }
+            }
+        }
+        let large = large();
+        for active in every(&large, 5) {
+            for butt in every(&large, 7) {
+                rows.push(row(active, "pmos", vec![butt]));
+            }
+        }
+        rows
+    }
+
+    /// A row as the record writes it.
+    fn row_inputs(r: &mos::Row) -> String {
+        format!(
+            "(Row({}, {}, {}),)",
+            rect(&r.active),
+            tech::quoted(&r.kind),
+            list(r.butts.iter().map(rect))
+        )
+    }
+
+    /// `Drawing.bbox`'s cases (`_drawings` of `_boundings`): the rectangles
+    /// of each drawing.
+    fn drawings() -> Vec<Vec<Rect>> {
+        let small = small();
+        let mut sets: Vec<Vec<Rect>> = vec![Vec::new()];
+        for count in 1..=3 {
+            sets.extend(combinations(&small, count).into_iter().take(2000));
+        }
+        sets.push(large()[..20].to_vec());
+        sets
+    }
+
+    fn drawing(rects: &[Rect]) -> passives::Drawing {
+        passives::Drawing {
+            shapes: rects.iter().map(|r| Shape::new("m1", *r, "")).collect(),
+            terminals: Vec::new(),
+            turnable: false,
+            clearance: 0,
+        }
+    }
+
+    #[test]
+    fn a_rows_extent_is_its_diffusions_and_its_butted_taps_bounding_box() {
+        let rows = rows();
+        assert_eq!(rows.len(), 50_016);
+        for (k, row) in rows.iter().enumerate() {
+            let rects: Vec<Rect> = std::iter::once(row.active)
+                .chain(row.butts.iter().copied())
+                .collect();
+            assert_eq!(
+                Some(wide(&row.extent())),
+                bounding(&rects),
+                "Row::extent[{k}]: {}",
+                row_inputs(row)
+            );
+        }
+        anchored(
+            "devices::mos::Row::extent",
+            rows.iter().map(|r| (row_inputs(r), corners(&r.extent()))),
+        );
+    }
+
+    #[test]
+    fn a_drawings_box_bounds_its_shapes_and_none_is_refused() {
+        let drawings = drawings();
+        assert_eq!(drawings.len(), 2_668);
+        let mut cases = Vec::new();
+        for (k, rects) in drawings.iter().enumerate() {
+            let inputs = format!("(Drawing({}),)", list(rects.iter().map(rect)));
+            let found = drawing(rects).bbox().map_err(|e| e.to_string());
+            match bounding(rects) {
+                Some(bound) => assert_eq!(
+                    found.as_ref().map(wide),
+                    Ok(bound),
+                    "Drawing::bbox[{k}]: {inputs}"
+                ),
+                None => assert_eq!(
+                    found,
+                    Err("no rectangles to bound".to_string()),
+                    "Drawing::bbox[{k}]: {inputs}"
+                ),
+            }
+            let answer = match found {
+                Ok(r) => format!("({}, None)", corners(&r)),
+                Err(e) => format!("(None, {})", tech::quoted(&e)),
+            };
+            cases.push((inputs, answer));
+        }
+        anchored("devices::passives::Drawing::bbox", cases.into_iter());
+    }
+}

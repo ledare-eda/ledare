@@ -157,7 +157,7 @@ class DrawnTest(unittest.TestCase):
                 ]
                 for k in range(2):
                     unit = passives.capacitor_unit(tech, "C2", devices["C2"])
-                    box = unit.bbox
+                    box = Rect.bounding(s.rect for s in unit.shapes)
                     placed.append((unit, Transform(k * 10000 - box.x0, 20000 - box.y0)))
                 found = _units(block, drawn(block, *placed), pdk)
                 self.assertEqual(

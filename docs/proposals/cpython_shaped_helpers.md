@@ -358,15 +358,30 @@ port.
    Python methods' callers move to Rust or go, `_placement`'s as the devices',
    the native rows' and the declarations' do. As each empties, the decision's
    mirrored-method provisions are revised for it, its value-type contract kept
-   while those types remain; mirrored_test.py and the sources' rules go with the
-   last of them. `_placement`'s needn't wait and goes now: sign-off's two
-   fixtures take a drawing's box of its shapes, and the Python of its 11 copies
-   goes, nine methods and properties, as the other two mirror `Taps`' defaults,
-   which stay as data, and an expression that only the test writes; each test
-   case that held a copy ported to its Rust's tests, and the rows' sources rule
-   with the registry. `_core`'s waits on `AtLeast(nm)`, which the Python that
-   decodes a drawing's rows checks, for the drawings that Python reads as cells
-   (above).
+   while those types remain; each registry's sources rule goes with it, and
+   mirrored_test.py with the last of them. `_placement`'s needn't wait and goes
+   now: sign-off's two fixtures take a drawing's box of its shapes, and the
+   Python of its 11 copies goes, nine methods and properties, as the other two
+   mirror `Taps`' defaults, which stay as data, and an expression that only the
+   test writes; each test case that held a copy ported to its Rust's tests, and
+   the rows' sources rule with the registry. `_core`'s waits on `AtLeast(nm)`,
+   which the Python that decodes a drawing's rows checks, for the drawings that
+   Python reads as cells (above). Done for `_placement`'s: its `mirrored!`,
+   `_testing_copies` and `_testing_call` and the rows' sources rule are gone,
+   and so are nine Python methods and properties (`Row.extent`, `Drawing.bbox`,
+   `NativeContact.obstacle`, `TapDistance.moved` and `.describe`,
+   `NativeRing.moved`, and the names of Resistors, Instances and
+   CapacitorUnits). Their callers in sign-off's fixtures and the layout's tests
+   now take a drawing's box of its shapes and a contact's obstacle by its name,
+   and the tests have helpers for a tap distance's words and moves. The 54,837
+   cases that held the 11 copies are made again in devices_tests.rs's and
+   native_tests.rs's `mirrored_cases`, each answer held to an oracle of what the
+   Python did, which agreed with the Python's answers, recorded before it went
+   (ledare/layout/record_mirrored_cases.py), on every case; a few dozen of those
+   answers stay as anchors, and `TapDistance.describe`'s 60 as its oracle.
+   `Instances`' refusal of its `mirrored` or `turned` names its instances by the
+   crate's names. The copies join `RUST_ONLY`, as `_core`'s scan reads their
+   crates.
 6. **`compat/` goes after its last users,** `python_hash` and `mirrored`, the
    extensions' glue moved beside them. This proposal moves to `proposals/done`.
    It waits.

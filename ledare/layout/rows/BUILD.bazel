@@ -6,7 +6,6 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
-load("//ledare/layout:rust_sources.bzl", "rust_sources")
 load("//ledare/layout/rows:dependencies.bzl", "rows_dependencies")
 load("//ledare/pdk:pdks.bzl", "PDKS")
 load("//LICENSES:lint.bzl", "license_check")
@@ -481,7 +480,6 @@ pyo3_module(
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:statements_rust_proto",
-        "//ledare/layout/compat:mirrored_rust",
         "//ledare/layout/devices:devices_rust",
         "//ledare/layout/rows/taps:taps_rust",
         "//ledare/layout/statements:statements_rust",
@@ -933,15 +931,6 @@ rust_test(
         "//ledare:parameters_rust_proto",
         "@rules_rust//rust/runfiles",
     ],
-)
-
-# Every Rust source of the repository's own that the placement extension
-# builds from, for //ledare/layout:mirrored_test, which holds the copies
-# of value types' methods in them to Python's.
-rust_sources(
-    name = "placement_extension_rust_sources",
-    crates = [":placement_extension_pyo3_shared"],
-    visibility = ["//ledare/layout:__pkg__"],
 )
 
 py_test(

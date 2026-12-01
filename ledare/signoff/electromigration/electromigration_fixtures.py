@@ -797,7 +797,7 @@ def _protection(name: str) -> Fixture:
     x = 0
     for device in ("D1", "D2", "D3"):
         drawing = passives.diode(tech, device, devices[device].pdk_diode)
-        box = drawing.bbox
+        box = Rect.bounding(shape.rect for shape in drawing.shapes)
         for shape in drawing.shapes:
             cell.add(shape.layer, shape.rect.moved(x - box.x0, 0), shape.net)
         x += box.width + 5000

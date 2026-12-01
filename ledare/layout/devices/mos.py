@@ -182,12 +182,6 @@ class Row:
     # `active`, which is its transistors' diffusion.
     butts: list[Rect] = field(default_factory=list)
 
-    @property
-    def extent(self) -> Rect:
-        """Its diffusion and its butted taps, across which its implant and
-        well reach and its tap rows span."""
-        return Rect.bounding([self.active, *self.butts])
-
 
 @dataclass(frozen=True)
 class Dimensions:
