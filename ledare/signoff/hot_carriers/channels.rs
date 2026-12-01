@@ -66,7 +66,7 @@ pub fn of_file(found: HotCarriersReadings) -> Result<Dict<At, Channels>, Raised>
                 Class::ValueError,
                 format!(
                     "the readings record a failure of an unknown class, {}: {}",
-                    python_format::repr(&found.failure_type),
+                    ledare_literals::quoted(&found.failure_type),
                     found.failure
                 ),
             ),

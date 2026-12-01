@@ -180,7 +180,7 @@ fn a_via_named_without_its_mirror_image_is_refused() {
             (
                 Kind::REQUEST,
                 format!(
-                    "{name}: single_cuts(\"link\", at=\"vp\", why=\"the test's subject\"): names \
+                    "{name}: single_cuts(\"link\", at=\"vp\", why='the test\\'s subject'): names \
                     vp but not its mirror image vq, at which the lowering would make room for a \
                     second cut: name it too, as mirror images take their cuts alike"
                 )
@@ -206,15 +206,15 @@ fn a_name_of_no_via_of_the_nets_is_refused() {
             found,
             [
                 format!(
-                    "{name}: single_cuts(\"link\", at=\"link.rise\", why=\"the test's subject\"): \
+                    "{name}: single_cuts(\"link\", at=\"link.rise\", why='the test\\'s subject'): \
                     link.rise is a wire of the routing, not a via"
                 ),
                 format!(
-                    "{name}: single_cuts(\"link\", at=\"p\", why=\"the test's subject\"): p is a \
+                    "{name}: single_cuts(\"link\", at=\"p\", why='the test\\'s subject'): p is a \
                     pin of the routing, not a via"
                 ),
                 format!(
-                    "{name}: single_cuts(\"b0\", at=\"vp\", why=\"the test's subject\"): vp is a \
+                    "{name}: single_cuts(\"b0\", at=\"vp\", why='the test\\'s subject'): vp is a \
                     via of link, not of the statement's nets"
                 ),
             ]
@@ -238,7 +238,7 @@ fn a_name_that_no_lowering_found_is_refused() {
             case.placed.finish(),
             Err(format!(
                 "{name}:\n  single_cuts(\"link\", at=(\"via.E.sink1+3\", \"vp\", \"vq\"), \
-                why=\"the test's subject\"): via.E.sink1+3 is no routing object of the layout: \
+                why='the test\\'s subject'): via.E.sink1+3 is no routing object of the layout: \
                 name the vias as its routing names them, and again after an edit renames \
                 them\n\n{rows}"
             ))
@@ -247,8 +247,8 @@ fn a_name_that_no_lowering_found_is_refused() {
         assert_eq!(
             case.placed.finish(),
             Err(format!(
-                "{name}:\n  port link has no pin\n  single_cuts(\"link\", at=\"vp\", why=\"the \
-                test's subject\") names vias, but the layout lowers no routing, whose vias at \
+                "{name}:\n  port link has no pin\n  single_cuts(\"link\", at=\"vp\", why='the \
+                test\\'s subject') names vias, but the layout lowers no routing, whose vias at \
                 names: a layout drawn directly states its nets' single cuts whole\n\n{rows}"
             ))
         );

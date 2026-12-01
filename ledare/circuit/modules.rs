@@ -46,7 +46,7 @@ impl<'a> Modules<'a> {
     /// as the Python's `modules[name]` raises a `KeyError`.
     pub fn named(&self, name: &str) -> Result<&'a Module, Missing> {
         self.get(name)
-            .ok_or_else(|| Missing(format!("module {}", python_format::repr(name))))
+            .ok_or_else(|| Missing(format!("module {}", ledare_literals::quoted(name))))
     }
 
     /// Each name and its module, in the dict's order.

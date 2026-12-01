@@ -75,7 +75,7 @@ fn an_os_error_is_worded_as_pythons() {
     let error = std::io::Error::from_raw_os_error(13);
     assert_eq!(
         os_words(&error, std::path::Path::new("/x/l'o")),
-        "[Errno 13] Permission denied: \"/x/l'o\""
+        "[Errno 13] Permission denied: '/x/l\\'o'"
     );
     let other = std::io::Error::other("none");
     assert_eq!(os_words(&other, std::path::Path::new("/x")), "none");

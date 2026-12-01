@@ -148,7 +148,7 @@ fn known<E>(flag: &str, argument: &str, check: &str, checks: Checks<'_>) -> Resu
     sorted.sort_unstable();
     Err(Failure::value(format!(
         "{flag}={argument} names {}, which this test doesn't read: it reads {}",
-        python_format::repr(check),
+        ledare_literals::quoted(check),
         sorted.join(", ")
     )))
 }
@@ -189,7 +189,7 @@ pub fn listed<E>(
         if message.check != check {
             return Err(Failure::value(format!(
                 "--listed={argument} names {check}, but {rlocation} is for {}",
-                python_format::repr(&message.check)
+                ledare_literals::quoted(&message.check)
             )));
         }
         let listed = entries.get_mut(check).expect("a check that the test reads");
@@ -333,7 +333,7 @@ pub fn overridden(arguments: &[&str]) -> Result<Dict<Dict<String>>, String> {
 /// "<text> isn't a number" where it refuses it.
 fn float(text: &str) -> Result<f64, String> {
     text.parse::<f64>()
-        .map_err(|_| format!("{} isn't a number", python_format::repr(text)))
+        .map_err(|_| format!("{} isn't a number", ledare_literals::quoted(text)))
 }
 
 /// The block's own figures in place of Ledare's estimates of a check's

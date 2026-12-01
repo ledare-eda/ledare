@@ -25,9 +25,9 @@ use graph_rust_proto::ledare::routing::native_access::Side as AccessSide;
 use graph_rust_proto::ledare::routing::segment::Direction::{DOWN, LEFT, RIGHT, UP};
 use graph_rust_proto::ledare::routing::spatial_order::Direction as Towards;
 use graph_rust_proto::ledare::routing::{Correspondence, Export, NativeAccess, Pair, Spacing};
+use ledare_literals::quoted;
 use pdk_rust_proto::ledare::{Pdk, Rule};
 use placing::Expr;
-use python_format::repr;
 use statements_rust_proto::ledare::statement;
 
 use super::super::*;
@@ -145,7 +145,7 @@ fn w(d: &Wide) -> String {
         d.before,
         d.after,
         d.distance,
-        repr(&d.reason),
+        quoted(&d.reason),
         d.names.join(", ")
     )
 }
@@ -157,7 +157,7 @@ fn row_text(r: &metric::Row) -> String {
         "{} [{}, {upper}] {} [{}]",
         terms.join(" "),
         r.lower,
-        repr(&r.reason),
+        quoted(&r.reason),
         r.names.join(", ")
     )
 }
@@ -175,9 +175,9 @@ fn state(cs: &Cs) -> Vec<String> {
             e.before,
             e.after,
             e.distance,
-            repr(&e.reason),
+            quoted(&e.reason),
             e.names.join(", "),
-            repr(&e.source)
+            quoted(&e.source)
         )
     }));
     out.push("sums:".into());
@@ -195,7 +195,7 @@ fn failure(e: &Error) -> String {
             held: Some(held),
             reason,
             ..
-        }) => format!("ConstraintError {} {}", held.name(), repr(reason)),
+        }) => format!("ConstraintError {} {}", held.name(), quoted(reason)),
         Error::Constraint(e) => format!("ConstraintError {e:?}"),
         Error::Rules(e) => format!("TechError: {e:?}"),
     }
@@ -1847,94 +1847,94 @@ gf180mcuD m2 True 280: 5"#;
 /// What `edges` gives on these cases, recorded.
 const BOX: &str = r#"-- pads alone
 cell_box: $box.bottom=-1, $box.left=-1, $box.right=1, $box.top=1
-  $box.bottom -> bl.y 70 "bl within the cell's box's bottom edge" [bl] ''
-  $box.bottom -> bt.y 70 "bt within the cell's box's bottom edge" [bt] ''
-  $box.bottom -> x.y 200 "x within the cell's box's bottom edge" [x] ''
-  $box.left -> bl.x 70 "bl within the cell's box's left edge" [bl] ''
-  $box.left -> bt.x 70 "bt within the cell's box's left edge" [bt] ''
-  $box.left -> x.x 100 "x within the cell's box's left edge" [x] ''
-  bl.x -> $box.right 70 "bl within the cell's box's right edge" [bl] ''
-  bt.x -> $box.right 70 "bt within the cell's box's right edge" [bt] ''
-  x.x -> $box.right 100 "x within the cell's box's right edge" [x] ''
-  bl.y -> $box.top 70 "bl within the cell's box's top edge" [bl] ''
-  bt.y -> $box.top 70 "bt within the cell's box's top edge" [bt] ''
-  x.y -> $box.top 200 "x within the cell's box's top edge" [x] ''
+  $box.bottom -> bl.y 70 'bl within the cell\'s box\'s bottom edge' [bl] ''
+  $box.bottom -> bt.y 70 'bt within the cell\'s box\'s bottom edge' [bt] ''
+  $box.bottom -> x.y 200 'x within the cell\'s box\'s bottom edge' [x] ''
+  $box.left -> bl.x 70 'bl within the cell\'s box\'s left edge' [bl] ''
+  $box.left -> bt.x 70 'bt within the cell\'s box\'s left edge' [bt] ''
+  $box.left -> x.x 100 'x within the cell\'s box\'s left edge' [x] ''
+  bl.x -> $box.right 70 'bl within the cell\'s box\'s right edge' [bl] ''
+  bt.x -> $box.right 70 'bt within the cell\'s box\'s right edge' [bt] ''
+  x.x -> $box.right 100 'x within the cell\'s box\'s right edge' [x] ''
+  bl.y -> $box.top 70 'bl within the cell\'s box\'s top edge' [bl] ''
+  bt.y -> $box.top 70 'bt within the cell\'s box\'s top edge' [bt] ''
+  x.y -> $box.top 200 'x within the cell\'s box\'s top edge' [x] ''
 -- pads by option
 cell_box: $box.bottom=-1, $box.left=-1, $box.right=1, $box.top=1
-  $box.bottom -> bl.y 70 "bl within the cell's box's bottom edge" [bl] ''
-  $box.bottom -> bt.y 70 "bt within the cell's box's bottom edge" [bt] ''
-  $box.left -> bl.x 70 "bl within the cell's box's left edge" [bl] ''
-  $box.left -> bt.x 70 "bt within the cell's box's left edge" [bt] ''
-  bl.x -> $box.right 70 "bl within the cell's box's right edge" [bl] ''
-  bt.x -> $box.right 70 "bt within the cell's box's right edge" [bt] ''
-  bl.y -> $box.top 70 "bl within the cell's box's top edge" [bl] ''
-  bt.y -> $box.top 70 "bt within the cell's box's top edge" [bt] ''
-option x 0: $box.bottom -> x.y 100 "x within the cell's box's bottom edge" [x]
-option x 1: $box.bottom -> x.y 300 "x within the cell's box's bottom edge" [x]
-option x 0: $box.left -> x.x 150 "x within the cell's box's left edge" [x]
-option x 1: $box.left -> x.x 50 "x within the cell's box's left edge" [x]
-option x 0: x.x -> $box.right 150 "x within the cell's box's right edge" [x]
-option x 1: x.x -> $box.right 50 "x within the cell's box's right edge" [x]
-option x 0: x.y -> $box.top 100 "x within the cell's box's top edge" [x]
-option x 1: x.y -> $box.top 300 "x within the cell's box's top edge" [x]
+  $box.bottom -> bl.y 70 'bl within the cell\'s box\'s bottom edge' [bl] ''
+  $box.bottom -> bt.y 70 'bt within the cell\'s box\'s bottom edge' [bt] ''
+  $box.left -> bl.x 70 'bl within the cell\'s box\'s left edge' [bl] ''
+  $box.left -> bt.x 70 'bt within the cell\'s box\'s left edge' [bt] ''
+  bl.x -> $box.right 70 'bl within the cell\'s box\'s right edge' [bl] ''
+  bt.x -> $box.right 70 'bt within the cell\'s box\'s right edge' [bt] ''
+  bl.y -> $box.top 70 'bl within the cell\'s box\'s top edge' [bl] ''
+  bt.y -> $box.top 70 'bt within the cell\'s box\'s top edge' [bt] ''
+option x 0: $box.bottom -> x.y 100 'x within the cell\'s box\'s bottom edge' [x]
+option x 1: $box.bottom -> x.y 300 'x within the cell\'s box\'s bottom edge' [x]
+option x 0: $box.left -> x.x 150 'x within the cell\'s box\'s left edge' [x]
+option x 1: $box.left -> x.x 50 'x within the cell\'s box\'s left edge' [x]
+option x 0: x.x -> $box.right 150 'x within the cell\'s box\'s right edge' [x]
+option x 1: x.x -> $box.right 50 'x within the cell\'s box\'s right edge' [x]
+option x 0: x.y -> $box.top 100 'x within the cell\'s box\'s top edge' [x]
+option x 1: x.y -> $box.top 300 'x within the cell\'s box\'s top edge' [x]
 -- beyond the reached edges, abutting there
 cell_box: $box.bottom=-1, $box.left=-1, $box.right=1, $box.top=1
-  $box.bottom -> bl.y 70 "bl within the cell's box's bottom edge" [bl] ''
-  $box.bottom -> bt.y 70 "bt within the cell's box's bottom edge" [bt] ''
-  $box.bottom -> x.y 200 "x within the cell's box's bottom edge" [x] ''
-  $box.bottom -> $row.upper 70 "shapes drawn before within the cell's box's bottom edge" [] ''
-  $box.left -> $left 0 "the cell's box's left edge beyond the cell's" [] ''
-  $box.left -> bl.x 70 "bl within the cell's box's left edge" [bl] ''
-  $box.left -> bt.x 70 "bt within the cell's box's left edge" [bt] ''
-  $box.left -> x.x 100 "x within the cell's box's left edge" [x] ''
-  $box.left -> $zero 700 "shapes drawn before within the cell's box's left edge" [] ''
-  bl.x -> $box.right 70 "bl within the cell's box's right edge" [bl] ''
-  bt.x -> $box.right 70 "bt within the cell's box's right edge" [bt] ''
-  x.x -> $box.right 100 "x within the cell's box's right edge" [x] ''
-  $zero -> $box.right 700 "shapes drawn before within the cell's box's right edge" [] ''
-  $top -> $box.top 0 "the cell's box's top edge beyond the cell's" [] ''
-  bl.y -> $box.top 70 "bl within the cell's box's top edge" [bl] ''
-  bt.y -> $box.top 70 "bt within the cell's box's top edge" [bt] ''
-  x.y -> $box.top 200 "x within the cell's box's top edge" [x] ''
-  $row.upper -> $box.top 830 "shapes drawn before within the cell's box's top edge" [] ''
+  $box.bottom -> bl.y 70 'bl within the cell\'s box\'s bottom edge' [bl] ''
+  $box.bottom -> bt.y 70 'bt within the cell\'s box\'s bottom edge' [bt] ''
+  $box.bottom -> x.y 200 'x within the cell\'s box\'s bottom edge' [x] ''
+  $box.bottom -> $row.upper 70 'shapes drawn before within the cell\'s box\'s bottom edge' [] ''
+  $box.left -> $left 0 'the cell\'s box\'s left edge beyond the cell\'s' [] ''
+  $box.left -> bl.x 70 'bl within the cell\'s box\'s left edge' [bl] ''
+  $box.left -> bt.x 70 'bt within the cell\'s box\'s left edge' [bt] ''
+  $box.left -> x.x 100 'x within the cell\'s box\'s left edge' [x] ''
+  $box.left -> $zero 700 'shapes drawn before within the cell\'s box\'s left edge' [] ''
+  bl.x -> $box.right 70 'bl within the cell\'s box\'s right edge' [bl] ''
+  bt.x -> $box.right 70 'bt within the cell\'s box\'s right edge' [bt] ''
+  x.x -> $box.right 100 'x within the cell\'s box\'s right edge' [x] ''
+  $zero -> $box.right 700 'shapes drawn before within the cell\'s box\'s right edge' [] ''
+  $top -> $box.top 0 'the cell\'s box\'s top edge beyond the cell\'s' [] ''
+  bl.y -> $box.top 70 'bl within the cell\'s box\'s top edge' [bl] ''
+  bt.y -> $box.top 70 'bt within the cell\'s box\'s top edge' [bt] ''
+  x.y -> $box.top 200 'x within the cell\'s box\'s top edge' [x] ''
+  $row.upper -> $box.top 830 'shapes drawn before within the cell\'s box\'s top edge' [] ''
 -- frames
 cell_box: $box.bottom=-1, $box.left=-1, $box.right=1, $box.top=1
-  $box.bottom -> bl.y 70 "bl within the cell's box's bottom edge" [bl] ''
-  $box.bottom -> bt.y 70 "bt within the cell's box's bottom edge" [bt] ''
-  $box.bottom -> x.y 200 "x within the cell's box's bottom edge" [x] ''
-  $box.bottom -> $row.upper 70 "frame left's shapes drawn before within the cell's box's bottom edge" [] ''
-  $box.bottom -> $row.cc 1960 "frame right's shapes drawn before within the cell's box's bottom edge" [] ''
-  $box.left -> bl.x 70 "bl within the cell's box's left edge" [bl] ''
-  $box.left -> bt.x 70 "bt within the cell's box's left edge" [bt] ''
-  $box.left -> x.x 100 "x within the cell's box's left edge" [x] ''
-  $box.left -> $frame.left -3300 "frame left's shapes drawn before within the cell's box's left edge" [] ''
-  $box.left -> $frame.right 5500 "frame right's shapes drawn before within the cell's box's left edge" [] ''
-  bl.x -> $box.right 70 "bl within the cell's box's right edge" [bl] ''
-  bt.x -> $box.right 70 "bt within the cell's box's right edge" [bt] ''
-  x.x -> $box.right 100 "x within the cell's box's right edge" [x] ''
-  $frame.left -> $box.right 4700 "frame left's shapes drawn before within the cell's box's right edge" [] ''
-  $frame.right -> $box.right 500 "frame right's shapes drawn before within the cell's box's right edge" [] ''
-  bl.y -> $box.top 70 "bl within the cell's box's top edge" [bl] ''
-  bt.y -> $box.top 70 "bt within the cell's box's top edge" [bt] ''
-  x.y -> $box.top 200 "x within the cell's box's top edge" [x] ''
-  $row.upper -> $box.top 830 "frame left's shapes drawn before within the cell's box's top edge" [] ''
-  $row.cc -> $box.top 90 "frame right's shapes drawn before within the cell's box's top edge" [] ''
+  $box.bottom -> bl.y 70 'bl within the cell\'s box\'s bottom edge' [bl] ''
+  $box.bottom -> bt.y 70 'bt within the cell\'s box\'s bottom edge' [bt] ''
+  $box.bottom -> x.y 200 'x within the cell\'s box\'s bottom edge' [x] ''
+  $box.bottom -> $row.upper 70 'frame left\'s shapes drawn before within the cell\'s box\'s bottom edge' [] ''
+  $box.bottom -> $row.cc 1960 'frame right\'s shapes drawn before within the cell\'s box\'s bottom edge' [] ''
+  $box.left -> bl.x 70 'bl within the cell\'s box\'s left edge' [bl] ''
+  $box.left -> bt.x 70 'bt within the cell\'s box\'s left edge' [bt] ''
+  $box.left -> x.x 100 'x within the cell\'s box\'s left edge' [x] ''
+  $box.left -> $frame.left -3300 'frame left\'s shapes drawn before within the cell\'s box\'s left edge' [] ''
+  $box.left -> $frame.right 5500 'frame right\'s shapes drawn before within the cell\'s box\'s left edge' [] ''
+  bl.x -> $box.right 70 'bl within the cell\'s box\'s right edge' [bl] ''
+  bt.x -> $box.right 70 'bt within the cell\'s box\'s right edge' [bt] ''
+  x.x -> $box.right 100 'x within the cell\'s box\'s right edge' [x] ''
+  $frame.left -> $box.right 4700 'frame left\'s shapes drawn before within the cell\'s box\'s right edge' [] ''
+  $frame.right -> $box.right 500 'frame right\'s shapes drawn before within the cell\'s box\'s right edge' [] ''
+  bl.y -> $box.top 70 'bl within the cell\'s box\'s top edge' [bl] ''
+  bt.y -> $box.top 70 'bt within the cell\'s box\'s top edge' [bt] ''
+  x.y -> $box.top 200 'x within the cell\'s box\'s top edge' [x] ''
+  $row.upper -> $box.top 830 'frame left\'s shapes drawn before within the cell\'s box\'s top edge' [] ''
+  $row.cc -> $box.top 90 'frame right\'s shapes drawn before within the cell\'s box\'s top edge' [] ''
 -- frames undrawn
 cell_box: $box.bottom=-1, $box.left=-1, $box.right=1, $box.top=1
-  $box.bottom -> $row.upper 70 "frame left's shapes drawn before within the cell's box's bottom edge" [] ''
-  $box.bottom -> $row.cc 1960 "frame right's shapes drawn before within the cell's box's bottom edge" [] ''
-  $box.left -> $frame.left -3300 "frame left's shapes drawn before within the cell's box's left edge" [] ''
-  $box.left -> $frame.right 5500 "frame right's shapes drawn before within the cell's box's left edge" [] ''
-  $frame.left -> $box.right 4700 "frame left's shapes drawn before within the cell's box's right edge" [] ''
-  $frame.right -> $box.right 500 "frame right's shapes drawn before within the cell's box's right edge" [] ''
-  $row.upper -> $box.top 830 "frame left's shapes drawn before within the cell's box's top edge" [] ''
-  $row.cc -> $box.top 90 "frame right's shapes drawn before within the cell's box's top edge" [] ''
+  $box.bottom -> $row.upper 70 'frame left\'s shapes drawn before within the cell\'s box\'s bottom edge' [] ''
+  $box.bottom -> $row.cc 1960 'frame right\'s shapes drawn before within the cell\'s box\'s bottom edge' [] ''
+  $box.left -> $frame.left -3300 'frame left\'s shapes drawn before within the cell\'s box\'s left edge' [] ''
+  $box.left -> $frame.right 5500 'frame right\'s shapes drawn before within the cell\'s box\'s left edge' [] ''
+  $frame.left -> $box.right 4700 'frame left\'s shapes drawn before within the cell\'s box\'s right edge' [] ''
+  $frame.right -> $box.right 500 'frame right\'s shapes drawn before within the cell\'s box\'s right edge' [] ''
+  $row.upper -> $box.top 830 'frame left\'s shapes drawn before within the cell\'s box\'s top edge' [] ''
+  $row.cc -> $box.top 90 'frame right\'s shapes drawn before within the cell\'s box\'s top edge' [] ''
 -- drawn alone
 cell_box: $box.bottom=-1, $box.left=-1, $box.right=1, $box.top=1
-  $box.bottom -> $zero -50 "shapes drawn before within the cell's box's bottom edge" [] ''
-  $box.left -> $zero 700 "shapes drawn before within the cell's box's left edge" [] ''
-  $zero -> $box.right 700 "shapes drawn before within the cell's box's right edge" [] ''
-  $zero -> $box.top 950 "shapes drawn before within the cell's box's top edge" [] ''
+  $box.bottom -> $zero -50 'shapes drawn before within the cell\'s box\'s bottom edge' [] ''
+  $box.left -> $zero 700 'shapes drawn before within the cell\'s box\'s left edge' [] ''
+  $zero -> $box.right 700 'shapes drawn before within the cell\'s box\'s right edge' [] ''
+  $zero -> $box.top 950 'shapes drawn before within the cell\'s box\'s top edge' [] ''
 -- nothing
 cell_box: 
 -- not boxed
@@ -1942,233 +1942,233 @@ cell_box: "#;
 
 const EDGES: &str = r#"--
 edges:
-  bb.x -> $right 70 "bb within the cell's right edge" [bb] ''
-  bl.x -> $right 70 "bl within the cell's right edge" [bl] ''
-  br.x -> $right 70 "br within the cell's right edge" [br] ''
-  $right -> br.x -70 "br within the cell's right edge" [br] ''
-  bt.x -> $right 70 "bt within the cell's right edge" [bt] ''
-  x.x -> $right 100 "x within the cell's right edge" [x] ''
-  $zero -> $right 700 "shapes drawn before within the cell's right edge" [] ''
-  bb.y -> $top 140 "bb within the cell's top edge" [bb] ''
-  bl.y -> $top 140 "bl within the cell's top edge" [bl] ''
-  br.y -> $top 140 "br within the cell's top edge" [br] ''
-  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
-  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
-  x.y -> $top 270 "x within the cell's top edge" [x] ''
-  $zero -> $top 1585 "shapes drawn before within the cell's top edge, by their margins, as the cell abuts there" [] ''
+  bb.x -> $right 70 'bb within the cell\'s right edge' [bb] ''
+  bl.x -> $right 70 'bl within the cell\'s right edge' [bl] ''
+  br.x -> $right 70 'br within the cell\'s right edge' [br] ''
+  $right -> br.x -70 'br within the cell\'s right edge' [br] ''
+  bt.x -> $right 70 'bt within the cell\'s right edge' [bt] ''
+  x.x -> $right 100 'x within the cell\'s right edge' [x] ''
+  $zero -> $right 700 'shapes drawn before within the cell\'s right edge' [] ''
+  bb.y -> $top 140 'bb within the cell\'s top edge' [bb] ''
+  bl.y -> $top 140 'bl within the cell\'s top edge' [bl] ''
+  br.y -> $top 140 'br within the cell\'s top edge' [br] ''
+  bt.y -> $top 70 'bt within the cell\'s top edge' [bt] ''
+  $top -> bt.y -70 'bt within the cell\'s top edge' [bt] ''
+  x.y -> $top 270 'x within the cell\'s top edge' [x] ''
+  $zero -> $top 1585 'shapes drawn before within the cell\'s top edge, by their margins, as the cell abuts there' [] ''
 sums:
 objective: $right=1, $top=1
 extent: $right=1, $top=1
 --
 edges:
-  $left -> bb.x 140 "bb within the cell's left edge" [bb] ''
-  bl.x -> $left -70 "bl within the cell's left edge" [bl] ''
-  $left -> bl.x 70 "bl within the cell's left edge" [bl] ''
-  $left -> br.x 140 "br within the cell's left edge" [br] ''
-  $left -> bt.x 140 "bt within the cell's left edge" [bt] ''
-  $left -> $zero 1335 "shapes drawn before within the cell's left edge, by their margins, as the cell abuts there" [] ''
-  bb.x -> $right 70 "bb within the cell's right edge" [bb] ''
-  bl.x -> $right 70 "bl within the cell's right edge" [bl] ''
-  br.x -> $right 70 "br within the cell's right edge" [br] ''
-  $right -> br.x -70 "br within the cell's right edge" [br] ''
-  bt.x -> $right 70 "bt within the cell's right edge" [bt] ''
-  $zero -> $right 700 "shapes drawn before within the cell's right edge" [] ''
-  bb.y -> $top 140 "bb within the cell's top edge" [bb] ''
-  bl.y -> $top 140 "bl within the cell's top edge" [bl] ''
-  br.y -> $top 140 "br within the cell's top edge" [br] ''
-  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
-  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
-  $zero -> $top 1585 "shapes drawn before within the cell's top edge, by their margins, as the cell abuts there" [] ''
+  $left -> bb.x 140 'bb within the cell\'s left edge' [bb] ''
+  bl.x -> $left -70 'bl within the cell\'s left edge' [bl] ''
+  $left -> bl.x 70 'bl within the cell\'s left edge' [bl] ''
+  $left -> br.x 140 'br within the cell\'s left edge' [br] ''
+  $left -> bt.x 140 'bt within the cell\'s left edge' [bt] ''
+  $left -> $zero 1335 'shapes drawn before within the cell\'s left edge, by their margins, as the cell abuts there' [] ''
+  bb.x -> $right 70 'bb within the cell\'s right edge' [bb] ''
+  bl.x -> $right 70 'bl within the cell\'s right edge' [bl] ''
+  br.x -> $right 70 'br within the cell\'s right edge' [br] ''
+  $right -> br.x -70 'br within the cell\'s right edge' [br] ''
+  bt.x -> $right 70 'bt within the cell\'s right edge' [bt] ''
+  $zero -> $right 700 'shapes drawn before within the cell\'s right edge' [] ''
+  bb.y -> $top 140 'bb within the cell\'s top edge' [bb] ''
+  bl.y -> $top 140 'bl within the cell\'s top edge' [bl] ''
+  br.y -> $top 140 'br within the cell\'s top edge' [br] ''
+  bt.y -> $top 70 'bt within the cell\'s top edge' [bt] ''
+  $top -> bt.y -70 'bt within the cell\'s top edge' [bt] ''
+  $zero -> $top 1585 'shapes drawn before within the cell\'s top edge, by their margins, as the cell abuts there' [] ''
 sums:
 objective: $left=-1, $right=1, $top=1
 extent: $left=-1, $right=1, $top=1
-option x 0: $left -> x.x 220 "x within the cell's left edge" [x]
-option x 1: $left -> x.x 120 "x within the cell's left edge" [x]
-option x 0: x.x -> $right 150 "x within the cell's right edge" [x]
-option x 1: x.x -> $right 50 "x within the cell's right edge" [x]
-option x 0: x.y -> $top 170 "x within the cell's top edge" [x]
-option x 1: x.y -> $top 370 "x within the cell's top edge" [x]
+option x 0: $left -> x.x 220 'x within the cell\'s left edge' [x]
+option x 1: $left -> x.x 120 'x within the cell\'s left edge' [x]
+option x 0: x.x -> $right 150 'x within the cell\'s right edge' [x]
+option x 1: x.x -> $right 50 'x within the cell\'s right edge' [x]
+option x 0: x.y -> $top 170 'x within the cell\'s top edge' [x]
+option x 1: x.y -> $top 370 'x within the cell\'s top edge' [x]
 --
 edges:
-  bb.y -> $bottom -70 "bb within the cell's bottom edge" [bb] ''
-  $bottom -> bb.y 70 "bb within the cell's bottom edge" [bb] ''
-  $bottom -> bl.y 70 "bl within the cell's bottom edge" [bl] ''
-  $bottom -> br.y 70 "br within the cell's bottom edge" [br] ''
-  $bottom -> bt.y 70 "bt within the cell's bottom edge" [bt] ''
-  $bottom -> x.y 200 "x within the cell's bottom edge" [x] ''
-  $bottom -> $row.upper 70 "shapes drawn before within the cell's bottom edge" [] ''
-  bb.y -> $top 140 "bb within the cell's top edge" [bb] ''
-  bl.y -> $top 140 "bl within the cell's top edge" [bl] ''
-  br.y -> $top 140 "br within the cell's top edge" [br] ''
-  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
-  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
-  x.y -> $top 270 "x within the cell's top edge" [x] ''
-  $row.upper -> $top 1465 "shapes drawn before within the cell's top edge, by their margins, as the cell abuts there" [] ''
+  bb.y -> $bottom -70 'bb within the cell\'s bottom edge' [bb] ''
+  $bottom -> bb.y 70 'bb within the cell\'s bottom edge' [bb] ''
+  $bottom -> bl.y 70 'bl within the cell\'s bottom edge' [bl] ''
+  $bottom -> br.y 70 'br within the cell\'s bottom edge' [br] ''
+  $bottom -> bt.y 70 'bt within the cell\'s bottom edge' [bt] ''
+  $bottom -> x.y 200 'x within the cell\'s bottom edge' [x] ''
+  $bottom -> $row.upper 70 'shapes drawn before within the cell\'s bottom edge' [] ''
+  bb.y -> $top 140 'bb within the cell\'s top edge' [bb] ''
+  bl.y -> $top 140 'bl within the cell\'s top edge' [bl] ''
+  br.y -> $top 140 'br within the cell\'s top edge' [br] ''
+  bt.y -> $top 70 'bt within the cell\'s top edge' [bt] ''
+  $top -> bt.y -70 'bt within the cell\'s top edge' [bt] ''
+  x.y -> $top 270 'x within the cell\'s top edge' [x] ''
+  $row.upper -> $top 1465 'shapes drawn before within the cell\'s top edge, by their margins, as the cell abuts there' [] ''
 sums:
 objective: $bottom=-1, $top=1
 extent: $bottom=-1, $top=1
 --
 edges:
-  bb.y -> $bottom -70 "bb within the cell's bottom edge" [bb] ''
-  $bottom -> bb.y 70 "bb within the cell's bottom edge" [bb] ''
-  $bottom -> bl.y 70 "bl within the cell's bottom edge" [bl] ''
-  $bottom -> br.y 70 "br within the cell's bottom edge" [br] ''
-  $bottom -> bt.y 70 "bt within the cell's bottom edge" [bt] ''
-  $bottom -> $row.upper 70 "shapes drawn before within the cell's bottom edge" [] ''
-  $left -> bb.x 70 "bb within the cell's left edge" [bb] ''
-  bl.x -> $left -70 "bl within the cell's left edge" [bl] ''
-  $left -> bl.x 70 "bl within the cell's left edge" [bl] ''
-  $left -> br.x 70 "br within the cell's left edge" [br] ''
-  $left -> bt.x 70 "bt within the cell's left edge" [bt] ''
-  $left -> $zero 700 "shapes drawn before within the cell's left edge" [] ''
-  bb.x -> $right 70 "bb within the cell's right edge" [bb] ''
-  bl.x -> $right 70 "bl within the cell's right edge" [bl] ''
-  br.x -> $right 70 "br within the cell's right edge" [br] ''
-  $right -> br.x -70 "br within the cell's right edge" [br] ''
-  bt.x -> $right 70 "bt within the cell's right edge" [bt] ''
-  $zero -> $right 700 "shapes drawn before within the cell's right edge" [] ''
-  bb.y -> $top 70 "bb within the cell's top edge" [bb] ''
-  bl.y -> $top 70 "bl within the cell's top edge" [bl] ''
-  br.y -> $top 70 "br within the cell's top edge" [br] ''
-  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
-  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
-  $row.upper -> $top 830 "shapes drawn before within the cell's top edge" [] ''
+  bb.y -> $bottom -70 'bb within the cell\'s bottom edge' [bb] ''
+  $bottom -> bb.y 70 'bb within the cell\'s bottom edge' [bb] ''
+  $bottom -> bl.y 70 'bl within the cell\'s bottom edge' [bl] ''
+  $bottom -> br.y 70 'br within the cell\'s bottom edge' [br] ''
+  $bottom -> bt.y 70 'bt within the cell\'s bottom edge' [bt] ''
+  $bottom -> $row.upper 70 'shapes drawn before within the cell\'s bottom edge' [] ''
+  $left -> bb.x 70 'bb within the cell\'s left edge' [bb] ''
+  bl.x -> $left -70 'bl within the cell\'s left edge' [bl] ''
+  $left -> bl.x 70 'bl within the cell\'s left edge' [bl] ''
+  $left -> br.x 70 'br within the cell\'s left edge' [br] ''
+  $left -> bt.x 70 'bt within the cell\'s left edge' [bt] ''
+  $left -> $zero 700 'shapes drawn before within the cell\'s left edge' [] ''
+  bb.x -> $right 70 'bb within the cell\'s right edge' [bb] ''
+  bl.x -> $right 70 'bl within the cell\'s right edge' [bl] ''
+  br.x -> $right 70 'br within the cell\'s right edge' [br] ''
+  $right -> br.x -70 'br within the cell\'s right edge' [br] ''
+  bt.x -> $right 70 'bt within the cell\'s right edge' [bt] ''
+  $zero -> $right 700 'shapes drawn before within the cell\'s right edge' [] ''
+  bb.y -> $top 70 'bb within the cell\'s top edge' [bb] ''
+  bl.y -> $top 70 'bl within the cell\'s top edge' [bl] ''
+  br.y -> $top 70 'br within the cell\'s top edge' [br] ''
+  bt.y -> $top 70 'bt within the cell\'s top edge' [bt] ''
+  $top -> bt.y -70 'bt within the cell\'s top edge' [bt] ''
+  $row.upper -> $top 830 'shapes drawn before within the cell\'s top edge' [] ''
 sums:
 objective: $bottom=-1, $left=-1, $right=1, $top=1
 extent: $bottom=-1, $left=-1, $right=1, $top=1
-option x 0: $bottom -> x.y 100 "x within the cell's bottom edge" [x]
-option x 1: $bottom -> x.y 300 "x within the cell's bottom edge" [x]
-option x 0: $left -> x.x 150 "x within the cell's left edge" [x]
-option x 1: $left -> x.x 50 "x within the cell's left edge" [x]
-option x 0: x.x -> $right 150 "x within the cell's right edge" [x]
-option x 1: x.x -> $right 50 "x within the cell's right edge" [x]
-option x 0: x.y -> $top 100 "x within the cell's top edge" [x]
-option x 1: x.y -> $top 300 "x within the cell's top edge" [x]
+option x 0: $bottom -> x.y 100 'x within the cell\'s bottom edge' [x]
+option x 1: $bottom -> x.y 300 'x within the cell\'s bottom edge' [x]
+option x 0: $left -> x.x 150 'x within the cell\'s left edge' [x]
+option x 1: $left -> x.x 50 'x within the cell\'s left edge' [x]
+option x 0: x.x -> $right 150 'x within the cell\'s right edge' [x]
+option x 1: x.x -> $right 50 'x within the cell\'s right edge' [x]
+option x 0: x.y -> $top 100 'x within the cell\'s top edge' [x]
+option x 1: x.y -> $top 300 'x within the cell\'s top edge' [x]
 --
 edges:
-  bb.y -> $bottom -70 "bb within the cell's bottom edge" [bb] ''
-  $bottom -> bb.y 70 "bb within the cell's bottom edge" [bb] ''
-  $bottom -> bl.y 70 "bl within the cell's bottom edge" [bl] ''
-  $bottom -> br.y 70 "br within the cell's bottom edge" [br] ''
-  $bottom -> bt.y 70 "bt within the cell's bottom edge" [bt] ''
-  $bottom -> x.y 200 "x within the cell's bottom edge" [x] ''
-  $bottom -> $row.upper 70 "frame left's shapes drawn before within the cell's bottom edge" [] ''
-  $bottom -> $row.cc 1960 "frame right's shapes drawn before within the cell's bottom edge" [] ''
-  $left -> bb.x 140 "bb within the cell's left edge" [bb] ''
-  bl.x -> $left -70 "bl within the cell's left edge" [bl] ''
-  $left -> bl.x 70 "bl within the cell's left edge" [bl] ''
-  $left -> br.x 140 "br within the cell's left edge" [br] ''
-  $left -> bt.x 140 "bt within the cell's left edge" [bt] ''
-  $left -> x.x 170 "x within the cell's left edge" [x] ''
-  $left -> $frame.left -2665 "frame left's shapes drawn before within the cell's left edge, by their margins, as the cell abuts there" [] ''
-  $left -> $frame.right 5650 "frame right's shapes drawn before within the cell's left edge, by their margins, as the cell abuts there" [] ''
-  bb.x -> $right 70 "bb within the cell's right edge" [bb] ''
-  bl.x -> $right 70 "bl within the cell's right edge" [bl] ''
-  br.x -> $right 70 "br within the cell's right edge" [br] ''
-  $right -> br.x -70 "br within the cell's right edge" [br] ''
-  bt.x -> $right 70 "bt within the cell's right edge" [bt] ''
-  x.x -> $right 100 "x within the cell's right edge" [x] ''
-  $frame.left -> $right 4700 "frame left's shapes drawn before within the cell's right edge" [] ''
-  $frame.right -> $right 500 "frame right's shapes drawn before within the cell's right edge" [] ''
-  bb.y -> $top 140 "bb within the cell's top edge" [bb] ''
-  bl.y -> $top 140 "bl within the cell's top edge" [bl] ''
-  br.y -> $top 140 "br within the cell's top edge" [br] ''
-  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
-  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
-  x.y -> $top 270 "x within the cell's top edge" [x] ''
-  $row.upper -> $top 1465 "frame left's shapes drawn before within the cell's top edge, by their margins, as the cell abuts there" [] ''
-  $row.cc -> $top 240 "frame right's shapes drawn before within the cell's top edge, by their margins, as the cell abuts there" [] ''
+  bb.y -> $bottom -70 'bb within the cell\'s bottom edge' [bb] ''
+  $bottom -> bb.y 70 'bb within the cell\'s bottom edge' [bb] ''
+  $bottom -> bl.y 70 'bl within the cell\'s bottom edge' [bl] ''
+  $bottom -> br.y 70 'br within the cell\'s bottom edge' [br] ''
+  $bottom -> bt.y 70 'bt within the cell\'s bottom edge' [bt] ''
+  $bottom -> x.y 200 'x within the cell\'s bottom edge' [x] ''
+  $bottom -> $row.upper 70 'frame left\'s shapes drawn before within the cell\'s bottom edge' [] ''
+  $bottom -> $row.cc 1960 'frame right\'s shapes drawn before within the cell\'s bottom edge' [] ''
+  $left -> bb.x 140 'bb within the cell\'s left edge' [bb] ''
+  bl.x -> $left -70 'bl within the cell\'s left edge' [bl] ''
+  $left -> bl.x 70 'bl within the cell\'s left edge' [bl] ''
+  $left -> br.x 140 'br within the cell\'s left edge' [br] ''
+  $left -> bt.x 140 'bt within the cell\'s left edge' [bt] ''
+  $left -> x.x 170 'x within the cell\'s left edge' [x] ''
+  $left -> $frame.left -2665 'frame left\'s shapes drawn before within the cell\'s left edge, by their margins, as the cell abuts there' [] ''
+  $left -> $frame.right 5650 'frame right\'s shapes drawn before within the cell\'s left edge, by their margins, as the cell abuts there' [] ''
+  bb.x -> $right 70 'bb within the cell\'s right edge' [bb] ''
+  bl.x -> $right 70 'bl within the cell\'s right edge' [bl] ''
+  br.x -> $right 70 'br within the cell\'s right edge' [br] ''
+  $right -> br.x -70 'br within the cell\'s right edge' [br] ''
+  bt.x -> $right 70 'bt within the cell\'s right edge' [bt] ''
+  x.x -> $right 100 'x within the cell\'s right edge' [x] ''
+  $frame.left -> $right 4700 'frame left\'s shapes drawn before within the cell\'s right edge' [] ''
+  $frame.right -> $right 500 'frame right\'s shapes drawn before within the cell\'s right edge' [] ''
+  bb.y -> $top 140 'bb within the cell\'s top edge' [bb] ''
+  bl.y -> $top 140 'bl within the cell\'s top edge' [bl] ''
+  br.y -> $top 140 'br within the cell\'s top edge' [br] ''
+  bt.y -> $top 70 'bt within the cell\'s top edge' [bt] ''
+  $top -> bt.y -70 'bt within the cell\'s top edge' [bt] ''
+  x.y -> $top 270 'x within the cell\'s top edge' [x] ''
+  $row.upper -> $top 1465 'frame left\'s shapes drawn before within the cell\'s top edge, by their margins, as the cell abuts there' [] ''
+  $row.cc -> $top 240 'frame right\'s shapes drawn before within the cell\'s top edge, by their margins, as the cell abuts there' [] ''
 sums:
 objective: $bottom=-1, $left=-1, $right=1, $top=1
 extent: $bottom=-1, $left=-1, $right=1, $top=1
 --
 edges:
-  bb.y -> $bottom -70 "bb within the cell's bottom edge" [bb] ''
-  $bottom -> bb.y 70 "bb within the cell's bottom edge" [bb] ''
-  $bottom -> bl.y 70 "bl within the cell's bottom edge" [bl] ''
-  $bottom -> br.y 70 "br within the cell's bottom edge" [br] ''
-  $bottom -> bt.y 70 "bt within the cell's bottom edge" [bt] ''
-  $bottom -> $row.upper 70 "frame left's shapes drawn before within the cell's bottom edge" [] ''
-  $bottom -> $row.cc 1960 "frame right's shapes drawn before within the cell's bottom edge" [] ''
-  $left -> bb.x 70 "bb within the cell's left edge" [bb] ''
-  bl.x -> $left -70 "bl within the cell's left edge" [bl] ''
-  $left -> bl.x 70 "bl within the cell's left edge" [bl] ''
-  $left -> br.x 70 "br within the cell's left edge" [br] ''
-  $left -> bt.x 70 "bt within the cell's left edge" [bt] ''
-  $left -> $frame.left -3300 "frame left's shapes drawn before within the cell's left edge" [] ''
-  $left -> $frame.right 5500 "frame right's shapes drawn before within the cell's left edge" [] ''
-  bb.x -> $right 70 "bb within the cell's right edge" [bb] ''
-  bl.x -> $right 70 "bl within the cell's right edge" [bl] ''
-  br.x -> $right 70 "br within the cell's right edge" [br] ''
-  $right -> br.x -70 "br within the cell's right edge" [br] ''
-  bt.x -> $right 70 "bt within the cell's right edge" [bt] ''
-  $frame.left -> $right 4700 "frame left's shapes drawn before within the cell's right edge" [] ''
-  $frame.right -> $right 500 "frame right's shapes drawn before within the cell's right edge" [] ''
-  bb.y -> $top 70 "bb within the cell's top edge" [bb] ''
-  bl.y -> $top 70 "bl within the cell's top edge" [bl] ''
-  br.y -> $top 70 "br within the cell's top edge" [br] ''
-  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
-  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
-  $row.upper -> $top 830 "frame left's shapes drawn before within the cell's top edge" [] ''
-  $row.cc -> $top 90 "frame right's shapes drawn before within the cell's top edge" [] ''
+  bb.y -> $bottom -70 'bb within the cell\'s bottom edge' [bb] ''
+  $bottom -> bb.y 70 'bb within the cell\'s bottom edge' [bb] ''
+  $bottom -> bl.y 70 'bl within the cell\'s bottom edge' [bl] ''
+  $bottom -> br.y 70 'br within the cell\'s bottom edge' [br] ''
+  $bottom -> bt.y 70 'bt within the cell\'s bottom edge' [bt] ''
+  $bottom -> $row.upper 70 'frame left\'s shapes drawn before within the cell\'s bottom edge' [] ''
+  $bottom -> $row.cc 1960 'frame right\'s shapes drawn before within the cell\'s bottom edge' [] ''
+  $left -> bb.x 70 'bb within the cell\'s left edge' [bb] ''
+  bl.x -> $left -70 'bl within the cell\'s left edge' [bl] ''
+  $left -> bl.x 70 'bl within the cell\'s left edge' [bl] ''
+  $left -> br.x 70 'br within the cell\'s left edge' [br] ''
+  $left -> bt.x 70 'bt within the cell\'s left edge' [bt] ''
+  $left -> $frame.left -3300 'frame left\'s shapes drawn before within the cell\'s left edge' [] ''
+  $left -> $frame.right 5500 'frame right\'s shapes drawn before within the cell\'s left edge' [] ''
+  bb.x -> $right 70 'bb within the cell\'s right edge' [bb] ''
+  bl.x -> $right 70 'bl within the cell\'s right edge' [bl] ''
+  br.x -> $right 70 'br within the cell\'s right edge' [br] ''
+  $right -> br.x -70 'br within the cell\'s right edge' [br] ''
+  bt.x -> $right 70 'bt within the cell\'s right edge' [bt] ''
+  $frame.left -> $right 4700 'frame left\'s shapes drawn before within the cell\'s right edge' [] ''
+  $frame.right -> $right 500 'frame right\'s shapes drawn before within the cell\'s right edge' [] ''
+  bb.y -> $top 70 'bb within the cell\'s top edge' [bb] ''
+  bl.y -> $top 70 'bl within the cell\'s top edge' [bl] ''
+  br.y -> $top 70 'br within the cell\'s top edge' [br] ''
+  bt.y -> $top 70 'bt within the cell\'s top edge' [bt] ''
+  $top -> bt.y -70 'bt within the cell\'s top edge' [bt] ''
+  $row.upper -> $top 830 'frame left\'s shapes drawn before within the cell\'s top edge' [] ''
+  $row.cc -> $top 90 'frame right\'s shapes drawn before within the cell\'s top edge' [] ''
 sums:
 objective: $bottom=-1, $left=-1, $right=1, $top=1
 extent: $bottom=-1, $left=-1, $right=1, $top=1
-option x 0: $bottom -> x.y 100 "x within the cell's bottom edge" [x]
-option x 1: $bottom -> x.y 300 "x within the cell's bottom edge" [x]
-option x 0: $left -> x.x 150 "x within the cell's left edge" [x]
-option x 1: $left -> x.x 50 "x within the cell's left edge" [x]
-option x 0: x.x -> $right 150 "x within the cell's right edge" [x]
-option x 1: x.x -> $right 50 "x within the cell's right edge" [x]
-option x 0: x.y -> $top 100 "x within the cell's top edge" [x]
-option x 1: x.y -> $top 300 "x within the cell's top edge" [x]
+option x 0: $bottom -> x.y 100 'x within the cell\'s bottom edge' [x]
+option x 1: $bottom -> x.y 300 'x within the cell\'s bottom edge' [x]
+option x 0: $left -> x.x 150 'x within the cell\'s left edge' [x]
+option x 1: $left -> x.x 50 'x within the cell\'s left edge' [x]
+option x 0: x.x -> $right 150 'x within the cell\'s right edge' [x]
+option x 1: x.x -> $right 50 'x within the cell\'s right edge' [x]
+option x 0: x.y -> $top 100 'x within the cell\'s top edge' [x]
+option x 1: x.y -> $top 300 'x within the cell\'s top edge' [x]
 --
 edges:
-  bb.y -> $top 140 "bb within the cell's top edge" [bb] ''
-  bl.y -> $top 140 "bl within the cell's top edge" [bl] ''
-  br.y -> $top 140 "br within the cell's top edge" [br] ''
-  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
-  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
-  x.y -> $top 270 "x within the cell's top edge" [x] ''
+  bb.y -> $top 140 'bb within the cell\'s top edge' [bb] ''
+  bl.y -> $top 140 'bl within the cell\'s top edge' [bl] ''
+  br.y -> $top 140 'br within the cell\'s top edge' [br] ''
+  bt.y -> $top 70 'bt within the cell\'s top edge' [bt] ''
+  $top -> bt.y -70 'bt within the cell\'s top edge' [bt] ''
+  x.y -> $top 270 'x within the cell\'s top edge' [x] ''
 sums:
 objective: $top=1
 extent: $top=1
 --
 LayoutError: the request gives an extent of the shapes drawn before the routing but no shape, whose margins the cell's top edge keeps, as the cell abuts there
 edges:
-  bb.y -> $top 140 "bb within the cell's top edge" [bb] ''
-  bl.y -> $top 140 "bl within the cell's top edge" [bl] ''
-  br.y -> $top 140 "br within the cell's top edge" [br] ''
-  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
-  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
-  x.y -> $top 270 "x within the cell's top edge" [x] ''
+  bb.y -> $top 140 'bb within the cell\'s top edge' [bb] ''
+  bl.y -> $top 140 'bl within the cell\'s top edge' [bl] ''
+  br.y -> $top 140 'br within the cell\'s top edge' [br] ''
+  bt.y -> $top 70 'bt within the cell\'s top edge' [bt] ''
+  $top -> bt.y -70 'bt within the cell\'s top edge' [bt] ''
+  x.y -> $top 270 'x within the cell\'s top edge' [x] ''
 sums:
 objective: $top=1
 extent: $top=1
 --
 LayoutError: frame empty holds no row, where the cell's edges move with each frame's top and bottom rows
 edges:
-  bb.y -> $bottom -70 "bb within the cell's bottom edge" [bb] ''
-  $bottom -> bb.y 70 "bb within the cell's bottom edge" [bb] ''
-  $bottom -> bl.y 70 "bl within the cell's bottom edge" [bl] ''
-  $bottom -> br.y 70 "br within the cell's bottom edge" [br] ''
-  $bottom -> bt.y 70 "bt within the cell's bottom edge" [bt] ''
-  $bottom -> x.y 200 "x within the cell's bottom edge" [x] ''
-  $bottom -> $row.upper 70 "frame left's shapes drawn before within the cell's bottom edge" [] ''
-  $bottom -> $row.cc 1960 "frame right's shapes drawn before within the cell's bottom edge" [] ''
+  bb.y -> $bottom -70 'bb within the cell\'s bottom edge' [bb] ''
+  $bottom -> bb.y 70 'bb within the cell\'s bottom edge' [bb] ''
+  $bottom -> bl.y 70 'bl within the cell\'s bottom edge' [bl] ''
+  $bottom -> br.y 70 'br within the cell\'s bottom edge' [br] ''
+  $bottom -> bt.y 70 'bt within the cell\'s bottom edge' [bt] ''
+  $bottom -> x.y 200 'x within the cell\'s bottom edge' [x] ''
+  $bottom -> $row.upper 70 'frame left\'s shapes drawn before within the cell\'s bottom edge' [] ''
+  $bottom -> $row.cc 1960 'frame right\'s shapes drawn before within the cell\'s bottom edge' [] ''
 sums:
 objective: $bottom=-1
 extent: $bottom=-1
 --
 LayoutError: frame right: none of its shapes is among those drawn before the routing, whose margins the cell's top edge keeps, as the cell abuts there
 edges:
-  bb.y -> $top 140 "bb within the cell's top edge" [bb] ''
-  bl.y -> $top 140 "bl within the cell's top edge" [bl] ''
-  br.y -> $top 140 "br within the cell's top edge" [br] ''
-  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
-  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
-  x.y -> $top 270 "x within the cell's top edge" [x] ''
-  $row.upper -> $top 1465 "frame left's shapes drawn before within the cell's top edge, by their margins, as the cell abuts there" [] ''
+  bb.y -> $top 140 'bb within the cell\'s top edge' [bb] ''
+  bl.y -> $top 140 'bl within the cell\'s top edge' [bl] ''
+  br.y -> $top 140 'br within the cell\'s top edge' [br] ''
+  bt.y -> $top 70 'bt within the cell\'s top edge' [bt] ''
+  $top -> bt.y -70 'bt within the cell\'s top edge' [bt] ''
+  x.y -> $top 270 'x within the cell\'s top edge' [x] ''
+  $row.upper -> $top 1465 'frame left\'s shapes drawn before within the cell\'s top edge, by their margins, as the cell abuts there' [] ''
 sums:
 objective: $top=1
 extent: $top=1
@@ -2179,233 +2179,233 @@ objective:
 extent: 
 --
 edges:
-  bb.x -> $right 70 "bb within the cell's right edge" [bb] ''
-  bl.x -> $right 70 "bl within the cell's right edge" [bl] ''
-  br.x -> $right 70 "br within the cell's right edge" [br] ''
-  $right -> br.x -70 "br within the cell's right edge" [br] ''
-  bt.x -> $right 70 "bt within the cell's right edge" [bt] ''
-  x.x -> $right 100 "x within the cell's right edge" [x] ''
-  $zero -> $right 700 "shapes drawn before within the cell's right edge" [] ''
-  bb.y -> $top 225 "bb within the cell's top edge" [bb] ''
-  bl.y -> $top 225 "bl within the cell's top edge" [bl] ''
-  br.y -> $top 225 "br within the cell's top edge" [br] ''
-  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
-  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
-  x.y -> $top 355 "x within the cell's top edge" [x] ''
-  $zero -> $top 1650 "shapes drawn before within the cell's top edge, by their margins, as the cell abuts there" [] ''
+  bb.x -> $right 70 'bb within the cell\'s right edge' [bb] ''
+  bl.x -> $right 70 'bl within the cell\'s right edge' [bl] ''
+  br.x -> $right 70 'br within the cell\'s right edge' [br] ''
+  $right -> br.x -70 'br within the cell\'s right edge' [br] ''
+  bt.x -> $right 70 'bt within the cell\'s right edge' [bt] ''
+  x.x -> $right 100 'x within the cell\'s right edge' [x] ''
+  $zero -> $right 700 'shapes drawn before within the cell\'s right edge' [] ''
+  bb.y -> $top 225 'bb within the cell\'s top edge' [bb] ''
+  bl.y -> $top 225 'bl within the cell\'s top edge' [bl] ''
+  br.y -> $top 225 'br within the cell\'s top edge' [br] ''
+  bt.y -> $top 70 'bt within the cell\'s top edge' [bt] ''
+  $top -> bt.y -70 'bt within the cell\'s top edge' [bt] ''
+  x.y -> $top 355 'x within the cell\'s top edge' [x] ''
+  $zero -> $top 1650 'shapes drawn before within the cell\'s top edge, by their margins, as the cell abuts there' [] ''
 sums:
 objective: $right=1, $top=1
 extent: $right=1, $top=1
 --
 edges:
-  $left -> bb.x 225 "bb within the cell's left edge" [bb] ''
-  bl.x -> $left -70 "bl within the cell's left edge" [bl] ''
-  $left -> bl.x 70 "bl within the cell's left edge" [bl] ''
-  $left -> br.x 225 "br within the cell's left edge" [br] ''
-  $left -> bt.x 225 "bt within the cell's left edge" [bt] ''
-  $left -> $zero 1400 "shapes drawn before within the cell's left edge, by their margins, as the cell abuts there" [] ''
-  bb.x -> $right 70 "bb within the cell's right edge" [bb] ''
-  bl.x -> $right 70 "bl within the cell's right edge" [bl] ''
-  br.x -> $right 70 "br within the cell's right edge" [br] ''
-  $right -> br.x -70 "br within the cell's right edge" [br] ''
-  bt.x -> $right 70 "bt within the cell's right edge" [bt] ''
-  $zero -> $right 700 "shapes drawn before within the cell's right edge" [] ''
-  bb.y -> $top 225 "bb within the cell's top edge" [bb] ''
-  bl.y -> $top 225 "bl within the cell's top edge" [bl] ''
-  br.y -> $top 225 "br within the cell's top edge" [br] ''
-  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
-  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
-  $zero -> $top 1650 "shapes drawn before within the cell's top edge, by their margins, as the cell abuts there" [] ''
+  $left -> bb.x 225 'bb within the cell\'s left edge' [bb] ''
+  bl.x -> $left -70 'bl within the cell\'s left edge' [bl] ''
+  $left -> bl.x 70 'bl within the cell\'s left edge' [bl] ''
+  $left -> br.x 225 'br within the cell\'s left edge' [br] ''
+  $left -> bt.x 225 'bt within the cell\'s left edge' [bt] ''
+  $left -> $zero 1400 'shapes drawn before within the cell\'s left edge, by their margins, as the cell abuts there' [] ''
+  bb.x -> $right 70 'bb within the cell\'s right edge' [bb] ''
+  bl.x -> $right 70 'bl within the cell\'s right edge' [bl] ''
+  br.x -> $right 70 'br within the cell\'s right edge' [br] ''
+  $right -> br.x -70 'br within the cell\'s right edge' [br] ''
+  bt.x -> $right 70 'bt within the cell\'s right edge' [bt] ''
+  $zero -> $right 700 'shapes drawn before within the cell\'s right edge' [] ''
+  bb.y -> $top 225 'bb within the cell\'s top edge' [bb] ''
+  bl.y -> $top 225 'bl within the cell\'s top edge' [bl] ''
+  br.y -> $top 225 'br within the cell\'s top edge' [br] ''
+  bt.y -> $top 70 'bt within the cell\'s top edge' [bt] ''
+  $top -> bt.y -70 'bt within the cell\'s top edge' [bt] ''
+  $zero -> $top 1650 'shapes drawn before within the cell\'s top edge, by their margins, as the cell abuts there' [] ''
 sums:
 objective: $left=-1, $right=1, $top=1
 extent: $left=-1, $right=1, $top=1
-option x 0: $left -> x.x 280 "x within the cell's left edge" [x]
-option x 1: $left -> x.x 205 "x within the cell's left edge" [x]
-option x 0: x.x -> $right 150 "x within the cell's right edge" [x]
-option x 1: x.x -> $right 50 "x within the cell's right edge" [x]
-option x 0: x.y -> $top 230 "x within the cell's top edge" [x]
-option x 1: x.y -> $top 455 "x within the cell's top edge" [x]
+option x 0: $left -> x.x 280 'x within the cell\'s left edge' [x]
+option x 1: $left -> x.x 205 'x within the cell\'s left edge' [x]
+option x 0: x.x -> $right 150 'x within the cell\'s right edge' [x]
+option x 1: x.x -> $right 50 'x within the cell\'s right edge' [x]
+option x 0: x.y -> $top 230 'x within the cell\'s top edge' [x]
+option x 1: x.y -> $top 455 'x within the cell\'s top edge' [x]
 --
 edges:
-  bb.y -> $bottom -70 "bb within the cell's bottom edge" [bb] ''
-  $bottom -> bb.y 70 "bb within the cell's bottom edge" [bb] ''
-  $bottom -> bl.y 70 "bl within the cell's bottom edge" [bl] ''
-  $bottom -> br.y 70 "br within the cell's bottom edge" [br] ''
-  $bottom -> bt.y 70 "bt within the cell's bottom edge" [bt] ''
-  $bottom -> x.y 200 "x within the cell's bottom edge" [x] ''
-  $bottom -> $row.upper 70 "shapes drawn before within the cell's bottom edge" [] ''
-  bb.y -> $top 225 "bb within the cell's top edge" [bb] ''
-  bl.y -> $top 225 "bl within the cell's top edge" [bl] ''
-  br.y -> $top 225 "br within the cell's top edge" [br] ''
-  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
-  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
-  x.y -> $top 355 "x within the cell's top edge" [x] ''
-  $row.upper -> $top 1530 "shapes drawn before within the cell's top edge, by their margins, as the cell abuts there" [] ''
+  bb.y -> $bottom -70 'bb within the cell\'s bottom edge' [bb] ''
+  $bottom -> bb.y 70 'bb within the cell\'s bottom edge' [bb] ''
+  $bottom -> bl.y 70 'bl within the cell\'s bottom edge' [bl] ''
+  $bottom -> br.y 70 'br within the cell\'s bottom edge' [br] ''
+  $bottom -> bt.y 70 'bt within the cell\'s bottom edge' [bt] ''
+  $bottom -> x.y 200 'x within the cell\'s bottom edge' [x] ''
+  $bottom -> $row.upper 70 'shapes drawn before within the cell\'s bottom edge' [] ''
+  bb.y -> $top 225 'bb within the cell\'s top edge' [bb] ''
+  bl.y -> $top 225 'bl within the cell\'s top edge' [bl] ''
+  br.y -> $top 225 'br within the cell\'s top edge' [br] ''
+  bt.y -> $top 70 'bt within the cell\'s top edge' [bt] ''
+  $top -> bt.y -70 'bt within the cell\'s top edge' [bt] ''
+  x.y -> $top 355 'x within the cell\'s top edge' [x] ''
+  $row.upper -> $top 1530 'shapes drawn before within the cell\'s top edge, by their margins, as the cell abuts there' [] ''
 sums:
 objective: $bottom=-1, $top=1
 extent: $bottom=-1, $top=1
 --
 edges:
-  bb.y -> $bottom -70 "bb within the cell's bottom edge" [bb] ''
-  $bottom -> bb.y 70 "bb within the cell's bottom edge" [bb] ''
-  $bottom -> bl.y 70 "bl within the cell's bottom edge" [bl] ''
-  $bottom -> br.y 70 "br within the cell's bottom edge" [br] ''
-  $bottom -> bt.y 70 "bt within the cell's bottom edge" [bt] ''
-  $bottom -> $row.upper 70 "shapes drawn before within the cell's bottom edge" [] ''
-  $left -> bb.x 70 "bb within the cell's left edge" [bb] ''
-  bl.x -> $left -70 "bl within the cell's left edge" [bl] ''
-  $left -> bl.x 70 "bl within the cell's left edge" [bl] ''
-  $left -> br.x 70 "br within the cell's left edge" [br] ''
-  $left -> bt.x 70 "bt within the cell's left edge" [bt] ''
-  $left -> $zero 700 "shapes drawn before within the cell's left edge" [] ''
-  bb.x -> $right 70 "bb within the cell's right edge" [bb] ''
-  bl.x -> $right 70 "bl within the cell's right edge" [bl] ''
-  br.x -> $right 70 "br within the cell's right edge" [br] ''
-  $right -> br.x -70 "br within the cell's right edge" [br] ''
-  bt.x -> $right 70 "bt within the cell's right edge" [bt] ''
-  $zero -> $right 700 "shapes drawn before within the cell's right edge" [] ''
-  bb.y -> $top 70 "bb within the cell's top edge" [bb] ''
-  bl.y -> $top 70 "bl within the cell's top edge" [bl] ''
-  br.y -> $top 70 "br within the cell's top edge" [br] ''
-  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
-  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
-  $row.upper -> $top 830 "shapes drawn before within the cell's top edge" [] ''
+  bb.y -> $bottom -70 'bb within the cell\'s bottom edge' [bb] ''
+  $bottom -> bb.y 70 'bb within the cell\'s bottom edge' [bb] ''
+  $bottom -> bl.y 70 'bl within the cell\'s bottom edge' [bl] ''
+  $bottom -> br.y 70 'br within the cell\'s bottom edge' [br] ''
+  $bottom -> bt.y 70 'bt within the cell\'s bottom edge' [bt] ''
+  $bottom -> $row.upper 70 'shapes drawn before within the cell\'s bottom edge' [] ''
+  $left -> bb.x 70 'bb within the cell\'s left edge' [bb] ''
+  bl.x -> $left -70 'bl within the cell\'s left edge' [bl] ''
+  $left -> bl.x 70 'bl within the cell\'s left edge' [bl] ''
+  $left -> br.x 70 'br within the cell\'s left edge' [br] ''
+  $left -> bt.x 70 'bt within the cell\'s left edge' [bt] ''
+  $left -> $zero 700 'shapes drawn before within the cell\'s left edge' [] ''
+  bb.x -> $right 70 'bb within the cell\'s right edge' [bb] ''
+  bl.x -> $right 70 'bl within the cell\'s right edge' [bl] ''
+  br.x -> $right 70 'br within the cell\'s right edge' [br] ''
+  $right -> br.x -70 'br within the cell\'s right edge' [br] ''
+  bt.x -> $right 70 'bt within the cell\'s right edge' [bt] ''
+  $zero -> $right 700 'shapes drawn before within the cell\'s right edge' [] ''
+  bb.y -> $top 70 'bb within the cell\'s top edge' [bb] ''
+  bl.y -> $top 70 'bl within the cell\'s top edge' [bl] ''
+  br.y -> $top 70 'br within the cell\'s top edge' [br] ''
+  bt.y -> $top 70 'bt within the cell\'s top edge' [bt] ''
+  $top -> bt.y -70 'bt within the cell\'s top edge' [bt] ''
+  $row.upper -> $top 830 'shapes drawn before within the cell\'s top edge' [] ''
 sums:
 objective: $bottom=-1, $left=-1, $right=1, $top=1
 extent: $bottom=-1, $left=-1, $right=1, $top=1
-option x 0: $bottom -> x.y 100 "x within the cell's bottom edge" [x]
-option x 1: $bottom -> x.y 300 "x within the cell's bottom edge" [x]
-option x 0: $left -> x.x 150 "x within the cell's left edge" [x]
-option x 1: $left -> x.x 50 "x within the cell's left edge" [x]
-option x 0: x.x -> $right 150 "x within the cell's right edge" [x]
-option x 1: x.x -> $right 50 "x within the cell's right edge" [x]
-option x 0: x.y -> $top 100 "x within the cell's top edge" [x]
-option x 1: x.y -> $top 300 "x within the cell's top edge" [x]
+option x 0: $bottom -> x.y 100 'x within the cell\'s bottom edge' [x]
+option x 1: $bottom -> x.y 300 'x within the cell\'s bottom edge' [x]
+option x 0: $left -> x.x 150 'x within the cell\'s left edge' [x]
+option x 1: $left -> x.x 50 'x within the cell\'s left edge' [x]
+option x 0: x.x -> $right 150 'x within the cell\'s right edge' [x]
+option x 1: x.x -> $right 50 'x within the cell\'s right edge' [x]
+option x 0: x.y -> $top 100 'x within the cell\'s top edge' [x]
+option x 1: x.y -> $top 300 'x within the cell\'s top edge' [x]
 --
 edges:
-  bb.y -> $bottom -70 "bb within the cell's bottom edge" [bb] ''
-  $bottom -> bb.y 70 "bb within the cell's bottom edge" [bb] ''
-  $bottom -> bl.y 70 "bl within the cell's bottom edge" [bl] ''
-  $bottom -> br.y 70 "br within the cell's bottom edge" [br] ''
-  $bottom -> bt.y 70 "bt within the cell's bottom edge" [bt] ''
-  $bottom -> x.y 200 "x within the cell's bottom edge" [x] ''
-  $bottom -> $row.upper 70 "frame left's shapes drawn before within the cell's bottom edge" [] ''
-  $bottom -> $row.cc 1960 "frame right's shapes drawn before within the cell's bottom edge" [] ''
-  $left -> bb.x 225 "bb within the cell's left edge" [bb] ''
-  bl.x -> $left -70 "bl within the cell's left edge" [bl] ''
-  $left -> bl.x 70 "bl within the cell's left edge" [bl] ''
-  $left -> br.x 225 "br within the cell's left edge" [br] ''
-  $left -> bt.x 225 "bt within the cell's left edge" [bt] ''
-  $left -> x.x 230 "x within the cell's left edge" [x] ''
-  $left -> $frame.left -2600 "frame left's shapes drawn before within the cell's left edge, by their margins, as the cell abuts there" [] ''
-  $left -> $frame.right 5655 "frame right's shapes drawn before within the cell's left edge, by their margins, as the cell abuts there" [] ''
-  bb.x -> $right 70 "bb within the cell's right edge" [bb] ''
-  bl.x -> $right 70 "bl within the cell's right edge" [bl] ''
-  br.x -> $right 70 "br within the cell's right edge" [br] ''
-  $right -> br.x -70 "br within the cell's right edge" [br] ''
-  bt.x -> $right 70 "bt within the cell's right edge" [bt] ''
-  x.x -> $right 100 "x within the cell's right edge" [x] ''
-  $frame.left -> $right 4700 "frame left's shapes drawn before within the cell's right edge" [] ''
-  $frame.right -> $right 500 "frame right's shapes drawn before within the cell's right edge" [] ''
-  bb.y -> $top 225 "bb within the cell's top edge" [bb] ''
-  bl.y -> $top 225 "bl within the cell's top edge" [bl] ''
-  br.y -> $top 225 "br within the cell's top edge" [br] ''
-  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
-  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
-  x.y -> $top 355 "x within the cell's top edge" [x] ''
-  $row.upper -> $top 1530 "frame left's shapes drawn before within the cell's top edge, by their margins, as the cell abuts there" [] ''
-  $row.cc -> $top 245 "frame right's shapes drawn before within the cell's top edge, by their margins, as the cell abuts there" [] ''
+  bb.y -> $bottom -70 'bb within the cell\'s bottom edge' [bb] ''
+  $bottom -> bb.y 70 'bb within the cell\'s bottom edge' [bb] ''
+  $bottom -> bl.y 70 'bl within the cell\'s bottom edge' [bl] ''
+  $bottom -> br.y 70 'br within the cell\'s bottom edge' [br] ''
+  $bottom -> bt.y 70 'bt within the cell\'s bottom edge' [bt] ''
+  $bottom -> x.y 200 'x within the cell\'s bottom edge' [x] ''
+  $bottom -> $row.upper 70 'frame left\'s shapes drawn before within the cell\'s bottom edge' [] ''
+  $bottom -> $row.cc 1960 'frame right\'s shapes drawn before within the cell\'s bottom edge' [] ''
+  $left -> bb.x 225 'bb within the cell\'s left edge' [bb] ''
+  bl.x -> $left -70 'bl within the cell\'s left edge' [bl] ''
+  $left -> bl.x 70 'bl within the cell\'s left edge' [bl] ''
+  $left -> br.x 225 'br within the cell\'s left edge' [br] ''
+  $left -> bt.x 225 'bt within the cell\'s left edge' [bt] ''
+  $left -> x.x 230 'x within the cell\'s left edge' [x] ''
+  $left -> $frame.left -2600 'frame left\'s shapes drawn before within the cell\'s left edge, by their margins, as the cell abuts there' [] ''
+  $left -> $frame.right 5655 'frame right\'s shapes drawn before within the cell\'s left edge, by their margins, as the cell abuts there' [] ''
+  bb.x -> $right 70 'bb within the cell\'s right edge' [bb] ''
+  bl.x -> $right 70 'bl within the cell\'s right edge' [bl] ''
+  br.x -> $right 70 'br within the cell\'s right edge' [br] ''
+  $right -> br.x -70 'br within the cell\'s right edge' [br] ''
+  bt.x -> $right 70 'bt within the cell\'s right edge' [bt] ''
+  x.x -> $right 100 'x within the cell\'s right edge' [x] ''
+  $frame.left -> $right 4700 'frame left\'s shapes drawn before within the cell\'s right edge' [] ''
+  $frame.right -> $right 500 'frame right\'s shapes drawn before within the cell\'s right edge' [] ''
+  bb.y -> $top 225 'bb within the cell\'s top edge' [bb] ''
+  bl.y -> $top 225 'bl within the cell\'s top edge' [bl] ''
+  br.y -> $top 225 'br within the cell\'s top edge' [br] ''
+  bt.y -> $top 70 'bt within the cell\'s top edge' [bt] ''
+  $top -> bt.y -70 'bt within the cell\'s top edge' [bt] ''
+  x.y -> $top 355 'x within the cell\'s top edge' [x] ''
+  $row.upper -> $top 1530 'frame left\'s shapes drawn before within the cell\'s top edge, by their margins, as the cell abuts there' [] ''
+  $row.cc -> $top 245 'frame right\'s shapes drawn before within the cell\'s top edge, by their margins, as the cell abuts there' [] ''
 sums:
 objective: $bottom=-1, $left=-1, $right=1, $top=1
 extent: $bottom=-1, $left=-1, $right=1, $top=1
 --
 edges:
-  bb.y -> $bottom -70 "bb within the cell's bottom edge" [bb] ''
-  $bottom -> bb.y 70 "bb within the cell's bottom edge" [bb] ''
-  $bottom -> bl.y 70 "bl within the cell's bottom edge" [bl] ''
-  $bottom -> br.y 70 "br within the cell's bottom edge" [br] ''
-  $bottom -> bt.y 70 "bt within the cell's bottom edge" [bt] ''
-  $bottom -> $row.upper 70 "frame left's shapes drawn before within the cell's bottom edge" [] ''
-  $bottom -> $row.cc 1960 "frame right's shapes drawn before within the cell's bottom edge" [] ''
-  $left -> bb.x 70 "bb within the cell's left edge" [bb] ''
-  bl.x -> $left -70 "bl within the cell's left edge" [bl] ''
-  $left -> bl.x 70 "bl within the cell's left edge" [bl] ''
-  $left -> br.x 70 "br within the cell's left edge" [br] ''
-  $left -> bt.x 70 "bt within the cell's left edge" [bt] ''
-  $left -> $frame.left -3300 "frame left's shapes drawn before within the cell's left edge" [] ''
-  $left -> $frame.right 5500 "frame right's shapes drawn before within the cell's left edge" [] ''
-  bb.x -> $right 70 "bb within the cell's right edge" [bb] ''
-  bl.x -> $right 70 "bl within the cell's right edge" [bl] ''
-  br.x -> $right 70 "br within the cell's right edge" [br] ''
-  $right -> br.x -70 "br within the cell's right edge" [br] ''
-  bt.x -> $right 70 "bt within the cell's right edge" [bt] ''
-  $frame.left -> $right 4700 "frame left's shapes drawn before within the cell's right edge" [] ''
-  $frame.right -> $right 500 "frame right's shapes drawn before within the cell's right edge" [] ''
-  bb.y -> $top 70 "bb within the cell's top edge" [bb] ''
-  bl.y -> $top 70 "bl within the cell's top edge" [bl] ''
-  br.y -> $top 70 "br within the cell's top edge" [br] ''
-  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
-  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
-  $row.upper -> $top 830 "frame left's shapes drawn before within the cell's top edge" [] ''
-  $row.cc -> $top 90 "frame right's shapes drawn before within the cell's top edge" [] ''
+  bb.y -> $bottom -70 'bb within the cell\'s bottom edge' [bb] ''
+  $bottom -> bb.y 70 'bb within the cell\'s bottom edge' [bb] ''
+  $bottom -> bl.y 70 'bl within the cell\'s bottom edge' [bl] ''
+  $bottom -> br.y 70 'br within the cell\'s bottom edge' [br] ''
+  $bottom -> bt.y 70 'bt within the cell\'s bottom edge' [bt] ''
+  $bottom -> $row.upper 70 'frame left\'s shapes drawn before within the cell\'s bottom edge' [] ''
+  $bottom -> $row.cc 1960 'frame right\'s shapes drawn before within the cell\'s bottom edge' [] ''
+  $left -> bb.x 70 'bb within the cell\'s left edge' [bb] ''
+  bl.x -> $left -70 'bl within the cell\'s left edge' [bl] ''
+  $left -> bl.x 70 'bl within the cell\'s left edge' [bl] ''
+  $left -> br.x 70 'br within the cell\'s left edge' [br] ''
+  $left -> bt.x 70 'bt within the cell\'s left edge' [bt] ''
+  $left -> $frame.left -3300 'frame left\'s shapes drawn before within the cell\'s left edge' [] ''
+  $left -> $frame.right 5500 'frame right\'s shapes drawn before within the cell\'s left edge' [] ''
+  bb.x -> $right 70 'bb within the cell\'s right edge' [bb] ''
+  bl.x -> $right 70 'bl within the cell\'s right edge' [bl] ''
+  br.x -> $right 70 'br within the cell\'s right edge' [br] ''
+  $right -> br.x -70 'br within the cell\'s right edge' [br] ''
+  bt.x -> $right 70 'bt within the cell\'s right edge' [bt] ''
+  $frame.left -> $right 4700 'frame left\'s shapes drawn before within the cell\'s right edge' [] ''
+  $frame.right -> $right 500 'frame right\'s shapes drawn before within the cell\'s right edge' [] ''
+  bb.y -> $top 70 'bb within the cell\'s top edge' [bb] ''
+  bl.y -> $top 70 'bl within the cell\'s top edge' [bl] ''
+  br.y -> $top 70 'br within the cell\'s top edge' [br] ''
+  bt.y -> $top 70 'bt within the cell\'s top edge' [bt] ''
+  $top -> bt.y -70 'bt within the cell\'s top edge' [bt] ''
+  $row.upper -> $top 830 'frame left\'s shapes drawn before within the cell\'s top edge' [] ''
+  $row.cc -> $top 90 'frame right\'s shapes drawn before within the cell\'s top edge' [] ''
 sums:
 objective: $bottom=-1, $left=-1, $right=1, $top=1
 extent: $bottom=-1, $left=-1, $right=1, $top=1
-option x 0: $bottom -> x.y 100 "x within the cell's bottom edge" [x]
-option x 1: $bottom -> x.y 300 "x within the cell's bottom edge" [x]
-option x 0: $left -> x.x 150 "x within the cell's left edge" [x]
-option x 1: $left -> x.x 50 "x within the cell's left edge" [x]
-option x 0: x.x -> $right 150 "x within the cell's right edge" [x]
-option x 1: x.x -> $right 50 "x within the cell's right edge" [x]
-option x 0: x.y -> $top 100 "x within the cell's top edge" [x]
-option x 1: x.y -> $top 300 "x within the cell's top edge" [x]
+option x 0: $bottom -> x.y 100 'x within the cell\'s bottom edge' [x]
+option x 1: $bottom -> x.y 300 'x within the cell\'s bottom edge' [x]
+option x 0: $left -> x.x 150 'x within the cell\'s left edge' [x]
+option x 1: $left -> x.x 50 'x within the cell\'s left edge' [x]
+option x 0: x.x -> $right 150 'x within the cell\'s right edge' [x]
+option x 1: x.x -> $right 50 'x within the cell\'s right edge' [x]
+option x 0: x.y -> $top 100 'x within the cell\'s top edge' [x]
+option x 1: x.y -> $top 300 'x within the cell\'s top edge' [x]
 --
 edges:
-  bb.y -> $top 225 "bb within the cell's top edge" [bb] ''
-  bl.y -> $top 225 "bl within the cell's top edge" [bl] ''
-  br.y -> $top 225 "br within the cell's top edge" [br] ''
-  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
-  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
-  x.y -> $top 355 "x within the cell's top edge" [x] ''
+  bb.y -> $top 225 'bb within the cell\'s top edge' [bb] ''
+  bl.y -> $top 225 'bl within the cell\'s top edge' [bl] ''
+  br.y -> $top 225 'br within the cell\'s top edge' [br] ''
+  bt.y -> $top 70 'bt within the cell\'s top edge' [bt] ''
+  $top -> bt.y -70 'bt within the cell\'s top edge' [bt] ''
+  x.y -> $top 355 'x within the cell\'s top edge' [x] ''
 sums:
 objective: $top=1
 extent: $top=1
 --
 LayoutError: the request gives an extent of the shapes drawn before the routing but no shape, whose margins the cell's top edge keeps, as the cell abuts there
 edges:
-  bb.y -> $top 225 "bb within the cell's top edge" [bb] ''
-  bl.y -> $top 225 "bl within the cell's top edge" [bl] ''
-  br.y -> $top 225 "br within the cell's top edge" [br] ''
-  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
-  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
-  x.y -> $top 355 "x within the cell's top edge" [x] ''
+  bb.y -> $top 225 'bb within the cell\'s top edge' [bb] ''
+  bl.y -> $top 225 'bl within the cell\'s top edge' [bl] ''
+  br.y -> $top 225 'br within the cell\'s top edge' [br] ''
+  bt.y -> $top 70 'bt within the cell\'s top edge' [bt] ''
+  $top -> bt.y -70 'bt within the cell\'s top edge' [bt] ''
+  x.y -> $top 355 'x within the cell\'s top edge' [x] ''
 sums:
 objective: $top=1
 extent: $top=1
 --
 LayoutError: frame empty holds no row, where the cell's edges move with each frame's top and bottom rows
 edges:
-  bb.y -> $bottom -70 "bb within the cell's bottom edge" [bb] ''
-  $bottom -> bb.y 70 "bb within the cell's bottom edge" [bb] ''
-  $bottom -> bl.y 70 "bl within the cell's bottom edge" [bl] ''
-  $bottom -> br.y 70 "br within the cell's bottom edge" [br] ''
-  $bottom -> bt.y 70 "bt within the cell's bottom edge" [bt] ''
-  $bottom -> x.y 200 "x within the cell's bottom edge" [x] ''
-  $bottom -> $row.upper 70 "frame left's shapes drawn before within the cell's bottom edge" [] ''
-  $bottom -> $row.cc 1960 "frame right's shapes drawn before within the cell's bottom edge" [] ''
+  bb.y -> $bottom -70 'bb within the cell\'s bottom edge' [bb] ''
+  $bottom -> bb.y 70 'bb within the cell\'s bottom edge' [bb] ''
+  $bottom -> bl.y 70 'bl within the cell\'s bottom edge' [bl] ''
+  $bottom -> br.y 70 'br within the cell\'s bottom edge' [br] ''
+  $bottom -> bt.y 70 'bt within the cell\'s bottom edge' [bt] ''
+  $bottom -> x.y 200 'x within the cell\'s bottom edge' [x] ''
+  $bottom -> $row.upper 70 'frame left\'s shapes drawn before within the cell\'s bottom edge' [] ''
+  $bottom -> $row.cc 1960 'frame right\'s shapes drawn before within the cell\'s bottom edge' [] ''
 sums:
 objective: $bottom=-1
 extent: $bottom=-1
 --
 LayoutError: frame right: none of its shapes is among those drawn before the routing, whose margins the cell's top edge keeps, as the cell abuts there
 edges:
-  bb.y -> $top 225 "bb within the cell's top edge" [bb] ''
-  bl.y -> $top 225 "bl within the cell's top edge" [bl] ''
-  br.y -> $top 225 "br within the cell's top edge" [br] ''
-  bt.y -> $top 70 "bt within the cell's top edge" [bt] ''
-  $top -> bt.y -70 "bt within the cell's top edge" [bt] ''
-  x.y -> $top 355 "x within the cell's top edge" [x] ''
-  $row.upper -> $top 1530 "frame left's shapes drawn before within the cell's top edge, by their margins, as the cell abuts there" [] ''
+  bb.y -> $top 225 'bb within the cell\'s top edge' [bb] ''
+  bl.y -> $top 225 'bl within the cell\'s top edge' [bl] ''
+  br.y -> $top 225 'br within the cell\'s top edge' [br] ''
+  bt.y -> $top 70 'bt within the cell\'s top edge' [bt] ''
+  $top -> bt.y -70 'bt within the cell\'s top edge' [bt] ''
+  x.y -> $top 355 'x within the cell\'s top edge' [x] ''
+  $row.upper -> $top 1530 'frame left\'s shapes drawn before within the cell\'s top edge, by their margins, as the cell abuts there' [] ''
 sums:
 objective: $top=1
 extent: $top=1
@@ -3715,8 +3715,8 @@ fn an_end_holds_the_edge_flush_or_less_than_a_grid_step_inside() {
         within_rows(&at_right, &via_pads(), &right).unwrap(),
         [
             "$frame.f -> v.x -2870 'c: v within band, at or right of its left end on m1' [v, band]",
-            "$frame.f -> v.x -1130 \"c: v at band's right end on m1\" [v, band]",
-            "v.x -> $frame.f 1130 \"c: v at band's right end on m1\" [v, band]",
+            "$frame.f -> v.x -1130 'c: v at band\\'s right end on m1' [v, band]",
+            "v.x -> $frame.f 1130 'c: v at band\\'s right end on m1' [v, band]",
         ]
     );
     // At the left end, the least multiple of 5 at or right of the band's
@@ -3728,8 +3728,8 @@ fn an_end_holds_the_edge_flush_or_less_than_a_grid_step_inside() {
     assert_eq!(
         within_rows(&at_left, &via_pads(), &left).unwrap(),
         [
-            "$frame.f -> v.x 1135 \"c: v at band's left end on m1\" [v, band]",
-            "v.x -> $frame.f -1135 \"c: v at band's left end on m1\" [v, band]",
+            "$frame.f -> v.x 1135 'c: v at band\\'s left end on m1' [v, band]",
+            "v.x -> $frame.f -1135 'c: v at band\\'s left end on m1' [v, band]",
             "v.x -> $frame.f -2870 'c: v within band, at or left of its right end on m1' [v, band]",
         ]
     );
@@ -3786,15 +3786,15 @@ fn each_variable_keeps_its_outermost_edge_and_a_within_of_no_shape_is_refused() 
     assert_eq!(
         within_rows(&within("v", "band", End::RIGHT, &["m1"]), &chosen, &band).unwrap()[1..],
         [
-            "$zero -> $pad.v.m1.x1 1000 \"c: v at band's right end on m1\" [v, band]",
-            "$pad.v.m1.x1 -> $zero -1000 \"c: v at band's right end on m1\" [v, band]",
+            "$zero -> $pad.v.m1.x1 1000 'c: v at band\\'s right end on m1' [v, band]",
+            "$pad.v.m1.x1 -> $zero -1000 'c: v at band\\'s right end on m1' [v, band]",
         ]
     );
     assert_eq!(
         within_rows(&within("v", "band", End::RIGHT, &[]), &via_pads(), &band).unwrap()[1..],
         [
-            "$zero -> v.x 840 \"c: v at band's right end\" [v, band]",
-            "v.x -> $zero -840 \"c: v at band's right end\" [v, band]",
+            "$zero -> v.x 840 'c: v at band\\'s right end' [v, band]",
+            "v.x -> $zero -840 'c: v at band\\'s right end' [v, band]",
         ]
     );
     assert_eq!(

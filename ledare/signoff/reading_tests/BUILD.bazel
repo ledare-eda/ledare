@@ -161,6 +161,7 @@ rust_library(
         ":shortfalls_rust_proto",
         ":tests_program_rust",
         "//ledare:listing_rust",
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/signoff:layout_reading_rust",
         "//ledare/signoff:pool_reading_rust",

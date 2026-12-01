@@ -328,6 +328,7 @@ rust_library(
     deps = [
         ":diode_bias_report_rust_proto",
         "//ledare:listing_rust",
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/signoff:holding_rust",
         "//ledare/signoff:pool_reading_rust",

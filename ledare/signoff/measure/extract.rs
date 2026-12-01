@@ -28,7 +28,8 @@ use std::collections::HashMap;
 
 use circuit::devices::Kind;
 use circuit_rust_proto::ledare::{Device, Package};
-use python_format::{format_g, is_space, repr};
+use ledare_literals::quoted;
+use python_format::{format_g, is_space};
 use raw_plot::{Plot, Vector};
 use session_buffa_proto::ledare::sim::SessionResult;
 use signoff_readings::{Class, Dict, Failure, Raised};
@@ -90,7 +91,7 @@ impl Analysis {
                     format!(
                         "no vector {} in the results (they have: {}); nets inside instances \
                          must be named in the simulation's probes",
-                        repr(name),
+                        quoted(name),
                         known.join(", ")
                     ),
                 ))
@@ -277,7 +278,7 @@ fn raw_file_words(data: &[u8]) -> Option<String> {
             }
             if in_variables && (line.starts_with('\t') || line.starts_with(' ')) {
                 if line.split(is_space).filter(|part| !part.is_empty()).count() < 2 {
-                    return Some(format!("bad variable line {}", repr(&line)));
+                    return Some(format!("bad variable line {}", quoted(&line)));
                 }
                 variables += 1;
                 continue;
@@ -302,7 +303,7 @@ fn raw_file_words(data: &[u8]) -> Option<String> {
         let (Some(count), Some(points)) = (field("No. Variables"), field("No. Points")) else {
             let shown: Vec<String> = fields
                 .iter()
-                .map(|(key, value)| format!("{}: {}", repr(key), repr(value)))
+                .map(|(key, value)| format!("{}: {}", quoted(key), quoted(value)))
                 .collect();
             return Some(format!("bad header: {{{}}}", shown.join(", ")));
         };
@@ -711,7 +712,7 @@ pub fn passive_values(unit: &Device, result: &Analysis) -> Result<(f64, f64), Ra
     let kind = circuit::devices::kind(unit).ok_or_else(|| {
         Raised::new(
             Class::ValueError,
-            format!("device {} has no kind", repr(&unit.name)),
+            format!("device {} has no kind", quoted(&unit.name)),
         )
     })?;
     let mut values = Vec::with_capacity(2);

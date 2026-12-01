@@ -311,7 +311,11 @@ impl OperatingPoint {
             .ok_or_else(|| {
                 Raised::new(
                     "KeyError",
-                    format!("({}, {})", bytes_repr(&key), ledare_words::float(amperes)),
+                    format!(
+                        "({}, {})",
+                        bytes_repr(&key),
+                        ledare_literals::float(amperes)
+                    ),
                 )
             })
     }

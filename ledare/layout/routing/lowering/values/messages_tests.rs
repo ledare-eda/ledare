@@ -2311,7 +2311,7 @@ fn the_rooms_request_refuses_what_its_records_cant_hold() {
             Box::new(move |m| factors(m)[1] = text.into()),
             format!(
                 "room.conflict.factors.factors[1]: {}, not an integer in decimal",
-                repr(text)
+                quoted(text)
             ),
         ));
     }
@@ -3481,7 +3481,7 @@ fn a_failure_refuses_a_conflict_whose_text_cant_be_written() {
             variable(row, term, name),
             format!(
                 "{rows}[{row}].terms[{term}].variable: {}, {choice}",
-                repr(name)
+                quoted(name)
             ),
         )
     };

@@ -150,7 +150,7 @@ pub fn fill_layers(pdk: &Pdk) -> Result<FillLayers, Failure> {
         let Some(&to) = drawn.get(layer.extracted_as.as_str()) else {
             return Err(Failure::Raised(eda::Raised {
                 class: "KeyError",
-                words: python_format::repr(&layer.extracted_as),
+                words: ledare_literals::quoted(&layer.extracted_as),
             }));
         };
         let Some(moved) = layer_of(to) else {

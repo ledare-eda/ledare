@@ -231,6 +231,7 @@ rust_library(
     deps = [
         ":electromigration_report_rust_proto",
         ":network_rust",
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",

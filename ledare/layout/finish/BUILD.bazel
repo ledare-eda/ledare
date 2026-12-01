@@ -262,6 +262,7 @@ rust_library(
     # panics rather than wraps.
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout/devices:fingers_rust",
@@ -491,6 +492,7 @@ rust_library(
     crate_name = "techniques",
     crate_root = "techniques.rs",
     deps = [
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout/devices:devices_rust",

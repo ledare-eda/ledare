@@ -71,7 +71,7 @@ fn a_number_is_read_as_the_python_reads_it() {
             number(refused, 0),
             Err(SpiceError(format!(
                 "{} isn't a number",
-                python_format::repr(refused)
+                ledare_literals::quoted(refused)
             ))),
             "{refused}"
         );

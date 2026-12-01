@@ -261,7 +261,7 @@ pub fn format_f64_number(value: f64) -> String {
         }
         return format!("{value:.0}");
     }
-    ledare_words::float(value)
+    ledare_literals::float(value)
 }
 
 fn is_bounded_scalar(st: ScalarType) -> bool {
@@ -537,7 +537,7 @@ pub(crate) fn format_map_key_python_repr(key: MapKeyRef<'_>) -> String {
         MapKeyRef::I64(v) => v.to_string(),
         MapKeyRef::U32(v) => v.to_string(),
         MapKeyRef::U64(v) => v.to_string(),
-        MapKeyRef::String(s) => python_format::repr(s),
+        MapKeyRef::String(s) => ledare_literals::quoted(s),
     }
 }
 

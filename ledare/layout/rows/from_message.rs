@@ -32,9 +32,9 @@ use crate::declarations::{self, CellRow};
 use crate::messages::{declared_row, native_of, row_message, value_message, value_of};
 use crate::native::{Failure, Native};
 use crate::text::Value;
+use ledare_literals::quoted;
 use placed::Gap;
 use placement_rust_proto::ledare::rows as message;
-use python_format::repr;
 
 /// What reading a message gives: its value, or why Python refused it.
 type Read<T> = Result<T, Failure>;
@@ -110,7 +110,7 @@ fn rows(frame: &message::DeclaredFrame) -> Read<Vec<message::DeclaredRow>> {
             let at = if frame.name.is_empty() {
                 format!("rows[{k}]")
             } else {
-                format!("frame {}'s rows[{k}]", repr(&frame.name))
+                format!("frame {}'s rows[{k}]", quoted(&frame.name))
             };
             let made = row_of(row, &at)?;
             declared_row(&made)?;
@@ -265,7 +265,7 @@ fn frame_gaps(frame: &message::DeclaredFrame) -> Read<Vec<message::StatedGap>> {
     let at = if frame.name.is_empty() {
         "the rows' gaps".to_string()
     } else {
-        format!("frame {}'s gaps", repr(&frame.name))
+        format!("frame {}'s gaps", quoted(&frame.name))
     };
     frame.gaps.iter().map(|gap| stated_gap(gap, &at)).collect()
 }

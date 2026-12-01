@@ -470,7 +470,7 @@ pub fn gathered(dummies: &[(DummyKey, i64)]) -> Vec<(usize, i64)> {
 /// A key as Python's str of its tuple writes it.
 fn key_str(key: &DummyKey) -> String {
     let (d, g, s, b, cell, class, polarity, width, length) = key;
-    let words = [d, g, s, b, cell, class].map(|w| python_format::repr(w));
+    let words = [d, g, s, b, cell, class].map(|w| ledare_literals::quoted(w));
     format!("({}, {polarity}, {width}, {length})", words.join(", "))
 }
 

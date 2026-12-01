@@ -72,7 +72,7 @@ fn a_number_is_external_spice_s() {
             number(refused, 0),
             Err(Raised::new(
                 "ledare.circuit.external_spice.SpiceError",
-                format!("{} isn't a number", python_format::repr(refused))
+                format!("{} isn't a number", ledare_literals::quoted(refused))
             )),
             "{refused:?}"
         );

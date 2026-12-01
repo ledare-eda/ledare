@@ -849,7 +849,7 @@ fn a_key_errors_words_are_its_keys_repr() {
     let declarations = Declarations::default();
     for (words, said) in [
         ("x", "'x'"),
-        ("it's é", "\"it's é\""),
+        ("it's é", "'it\\'s é'"),
         ("'\"\\\u{7}", "'\\'\"\\\\\\x07'"),
     ] {
         let problems = message::Problems {

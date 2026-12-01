@@ -24,6 +24,7 @@ py_library(
     ],
     deps = [
         ":parts",
+        "//ledare:literals",
         "//ledare:parameters",
         "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",

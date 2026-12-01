@@ -14,12 +14,12 @@
 use buffa::EnumValue;
 use cell_rust_proto::ledare::{Rect as RectMessage, Shape as ShapeMessage};
 use geometry::Rect;
+use ledare_literals::quoted;
 use lowered_rows::{Contact, Frame, Kind, Object, Role, Row, RowCell, Rows};
 use placed::{
     Align, Apart, Gap, MatchedGroup, MatchedMember, PlacedChannels, Reach, StepReach, Stepped,
 };
 use placed_rust_proto::ledare::rows as view;
-use python_format::repr;
 use shapes::Shape;
 
 use crate::{shape_repr, unique};
@@ -80,7 +80,7 @@ pub fn rows_of_message(message: &view::Rows) -> Result<Rows, String> {
                 shape_of_message(&p.shape, &format!("pins[{i}].shape"))?,
             ))
         }),
-        |k| repr(k),
+        |k| quoted(k),
     )?;
     let objects = unique(
         "objects",
@@ -90,7 +90,7 @@ pub fn rows_of_message(message: &view::Rows) -> Result<Rows, String> {
                 object_of_message(o, &format!("objects[{i}]"))?,
             ))
         }),
-        |k| repr(k),
+        |k| quoted(k),
     )?;
     let anchors = unique(
         "anchors",
@@ -98,7 +98,7 @@ pub fn rows_of_message(message: &view::Rows) -> Result<Rows, String> {
             .anchors
             .iter()
             .map(|a| Ok((a.name.clone(), a.row.clone()))),
-        |k| repr(k),
+        |k| quoted(k),
     )?;
     let owners = unique(
         "owners",
@@ -255,14 +255,14 @@ pub fn object_of_message(m: &view::Object, field: &str) -> Result<Object, String
         EnumValue::Unknown(number) => {
             return Err(format!(
                 "object {}: role {number} is none of an object's",
-                repr(&m.name)
+                quoted(&m.name)
             ));
         }
     };
     if m.no_layers && (!m.layers.is_empty() || !m.spaces.is_empty()) {
         return Err(format!(
             "object {}: it stands for no layer, so it lists no layers and no spaces of its own",
-            repr(&m.name)
+            quoted(&m.name)
         ));
     }
     let rect = rect_of(&m.rect, &format!("{field}.rect"))?;
@@ -279,9 +279,9 @@ pub fn object_of_message(m: &view::Object, field: &str) -> Result<Object, String
         })
         .collect::<Result<Vec<RowCell>, String>>()?;
     let spaces = unique(
-        &format!("object {}'s spaces", repr(&m.name)),
+        &format!("object {}'s spaces", quoted(&m.name)),
         m.spaces.iter().map(|s| Ok((s.layer.clone(), s.nm))),
-        |k| repr(k),
+        |k| quoted(k),
     )?;
     Ok(Object {
         rect,
@@ -316,7 +316,7 @@ fn row_of(m: &view::Row, field: &str) -> Result<Row, String> {
     if let Some(rail) = rail.as_ref().filter(|r| r.upright) {
         return Err(format!(
             "contact {}: a tap row's rail lies across its row, so it doesn't stand upright",
-            repr(&rail.name)
+            quoted(&rail.name)
         ));
     }
     let contacts = m
@@ -346,7 +346,7 @@ fn contact_of(m: &view::Contact, field: &str) -> Result<Contact, String> {
         _ => {
             return Err(format!(
                 "contact {}: kind {} is none of a contact's",
-                repr(&m.name),
+                quoted(&m.name),
                 m.kind.to_i32()
             ));
         }
@@ -354,7 +354,7 @@ fn contact_of(m: &view::Contact, field: &str) -> Result<Contact, String> {
     if m.upright && kind != Kind::Rail {
         return Err(format!(
             "contact {}: it stands upright, but is no rail",
-            repr(&m.name)
+            quoted(&m.name)
         ));
     }
     Ok(Contact {

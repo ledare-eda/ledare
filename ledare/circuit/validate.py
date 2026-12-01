@@ -12,6 +12,7 @@ from typing import assert_never
 
 from ledare.circuit import circuit_pb2, devices, electrical, floating, symmetry
 from ledare.circuit import intents as circuit_intents
+from ledare.literals import spelled
 
 # Module, instance and device names: identifiers that are also valid in SPICE.
 _NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -418,28 +419,30 @@ def _check_netlist(
     name = module.name
     nets = set(netlist.nets)
     for net in _duplicates(netlist.nets):
-        problems.append(f"{name}: net {net!r} is declared more than once")
+        problems.append(f"{name}: net {spelled(net)} is declared more than once")
     for net in netlist.nets:
         if not _NET.match(net):
-            problems.append(f"{name}: invalid net name {net!r}")
+            problems.append(f"{name}: invalid net name {spelled(net)}")
     for port in module.ports:
         if port.name not in nets:
-            problems.append(f"{name}: port {port.name!r} has no net")
+            problems.append(f"{name}: port {spelled(port.name)} has no net")
 
     element_names = [i.name for i in netlist.instances] + [
         d.name for d in netlist.devices
     ]
     for duplicate in _duplicates(element_names):
-        problems.append(f"{name}: {duplicate!r} is defined more than once")
+        problems.append(f"{name}: {spelled(duplicate)} is defined more than once")
     for element in element_names:
         if not _NAME.match(element):
-            problems.append(f"{name}: invalid instance or device name {element!r}")
+            problems.append(
+                f"{name}: invalid instance or device name {spelled(element)}"
+            )
 
     for instance in netlist.instances:
         where = f"{name}/{instance.name}"
         target = modules.get(instance.module)
         if target is None:
-            problems.append(f"{where}: no module named {instance.module!r}")
+            problems.append(f"{where}: no module named {spelled(instance.module)}")
             continue
         if (
             module.kind == circuit_pb2.Module.MANUFACTURABLE
@@ -447,22 +450,24 @@ def _check_netlist(
         ):
             problems.append(
                 f"{where}: manufacturable module instantiates non-manufacturable "
-                f"module {target.name!r}"
+                f"module {spelled(target.name)}"
             )
         ports = [port.name for port in target.ports]
         connected = [connection.port for connection in instance.connections]
         for duplicate in _duplicates(connected):
-            problems.append(f"{where}: port {duplicate!r} is connected more than once")
+            problems.append(
+                f"{where}: port {spelled(duplicate)} is connected more than once"
+            )
         for port in ports:
             if port not in connected:
-                problems.append(f"{where}: port {port!r} is not connected")
+                problems.append(f"{where}: port {spelled(port)} is not connected")
         for connection in instance.connections:
             if connection.port not in ports:
                 problems.append(
-                    f"{where}: module {target.name!r} has no port {connection.port!r}"
+                    f"{where}: module {spelled(target.name)} has no port {spelled(connection.port)}"
                 )
             if connection.net not in nets:
-                problems.append(f"{where}: undeclared net {connection.net!r}")
+                problems.append(f"{where}: undeclared net {spelled(connection.net)}")
 
     for device in netlist.devices:
         where = f"{name}/{device.name}"
@@ -478,7 +483,7 @@ def _check_netlist(
         for terminal, net in devices.terminals(device):
             if net not in nets:
                 problems.append(
-                    f"{where}: terminal {terminal} on undeclared net {net!r}"
+                    f"{where}: terminal {terminal} on undeclared net {spelled(net)}"
                 )
         _check_device(where, device, problems)
 
@@ -512,13 +517,15 @@ def _check_netlist(
             referenced = []
             net = getattr(intent, kind).net
             if net not in nets:
-                problems.append(f"{name}: {kind} refers to unknown net {net!r}")
+                problems.append(f"{name}: {kind} refers to unknown net {spelled(net)}")
             if any(
                 p.name == net
                 and p.role in (circuit_pb2.Port.SUPPLY, circuit_pb2.Port.GROUND)
                 for p in module.ports
             ):
-                problems.append(f"{name}: {kind} net {net!r} is a supply or ground")
+                problems.append(
+                    f"{name}: {kind} net {spelled(net)} is a supply or ground"
+                )
             if (
                 kind == "resistance_critical"
                 and net in nets
@@ -527,7 +534,7 @@ def _check_netlist(
                 )
             ):
                 problems.append(
-                    f"{name}: resistance_critical net {net!r} has no transistor's "
+                    f"{name}: resistance_critical net {spelled(net)} has no transistor's "
                     "source or drain nor a PDK resistor's end on it, whose cuts "
                     "would be drawn as a matched device's; a placed block states "
                     "its own"
@@ -540,7 +547,7 @@ def _check_netlist(
                 placed is None or placed.WhichOneof("kind") != "mosfet"
             ):
                 problems.append(
-                    f"{name}: aging_critical names {device!r}, which is no MOSFET "
+                    f"{name}: aging_critical names {spelled(device)}, which is no MOSFET "
                     "of the module"
                 )
         elif kind == "dummy_switch":
@@ -558,18 +565,18 @@ def _check_netlist(
             device = next((d for d in netlist.devices if d.name == value.device), None)
             if device is None or device.WhichOneof("kind") != "mosfet":
                 problems.append(
-                    f"{name}: forward_biased names {value.device!r}, which isn't "
+                    f"{name}: forward_biased names {spelled(value.device)}, which isn't "
                     "a MOSFET of the module: a placed block states its own"
                 )
             if value.terminal not in ("d", "s"):
                 problems.append(
-                    f"{name}: forward_biased's terminal of {value.device!r} is "
-                    f'{value.terminal!r}; a junction with the body is at "d" '
+                    f"{name}: forward_biased's terminal of {spelled(value.device)} is "
+                    f'{spelled(value.terminal)}; a junction with the body is at "d" '
                     'or "s"'
                 )
             if not value.why.strip():
                 problems.append(
-                    f"{name}: forward_biased of {value.device!r} gives no reason; "
+                    f"{name}: forward_biased of {spelled(value.device)} gives no reason; "
                     "say what forward-biases it"
                 )
         elif kind == "mirror_parasitics":
@@ -582,7 +589,7 @@ def _check_netlist(
             for net in value.nets:
                 if net not in netlist.nets:
                     problems.append(
-                        f"{name}: mirror equality refers to unknown net {net!r}"
+                        f"{name}: mirror equality refers to unknown net {spelled(net)}"
                     )
             problems.extend(
                 f"{name}: {error}"
@@ -600,7 +607,7 @@ def _check_netlist(
             continue
         for member in referenced:
             if member not in members:
-                problems.append(f"{name}: intent refers to unknown {member!r}")
+                problems.append(f"{name}: intent refers to unknown {spelled(member)}")
     for dummy, of in sorted(dummies.items()):
         if len(of) > 1:
             problems.append(
@@ -641,21 +648,21 @@ def problems(package: circuit_pb2.Package) -> list[str]:
     """Returns every rule `package` breaks; empty if it is valid."""
     found: list[str] = []
     for duplicate in _duplicates(module.name for module in package.modules):
-        found.append(f"module {duplicate!r} is defined more than once")
+        found.append(f"module {spelled(duplicate)} is defined more than once")
     modules = {module.name: module for module in package.modules}
     if package.top and package.top not in modules:
-        found.append(f"top module {package.top!r} is not defined")
+        found.append(f"top module {spelled(package.top)} is not defined")
 
     for module in package.modules:
         if not _MODULE.match(module.name):
             found.append(
-                f"invalid module name {module.name!r} (names start with a letter)"
+                f"invalid module name {spelled(module.name)} (names start with a letter)"
             )
         if module.kind == circuit_pb2.Module.KIND_UNSPECIFIED:
             found.append(f"{module.name}: kind is unspecified")
         for duplicate in _duplicates(port.name for port in module.ports):
             found.append(
-                f"{module.name}: port {duplicate!r} is declared more than once"
+                f"{module.name}: port {spelled(duplicate)} is declared more than once"
             )
         _check_complements(module, found)
         body = module.WhichOneof("body")
@@ -685,7 +692,7 @@ def problems(package: circuit_pb2.Package) -> list[str]:
                         image = images.get(net, net)
                         if image not in sensitive:
                             found.append(
-                                f"{module.name}: sensitive net {net!r}'s mirror image {image!r} must be sensitive too"
+                                f"{module.name}: sensitive net {spelled(net)}'s mirror image {spelled(image)} must be sensitive too"
                             )
                     for intent in module.netlist.intents:
                         if intent.HasField("mirror_parasitics"):

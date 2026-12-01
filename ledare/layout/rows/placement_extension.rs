@@ -57,12 +57,6 @@ mod _placement {
         declared::located(&source, text)
     }
 
-    /// Python's repr of `text`, as the crate writes it in its messages.
-    #[pyfunction]
-    fn repr(text: &str) -> String {
-        python_format::repr(text)
-    }
-
     /// `text`'s words, as Python's `text.split()` gives them.
     #[pyfunction]
     fn split(text: &str) -> Vec<&str> {

@@ -301,7 +301,7 @@ fn what_the_statements_check_raises_is_said_at_its_call_as_python_names_it() {
     let shown = crate::testing::rendered(&text, &inputs);
     assert_eq!(
         shown.lines().next(),
-        Some("test.stk.star: the parameters' `single_cuts`: KeyError: \"part 'M9'\""),
+        Some("test.stk.star: the parameters' `single_cuts`: KeyError: 'part \\'M9\\''"),
         "{shown}"
     );
 }

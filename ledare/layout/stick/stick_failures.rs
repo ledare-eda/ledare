@@ -23,8 +23,8 @@
 //! keeping the file's name.
 
 use buffa::{DecodeOptions, Message, MessageName};
+use ledare_literals::quoted;
 use part_rust_proto::ledare::stick::Part;
-use python_format::repr;
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
@@ -131,7 +131,7 @@ impl From<Refused> for Failure {
 pub fn unread(given: &OsStr, class: &str, detail: impl std::fmt::Display) -> Failure {
     let detail = detail.to_string();
     let words = if class == "KeyError" {
-        repr(&detail)
+        quoted(&detail)
     } else {
         detail
     };
@@ -156,7 +156,7 @@ pub fn os_unread(given: &OsStr, path: &OsStr, error: &std::io::Error) -> Failure
         filename: Some(path.as_bytes().to_vec()),
         words: format!(
             "[Errno {errno}] {strerror}: {}",
-            repr(&path.to_string_lossy())
+            quoted(&path.to_string_lossy())
         ),
         strerror: Some(strerror),
         ..Raised::new(given.as_bytes(), os_error(error), "")

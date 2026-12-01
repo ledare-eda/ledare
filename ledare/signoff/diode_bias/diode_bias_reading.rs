@@ -159,7 +159,7 @@ pub fn as_taken(report: &mut Report, taken: &Taken) -> (Vec<String>, Vec<Held>) 
                 "the target gives {}'s own figure of {}, {}, on {}: a block overrides an estimate \
                  with a figure of its own, or takes it",
                 finding.estimate,
-                python_format::repr(&finding.junction),
+                ledare_literals::quoted(&finding.junction),
                 volts(figure),
                 report.pdk
             ));

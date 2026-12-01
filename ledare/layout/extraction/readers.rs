@@ -299,7 +299,7 @@ pub fn float(text: &str) -> Result<f64, Raised> {
     text.parse::<f64>().map_err(|_| {
         Raised::new(
             "ValueError",
-            format!("{} isn't a number", python_format::repr(text)),
+            format!("{} isn't a number", ledare_literals::quoted(text)),
         )
     })
 }

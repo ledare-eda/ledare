@@ -1610,17 +1610,17 @@ fn gaps_held_equal_are_two_adjacent_rows_each() {
     let cases = [
         (
             [("top", "pair"), ("top", "other")],
-            "stated: alike(('top', 'pair'), ('top', 'other'), why=\"the test's subject\"): top \
+            "stated: alike(('top', 'pair'), ('top', 'other'), why='the test\\'s subject'): top \
              and other aren't two adjacent rows of one frame, the first above the second",
         ),
         (
             [("top", "pair"), ("other", "pair")],
-            "stated: alike(('top', 'pair'), ('other', 'pair'), why=\"the test's subject\"): \
+            "stated: alike(('top', 'pair'), ('other', 'pair'), why='the test\\'s subject'): \
              other and pair aren't two adjacent rows of one frame, the first above the second",
         ),
         (
             [("top", "pair"), ("pair", "e")],
-            "stated: alike(('top', 'pair'), ('pair', 'e'), why=\"the test's subject\"): pair \
+            "stated: alike(('top', 'pair'), ('pair', 'e'), why='the test\\'s subject'): pair \
              and e aren't two adjacent rows of one frame, the first above the second",
         ),
     ];

@@ -273,7 +273,7 @@ pub fn as_taken(report: &mut Report, taken: &Taken, events: &mut Vec<Event>) -> 
                     message: format!(
                         "the target gives its own figure of {name}'s {} on {}, which held no item: \
                          remove it",
-                        python_format::repr(figure),
+                        ledare_literals::quoted(figure),
                         report.pdk
                     ),
                     figure: figure.clone(),
@@ -330,7 +330,7 @@ pub fn as_taken(report: &mut Report, taken: &Taken, events: &mut Vec<Event>) -> 
                         "the target gives {}'s own figure of {}, {}, on {pdk}: a block overrides \
                          an estimate with a figure of its own, or takes it",
                         finding.estimate,
-                        python_format::repr(&figure_of(finding)),
+                        ledare_literals::quoted(&figure_of(finding)),
                         volts(figure)
                     ),
                     figure: figure_of(finding),

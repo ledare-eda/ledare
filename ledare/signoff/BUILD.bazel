@@ -35,6 +35,7 @@ rust_library(
     crate_root = "layout_reading.rs",
     tags = ["judges"],
     deps = [
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/signoff/lvs:lvs_report_rust_proto",
         "//ledare/signoff/matching:matching_rules_rust",
@@ -64,7 +65,7 @@ rust_library(
     crate_root = "answers_reading.rs",
     tags = ["judges"],
     deps = [
-        "//ledare:words_rust",
+        "//ledare:literals_rust",
         ":catalogue_rust",
         ":report_rust_proto",
         "//ledare:listing_rust",
@@ -1217,6 +1218,7 @@ rust_library(
     deps = [
         ":readings_rust",
         ":readings_rust_proto",
+        "//ledare:literals_rust",
         "//ledare:os_error_rust",
         "//ledare:python_format_rust",
         "//ledare:runfiles_rust",
@@ -1277,6 +1279,7 @@ rust_library(
     visibility = ["//ledare/signoff:__subpackages__"],
     deps = [
         ":readings_rust_proto",
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
@@ -1555,6 +1558,7 @@ rust_library(
     tags = ["judges"],
     deps = [
         "//ledare:listing_rust",
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
     ],
 )

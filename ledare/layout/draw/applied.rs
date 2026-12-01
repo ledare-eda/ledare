@@ -814,7 +814,7 @@ fn cells(
                         "RowsError",
                         format!(
                             "no row of this placement has contact {}",
-                            python_format::repr(name)
+                            ledare_literals::quoted(name)
                         ),
                     )
                 })?;
@@ -897,7 +897,7 @@ fn pass_pin(
         return Err(Failure::Refused(format!(
             "{} has no port {}",
             module.name,
-            python_format::repr(port)
+            ledare_literals::quoted(port)
         )));
     }
     let pin_layer = inputs
@@ -911,7 +911,7 @@ fn pass_pin(
         return Err(Failure::Refused(format!(
             "{} has no pin layer for {}",
             inputs.tech.pdk().name,
-            python_format::repr(&pin.layer)
+            ledare_literals::quoted(&pin.layer)
         )));
     }
     drawing.cell.pins.push(Pin {
@@ -996,7 +996,7 @@ fn met(
             pins_of
                 .get(name.as_str())
                 .map(|s| (name.clone(), (*s).clone()))
-                .ok_or_else(|| raised(said.block, "KeyError", python_format::repr(name)))
+                .ok_or_else(|| raised(said.block, "KeyError", ledare_literals::quoted(name)))
         };
         let a: Vec<(String, Shape)> = meet.a.iter().map(pin_of).collect::<Result<_, _>>()?;
         let b: Vec<(String, Shape)> = meet.b.iter().map(pin_of).collect::<Result<_, _>>()?;
@@ -1005,7 +1005,7 @@ fn met(
             .iter()
             .chain(&b)
             .filter(|(_, pin)| pin.net != meet.net)
-            .map(|(name, pin)| format!("{name} is on {}", python_format::repr(&pin.net)))
+            .map(|(name, pin)| format!("{name} is on {}", ledare_literals::quoted(&pin.net)))
             .collect();
         for (these, those) in [(&a, &b), (&b, &a)] {
             for (name, pin) in these.iter() {
@@ -1027,7 +1027,7 @@ fn met(
                 said.block,
                 place()?,
                 meet.name,
-                python_format::repr(&meet.net),
+                ledare_literals::quoted(&meet.net),
                 wrong.join("; ")
             )));
         }
@@ -1147,7 +1147,7 @@ fn exclusion_words(members: &[String], why: &str) -> String {
     format!(
         "exclude_fill({}, why={})",
         names.join(", "),
-        python_format::repr(why)
+        ledare_literals::quoted(why)
     )
 }
 

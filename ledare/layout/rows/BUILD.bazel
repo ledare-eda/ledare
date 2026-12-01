@@ -195,6 +195,7 @@ rust_library(
     crate_root = "placed.rs",
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:spacing_rust",
@@ -548,6 +549,7 @@ rust_library(
         ":placed_rust",
         ":placed_rust_proto",
         ":placement_rust_proto",
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
@@ -711,6 +713,7 @@ rust_library(
     deps = [
         ":placement_rust_proto",
         ":rows_rust",
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
@@ -747,9 +750,9 @@ rust_library(
     ],
     crate_root = "stated_parameters.rs",
     deps = [
+        "//ledare:literals_rust",
         "//ledare:parameters_rust_proto",
         "//ledare:python_format_rust",
-        "//ledare:words_rust",
         "//ledare/file_format",
         "//ledare/layout/statements:statements_rust",
         "@crates//:buffa",
@@ -852,6 +855,7 @@ rust_library(
         ":placement_rust_proto",
         ":rows_placing_rust",
         ":stated_parameters",
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
@@ -892,6 +896,7 @@ rust_library(
         ":rows_inputs_rust",
         ":rows_rust",
         ":stated_parameters",
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
@@ -971,6 +976,7 @@ rust_library(
         "//ledare/layout/draw:__pkg__",
     ],
     deps = [
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/layout/model:geometry_rust",
         "//third_party/cpython:portable_hypot",

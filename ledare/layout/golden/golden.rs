@@ -88,7 +88,7 @@ pub fn os_raised(error: &std::io::Error, path: &Path) -> Raised {
         class,
         format!(
             "[Errno {code}] {words}: {}",
-            python_format::repr(&path.to_string_lossy())
+            ledare_literals::quoted(&path.to_string_lossy())
         ),
     )
 }
@@ -124,7 +124,7 @@ fn python_int(text: &str) -> Result<i64, Raised> {
             "ValueError",
             format!(
                 "invalid literal for int() with base 10: {}",
-                python_format::repr(text)
+                ledare_literals::quoted(text)
             ),
         )
     };
@@ -180,7 +180,7 @@ impl Shard {
                     "ValueError",
                     format!(
                         "{name} is {}, which Bazel writes in ASCII digits",
-                        python_format::repr(&text)
+                        ledare_literals::quoted(&text)
                     ),
                 ));
             }
@@ -454,7 +454,7 @@ pub fn one_line(entry: &Golden) -> String {
                 out.push_str("bbox { ");
                 for (name, value) in [("x0", b.x0), ("y0", b.y0), ("x1", b.x1), ("y1", b.y1)] {
                     if let Some(value) = value {
-                        let _ = write!(out, "{name}: {} ", ledare_words::float(value));
+                        let _ = write!(out, "{name}: {} ", ledare_literals::float(value));
                     }
                 }
                 out.push_str("} ");
@@ -712,7 +712,7 @@ impl Tokenizer {
         if text.is_empty() || !matches!(text[0], '"' | '\'') {
             return Err(self.error(format!(
                 "Expected string but found: {}",
-                python_format::repr(&self.token)
+                ledare_literals::quoted(&self.token)
             )));
         }
         if text[0] == '\'' {
@@ -724,7 +724,7 @@ impl Tokenizer {
         if text.len() < 2 || text[text.len() - 1] != text[0] {
             return Err(self.error(format!(
                 "String missing ending quote: {}",
-                python_format::repr(&self.token)
+                ledare_literals::quoted(&self.token)
             )));
         }
         let inner: String = text[1..text.len() - 1].iter().collect();
@@ -765,7 +765,7 @@ impl Tokenizer {
     /// reads as the same.
     fn float(&mut self) -> Result<f64, ParseError> {
         let Some(value) = (self.token.parse::<f64>().ok())
-            .filter(|value| ledare_words::float(*value) == self.token)
+            .filter(|value| ledare_literals::float(*value) == self.token)
         else {
             return Err(self.unwritten(format!(
                 "the float {}: it holds one as Python's repr writes it",
@@ -824,7 +824,7 @@ fn written_text(inner: &str) -> Result<String, String> {
         let spelled: String = chars[start..k].iter().collect();
         let written = escaped(&c.to_string());
         if spelled != written {
-            let character = python_format::repr(&c.to_string());
+            let character = ledare_literals::quoted(&c.to_string());
             return Err(if k - start == 1 {
                 format!("{character} unescaped: it holds it as {written}")
             } else {
@@ -1536,7 +1536,7 @@ fn scalar(kind: SingularKind, value: ValueRef<'_>) -> String {
         ValueRef::I64(value) => value.to_string(),
         ValueRef::U32(value) => value.to_string(),
         ValueRef::U64(value) => value.to_string(),
-        ValueRef::F64(value) => ledare_words::float(value),
+        ValueRef::F64(value) => ledare_literals::float(value),
         ValueRef::F32(value) => {
             if value.is_nan() {
                 return "nan".to_owned();
@@ -1549,7 +1549,7 @@ fn scalar(kind: SingularKind, value: ValueRef<'_>) -> String {
                 })
                 .find(|rounded| *rounded as f32 == value)
                 .expect("nine significant digits read back as any float");
-            ledare_words::float(shortest)
+            ledare_literals::float(shortest)
         }
         ValueRef::String(value) => format!("\"{}\"", escaped(value)),
         ValueRef::Bytes(value) => format!("\"{}\"", escaped_bytes(value)),
@@ -1665,8 +1665,8 @@ fn dump(entries: &[Entry], directory: &Path, out: &mut String) -> Result<(), Rai
                     "ValueError",
                     format!(
                         "{} and {} would both be {file}",
-                        python_format::repr(&known.name),
-                        python_format::repr(&entry.name)
+                        ledare_literals::quoted(&known.name),
+                        ledare_literals::quoted(&entry.name)
                     ),
                 ));
             }

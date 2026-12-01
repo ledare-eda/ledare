@@ -83,7 +83,10 @@ fn enter<'a>(
             let terminals = devices::terminals(device).map_err(|_| {
                 Raised::new(
                     Class::ValueError,
-                    format!("device {} has no kind", python_format::repr(&device.name)),
+                    format!(
+                        "device {} has no kind",
+                        ledare_literals::quoted(&device.name)
+                    ),
                 )
             })?;
             nets.insert(

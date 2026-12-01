@@ -2871,7 +2871,7 @@ fn single_cuts_refused_statements_state_none() {
         (
             single_cuts_stmt(&["bias", "t"], &[], "w"),
             "differential: single_cuts((\"bias\", \"t\"), why='w'): bias already keep single \
-             cuts, by single_cuts(\"bias\", why=\"the test's subject\")",
+             cuts, by single_cuts(\"bias\", why='the test\\'s subject')",
         ),
         (
             single_cuts_stmt(&["x"], &[], "w"),
@@ -2973,13 +2973,13 @@ fn single_cuts_at_vias_refused_statements_state_none() {
             single_cuts_stmt(&["bias"], &[], "w"),
             "differential: single_cuts(\"bias\", why='w'): bias would keep single cuts at every \
              connection, by single_cuts(\"bias\", why='w'), and at the vias that \
-             single_cuts(\"bias\", at=\"v1\", why=\"the test's subject\") names: state a net \
+             single_cuts(\"bias\", at=\"v1\", why='the test\\'s subject') names: state a net \
              whole or by its vias, not both",
         ),
         (
             single_cuts_stmt(&["bias", "t"], &["v0", "v1"], "w"),
             "differential: single_cuts((\"bias\", \"t\"), at=(\"v0\", \"v1\"), why='w'): \
-             single_cuts(\"bias\", at=\"v1\", why=\"the test's subject\") names v1 too",
+             single_cuts(\"bias\", at=\"v1\", why='the test\\'s subject') names v1 too",
         ),
     ] {
         let err = state_on_placed(
@@ -3238,12 +3238,12 @@ fn no_matched_enclosures_refuses_invalid_statements() {
     for (devices, expected) in [
         (
             vec!["M1"],
-            "pair: no_matched_enclosures(\"M1\", why=\"a test's\"): names M1 of the matched group \
+            "pair: no_matched_enclosures(\"M1\", why='a test\\'s'): names M1 of the matched group \
              M1, M2 but not M2, whose cuts are drawn alike: name the group whole",
         ),
         (
             vec!["M3"],
-            "pair: no_matched_enclosures(\"M3\", why=\"a test's\"): M3 is no matched transistor \
+            "pair: no_matched_enclosures(\"M3\", why='a test\\'s'): M3 is no matched transistor \
              or resistor of pair",
         ),
     ] {
@@ -3305,7 +3305,7 @@ fn no_matched_enclosures_refuses_invalid_statements() {
         err,
         (
             "",
-            "pair: no_matched_enclosures(why=\"a test's\"): state the matched devices' least \
+            "pair: no_matched_enclosures(why='a test\\'s'): state the matched devices' least \
              enclosures before anything is drawn, as the rows and the resistors draw by them"
                 .into()
         )
@@ -3327,7 +3327,7 @@ fn no_matched_enclosures_refuses_invalid_statements() {
         err,
         script_unplaced(
             "nme_unheld",
-            "pair: no_matched_enclosures(why=\"a test's\"): sky130A holds no figure for a matched \
+            "pair: no_matched_enclosures(why='a test\\'s'): sky130A holds no figure for a matched \
              device's cuts, so there is nothing to decline",
         )
     );
@@ -3347,7 +3347,7 @@ fn no_matched_enclosures_refuses_invalid_statements() {
         err,
         script_unplaced(
             "nme_unmatched",
-            "unmatched: no_matched_enclosures(why=\"a test's\"): unmatched has no matched \
+            "unmatched: no_matched_enclosures(why='a test\\'s'): unmatched has no matched \
              transistor or resistor, so there is nothing to decline",
         )
     );

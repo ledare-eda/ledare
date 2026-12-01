@@ -95,7 +95,7 @@ fn shown_refuses_what_it_doesnt_read_in_readback_py_s_words() {
         shown(&without_model, "out.show"),
         Err(format!(
             "out.show: line 3: not the block's row of model: {}",
-            python_format::repr(lines[3])
+            ledare_literals::quoted(lines[3])
         ))
     );
     let unended = lines[..lines.len() - 2].join("\n");
@@ -108,7 +108,7 @@ fn shown_refuses_what_it_doesnt_read_in_readback_py_s_words() {
         shown(&short, "out.show"),
         Err(format!(
             "out.show: line 3: not a value of each of the block's instances: {}",
-            python_format::repr(short.split('\n').nth(2).expect("a line"))
+            ledare_literals::quoted(short.split('\n').nth(2).expect("a line"))
         ))
     );
     let word = good.replacen("    nf    1e+0", "    nf    one", 1);
@@ -159,13 +159,13 @@ fn a_finger_at_another_scale_fails_and_shows_the_scale_that_it_had() {
         [
             format!(
                 "seed 0: m1 (nfet.3): delvto {}, where the estimate at scale 1 gives {}",
-                ledare_words::float(own.delvto),
-                ledare_words::float(want)
+                ledare_literals::float(own.delvto),
+                ledare_literals::float(want)
             ),
             format!(
                 "seed 0: m1 (nfet.3): mulu0 {}, where the estimate at scale 1 gives {}",
-                ledare_words::float(own.mulu0),
-                ledare_words::float(mobility)
+                ledare_literals::float(own.mulu0),
+                ledare_literals::float(mobility)
             ),
         ]
     );

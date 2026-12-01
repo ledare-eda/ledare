@@ -55,8 +55,9 @@
 //! (`Edge`), naming the edge, as Python's `Rect` refuses one.
 
 use geometry::Rect;
+use ledare_literals::quoted;
 use portable_hypot::hypot;
-use python_format::{format_g, repr, true_divide, true_divide_wide};
+use python_format::{format_g, true_divide, true_divide_wide};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// The layers of the cell's diffusion, its transistors' and its taps', the
@@ -698,7 +699,7 @@ pub fn unprotected<E>(
             let row = if place.is_empty() {
                 ",".to_owned()
             } else {
-                format!(", in row {},", repr(&place))
+                format!(", in row {},", quoted(&place))
             };
             problems.push(format!(
                 "{cell}: the channel at {at}{row} is {near} um from the {layer} at {b}, \

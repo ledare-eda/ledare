@@ -1141,7 +1141,7 @@ fn stated_gates(
             return Err(Error::Refused(format!(
                 "same_metal {}: statements of the same metal need unique, nonempty names \
                  without a $ prefix",
-                python_format::repr(&m.name)
+                ledare_literals::quoted(&m.name)
             )));
         }
         let coverage = coverage_word(&m.coverage);

@@ -31,7 +31,10 @@ py_library(
         "symmetry.py",
         "validate.py",
     ],
-    deps = ["//ledare/circuit:circuit_py_pb2"],
+    deps = [
+        "//ledare:literals",
+        "//ledare/circuit:circuit_py_pb2",
+    ],
 )
 
 # The grammar of a module of external SPICE's text, which Ledare parses and
@@ -54,6 +57,7 @@ rust_library(
     crate_name = "external_spice",
     crate_root = "external_spice.rs",
     deps = [
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/pdk:pdk_rust_proto",
     ],
@@ -92,6 +96,7 @@ rust_library(
         ":circuit_rust",
         ":circuit_rust_proto",
         ":external_spice_rust",
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
     ],
 )
@@ -304,6 +309,7 @@ rust_library(
     deps = [
         ":circuit_rust_proto",
         ":net_images_rust_proto",
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "@crates//:buffa",
         "@crates//:sha2",

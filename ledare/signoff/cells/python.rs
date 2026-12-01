@@ -16,7 +16,7 @@ pub const PAST_64_BITS: &str = "a coordinate past the 64 bits that a Rect or a T
 
 /// Python's `KeyError` of a str, whose words are the key's `repr`.
 pub fn key_error(key: &str) -> (&'static str, String) {
-    ("KeyError", python_format::repr(key))
+    ("KeyError", ledare_literals::quoted(key))
 }
 
 /// One of the rules' errors as tech.py raised it: a missing rule tech.py's
@@ -123,8 +123,8 @@ impl Failure {
                 "KeyError",
                 format!(
                     "({}, {})",
-                    python_format::repr(path),
-                    python_format::repr(device)
+                    ledare_literals::quoted(path),
+                    ledare_literals::quoted(device)
                 ),
             ),
             Failure::NoModule(name) => key_error(name),

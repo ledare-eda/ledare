@@ -288,6 +288,32 @@ class StatedProblemTest(unittest.TestCase):
         # As nets, it answers, or raises, rather than overflowing the stack.
         self.answer_of(lambda: Widened(cast(Any, deep), 600))
 
+    def test_a_lists_items_are_written_as_pythons_repr_reads_them(self) -> None:
+        # An item whose repr appends to its list, the first time: the list
+        # is read by its places as it is written, as Python's repr reads it,
+        # so both writings hold the item appended.
+        class Grows:
+            def __init__(self, into: list[object]) -> None:
+                self.into = into
+                self.grown = False
+
+            def __repr__(self) -> str:
+                if not self.grown:
+                    self.grown = True
+                    self.into.append(7)
+                return "g"
+
+        value: list[object] = []
+        value.extend([Grows(value), 1])
+        self.assertEqual(
+            self.answer_of(lambda: Widened(("a",), cast(int, value))),
+            (
+                "answered",
+                'width("a", [g, 1, 7]): [g, 1, 7]: a width is a whole number of nm, '
+                "more than 0",
+            ),
+        )
+
     def test_any_iterable_is_read_in_its_order_as_often_as_python_read_it(
         self,
     ) -> None:

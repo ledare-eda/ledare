@@ -225,7 +225,7 @@ pub fn flat_mirror(package: &Package, mirrored: bool) -> Result<FlatMirror, Rais
         }
         let module = modules
             .get(&frame.name)
-            .ok_or_else(|| Raised::new("KeyError", python_format::repr(&frame.name)))?;
+            .ok_or_else(|| Raised::new("KeyError", ledare_literals::quoted(&frame.name)))?;
         let top = frame.name == package.top;
         let (local_nets, local_parts): (Map, Map) = if top && mirrored {
             let nets = symmetry::partial(&modules, &frame.name).map_err(failed)?;

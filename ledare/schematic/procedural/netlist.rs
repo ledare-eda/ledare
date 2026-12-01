@@ -25,7 +25,7 @@ use circuit_rust_proto::ledare::{
     Connection, Device, Instance, Module, Netlist as Body, Package, Port, device, module, port,
 };
 use declarations_rust_proto::ledare::procedural::DeclaredPort;
-use python_format::repr;
+use ledare_literals::quoted;
 
 use crate::intents::Sourced;
 
@@ -125,7 +125,7 @@ impl Netlist {
             return Err(Refused::Caller(format!(
                 "the child that {name} places has no module {}, its top; it is no circuit of the \
                  build's",
-                repr(&child.top)
+                quoted(&child.top)
             )));
         };
         let ports: Vec<&str> = top.ports.iter().map(|port| port.name.as_str()).collect();
@@ -249,7 +249,10 @@ impl Netlist {
     /// once.
     fn check_name(&self, name: &str) -> Result<(), Refused> {
         if !names::is_name(name) {
-            return Err(Refused::Script(format!("invalid part name {}", repr(name))));
+            return Err(Refused::Script(format!(
+                "invalid part name {}",
+                quoted(name)
+            )));
         }
         if self.names.contains(name) {
             return Err(Refused::Script(format!(

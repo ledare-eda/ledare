@@ -339,16 +339,21 @@ port.
    with the cell model's port (Decided 3). It waits.
 4. **The float repr and the str repr, by Decided 1 and 2:**
    - **4a.** The float's format renamed as Ledare's, out of `python_format`;
-     every byte stays. Done: the crate `ledare_words` (ledare/words.rs,
-     `//ledare:words_rust`), its `float` in the place of `float_repr`, which its
-     19 callers outside tests, the probe, the tests and the `_python_format`
+     every byte stays. Done: the crate `ledare_literals` (ledare/literals.rs,
+     `//ledare:literals_rust`), its `float` in the place of `float_repr`, which
+     its 19 callers outside tests, the probe, the tests and the `_python_format`
      binding call; python_format_test.py holds it to Python's `repr`, which
      spells a float alike.
    - **4b.** The str's quoting switched to Ledare's, the printable table,
      `_placement.repr` and its test deleted; its outputs re-recorded and shown
      changed only in the spellings that differ, and in the order of the rows'
      dummies of a net with a quote, which their keys' text decides (above); no
-     current block's output changes.
+     current block's output changes. Done: `ledare_literals::quoted` in the
+     place of `python_format::repr` in the 126 files that called it,
+     python_printable.rs, `_placement.repr` and `test_repr_is_pythons` deleted,
+     their cases ported to literals_tests.rs; the Python's words take the
+     crate's quoting through the extension `ledare._literals` (literals.py),
+     whose `spelled` `_core`'s held value calls too.
 5. **Each registry goes after its own last mirrored method:** `_core`'s as its
    Python methods' callers move to Rust or go, `_placement`'s as the devices',
    the native rows' and the declarations' do. As each empties, the decision's

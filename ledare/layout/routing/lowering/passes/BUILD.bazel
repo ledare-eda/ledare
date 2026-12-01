@@ -34,6 +34,7 @@ rust_library(
     target_compatible_with = NATIVE,
     deps = [
         ":graph_rows_rust",
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout/devices:devices_rust",
@@ -110,6 +111,7 @@ rust_library(
     target_compatible_with = NATIVE,
     deps = [
         ":proofs_rust",
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:margins_rust",
@@ -184,6 +186,7 @@ rust_library(
     target_compatible_with = NATIVE,
     deps = [
         ":graph_order_rust",
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/layout/model:cornered_rust",
         "//ledare/layout/model:cut_connections_rust",
@@ -254,6 +257,7 @@ rust_library(
     target_compatible_with = NATIVE,
     deps = [
         ":least_gaps_rust",
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:spacing_rust",
@@ -323,6 +327,7 @@ rust_library(
         ":graph_order_rust",
         ":graph_rows_rust",
         ":proofs_rust",
+        "//ledare:literals_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:spacing_rust",
         "//ledare/layout/model:tech_rust",
@@ -523,6 +528,7 @@ rust_library(
     deps = [
         ":least_gaps_rust",
         ":proofs_rust",
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout/model:geometry_rust",
@@ -597,6 +603,7 @@ rust_library(
     deps = [
         ":graph_rows_rust",
         ":proofs_rust",
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:tech_rust",
@@ -720,6 +727,7 @@ rust_library(
     target_compatible_with = NATIVE,
     deps = [
         ":sides_rust",
+        "//ledare:literals_rust",
         "//ledare/layout/devices:devices_rust",
         "//ledare/layout/model:end_pads_rust",
         "//ledare/layout/model:geometry_rust",

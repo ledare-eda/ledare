@@ -337,7 +337,7 @@ impl Raising {
         match self {
             Raising::Type(words) => ("TypeError", words),
             Raising::Value(words) => ("ValueError", words),
-            Raising::Key(key) => ("KeyError", python_format::repr(&key)),
+            Raising::Key(key) => ("KeyError", ledare_literals::quoted(&key)),
             Raising::Index(words) => ("IndexError", words),
             Raising::Rules(error) => (error.class().name(), error.to_string()),
             Raising::Again(_) => ("RuntimeError", "an exception of no Python's".to_string()),

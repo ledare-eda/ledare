@@ -294,7 +294,7 @@ pub fn electromigration(
 fn poly_raised(raised: poly_currents_reading::Raised) -> Raised {
     match raised {
         poly_currents_reading::Raised::Key(key) => {
-            Raised::new("KeyError", python_format::repr(&key))
+            Raised::new("KeyError", ledare_literals::quoted(&key))
         }
         other => {
             let (class, said) = other.python();

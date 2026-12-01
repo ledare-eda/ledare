@@ -108,8 +108,9 @@ fn a_rows_code_reads_back_where_it_can() {
         transistors_repr(&spaced),
         "Transistors((\"A\", \"B\"), sd=\"up\", marks=(\"\",))"
     );
-    // A turning of no str, dummies equal to 0 that aren't an int, and a
-    // name with a quote, as Python's repr writes them.
+    // A turning of no str and dummies equal to 0 that aren't an int, as
+    // Python's repr writes them, and a name with a quote, quoted in
+    // Ledare's words.
     let mut odd = transistors(&["A"], None);
     odd.sd = Value::Tuple(vec![Value::from("up")]);
     odd.dummies = Value::Other {
@@ -122,7 +123,7 @@ fn a_rows_code_reads_back_where_it_can() {
     odd.name = "it's".to_string();
     assert_eq!(
         transistors_repr(&odd),
-        "Transistors((\"A\",), sd=('up',), name=\"it's\")"
+        "Transistors((\"A\",), sd=('up',), name='it\\'s')"
     );
     // No turning reads back as a row without one.
     let mut unturned = transistors(&["A"], None);
@@ -581,7 +582,7 @@ fn a_frames_name_is_a_word() {
         check_frame(&Value::from("core"), 0).unwrap_err().0,
         "a frame holds one row or more"
     );
-    assert_eq!(frame_call(&Value::from("a'b")), "frame(\"a'b\")");
+    assert_eq!(frame_call(&Value::from("a'b")), "frame('a\\'b')");
 }
 
 #[test]

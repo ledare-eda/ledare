@@ -29,12 +29,12 @@ use cell_rust_proto::ledare::Rect as RectMessage;
 use circuit_rust_proto::ledare::{Mosfet, Package, device, module};
 use draw_placed_rust_proto::ledare::draw::Placed;
 use geometry::{Rect, regions, union_area};
+use ledare_literals::quoted;
 use pdk_rust_proto::ledare::Pdk;
 use placed_rust_proto::ledare::rows::Rows;
 use placement_rust_proto::ledare::rows::{
     Declarations, DeclaredRow, Placed as PlacedRows, declared_row,
 };
-use python_format::repr;
 use tech::{LeastRows, Tech};
 use techniques::stated_metal::Metal;
 
@@ -280,14 +280,14 @@ fn check(
     // row frame must match the declarations' frames, before checking bands.
     for r in &native_rows.rows {
         if !declared.contains_key(&r.name) {
-            return Err(format!("placed row {} has no declaration", repr(&r.name)));
+            return Err(format!("placed row {} has no declaration", quoted(&r.name)));
         }
     }
     for frame in &native_rows.frames {
         if !declared_frames.contains(frame.name.as_str()) {
             return Err(format!(
                 "placed frame {} has no declaration",
-                repr(&frame.name),
+                quoted(&frame.name),
             ));
         }
     }
@@ -304,8 +304,8 @@ fn check(
             if !declared_frames.contains(r.frame.as_str()) {
                 return Err(format!(
                     "placed row {} names unknown frame {}",
-                    repr(&r.name),
-                    repr(&r.frame),
+                    quoted(&r.name),
+                    quoted(&r.frame),
                 ));
             }
             if let Some(&expected) = declared_row_frame.get(&r.name)
@@ -313,16 +313,16 @@ fn check(
             {
                 return Err(format!(
                     "placed row {} is in frame {}, not declared frame {}",
-                    repr(&r.name),
-                    repr(&r.frame),
-                    repr(expected),
+                    quoted(&r.name),
+                    quoted(&r.frame),
+                    quoted(expected),
                 ));
             }
             if !placed_frames.contains(r.frame.as_str()) {
                 return Err(format!(
                     "placed row {} names missing placed frame {}",
-                    repr(&r.name),
-                    repr(&r.frame),
+                    quoted(&r.name),
+                    quoted(&r.frame),
                 ));
             }
         }
@@ -342,7 +342,7 @@ fn check(
             for r in native_rows.rows.iter().filter(|r| r.frame == frame.name) {
                 let d = declared
                     .get(&r.name)
-                    .ok_or_else(|| format!("placed row {} has no declaration", repr(&r.name)))?;
+                    .ok_or_else(|| format!("placed row {} has no declaration", quoted(&r.name)))?;
                 if cell_row(d).is_some() {
                     cells.push(d);
                 }
@@ -359,8 +359,8 @@ fn check(
             if !r.frame.is_empty() {
                 return Err(format!(
                     "placed row {} names unknown frame {}",
-                    repr(&r.name),
-                    repr(&r.frame),
+                    quoted(&r.name),
+                    quoted(&r.frame),
                 ));
             }
         }
@@ -369,7 +369,7 @@ fn check(
             for r in &native_rows.rows {
                 let d = declared
                     .get(&r.name)
-                    .ok_or_else(|| format!("placed row {} has no declaration", repr(&r.name)))?;
+                    .ok_or_else(|| format!("placed row {} has no declaration", quoted(&r.name)))?;
                 if cell_row(d).is_some() {
                     cells.push(d);
                 }
@@ -515,14 +515,14 @@ fn check(
         for (r, extra) in native_rows.rows.iter().zip(&rows_placed.placed_rows) {
             let d = declared
                 .get(&r.name)
-                .ok_or_else(|| format!("placed row {} has no declaration", repr(&r.name)))?;
+                .ok_or_else(|| format!("placed row {} has no declaration", quoted(&r.name)))?;
             ring_rows.push(techniques::rings::Row {
                 name: &r.name,
                 active: rect_of(extra.active.as_option()),
                 transistors: matches!(d.row.as_ref(), Some(declared_row::Row::Transistors(_))),
             });
         }
-        let mut shown = |name: &str| -> Result<String, String> { Ok(repr(name)) };
+        let mut shown = |name: &str| -> Result<String, String> { Ok(quoted(name)) };
         problems.extend(
             techniques::rings::unringed(&given, &ring_rows, &rings, &mut shown)
                 .map_err(|e| format!("unringed: {e:?}"))?,

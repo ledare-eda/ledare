@@ -253,6 +253,32 @@ py_test(
     ],
 )
 
+# Ledare's literals for Python, the crate `ledare_literals`'s: a name
+# quoted, and a value written as a message writes one, through the extension
+# ledare._literals, which `_core`'s held value calls too, so that the rule
+# is written once. literals.py gives them the Python whose words a Rust copy
+# is held to.
+pyo3_module(
+    name = "literals_extension",
+    srcs = ["literals_extension.rs"],
+    module = "_literals",
+    visibility = ["//visibility:private"],
+    deps = [":literals_rust"],
+)
+
+py_library(
+    name = "literals",
+    srcs = ["literals.py"],
+    deps = [":literals_extension"],
+)
+
+py_test(
+    name = "literals_test",
+    size = "small",
+    srcs = ["literals_test.py"],
+    deps = [":literals"],
+)
+
 # What a block lists for its checks, as a test reads it, in Rust: the crate
 # `listing` (listing.rs), a judge's (proposals/done/layout_in_rust.md, step 16i).
 rust_library(
@@ -266,6 +292,7 @@ rust_library(
     tags = ["judges"],
     deps = [
         ":exceptions_rust_proto",
+        ":literals_rust",
         ":python_format_rust",
         "@crates//:buffa",
     ],
@@ -287,10 +314,7 @@ rust_test(
 # well as the layout.
 rust_library(
     name = "python_format_rust",
-    srcs = [
-        "python_format.rs",
-        "python_printable.rs",
-    ],
+    srcs = ["python_format.rs"],
     crate_name = "python_format",
 )
 
@@ -303,29 +327,29 @@ rust_test(
     crate = ":python_format_rust",
 )
 
-# Ledare's formats of its words, which no toolchain's version changes
-# (decisions/layout_library.md, "Ledare spells a float and quotes a name by
-# formats of its own, ..."): the crate `ledare_words`, a float in every
-# message, golden, deck and textproto. At the root, below every directory,
-# as the circuit, the deck compiler, the layout, sign-off and the spec write
-# it.
+# Ledare's literals, which no toolchain's version changes
+# (decisions/layout_library.md, "Ledare writes floats and names as literals
+# of its own, ..."): the crate `ledare_literals`, a float in every message,
+# golden, deck and textproto, and a name quoted in every message and
+# refusal. At the root, below every directory, as the circuit, the deck
+# compiler, the layout, sign-off and the spec write them.
 rust_library(
-    name = "words_rust",
+    name = "literals_rust",
     srcs = [
-        "words.rs",
-        "words_tests.rs",
+        "literals.rs",
+        "literals_tests.rs",
     ],
-    crate_name = "ledare_words",
-    crate_root = "words.rs",
+    crate_name = "ledare_literals",
+    crate_root = "literals.rs",
 )
 
 rust_test(
-    name = "words_rust_test",
+    name = "literals_rust_test",
     size = "small",
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
-    crate = ":words_rust",
+    crate = ":literals_rust",
 )
 
 # The crates' formats of a float for python_format_test.py, which holds
@@ -337,8 +361,8 @@ pyo3_module(
     module = "_python_format",
     visibility = ["//visibility:private"],
     deps = [
+        ":literals_rust",
         ":python_format_rust",
-        ":words_rust",
     ],
 )
 
@@ -396,7 +420,7 @@ rust_test(
     crate = ":os_error_rust",
 )
 
-# Portable hypot, os_error, Python's formats and Ledare's words reach nothing
+# Portable hypot, os_error, Python's formats and Ledare's literals reach nothing
 # of a directory that reads them, ledare/circuit's, ledare/layout's,
 # ledare/signoff's or ledare/spec's, so that each may read them.
 no_target_test(
@@ -411,10 +435,11 @@ no_target_test(
     programs = [
         ":os_error_rust",
         "//third_party/cpython:portable_hypot",
+        ":literals_extension",
+        ":literals_rust",
         ":python_format_rust",
-        ":words_rust",
     ],
-    why = "os_error, portable_hypot, Python's formats and Ledare's words are low-level helpers shared by layout, sign-off and specs.",
+    why = "os_error, portable_hypot, Python's formats and Ledare's literals are low-level helpers shared by layout, sign-off and specs.",
 )
 
 # The libraries that hold a test's judging code, each tagged `judges`,

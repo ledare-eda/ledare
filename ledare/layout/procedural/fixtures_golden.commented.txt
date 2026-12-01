@@ -15,7 +15,7 @@ after_the_run.stk.star:9:13: the row `spare` is in no `place_rows([...])`: a row
 after_the_run.stk.star:17:5: the terminal `unmet` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
     terminal("unmet", source = "ground.rail")
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-after_the_run.stk.star:18:5: fixture: least_spaces(nets="outn", layers="m3", why="outn's track is dense"): outn's mirror image outp needs the same opt-out on the same layers
+after_the_run.stk.star:18:5: fixture: least_spaces(nets="outn", layers="m3", why='outn\'s track is dense'): outn's mirror image outp needs the same opt-out on the same layers
     least_spaces(nets = ["outn"], layers = ["m3"], why = "outn's track is dense")
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -2635,7 +2635,7 @@ least_spaces_poly_after_place_rows.stk.star:15:5: `least_spaces` of `poly` keeps
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == least_spaces_without_image.stk.star
-least_spaces_without_image.stk.star:16:5: fixture: least_spaces(nets="outp", layers="m2", why="outp's track is dense"): outp's mirror image outn needs the same opt-out on the same layers
+least_spaces_without_image.stk.star:16:5: fixture: least_spaces(nets="outp", layers="m2", why='outp\'s track is dense'): outp's mirror image outn needs the same opt-out on the same layers
     least_spaces(nets = ["outp"], layers = ["m2"], why = "outp's track is dense")
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -3065,7 +3065,7 @@ provenance:
   row.ground: no_end_pads.stk.star:15:9: the bound of the row `ground`, as the rows place it
 
 == no_end_pads_at_before_nets.stk.star
-no_end_pads_at_before_nets.stk.star:31:5: fixture: no_end_pads(nets="tail", layers="m2", why="the tail's track is dense"): no_end_pads(nets="tail", layers="m2", at="tail_middle.via", why="the tail's middle is dense") covers tail's lines on m2 too
+no_end_pads_at_before_nets.stk.star:31:5: fixture: no_end_pads(nets="tail", layers="m2", why='the tail\'s track is dense'): no_end_pads(nets="tail", layers="m2", at="tail_middle.via", why='the tail\'s middle is dense') covers tail's lines on m2 too
     no_end_pads(nets = ["tail"], layers = ["m2"], why = "the tail's track is dense")
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -3193,7 +3193,7 @@ no_end_pads_at_unjoined.stk.star:16:5: the via `alone` is joined to no terminal 
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == no_end_pads_covered.stk.star
-no_end_pads_covered.stk.star:17:5: fixture: no_end_pads(layers=("m2", "m3"), why='every track is dense'): no_end_pads(nets=("outn", "outp"), layers="m2", why="the outputs' tracks are dense") covers outn and outp's lines on m2 too
+no_end_pads_covered.stk.star:17:5: fixture: no_end_pads(layers=("m2", "m3"), why='every track is dense'): no_end_pads(nets=("outn", "outp"), layers="m2", why='the outputs\' tracks are dense') covers outn and outp's lines on m2 too
     no_end_pads(layers = ["m2", "m3"], why = "every track is dense")
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -3316,7 +3316,7 @@ parameters_declined_refused.stk.star: the parameters' `declined`: fixture: no_ma
 parameters_single_cuts_refused.stk.star: the parameters' `single_cuts`: single_cuts("bias", why=''): say why the nets keep single cuts (why=...), which the sign-off table names
 
 == parameters_single_cuts_without_image.stk.star
-parameters_single_cuts_without_image.stk.star: the parameters' `single_cuts`: fixture: single_cuts("outp", why="outp's track has room for one cut"): outp's image under the schematic's symmetry, outn, keeps two cuts: state it too, as mirror images take their cuts alike
+parameters_single_cuts_without_image.stk.star: the parameters' `single_cuts`: fixture: single_cuts("outp", why='outp\'s track has room for one cut'): outp's image under the schematic's symmetry, outn, keeps two cuts: state it too, as mirror images take their cuts alike
 
 == pins_at_no_edge.stk.star
 pins_at_no_edge.stk.star:14:5: the schematic declares no edge for inp, so it promises a parent none: where its pin stands along an edge means nothing; declare edge= on the port, or don't state inp

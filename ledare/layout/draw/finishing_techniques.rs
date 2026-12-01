@@ -103,7 +103,7 @@ pub(crate) fn devices_stop(name: &str, failure: devices::Error) -> Stop {
         devices::Error::Tech(error) => rules_stop(name, error),
         devices::Error::Mos(words) => Stop::RaisedAs("MosError", words),
         devices::Error::Passives(words) => Stop::RaisedAs("PassivesError", words),
-        devices::Error::Key(key) => raised_in(name, "KeyError", &python_format::repr(&key)),
+        devices::Error::Key(key) => raised_in(name, "KeyError", &ledare_literals::quoted(&key)),
         devices::Error::KeyInt(key) => raised_in(name, "KeyError", &key.to_string()),
         devices::Error::Index(words) => raised_in(name, "IndexError", &words),
         other @ (devices::Error::Empty(_) | devices::Error::Value(_)) => {
@@ -133,7 +133,7 @@ pub(crate) fn techniques_stop(name: &str, refusal: techniques::Refusal<Stop>) ->
             "RuntimeError",
             "an unreadable name of a check that reads no names",
         ),
-        R::Key(key) => raised_in(name, "KeyError", &python_format::repr(&key)),
+        R::Key(key) => raised_in(name, "KeyError", &ledare_literals::quoted(&key)),
         R::Arithmetic(failure) => {
             let words = failure.to_string();
             match failure {
@@ -241,7 +241,7 @@ impl Finishing<'_, '_> {
         })
         .map_err(|refusal| match refusal {
             intervening_rows::Refusal::UnknownSide(side) => {
-                self.raised("KeyError", &python_format::repr(&side))
+                self.raised("KeyError", &ledare_literals::quoted(&side))
             }
             intervening_rows::Refusal::Edge(value) => self.raised(
                 "OverflowError",
@@ -664,7 +664,7 @@ impl Finishing<'_, '_> {
                 ),
             })
             .collect();
-        let mut shown = |net: &str| -> Result<String, Stop> { Ok(python_format::repr(net)) };
+        let mut shown = |net: &str| -> Result<String, Stop> { Ok(ledare_literals::quoted(net)) };
         techniques::rings::unringed(&given, &rows, &rings, &mut shown)
             .map_err(|r| self.techniques_refused(r))
     }

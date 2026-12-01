@@ -22,7 +22,8 @@
 
 use std::collections::HashMap;
 
-use python_format::{format_g, format_general, repr};
+use ledare_literals::quoted;
+use python_format::{format_g, format_general};
 use reading::merges::merge;
 use reading::words::{
     Fault, Listed as Known, UNSIMULATED, describe_unsimulated, problems, resting,
@@ -55,7 +56,7 @@ pub fn faulted(fault: Fault) -> String {
     match fault {
         Fault::Quantity(refusal) => refusal.to_string(),
         Fault::Index => "list index out of range".to_string(),
-        Fault::Key(key) => repr(&key),
+        Fault::Key(key) => quoted(&key),
     }
 }
 

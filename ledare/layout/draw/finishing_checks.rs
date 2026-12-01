@@ -32,7 +32,7 @@ impl std::fmt::Display for Exclusion {
             f,
             "exclude_fill({}, why={})",
             names.join(", "),
-            python_format::repr(&self.why)
+            ledare_literals::quoted(&self.why)
         )
     }
 }
@@ -216,7 +216,7 @@ pub(crate) fn raised_in(name: &str, class: &str, words: &str) -> Stop {
 /// ValueError.
 pub(crate) fn latchup_stop(name: &str, refusal: latchup::Refusal) -> Stop {
     match refusal {
-        latchup::Refusal::NoRow(row) => raised_in(name, "KeyError", &python_format::repr(&row)),
+        latchup::Refusal::NoRow(row) => raised_in(name, "KeyError", &ledare_literals::quoted(&row)),
         latchup::Refusal::NoBound => {
             Stop::RaisedAs("ValueError", "no rectangles to bound".to_string())
         }
@@ -351,7 +351,7 @@ impl Finishing<'_, '_> {
                 let bbox = self.bbox()?;
                 pinning::misplaced(&pins, &bbox, &edges, &positions).map_err(
                     |pinning::UnknownEdge(word)| {
-                        self.raised("KeyError", &python_format::repr(&word))
+                        self.raised("KeyError", &ledare_literals::quoted(&word))
                     },
                 )
             }

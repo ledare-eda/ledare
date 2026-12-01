@@ -33,8 +33,8 @@ use buffa::{DecodeOptions, Message, MessageName};
 use cell_tree::{Refusal, Tree};
 use circuit_rust_proto::ledare::Package;
 use descriptor_answers_rust_proto::ledare::DescriptorAnswers;
+use ledare_literals::quoted;
 use pdk_rust_proto::ledare::Pdk;
-use python_format::repr;
 use readings_rust_proto::ledare::PoolReadings;
 use signoff_command::{Help, Option_, Refused, Stored, Style, Table, parse_table, refusal_table};
 use signoff_readings::{Class, PoolPart, Raised};
@@ -445,7 +445,7 @@ pub fn uncovered(error: &str, limits: &Limits) -> Result<String, Raised> {
     let celsius = number.parse::<f64>().map_err(|_| {
         Raised::new(
             Class::ValueError,
-            format!("{} isn't a number", repr(number)),
+            format!("{} isn't a number", quoted(number)),
         )
     })?;
     let mut names: Vec<&str> = limits
@@ -659,7 +659,7 @@ pub fn failed(raised: &Raised) -> String {
     // A KeyError's words are its key's repr, as Python's str() of it gives
     // them; the crates' KeyError holds the key itself, a str.
     let words = match raised.class {
-        Class::KeyError => repr(&raised.words),
+        Class::KeyError => quoted(&raised.words),
         Class::StopIteration if raised.words.is_empty() => return raised.class.traceback(),
         _ => raised.words.clone(),
     };

@@ -11,8 +11,8 @@ use std::collections::BTreeSet;
 use buffa::Message;
 use exact::Ordered;
 use graph_rust_proto::ledare::routing::{Node, Via};
+use ledare_literals::quoted;
 use pdk_rust_proto::ledare::Pdk;
-use python_format::repr;
 
 use super::*;
 
@@ -85,7 +85,7 @@ fn w(d: &Wide) -> String {
         d.before,
         d.after,
         d.distance,
-        repr(&d.reason),
+        quoted(&d.reason),
         d.names.join(", ")
     )
 }
@@ -117,7 +117,7 @@ fn row_text(r: &Row) -> String {
         "{} [{}, {upper}] {} [{}]",
         terms.join(" "),
         r.lower,
-        repr(&r.reason),
+        quoted(&r.reason),
         r.names.join(", ")
     )
 }
@@ -133,9 +133,9 @@ fn edge_text(e: &constraints::Edge) -> String {
         e.before,
         e.after,
         e.distance,
-        repr(&e.reason),
+        quoted(&e.reason),
         e.names.join(", "),
-        repr(&e.source)
+        quoted(&e.source)
     )
 }
 

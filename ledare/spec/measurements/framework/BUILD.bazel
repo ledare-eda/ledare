@@ -95,6 +95,7 @@ rust_library(
     visibility = ["//visibility:private"],
     deps = [
         ":prepared_session",
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/sim/compile",
         "//ledare/sim/compile:compile_rust_proto",

@@ -230,7 +230,7 @@ pub fn g13_line(
     let of = G13
         .iter()
         .find(|of| of.kind == kind)
-        .ok_or_else(|| python_format::repr(kind))?;
+        .ok_or_else(|| ledare_literals::quoted(kind))?;
     let (by, checked) = relaxed_by("Ledare's G13 check", percent, of.least, source);
     let findings: Vec<&G13LineFinding> = report
         .g13_lines
@@ -328,7 +328,7 @@ pub fn rows_line(
     let (_, key, title, least) = ROWS
         .iter()
         .find(|(of, _, _, _)| *of == layer)
-        .ok_or_else(|| python_format::repr(layer))?;
+        .ok_or_else(|| ledare_literals::quoted(layer))?;
     let (by, checked) = relaxed_by("Ledare's rows", percent, least, source);
     let mut paths: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
     for stated in &report.stated_least_rows {

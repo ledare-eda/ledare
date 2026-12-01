@@ -70,8 +70,8 @@ where
             // ngspice names a port's node as the module's parent does.
             return Err(format!(
                 "probe {}: {} is a port of {}; probe the net that it is connected to",
-                python_format::repr(probe),
-                python_format::repr(&joined),
+                ledare_literals::quoted(probe),
+                ledare_literals::quoted(&joined),
                 module.name
             ));
         }
@@ -99,9 +99,9 @@ where
                 }
                 return Err(format!(
                     "probe {}: {} has no net {}",
-                    python_format::repr(probe),
+                    ledare_literals::quoted(probe),
                     module.name,
-                    python_format::repr(&joined)
+                    ledare_literals::quoted(&joined)
                 ));
             }
             Some(module::Body::Netlist(netlist)) => {
@@ -109,7 +109,7 @@ where
                     if path.is_empty() {
                         return Err(format!(
                             "probe {} is not inside an instance; the testbench's own nets are always saved",
-                            python_format::repr(probe)
+                            ledare_literals::quoted(probe)
                         ));
                     }
                     let mut vector_parts = path;
@@ -123,17 +123,17 @@ where
                 let Some(instance) = netlist.instances.iter().find(|i| i.name == *part) else {
                     return Err(format!(
                         "probe {}: {} has no instance {} or net {}",
-                        python_format::repr(probe),
+                        ledare_literals::quoted(probe),
                         module.name,
-                        python_format::repr(part),
-                        python_format::repr(&joined)
+                        ledare_literals::quoted(part),
+                        ledare_literals::quoted(&joined)
                     ));
                 };
                 path.push(format!("x{part}"));
                 module = *modules.get(instance.module.as_str()).ok_or_else(|| {
                     format!(
                         "probe {}: the testbench has no module {:?}",
-                        python_format::repr(probe),
+                        ledare_literals::quoted(probe),
                         instance.module
                     )
                 })?;
@@ -141,17 +141,17 @@ where
             None => {
                 return Err(format!(
                     "probe {}: {} has no instance {} or net {}",
-                    python_format::repr(probe),
+                    ledare_literals::quoted(probe),
                     module.name,
-                    python_format::repr(part),
-                    python_format::repr(&joined)
+                    ledare_literals::quoted(part),
+                    ledare_literals::quoted(&joined)
                 ));
             }
         }
     }
     Err(format!(
         "probe {} is an instance, not a net",
-        python_format::repr(probe)
+        ledare_literals::quoted(probe)
     ))
 }
 

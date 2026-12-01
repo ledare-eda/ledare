@@ -16,8 +16,8 @@ use std::collections::BTreeSet;
 
 use exact::Ordered;
 use geometry::Rect;
+use ledare_literals::quoted;
 use placed::{Align, Gap, MatchedGroup, PlacedChannels, Reach, Stepped};
-use python_format::repr;
 use shapes::Shape;
 
 /// What a native row's object is of its row (`Role`).
@@ -332,8 +332,8 @@ impl Rows {
                  the rows as one stack, whose gaps pair neighbours of one frame",
                 pair[0].name,
                 pair[1].name,
-                repr(&pair[0].frame),
-                repr(&pair[1].frame)
+                quoted(&pair[0].frame),
+                quoted(&pair[1].frame)
             )),
         }
     }

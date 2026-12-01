@@ -263,6 +263,7 @@ py_library(
         ":cells",
         ":errors",
         ":statements_py_pb2",
+        "//ledare:literals",
         "//ledare:parameters_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//third_party/python:protobuf",
@@ -468,8 +469,11 @@ pyo3_module(
     srcs = ["core_extension.rs"],
     module = "_core",
     # `Rect.proto` makes cell.proto's message, of the class that it imports
-    # by its name.
-    py_deps = [":cell_py_pb2"],
+    # by its name, and a held value is written by `ledare.literals.spelled`.
+    py_deps = [
+        ":cell_py_pb2",
+        "//ledare:literals",
+    ],
     deps = [
         ":cell_rust_proto",
         "//ledare:python_format_rust",
@@ -969,6 +973,7 @@ rust_library(
     crate_name = "eda",
     crate_root = "eda.rs",
     deps = [
+        "//ledare:literals_rust",
         "//ledare:os_error_rust",
         "//ledare:python_format_rust",
         "//ledare:runfiles_rust",

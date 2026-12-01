@@ -446,7 +446,7 @@ pub fn on_nets<'d>(nets: &dyn NetNames, devices: &'d [Placed]) -> Result<Vec<OnN
                 Class::ValueError,
                 format!(
                     "device {} has no kind",
-                    python_format::repr(&placed.device.name)
+                    ledare_literals::quoted(&placed.device.name)
                 ),
             )
         })?;

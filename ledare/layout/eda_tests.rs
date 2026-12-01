@@ -199,7 +199,7 @@ fn the_loaded_cell_is_the_one_that_magic_printed() {
     assert_eq!(
         loaded_cell(&lines(&["TOPS it's"]), gds),
         Err(ToolError(
-            "/w/c.gds must have one top cell, not \"it's\"".to_string()
+            "/w/c.gds must have one top cell, not 'it\\'s'".to_string()
         ))
     );
     assert_eq!(

@@ -1016,7 +1016,7 @@ fn a_pairs_relations_are_relaxed_by_as_little_as_the_differences_allow() {
             _ => "'top_to_bottom'",
         };
         let items = |names: &[String]| {
-            let each: Vec<String> = names.iter().map(|n| python_format::repr(n)).collect();
+            let each: Vec<String> = names.iter().map(|n| ledare_literals::quoted(n)).collect();
             format!("({})", each.join(", "))
         };
         found.push(format!(
@@ -1038,7 +1038,7 @@ fn a_pairs_relations_are_relaxed_by_as_little_as_the_differences_allow() {
                     .map(|(z, o)| {
                         format!(
                             "({}, {}, {})",
-                            python_format::repr(z),
+                            ledare_literals::quoted(z),
                             direction(o),
                             items(&o.items)
                         )
@@ -1052,14 +1052,14 @@ fn a_pairs_relations_are_relaxed_by_as_little_as_the_differences_allow() {
             let terms: Vec<String> = r
                 .terms
                 .iter()
-                .map(|(n, k)| format!("({}, {k})", python_format::repr(n)))
+                .map(|(n, k)| format!("({}, {k})", ledare_literals::quoted(n)))
                 .collect();
             let upper = r.upper.map_or("None".to_string(), |u| u.to_string());
             found.push(format!(
                 "row ({}) [{}, {upper}] {} {}",
                 terms.join(", "),
                 r.lower,
-                python_format::repr(&r.reason),
+                ledare_literals::quoted(&r.reason),
                 items(&r.names)
             ));
         }

@@ -7,7 +7,7 @@
 //! repr; the whitespace that `str.split()` splits at; and a frame name's word
 //! characters.
 
-use python_format::repr;
+use ledare_literals::quoted;
 
 /// An argument of a declaration as Python gave it, which a check may find
 /// to be of the wrong type: so that a problem writes it as the code that
@@ -46,7 +46,7 @@ impl Value {
     /// The value as Python's repr writes it.
     pub fn repr(&self) -> String {
         self.written(|value| match value {
-            Value::Str(text) => repr(text),
+            Value::Str(text) => quoted(text),
             other => other.leaf_code(),
         })
     }
@@ -209,14 +209,15 @@ impl<T: Into<Value>> From<Option<T>> for Value {
     }
 }
 
-/// `text` as a string literal: in double quotes unless it holds some, and
-/// else as Python's repr writes it.
+/// `text` as a string literal: in double quotes unless it holds some, with
+/// its backslashes and the ASCII controls and DEL escaped as Ledare quotes
+/// them, a single quote as it is; and else quoted in Ledare's words.
 pub fn quote(text: &str) -> String {
-    let literal = repr(text);
-    if literal.starts_with('\'') && !text.contains('"') {
-        return format!("\"{}\"", &literal[1..literal.len() - 1]);
+    if text.contains('"') {
+        return quoted(text);
     }
-    literal
+    let literal = quoted(text).replace("\\'", "'");
+    format!("\"{}\"", &literal[1..literal.len() - 1])
 }
 
 /// The code of a tuple of `items`, themselves code.
@@ -232,9 +233,9 @@ pub fn list(items: Vec<String>) -> String {
     format!("[{}]", items.join(", "))
 }
 
-/// The code of a tuple of strs, as Python's repr writes it.
+/// The code of a tuple of strs, each quoted in Ledare's words.
 pub fn strs_repr(items: &[String]) -> String {
-    tuple(items.iter().map(|item| repr(item)).collect())
+    tuple(items.iter().map(|item| quoted(item)).collect())
 }
 
 /// The code of a tuple of strs, each in double quotes unless it holds some.

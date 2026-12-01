@@ -33,10 +33,10 @@ use circuit::modules::Modules;
 use circuit::symmetry::{self, Choices, Map};
 use circuit::{Missing, intents};
 use circuit_rust_proto::ledare::{Module, Package, PdkResistor, device, match_group, module};
+use ledare_literals::quoted;
 use part_rust_proto::ledare::stick::Part;
 use pdk_rust_proto::ledare::Pdk;
 use placement_rust_proto::ledare::rows::{self as message, Declarations, PlaceRequest};
-use python_format::repr;
 use rows::declarations::{
     CellRow, Resistors, instance_images, located, resistor_images, resistors_repr,
 };
@@ -626,9 +626,9 @@ fn turned(
         // The nets at the top and the bottom of resistor `name`, or at its
         // left end and its right where it lies across.
         let ends = |name: &str| -> Result<(String, String), Failure> {
-            let r = resistors
-                .get(name)
-                .ok_or_else(|| Failure::Circuit(symmetry::Failure::Missing(Missing(repr(name)))))?;
+            let r = resistors.get(name).ok_or_else(|| {
+                Failure::Circuit(symmetry::Failure::Missing(Missing(quoted(name))))
+            })?;
             let a_first = match quarter(name) {
                 Some(angle) => angle == 90,
                 None => !row.flipped_names.iter().any(|f| f == name),

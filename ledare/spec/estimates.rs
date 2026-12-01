@@ -195,7 +195,7 @@ impl Estimate {
                 "an estimate in {} has its unit, which {} would replace: a unit is stated of an \
                  estimate of a number",
                 self.0.unit,
-                python_format::repr(unit)
+                ledare_literals::quoted(unit)
             )));
         }
         quantity::check_unit(unit)?;

@@ -24,7 +24,7 @@ use circuit_rust_proto::ledare::{
     Device, DummySwitch, MatchGroup, Module, Mosfet, Netlist, Package, Polarity, device, intent,
     module, port,
 };
-use python_format::repr;
+use ledare_literals::quoted;
 
 use crate::Unsupported;
 use crate::devices::{self, Kind};
@@ -256,7 +256,7 @@ fn unit(found: &Device) -> Result<Vec<(&'static str, String)>, Unsupported> {
     let Some(value) = &found.kind else {
         return Err(Unsupported(format!(
             "device {} has no kind",
-            repr(&found.name)
+            quoted(&found.name)
         )));
     };
     match value {
@@ -534,7 +534,7 @@ fn check_dummy_switch(
                     None => {
                         return Err(Unsupported(format!(
                             "device {} has no kind",
-                            repr(&device.name)
+                            quoted(&device.name)
                         )));
                     }
                 },
@@ -736,17 +736,17 @@ fn check_netlist(
     for net in duplicates(netlist.nets.iter().map(String::as_str)) {
         problems.push(format!(
             "{name}: net {} is declared more than once",
-            repr(net)
+            quoted(net)
         ));
     }
     for net in &netlist.nets {
         if !names::is_net_name(net) {
-            problems.push(format!("{name}: invalid net name {}", repr(net)));
+            problems.push(format!("{name}: invalid net name {}", quoted(net)));
         }
     }
     for port in &module.ports {
         if !nets.contains(port.name.as_str()) {
-            problems.push(format!("{name}: port {} has no net", repr(&port.name)));
+            problems.push(format!("{name}: port {} has no net", quoted(&port.name)));
         }
     }
 
@@ -759,14 +759,14 @@ fn check_netlist(
     for duplicate in duplicates(element_names.iter().copied()) {
         problems.push(format!(
             "{name}: {} is defined more than once",
-            repr(duplicate)
+            quoted(duplicate)
         ));
     }
     for element in &element_names {
         if !names::is_name(element) {
             problems.push(format!(
                 "{name}: invalid instance or device name {}",
-                repr(element)
+                quoted(element)
             ));
         }
     }
@@ -777,14 +777,14 @@ fn check_netlist(
         let Some(target) = modules.get(&instance.module) else {
             problems.push(format!(
                 "{place}: no module named {}",
-                repr(&instance.module)
+                quoted(&instance.module)
             ));
             continue;
         };
         if manufacturable && target.kind != module::Kind::MANUFACTURABLE {
             problems.push(format!(
                 "{place}: manufacturable module instantiates non-manufacturable module {}",
-                repr(&target.name)
+                quoted(&target.name)
             ));
         }
         let ports: Vec<&str> = target.ports.iter().map(|port| port.name.as_str()).collect();
@@ -796,24 +796,27 @@ fn check_netlist(
         for duplicate in duplicates(connected.iter().copied()) {
             problems.push(format!(
                 "{place}: port {} is connected more than once",
-                repr(duplicate)
+                quoted(duplicate)
             ));
         }
         for port in &ports {
             if !connected.contains(port) {
-                problems.push(format!("{place}: port {} is not connected", repr(port)));
+                problems.push(format!("{place}: port {} is not connected", quoted(port)));
             }
         }
         for connection in &instance.connections {
             if !ports.contains(&connection.port.as_str()) {
                 problems.push(format!(
                     "{place}: module {} has no port {}",
-                    repr(&target.name),
-                    repr(&connection.port)
+                    quoted(&target.name),
+                    quoted(&connection.port)
                 ));
             }
             if !nets.contains(connection.net.as_str()) {
-                problems.push(format!("{place}: undeclared net {}", repr(&connection.net)));
+                problems.push(format!(
+                    "{place}: undeclared net {}",
+                    quoted(&connection.net)
+                ));
             }
         }
     }
@@ -836,7 +839,7 @@ fn check_netlist(
             if !nets.contains(net) {
                 problems.push(format!(
                     "{place}: terminal {terminal} on undeclared net {}",
-                    repr(net)
+                    quoted(net)
                 ));
             }
         }
@@ -915,7 +918,7 @@ fn check_netlist(
                 {
                     problems.push(format!(
                         "{name}: aging_critical names {}, which is no MOSFET of the module",
-                        repr(device)
+                        quoted(device)
                     ));
                 }
                 vec![device]
@@ -945,22 +948,22 @@ fn check_netlist(
                     problems.push(format!(
                         "{name}: forward_biased names {}, which isn't a MOSFET of the module: a \
                          placed block states its own",
-                        repr(&value.device)
+                        quoted(&value.device)
                     ));
                 }
                 if value.terminal != "d" && value.terminal != "s" {
                     problems.push(format!(
                         "{name}: forward_biased's terminal of {} is {}; a junction with the body \
                          is at \"d\" or \"s\"",
-                        repr(&value.device),
-                        repr(&value.terminal)
+                        quoted(&value.device),
+                        quoted(&value.terminal)
                     ));
                 }
                 // `not value.why.strip()`.
                 if value.why.chars().all(python_format::is_space) {
                     problems.push(format!(
                         "{name}: forward_biased of {} gives no reason; say what forward-biases it",
-                        repr(&value.device)
+                        quoted(&value.device)
                     ));
                 }
                 vec![value.device.as_str()]
@@ -975,7 +978,7 @@ fn check_netlist(
                     if !netlist.nets.contains(net) {
                         problems.push(format!(
                             "{name}: mirror equality refers to unknown net {}",
-                            repr(net)
+                            quoted(net)
                         ));
                     }
                 }
@@ -994,7 +997,10 @@ fn check_netlist(
         };
         for member in referenced {
             if !members.contains(member) {
-                problems.push(format!("{name}: intent refers to unknown {}", repr(member)));
+                problems.push(format!(
+                    "{name}: intent refers to unknown {}",
+                    quoted(member)
+                ));
             }
         }
     }
@@ -1037,13 +1043,13 @@ fn check_classified(
     if !nets.contains(net) {
         problems.push(format!(
             "{name}: {kind} refers to unknown net {}",
-            repr(net)
+            quoted(net)
         ));
     }
     if is_supply(module, net) {
         problems.push(format!(
             "{name}: {kind} net {} is a supply or ground",
-            repr(net)
+            quoted(net)
         ));
     }
     if kind == "resistance_critical"
@@ -1057,7 +1063,7 @@ fn check_classified(
             "{name}: resistance_critical net {} has no transistor's source or drain nor a PDK \
              resistor's end on it, whose cuts would be drawn as a matched device's; a placed \
              block states its own",
-            repr(net)
+            quoted(net)
         ));
     }
 }
@@ -1127,8 +1133,8 @@ fn check_pairs(
             problems.push(format!(
                 "{}: sensitive net {}'s mirror image {} must be sensitive too",
                 module.name,
-                repr(net),
-                repr(image)
+                quoted(net),
+                quoted(image)
             ));
         }
     }
@@ -1160,12 +1166,15 @@ pub fn problems(package: &Package) -> Result<Vec<String>, Unsupported> {
     for duplicate in duplicates(package.modules.iter().map(|module| module.name.as_str())) {
         found.push(format!(
             "module {} is defined more than once",
-            repr(duplicate)
+            quoted(duplicate)
         ));
     }
     let modules = Modules::of(package);
     if !package.top.is_empty() && modules.get(&package.top).is_none() {
-        found.push(format!("top module {} is not defined", repr(&package.top)));
+        found.push(format!(
+            "top module {} is not defined",
+            quoted(&package.top)
+        ));
     }
 
     for module in &package.modules {
@@ -1173,7 +1182,7 @@ pub fn problems(package: &Package) -> Result<Vec<String>, Unsupported> {
         if !names::is_module_name(name) {
             found.push(format!(
                 "invalid module name {} (names start with a letter)",
-                repr(name)
+                quoted(name)
             ));
         }
         if module.kind == module::Kind::KIND_UNSPECIFIED {
@@ -1182,7 +1191,7 @@ pub fn problems(package: &Package) -> Result<Vec<String>, Unsupported> {
         for duplicate in duplicates(module.ports.iter().map(|port| port.name.as_str())) {
             found.push(format!(
                 "{name}: port {} is declared more than once",
-                repr(duplicate)
+                quoted(duplicate)
             ));
         }
         check_complements(module, &mut found);

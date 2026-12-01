@@ -41,11 +41,12 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use circuit_rust_proto::ledare::Mosfet;
 use devices::passives::{self, Capacitor, Diode, Drawing, Resistor};
 use devices::{Rect, Shape, mos, primitives};
+use ledare_literals::quoted;
 use placed::{
     Align, Apart, Edges, Gap, MatchedGroup, MatchedMember, PlacedChannels, Reach, StepReach,
     Stepped,
 };
-use python_format::{format_fixed, format_g, repr, true_divide};
+use python_format::{format_fixed, format_g, true_divide};
 use tech::{LeastRows, Tech};
 
 use crate::checking::{self, Devices, Problem};
@@ -797,9 +798,9 @@ fn holes(tech: &Tech, planned: &[planning::Row]) -> Result<()> {
                      substrate's, which needs an n-well with a hole in it, and {name}'s \
                      deck allows a hole in an n-well only over a deep n-well ({rule}): \
                      leave the second ring out on {name}",
-                    repr(&row.ring),
+                    quoted(&row.ring),
                     row.net,
-                    repr(&row.around),
+                    quoted(&row.around),
                 ),
             )));
         }
@@ -2195,7 +2196,7 @@ fn described(
     if !widths.is_empty() {
         let items: Vec<String> = widths
             .iter()
-            .map(|(n, w)| format!("{}: {w}", repr(n)))
+            .map(|(n, w)| format!("{}: {w}", quoted(n)))
             .collect();
         tail.push(format!("rail widths (nm): {{{}}}", items.join(", ")));
     }
@@ -2324,8 +2325,8 @@ pub(crate) fn wrong_frame_gap(left: &str, right: &str, gap: &StatedGap) -> Strin
     format!(
         "place_frames: the gap between frames {} and {} is {}; a gap between frames is a \
          nonnegative whole number of nm, pinned, or at least one (auto, at_least(n))",
-        repr(left),
-        repr(right),
+        quoted(left),
+        quoted(right),
         gap.repr()
     )
 }
@@ -2360,14 +2361,14 @@ fn place_frame(
             ));
         }
         if !names.insert(name.clone()) {
-            return refused(format!("{what} repeats row name {}", repr(&name)));
+            return refused(format!("{what} repeats row name {}", quoted(&name)));
         }
         if let Native::Cell(CellRow::Transistors(t)) = row
             && t.sd == Value::None
         {
             return refused(format!(
                 "row {}: {what} requires sd='up' or sd='down'",
-                repr(&name)
+                quoted(&name)
             ));
         }
     }
@@ -2496,7 +2497,7 @@ fn place_frame(
             };
             return refused(format!(
                 "{what} rail_widths names {}, which is no tap row's name ({listed})",
-                repr(name)
+                quoted(name)
             ));
         }
         let nm = match width.int() {
@@ -2505,7 +2506,7 @@ fn place_frame(
                 return refused(format!(
                     "{what} rail_widths gives {} {}: a rail's width is a whole number of \
                      nanometres",
-                    repr(name),
+                    quoted(name),
                     width.repr()
                 ));
             }
@@ -3221,7 +3222,7 @@ fn ringless(rows: &[Native]) -> Placing<()> {
                     "{}: it stands in ring {}, between its tap rows, and a ring surrounds rows \
                      of transistors and taps alone: put it outside the ring",
                     row.code(),
-                    repr(ring)
+                    quoted(ring)
                 ),
             ));
         }
@@ -3650,7 +3651,7 @@ fn frames_placed(
         .filter(|n| names.iter().filter(|m| *m == n).count() > 1)
         .collect();
     if let Some(first) = twice.iter().next() {
-        return refused(format!("place_frames repeats frame name {}", repr(first)));
+        return refused(format!("place_frames repeats frame name {}", quoted(first)));
     }
     // The frames' facing, here and in a lowering that places them again,
     // reads the rows' shapes, of which a row of cells has none; and a meet
@@ -3670,7 +3671,7 @@ fn frames_placed(
             "place_frames: frame {} holds a row of cells, which frames side by side don't \
              place yet, as how near they stand reads the rows' shapes, of which the cells' are \
              none: place a row of cells in one frame's rows (place_rows)",
-            repr(&f.name)
+            quoted(&f.name)
         ));
     }
     unique_rows(&frames)?;
@@ -3721,7 +3722,7 @@ fn frames_placed(
             };
             return refused(format!(
                 "place_frames rail_widths names {}, which is no tap row's name ({listed})",
-                repr(name)
+                quoted(name)
             ));
         }
     }
@@ -3753,7 +3754,7 @@ fn frames_placed(
                     Some(&defaulted),
                     &own,
                     &[],
-                    &format!("frame {}", repr(&f.name)),
+                    &format!("frame {}", quoted(&f.name)),
                     &f.name,
                     k,
                 )
@@ -3765,7 +3766,7 @@ fn frames_placed(
                 None,
                 &own,
                 &[],
-                &format!("frame {}", repr(&f.name)),
+                &format!("frame {}", quoted(&f.name)),
                 &f.name,
                 k,
             ),
@@ -3793,7 +3794,7 @@ fn frames_placed(
         let dx = match apart {
             Some(apart) => {
                 let dx = stacking::reached(wide(start) + wide(apart[k - 1]), "a frame")?;
-                let between = format!("frames {} and {}", repr(names[k - 1]), repr(names[k]));
+                let between = format!("frames {} and {}", quoted(names[k - 1]), quoted(names[k]));
                 checked_apart(
                     given,
                     &moved,
@@ -3856,9 +3857,9 @@ fn unique_rows(frames: &[Frame]) -> Placing<()> {
                     return refused(format!(
                         "place_frames places row {} in frames {} and {}: a row's name is \
                          unique across the frames, as a picture names the rows by them",
-                        repr(&name),
-                        repr(&had),
-                        repr(&f.name)
+                        quoted(&name),
+                        quoted(&had),
+                        quoted(&f.name)
                     ));
                 }
             }
@@ -3868,8 +3869,8 @@ fn unique_rows(frames: &[Frame]) -> Placing<()> {
                     return refused(format!(
                         "place_frames draws {device} in frames {} and {}; a resistor or a \
                          capacitor is drawn once",
-                        repr(&had),
-                        repr(&f.name)
+                        quoted(&had),
+                        quoted(&f.name)
                     ));
                 }
             }
@@ -3917,8 +3918,8 @@ fn named_rows(frames: &[Frame], align: &Value) -> Placing<Vec<String>> {
                 .collect();
             return refused(format!(
                 "place_frames align={shown}: frame {} has no row {} (its rows are {}): {takes}",
-                repr(&f.name),
-                repr(name),
+                quoted(&f.name),
+                quoted(name),
                 listed.join(", ")
             ));
         }
@@ -3956,8 +3957,8 @@ fn rail_middles(
                 "place_frames align={}: row {} of frame {} has no rail; frames align at named \
                  rows' rails, a tap row's or a resistor row's tap's",
                 align.repr(),
-                repr(name),
-                repr(&f.name)
+                quoted(name),
+                quoted(&f.name)
             ));
         };
         let rail = rail.shape.rect;
@@ -4194,7 +4195,7 @@ fn merged(
     for ((f, native), &dx) in frames.iter().zip(&placed).zip(offsets) {
         lines.push(format!(
             "frame {}, its axis at x = {} um:",
-            repr(&f.name),
+            quoted(&f.name),
             format_g(true_divide(dx, 1000))
         ));
         lines.push(described(

@@ -97,7 +97,7 @@ pub fn declared_problem<H: AsRef<str>>(
     format!(
         "{target}'s unchecked names {OPT_OUT} ({}){follows}, but its spec declares {}, at which \
          {reader} reads {reads}: {REMOVE}",
-        python_format::repr(no_check),
+        ledare_literals::quoted(no_check),
         hooks.join(", "),
     )
 }
@@ -110,8 +110,8 @@ pub fn undeclared_problem(target: &str, check: &str, refused: Option<(&str, &str
         Some((no_operating_point, no_activity)) => format!(
             "has a spec that declares no DC state and no activity (no_operating_point={}, \
              no_activity={})",
-            python_format::repr(no_operating_point),
-            python_format::repr(no_activity),
+            ledare_literals::quoted(no_operating_point),
+            ledare_literals::quoted(no_activity),
         ),
         None => "has no spec".to_string(),
     };

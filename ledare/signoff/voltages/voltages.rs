@@ -173,7 +173,10 @@ fn circuit_kind(device: &Device) -> Result<Kind, Raised> {
     devices::kind(device).ok_or_else(|| {
         Raised::new(
             Class::ValueError,
-            format!("device {} has no kind", python_format::repr(&device.name)),
+            format!(
+                "device {} has no kind",
+                ledare_literals::quoted(&device.name)
+            ),
         )
     })
 }
@@ -1166,7 +1169,7 @@ pub fn junction(pdk: &Pdk, diode_class: &str) -> Found<(String, &'static str)> {
                 "{}'s diode class {diode_class} names no device class whose junction its own \
                  is (DiodeClass.junction_class: {})",
                 pdk.name,
-                python_format::repr(&found.junction_class)
+                ledare_literals::quoted(&found.junction_class)
             )));
         }
         return Ok((found.junction_class.clone(), polarity));

@@ -20,8 +20,8 @@ use circuit_rust_proto::ledare::{
     module, port, source_value,
 };
 use external_spice::{Spice, Vocabulary};
+use ledare_literals::quoted;
 use pdk_rust_proto::ledare::{DiodeSpice, Pdk, Simulation, SourceDrain, SpiceGeometry, simulation};
-use python_format::repr;
 
 use crate::gradient::{self, Gradient, Parameter, Place, Polarity, Shifted};
 use crate::stress::{self, Mosfets, Stressed};
@@ -142,7 +142,7 @@ pub fn length(nm: i128, simulation: &Simulation) -> Result<String, String> {
     } else {
         Err(format!(
             "unsupported length unit {} m",
-            ledare_words::float(simulation.length_unit_m)
+            ledare_literals::float(simulation.length_unit_m)
         ))
     }
 }
@@ -158,7 +158,7 @@ pub fn area(num: i128, den: i128, simulation: &Simulation) -> Result<String, Str
     } else {
         Err(format!(
             "unsupported length unit {} m",
-            ledare_words::float(simulation.length_unit_m)
+            ledare_literals::float(simulation.length_unit_m)
         ))
     }
 }
@@ -197,12 +197,12 @@ pub fn source_drain(m: &Mosfet, geometry: &SourceDrain) -> Result<Junctions, Str
 
 /// Formats a [`SourceValue`] as SPICE text (`_source_value`).
 pub fn source_value(value: &SourceValue) -> String {
-    let mut parts = vec![format!("DC {}", ledare_words::float(value.dc))];
+    let mut parts = vec![format!("DC {}", ledare_literals::float(value.dc))];
     if value.ac_magnitude != 0.0 {
         parts.push(format!(
             "AC {} {}",
-            ledare_words::float(value.ac_magnitude),
-            ledare_words::float(value.ac_phase_degrees),
+            ledare_literals::float(value.ac_magnitude),
+            ledare_literals::float(value.ac_phase_degrees),
         ));
     }
     match &value.transient {
@@ -212,7 +212,7 @@ pub fn source_value(value: &SourceValue) -> String {
             ];
             let body = nums
                 .into_iter()
-                .map(ledare_words::float)
+                .map(ledare_literals::float)
                 .collect::<Vec<_>>()
                 .join(" ");
             parts.push(format!("PULSE({body})"));
@@ -227,7 +227,7 @@ pub fn source_value(value: &SourceValue) -> String {
             ];
             let body = nums
                 .into_iter()
-                .map(ledare_words::float)
+                .map(ledare_literals::float)
                 .collect::<Vec<_>>()
                 .join(" ");
             parts.push(format!("SIN({body})"));
@@ -239,8 +239,8 @@ pub fn source_value(value: &SourceValue) -> String {
                 .map(|pt| {
                     format!(
                         "{} {}",
-                        ledare_words::float(pt.time_s),
-                        ledare_words::float(pt.value)
+                        ledare_literals::float(pt.time_s),
+                        ledare_literals::float(pt.value)
                     )
                 })
                 .collect::<Vec<_>>()
@@ -253,7 +253,7 @@ pub fn source_value(value: &SourceValue) -> String {
 }
 
 fn device_kind(device: &Device) -> Result<Kind, String> {
-    devices::kind(device).ok_or_else(|| format!("device {} has no kind", repr(&device.name)))
+    devices::kind(device).ok_or_else(|| format!("device {} has no kind", quoted(&device.name)))
 }
 
 fn spice_prefix(kind: Kind) -> &'static str {
@@ -341,7 +341,7 @@ pub fn mosfet_line(
     let count = if scale == 1.0 {
         multiplier.to_string()
     } else {
-        ledare_words::float((multiplier as f64) * scale)
+        ledare_literals::float((multiplier as f64) * scale)
     };
     let mut line = format!(
         "{name} {nets} {} w={} l={} nf={fingers} m={count}",
@@ -404,7 +404,7 @@ pub fn finger_lines<'s>(
     let lookup = |k: &str| {
         net.get(k)
             .map(String::as_str)
-            .ok_or_else(|| format!("unknown net {}", repr(k)))
+            .ok_or_else(|| format!("unknown net {}", quoted(k)))
     };
     let nodes = [lookup(&m.d)?, lookup(&m.g)?, lookup(&m.s)?, lookup(&m.b)?];
     let mut sorted: Vec<&Place> = places.to_vec();
@@ -476,7 +476,7 @@ pub fn device_line(
     for (_, terminal_net) in terminals {
         let mapped = net
             .get(terminal_net)
-            .ok_or_else(|| format!("unknown net {}", repr(terminal_net)))?;
+            .ok_or_else(|| format!("unknown net {}", quoted(terminal_net)))?;
         net_parts.push(mapped.as_str());
     }
     let nets = net_parts.join(" ");
@@ -556,19 +556,25 @@ pub fn device_line(
             let device::Kind::IdealResistor(r) = value else {
                 unreachable!()
             };
-            Ok(format!("{name} {nets} {}", ledare_words::float(r.ohms)))
+            Ok(format!("{name} {nets} {}", ledare_literals::float(r.ohms)))
         }
         Kind::IdealCapacitor => {
             let device::Kind::IdealCapacitor(c) = value else {
                 unreachable!()
             };
-            Ok(format!("{name} {nets} {}", ledare_words::float(c.farads)))
+            Ok(format!(
+                "{name} {nets} {}",
+                ledare_literals::float(c.farads)
+            ))
         }
         Kind::IdealInductor => {
             let device::Kind::IdealInductor(l) = value else {
                 unreachable!()
             };
-            Ok(format!("{name} {nets} {}", ledare_words::float(l.henries)))
+            Ok(format!(
+                "{name} {nets} {}",
+                ledare_literals::float(l.henries)
+            ))
         }
         Kind::VoltageSource => {
             let device::Kind::VoltageSource(v) = value else {
@@ -586,13 +592,16 @@ pub fn device_line(
             let device::Kind::Vcvs(e) = value else {
                 unreachable!()
             };
-            Ok(format!("{name} {nets} {}", ledare_words::float(e.gain)))
+            Ok(format!("{name} {nets} {}", ledare_literals::float(e.gain)))
         }
         Kind::Vccs => {
             let device::Kind::Vccs(g) = value else {
                 unreachable!()
             };
-            Ok(format!("{name} {nets} {}", ledare_words::float(g.siemens)))
+            Ok(format!(
+                "{name} {nets} {}",
+                ledare_literals::float(g.siemens)
+            ))
         }
     }
 }
@@ -645,8 +654,8 @@ pub(crate) fn check_case_insensitive<'a>(
         if other != name {
             return Err(format!(
                 "{where_}: {} and {} differ only in case, which SPICE does not distinguish",
-                repr(other),
-                repr(name),
+                quoted(other),
+                quoted(name),
             ));
         }
     }
@@ -675,7 +684,7 @@ pub fn subckt_names(package: &Package) -> Result<HashMap<String, String>, String
             return Err(format!(
                 "modules {other} and {module_name} are both subcircuit {}, or \
                  differ only in case, which SPICE does not distinguish",
-                repr(subckt),
+                quoted(subckt),
             ));
         }
     }
@@ -687,7 +696,7 @@ pub fn check_subckt(module: &str, subckt: &str) -> Result<(), String> {
     if let Some(reserved) = external_spice::reserved_subcircuit(subckt) {
         return Err(format!(
             "{module}: its subcircuit is named {}, {reserved}; rename it",
-            repr(subckt),
+            quoted(subckt),
         ));
     }
     Ok(())
@@ -714,7 +723,7 @@ pub fn check_nets<'a>(
             return Err(format!(
                 "{module}: ngspice crashes on a net named {}, which it reads \
                  as an expression's temperature; rename it",
-                repr(name),
+                quoted(name),
             ));
         }
         if let Some((first, _)) = name.split_once('.')
@@ -723,7 +732,7 @@ pub fn check_nets<'a>(
             return Err(format!(
                 "{module}: the net {} is named as a node inside {call}, \
                  which ngspice would join it to; rename it",
-                repr(name),
+                quoted(name),
             ));
         }
     }
@@ -909,7 +918,7 @@ pub fn shift_external_spice(
             new_words.extend_from_slice(&cards[index][5..]);
         }
         if shifted.scale != 1.0 {
-            new_words.push(format!("m={}", ledare_words::float(shifted.scale)));
+            new_words.push(format!("m={}", ledare_literals::float(shifted.scale)));
         }
         cards[index] = new_words;
         after.insert(index, shifted.lines);
@@ -1036,7 +1045,7 @@ pub fn module_lines(
             return Err(format!(
                 "{}: SPICE treats a net named {} as global ground; rename it (e.g. vss)",
                 module.name,
-                repr(name),
+                quoted(name),
             ));
         }
     }
@@ -1071,22 +1080,22 @@ pub fn module_lines(
             .collect();
         let mod_ports = ports
             .get(&instance.module)
-            .ok_or_else(|| format!("unknown module {}", repr(&instance.module)))?;
+            .ok_or_else(|| format!("unknown module {}", quoted(&instance.module)))?;
         let subckt = subckts
             .get(&instance.module)
-            .ok_or_else(|| format!("unknown subcircuit for module {}", repr(&instance.module)))?;
+            .ok_or_else(|| format!("unknown subcircuit for module {}", quoted(&instance.module)))?;
         let mut conn_nets = Vec::with_capacity(mod_ports.len());
         for port_name in mod_ports {
             let wire = connections.get(port_name.as_str()).ok_or_else(|| {
                 format!(
                     "instance {} missing connection for port {}",
                     instance.name,
-                    repr(port_name)
+                    quoted(port_name)
                 )
             })?;
             let mapped = net
                 .get(*wire)
-                .ok_or_else(|| format!("unknown net {}", repr(wire)))?;
+                .ok_or_else(|| format!("unknown net {}", quoted(wire)))?;
             conn_nets.push(mapped.as_str());
         }
         lines.push(format!(

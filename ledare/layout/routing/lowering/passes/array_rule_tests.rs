@@ -213,7 +213,7 @@ fn the_final_check_keeps_legal_diagonals_when_array_space_equals_reach() {
                         format!("v{}", 4 * i + j),
                         format!("v{}", 4 * (i + di) + j + dj),
                     ]);
-                    let owners: Vec<_> = owners.iter().map(|v| repr(v)).collect();
+                    let owners: Vec<_> = owners.iter().map(|v| quoted(v)).collect();
                     pairs.insert(format!("('{LAYER}', [{}], {REACH})", owners.join(", ")));
                 }
             }

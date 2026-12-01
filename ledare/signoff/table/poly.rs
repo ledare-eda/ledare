@@ -21,11 +21,12 @@ use std::collections::HashMap;
 
 use buffa::Message;
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
+use ledare_literals::quoted;
 use listing::{Dict, Entry};
 use poly_currents_reading::{CHECK, DROP_FIELD, NARROW, Raised, describe_run, judge, judged_of};
 use poly_currents_report_rust_proto::ledare::{PolyCurrentsReport, PolyNet};
 use pool_reading::first_upper;
-use python_format::{format_g, format_general, repr};
+use python_format::{format_g, format_general};
 use signoff_table_rust_proto::ledare::signoff::table::{
     CheckedBy, Family, Figure, Item, LeftOut, Line, Place, Rating, Resting, Sentence,
     estimate_note, held_estimate, left_out::Whose, sentence::Of as Says,
@@ -61,7 +62,7 @@ const UM: &str = "um";
 /// exception, a KeyError's its key's repr.
 fn raised(found: Raised) -> String {
     match found {
-        Raised::Key(key) => repr(&key),
+        Raised::Key(key) => quoted(&key),
         other => other.python().1.to_string(),
     }
 }

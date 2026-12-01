@@ -118,9 +118,9 @@ fn exclusion_errors_are_found_in_order() {
         exclusion_errors(&value, &known),
         [
             "capacitance exclusions need capacitance enabled",
-            "capacitance exclusion refers to unknown net \"it's\"",
+            "capacitance exclusion refers to unknown net 'it\\'s'",
             "capacitance exclusion needs two distinct nets",
-            "capacitance exclusion refers to unknown net '\\u200b'",
+            "capacitance exclusion refers to unknown net '\u{200b}'",
         ]
     );
     assert!(exclusion_errors(&parasitics(&[("a", "b")], &[]), &known).is_empty());

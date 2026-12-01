@@ -36,10 +36,10 @@ use cell_tree::Tree;
 use child_cells::{Child, Children};
 use circuit_rust_proto::ledare::{Instance, Module, Package, module};
 use draw_arguments::{Arguments, written_alone};
+use ledare_literals::quoted;
 use part_rust_proto::ledare::stick::Part;
 use pdk_rust_proto::ledare::Pdk;
 use placement_rust_proto::ledare::rows::{Declarations, Subcell};
-use python_format::repr;
 use statements_rust_proto::ledare::Statements;
 use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
@@ -303,7 +303,7 @@ fn added_in_order(files: &[FileDescriptorProto]) -> Result<(), (&'static str, St
                     format!(
                         "Couldn't build proto file into descriptor pool: Depends on file {}, \
                          but it has not been loaded",
-                        repr(missing)
+                        quoted(missing)
                     ),
                 ));
             }
@@ -406,7 +406,7 @@ fn blocks_of(package: &Package) -> Result<(), (&'static str, String)> {
                 continue;
             }
             let Some(&placed) = modules.get(current) else {
-                return Err(("KeyError", format!("no module named {}", repr(current))));
+                return Err(("KeyError", format!("no module named {}", quoted(current))));
             };
             #[cfg(test)]
             CLOSED.with(|closed| closed.set(closed.get() + 1));
@@ -423,7 +423,7 @@ fn blocks_of(package: &Package) -> Result<(), (&'static str, String)> {
         }
         open.insert(module);
         let Some(&placed) = modules.get(module) else {
-            return Err(("KeyError", format!("no module named {}", repr(module))));
+            return Err(("KeyError", format!("no module named {}", quoted(module))));
         };
         stack.push((instances(placed), 0, Some(module)));
     }
@@ -621,7 +621,7 @@ fn subcells_of(directory: &OsStr, cells: &OsStr) -> Result<Vec<Subcell>, Failure
             return Err(Failure::Refused(format!(
                 "{}: the part of {}, in {}'s directory",
                 at.as_os_str().to_string_lossy(),
-                repr(&part.name),
+                quoted(&part.name),
                 name.to_string_lossy()
             )));
         }

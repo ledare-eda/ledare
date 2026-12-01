@@ -203,7 +203,7 @@ fn a_unit_is_stated_of_an_estimate_of_a_number() {
     assert_eq!(
         refused(estimate(1.0, 0.8, 1.3, "V").stated("it's")),
         Refusal::Value(
-            "an estimate in V has its unit, which \"it's\" would replace: a unit is stated of an \
+            "an estimate in V has its unit, which 'it\\'s' would replace: a unit is stated of an \
              estimate of a number"
                 .to_string()
         )

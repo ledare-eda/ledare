@@ -24,9 +24,9 @@ use circuit_rust_proto::ledare::Package;
 use data_spec_rust_proto::ledare::spec::DataSpec;
 use descriptor_answers_rust_proto::ledare::DescriptorAnswers;
 use estimate_part_rust_proto::ledare::EstimatePart;
+use ledare_literals::quoted;
 use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::{Preparation, WorkflowState};
-use python_format::repr;
 use signoff_measure::extract::Analysis;
 use signoff_measure::hooks::{DataSpecHooks, HooksSource};
 use signoff_measure::identity::{PoolIdentity, digest, pool_identity};
@@ -406,7 +406,7 @@ impl Flags {
             Some(text) => Some(text.parse::<usize>().map_err(|_| {
                 format!(
                     "argument --max-conditions: invalid int value: {}",
-                    repr(text)
+                    quoted(text)
                 )
             })?),
         };
@@ -482,7 +482,7 @@ impl Planning {
             Some(text) => text.parse().map_err(|_| {
                 format!(
                     "argument --simulation-stages: invalid int value: {}",
-                    repr(text)
+                    quoted(text)
                 )
             })?,
         };

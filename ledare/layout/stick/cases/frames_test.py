@@ -209,7 +209,7 @@ _WIDE_NEARER_REFUSAL = (
 # Exact refusal raised when `alike` names a pair spanning two frames of WIDE.
 _ALIKE_ACROSS_FRAMES_REFUSAL = (
     "two_stages_10dc129ec443: "
-    "alike(('power', 'load'), ('ground', 'power2'), why=\"the test's subject\"): "
+    "alike(('power', 'load'), ('ground', 'power2'), why='the test\\'s subject'): "
     "ground and power2 aren't two adjacent rows of one frame, the first above "
     "the second"
 )

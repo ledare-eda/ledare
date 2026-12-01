@@ -70,6 +70,7 @@ rust_library(
     crate_name = "spacings",
     crate_root = "spacings.rs",
     deps = [
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/layout/model:tech_rust",
         "//ledare/layout/routing:graph_rust_proto",
@@ -121,6 +122,7 @@ rust_library(
     crate_name = "via_choices",
     crate_root = "via_choices.rs",
     deps = [
+        "//ledare:literals_rust",
         "//ledare/layout/devices:devices_rust",
         "//ledare/layout/model:cut_connections_rust",
         "//ledare/layout/model:geometry_rust",
@@ -173,6 +175,7 @@ rust_library(
         ":cut_room_rust",
         ":spacings_rust",
         ":via_choices_rust",
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/layout/devices:devices_rust",
         "//ledare/layout/model:geometry_rust",

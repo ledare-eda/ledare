@@ -63,12 +63,12 @@ use failures::{
 };
 use geometry::Rect;
 use graph_rust_proto::ledare::routing::SpatialOrder;
+use ledare_literals::quoted;
 use lowered_rows::{Object, Rows};
 use lowering_rust_proto::ledare::lowering;
 use num_bigint::BigInt;
 use placed::Align;
 use placed_rust_proto::ledare::rows as view;
-use python_format::repr;
 use request::{Circuit, Drawing, Edge, Placed, Request, RoomRequest, Rule};
 use results::{
     Band, Before, Candidates, Choices, Clusters, Crossing, CutChoice, DecidedBounds, DecidedLevels,
@@ -142,7 +142,7 @@ fn request_of(message: &lowering::Request, field: &str) -> Result<Request, Strin
                     object_of(o, &format!("{field}.objects.objects[{i}]"))?,
                 ))
             }),
-            |k| repr(k),
+            |k| quoted(k),
         )?),
         None => None,
     };
@@ -162,7 +162,7 @@ fn request_of(message: &lowering::Request, field: &str) -> Result<Request, Strin
             .iter()
             .enumerate()
             .map(|(i, p)| Ok((p.name.clone(), pin_shape(p, &format!("{field}.pins[{i}]"))?))),
-        |k| repr(k),
+        |k| quoted(k),
     )?;
     let completion = match word(&message.completion, &format!("{field}.completion"))? {
         lowering::request::Completion::RULE => Rule::Rule,
@@ -191,7 +191,7 @@ fn circuit_of(message: &lowering::Circuit, field: &str) -> Result<Circuit, Strin
                 edge_of(&e.edge, &format!("{field}.edges[{i}].edge"))?,
             ))
         }),
-        |k| repr(k),
+        |k| quoted(k),
     )?;
     Ok(Circuit {
         name: message.name.clone(),
@@ -215,7 +215,7 @@ fn placed_of(message: &lowering::Placed, field: &str) -> Result<Placed, String> 
             .iter()
             .enumerate()
             .map(|(i, e)| edge_of(e, &format!("{field}.abutting[{i}]"))),
-        |e| repr(e.name()),
+        |e| quoted(e.name()),
     )?;
     let pin_positions = unique(
         &format!("{field}.pin_positions"),
@@ -223,7 +223,7 @@ fn placed_of(message: &lowering::Placed, field: &str) -> Result<Placed, String> 
             .pin_positions
             .iter()
             .map(|p| Ok((p.port.clone(), p.at))),
-        |k| repr(k),
+        |k| quoted(k),
     )?;
     // Every shape read, and refused where it is, before a member that comes
     // twice, as messages.py reads them.
@@ -317,7 +317,7 @@ fn offsets_named(decision: &Decision, rows: &Rows, field: &str) -> Result<(), St
             if !names.contains(name) {
                 return Err(format!(
                     "{field}.{what}[{i}].{word}: {} names no {word}",
-                    repr(name)
+                    quoted(name)
                 ));
             }
         }
@@ -343,7 +343,7 @@ fn decision_of(message: &lowering::Decision, field: &str) -> Result<Decision, St
             .chosen
             .iter()
             .map(|c| Ok((c.choice.clone(), c.option))),
-        |k| repr(k),
+        |k| quoted(k),
     )?;
     check_chosen(&choices, &chosen, field)?;
     let row_offsets = unique(
@@ -352,7 +352,7 @@ fn decision_of(message: &lowering::Decision, field: &str) -> Result<Decision, St
             .row_offsets
             .iter()
             .map(|o| Ok((o.row.clone(), o.offset))),
-        |k| repr(k),
+        |k| quoted(k),
     )?;
     let frame_offsets = unique(
         &format!("{field}.frame_offsets"),
@@ -360,7 +360,7 @@ fn decision_of(message: &lowering::Decision, field: &str) -> Result<Decision, St
             .frame_offsets
             .iter()
             .map(|o| Ok((o.frame.clone(), o.offset))),
-        |k| repr(k),
+        |k| quoted(k),
     )?;
     let orders = orders_of(&message.orders, &format!("{field}.orders"))?;
     let clusters = clusters_of(clusters, &format!("{field}.clusters"))?;
@@ -371,16 +371,16 @@ fn decision_of(message: &lowering::Decision, field: &str) -> Result<Decision, St
             let cuts = members(
                 &format!("{field}.targets[{i}].cuts"),
                 t.cuts.iter().cloned().map(Ok),
-                |k| repr(k),
+                |k| quoted(k),
             )?;
             Ok((t.via.clone(), cuts.into_iter().collect()))
         }),
-        |k| repr(k),
+        |k| quoted(k),
     )?;
     let stated = members(
         &format!("{field}.stated"),
         message.stated.iter().cloned().map(Ok),
-        |k| repr(k),
+        |k| quoted(k),
     )?;
     let discovery = discovery_of(discovery, &format!("{field}.discovery"))?;
     let work = work_of(work, &format!("{field}.work"))?;
@@ -392,7 +392,7 @@ fn decision_of(message: &lowering::Decision, field: &str) -> Result<Decision, St
             .point
             .iter()
             .map(|c| Ok((c.variable.clone(), c.value))),
-        |k| repr(k),
+        |k| quoted(k),
     )?;
     Ok(Decision {
         chosen,
@@ -444,7 +444,12 @@ fn side_taken_of(s: &lowering::SideTaken, at: &str) -> Result<(SideKey, SideTake
 /// A side's key as Python's repr writes the tuple (`_SideKey`).
 fn side_key_repr((via, layer, other, shape): &SideKey) -> String {
     let shape = shape.map_or("None".to_string(), |k| k.to_string());
-    format!("({}, {}, {}, {shape})", repr(via), repr(layer), repr(other))
+    format!(
+        "({}, {}, {}, {shape})",
+        quoted(via),
+        quoted(layer),
+        quoted(other)
+    )
 }
 
 /// The sides that a decision's decide pass took (`_sides_decided_of`), each
@@ -558,7 +563,7 @@ fn spent_of(message: &[lowering::Spent], field: &str) -> Result<Vec<Spent>, Stri
                 },
             ))
         }),
-        |call| repr(call.name()),
+        |call| quoted(call.name()),
     )?;
     Ok(spent.iter().map(|(_, s)| *s).collect())
 }
@@ -599,7 +604,7 @@ fn check_chosen(
         if by_name.insert(&c.name, c).is_some() {
             return Err(format!(
                 "{field}.choices[{i}].name: {} comes twice",
-                repr(&c.name)
+                quoted(&c.name)
             ));
         }
     }
@@ -617,7 +622,7 @@ fn check_chosen(
         let Some(index) = index else {
             return Err(format!(
                 "{field}.chosen: {}'s option {option}, where its every way has {}",
-                repr(name),
+                quoted(name),
                 every.options.len()
             ));
         };
@@ -633,14 +638,17 @@ fn check_chosen(
             };
             return Err(format!(
                 "{field}.chosen: {}'s option {option}, {words}, a way that its options leave out",
-                repr(name)
+                quoted(name)
             ));
         }
     }
     for c in choices {
         // The draw pass expects an option chosen for each choice.
         if chosen.get(&c.name).is_none() {
-            return Err(format!("{field}.chosen: none for choice {}", repr(&c.name)));
+            return Err(format!(
+                "{field}.chosen: none for choice {}",
+                quoted(&c.name)
+            ));
         }
     }
     Ok(())
@@ -688,7 +696,7 @@ fn choice_of(message: &lowering::CutChoice, field: &str) -> Result<CutChoice, St
             let cuts = members(
                 &format!("{field}.members[{i}].cuts"),
                 m.cuts.iter().cloned().map(Ok),
-                |k| repr(k),
+                |k| quoted(k),
             )?;
             Ok((m.via.clone(), cuts.into_iter().collect()))
         })
@@ -767,7 +775,7 @@ fn clusters_of(message: &lowering::Clusters, field: &str) -> Result<Clusters, St
         if !layers.contains(layer) {
             return Err(format!(
                 "{field}.{at}.layer: {}, of which gaps holds none",
-                repr(layer)
+                quoted(layer)
             ));
         }
     }
@@ -777,7 +785,7 @@ fn clusters_of(message: &lowering::Clusters, field: &str) -> Result<Clusters, St
             let vias = members(
                 &format!("{field}.pairs[{i}].vias"),
                 p.vias.iter().cloned().map(Ok),
-                |k| repr(k),
+                |k| quoted(k),
             )?;
             Ok((
                 p.layer.clone(),
@@ -786,7 +794,7 @@ fn clusters_of(message: &lowering::Clusters, field: &str) -> Result<Clusters, St
         }),
         |(layer, vias)| {
             let vias: Vec<String> = vias.iter().cloned().collect();
-            format!("({}, {})", repr(layer), list(&vias))
+            format!("({}, {})", quoted(layer), list(&vias))
         },
     )?;
     let gaps = unique(
@@ -795,7 +803,7 @@ fn clusters_of(message: &lowering::Clusters, field: &str) -> Result<Clusters, St
             .gaps
             .iter()
             .map(|g| Ok((g.layer.clone(), (g.space, i128::from(g.past))))),
-        |k| repr(k),
+        |k| quoted(k),
     )?;
     let tight = members(
         &format!("{field}.tight"),
@@ -803,7 +811,7 @@ fn clusters_of(message: &lowering::Clusters, field: &str) -> Result<Clusters, St
             .tight
             .iter()
             .map(|t| Ok((t.via.clone(), t.layer.clone()))),
-        |(via, layer)| format!("({}, {})", repr(via), repr(layer)),
+        |(via, layer)| format!("({}, {})", quoted(via), quoted(layer)),
     )?;
     let before = unique(
         &format!("{field}.before"),
@@ -811,7 +819,7 @@ fn clusters_of(message: &lowering::Clusters, field: &str) -> Result<Clusters, St
             let holders = members(
                 &format!("{field}.before[{i}].holders"),
                 b.holders.iter().cloned().map(Ok),
-                |k| repr(k),
+                |k| quoted(k),
             )?;
             Ok((
                 (b.via.clone(), b.layer.clone()),
@@ -821,7 +829,7 @@ fn clusters_of(message: &lowering::Clusters, field: &str) -> Result<Clusters, St
                 },
             ))
         }),
-        |(via, layer)| format!("({}, {})", repr(via), repr(layer)),
+        |(via, layer)| format!("({}, {})", quoted(via), quoted(layer)),
     )?;
     Ok(Clusters {
         pairs: pairs.into_iter().collect(),
@@ -992,7 +1000,7 @@ fn integer(text: &str, field: &str) -> Result<BigInt, String> {
     if !decimal {
         return Err(format!(
             "{field}: {}, not an integer in decimal",
-            repr(text)
+            quoted(text)
         ));
     }
     if digits.len() > DIGITS {
@@ -1049,7 +1057,7 @@ fn row_of(message: &lowering::ConflictRow, field: &str) -> Result<Row, String> {
         })
         .collect::<Result<Vec<&str>, String>>()?;
     let strs = |items: &[&str]| -> String {
-        let reprs: Vec<String> = items.iter().map(|s| repr(s)).collect();
+        let reprs: Vec<String> = items.iter().map(|s| quoted(s)).collect();
         format!("[{}]", reprs.join(", "))
     };
     if axes != row.axes() {
@@ -1261,7 +1269,7 @@ fn drawn_of(message: &lowering::Drawn, field: &str) -> Result<Drawn, String> {
     let vias_found = members(
         &format!("{field}.vias_found"),
         message.vias_found.iter().cloned().map(Ok),
-        |k| repr(k),
+        |k| quoted(k),
     )?;
     let named_cuts = message
         .named_cuts
@@ -1345,7 +1353,7 @@ fn choices_of(message: &lowering::Choices, field: &str) -> Result<Choices, Strin
                     let cuts = members(
                         &format!("{at}.vias[{j}].cuts"),
                         v.cuts.iter().cloned().map(Ok),
-                        |k| repr(k),
+                        |k| quoted(k),
                     )?;
                     Ok(RoomVia {
                         via: v.via.clone(),
@@ -1372,7 +1380,7 @@ fn choices_of(message: &lowering::Choices, field: &str) -> Result<Choices, Strin
                 },
             ))
         }),
-        |k| repr(k),
+        |k| quoted(k),
     )?;
     let orders = message
         .orders
@@ -1534,7 +1542,7 @@ fn work_limit_of(message: &lowering::WorkLimit, field: &str) -> Result<Failure, 
 fn open_choices_of(message: &lowering::OpenChoices, field: &str) -> Result<OpenChoices, String> {
     let kind = |word: &str, field: String| {
         ItemKind::named(word)
-            .ok_or_else(|| format!("{field}: {} names no kind of item", repr(word)))
+            .ok_or_else(|| format!("{field}: {} names no kind of item", quoted(word)))
     };
     let groups = unique(
         &format!("{field}.order_kinds"),
@@ -1552,7 +1560,7 @@ fn open_choices_of(message: &lowering::OpenChoices, field: &str) -> Result<OpenC
                 },
             ))
         }),
-        |(first, second)| format!("({}, {})", repr(first.name()), repr(second.name())),
+        |(first, second)| format!("({}, {})", quoted(first.name()), quoted(second.name())),
     )?;
     Ok(OpenChoices {
         rooms: message.rooms.clone(),
@@ -1653,7 +1661,7 @@ fn check_text(conflict: &Conflict, field: &str) -> Result<(), String> {
         return Err(format!(
             "{field}.rows[{i}].terms[{j}].variable: {}, a choice's binary without its \
              option's number, which the error's text reads",
-            repr(&conflict.rows[i].terms[j].0)
+            quoted(&conflict.rows[i].terms[j].0)
         ));
     }
     Ok(())
@@ -1704,7 +1712,7 @@ fn unanchored_of(message: &lowering::Unanchored, field: &str) -> Result<Failure,
         let pairs = |items: &[(String, &str)]| -> String {
             let shown: Vec<String> = items
                 .iter()
-                .map(|(p, a)| format!("({}, {})", repr(p), repr(a)))
+                .map(|(p, a)| format!("({}, {})", quoted(p), quoted(a)))
                 .collect();
             format!("[{}]", shown.join(", "))
         };
@@ -1841,7 +1849,7 @@ fn rows_of(message: &view::Rows, field: &str) -> Result<Rows, String> {
         if !frames.is_empty() && !frames.contains(r.frame.as_str()) {
             return Err(format!(
                 "{field}.rows[{i}].frame: {} names no frame",
-                repr(&r.frame)
+                quoted(&r.frame)
             ));
         }
     }
@@ -1880,7 +1888,7 @@ fn rows_of(message: &view::Rows, field: &str) -> Result<Rows, String> {
     }
     for (at, name) in named {
         if !names.contains(name) {
-            return Err(format!("{field}.{at}: {} names no row", repr(name)));
+            return Err(format!("{field}.{at}: {} names no row", quoted(name)));
         }
     }
     let gaps = rows.adjacent().len();
@@ -2009,7 +2017,7 @@ fn members<T: Clone + Eq + Hash>(
 
 /// A list of strs as Python's repr writes it.
 fn list(items: &[String]) -> String {
-    let reprs: Vec<String> = items.iter().map(|s| repr(s)).collect();
+    let reprs: Vec<String> = items.iter().map(|s| quoted(s)).collect();
     format!("[{}]", reprs.join(", "))
 }
 
@@ -2018,13 +2026,13 @@ pub(crate) fn crossing_repr(c: &Crossing) -> String {
     let b = &c.band;
     format!(
         "Crossing(owner={}, layer={}, band=Band(statement={}, row={}, y0={}, y1={}, frame={}))",
-        repr(&c.owner),
-        repr(&c.layer),
-        repr(&b.statement),
-        repr(&b.row),
+        quoted(&c.owner),
+        quoted(&c.layer),
+        quoted(&b.statement),
+        quoted(&b.row),
         b.y0,
         b.y1,
-        repr(&b.frame)
+        quoted(&b.frame)
     )
 }
 
@@ -2035,12 +2043,12 @@ pub(crate) fn shape_repr(s: &Shape) -> String {
     format!(
         "Shape(layer={}, rect=Rect(x0={}, y0={}, x1={}, y1={}), net={}, source={}, \
          relaxed_strip={})",
-        repr(&s.layer),
+        quoted(&s.layer),
         r.x0,
         r.y0,
         r.x1,
         r.y1,
-        repr(&s.net),
+        quoted(&s.net),
         s.source,
         if s.relaxed_strip { "True" } else { "False" }
     )

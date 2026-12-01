@@ -388,7 +388,7 @@ impl<T> PerKey<T> {
 fn listed<S: AsRef<str>>(names: &[S]) -> String {
     let written: Vec<String> = names
         .iter()
-        .map(|name| python_format::repr(name.as_ref()))
+        .map(|name| ledare_literals::quoted(name.as_ref()))
         .collect();
     format!("[{}]", written.join(", "))
 }

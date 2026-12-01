@@ -16,7 +16,7 @@ use std::collections::HashSet;
 use buffa::{EnumValue, Enumeration};
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::{Graph, SpatialOrder, access_bound};
-use python_format::repr;
+use ledare_literals::quoted;
 use results::{AccessBound, BoundSide};
 use shapes::Shape;
 
@@ -169,7 +169,7 @@ fn unique<'a>(names: impl Iterator<Item = &'a str>, fields: &str) -> Result<(), 
         if !seen.insert(name) {
             return Err(format!(
                 "graph.{fields}: the name {} repeats, where the lowering asks for unique names",
-                repr(name)
+                quoted(name)
             ));
         }
     }

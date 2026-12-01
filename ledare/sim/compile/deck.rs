@@ -18,8 +18,8 @@ use cell_devices_rust_proto::ledare::CellDevices;
 use circuit::canonical;
 use circuit_rust_proto::ledare::{Device, Module, Package, SourceValue, device, module, port};
 use external_spice::{Item, Spice};
+use ledare_literals::quoted;
 use pdk_rust_proto::ledare::{Corner, PassiveCorner, Pdk, ResistorClass};
-use python_format::repr;
 use session_buffa_proto::ledare::sim::{Output, SessionRequest};
 use sha2::{Digest as _, Sha256};
 
@@ -125,9 +125,9 @@ impl Analysis {
                 step,
             } => format!(
                 "{STATIC_RELTOL_OPTION}\ndc V{source} {} {} {}",
-                ledare_words::float(*start),
-                ledare_words::float(*stop),
-                ledare_words::float(*step),
+                ledare_literals::float(*start),
+                ledare_literals::float(*stop),
+                ledare_literals::float(*step),
             ),
             Self::Ac {
                 start_hz,
@@ -135,8 +135,8 @@ impl Analysis {
                 points_per_decade,
             } => format!(
                 "{DEFAULT_RELTOL_OPTION}\nac dec {points_per_decade} {} {}",
-                ledare_words::float(*start_hz),
-                ledare_words::float(*stop_hz),
+                ledare_literals::float(*start_hz),
+                ledare_literals::float(*stop_hz),
             ),
             Self::Tran {
                 step_s,
@@ -146,11 +146,11 @@ impl Analysis {
             } => {
                 let mut cmd = format!(
                     "tran {} {}",
-                    ledare_words::float(*step_s),
-                    ledare_words::float(*stop_s)
+                    ledare_literals::float(*step_s),
+                    ledare_literals::float(*stop_s)
                 );
                 if let Some(max_step) = max_step_s {
-                    let _ = write!(&mut cmd, " 0 {}", ledare_words::float(*max_step));
+                    let _ = write!(&mut cmd, " 0 {}", ledare_literals::float(*max_step));
                 }
                 format!(
                     "{DEFAULT_RELTOL_OPTION}\noption method={}\n{cmd}",
@@ -167,8 +167,8 @@ impl Analysis {
                 "{DEFAULT_RELTOL_OPTION}\nunset sqrnoise\noption sparse\n\
                  noise v({output}) V{source} dec {points_per_decade} {} {} 1\n\
                  option klu\nsetplot previous",
-                ledare_words::float(*start_hz),
-                ledare_words::float(*stop_hz),
+                ledare_literals::float(*start_hz),
+                ledare_literals::float(*stop_hz),
             ),
         }
     }
@@ -192,8 +192,8 @@ pub fn converged(command: &str) -> Result<String, String> {
     let Some(rest) = command.strip_prefix(&prefix) else {
         return Err(format!(
             "a static analysis's command starts with {}: {}",
-            repr(STATIC_RELTOL_OPTION),
-            repr(command),
+            quoted(STATIC_RELTOL_OPTION),
+            quoted(command),
         ));
     };
     Ok(format!(
@@ -222,7 +222,7 @@ pub fn corner_sections<'a>(
         return Err(format!(
             "{} has no corner {}; it has {}",
             pdk.name,
-            repr(corner),
+            quoted(corner),
             known.join(", "),
         ));
     };
@@ -239,7 +239,7 @@ pub fn corner_sections<'a>(
         return Err(format!(
             "{} has no passive corner {} with its corner {corner}; it has {}",
             pdk.name,
-            repr(passive_corner),
+            quoted(passive_corner),
             known.join(", "),
         ));
     };
@@ -375,14 +375,14 @@ pub fn source_commands(
         let Some(&device) = devices.get(name.as_str()) else {
             return Err(format!(
                 "source {} is not a top-level device of {}; use the exact schematic source name",
-                repr(name),
+                quoted(name),
                 top_module.name,
             ));
         };
         if independent_source(device).is_none() {
             return Err(format!(
                 "source {} of {} is {}, not an independent voltage or current source",
-                repr(name),
+                quoted(name),
                 top_module.name,
                 device_kind_label(device.kind.as_ref()),
             ));
@@ -390,7 +390,7 @@ pub fn source_commands(
         let sname = spice_writer::spice_name(device, None)?;
         commands.push(format!(
             "alter {sname} dc = {}",
-            ledare_words::float(*value)
+            ledare_literals::float(*value)
         ));
     }
     Ok(commands)
@@ -403,7 +403,7 @@ pub fn structure(package: &Package) -> Result<Package, String> {
     let mut copy = package.clone();
     let old_top = copy.top.clone();
     let Some(top_idx) = copy.modules.iter().position(|m| m.name == old_top) else {
-        return Err(format!("the testbench has no module {}", repr(&old_top)));
+        return Err(format!("the testbench has no module {}", quoted(&old_top)));
     };
     if let Some(module::Body::Netlist(netlist)) = &mut copy.modules[top_idx].body {
         for device in &mut netlist.devices {
@@ -455,14 +455,14 @@ pub fn check_noise(top_module: &Module, output: &str, source: &str) -> Result<()
     if !nets.iter().any(|n| n == output) {
         return Err(format!(
             "noise output {} is not a net of {}",
-            repr(output),
+            quoted(output),
             top_module.name,
         ));
     }
     if grounds.contains(output) {
         return Err(format!(
             "noise output {} is ground of {}",
-            repr(output),
+            quoted(output),
             top_module.name,
         ));
     }
@@ -473,14 +473,14 @@ pub fn check_noise(top_module: &Module, output: &str, source: &str) -> Result<()
     let Some(&device) = devices.get(source) else {
         return Err(format!(
             "noise source {} is not a top-level device of {}; use the exact schematic source name",
-            repr(source),
+            quoted(source),
             top_module.name,
         ));
     };
     let Some(device::Kind::VoltageSource(vs)) = &device.kind else {
         return Err(format!(
             "noise source {} of {} is {}, not a voltage source",
-            repr(source),
+            quoted(source),
             top_module.name,
             device_kind_label(device.kind.as_ref()),
         ));
@@ -489,9 +489,9 @@ pub fn check_noise(top_module: &Module, output: &str, source: &str) -> Result<()
     if !ac_magnitude.is_finite() || ac_magnitude == 0.0 {
         return Err(format!(
             "noise source {} of {} needs a nonzero finite AC magnitude, got {}",
-            repr(source),
+            quoted(source),
             top_module.name,
-            ledare_words::float(ac_magnitude),
+            ledare_literals::float(ac_magnitude),
         ));
     }
     Ok(())
@@ -542,7 +542,7 @@ pub fn check_noise_resistors(
                                 module.name,
                                 card_name,
                                 pdk.name,
-                                repr(&rc.name),
+                                quoted(&rc.name),
                                 rc.cell,
                             ));
                         }
@@ -569,7 +569,7 @@ pub fn check_noise_resistors(
                                  class {} ({}) on {}, whose thermal noise is not verified",
                                 module.name,
                                 device.name,
-                                repr(label),
+                                quoted(label),
                                 resistor.cell,
                                 pdk.name,
                             ));
@@ -581,7 +581,7 @@ pub fn check_noise_resistors(
                                 module.name,
                                 device.name,
                                 pdk.name,
-                                repr(&rc.name),
+                                quoted(&rc.name),
                                 rc.cell,
                             ));
                         }
@@ -618,7 +618,7 @@ pub fn saved(
     let Some(top) = package.modules.iter().find(|m| m.name == package.top) else {
         return Err(format!(
             "the testbench has no module {}",
-            repr(&package.top)
+            quoted(&package.top)
         ));
     };
     let grounds: HashSet<&str> = top
@@ -697,7 +697,7 @@ fn nets_within(
         .collect();
     for instance in &netlist.instances {
         let Some(&child) = modules.get(instance.module.as_str()) else {
-            return Err(format!("KeyError: {}", repr(&instance.module)));
+            return Err(format!("KeyError: {}", quoted(&instance.module)));
         };
         let next_prefix = format!("{prefix}X{}.", instance.name);
         found.extend(nets_within(modules, child, &next_prefix)?);
@@ -721,7 +721,7 @@ pub fn inner_nets(
     let Some(&top) = modules.get(fixture.testbench.top.as_str()) else {
         return Err(format!(
             "the testbench has no module {}",
-            repr(&fixture.testbench.top),
+            quoted(&fixture.testbench.top),
         ));
     };
     let mut vectors = Vec::new();
@@ -750,8 +750,8 @@ pub fn inner_nets(
                     let Some(&schem_top) = own.get(schem_pkg.top.as_str()) else {
                         return Err(format!(
                             "annotated schematic for module {} has no top module {}",
-                            repr(&module.name),
-                            repr(&schem_pkg.top),
+                            quoted(&module.name),
+                            quoted(&schem_pkg.top),
                         ));
                     };
                     for net in nets_within(&own, schem_top, "")? {
@@ -781,7 +781,7 @@ pub fn inner_nets(
                     let Some(&child) = modules.get(instance.module.as_str()) else {
                         return Err(format!(
                             "the testbench has no module {}",
-                            repr(&instance.module),
+                            quoted(&instance.module),
                         ));
                     };
                     path.push(format!("x{}", instance.name));
@@ -931,7 +931,7 @@ pub fn emit_deck(
     else {
         return Err(format!(
             "the testbench has no module {}",
-            repr(&fixture.testbench.top),
+            quoted(&fixture.testbench.top),
         ));
     };
 
@@ -978,7 +978,10 @@ pub fn emit_deck(
     for (name, value) in &sim.params {
         lines.push(format!(".param {name}={value}"));
     }
-    lines.push(format!(".temp {}", ledare_words::float(sim.temperature_c)));
+    lines.push(format!(
+        ".temp {}",
+        ledare_literals::float(sim.temperature_c)
+    ));
 
     let places_vec: Option<Vec<(String, Vec<Place>)>> = if sim.gradient.is_some() {
         let mut found = fixture.places_for_gradient()?.to_vec();
@@ -1124,7 +1127,7 @@ pub fn emit_deck(
                     lines.push(format!(
                         "alterparam {}={}",
                         draw.parameter,
-                        ledare_words::float(draw.value(seed)),
+                        ledare_literals::float(draw.value(seed)),
                     ));
                 }
             }
@@ -1289,7 +1292,7 @@ pub fn lowered(
     else {
         return Err(format!(
             "the testbench has no module {}",
-            repr(&fixture.testbench.top),
+            quoted(&fixture.testbench.top),
         ));
     };
     if top.kind.as_known() != Some(module::Kind::TESTBENCH) {

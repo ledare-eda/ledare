@@ -6881,9 +6881,23 @@ mod _core {
         Python::attach(read).map_err(|e| statements::Failure::Raised(Box::new(e)))
     }
 
+    /// `ledare.literals.spelled`, which writes a held value (`Held::repr`).
+    static SPELLED: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
+
     impl statements::Object for Held {
+        /// The value as a message writes it, in Ledare's literals
+        /// (`ledare.literals.spelled`, the extension `ledare._literals`'s,
+        /// which the Python's words call too): Python's repr, but of a
+        /// tuple or a list of tuple's or list's own, whose items are written
+        /// so, a str of str's own quoted, a list's read as Python's repr
+        /// reads them; one that holds itself, `[...]` or `(...)` where it
+        /// comes again, as Python's repr writes it.
         fn repr(&self) -> Result<String, statements::Failure> {
-            kept(|py| Ok(self.object.bind(py).repr()?.to_str()?.to_string()))
+            kept(|py| {
+                let spelled = SPELLED.import(py, "ledare.literals", "spelled")?;
+                let written = spelled.call1((self.object.bind(py),))?;
+                Ok(written.cast_into::<PyString>()?.to_str()?.to_string())
+            })
         }
 
         fn text(&self) -> Result<String, statements::Failure> {

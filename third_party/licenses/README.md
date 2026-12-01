@@ -145,7 +145,7 @@ a test generates from the interpreter, and translate none of its code:
 - [cpython/shutil_tests.rs](../cpython/shutil_tests.rs) exercises the Rust
   port's diagnostics, copied bytes and sendfile offsets. The expectations for
   sendfile failures come from a local probe of CPython 3.12.12's copy behavior.
-- ledare/words.rs: a float in Ledare's words, the shortest digits that read
+- ledare/literals.rs: a float as Ledare's literal, the shortest digits that read
   back, as CPython's `_Py_dg_dtoa` gives them, by Rust's own conversion, laid
   out by the rules of pystrtod.c's `format_float_short`, written anew.
 - ledare/signoff/table/python_round.rs: Python's `round` of a float to a place,
@@ -158,8 +158,6 @@ a test generates from the interpreter, and translate none of its code:
   from what they find, none of KLayout's source read; held to KLayout's recorded
   answers but where KLayout's arithmetic parts from the exact, each such case
   named in its tests.
-- ledare/python_printable.rs: Unicode table of Python 3.12's, which a test holds
-  to the interpreter's `unicodedata`.
 - ledare/sim/compile/mismatch.rs, `normal_inv_cdf`: the standard normal quantile
   function written anew in pure Rust from the published three-region minimax
   rational-approximation method and `PPND16` coefficient tables of Michael J.

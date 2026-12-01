@@ -19,8 +19,9 @@ use exact::{Ordered, floor_div_wide};
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::Graph;
 use graph_rust_proto::ledare::routing::Spacing;
+use ledare_literals::quoted;
 use placing::Footprint;
-use python_format::{format_g, repr, true_divide};
+use python_format::{format_g, true_divide};
 use shapes::Shape;
 use statements::{
     Relaxation, Spaced, Stated, least_spacing, routed_spacing_problem, spaced, spacing_problem,
@@ -346,7 +347,7 @@ pub fn check_spacings(
         if n.is_empty() || n.starts_with('$') || names.iter().filter(|m| **m == n).count() > 1 {
             return Err(Error::Layout(format!(
                 "spacing {}: spacings need unique, nonempty names without a $ prefix",
-                repr(n)
+                quoted(n)
             )));
         }
         if let Some(wrong) = spacing_problem(&spacing.a, &spacing.b, spacing.times) {

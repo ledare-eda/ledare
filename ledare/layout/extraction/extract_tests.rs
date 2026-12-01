@@ -896,7 +896,7 @@ fn a_word_is_read_as_rust_reads_a_float() {
             readers::float(text),
             Err(net_names::Raised::new(
                 "ValueError",
-                format!("{} isn't a number", python_format::repr(text))
+                format!("{} isn't a number", ledare_literals::quoted(text))
             )),
             "{text:?}"
         );
@@ -910,7 +910,7 @@ fn a_word_is_read_as_rust_reads_a_float() {
             readers::float(text),
             Err(net_names::Raised::new(
                 "ValueError",
-                format!("{} isn't a number", python_format::repr(text))
+                format!("{} isn't a number", ledare_literals::quoted(text))
             )),
             "{text:?}"
         );

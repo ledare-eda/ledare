@@ -33,10 +33,10 @@ use graph_rust_proto::ledare::routing::boundary::Side;
 use graph_rust_proto::ledare::routing::segment::Direction;
 use graph_rust_proto::ledare::routing::within::End as WithinEnd;
 use graph_rust_proto::ledare::routing::{Boundary, Graph, Junction, Node, Segment, Via};
+use ledare_literals::quoted;
 use lowered_rows::{Object, RowCell};
 use metric::Solver;
 use placing::{Expr, Footprint};
-use python_format::repr;
 use request::Request;
 use results::{Clusters, Drawn, Way};
 use routing_ir::horizontal;
@@ -509,8 +509,8 @@ fn no_cuts_checked(
         if let Some((cut, _)) = cuts.iter().find(|(cut, _)| !tech.is_cut(cut)) {
             return Err(Error::Layout(format!(
                 "contact {}: refuses {} at its pin, which is no cut of {}'s",
-                repr(contact),
-                repr(cut),
+                quoted(contact),
+                quoted(cut),
                 tech.name()
             )));
         }
@@ -804,7 +804,7 @@ fn withins_checked(
         if w.name.is_empty() {
             return Err(Error::Layout(format!(
                 "within {}: withins need nonempty names, which their rows name as their source",
-                repr(&w.name)
+                quoted(&w.name)
             )));
         }
         let label = routing_ir::within_labelled(w);
@@ -885,7 +885,7 @@ fn distances_checked(graph: &Graph, nodes: &Ordered<String, Node>) -> Result<(),
             return Err(Error::Layout(format!(
                 "distance {}: distances need nonempty names, which their rows name as their \
                  source",
-                repr(&d.name)
+                quoted(&d.name)
             )));
         }
         let label = routing_ir::distance_labelled(d);
@@ -928,7 +928,7 @@ fn distances_checked(graph: &Graph, nodes: &Ordered<String, Node>) -> Result<(),
 /// A list of strs written as Python's `repr` writes it, as every
 /// refusal's words are.
 fn repr_list<'a>(items: impl IntoIterator<Item = &'a str>) -> String {
-    let reprs: Vec<String> = items.into_iter().map(repr).collect();
+    let reprs: Vec<String> = items.into_iter().map(quoted).collect();
     format!("[{}]", reprs.join(", "))
 }
 

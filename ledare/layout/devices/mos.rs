@@ -760,12 +760,12 @@ struct GroupHead {
 /// Python's repr of a tuple of strs.
 fn tuple_repr(items: &[String]) -> String {
     match items {
-        [one] => format!("({},)", tech::repr(one)),
+        [one] => format!("({},)", tech::quoted(one)),
         _ => format!(
             "({})",
             items
                 .iter()
-                .map(|item| tech::repr(item))
+                .map(|item| tech::quoted(item))
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
@@ -1691,7 +1691,7 @@ fn set_repr(items: &BTreeSet<&str>) -> String {
     if items.is_empty() {
         return "set()".to_string();
     }
-    let written: Vec<String> = items.iter().map(|item| tech::repr(item)).collect();
+    let written: Vec<String> = items.iter().map(|item| tech::quoted(item)).collect();
     format!("{{{}}}", written.join(", "))
 }
 
@@ -1974,7 +1974,7 @@ pub fn contact_rows_within(tech: &Tech, width: i64) -> Result<i64> {
 fn extents_repr(extents: &[(String, (i64, i64))]) -> String {
     let written: Vec<String> = extents
         .iter()
-        .map(|(layer, (lo, hi))| format!("{}: ({lo}, {hi})", tech::repr(layer)))
+        .map(|(layer, (lo, hi))| format!("{}: ({lo}, {hi})", tech::quoted(layer)))
         .collect();
     format!("{{{}}}", written.join(", "))
 }

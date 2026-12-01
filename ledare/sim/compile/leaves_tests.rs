@@ -387,7 +387,7 @@ fn float_spelling_edge_cases_negative_zero_subnormals_boundaries_and_ties() {
         gradient::shifted(&g_sub, &sub_place, "X0", nodes, None, None).lines,
         vec![format!(
             "VX0_gradient g X0_gradient_gate DC {}",
-            ledare_words::float(expected_sub)
+            ledare_literals::float(expected_sub)
         )]
     );
 
@@ -885,7 +885,7 @@ fn apply_stress_and_count_mosfets_match_spice_writer() {
         }]
     );
 
-    // apply_stress with -0.0 preserves signed zero in ledare_words::float.
+    // apply_stress with -0.0 preserves signed zero in ledare_literals::float.
     let mut cards_neg0: Vec<Vec<String>> = spice.cards().map(|c| c.words.clone()).collect();
     stress::apply_stress(
         "inverter",
@@ -1048,7 +1048,7 @@ fn readback_commands_tags_and_named_refusals() {
     );
     assert_eq!(
         readback::named("it's").unwrap_err(),
-        "unknown read-back source \"it's\" (known: 'show')"
+        "unknown read-back source 'it\\'s' (known: 'show')"
     );
 
     // `Shown`'s written commands and outputs.

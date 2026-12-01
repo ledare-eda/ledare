@@ -211,7 +211,7 @@ impl Testbench {
         if !names::is_name(name) {
             return Err(refused(format!(
                 "invalid part name {}",
-                python_format::repr(name)
+                ledare_literals::quoted(name)
             )));
         }
         if !self.names.insert(name.to_string()) {
@@ -408,7 +408,7 @@ fn copy(name: &str, device: &Device, nets: &BTreeMap<String, String>) -> Result<
     let kind = device.kind.clone().ok_or_else(|| {
         refused(format!(
             "device {} has no kind",
-            python_format::repr(&device.name)
+            ledare_literals::quoted(&device.name)
         ))
     })?;
     devices::placed(name, kind, nets).map_err(|e| Raised::key(&e.0))
@@ -571,7 +571,7 @@ fn passive_kind(unit: &Device) -> Result<Kind, Raised> {
     let kind = devices::kind(unit).ok_or_else(|| {
         refused(format!(
             "device {} has no kind",
-            python_format::repr(&unit.name)
+            ledare_literals::quoted(&unit.name)
         ))
     })?;
     match kind {

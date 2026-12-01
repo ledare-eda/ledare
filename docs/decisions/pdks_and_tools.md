@@ -2326,8 +2326,8 @@ spec.py imports, an extension of its own, as the checks' statistics are neither
 the layout's nor units', so that checks don't import the layout's `_core`, and
 which links its own copy of the crate `quantity`, whose units a statistic's
 samples convert in, as `_core` does, and of the layout's crates `python_format`,
-Python's formats, and `ledare_words`, a float in Ledare's words, alone, which
-the layout's crates and the spec framework's read; `ledare.pdk._estimates`
+Python's formats, and `ledare_literals`, Ledare's literals, alone, which the
+layout's crates and the spec framework's read; `ledare.pdk._estimates`
 (//ledare/pdk:estimates_extension), what a block takes of Ledare's estimates,
 how a Monte Carlo sample's netlist deals them and the words in which a passive
 unit's spread rests on one, the crate `estimates`, their one implementation,
@@ -2344,7 +2344,7 @@ extension of its own so that what carries spec.py carries none of
 spec_report.proto's messages, which it links with pdk.proto's and
 lvs_report.proto's, and their descriptors, of which buffa-descriptor's
 reflection writes the text, with its own copies of `python_format` and
-`ledare_words` (a test's own, `ledare.spec._text_format_testing`, writes the
+`ledare_literals` (a test's own, `ledare.spec._text_format_testing`, writes the
 text of any descriptors' message); `ledare.spec._reading`
 (//ledare/spec:reading_extension), the merge of a check's shards and the words
 in which the spec test and the tables describe a report, which reading.py

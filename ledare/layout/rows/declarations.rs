@@ -12,7 +12,7 @@
 //! after what it called: Python's `row` and `tap` after the call and the
 //! line that wrote it, a stick diagram at the place of the statement.
 
-use python_format::repr;
+use ledare_literals::quoted;
 
 use crate::text::{Value, quote, split, strs_code};
 
@@ -624,7 +624,7 @@ pub fn transistors_repr(row: &Transistors) -> String {
     let name = if row.name.is_empty() {
         String::new()
     } else {
-        format!(", name={}", repr(&row.name))
+        format!(", name={}", quoted(&row.name))
     };
     let marks = if row.marks.is_empty() {
         String::new()
@@ -656,7 +656,7 @@ pub fn resistors_repr(row: &Resistors) -> String {
     };
     format!(
         "resistors({}, name={}{flipped}{})",
-        repr(&text),
+        quoted(&text),
         row.name.repr(),
         turns_repr(&row.turned)
     )
@@ -670,7 +670,7 @@ fn turns_repr(turned: &[(String, i64)]) -> String {
     }
     let items: Vec<String> = turned
         .iter()
-        .map(|(n, d)| format!("{}: {d}", repr(n)))
+        .map(|(n, d)| format!("{}: {d}", quoted(n)))
         .collect();
     format!(", turned={{{}}}", items.join(", "))
 }
@@ -679,7 +679,7 @@ fn turns_repr(turned: &[(String, i64)]) -> String {
 pub fn capacitors_repr(row: &Capacitors) -> String {
     format!(
         "capacitors({}, name={}, contacts={}{})",
-        repr(&row.names.join(" ")),
+        quoted(&row.names.join(" ")),
         row.name.repr(),
         row.contacts.repr(),
         turns_repr(&row.turned)
@@ -690,7 +690,7 @@ pub fn capacitors_repr(row: &Capacitors) -> String {
 pub fn diodes_repr(row: &Diodes) -> String {
     format!(
         "diodes({}, name={})",
-        repr(&row.names.join(" ")),
+        quoted(&row.names.join(" ")),
         row.name.repr()
     )
 }
@@ -700,7 +700,7 @@ pub fn diodes_repr(row: &Diodes) -> String {
 pub fn capacitor_units_repr(row: &CapacitorUnits) -> String {
     format!(
         "capacitor_units({}, name={}, legs={}{})",
-        repr(&row.places.join(" ")),
+        quoted(&row.places.join(" ")),
         row.name.repr(),
         row.legs.repr(),
         turns_repr(&row.turned)
@@ -907,7 +907,7 @@ pub fn ring(rows: &[Item], name: &Value) -> Result<String, Wrong> {
     {
         return wrong(format!(
             "ring {} surrounds a ring already; a ring around a ring is the outer of two",
-            repr(&first.ring)
+            quoted(&first.ring)
         ));
     }
     let ring_of_rings = || {
@@ -926,7 +926,7 @@ pub fn ring(rows: &[Item], name: &Value) -> Result<String, Wrong> {
         return wrong(format!(
             "it surrounds ring {} on {}, its own net; a ring around a ring is of the other \
              region's taps, on another net",
-            repr(&first.ring),
+            quoted(&first.ring),
             top.net
         ));
     }
@@ -935,13 +935,13 @@ pub fn ring(rows: &[Item], name: &Value) -> Result<String, Wrong> {
 
 /// What `resistors(names, name=...)` writes, as code.
 pub fn resistors_call(names: &str, name: &Value) -> String {
-    format!("resistors({}, name={})", repr(names), name.repr())
+    format!("resistors({}, name={})", quoted(names), name.repr())
 }
 
 /// What is wrong with the units of a row of resistors that stand upside
 /// down, given as a str rather than names.
 fn flipped_str(flipped: &str) -> Wrong {
-    let flipped = repr(flipped);
+    let flipped = quoted(flipped);
     Wrong(format!(
         "flipped is {flipped}; it names resistors, as flipped=({flipped},)"
     ))
@@ -1168,7 +1168,7 @@ fn images(left: &[String], right: Option<&[String]>) -> Vec<(String, String)> {
 
 /// What `instances(names, name=...)` writes, as code.
 pub fn instances_call(names: &str, name: &Value) -> String {
-    format!("instances({}, name={})", repr(names), name.repr())
+    format!("instances({}, name={})", quoted(names), name.repr())
 }
 
 /// The sides of `instances(names, name=..., ...)` (rows/testing.py), the row of
@@ -1277,13 +1277,13 @@ pub fn instances_repr(row: &Instances) -> String {
         let items: Vec<String> = row
             .turned
             .iter()
-            .map(|(n, d)| format!("{}: {d}", repr(n)))
+            .map(|(n, d)| format!("{}: {d}", quoted(n)))
             .collect();
         format!(", turned={{{}}}", items.join(", "))
     };
     format!(
         "instances({}, name={}{mirrored}{turned})",
-        repr(&text),
+        quoted(&text),
         row.name.repr()
     )
 }
@@ -1292,7 +1292,7 @@ pub fn instances_repr(row: &Instances) -> String {
 pub fn capacitors_call(names: &str, name: &Value, contacts: &Value) -> String {
     format!(
         "capacitors({}, name={}, contacts={})",
-        repr(names),
+        quoted(names),
         name.repr(),
         contacts.repr()
     )
@@ -1368,7 +1368,7 @@ pub fn contacts(contacts: &Value) -> Result<(), Wrong> {
 
 /// What `diodes(names, name=...)` writes, as code.
 pub fn diodes_call(names: &str, name: &Value) -> String {
-    format!("diodes({}, name={})", repr(names), name.repr())
+    format!("diodes({}, name={})", quoted(names), name.repr())
 }
 
 /// The diode of `diodes(names, name=...)`, or what is wrong with it: a
@@ -1382,7 +1382,7 @@ pub fn diodes(names: &str) -> Result<Vec<String>, Wrong> {
     {
         return wrong(format!(
             "its pattern holds {}; a row draws one diode, so it has no axis or marks",
-            repr(glyph)
+            quoted(glyph)
         ));
     }
     let words: Vec<String> = words.iter().map(|word| word.to_string()).collect();
@@ -1415,7 +1415,7 @@ pub fn one_diode(names: &[String]) -> Result<(), Wrong> {
 pub fn capacitor_units_call(pattern: &str, name: &Value, legs: &Value) -> String {
     format!(
         "capacitor_units({}, name={}, legs={})",
-        repr(pattern),
+        quoted(pattern),
         name.repr(),
         legs.repr()
     )
@@ -1442,7 +1442,7 @@ pub fn unit_places(pattern: &str) -> Result<Vec<String>, Wrong> {
         return wrong(format!(
             "its pattern holds {}; a row of units names a capacitor or \"{EMPTY_PLACE}\" at each \
              place, with no axis or marks",
-            repr(glyph)
+            quoted(glyph)
         ));
     }
     if words.iter().all(|word| *word == EMPTY_PLACE) {

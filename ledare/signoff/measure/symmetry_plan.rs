@@ -242,9 +242,9 @@ pub fn overrides(arguments: &[String]) -> Result<BTreeMap<String, f64>, Fault> {
                     "--estimate-override={argument} isn't <estimate>|<value>, once"
                 ))
             })?;
-        let figure = value
-            .parse::<f64>()
-            .map_err(|_| value_error(format!("{} isn't a number", python_format::repr(value))))?;
+        let figure = value.parse::<f64>().map_err(|_| {
+            value_error(format!("{} isn't a number", ledare_literals::quoted(value)))
+        })?;
         found.insert(name.to_string(), figure);
     }
     Ok(found)

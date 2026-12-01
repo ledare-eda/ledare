@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! `ledare._python_format`: the crate `python_format`'s formats of a float
-//! and the crate `ledare_words`'s, for python_format_test.py alone, which
-//! holds them to Python's.
+//! `ledare._python_format`: the crate `python_format`'s formats of a float,
+//! and the crate `ledare_literals`'s, for python_format_test.py, which holds
+//! them to Python's.
 
 #[pyo3::pymodule]
 mod _python_format {
@@ -21,10 +21,10 @@ mod _python_format {
         python_format::format_g(value)
     }
 
-    /// `value` in Ledare's words, as Python's `repr` writes it too
-    /// (`ledare_words::float`).
+    /// `value` as Ledare's literal, as Python's `repr` writes it too
+    /// (`ledare_literals::float`).
     #[pyfunction]
     fn float(value: f64) -> String {
-        ledare_words::float(value)
+        ledare_literals::float(value)
     }
 }

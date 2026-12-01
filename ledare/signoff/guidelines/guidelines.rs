@@ -592,7 +592,7 @@ pub fn declines(
         if blank(name) || blank(&entry.why) || entry.outputs.is_empty() {
             return Err(format!(
                 "invalid guideline decline in {path}: {}",
-                python_format::repr(name)
+                ledare_literals::quoted(name)
             ));
         }
         if earlier.contains(&name.as_str()) || found.iter().any(|(n, _, _)| n == name) {
@@ -703,7 +703,7 @@ fn dict(counts: &[(&str, i64)]) -> String {
         if k > 0 {
             written.push_str(", ");
         }
-        written.push_str(&format!("{}: {count}", python_format::repr(name)));
+        written.push_str(&format!("{}: {count}", ledare_literals::quoted(name)));
     }
     written.push('}');
     written

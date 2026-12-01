@@ -84,7 +84,7 @@ pub fn no_instance<'a>(
     };
     format!(
         "{block} has no instance {} (its instances: {known})",
-        python_format::repr(name)
+        ledare_literals::quoted(name)
     )
 }
 

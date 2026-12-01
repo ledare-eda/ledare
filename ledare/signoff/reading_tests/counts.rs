@@ -153,10 +153,12 @@ pub fn voltages(
     let mut events = Vec::new();
     voltages_reading::as_taken(&mut held, &taken, &mut events);
     voltages_reading::own_figures(&mut held, figures, &taken, &mut events).map_err(
-        |voltages_reading::NoKind(kind)| Raised::new("KeyError", python_format::repr(&kind)),
+        |voltages_reading::NoKind(kind)| Raised::new("KeyError", ledare_literals::quoted(&kind)),
     )?;
     let entries = voltages_reading::entries(&held).map_err(|raised| match raised {
-        voltages_reading::Raised::Key(key) => Raised::new("KeyError", python_format::repr(&key)),
+        voltages_reading::Raised::Key(key) => {
+            Raised::new("KeyError", ledare_literals::quoted(&key))
+        }
         voltages_reading::Raised::Value(said) => Raised::new("ValueError", said),
         voltages_reading::Raised::Overflow(said) => Raised::new("OverflowError", said),
         voltages_reading::Raised::ZeroDivision => {

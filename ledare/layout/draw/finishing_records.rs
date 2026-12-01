@@ -1000,7 +1000,7 @@ impl<'t> Finishing<'_, 't> {
             by_name
                 .get(name)
                 .copied()
-                .ok_or_else(|| self.raised("KeyError", &python_format::repr(name)))
+                .ok_or_else(|| self.raised("KeyError", &ledare_literals::quoted(name)))
         };
         let mut found = Vec::with_capacity(view.placed.rings.len());
         for ring in &view.placed.rings {
@@ -1228,7 +1228,7 @@ impl<'t> Finishing<'_, 't> {
             envelopes
                 .get(name)
                 .copied()
-                .ok_or_else(|| self.raised("KeyError", &python_format::repr(name)))
+                .ok_or_else(|| self.raised("KeyError", &ledare_literals::quoted(name)))
         };
         let mut found = Vec::new();
         for s in self.stated() {
@@ -1345,7 +1345,7 @@ impl<'t> Finishing<'_, 't> {
                 let drawn = by_name
                     .get(device.as_str())
                     .map(|d| fingers_of(d))
-                    .ok_or_else(|| self.raised("KeyError", &python_format::repr(device)))?;
+                    .ok_or_else(|| self.raised("KeyError", &ledare_literals::quoted(device)))?;
                 self.drawing
                     .own
                     .add_drawn(device.clone(), drawn)

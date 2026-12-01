@@ -20,10 +20,10 @@ use std::io::Write;
 
 use buffa::{Message, MessageField};
 use compile_rust_proto::ledare::sim::analysis;
+use ledare_literals::quoted;
 use protocol_rust_proto::ledare::measurements::{
     CompileCall, CompileInputs, Planned, PlannedSimulation, Response, Responses, response,
 };
-use python_format::repr;
 use sim_compile::adapt::{self, ExtractedFixture};
 use sim_compile::deck;
 use sim_compile::readback;
@@ -83,7 +83,7 @@ pub fn pair_calls<'a>(
         if by_id.insert(call.id.as_str(), call).is_some() {
             return Err(format!(
                 "duplicate compile input call id {}",
-                repr(&call.id)
+                quoted(&call.id)
             ));
         }
     }
@@ -91,12 +91,12 @@ pub fn pair_calls<'a>(
     let mut pairs: Vec<(&'a Response, &'a CompileCall)> = Vec::with_capacity(plans.responses.len());
     for resp in &plans.responses {
         if !seen_responses.insert(resp.id.as_str()) {
-            return Err(format!("duplicate response id {}", repr(&resp.id)));
+            return Err(format!("duplicate response id {}", quoted(&resp.id)));
         }
         let Some(&call) = by_id.get(resp.id.as_str()) else {
             return Err(format!(
                 "no compile input for response id {}",
-                repr(&resp.id)
+                quoted(&resp.id)
             ));
         };
         pairs.push((resp, call));
@@ -106,7 +106,7 @@ pub fn pair_calls<'a>(
             .calls
             .iter()
             .filter(|call| !seen_responses.contains(call.id.as_str()))
-            .map(|call| repr(&call.id))
+            .map(|call| quoted(&call.id))
             .collect();
         if !unmatched.is_empty() {
             return Err(format!(
@@ -126,7 +126,10 @@ fn get_or_extract_fixture<'a>(
     if !cache.contains_key(name) {
         let extracted = match compile_inputs.fixtures.get(name) {
             Some(fixture_proto) => adapt::extract_fixture(fixture_proto),
-            None => Err(format!("the compile inputs have no fixture {}", repr(name))),
+            None => Err(format!(
+                "the compile inputs have no fixture {}",
+                quoted(name)
+            )),
         };
         cache.insert(name.to_string(), extracted);
     }
@@ -146,7 +149,7 @@ fn compile_planned_simulations(
     spice_cache: &mut SpiceCache,
 ) -> Result<Planned, String> {
     let Some(cond_proto) = call.condition.as_option() else {
-        return Err(format!("call {} has no condition", repr(&call.id)));
+        return Err(format!("call {} has no condition", quoted(&call.id)));
     };
     if !stage.simulations.is_empty() {
         return Err("planned response already holds compiled simulations".to_string());
@@ -248,8 +251,8 @@ pub fn compile_one_response(
                 id: resp.id.clone(),
                 outcome: Some(response::Outcome::Error(format!(
                     "response {} has outcome {}, expected planned, done or error",
-                    repr(&resp.id),
-                    repr(outcome_name),
+                    quoted(&resp.id),
+                    quoted(outcome_name),
                 ))),
                 ..Default::default()
             }

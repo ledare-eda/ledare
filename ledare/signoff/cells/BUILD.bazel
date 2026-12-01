@@ -61,6 +61,7 @@ rust_library(
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         ":tree_fingers_rust",
+        "//ledare:literals_rust",
         "//ledare:parameters_rust_proto",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust",

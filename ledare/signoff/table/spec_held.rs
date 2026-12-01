@@ -368,7 +368,9 @@ fn walk(
         }
         return Ok((found.clone(), *levels));
     }
-    let module = modules.get(name).ok_or_else(|| python_format::repr(name))?;
+    let module = modules
+        .get(name)
+        .ok_or_else(|| ledare_literals::quoted(name))?;
     let mut found: Vec<(String, String)> = Vec::new();
     let mut levels = 1;
     if let Some(Body::Netlist(netlist)) = &module.body {

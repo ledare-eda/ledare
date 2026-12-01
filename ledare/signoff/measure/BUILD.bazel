@@ -48,6 +48,7 @@ rust_library(
     visibility = ["//ledare/signoff:__subpackages__"],
     deps = [
         ":identity_rust_proto",
+        "//ledare:literals_rust",
         "//ledare:parameters_rust_proto",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust",
@@ -204,6 +205,7 @@ rust_library(
         ":dc_terminals_rust_proto",
         ":measure_rust",
         ":prepared_rust",
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout/model:tech_rust",
@@ -313,6 +315,7 @@ rust_library(
     deps = [
         ":measure_rust",
         ":prepared_rust",
+        "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:external_spice_rust",

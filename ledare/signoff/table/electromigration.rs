@@ -346,7 +346,7 @@ pub fn electromigration_line(
             );
             let unit = units
                 .get(estimate_name)
-                .ok_or_else(|| python_format::repr(estimate_name))?;
+                .ok_or_else(|| ledare_literals::quoted(estimate_name))?;
             let own = ledares_figure.unwrap_or(0.0);
             given_sentences.push(given(e, &taken, &[("", own)], unit)?);
         }

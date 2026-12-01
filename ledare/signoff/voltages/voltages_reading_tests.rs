@@ -534,7 +534,7 @@ fn the_summary_s_shared_why_order_and_worst() {
 fn a_refusal_gives_its_python_class_and_words() {
     for (raised, class, words) in [
         (Raised::Key("pdiode".into()), "KeyError", "'pdiode'"),
-        (Raised::Key("it's".into()), "KeyError", "\"it's\""),
+        (Raised::Key("it's".into()), "KeyError", "'it\\'s'"),
         (
             Raised::Value("max() iterable argument is empty"),
             "ValueError",

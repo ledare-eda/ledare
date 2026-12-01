@@ -27,8 +27,9 @@ use em_network::entering::{self, Finger, Inlets, Read};
 use em_network::measuring::{self, Entering, FLOOR};
 use em_network::{Cell, CutRule, Face, Name, Pin, Raised as Built, Rules, Shape};
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
+use ledare_literals::quoted;
 use pdk_rust_proto::ledare::Pdk;
-use python_format::{format_g, repr};
+use python_format::format_g;
 use readings_rust_proto::ledare::PoolReadings;
 use signoff_readings::{At, Class, Dict, Failure, PartMeasured, PoolPart, Raised, Readings};
 use tech::Tech;
@@ -1101,7 +1102,7 @@ pub fn steering_problem(
         .flat_map(|(hook, inputs)| {
             (inputs.iter())
                 .filter(|name| !images.contains_key(name.as_str()))
-                .map(move |name| format!("{hook}'s {}", repr(name)))
+                .map(move |name| format!("{hook}'s {}", quoted(name)))
         })
         .collect();
     wrong.sort();
@@ -1121,7 +1122,7 @@ pub fn steering_problem(
                  at its inputs, two input ports that its symmetric or mirrored pairs map to each \
                  other, on the gates of a source-coupled pair: remove it from the spec's class \
                  statement",
-                repr(refusal)
+                quoted(refusal)
             )));
         }
         return Ok(None);

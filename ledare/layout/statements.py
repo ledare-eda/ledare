@@ -40,6 +40,7 @@ from typing import TypeVar
 from ledare.circuit import circuit_pb2
 from ledare.layout import _core
 from ledare.layout.errors import LayoutError
+from ledare.literals import spelled
 
 
 @dataclass(frozen=True)
@@ -85,8 +86,8 @@ class Alike:
     def __str__(self) -> str:
         # Each gap by its repr, unpacking none: a malformed gap is said as
         # given, in the refusal that `stated_problem` makes of it.
-        gaps = ", ".join(repr(gap) for gap in self.gaps)
-        return f"alike({gaps}, why={self.why!r})"
+        gaps = ", ".join(spelled(gap) for gap in self.gaps)
+        return f"alike({gaps}, why={spelled(self.why)})"
 
 
 @dataclass(frozen=True)
@@ -123,7 +124,7 @@ class Widened:
 
     def __str__(self) -> str:
         layers = f", layers={_side_text(self.layers)}" if self.layers else ""
-        return f"width({_side_text(self.nets)}, {self.nm!r}{layers})"
+        return f"width({_side_text(self.nets)}, {spelled(self.nm)}{layers})"
 
 
 # The matching test's tolerance of the same metal: the members' shares of
@@ -186,7 +187,7 @@ class SingleCuts:
 
     def __str__(self) -> str:
         at = f", at={_side_text(self.at)}" if self.at else ""
-        return f"single_cuts({_side_text(self.nets)}{at}, why={self.why!r})"
+        return f"single_cuts({_side_text(self.nets)}{at}, why={spelled(self.why)})"
 
 
 @dataclass(frozen=True)
@@ -205,7 +206,7 @@ class TwoCuts:
     along: str
 
     def __str__(self) -> str:
-        return f"two_cuts(at={_side_text(self.at)}, along={self.along!r})"
+        return f"two_cuts(at={_side_text(self.at)}, along={spelled(self.along)})"
 
 
 @dataclass(frozen=True)
@@ -218,7 +219,7 @@ class CutChoices:
     mode: str
 
     def __str__(self) -> str:
-        return f"cut_choices({self.mode!r})"
+        return f"cut_choices({spelled(self.mode)})"
 
 
 @dataclass(frozen=True)
@@ -235,7 +236,7 @@ class LeastWidths:
             parts.append(f"nets={_side_text(self.nets)}")
         if self.layers:
             parts.append(f"layers={_side_text(self.layers)}")
-        parts.append(f"why={self.why!r}")
+        parts.append(f"why={spelled(self.why)}")
         return "least_widths(" + ", ".join(parts) + ")"
 
 
@@ -261,7 +262,7 @@ class NoEndPads:
             parts.append(f"layers={_side_text(self.layers)}")
         if self.at:
             parts.append(f"at={_side_text(self.at)}")
-        parts.append(f"why={self.why!r}")
+        parts.append(f"why={spelled(self.why)}")
         return "no_end_pads(" + ", ".join(parts) + ")"
 
 
@@ -281,7 +282,7 @@ class NoNotchFill:
             parts.append(f"nets={_side_text(self.nets)}")
         if self.layers:
             parts.append(f"layers={_side_text(self.layers)}")
-        parts.append(f"why={self.why!r}")
+        parts.append(f"why={spelled(self.why)}")
         return "no_notch_fill(" + ", ".join(parts) + ")"
 
 
@@ -299,7 +300,7 @@ class LeastEndCaps:
         parts = []
         if self.nets:
             parts.append(f"nets={_side_text(self.nets)}")
-        parts.append(f"why={self.why!r}")
+        parts.append(f"why={spelled(self.why)}")
         return "least_end_caps(" + ", ".join(parts) + ")"
 
 
@@ -318,7 +319,7 @@ class LeastEnclosures:
             parts.append(f"nets={_side_text(self.nets)}")
         if self.layers:
             parts.append(f"layers={_side_text(self.layers)}")
-        parts.append(f"why={self.why!r}")
+        parts.append(f"why={spelled(self.why)}")
         return "least_enclosures(" + ", ".join(parts) + ")"
 
 
@@ -339,7 +340,7 @@ class LeastSpaces:
             parts.append(f"nets={_side_text(self.nets)}")
         if self.layers:
             parts.append(f"layers={_side_text(self.layers)}")
-        parts.append(f"why={self.why!r}")
+        parts.append(f"why={spelled(self.why)}")
         return "least_spaces(" + ", ".join(parts) + ")"
 
     def covers(self, a: str, b: str, layer: str) -> bool:
@@ -381,7 +382,7 @@ class NoMatchedEnclosures:
 
     def __str__(self) -> str:
         devices = f"{_side_text(self.devices)}, " if self.devices else ""
-        return f"no_matched_enclosures({devices}why={self.why!r})"
+        return f"no_matched_enclosures({devices}why={spelled(self.why)})"
 
 
 @dataclass(frozen=True)
@@ -402,8 +403,8 @@ class Ordered:
     layers: tuple[str, ...] = ()
 
     def __str__(self) -> str:
-        layers = f", layers={self.layers!r}" if self.layers else ""
-        return f"order({self.first!r}, {self.second!r}, {self.relation!r}{layers})"
+        layers = f", layers={spelled(self.layers)}" if self.layers else ""
+        return f"order({spelled(self.first)}, {spelled(self.second)}, {spelled(self.relation)}{layers})"
 
 
 @dataclass(frozen=True)
@@ -440,10 +441,10 @@ class Sided:
     shape: int | None = None
 
     def __str__(self) -> str:
-        shape = "" if self.shape is None else f", shape={self.shape!r}"
+        shape = "" if self.shape is None else f", shape={spelled(self.shape)}"
         return (
-            f"side({self.via!r}, {self.other!r}, {self.relation!r}, "
-            f"layer={self.layer!r}{shape})"
+            f"side({spelled(self.via)}, {spelled(self.other)}, {spelled(self.relation)}, "
+            f"layer={spelled(self.layer)}{shape})"
         )
 
 
@@ -464,8 +465,8 @@ class AllowUnrelatedConductors:
     why: str
 
     def __str__(self) -> str:
-        members = "".join(f"{m!r}, " for m in self.members)
-        return f"allow_unrelated_conductors({members}why={self.why!r})"
+        members = "".join(f"{spelled(m)}, " for m in self.members)
+        return f"allow_unrelated_conductors({members}why={spelled(self.why)})"
 
 
 def single_cut_nets(

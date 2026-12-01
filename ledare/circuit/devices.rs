@@ -207,7 +207,7 @@ pub fn terminals(device: &Device) -> Result<Vec<(&'static str, &str)>, Unsupport
     let Some(value) = &device.kind else {
         return Err(Unsupported(format!(
             "device {} has no kind",
-            python_format::repr(&device.name)
+            ledare_literals::quoted(&device.name)
         )));
     };
     let names = facts(Kind::of(value)).terminals;

@@ -16,7 +16,8 @@
 
 use std::collections::BTreeMap;
 
-use python_format::{format_g, format_general, repr};
+use ledare_literals::quoted;
+use python_format::{format_g, format_general};
 
 /// What an instance's record holds, as ngspice names its BSIM4 instance
 /// parameters.
@@ -159,7 +160,7 @@ pub fn shown(text: &str, what: &str) -> Result<Vec<Instance>, String> {
     let refused = |at: usize, why: &str| {
         let line = lines
             .get(at)
-            .map_or_else(|| "its end".to_string(), |line| repr(line));
+            .map_or_else(|| "its end".to_string(), |line| quoted(line));
         format!("{what}: line {}: {why}: {line}", at + 1)
     };
     let mut found = Vec::new();
@@ -191,7 +192,7 @@ pub fn shown(text: &str, what: &str) -> Result<Vec<Instance>, String> {
             let (given, start) = &values[name];
             for value in given {
                 if !is_number(value) {
-                    return Err(refused(*start, &format!("{} is no number", repr(value))));
+                    return Err(refused(*start, &format!("{} is no number", quoted(value))));
                 }
             }
         }
@@ -319,7 +320,7 @@ pub fn check(
         if let Some(missing) = wanted.iter().find(|tag| !read.contains_key(*tag)) {
             found.add(Checked::problem(format!(
                 "seed {seed}: no read-back {}",
-                repr(missing)
+                quoted(missing)
             )));
             continue;
         }
@@ -366,7 +367,7 @@ pub fn check(
 
 /// Python's `repr` of a float, as the check's words have always written one.
 fn r(value: f64) -> String {
-    ledare_words::float(value)
+    ledare_literals::float(value)
 }
 
 fn instance(
@@ -530,8 +531,8 @@ pub fn checked(
     if read_back != SOURCE {
         return Err(format!(
             "the session was read back by {}, which isn't this run's source of ngspice's instances ({})",
-            repr(read_back),
-            repr(SOURCE)
+            quoted(read_back),
+            quoted(SOURCE)
         ));
     }
     let mut read = BTreeMap::new();

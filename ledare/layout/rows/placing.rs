@@ -14,12 +14,13 @@
 use buffa_descriptor::reflect::DynamicMessage;
 use cell_rust_proto::ledare::Library;
 use circuit_rust_proto::ledare::{Module, Package};
+use ledare_literals::quoted;
 use part_rust_proto::ledare::stick::Part;
 use placement_rust_proto::ledare::rows::failure::Kind;
 use placement_rust_proto::ledare::rows::{
     self as message, Declarations, PlaceRequest, Placed, place_result,
 };
-use python_format::{is_space, repr};
+use python_format::is_space;
 use stated_parameters::{
     PinsRefused, parameters_no_matched_enclosures, parameters_single_cuts, stated_pins,
 };
@@ -182,7 +183,7 @@ fn top<'a>(inputs: &Inputs<'a>) -> Result<(&'a Module, Option<&'a str>), Failed>
     let Some(module) = package.modules.iter().find(|m| m.name == package.top) else {
         return Err(Failed::Unreadable(format!(
             "the circuit has no module {}, its top",
-            repr(&package.top)
+            quoted(&package.top)
         )));
     };
     let subcell = inputs
@@ -433,7 +434,7 @@ fn failed(
 /// and escaped; any other's the words themselves.
 fn python_error(class: &'static str, words: &str) -> Failed {
     let words = if class == "KeyError" {
-        repr(words)
+        quoted(words)
     } else {
         words.to_string()
     };

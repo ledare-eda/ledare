@@ -263,7 +263,7 @@ impl Parts {
     /// The part `name`, or [`Missing`], as `parts[name]` raises.
     fn part(&self, name: &str) -> Result<&Part, Missing> {
         self.get(name)
-            .ok_or_else(|| Missing(format!("part {}", python_format::repr(name))))
+            .ok_or_else(|| Missing(format!("part {}", ledare_literals::quoted(name))))
     }
 
     /// The names, sorted, `sorted(parts)`.
@@ -284,7 +284,7 @@ impl Parts {
 fn lookup<'n>(nets: &BTreeMap<&str, &'n str>, terminal: &str) -> Result<&'n str, Missing> {
     nets.get(terminal)
         .copied()
-        .ok_or_else(|| Missing(format!("terminal {}", python_format::repr(terminal))))
+        .ok_or_else(|| Missing(format!("terminal {}", ledare_literals::quoted(terminal))))
 }
 
 /// Each device and instance of `module`, `_parts`.
@@ -296,7 +296,7 @@ fn parts(module: &Module) -> Result<Parts, Unsupported> {
         let Some(value) = bare.kind.as_mut() else {
             return Err(Unsupported(format!(
                 "device {} has no kind",
-                python_format::repr(&device.name)
+                ledare_literals::quoted(&device.name)
             )));
         };
         let kind = Kind::of(value);
@@ -405,7 +405,7 @@ fn find(modules: &Modules, found: &mut BTreeMap<String, Result<Map, Failure>>, n
             }
             Err(Stop::Needs(_)) => Err(Failure::Unsupported(Unsupported(format!(
                 "module {} is its own mirror image within itself",
-                python_format::repr(&name)
+                ledare_literals::quoted(&name)
             )))),
         };
         found.insert(name, result);
@@ -643,7 +643,7 @@ impl<'s> Search<'s> {
         let options = self
             .options
             .get(part)
-            .ok_or_else(|| Missing(format!("the options of {}", python_format::repr(part))))?;
+            .ok_or_else(|| Missing(format!("the options of {}", ledare_literals::quoted(part))))?;
         let mut found = Vec::new();
         for other in options {
             if other != part
@@ -884,7 +884,7 @@ fn mirrored_symmetry(
         let Some(kind) = devices::kind(device) else {
             return Err(Unsupported(format!(
                 "device {} has no kind",
-                python_format::repr(&device.name)
+                ledare_literals::quoted(&device.name)
             ))
             .into());
         };
@@ -974,7 +974,7 @@ fn most_mirrored(mirrors: &Mirrors, name: &str, mirrored: &Map, tries: i64) -> R
         // part has a way, as `partial`'s checks before it hold.
         return Err(Unsupported(format!(
             "a part of {} has no way to be its pair's mirror image",
-            python_format::repr(name)
+            ledare_literals::quoted(name)
         ))
         .into());
     };
