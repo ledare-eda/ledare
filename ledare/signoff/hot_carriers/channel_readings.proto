@@ -19,8 +19,9 @@ message HotCarriersReadings {
   PoolReadings pool = 1;
 
   // Each activity's channels over its period at each condition, from the
-  // check's own pool of channels, in the order of `channels.readings`'
-  // mapping (ledare/signoff/channels.py), each a `cycled` of its `Channels`:
+  // check's own pool of channels, in the order of its entries
+  // (ledare/signoff/measure/pool_readings.rs), each a `cycled` of its
+  // `Channels`:
   // of each MOSFET, by its name in the flat netlist, its channel's current,
   // "id", and its drain's and source's voltages, "d" and "s", in that
   // order. None where the DC states' reading raised (`pool.error`,

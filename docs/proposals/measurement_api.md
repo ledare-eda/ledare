@@ -1173,14 +1173,15 @@ exception that Decided 4 names, for every spec check and sign-off pool of
      tests launch the checks' Rust programs, without their binding to benches
      (pool_simulations.py goes).
 
-   Also in this step: `_pool` (ledare/spec/simulation.bzl) still passes
-   `--input-paths` to every sign-off planner, which the Rust planners accept and
-   ignore. Dropping it changes every sign-off `LedarePlan` command line and key,
-   so every sign-off pool replans; its pool identities, plans and requests stay
-   the same, so a strict `pool_gate` still passes, and its execution log must
-   show 0 `LedareSimulate`. Before deleting the Python sign-off files, retire or
-   migrate their remaining test callers, such as `local_pool_test.py`'s Python
-   oracles (`calibration.catalog`, `preparation.local`, `read.main`).
+   Also in this step: `_pool` (ledare/spec/simulation.bzl) passed
+   `--input-paths` to every sign-off planner, which the Rust planners accepted
+   and ignored. Dropping it changes every sign-off `LedarePlan` command line and
+   key, so every sign-off pool replans; its pool identities, plans and requests
+   stay the same, so a strict `pool_gate` still passes, and its execution log
+   must show 0 `LedareSimulate`. Before deleting the Python sign-off files,
+   retire or migrate their remaining test callers, such as
+   `local_pool_test.py`'s Python oracles (`calibration.catalog`,
+   `preparation.local`, `read.main`).
 
    Step 8 is four MRs, its sign-off and ledare/spec half beside the ledare/sim
    half's own. **8a** moves the remaining test callers off the Python that the
@@ -1202,7 +1203,10 @@ exception that Decided 4 names, for every spec check and sign-off pool of
    catalog, planning, reading and `local`, keeping `merge` and
    `check_read_back`, with their tests: preparation_test.py's StagesTest moves
    to stages_test.py, and what stays of it holds `merge`. **8d** drops
-   `--input-paths`.
+   `--input-paths`, which every sign-off planner now refuses, and the symmetry
+   report program's `--plan` and `report::planned`, which only the Python
+   planner asked; and the comments of the protos and of the Rust that named the
+   deleted Python as current.
 
    This proposal moves to `proposals/done`.
 

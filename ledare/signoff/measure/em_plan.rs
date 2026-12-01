@@ -20,7 +20,7 @@
 //!         [--stress-coefficients=<path> ...] [--max-conditions=<n>]
 //!         --simulation-plan-out=<path> --simulation-requests-out=<path>
 //!         [--simulation-previous=<path> --simulation-results=<path> ...]
-//!         [--simulation-stages=<n>] [--simulation-final] [--input-paths]
+//!         [--simulation-stages=<n>] [--simulation-final]
 
 use buffa::{EnumValue, MessageField, MessageName};
 use circuit_rust_proto::ledare::Package;

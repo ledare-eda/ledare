@@ -1,16 +1,21 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The channels that the hot carrier check reads (channels.py).
+// The channels that the hot carrier check reads, of its pool of channels
+// (ledare/signoff/measure/channels_plan.rs).
 syntax = "proto3";
 
 package ledare;
 
-// A period of an activity at one condition, the result of the channels'
-// measurement (`_ActivityChannels.channels`): each MOSFET's current through
-// its channel and its terminals' voltages, by its name in the block's flat
-// netlist, each at every time of `times`. Its reader reads the map sorted by
-// its keys (`channels_from`).
+// The legacy result format of the channels' measurement, a period of an
+// activity at one condition (channels.py's `_ActivityChannels.channels`,
+// which step 8 of proposals/measurement_api.md deleted): each MOSFET's
+// current through its channel and its terminals' voltages, by its name in
+// the block's flat netlist, each at every time of `times`. Its reader read
+// the map sorted by its keys (`channels_from`). The Rust readings write
+// each activity's channels as `HotCarriersReadings.channels` in its place
+// (ledare/signoff/measure/pool_readings.rs); only a Python test of their
+// order reads this.
 message ActivityChannels {
   // The period's times, in seconds, from its start to its end.
   repeated double times = 1;

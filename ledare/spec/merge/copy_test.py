@@ -141,7 +141,6 @@ class CopyTest(unittest.TestCase):
         requests = self.root / f"tool_planned_{stage}"
         return [
             "plan",
-            "--input-paths",
             f"--simulation-plan-out={self.root / f'tool_plan_{stage}.binpb'}",
             f"--simulation-requests-out={requests}",
             f"--simulation-stages={_STAGES}",

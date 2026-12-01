@@ -32,15 +32,6 @@
 //! in its order, and no other: no simulation of the calibration starts
 //! before the comparison asks for it. An answer that answers no request,
 //! and one that the comparison doesn't take, are refused (RuntimeError).
-//!
-//!     symmetry_report report ... --calibration=<path> --asked=<path> --plan
-//!
-//! (the symmetry planner's, calibration.py's `plan`): the matched groups'
-//! comparison alone, its calibration asked so, and a report of the groups
-//! and nothing else (the crate's `report::planned`), so that the planner
-//! asks what the groups' comparison asks and refuses what it refuses, as
-//! when the planner compared them in Python, and the symmetry intents' and
-//! the pairs' refusals are the report's.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -71,9 +62,8 @@ const STYLE: Style = Style {
 
 /// `report`'s options: the circuit, the PDK by its name, a text, not
 /// empty, and its descriptor's file, the readings and where the report
-/// goes; the calibration's answers so far and where its next requests go,
-/// together; and the planner's flag, within them, as the planner asks the
-/// calibration. The files paths.
+/// goes; and the calibration's answers so far and where its next requests
+/// go, together. The files paths.
 fn options(_: &str) -> Vec<Option_> {
     let path = |name: &'static str, required: bool| Option_::stored(name, required).path();
     vec![
@@ -84,13 +74,12 @@ fn options(_: &str) -> Vec<Option_> {
         path("--report", true),
         path("--calibration", false).together("calibration"),
         path("--asked", false).together("calibration"),
-        Option_::flag("--plan").within("calibration"),
     ]
 }
 
 /// The command line's files and the PDK's name; and, of readings built in
-/// process, the calibration's answers so far, where its next requests go,
-/// and whether the planner asks them (`--plan`).
+/// process, the calibration's answers so far and where its next requests
+/// go.
 #[derive(Debug, Default, PartialEq)]
 struct Given {
     circuit: PathBuf,
@@ -100,7 +89,6 @@ struct Given {
     report: PathBuf,
     calibration: Option<PathBuf>,
     asked: Option<PathBuf>,
-    plan: bool,
 }
 
 /// The `report` command's options of `argv`, as the sign-off programs'
@@ -116,7 +104,6 @@ fn arguments(argv: &[OsString]) -> Result<Given, Refused> {
         report: path("--report").unwrap_or_default(),
         calibration: path("--calibration"),
         asked: path("--asked"),
-        plan: given.given("--plan"),
     })
 }
 
@@ -219,18 +206,13 @@ fn report(given: &Given) -> Result<Ended, String> {
         _ => None,
     };
     let cells = signoff_symmetry::report::extracted_cells(&pdk);
-    let found = match &in_process {
-        Some((asking, _)) if given.plan => {
-            signoff_symmetry::report::planned(&package, &pdk.name, &cells, &readings, asking)
-        }
-        _ => signoff_symmetry::report::report(
-            &package,
-            &pdk.name,
-            &cells,
-            &readings,
-            in_process.as_ref().map(|(given, _)| given),
-        ),
-    };
+    let found = signoff_symmetry::report::report(
+        &package,
+        &pdk.name,
+        &cells,
+        &readings,
+        in_process.as_ref().map(|(given, _)| given),
+    );
     if let Some((in_process, asked)) = &in_process {
         if let Some(past) = in_process.asking.asked() {
             // The comparison stopped at it: it is asked for.
@@ -280,7 +262,7 @@ mod tests {
 
     const USAGE: &str = "usage: symmetry_report report --circuit=CIRCUIT --pdk=PDK \
                          --descriptor=DESCRIPTOR --readings=READINGS --report=REPORT \
-                         [--calibration=CALIBRATION --asked=ASKED [--plan]]\n";
+                         [--calibration=CALIBRATION --asked=ASKED]\n";
 
     /// The two lines of a refused command line, its usage and why.
     fn why(argv: &[OsString]) -> String {
@@ -313,7 +295,6 @@ mod tests {
                 report: PathBuf::from("o"),
                 calibration: None,
                 asked: None,
-                plan: false,
             }
         );
         // An option's value follows its `=`, never the next word.
@@ -368,32 +349,19 @@ mod tests {
         assert_eq!(why(&words), error("--pdk=\"p\u{fffd}\" isn't UTF-8"));
     }
 
+    /// `--plan`, which symmetry_program.py's `planned` gave for the Python
+    /// symmetry planner until step 8 of proposals/measurement_api.md, is
+    /// refused as any option that the program doesn't take.
     #[test]
-    fn the_planner_s_flag_goes_with_its_calibration() {
+    fn the_planners_flag_is_gone() {
         let asked = [&FILES[..], &["--calibration=k", "--asked=a"]].concat();
-        let found = arguments(&argv(&[&asked[..], &["--plan"]].concat())).unwrap();
-        assert!(found.plan);
-        assert_eq!(found.calibration, Some(PathBuf::from("k")));
-        assert_eq!(found.asked, Some(PathBuf::from("a")));
-        assert!(!arguments(&argv(&asked)).unwrap().plan);
-        // Twice, as at the base: a flag may be given again.
-        let twice = [&asked[..], &["--plan", "--plan"]].concat();
-        assert!(arguments(&argv(&twice)).unwrap().plan);
-        // The usage shows the flag within the calibration's options, which
-        // it goes with.
-        let plan = why(&argv(&[&FILES[..], &["--plan"]].concat()));
         assert_eq!(
-            plan.lines().next(),
-            Some(
-                "usage: symmetry_report report --circuit=CIRCUIT --pdk=PDK \
-                 --descriptor=DESCRIPTOR --readings=READINGS --report=REPORT \
-                 [--calibration=CALIBRATION --asked=ASKED [--plan]]"
-            )
+            arguments(&argv(&asked)).unwrap().calibration,
+            Some(PathBuf::from("k"))
         );
-        assert_eq!(plan, error("--plan goes with --calibration and --asked"));
         assert_eq!(
-            why(&argv(&[&asked[..], &["--plan=yes"]].concat())),
-            error("--plan takes no value")
+            why(&argv(&[&asked[..], &["--plan"]].concat())),
+            error("unexpected option \"--plan\"")
         );
     }
 }

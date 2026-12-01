@@ -1240,7 +1240,6 @@ layout_action_test(
     # block's code: no generator, and the spec of data's hooks' file as data.
     absent = [
         "--generator",
-        "--input-paths",
         "--listed",
         "--spec",
     ],

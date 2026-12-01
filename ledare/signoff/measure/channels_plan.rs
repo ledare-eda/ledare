@@ -16,7 +16,7 @@
 //!         [--stress-coefficients=<path> ...] [--max-conditions=<n>]
 //!         --simulation-plan-out=<path> --simulation-requests-out=<path>
 //!         [--simulation-previous=<path> --simulation-results=<path> ...]
-//!         [--simulation-stages=<n>] [--simulation-final] [--input-paths]
+//!         [--simulation-stages=<n>] [--simulation-final]
 
 use circuit_rust_proto::ledare::Package;
 use preparation_rust_proto::ledare::spec::WorkflowState;

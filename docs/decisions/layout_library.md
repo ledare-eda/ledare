@@ -931,10 +931,10 @@ checks (unending churn for behavior no block build depends on).
 - **`symmetry_report`'s command line**
   (`ledare/signoff/symmetry/symmetry_report.rs`; step 19e): read by the sign-off
   programs' parser, of `report`, no help, each stored option once, its paths as
-  `OsStr`, the PDK's name UTF-8 and not empty, `--calibration` and `--asked`
-  together, and `--plan` a flag within them, which may be given again and is
-  refused without them, as the usage shows
-  (`[--calibration=CALIBRATION --asked=ASKED [--plan]]`).
+  `OsStr`, the PDK's name UTF-8 and not empty, and `--calibration` and `--asked`
+  together, as the usage shows (`[--calibration=CALIBRATION --asked=ASKED]`).
+  Its planner's flag, `--plan`, went with the Python planner that asked it (step
+  8 of proposals/measurement_api.md).
 - **`stick_steps` and `stick_expand`** (`ledare/layout/stick/stick_steps.rs`,
   `ledare/layout/stick/expansion/stick_expand.rs`; step 19c-3): ignore CPython's
   startup, text-I/O, and locale environment variables, write UTF-8 directly

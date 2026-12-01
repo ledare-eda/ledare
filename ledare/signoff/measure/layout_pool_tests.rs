@@ -27,7 +27,6 @@ fn a_planners_command_line() {
         "--answers=a.binpb",
         "--simulation-plan-out=plan.binpb",
         "--simulation-requests-out=requests",
-        "--input-paths",
     ];
     let run = Planning::parse(&argv(&base), "answers", 2).expect("the run");
     assert_eq!(run.stages, 2);
@@ -70,6 +69,12 @@ fn a_planners_command_line() {
     assert_eq!(
         refused(&["stray"], "answers"),
         Some("unrecognized arguments: stray".to_string())
+    );
+    // `--input-paths`, which simulation.bzl's `_pool` gave every planner
+    // until step 8 of proposals/measurement_api.md, as any other.
+    assert_eq!(
+        refused(&["--input-paths"], "answers"),
+        Some("unrecognized arguments: --input-paths".to_string())
     );
     assert_eq!(
         refused(&["--block=//t:other"], "answers"),

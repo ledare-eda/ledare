@@ -24,15 +24,15 @@ message PoolReadings {
   Declared declared = 2;
 
   // The conditions of the block's use, as `conditions_of` finds them apart
-  // from the PDK's limits (`use_of` in signoff/electromigration/
-  // simulation.py), which each check holds to its own (`held_conditions` in
-  // readings.py); absent where the spec declares no DC state and no
-  // activity.
+  // from the PDK's limits (`use_of` in signoff/measure/hooks.rs, and in
+  // signoff/electromigration/use.py), which each check holds to its own
+  // (`held_conditions` in readings.py); absent where the spec declares no
+  // DC state and no activity.
   Use use = 3;
 
   // The spec's block under test, `spec.dut.package`, of the checks that read
-  // its devices (`operating_point.flat_devices`, voltages.py's `placed` and
-  // `forward_biased`).
+  // its devices (signoff/voltages/devices.rs's `flat_devices` and `placed`,
+  // voltages.rs's `forward_biased`).
   Package dut = 4;
 
   // Whether the action read the pool: false where the spec declares no DC
@@ -42,8 +42,8 @@ message PoolReadings {
   bool read = 5;
 
   // Each DC state's currents and each activity's at each condition, in the
-  // order of `prepared`'s mapping (signoff/electromigration/simulation.py),
-  // of a check that reads the currents.
+  // order of the pool's entries (signoff/measure/pool_readings.rs), of a
+  // check that reads the currents.
   repeated Reading currents = 6;
 
   // Each DC state's terminals' voltages and each activity's over its period
@@ -144,15 +144,16 @@ message PoolReadings {
     string condition = 2;
     oneof measured {
       // A DC state's: `Currents` (signoff/electromigration/entering.py) or
-      // `Voltages` (simulation.py).
+      // `Voltages` (readings.py).
       Held held = 3;
       // An activity's period: `Waveforms` or `VoltageWaveforms`.
       Cycled cycled = 4;
     }
   }
 
-  // A DC state's values: of `currents`, `dc_currents`' mapping
-  // (simulation.py), of `voltages`, `dc_voltages`', each in its order.
+  // A DC state's values: of `currents`, `read_currents`' mapping
+  // (signoff/measure/extract.rs), of `voltages`, `read_voltages`', each in
+  // its order.
   message Held {
     // The mapping's keys, the devices by their names in the block's flat
     // netlist, each with its terminals.

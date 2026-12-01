@@ -99,40 +99,17 @@ pub fn report(
     Ok(found)
 }
 
-/// The matched groups' comparison alone, as the symmetry planner asks it
-/// what the comparison uses (calibration.py's `plan`, symmetry_report.rs's
-/// `--plan`): of `readings` built in process, their calibration asked of
-/// `given`, the report of the groups (`groups::compare_groups`) and of
-/// nothing else. So it refuses what the groups' comparison refuses,
+/// The requests of the calibration that the matched groups' comparison asks
+/// for, each once, in the order that it first asks them, as the symmetry
+/// planner finds them: of `readings` built in process, in one pass of the
+/// comparison (`groups::compare_groups`), its calibration collected
+/// (`calibration::collecting`), with what the groups' comparison refuses,
 /// and no more: the symmetry intents' refusal and the pairs' comparison's,
 /// which come before it, are the report's (!1377's review), where a drain
 /// cut from its pin is refused after the calibration that the groups ask
-/// for has been simulated.
-pub fn planned(
-    package: &Package,
-    pdk: &str,
-    cells: &HashMap<String, String>,
-    readings: &SymmetryReadings,
-    given: &InProcess,
-) -> Result<SymmetryReport, Raised> {
-    let empty = Default::default();
-    let read = cards::cards(readings.netlist.as_option().unwrap_or(&empty));
-    Ok(SymmetryReport {
-        cell: package.top.clone(),
-        pdk: pdk.to_string(),
-        groups: compared_groups(&read, package, cells, readings, Some(given))?,
-        ..Default::default()
-    })
-}
-
-/// The requests of the calibration that the matched groups' comparison asks
-/// for, each once, in the order that it first asks them, as the symmetry
-/// planner finds them (calibration.py's `plan`, of `planned` through the
-/// program's `--plan`, a run for each request): of `readings` built in
-/// process, in one pass of the comparison (`groups::compare_groups`), its
-/// calibration collected (`calibration::collecting`), with what it refuses,
-/// and no more, as `planned` refuses: the symmetry intents' refusal and the
-/// pairs' comparison's are the report's.
+/// for has been simulated. The Python planner asked them one by one, a run
+/// of the report program for each (calibration.py's `plan`), until step 8
+/// of proposals/measurement_api.md.
 pub fn plan_calibrations(
     package: &Package,
     cells: &HashMap<String, String>,

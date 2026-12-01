@@ -3,7 +3,7 @@
 
 //! The planning round that only copies: where every invocation of the
 //! previous stage's plan is complete, a planner plans nothing, and writes
-//! the plan that `plan_stage` (ledare/spec/preparation.py) writes then,
+//! the plan that `plan_stage` (signoff/measure/prepared.rs) writes then,
 //! which `copied` makes without starting Python or importing the block's
 //! code (simulation.bzl's `LedarePlan`, preparation_plan).
 //!

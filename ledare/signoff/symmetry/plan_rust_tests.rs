@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! plan_rust.rs's tests: its command line read strictly, `--input-paths`
-//! taken and changing nothing, and plan.py's
+//! refused, and plan.py's
 //! order of refusals of its files: an extracted netlist that doesn't name
 //! its nets as the schematic does, before the calibration; and, at the
 //! last stage, a calibration that isn't done.
@@ -91,11 +91,12 @@ fn its_command_line_is_read_strictly() {
     );
     // Three stages unless the pool allows another number.
     assert_eq!(arguments(&argv(&REQUIRED)).unwrap().stages, MAX_STAGES);
-    // `--input-paths`, which simulation.bzl's `_pool` gives every planner,
-    // is taken and changes nothing.
+    // `--input-paths`, which simulation.bzl's `_pool` gave every planner
+    // until step 8 of proposals/measurement_api.md, is refused as any other
+    // option that it doesn't take.
     assert_eq!(
-        arguments(&argv(&[&REQUIRED[..], &["--input-paths"]].concat())).unwrap(),
-        arguments(&argv(&REQUIRED)).unwrap()
+        why(&[&REQUIRED[..], &["--input-paths"]].concat()),
+        "plan_rust: error: unexpected option \"--input-paths\""
     );
     assert_eq!(why(&REQUIRED[1..]), "plan_rust: error: missing --block");
     assert_eq!(

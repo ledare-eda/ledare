@@ -30,8 +30,8 @@
 //!   measurements;
 //! - no type's description, which no fixture reads;
 //! - its files' paths, its descriptors and its messages' names unchanged,
-//!   so that the class is the same, by the same name, and its plan's
-//!   identity too (ledare/spec/preparation.py, `_configuration`).
+//!   so that the class is the same, by the same name, and a sign-off pool's
+//!   identity too (`PoolIdentity.spec`, signoff/measure/layout_pool.rs).
 //!
 //! The class reads nothing else of the file (ledare/spec/data_spec.py,
 //! `made`): its hooks' testbenches are built of the hooks' fixtures alone

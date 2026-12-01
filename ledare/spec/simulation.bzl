@@ -312,7 +312,6 @@ def _pool(ctx, *, runner, args, files, schedule):
         manifest = ctx.actions.declare_file(prefix + ".binpb")
         request_dir = ctx.actions.declare_directory(prefix + "_requests")
         planning = list(args) + [
-            "--input-paths",
             "--simulation-plan-out=" + manifest.path,
             "--simulation-requests-out=" + request_dir.path,
             "--simulation-stages=" + str(schedule.stages),
