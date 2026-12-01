@@ -1,0 +1,57 @@
+* SPDX-FileCopyrightText: Lumiary AB
+* SPDX-License-Identifier: GPL-3.0-only
+
+* ledare testbench testbench_cec81ad0690c
+.options klu
+.include "@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/design.ngspice"
+.include "@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.cap_mim.section"
+.include "@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.typical.section"
+.include "@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.res_typical.section"
+.include "@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.mimcap_typical.section"
+.temp 27.0
+
+* testbench testbench_cec81ad0690c
+CC1 out 0 1e-06
+RR1 in out 1000.0
+VVIN in 0 DC 1.0 AC 1.0 0.0 PULSE(0.0 1.0 0.0 1e-09 0.0 1.0 2.0)
+
+.control
+set filetype=binary
+save v(in) v(out) i(VVIN) onoise_spectrum inoise_spectrum onoise_total inoise_total
+save onoise_total_rr1
+destroy all
+option reltol=1e-3
+unset sqrnoise
+option sparse
+noise v(out) VVIN dec 10 1.0 1000000.0 1
+option klu
+setplot previous
+write @LEDARE_OUTPUT@/0_0.raw all
+setplot next
+write @LEDARE_OUTPUT@/0_0_noise.raw all
+destroy all
+set ledare_status = $sim_status
+set ledare_point = @LEDARE_OUTPUT@/0_op.raw
+set ledare_listed = @LEDARE_OUTPUT@/0_devices.show
+option sparse
+option reltol=1e-3
+op >& ledare_capture.log
+option klu
+if $sim_status = 0
+write $ledare_point all
+set show_exact
+show m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed
+unset show_exact
+else
+let no_operating_point = 1
+setscale no_operating_point
+write $ledare_point no_operating_point
+echo no operating point > $ledare_listed
+end
+set sim_status = $ledare_status
+unset ledare_status ledare_point ledare_listed
+destroy all
+set show_exact
+show m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_0.show
+.endc
+.end

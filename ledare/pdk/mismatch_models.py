@@ -55,7 +55,7 @@ becomes
     .param r_rsh0='(rsh_ppolyf_u_1k*(1+...))*(1+mm_r_rsh0/sqrt(r_l*r_w*par))'
 
 where a sample's netlist writes `mm_r_rsh0` as the estimate's coefficient
-times the unit's value (ledare/sim/netlister.py), so that an edit of
+times the unit's value (ledare/sim/compile/netlister.rs), so that an edit of
 the coefficient changes no file of the copy. Every other file is copied as
 it is. So that a new version of a PDK that draws its mismatch otherwise
 fails here rather than in the netlist's order again, these are errors: a

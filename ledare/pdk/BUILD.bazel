@@ -137,7 +137,7 @@ exports_files(
 
 # The devices that ngspice builds of each subcircuit cell of each PDK's
 # classes, a file of its own, apart from the descriptor, which only the
-# simulator's deck writer loads (ledare/sim/simulator.py, `cell_devices`),
+# deck compiler loads (ledare/sim/compile/deck.rs, `load_cell_devices`),
 # so that an edit of it reruns no layout, DRC, LVS or extraction
 # (decisions/pdks_and_tools.md, "The devices that ngspice builds of each
 # subcircuit cell are a file of their own per PDK, ..."). Compiled by
@@ -1438,7 +1438,6 @@ py_test(
             "//ledare/schematic:parts",
             "//ledare/sim:gradient",
             "//ledare/sim:kernel_lib",
-            "//ledare/sim:mismatch",
             "//ledare/sim:session_cache",
             "//ledare/sim:session_py_pb2",
             "//ledare/spec",

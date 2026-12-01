@@ -155,7 +155,7 @@ message PlannedSimulation {
   ledare.sim.SessionRequest request = 1;
   // As a plan's invocation records the session: its digest, its seed, its
   // analyses' commands and plots' prefixes, its models, and what its
-  // lowering found (`ledare.sim.simulator.Lowered`).
+  // lowering found (ledare/sim/compile/deck.rs, `Lowered`).
   ledare.spec.PreparedSession session = 2;
   // What its netlist's modules of SPICE text have of Ledare's estimate of
   // each finger's stress, as an invocation keeps it of every stage; unset

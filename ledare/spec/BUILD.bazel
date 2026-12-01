@@ -69,7 +69,6 @@ py_library(
         "//ledare/quantity",
         "//ledare/sim:gradient",
         "//ledare/sim:mismatch",
-        "//ledare/sim:simulator_lib",
     ],
 )
 

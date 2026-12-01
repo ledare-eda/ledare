@@ -468,9 +468,8 @@ build-tooling targets (`//tools/buffa:codegen`, `//tools/proto:binary_proto`);
 beside it, `programs_spec_test` holds that `:measurements` and Ledare's 16
 library programs carry no files owned by `//ledare/spec`,
 `//ledare/spec:conditions`, `//ledare/pdk`, `//ledare/circuit`,
-`//ledare/schematic`, `//ledare/schematic:parts` or five named simulator targets
-(`//ledare/sim:kernel_lib`, `//ledare/sim:netlister`, `//ledare/sim:rawfile`,
-`//ledare/sim:simulator_lib`, `//ledare/sim:spice_writer`), nor files under
+`//ledare/schematic`, `//ledare/schematic:parts` or two named simulator targets
+(`//ledare/sim:kernel_lib`, `//ledare/sim:rawfile`), nor files under
 `ledare/schematic/` or `ledare/spec/measurements/framework/`.
 
 ## The program

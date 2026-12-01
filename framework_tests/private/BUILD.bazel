@@ -869,7 +869,6 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/schematic",
-        "//ledare/sim:mismatch",
         "//ledare/sim/compile:netlister_testing",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",

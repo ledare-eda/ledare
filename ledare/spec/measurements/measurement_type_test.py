@@ -7,6 +7,7 @@ ground net and returns read-only arrays lazily."""
 
 from __future__ import annotations
 
+import math
 import unittest
 from typing import Any, cast
 
@@ -36,11 +37,14 @@ from ledare.spec.measurements.library.propagation_delay_pb2 import (
 from ledare.spec.measurements.library.swept_offset_pb2 import SweptOffsetParameters
 from ledare.spec.measurements.measurement_type import (
     Fixture,
+    IntegrationMethod,
+    Noise,
     Op,
     ProbedNet,
     Result,
     Role,
     RoleError,
+    Tran,
     bound_roles,
     drive,
     roles,
@@ -213,6 +217,68 @@ class RolesTest(unittest.TestCase):
         self.assertEqual(result.v("vss").tolist(), [0.0, 0.0])
         self.assertFalse(result.v("vss").flags.writeable)
         self.assertEqual(result.scalar_v("out"), 0.2)
+
+
+class AnalysesTest(unittest.TestCase):
+    """The API's analyses refuse what ngspice would read otherwise, or
+    can't read, before anything simulates them, as ledare/sim/simulator.py's
+    did (its simulator_test.py, until step 8 of proposals/measurement_api.md
+    deleted it)."""
+
+    def test_a_noise_analysis_refuses_names_and_frequencies_out_of_its_reach(
+        self,
+    ) -> None:
+        for output in ("", "9out", "out)\nquit", "out;quit", "out in", 1, None):
+            with self.subTest(output=output):
+                with self.assertRaisesRegex(ValueError, "output net name"):
+                    Noise(cast(str, output), "VIN", 1.0, 1e6)
+        for source in ("", "9VIN", "VIN\nquit", "VIN;quit", "DUT.VIN", "VIN dc", 1):
+            with self.subTest(source=source):
+                with self.assertRaisesRegex(ValueError, "source name"):
+                    Noise("out", cast(str, source), 1.0, 1e6)
+        for start, stop in (
+            (0.0, 1e6),
+            (-1.0, 1e6),
+            (1e-200, 1e6),
+            (1e307, 1e308),
+            (float("nan"), 1e6),
+            (float("inf"), 1e6),
+            (1.0, float("inf")),
+            (True, 1e6),
+            ("1", 1e6),
+            (1.0, None),
+            (1 << 4096, 1e6),
+        ):
+            with self.subTest(start=start, stop=stop):
+                with self.assertRaisesRegex(ValueError, "positive finite real"):
+                    Noise("out", "VIN", cast(float, start), cast(float, stop))
+        one_ulp = math.nextafter(1.0, math.inf)
+        for start, stop in (
+            (1e6, 1.0),
+            (1.0, 1.0),
+            (1.0, one_ulp),
+            # 4 ULPs in Python, which ngspice's decimal parser rounds to 3 ULPs.
+            (3.0, 3.0000000000000018),
+        ):
+            with self.subTest(equal_or_reversed=(start, stop)):
+                with self.assertRaisesRegex(ValueError, "must exceed start_hz"):
+                    Noise("out", "VIN", start, stop)
+        # The narrowest span accepted (decks_ngspice_test.py simulates it).
+        Noise("out", "VIN", 3.0, 3.0 * (1.0 + 1e-12), 1)
+        for points in (0, -5, True, 1.5, "10", 1 << 31):
+            with self.subTest(points=points):
+                with self.assertRaisesRegex(
+                    ValueError, "positive integer|between 1 and"
+                ):
+                    Noise("out", "VIN", 1.0, 1e6, cast(int, points))
+
+    def test_a_transient_takes_the_trapezoidal_rule_or_gear(self) -> None:
+        self.assertEqual(Tran(0.1, 1.0).method, "trapezoidal")
+        self.assertEqual(Tran(0.1, 1.0, method="gear").method, "gear")
+        for method in ("trap", "euler", "gear\nquit", "", None, 1):
+            with self.subTest(method=method):
+                with self.assertRaisesRegex(ValueError, "integration method"):
+                    Tran(0.1, 1.0, method=cast(IntegrationMethod, method))
 
 
 if __name__ == "__main__":

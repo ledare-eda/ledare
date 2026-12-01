@@ -86,7 +86,7 @@ enum Firmness {
 // where a Monte Carlo sample's netlist writes mm_<parameter> as the
 // coefficient, in the netlists' unit of length, times the unit's dealt
 // standard normal value, and n, the units, as `parallel`
-// (ledare/pdk/mismatch_models.py, ledare/sim/netlister.py). So the
+// (ledare/pdk/mismatch_models.py, ledare/sim/compile/netlister.rs). So the
 // copy reads its form alone, and only the requests of circuits that have
 // the cell read its coefficient.
 message MismatchEstimate {

@@ -23,18 +23,18 @@ use quantity_rust_proto::ledare::Quantity;
 use crate::gradient::{Gradient, Place};
 use crate::mismatch::{Estimated, Unit};
 
-/// The typical passive corner at which a condition naming none simulates
-/// (`ledare/sim/simulator.py`'s `TYPICAL_PASSIVE_CORNER`).
+/// The typical passive corner at which a condition naming none
+/// simulates.
 pub const TYPICAL_PASSIVE_CORNER: &str = "tt";
 
-/// Minimum frequency accepted for a Noise analysis (`simulator.py`'s `_NOISE_MIN_HZ`).
+/// Minimum frequency accepted for a Noise analysis.
 pub const NOISE_MIN_HZ: f64 = 1e-100;
-/// Maximum frequency accepted for a Noise analysis (`simulator.py`'s `_NOISE_MAX_HZ`).
+/// Maximum frequency accepted for a Noise analysis.
 pub const NOISE_MAX_HZ: f64 = 1e100;
-/// Minimum relative span `(stop - start) / start` for a Noise analysis
-/// (`simulator.py`'s `_NOISE_MIN_RELATIVE_SPAN`).
+/// Minimum relative span `(stop - start) / start` for a Noise
+/// analysis.
 pub const NOISE_MIN_RELATIVE_SPAN: f64 = 1e-12;
-/// Maximum 32-bit signed integer accepted by ngspice (`simulator.py`'s `_MAX_NGSPICE_INT`).
+/// Maximum 32-bit signed integer accepted by ngspice.
 pub const MAX_NGSPICE_INT: u32 = (1u32 << 31) - 1;
 
 /// One point in the space of conditions (`ledare/spec/conditions.py`'s
@@ -58,9 +58,9 @@ pub struct Condition {
     pub session_seeds: Vec<u32>,
 }
 
-/// Simulator parameters derived from a [`Condition`] and PDK descriptor
-/// (`ledare/spec/conditions.py`'s `Condition._simulator` and
-/// `ledare/sim/simulator.py`'s `_Simulator`).
+/// Simulator parameters derived from a [`Condition`] and PDK descriptor:
+/// its corners, temperature, models' parameters and Monte Carlo
+/// session.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SimulatorConfig {
     pub corner: String,
@@ -76,7 +76,7 @@ pub struct SimulatorConfig {
 }
 
 impl SimulatorConfig {
-    /// The ordered seeds simulated in this session (`simulator.py`'s `_Simulator._seeds`).
+    /// The ordered seeds simulated in this session.
     pub fn seeds(&self) -> Result<Vec<u32>, String> {
         if self.seed == 0 {
             return Ok(vec![0]);
@@ -289,13 +289,13 @@ pub fn condition_of(message: &compile::Condition) -> Result<Condition, String> {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ExtractedFixture {
     pub testbench: Package,
-    /// Finger places by module, in DFS first-seen order (`simulator.py`'s `_places`).
+    /// Finger places by module, in DFS first-seen order.
     pub places: Vec<(String, Vec<Place>)>,
-    /// Extracted mismatch units by module (`simulator.py`'s `_units`).
+    /// Extracted mismatch units by module.
     pub units: HashMap<String, Vec<Unit>>,
-    /// Stress scales by module (`simulator.py`'s `_stress_scales`).
+    /// Stress scales by module.
     pub stress_scales: HashMap<String, f64>,
-    /// Source schematics by module (`simulator.py`'s `_inner_nets` `extracted` walk).
+    /// Source schematics by module, whose nets the capture saves by their names.
     pub schematics: HashMap<String, Package>,
     /// Child schematics uncovered only if `driven` drops a `schematic` annotation
     /// carried on the top module itself (matching `protocol.py:379-386`).
@@ -304,7 +304,7 @@ pub struct ExtractedFixture {
 
 impl ExtractedFixture {
     /// Returns finger places for a simulation under a gradient, refusing a
-    /// fixture with no places in the words of `simulator.py`'s `_places`.
+    /// fixture with no places.
     pub fn places_for_gradient(&self) -> Result<&[(String, Vec<Place>)], String> {
         if self.places.is_empty() {
             return Err(format!(
@@ -538,9 +538,9 @@ fn walk_schematics<'a>(
 
 /// Validates `fixture` eagerly across all reachable modules and annotations,
 /// then extracts `places`, `units`, `stress_scales`, and `schematics` with
-/// four independent per-field pruning walks (`framework/protocol.py`'s
-/// `fixture_of` and `simulator.py`'s `_places`, `_units`, `_stress_scales`,
-/// `_inner_nets`).
+/// four independent per-field pruning walks, each stopping at the first
+/// module down a path that carries its field, so that a parent's field
+/// never masks a child's.
 pub fn extract_fixture(fixture: &compile::Fixture) -> Result<ExtractedFixture, String> {
     let testbench = fixture.testbench.as_option().cloned().unwrap_or_default();
     if testbench.top.is_empty() {

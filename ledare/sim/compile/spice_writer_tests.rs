@@ -705,6 +705,13 @@ fn names_finger_lines_and_subcircuits_refusals() {
         "",
     )
     .unwrap();
+    // A PMOS's gate is raised, as an NMOS's is lowered: its finger takes
+    // the gate of its own source (netlister.py's words of it, on main).
+    assert!(
+        p_lines[0].starts_with("XMP_f0 y XMP_f0_gradient_gate vdd vdd "),
+        "{}",
+        p_lines[0]
+    );
     assert_eq!(
         p_lines[1],
         "VXMP_f0_gradient a XMP_f0_gradient_gate DC -5e-05"

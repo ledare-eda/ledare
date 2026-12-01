@@ -3,8 +3,9 @@
 
 """That a real block's Monte Carlo samples deal the same units before and
 after layout (ledare/sim/compile/mismatch.rs): the identities that the
-deck compiler's netlist of the schematic deals, by the devices' paths of instances, are those
-that the units of its drawn fingers have (`places.units`), by the paths
+deck compiler's netlist of the schematic deals, by the devices' paths of
+instances, are those that the units of its drawn fingers have
+(`places.units`), by the paths
 that the drawn cell names them by, so that a sample before and after
 layout shares its values. The buffer places the inverters as blocks, drawn
 from the inverter's stick diagram, and the preamplifier draws its devices
@@ -41,7 +42,6 @@ from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Netlist, ground
-from ledare.sim import mismatch
 from ledare.sim.compile import netlister_testing
 
 _PDK = "gf180mcuD"
@@ -102,7 +102,9 @@ def _identities(
         for c in pdk.descriptor.simulation.mismatch_cells
     }
     after = {
-        mismatch.unit(f"DUT/{u.device}", u.index, parameter)
+        # A unit's identity, as mismatch.rs's `unit` names it: the device's
+        # path of instances, its index and the parameter.
+        f"DUT/{u.device}#{u.index}:{parameter}"
         for u in places.units(
             external_spice.parse(
                 "none", ".subckt none\n.ends\n", external_spice.vocabulary(None)

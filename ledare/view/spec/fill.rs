@@ -721,7 +721,7 @@ fn module_cards(
     (circuit.top.clone(), modules)
 }
 
-/// A device's card as the netlister writes it (ledare/sim/spice_writer.py,
+/// A device's card as the netlister writes it (ledare/sim/compile/spice_writer.rs,
 /// `spice_name`, which names its branch currents and parameters in the
 /// results too): its kind's letter before its name (devices.py's
 /// `spice_prefix`), "X" of a MOSFET where the PDK simulates MOSFETs as

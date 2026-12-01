@@ -44,7 +44,6 @@ from ledare.quantity import quantity
 from ledare.quantity.quantity import Quantity
 from ledare.sim.gradient import Gradient
 from ledare.sim.mismatch import Estimated
-from ledare.sim.simulator import TYPICAL_PASSIVE_CORNER, _Simulator
 from ledare.spec import measurement_pb2, prefixes
 
 # The MOSFETs' corners, NMOS first: "fs" is a fast NMOS with a slow PMOS.
@@ -53,6 +52,11 @@ ALL_CORNERS = ("tt", "ff", "ss", "fs", "sf")
 # capacitance's: h for high, l for low, t for typical, as SKY130's library
 # pairs them, in its order ("hl": high resistance, low capacitance).
 ALL_PASSIVE_CORNERS = ("tt", "ll", "hh", "hl", "lh")
+# The passive corner of typical resistors and capacitors, at which a
+# condition that names none simulates, as does a circuit without the PDK's
+# resistors and capacitors at every passive corner (the deck compiler's
+# `corner_sections`, ledare/sim/compile/deck.rs).
+TYPICAL_PASSIVE_CORNER = "tt"
 
 
 NOMINAL_TEMPERATURE_C = 27.0
@@ -114,46 +118,12 @@ class Condition:
         )
 
     @property
-    def _simulator(self) -> _Simulator:
-        """A simulator at this condition's corners and temperature, and for
-        Monte Carlo samples, with the sample's random variation."""
-        simulation = self.pdk.descriptor.simulation
-        params: list[tuple[str, str]] = []
-        if self.mismatch:
-            params += [(p.name, p.value) for p in simulation.mismatch_params]
-        if self.process:
-            params += [(p.name, p.value) for p in simulation.process_params]
-        if not self.sample:
-            return _Simulator(
-                self.pdk,
-                self.corner,
-                self.temperature_c,
-                tuple(params),
-                gradient=self.gradient,
-                passive_corner=self.passive_corner,
-            )
-        session, _ = self.monte_carlo_session
-        size = self._session_size
-        return _Simulator(
-            self.pdk,
-            self.corner,
-            self.temperature_c,
-            tuple(params),
-            seed=self.sample,
-            session_seeds=tuple(range(session * size + 1, (session + 1) * size + 1)),
-            gradient=self.gradient,
-            mismatch=self.mismatch,
-            passive_corner=self.passive_corner,
-            estimated=self.estimated,
-        )
-
-    @property
     def _session_size(self) -> int:
         return self.pdk.descriptor.simulation.monte_carlo_session or 1
 
     @property
     def monte_carlo_session(self) -> tuple[int, int]:
-        """For a Monte Carlo sample: the simulator session it is simulated in,
+        """For a Monte Carlo sample: the solver session it is simulated in,
         and its position in that session. Sample k always has seed k, so its
         random values do not depend on the session."""
         if not self.sample:

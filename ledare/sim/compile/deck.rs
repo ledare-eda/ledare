@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Pure-Rust deck compiler (port of `ledare/pdk/section_files.py`,
-//! `ledare/sim/kernel.py`'s constants and `digest`, `ledare/sim/simulator.py`'s
-//! deck emission, and `ledare/spec/measurements/framework/protocol.py`'s
-//! `planned`, Step 4f-1b).
+//! Pure-Rust deck compiler: a simulation's deck, its session's request and
+//! what its plan records of it, with `ledare/pdk/section_files.py`'s
+//! sections and `ledare/sim/kernel.py`'s constants and `digest` (the deck
+//! emission that `ledare/sim/simulator.py` did until step 8 deleted it).
 //!
 //! Operates directly on `compile.proto`, `circuit.proto`, `pdk.proto`,
 //! `cell_devices.proto`, and `session.proto` with no dependency on
@@ -43,7 +43,7 @@ pub const MODELS_PLACEHOLDER: &str = "@LEDARE_MODELS@";
 /// Solver-kernel placeholder for the session output directory (`kernel.py`'s `OUTPUT`).
 pub const OUTPUT_PLACEHOLDER: &str = "@LEDARE_OUTPUT@";
 
-/// Noise vectors saved whenever a deck runs a `Noise` analysis (`simulator.py`'s `_NOISE_VECTORS`).
+/// Noise vectors saved whenever a deck runs a `Noise` analysis.
 pub const NOISE_VECTORS: [&str; 4] = [
     "onoise_spectrum",
     "inoise_spectrum",
@@ -51,24 +51,24 @@ pub const NOISE_VECTORS: [&str; 4] = [
     "inoise_total",
 ];
 
-/// Device quantities listed by every operating-point capture (`simulator.py`'s `_LISTED`).
+/// Device quantities listed by every operating-point capture.
 pub const LISTED: &str = "m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , \
     d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i";
 
-/// Maximum number of vector names per `save` line of the capture (`simulator.py`'s
-/// `_SAVED_PER_LINE`).
+/// Maximum number of vector names per `save` line of the
+/// capture.
 pub const SAVED_PER_LINE: usize = 40;
 
-/// Maximum Unicode character length of a saved vector name (`simulator.py`'s `_SAVED_LONGEST`).
+/// Maximum Unicode character length of a saved vector name.
 pub const SAVED_LONGEST: usize = 500;
 
-/// Log file for the capture's operating point (`simulator.py`'s `_CAPTURE_LOG`).
+/// Log file for the capture's operating point.
 pub const CAPTURE_LOG: &str = "ledare_capture.log";
 
-/// Plot prefix of a noise analysis's integrated totals plot (`simulator.py`'s `_NOISE_TOTALS`).
+/// Plot prefix of a noise analysis's integrated totals plot.
 pub const NOISE_TOTALS: &str = "integrated noise";
 
-/// Terminal lines of every deck (`simulator.py`'s `_END`).
+/// Terminal lines of every deck.
 pub const DECK_END: &str = ".endc\n.end\n";
 
 /// The option by which a deck saves every BSIM4 device's currents, the
@@ -83,8 +83,8 @@ pub fn section_file(library: &str, section: &str) -> String {
 }
 
 /// Decodes a compiled `ledare.CellDevices` binary protobuf into a map from
-/// lower-cased cell name to flattened ngspice device names
-/// (`simulator.py`'s `load_cell_devices`).
+/// lower-cased cell name to flattened ngspice device
+/// names.
 pub fn load_cell_devices(bytes: &[u8]) -> Result<HashMap<String, Vec<String>>, String> {
     let message =
         CellDevices::decode_from_slice(bytes).map_err(|e| format!("decode cell_devices: {e}"))?;
@@ -114,7 +114,7 @@ pub fn request_digest(request: &SessionRequest) -> String {
 }
 
 impl Analysis {
-    /// ngspice control command(s) for this analysis (`simulator.py`'s `Analysis.command`).
+    /// ngspice control command(s) for this analysis.
     pub fn command(&self) -> String {
         match self {
             Self::Op => format!("{STATIC_RELTOL_OPTION}\nop"),
@@ -169,7 +169,7 @@ impl Analysis {
         }
     }
 
-    /// Expected lowercase ngspice raw plot prefix (`simulator.py`'s `Analysis.plot_prefix`).
+    /// Expected lowercase ngspice raw plot prefix.
     pub fn plot_prefix(&self) -> &'static str {
         match self {
             Self::Op => "operating point",
@@ -182,7 +182,7 @@ impl Analysis {
 }
 
 /// Tightens a static (`Op`/`Dc`) command's tolerances under a die gradient and
-/// restores the default `vntol` after it (`simulator.py`'s `_converged`).
+/// restores the default `vntol` after it.
 pub fn converged(command: &str) -> Result<String, String> {
     let prefix = format!("{STATIC_RELTOL_OPTION}\n");
     let Some(rest) = command.strip_prefix(&prefix) else {
@@ -197,16 +197,16 @@ pub fn converged(command: &str) -> Result<String, String> {
     ))
 }
 
-/// Whether a deck of `analyses` may share a solver session (`simulator.py`'s
-/// `_Simulator.shares`): operating points and AC analyses alone.
+/// Whether a deck of `analyses` may share a solver
+/// session: operating points and AC analyses alone.
 pub fn shares(analyses: &[Analysis]) -> bool {
     analyses
         .iter()
         .all(|a| matches!(a, Analysis::Op | Analysis::Ac { .. }))
 }
 
-/// Looks up `corner` and `passive_corner` in `pdk`'s descriptor
-/// (`simulator.py`'s `corner_sections`).
+/// Looks up `corner` and `passive_corner` in `pdk`'s
+/// descriptor.
 pub fn corner_sections<'a>(
     pdk: &'a Pdk,
     corner: &str,
@@ -242,7 +242,7 @@ pub fn corner_sections<'a>(
     Ok((mosfets, passives))
 }
 
-/// Exhaustive check for PDK resistors/capacitors (`simulator.py`'s `_cornered_passive`).
+/// Exhaustive check for PDK resistors/capacitors.
 fn cornered_passive(device: &Device) -> bool {
     match &device.kind {
         Some(device::Kind::PdkResistor(_) | device::Kind::PdkCapacitor(_)) => true,
@@ -261,8 +261,8 @@ fn cornered_passive(device: &Device) -> bool {
     }
 }
 
-/// Whether `package` may hold the PDK's resistors or capacitors
-/// (`simulator.py`'s `pdk_passives`): any `external_spice` module or any
+/// Whether `package` may hold the PDK's resistors or
+/// capacitors: any `external_spice` module or any
 /// `pdk_resistor` / `pdk_capacitor` device across `package.modules`.
 pub fn pdk_passives(package: &Package) -> bool {
     for module in &package.modules {
@@ -279,7 +279,7 @@ pub fn pdk_passives(package: &Package) -> bool {
     false
 }
 
-/// Whether `package` holds one of `pdk`'s diodes (`simulator.py`'s `pdk_diodes`):
+/// Whether `package` holds one of `pdk`'s diodes:
 /// any `pdk_diode` device or any `X`/`D` card in an `external_spice` module
 /// naming one of `pdk.diode_classes`'s exact cells.
 pub fn pdk_diodes(package: &Package, pdk: &Pdk, cache: &mut SpiceCache) -> Result<bool, String> {
@@ -311,8 +311,8 @@ pub fn pdk_diodes(package: &Package, pdk: &Pdk, cache: &mut SpiceCache) -> Resul
     Ok(false)
 }
 
-/// Exhaustive check for independent voltage/current source value
-/// (`simulator.py`'s `_independent_source`).
+/// Exhaustive check for independent voltage/current source
+/// value.
 fn independent_source(device: &Device) -> Option<&SourceValue> {
     match &device.kind {
         Some(device::Kind::VoltageSource(vs)) => Some(&vs.value),
@@ -332,8 +332,8 @@ fn independent_source(device: &Device) -> Option<&SourceValue> {
     }
 }
 
-/// Sorted `(name, dc)` pairs of `top_module`'s independent sources
-/// (`simulator.py`'s `_sources`).
+/// Sorted `(name, dc)` pairs of `top_module`'s independent
+/// sources.
 pub fn sources(top_module: &Module) -> Vec<(String, f64)> {
     let mut found: HashMap<&str, f64> = HashMap::new();
     if let Some(module::Body::Netlist(netlist)) = &top_module.body {
@@ -352,7 +352,7 @@ pub fn sources(top_module: &Module) -> Vec<(String, f64)> {
 }
 
 /// `alter <spice_name> dc = <value>` commands for `source_values` on
-/// `top_module` (`simulator.py`'s `_source_commands`).
+/// `top_module`.
 pub fn source_commands(
     top_module: &Module,
     source_values: &[(String, f64)],
@@ -391,7 +391,7 @@ pub fn source_commands(
 
 /// Returns `package` with its top module's independent sources' DC values set
 /// to `0.0` and its top module renamed `<base>_<module_hash[:12]>` without
-/// canonicalizing (`simulator.py`'s `_structure`).
+/// canonicalizing.
 pub fn structure(package: &Package) -> Result<Package, String> {
     let mut copy = package.clone();
     let old_top = copy.top.clone();
@@ -432,8 +432,8 @@ pub fn structure(package: &Package) -> Result<Package, String> {
     Ok(copy)
 }
 
-/// Validates a `Noise` analysis's output net and voltage source on `top_module`
-/// (`simulator.py`'s `_check_noise`).
+/// Validates a `Noise` analysis's output net and voltage source on
+/// `top_module`.
 pub fn check_noise(top_module: &Module, output: &str, source: &str) -> Result<(), String> {
     let grounds: HashSet<&str> = top_module
         .ports
@@ -491,8 +491,8 @@ pub fn check_noise(top_module: &Module, output: &str, source: &str) -> Result<()
 }
 
 /// Refuses a `Noise` analysis if any module reachable from `package.top` holds
-/// a PDK resistor whose class does not model thermal noise (`simulator.py`'s
-/// `_check_noise_resistors`).
+/// a PDK resistor whose class does not model thermal
+/// noise.
 pub fn check_noise_resistors(
     package: &Package,
     pdk: &Pdk,
@@ -601,7 +601,7 @@ fn spice_nodes_from(spice: &Spice) -> HashSet<String> {
 }
 
 /// Vectors saved for every analysis: top-level non-ground nets, top-level
-/// voltage source currents, and resolved probe vectors (`simulator.py`'s `_saved`).
+/// voltage source currents, and resolved probe vectors.
 pub fn saved(
     package: &Package,
     probes: &[String],
@@ -645,8 +645,8 @@ pub fn saved(
 }
 
 /// `save` lines of `names`, at most [`SAVED_PER_LINE`] names per line, dropping
-/// names longer than [`SAVED_LONGEST`] Unicode scalar values (`simulator.py`'s
-/// `_saves`).
+/// names longer than [`SAVED_LONGEST`] Unicode scalar
+/// values.
 pub fn saves(names: &[String]) -> Vec<String> {
     let kept: Vec<&str> = names
         .iter()
@@ -658,7 +658,7 @@ pub fn saves(names: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// Per-device noise total vectors for `devices` (`simulator.py`'s `_noise_totals`).
+/// Per-device noise total vectors for `devices`.
 pub fn noise_totals(devices: &[String]) -> Vec<String> {
     let mut vectors = Vec::new();
     for device in devices {
@@ -698,8 +698,8 @@ fn nets_within(
     Ok(found)
 }
 
-/// Internal net vectors saved by the operating-point capture (`simulator.py`'s
-/// `_inner_nets`).
+/// Internal net vectors saved by the operating-point
+/// capture.
 pub fn inner_nets(
     fixture: &ExtractedFixture,
     pdk: Option<&Pdk>,
@@ -799,7 +799,7 @@ pub fn inner_nets(
     Ok(vectors)
 }
 
-/// Control lines for a seed's operating-point capture (`simulator.py`'s `_captured`).
+/// Control lines for a seed's operating-point capture.
 pub fn captured(
     last: &Analysis,
     gradient: bool,
@@ -878,7 +878,7 @@ fn readback_for(
     }
 }
 
-/// Output of deck emission (`simulator.py`'s `_Deck`).
+/// Output of deck emission.
 #[derive(Clone, Debug, PartialEq)]
 pub struct EmittedDeck {
     pub text: String,
@@ -893,8 +893,8 @@ pub struct EmittedDeck {
 }
 
 /// Emits an ngspice deck and its metadata for `fixture` under `sim`, targeting
-/// `directory` for output files and `root` for model includes (`simulator.py`'s
-/// `_Simulator._deck`). With `device_currents`, the deck saves every BSIM4
+/// `directory` for output files and `root` for model
+/// includes. With `device_currents`, the deck saves every BSIM4
 /// device's currents too, its option the line before the control section, as
 /// `channels.py`'s `channel_deck` edits it; [`lowered`] refuses such a deck
 /// whose analyses share a session.
@@ -1222,8 +1222,8 @@ pub fn emit_deck(
     })
 }
 
-/// Output of lowering a simulation into a solver `SessionRequest` (`simulator.py`'s
-/// `Lowered`).
+/// Output of lowering a simulation into a solver
+/// `SessionRequest`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Lowered {
     pub request: SessionRequest,
@@ -1238,7 +1238,7 @@ pub struct Lowered {
 }
 
 /// Matches Python's `re.search(r"soacheck", line, re.IGNORECASE)` across all
-/// Unicode scalar values (`simulator.py`'s `lowered`).
+/// Unicode scalar values.
 ///
 /// Under Python's Unicode simple case folding (`re.IGNORECASE`), the only
 /// non-ASCII code points matching any letter of `"soacheck"` are U+017F
@@ -1258,7 +1258,7 @@ fn contains_soacheck_ignorecase(line: &str) -> bool {
 }
 
 /// Lowers `fixture` and `analyses` under `sim` into a canonical
-/// [`SessionRequest`] and its metadata (`simulator.py`'s `_Simulator.lowered`),
+/// [`SessionRequest`] and its metadata,
 /// saving every BSIM4 device's currents too with `device_currents`, which
 /// refuses analyses that share a session (`channels.py`'s
 /// `ChannelSimulation.lowered`).

@@ -5,8 +5,8 @@
 //! ledare/signoff/symmetry/operating_point.py, ledare/signoff/channels.py and
 //! ledare/signoff/electromigration/entering.py read them:
 //!
-//! - an analysis's vectors, as simulator.py's `Result` reads them of the
-//!   plots that rawfile.py reads (`Analysis`, `read_plots`), each session's
+//! - an analysis's vectors, as a measurement type's `Result` reads them of
+//!   ngspice's raw plots (`Analysis`, `read_plots`), each session's
 //!   read through `spec_decode`'s `Results`, which keeps no session's result
 //!   but the last session of several whose member it read, and held by its
 //!   caller's check before it is decoded (`session_analyses`,
@@ -39,10 +39,10 @@ use crate::transform::{FREQUENCY_HZ, GROUND, placed_in};
 /// A preparation's session, as the runner's crate of the plan holds it.
 pub use preparation_rust_proto::ledare::spec::PreparedSession;
 
-/// The vectors of one analysis, as simulator.py's `Result` reads them: its
-/// raw plot's, each by its name in lower case, as ngspice writes it, a
-/// later vector of a name in an earlier one's place (rawfile.py's dict), a
-/// complex plot's values as rawfile.py builds them (`python_complex`).
+/// The vectors of one analysis, as a measurement type's `Result` reads them:
+/// its raw plot's, each by its name in lower case, as ngspice writes it, a
+/// later vector of a name in an earlier one's place, a complex plot's
+/// values as Python's `re + 1j * im` makes them (`python_complex`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Analysis {
     plot: Plot,
@@ -151,7 +151,7 @@ impl Analysis {
 }
 
 /// A complex sample of a raw file, its real and imaginary parts, as
-/// rawfile.py builds it, `re + 1j * im`, by the textbook complex product
+/// Python's `re + 1j * im` makes it, by the textbook complex product
 /// and sum: `1j * im` is `(0·im − 1·0) + (0·0 + 1·im)i`, which `re + 0i`
 /// is added to. So a part's negative zero beside the other's positive one
 /// reads as a positive zero, and an infinite imaginary part makes the real
@@ -239,8 +239,8 @@ impl PythonInt {
     }
 }
 
-/// The words of the RawFileError that rawfile.py's `read` raises of `data`,
-/// walking its plots' headers as it does: each line read as ASCII, another
+/// The words of the RawFileError that rawfile.py's `read` raised of `data`,
+/// walking its plots' headers as it did: each line read as ASCII, another
 /// byte its replacement character, its fields a dict by their stripped
 /// keys, its variables' lines split at Python's whitespace, its counts
 /// Python's ints, of any size. None where it raises none, or no
@@ -417,7 +417,7 @@ fn within(data: &[u8]) -> bool {
 }
 
 /// The plots of a raw file, `data`, as `raw_plot` reads them; refused as
-/// rawfile.py's `read` refuses it, a RawFileError in its words, which a
+/// rawfile.py's `read` refused it, a RawFileError in its words, which a
 /// walk of its headers as the Python reads them finds first
 /// (`raw_file_words`), as ngspice writes them. A file that `raw_plot`
 /// would read past its end, by its own reading of a header that ngspice

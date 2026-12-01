@@ -17,7 +17,6 @@ MEASURING = [
     "ledare/layout/eda.py",
     "ledare/signoff/electromigration/check.py",
     "ledare/signoff/symmetry/mirror.py",
-    "ledare/sim/simulator.py",
     "ledare/spec/spec.py",
 ]
 

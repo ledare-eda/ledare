@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Reads ngspice's binary raw files into their plots' named vectors, as
-//! rawfile.py reads them: each plot an ASCII header that names its
+//! Reads ngspice's binary raw files into their plots' named vectors: each
+//! plot an ASCII header that names its
 //! variables, then for every point one little-endian float64 per variable,
 //! or two, its real and imaginary parts, where the plot is complex.
 //!
@@ -15,7 +15,7 @@
 
 use std::fmt;
 
-/// Why a raw file can't be read, as rawfile.py's `RawFileError` says it.
+/// Why a raw file can't be read, in the words of a `RawFileError`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RawError(pub String);
 
@@ -151,7 +151,7 @@ type PlotMeta = (String, bool, Vec<Variable>, usize, usize, usize);
 
 fn plot_meta(data: &[u8], offset: usize) -> Result<PlotMeta, RawError> {
     let (fields, variables, start) = header(data, offset)?;
-    // A later field replaces an earlier one, as in rawfile.py's dict.
+    // A later field replaces an earlier one of its name.
     let field = |key: &str| {
         fields
             .iter()

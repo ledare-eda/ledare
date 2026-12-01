@@ -1449,3 +1449,420 @@ fn restored_resistor_mismatch_beside_declined_estimate() {
     );
     assert_eq!(declined_dealer.added, BTreeSet::new());
 }
+
+/// A finger's name skips an instance's of its module that would be the
+/// same in ngspice, which names both in lower case: an instance `mn_f0` of
+/// an empty module beside the MOSFET MN, whose first finger would be
+/// `XMN_f0`, as netlister.py wrote them on main before step 8 of
+/// proposals/measurement_api.md deleted it.
+#[test]
+fn a_fingers_name_skips_an_instances_of_its_module() {
+    let sky = load_pdk("SKY130A_PDK");
+    let mut pkg = inverter_package();
+    pkg.modules.push(Module {
+        name: "empty".into(),
+        kind: module::Kind::MANUFACTURABLE.into(),
+        body: Some(module::Body::Netlist(Box::default())),
+        ..Default::default()
+    });
+    let Some(module::Body::Netlist(netlist)) = &mut pkg.modules[0].body else {
+        unreachable!()
+    };
+    netlist.instances.push(Instance {
+        name: "mn_f0".into(),
+        module: "empty".into(),
+        ..Default::default()
+    });
+    let places = vec![(
+        "inverter".into(),
+        vec![
+            place("MN", Polarity::Nmos, 1000.0, 0.0, ""),
+            place("MP", Polarity::Pmos, 0.0, 0.0, ""),
+        ],
+    )];
+    let grad = nmos_grad(10.0);
+    let spice = netlister::circuit(
+        &pkg,
+        Some(&sky),
+        &mut CircuitContext {
+            gradient: Some(&grad),
+            places: Some(&places),
+            ..Default::default()
+        },
+    )
+    .expect("an inverter beside an empty module");
+    assert!(spice.contains("Xmn_f0  empty\n"), "{spice}");
+    assert!(
+        spice.contains("XMN_f0_1 y XMN_f0_1_gradient_gate vss vss "),
+        "{spice}"
+    );
+}
+
+/// ledare/circuit/testdata/inverter.txtpb, field for field: the package of
+/// netlister_test.py's cases, whose outputs the tests below hold.
+fn recorded_inverter() -> Package {
+    let port = |name: &str, direction: port::Direction, role: port::Role| Port {
+        name: name.into(),
+        direction: direction.into(),
+        role: role.into(),
+        ..Default::default()
+    };
+    let mosfet = |name: &str, s: &str, cell: &str, polarity: CircuitPolarity, width: i64| Device {
+        name: name.into(),
+        kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+            d: "y".into(),
+            g: "a".into(),
+            s: s.into(),
+            b: s.into(),
+            cell: cell.into(),
+            device_class: "core".into(),
+            polarity: polarity.into(),
+            finger_width_nm: width,
+            length_nm: 150,
+            fingers: 1,
+            multiplier: 1,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let source = |name: &str, p: &str, value: SourceValue| Device {
+        name: name.into(),
+        kind: Some(device::Kind::VoltageSource(Box::new(VoltageSource {
+            p: p.into(),
+            n: "gnd".into(),
+            value: buffa::MessageField::some(value),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let inverter = Module {
+        name: "inverter".into(),
+        kind: module::Kind::MANUFACTURABLE.into(),
+        ports: vec![
+            port("a", port::Direction::INPUT, port::Role::SIGNAL),
+            port("y", port::Direction::OUTPUT, port::Role::SIGNAL),
+            port("vdd", port::Direction::INOUT, port::Role::SUPPLY),
+            port("vss", port::Direction::INOUT, port::Role::GROUND),
+        ],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["a".into(), "vdd".into(), "vss".into(), "y".into()],
+            devices: vec![
+                mosfet(
+                    "MN",
+                    "vss",
+                    "sky130_fd_pr__nfet_01v8",
+                    CircuitPolarity::NMOS,
+                    420,
+                ),
+                mosfet(
+                    "MP",
+                    "vdd",
+                    "sky130_fd_pr__pfet_01v8",
+                    CircuitPolarity::PMOS,
+                    1260,
+                ),
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let bench = Module {
+        name: "inverter_tb".into(),
+        kind: module::Kind::TESTBENCH.into(),
+        ports: vec![port("gnd", port::Direction::INOUT, port::Role::GROUND)],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["gnd".into(), "in".into(), "out".into(), "vdd".into()],
+            instances: vec![Instance {
+                name: "dut".into(),
+                module: "inverter".into(),
+                connections: conns(&[("a", "in"), ("vdd", "vdd"), ("vss", "gnd"), ("y", "out")]),
+                ..Default::default()
+            }],
+            devices: vec![
+                source(
+                    "VDD",
+                    "vdd",
+                    SourceValue {
+                        dc: 1.8,
+                        ..Default::default()
+                    },
+                ),
+                source(
+                    "VIN",
+                    "in",
+                    SourceValue {
+                        ac_magnitude: 1.0,
+                        ..Default::default()
+                    },
+                ),
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    Package {
+        top: "inverter_tb".into(),
+        modules: vec![inverter, bench],
+        ..Default::default()
+    }
+}
+
+/// What netlister.py wrote of `recorded_inverter()`'s testbench after the
+/// inverter's subcircuit, in every case below.
+const RECORDED_BENCH: &str = "* testbench inverter_tb\n\
+Xdut in out vdd 0 inverter\n\
+VVDD vdd 0 DC 1.8\n\
+VVIN in 0 DC 0.0 AC 1.0 0.0\n";
+
+/// The draws' units of `dealer`, in their order, by their parameters.
+fn draws(dealer: &Dealer) -> Vec<(String, Vec<String>)> {
+    dealer
+        .draws
+        .iter()
+        .map(|d| (d.parameter.clone(), d.units.clone()))
+        .collect()
+}
+
+/// netlister_test.py's four cases that these tests held by behaviour, each
+/// on its own inputs and held to the whole text and draws that netlister.py
+/// wrote of them on main (`10ba0948a`), before step 8 of
+/// proposals/measurement_api.md deleted it: an extracted sample's units, an
+/// extracted module's scale of the stress (alone, under a gradient, and in
+/// a sample), and an estimate's coefficient (Ledare's and the block's own).
+#[test]
+fn netlister_pys_recorded_cases() {
+    let sky = load_pdk("SKY130A_PDK");
+    let gf = load_pdk("GF180MCUD_PDK");
+    let plain = netlister::circuit(
+        &recorded_inverter(),
+        Some(&sky),
+        &mut CircuitContext::default(),
+    )
+    .expect("the recorded inverter");
+    assert_eq!(
+        plain,
+        format!(
+            ".subckt inverter a y vdd vss\n\
+             XMN y a vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15 nf=1 m=1 ad=0.1113 pd=1.37 as=0.1113 ps=1.37 mult=1\n\
+             XMP y a vdd vdd sky130_fd_pr__pfet_01v8 w=1.26 l=0.15 nf=1 m=1 ad=0.3339 pd=3.05 as=0.3339 ps=3.05 mult=1\n\
+             .ends inverter\n\n{RECORDED_BENCH}"
+        )
+    );
+
+    // An extracted sample's units.
+    let mut units_pkg = recorded_inverter();
+    set_external_inverter(
+        &mut units_pkg,
+        "inverter",
+        ".subckt inverter a y vdd vss\n\
+         X0 y a.t1 vss.t0 vss.t3 sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n\
+         X1 vdd.t2 a.t0 y.t1 vdd.t1 sky130_fd_pr__pfet_01v8 w=1.26 l=0.15\n\
+         X2 vss vss vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n\
+         R0 a a.t0 2.0\n\
+         .ends inverter\n",
+    );
+    let unit = |instance: &str, device: &str, cell: &str| Unit {
+        instance: instance.into(),
+        device: device.into(),
+        index: 0,
+        cell: cell.into(),
+    };
+    let units = HashMap::from([(
+        "inverter".to_string(),
+        vec![
+            unit("X0", "MN", "sky130_fd_pr__nfet_01v8"),
+            unit("X1", "MP", "sky130_fd_pr__pfet_01v8"),
+        ],
+    )]);
+    let mut dealer = Dealer::default();
+    let spice = netlister::circuit(
+        &units_pkg,
+        Some(&sky),
+        &mut CircuitContext {
+            dealer: Some(&mut dealer),
+            units: Some(&units),
+            ..Default::default()
+        },
+    )
+    .expect("an extracted sample");
+    assert_eq!(
+        spice,
+        format!(
+            ".subckt inverter a y vdd vss\n\
+             X0 y a.t1 vss.t0 vss.t3 sky130_fd_pr__nfet_01v8 w=0.42 l=0.15 mm_nfactor={{ledare_sign*ledare_mm_0}} mm_toxe={{ledare_sign*ledare_mm_1}} mm_voff={{ledare_sign*ledare_mm_2}} mm_vth0={{ledare_sign*ledare_mm_3}}\n\
+             X1 vdd.t2 a.t0 y.t1 vdd.t1 sky130_fd_pr__pfet_01v8 w=1.26 l=0.15 mm_nfactor={{ledare_sign*ledare_mm_4}} mm_toxe={{ledare_sign*ledare_mm_5}} mm_voff={{ledare_sign*ledare_mm_6}} mm_vth0={{ledare_sign*ledare_mm_7}}\n\
+             X2 vss vss vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n\
+             R0 a a.t0 2.0\n\
+             .ends inverter\n\n{RECORDED_BENCH}"
+        )
+    );
+    let parameters = ["nfactor", "toxe", "voff", "vth0"];
+    let expected: Vec<(String, Vec<String>)> = ["MN", "MP"]
+        .iter()
+        .flat_map(|device| {
+            parameters
+                .iter()
+                .map(move |p| format!("dut/{device}#0:{p}"))
+        })
+        .enumerate()
+        .map(|(k, unit)| (format!("ledare_mm_{k}"), vec![unit]))
+        .collect();
+    assert_eq!(draws(&dealer), expected);
+    assert!(dealer.estimates.is_empty() && dealer.added.is_empty());
+
+    // An extracted module's scale of the stress.
+    let mut stressed_pkg = recorded_inverter();
+    set_external_inverter(
+        &mut stressed_pkg,
+        "inverter",
+        ".subckt inverter a y vdd vss\n\
+         X0 y a vss vss nfet_03v3 w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n\
+         X1 y a vdd vdd pfet_03v3 w=2e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7\n\
+         R0 a y 2.0\n\
+         .ends inverter\n",
+    );
+    let stressed = |x0: &str, scale: &str, gradient: &str| {
+        format!(
+            ".subckt inverter a y vdd vss\n\
+             {x0}{gradient}\n\
+             X1 y a vdd vdd pfet_03v3 w=2e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7 ledare_stress={scale}\n\
+             R0 a y 2.0\n\
+             .ends inverter\n\n{RECORDED_BENCH}"
+        )
+    };
+    let scales = |scale: f64| HashMap::from([("inverter".to_string(), scale)]);
+    let half = scales(0.5);
+    assert_eq!(
+        netlister::circuit(
+            &stressed_pkg,
+            Some(&gf),
+            &mut CircuitContext {
+                stress_scales: Some(&half),
+                ..Default::default()
+            },
+        )
+        .expect("an extracted module at 0.5"),
+        stressed(
+            "X0 y a vss vss nfet_03v3 w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7 ledare_stress=0.5",
+            "0.5",
+            "",
+        )
+    );
+    let none = scales(0.0);
+    let grad = nmos_grad(10.0);
+    let places = vec![(
+        "inverter".to_string(),
+        vec![place("MN", Polarity::Nmos, 1000.0, 0.0, "X0")],
+    )];
+    assert_eq!(
+        netlister::circuit(
+            &stressed_pkg,
+            Some(&gf),
+            &mut CircuitContext {
+                gradient: Some(&grad),
+                places: Some(&places),
+                stress_scales: Some(&none),
+                ..Default::default()
+            },
+        )
+        .expect("an extracted module under a gradient"),
+        stressed(
+            "X0 y X0_gradient_gate vss vss nfet_03v3 w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7 ledare_stress=0.0",
+            "0.0",
+            "\nVX0_gradient a X0_gradient_gate DC 1e-05",
+        )
+    );
+    let whole = scales(1.0);
+    let finger = HashMap::from([("inverter".to_string(), vec![unit("X0", "MN", "nfet_03v3")])]);
+    let mut dealer = Dealer::default();
+    assert_eq!(
+        netlister::circuit(
+            &stressed_pkg,
+            Some(&gf),
+            &mut CircuitContext {
+                dealer: Some(&mut dealer),
+                units: Some(&finger),
+                stress_scales: Some(&whole),
+                ..Default::default()
+            },
+        )
+        .expect("an extracted module in a sample"),
+        stressed(
+            "X0 y a vss vss nfet_03v3 w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7 ledare_stress=1.0 mm_mis_k={ledare_sign*ledare_mm_0} mm_mis_vth={ledare_sign*ledare_mm_1}",
+            "1.0",
+            "",
+        )
+    );
+    assert_eq!(
+        draws(&dealer),
+        vec![
+            (
+                "ledare_mm_0".to_string(),
+                vec!["dut/MN#0:mis_k".to_string()]
+            ),
+            (
+                "ledare_mm_1".to_string(),
+                vec!["dut/MN#0:mis_vth".to_string()]
+            ),
+        ]
+    );
+
+    // An estimate's coefficient, Ledare's and the block's own.
+    let mut resistor_pkg = recorded_inverter();
+    let Some(module::Body::Netlist(netlist)) = &mut resistor_pkg.modules[0].body else {
+        unreachable!()
+    };
+    netlist.devices = vec![Device {
+        name: "R".into(),
+        kind: Some(device::Kind::PdkResistor(Box::new(PdkResistor {
+            a: "y".into(),
+            b: "vss".into(),
+            body: "vss".into(),
+            cell: "ppolyf_u_1k".into(),
+            width_nm: 1000,
+            length_nm: 10000,
+            multiplier: 3,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }];
+    for (scale, written) in [(3.47e-8, "3.47e-08"), (2.5e-8, "2.5e-08")] {
+        let estimated = [Estimated {
+            name: "estimated_resistor_mismatch".into(),
+            cell: "ppolyf_u_1k".into(),
+            parameter: "r_rsh0".into(),
+            parallel: "par".into(),
+            scale: Some(scale),
+        }];
+        let mut dealer = Dealer::default();
+        assert_eq!(
+            netlister::circuit(
+                &resistor_pkg,
+                Some(&gf),
+                &mut CircuitContext {
+                    dealer: Some(&mut dealer),
+                    estimated: &estimated,
+                    ..Default::default()
+                },
+            )
+            .expect("an estimated resistor"),
+            format!(
+                ".subckt inverter a y vdd vss\n\
+                 XR y vss vss ppolyf_u_1k r_width=1u r_length=10u m=3 mm_r_rsh0={{ledare_sign*{written}*ledare_mm_0}} par=3\n\
+                 .ends inverter\n\n{RECORDED_BENCH}"
+            )
+        );
+        assert_eq!(
+            draws(&dealer),
+            vec![(
+                "ledare_mm_0".to_string(),
+                (0..3).map(|i| format!("dut/R#{i}:r_rsh0")).collect()
+            )]
+        );
+        assert_eq!(
+            dealer.estimates,
+            BTreeSet::from(["estimated_resistor_mismatch".to_string()])
+        );
+        assert!(dealer.added.is_empty());
+    }
+}

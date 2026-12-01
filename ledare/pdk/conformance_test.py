@@ -63,6 +63,7 @@ Run for each PDK: conformance_test.py <pdk name>.
 
 from __future__ import annotations
 
+import hashlib
 import math
 import statistics
 import sys
@@ -89,7 +90,7 @@ from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.parts import DevicePart, Part
 from ledare.schematic.schematic import Block, Netlist, ground, inout
-from ledare.sim import kernel, mismatch, session_cache, session_pb2
+from ledare.sim import kernel, session_cache, session_pb2
 from ledare.sim.gradient import Gradient, Place, Places, Polarity
 from ledare.sim.kernel import SimulationError
 from ledare.spec.conditions import (
@@ -231,8 +232,7 @@ def _passives(
     """The resistance of each of `resistors` (at DC), by its name, and the
     capacitance of `capacitor` (at 1 MHz), each on its own source, at
     `condition`. The kth of `resistors` is the testbench's device R<k>,
-    whose units a sample deals as "R<k>#<unit>:<parameter>"
-    (`mismatch.unit`)."""
+    whose units a sample deals as "R<k>#<unit>:<parameter>" (`_dealt`)."""
     frequency = 1e6
     bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
     for k, resistor in enumerate(resistors.values()):
@@ -439,6 +439,26 @@ def _gradient_runs(pdk_name: str) -> dict[_Run, dict[str, float]]:
 # passes one that multiplies it by 1.5 about half the time. Twice as many
 # would hold it to 1.34, in twice the sessions.
 _DEALT_SAMPLES = 64
+
+_NORMAL = statistics.NormalDist()
+
+
+def _dealt(seed: int, units: Sequence[str]) -> float:
+    """The standard normal value that Monte Carlo sample `seed` deals a
+    device of `units`, each "<path of instances>#<index>:<parameter>", as
+    the deck compiler deals it (ledare/sim/compile/mismatch.rs), computed
+    here, the test's own, as ledare/sim/mismatch.py did until step 8 of
+    proposals/measurement_api.md: each unit's value the inverse normal of a
+    52-bit uniform value, half a step from either end, of a BLAKE2b hash of
+    the seed and the unit; and the device's their sum over the square root
+    of their number, to the 12 significant digits that the deck writes."""
+    values = []
+    for unit in units:
+        digest = hashlib.blake2b(f"{seed}\0{unit}".encode(), digest_size=8).digest()
+        bits = int.from_bytes(digest, "big") >> 12
+        values.append(_NORMAL.inv_cdf((bits + 0.5) / 2**52))
+    return float(f"{math.fsum(values) / math.sqrt(len(units)):.12g}")
+
 
 # The length of `_pair_and_passives`'s resistor, of its class's least
 # width.
@@ -1104,13 +1124,13 @@ class ConformanceTest(unittest.TestCase):
             """Of the resistor `name`, the least-squares slope through 0 of
             its resistance's move from its nominal one, as a fraction,
             against the standard normal value that each sample dealt its
-            units: the device's draw (`mismatch.Draw`), R<k> in the bench."""
+            units: the device's draw (`_dealt`), R<k> in the bench."""
             device = f"R{dealt_resistors.index(name)}"
             count = 4 if name.endswith("x4") else 1
-            units = tuple(mismatch.unit(device, i, parameter) for i in range(count))
+            units = [f"{device}#{i}:{parameter}" for i in range(count)]
             (nominal,) = set(values(False, name))
             moved = [s[name] / nominal - 1 for s in runs[True]]
-            dealt = [mismatch.Draw("", units).value(int(s["seed"])) for s in runs[True]]
+            dealt = [_dealt(int(s["seed"]), units) for s in runs[True]]
             return math.fsum(m * z for m, z in zip(moved, dealt)) / math.fsum(
                 z * z for z in dealt
             )

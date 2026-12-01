@@ -186,8 +186,8 @@ a test generates from the interpreter, and translate none of its code:
   definition of linear interpolation in point-slope form, its cases at a sample,
   at repeated times and at infinite or NaN samples from what `interp` is
   observed to give; NumPy's `sign`, from its definition; and a complex sample as
-  rawfile.py's `re + 1j * im` builds it, by the textbook complex product; none
-  of NumPy's source translated.
+  Python's `re + 1j * im` builds it, by the textbook complex product; none of
+  NumPy's source translated.
 - ledare/signoff/measure/upb_maps.rs: the order in which protobuf's Python (upb)
   writes a map's string keys when it serializes deterministically, by their
   bytes but a key that extends another before it, written anew from what upb is

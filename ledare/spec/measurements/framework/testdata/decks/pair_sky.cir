@@ -1,0 +1,46 @@
+* SPDX-FileCopyrightText: Lumiary AB
+* SPDX-License-Identifier: GPL-3.0-only
+
+* ledare testbench pair_f217f4e01996
+.options klu
+.include "@LEDARE_MODELS@/sky130A/libs.tech/ngspice/sky130.lib.spice.tt.section"
+.temp 27.0
+
+* testbench pair_f217f4e01996
+XM_drain drain gate 0 0 sky130_fd_pr__nfet_01v8 w=1 l=0.5 nf=1 m=1 ad=0.265 pd=2.53 as=0.265 ps=2.53 mult=1
+XM_reference reference gate 0 0 sky130_fd_pr__nfet_01v8 w=1 l=0.5 nf=1 m=1 ad=0.265 pd=2.53 as=0.265 ps=2.53 mult=1
+Vcontrol gate 0 DC 0.0
+Vdrain drain 0 DC 0.0
+Vreference reference 0 DC 0.0
+
+.control
+set filetype=binary
+save v(drain) v(gate) v(reference) i(Vcontrol) i(Vdrain) i(Vreference)
+alter Vcontrol dc = 1.0
+alter Vdrain dc = 1.65
+alter Vreference dc = 1.65
+destroy all
+option reltol=1e-6
+op
+write @LEDARE_OUTPUT@/0_0.raw all
+destroy all
+set ledare_status = $sim_status
+set ledare_point = @LEDARE_OUTPUT@/0_op.raw
+set ledare_listed = @LEDARE_OUTPUT@/0_devices.show
+option reltol=1e-6
+op >& ledare_capture.log
+if $sim_status = 0
+write $ledare_point all
+set show_exact
+show m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed
+unset show_exact
+else
+let no_operating_point = 1
+setscale no_operating_point
+write $ledare_point no_operating_point
+echo no operating point > $ledare_listed
+end
+set sim_status = $ledare_status
+unset ledare_status ledare_point ledare_listed
+.endc
+.end

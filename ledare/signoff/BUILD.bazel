@@ -413,8 +413,9 @@ no_dependency_test(
         "//ledare/signoff/electromigration",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
-        "//ledare/sim:simulator",
         "//ledare/spec",
+        # The loop of a pool's stages in process carries ngspice.
+        "//ledare/spec:stages",
     ],
 )
 

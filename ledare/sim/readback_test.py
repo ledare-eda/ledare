@@ -16,12 +16,10 @@ import dataclasses
 import math
 import unittest
 from collections.abc import Mapping, Sequence
-from pathlib import Path
 
-from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import pdk_pb2, stress_estimates
-from ledare.sim import readback, session_pb2, stress
+from ledare.pdk import stress_estimates
+from ledare.sim import readback, stress
 from ledare.sim.readback import Instance as _I
 
 # Of a deck at scale 1: fingers of the buck stage's nfet_03v3 and pfet_03v3,
@@ -788,18 +786,6 @@ class _Listed:
     def __init__(self, records: Mapping[str, list[readback.Instance]]) -> None:
         self.records = records
 
-    def written(
-        self,
-        tag: str,
-        directory: Path,
-        package: circuit_pb2.Package,
-        pdk: pdk_pb2.Pdk,
-    ) -> readback.Written:
-        return readback.Written(
-            (f"listing > {directory}/stress_{tag}",),
-            (session_pb2.Output(name=f"stress_{tag}", text=True),),
-        )
-
     def read(self, outputs: Mapping[str, bytes], tag: str) -> list[readback.Instance]:
         return self.records[tag]
 
@@ -915,19 +901,6 @@ class ShownTest(unittest.TestCase):
         self.assertEqual(readback.shown("", "stress_0.show"), [])
         source = readback.Shown()
         self.assertEqual(source.read({"stress_3n.show": _SHOWN.encode()}, "3n"), found)
-        written = source.written(
-            "3n", Path("@LEDARE_OUTPUT@"), circuit_pb2.Package(), pdk_pb2.Pdk()
-        )
-        self.assertEqual(
-            written.commands,
-            (
-                "set show_exact",
-                "show m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_3n.show",
-            ),
-        )
-        self.assertEqual(
-            [(o.name, o.text) for o in written.outputs], [("stress_3n.show", True)]
-        )
 
     def test_any_line_that_it_doesnt_read_is_refused(self) -> None:
         lines = _SHOWN.split("\n")

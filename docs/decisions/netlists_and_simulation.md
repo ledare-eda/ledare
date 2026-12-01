@@ -168,8 +168,8 @@ records (`with_recorded_stress`), and `extracted.diagnostic` keeps it. On a PDK
 whose subcircuits take the scale, the netlister refuses, naming the module and
 the line, an extracted MOSFET's instance without one, as the subcircuits would
 take 0 for it, the PDK's models without the estimate, whatever the block chose,
-and a module whose subcircuit is named as a class's cell (`_stress`,
-ledare/sim/spice_writer.py); the grammar that it parses a module's text by
+and a module whose subcircuit is named as a class's cell
+(ledare/sim/compile/stress.rs); the grammar that it parses a module's text by
 refuses an M device of a class's models, which would bypass the subcircuit, a
 scale on a card, which only the netlister writes, and any parameter that would
 override what the subcircuit computes of the estimate (`ledare_stress_on`), as
@@ -221,7 +221,7 @@ draws its mismatch by the models' own `agauss` rather than dealing it, which no
 read-back can tell from the stress. Planning, as it advances an adaptive
 measurement, and a measurement's reading fail a session that ngspice simulated
 otherwise (the runner's readback.rs, and `preparation.check_read_back` of a call
-alone), as in-process simulation does (`Simulator`), and the report records what
+alone and of the tests that simulate in process), and the report records what
 every stage's sessions read back (`ChosenStress.read_back_*`,
 `record_read_back`), which the spec test after layout holds to the choice: a
 session that read nothing back, a problem, and a scale that ngspice's values
@@ -363,14 +363,14 @@ it would read it: a parameter that overrides one that the subcircuit computes, a
 node joined to one inside an instance, an R or a C card's `m=`, `r=` or
 `scale=`, `temper`, and an exponent of three digits. It covers those, not every
 text that the grammar accepts or refuses; ledare/circuit/external_spice_test.py
-holds each refusal, and ledare/sim/netlister_test.py the netlister's. *Why:*
-imitating ngspice's reader kept leaving holes, as each review found another
-place where ngspice gives a meaning to text that the reader took as inert
-(continuations across comment lines, blanks around `=`, an include folded into a
-card that ngspice drops, a NUL, a comment that ngspice runs as a command, a
-title that makes the deck a script); a grammar that accepted more than its
-producers write left the same class open, as ngspice gave the rest a meaning
-that Ledare's readers didn't (an overridden `.param`, a joined node, a
+holds each refusal, and ledare/sim/compile/spice_writer_tests.rs the
+netlister's. *Why:* imitating ngspice's reader kept leaving holes, as each
+review found another place where ngspice gives a meaning to text that the reader
+took as inert (continuations across comment lines, blanks around `=`, an include
+folded into a card that ngspice drops, a NUL, a comment that ngspice runs as a
+command, a title that makes the deck a script); a grammar that accepted more
+than its producers write left the same class open, as ngspice gave the rest a
+meaning that Ledare's readers didn't (an overridden `.param`, a joined node, a
 resistor's `r=`, `temper`, an exponent past a double's range); refusing is
 simpler than modelling, and the producers' output is small in form. *Rejected:*
 imitating ngspice's reader for a module's text; running ngspice's own reader on
@@ -460,8 +460,8 @@ passive corner, whichever its condition names.** Its deck takes the typical
 passive corner's sections where its package, the bench's modules and every
 module that they place, has no PDK resistor, no PDK capacitor and no module of
 SPICE text, as an extracted netlist, whose devices nothing here reads
-(`pdk_passives` in ledare/sim/simulator.py); ideal elements don't count. So its
-five passive corners' requests are one, which a pool simulates once, as it
+(`pdk_passives` in ledare/sim/compile/deck.rs); ideal elements don't count. So
+its five passive corners' requests are one, which a pool simulates once, as it
 simulates each distinct request once, for every caller alike: specs, sweeps, the
 symmetry test and the electromigration check, whose sessions at its 25 corner
 pairs fell from 5,550 to 1,950 (proposals/done/electromigration.md, step 8). It
@@ -511,7 +511,7 @@ checks ran. After each seed's analyses, in the request's own lines, the deck
 writes `<seed>_op.raw`, `<seed>_devices.show` and, after each `Noise` analysis,
 `<seed>_<index>_noise.raw`, which [simulations.md](../simulations.md), "What
 every simulation keeps of its operating point", describes to the byte
-(`_captured` in ledare/sim/simulator.py): `destroy all`; a `save` of the inner
+(`captured` in ledare/sim/compile/deck.rs): `destroy all`; a `save` of the inner
 nets, which adds to the deck's list; an `op` at the last analysis's tolerance
 and on its matrix solver, as that analysis solved its own operating point, so
 that it is as likely to converge (`reltol=1e-6`, or a gradient's tolerances,
@@ -525,16 +525,17 @@ options as they were, and `delete all` and the deck's own `save` lines, which
 put the list back. Each output's path is named once, in a variable, as the merge
 tool counts the paths that a request's lines write. So a capture that fails, as
 where no Newton iteration from the circuit's DC values converges though a sweep
-of one of them did (a source of 1e300 V, ledare/sim/capture_test.py), keeps
-every analysis's output to the byte and fails no session: the kernel fails one
-on any line of ngspice's log that begins as an error, or a missing output, and a
-failed `op` writes "Error: The operating point could not be simulated
-successfully" and leaves `sim_status` 1, by which ngspice exits 1. One failure
-it doesn't catch: a solve that converges and whose load of the circuit after it
-fails writes `error: circuit reload failed.` to the process's own error stream
-(dcop.c), past the redirection, and fails the session; no circuit is known to do
-it. It is what it is for every kind of analysis: the circuit at its sources' DC
-values, the netlist's or what an `alter` last set (a shared deck's sources, an
+of one of them did (a source of 1e300 V,
+ledare/spec/measurements/framework/captured_test.py), keeps every analysis's
+output to the byte and fails no session: the kernel fails one on any line of
+ngspice's log that begins as an error, or a missing output, and a failed `op`
+writes "Error: The operating point could not be simulated successfully" and
+leaves `sim_status` 1, by which ngspice exits 1. One failure it doesn't catch: a
+solve that converges and whose load of the circuit after it fails writes
+`error: circuit reload failed.` to the process's own error stream (dcop.c), past
+the redirection, and fails the session; no circuit is known to do it. It is what
+it is for every kind of analysis: the circuit at its sources' DC values, the
+netlist's or what an `alter` last set (a shared deck's sources, an
 `Op(sources=...)`'s, which persist), not the transient's start where a source's
 waveform starts elsewhere, and after a DC sweep at the swept source's own value;
 its own `op`, as `show` after a DC sweep gives its last point. The nets are the
@@ -565,35 +566,36 @@ so their operating points, differ. On a PDK whose subcircuits take Ledare's
 estimate of each finger's stress, the capture comes before the seed's read-back
 of it, which reads what it left as it was, as it alters no instance ("Ledare's
 estimate of a PDK's diffusion's stress is written into ...").
-ledare/sim/capture_test.py holds every analysis's plot and every read-back to
-the deck without the capture, to the byte, on both PDKs, of the sessions that it
-simulates: operating points with AC analyses and an `Op(sources=...)`, a DC
-sweep, transients of sources at and off their DC values, a noise analysis and
-Monte Carlo samples that deal mismatch; and the merge request that made the
-change found the OTA's spec reports and extracted figures, before and after
-layout on both PDKs, the same to the byte as before it, the configurations that
-it built. The experiment that preceded it measured 0.5 to 4 ms and 2 to 11 kB a
-simulation (the OTA's and the StrongARM's on sky130A), and the 1,014 parasitic
-resistors of the OTA's extraction at 0.36 % of its noise power, which would have
-cost 50 kB and 85 ms a noise analysis; in the OTA's pools a capture is some 3 kB
-before layout and 11 to 13 kB after it. A change to the capture changes every
-deck and reruns every simulation of every block (about 28 CPU-hours), so its set
-is generous: a MOSFET's id, vgs, vds, vbs, vth, vdsat, gm, gds, gmbs, cgg, cgs
-and cgd, a diode's id, vd, gd and cd. *Rejected:* saving the inner nets at every
-point of every analysis (the StrongARM's variant would roughly double from its
-1.8 GB); views that run their own simulations (slow to open, and not what the
-checks simulated); saved `@device[param]` vectors (every device named, and one
-vector for each quantity of each); a capture at every point of a sweep or a
-transient (the cost of the inner nets again); the transient's true initial state
-(a deck would have to solve each source at its waveform's start, a second
-definition per kind of analysis); `show` and `save` of every device, the
-parasitics read out after (the cost above, for a figure that no designer reads);
-one capture shared by the requests of a session (they differ in their sources,
-and the merge tool would have to tell them apart); the capture at an `Op`'s
-tolerance after every analysis (tighter than a transient's or an AC analysis's
-own operating point, so more likely to fail where it converged); outputs that
-the kernel lets be missing (a change of session.proto and the kernel, where the
-deck alone can say what failed); a long `save` line (above).
+ledare/spec/measurements/framework/captured_test.py holds every analysis's plot
+and every read-back to the deck without the capture, to the byte, on both PDKs,
+of the sessions that it simulates: operating points with AC analyses, alone and
+driven, a DC sweep, transients of sources at and off their DC values, a noise
+analysis and Monte Carlo samples that deal mismatch; and the merge request that
+made the change found the OTA's spec reports and extracted figures, before and
+after layout on both PDKs, the same to the byte as before it, the configurations
+that it built. The experiment that preceded it measured 0.5 to 4 ms and 2 to 11
+kB a simulation (the OTA's and the StrongARM's on sky130A), and the 1,014
+parasitic resistors of the OTA's extraction at 0.36 % of its noise power, which
+would have cost 50 kB and 85 ms a noise analysis; in the OTA's pools a capture
+is some 3 kB before layout and 11 to 13 kB after it. A change to the capture
+changes every deck and reruns every simulation of every block (about 28
+CPU-hours), so its set is generous: a MOSFET's id, vgs, vds, vbs, vth, vdsat,
+gm, gds, gmbs, cgg, cgs and cgd, a diode's id, vd, gd and cd. *Rejected:* saving
+the inner nets at every point of every analysis (the StrongARM's variant would
+roughly double from its 1.8 GB); views that run their own simulations (slow to
+open, and not what the checks simulated); saved `@device[param]` vectors (every
+device named, and one vector for each quantity of each); a capture at every
+point of a sweep or a transient (the cost of the inner nets again); the
+transient's true initial state (a deck would have to solve each source at its
+waveform's start, a second definition per kind of analysis); `show` and `save`
+of every device, the parasitics read out after (the cost above, for a figure
+that no designer reads); one capture shared by the requests of a session (they
+differ in their sources, and the merge tool would have to tell them apart); the
+capture at an `Op`'s tolerance after every analysis (tighter than a transient's
+or an AC analysis's own operating point, so more likely to fail where it
+converged); outputs that the kernel lets be missing (a change of session.proto
+and the kernel, where the deck alone can say what failed); a long `save` line
+(above).
 
 **Monte Carlo sample k has seed k, set with `setseed` before `mc_source`.**
 ngspice seeds its random numbers from its process ID at startup (in the Wallace
@@ -814,35 +816,35 @@ restores the default `vntol` after itself, as ngspice keeps it across analyses
 and across the requests that a session simulates: a gradient that shifts no
 finger, a current factor's along x with every finger at x=0, leaves the netlist
 as it is without one, so its deck shares its lines with decks without a
-gradient, which a session may simulate after it (a test of simulator.py
-simulates such a session). Every other analysis is as it was. No check that
-holds a value within its analysis's tolerance (signoff/holding.rs) simulates
-under a gradient. The deck says `.options klu` after its title, which
-`mc_source` reads again with the circuit; each analysis's command says
-`option reltol=...` first, as ngspice keeps it across analyses, as a transient
-says its method (next entry). A `Noise` analysis runs on SPARSE and restores KLU
-(`option sparse` before the analysis and `option klu` after it), as ngspice 47
-refuses noise simulation with KLU (entry below). A test checks that ngspice
-reports KLU as its solver, as it ignores an option that it doesn't know, and
-SPARSE for `Noise` followed by KLU for an analysis after it. *Rejected:* KLU at
-the default tolerance throughout (above); the gradient's tolerances for every
-`Op` and `Dc` (every static solver action would rerun, the sign-off checks'
-tolerances, which read the `Op`'s, would move, and its cost on extracted
-netlists, as the low-offset OTA's DC sweeps of over 900 s, is unmeasured);
-SPARSE under a gradient (KLU's speed on extracted netlists, above); restoring
-`vntol` before each other analysis of a deck under a gradient (a request without
-a gradient that a session simulates after it kept the gradient's, which changed
-73 of 201 operating points' bits, found in review); a higher ceiling in
-`ota_gradient_test` (the error reaches the plain pair's own figures, so that no
-ceiling would tell them apart); ngspice the same to the bit on every machine
-(fused multiply-adds turned off left the Mac's figures apart from Linux's, its
-libm being Apple's, and any change of a deck would draw another error);
-`reltol=1e-6` throughout (it bounds a transient's error per step too, and moved
-transients' figures well beyond the solvers' difference, the same with SPARSE:
-the mirror bank's settling after layout to 1 % from 53 to 71 ns on gf180mcuD,
-failing its test that a finer step changes it by under 0.5 %); selecting KLU in
-the PDKs' `.spiceinit` (the matrix solver is no PDK's choice, and every deck,
-with a PDK or without, is simulated alike).
+gradient, which a session may simulate after it (decks_ngspice_test.py, of
+ledare/spec/measurements/framework, simulates such a session). Every other
+analysis is as it was. No check that holds a value within its analysis's
+tolerance (signoff/holding.rs) simulates under a gradient. The deck says
+`.options klu` after its title, which `mc_source` reads again with the circuit;
+each analysis's command says `option reltol=...` first, as ngspice keeps it
+across analyses, as a transient says its method (next entry). A `Noise` analysis
+runs on SPARSE and restores KLU (`option sparse` before the analysis and
+`option klu` after it), as ngspice 47 refuses noise simulation with KLU (entry
+below). A test checks that ngspice reports KLU as its solver, as it ignores an
+option that it doesn't know, and SPARSE for `Noise` followed by KLU for an
+analysis after it. *Rejected:* KLU at the default tolerance throughout (above);
+the gradient's tolerances for every `Op` and `Dc` (every static solver action
+would rerun, the sign-off checks' tolerances, which read the `Op`'s, would move,
+and its cost on extracted netlists, as the low-offset OTA's DC sweeps of over
+900 s, is unmeasured); SPARSE under a gradient (KLU's speed on extracted
+netlists, above); restoring `vntol` before each other analysis of a deck under a
+gradient (a request without a gradient that a session simulates after it kept
+the gradient's, which changed 73 of 201 operating points' bits, found in
+review); a higher ceiling in `ota_gradient_test` (the error reaches the plain
+pair's own figures, so that no ceiling would tell them apart); ngspice the same
+to the bit on every machine (fused multiply-adds turned off left the Mac's
+figures apart from Linux's, its libm being Apple's, and any change of a deck
+would draw another error); `reltol=1e-6` throughout (it bounds a transient's
+error per step too, and moved transients' figures well beyond the solvers'
+difference, the same with SPARSE: the mirror bank's settling after layout to 1 %
+from 53 to 71 ns on gf180mcuD, failing its test that a finer step changes it by
+under 0.5 %); selecting KLU in the PDKs' `.spiceinit` (the matrix solver is no
+PDK's choice, and every deck, with a PDK or without, is simulated alike).
 
 **A `Noise` analysis's output is its spectra plot, which readers integrate over
 the band that they state; its totals plot, of each device's contribution, is the
@@ -867,59 +869,37 @@ saves those of the devices that aren't an extraction's parasitics, each MOSFET's
 with its channel's thermal and its flicker noise, and then writes the totals as
 the capture's output, `<seed>_<index>_noise.raw` (`setplot next`; the entry
 "Every simulation keeps an operating point ..."); the spectra stay the same to
-the byte in the decks that ledare/sim/capture_test.py simulates. Only a deck
-with a `Noise` analysis appends `onoise_spectrum`, `inoise_spectrum`,
-`onoise_total` and `inoise_total` to its `save` line (all four are needed, or
-ngspice prints an error that fails the session), and the devices' totals on
-lines of their own, leaving every other deck's `save` lines as they were.
-`_Simulator.shares` admits `Op` and `Ac` by exact class, so a `Noise` analysis
-simulates in its own session without changing the merge tool. *Rejected:*
-readers of ngspice's totals for a figure (its totals cover only the analysis's
-whole band, where a spec states its own); running the whole deck on SPARSE
-(changes other analyses in the same deck); adding the four noise vectors to
-every deck's `save` line (changes every existing request's bytes and reruns
+the byte in the decks that ledare/spec/measurements/framework/captured_test.py
+simulates. Only a deck with a `Noise` analysis appends `onoise_spectrum`,
+`inoise_spectrum`, `onoise_total` and `inoise_total` to its `save` line (all
+four are needed, or ngspice prints an error that fails the session), and the
+devices' totals on lines of their own, leaving every other deck's `save` lines
+as they were. The deck compiler's `shares` admits `Op` and `Ac` alone, so a
+`Noise` analysis simulates in its own session without changing the merge tool.
+*Rejected:* readers of ngspice's totals for a figure (its totals cover only the
+analysis's whole band, where a spec states its own); running the whole deck on
+SPARSE (changes other analyses in the same deck); adding the four noise vectors
+to every deck's `save` line (changes every existing request's bytes and reruns
 every simulation); upgrading ngspice for noise on KLU (reruns every simulation
 without a measured runtime need).
 
-**Transient integration is selected per analysis.**
+**Transient integration is selected per analysis.** The measurement API's
 `Tran(..., method="trapezoidal")` is the default, and `method="gear"` chooses
-Gear; `Simulator.tran` exposes the same keyword-only option. Existing positional
-arguments keep their meaning. The DAC uses Gear through this option, with its
+Gear, a keyword-only option. The DAC uses Gear through this option, with its
 refined comparison explicitly choosing trapezoidal integration, instead of a
-private analysis subclass. Every transient writes its method, including the
-default: ngspice keeps this option across analyses, and a preceding Gear
-analysis must not change a later default analysis or the next Monte Carlo seed's
-sequence. Runtime validation rejects unknown methods before starting the
-simulator. A real RC regression compares both methods with the analytic response
-and checks mixed analyses and two seed reloads against standalone baselines.
-*Rejected:* changing the global default to Gear (changes other benches); putting
-the choice on `Simulator` (mixed analyses need independent choices); writing
-only nondefault options (lets Gear leak into later defaults); keeping the DAC's
-private subclass or accepting arbitrary SPICE option strings (hides a reusable
-choice and bypasses typed validation).
-
-**Operating points may update independent DC sources.** `Op(sources={...})`
-updates top-level testbench voltage and current sources immediately before its
-operating point. `Simulator.op` accepts the same keyword-only mapping; existing
-positional probes keep their meaning. Keys are exact schematic device names,
-resolved through the circuit's typed devices and the netlister, rather than
-SPICE element names. Values are finite SI DC values. The analysis copies and
-normalizes the mapping, exposes an immutable view and renders it in name order,
-so caller mutation and insertion order cannot change an analysis or its cache
-identity. Unknown sources and devices of another kind are rejected before
-simulation. AC and transient source descriptions remain unchanged.
-
-Updates persist through later analyses in the same seed until overwritten; each
-Monte Carlo seed, and each separate run, starts from the schematic's values.
-Points that differ only in their sources' values, as a DAC's codes, needn't
-update them to share a session or a sample's realization: each its own
-testbench, they share a session ("Requests that differ only in their
-testbenches' own sources' DC values ..."), and a device's values in a sample
-depend on its seed and identity alone, as the current DAC's codes are.
-*Rejected:* a private `Op.command` subclass (the bench must know backend
-syntax); arbitrary public commands (untyped changes beyond source values);
-mutating the source proto (changes circuit identity); resetting every source
-before every point (loses useful partial-update semantics).
+private analysis subclass. Every transient's commands, as the deck compiler
+writes them, select its method, including the default: ngspice keeps this option
+across analyses, and a preceding Gear analysis must not change a later default
+analysis or the next Monte Carlo seed's sequence. `Tran` refuses another method
+when it is made, before anything simulates it. A real RC regression
+(decks_ngspice_test.py, of ledare/spec/measurements/framework) compares both
+methods with the analytic response and checks mixed analyses and two seed
+reloads against standalone baselines. *Rejected:* changing the global default to
+Gear (changes other benches); putting the choice on the simulation (mixed
+analyses need independent choices); writing only nondefault options (lets Gear
+leak into later defaults); keeping the DAC's private subclass or accepting
+arbitrary SPICE option strings (hides a reusable choice and bypasses typed
+validation).
 
 **Probes walk the circuit.** A probe is the path to a net, `DUT.X1.mid`. It used
 to be split at dots, so a net named after a terminal (`DUT.M1.d`) became
@@ -943,27 +923,27 @@ type runs. *Rejected:* forbidding dots in net names (the drawing parser names
 unlabelled nets after a terminal, `M1.d`).
 
 **ngspice's raw plots are read for the tools and the runner by the crate
-`raw_plot` of ledare/sim, beside rawfile.py, which reads them as it does, and
-never by the solver's kernel (ledare/sim/solver).** Every solver action's key
-holds the kernel's closure (`kernel_closure_test`), so a reader in or under the
-kernel's package would rerun every simulation of every block at each edit of it;
-the kernel keeps the header checks that its normalizing needs (`normalize_raw`),
-and both the tools that show what a simulation saved, as the spec views' curves
-(ledare/view/spec), and the runner's result decoder (`spec_decode` of
-ledare/spec/runner, which decodes each analysis's plot into a decoded
-`AnalysisResult` for advances, extractions and `Show` calls) read plots with
-`raw_plot`. Their oracle is the tests' own reader, ledare/sim/raw_testing.py,
-which unpacks each value from its offset and assigns a complex value's parts as
-the file holds them: `raw_plot_test` holds `raw_plot` to it bit for bit on
-ngspice's own plots, and `//ledare/spec/measurements/framework:decode_test`
-holds the decoded `AnalysisResult` and lazy `Result` to it bit for bit across
-Op, Dc, Ac, Tran and Noise. `Result` converts a complex series as rawfile.py
-does, `real + 1j * imag`, and `decode_test` holds that conversion of signed
-zeros, infinities and NaNs to the bits that rawfile.py gave on main before step
-8\. _Rejected:_ the kernel's reader made public (it validates and normalizes, and
-its crate is the kernel's); a reader in the spec view's crate (a second reader
-of the format for the next tool to copy); the plots read in Python (the view is
-Rust).
+`raw_plot` of ledare/sim, and never by the solver's kernel
+(ledare/sim/solver).** Every solver action's key holds the kernel's closure
+(`kernel_closure_test`), so a reader in or under the kernel's package would
+rerun every simulation of every block at each edit of it; the kernel keeps the
+header checks that its normalizing needs (`normalize_raw`), and both the tools
+that show what a simulation saved, as the spec views' curves (ledare/view/spec),
+and the runner's result decoder (`spec_decode` of ledare/spec/runner, which
+decodes each analysis's plot into a decoded `AnalysisResult` for advances,
+extractions and `Show` calls) read plots with `raw_plot`. Their oracle is the
+tests' own reader, ledare/sim/raw_testing.py, which unpacks each value from its
+offset and assigns a complex value's parts as the file holds them:
+`raw_plot_test` holds `raw_plot` to it bit for bit on ngspice's own plots, and
+`//ledare/spec/measurements/framework:decode_test` holds the decoded
+`AnalysisResult` and lazy `Result` to it bit for bit across Op, Dc, Ac, Tran and
+Noise. `Result` converts a complex series as rawfile.py's reader did until step
+8 of proposals/measurement_api.md, `real + 1j * imag`, and `decode_test` holds
+that conversion of signed zeros, infinities and NaNs to the bits that rawfile.py
+gave on main before step 8. _Rejected:_ the kernel's reader made public (it
+validates and normalizes, and its crate is the kernel's); a reader in the spec
+view's crate (a second reader of the format for the next tool to copy); the
+plots read in Python (the view is Rust).
 
 ## Running bench measurements in Bazel
 
@@ -1027,32 +1007,32 @@ what a solver action's sandbox links (11 runfiles, where the Python's were
 the Python took 160 ms), and found that both kernels wrote the bytes that the
 pools' cached results held, for 594 requests of eight pools on both PDKs and the
 50 of the inverter's two, and failed alike on six broken ones. `kernel.execute`,
-for in-process callers (the loop of a pool's stages in process, stages.py,
-`Simulator`, the PDKs' conformance and the tests), runs the same binary, found
-in its runfiles, and gives it its ngspice and environment and its deadline
-(`--ngspice`, `--env`, `--timeout-s`), which a solver action's command line has
-none of; past the deadline the kernel kills ngspice, which it doesn't exec, as
-it validates and normalizes its plots after it, and returns at the deadline, as
-Python's `subprocess.run` did, waiting for no process that ngspice started (a
-deck's `shell` command) and that holds its pipes; and it exits with a status of
-its own, which `execute` raises as `SimulationTimeout`, which session_cache
-doesn't keep. Where the kernel's own I/O fails rather than the session (a full
-disk, too many open files, no temporary directory), it exits with another status
-of its own, which `execute` raises as `OSError`, as the Python kernel raised it,
-which session_cache doesn't keep either, so that it isn't raised to the run's
-other askers of the session as a failure of ngspice's is. Beside the plots, it
-returns a text output, which a command's output sent there writes
-(`Output.text`), as it is, where it is UTF-8, as what ngspice reads back of its
-instances; it writes the session's directory in the deck as `.`, where ngspice
-runs, as ngspice lower-cases the path to which a command's output is sent, so
-that under a temporary directory whose path had a capital letter the file was
-lost without a word; and it fails a session whose ngspice printed a line that
-begins as ngspice 47's messages of an error do: "error", in any case, then a
-colon and a space or the line's end, a comma and a space, a spaced dash, a space
-and a parenthesis, a bracketed or parenthesized name and a colon, or one or two
-spaces and a word (lib.rs, `error_message`), or that ends with "no such command
-available in ngspice", though ngspice exited 0 and wrote its outputs, as it does
-after most errors in a `.control` script and for a deck that a
+for in-process callers (the loop of a pool's stages in process, stages.py, a
+call answered alone, data_run.py, the PDKs' conformance and the tests), runs the
+same binary, found in its runfiles, and gives it its ngspice and environment and
+its deadline (`--ngspice`, `--env`, `--timeout-s`), which a solver action's
+command line has none of; past the deadline the kernel kills ngspice, which it
+doesn't exec, as it validates and normalizes its plots after it, and returns at
+the deadline, as Python's `subprocess.run` did, waiting for no process that
+ngspice started (a deck's `shell` command) and that holds its pipes; and it
+exits with a status of its own, which `execute` raises as `SimulationTimeout`,
+which session_cache doesn't keep. Where the kernel's own I/O fails rather than
+the session (a full disk, too many open files, no temporary directory), it exits
+with another status of its own, which `execute` raises as `OSError`, as the
+Python kernel raised it, which session_cache doesn't keep either, so that it
+isn't raised to the run's other askers of the session as a failure of ngspice's
+is. Beside the plots, it returns a text output, which a command's output sent
+there writes (`Output.text`), as it is, where it is UTF-8, as what ngspice reads
+back of its instances; it writes the session's directory in the deck as `.`,
+where ngspice runs, as ngspice lower-cases the path to which a command's output
+is sent, so that under a temporary directory whose path had a capital letter the
+file was lost without a word; and it fails a session whose ngspice printed a
+line that begins as ngspice 47's messages of an error do: "error", in any case,
+then a colon and a space or the line's end, a comma and a space, a spaced dash,
+a space and a parenthesis, a bracketed or parenthesized name and a colon, or one
+or two spaces and a word (lib.rs, `error_message`), or that ends with "no such
+command available in ngspice", though ngspice exited 0 and wrote its outputs, as
+it does after most errors in a `.control` script and for a deck that a
 `.title *ng_script` line makes a script, which runs its `.control` lines on
 another circuit; a warning fails nothing, as every session of GF180MCU's models
 prints one, nor a line of its tables of nodes, as the initial transient
@@ -1091,8 +1071,8 @@ session is almost all loading the models, about 1 s of CPU and 0.33 s more of
 Bazel's an action, where an operating point takes milliseconds; a corner's
 supplies, a test's DC inputs at them and a DAC's codes are testbenches alike but
 for those values. So a deck of operating points and AC analyses alone, with
-Monte Carlo seeds or without (`_Simulator.shares`, which takes their classes
-exactly), writes its testbench's own independent sources at 0, its top module
+Monte Carlo seeds or without (the deck compiler's `shares`, which takes no other
+analysis), writes its testbench's own independent sources at 0, its top module
 named by that structure (`_structure`), and sets each source's value by `alter`
 after what each seed saves: the decks of one structure share every line up to
 there, whose length its plan records (`PreparedSession.shared`), and a Monte
@@ -1295,17 +1275,17 @@ session that took about 200 s on a quiet one exceeded its 300 s, and its spec's
 test failed to build with the cause only in the build's output. In-process
 simulation keeps its deadline: `kernel.execute` takes one from each caller, the
 loop of a pool's stages in process (a sweep's pools, a fixtures' generator's and
-a test's) and `Simulator` (direct simulations), and gives it to the kernel
-(`--timeout-s`), which a solver action's command line, and so its key, has none
-of ("A solver action runs the kernel alone, ..."). The report actions of a
-layout's checks have none either (verification.md, "A report action has no
-deadline of its own, ..."). *Rejected:* deadlines measured per block (the
-deadline is in every action's key, so changing it reruns the block's
-simulations, and a heavier load still exceeds it); one generous fixed deadline
-(in every action's key too, and the outer timeout already stops a hang);
-reporting a timed-out simulation as a timeout (a build action that fails fails
-its test to build, whatever ends it); writing a result that says so, for the
-test to report (it would cache the failure).
+a test's) and a call answered alone (data_run.py, and measured.py's for the
+tests), and gives it to the kernel (`--timeout-s`), which a solver action's
+command line, and so its key, has none of ("A solver action runs the kernel
+alone, ..."). The report actions of a layout's checks have none either
+(verification.md, "A report action has no deadline of its own, ...").
+*Rejected:* deadlines measured per block (the deadline is in every action's key,
+so changing it reruns the block's simulations, and a heavier load still exceeds
+it); one generous fixed deadline (in every action's key too, and the outer
+timeout already stops a hang); reporting a timed-out simulation as a timeout (a
+build action that fails fails its test to build, whatever ends it); writing a
+result that says so, for the test to report (it would cache the failure).
 
 **A spec check is a build action per shard, which writes its report, and its
 test only reads the reports.** Each schematic or post-layout circuit has one
@@ -1388,7 +1368,7 @@ holds that the spec library and that program carry none, and each block's
 `name_planner_imports_test` that its spec checks' do). It carries neither the
 PDK's files nor Ledare's copies of its models, each over 850 files on sky130A: a
 request names the copy that it simulates with by the kernel's placeholder, which
-the simulator writes in its deck (`_Simulator.lowered`), and which the kernel,
+the deck compiler writes in its deck (deck.rs, `lowered`), and which the kernel,
 or `session_cache` in a process that simulates, puts the copy in the place of.
 So what is chosen when BUILD files load stays there (each check's name, its
 shards and tags, the PDK's models), the number of stages is known only at

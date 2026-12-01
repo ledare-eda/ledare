@@ -204,8 +204,9 @@ allowed_dependencies_test(
 )
 
 # The types' programs carry only the measurement API, quantity, generated
-# messages and numpy — never the spec library, conditions, simulator,
-# schematic, PDK, circuit Python, or the framework's deck compiler/decoder.
+# messages and numpy — never the spec library, conditions, the solver
+# kernel, schematic, PDK, circuit Python, or the framework's deck
+# compiler/decoder.
 no_dependency_test(
     name = "programs_spec_test",
     size = "small",
@@ -219,10 +220,7 @@ no_dependency_test(
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/sim:kernel_lib",
-        "//ledare/sim:netlister",
         "//ledare/sim:rawfile",
-        "//ledare/sim:simulator_lib",
-        "//ledare/sim:spice_writer",
         "//ledare/spec",
         "//ledare/spec:conditions",
     ],

@@ -90,12 +90,12 @@ class PurityTest(unittest.TestCase):
                     f"from ledare.pdk import pdk\nr = pdk.{name}(p)\n", "b.py"
                 )
                 self.assertIn("reading PDK files", problems[0])
-        problems = check_source("import ledare.sim.netlister\n", "b.py")
-        self.assertIn("may not import ledare.sim.netlister", problems[0])
+        problems = check_source("import ledare.sim.kernel\n", "b.py")
+        self.assertIn("may not import ledare.sim.kernel", problems[0])
 
     def test_simulation_execution_is_framework_owned(self) -> None:
         for source in (
-            "from ledare.sim.simulator import _Simulator\n",
+            "from ledare.sim import kernel\n",
             "result = condition.simulator.run(bench, analyses)\n",
             "result = condition._simulator.run(bench, analyses)\n",
             "from ledare.spec.conditions import _monte_carlo_conditions\n",
@@ -123,9 +123,9 @@ class PurityTest(unittest.TestCase):
         self.assertEqual(problems, ["b.py:1: block code may not use open (file I/O)"])
 
     def test_from_parent_package(self) -> None:
-        problems = check_source("from ledare.sim import netlister\n", "b.py")
+        problems = check_source("from ledare.sim import kernel\n", "b.py")
         self.assertEqual(
-            problems, ["b.py:1: block code may not import ledare.sim.netlister"]
+            problems, ["b.py:1: block code may not import ledare.sim.kernel"]
         )
 
     def test_reexported_modules(self) -> None:
@@ -252,7 +252,7 @@ class PurityTest(unittest.TestCase):
 
     def test_measurement_mode_refuses_framework_and_block_only_imports(self) -> None:
         refused = (
-            "from ledare.sim.simulator import Op\n",
+            "from ledare.sim.kernel import execute\n",
             "from ledare.spec.conditions import Condition\n",
             "from ledare.pdk import pdk\n",
             "from ledare.schematic import parts\n",
@@ -300,7 +300,7 @@ class PurityTest(unittest.TestCase):
             bad = Path(tmp) / "bad.py"
             bad.write_text(
                 "from ledare.spec.conditions import Condition\n"
-                "from ledare.sim.simulator import Op\n"
+                "from ledare.sim.kernel import execute\n"
                 "from ledare.spec.measurements.framework import protocol\n"
                 "from ledare.tests.public_measurement import unpassed_helper\n"
                 "from ledare.tests.public_measurement.subpackage.schema_pb2 import Schema\n"
@@ -327,7 +327,7 @@ class PurityTest(unittest.TestCase):
             self.assertEqual(len(problem_lines), 7, output)
             for expected in (
                 "ledare.spec.conditions",
-                "ledare.sim.simulator",
+                "ledare.sim.kernel",
                 "ledare.spec.measurements.framework",
                 "ledare.tests.public_measurement.unpassed_helper",
                 "ledare.tests.public_measurement.subpackage.schema_pb2.Schema",

@@ -343,7 +343,7 @@ pub fn no_limits(target: &str, pdk: &str) -> String {
 }
 
 /// The passive corner that a condition's description leaves out, the
-/// typical one (ledare/sim/simulator.py's `TYPICAL_PASSIVE_CORNER`).
+/// typical one (ledare/spec/conditions.py's `TYPICAL_PASSIVE_CORNER`).
 pub const TYPICAL_PASSIVE_CORNER: &str = "tt";
 
 /// A condition of the block's use, as a check reads it: its corners, its

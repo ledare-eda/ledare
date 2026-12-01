@@ -100,7 +100,6 @@ ALLOWED_MODULES = _COMMON_ALLOWED_MODULES + (
     "ledare.schematic.parts",
     "ledare.schematic.intents",
     "ledare.schematic.schematic",
-    "ledare.sim.simulator",
     "ledare.spec.conditions",
     "ledare.units",
     "ledare.units_pb2",
@@ -119,10 +118,6 @@ FORBIDDEN_NAMES = {
 
 # Names that must not be imported from allowed modules.
 FORBIDDEN_IMPORTS = {
-    (
-        "ledare.sim.simulator",
-        "_Simulator",
-    ): "immediate simulation; declare bench measurements",
     ("ledare.pdk.pdk", "root"): "reading PDK files",
     ("ledare.pdk.pdk", "models_root"): "reading PDK files",
     ("ledare.pdk.pdk", "mismatch_root"): "reading PDK files",

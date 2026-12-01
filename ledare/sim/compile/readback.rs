@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Deck-writing side of stress read-back (port of `ledare/sim/readback.py`'s
-//! `PARAMETERS`, `NEGATED`, `Shown.written`, `tags`, and `named`). The
+//! Deck-writing side of stress read-back: the lines that read back ngspice's
+//! instances, their outputs' tags, and the sources by name. The
 //! reading/checking side stays untouched in `ledare/spec/runner/readback.rs`.
 
 use python_format::repr;
@@ -16,15 +16,15 @@ pub const PARAMETERS: [&str; 7] = ["w", "l", "sa", "sb", "nf", "delvto", "mulu0"
 /// (`readback.py`'s `NEGATED`).
 pub const NEGATED: &str = "n";
 
-/// A read-back's lines of a deck and the outputs that they write
-/// (`readback.py`'s `Written`).
+/// A read-back's lines of a deck and the outputs that they write, each named
+/// once in them, so that merging names each member's own.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Written {
     pub commands: Vec<String>,
     pub outputs: Vec<Output>,
 }
 
-/// Known read-back sources (`readback.py`'s `SOURCES`).
+/// Known read-back sources, by name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
     Shown,
@@ -96,7 +96,7 @@ pub(crate) fn join_posix(directory: &str, file: &str) -> String {
 }
 
 /// The read-back source called `name`, or an error naming the known sources
-/// (`ledare/sim/readback.py`'s `named`).
+/// in their words.
 pub fn named(name: &str) -> Result<Source, String> {
     match name {
         "show" => Ok(Source::Shown),

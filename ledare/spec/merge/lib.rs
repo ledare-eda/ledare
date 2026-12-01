@@ -15,8 +15,8 @@
 //! Ledare's estimate of each finger's stress, which reads the circuit again
 //! with every dealt value negated, so that every request's analyses of a
 //! seed run on one reading of the circuit. Only decks of operating
-//! points and AC analyses share any (`_Simulator.shares` in
-//! ledare/sim/simulator.py), and each of them sets its sources so, alone
+//! points and AC analyses share any (`shares` in
+//! ledare/sim/compile/deck.rs), and each of them sets its sources so, alone
 //! or not: ngspice carries no state from one request's analyses to the
 //! next's that moves a result, so a request's results are the same, to the
 //! bit, whatever shares its session. The plans name each session of
@@ -269,11 +269,11 @@ fn written(lines: &str) -> Vec<&str> {
 /// that the session's members share and its seams (`parts`).
 pub type Member = (SessionRequest, u32, Vec<u32>);
 
-/// One solver session of `members` (`_Simulator.lowered`): their shared
+/// One solver session of `members` (the deck compiler's): their shared
 /// lines once, and between each two parts of them, each request's own of
 /// that part, in their order, which set its sources and run its analyses,
 /// the request at position k writing its outputs as "m<k>_<name>"
-/// (`member_result` in simulator.py); and the names of the outputs that
+/// (ledare/spec/runner/results.rs, `member_result`); and the names of the outputs that
 /// their shared lines write, once for them all, each under its own name
 /// (`CombinedSession.shared_outputs`).
 pub fn combined_request(members: &[Member]) -> Result<(SessionRequest, Vec<String>), Error> {

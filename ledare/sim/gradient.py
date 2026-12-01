@@ -1,8 +1,9 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Gradients across a block: where its MOSFET fingers are, and how a netlist
-shifts each finger under a gradient.
+"""Gradients across a block: where its MOSFET fingers are, and the gradient
+that a condition may carry, by which the deck compiler's netlist shifts each
+finger (ledare/sim/compile/gradient.rs).
 
 A process gradient changes a threshold voltage or a current factor steadily
 with position across the die, so that devices far apart differ
@@ -13,8 +14,8 @@ drawn cell, after it from the extraction (ledare/layout/places.py). A
 condition may carry a `Gradient`, of one parameter of one polarity's
 fingers, along a direction, about the cell's centre; the netlister then
 gives each finger of that polarity, for the threshold, a source in series
-with its gate, and for the current factor, an instance multiplier a
-little below or above 1 (see `shifted`). Neither names anything inside a
+with its gate, and for the current factor, an instance multiplier a little
+below or above 1 (gradient.rs, `shifted`). Neither names anything inside a
 PDK's subcircuits, and both leave the mismatch that a finger draws in a
 Monte Carlo sample as it is. A schematic's MOSFET of several fingers,
 which a netlist under a gradient writes a finger at a time, takes each
@@ -36,8 +37,6 @@ Polarity = Literal["nmos", "pmos"]
 # What a gradient changes: a finger's threshold voltage, or its current
 # factor (its current at the same terminal voltages).
 Parameter = Literal["threshold", "current_factor"]
-
-_M_PER_NM = 1e-9
 
 
 @dataclass(frozen=True)
@@ -98,14 +97,6 @@ class Gradient:
                 f"a gradient's direction is a unit vector, not ({self.dx}, {self.dy})"
             )
 
-    def shift(self, place: Place) -> float:
-        """The shift of the finger at `place`: of |Vth| in volts, or the
-        fraction by which its current factor falls; 0 for a finger of the
-        other polarity."""
-        if place.polarity != self.polarity:
-            return 0.0
-        return self.size * (self.dx * place.x + self.dy * place.y) * _M_PER_NM
-
     def describe(self) -> str:
         unit = "V/m" if self.parameter == "threshold" else "/m"
         name = "threshold" if self.parameter == "threshold" else "current factor"
@@ -113,58 +104,3 @@ class Gradient:
             f"{self.polarity.upper()} {name} gradient {self.size:g} {unit} along "
             f"({self.dx:g}, {self.dy:g})"
         )
-
-
-@dataclass(frozen=True)
-class Shifted:
-    """A finger as a netlist writes it under a gradient (see `shifted`)."""
-
-    # The nodes of its drain, gate, source and bulk.
-    nodes: tuple[str, str, str, str]
-    # The factor of its instance multiplier, `m`.
-    scale: float
-    # The lines of the sources that it needs, after its own.
-    lines: tuple[str, ...]
-
-
-def shifted(
-    gradient: Gradient,
-    place: Place,
-    instance: str,
-    nodes: tuple[str, str, str, str],
-    *,
-    gate: str | None = None,
-    source: str | None = None,
-) -> Shifted:
-    """The finger at `place`, which is SPICE instance `instance` on `nodes`
-    (drain, gate, source, bulk), under `gradient`.
-
-    For the threshold, a source in series with its gate, of the finger's
-    shift s: it lowers an NMOS finger's gate voltage by s, or raises a PMOS
-    finger's, which acts on its current as a rise of |Vth| by s does. For
-    the current factor, its instance multiplier scaled by 1 - b: at the
-    same terminal voltages its current falls by b, with its
-    transconductance and output conductance, and so do its charges, as
-    they would with its width or its gate oxide's capacitance. A finger of
-    the other polarity is as it was. The netlister supplies unused `gate`
-    and voltage `source` names when the defaults are already in use.
-    """
-    if place.polarity != gradient.polarity:
-        return Shifted(nodes, 1.0, ())
-    shift = gradient.shift(place)
-    if gradient.parameter == "current_factor":
-        return Shifted(nodes, 1.0 - shift, ())
-    d, g, s, b = nodes
-    gate = gate if gate is not None else f"{instance}_gradient_gate"
-    source = source if source is not None else f"V{instance}_gradient"
-    sign = 1.0 if place.polarity == "nmos" else -1.0
-    return Shifted(
-        (d, gate, s, b),
-        1.0,
-        (f"{source} {g} {gate} DC {_number(sign * shift)}",),
-    )
-
-
-def _number(value: float) -> str:
-    """A number as SPICE text, which round-trips exactly."""
-    return repr(float(value))

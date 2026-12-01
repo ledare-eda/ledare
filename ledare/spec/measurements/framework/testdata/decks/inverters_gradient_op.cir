@@ -1,0 +1,51 @@
+* SPDX-FileCopyrightText: Lumiary AB
+* SPDX-License-Identifier: GPL-3.0-only
+
+* ledare testbench inverters_1050bd5b3b85
+.options klu
+.include "@LEDARE_MODELS@/sky130A/libs.tech/ngspice/sky130.lib.spice.tt.section"
+.temp 27.0
+
+.subckt inverter_3f41ccf73f7d a y vdd vss
+XMN_f0 y XMN_f0_gradient_gate vss vss sky130_fd_pr__nfet_01v8 w=0.84 l=0.15 nf=1 m=1 ad=0.2226 pd=2.21 as=0.2226 ps=2.21 mult=1
+VXMN_f0_gradient a XMN_f0_gradient_gate DC 0.001
+XMP_f0 y a vdd vdd sky130_fd_pr__pfet_01v8 w=1.68 l=0.15 nf=1 m=1 ad=0.4452 pd=3.89 as=0.4452 ps=3.89 mult=1
+.ends inverter_3f41ccf73f7d
+
+* testbench inverters_1050bd5b3b85
+XX1 vdd y1 vdd 0 inverter_3f41ccf73f7d
+VVDD vdd 0 DC 0.0
+
+.control
+set filetype=binary
+save v(vdd) v(y1) i(VVDD)
+alter VVDD dc = 1.8
+destroy all
+option reltol=1e-9
+option vntol=1e-12
+op
+option vntol=1e-6
+write @LEDARE_OUTPUT@/0_0.raw all
+destroy all
+set ledare_status = $sim_status
+set ledare_point = @LEDARE_OUTPUT@/0_op.raw
+set ledare_listed = @LEDARE_OUTPUT@/0_devices.show
+option reltol=1e-9
+option vntol=1e-12
+op >& ledare_capture.log
+option vntol=1e-6
+if $sim_status = 0
+write $ledare_point all
+set show_exact
+show m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed
+unset show_exact
+else
+let no_operating_point = 1
+setscale no_operating_point
+write $ledare_point no_operating_point
+echo no operating point > $ledare_listed
+end
+set sim_status = $ledare_status
+unset ledare_status ledare_point ledare_listed
+.endc
+.end

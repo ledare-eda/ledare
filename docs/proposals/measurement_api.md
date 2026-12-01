@@ -1208,6 +1208,31 @@ exception that Decided 4 names, for every spec check and sign-off pool of
    planner asked; and the comments of the protos and of the Rust that named the
    deleted Python as current.
 
+   The ledare/sim half is five MRs. The first three move the callers:
+
+   - **!1788** moves ngspice's lookup to kernel.py and the tests that simulated
+     through `_Simulator` onto measured.py's `compiled`, `simulated` and
+     `analysed`.
+   - **!1790** writes the LVS reference netlist by the crate's `subcircuits`
+     (`//ledare/sim:reference_netlist`, dummies.py's `netlist`).
+   - **!1791** moves the tests outside ledare/sim that held its Python onto the
+     crate (the test-only `_netlister`) or oracles of their own (raw_testing.py,
+     framework_tests/private:pool_views_test).
+
+   **!1793** makes an `Activity` hold its transient's numbers. The last deletes
+   simulator.py, netlister.py and spice_writer.py, cuts rawfile.py to
+   `RawFileError` and gradient.py, mismatch.py, readback.py and tolerances.py to
+   what their users read, and ports ledare/sim's own tests of them:
+
+   - the decks to whole decks that simulator.py wrote (decks_test.py);
+   - their behaviour in ngspice and the operating point's capture
+     (decks_ngspice_test.py, captured_test.py);
+   - the analyses' refusals to the API's (measurement_type_test.py).
+
+   Open: session.proto's comment still names `plan_stage` and `data_of`, which
+   8c deleted; editing it reruns every simulation (the kernel's closure), so it
+   waits for a change that edits session.proto anyway.
+
    This proposal moves to `proposals/done`.
 
 Each step that changes a guide changes it in the same MR:

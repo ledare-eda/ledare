@@ -527,7 +527,7 @@ fn complex_ac_plot_preserves_exact_real_and_imaginary_bits() {
     );
     let decoded = decode_analysis("ac dec 1 1e3 1e6", "ac analysis", &raw, &lookup).expect("ac");
     // Complex sweep preserves both real and imaginary components so Python can
-    // compute `np.real(real + 1j * imag)` bit-for-bit as rawfile.py did.
+    // compute `np.real(real + 1j * imag)`, whose bits decode_test.py holds.
     assert_eq!(decoded.sweep.real.len(), 2);
     assert_eq!(decoded.sweep.imaginary.len(), 2);
     assert_eq!(decoded.sweep.real[0].to_bits(), (-0.0_f64).to_bits());
@@ -740,8 +740,8 @@ fn duplicate_raw_vectors_and_sweep_pick_last_column() {
         probes: Vec::new(),
     };
     // Both variable 0 (`frequency`) and `v(out)` appear twice with different
-    // casing; rawfile.py overwrites earlier columns with later ones after
-    // lowercasing, and Result.x reads `vectors[variables[0]]`.
+    // casing; the decoder takes the later columns of a name after
+    // lowercasing, and its sweep the last of variable 0's name.
     let raw = raw_plot_bytes(
         "AC Analysis",
         "real",
