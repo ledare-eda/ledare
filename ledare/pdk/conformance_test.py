@@ -448,7 +448,7 @@ def _dealt(seed: int, units: Sequence[str]) -> float:
     device of `units`, each "<path of instances>#<index>:<parameter>", as
     the deck compiler deals it (ledare/sim/compile/mismatch.rs), computed
     here, the test's own, as ledare/sim/mismatch.py did until step 8 of
-    proposals/measurement_api.md: each unit's value the inverse normal of a
+    proposals/done/measurement_api.md: each unit's value the inverse normal of a
     52-bit uniform value, half a step from either end, of a BLAKE2b hash of
     the seed and the unit; and the device's their sum over the square root
     of their number, to the 12 significant digits that the deck writes."""

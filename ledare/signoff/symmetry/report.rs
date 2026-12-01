@@ -109,7 +109,7 @@ pub fn report(
 /// cut from its pin is refused after the calibration that the groups ask
 /// for has been simulated. The Python planner asked them one by one, a run
 /// of the report program for each (calibration.py's `plan`), until step 8
-/// of proposals/measurement_api.md.
+/// of proposals/done/measurement_api.md.
 pub fn plan_calibrations(
     package: &Package,
     cells: &HashMap<String, String>,

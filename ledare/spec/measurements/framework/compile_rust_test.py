@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """End-to-end tests for the standalone Rust deck compiler binary
-(`//ledare/spec/measurements/framework:compile_rust`, proposals/measurement_api.md
+(`//ledare/spec/measurements/framework:compile_rust`, proposals/done/measurement_api.md
 Steps 4f-2 and 5a):
 
 - Replaces `compile_test.py`'s full matrix with whole-result golden assertions

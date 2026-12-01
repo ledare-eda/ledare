@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // What the deck compiler reads of a planned simulation, its fixture and its
-// condition (proposals/measurement_api.md, Decided 6): owned by
+// condition (proposals/done/measurement_api.md, Decided 6): owned by
 // `ledare/sim/compile` so the deck compiler crate carries no dependency on
 // `//ledare/spec`, and imported by `ledare/spec/measurements/protocol.proto`
 // and `ledare/spec/dut/dut.proto`.
@@ -24,11 +24,11 @@ message Simulation {
   // source once.
   repeated Drive drives = 3;
   // Whether the deck saves every BSIM4 device's currents too, as the hot
-  // carrier check's channels read them (ledare/signoff/channels.py):
-  // `.options savecurrents_bsim4`, the line before the deck's control
-  // section. Such a simulation shares no session. Sign-off's own
-  // measurements' (proposals/measurement_api.md, "Sign-off's own
-  // measurements"); a spec's calls leave it unset.
+  // carrier check asks (signoff/measure/channels_plan.rs) and reads them
+  // (extract.rs's `channels_of`): `.options savecurrents_bsim4`, the line
+  // before the deck's control section. Such a simulation shares no session.
+  // Sign-off's own measurements' (proposals/done/measurement_api.md,
+  // "Sign-off's own measurements"); a spec's calls leave it unset.
   bool device_currents = 5;
 }
 
@@ -186,8 +186,8 @@ message Condition {
   repeated Estimate estimated = 11;
   // For a Monte Carlo sample, the seeds of the session that simulates it,
   // in their order, `sample` among them, each once and above 0, as whoever
-  // plans resolves them: the symmetry calibration's chunks of at least 32
-  // (ledare/signoff/symmetry/operating_point.py, `_CalibrationCondition`).
+  // plans resolves them: the symmetry calibration's chunks, of at least 32
+  // where the PDK batches and of 1 elsewhere (`symmetry_plan::session_seeds`).
   // Empty, as a spec's calls leave it, for the session of the PDK's size
   // (`Simulation.monte_carlo_session` in pdk.proto) that holds the sample.
   repeated uint32 session_seeds = 12;

@@ -4,7 +4,7 @@
 """`netlister_testing`, the deck compiler's netlister for Ledare's tests
 through its extension `_netlister`, held to what ledare/sim/netlister.py
 wrote of the same circuits on main (`716cb8b5c`), recorded there before
-step 8 of proposals/measurement_api.md deleted it: a testbench of a cell
+step 8 of proposals/done/measurement_api.md deleted it: a testbench of a cell
 of fingered MOSFETs and a child placed twice on each PDK
 (testdata/netlister_cell_<pdk>.spice), and the units of each draw of its
 Monte Carlo sample; a testbench of ideal parts on no PDK; a module of SPICE

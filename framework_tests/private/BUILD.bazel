@@ -3841,7 +3841,7 @@ _VIEWED_POOLS = {
 # The views of nine real pools' first rounds, and the probe walk on their
 # fixtures and on dac_comparator's generated extractions, held to what
 # ledare/sim/simulator.py's walk answered on main, recorded there before step
-# 8 of proposals/measurement_api.md deleted it.
+# 8 of proposals/done/measurement_api.md deleted it.
 py_test(
     name = "pool_views_test",
     size = "small",
@@ -3935,7 +3935,7 @@ py_test(
 
 # Real blocks' sign-off pools, each readings file held to the bytes that the
 # Python programs wrote of the same pools, recorded once while the build ran
-# them (python_baselines.txtpb, proposals/measurement_api.md, step 7e), so
+# them (python_baselines.txtpb, proposals/done/measurement_api.md, step 7e), so
 # that steps 7f to 8 are gated by what the Python wrote: run in process by
 # the Rust programs that their actions run (ledare/signoff/local_pool.py),
 # each pool's inputs its block's `name_<pdk>_pool_inputs`; and as their Bazel

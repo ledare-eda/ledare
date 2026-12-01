@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The planner of the symmetry check's pool in Rust, one program for every
-//! block and PDK (proposals/measurement_api.md, step 7, 7d), which plan.py
+//! block and PDK (proposals/done/measurement_api.md, step 7, 7d), which plan.py
 //! is, of the crate `symmetry_measure`:
 //!
 //!     plan_rust --block=<target> --pdk=<name> --descriptor=<path>

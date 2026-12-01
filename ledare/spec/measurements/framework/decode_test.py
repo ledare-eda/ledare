@@ -5,7 +5,7 @@
 probe walk (`decode.probed`), against the test's own reading of ngspice's
 plots (`_Want`: a binary raw file's vectors, by ngspice's own names of them),
 and the answers that ledare/sim/simulator.py's walk gave, recorded before
-step 8 of proposals/measurement_api.md deleted it:
+step 8 of proposals/done/measurement_api.md deleted it:
 
 - ngspice's own plots across `Op`, `Dc`, `Ac`, `Tran` and `Noise` (real and
   complex), compared to the bit against `_Want`;

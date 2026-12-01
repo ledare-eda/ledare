@@ -967,7 +967,7 @@ py_library(
 )
 
 # The pools run in process by the Rust programs, each held to what the
-# Python wrote before step 8 of proposals/measurement_api.md deleted it,
+# Python wrote before step 8 of proposals/done/measurement_api.md deleted it,
 # recorded (record_python.py): the inverter's readings of every check,
 # whole and by their digests, and the symmetry check's of a mirror, on
 # gf180mcuD, and what they refuse; and a calibration of 35 samples, as the
@@ -1029,7 +1029,7 @@ py_test(
     ],
 )
 
-# What the Python that step 8 of proposals/measurement_api.md deletes wrote,
+# What the Python that step 8 of proposals/done/measurement_api.md deletes wrote,
 # recorded from a commit that still has it (record_python.py, whose
 # docstring is the recipe): manual, as it runs on a checkout of another
 # commit.

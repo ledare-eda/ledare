@@ -524,10 +524,10 @@ later plans needs its earlier stages' simulations, so `list` can execute
 
 To check both the plans/requests and that no solver action's key changed at the
 changed commit (see
-[measurement_api.md, The steps](proposals/measurement_api.md#the-steps)), run
-both `list` invocations in **one checkout, one Bazel output base, and with the
-same Bazel flags** (including `--remote_download_outputs=minimal`, which `list`
-sets):
+[measurement_api.md, The steps](proposals/done/measurement_api.md#the-steps)),
+run both `list` invocations in **one checkout, one Bazel output base, and with
+the same Bazel flags** (including `--remote_download_outputs=minimal`, which
+`list` sets):
 
 1. At the base commit, build all pools with `pool_gate list`. The shared disk
    cache (`~/.cache/bazel-disk`) satisfies already-built layouts, extractions
@@ -591,12 +591,12 @@ when only pool-wide identity changes occurred in pool kinds explicitly permitted
 by `--allow-identity-changes=<scope>`:
 
 - `--allow-identity-changes=spec` permits `spec_simulations` pools (step 3 of
-  [measurement_api.md](proposals/measurement_api.md#the-steps), where spec
+  [measurement_api.md](proposals/done/measurement_api.md#the-steps), where spec
   pools' first-round inputs change);
 - `--allow-identity-changes=signoff` permits `symmetry_simulations`,
   `electromigration_simulations` and `channel_simulations` pools (step 7 of
-  [measurement_api.md](proposals/measurement_api.md#the-steps), where sign-off
-  pools' Rust planners hash their own input);
+  [measurement_api.md](proposals/done/measurement_api.md#the-steps), where
+  sign-off pools' Rust planners hash their own input);
 - individual rule names may also be given, comma-separated or repeated.
 
 For the no-solver-rerun check in one output base, verify that
@@ -610,7 +610,7 @@ record is a cache hit.
 
 When a change legitimately alters only the dealt Monte Carlo mismatch values in
 `spec_simulations` or `symmetry_simulations` pools (Decided 4 of
-[measurement_api.md](proposals/measurement_api.md#decided-4-inverse-normal-isolated-blake2b-and-pool_gate-pairing)),
+[measurement_api.md](proposals/done/measurement_api.md#decided-4-inverse-normal-isolated-blake2b-and-pool_gate-pairing)),
 use pairing mode (`list --pairing` and
 `compare --allow-dealt-mismatch=<scope>`):
 

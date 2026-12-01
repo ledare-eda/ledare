@@ -9,7 +9,7 @@
 //! parameters and requirements, as ledare/spec/data_spec.py's class reads
 //! them); and the conditions of the block's use, at which the
 //! electromigration check simulates its hooks (`use_of`, `conditions_of`,
-//! as ledare/signoff/electromigration/simulation.py gives them), each as the
+//! as ledare/signoff/electromigration/use.py gives them), each as the
 //! deck compiler takes it (`condition_proto`).
 
 use std::cell::OnceCell;

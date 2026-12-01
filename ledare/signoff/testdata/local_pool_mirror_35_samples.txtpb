@@ -6,7 +6,7 @@
 # The stages that the Python catalog planned (calibration.py's
 # `catalog`, `plan` of 35 samples) of local_pool_test.py's mirror,
 # of ngspice's results, recorded at 39f1a5b42 on x86_64 before step 8 of
-# proposals/measurement_api.md deleted it: don't edit it, record it
+# proposals/done/measurement_api.md deleted it: don't edit it, record it
 # again (ledare/signoff/record_python.py).
 pools {
   key: "mirror_35"

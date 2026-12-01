@@ -5,7 +5,7 @@
 //! ledare/spec/preparation.py planned and read them, the one implementation
 //! that the Rust planners and readings of the electromigration check's pool,
 //! the hot carrier check's of channels and the symmetry check's calibration
-//! share (proposals/measurement_api.md, step 7):
+//! share (proposals/done/measurement_api.md, step 7):
 //!
 //! - a pool's measurements, each a workflow of stages (`Measurement`), whose
 //!   steps plan simulations (`Simulation`), each its fixture, its condition

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The program of a block's symmetry readings action in Rust, one program
-//! for every block and PDK (proposals/measurement_api.md, step 7, 7d),
+//! for every block and PDK (proposals/done/measurement_api.md, step 7, 7d),
 //! which read.py is, of the crate `symmetry_measure`: it writes what the
 //! symmetry check's report reads (symmetry_readings.proto's
 //! `SymmetryReadings`) in place of the block's spec, its extracted netlist

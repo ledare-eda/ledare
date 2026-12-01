@@ -11,7 +11,7 @@ import "ledare/spec/preparation.proto";
 // Pools' stages as a planner planned them, recorded so that a test runs
 // them again without that planner (recorded_plans.py): the declarations'
 // of the Python catalog, which planned them until step 8 of
-// proposals/measurement_api.md deleted it, as preparation_test.py's
+// proposals/done/measurement_api.md deleted it, as preparation_test.py's
 // StagesTest, merge/copy_test.py and ledare/signoff/local_pool_test.py read
 // them
 // (ledare/signoff/record_python.py records them).

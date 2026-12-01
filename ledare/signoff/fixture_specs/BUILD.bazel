@@ -4,7 +4,7 @@
 # Sign-off's test fixtures' benches and specs as data (docs/bench_format.md),
 # which the fixtures' generators and the sign-off checks' tests run their
 # blocks under, as a block's spec of data (decisions/specs.md, "A block's
-# bench and spec are data, ..."; proposals/measurement_api.md, Decided 8):
+# bench and spec are data, ..."; proposals/done/measurement_api.md, Decided 8):
 # the inverter's DC state and activity, the diode bias check's of both, a
 # differential pair's steered states, and a current mirror's DC state, each
 # spec's hooks written as a block's are (`hooks_spec`), whose class

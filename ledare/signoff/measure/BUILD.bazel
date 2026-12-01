@@ -25,7 +25,7 @@ buffa_rust_library(
 )
 
 # The crate `signoff_measure` (lib.rs): sign-off's own measuring in Rust
-# (proposals/measurement_api.md, step 7), a pool's identity, its
+# (proposals/done/measurement_api.md, step 7), a pool's identity, its
 # testbenches, what it reads of their results, and the block's spec's hooks
 # and the conditions of its use, which the pools' Rust planners and their
 # readings' writers link. Of no solver, no PDK's cells and no runner.
@@ -103,7 +103,7 @@ rust_test(
 # The crate `signoff_prepared` (prepared.rs): a sign-off pool's stages, the
 # one implementation that the planners and readings of the electromigration
 # check's pool, the hot carrier check's of channels and the symmetry
-# check's calibration share (proposals/measurement_api.md, step 7): the
+# check's calibration share (proposals/done/measurement_api.md, step 7): the
 # stages' transitions and plans, a plan held to its pool, its sessions read
 # and held to their read-back of the stress, and a map's bytes in upb's
 # order (upb_maps.rs).
@@ -176,7 +176,7 @@ buffa_rust_library(
 
 # The crate `signoff_layout_pools` (layout_pools.rs): the electromigration
 # check's pool and the hot carrier check's of channels, their planners and
-# the readings of every check of the pool (proposals/measurement_api.md, step
+# the readings of every check of the pool (proposals/done/measurement_api.md, step
 # 7c), which `//ledare/signoff/electromigration:plan_rust`,
 # `//ledare/signoff/hot_carriers:plan_rust` and
 # `//ledare/signoff:pool_readings_rust` run. A crate of its own beside
@@ -290,7 +290,7 @@ rust_test(
 )
 
 # The crate `symmetry_measure` (symmetry_measure.rs): the symmetry test's
-# calibration in Rust (proposals/measurement_api.md, step 7, 7d), a
+# calibration in Rust (proposals/done/measurement_api.md, step 7, 7d), a
 # measurement of its pool's stages (`signoff_prepared`'s) and the readings
 # that it reduces to, which the pool's planner and readings' writer link
 # (//ledare/signoff/symmetry:plan_rust and :read_rust): a crate of its own

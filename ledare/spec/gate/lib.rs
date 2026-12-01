@@ -16,7 +16,7 @@
 //! `PoolListing` (`.binpb`) carrying every stage's full decoded `Preparation`
 //! (`Stage.plan`, with `identity` cleared), authenticated `MismatchMember`
 //! records for dealt Monte Carlo pairing (Decided 4 of
-//! `docs/proposals/measurement_api.md`), and a bound `ExecutionLog` captured
+//! `docs/proposals/done/measurement_api.md`), and a bound `ExecutionLog` captured
 //! directly from the same build invocation. Every stage manifest and request
 //! file is authenticated against the current build's BEP `gate_artifacts` tree
 //! inventory and BEP SHA-256 digests, and every combined mismatch session is
@@ -179,7 +179,7 @@ pub fn parse_query_label_kind(stdout: &str) -> Result<BTreeMap<String, PoolKind>
 /// pool-wide during `compare`.
 ///
 /// Scoped so a step that expects spec pool identities to change (step 3 of
-/// `docs/proposals/measurement_api.md`) cannot pass a sign-off pool's identity
+/// `docs/proposals/done/measurement_api.md`) cannot pass a sign-off pool's identity
 /// change unseen, and vice versa (step 7).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AllowIdentityChanges {

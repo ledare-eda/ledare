@@ -6,7 +6,7 @@ ledare/signoff/record_python.py), which a test writes again where a planner
 writes a stage, each plan and each request the bytes that the planner
 wrote: the stages that the Python catalog planned (preparation.py's
 `plan_stage`) of the declarations of the tests that replay them, before
-step 8 of proposals/measurement_api.md deleted it. Each stage's plan is
+step 8 of proposals/done/measurement_api.md deleted it. Each stage's plan is
 held to the SHA-256 that its planner's bytes had, and what a stage is
 handed, the merged plan of the stage before and the results so far, to
 what the planner was handed, so that a recording edited by hand, or a loop

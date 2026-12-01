@@ -957,7 +957,7 @@ py_library(
 # result rests on a mismatch of Ledare's choosing, the crate `estimates`: the
 # one implementation, which estimates.py wraps and sign-off's measuring in
 # Rust links, of the part of an estimate that programs read alone, judging
-# nothing (proposals/measurement_api.md, "Passive units' estimates").
+# nothing (proposals/done/measurement_api.md, "Passive units' estimates").
 rust_library(
     name = "estimates_rust",
     srcs = [

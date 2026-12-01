@@ -1191,15 +1191,15 @@ block's, or the extraction another layout's. Its planner,
 signoff/symmetry:plan_rust, and the program of its readings,
 `name_<pdk>_symmetry_readings` (`_symmetry_readings`),
 signoff/symmetry:read_rust, are Rust programs, each one for every block and PDK,
-which carry none of the block's code (proposals/measurement_api.md, step 7): the
-rules give them the PDK's descriptor, Ledare's estimates of a mismatch on the
-process, the coefficients of its estimates of each finger's stress, against
-which they hold what each session read back, and the spec's hooks' file, whose
-hooks they build with the runner's crate `spec_fixtures` (specs.md, "The checks
-read a spec of data's DC states and activities ..."). The readings' program
-reads the extracted netlist, the spec and the pool, refuses a netlist that
-doesn't name its nets as the schematic does, and writes what the report reads
-(SymmetryReadings in signoff/symmetry/symmetry_readings.proto;
+which carry none of the block's code (proposals/done/measurement_api.md, step
+7): the rules give them the PDK's descriptor, Ledare's estimates of a mismatch
+on the process, the coefficients of its estimates of each finger's stress,
+against which they hold what each session read back, and the spec's hooks' file,
+whose hooks they build with the runner's crate `spec_fixtures` (specs.md, "The
+checks read a spec of data's DC states and activities ..."). The readings'
+program reads the extracted netlist, the spec and the pool, refuses a netlist
+that doesn't name its nets as the schematic does, and writes what the report
+reads (SymmetryReadings in signoff/symmetry/symmetry_readings.proto;
 proposals/done/layout_in_rust.md, step 16c): the netlist parsed with the PDK's
 vocabulary, what the spec says of its typical DC state, and the calibration
 reduced (symmetry_readings.rs's `reduce` in ledare/signoff/measure); the report,
@@ -2775,8 +2775,8 @@ planner, signoff/symmetry:plan_rust, links (`report::plan_calibrations`), at the
 operating point's currents: one call collects every request that the comparison
 makes of the calibration, each once, in the order that it asks them, each
 answered with a placeholder (the crate's calibration.rs, `Collecting`;
-ledare/signoff/measure's symmetry_plan.rs, proposals/measurement_api.md, step
-7). The requests depend on the devices, the currents and the extracted
+ledare/signoff/measure's symmetry_plan.rs, proposals/done/measurement_api.md,
+step 7). The requests depend on the devices, the currents and the extracted
 connectivity, never on sigma, so the comparison's own rules for members that are
 off or in parallel choose them, and the planner asks what the report's
 comparison, the same crate's, will ask, there being one comparison. The planner
@@ -2816,8 +2816,8 @@ stage as it does any stage, each session once (netlists_and_simulation.md, "A
 pool's stages run in process through one loop, ..."). The Python's in-process
 calibration, which started a population's sessions before its siblings only when
 parallel and the population fit the simulator's cache, went at step 8 of
-proposals/measurement_api.md, as nothing ran it once the pool's planner and a
-sweep's calibration were the Rust programs. *Rejected:* reducing in submission
+proposals/done/measurement_api.md, as nothing ran it once the pool's planner and
+a sweep's calibration were the Rust programs. *Rejected:* reducing in submission
 order (changes floating-point reductions); a scheduling of the calibration's own
 in process beside the loop of a pool's stages (two schedulers of one pool's
 sessions, one of which a sweep would leave, which a cache's eviction made sample
@@ -4327,7 +4327,7 @@ another module uses is public, and one that only its own uses is private. The
 report action's program, signoff/electromigration/electromigration_report.rs, a
 Rust program (proposals/done/layout_in_rust.md, step 16g), and the pool's
 planner, signoff/measure/em_plan.rs, a Rust program too (step 16b;
-proposals/measurement_api.md, step 7), are apart, so that no action runs a
+proposals/done/measurement_api.md, step 7), are apart, so that no action runs a
 module that `signoff/electromigration/__init__.py` imports; so is the test's
 verdict, the crate `electromigration_reading`
 (signoff/electromigration/electromigration_reading.rs), which the tests' program

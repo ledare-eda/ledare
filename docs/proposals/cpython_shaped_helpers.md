@@ -299,13 +299,13 @@ proposal does what it can before the port, and names what waits on it.
    the sweep's Python reading of cells, and so ends flatten.rs's and
    core_extension.rs's `python_str`, and step 3 where the lead approves no
    earlier change of the value types' contract. It's the largest of this
-   proposal's dependencies. [measurement_api.md](measurement_api.md)'s step 7
-   takes one share of it: sign-off's planners and readings' actions become Rust
-   there. Of the 36 Python files of ledare/signoff that import the cell model, 8
-   are in the closure of the five programs that the sign-off pools run, and step
-   7 ends the import in 4 of those 8 (its audit, "Sign-off's measuring", gives
-   the command that counts them and lists the files). The rest is unassigned:
-   the 32 others, which are sign-off's fixtures' generators, its checks'
-   launchers and what of the readings' Python the sweep and the tests still
-   read; the blocks' under-test descriptions (ledare/spec/dut); the sweep; and
-   the cell model itself.
+   proposal's dependencies. [measurement_api.md](done/measurement_api.md)'s step
+   7 takes one share of it: sign-off's planners and readings' actions become
+   Rust there. Of the 36 Python files of ledare/signoff that import the cell
+   model, 8 are in the closure of the five programs that the sign-off pools run,
+   and step 7 ends the import in 4 of those 8 (its audit, "Sign-off's
+   measuring", gives the command that counts them and lists the files). The rest
+   is unassigned: the 32 others, which are sign-off's fixtures' generators, its
+   checks' launchers and what of the readings' Python the sweep and the tests
+   still read; the blocks' under-test descriptions (ledare/spec/dut); the sweep;
+   and the cell model itself.

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Mismatch dealt by device in Monte Carlo samples (`ledare/sim/mismatch.py`'s
-//! docstring says how; proposals/measurement_api.md, Decided 4).
+//! docstring says how; proposals/done/measurement_api.md, Decided 4).
 //!
 //! Each device unit's standard normal value is derived solely from the sample's
 //! seed and the unit's identity via an 8-byte (64-bit) RFC 7693 BLAKE2b digest

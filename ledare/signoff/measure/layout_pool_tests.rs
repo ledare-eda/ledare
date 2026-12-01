@@ -71,7 +71,7 @@ fn a_planners_command_line() {
         Some("unrecognized arguments: stray".to_string())
     );
     // `--input-paths`, which simulation.bzl's `_pool` gave every planner
-    // until step 8 of proposals/measurement_api.md, as any other.
+    // until step 8 of proposals/done/measurement_api.md, as any other.
     assert_eq!(
         refused(&["--input-paths"], "answers"),
         Some("unrecognized arguments: --input-paths".to_string())

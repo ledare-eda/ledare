@@ -6,8 +6,8 @@
 # The symmetry readings of local_pool_test.py's mirror under the
 # spec mirror, as the Python wrote them (calibration.py's
 # `catalog`, preparation.py's `local` and symmetry/read.py),
-# recorded at 39f1a5b42 on x86_64 before step 8 of proposals/measurement_api.md
-# deleted them: don't edit it, record it again
+# recorded at 39f1a5b42 on x86_64 before step 8 of
+# proposals/done/measurement_api.md deleted them: don't edit it, record it again
 # (ledare/signoff/record_python.py).
 spec: true
 typical_state: "fed"

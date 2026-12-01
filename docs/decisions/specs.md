@@ -933,9 +933,9 @@ fails the test's case at that condition before the test runs, where it failed at
 `expect`, after its pool, or passed where a limit shared the wrong dimension. A
 check costs about 1 us a quantity and 5 us a message, against simulations of
 seconds. Python benches declared their results alike until step 8 of
-proposals/measurement_api.md deleted them: `@measurement` required `result=`, a
-message class or `dimension("V")`, a `Quantity` of a dimension, which
-`MeasurementCall.read` checked as it read each result (`ResultError`). The
+proposals/done/measurement_api.md deleted them: `@measurement` required
+`result=`, a message class or `dimension("V")`, a `Quantity` of a dimension,
+which `MeasurementCall.read` checked as it read each result (`ResultError`). The
 sign-off's own measurements, whose results are waveforms and per-device figures
 that a check computes with rather than figures that a spec holds, declare
 messages too: of the package that owns the measurement, as
@@ -1280,7 +1280,7 @@ ignores. A parameter that only the reader reads doesn't reach a request, so
 adding one reruns a check's planning and reports, not its simulations: the
 OTA's, the low-offset OTA's, the voltage divider's and the inverter's requests
 and reports were the same bytes after it. bench.py was unchanged, until step 8
-of proposals/measurement_api.md deleted it: `measurement`'s overloads tie a
+of proposals/done/measurement_api.md deleted it: `measurement`'s overloads tie a
 reader's parameters and return type to its declaration whatever its `self` is.
 `self: object` is a typing technique for the interim, not an isolation boundary:
 a cast or reflection (`getattr`) gets past it, so that, as the purity test's
@@ -1336,24 +1336,24 @@ sources that it drives otherwise than the fixture (below), of a search its first
 figure that it can't find. None of the three takes a `Condition`: none of the 26
 types read `condition`, and every value that varies by condition enters through
 the fixture's sources or the instance's parameters
-(proposals/measurement_api.md, step 3). A type plans what it reads and nothing
-else: the OTA's `loop` ran an operating point before its AC analysis that no
-reader read, which its type doesn't plan, and whose figures from its own request
-were the Python bench's to the bit on both PDKs (proposals/done/measurements.md,
-step 5). A figure at another condition or of another fixture is another
-instance, which the bench's expression combines, as the OTA's drift is its
-offset at the condition less the supply's scale times its offset at the nominal
-one, so that every simulation of an instance is of the fixture and at the
-condition that the bench declares for it. Nothing that a type does to what it is
-given reaches a request: each call is given a fresh `Fixture` view from
-`Requests.views`, and the type's program writes each simulation as a plan
-message (`Planned.plans`) without compiling any deck, taking each field once
-(protocol.py, `taken` and `simulation_proto`): each analysis one of the API's
-own dataclasses in `measurement_type.py` (`Op`, `Dc`, `Ac`, `Tran` or `Noise`,
-where `Op` has no `sources` parameter: a type drives sources through `drives`,
-and an analysis of another class, as one named `Op` of another module, is
-refused), made again of its fields as plain floats, ints or strings, its probes
-plain strings and its drives' values; the framework's Rust deck compiler
+(proposals/done/measurement_api.md, step 3). A type plans what it reads and
+nothing else: the OTA's `loop` ran an operating point before its AC analysis
+that no reader read, which its type doesn't plan, and whose figures from its own
+request were the Python bench's to the bit on both PDKs
+(proposals/done/measurements.md, step 5). A figure at another condition or of
+another fixture is another instance, which the bench's expression combines, as
+the OTA's drift is its offset at the condition less the supply's scale times its
+offset at the nominal one, so that every simulation of an instance is of the
+fixture and at the condition that the bench declares for it. Nothing that a type
+does to what it is given reaches a request: each call is given a fresh `Fixture`
+view from `Requests.views`, and the type's program writes each simulation as a
+plan message (`Planned.plans`) without compiling any deck, taking each field
+once (protocol.py, `taken` and `simulation_proto`): each analysis one of the
+API's own dataclasses in `measurement_type.py` (`Op`, `Dc`, `Ac`, `Tran` or
+`Noise`, where `Op` has no `sources` parameter: a type drives sources through
+`drives`, and an analysis of another class, as one named `Op` of another module,
+is refused), made again of its fields as plain floats, ints or strings, its
+probes plain strings and its drives' values; the framework's Rust deck compiler
 (`//ledare/spec/measurements/framework:compile_rust`, `compile_main.rs`, and its
 PyO3 extension `:compile_extension` / `compile_rust.py` for sweeps and
 `measured.py`, sharing `compile_protocol.rs` on `//ledare/sim/compile:compile`)
@@ -1900,7 +1900,7 @@ rather than reading them from process globals or runfiles (and carrying neither
 `//ledare/pdk:cell_devices` nor `//third_party/ngspice` in its runfiles, which
 `compile_rust_cell_devices_test` holds), so that solver actions and merging run
 as they do and deck compilation is cached apart from each type
-(proposals/measurement_api.md, steps 1, 3 and 4). In-process callers
+(proposals/done/measurement_api.md, steps 1, 3 and 4). In-process callers
 (`ledare/spec/data_run.py` and `ledare/spec/measurements/framework/measured.py`)
 call the same shared Rust crate (`compile_protocol.rs`) through the byte-in /
 byte-out PyO3 extension `:compile_extension` (`_compile`,
@@ -1936,8 +1936,49 @@ holds a measurement to its own and to the stages that a pool allocates
 (ledare/signoff/measure/prepared.rs). The macro makes `name_program`, the
 program, of the type's module, which ends with `program.serve(TheType())`;
 `name_library`, which tests import; `name_py_pb2`; and the description and the
-purity test (below). The measurement API and test harness
-(`ledare/spec/measurements`), Ledare's library of types
+purity test (below). A type is tested as its program, which harness.py launches
+and reads responses from without the runner (tests and standalone callers build
+views and decode solver results through `framework/decode.py` and compile plans
+through `framework/compile_rust.py`'s `compile_responses` on `_compile` before
+giving `harness.py` requests), and a type that a bench's measurement is ported
+to is held to the bench's requests to the byte and its readers' figures to the
+bit, or the port's MR names what moved. Until measurement_api.md's step 1, this
+entry rejected: the type's analyses as the response, which the runner lowers (a
+program of the netlister's own beside the types', until it is ported).
+*Rejected:* Python embedded in the runner through PyO3 (the proposal's); a run
+per instance (a Python's start and its imports each); compiling decks inside
+each type's program (couples every type's action cache to the netlister and
+keeps deck compilation inside every type's closure); the session's whole result
+given to an extraction (a Monte Carlo session's holds every seed's, of which the
+plan's session names the instance's, and a test that gives a type a bench's
+results gives the plots that it reads, as the AC analysis of the OTA's loop
+without its operating point); `google.protobuf.Any` for the parameters and the
+result (`Packed` holds the same, a type's name and its bytes, as a plan's
+`WorkflowState` does).
+
+**The measurement API is the package `ledare/spec/measurements`, self-contained
+and public: its Python uses nothing of Ledare's but generated messages and the
+quantity library, anyone may declare a measurement type, and what isn't the API
+lives below it, Ledare's types in `library` and the framework's code in
+`framework`.** The API's own targets (`:measurements`, `:analysis` and
+`:harness_library`) carry the API, the quantity library (`//ledare/quantity`:
+quantity.py, its extension, the crate, its protos and its registry), generated
+messages and numpy, and nothing else of Ledare's, so that the deck compilation
+and the reading of results, which are the framework's, could be ported to Rust
+without touching a type, and an edit of them reruns no type's call; a type's
+author imports the API by the package's own name, and the protocol's messages,
+the harness and the macro keep their labels (the lead's decisions of 2026-11-29:
+"Anyone should be able to declare measurements.";
+proposals/done/measurement_api.md, Decided 7 and 10). A type's program carries
+the API, the type's own code and what its `deps` give it, which its purity test
+holds ("A type's modules are block code, ...", below): of Ledare's, beside the
+API, only the bindings that the macro generates of its parameters' and its
+result's protos, which types may share (OpenLoopResponse's result is
+`:gain_proto`), circuit.proto's generated messages, and the helpers that the
+library's types share (`library/gain.py` and `library/comparator.py`, as
+OpenLoopResponse's program carries `:gain`), never the framework, the simulator,
+the schematic or a PDK (`programs_spec_test`, below). The measurement API and
+test harness (`ledare/spec/measurements`), Ledare's library of types
 (`ledare/spec/measurements/library`), and the framework's deck compiler, decoder
 and in-process test helpers (`ledare/spec/measurements/framework`) live in three
 packages. Declaring a measurement type is public:
@@ -1968,25 +2009,16 @@ simulator targets: `//ledare/sim:kernel_lib` and `//ledare/sim:rawfile`) plus
 files under `ledare/schematic/` and `ledare/spec/measurements/framework/` from
 `:measurements` and Ledare's 16 library programs, guarding what the macro and
 the types' BUILD files add so that edits of those targets rerun no type's
-actions. A type is tested as its program, which harness.py launches and reads
-responses from without the runner (tests and standalone callers build views and
-decode solver results through `framework/decode.py` and compile plans through
-`framework/compile_rust.py`'s `compile_responses` on `_compile` before giving
-`harness.py` requests), and a type that a bench's measurement is ported to is
-held to the bench's requests to the byte and its readers' figures to the bit, or
-the port's MR names what moved. Until measurement_api.md's step 1, this entry
-rejected: the type's analyses as the response, which the runner lowers (a
-program of the netlister's own beside the types', until it is ported).
-*Rejected:* Python embedded in the runner through PyO3 (the proposal's); a run
-per instance (a Python's start and its imports each); compiling decks inside
-each type's program (couples every type's action cache to the netlister and
-keeps deck compilation inside every type's closure); the session's whole result
-given to an extraction (a Monte Carlo session's holds every seed's, of which the
-plan's session names the instance's, and a test that gives a type a bench's
-results gives the plots that it reads, as the AC analysis of the OTA's loop
-without its operating point); `google.protobuf.Any` for the parameters and the
-result (`Packed` holds the same, a type's name and its bytes, as a plan's
-`WorkflowState` does).
+actions. *Rejected:* proto messages alone, the runner giving each parameter in
+its field's unit (it would rewrite the types' 159 `value_in` calls, and leave
+results, and standalone callers that edit a call's parameters, without the
+library's conversions); a forbidden list for the API, a `no_target_test` or
+`no_dependency_test` that names ledare/sim, ledare/schematic and ledare/circuit
+(it lets in any library of Ledare's that it doesn't name); the API's library of
+restricted visibility (anyone may declare a measurement, and visibility bounds
+who uses a target, not what the target uses); the API in a package below,
+`ledare/spec/measurements/api`, beside the types (the public API would sit under
+a subdirectory while Ledare's own types held the package's name).
 
 **A measurement type holds no state between calls: a call's outcome is its
 request's alone, and nothing of the type's instance, its class or its module
@@ -2039,13 +2071,14 @@ them, is in the type's program until it is ported). *Rejected:* a type that
 changes its fixture's sources (a stage's simulations are compiled after its plan
 returns, so every one would see the last change; the deck compiler compiles from
 the requests' fixture, which no type sees, above); `Op(sources=...)` and other
-commands that set a source in the deck (a waveform isn't a DC value, "Operating
-points may update independent DC sources" in netlists_and_simulation.md keeps
-points that differ in their sources' values testbenches of their own, and
-`Op(sources=...)` is refused for measurement types); a fixture for each stage (a
-bench would declare the search's stages, which only its advance knows); applying
-drives inside the type's program (keeps netlisting and deck compilation inside
-every type's action).
+commands that set a source in the deck (a waveform isn't a DC value, and a
+simulation's drives already give each its whole value); a fixture for each stage
+(a bench would declare the search's stages, which only its advance knows);
+applying drives inside the type's program (keeps netlisting and deck compilation
+inside every type's action); a drive's value, and a source's in the fixture's
+view, as a message of the protocol's own (the deck compiler would convert it to
+`SourceValue`, and a test would hold the two alike, for a name:
+proposals/done/measurement_api.md, Decided 2).
 
 **`ledare_measurement` makes a type's description at build time,
 `<name>_description`, its program run with `--describe`, a
@@ -2136,27 +2169,29 @@ through it).
 
 **What a type sees of its fixture is a `FixtureView` (`protocol.proto`): the
 testbench's own module's nets, its single ground net, its voltage sources with
-their terminals and values, and the probes bound by the file's calls, already
-resolved by the runner; what crosses for the deck compiler is the full `Fixture`
-(that testbench's package and, by module, what its blocks carry beside their
-circuits: the places of their fingers, an extracted block's units, its scale of
-the stress and its schematic's circuit).** A fixture file's drawing and its
-values' expressions are the runner's, which evaluates them at each condition
-into the testbench, as a bench's fixture methods build it today, so that a type
-depends neither on the format nor on how the runner builds a testbench, and a
-fixture that a program generates (proposals/done/measurements.md, "The user's
-decisions", 1) is a testbench too. Across all 26 types in Ledare and its blocks,
-types read only top-module nets, ground, voltage sources and resolved probes
-(proposals/measurement_api.md, step 3), so `Requests.views` carries that narrow
-`FixtureView` for the type's program (freeing every type's closure from `Block`,
-`schematic`, `circuit`, `pdk` and `simulator`), while `CompileInputs.fixtures`
-(written in a separate `CompileInputs` file that no type's program receives)
-keeps the full `Fixture` for the framework's deck compiler, decoder and spec
-view. What a type needs of a fixture's values it reads through a role:
-AmplifierSwing sweeps about its source's DC value, the common mode that the
-fixture gave it. A module's annotations are those of every block of it, which
-`fixture_proto` refuses otherwise, as a netlist has one subcircuit of a module,
-and a testbench through the message compiles to the same request
+their terminals and values, each value circuit.proto's `SourceValue`, the
+fixture's element's own, as a drive's is (`Source.value`), and the probes bound
+by the file's calls, already resolved by the runner; what crosses for the deck
+compiler is the full `Fixture` (that testbench's package and, by module, what
+its blocks carry beside their circuits: the places of their fingers, an
+extracted block's units, its scale of the stress and its schematic's circuit).**
+A fixture file's drawing and its values' expressions are the runner's, which
+evaluates them at each condition into the testbench, as a bench's fixture
+methods build it today, so that a type depends neither on the format nor on how
+the runner builds a testbench, and a fixture that a program generates
+(proposals/done/measurements.md, "The user's decisions", 1) is a testbench too.
+Across all 26 types in Ledare and its blocks, types read only top-module nets,
+ground, voltage sources and resolved probes (proposals/done/measurement_api.md,
+step 3), so `Requests.views` carries that narrow `FixtureView` for the type's
+program (freeing every type's closure from `Block`, `schematic`, `circuit`,
+`pdk` and `simulator`), while `CompileInputs.fixtures` (written in a separate
+`CompileInputs` file that no type's program receives) keeps the full `Fixture`
+for the framework's deck compiler, decoder and spec view. What a type needs of a
+fixture's values it reads through a role: AmplifierSwing sweeps about its
+source's DC value, the common mode that the fixture gave it. A module's
+annotations are those of every block of it, which `fixture_proto` refuses
+otherwise, as a netlist has one subcircuit of a module, and a testbench through
+the message compiles to the same request
 (ledare/spec/measurements/protocol_test.py). An extracted block's schematic is
 the one that the capture of the operating point keeps its nets by
 (netlists_and_simulation.md, "Every simulation keeps an operating point ..."),
@@ -2186,7 +2221,7 @@ session is the PDK's chunk of `monte_carlo_session` seeds that holds it, unless
 the condition gives its own, `session_seeds`, which is for sign-off's own
 measurements (the symmetry calibration's chunks of 32), as a simulation's
 `device_currents` is; a spec's calls leave both unset, so that their decks are
-the PDK's sessions' (proposals/measurement_api.md, "Sign-off's own
+the PDK's sessions' (proposals/done/measurement_api.md, "Sign-off's own
 measurements"). The PDK's descriptor is in `CompileInputs`, once, as a pool is
 of one PDK, so that neither a type's program nor the deck compiler carries any
 PDK's descriptor files. *Rejected:* a report's `ledare.Condition` (its supply in
@@ -2204,32 +2239,49 @@ the crate `spec_format` in `ledare/spec/format` reads into its model and checks
 reader, its checker or its printer reads this section.
 
 **A block's bench and spec are data, `<block>.bench` and `<spec>.spec`, which
-the runner checks; Ledare has no Python bench or spec, its own fixtures'
-included, and `ledare_block`'s `spec` takes `spec_of_data(...)` alone. The
-sign-off checks' own measurements and their pools are their planners', no bench
-API for blocks: Rust programs, the electromigration, hot carrier and symmetry
-checks', which read a spec of data's hooks through the runner's crate
-`spec_fixtures` ("The checks read a spec of data's DC states and activities
-through the runner's crate `spec_fixtures`, ...", below).** Two implementations
-of one check drift unless something holds them together, which only the ports
-needed (`spec_comparison`, deleted when the last block was ported); the Python
-check cost two programs a spec check, 380, which every build analysed, and its
-library entered every block's code; and fixtures written in Python tested a path
-that no block takes. So the Python check, ledare/spec's runner.py, is deleted
-with its programs and rules' branches, `spec = "module:Class"` is refused, the
-sweep runs specs of data alone, and Ledare's fixtures check the framework
-through the blocks' path: a spec that measures nothing plans no simulation ("A
-spec of data that measures nothing, ...", below), a fixture's structural facts
-are held by its package's tests that read the built circuit, not by its spec,
-and a fixture that falls short after layout alone holds the coupling into a
-sensitive net to 0 (`layout().coupling`), which only the schematic meets.
-*Rejected:* keeping the API for Ledare's fixtures (they would check the
+the runner checks, and so are Ledare's fixtures', but for a unit test's spec
+that the format can't state; `ledare_block`'s `spec` takes `spec_of_data(...)`
+alone. The sign-off checks' own measurements and their pools are their
+planners', no bench API for blocks: Rust programs, the electromigration, hot
+carrier and symmetry checks', which read a spec of data's hooks through the
+runner's crate `spec_fixtures` ("The checks read a spec of data's DC states and
+activities through the runner's crate `spec_fixtures`, ...", below).** Two
+implementations of one check drift unless something holds them together, which
+only the ports needed (`spec_comparison`, deleted when the last block was
+ported); the Python check cost two programs a spec check, 380, which every build
+analysed, and its library entered every block's code; and fixtures written in
+Python tested a path that no block takes. So the Python check, ledare/spec's
+runner.py, is deleted with its programs and rules' branches,
+`spec = "module:Class"` is refused, the sweep runs specs of data alone, and
+Ledare's fixtures check the framework through the blocks' path: a spec that
+measures nothing plans no simulation ("A spec of data that measures nothing,
+...", below), a fixture's structural facts are held by its package's tests that
+read the built circuit, not by its spec, and a fixture that falls short after
+layout alone holds the coupling into a sensitive net to 0 (`layout().coupling`),
+which only the schematic meets. Sign-off's test fixtures' specs are data too
+(ledare/signoff/fixture_specs: the inverter's, the diode bias check's, a
+differential pair's steered states, one of which steers, on purpose, a port that
+no pair maps to another input, which the check refuses (pair_wrong.spec), and a
+current mirror's), which the Rust planners read through `spec_fixtures` as they
+read a block's. Whether the format can state a spec decides: a unit test keeps
+its spec in its own code only where the format can't state it, as a hook that
+raises to show that nothing calls it, or a class of the check's Python that is
+no spec, and a Rust test gives hooks that no file states through `HooksSource`
+(ledare/signoff/measure/hooks.rs) (proposals/done/measurement_api.md, Decided 5
+and 8). *Rejected:* keeping the API for Ledare's fixtures (they would check the
 framework through another path than the blocks'); keeping it for scripts that
 measure beyond a spec ("A block's test or script that measures beyond its spec
 ...", below, serves them); keeping it for a measurement that the format can't
 state (a block's own measurement type serves it, "A block's own measurement
 types live in its `measurements/`, ..."); a format word for fixtures alone,
-`layout().extracted` ("The format grows by additions, ...").
+`layout().extracted` ("The format grows by additions, ..."); the sign-off
+checks' own measurements as measurement types (an API that a block's types have
+no use for: a measurement that gives its own fixtures, a condition for each
+simulation, and device currents); those measurements moved onto the deck
+compilation in Python before their port (Python written to be thrown away);
+every sign-off fixture's spec as data whatever it costs (a spec that states what
+the format can't, as a hook that raises, would bend the format for a test); none
+(two ways to a testbench, and the Python specs kept for good).
 
 **The model of a bench file and a spec file is format.proto's messages, package
 `ledare.format`, proto3: a bench is its formulas, its fixtures and its
@@ -4918,8 +4970,8 @@ action's key, which one implementation keeps).
 
 **Deck compilation stays in its own per-type action (`LedareMeasurementCompile`)
 rather than folding into `spec_runner gather`.** On one machine, single-CPU,
-each compiler on the same inputs (proposals/measurement_api.md, Decided 3 and
-steps 4h and 4j), Rust `:compile_rust` cuts `LedareMeasurementCompile` Bazel
+each compiler on the same inputs (proposals/done/measurement_api.md, Decided 3
+and steps 4h and 4j), Rust `:compile_rust` cuts `LedareMeasurementCompile` Bazel
 execution wall time from 1.33–1.98 s to 0.07–0.28 s on `ota` and `strongarm`
 (6–9 non-empty actions on `sky130A`, prelayout and postlayout), from 5.18 s to
 1.12 s on `current_dac_sky130A`, from 9.27 s to 3.13 s on
@@ -5038,7 +5090,7 @@ check's program imports it as it imports a Python spec's class, by the reference
 `ledare.spec.data_spec:<path>`, `<path>` its hooks' file, by its runfile or in
 an action by its path in the execution root (`hooks_spec` of runner.bzl).** The
 electromigration and symmetry checks' pools read them through the class until
-their programs were Rust's (proposals/measurement_api.md, step 7): the Rust
+their programs were Rust's (proposals/done/measurement_api.md, step 7): the Rust
 programs, given the hooks' file as the Python was given its reference, wrote
 every request and every check's readings of every block's pools to the Python's
 bytes (the comparisons of steps 7c and 7d, and the gates of steps 7f and 7g),
@@ -5060,8 +5112,8 @@ extension links the runner's crate `spec_fixtures` alone, its fixtures' builder,
 so that an edit of the runner's planning, pool or report reruns no check, where
 one of how a fixture is built does, as it may change what the checks simulate. A
 Python plan's identity named its spec's class (preparation.py's
-`_configuration`, which step 8 of proposals/measurement_api.md deleted), a spec
-of data's this module and its spec file's name, so a pool's plan, merge and
+`_configuration`, which step 8 of proposals/done/measurement_api.md deleted), a
+spec of data's this module and its spec file's name, so a pool's plan, merge and
 reading actions reran once at the switch, and no solver action, whose requests
 were the same bytes; a Rust planner's plan's identity is the hash of what its
 pool is planned of, the hooks' file's bytes among it (`PoolIdentity`,
@@ -6069,7 +6121,7 @@ builds it, at the core's confidence, which the crate's test checks the table of;
 statistics_scipy_test holds each quantile, and `sigma` and `mean` of random
 samples of every number that a spec or a test takes, to scipy's and numpy's. The
 specs take 2 to 176 samples and the tests took up to 4,000
-(ledare/sim/mismatch_test.py, which step 8 of proposals/measurement_api.md
+(ledare/sim/mismatch_test.py, which step 8 of proposals/done/measurement_api.md
 ported to ledare/sim/compile/mismatch_tests.rs); the table, 240 kB in every
 program that links the core, bounds up to 10,000, and a statistic of more is
 refused, naming the bound. *Rejected:* cephes' and cdflib's routines ported

@@ -1072,7 +1072,7 @@ py_library(
 )
 
 # Pools' stages as the Python catalog planned them, recorded before step 8
-# of proposals/measurement_api.md deleted it, which the tests of the loop of
+# of proposals/done/measurement_api.md deleted it, which the tests of the loop of
 # a pool's stages and of the planning round's tool replay
 # (recorded_plans.py).
 proto_library(

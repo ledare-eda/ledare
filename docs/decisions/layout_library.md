@@ -934,7 +934,7 @@ checks (unending churn for behavior no block build depends on).
   `OsStr`, the PDK's name UTF-8 and not empty, and `--calibration` and `--asked`
   together, as the usage shows (`[--calibration=CALIBRATION --asked=ASKED]`).
   Its planner's flag, `--plan`, went with the Python planner that asked it (step
-  8 of proposals/measurement_api.md).
+  8 of proposals/done/measurement_api.md).
 - **`stick_steps` and `stick_expand`** (`ledare/layout/stick/stick_steps.rs`,
   `ledare/layout/stick/expansion/stick_expand.rs`; step 19c-3): ignore CPython's
   startup, text-I/O, and locale environment variables, write UTF-8 directly

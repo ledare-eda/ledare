@@ -6,7 +6,7 @@ the tests' own reader (raw_testing.py) reads them, value for value: an RC's
 operating point, AC, DC, transient and noise plots, which ngspice writes
 here, read by both and compared to the bit (raw_plot_dump prints each value
 as the shortest text that reads back as it). Until step 8 of
-proposals/measurement_api.md, the oracle was rawfile.py's reader."""
+proposals/done/measurement_api.md, the oracle was rawfile.py's reader."""
 
 import os
 import struct

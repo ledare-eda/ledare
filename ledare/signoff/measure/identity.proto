@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // What a sign-off pool's plan is of, which its planners in Rust bind
-// `Preparation.identity` to (proposals/measurement_api.md, step 7): the
+// `Preparation.identity` to (proposals/done/measurement_api.md, step 7): the
 // SHA-256 of this message's encoding (identity.rs, `digest`), so that a plan
 // prepared of other inputs is another's, an empty pool's too, which plans
 // nothing but stays bound to its PDK, its circuit, its spec and its

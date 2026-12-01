@@ -6,7 +6,7 @@
 # The stages that the Python catalog planned (preparation.py's
 # `plan_stage`) of copy_test.py's sources, of results that the
 # test made up, the last its round whose work is done, recorded at 39f1a5b42 on
-# x86_64 before step 8 of proposals/measurement_api.md deleted the catalog:
+# x86_64 before step 8 of proposals/done/measurement_api.md deleted the catalog:
 # don't edit it, record it again (ledare/signoff/record_python.py).
 pools {
   key: "sources"

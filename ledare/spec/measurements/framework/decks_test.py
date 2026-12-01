@@ -4,7 +4,7 @@
 """The deck compiler's decks of the simulations whose decks
 ledare/sim/simulator_test.py held, held to what ledare/sim/simulator.py
 wrote of the same simulations, recorded on main (`fe26b0159`) before step 8
-of proposals/measurement_api.md deleted it (testdata/decks/<case>.cir), with
+of proposals/done/measurement_api.md deleted it (testdata/decks/<case>.cir), with
 each session's shared lines, seams, read-back and counts of MOSFETs and
 fingers: operating points and AC analyses, which a session may share, of a
 nominal condition and of a Monte Carlo sample's; transients, DC sweeps and

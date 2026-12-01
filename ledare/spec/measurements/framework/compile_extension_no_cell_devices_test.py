@@ -3,7 +3,7 @@
 
 """Sandbox test with NO `//ledare/pdk:cell_devices` in runfiles proving that
 `compile_rust.py`'s runfiles lookup is strictly lazy and Noise-only
-(proposals/measurement_api.md Step 4i):
+(proposals/done/measurement_api.md Step 4i):
 
 - Non-Noise plans (`Op`, `Dc`, `Ac`, `Tran`, Monte Carlo) compile cleanly with
   `cell_devices=None` even when no `<pdk>_cell_devices.binpb` file exists in

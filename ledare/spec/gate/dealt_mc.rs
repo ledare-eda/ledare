@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Structural Decided 4 dealt-Monte Carlo mismatch matcher
-//! (`docs/proposals/measurement_api.md`, Decided 4), used by
+//! (`docs/proposals/done/measurement_api.md`, Decided 4), used by
 //! `//ledare/spec/gate:pool_gate_lib` (`analyze_mismatch_member`).
 
 use std::collections::{BTreeMap, BTreeSet};

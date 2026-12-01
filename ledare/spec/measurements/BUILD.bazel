@@ -129,7 +129,7 @@ py_library(
 # measurement API (`:measurements`, `:analysis`, `:harness_library`) must be a
 # proto rule, in this exact package (not a subpackage), in `//ledare/quantity`,
 # or an explicitly named build tool (decisions/specs.md, "The measurement
-# API's transitive closure...").
+# API is the package `ledare/spec/measurements`, ...").
 _API_ALLOWED_KINDS = [
     "proto_library",
     "py_proto_library",

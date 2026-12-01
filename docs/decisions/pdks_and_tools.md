@@ -2299,7 +2299,7 @@ its own, ..." lists the crates and what each extension links. The extensions are
 kept apart as Bazel targets, so that each program loads only those that it
 imports (proposals/done/rows_in_rust.md, "The extension";
 proposals/done/units.md, "The library"; proposals/done/measurements.md, step 3;
-proposals/measurement_api.md, step 7), as these examples show:
+proposals/done/measurement_api.md, step 7), as these examples show:
 `ledare.layout._core` (//ledare/layout:core_extension), which the lowering's
 records and conversions (`routing/lowering:lowering`) may import — the extension
 links the Rust crates behind its Python bindings, including the layout model,
@@ -2328,7 +2328,7 @@ the symmetry calibration can't take a block's choices differently, an extension
 of its own, private to its package, which only ledare/pdk/estimates.py imports,
 so that its importers, the spec checks' block under test and the sweep among
 them, load no other's, and which links the part of an estimate that programs
-read alone (proposals/measurement_api.md, "Passive units' estimates");
+read alone (proposals/done/measurement_api.md, "Passive units' estimates");
 `ledare.spec._reports` (//ledare/spec:reports_extension), the expectation core's
 part of a report, its summaries and its text, which reports.py imports, an
 extension of its own so that what carries spec.py carries none of

@@ -159,7 +159,7 @@ exec_program(
 )
 
 # The symmetry calibration's programs in Rust, one each for every block and
-# PDK (proposals/measurement_api.md, step 7, 7d), of the crate
+# PDK (proposals/done/measurement_api.md, step 7, 7d), of the crate
 # `symmetry_measure` (ledare/signoff/measure): the pool's planner, which
 # plan.py is (plan_rust.rs), and the readings' writer, which read.py is
 # (read_rust.rs), each reading its command line and its files alike
@@ -372,7 +372,7 @@ py_proto_library(
 )
 
 # The calibration's plan and state in Rust, of the planner and the readings'
-# writer in Rust (ledare/signoff/measure, proposals/measurement_api.md, step
+# writer in Rust (ledare/signoff/measure, proposals/done/measurement_api.md, step
 # 7): its maps BTreeMaps, which encode their entries in their keys' order,
 # as Python's deterministic encoding of a pool's state wrote them.
 buffa_rust_library(

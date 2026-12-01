@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The deck compiler in Rust (`ledare/sim/compile`, proposals/measurement_api.md,
+//! The deck compiler in Rust (`ledare/sim/compile`, proposals/done/measurement_api.md,
 //! Step 4): pure helpers for process gradients, BSIM4 diffusion stress,
 //! read-back deck commands, mismatch dealing, SPICE module writing, netlisting,
 //! input adaptation, tolerances, full deck compilation, and the shared probe

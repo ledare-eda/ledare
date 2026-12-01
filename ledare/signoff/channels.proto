@@ -9,7 +9,7 @@ package ledare;
 
 // The legacy result format of the channels' measurement, a period of an
 // activity at one condition (channels.py's `_ActivityChannels.channels`,
-// which step 8 of proposals/measurement_api.md deleted): each MOSFET's
+// which step 8 of proposals/done/measurement_api.md deleted): each MOSFET's
 // current through its channel and its terminals' voltages, by its name in
 // the block's flat netlist, each at every time of `times`. Its reader read
 // the map sorted by its keys (`channels_from`). The Rust readings write

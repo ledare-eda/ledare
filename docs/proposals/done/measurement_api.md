@@ -5,23 +5,25 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: a measurement API for measurement types, the deck compilation a step of its own, and sign-off's measuring in Rust
 
-Status: proposed on 2026-11-29; the lead answered its questions the same day
-([Decided](#decided)). Steps 0 to 5 are merged, step 4 as its section below
-details
-([Step 4: the deck compiler in Rust](#step-4-the-deck-compiler-in-rust)): the
-build has compiled every deck in Rust since 4h, which changed no request, so
-nothing simulated again, and the deck compilation stays its own action
-(decisions/specs.md, "The runner"). Step 7 is merged
-([Step 7: sign-off's measuring in Rust](#step-7-sign-offs-measuring-in-rust)):
-sign-off's pools and their readings run on Rust programs since 7f and 7g, and 7h
-deleted the parity and comparison scaffold that 7a to 7d added; step 8 deletes
-the Python that step 7 replaced. It plans what a measurement type's program
-reads and writes, so that a type is a Python program of data in and data out, on
-an API that uses nothing else of Ledare's; the simulator's work, the compilation
-of a plan into a deck and the reading of ngspice's plots, as steps of their own,
-which are then ported to Rust without touching a type; and the port to Rust of
-the sign-off checks' own measurements, their planners and their readings, which
-are Ledare's code and no block author's.
+Status: done on 2026-12-01: every step built, 0 to 8, step 3 in 3a to 3c, 4 in
+4a to 4j, 5 in 5a to 5d, 7 in 7a to 7h, and 8 in 8a to 8d with the ledare/sim
+half's MRs, flat_devices.py's (!1795) and the read-back's (!1798), every one
+merged, the last on main `81d3d61c2` ([The steps](#the-steps), 8). The deck
+compiler, the runner's decoding of ngspice's plots, and sign-off's own
+measurements, with their planners and their readings, are Rust; the measurement
+types and their API stay Python (layout_in_rust's Decided 1), as do the
+in-process drivers through which tests and sweeps run the Rust (data_run.py,
+stages.py, local_pool.py). What it left is under
+[What stays open](#what-stays-open). Proposed on 2026-11-29, with the lead's
+answers the same day ([Decided](#decided)), it planned three things: what a
+measurement type's program reads and writes, so that a type is a Python program
+of data in and data out, on an API that uses nothing else of Ledare's; the
+simulator's work, the compilation of a plan into a deck and the reading of
+ngspice's plots, as steps of their own, which were then ported to Rust without
+touching a type; and the port to Rust of the sign-off checks' own measurements,
+their planners and their readings, which are Ledare's code and no block
+author's. Step 4 changed no request, so nothing simulated again, and the deck
+compilation stays its own action (decisions/specs.md, "The runner").
 
 The figures here were measured on 2026-11-29 at main `590dd7375`, and those of
 sign-off's measuring at `1832d75a7`
@@ -77,10 +79,10 @@ Two things follow from the lead's decisions:
   reruns every type's every call, and an edit of a type reruns the deck
   compilation of every one of its calls.
 - **Measurement types stay Python, and the rest is to be Rust**
-  ([layout_in_rust.md](done/layout_in_rust.md), Decided 1). While the deck
-  compiler runs inside the type's process, it can't be ported without either
-  embedding Python values in Rust or binding Rust into every type's program.
-  [cpython_shaped_helpers.md](cpython_shaped_helpers.md) lists what the first
+  ([layout_in_rust.md](layout_in_rust.md), Decided 1). While the deck compiler
+  runs inside the type's process, it can't be ported without either embedding
+  Python values in Rust or binding Rust into every type's program.
+  [cpython_shaped_helpers.md](../cpython_shaped_helpers.md) lists what the first
   costs: hashes, float spellings and string encodings reproduced so that a Rust
   value matches a Python one. A boundary of files and programs, as the `draw`
   program is for a layout, costs none of it.
@@ -383,10 +385,10 @@ its own argument:
 2. *As Rust (step 4), by comparison.* The deck compiler is ported behind the
    same files, and a comparison target for each check holds the Rust program's
    output to the Python's on every call of every pool, before the action's
-   program is swapped: [layout_in_rust.md](done/layout_in_rust.md)'s "compare,
-   then swap". The outputs are the same bytes but for the Monte Carlo requests
-   that Decided 4 excepts, which are compared as [the solver gate](#the-steps)
-   says. What the port must reproduce is in [step 4](#the-steps).
+   program is swapped: [layout_in_rust.md](layout_in_rust.md)'s "compare, then
+   swap". The outputs are the same bytes but for the Monte Carlo requests that
+   Decided 4 excepts, which are compared as [the solver gate](#the-steps) says.
+   What the port must reproduce is in [step 4](#the-steps).
 
 **What it reads of the condition.** Every field of the `Condition` message,
 protocol.proto's until step 4a moved it to ledare/sim/compile/compile.proto
@@ -882,7 +884,7 @@ exception that Decided 4 names, for every spec check and sign-off pool of
   commit in **one checkout, one Bazel output base, and with the same Bazel
   flags** (warming the base build from `~/.cache/bazel-disk`), passing
   `--execution_log_json_file` on the changed run
-  ([simulations.md, Comparing pools across commits](../simulations.md#comparing-pools-across-commits)).
+  ([simulations.md, Comparing pools across commits](../../simulations.md#comparing-pools-across-commits)).
   Because an unchanged action is satisfied by the local action cache and is
   absent from the log, any `LedareSimulate` entry in the log — whether executed
   or a disk-cache hit — means a solver action's key changed (or the flags
@@ -1156,9 +1158,12 @@ exception that Decided 4 names, for every spec check and sign-off pool of
    - `kernel.execute` and session_cache.py, for in-process callers, and the
      conformance tests, on the deck compiler: a later proposal for ledare/sim
      finds them.
-   - `preparation.merge` and `check_read_back`, which stages.py and sessions.py
-     call for a sweep's rounds and a block's test, until they go through the
-     runner's crate, which has both (the merge tool, readback.rs).
+   - `preparation.merge`, which stages.py calls for a sweep's rounds, and
+     `check_read_back`, which sessions.py calls for a block's test, until they
+     go through the runner's crate, which has both (the merge tool,
+     readback.rs). Done for the read-back by !1798: `check_read_back` calls the
+     runner's `checked` through `ledare.spec._readback`. `merge` stays
+     ([What stays open](#what-stays-open)).
    - spec.py's `Spec` and data_spec.py's class of a spec of data. No check's
      planner reads their hooks after step 7, but others import them:
      ledare/requirements.py and parameters_library.py, for the requirements'
@@ -1208,7 +1213,7 @@ exception that Decided 4 names, for every spec check and sign-off pool of
    planner asked; and the comments of the protos and of the Rust that named the
    deleted Python as current.
 
-   The ledare/sim half is five MRs. The first three move the callers:
+   The ledare/sim half is six MRs. The first three move the callers:
 
    - **!1788** moves ngspice's lookup to kernel.py and the tests that simulated
      through `_Simulator` onto measured.py's `compiled`, `simulated` and
@@ -1219,7 +1224,7 @@ exception that Decided 4 names, for every spec check and sign-off pool of
      crate (the test-only `_netlister`) or oracles of their own (raw_testing.py,
      framework_tests/private:pool_views_test).
 
-   **!1793** makes an `Activity` hold its transient's numbers. The last deletes
+   **!1793** makes an `Activity` hold its transient's numbers. **!1796** deletes
    simulator.py, netlister.py and spice_writer.py, cuts rawfile.py to
    `RawFileError` and gradient.py, mismatch.py, readback.py and tolerances.py to
    what their users read, and ports ledare/sim's own tests of them:
@@ -1229,15 +1234,85 @@ exception that Decided 4 names, for every spec check and sign-off pool of
      (decks_ngspice_test.py, captured_test.py);
    - the analyses' refusals to the API's (measurement_type_test.py).
 
-   Open: session.proto's comment still names `plan_stage` and `data_of`, which
-   8c deleted; editing it reruns every simulation (the kernel's closure), so it
-   waits for a change that edits session.proto anyway.
+   Python that stays goes over the Rust that the programs run, so that each has
+   one implementation: **!1795** put flat_devices.py over the readings'
+   programs' walk (`signoff_devices::flat_devices`), and **!1798**
+   preparation.py's `check_read_back`, for the sessions simulated in process,
+   over the runner's `checked` (readback.rs), through the extension
+   `ledare.spec._readback`, deleting readback.py's check, so that readback.py
+   keeps `ReadbackError` and the docstring that explains the read-back. The
+   check takes a session's limits as the pools do, which part from the deleted
+   Python's only where no session reaches them, as preparation.py's `checked`
+   and `seeds` state: a zero-width finger takes no shift, and passes where its
+   delvto and mulu0 are 0 and 1; Unicode digits and text that isn't UTF-8 are
+   refused; an output's name whose seed is beyond uint32 names no seed, as the
+   pools' `seeds` drops it; and a seed or count given to the check that is
+   negative or beyond uint32 raises an OverflowError at the extension. The
+   conformance tests' `_dealt` (ledare/pdk/conformance_test.py) stays the tests'
+   own copy of the dealing, an oracle that they hold the deck compiler to, not a
+   second implementation.
 
-   This proposal moves to `proposals/done`.
+   Every MR of step 8 is merged, the last, !1798, on main `81d3d61c2`. The
+   closing moved this proposal to `proposals/done`, and its citations with it
+   but those that [What stays open](#what-stays-open) lists.
 
 Each step that changes a guide changes it in the same MR:
-[measurement_types.md](../measurement_types.md) at steps 1 to 3, and
-[simulations.md](../simulations.md) at steps 1, 2, 4 and 7.
+[measurement_types.md](../../measurement_types.md) at steps 1 to 3, and
+[simulations.md](../../simulations.md) at steps 1, 2, 4 and 7.
+
+## What stays open
+
+Each with the change that closes it:
+
+- **The citations of this proposal at its old path:** two, which say
+  proposals/measurement_api.md still, each to be rewritten on its own:
+  - **ledare/pdk/estimates.py:36**, with the next MR that edits estimates.py. It
+    is in the runfiles of 4,723 tests and of the PDKs' answers' actions
+    (`_pdk_answers`, `bazel query`), so an edit of it reruns them all, with the
+    same results.
+  - **ledare/pdk/estimates_extension.rs:10**, with the next MR that edits that
+    file, the own crate source of the PyO3 extension `ledare.pdk._estimates`. An
+    edit of it, even of a comment, changes the extension's bytes, as the ids
+    that PyO3's introspection embeds move with the crate's own sources, and
+    reruns every action and test that loads it; an edit of estimates.py alone
+    leaves them as they are.
+- **`stress.shift` and the deck compiler's `shift`** (ledare/sim/stress.py,
+  ledare/sim/compile/stress.rs) are two implementations of the estimate's
+  formula. Since !1798, Python's is only the tests' oracle
+  (stress_subcircuits_test.py, stress_models_ngspice_test.py and
+  readback_test.py) and stress.py's statement of what `lines` writes, which the
+  crate's computes operation for operation. The next MR that edits stress.py
+  moves it into the tests or binds the crate's.
+- **session.proto's comment** names `plan_stage` and `data_of` of
+  preparation.py, which 8c deleted with its planning (their Rust namesakes are
+  ledare/signoff/measure/prepared.rs's). An edit of session.proto reruns every
+  simulation (`//ledare/sim:kernel_closure_test`), so it waits for a change that
+  edits session.proto anyway.
+- **The deck compiler's names from the Python's lowering** (Decided 9):
+  deck.rs's `Lowered` and `lowered`, which kept the name of the Python function
+  that they port. A rename changes the deck compiler's bytes, which reruns every
+  deck compilation and sign-off planning action, with the same outputs, so it
+  waits for an MR that changes deck.rs's code anyway.
+- **deck.rs's error that names `readback.SOURCE`:** `readback_for` refuses a PDK
+  whose subcircuits take the scale of the stress's estimate where no source
+  reads back what ngspice simulated of it, in words that end
+  "(readback.SOURCE)", which !1798 deleted with readback.py's sources. The words
+  are in the deck compiler's binary, so a change reruns every deck compilation,
+  with the same outputs. The next MR that changes deck.rs's code rewords it.
+- **The Python that step 8 kept,** each with what takes it:
+  - kernel.py's `execute` and session_cache.py, for the callers that simulate in
+    process: a later proposal of ledare/sim's.
+  - preparation.py's `merge`, which stages.py calls, and which runs the merge
+    tool, Rust's `preparation_merge`, as a process: a binding that calls its
+    crate in process, in a later proposal of ledare/spec's. `check_read_back`
+    beside it, which sessions.py calls, is a wrapper of the runner's check since
+    !1798, and goes with the loops that call it.
+  - spec.py's `Spec` and data_spec.py's class, for their other importers (the
+    requirements' message, the children test, the sweep, sampling_error.py's
+    `Estimate` and three blocks' scripts): a later proposal of ledare/spec's.
+  - pool.py, pool_measuring.py and programs.py, by which the sweep and the tests
+    launch the checks' Rust programs: the sweep's port, ledare/sweep's proposal
+    (layout_in_rust's Decided 18).
 
 ## Step 4: the deck compiler in Rust
 
@@ -1402,7 +1477,7 @@ The Python being ported or swapped at `f0c6e76d8`:
 ### Decided 4: inverse normal, isolated BLAKE2b and `pool_gate` pairing
 
 - **BLAKE2b without touching `@crates`.** Per
-  [pdks_and_tools.md](../decisions/pdks_and_tools.md),
+  [pdks_and_tools.md](../../decisions/pdks_and_tools.md),
   `//ledare/sim/solver:kernel` links `@crates//:sha2`, and adding a crate to
   `@crates` can unify features (e.g. `digest`/`cpufeatures`/`libc`) and
   invalidate every solver action. Conservative choice: pin `blake2` (RFC 7693,
@@ -1421,8 +1496,8 @@ The Python being ported or swapped at `f0c6e76d8`:
     `statistics.NormalDist.inv_cdf`.** Record the source in
     `ledare/sim/compile/mismatch.rs` and add an entry for
     `ledare/sim/compile/mismatch.rs` under **`## Not translations`** in
-    [third_party/licenses/README.md](../../third_party/licenses/README.md) in
-    **MR 4c**, as [docs/decisions.md](../decisions.md) ("Code that translates
+    [third_party/licenses/README.md](../../../third_party/licenses/README.md) in
+    **MR 4c**, as [docs/decisions.md](../../decisions.md) ("Code that translates
     another project's code keeps its notice") requires.
   - *Exact summation:* do **not** reuse `//third_party/cpython:math`'s
     `cpython_math::fsum`. Decided 4 keeps the exactly rounded sum because "none
@@ -1437,7 +1512,7 @@ The Python being ported or swapped at `f0c6e76d8`:
     exact round-to-nearest-even — never translated from CPython's `math_fsum`).
     Record the source in `ledare/sim/compile/mismatch.rs` and list it under
     **`## Not translations`** in
-    [third_party/licenses/README.md](../../third_party/licenses/README.md)
+    [third_party/licenses/README.md](../../../third_party/licenses/README.md)
     beside AS 241's entry in **MR 4c**. Parity on Ledare's real inputs is shown
     by 4c's comparison targets (with unit tests on ill-conditioned vectors and
     ties), and any difference falls under Decided 4's exception anyway.
@@ -1603,9 +1678,9 @@ The Python being ported or swapped at `f0c6e76d8`:
          `LedareSimulate` entry per expected `--request` path, zero extra, zero
          missing, zero duplicate entries — under the prescribed single-checkout,
          single-output-base, same-flags cache setup in
-         [simulations.md](../simulations.md#comparing-pools-across-commits), and
-         reporting `cache_hit: true` changed-key disk-cache hits separately from
-         `cache_hit: false` actual solver executions).
+         [simulations.md](../../simulations.md#comparing-pools-across-commits),
+         and reporting `cache_hit: true` changed-key disk-cache hits separately
+         from `cache_hit: false` actual solver executions).
 
 ### Decided 3: whether `LedareMeasurementCompile` stays its own action
 
@@ -1647,7 +1722,7 @@ one heavy `gf180mcuD` postlayout pool with read-back/stress, under
    `code_transition`'s plan changes).
 
 After 4h's figures are reviewed, **4j** either records keeping
-`LedareMeasurementCompile` separate in [specs.md](../decisions/specs.md) (if
+`LedareMeasurementCompile` separate in [specs.md](../../decisions/specs.md) (if
 per-type caching on large postlayout pools still pays off) or folds compilation
 into `spec_runner gather` in its own MR (if Rust compilation is fast enough that
 eliminating the extra actions and the 1.24 GiB intermediate file clearly wins).
@@ -1708,7 +1783,7 @@ recorded **1,143 pools** (**476** `spec_simulations`, **221**
   pool rule, provider, live runner/planner dependency, or `pool_gate` itself
   (**4a**, **4b**, **4g**, **4h**, **4i**, and **4j** if taken), in one checkout
   and output base warming from `~/.cache/bazel-disk`
-  ([simulations.md, Comparing pools across commits](../simulations.md#comparing-pools-across-commits)),
+  ([simulations.md, Comparing pools across commits](../../simulations.md#comparing-pools-across-commits)),
   wrapped in `timeout -k 60 -s INT 7200` with `--timeout=7000`. In **4h**, only
   changed spec-pool `mismatch_requests_<n>` sessions (at most a subset of the
   1,516 mismatch requests; with AS 241's ~1e-16 accuracy before 12-digit
@@ -1837,8 +1912,9 @@ flowchart LR
     `python_format::format_g` for `scale:.6g`; add both independent
     implementations in `ledare/sim/compile/mismatch.rs` under
     `## Not translations` in
-    [third_party/licenses/README.md](../../third_party/licenses/README.md) per
-    [docs/decisions.md](../decisions.md); extend `compare_main.rs`/`compare.py`.
+    [third_party/licenses/README.md](../../../third_party/licenses/README.md)
+    per [docs/decisions.md](../../decisions.md); extend
+    `compare_main.rs`/`compare.py`.
   - *Comparison target (`manual`):* explicitly queried
     `<name>_compile_comparison` extended on every check's real Monte Carlo calls
     (warmed cache, 0 `LedareSimulate` executions): holds BLAKE2b uniform draws
@@ -2054,7 +2130,8 @@ flowchart LR
     matching `after.execution_log` with exact 1-per-path multiplicity and
     `cache_hit` reporting) as specified in
     [Decided 4](#decided-4-inverse-normal-isolated-blake2b-and-pool_gate-pairing);
-    update [simulations.md](../simulations.md#comparing-pools-across-commits).
+    update
+    [simulations.md](../../simulations.md#comparing-pools-across-commits).
   - *Comparison target (`manual`):* strict `pool_gate` across all 1,143 pools
     (base vs 4g, observing unchanged plans and requests and zero logged solver
     work under the prescribed cache set-up; an output group that only names
@@ -2111,11 +2188,11 @@ flowchart LR
   - *Scope, files and size (~100–150 lines):* change `_compiler` in
     `ledare/spec/simulation.bzl` (`spec_simulations`) from
     `//ledare/spec/measurements/framework:compile` to `:compile_rust`; update
-    [netlists_and_simulation.md](../decisions/netlists_and_simulation.md#the-simulator)
+    [netlists_and_simulation.md](../../decisions/netlists_and_simulation.md#the-simulator)
     ("Mismatch is dealt by device: ...") for Rust's own inverse normal (Decided
-    4), [specs.md](../decisions/specs.md#the-runner) and
-    [simulations.md](../simulations.md) where they describe the deck compiler as
-    Python.
+    4), [specs.md](../../decisions/specs.md#the-runner) and
+    [simulations.md](../../simulations.md) where they describe the deck compiler
+    as Python.
   - *Comparison target (`manual`):* every queried `<name>_compile_comparison`
     target green before the swap (0 `LedareSimulate` executions).
   - *Gate:*
@@ -2184,7 +2261,7 @@ flowchart LR
   decision.**
 
   - *Scope, files and size:* either a docs-only MR (~30 lines in
-    [specs.md](../decisions/specs.md)) recording the decision to keep
+    [specs.md](../../decisions/specs.md)) recording the decision to keep
     `LedareMeasurementCompile` separate with 4h's measured figures, or (only if
     4h's measurements clearly favor folding and the lead approves) one MR (~450
     lines across `ledare/spec/runner/{BUILD.bazel,rounds.rs,main.rs}` and
@@ -2575,14 +2652,14 @@ from `ledare/pdk/estimates.py` through a new private PyO3 extension
    same four phrases** as `operating_point.py:586` (`resting(pdk, cell, ...)`),
    but `//ledare/spec:reading_rust` (which owns `words.rs`) is tagged `judges`
    and forbidden from planners and `//ledare/spec/dut` (`reading_imports_test`,
-   [verification.md](../decisions/verification.md)). Putting the single pure
+   [verification.md](../../decisions/verification.md)). Putting the single pure
    phrase formatter (`resting_words`, `firmness_words`/`estimated_words`, and
    `resting_of_cell`) in non-judging `//ledare/pdk:estimates_rust` lets **both**
    `ledare/spec/words.rs:223` (which already links `pdk_rust_proto`,
    `quantity_rust`, and `python_format_rust`) and `symmetry_plan.rs` share it
    with zero duplicate wording and without crossing the `judges` boundary.
 4. **Why a new private PyO3 extension `//ledare/pdk:estimates_extension` is
-   needed** (following [pdks_and_tools.md](../decisions/pdks_and_tools.md)):
+   needed** (following [pdks_and_tools.md](../../decisions/pdks_and_tools.md)):
    - `//ledare/pdk` currently has no `pyo3_module`.
    - pdks_and_tools.md keeps each extension to one purpose and its own package's
      Python, "an extension of its own" so that its importers load no other's:
@@ -2866,11 +2943,11 @@ flowchart LR
       `.options savecurrents_bsim4` immediately before `.control` when
       `device_currents` is true and refuse shared sessions with
       `"a channels' simulation shares no session"`. Update
-      [specs.md, Measurement types](../decisions/specs.md#measurement-types) for
-      `session_seeds` on `Condition`.
+      [specs.md, Measurement types](../../decisions/specs.md#measurement-types)
+      for `session_seeds` on `Condition`.
     - `ledare/pdk/{estimates.rs,estimates_tests.rs,estimates_extension.rs,estimates_extension_test.py,estimates.py,BUILD.bazel}`,
       `ledare/spec/{words.rs,BUILD.bazel}`, and
-      [pdks_and_tools.md](../decisions/pdks_and_tools.md):
+      [pdks_and_tools.md](../../decisions/pdks_and_tools.md):
       - New `//ledare/pdk:estimates_rust` as the **only** implementation of
         `taken`, `own_figure`, `dealt` (returning plain `Dealt` structs with no
         dependency on `ledare/sim/compile`), and the shared `resting` phrase
@@ -2896,7 +2973,7 @@ flowchart LR
         `dealt` checks each estimate's kind and the length unit.
         `estimates_extension_test.py` holds that order with inputs that fail two
         checks at once. Record `ledare.pdk._estimates` in
-        [pdks_and_tools.md](../decisions/pdks_and_tools.md).
+        [pdks_and_tools.md](../../decisions/pdks_and_tools.md).
       - Update `ledare/spec/words.rs:223` (`resting(&ChosenMismatch)`) to call
         `estimates_rust::resting_words` so the four resting phrases live in one
         non-judging library while keeping `//ledare/spec:reading_rust` tagged
@@ -3195,13 +3272,13 @@ flowchart LR
       `ledare/tests/known_failure_test/BUILD.bazel`
       (`mismatched_parent_readings_test`), plus
       `ledare/signoff/electromigration/electromigration_report_test.py`.
-    - Update [simulations.md](../simulations.md),
-      [specs.md, The format of benches and specs](../decisions/specs.md#the-format-of-benches-and-specs)
-      & [specs.md, The runner](../decisions/specs.md#the-runner) (EM/channel
+    - Update [simulations.md](../../simulations.md),
+      [specs.md, The format of benches and specs](../../decisions/specs.md#the-format-of-benches-and-specs)
+      & [specs.md, The runner](../../decisions/specs.md#the-runner) (EM/channel
       planners and `pool_readings_rust` now read hooks from `spec_fixtures`
       directly),
-      [netlists_and_simulation.md](../decisions/netlists_and_simulation.md) and
-      [verification.md](../decisions/verification.md) (EM pool rules, hot
+      [netlists_and_simulation.md](../../decisions/netlists_and_simulation.md)
+      and [verification.md](../../decisions/verification.md) (EM pool rules, hot
       carrier `device_currents`, fixture generators).
   - *Gate:*
     1. Two-pass warmed-cache `pool_gate` across all **1,143 pools** (one output
@@ -3236,15 +3313,16 @@ flowchart LR
       (`mismatched_symmetry_readings_test`, `wrong_layout_simulations`,
       `wrong_extraction_simulations`) and
       `ledare/signoff/symmetry/symmetry_readings_test.py`.
-    - Revise the three [verification.md](../decisions/verification.md) decisions
-      flagged under [Decisions to revise](#decisions-to-revise) (32-seed policy
-      now in `symmetry_plan.rs`; planner links `signoff_symmetry` in-process in
-      one pass instead of spawning `symmetry_report --plan`; in-process
-      `_map_samples` scheduling retired while preserving original-order
-      reduction), complete the hook/runner updates in
-      [specs.md](../decisions/specs.md) (all sign-off pools now read hooks from
-      `spec_fixtures` directly), and update [simulations.md](../simulations.md)
-      and [netlists_and_simulation.md](../decisions/netlists_and_simulation.md).
+    - Revise the three [verification.md](../../decisions/verification.md)
+      decisions flagged under [Decisions to revise](#decisions-to-revise)
+      (32-seed policy now in `symmetry_plan.rs`; planner links
+      `signoff_symmetry` in-process in one pass instead of spawning
+      `symmetry_report --plan`; in-process `_map_samples` scheduling retired
+      while preserving original-order reduction), complete the hook/runner
+      updates in [specs.md](../../decisions/specs.md) (all sign-off pools now
+      read hooks from `spec_fixtures` directly), and update
+      [simulations.md](../../simulations.md) and
+      [netlists_and_simulation.md](../../decisions/netlists_and_simulation.md).
   - *Gate:*
     1. Two-pass warmed-cache **strict `pool_gate`** across all **1,143 pools**
        (one output base, identical flags, invocation-bound
@@ -3509,10 +3587,12 @@ generators and tests still call after step 7.
   proposal is that proposal, and Decided 16 ends for sign-off's benches, their
   planners and their readings' actions at step 7, where they become Rust. What a
   check's Rust reads is still a file of what it reads, its readings (step 16c),
-  now written by a Rust program. Its bytes are the same but where the
-  re-simulation that Decided 4 accepts moves a figure of the symmetry
-  calibration's, which step 7's MR lists. The spec's class that Python builds
-  stays for its other readers (step 8).
+  now written by a Rust program, to the Python's bytes, as no dealt value of the
+  symmetry calibration's differed
+  ([Calibration's mismatch phase](#calibrations-mismatch-phase-why-the-strict-gate-is-enough))
+  and `python_baselines_test` holds real blocks' readings to what the Python
+  wrote. The spec's class that Python builds stays for its other readers (step
+  8).
 - **The Python cell model.** layout_in_rust's "What stays open" names the cell
   model's users that keep it: "sign-off's Python planners and readings, the
   blocks' under-test descriptions and the table launchers". Step 7 takes the
@@ -3520,145 +3600,85 @@ generators and tests still call after step 7.
   importing it ([Sign-off's measuring](#sign-offs-measuring) lists them). It
   doesn't port the cell model: the blocks' under-test descriptions
   (ledare/spec/dut), the launchers, the fixtures and the sweep still read it.
-  [cpython_shaped_helpers.md](cpython_shaped_helpers.md)'s Open question 3 says
-  so now.
+  [cpython_shaped_helpers.md](../cpython_shaped_helpers.md)'s Open question 3
+  says so now.
 - **A later port of ledare/sim** starts from the deck compiler's files: what to
   simulate (a fixture, a condition, a plan) in, a request and its session's plan
-  out. After step 8 what is left of ledare/sim's Python is the in-process
-  kernel's wrapper and its cache.
-- **[cpython_shaped_helpers.md](cpython_shaped_helpers.md)** asks whether Ledare
-  spells a float as Python's `repr` does (its Open question 1). A deck's numbers
-  are spelled so, and a deck's bytes are a solver action's key, so the Rust deck
-  compiler is a user of `float_repr` for as long as the pools' results are to
-  stay cached.
+  out. After step 8, ledare/sim's Python is the in-process kernel's wrapper and
+  its cache (kernel.py, session_cache.py), and what the checks and tests read of
+  the rest, which step 8 cut to its users: gradient.py, mismatch.py, rawfile.py,
+  readback.py, stress.py and tolerances.py.
+- **[cpython_shaped_helpers.md](../cpython_shaped_helpers.md)** asks whether
+  Ledare spells a float as Python's `repr` does (its Open question 1). A deck's
+  numbers are spelled so, and a deck's bytes are a solver action's key, so the
+  Rust deck compiler is a user of `float_repr` for as long as the pools' results
+  are to stay cached.
 
 ## Decisions to revise
 
-A proposal isn't a decision. Each entry below would be edited in the step that
-makes it untrue.
+A proposal isn't a decision. Each entry was edited in the step that made it
+untrue, and the closing checked each against the code:
 
-In [specs.md, Measurement types](../decisions/specs.md#measurement-types):
+- [specs.md, Measurement types](../../decisions/specs.md#measurement-types):
+  "`MeasurementType` is an interface: ...", at step 3, `plan` and `advance`
+  without a condition, the API's own analyses; "A measurement type is a program
+  of its own, ...", at steps 1 to 4, the plan as data, the decoded results and
+  the deck compiler's program and extension; "What a type sees of its fixture is
+  a `FixtureView` ...", "A type's roles are ..." and "A type's modules are block
+  code, ...", at step 3; "A condition crosses as every field of `Condition` in
+  `CompileInputs.calls`, ...", at steps 3 and 7, with `session_seeds`; "A
+  measurement type shows the figure that it judges, ...", at step 2. Done. "A
+  simulation drives its fixture's sources otherwise than the fixture only by its
+  drives, ...", at step 1, done; the closing drops its citation of
+  netlists_and_simulation.md's "Operating points may update independent DC
+  sources", which !1796 removed, and adds Decided 2's rejected message; and
+  "What a type sees of its fixture is a `FixtureView` ..." says, by Decided 2,
+  that a source's value there is `SourceValue` too. The program entry's
+  sentences on the API's packages and boundary moved to an entry of their own,
+  below.
+- [specs.md, The runner](../../decisions/specs.md#the-runner): "The runner plans
+  a spec check as calls on its types' programs: ...", "The runner's pool is the
+  Python pool's rounds, ..." (a plan's identity of the first round's calls and
+  compilation inputs), "Every session's result reaches a search's advance or an
+  extraction ...", "A sweep runs a spec of data's tests through the runner's
+  crate in process: ..." and "A block's test or script that measures beyond its
+  spec ...", at steps 1 to 4; "The checks read a spec of data's DC states and
+  activities through the runner's crate `spec_fixtures`, ...", at step 7. Done.
+- [specs.md, The format of benches and specs](../../decisions/specs.md#the-format-of-benches-and-specs):
+  "A block's bench and spec are data, ...", at step 7, the sign-off checks' own
+  measurements Rust programs that read the hooks through `spec_fixtures`. Done;
+  the closing adds Decided 5 and Decided 8 to it.
+- [netlists_and_simulation.md](../../decisions/netlists_and_simulation.md):
+  "Bench measurements declare solver work before checks run.", at steps 1 and 7;
+  "A spec check's simulations and reports are rules that read the block's
+  LedareBlockInfo, ...", at steps 1 and 4; "ngspice's raw plots are read for the
+  tools and the runner by the crate `raw_plot` ...", at step 2 and by !1796.
+  Done. "Mismatch is dealt by device: ...", at step 4, done; the closing drops
+  mismatch.py's dealing, which !1796 deleted, and states Decided 4's principle.
+  "Probes walk the circuit.", at step 3, its second home; the closing makes the
+  Rust walk its only one, as !1796 deleted simulator.py's.
+- [verification.md](../../decisions/verification.md), at step 7: the symmetry
+  test's "Symmetry calibration uses fixed chunks of at least 32 seeds ...", the
+  planner's `session_seeds`; "The symmetry calibration is planned by the group
+  comparison itself, ...", the planner linking the comparison's crate, without
+  layout_in_rust's Decided 16; "In-process symmetry calibrations start sessions
+  before siblings ...", rewritten at step 8 as "A symmetry calibration's
+  populations are reduced by original sample index, ..."; the reports' "The
+  checks that read the electromigration check's pool, ..." and "A check that
+  reads the electromigration check's pool has fixtures ...", the Rust planners
+  and readings and local_pool.py; and the hot carrier check's "A MOSFET at its
+  class's least channel length ...", the plan's `device_currents`. Done.
+- decisions.md's "Python for block code, ...", at step 8: the sign-off checks'
+  own measurements and pools are their Rust planners'. Done.
 
-- "`MeasurementType` is an interface: ...", at steps 1 and 3: a plan is data,
-  its analyses the API's own; the deck compiler, not the type's, compiles from a
-  fixture that no type sees; `Op(sources=...)` isn't a type's to plan; and
-  `plan(parameters, fixture)` and `advance(parameters, fixture, results)` take
-  no condition (Decided 1), so its sentences on the condition that a plan is
-  given, and its rejected "the condition given to `extract`", are rewritten for
-  all three calls.
-- "A measurement type is a program of its own, ...", at steps 1 and 2: a plan's
-  response holds plans, and the deck compiler writes the `PlannedSimulation`; an
-  extraction's request holds decoded results. Its rejected alternative, "the
-  type's analyses as the response, which the runner lowers", becomes the
-  decision, a program of the framework's compiling them. And at step 3, its
-  clause that a type's program carries `//ledare/spec:conditions` and not the
-  spec library, which `programs_spec_test` holds: a type's program carries
-  neither, nor anything else of Ledare's but the API, the quantity library and
-  generated messages (Decided 7). `programs_spec_test` stays, on the generated
-  programs, with more that it forbids, and the API's allowlist test stands
-  beside it. And that `ledare_measurement` is loaded from anywhere.
-- "A simulation drives its fixture's sources otherwise than the fixture only by
-  its drives, ...", at step 1: the drives cross the protocol, in the plan, and
-  the deck compiler applies them. Its rejected "the drives in the protocol"
-  becomes the decision.
-- "What a type sees of its fixture is the testbench as built, ...", at step 3: a
-  type sees a view; the package and the annotations cross to the deck
-  compilation.
-- "A condition crosses as every field of `Condition`, ...", at step 3: to the
-  deck compilation alone, as no type is given one (Decided 1); and at step 7,
-  with the seeds of a sample's session.
-- "A type's roles are the fields of its parameters message ...", at step 3: the
-  runner resolves a probe, not `Fixture.probe` through the simulator.
-- "A type's modules are block code, which its purity test holds, ...", at step
-  3: what a type may import, the API's package, generated messages and what
-  Ledare's types share; and that the API itself is held, by its allowlist test,
-  to nothing of Ledare's but generated messages and the quantity library
-  (Decided 7).
-- "A measurement type shows the figure that it judges, ...", at step 2: what
-  `show` is given.
-
-In [specs.md, The runner](../decisions/specs.md#the-runner):
-
-- "The runner plans a spec check as calls on its types' programs: ...", at steps
-  1 and 3: the deck compiler's action, and the fixtures in a file of their own.
-- "The runner's pool is the Python pool's rounds, ...", at step 1: what `gather`
-  reads. And at step 3, its clause that a plan's identity is the hash of the
-  first round's calls: it is the hash of the first round's inputs, the calls,
-  which then hold the views, and the compilation's inputs, which hold the
-  fixtures, the PDK and the conditions, so each spec pool's identity changes
-  once for each of step 3's MRs that changes them.
-- "Every session's result reaches a search's advance or an extraction after what
-  it read back ...", at step 2: and decoded.
-- [The format of benches and specs](../decisions/specs.md#the-format-of-benches-and-specs)'
-  "A block's bench and spec are data, `<block>.bench` and `<spec>.spec`, which
-  the runner checks; ...", at step 7, in two clauses: that "The sign-off checks'
-  own measurements and their pool stay Python, bench.py and preparation.py",
-  which become Rust; and where it names data_spec.py's class as how the checks
-  reach a spec's hooks, which they then read from `spec_fixtures`.
-- "The checks read a spec of data's DC states and activities through a spec's
-  class that Python makes of it, ...", at step 7: the checks' planners and
-  readings read the hooks from the crate `spec_fixtures` directly; the class
-  stays for what else imports it (step 8).
-- "A sweep runs a spec of data's tests through the runner's crate in process:
-  ..." and "A block's test or script that measures beyond its spec ...", at
-  steps 1 and 2: the deck compilation and the decoding in `data_run`.
-
-In
-[netlists_and_simulation.md](../decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel):
-
-- "Bench measurements declare solver work before checks run.", at step 1: a
-  type's program plans, and the deck compiler makes the requests.
-- [The simulator](../decisions/netlists_and_simulation.md#the-simulator)'s
-  "Mismatch is dealt by device: ...", at step 4: the inverse normal is Rust's
-  own, so a sample's dealt values are no longer CPython's to the last digit
-  (Decided 4).
-- "ngspice's raw plots are read for the tools by the crate `raw_plot` of
-  ledare/sim, beside rawfile.py, ...", at steps 2 and 8: the runner reads them
-  with it too, and rawfile.py goes.
-- "Probes walk the circuit.", at step 3: the walk's second home, and at step 8
-  its only one.
-- "A spec check's simulations and reports are rules that read the block's
-  LedareBlockInfo, ...", at step 1: the pool's actions.
-
-In [verification.md](../decisions/verification.md), at step 7:
-
-- [The symmetry test](../decisions/verification.md#the-symmetry-test)'s
-  "Symmetry calibration uses fixed chunks of at least 32 seeds where the PDK
-  batches Monte Carlo, ...": where the policy lives, the calibration's planner,
-  which resolves each sample's session's seeds and gives them to the deck
-  compilation in its condition, in place of a `Condition` subclass's
-  `_session_size`.
-- The same section's "The symmetry calibration is planned by the group
-  comparison itself, the check's own, and reduced only from complete
-  populations.": the planner links the comparison's crate, in place of the
-  check's program run with `--plan` and Python's callbacks. It is the one
-  decision that records layout_in_rust's Decided 16 by name (`grep` of
-  docs/decisions), and that sentence goes.
-- The same section's "In-process symmetry calibrations start sessions before
-  siblings only when parallel and the population fits the simulator cache; ...":
-  the in-process calibration goes, and the entry with it, or it is rewritten for
-  how a sweep runs the planner's sessions.
-- [Reports and their tests](../decisions/verification.md#reports-and-their-tests)'
-  "The checks that read the electromigration check's pool, that check among
-  them, share one pair of rules ...", and "A check that reads the
-  electromigration check's pool has fixtures of what its program reads, ...":
-  where they name the Python planner, the readings' action's program and the
-  fixtures' generators that simulate in process.
-- [The hot carrier check](../decisions/verification.md#the-hot-carrier-check)'s
-  "A MOSFET at its class's least channel length that conducts at a high |V_DS|,
-  ...", where it describes the channels' pool (signoff/channels.py): who owns
-  the deck's option. Today the check adds `.options savecurrents_bsim4` to the
-  request's text; then the plan states `device_currents` and the deck compiler
-  writes the option, so that no caller edits a deck.
-
-decisions.md's "Python for block code, ..." says that "the sign-off checks' own
-measurements and pool, bench.py and preparation.py, are the checks', no bench
-API for blocks": at step 8, that they are Rust, and bench.py gone.
-
-[specs.md, Benches](../decisions/specs.md#benches)' "A bench holds its fixtures,
-its preparations and its readers apart: ..." stands: it describes what the types
-replaced. decisions.md's "Bench solver work is declared before checks run."
-stands, and its "Python for block code, ..." but for the clause above.
+The closing records three decisions that had no entry: "The measurement API is
+the package `ledare/spec/measurements`, self-contained and public, ..."
+(specs.md, Decided 7 and 10), "The deck compiler is the crate `sim_compile` of
+ledare/sim, ..." (netlists_and_simulation.md, Decided 6) and "The work that
+writes a session's deck from a plan is the deck compilation, ..." (the same,
+Decided 9). [specs.md, Benches](../../decisions/specs.md#benches)' "A bench
+holds its fixtures, its preparations and its readers apart: ..." stands, as does
+decisions.md's "Bench solver work is declared before checks run."
 
 ## Decided
 
@@ -3813,8 +3833,8 @@ asked, and four more of the same day.
 - **The deck compiler in Rust, bound into each type's program through an
   extension.** The type's program would still hold a testbench and a condition
   as Python values that Rust reads, which is what
-  [cpython_shaped_helpers.md](cpython_shaped_helpers.md) plans the end of, and
-  an edit of the netlister would still rerun every type's every call.
+  [cpython_shaped_helpers.md](../cpython_shaped_helpers.md) plans the end of,
+  and an edit of the netlister would still rerun every type's every call.
 - **One deck compilation action a round,** for every type's plans. A round has
   fewer Python starts, and any type's change of plan compiles every type's calls
   again.
