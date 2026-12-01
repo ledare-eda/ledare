@@ -19,8 +19,7 @@ Install [Bazelisk](https://github.com/bazelbuild/bazelisk), which automatically
 downloads and runs the Bazel version pinned in `.bazelversion`. Bazel fetches
 and builds the EDA toolchain and PDKs automatically (Linux x86-64 and Apple
 Silicon macOS), so no host-installed EDA tools are required. You also need `git`
-and a host C/C++ compiler (Xcode Command Line Tools on macOS; `gcc`/`g++` or
-`clang` on Linux) on your `PATH`.
+on your `PATH`.
 
 - **macOS:** `brew install bazelisk`
 - **Linux:** Download the Linux binary (for example `bazelisk-linux-amd64`) from
@@ -36,7 +35,7 @@ machine):
 
 ```
 build --disk_cache=~/.cache/bazel-disk
-build --experimental_disk_cache_gc_max_size=250G
+build --experimental_disk_cache_gc_max_size=50G
 build --experimental_disk_cache_gc_max_age=7d
 startup --max_idle_secs=1800
 ```
@@ -44,8 +43,7 @@ startup --max_idle_secs=1800
 Bazel does not automatically clean up per-worktree caches or shut down
 per-worktree servers. When a worktree is no longer used, run
 `bazel clean --expunge` inside it before deleting the directory (which removes
-its cache and stops its Bazel server), or run `bazel shutdown` to stop the
-server while keeping the cache.
+its cache and stops its Bazel server).
 
 ### Set up the project directory
 
