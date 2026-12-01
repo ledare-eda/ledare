@@ -1,0 +1,5 @@
+* SPDX-FileCopyrightText: Lumiary AB
+* SPDX-License-Identifier: GPL-3.0-only
+
+.subckt empty a b
+.ends empty

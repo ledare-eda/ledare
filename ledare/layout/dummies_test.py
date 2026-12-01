@@ -19,7 +19,7 @@ from ledare.layout.cell import Cell
 from ledare.layout.geometry import Rect
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block, Netlist, ground, inout, inp
-from ledare.sim import spice_writer
+from ledare.sim.compile.subcircuits import subcircuits
 
 
 def _stack(pdk: pdk_lib.Pdk) -> Block:
@@ -104,7 +104,7 @@ class DummiesTest(unittest.TestCase):
         # Without dummies, the schematic's netlist.
         self.assertEqual(
             dummies.netlist(self.block.package, {}, self.pdk.descriptor),
-            spice_writer.subcircuits(self.block.package, self.pdk.descriptor),
+            subcircuits(self.block.package, self.pdk.descriptor),
         )
 
     def test_dummies_of_no_module_or_named_as_a_device(self) -> None:

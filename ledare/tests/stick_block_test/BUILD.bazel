@@ -465,7 +465,7 @@ layout_action_test(
 )
 
 # The action of its own that writes LVS's netlist of the circuit as the
-# drawing drew it (ledare/sim/reference_netlist.py): the file that LVS
+# drawing drew it (ledare/sim/reference_netlist.rs): the file that LVS
 # reads, the layout's `spice`.
 layout_action_test(
     name = "parent_drawn_reference_netlist_test",

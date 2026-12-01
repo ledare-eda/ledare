@@ -3,9 +3,12 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 # The deck compiler's package (`ledare/sim/compile`, proposals/measurement_api.md,
 # Step 4): owns the compiler's input messages (`compile.proto`), buffa bindings
@@ -131,6 +134,70 @@ rust_test(
         "SKY130A_PDK": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
     },
     deps = ["@rules_rust//rust/runfiles"],
+)
+
+# Every module of a circuit as a subcircuit, the reference netlist that LVS
+# compares a layout with, by the crate's writer of SPICE, for a test's or a
+# tool's process (subcircuits.py; ledare/layout/dummies.py's `netlist`), as
+# `//ledare/sim:reference_netlist` writes it for a layout's action: an
+# extension of its own, so that its importers load nothing else of the deck
+# compiler's.
+pyo3_module(
+    name = "subcircuits_extension",
+    srcs = ["subcircuits_extension.rs"],
+    module = "_subcircuits",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":compile",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+py_library(
+    name = "subcircuits",
+    srcs = ["subcircuits.py"],
+    deps = [
+        ":subcircuits_extension",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+    ],
+)
+
+# The writer through its extension, held to what spice_writer.py wrote on
+# each PDK of a cell of every kind of device, an empty package, an empty
+# module, a module of SPICE text and a child of reversed ports and dotted and
+# bracketed nets (testdata/<case>_<pdk>.spice), and its refusals.
+py_test(
+    name = "subcircuits_test",
+    size = "small",
+    srcs = ["subcircuits_test.py"],
+    data = [
+        "testdata/%s_%s.spice" % (case, pdk)
+        for case in [
+            "empty_module",
+            "empty_package",
+            "external",
+            "reversed_child",
+            "subcircuits",
+        ]
+        for pdk in [
+            "gf180mcuD",
+            "sky130A",
+        ]
+    ],
+    deps = [
+        ":subcircuits",
+        ":subcircuits_extension",
+        "//ledare:runfiles",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:sky130A",
+        "//ledare/schematic",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 license_check(name = "license_query")

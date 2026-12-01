@@ -234,7 +234,7 @@ _CHECK_SCRIPTS = [
             "//ledare/schematic/procedural:testing",
             "//ledare/signoff/drc:drc_check",
             "//ledare/signoff/lvs:lvs_check",
-            "//ledare/sim:spice_writer",
+            "//ledare/sim/compile:subcircuits",
             "@rules_python//python/runfiles",
         ],
     )

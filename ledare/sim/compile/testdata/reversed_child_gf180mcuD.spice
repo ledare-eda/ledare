@@ -1,0 +1,12 @@
+* SPDX-FileCopyrightText: Lumiary AB
+* SPDX-License-Identifier: GPL-3.0-only
+
+.subckt child_cd6ebdd69c25 y a
+XR1 a x.mid y ppolyf_u_1k r_width=1u r_length=1u m=1
+XR2 x.mid bus[0] y ppolyf_u_1k r_width=1u r_length=1u m=1
+XR3 bus[0] y y ppolyf_u_1k r_width=1u r_length=1u m=1
+.ends child_cd6ebdd69c25
+
+.subckt parent_36b74c58e914 in out
+XX1 out in child_cd6ebdd69c25
+.ends parent_36b74c58e914

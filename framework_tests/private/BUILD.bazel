@@ -1295,7 +1295,7 @@ ledare_block(
 # LVS's netlist of the current DAC at five bits, whose cells report a dummy
 # on each PDK, as the layout's action of its own writes it, against
 # `dummies.netlist` of the cells and the circuit that its drawing wrote
-# (ledare/sim/reference_netlist.py).
+# (ledare/sim/reference_netlist.rs).
 py_test(
     name = "reference_netlist_test",
     size = "small",

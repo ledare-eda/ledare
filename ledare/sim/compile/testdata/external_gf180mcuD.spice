@@ -1,0 +1,7 @@
+* SPDX-FileCopyrightText: Lumiary AB
+* SPDX-License-Identifier: GPL-3.0-only
+
+.subckt ext a b
+R1 a mid 1000
+C1 mid b 1e-12
+.ends

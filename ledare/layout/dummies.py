@@ -50,7 +50,7 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import _core
 from ledare.layout.cell import Cell
 from ledare.pdk import pdk_pb2
-from ledare.sim import spice_writer
+from ledare.sim.compile.subcircuits import subcircuits
 
 # Each module's dummies, by the module's name: its cell's.
 ByModule = dict[str, list[circuit_pb2.Device]]
@@ -95,5 +95,6 @@ def netlist(
 ) -> str:
     """The reference netlist that LVS compares a layout with: every module
     of `package` as a subcircuit, with its cell's `dummies` and its turned
-    capacitors (see `drawn`)."""
-    return spice_writer.subcircuits(drawn(package, dummies, turned), pdk)
+    capacitors (see `drawn`), by the deck compiler's writer of SPICE, as a
+    layout's action writes it (`//ledare/sim:reference_netlist`)."""
+    return subcircuits(drawn(package, dummies, turned), pdk)

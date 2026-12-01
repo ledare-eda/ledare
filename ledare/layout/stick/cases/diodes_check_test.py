@@ -37,7 +37,7 @@ from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block
 from ledare.signoff.drc import drc_check
 from ledare.signoff.lvs import lvs_check
-from ledare.sim import spice_writer
+from ledare.sim.compile.subcircuits import subcircuits
 
 PDK = MAGIC = NETGEN = ""
 
@@ -67,7 +67,7 @@ class DiodesCheckTest(unittest.TestCase):
         has each class's diodes as many as the schematic does, each at the
         area and perimeter that the schematic's netlist writes, a class's
         diodes of one size in each case."""
-        written = spice_writer.subcircuits(block.package, pdk.descriptor).lower()
+        written = subcircuits(block.package, pdk.descriptor).lower()
         for c in pdk.descriptor.diode_classes:
             cell = c.cell.lower()
             schematic = {

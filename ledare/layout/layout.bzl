@@ -51,7 +51,7 @@ own fill and the marks that keep a chip's fill off it
 with: the schematic's, with the cells' dummies, and each MIM capacitor
 that its cell turns a quarter with its width and length swapped, as Magic
 reads it (layout/devices/turned.rs), which an action of its own writes of the
-circuit as the drawing drew it (ledare/sim/reference_netlist.py). No
+circuit as the drawing drew it (ledare/sim/reference_netlist.rs). No
 simulation reads it.""",
     },
 )
@@ -1201,7 +1201,7 @@ def _reference_netlist(ctx, drawn_circuit):
     """The action that writes LVS's netlist of the circuit as drawn.
 
     So that one writer of SPICE writes it, whichever program drew the layout
-    (ledare/sim/reference_netlist.py).
+    (ledare/sim/reference_netlist.rs).
     """
     ctx.actions.run(
         executable = ctx.attr._reference_netlist[DefaultInfo].files_to_run,
