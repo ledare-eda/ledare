@@ -8,28 +8,20 @@ SPDX-License-Identifier: Apache-2.0
 Analog integrated circuit design with [Ledare](docs/concepts.md): a library and
 workflow for designing analog blocks like software, with reviewed code,
 automated tests and reusable blocks, on open source PDKs (SKY130 and GF180MCU)
-and an open source toolchain.
+and an open source toolchain. Works on Linux x86-64 and Mac ARM.
 
-## Layout
+Ledare is alpha-quality software that evolves quickly and has frequent breaking
+API changes. It is not recommended for tape-out without independent
+verification.
 
-| Directory | Contents |
-| -- | -- |
-| `docs/` | Ledare's guides, decisions and proposals; start with [concepts.md](docs/concepts.md) |
-| `ledare/` | The Ledare library |
-| `blocks/` | Circuit blocks |
-| `third_party/drc/` | Independent geometric DRC runner, decks and rule ledgers |
-| `framework_tests/` | Tests of Ledare on real blocks and through its public API |
-| `third_party/ngspice/` | ngspice, built from source |
-| `third_party/magic/`, `third_party/tcl/` | Magic, and the Tcl it runs in, built from source |
-| `tools/netgen/` | netgen LVS, built from pinned source with Tcl |
-| `third_party/pdk/` | PDKs, from pinned ciel releases |
-| `third_party/python/`, `tools/lint/`, `tools/format/` | Type checking, linting and formatting |
-| `tools/eda/` | Integration tests of the tools and PDKs |
+## Getting started
+
+To start using Ledare in your own project, follow the quick-start guide in
+[project_template/README.md](project_template/README.md).
 
 ## Commands
 
 Everything is fetched and built by Bazel; no host-installed EDA tools are used.
-Works on Linux x86-64 and Mac ARM.
 
 ```sh
 bazel test //...                  # build, type check and test everything
