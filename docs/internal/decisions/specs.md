@@ -1982,12 +1982,12 @@ test harness (`ledare/spec/measurements`), Ledare's library of types
 and in-process test helpers (`ledare/spec/measurements/framework`) live in three
 packages. Declaring a measurement type is public:
 `ledare/spec/measurements/measurement.bzl`, the API's targets in
-`//ledare/spec/measurements` (`:measurements`, `:analysis`, `:harness_library`,
-`:roles_proto`, `:roles_py_pb2`, `:figure_py_pb2`, `:protocol_py_pb2`,
-`:description_py_pb2`), `//ledare/lint:purity`, `//ledare/quantity`
-(`:quantity_proto`, `:quantity`) and `//ledare/circuit:circuit_py_pb2` are
-`//visibility:public` (leaving the standalone `:harness` binary and internal raw
-`proto_library` targets at `//ledare:internal`), proven by
+`//ledare/spec/measurements` (`:measurements`, `:analysis`, `:harness`,
+`:harness_library`, `:roles_proto`, `:roles_py_pb2`, `:figure_py_pb2`,
+`:protocol_py_pb2`, `:description_py_pb2`), `//ledare/lint:purity`,
+`//ledare/quantity` (`:quantity_proto`, `:quantity`) and
+`//ledare/circuit:circuit_py_pb2` are `//visibility:public` (leaving internal
+raw `proto_library` targets at `//ledare:internal`), proven by
 `//framework_tests/public_api` declaring and running a type outside
 `//ledare:internal`. Two tests hold the boundary at analysis time:
 `api_allowlist_test` (`allowed_dependencies_test` in

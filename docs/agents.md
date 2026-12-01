@@ -102,4 +102,9 @@ guides that apply to your task:
   `@ledare//ledare/circuit:circuit_proto`), and user CLI tools and views
   (`@ledare//ledare/layout:golden_update`, `@ledare//ledare/tables:render`,
   `@ledare//ledare/spec:datasheet`, `@ledare//ledare/layout/routing:inspection`,
-  `@ledare//ledare/view/...`) are publicly visible to downstream Bazel modules.
+  `@ledare//ledare/view/tabs:tab_view`, `@ledare//ledare/view/layout:gds_view`,
+  `@ledare//ledare/view/layout:layout_view`,
+  `@ledare//ledare/view/layout:render`,
+  `@ledare//ledare/view/layout:layout_view_png`,
+  `@ledare//ledare/view/spec:bench_view`) are publicly visible to downstream
+  Bazel modules.

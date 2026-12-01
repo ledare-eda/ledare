@@ -37,7 +37,7 @@ def _files(target):
       directory (third_party/python/rules_python_precompiled_directories.patch).
     """
     files = target[DefaultInfo].files.to_list()
-    if target.label.repo_name != _LEDARE_REPO:
+    if target.label.repo_name and target.label.repo_name != _LEDARE_REPO:
         files += [
             f
             for f in target[DefaultInfo].default_runfiles.files.to_list()
