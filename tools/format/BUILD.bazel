@@ -430,7 +430,7 @@ py_test(
 # same file at once.
 [
     multirun(
-        name = "format" + suffix,
+        name = name,
         commands = [
             "language_format" + suffix,
             "spdx" + suffix,
@@ -438,10 +438,28 @@ py_test(
         jobs = 1,
         keep_going = True,
     )
-    for suffix in [
-        "",
-        ".check",
+    for name, suffix in [
+        ("format", ""),
+        ("checks", ".check"),
     ]
 ]
+
+# `bazel run //:format.check`: the checks, then a last line that says whether
+# they passed, with the checks' exit status (format_check.py).
+py_binary(
+    name = "format.check",
+    srcs = ["format_check.py"],
+    args = ["$(rlocationpath :checks)"],
+    data = [":checks"],
+    main = "format_check.py",
+    deps = ["@rules_python//python/runfiles"],
+)
+
+py_test(
+    name = "format_check_test",
+    size = "small",
+    srcs = ["format_check_test.py"],
+    deps = [":format.check"],
+)
 
 license_check(name = "license_query")
