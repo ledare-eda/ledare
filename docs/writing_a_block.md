@@ -2424,10 +2424,12 @@ second test, `:inverter_sky130A_report_text_test`, holds each report to Python's
 protobuf's text of what it holds, as the expectation core writes the reports'
 text in Rust (`ledare/spec/report_text.py`).
 
-Configure simulation preparation independently of check execution:
+Configure simulation preparation independently of check execution (shown here
+inside a Ledare checkout; `ledare.bzl` is currently restricted to Ledare's own
+packages while external block-macro visibility is being prepared):
 
 ```starlark
-load("@ledare//ledare:ledare.bzl", "ledare_block", "simulation_schedule")
+load("//ledare:ledare.bzl", "ledare_block", "simulation_schedule")
 
 ledare_block(
     # Existing block definition...

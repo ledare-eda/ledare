@@ -5,13 +5,14 @@
 
 import argparse
 import posixpath
+import re
 import sys
 import unicodedata
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import SplitResult, unquote, urlsplit
 
 from markdown_it import MarkdownIt
 from markdown_it.rules_inline import StateInline, autolink, html_inline, image
@@ -146,6 +147,14 @@ _INTERNAL_PREFIXES = (
     "tools",
 )
 _INTERNAL_FILES = frozenset({"AGENTS.md"})
+_GITHUB_REPO_PATH_RE = re.compile(
+    r"^/ledare-eda/ledare/(?:blob|tree|raw|edit)/[^/]+/(.+)$",
+    re.IGNORECASE,
+)
+_RAW_GITHUB_REPO_PATH_RE = re.compile(
+    r"^/ledare-eda/ledare/(?:refs/(?:heads|tags)/)?[^/]+/(.+)$",
+    re.IGNORECASE,
+)
 
 
 def _is_public_doc(path: str) -> bool:
@@ -167,6 +176,22 @@ def _is_internal_target(target: str) -> bool:
     )
 
 
+def _hosted_repo_target(url: SplitResult) -> str | None:
+    """Return the normalized repository path for hosted Ledare repository URLs."""
+    if url.scheme.lower() not in ("http", "https"):
+        return None
+    host = (url.hostname or "").lower()
+    path = unquote(url.path)
+    match: re.Match[str] | None = None
+    if host == "github.com":
+        match = _GITHUB_REPO_PATH_RE.match(path)
+    elif host == "raw.githubusercontent.com":
+        match = _RAW_GITHUB_REPO_PATH_RE.match(path)
+    if match is None:
+        return None
+    return posixpath.normpath(match.group(1).lstrip("/"))
+
+
 def problems(documents: dict[str, Document], paths: set[str]) -> list[str]:
     """Check relative and repository-root links; remote URLs are never fetched."""
     errors = []
@@ -175,6 +200,13 @@ def problems(documents: dict[str, Document], paths: set[str]) -> list[str]:
         for link in document.links:
             url = urlsplit(link.destination)
             if url.scheme or url.netloc:
+                if public_doc:
+                    hosted = _hosted_repo_target(url)
+                    if hosted is not None and _is_internal_target(hosted):
+                        errors.append(
+                            f"{name}:{link.line}: {link.destination!r}: "
+                            f"public doc {name!r} may not link to internal target {hosted!r}"
+                        )
                 continue
             path = unquote(url.path)
             if not path:

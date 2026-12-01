@@ -355,7 +355,7 @@ No single check holds the pruning, so three do:
 ## Steps
 
 Each step is an MR that leaves the tree working, and records its decisions in
-`docs/decisions/` as it lands.
+`docs/internal/decisions/` as it lands.
 
 1. **The fill program prunes.** The rule, the two stages, the data of what was
    removed, and the extraction's refusal. The fill crate's tests draw a parent's

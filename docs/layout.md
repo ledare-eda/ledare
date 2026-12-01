@@ -2581,10 +2581,22 @@ change so that its diff shows which layouts changed:
 bazel run @ledare//ledare/layout:golden_update -- //my_blocks/...
 ```
 
-(Or update a single target with
-`bazel run //my_blocks/ota:ota_layout_golden -- --update`.) Each writes a golden
-file anew from what the current code draws. A block's own golden test reads what
-its layout action drew, so a layout that can't be drawn fails it to build:
+`golden_update` ends by running `bazel run //:format -- <paths>` in the calling
+workspace so each updated golden is written in canonical checked-in form; the
+calling workspace must define a `//:format` target (without one, `golden_update`
+writes the files and then fails on the formatting step). To update a single
+target without running the bulk updater:
+
+```sh
+bazel run //my_blocks/ota:ota_layout_golden -- --update
+```
+
+A single golden test run with `--update` writes entries one per line without
+formatting, so format the file afterward (for example
+`bazel run //:format -- <file>`) if your project uses canonical textproto
+formatting. Each update writes a golden file anew from what the current code
+draws (including resolving merge conflicts). A block's own golden test reads
+what its layout action drew, so a layout that can't be drawn fails it to build:
 `golden_update` updates the others, then names it with the layout's error, and
 fails. To see which shapes changed, write each entry's `Drawing` as a textproto
 before and after the change, and diff them; a dump has a shape, pin or placement

@@ -92,6 +92,15 @@ this repository maintains framework-level layout baselines:
   file: capacitors, crossings, dummies, dummy switches, frames, landings,
   resistors, rings and widths. The ordinary `golden_update` command finds them
   along with the blocks and size variants.
+- An expensive golden test of size variants sets `layout_golden_test`'s
+  `shard_count`. Bazel distributes the ordered entries round-robin, and each
+  shard draws only its own, checking them against its share of the golden file's
+  entries in order. A failed shard writes its partial golden file, named with
+  `.shard_<i>_of_<n>` before `.txtpb`, under
+  `bazel-testlogs/<package>/<test>/shard_<i>_of_<n>/test.outputs/`.
+  `bazel run <test> -- --update` and `--dump` draw every entry, and `bazel run`
+  refuses a sharded test without `--test_sharding_strategy=disabled`, which
+  `golden_update` passes.
 - This repository configures `golden_spdx` with the shared notices in
   `//tools/lint`.
 - When updating a golden in this repository's `blocks/` changes an entry's

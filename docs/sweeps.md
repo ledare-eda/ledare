@@ -20,7 +20,8 @@ is a declared variant, `ledare_variant`, whose whole suite `bazel test` runs
 
 ## Quick start
 
-Write a sweep file, e.g. `scratch/tail.txtpb` (`scratch/` is git-ignored):
+Write a sweep file (for example `/tmp/tail.txtpb`, or `scratch/tail.txtpb` in a
+project with a git-ignored `scratch/` directory):
 
 ```textproto
 # proto-file: ledare/sweep/sweep.proto
@@ -31,10 +32,11 @@ variants { name: "tail3" parameters: "tail { w { um: 3 } }" }
 variants { name: "tail6" parameters: "tail { w { um: 6 } }" }
 ```
 
-and run it:
+and run the block's sweep target (for example, on the `strongarm` example block
+in a Ledare checkout):
 
 ```sh
-bazel run //blocks/strongarm:strongarm_sweep -- scratch/tail.txtpb
+bazel run //blocks/strongarm:strongarm_sweep -- /tmp/tail.txtpb
 ```
 
 It prints progress, then a table with one row per variant (this one took about

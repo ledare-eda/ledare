@@ -3,7 +3,7 @@
 
 //! Searches a block's diagram for a better order of its tracks in every
 //! declared variant at once (proposals/done/stick_blocks.md, step 6b;
-//! stick_format.md, "Searching for a better track order"):
+//! docs/internal/layout.md, "Searching for a better track order"):
 //!
 //! 1. draws the diagram strictly in each variant;
 //! 2. frees, in each variant, each channel of two tracks or more that stand

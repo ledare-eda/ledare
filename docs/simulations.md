@@ -166,9 +166,17 @@ on SPARSE after a `Noise`.
   the total before layout; after layout they add up to less, as the total holds
   the extraction's wiring resistors too.
 
-Where the operating-point capture's solve fails (for example, where no Newton
-iteration from the circuit's DC values converges even though every analysis
-did), the session still succeeds and marks the operating point unavailable.
+Where the operating-point capture's solve fails, as where no Newton iteration
+from the circuit's DC values converges though every analysis did, the session
+doesn't fail: `<s>_op.raw` is then a plot of the same name of one vector,
+`no_operating_point`, of value 1, and `<s>_devices.show` is the one line
+`no operating point`. A reader tells "no operating point" from "not captured"
+so: the outputs are there, with the marker, for every request and seed of every
+deck.
+
+One failure of the capture still fails the session: where its solve converges
+and ngspice's load of the circuit after it doesn't, ngspice writes
+`error: circuit reload failed.` to stderr, which the kernel takes for an error.
 
 How a listing's values read, in SI units:
 
@@ -189,15 +197,27 @@ How a listing's values read, in SI units:
   `v` its voltage; a behavioural source's, a controlled source's and an
   inductor's as ngspice gives them.
 
+A listing names each device of an extracted block by its card's path:
+`m.xdut.x7.m0` is the device that card X7 of the extraction of DUT instantiates.
+Which schematic device that is, and which of its fingers, comes from the
+extraction's mapping: `places.extracted` (`ledare/layout/places.py`) gives each
+card's schematic device by its name (`Place.instance`, `Place.device`), as a
+block under test carries it (`Block.places`, and `Block.units` with each
+finger's rank). A dummy's card has none, as no place or unit names it. A
+schematic MOSFET of several fingers appears as several listed devices, one per
+finger.
+
 ## Bazel ownership and caching
 
 `ledare_block` creates one shared simulation pool per PDK and
 schematic/extracted circuit, before sharding checks. Ordinary measurements and
 populations require one stage by default. A bench whose types search needs
-enough BUILD capacity:
+enough BUILD capacity (shown here inside a Ledare checkout; `ledare.bzl` is
+currently restricted to Ledare's own packages while external block-macro
+visibility is being prepared):
 
 ```starlark
-load("@ledare//ledare:ledare.bzl", "ledare_block", "simulation_schedule")
+load("//ledare:ledare.bzl", "ledare_block", "simulation_schedule")
 
 ledare_block(
     # Existing generator, spec, parameters, sources and dependencies...

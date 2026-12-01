@@ -655,22 +655,23 @@ output.
 
 ## Formatting
 
-`bazel run //:format` writes each `.schi` file's canonical text with the
-format's own formatter, `schi_fmt`, and `bazel run //:format.check` holds every
-file to it. The [file comment](#file-comments) comes first, unwrapped. Other
-lines are up to 100 characters. The `schematic(...)` call and its lists and
-dicts break one entry to a line with a trailing comma. Other calls, lists and
-dicts stay on one line where they fit. A blank line follows the formulas, then
-`schematic` with keywords in canonical order (`ports`, `symbol`, `parts`,
-`wires`, `labels`, `intents`, `requires`, `doc`). Each word's keywords follow
-its order, then geometry placement keywords (`at`, `flip`, `turn`), then `when`
-and `doc`. The formatter leaves out default literals (including `flip = False`,
-`turn = 0`, `side = None`, empty `wires`/`labels`, and omitted `symbol`). It
-keeps `wires` and `labels` in author order, formats `art` as an indented
-`r"""..."""` block where lossless, and follows the bench format's prose rules.
-It reads a file's shape alone, without its block's parameters, so it formats a
-file that doesn't type, and leaves one that doesn't read as it is, with its
-errors. `bazel run //tools/format:schi -- <files>` formats only those.
+In a Ledare repository checkout, `bazel run //:format` writes each `.schi`
+file's canonical text with the format's own formatter, `schi_fmt`, and
+`bazel run //:format.check` holds every file to it (or format specific files
+with `bazel run //tools/format:schi -- <files>`). The
+[file comment](#file-comments) comes first, unwrapped. Other lines are up to 100
+characters. The `schematic(...)` call and its lists and dicts break one entry to
+a line with a trailing comma. Other calls, lists and dicts stay on one line
+where they fit. A blank line follows the formulas, then `schematic` with
+keywords in canonical order (`ports`, `symbol`, `parts`, `wires`, `labels`,
+`intents`, `requires`, `doc`). Each word's keywords follow its order, then
+geometry placement keywords (`at`, `flip`, `turn`), then `when` and `doc`. The
+formatter leaves out default literals (including `flip = False`, `turn = 0`,
+`side = None`, empty `wires`/`labels`, and omitted `symbol`). It keeps `wires`
+and `labels` in author order, formats `art` as an indented `r"""..."""` block
+where lossless, and follows the bench format's prose rules. It reads a file's
+shape alone, without its block's parameters, so it formats a file that doesn't
+type, and leaves one that doesn't read as it is, with its errors.
 
 ## Rendering and geometry tools
 

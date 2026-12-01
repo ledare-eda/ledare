@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: Apache-2.0
 
-load("@rules_python//python:py_binary.bzl", "py_binary")
-load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("//docs:public_docs_manifest.bzl", "agents_md_script", "public_docs_manifest")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -16,44 +16,56 @@ exports_files([
 
 filegroup(
     name = "public_docs",
-    srcs = glob(["*.md"]),
+    srcs = glob(
+        ["**/*.md"],
+        exclude = [
+            "internal/**",
+            "proposals/**",
+        ],
+    ),
     visibility = ["//visibility:public"],
 )
 
-genrule(
-    name = "public_docs_runfiles",
-    srcs = [":public_docs"],
-    outs = ["public_docs_runfiles.py"],
-    cmd = """
-        echo 'PUBLIC_DOC_RUNFILES: tuple[str, ...] = tuple("$(rlocationpaths :public_docs)".split())' > "$@"
-    """,
+public_docs_manifest(
+    name = "public_docs_manifest",
+    docs = [":public_docs"],
 )
 
-py_library(
-    name = "agents_md_lib",
-    srcs = [
-        "agents_md.py",
-        ":public_docs_runfiles",
-    ],
-    data = [":public_docs"],
-    deps = ["@rules_python//python/runfiles"],
+agents_md_script(
+    name = "agents_md_script",
+    manifest = ":public_docs_manifest",
+    template = "agents_md.sh.tpl",
 )
 
-py_binary(
+sh_binary(
     name = "agents_md",
-    srcs = ["agents_md.py"],
-    main = "agents_md.py",
-    python_version = PYTHON_VERSION,
+    srcs = [":agents_md_script"],
+    data = [
+        ":public_docs",
+        ":public_docs_manifest",
+    ],
     visibility = ["//visibility:public"],
-    deps = [":agents_md_lib"],
+    deps = ["@bazel_tools//tools/bash/runfiles"],
 )
 
 py_test(
     name = "agents_md_test",
     size = "small",
     srcs = ["agents_md_test.py"],
+    data = [
+        ":agents_md",
+        ":public_docs",
+        ":public_docs_manifest",
+    ],
+    env = {
+        "AGENTS_MD_RLOCATION": "$(rlocationpath :agents_md)",
+        "PUBLIC_DOCS_MANIFEST_RLOCATION": "$(rlocationpath :public_docs_manifest)",
+    },
     python_version = PYTHON_VERSION,
-    deps = [":agents_md_lib"],
+    deps = [
+        "//tools/lint:markdown_links_lib",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 license_check(name = "license_query")

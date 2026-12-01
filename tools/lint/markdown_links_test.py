@@ -209,6 +209,21 @@ class MarkdownLinksTest(unittest.TestCase):
                 "[bad agents](../AGENTS.md)\n"
                 "[bad tests](../framework_tests/README.md)\n"
                 "[bad tools](../tools/lint/BUILD.bazel)\n"
+                "[bad root internal](/docs/internal/decisions.md)\n"
+                "[bad root agents](/AGENTS.md)\n"
+                "[bad norm dir](./internal/.)\n"
+                "[bad norm parent](../docs/proposals/)\n"
+                "[bad github blob](https://github.com/ledare-eda/ledare/blob/main/docs/internal/decisions.md#required-decisions)\n"
+                "[bad github tree](https://github.com/ledare-eda/ledare/tree/main/docs/proposals)\n"
+                "[bad raw agents](https://raw.githubusercontent.com/ledare-eda/ledare/main/AGENTS.md)\n"
+                "[ok github public](https://github.com/ledare-eda/ledare/blob/main/docs/other.md)\n"
+                "[ok external](https://example.org/docs/internal/decisions.md)\n"
+            ),
+            "docs/guides/nested.md": (
+                "# Nested\n\n"
+                "[ok sibling](../other.md)\n"
+                "[bad nested internal](../internal/decisions.md)\n"
+                "[bad nested root](/framework_tests/README.md)\n"
             ),
             "docs/other.md": "# Other\n",
             "docs/internal/decisions.md": (
@@ -217,6 +232,7 @@ class MarkdownLinksTest(unittest.TestCase):
                 "[ok proposal](../proposals/foo.md)\n"
                 "[ok agents](../../AGENTS.md)\n"
                 "[ok tests](../../framework_tests/README.md)\n"
+                "[ok hosted](https://github.com/ledare-eda/ledare/blob/main/docs/internal/decisions.md)\n"
             ),
             "docs/proposals/foo.md": (
                 "# Proposal\n\n[ok internal](../internal/decisions.md)\n"
@@ -229,11 +245,12 @@ class MarkdownLinksTest(unittest.TestCase):
         paths = {
             *sources,
             "docs/internal",
+            "docs/proposals",
             "ledare/sweep/sweep.proto",
             "tools/lint/BUILD.bazel",
         }
         errors = markdown_links.problems(documents, paths)
-        self.assertEqual(len(errors), 6)
+        self.assertEqual(len(errors), 15)
         for error, expected in zip(
             errors,
             (
@@ -243,6 +260,15 @@ class MarkdownLinksTest(unittest.TestCase):
                 "AGENTS.md",
                 "framework_tests/README.md",
                 "tools/lint/BUILD.bazel",
+                "docs/internal/decisions.md",
+                "AGENTS.md",
+                "docs/internal",
+                "docs/proposals",
+                "docs/internal/decisions.md",
+                "docs/proposals",
+                "AGENTS.md",
+                "docs/internal/decisions.md",
+                "framework_tests/README.md",
             ),
             strict=True,
         ):

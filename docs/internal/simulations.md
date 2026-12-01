@@ -342,3 +342,23 @@ simulated, as a script's call is (`sessions.simulated`, beside it); where its
 Monte Carlo samples share sessions, it shares their results
 (`ledare/sim/session_cache.py`), so that each session simulates once. Each finds
 ngspice in its runfiles with `kernel.ngspice`.
+
+## Measurement API boundary tests
+
+Two tests in `ledare/spec/measurements/BUILD.bazel` hold the measurement API's
+boundary at analysis time:
+
+- `api_allowlist_test` (`allowed_dependencies_test` in
+  `ledare/dependency_test.bzl`, with its `expected = True` self-test
+  `api_allowlist_found_test` asserting exact `expected_disallowed` reporting)
+  holds that every main-repository target in the transitive closure of
+  `:measurements`, `:analysis` and `:harness_library` is a `proto_library` or
+  `py_proto_library`, in the exact packages `ledare/spec/measurements` or
+  `ledare/quantity` (never a subpackage), or one of the explicitly listed
+  build-tooling targets (`//tools/buffa:codegen`, `//tools/proto:binary_proto`).
+- `programs_spec_test` holds that `:measurements` and Ledare's 16 library
+  programs carry no files owned by `//ledare/spec`, `//ledare/spec:conditions`,
+  `//ledare/pdk`, `//ledare/circuit`, `//ledare/schematic`,
+  `//ledare/schematic:parts` or two named simulator targets
+  (`//ledare/sim:kernel_lib`, `//ledare/sim:rawfile`), nor files under
+  `ledare/schematic/` or `ledare/spec/measurements/framework/`.

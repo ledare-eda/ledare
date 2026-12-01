@@ -83,5 +83,13 @@ guides that apply to your task:
 - **Update layout goldens for intended drawing changes.** After an intentional
   change to what a layout draws (or after adopting new parameters), update the
   golden files with
-  `bazel run @ledare//ledare/layout:golden_update -- <target_pattern>` and
-  review the diff.
+  `bazel run @ledare//ledare/layout:golden_update -- <target_pattern>` (requires
+  a `//:format` target in the calling workspace, which `golden_update` runs on
+  the written files) or `bazel run <target> -- --update` followed by formatting
+  the updated file (`bazel run //:format -- <file>` where canonical formatting
+  is used), and review the diff.
+- **Note on Bazel macro visibility.** `@ledare//docs:agents_md` and
+  `@ledare//ledare/spec/measurements:measurement.bzl` are publicly visible to
+  downstream Bazel modules; `ledare.bzl` (`ledare_block`, `ledare_variant`,
+  `simulation_schedule`, `spec_of_data`) is currently restricted to Ledare's own
+  checkout while external block-macro exposure is being prepared.

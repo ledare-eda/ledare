@@ -445,22 +445,9 @@ It makes:
   their `if __name__ == "__main__":`. It trusts external repositories and
   Ledare's framework, and detects mistakes rather than sandboxing a type.
 
-Two tests in `ledare/spec/measurements/BUILD.bazel` hold the API's boundary at
-analysis time: `api_allowlist_test` (`allowed_dependencies_test` in
-`ledare/dependency_test.bzl`, with its `expected = True` self-test
-`api_allowlist_found_test` asserting exact `expected_disallowed` reporting)
-holds that every main-repository target in the transitive closure of
-`:measurements`, `:analysis` and `:harness_library` is a `proto_library` or
-`py_proto_library`, in the exact packages `ledare/spec/measurements` or
-`ledare/quantity` (never a subpackage), or one of the explicitly listed
-build-tooling targets (`//tools/buffa:codegen`, `//tools/proto:binary_proto`);
-beside it, `programs_spec_test` holds that `:measurements` and Ledare's 16
-library programs carry no files owned by `@ledare//ledare/spec`,
-`@ledare//ledare/spec:conditions`, `@ledare//ledare/pdk`,
-`@ledare//ledare/circuit`, `@ledare//ledare/schematic`,
-`@ledare//ledare/schematic:parts` or two named simulator targets
-(`@ledare//ledare/sim:kernel_lib`, `@ledare//ledare/sim:rawfile`), nor files
-under `ledare/schematic/` or `ledare/spec/measurements/framework/`.
+The public measurement API targets (`:measurements`, `:analysis`, and
+`:harness_library`) are kept strictly decoupled from Ledare's internal spec,
+PDK, circuit, schematic, and simulator packages.
 
 ## The program
 
