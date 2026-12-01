@@ -12,10 +12,11 @@ package ledare;
 
 // What the symmetry check reads of the block's spec, of the netlist
 // extracted from its layout and of its own pool, the calibration
-// (signoff/symmetry/calibration.py), which the pool's readings action
-// writes (signoff/symmetry/read.py) and the check's report reads in place
-// of them (signoff/symmetry/symmetry_readings.py), as the electromigration
-// check's pool's readers read `PoolReadings` (proposals/done/layout_in_rust.md,
+// (signoff/measure/symmetry_plan.rs), which the pool's readings action
+// writes (signoff/measure/symmetry_readings.rs's `reduce` and
+// `calibration_part`) and the check's report reads in place of them
+// (signoff/symmetry/symmetry_report.rs), as the electromigration check's
+// pool's readers read `PoolReadings` (proposals/done/layout_in_rust.md,
 // step 16c).
 message SymmetryReadings {
   // Whether the block has a spec (`spec_class is not None`).
@@ -31,19 +32,20 @@ message SymmetryReadings {
   // (ledare/circuit/external_spice.py), with the PDK's vocabulary.
   Netlist netlist = 4;
 
-  // Whether the pool's calibration was measured: its catalog bound a bench
-  // (read.py's `written`), as of a block whose groups ask for the
-  // drops at its typical DC state or for its passive units; false where it
-  // asks for neither, the operating point and the units then absent.
+  // Whether the pool's calibration was measured
+  // (signoff/measure/symmetry_readings.rs), as of a block whose groups ask
+  // for the drops at its typical DC state or for its passive units; false
+  // where it asks for neither, the operating point and the units then
+  // absent.
   bool calibrated = 5;
 
-  // What `calibration.collect` reduced the calibration's measurement to:
-  // whether the typical DC state was measured (`has_operating_point`,
-  // `Calibrated.operating` not None), each device's current into each
-  // terminal at it (`OperatingPoint.currents`) and each terminal's voltage
-  // (`OperatingPoint.voltages`), in the plan's order, each MOSFET unit's
-  // spread at a current (`OperatingPoint.unit_sigma`'s values) and each
-  // passive unit's (`Calibrated.units`' values).
+  // What `reduce` reduced the calibration's measurement to, as
+  // `calibration_part` records it (signoff/measure/symmetry_readings.rs):
+  // whether the typical DC state was measured (`has_operating_point`), each
+  // device's current into each terminal at it (`Reduced.currents`) and each
+  // terminal's voltage (`Reduced.voltages`), in the plan's order, each
+  // MOSFET unit's spread at a current (`Reduced.sigmas`) and each passive
+  // unit's (`Reduced.units`).
   bool has_operating_point = 6;
   repeated Terminals currents = 7;
   repeated Terminals voltages = 8;
@@ -84,16 +86,16 @@ message SymmetryReadings {
     repeated double values = 3;
   }
 
-  // `OperatingPoint.unit_sigma(unit, amperes)`: `unit`, a Mosfet, by its
-  // deterministic serialization, as `collect` keys it.
+  // A MOSFET unit's spread at a current (`Reduced.sigmas`): `unit`, a
+  // Mosfet, by its deterministic serialization, as `reduce` keys it.
   message Sigma {
     bytes unit = 1;
     double amperes = 2;
     double sigma = 3;
   }
 
-  // `Calibrated.units(device)`: `device`, a Device, by its deterministic
-  // serialization, as `collect` keys it, and its `PassiveUnit`.
+  // A passive unit (`Reduced.units`): `device`, a Device, by its
+  // deterministic serialization, as `reduce` keys it, and its `PassiveUnit`.
   message Unit {
     bytes device = 1;
     double spread = 2;

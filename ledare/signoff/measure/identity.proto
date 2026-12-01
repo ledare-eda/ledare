@@ -7,7 +7,7 @@
 // prepared of other inputs is another's, an empty pool's too, which plans
 // nothing but stays bound to its PDK, its circuit, its spec and its
 // answers, as the symmetry calibration's Python bound its own
-// (calibration.py's `identity`).
+// (calibration.py's `identity`) until step 8 deleted it.
 
 syntax = "proto3";
 

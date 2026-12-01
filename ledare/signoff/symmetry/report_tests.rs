@@ -267,12 +267,14 @@ fn refusals_come_in_check_py_s_order() {
     );
 }
 
-/// The requests that the planner collected through the program's `--plan`,
-/// a run for each (symmetry_program.py's `planned`, calibration.py's
-/// `plan`): `planned` asked of the answers so far until it asks for none,
-/// each request answered as `plan` answered it, and kept the first time,
-/// by the key of `plan`'s sets: a unit and a current equal to it (-0.0 is
-/// 0.0, and a NaN is no other's), or a device.
+/// The requests that the Python planner collected through the report
+/// program, a run for each (calibration.py's `plan`, until step 8 of
+/// proposals/measurement_api.md): the matched groups' comparison alone
+/// (`compared_groups`, as the program's `--plan` ran it) asked of the
+/// answers so far until it asks for none, each request answered as `plan`
+/// answered it, and kept the first time, by the key of `plan`'s sets: a
+/// unit and a current equal to it (-0.0 is 0.0, and a NaN is no other's),
+/// or a device.
 fn asked_one_by_one(
     package: &Package,
     readings: &SymmetryReadings,
@@ -285,7 +287,9 @@ fn asked_one_by_one(
             asking: Rc::new(Asking::new(answers.clone())),
             units: true,
         };
-        match planned(package, "gf180mcuD", &HashMap::new(), readings, &given) {
+        let empty = Default::default();
+        let read = cards::cards(readings.netlist.as_option().unwrap_or(&empty));
+        match compared_groups(&read, package, &HashMap::new(), readings, Some(&given)) {
             Ok(_) => return Ok(found),
             Err(raised) if raised.class == ASKED => {}
             Err(raised) => return Err(raised),
@@ -378,10 +382,10 @@ fn regrouped(mut package: Package, groups: &[&[&str]]) -> Package {
 
 /// Replaces the planner's requests through symmetry_program.py's `planned`
 /// (calibration.py's `plan`): one pass collects the requests that the
-/// program's `--plan` asked one by one, each once, in their order: of
-/// three groups of members of one unit, two of them at the same current
-/// per finger; and of the pair, whose drains' wiring the pairs'
-/// comparison refuses, as `planned` doesn't.
+/// Python planner asked one by one, each once, in their order: of three
+/// groups of members of one unit, two of them at the same current per
+/// finger; and of the pair, whose drains' wiring the pairs' comparison
+/// refuses, as the groups' comparison doesn't.
 #[test]
 fn one_pass_collects_the_requests_that_the_planner_asked_one_by_one() {
     let (package, netlist) =

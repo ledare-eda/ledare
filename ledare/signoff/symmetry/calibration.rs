@@ -205,7 +205,7 @@ const COLLECTED_SIGMA: f64 = 1.0;
 
 /// A calibration that the planner collects in one pass of the comparison
 /// (`groups::compare_groups`), in process, as calibration.py's `plan`
-/// collected it through the program's `--plan`, a run for each request:
+/// collected it, a run of the report program a request, until step 8:
 /// each request, the first time that the comparison asks it, in its order,
 /// answered by a sigma of 1.0 and a unit of spread and value 1.0 resting on
 /// nothing, as `plan`'s `request` and `request_units` answered. A MOSFET

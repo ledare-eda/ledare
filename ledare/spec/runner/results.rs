@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The results of a pool's sessions, as a check reads them (`Results` of
-//! ledare/spec/preparation.py): each request's by its digest and its
+//! The results of a pool's sessions, as a check reads them (as the retired
+//! preparation.py's `Results` did): each request's by its digest and its
 //! models, from the directories that the solver's actions wrote, and of a
 //! request that a session of several simulated, its own of its session's
 //! (`member_result` of ledare/sim/simulator.py); and a planned simulation's

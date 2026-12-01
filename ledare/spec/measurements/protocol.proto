@@ -146,9 +146,10 @@ message Planned {
   repeated ledare.sim.Simulation plans = 3;
 }
 
-// A simulation as today's planning makes it (`plan_stage` in
-// ledare/spec/preparation.py): its request, and what the plan records of
-// it, so that a runner can simulate and merge it as a pool does today.
+// A simulation as a pool's planning makes it (`plan_stage` in
+// ledare/signoff/measure/prepared.rs, the runner's rounds): its request,
+// and what the plan records of it, so that a runner can simulate and merge
+// it as a pool does.
 message PlannedSimulation {
   // The solver's instructions, whose digest is `session.digest`.
   ledare.sim.SessionRequest request = 1;

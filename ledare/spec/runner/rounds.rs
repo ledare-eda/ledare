@@ -5,9 +5,9 @@
 //! Python pool's rounds, ..."): each round's calls on its types' programs,
 //! the first round's plans (plan.rs) and each later round's advances of a
 //! search's last stage; the round's plan, gathered from their responses
-//! into the `Preparation` and the requests that ledare/spec/preparation.py's
-//! `plan_stage` writes, which the pool's merge, round copy and solver
-//! actions take as they take the Python's; and after the last, each call's
+//! into the `Preparation` and the requests that a sign-off pool's
+//! `plan_stage` writes too (signoff/measure/prepared.rs), which the merge,
+//! round copy and solver actions take alike; and after the last, each call's
 //! extraction from its last stage's results. Every result reaches an
 //! advance or an extraction after what ngspice read back of each finger's
 //! stress is held to the estimate (readback.rs), as `data_of` holds it.
@@ -33,8 +33,8 @@ use crate::readback::{self, Coefficients};
 use crate::results::{Results, Unread, outputs, simulation_result};
 
 /// The error that the last round gives where a measurement isn't done or a
-/// stage is planned, as a sign-off check's planning gives it
-/// (ledare/spec/preparation.py).
+/// stage is planned, as the Python pools' planning gave it (preparation.py,
+/// until step 8 of proposals/measurement_api.md).
 pub const EXCEEDED: &str = "a measurement exceeded the allocated simulation stages";
 
 /// The first round's calls and compile inputs of each type, by the type's

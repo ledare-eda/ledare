@@ -1087,7 +1087,7 @@ message LengthMarker {
 // `Tech.matched_enclosure`); the voltage figures, which cap every supply
 // that a test states (`supply_cap` in ledare/spec/conditions.py); and
 // the electromigration limits, which the pool's planner reads
-// (`conditions_of` in ledare/signoff/electromigration/simulation.py).
+// (`conditions_of` in ledare/signoff/measure/hooks.rs).
 // Each field is the catalogue's of the same name, number and message
 // (`IN_DESCRIPTOR` in pdk.py, which ledare/pdk/pdk_test.py holds to
 // it). The other hazards' messages, which only the sign-off file answers,
@@ -1317,8 +1317,8 @@ message VoltageFigure {
 // the resistances that split a net's current where its metal has loops
 // (ledare/signoff/electromigration). No layout generator reads it, but
 // the pool's planner does (`conditions_of` in
-// ledare/signoff/electromigration/simulation.py, which plans nothing for
-// a use whose temperature they don't cover), which plans the simulations
+// ledare/signoff/measure/hooks.rs, which plans nothing for a use whose
+// temperature they don't cover), which plans the simulations
 // of every check that reads the pool, so it is in the descriptor.
 message Electromigration {
   oneof answer {

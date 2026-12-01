@@ -470,13 +470,13 @@ pub struct Planning {
 impl Planning {
     /// The run of `argv`, a planner's arguments of a pool whose answers'
     /// flag is `answers` and whose stages are `stages` unless it says
-    /// otherwise. `--input-paths`, which simulation.bzl gives every planner,
-    /// is taken and changes nothing.
+    /// otherwise; `--input-paths`, which simulation.bzl's `_pool` gave each
+    /// sign-off planner until measurement_api.md's step 8, it refuses.
     pub fn parse(argv: &[String], answers: &str, stages: u32) -> Result<Planning, String> {
         let mut takes: Vec<&str> = POOL_FLAGS.to_vec();
         takes.extend(STAGE_FLAGS);
         takes.push(answers);
-        let flags = Flags::parse(argv, &takes, &["simulation-final", "input-paths"])?;
+        let flags = Flags::parse(argv, &takes, &["simulation-final"])?;
         let stages = match flags.one("simulation-stages")? {
             None => stages,
             Some(text) => text.parse().map_err(|_| {

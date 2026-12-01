@@ -10,6 +10,10 @@
 //! testbenches that it simulates (`transform`), what it reads of their
 //! results (`extract`), and the block's spec's hooks and the conditions of
 //! its use (`hooks`).
+//!
+//! A citation of a retired Python implementation in this crate's comments, as
+//! "(simulation.py's `_DcTerminals`)", names what the Rust replaced, which step
+//! 8 of proposals/measurement_api.md deleted; git keeps it.
 
 pub mod extract;
 pub mod hooks;

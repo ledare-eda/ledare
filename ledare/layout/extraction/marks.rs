@@ -80,7 +80,7 @@ pub fn naming_error(spice: &str) -> Option<String> {
 /// Why the extracted netlist `spice` has no mirror images to find, as it
 /// doesn't name its nets as the schematic does (`naming_error`), in the
 /// words in which the symmetry check's readings refuse it
-/// (signoff/symmetry/read.py's `naming_problem`); None where it does.
+/// (signoff/symmetry/read_rust.rs); None where it does.
 #[must_use]
 pub fn naming_problem(spice: &str) -> Option<String> {
     naming_error(spice).map(|problem| {
