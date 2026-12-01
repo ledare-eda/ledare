@@ -815,7 +815,9 @@ rust_library(
 # First 36 lowering tests ported from `lowered_test.py` (MR E2).
 rust_test(
     name = "expansion_e2_test",
-    size = "small",
+    # 67 s on ARM64 alongside the other expansion tests; small timed out
+    # in the full suite. Medium holds four times this measured run.
+    size = "medium",
     srcs = ["expansion_e2_tests.rs"],
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
@@ -831,7 +833,9 @@ rust_test(
 # `lowered_test.py` (MR E3).
 rust_test(
     name = "expansion_e3_test",
-    size = "small",
+    # 63 s on ARM64 alongside the other expansion tests; small timed out
+    # in the full suite. Medium holds four times this measured run.
+    size = "medium",
     srcs = ["expansion_e3_tests.rs"],
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
@@ -847,7 +851,9 @@ rust_test(
 # (MR E4).
 rust_test(
     name = "expansion_e4_test",
-    size = "small",
+    # 59 s on ARM64 alongside the other expansion tests; small timed out
+    # in the full suite. Medium holds four times this measured run.
+    size = "medium",
     srcs = ["expansion_e4_tests.rs"],
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).

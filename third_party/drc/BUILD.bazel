@@ -389,7 +389,9 @@ py_test(
 
 py_test(
     name = "fake_tools_test",
-    size = "small",
+    # 32 s on ARM64; small timed out in the full suite.
+    # Medium holds four times the measured run.
+    size = "medium",
     srcs = ["fake_tools_test.py"],
     deps = [
         ":decks_py_pb2",
