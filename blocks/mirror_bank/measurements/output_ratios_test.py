@@ -17,12 +17,15 @@ from blocks.mirror_bank.measurements.output_ratios import (
 from blocks.mirror_bank.measurements.output_ratios_pb2 import OutputRatiosParameters
 from ledare.circuit import circuit_pb2
 from ledare.quantity.quantity import Quantity, value_in
-from ledare.schematic import parts
-from ledare.schematic.schematic import Block, Netlist, ground
-from ledare.spec.measurements.framework.decode import fixture_view
-from ledare.spec.measurements.framework.protocol import fixture_proto
-from ledare.spec.measurements.measurement_type import Fixture, Op, RoleError
+from ledare.spec.measurements.measurement_type import Op, RoleError
 from ledare.spec.measurements.roles_pb2 import Net, Source
+from ledare.spec.measurements.testing.testing import (
+    Block,
+    Netlist,
+    fixture,
+    ground,
+    parts,
+)
 
 
 def _held(nets: tuple[str, ...] = ("outa", "outb")) -> Block:
@@ -73,7 +76,7 @@ class OperatingPointTest(unittest.TestCase):
 
 class OutputRatiosTest(unittest.TestCase):
     def test_its_plan_is_one_operating_point_of_its_outputs(self) -> None:
-        held = Fixture(fixture_view(fixture_proto(_held())))
+        held = fixture(_held())
         planned = OutputRatios().plan(_parameters(1, 2), held)
         self.assertEqual(planned.analyses, (Op(),))
         # Each output by its ammeter's net, with its weight.
@@ -100,13 +103,11 @@ class OutputRatiosTest(unittest.TestCase):
         ):
             with self.subTest(why=why):
                 with self.assertRaisesRegex(error, why):
-                    OutputRatios().plan(
-                        parameters, Fixture(fixture_view(fixture_proto(testbench)))
-                    )
+                    OutputRatios().plan(parameters, fixture(testbench))
         missing = _parameters(1, 1)
         missing.input.name = "bias"
         with self.assertRaisesRegex(RoleError, "no net 'bias'"):
-            OutputRatios().plan(missing, Fixture(fixture_view(fixture_proto(_held()))))
+            OutputRatios().plan(missing, fixture(_held()))
 
 
 if __name__ == "__main__":

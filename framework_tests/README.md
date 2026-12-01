@@ -13,9 +13,10 @@ need real blocks are in framework_tests" in
 
 The [public API tests](public_api/BUILD.bazel) exercise custom measurement types
 and standalone public tools/views from a subpackage outside `//ledare:internal`;
-real blocks outside `//ledare:internal` (such as `//blocks/current_mirror`,
-`//blocks/dac_comparator`, `//blocks/folded_cascode`, `//blocks/inverter`,
-`//blocks/power_switch`, `//blocks/preamp`, and `//blocks/voltage_divider`)
+real blocks outside `//ledare:internal` (such as `//blocks/buck_stage`,
+`//blocks/cdac`, `//blocks/current_mirror`, `//blocks/dac_comparator`,
+`//blocks/folded_cascode`, `//blocks/inverter`, `//blocks/power_switch`,
+`//blocks/preamp`, `//blocks/rc_lowpass`, and `//blocks/voltage_divider`)
 directly guard Ledare's public block-authoring surface.
 
 Tests in [`private/spec_format/`](private/spec_format/BUILD.bazel) exercise

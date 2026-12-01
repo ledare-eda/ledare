@@ -25,29 +25,20 @@ from blocks.cdac.measurements.capacitor_weights_pb2 import (
     CapacitorWeightsResult,
 )
 from ledare.circuit import circuit_pb2
-from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
-from ledare.schematic import parts
-from ledare.schematic.schematic import Block, Netlist, ground
-from ledare.sim import kernel
-from ledare.spec.conditions import Condition, nominal
-from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.figure_pb2 import CurveKind, Figure, Side
-from ledare.spec.measurements.framework.compile_rust import compile_responses
-from ledare.spec.measurements.framework.decode import fixture_view, simulation_result
-from ledare.spec.measurements.framework.protocol import (
-    condition_proto,
-    fixture_proto,
-)
-from ledare.spec.measurements.harness import program, run
-from ledare.spec.measurements.measurement_type import Ac, Fixture, RoleError
-from ledare.spec.measurements.protocol import (
-    pack,
-    unpack,
-)
+from ledare.spec.measurements.measurement_type import Ac, RoleError
+from ledare.spec.measurements.protocol import unpack
 from ledare.spec.measurements.roles_pb2 import Source
+from ledare.spec.measurements.testing.testing import (
+    Block,
+    Netlist,
+    fixture,
+    ground,
+    parts,
+    shown,
+)
 
-_PDK = pdk_lib.load("gf180mcuD")
 _PROGRAM = os.environ["MEASUREMENT_PROGRAM_RLOCATION"]
 
 _C = 50e-15
@@ -84,90 +75,10 @@ def _parameters(
     )
 
 
-def _call(
-    testbench: Block,
-    request: protocol_pb2.Request,
-    *,
-    condition: Condition | None = None,
-) -> protocol_pb2.Response:
-    """The program's response to `request`, of `testbench` as the fixture,
-    compiling `plan` and `advance` responses through the deck compiler."""
-    fixture = fixture_proto(testbench)
-    requests = protocol_pb2.Requests(
-        views={"array": fixture_view(fixture, _PDK.descriptor)},
-        requests=[request],
-    )
-    responses = run(program(_PROGRAM), requests)
-    if request.WhichOneof("call") in ("plan", "advance"):
-        assert condition is not None
-        compile_inputs = protocol_pb2.CompileInputs(
-            pdk=_PDK.descriptor,
-            fixtures={"array": fixture},
-            calls=[
-                protocol_pb2.CompileCall(
-                    id=request.id,
-                    fixture="array",
-                    condition=condition_proto(condition),
-                )
-            ],
-        )
-        responses = compile_responses(compile_inputs, responses)
-    (response,) = responses.responses
-    return response
-
-
 def _shown(testbench: Block) -> tuple[CapacitorWeightsResult, Figure]:
     """The program planning, simulating, extracting and showing `testbench`."""
-    (condition,) = nominal.resolve(_PDK)
-    planned = _call(
-        testbench,
-        protocol_pb2.Request(
-            id="plan",
-            parameters=pack(_parameters()),
-            fixture="array",
-            plan=protocol_pb2.Plan(),
-        ),
-        condition=condition,
-    )
-    ngspice, environment = kernel.ngspice()
-    fixture = fixture_proto(testbench)
-    results = [
-        simulation_result(
-            simulation.session,
-            kernel.execute(
-                simulation.request,
-                pdk_lib.models_root(_PDK),
-                ngspice,
-                environment,
-                timeout=60,
-            ),
-            fixture,
-            _PDK.descriptor,
-            simulation.probes,
-        )
-        for simulation in planned.planned.simulations
-    ]
-    extracted = _call(
-        testbench,
-        protocol_pb2.Request(
-            id="extract",
-            parameters=pack(_parameters()),
-            fixture="array",
-            extract=protocol_pb2.Extract(results=results),
-        ),
-    )
-    assert extracted.WhichOneof("outcome") == "result", extracted
-    shown = _call(
-        testbench,
-        protocol_pb2.Request(
-            id="show",
-            parameters=pack(_parameters()),
-            fixture="array",
-            show=protocol_pb2.Show(results=results, result=extracted.result),
-        ),
-    )
-    assert shown.WhichOneof("outcome") == "figure", shown
-    return unpack(extracted.result, CapacitorWeightsResult), shown.figure
+    packed, figure = shown(_PROGRAM, _parameters(), testbench)
+    return unpack(packed, CapacitorWeightsResult), figure
 
 
 def _measured(testbench: Block) -> CapacitorWeightsResult:
@@ -195,9 +106,7 @@ class NonlinearityTest(unittest.TestCase):
 
 class CapacitorWeightsTest(unittest.TestCase):
     def test_its_plan_is_one_point_at_its_frequency(self) -> None:
-        planned = CapacitorWeights().plan(
-            _parameters(), Fixture(fixture_view(fixture_proto(_array())))
-        )
+        planned = CapacitorWeights().plan(_parameters(), fixture(_array()))
         self.assertEqual(planned.analyses, (Ac(_FREQUENCY_HZ, _FREQUENCY_HZ, 1),))
         self.assertEqual((planned.drives, planned.probes), ((), ()))
 
@@ -229,16 +138,12 @@ class CapacitorWeightsTest(unittest.TestCase):
         ):
             with self.subTest(why=why):
                 with self.assertRaisesRegex(RoleError, why):
-                    CapacitorWeights().plan(
-                        parameters, Fixture(fixture_view(fixture_proto(testbench)))
-                    )
+                    CapacitorWeights().plan(parameters, fixture(testbench))
         # A frequency of none.
         parameters = _parameters()
         parameters.frequency.value = 0.0
         with self.assertRaisesRegex(ValueError, "an AC analysis at 0 Hz"):
-            CapacitorWeights().plan(
-                parameters, Fixture(fixture_view(fixture_proto(_array())))
-            )
+            CapacitorWeights().plan(parameters, fixture(_array()))
 
     def test_show_through_program_matches_extract_and_lists_gaps(self) -> None:
         # Ideal array and a non-ideal one with a heavier MSB so DNL and INL

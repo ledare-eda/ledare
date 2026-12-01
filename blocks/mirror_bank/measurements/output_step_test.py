@@ -22,29 +22,21 @@ from blocks.mirror_bank.measurements.output_step import (
 )
 from blocks.mirror_bank.measurements.output_step_pb2 import OutputStepParameters
 from ledare.circuit import circuit_pb2
-from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
-from ledare.schematic import parts
-from ledare.schematic.schematic import Block, Netlist, ground
-from ledare.sim import kernel
-from ledare.spec.conditions import nominal
-from ledare.spec.measurements import analysis, protocol_pb2
+from ledare.spec.measurements import analysis
 from ledare.spec.measurements.figure_pb2 import Curve, Figure, Side
-from ledare.spec.measurements.framework.compile_rust import compile_responses
-from ledare.spec.measurements.framework.decode import fixture_view, simulation_result
-from ledare.spec.measurements.framework.protocol import (
-    condition_proto,
-    fixture_proto,
-)
-from ledare.spec.measurements.harness import program, run
-from ledare.spec.measurements.measurement_type import Fixture, RoleError, Tran, drive
-from ledare.spec.measurements.protocol import (
-    pack,
-    unpack,
-)
+from ledare.spec.measurements.measurement_type import RoleError, Tran, drive
+from ledare.spec.measurements.protocol import unpack
 from ledare.spec.measurements.roles_pb2 import Net, Source
+from ledare.spec.measurements.testing.testing import (
+    Block,
+    Netlist,
+    fixture,
+    ground,
+    parts,
+    shown,
+)
 
-_PDK = pdk_lib.load("gf180mcuD")
 _HELD = 1.65
 _PROGRAM = os.environ["MEASUREMENT_PROGRAM_RLOCATION"]
 
@@ -182,7 +174,7 @@ class OutputStepTest(unittest.TestCase):
         voltage after, each the held level less its ammeter's drive, and
         a step of at most a tenth of the ramp or a thousandth of the
         window."""
-        held = Fixture(fixture_view(fixture_proto(_held())))
+        held = fixture(_held())
         planned = OutputStep().plan(_parameters(), held)
         end = ramp_end(1e-9)
         self.assertEqual(end, 21e-9)
@@ -215,7 +207,7 @@ class OutputStepTest(unittest.TestCase):
         )
 
     def test_its_roles_and_times_are_refused_where_they_mean_nothing(self) -> None:
-        held = Fixture(fixture_view(fixture_proto(_held())))
+        held = fixture(_held())
         for changed, error, why in (
             ({"stepped": "VOUT"}, RoleError, "VOUT is none of the outputs' ammeters"),
             ({"held": "VX"}, RoleError, "no voltage source 'VX'"),
@@ -357,78 +349,8 @@ def _run_program(
 ) -> tuple[output_step_pb2.OutputStep, Figure]:
     """Plans, simulates, extracts and shows `parameters` on `testbench`
     through `output_step_program`."""
-    (condition,) = nominal.resolve(_PDK)
-    fixture = fixture_proto(testbench)
-    view = fixture_view(fixture, _PDK.descriptor)
-    path = program(_PROGRAM)
-
-    def call(request: protocol_pb2.Request) -> protocol_pb2.Response:
-        requests = protocol_pb2.Requests(
-            views={"held": view},
-            requests=[request],
-        )
-        responses = run(path, requests)
-        if request.WhichOneof("call") in ("plan", "advance"):
-            compile_inputs = protocol_pb2.CompileInputs(
-                pdk=_PDK.descriptor,
-                fixtures={"held": fixture},
-                calls=[
-                    protocol_pb2.CompileCall(
-                        id=request.id,
-                        fixture="held",
-                        condition=condition_proto(condition),
-                    )
-                ],
-            )
-            responses = compile_responses(compile_inputs, responses)
-        (response,) = responses.responses
-        return response
-
-    planned = call(
-        protocol_pb2.Request(
-            id="plan",
-            parameters=pack(parameters),
-            fixture="held",
-            plan=protocol_pb2.Plan(),
-        )
-    )
-    assert planned.WhichOneof("outcome") == "planned", planned
-    ngspice, environment = kernel.ngspice()
-    results = [
-        simulation_result(
-            sim.session,
-            kernel.execute(
-                sim.request,
-                pdk_lib.models_root(_PDK),
-                ngspice,
-                environment,
-                timeout=60,
-            ),
-            fixture,
-            _PDK.descriptor,
-            sim.probes,
-        )
-        for sim in planned.planned.simulations
-    ]
-    extracted = call(
-        protocol_pb2.Request(
-            id="extract",
-            parameters=pack(parameters),
-            fixture="held",
-            extract=protocol_pb2.Extract(results=results),
-        )
-    )
-    assert extracted.WhichOneof("outcome") == "result", extracted
-    shown = call(
-        protocol_pb2.Request(
-            id="show",
-            parameters=pack(parameters),
-            fixture="held",
-            show=protocol_pb2.Show(results=results, result=extracted.result),
-        )
-    )
-    assert shown.WhichOneof("outcome") == "figure", shown
-    return unpack(extracted.result, output_step_pb2.OutputStep), shown.figure
+    packed, fig = shown(_PROGRAM, parameters, testbench)
+    return unpack(packed, output_step_pb2.OutputStep), fig
 
 
 def _assert_placed_markers_in_open(test: unittest.TestCase, fig: Figure) -> None:

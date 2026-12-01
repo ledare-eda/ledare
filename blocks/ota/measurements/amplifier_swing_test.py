@@ -26,13 +26,10 @@ from blocks.ota.measurements.amplifier_swing import AmplifierSwing
 from blocks.ota.measurements.amplifier_swing_pb2 import AmplifierSwingParameters
 from ledare.circuit import circuit_pb2
 from ledare.quantity.quantity import Quantity, value_in
-from ledare.schematic import parts
-from ledare.schematic.schematic import Netlist, ground
 from ledare.spec.measurements import figure, protocol_pb2
-from ledare.spec.measurements.framework.decode import fixture_view
-from ledare.spec.measurements.framework.protocol import fixture_proto
 from ledare.spec.measurements.measurement_type import Dc, Fixture, Result, Results
 from ledare.spec.measurements.roles_pb2 import Net, Source
+from ledare.spec.measurements.testing.testing import Netlist, fixture, ground, parts
 
 # The swept source's DC value, the common mode, and the output where the
 # curve crosses it.
@@ -52,9 +49,7 @@ def _fixture() -> Fixture:
     netlist.add("VIN", parts.vsource(_COMMON_MODE), p="inp", n="gnd")
     netlist.add("G1", parts.vccs(1e-3), p="gnd", n="out", cp="inp", cn="gnd")
     netlist.add("R1", parts.resistor(1e3), a="out", b="gnd")
-    return Fixture(
-        fixture_view(fixture_proto(netlist.build("amplifier", [ground("gnd")])))
-    )
+    return fixture(netlist.build("amplifier", [ground("gnd")]))
 
 
 def _parameters() -> AmplifierSwingParameters:

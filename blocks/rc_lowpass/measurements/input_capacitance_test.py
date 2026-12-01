@@ -16,7 +16,6 @@ from __future__ import annotations
 import math
 import os
 import unittest
-from collections.abc import Sequence
 
 from blocks.rc_lowpass.measurements.input_capacitance import InputCapacitance
 from blocks.rc_lowpass.measurements.input_capacitance_pb2 import (
@@ -24,28 +23,20 @@ from blocks.rc_lowpass.measurements.input_capacitance_pb2 import (
     InputCapacitanceResult,
 )
 from ledare.circuit import circuit_pb2
-from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
-from ledare.schematic import parts
-from ledare.schematic.schematic import Block, Netlist, ground
-from ledare.sim import kernel
-from ledare.spec.conditions import Condition, nominal
-from ledare.spec.measurements import protocol_pb2
-from ledare.spec.measurements.framework.compile_rust import compile_responses
-from ledare.spec.measurements.framework.decode import fixture_view, simulation_result
-from ledare.spec.measurements.framework.protocol import (
-    condition_proto,
-    fixture_proto,
-)
-from ledare.spec.measurements.harness import program, run
-from ledare.spec.measurements.measurement_type import Ac, Fixture
-from ledare.spec.measurements.protocol import (
-    pack,
-    unpack,
-)
+from ledare.spec.measurements.measurement_type import Ac
+from ledare.spec.measurements.protocol import unpack
 from ledare.spec.measurements.roles_pb2 import Source
+from ledare.spec.measurements.testing.testing import (
+    Block,
+    Netlist,
+    fixture,
+    ground,
+    measured,
+    parts,
+    planned,
+)
 
-_PDK = pdk_lib.load("gf180mcuD")
 _PROGRAM = os.environ["MEASUREMENT_PROGRAM_RLOCATION"]
 
 _R = 1e3
@@ -75,89 +66,16 @@ def _parameters() -> InputCapacitanceParameters:
     )
 
 
-def _call(
-    testbench: Block,
-    request: protocol_pb2.Request,
-    *,
-    condition: Condition | None = None,
-) -> protocol_pb2.Response:
-    """The program's response to `request`, of `testbench` as the fixture,
-    compiling `plan` and `advance` responses through the deck compiler."""
-    fixture = fixture_proto(testbench)
-    requests = protocol_pb2.Requests(
-        views={"rc": fixture_view(fixture, _PDK.descriptor)},
-        requests=[request],
-    )
-    responses = run(program(_PROGRAM), requests)
-    if request.WhichOneof("call") in ("plan", "advance"):
-        assert condition is not None
-        compile_inputs = protocol_pb2.CompileInputs(
-            pdk=_PDK.descriptor,
-            fixtures={"rc": fixture},
-            calls=[
-                protocol_pb2.CompileCall(
-                    id=request.id,
-                    fixture="rc",
-                    condition=condition_proto(condition),
-                )
-            ],
-        )
-        responses = compile_responses(compile_inputs, responses)
-    (response,) = responses.responses
-    return response
-
-
 def _measured(testbench: Block) -> InputCapacitanceResult:
     """The program planning its simulation, the solver simulating it and
     the program extracting the result from its."""
-    (condition,) = nominal.resolve(_PDK)
-    planned = _call(
-        testbench,
-        protocol_pb2.Request(
-            id="plan",
-            parameters=pack(_parameters()),
-            fixture="rc",
-            plan=protocol_pb2.Plan(),
-        ),
-        condition=condition,
-    )
-    ngspice, environment = kernel.ngspice()
-    fixture = fixture_proto(testbench)
-    results: Sequence[protocol_pb2.SimulationResult] = [
-        simulation_result(
-            simulation.session,
-            kernel.execute(
-                simulation.request,
-                pdk_lib.models_root(_PDK),
-                ngspice,
-                environment,
-                timeout=60,
-            ),
-            fixture,
-            _PDK.descriptor,
-            simulation.probes,
-        )
-        for simulation in planned.planned.simulations
-    ]
-    extracted = _call(
-        testbench,
-        protocol_pb2.Request(
-            id="extract",
-            parameters=pack(_parameters()),
-            fixture="rc",
-            extract=protocol_pb2.Extract(results=results),
-        ),
-    )
-    assert extracted.WhichOneof("outcome") == "result", extracted
-    return unpack(extracted.result, InputCapacitanceResult)
+    return unpack(measured(_PROGRAM, _parameters(), testbench), InputCapacitanceResult)
 
 
 class InputCapacitanceTest(unittest.TestCase):
     def test_its_plan_is_one_point_at_its_frequency(self) -> None:
-        planned = InputCapacitance().plan(
-            _parameters(), Fixture(fixture_view(fixture_proto(_rc())))
-        )
-        self.assertEqual(planned.analyses, (Ac(_FREQUENCY_HZ, _FREQUENCY_HZ, 1),))
+        plan = InputCapacitance().plan(_parameters(), fixture(_rc()))
+        self.assertEqual(plan.analyses, (Ac(_FREQUENCY_HZ, _FREQUENCY_HZ, 1),))
 
     def test_the_capacitance_of_an_rc(self) -> None:
         found = _measured(_rc())
@@ -169,17 +87,7 @@ class InputCapacitanceTest(unittest.TestCase):
 
     def test_a_source_of_another_phase_is_refused(self) -> None:
         # Its current's imaginary part would be another figure's.
-        (condition,) = nominal.resolve(_PDK)
-        response = _call(
-            _rc(phase_degrees=90.0),
-            protocol_pb2.Request(
-                id="plan",
-                parameters=pack(_parameters()),
-                fixture="rc",
-                plan=protocol_pb2.Plan(),
-            ),
-            condition=condition,
-        )
+        response = planned(_PROGRAM, _parameters(), _rc(phase_degrees=90.0))
         self.assertEqual(response.WhichOneof("outcome"), "error")
         self.assertIn("VIN drives no AC analysis of phase 0", response.error)
 

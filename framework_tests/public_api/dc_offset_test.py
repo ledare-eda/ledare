@@ -24,6 +24,7 @@ from ledare.spec.measurements import (
     protocol_pb2,
     roles_pb2,
 )
+from ledare.spec.measurements.testing import testing
 
 _PROGRAM = os.environ["MEASUREMENT_PROGRAM_RLOCATION"]
 _DESCRIPTION = os.environ["MEASUREMENT_DESCRIPTION_RLOCATION"]
@@ -183,6 +184,32 @@ class PublicApiMeasurementTest(unittest.TestCase):
         self.assertIsInstance(shown_response.figure, figure_pb2.Figure)
         self.assertEqual(len(shown_response.figure.panels), 1)
         self.assertEqual(shown_response.figure.panels[0].markers[0].field, "offset")
+
+    def test_simulated_through_testing_facade(self) -> None:
+        netlist = testing.Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("VIN", testing.parts.vsource(0.6), p="in", n="gnd")
+        netlist.add("R1", testing.parts.resistor(1e3), a="in", b="out")
+        netlist.add("R2", testing.parts.resistor(1e3), a="out", b="gnd")
+        bench = netlist.build("divider", [testing.ground("gnd")])
+
+        # DcOffset drives VIN to 0.6 + 0.2 = 0.8 V, so divider mid is 0.4 V,
+        # giving offset = 0.4 - 1.0 = -0.6 V.
+        packed, figure = testing.shown(_PROGRAM, _parameters(), bench)
+        result = protocol.unpack(packed, DcOffsetResult)
+        self.assertAlmostEqual(value_in(result.offset, "V"), -0.6, places=6)
+        self.assertEqual(len(figure.panels), 1)
+
+        # `call()` fills in the default fixture name when `request.fixture` is empty.
+        plan_resp = testing.call(
+            _PROGRAM,
+            bench,
+            protocol_pb2.Request(
+                id="plan",
+                parameters=protocol.pack(_parameters()),
+                plan=protocol_pb2.Plan(),
+            ),
+        )
+        self.assertEqual(plan_resp.WhichOneof("outcome"), "planned", plan_resp)
 
 
 if __name__ == "__main__":

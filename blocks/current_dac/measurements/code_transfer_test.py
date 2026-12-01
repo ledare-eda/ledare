@@ -23,12 +23,8 @@ from blocks.current_dac.measurements.code_transfer_pb2 import (
 )
 from ledare.circuit import circuit_pb2
 from ledare.quantity.quantity import Quantity, value_in
-from ledare.schematic import parts
-from ledare.schematic.schematic import Block, Netlist, ground
 from ledare.spec.measurements import figure, protocol_pb2
 from ledare.spec.measurements.figure_pb2 import CurveKind
-from ledare.spec.measurements.framework.decode import fixture_view
-from ledare.spec.measurements.framework.protocol import fixture_proto
 from ledare.spec.measurements.measurement_type import (
     Fixture,
     Op,
@@ -37,6 +33,13 @@ from ledare.spec.measurements.measurement_type import (
     RoleError,
 )
 from ledare.spec.measurements.roles_pb2 import Net, Source
+from ledare.spec.measurements.testing.testing import (
+    Block,
+    Netlist,
+    fixture,
+    ground,
+    parts,
+)
 
 _REFERENCE_A = 5e-6
 _SUPPLY_V = 3.3
@@ -83,7 +86,7 @@ def _fixture() -> Fixture:
     for net in ("outp", "outn", "ibias", *(c.lower() for c in _CONTROLS)):
         netlist.add("R" + net.upper(), parts.resistor(1e3), a=net, b="gnd")
     block: Block = netlist.build("fixture", [ground("gnd")])
-    return Fixture(fixture_view(fixture_proto(block)))
+    return fixture(block)
 
 
 def _parameters(controls: tuple[str, ...] = _CONTROLS) -> CodeTransferParameters:
