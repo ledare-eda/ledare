@@ -61,6 +61,7 @@ ledare_block(
     # The shapes that its diagram doesn't draw, which break DRC's width
     # rule and the tap distance (unfinished_edit.py).
     layout_edit = ":unfinished_edit",
+    layout_golden = "unfinished_layout_golden.txtpb",
     # Its least gate on each process: 0.36 by 0.28 um, as the rows draw it
     # on gf180mcuD, on 300 um of m1, about 8 of ANT.2's limit, with a stub
     # 220 nm wide, where m1's least is 230, and a well 8 um past its rows'
@@ -301,6 +302,7 @@ ledare_block(
     exceptions = "mismatched_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "mismatched.stk",
+    layout_golden = "mismatched_layout_golden.txtpb",
     parameters_files = _MISMATCHED_PARAMETERS,
     parameters_type = "ledare.tests.MinLengthParameters",
     schematic = "mismatched.schi.star",
@@ -409,6 +411,7 @@ ledare_block(
     exceptions = "mismatched_parent_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "mismatched_parent.stk",
+    layout_golden = "mismatched_parent_layout_golden.txtpb",
     # None of its own: its child's are all its parameters.
     parameters = {"gf180mcuD": {}},
     parameters_type = "ledare.tests.known_failure_test.MismatchedParentParameters",
@@ -2512,6 +2515,7 @@ ledare_variant(
     block = ":mismatched_parent",
     exceptions = ":mismatched_parent_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout_golden = "mismatched_parent_kept_layout_golden.txtpb",
     parameters = {"gf180mcuD": {}},
 )
 
@@ -3198,6 +3202,7 @@ ledare_block(
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "unfinished.stk",
     layout_edit = ":unfinished_edit",
+    layout_golden = "unfinished_file_layout_golden.txtpb",
     parameters = {
         "gf180mcuD": {
             "antenna": {"um": 2},
@@ -3241,6 +3246,7 @@ ledare_variant(
     block = ":unfinished_file",
     exceptions = ":unfinished_file_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout_golden = "unfinished_file_variant_layout_golden.txtpb",
     parameters = {
         "gf180mcuD": {
             "antenna": {"um": 300},

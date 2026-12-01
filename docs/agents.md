@@ -80,9 +80,10 @@ guides that apply to your task:
   `:<block>_<pdk>_parameters_view`, `:<block>_<pdk>_spec_view`,
   `:<block>_<pdk>_signoff_view`). See
   [writing_a_block.md](writing_a_block.md#looking-at-a-layout).
-- **Update layout goldens for intended drawing changes.** After an intentional
-  change to what a layout draws (or after adopting new parameters), update the
-  golden files with
+- **Update layout goldens where pinned.** Layout goldens are opt-in on
+  `ledare_block` and `ledare_variant` (`layout_golden = "<path>"`). After an
+  intentional change to what a pinned layout draws (or after adopting new
+  parameters), update its golden files with
   `bazel run @ledare//ledare/layout:golden_update -- <target_pattern>` (requires
   a `//:format` target in the calling workspace, which `golden_update` runs on
   the written files) or `bazel run <target> -- --update` followed by formatting

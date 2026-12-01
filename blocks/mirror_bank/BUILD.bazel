@@ -216,6 +216,7 @@ ledare_block(
     exceptions = "mirror_bank_exceptions.txtpb",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "mirror_bank.stk",
+    layout_golden = "mirror_bank_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.mirror_bank.MirrorBankParameters",
     requirements_files = {

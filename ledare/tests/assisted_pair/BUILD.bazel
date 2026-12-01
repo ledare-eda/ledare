@@ -41,6 +41,7 @@ ledare_block(
     exceptions = "assisted_pair_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "assisted_pair.stk",
+    layout_golden = "assisted_pair_layout_golden.txtpb",
     parameters_files = {pdk: "parameters/%s.txtpb" % pdk for pdk in _PDKS},
     parameters_type = "ledare.tests.assisted_pair.AssistedPairParameters",
     schematic = "assisted_pair.schi.star",

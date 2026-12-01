@@ -56,6 +56,7 @@ ledare_block(
     exceptions = "voltage_divider_exceptions.txtpb",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "voltage_divider.stk",
+    layout_golden = "voltage_divider_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.voltage_divider.VoltageDividerParameters",
     requirements_files = _REQUIREMENTS_FILES,
@@ -94,6 +95,7 @@ ledare_variant(
     block = ":voltage_divider",
     exceptions = "voltage_divider_exceptions.txtpb",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
+    layout_golden = "voltage_divider_units2_2_layout_golden.txtpb",
     parameters = {
         "gf180mcuD": {
             "bottom_units": 2,
@@ -135,6 +137,7 @@ ledare_block(
     exceptions = "voltage_divider_exceptions.txtpb",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "voltage_divider.stk.star",
+    layout_golden = "voltage_divider_procedural_layout_golden.txtpb",
     # Its routes keep no single cuts on either PDK, and the divider's
     # parameter files state none, as its diagram states its own.
     parameters_files = _PARAMETERS_FILES,
@@ -156,6 +159,7 @@ ledare_variant(
     block = ":voltage_divider_procedural",
     exceptions = "voltage_divider_exceptions.txtpb",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
+    layout_golden = "voltage_divider_units2_2_procedural_layout_golden.txtpb",
     parameters = {
         "gf180mcuD": {
             "bottom_units": 2,

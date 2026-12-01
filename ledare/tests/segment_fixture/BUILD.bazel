@@ -41,6 +41,7 @@ ledare_block(
     exceptions = "segments_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "segments.stk",
+    layout_golden = "segments_layout_golden.txtpb",
     parameters_files = {pdk: "parameters/%s.txtpb" % pdk for pdk in _PDKS},
     parameters_type = "ledare.tests.segment_fixture.SegmentsParameters",
     schematic = "segments.schi.star",

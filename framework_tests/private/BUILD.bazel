@@ -95,16 +95,39 @@ _GDS_FILES = [
     for pdk in pdks
 ]
 
-# Every block's layout, as a query finds them through the blocks' golden
+# Every block's layout, as a query finds them through the blocks' DRC
 # tests, which every layout has, as each block's suite of them gathers its
-# package's tests by their tag (//blocks:layout_golden_tests): what the
-# round trip holds `_GDS_LAYOUTS` to, so that a layout left out of it fails
-# the test rather than escape it.
+# package's tests by their tag (//blocks:drc_tests): what the round trip
+# holds `_GDS_LAYOUTS` to, so that a layout left out of it fails the test
+# rather than escape it.
 genquery(
     name = "gds_layouts",
     testonly = True,
-    expression = "kind(block_layout, deps(//blocks:layout_golden_tests))",
-    scope = ["//blocks:layout_golden_tests"],
+    expression = "kind(block_layout, deps(//blocks:drc_tests))",
+    scope = ["//blocks:drc_tests"],
+)
+
+# Every layout block and variant in `//blocks/...` opts into `layout_golden` so
+# Ledare's own example blocks keep pinning framework drawing behavior even
+# though `layout_golden` is optional for downstream projects.
+genquery(
+    name = "blocks_missing_layout_goldens",
+    testonly = True,
+    expression = "kind(block_layout, deps(//blocks:drc_tests)) - kind(block_layout, deps(//blocks:layout_golden_tests))",
+    scope = [
+        "//blocks:drc_tests",
+        "//blocks:layout_golden_tests",
+    ],
+)
+
+py_test(
+    name = "blocks_layout_goldens_test",
+    size = "small",
+    srcs = ["blocks_layout_goldens_test.py"],
+    args = ["$(rlocationpath :blocks_missing_layout_goldens)"],
+    data = [":blocks_missing_layout_goldens"],
+    python_version = PYTHON_VERSION,
+    deps = ["@rules_python//python/runfiles"],
 )
 
 # Every block's GDS, as gdstk drew it and as the PDK's fill filled it, read

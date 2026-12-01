@@ -2527,23 +2527,28 @@ See [writing_a_block.md](writing_a_block.md#looking-at-a-layout) for zooming in.
 
 ## Changing what layout code draws
 
-Golden files pin every block's layout, so that a change meant to draw the same
-shows that it does, and one meant to draw something else shows which layouts it
-changes:
+Golden files are opt-in on `ledare_block` and `ledare_variant`. Leave
+`layout_golden` unset to rely on `finish`, DRC, LVS, sign-off and post-layout
+specs without pinning geometry hashes. Set `layout_golden` when you want a
+change meant to draw the same to prove that it does (for example across a layout
+refactor, a frozen block, or a Ledare upgrade), and one meant to draw something
+else to show which layouts it changes:
 
-- `<block>_layout_golden.txtpb` in each block's package (or the path in
-  `ledare_block`'s `layout_golden` attribute), checked by
-  `:<block>_layout_golden`: the block's layout on every PDK of its parameters,
-  with the cells of the blocks it places, an entry per PDK, which the test reads
-  from what the block's layout action (`:<block>_<pdk>_layout`) drew, rather
-  than drawing it again; a variant's, `:<variant>_layout_golden`, alike
+- Set `layout_golden = "<block>_layout_golden.txtpb"` (or a path in a
+  subdirectory, such as `"golden/<block>_layout_golden.txtpb"`) on
+  `ledare_block` or `ledare_variant` to generate `:<block>_layout_golden` (or
+  `:<variant>_layout_golden`): the block's layout on every PDK of its
+  parameters, with the cells of the blocks it places, an entry per PDK, which
+  the test reads from what the block's layout action (`:<block>_<pdk>_layout`)
+  drew, rather than drawing it again
   ([Keeping another layout](writing_a_block.md#keeping-another-layout)).
 
-To include an SPDX notice in a layout golden, set `golden_spdx` on
-`ledare_block`, `ledare_variant` or `layout_golden_test`. The label names a
-`golden_spdx_header` target from `@ledare//ledare/layout/golden:spdx.bzl`, which
-takes `copyright_holder` and `license_identifier`. With the label omitted,
-`--update` writes the golden without an SPDX notice.
+To include an SPDX notice in a layout golden, set `golden_spdx` alongside
+`layout_golden` on `ledare_block` or `ledare_variant`, or on
+`layout_golden_test`. The label names a `golden_spdx_header` target from
+`@ledare//ledare/layout/golden:spdx.bzl`, which takes `copyright_holder` and
+`license_identifier`. With the label omitted, `--update` writes the golden
+without an SPDX notice.
 
 An entry is the SHA-256 of a layout's canonical form (`Drawing` in
 `ledare/layout/golden.proto`: every cell whole, its shapes, pins, placements and

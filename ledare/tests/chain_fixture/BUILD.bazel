@@ -47,6 +47,7 @@ ledare_block(
     exceptions = "exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "stage.stk",
+    layout_golden = "stage_layout_golden.txtpb",
     parameters = {pdk: {"w": {"um": 1}} for pdk in _PDKS},
     parameters_files = pdk_parameters_files(
         name = "stage_pdk_parameters",
@@ -72,6 +73,7 @@ ledare_variant(
     block = ":stage",
     exceptions = "exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout_golden = "stage_x2_layout_golden.txtpb",
     parameters = {pdk: {"w": {"um": 2}} for pdk in _PDKS},
 )
 
@@ -87,6 +89,7 @@ ledare_block(
     exceptions = "exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "chain.stk",
+    layout_golden = "chain_layout_golden.txtpb",
     parameters = {pdk: {} for pdk in _PDKS},
     parameters_type = "ledare.tests.chain_fixture.ChainParameters",
     schematic = "chain.schi.star",
@@ -112,6 +115,7 @@ ledare_block(
     exceptions = "exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "vias.stk",
+    layout_golden = "vias_layout_golden.txtpb",
     parameters = {pdk: {} for pdk in _PDKS},
     parameters_type = "ledare.tests.chain_fixture.ViasParameters",
     schematic = "vias.schi.star",

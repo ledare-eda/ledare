@@ -3624,12 +3624,13 @@ inspector, and compact sidebar strip leave under 300 px for the canvas, whereas
 ## Golden tests
 
 **A golden writer emits the SPDX notice supplied by its Bazel declaration.** The
-`golden_spdx` label is optional on a block, variant or golden test. This
-repository supplies notices from the same license policy that HawkEye checks. A
-downstream project can supply its own copyright holder and license or omit the
-label to write an unsigned golden. *Rejected:* choosing the notice from the
-destination path, since another project can use the same directory names with
-different licensing.
+`golden_spdx` label is optional on a block or variant that sets `layout_golden`,
+and on `layout_golden_test` (setting `golden_spdx` without `layout_golden` is
+refused at load time). This repository supplies notices from the same license
+policy that HawkEye checks. A downstream project can supply its own copyright
+holder and license or omit the label to write an unsigned golden. *Rejected:*
+choosing the notice from the destination path, since another project can use the
+same directory names with different licensing.
 
 **Golden hashes pin the blocks' layouts.** So that a change meant to draw the
 same, such as a refactoring, a deletion of code that no layout uses, or a port,
@@ -3749,26 +3750,44 @@ would differ all the same); dumping a Drawing as `text_format` prints it, a
 field per line (a diff shows the number that changed, such as `y0: 3765`,
 without its shape's layer or net).
 
-**A block's golden test pins the block's own parameters.** Each block with a
-layout has a golden test, `<block>_layout_golden`, made by `ledare_block` in its
-package: its layout on every PDK of its parameters, with the cells of the blocks
-it places, an entry per PDK, so that a reviewer reads its diff. Every use of a
-block is to depend on a declared target with the whole suite, the spec before
-and after layout, DRC, LVS, matching, symmetry and this golden (proposed in
-Commit d2ebd35f8), so a size that no target declares needn't draw, and what a
-layout draws at such sizes says nothing about the block. It is Ledare's to know
-(the next decision). A layout that a block keeps beside its own, the StrongARM's
-four tracks, is a variant's, which its parameters choose (blocks.md, "A block is
-its schematic, bench and spec, ..."), whose golden is a variant's; one of
-another kind, the double tail's procedural layout, is a block's of its own,
-whose golden is that block's (blocks.md, "The double tail's procedural layout is
-a block of its own, ..."). The test still recognises each layout's fingers
-(verification.md, "Every block's golden test recognises its layouts' fingers").
-*Rejected:* qualifying a block over a grid of its parameters, as a pcell is (the
-whole suite at every point, for sizes that nothing uses, or a grid that claims
-what only its points show); keeping size variants in the blocks' goldens, as
-they were (up to 86 entries a block, which no reviewer reads, which pin no claim
-about the block, and whose cost took up to 16 shards).
+**A block's golden test is opt-in via `layout_golden`, and pins the block's own
+parameters.** Setting `layout_golden = "<path>"` on `ledare_block` or
+`ledare_variant` creates `<name>_layout_golden` in its package: its layout on
+every PDK of its parameters, with the cells of the blocks it places, an entry
+per PDK, so that a reviewer reads its diff. Leaving `layout_golden` unset
+(`None`) omits `<name>_layout_golden` (and refuses `golden_spdx`). Within
+Ledare, pinning layouts across `blocks/` and framework tests is essential to
+verify that engine refactors, ports and lowering changes preserve geometry
+(`//framework_tests/private:blocks_layout_goldens_test` enforces that every
+layout target under `//blocks/...` sets `layout_golden`). For downstream
+projects that author blocks on top of Ledare, mandatory goldens mostly add
+ceremony, merge conflicts and churn on normal parameter/layout edits and Ledare
+upgrades when `finish`, DRC, LVS, matching, sign-off and post-layout specs
+already enforce the block's engineering contracts; opt-in `layout_golden` lets
+downstream teams pin specific frozen or refactored blocks without paying the
+cost everywhere. Every use of a block is to depend on a declared target with the
+whole suite, the spec before and after layout, DRC, LVS, matching and symmetry
+(proposed in Commit d2ebd35f8), so a size that no target declares needn't draw,
+and what a layout draws at such sizes says nothing about the block. It is
+Ledare's to know (the next decision). A layout that a block keeps beside its
+own, the StrongARM's four tracks, is a variant's, which its parameters choose
+(blocks.md, "A block is its schematic, bench and spec, ..."), whose golden is a
+variant's; one of another kind, the double tail's procedural layout, is a
+block's of its own, whose golden is that block's (blocks.md, "The double tail's
+procedural layout is a block of its own, ..."). When enabled, the test still
+recognises each layout's fingers (verification.md, "Every pinned layout golden
+test recognises its layouts' fingers"). *Rejected:* mandatory layout goldens on
+every `ledare_block` and `ledare_variant` (high ceremony and merge conflicts for
+downstream block authors); implicit opt-in by checking whether
+`<name>_layout_golden.txtpb` exists via `glob` (deleting or mistyping a golden
+file would silently disable the test); removing `layout_golden` from
+`ledare_block` and `ledare_variant` altogether (loses the fast path that reads
+the layout action's pre-drawn `Drawing` without redrawing, and removes opt-in
+pinning for frozen blocks); qualifying a block over a grid of its parameters, as
+a pcell is (the whole suite at every point, for sizes that nothing uses, or a
+grid that claims what only its points show); keeping size variants in the
+blocks' goldens, as they were (up to 86 entries a block, which no reviewer
+reads, which pin no claim about the block, and whose cost took up to 16 shards).
 
 **A golden test reads what it pins from the block's target, and a block's own
 reads what its layout actions drew.** A block's golden test, which

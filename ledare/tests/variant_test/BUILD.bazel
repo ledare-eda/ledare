@@ -52,6 +52,7 @@ ledare_block(
     exceptions = "sized_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "sized.stk",
+    layout_golden = "sized_layout_golden.txtpb",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
     parameters_type = "ledare.tests.variant_test.SizedParameters",
     requirements_files = {"gf180mcuD": "requirements/gf180mcuD.txtpb"},
@@ -82,10 +83,65 @@ ledare_variant(
     block = ":sized",
     exceptions = "sized_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout_golden = "sized_long_layout_golden.txtpb",
     parameters = {"gf180mcuD": {"l": {"um": 1}}},
     simulations = simulation_schedule(stages = 2),
     visibility = ["//ledare/tests/variant_test:__subpackages__"],
 )
+
+# A block and a variant with layouts that omit `layout_golden`: Ledare creates
+# no `<name>_layout_golden` target for them while still running every layout
+# check (DRC, LVS, matching, sign-off, post-layout spec).
+ledare_block(
+    name = "sized_unpinned",
+    exceptions = "sized_exceptions.txtpb",
+    layout = "sized.stk",
+    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
+    parameters_type = "ledare.tests.variant_test.SizedParameters",
+    requirements_files = {"gf180mcuD": "requirements/gf180mcuD.txtpb"},
+    schematic = "sized.schi.star",
+    spec = spec_of_data(
+        bench = "sized.bench",
+        descriptors = ":sized_descriptors",
+        parameters_type = "ledare.tests.variant_test.SizedParameters",
+        requirements_type = "ledare.tests.variant_test.SizedRequirements",
+        spec = "sized.spec",
+        types = [],
+    ),
+    deps = [
+        ":sized_py_pb2",
+        ":sized_schematic",
+        "//ledare/quantity",
+    ],
+)
+
+ledare_variant(
+    name = "sized_unpinned_variant",
+    block = ":sized_unpinned",
+    exceptions = "sized_exceptions.txtpb",
+    parameters = {"gf180mcuD": {"l": {"um": 1}}},
+)
+
+# Verify at load time that `layout_golden` controls target generation.
+[
+    fail("%s should not exist when layout_golden is omitted" % target)
+    for target in (
+        "sized_unpinned_layout_golden",
+        "sized_unpinned_layout_golden_arguments",
+        "sized_unpinned_variant_layout_golden",
+        "sized_unpinned_variant_layout_golden_arguments",
+    )
+    if existing_rule(target) != None
+]
+
+[
+    fail("%s should exist when layout_golden is set" % target)
+    for target in (
+        "sized_layout_golden",
+        "sized_long_layout_golden",
+    )
+    if existing_rule(target) == None
+]
 
 # What its `name` returns: the block's code, entry points, binaries and
 # stick diagram, and the variant's own label, files and schedule.

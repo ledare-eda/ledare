@@ -54,6 +54,7 @@ ledare_block(
     exceptions = "two_bit_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "units.stk.star",
+    layout_golden = "two_bit_layout_golden.txtpb",
     parameters = {
         "gf180mcuD": {
             "channel": {"nm": 4800},
@@ -91,6 +92,7 @@ ledare_block(
     exceptions = "turned_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "units.stk.star",
+    layout_golden = "turned_layout_golden.txtpb",
     parameters = {pdk: {
         "lower": "CB CA",
         "lower_turn": 90,

@@ -3,12 +3,12 @@
 
 """The checks of a block's and a variant's attributes that `ledare_block`
 and `ledare_variant` make when their BUILD file loads: the attributes
-keyed by process, from which they take the target's processes, and a
-parent's `children`. Each returns its problem, and the macro fails with it
-(ledare/ledare.bzl), so that block_attributes_bzl_test.bzl can call it,
-as a BUILD file that fails to load can't be a test's target. Each gives
-the first problem that it finds, as a later one may read a value of the
-wrong type.
+keyed by process, from which they take the target's processes, a parent's
+`children`, and `layout_golden` / `golden_spdx`. Each returns its problem,
+and the macro fails with it (ledare/ledare.bzl), so that
+block_attributes_bzl_test.bzl can call it, as a BUILD file that fails to
+load can't be a test's target. Each gives the first problem that it finds,
+as a later one may read a value of the wrong type.
 """
 
 load("//ledare/pdk:pdks.bzl", "PDKS")
@@ -93,4 +93,37 @@ def children_problem(name, children):
     for field, target in children.items():
         if type(field) != "string" or type(target) != "string":
             return "children: %s's children maps %r to %r: a field of its parameters, a message, is filled in by one block's target, its label" % (name, field, target)
+    return None
+
+def layout_golden_problem(name, has_layout, layout_golden, golden_spdx, variant = False):
+    """What is wrong with a target's `layout_golden` and `golden_spdx`.
+
+    A block or variant pins a layout golden only when it sets `layout_golden`
+    to the golden file's path within its package. Leaving it unset (`None`)
+    omits `:<name>_layout_golden`. `golden_spdx` applies only when
+    `layout_golden` is set.
+
+    Args:
+      name: The block's or variant's name.
+      has_layout: Whether the target has a layout.
+      layout_golden: Its `layout_golden`, or None.
+      golden_spdx: Its `golden_spdx`, or None.
+      variant: Whether it is a variant's.
+
+    Returns:
+      The problem, a sentence that names the attribute and the target, or
+      None where the attributes are well formed.
+    """
+    if layout_golden != None:
+        if type(layout_golden) != "string" or not layout_golden:
+            return "layout_golden: %s's layout_golden is %r, not the golden file's path within its package (e.g. \"%s_layout_golden.txtpb\")" % (name, layout_golden, name)
+        if not has_layout:
+            if variant:
+                return "layout_golden: %s states has_layout = False, so it has no layout, whose layout_golden this would be" % name
+            return "layout_golden: %s has no layout, whose golden this would be" % name
+    if golden_spdx != None:
+        if not has_layout:
+            return "golden_spdx: %s has no layout golden to write a notice into" % name
+        if layout_golden == None:
+            return "golden_spdx: %s sets golden_spdx without layout_golden; set `layout_golden = \"%s_layout_golden.txtpb\"` to pin a layout golden, or omit golden_spdx" % (name, name)
     return None

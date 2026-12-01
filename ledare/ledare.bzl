@@ -23,7 +23,7 @@ load("//ledare/spec:simulation.bzl", "RunnerPoolInfo", "SIGNOFF_PDK_ATTRS", "SYM
 load("//ledare/spec/runner:runner.bzl", "LedareSpecDataInfo", "hooks_spec", "spec_data", _spec_of_data = "spec_of_data")
 load("//ledare/tables:tables.bzl", "ledare_table")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
-load(":block_attributes.bzl", "children_problem", "processes_of")
+load(":block_attributes.bzl", "children_problem", "layout_golden_problem", "processes_of")
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
 load(":dependency_test.bzl", "no_dependency_test", "no_judging_test")
 load(":layout_file.bzl", "layout_problem")
@@ -4259,17 +4259,17 @@ def ledare_block(
       none without a layout, which the `name` of a block that names it as
       a child depends on. Manual.
 
-    * `name_layout_golden`: a test that what the layout draws from
-      the parameters on each PDK has the hashes in
-      `name_layout_golden.txtpb` (or `layout_golden`), and that the
-      transistors' fingers recognised in each layout are the schematic's (see
-      ledare/layout/fingers.py); `bazel run` it with `-- --update` to
-      write the file (which leaves a failure for fingers as it is). It
-      draws nothing: it reads the Drawing, cells and circuit that
-      `name_<pdk>_layout` wrote on each PDK. A rule writes its arguments
-      (`name_layout_golden_arguments`) from the LedareBlockInfo of `name`
-      and the layouts' LedareLayoutInfo. See `layout_golden_test`, and
-      "Changing what layout code draws" in docs/layout.md.
+    * `name_layout_golden` (only when `layout_golden` is set): a test that
+      what the layout draws from the parameters on each PDK has the hashes
+      in `layout_golden`, and that the transistors' fingers recognised in
+      each layout are the schematic's (see ledare/layout/fingers.py);
+      `bazel run` it with `-- --update` to write the file (which leaves a
+      failure for fingers as it is). It draws nothing: it reads the
+      Drawing, cells and circuit that `name_<pdk>_layout` wrote on each
+      PDK. A rule writes its arguments (`name_layout_golden_arguments`)
+      from the LedareBlockInfo of `name` and the layouts'
+      LedareLayoutInfo. See `layout_golden_test`, and "Changing what
+      layout code draws" in docs/layout.md.
 
     Args:
       name: Name of the block.
@@ -4470,12 +4470,13 @@ def ledare_block(
       deps: Further dependencies, e.g. the proto library of the block's
         parameters, and other blocks whose code its own uses, by their
         `name_schematic` (`_schematic_of`).
-      size: Size of the layout's golden test (default small), which reads
-        the layout that its layout action drew rather than drawing it. The
-        block's other tests, such as its children and purity tests, stay
-        small, and so do its spec tests and its layout's checks, which only
-        read their reports, whose actions have no deadline of their own. A
-        variant (`ledare_variant`) doesn't inherit it.
+      size: Size of the layout's golden test (default small), when
+        `layout_golden` is set; it reads the layout that its layout action
+        drew rather than drawing it. The block's other tests, such as its
+        children and purity tests, stay small, and so do its spec tests
+        and its layout's checks, which only read their reports, whose
+        actions have no deadline of their own. A variant (`ledare_variant`)
+        doesn't inherit it.
       shard_count: Shards of each spec check (default 1), each a build
         action on one CPU, with no deadline of its own (a command's outer
         timeout stops one that hangs; decisions/netlists_and_simulation.md,
@@ -4487,11 +4488,12 @@ def ledare_block(
         sessions are deduplicated before check sharding; every solve uses
         one CPU.
       visibility: Visibility of `name`, the block.
-      layout_golden: Golden file's path within the package (default
-        name_layout_golden.txtpb); may include a subdirectory. Only
-        with a `layout`.
+      layout_golden: Optional golden file path within the package (e.g.
+        `name_layout_golden.txtpb`, or in a subdirectory) to pin layout
+        hashes with `name_layout_golden`. Omit (`None`) to skip generating
+        a layout golden test. Only with a `layout`.
       golden_spdx: Optional label of a `golden_spdx_header` target whose
-        notice is written into the layout golden. Only with a `layout`.
+        notice is written into the layout golden. Only with `layout_golden`.
       subcell_depth: The levels of subcells that the block's stick diagram
         or procedural layout may nest (stick_format.md and
         procedural_layouts.md, "Subcells"), each a `def` of the diagram
@@ -4590,10 +4592,9 @@ def ledare_block(
     check_unsimulated(name, unsimulated, spec = bool(spec))
     check_estimates(name, processes, declined_estimates, estimate_overrides, spec = bool(spec), layout = has_layout)
     check_transient_figures(name, processes, transient_figures, layout = has_layout)
-    if layout_golden != None and not has_layout:
-        fail("layout_golden: %s has no layout, whose golden this would be" % name)
-    if golden_spdx != None and not has_layout:
-        fail("golden_spdx: %s has no layout golden to write a notice into" % name)
+    golden_problem = layout_golden_problem(name, has_layout, layout_golden, golden_spdx)
+    if golden_problem:
+        fail(golden_problem)
 
     # The levels of a stick diagram's or a procedural layout's subcells,
     # which its layout targets' chains declare (`_block`, which refuses a
@@ -4823,7 +4824,7 @@ def ledare_block(
         layout_files = ["%s/%s" % (package, layout)] if layout else [],
         spec = bool(spec),
         measurement_types = ":" + name + "_measurement_types" if spec else None,
-        golden = layout_golden or name + "_layout_golden.txtpb",
+        golden = layout_golden,
         golden_spdx = golden_spdx,
         size = size,
         shard_count = shard_count,
@@ -4970,8 +4971,8 @@ def ledare_variant(
     `name_qualification_table`, which render its tables and interactive views,
     and `name_sweep`, with `name_measurement_types`, its block's, and
     for a block with a layout, the layout's and its
-    checks, the spec after layout, `name_<pdk>_gds` and
-    `name_layout_golden`; see `ledare_block`), but none of a block's code:
+    checks, the spec after layout, `name_<pdk>_gds` and, when
+    `layout_golden` is set, `name_layout_golden`; see `ledare_block`), but none of a block's code:
     no `name_code`, binaries or purity test. Which they are is chosen when
     BUILD files load, and a variant's can't read its block's, so a variant
     of a block without a layout states `has_layout = False`; its parameters
@@ -5041,9 +5042,10 @@ def ledare_variant(
         block's.
       transient_figures: As `ledare_block`'s, for the variant: not the
         block's, as each is a claim about the variant's sizes and use.
-      size: Size of the variant's layout's golden test (default small), as
-        `ledare_block`'s `size` says. It isn't inherited from the block: a
-        variant of a block that needs another states it too.
+      size: Size of the variant's layout's golden test (default small), when
+        `layout_golden` is set, as `ledare_block`'s `size` says. It isn't
+        inherited from the block: a variant of a block that needs another
+        states it too.
       shard_count: Shards of each spec check (default 1), as
         `ledare_block`'s `shard_count` says.
       simulations: simulation_schedule(...) options for the spec checks'
@@ -5051,11 +5053,13 @@ def ledare_variant(
         whole schedule: what they leave out is Ledare's default, not the
         block's.
       visibility: Visibility of `name`, the variant.
-      layout_golden: Golden file's path within the package (default
-        name_layout_golden.txtpb); may include a subdirectory. Not
-        with `has_layout = False`.
+      layout_golden: Optional golden file path within the package (e.g.
+        `name_layout_golden.txtpb`, or in a subdirectory) to pin layout
+        hashes with `name_layout_golden`. Omit (`None`) to skip generating
+        a layout golden test. Not with `has_layout = False`.
       golden_spdx: Optional label of a `golden_spdx_header` target whose
-        notice is written into this variant's layout golden.
+        notice is written into this variant's layout golden. Only with
+        `layout_golden`.
       exceptions: As `ledare_block`'s, for the variant; where it shares its
         block's file, the file names both targets.
       unfinished: As `ledare_block`'s, for the variant: processes on which
@@ -5079,11 +5083,9 @@ def ledare_variant(
     check_unsimulated(name, unsimulated)
     check_estimates(name, processes, declined_estimates, estimate_overrides, layout = has_layout)
     check_transient_figures(name, processes, transient_figures, layout = has_layout)
-    if not has_layout:
-        if layout_golden != None:
-            fail("layout_golden: %s states has_layout = False, so it has no layout, whose layout_golden this would be" % name)
-        if golden_spdx != None:
-            fail("golden_spdx: %s has no layout golden to write a notice into" % name)
+    golden_problem = layout_golden_problem(name, has_layout, layout_golden, golden_spdx, variant = True)
+    if golden_problem:
+        fail(golden_problem)
     package = native.package_name()
     library, library_visibility = _library(
         name,
@@ -5217,7 +5219,7 @@ def ledare_variant(
         processes = processes,
         layout = has_layout,
         measurement_types = ":" + name + "_measurement_types",
-        golden = layout_golden or name + "_layout_golden.txtpb",
+        golden = layout_golden,
         golden_spdx = golden_spdx,
         size = size,
         shard_count = shard_count,
@@ -7720,7 +7722,8 @@ def _block_checks(
         another package can't read it there, so a variant's states it of
         its block (`has_layout`), which the variant's parameters and
         requirements check against the block's LedareBlockInfo.
-      golden: The golden file's path in the package.
+      golden: Optional golden file path in the package, or None to omit
+        `name_layout_golden`.
       golden_spdx: The optional label of its SPDX notice.
       size: The size of the layout's golden test, as `ledare_block`'s
         `size` says.
@@ -8185,10 +8188,11 @@ def _block_checks(
         ],
     )
 
-    # Golden hashes of what the layout draws from the parameters
-    # on every PDK, which the layout actions drew; see "Changing what
-    # layout code draws" in docs/layout.md.
-    if layout:
+    # Golden hashes of what the layout draws from the parameters on every
+    # PDK, which the layout actions drew, when the target opts in via
+    # `layout_golden`; see "Changing what layout code draws" in
+    # docs/layout.md.
+    if layout and golden:
         _block_golden_test(
             name = name + "_layout_golden",
             block = block,

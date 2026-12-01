@@ -532,11 +532,11 @@ for exploring. Its DRC column counts mandatory rule violations. A sweep does not
 gate guideline findings: it varies parameters before a block has decided which
 output counts and reasons to accept, and it does not carry the block's sign-off
 table or its acceptance list. Adopting a variant requires the block's tests,
-which judge and publish the guideline findings and fail on undeclined ones. One
-of those tests, `:strongarm_layout_golden`, pins the layout that the parameter
-files draw, so it fails if the variant draws another layout. Then update the
-block's golden file and commit it with the parameters, so that the diff shows
-which layouts changed (see
+which judge and publish the guideline findings and fail on undeclined ones. If
+the block pins a layout golden (`layout_golden`), `:strongarm_layout_golden`
+pins the layout that the parameter files draw, so it fails if the variant draws
+another layout. Then update the block's golden file and commit it with the
+parameters, so that the diff shows which layouts changed (see
 [Changing what layout code draws](layout.md#changing-what-layout-code-draws)):
 
 ```sh

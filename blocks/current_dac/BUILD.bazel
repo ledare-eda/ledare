@@ -306,6 +306,7 @@ ledare_block(
     exceptions = "current_dac_exceptions.txtpb",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "current_dac.stk",
+    layout_golden = "current_dac_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.current_dac.CurrentDacParameters",
     requirements_files = {

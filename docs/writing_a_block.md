@@ -17,7 +17,8 @@ blocks/inverter/
   inverter.schi           schematic, drawn
   inverter.stk            layout, a stick diagram
   inverter_layout_golden.txtpb
-                          hashes of what its layout draws
+                          optional hashes of what its layout draws (when
+                          `layout_golden` is set)
   inverter.bench          measurements, as data
   inverter.spec           what it must do, as tests, as data
   parameters/sky130A.txtpb
@@ -1803,31 +1804,31 @@ you judge the column wrong for a block at 125 °C, override it. A variant's are
 its own, and a parent's spec follows the parent's alone, also for its children's
 devices.
 
-Once for all PDKs, `:inverter_layout_golden` checks that what the layout draws
-from the parameters on each PDK has the hashes in
-`inverter_layout_golden.txtpb`, an entry per PDK: the block's own parameters
-only, as a size that no target declares needn't draw. It draws nothing itself:
-it reads what the layout action, `:inverter_<pdk>_layout`, drew. It also
-recognises the transistors' fingers in each layout it reads, from the shapes
-(`ledare/signoff/cells/tree_fingers.rs`), and fails if they aren't the
-schematic's devices'. A new block writes that file with
-`bazel run //blocks/inverter:inverter_layout_golden -- --update`, and a change
-that draws something else updates it (see
+Layout golden tests are opt-in. Set
+`layout_golden = "inverter_layout_golden.txtpb"` (or a path in a subdirectory
+such as `"golden/inverter_layout_golden.txtpb"`) on `ledare_block` to generate
+`:inverter_layout_golden` once for all PDKs; leave `layout_golden` unset to omit
+it. When enabled, `:inverter_layout_golden` checks that what the layout draws
+from the parameters on each PDK has the hashes in that file, an entry per PDK:
+the block's own parameters only, as a size that no target declares needn't draw.
+It draws nothing itself: it reads what the layout action,
+`:inverter_<pdk>_layout`, drew. It also recognises the transistors' fingers in
+each layout it reads, from the shapes (`ledare/signoff/cells/tree_fingers.rs`),
+and fails if they aren't the schematic's devices'. Write or refresh that file
+with `bazel run //blocks/inverter:inverter_layout_golden -- --update` (creating
+its parent directory when needed; see
 [Changing what layout code draws](layout.md#changing-what-layout-code-draws)).
-Set `layout_golden = "golden/inverter_layout_golden.txtpb"` on `ledare_block` to
-keep the file in a subdirectory; the test and update command use that path,
-creating its directory when needed. Another layout that the block keeps is a
-variant's, whose golden is its own (see
-[Keeping another layout](#keeping-another-layout)). These targets are private to
-the block's package; elsewhere, the layout is `:inverter_sky130A_gds`. If a
-block meets its spec in the schematic but not after layout on a PDK, it lists
-each expectation that falls short under `postlayout` in its exceptions file and
-names that PDK in `unfinished` in `BUILD.bazel` (above): its
-`:<block>_<pdk>_postlayout` test passes when exactly those fall short, so its
-other requirements stay checked, and it isn't tagged manual; but the block is
-unfinished, so `:<block>_<pdk>_gds` and `:<block>` fail to build, naming its
-exceptions file. Every block also gets `:inverter_sweep`, for exploring its
-parameters (see [sweeps.md](sweeps.md)).
+Another layout that the block keeps is a variant's, which opts into its own
+golden when desired (see [Keeping another layout](#keeping-another-layout)).
+These targets are private to the block's package; elsewhere, the layout is
+`:inverter_sky130A_gds`. If a block meets its spec in the schematic but not
+after layout on a PDK, it lists each expectation that falls short under
+`postlayout` in its exceptions file and names that PDK in `unfinished` in
+`BUILD.bazel` (above): its `:<block>_<pdk>_postlayout` test passes when exactly
+those fall short, so its other requirements stay checked, and it isn't tagged
+manual; but the block is unfinished, so `:<block>_<pdk>_gds` and `:<block>` fail
+to build, naming its exceptions file. Every block also gets `:inverter_sweep`,
+for exploring its parameters (see [sweeps.md](sweeps.md)).
 
 Each PDK's parameters, as the block's targets use them, are
 `:inverter_sky130A_parameters`: the parameter file, with what `ledare_block`
@@ -2017,7 +2018,8 @@ Name a variant by what it is (`current_mirror_ratio1`, `inverter_x3`). Its
 targets are its block's, named after it: `:current_mirror_ratio1`, which a
 parent depends on as on a block, its spec tests before and after layout on each
 PDK, its layout and DRC, LVS, symmetry, matching and children tests, its GDS,
-golden test and sweep, but no purity test, as it has no sources.
+its sweep, and (when `layout_golden` is set) its golden test, but no purity
+test, as it has no sources.
 
 - **Merge order.** It takes the same four attributes as `ledare_block`, keyed by
   process. Per process, the block's built parameters come first, then the
@@ -2090,14 +2092,14 @@ golden test and sweep, but no purity test, as it has no sources.
   )
   ```
 
-- **Its own facts.** A variant states its own `size`, `shard_count`,
-  `exceptions`, `unfinished`, `unsimulated`, `declined_estimates`,
-  `estimate_overrides` and `transient_figures`, with Ledare's defaults (it may
-  name its block's `exceptions` file when that file names both targets): no
-  entry is inherited from the block, as each reason is a claim about sizes, or a
-  use, that may not hold at the variant's. `unfinished` makes its `name` fail to
-  build, as a block's. Its simulations' schedule is its block's, unless it
-  states `simulations`, which then replaces it.
+- **Its own facts.** A variant states its own `layout_golden`, `golden_spdx`,
+  `size`, `shard_count`, `exceptions`, `unfinished`, `unsimulated`,
+  `declined_estimates`, `estimate_overrides` and `transient_figures`, with
+  Ledare's defaults (it may name its block's `exceptions` file when that file
+  names both targets): no entry is inherited from the block, as each reason is a
+  claim about sizes, or a use, that may not hold at the variant's. `unfinished`
+  makes its `name` fail to build, as a block's. Its simulations' schedule is its
+  block's, unless it states `simulations`, which then replaces it.
 
 - **Its block has a spec.** A variant's checks are those of a block with a spec,
   so a variant of one without fails to build, saying so.

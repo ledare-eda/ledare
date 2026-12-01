@@ -510,8 +510,12 @@ unchanged. [Details](decisions/layout_library.md#the-layout-library);
 before a search chooses them.** Intent can supply the requirement while a
 physical model is missing. [Details](decisions/layout_library.md#techniques).
 
-**Golden hashes pin what layout code draws.** A change intended to draw the same
-must preserve them; an intended drawing change updates them for review. A
+**Golden hashes pin what layout code draws where opted in.** `layout_golden` is
+optional on `ledare_block` and `ledare_variant`, so downstream block projects
+aren't forced to maintain geometry hashes alongside DRC, LVS, sign-off and
+post-layout specs, while Ledare's own blocks under `blocks/` and its framework
+tests pin them explicitly. A change intended to draw the same must preserve
+pinned golden hashes; an intended drawing change updates them for review. A
 block's checks read what its layout action drew, so that they judge the same
 cells without drawing them again.
 [Details](decisions/layout_library.md#golden-tests).

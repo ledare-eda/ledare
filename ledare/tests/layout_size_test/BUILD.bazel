@@ -25,6 +25,7 @@ ledare_block(
     exceptions = "measured_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "measured.stk",
+    layout_golden = "measured_layout_golden.txtpb",
     parameters_files = pdk_parameters_files(
         name = "measured_pdk_parameters",
         fields = {"l": "device.core.min_length"},

@@ -328,6 +328,7 @@ ledare_block(
     exceptions = "transistor_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "transistor.stk",
+    layout_golden = "transistor_layout_golden.txtpb",
     parameters = {"sky130A": {
         "l": {"um": 0.15},
         "w": {"um": 0.42},

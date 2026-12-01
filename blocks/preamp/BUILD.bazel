@@ -57,6 +57,7 @@ ledare_block(
     exceptions = "preamp_exceptions.txtpb",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "preamp.stk",
+    layout_golden = "preamp_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.preamp.PreampParameters",
     # What the SAR ADC states about the preamplifier in front of its

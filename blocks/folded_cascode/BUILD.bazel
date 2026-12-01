@@ -66,6 +66,7 @@ ledare_block(
     exceptions = "folded_cascode_exceptions.txtpb",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "folded_cascode.stk",
+    layout_golden = "folded_cascode_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.folded_cascode.FoldedCascodeParameters",
     # What the SAR ADC states about the switched-capacitor stage in front
