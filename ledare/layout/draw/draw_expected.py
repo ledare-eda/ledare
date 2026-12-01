@@ -188,7 +188,7 @@ def placed_summary(
             expectation_pb2.Tally(name=c.step, count=len(c.problems))
             for c in placed.checked
         ],
-        refusal=normalized(placed.refusal),
+        refusal=normalized(placed.refusal.encode()),
         terminal=placed.terminal,
     )
 

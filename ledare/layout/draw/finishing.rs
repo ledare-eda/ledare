@@ -318,7 +318,7 @@ fn checking(
             steps.pad_passes = Some(Vec::new());
         }
         let name = steps.name.clone();
-        let ended = finish_order::finish(name.as_bytes(), steps);
+        let ended = finish_order::finish(&name, steps);
         let pad_passes = steps.pad_passes.take().unwrap_or_default();
         let written = ended.is_ok().then(|| steps.written());
         let mut checked = Checked {
@@ -548,7 +548,7 @@ impl Finish for Finishing<'_, '_> {
         })
     }
 
-    fn run(&mut self, step: Step) -> Result<Vec<Vec<u8>>, Stop> {
+    fn run(&mut self, step: Step) -> Result<Vec<String>, Stop> {
         self.at = step.0;
         if finish_order::RECORDS.contains(&step) {
             self.record(step.0)?;
@@ -561,15 +561,15 @@ impl Finish for Finishing<'_, '_> {
             .find(|s| *s == step.0)
             .unwrap_or("");
         self.found.push((name, found.clone()));
-        Ok(found.into_iter().map(String::into_bytes).collect())
+        Ok(found)
     }
 
-    fn description(&mut self) -> Result<Vec<u8>, Stop> {
-        Ok(self.drawing.rows.descriptions.join("\n").into_bytes())
+    fn description(&mut self) -> Result<String, Stop> {
+        Ok(self.drawing.rows.descriptions.join("\n"))
     }
 
-    fn refuse(&mut self, text: Vec<u8>) -> Stop {
-        Stop::Refused(String::from_utf8_lossy(&text).into_owned())
+    fn refuse(&mut self, text: String) -> Stop {
+        Stop::Refused(text)
     }
 }
 

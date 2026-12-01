@@ -2215,7 +2215,7 @@ class LoweringTest(_Expected):
         found = self.assertCheckedAlike(argv)
         assert found.placed is not None, found
         self.assertEqual(found.placed.terminal, "refuse")
-        self.assertIn(b"held states no area of its own", found.placed.refusal)
+        self.assertIn("held states no area of its own", found.placed.refusal)
         found = self.assertRefusedWholeAlike(argv)
         self.assertIn(b"held states no area of its own", found.stderr)
 
