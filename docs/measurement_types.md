@@ -500,9 +500,22 @@ planned simulation's raw solver results into a decoded `SimulationResult`
 
 For unit tests that live beside a custom measurement type, depend on Ledare's
 `testonly` measurement-testing facade
-(`@ledare//ledare/spec/measurements/testing`) and pass the measurement's
-`$(rlocationpath :<name>_program)` through an environment variable such as
-`MEASUREMENT_PROGRAM_RLOCATION`:
+(`@ledare//ledare/spec/measurements/testing`), list the measurement's program in
+the test's `data`, and pass its `$(rlocationpath :<name>_program)` through an
+environment variable such as `MEASUREMENT_PROGRAM_RLOCATION`:
+
+```starlark
+py_test(
+    name = "<name>_test",
+    srcs = ["<name>_test.py"],
+    data = [":<name>_program"],
+    env = {"MEASUREMENT_PROGRAM_RLOCATION": "$(rlocationpath :<name>_program)"},
+    deps = [
+        ":<name>_library",
+        "@ledare//ledare/spec/measurements/testing",
+    ],
+)
+```
 
 ```python
 from ledare.spec.measurements.testing import testing
