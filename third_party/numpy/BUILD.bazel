@@ -27,6 +27,7 @@ rust_library(
         "numpy_tests.rs",
     ],
     crate_root = "numpy.rs",
+    edition = "2024",
     package_metadata = [
         ":license",
         "//LICENSES:apache_2_0",
@@ -38,12 +39,14 @@ rust_library(
     name = "statistics",
     srcs = ["statistics.rs"],
     crate_name = "numpy_statistics",
+    edition = "2024",
 )
 
 rust_library(
     name = "size",
     srcs = ["size.rs"],
     crate_name = "numpy_size",
+    edition = "2024",
 )
 
 license_check(name = "license_query")

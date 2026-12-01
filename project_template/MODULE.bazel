@@ -1,0 +1,8 @@
+module(name = "my_project")
+
+bazel_dep(name = "ledare")
+git_override(
+    module_name = "ledare",
+    branch = "main",
+    remote = "git@github.com:ledare-eda/ledare.git",
+)

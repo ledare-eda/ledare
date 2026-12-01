@@ -48,6 +48,7 @@ py_test(
     name = "testing_test",
     size = "small",
     srcs = ["testing_test.py"],
+    python_version = "3.12",
     deps = [
         ":schematic",
         ":testing",
@@ -62,6 +63,7 @@ py_test(
     name = "schematic_test",
     size = "small",
     srcs = ["schematic_test.py"],
+    python_version = "3.12",
     deps = [
         ":parts",
         ":schematic",
@@ -81,6 +83,7 @@ py_test(
     name = "dummy_switch_test",
     size = "small",
     srcs = ["dummy_switch_test.py"],
+    python_version = "3.12",
     deps = [
         ":schematic",
         "//ledare:units",

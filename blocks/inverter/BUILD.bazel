@@ -124,6 +124,7 @@ py_test(
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
     ],
+    python_version = "3.12",
     deps = [
         ":inverter",
         ":inverter_parameters",
@@ -183,6 +184,7 @@ rust_test(
         "//ledare/spec/measurements/library:logic_transfer_description",
         "//ledare/spec/measurements/library:propagation_delay_description",
     ],
+    edition = "2024",
     env = {
         "BENCH": "$(rlocationpath inverter.bench)",
         "CIRCUIT": "$(rlocationpath :inverter_gf180mcuD_schematic_circuit.binpb)",

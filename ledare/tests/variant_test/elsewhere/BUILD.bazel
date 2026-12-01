@@ -45,6 +45,7 @@ py_test(
         ":sized_wide_gf180mcuD_requirements_binary",
         ":sized_wide_gf180mcuD_requirements_file_binary",
     ],
+    python_version = "3.12",
     deps = [
         ":sized_wide_parameters",
         "//ledare:units",

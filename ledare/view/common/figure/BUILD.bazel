@@ -23,6 +23,7 @@ rust_library(
     srcs = ["lib.rs"],
     compile_data = ["figure.css"],
     crate_name = "view_figure",
+    edition = "2024",
 )
 
 # The renderer's ES modules, bundled into the script of each view that

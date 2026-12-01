@@ -44,6 +44,7 @@ rust_library(
         ":schematic_view_bundle",
     ],
     crate_name = "schematic_view",
+    edition = "2024",
     rustc_env = {
         "SCHEMATIC_VIEW_SCRIPT": "$(execpath :schematic_view_bundle)",
     },
@@ -67,6 +68,7 @@ rust_library(
 rust_binary(
     name = "schematic_view",
     srcs = ["schematic_view.rs"],
+    edition = "2024",
     deps = [":schematic_view_library"],
 )
 
@@ -76,6 +78,7 @@ rust_binary(
     name = "scene_view_fixture",
     testonly = True,
     srcs = ["scene_view_fixture.rs"],
+    edition = "2024",
     deps = [
         ":schematic_view_library",
         "//ledare/schematic/geometry:scene_rust_proto",
@@ -90,6 +93,7 @@ rust_binary(
     name = "part_kinds_fixture",
     testonly = True,
     srcs = ["part_kinds_fixture.rs"],
+    edition = "2024",
     deps = [
         ":schematic_view_library",
         "//ledare/schematic/geometry",
@@ -111,6 +115,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":schematic_view_library",
+    edition = "2024",
     # The tests' own: a declared port's `ledare.Port`, which the library
     # reads through its declarations and never names.
     deps = ["//ledare/circuit:circuit_rust_proto"],

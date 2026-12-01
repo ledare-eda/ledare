@@ -86,6 +86,7 @@ rust_test(
         "//ledare/spec/measurements/library:comparator_offset_description",
         "//ledare/spec/measurements/library:regeneration_offset_description",
     ],
+    edition = "2024",
     env = {
         "BENCH": "$(rlocationpath double_tail.bench)",
         "CIRCUIT": "$(rlocationpath :double_tail_gf180mcuD_schematic_circuit.binpb)",
@@ -196,6 +197,7 @@ py_test(
         ":double_tail_%s_cells.binpb" % pdk
         for pdk in _PARAMETERS_FILES
     ] + _DIAGRAM_DATA + ["//ledare/layout/draw"],
+    python_version = "3.12",
     deps = [
         ":double_tail",
         ":double_tail_parameters",
@@ -379,6 +381,7 @@ py_test(
         for pdk in _PARAMETERS_FILES
         for kind in ("cells", "circuit")
     ] + ["//ledare/layout/draw"],
+    python_version = "3.12",
     deps = [
         ":double_tail",
         ":double_tail_procedural_parameters",
@@ -410,6 +413,7 @@ py_test(
         "double_tail_sky130A_lvs_report.binpb",
     ],
     main = "double_tail_coupling_test.py",
+    python_version = "3.12",
     deps = [
         ":bench_calls",
         ":double_tail",
@@ -522,6 +526,7 @@ py_binary(
     srcs = ["double_tail_inspection.py"],
     args = _SCRIPT_ARGUMENTS + _DIAGRAM_ARGUMENTS + ["--draw=$(rlocationpath //ledare/layout/draw:draw)"],
     data = _SCRIPT_DATA + _DIAGRAM_DATA + ["//ledare/layout/draw"],
+    python_version = "3.12",
     deps = [
         ":double_tail",
         ":double_tail_parameters",

@@ -141,6 +141,7 @@ rust_test(
         ":current_mirror_gf180mcuD_schematic_circuit.binpb",
         "//ledare/spec/measurements/library:operating_point_description",
     ],
+    edition = "2024",
     env = {
         "BENCH": "$(rlocationpath current_mirror.bench)",
         "CIRCUIT": "$(rlocationpath :current_mirror_gf180mcuD_schematic_circuit.binpb)",

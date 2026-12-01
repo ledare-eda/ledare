@@ -25,6 +25,7 @@ rust_library(
     ],
     crate_name = "signoff_program",
     crate_root = "program.rs",
+    edition = "2024",
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         "//ledare:os_error_rust",
@@ -61,6 +62,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":program_rust",
+    edition = "2024",
 )
 
 # The program of the sign-off checks' report action (layout.bzl's
@@ -73,6 +75,7 @@ rust_binary(
     srcs = ["main.rs"],
     data = ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS] +
            ["//ledare/pdk:%s_model_bins_binpb" % pdk for pdk in PDKS],
+    edition = "2024",
     deps = [
         ":program_rust",
         "//ledare:runfiles_rust",
@@ -103,6 +106,7 @@ py_test(
            ["//ledare/pdk:%s_signoff_answers" % pdk for pdk in PDKS] +
            ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS] +
            ["//ledare/pdk:%s_model_bins_binpb" % pdk for pdk in PDKS],
+    python_version = "3.12",
     deps = [
         "//ledare:runfiles",
         "//ledare/circuit:circuit_py_pb2",

@@ -31,6 +31,7 @@ buffa_rust_library(
 rust_library(
     name = "dealt_mc",
     srcs = ["dealt_mc.rs"],
+    edition = "2024",
     deps = ["//ledare/sim/compile:session_buffa_proto"],
 )
 
@@ -42,6 +43,7 @@ rust_library(
         "tests.rs",
     ],
     crate_name = "pool_gate",
+    edition = "2024",
     deps = [
         ":dealt_mc",
         ":gate_rust_proto",
@@ -64,6 +66,7 @@ rust_library(
 rust_binary(
     name = "pool_gate",
     srcs = ["main.rs"],
+    edition = "2024",
     tags = ["manual"],
     deps = [":pool_gate_lib"],
 )
@@ -75,6 +78,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":pool_gate_lib",
+    edition = "2024",
 )
 
 license_check(name = "license_query")

@@ -27,6 +27,7 @@ rust_library(
         "stream.rs",
         "tests.rs",
     ],
+    edition = "2024",
     deps = ["@gds_crates//:gdsii"],
 )
 
@@ -43,6 +44,7 @@ rust_test(
     # The test's alone, so that a new cells.gds compiles only the test.
     compile_data = ["testdata/cells.gds"],
     crate = ":gds",
+    edition = "2024",
 )
 
 # What gdstk held of a GDS that it read and wrote of what it held: its
@@ -56,6 +58,7 @@ rust_library(
         "gdstk_held_tests.rs",
     ],
     crate_root = "gdstk_held.rs",
+    edition = "2024",
     deps = [
         ":gds",
         "//third_party/gdstk:gdsii",
@@ -67,6 +70,7 @@ rust_test(
     size = "small",
     args = ["--test-threads=1"],
     crate = ":gdstk_held",
+    edition = "2024",
 )
 
 # Prints what in each GDS file that its arguments name the tools would
@@ -75,6 +79,7 @@ rust_test(
 rust_binary(
     name = "gds_check",
     srcs = ["gds_check.rs"],
+    edition = "2024",
     deps = [":gds"],
 )
 
@@ -84,6 +89,7 @@ rust_binary(
 py_binary(
     name = "write_cells",
     srcs = ["write_cells.py"],
+    python_version = "3.12",
     tags = ["manual"],
     visibility = ["//visibility:private"],
     deps = ["@pypi//gdstk"],

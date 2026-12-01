@@ -42,6 +42,7 @@ rust_library(
     name = "column_order",
     srcs = ["column_order.rs"],
     crate_name = "superlu_order",
+    edition = "2024",
 )
 
 license_check(name = "license_query")

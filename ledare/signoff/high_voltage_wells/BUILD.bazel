@@ -47,6 +47,7 @@ rust_library(
     ],
     crate_name = "signoff_high_voltage_wells",
     crate_root = "high_voltage_wells.rs",
+    edition = "2024",
     visibility = ["//visibility:private"],
     deps = [
         ":high_voltage_wells_report_rust_proto",
@@ -85,6 +86,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":high_voltage_wells_rust",
     data = ["//ledare/pdk:sky130A_signoff_binpb"],
+    edition = "2024",
     env = {"SKY130A_SIGNOFF": "$(rlocationpath //ledare/pdk:sky130A_signoff_binpb)"},
     deps = [
         "//ledare/signoff:readings_rust_proto",
@@ -99,6 +101,7 @@ rust_binary(
     name = "high_voltage_wells_report",
     srcs = ["high_voltage_wells_report.rs"],
     crate_root = "high_voltage_wells_report.rs",
+    edition = "2024",
     deps = [
         ":high_voltage_wells_rust",
         "//ledare/circuit:circuit_rust_proto",
@@ -145,6 +148,7 @@ py_binary(
     name = "high_voltage_wells_fixtures",
     testonly = True,
     main_module = "ledare.signoff.high_voltage_wells.high_voltage_wells_fixtures",
+    python_version = "3.12",
     visibility = ["//visibility:private"],
     deps = [":high_voltage_wells_fixtures_library"],
 )
@@ -198,6 +202,7 @@ py_binary(
     ],
     env = SINGLE_CPU_ENV,
     main_module = "ledare.signoff.record_readings",
+    python_version = "3.12",
     tags = ["manual"],
     visibility = ["//visibility:private"],
     deps = [
@@ -225,6 +230,7 @@ py_test(
     ],
     env = SINGLE_CPU_ENV,
     main_module = "ledare.signoff.recordings_held",
+    python_version = "3.12",
     deps = [
         ":high_voltage_wells_fixtures_library",
         "//ledare/signoff:recordings_held",
@@ -283,6 +289,7 @@ rust_test(
     srcs = ["high_voltage_wells_fixtures_test.rs"],
     args = ["--test-threads=1"],
     data = [":fixtures"],
+    edition = "2024",
     deps = [
         ":high_voltage_wells_report_rust_proto",
         ":high_voltage_wells_rust",
@@ -302,6 +309,7 @@ rust_library(
     ],
     crate_name = "high_voltage_wells_reading",
     crate_root = "high_voltage_wells_reading.rs",
+    edition = "2024",
     tags = ["judges"],
     deps = [
         ":high_voltage_wells_report_rust_proto",
@@ -318,6 +326,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":high_voltage_wells_reading_rust",
+    edition = "2024",
     deps = [
         "//ledare/pdk:high_voltage_well_rule_rust_proto",
         "//ledare/quantity:quantity_rust_proto",
@@ -334,6 +343,7 @@ py_test(
     name = "high_voltage_wells_test",
     size = "small",
     srcs = ["high_voltage_wells_test.py"],
+    python_version = "3.12",
     deps = [
         ":high_voltage_wells_program",
         ":high_voltage_wells_report_py_pb2",

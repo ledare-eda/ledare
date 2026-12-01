@@ -22,6 +22,7 @@ rust_library(
     ],
     crate_name = "resistor_routing",
     crate_root = "resistor_routing.rs",
+    edition = "2024",
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         "//ledare:python_format_rust",
@@ -39,6 +40,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":resistor_routing_rust",
+    edition = "2024",
 )
 
 # Each PDK's poly_high resistor as its device library draws it, with shapes
@@ -48,6 +50,7 @@ py_binary(
     name = "resistor_routing_fixtures",
     testonly = True,
     srcs = ["resistor_routing_fixtures.py"],
+    python_version = "3.12",
     visibility = ["//visibility:private"],
     deps = [
         "//ledare:units",
@@ -111,6 +114,7 @@ rust_test(
     srcs = ["resistor_routing_fixtures_test.rs"],
     args = ["--test-threads=1"],
     data = [":fixtures"],
+    edition = "2024",
     deps = [
         "//ledare/pdk:signoff_rust_proto",
         "//ledare/signoff:fixture_reading_rust",

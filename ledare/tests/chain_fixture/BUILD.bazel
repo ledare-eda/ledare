@@ -194,6 +194,7 @@ py_test(
     name = "circuits_test",
     size = "small",
     srcs = ["circuits_test.py"],
+    python_version = "3.12",
     deps = [
         ":chain",
         ":testing",

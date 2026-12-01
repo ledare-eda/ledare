@@ -473,6 +473,7 @@ py_test(
     name = "parameters_library_test",
     size = "small",
     srcs = ["parameters_library_test.py"],
+    python_version = "3.12",
     deps = [
         ":required_high_parameters",
         ":sized_long_parameters",
@@ -512,6 +513,7 @@ py_test(
         ":sized_long_gf180mcuD_schematic_circuit",
         ":unlaid_gf180mcuD_schematic_circuit",
     ],
+    python_version = "3.12",
     deps = [
         ":required_high_parameters",
         ":sized_long_parameters",

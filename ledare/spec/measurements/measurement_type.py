@@ -79,7 +79,7 @@ def roles(parameters: type[Message]) -> dict[str, tuple[Role, bool]]:
             continue
         role = kinds.get(item.message_type.full_name)
         if role is not None:
-            found[item.name] = (role, item.label == FieldDescriptor.LABEL_REPEATED)
+            found[item.name] = (role, item.is_repeated)
     return found
 
 

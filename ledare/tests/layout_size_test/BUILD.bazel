@@ -70,6 +70,7 @@ py_test(
         ":measured_sweep",
         ":measured_sweep_arguments",
     ],
+    python_version = "3.12",
     deps = [
         "//ledare/sweep",
         "//ledare/sweep:sweep_py_pb2",

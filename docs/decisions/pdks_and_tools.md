@@ -1853,6 +1853,22 @@ every file has an upstream author or the same licence.
 checked-in copy travels with the template and works in a project of its own. The
 lint build compares the two files so a version bump updates both pins.
 
+**Ledare targets select Python 3.12 and Rust edition 2024 explicitly.** Python
+executables and tests set `python_version`, and Rust crates set `edition`,
+including those emitted by macros and the PyO3 wrapper. The module registers the
+Python interpreter, while the root project selects its Rust compiler. Ledare's
+own root build pins that compiler. Relying on root language defaults was
+rejected: the toolchain extensions give that choice to the consuming project, so
+Ledare's defaults do not apply when it is a dependency.
+
+**Ledare declares protobuf 35 and uses the matching Python 7.35 wheel.** The
+dependency graph already selects 35 through Abseil's Gloop dependency. The root
+build retains its patch that hides protobuf's pure-Python runtime, but does not
+override its version. Downstream users need no protobuf override for this graph.
+Keeping 33.4 was rejected because it required every consuming project to repeat
+a root-only version override. A future graph that selects a newer protoc must
+update the Python runtime alongside it.
+
 **Linux x86-64 and macOS ARM64 use pinned LLVM 23.1.5; other hosts keep LLVM
 22.1.8.** The macOS 27 SDK's TAPI files contain `arm64e.x1` entries, which LLVM
 22's `ld64.lld` rejects before it can link even Rust's process wrapper or

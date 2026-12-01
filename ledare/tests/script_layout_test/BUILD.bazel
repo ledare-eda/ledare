@@ -632,6 +632,7 @@ py_test(
         ":drawn_sweep",
         ":drawn_sweep_arguments",
     ],
+    python_version = "3.12",
     deps = [
         "//ledare/sweep",
         "//ledare/sweep:sweep_py_pb2",
@@ -786,6 +787,7 @@ py_test(
         for pdk in ("gf180mcuD", "sky130A")
         for output in ("_cells.binpb", "_schematic_circuit.binpb", "_symmetry_report")
     ],
+    python_version = "3.12",
     deps = [
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
@@ -875,6 +877,7 @@ py_test(
         ":diode_row_%s_cells.binpb" % pdk
         for pdk in ("gf180mcuD", "sky130A")
     ],
+    python_version = "3.12",
     deps = [
         "//ledare/layout:cell_py_pb2",
         "@rules_python//python/runfiles",
@@ -900,6 +903,7 @@ py_test(
         "//ledare/layout/draw:draw_for_tests",
         "//ledare/layout/procedural:script_layout",
     ],
+    python_version = "3.12",
     deps = [
         "//ledare:parameters_py_pb2",
         "//ledare/layout:cells",
@@ -1042,6 +1046,7 @@ ledare_block(
             block + "_layout_golden.txtpb",
         ],
         main = "//ledare/tests/subcell_test:cut_goldens_alike_test.py",
+        python_version = "3.12",
         deps = [
             "//ledare/layout:golden_py_pb2",
             "//third_party/python:protobuf",
@@ -1220,6 +1225,7 @@ py_test(
         "//ledare/layout/draw:draw_for_tests",
         "//ledare/layout/procedural:script_layout",
     ],
+    python_version = "3.12",
     deps = [
         ":cut_across",
         ":drawn",
@@ -1315,6 +1321,7 @@ py_test(
         ":drawn_nested_gf180mcuD_layout_reference",
     ],
     main_module = "ledare.layout.drawer_lines",
+    python_version = "3.12",
     deps = [
         ":drawn_nested",
         "//ledare/layout:drawer_lines",

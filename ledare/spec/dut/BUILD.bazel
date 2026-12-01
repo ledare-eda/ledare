@@ -76,6 +76,7 @@ py_test(
     name = "block_test",
     size = "small",
     srcs = ["block_test.py"],
+    python_version = "3.12",
     deps = [
         ":block",
         "//ledare:parameters_py_pb2",
@@ -97,6 +98,7 @@ py_test(
     name = "coupling_test",
     size = "small",
     srcs = ["coupling_test.py"],
+    python_version = "3.12",
     deps = [
         ":dut",
         "//ledare/layout:extracted",
@@ -112,6 +114,7 @@ py_test(
     name = "resting_test",
     size = "small",
     srcs = ["resting_test.py"],
+    python_version = "3.12",
     deps = [
         ":block",
         "//ledare/circuit:circuit_py_pb2",
@@ -164,6 +167,7 @@ py_test(
     name = "dut_test",
     size = "small",
     srcs = ["dut_test.py"],
+    python_version = "3.12",
     deps = [
         ":dut",
         "//ledare/pdk",
@@ -188,6 +192,7 @@ py_binary(
     name = "chosen_records",
     testonly = True,
     srcs = ["chosen_records.py"],
+    python_version = "3.12",
     visibility = ["//visibility:private"],
     deps = [
         ":dut",

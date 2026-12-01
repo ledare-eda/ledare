@@ -77,6 +77,7 @@ rust_library(
         "words_tests.rs",
     ],
     compile_data = [":pdk_descriptors"],
+    edition = "2024",
     rustc_env = {"PDK_DESCRIPTORS": "$(execpath :pdk_descriptors)"},
     deps = [
         "//ledare:parameters_rust_proto",
@@ -118,6 +119,7 @@ rust_library(
 rust_binary(
     name = "script_layout",
     srcs = ["script_layout.rs"],
+    edition = "2024",
     deps = [
         ":procedural_layout",
         "//ledare/circuit:circuit_rust_proto",
@@ -328,6 +330,7 @@ rust_test(
         ":procedural_layout_test_descriptors",
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
     ] + _DAC,
+    edition = "2024",
     env = {
         "CELLS_PARAMETERS": "$(rlocationpath fixtures/cells.binpb)",
         "CIRCUIT": "$(rlocationpath circuits/gf180mcuD.binpb)",
@@ -397,6 +400,7 @@ rust_test(
         "//ledare/pdk:%s_descriptor_binpb" % pdk
         for pdk in PDKS
     ] + glob(["fixtures/*.stk.star"]) + [path + ".binpb" for path in _PARAMETERS],
+    edition = "2024",
     rustc_env = {"SPDX_HEADER": "$(execpath //tools/lint:gpl_3_golden_spdx)"},
     use_libtest_harness = False,
     deps = [
@@ -444,6 +448,7 @@ rust_test(
         ":script_layout",
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
     ],
+    edition = "2024",
     use_libtest_harness = False,
     deps = [
         "//ledare/layout:statements_rust_proto",

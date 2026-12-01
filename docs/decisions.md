@@ -105,9 +105,11 @@ macros, visibility or checks names or requires this repository's conventions
 (its `scratch/`, `//blocks/...`, `.bazelrc` or CI), which its docs may use in
 examples.** `project_template/` holds what an adopting project sets: a setting
 that Ledare's module needs to load, marked required, and any other, which Ledare
-works without, at worst without what it buys.
-[Details](decisions/blocks.md#all-blocks), "Ledare is a Bazel module that other
-projects use, ...".
+works without, at worst without what it buys. Targets declare their Python
+version and Rust edition instead of depending on the consuming project's
+language defaults. [Details](decisions/blocks.md#all-blocks), "Ledare is a Bazel
+module that other projects use, ...";
+[toolchains](decisions/pdks_and_tools.md#tools).
 
 **Python for block code, but a schematic or a layout in code is a Starlark
 script, and a drawn schematic, a bench and a spec are data.** Measurement types

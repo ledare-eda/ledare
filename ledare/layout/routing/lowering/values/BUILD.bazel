@@ -30,6 +30,7 @@ rust_library(
         "exact_tests.rs",
     ],
     crate_name = "exact",
+    edition = "2024",
     # Overflow checks (rust.bzl): a quotient past 64 bits panics rather than
     # wraps.
 )
@@ -44,6 +45,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":exact_rust",
+    edition = "2024",
     deps = ["//ledare:python_format_rust"],
 )
 
@@ -60,6 +62,7 @@ rust_library(
         "certificates_tests.rs",
     ],
     crate_name = "certificates",
+    edition = "2024",
     # Overflow checks (rust.bzl): a count past 64 bits panics rather than
     # wraps.
     deps = [
@@ -80,6 +83,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":certificates_rust",
+    edition = "2024",
 )
 
 # The lowering's shape: cell.py's `Shape` with its source, comparing and
@@ -94,6 +98,7 @@ rust_library(
         "shapes_tests.rs",
     ],
     crate_name = "shapes",
+    edition = "2024",
     deps = ["//ledare/layout/model:geometry_rust"],
 )
 
@@ -106,6 +111,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":shapes_rust",
+    edition = "2024",
 )
 
 # What the lowering's solve places: footprints, shapes whose edges are
@@ -119,6 +125,7 @@ rust_library(
         "placing_tests.rs",
     ],
     crate_name = "placing",
+    edition = "2024",
     # Overflow checks (rust.bzl): an overflow panics rather than wraps.
     deps = [
         ":exact_rust",
@@ -143,6 +150,7 @@ rust_test(
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
+    edition = "2024",
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
@@ -164,6 +172,7 @@ rust_library(
         "lowered_rows_tests.rs",
     ],
     crate_name = "lowered_rows",
+    edition = "2024",
     deps = [
         ":exact_rust",
         ":shapes_rust",
@@ -184,6 +193,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":lowered_rows_rust",
+    edition = "2024",
 )
 
 # The routing IR's own small methods that the lowering's crates read: a
@@ -201,6 +211,7 @@ rust_library(
     ],
     crate_name = "routing_ir",
     crate_root = "routing_ir.rs",
+    edition = "2024",
     deps = ["//ledare/layout/routing:graph_rust_proto"],
 )
 
@@ -212,6 +223,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":routing_ir_rust",
+    edition = "2024",
     deps = ["@crates//:buffa"],
 )
 
@@ -225,6 +237,7 @@ rust_library(
         "results_tests.rs",
     ],
     crate_name = "results",
+    edition = "2024",
     # And the drawing program, which writes a conflict's room as its Python
     # caller did (draw/failure_words.rs).
     visibility = [
@@ -252,6 +265,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":results_rust",
+    edition = "2024",
 )
 
 # The lowering's first request and its drawing request as values
@@ -261,6 +275,7 @@ rust_library(
     name = "request_rust",
     srcs = ["request.rs"],
     crate_name = "request",
+    edition = "2024",
     deps = [
         ":conflicts_rust",
         ":exact_rust",
@@ -293,6 +308,7 @@ rust_library(
     ],
     crate_name = "messages",
     crate_root = "messages.rs",
+    edition = "2024",
     # And the drawing program, which writes the lowering's failures as its
     # Python caller did (draw/failure_words.rs).
     visibility = [
@@ -343,6 +359,7 @@ rust_test(
         "//ledare/layout/routing/lowering:room_request_binpb",
         "//ledare/layout/routing/lowering:rows_binpb",
     ],
+    edition = "2024",
     env = {
         "DRAWING": "$(rlocationpath //ledare/layout/routing/lowering:drawing_binpb)",
         "DRAWN": "$(rlocationpath //ledare/layout/routing/lowering:drawn_binpb)",
@@ -364,6 +381,7 @@ rust_library(
         "conflicts_tests.rs",
     ],
     crate_name = "conflicts",
+    edition = "2024",
     # And the drawing program, which writes the lowering's failures as its
     # Python caller did (draw/failure_words.rs).
     visibility = [
@@ -382,6 +400,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":conflicts_rust",
+    edition = "2024",
 )
 
 # The work of the lowering's metric solves as plain data: a lowering's
@@ -396,6 +415,7 @@ rust_library(
         "work_tests.rs",
     ],
     crate_name = "work",
+    edition = "2024",
     # And the drawing program, which writes the lowering's failures as its
     # Python caller did (draw/failure_words.rs).
     visibility = [
@@ -412,6 +432,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":work_rust",
+    edition = "2024",
 )
 
 # The lowering's failures as values: what a request's result holds where
@@ -427,6 +448,7 @@ rust_library(
     ],
     crate_name = "failures",
     crate_root = "failures.rs",
+    edition = "2024",
     # And the drawing program, which writes the lowering's failures as its
     # Python caller did (draw/failure_words.rs).
     visibility = [
@@ -450,6 +472,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":failures_rust",
+    edition = "2024",
 )
 
 license_check(name = "license_query")

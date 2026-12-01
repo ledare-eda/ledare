@@ -24,6 +24,7 @@ rust_library(
     name = "gdsii",
     srcs = ["gdsii.rs"],
     crate_name = "gdstk_gdsii",
+    edition = "2024",
     visibility = [
         "//ledare/layout/fill:__pkg__",
         "//ledare/layout/gds:__pkg__",
@@ -34,6 +35,7 @@ rust_library(
     name = "repetition",
     srcs = ["repetition.rs"],
     crate_name = "gdstk_repetition",
+    edition = "2024",
     visibility = [
         "//ledare/layout/fill:__pkg__",
         "//ledare/layout/model:__pkg__",
@@ -44,6 +46,7 @@ rust_test(
     name = "repetition_test",
     size = "small",
     crate = ":repetition",
+    edition = "2024",
 )
 
 license_check(name = "license_query")

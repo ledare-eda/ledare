@@ -303,7 +303,8 @@ class SignoffTest(unittest.TestCase):
             oneof = field.containing_oneof
             return (
                 field.number,
-                field.label,
+                field.is_repeated,
+                field.is_required,
                 field.type,
                 None if message is None else message.full_name,
                 None if oneof is None else oneof.name,

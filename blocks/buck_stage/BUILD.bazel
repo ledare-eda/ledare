@@ -67,6 +67,7 @@ py_test(
         "//third_party/ngspice",
     ],
     env = {"MEASUREMENT_PROGRAM_RLOCATION": "$(rlocationpath :converter_period_program)"},
+    python_version = "3.12",
     deps = [
         ":converter_period_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
@@ -136,6 +137,7 @@ rust_test(
         ":converter_period_description",
         "//ledare/spec/measurements/library:operating_point_description",
     ],
+    edition = "2024",
     env = {
         "BENCH": "$(rlocationpath buck_stage.bench)",
         "CIRCUIT": "$(rlocationpath :buck_stage_gf180mcuD_schematic_circuit.binpb)",

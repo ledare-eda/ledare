@@ -63,6 +63,7 @@ py_test(
         "//third_party/ngspice",
     ],
     env = {"MEASUREMENT_PROGRAM_RLOCATION": "$(rlocationpath :input_capacitance_program)"},
+    python_version = "3.12",
     deps = [
         ":input_capacitance_library",
         ":input_capacitance_py_pb2",
@@ -160,6 +161,7 @@ rust_test(
         ":rc_lowpass_gf180mcuD_schematic_circuit.binpb",
         "//ledare/spec/measurements/library:low_pass_response_description",
     ],
+    edition = "2024",
     env = {
         "BENCH": "$(rlocationpath rc_lowpass.bench)",
         "CIRCUIT": "$(rlocationpath :rc_lowpass_gf180mcuD_schematic_circuit.binpb)",

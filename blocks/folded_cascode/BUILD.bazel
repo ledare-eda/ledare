@@ -131,6 +131,7 @@ py_test(
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
     ],
+    python_version = "3.12",
     deps = [
         ":folded_cascode_library",
         ":folded_cascode_parameters",
@@ -185,6 +186,7 @@ rust_test(
         "//ledare/spec/measurements/library:operating_point_description",
         "//ledare/spec/measurements/library:switched_capacitor_step_description",
     ],
+    edition = "2024",
     env = {
         "AMPLIFIER_OFFSET": "$(rlocationpath //ledare/spec/measurements/library:amplifier_offset_description)",
         "BENCH": "$(rlocationpath folded_cascode.bench)",

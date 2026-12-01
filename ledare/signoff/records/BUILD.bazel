@@ -19,6 +19,7 @@ rust_library(
     ],
     crate_name = "signoff_records",
     crate_root = "records.rs",
+    edition = "2024",
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         "//ledare/layout:cell_rust_proto",
@@ -42,6 +43,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":records_rust",
     data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    edition = "2024",
     env = {"GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)"},
     deps = ["@rules_rust//rust/runfiles"],
 )

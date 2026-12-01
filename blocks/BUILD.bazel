@@ -66,6 +66,7 @@ py_binary(
     srcs = ["area_table.py"],
     args = _AREA_ARGS,
     data = _AREA_GOLDENS,
+    python_version = "3.12",
     deps = [
         "//ledare/layout:golden_py_pb2",
         "//ledare/tables:table_file",
@@ -86,6 +87,7 @@ py_test(
     name = "area_table_test",
     size = "small",
     srcs = ["area_table_test.py"],
+    python_version = "3.12",
     deps = [
         ":area_table",
         "//ledare/layout:golden_py_pb2",
@@ -102,6 +104,7 @@ py_test(
     srcs = ["area_table_goldens_test.py"],
     args = ["--readme=$(rlocationpath README.md)"] + _AREA_ARGS,
     data = ["README.md"] + _AREA_GOLDENS,
+    python_version = "3.12",
     deps = [
         ":area_table",
         "@rules_python//python/runfiles",
@@ -134,6 +137,7 @@ py_binary(
     name = "tables",
     args = ["--default-pattern=//blocks/..."],
     main_module = "ledare.tables.render",
+    python_version = "3.12",
     deps = ["//ledare/tables:render"],
 )
 

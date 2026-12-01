@@ -39,6 +39,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = "//third_party/cpython:py_random",
+    edition = "2024",
 )
 
 license_check(name = "license_query")

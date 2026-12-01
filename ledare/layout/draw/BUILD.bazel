@@ -76,6 +76,7 @@ rust_library(
         "draw_state_tests.rs",
     ],
     crate_name = "draw_state",
+    edition = "2024",
     # Overflow checks, as Python's ints don't wrap.
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
@@ -99,6 +100,7 @@ rust_library(
         "finish_order_tests.rs",
     ],
     crate_name = "finish_order",
+    edition = "2024",
 )
 
 # The order, each condition's facts read in turn, the problems and the
@@ -110,6 +112,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":finish_order_rust",
+    edition = "2024",
 )
 
 # Each statement stated once, in its order, a tuple apart from a list, and
@@ -121,6 +124,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":draw_state_rust",
+    edition = "2024",
     deps = ["@crates//:buffa"],
 )
 
@@ -140,6 +144,7 @@ rust_library(
         "draw_arguments_tests.rs",
     ],
     crate_name = "draw_arguments",
+    edition = "2024",
     deps = [
         "//ledare/layout/stick:stick_arguments_rust",
     ],
@@ -152,6 +157,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":draw_arguments_rust",
+    edition = "2024",
 )
 
 # Each input that the command line names, read in the Python's order and
@@ -164,6 +170,7 @@ rust_library(
         "draw_inputs_tests.rs",
     ],
     crate_name = "draw_inputs",
+    edition = "2024",
     deps = [
         ":draw_arguments_rust",
         "//ledare:literals_rust",
@@ -191,6 +198,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":draw_inputs_rust",
+    edition = "2024",
 )
 
 # What the program read, for the test that holds it to the Python's reading.
@@ -222,6 +230,7 @@ rust_library(
         "row_cells_tests.rs",
     ],
     crate_name = "draw_rows",
+    edition = "2024",
     deps = [
         ":draw_inputs_rust",
         ":draw_state_rust",
@@ -257,6 +266,7 @@ rust_library(
     ],
     crate_name = "draw_lowering",
     crate_root = "lowering.rs",
+    edition = "2024",
     deps = [
         ":draw_inputs_rust",
         ":draw_rows_rust",
@@ -312,6 +322,7 @@ rust_library(
     compile_data = [":choices_descriptors"],
     crate_name = "draw_choices",
     crate_root = "choices.rs",
+    edition = "2024",
     rustc_env = {
         "CHOICES_DESCRIPTORS": "$(execpath :choices_descriptors)",
     },
@@ -332,6 +343,7 @@ rust_test(
     name = "draw_choices_rust_test",
     size = "small",
     crate = ":draw_choices_rust",
+    edition = "2024",
 )
 
 # The drawing program's `finish` (proposals/done/layout_in_rust.md, step 6d):
@@ -352,6 +364,7 @@ rust_library(
     ],
     crate_name = "draw_finishing",
     crate_root = "finishing.rs",
+    edition = "2024",
     deps = [
         ":draw_inputs_rust",
         ":draw_rows_rust",
@@ -421,6 +434,7 @@ rust_test(
     size = "small",
     crate = ":draw_finishing_rust",
     data = [":cell_descriptors"],
+    edition = "2024",
     env = {"CELL_DESCRIPTORS": "$(rootpath :cell_descriptors)"},
     deps = ["@crates//:buffa-descriptor"],
 )
@@ -436,6 +450,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    edition = "2024",
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
     },
@@ -468,6 +483,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    edition = "2024",
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
     },
@@ -515,6 +531,7 @@ rust_test(
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
+    edition = "2024",
     env = {
         "EDGES_SIDES": "$(rlocationpath //ledare/layout:edges_sides_graph_binpb)",
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
@@ -570,6 +587,7 @@ rust_test(
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
+    edition = "2024",
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "INVERTER_GRAPH": "$(rlocationpath //ledare/layout:inverter_graph_binpb)",
@@ -623,6 +641,7 @@ rust_test(
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
+    edition = "2024",
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "INVERTER_DUMMY_GATE_GRAPH": "$(rlocationpath //ledare/layout:inverter_dummy_gate_graph_binpb)",
@@ -680,6 +699,7 @@ rust_test(
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
+    edition = "2024",
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "INVERTER_GRAPH": "$(rlocationpath //ledare/layout:inverter_graph_binpb)",
@@ -732,6 +752,7 @@ rust_test(
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
+    edition = "2024",
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
@@ -775,6 +796,7 @@ rust_test(
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
+    edition = "2024",
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "MATCHED_FREE": "$(rlocationpath //ledare/layout:matched_free_graph_binpb)",
@@ -823,6 +845,7 @@ rust_test(
         "//ledare/layout/routing/lowering/program:lower",
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
     ],
+    edition = "2024",
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "MATCHED_FREE": "$(rlocationpath //ledare/layout:matched_free_graph_binpb)",
@@ -864,6 +887,7 @@ rust_test(
         "//ledare/layout/routing/lowering/program:lower",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
+    edition = "2024",
     env = {
         "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
     },
@@ -908,6 +932,7 @@ rust_test(
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
+    edition = "2024",
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "INVERTER_GRAPH": "$(rlocationpath //ledare/layout:inverter_graph_binpb)",
@@ -959,6 +984,7 @@ rust_test(
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
+    edition = "2024",
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
@@ -1009,6 +1035,7 @@ rust_test(
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
+    edition = "2024",
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "MATCHED_FREE": "$(rlocationpath //ledare/layout:matched_free_graph_binpb)",
@@ -1060,6 +1087,7 @@ rust_test(
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
+    edition = "2024",
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
@@ -1097,6 +1125,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    edition = "2024",
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
     },
@@ -1131,6 +1160,7 @@ rust_test(
         "//ledare/layout/routing/lowering/program:lower",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
+    edition = "2024",
     env = {
         "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
     },
@@ -1153,6 +1183,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":draw_rows_rust",
+    edition = "2024",
     deps = [
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:statements_rust_proto",
@@ -1202,6 +1233,7 @@ rust_binary(
     # The lowering's program, which the drawing runs as Python's does,
     # found in the runfiles (lowering.rs).
     data = ["//ledare/layout/routing/lowering/program:lower"],
+    edition = "2024",
     deps = [
         ":draw_arguments_rust",
         ":draw_choices_rust",
@@ -1292,6 +1324,7 @@ py_test(
         "//ledare/layout/stick/expansion:expansion_test_descriptors",
         "//ledare/layout/stick/frontend:pdk_descriptors",
     ],
+    python_version = "3.12",
     deps = [
         ":draw_placed_py_pb2",
         "//ledare:parameters_py_pb2",
@@ -1379,6 +1412,7 @@ py_test(
     name = "draw_expected_test",
     size = "small",
     srcs = ["draw_expected_test.py"],
+    python_version = "3.12",
     deps = [
         ":draw_expected",
         ":draw_placed_py_pb2",
@@ -1442,6 +1476,7 @@ py_test(
         "STICK_EXPAND": "$(rlocationpath //ledare/layout/stick:stick_expand)",
         "STICK_FIXTURES": "$(rlocationpaths //ledare/layout/stick:fixtures)",
     },
+    python_version = "3.12",
     tags = ["layout_golden"],
     deps = [
         ":draw_expected",
@@ -1503,6 +1538,7 @@ py_test(
     name = "drawing_lines_test",
     size = "small",
     srcs = ["drawing_lines_test.py"],
+    python_version = "3.12",
     deps = [
         ":drawing_lines",
         "@rules_python//python/runfiles",
@@ -1517,6 +1553,7 @@ py_test(
     name = "draw_runs_test",
     size = "small",
     srcs = ["draw_runs_test.py"],
+    python_version = "3.12",
     deps = [
         ":draw_runs",
         "//ledare/layout/routing/lowering:lower_stand_in",
@@ -1530,6 +1567,7 @@ py_test(
 rust_binary(
     name = "written_line",
     srcs = ["written_line.rs"],
+    edition = "2024",
     visibility = ["//ledare/layout:__pkg__"],
 )
 
@@ -1543,6 +1581,7 @@ rust_library(
         "failure_words_tests.rs",
     ],
     crate_name = "failure_words",
+    edition = "2024",
     deps = [
         ":draw_choices_rust",
         "//ledare:literals_rust",
@@ -1565,6 +1604,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":failure_words_rust",
+    edition = "2024",
 )
 
 pyo3_module(
@@ -1591,6 +1631,7 @@ py_test(
     name = "failure_words_test",
     size = "small",
     srcs = ["failure_words_test.py"],
+    python_version = "3.12",
     deps = [
         ":failure_words_testing_extension",
         "//ledare/layout:cells",
@@ -1614,6 +1655,7 @@ rust_binary(
     name = "finish_placed",
     testonly = True,
     srcs = ["finish_placed.rs"],
+    edition = "2024",
     deps = [
         ":draw_finishing_rust",
         ":draw_inputs_rust",
@@ -1662,6 +1704,7 @@ rust_test(
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
+    edition = "2024",
     env = {
         "DRAW": "$(rlocationpath :draw)",
         "FINISH_PLACED": "$(rlocationpath :finish_placed)",
@@ -1691,6 +1734,7 @@ rust_binary(
     name = "check_placed_rows",
     testonly = True,
     srcs = ["check_placed_rows.rs"],
+    edition = "2024",
     deps = [
         ":draw_placed_rust_proto",
         "//ledare:literals_rust",
@@ -1730,6 +1774,7 @@ rust_test(
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
+    edition = "2024",
     env = {
         "CHECK_PLACED_ROWS": "$(rlocationpath :check_placed_rows)",
         "DRAW": "$(rlocationpath :draw)",

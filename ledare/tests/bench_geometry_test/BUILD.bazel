@@ -157,6 +157,7 @@ py_test(
         "//ledare/spec/runner:hooks_spec",
         "//ledare/spec/runner:spec_runner",
     ],
+    python_version = "3.12",
     deps = [
         "//ledare/spec:data_spec_py_pb2",
         "@rules_python//python/runfiles",

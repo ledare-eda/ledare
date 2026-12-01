@@ -63,6 +63,7 @@ def pyo3_module(name, module, srcs, deps = [], py_deps = [], visibility = None, 
     """
     extension = name + "_pyo3"
     pyo3_extension(
+        edition = "2024",
         name = extension,
         srcs = srcs,
         module_name = module,

@@ -53,6 +53,7 @@ rust_library(
         "cell_library_tests.rs",
     ],
     crate_name = "cell_library",
+    edition = "2024",
     deps = ["@crates//:sha2"],
 )
 
@@ -65,6 +66,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":cell_library_rust",
+    edition = "2024",
 )
 
 # cell.py's flattening: a cell's shapes where they are in it, each placed
@@ -77,6 +79,7 @@ rust_library(
         "cell_flat_tests.rs",
     ],
     crate_name = "cell_flat",
+    edition = "2024",
     deps = [":geometry_rust"],
 )
 
@@ -90,6 +93,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":cell_flat_rust",
+    edition = "2024",
 )
 
 # The cells' message read as a tree of cells, with no Python: a library's
@@ -106,6 +110,7 @@ rust_library(
         "cell_tree_tests.rs",
     ],
     crate_name = "cell_tree",
+    edition = "2024",
     deps = [
         ":cell_flat_rust",
         ":geometry_rust",
@@ -137,6 +142,7 @@ rust_library(
     ],
     compile_data = [":cell_descriptors"],
     crate_name = "child_cells",
+    edition = "2024",
     rustc_env = {"CELL_DESCRIPTORS": "$(execpath :cell_descriptors)"},
     deps = [
         ":cell_tree_rust",
@@ -155,6 +161,7 @@ rust_library(
         "cell_records_tests.rs",
     ],
     crate_name = "cell_records",
+    edition = "2024",
     deps = [
         ":cell_library_rust",
         ":cell_tree_rust",
@@ -170,6 +177,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":cell_records_rust",
+    edition = "2024",
 )
 
 # Children kept once, found by their module, refused in the Python's words,
@@ -181,6 +189,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":child_cells_rust",
+    edition = "2024",
     deps = ["//ledare/layout:cell_rust_proto"],
 )
 
@@ -216,6 +225,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":cell_tree_rust",
     data = [":cells_files"],
+    edition = "2024",
     env = {"CELLS": "$(rlocationpaths :cells_files)"},
     deps = [
         ":cell_library_rust",
@@ -257,6 +267,7 @@ py_test(
         ":cells_files",
         ":circuit_files",
     ],
+    python_version = "3.12",
     deps = [
         ":cell_tree_testing_extension",
         "//ledare/circuit:circuit_py_pb2",
@@ -284,6 +295,7 @@ rust_library(
         "meeting_tests.rs",
     ],
     crate_name = "meeting",
+    edition = "2024",
     deps = [":geometry_rust"],
 )
 
@@ -296,6 +308,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":meeting_rust",
+    edition = "2024",
 )
 
 # A subcell's part in a variant, a cut of its block's circuit
@@ -339,6 +352,7 @@ rust_library(
         "cuts_tests.rs",
     ],
     crate_name = "cuts",
+    edition = "2024",
 )
 
 # Each rule over hand-built summaries: each refusal, its place and its
@@ -350,6 +364,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":cuts_rust",
+    edition = "2024",
 )
 
 # Which rows a gap between rows lies between, of the rows' frames
@@ -365,6 +380,7 @@ rust_library(
         "row_gaps_tests.rs",
     ],
     crate_name = "row_gaps",
+    edition = "2024",
 )
 
 # The gaps of frames that no placement gives: none, one row, and frames
@@ -376,6 +392,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":row_gaps_rust",
+    edition = "2024",
 )
 
 # G13's reading of the PDK's end-pad guideline at a cut, the crate
@@ -389,6 +406,7 @@ rust_library(
         "end_pads_tests.rs",
     ],
     crate_name = "end_pads",
+    edition = "2024",
     # Overflow checks, as Python's ints don't wrap: a length past 64 bits
     # panics rather than wraps.
     rustc_flags = ["-Coverflow-checks=on"],
@@ -409,6 +427,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":end_pads_rust",
     data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    edition = "2024",
     env = {"GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)"},
     deps = [
         "//ledare/pdk:pdk_rust_proto",
@@ -428,6 +447,7 @@ rust_library(
         "cut_connections_tests.rs",
     ],
     crate_name = "cut_connections",
+    edition = "2024",
     # Overflow checks, as Python's ints don't wrap: a length past 64 bits
     # panics rather than wraps.
     rustc_flags = ["-Coverflow-checks=on"],
@@ -444,6 +464,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":cut_connections_rust",
+    edition = "2024",
 )
 
 # Where one net's merged metal meets itself corner to corner under a rule
@@ -458,6 +479,7 @@ rust_library(
         "cornered_tests.rs",
     ],
     crate_name = "cornered",
+    edition = "2024",
     # Overflow checks, as Python's ints don't wrap: a length past 64 bits
     # panics rather than wraps.
     rustc_flags = ["-Coverflow-checks=on"],
@@ -476,6 +498,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":cornered_rust",
     data = ["//ledare/layout:cornered_binpb"],
+    edition = "2024",
     env = {"CORNERED": "$(rlocationpath //ledare/layout:cornered_binpb)"},
     deps = [
         "//ledare/layout:cornered_rust_proto",
@@ -495,6 +518,7 @@ rust_library(
         "margins_tests.rs",
     ],
     crate_name = "margins",
+    edition = "2024",
     # Overflow checks, as Python's ints don't wrap: a length past 64 bits
     # panics rather than wraps.
     rustc_flags = ["-Coverflow-checks=on"],
@@ -518,6 +542,7 @@ rust_test(
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
+    edition = "2024",
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
@@ -541,6 +566,7 @@ rust_library(
         "outlines_tests.rs",
     ],
     crate_name = "outlines",
+    edition = "2024",
 )
 
 # The polygons' form by hand, and on seeded random rectangles the cells that
@@ -553,6 +579,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":outlines_rust",
+    edition = "2024",
 )
 
 # The crate `cell_gds`: a layout's cells, their `Library` message, as the
@@ -570,6 +597,7 @@ rust_library(
         "cell_gds_tests.rs",
     ],
     crate_name = "cell_gds",
+    edition = "2024",
     deps = [
         ":outlines_rust",
         ":tech_rust",
@@ -596,6 +624,7 @@ rust_test(
     crate = ":cell_gds_rust",
     # sky130A's descriptor, through `tech::Tech`'s `Rules`.
     data = ["//ledare/pdk:sky130A_descriptor_binpb"],
+    edition = "2024",
     env = {"SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)"},
     deps = ["@rules_rust//rust/runfiles"],
 )
@@ -610,6 +639,7 @@ rust_library(
         "tech_tests.rs",
     ],
     crate_name = "tech",
+    edition = "2024",
     deps = [
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
@@ -636,6 +666,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":tech_rust",
     data = ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS],
+    edition = "2024",
     env = {
         pdk.upper(): "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk
         for pdk in PDKS
@@ -653,6 +684,7 @@ rust_library(
         "geometry_tests.rs",
     ],
     crate_name = "geometry",
+    edition = "2024",
     # Overflow checks, as the devices' drawing reads its arithmetic of one
     # rectangle: a length past 64 bits panics rather than wraps. `Rect`'s
     # methods check their own (`in_64_bits`), as a crate that calls them
@@ -672,6 +704,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":geometry_rust",
+    edition = "2024",
 )
 
 # The spacing, of spacing.py, in Rust (proposals/done/rows_in_rust.md, step 6):
@@ -684,6 +717,7 @@ rust_library(
         "spacing_tests.rs",
     ],
     crate_name = "spacing",
+    edition = "2024",
     deps = [
         ":geometry_rust",
         ":tech_rust",
@@ -705,6 +739,7 @@ rust_test(
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
+    edition = "2024",
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
@@ -750,5 +785,6 @@ py_test(
         "BUILD.bazel",
         ":dependencies",
     ],
+    python_version = "3.12",
     deps = ["@rules_python//python/runfiles"],
 )

@@ -74,6 +74,7 @@ py_test(
     name = "choices_test",
     size = "small",
     srcs = ["choices_test.py"],
+    python_version = "3.12",
     deps = [":choices"],
 )
 
@@ -104,6 +105,7 @@ py_test(
     srcs = ["notch_fill_check_test.py"],
     args = ["gf180mcuD"],
     main = "notch_fill_check_test.py",
+    python_version = "3.12",
     deps = [
         ":notch_fill_case",
         "//ledare/pdk",
@@ -147,6 +149,7 @@ py_library(
         srcs = ["plate_end_pad_test.py"],
         args = args,
         main = "plate_end_pad_test.py",
+        python_version = "3.12",
         deps = [
             ":cells",
             ":plate_end_pad_case",
@@ -182,6 +185,7 @@ py_library(
         srcs = ["corner_check_test.py"],
         args = [pdk],
         main = "corner_check_test.py",
+        python_version = "3.12",
         deps = [
             ":cells",
             ":corner_cases",
@@ -320,6 +324,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     compile_data = [":statements_binpb"],
+    edition = "2024",
     rustc_env = {"STATEMENTS": "$(execpath :statements_binpb)"},
     deps = [
         ":statements_rust_proto",
@@ -334,6 +339,7 @@ py_test(
     name = "statements_test",
     size = "small",
     srcs = ["statements_test.py"],
+    python_version = "3.12",
     deps = [
         ":errors",
         ":statements",
@@ -348,6 +354,7 @@ py_test(
     size = "small",
     srcs = ["statements_messages_test.py"],
     data = ["testdata/statements.txtpb"],
+    python_version = "3.12",
     deps = [
         ":cell_py_pb2",
         ":statements",
@@ -545,6 +552,7 @@ py_test(
     name = "mirrored_test",
     size = "medium",
     srcs = ["mirrored_test.py"],
+    python_version = "3.12",
     shard_count = 4,
     deps = [":mirrored_cases"],
 )
@@ -553,6 +561,7 @@ py_test(
     name = "mirrored_sharding_test",
     size = "small",
     srcs = ["mirrored_sharding_test.py"],
+    python_version = "3.12",
     deps = [
         ":mirrored_cases",
         "//third_party/python:sharded_unittest",
@@ -563,6 +572,7 @@ py_test(
     name = "core_extension_test",
     size = "small",
     srcs = ["core_extension_test.py"],
+    python_version = "3.12",
     deps = [
         ":core_extension",
         "//ledare/pdk:pdk_py_pb2",
@@ -599,6 +609,7 @@ py_test(
     name = "geometry_test",
     size = "small",
     srcs = ["geometry_test.py"],
+    python_version = "3.12",
     deps = [":cells"],
 )
 
@@ -606,6 +617,7 @@ py_test(
     name = "cell_test",
     size = "small",
     srcs = ["cell_test.py"],
+    python_version = "3.12",
     deps = [
         ":cell_py_pb2",
         ":cells",
@@ -620,6 +632,7 @@ py_test(
     name = "tech_test",
     size = "small",
     srcs = ["tech_test.py"],
+    python_version = "3.12",
     deps = [
         ":cells",
         "//ledare/pdk",
@@ -642,6 +655,7 @@ py_test(
     name = "connectivity_test",
     size = "small",
     srcs = ["connectivity_test.py"],
+    python_version = "3.12",
     deps = [
         ":cells",
         ":corner_cases",
@@ -668,6 +682,7 @@ py_test(
     name = "gds_test",
     size = "small",
     srcs = ["gds_test.py"],
+    python_version = "3.12",
     deps = [
         ":cell_py_pb2",
         ":cells",
@@ -795,6 +810,7 @@ py_test(
         "DECLARE_FIXTURES_GOLDEN": "$(rlocationpath //ledare/schematic/format:declare_fixtures_golden.commented.txt)",
         "SCRIPT_FIXTURES_GOLDEN": "$(rlocationpath //ledare/schematic/procedural:fixtures_golden.commented.txt)",
     },
+    python_version = "3.12",
     deps = [
         ":block_golden",
         ":block_golden_test_py_pb2",
@@ -858,6 +874,7 @@ py_test(
     srcs = ["child_cells_test.py"],
     args = stick_args(_CHILD_CELLS, ":child_cells_descriptors"),
     data = stick_data(_CHILD_CELLS, ":child_cells_descriptors"),
+    python_version = "3.12",
     deps = [
         ":cell_py_pb2",
         ":child_cells",
@@ -887,6 +904,7 @@ py_test(
     name = "cell_rows_test",
     size = "small",
     srcs = ["cell_rows_test.py"],
+    python_version = "3.12",
     deps = [
         ":cell_py_pb2",
         ":cells",
@@ -905,6 +923,7 @@ py_test(
     name = "generate_test",
     size = "small",
     srcs = ["generate_test.py"],
+    python_version = "3.12",
     deps = [
         ":block_golden",
         ":cell_py_pb2",
@@ -967,6 +986,7 @@ rust_library(
     ],
     crate_name = "eda",
     crate_root = "eda.rs",
+    edition = "2024",
     deps = [
         "//ledare:literals_rust",
         "//ledare:os_error_rust",
@@ -985,6 +1005,7 @@ rust_test(
     size = "small",
     args = ["--test-threads=1"],
     crate = ":eda_rust",
+    edition = "2024",
 )
 
 # Two wires with the PDK's fill squares between them, extracted as blocks
@@ -1001,6 +1022,7 @@ rust_test(
         ],
         data = ["//third_party/magic"],
         main = "fill_extraction_test.py",
+        python_version = "3.12",
         deps = [
             ":extracted_marks",
             ":extraction_check",
@@ -1025,6 +1047,7 @@ py_test(
         "//ledare/layout/extraction:extract_program",
         "//third_party/magic",
     ],
+    python_version = "3.12",
     deps = [
         ":cell_py_pb2",
         "//ledare:runfiles",
@@ -1043,6 +1066,7 @@ py_test(
     size = "small",
     srcs = ["extraction_fingers_test.py"],
     data = ["//ledare/layout/extraction:diffusion_probe"],
+    python_version = "3.12",
     deps = [
         ":cells",
         ":fingers",
@@ -1085,6 +1109,7 @@ py_test(
     name = "turned_test",
     size = "small",
     srcs = ["turned_test.py"],
+    python_version = "3.12",
     deps = [
         ":cell_py_pb2",
         ":turned",
@@ -1114,6 +1139,7 @@ py_test(
     name = "dummies_test",
     size = "small",
     srcs = ["dummies_test.py"],
+    python_version = "3.12",
     deps = [
         ":cells",
         ":dummies",
@@ -1130,6 +1156,7 @@ py_test(
     name = "names_test",
     size = "small",
     srcs = ["names_test.py"],
+    python_version = "3.12",
     deps = [
         ":names",
         "//ledare:units",
@@ -1154,6 +1181,7 @@ py_test(
     name = "parasitics_test",
     size = "small",
     srcs = ["parasitics_test.py"],
+    python_version = "3.12",
     deps = [
         ":parasitics",
         "//ledare/circuit:external_spice",
@@ -1171,6 +1199,7 @@ py_test(
     name = "extracted_marks_test",
     size = "small",
     srcs = ["extracted_marks_test.py"],
+    python_version = "3.12",
     deps = [":extracted_marks"],
 )
 
@@ -1191,6 +1220,7 @@ py_test(
     name = "extracted_test",
     size = "small",
     srcs = ["extracted_test.py"],
+    python_version = "3.12",
     deps = [
         ":extracted",
         ":extracted_marks",
@@ -1209,6 +1239,7 @@ py_test(
     name = "source_drain_test",
     size = "small",
     srcs = ["source_drain_test.py"],
+    python_version = "3.12",
     deps = [
         ":cells",
         "//ledare/layout/devices",
@@ -1429,6 +1460,7 @@ py_test(
         "//ledare/layout/stick/cases:cases_descriptors",
         "//ledare/layout/stick/cases:rings_nmos_double.stk",
     ],
+    python_version = "3.12",
     deps = [
         ":cell_py_pb2",
         ":cells",
@@ -1461,6 +1493,7 @@ py_test(
     size = "small",
     srcs = ["pairs_test.py"],
     data = ["//ledare/layout/stick/cases:cases_descriptors"],
+    python_version = "3.12",
     deps = [
         ":errors",
         ":placed_rows_testing",
@@ -1529,6 +1562,7 @@ py_test(
     name = "passive_shapes_test",
     size = "small",
     srcs = ["passive_shapes_test.py"],
+    python_version = "3.12",
     deps = [
         ":cells",
         ":passive_shapes",
@@ -1549,6 +1583,7 @@ py_test(
         "testdata/fingers_stage.stk",
         "//ledare/layout/stick/cases:cases_descriptors",
     ],
+    python_version = "3.12",
     deps = [
         ":cell_py_pb2",
         ":cells",
@@ -1587,6 +1622,7 @@ py_test(
         "//ledare/layout/stick/cases:cases_descriptors",
         "//third_party/ngspice",
     ],
+    python_version = "3.12",
     deps = [
         ":cells",
         ":fingers",
@@ -1651,6 +1687,7 @@ py_test(
         ":abutting_pins_descriptors",
         "//ledare/layout/stick:stick_expand",
     ],
+    python_version = "3.12",
     deps = [
         ":cell_py_pb2",
         ":cells",
@@ -1701,6 +1738,7 @@ py_test(
         ":layout_test_descriptors",
         "//ledare/layout/draw:finish_placed",
     ],
+    python_version = "3.12",
     deps = [
         ":cell_py_pb2",
         ":cells",
@@ -1765,6 +1803,7 @@ py_test(
     name = "techniques_test",
     size = "small",
     srcs = ["techniques_test.py"],
+    python_version = "3.12",
     deps = [
         ":cells",
         ":statements",
@@ -1786,6 +1825,7 @@ py_test(
     name = "subcells_test",
     size = "small",
     srcs = ["subcells_test.py"],
+    python_version = "3.12",
     deps = [
         ":cell_py_pb2",
         ":cells",
@@ -1819,6 +1859,7 @@ py_test(
             "//tools/netgen",
         ],
         main = "turned_passives_test.py",
+        python_version = "3.12",
         deps = [
             ":cells",
             ":dummies",
@@ -1863,6 +1904,7 @@ py_test(
             "//ledare/layout/stick/cases:cases_descriptors",
         ],
         main = "rows_check_test.py",
+        python_version = "3.12",
         tags = ["cpu:4"],
         deps = [
             ":cells",
@@ -1897,6 +1939,7 @@ py_test(
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/cases:cases_descriptors",
     ],
+    python_version = "3.12",
     deps = [
         ":cell_py_pb2",
         ":cells",
@@ -1932,6 +1975,7 @@ py_test(
             "//third_party/magic",
         ],
         main = "extraction_devices_test.py",
+        python_version = "3.12",
         deps = [
             ":cells",
             ":extraction_check",
@@ -2014,6 +2058,7 @@ _EXTRACTION_RULE_SOURCES = {
             "SCRIPT_LAYOUT": "$(rlocationpath //ledare/layout/procedural:script_layout)",
         },
         main = "extraction_rules_test.py",
+        python_version = "3.12",
         deps = [
             ":cell_py_pb2",
             ":cells",
@@ -2052,6 +2097,7 @@ _EXTRACTION_RULE_SOURCES = {
         ],
         data = ["//third_party/magic"],
         main = "magic_coupling_test.py",
+        python_version = "3.12",
         deps = [
             ":magic_testing",
             ":names",
@@ -2194,6 +2240,7 @@ py_test(
     name = "drawer_lines_test",
     size = "small",
     srcs = ["drawer_lines_test.py"],
+    python_version = "3.12",
     deps = [
         ":cell_py_pb2",
         ":drawer_lines",
@@ -2207,6 +2254,7 @@ py_test(
     size = "small",
     srcs = ["extracted_marks_rust_test.py"],
     data = ["//ledare/layout/extraction:marks_lines"],
+    python_version = "3.12",
     deps = [
         ":extracted_marks",
         "//ledare:runfiles",

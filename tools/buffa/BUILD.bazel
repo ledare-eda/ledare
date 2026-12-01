@@ -17,6 +17,7 @@ exports_files(["defs.bzl"])
 rust_binary(
     name = "codegen",
     srcs = ["codegen.rs"],
+    edition = "2024",
     deps = [
         "@crates//:buffa",
         "@crates//:buffa-codegen",
@@ -31,6 +32,7 @@ rust_test(
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
+    edition = "2024",
     deps = [
         "@crates//:buffa",
         "@crates//:buffa-codegen",
@@ -61,6 +63,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     compile_data = [":sample_proto"],
+    edition = "2024",
     rustc_env = {"SAMPLE_DESCRIPTOR_SET": "$(execpath :sample_proto)"},
     deps = [
         ":sample_rust_proto",
@@ -106,6 +109,7 @@ rust_test(
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
+    edition = "2024",
     deps = [
         ":base_rust_proto",
         ":user_rust_proto",
@@ -131,6 +135,7 @@ rust_test(
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
+    edition = "2024",
     deps = [
         ":base_rust_proto",
         ":ordered_user_rust_proto",

@@ -48,6 +48,7 @@ rust_library(
         "flatten_tests.rs",
     ],
     crate_name = "flatten",
+    edition = "2024",
 )
 
 # The order, the instances' places, a scope's head, the names, the dummies'
@@ -59,6 +60,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":flatten_rust",
+    edition = "2024",
 )
 
 # Every dependency of subcells/'s crates, each a crate of this package
@@ -94,6 +96,7 @@ py_test(
         "BUILD.bazel",
         ":dependencies",
     ],
+    python_version = "3.12",
     deps = ["@rules_python//python/runfiles"],
 )
 

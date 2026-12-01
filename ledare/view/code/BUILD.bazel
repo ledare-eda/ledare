@@ -54,6 +54,7 @@ rust_library(
         "syntax.css",
     ],
     crate_name = "code_view",
+    edition = "2024",
     deps = [
         ":formats_rust_proto",
         "//ledare/view/common:view_common",
@@ -76,6 +77,7 @@ rust_binary(
     srcs = ["code_view.rs"],
     args = ["--default-formats=$(rootpath :formats_binpb)"],
     data = [":formats_binpb"],
+    edition = "2024",
     deps = [
         ":code_view_library",
         "@crates//:libc",
@@ -90,6 +92,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":code_view_library",
     data = [":formats_binpb"],
+    edition = "2024",
     env = {"FORMATS_BINPB": "$(rootpath :formats_binpb)"},
 )
 
@@ -98,6 +101,7 @@ rust_test(
     size = "small",
     args = ["--test-threads=1"],
     crate = ":code_view",
+    edition = "2024",
 )
 
 rust_test(
@@ -110,6 +114,7 @@ rust_test(
         ":code_view",
         ":formats_binpb",
     ],
+    edition = "2024",
     env = {
         "CODE_VIEW_BIN": "$(rootpath :code_view)",
         "FORMATS_BINPB": "$(rootpath :formats_binpb)",

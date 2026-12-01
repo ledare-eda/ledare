@@ -25,6 +25,7 @@ rust_library(
         "tests.rs",
     ],
     crate_name = "preparation_merge",
+    edition = "2024",
     deps = [
         ":preparation_rust_proto",
         "//ledare/sim:session_rust_proto",
@@ -40,12 +41,14 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":merge",
+    edition = "2024",
 )
 
 # Merges a stage's plan and makes its sessions (simulation.bzl's `LedareMerge`).
 rust_binary(
     name = "preparation_merge",
     srcs = ["main.rs"],
+    edition = "2024",
     deps = [
         ":merge",
         "@rrprd//:prost",
@@ -59,6 +62,7 @@ py_test(
     size = "small",
     srcs = ["merge_test.py"],
     data = [":preparation_merge"],
+    python_version = "3.12",
     deps = [
         "//ledare/sim:kernel_lib",
         "//ledare/sim:session_py_pb2",
@@ -73,6 +77,7 @@ py_test(
 rust_binary(
     name = "preparation_plan",
     srcs = ["plan.rs"],
+    edition = "2024",
     deps = [
         ":merge",
         ":preparation_rust_proto",
@@ -90,6 +95,7 @@ py_test(
         "testdata/copy.txtpb",
         ":preparation_plan",
     ],
+    python_version = "3.12",
     deps = [
         "//ledare:runfiles",
         "//ledare/sim:kernel_lib",

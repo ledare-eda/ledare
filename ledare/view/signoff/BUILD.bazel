@@ -47,6 +47,7 @@ rust_library(
         ":signoff_view_bundle",
     ],
     crate_name = "signoff_view",
+    edition = "2024",
     rustc_env = {
         "SIGNOFF_VIEW_SCRIPT": "$(execpath :signoff_view_bundle)",
     },
@@ -64,6 +65,7 @@ rust_library(
 rust_binary(
     name = "signoff_view",
     srcs = ["signoff_view.rs"],
+    edition = "2024",
     deps = [
         ":signoff_view_library",
         "//ledare/signoff/table:signoff_table_rust_proto",
@@ -78,6 +80,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":signoff_view_library",
+    edition = "2024",
     rustc_env = {
         "SIGNOFF_VIEW_SCRIPT": "$(execpath :signoff_view_bundle)",
     },
@@ -94,6 +97,7 @@ rust_test(
     size = "small",
     srcs = ["ratio_parity_test.rs"],
     args = ["--test-threads=1"],
+    edition = "2024",
     deps = [
         ":signoff_view_library",
         "//ledare/signoff/table:signoff_table_rust",
@@ -109,6 +113,7 @@ rust_test(
     size = "small",
     srcs = ["legend_intro_guard_test.rs"],
     args = ["--test-threads=1"],
+    edition = "2024",
     deps = [
         "//ledare/signoff/table:signoff_table_rust",
     ],
@@ -124,6 +129,7 @@ rust_test(
     size = "small",
     srcs = ["composed_model_test.rs"],
     args = ["--test-threads=1"],
+    edition = "2024",
     deps = [
         ":signoff_view_library",
         "//ledare:listing_rust",
@@ -150,6 +156,7 @@ rust_binary(
     testonly = True,
     srcs = ["fixture_page.rs"],
     aliases = {"//third_party/drc:report_rust_proto": "drc_proto"},
+    edition = "2024",
     deps = [
         ":signoff_view_library",
         "//ledare:listing_rust",
@@ -180,6 +187,7 @@ rust_test(
     size = "small",
     args = ["--test-threads=1"],
     crate = ":fixture_page",
+    edition = "2024",
 )
 
 genrule(

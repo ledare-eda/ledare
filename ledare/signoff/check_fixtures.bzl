@@ -32,6 +32,7 @@ def _golden_test(name, package, golden, golden_spdx, args, files):
     """
     target = "//%s:%s" % (package, name)
     py_test(
+        python_version = "3.12",
         name = name,
         size = "small",
         srcs = ["//ledare/signoff:report_goldens.py"],

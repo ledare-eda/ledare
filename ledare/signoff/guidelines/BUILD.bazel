@@ -26,6 +26,7 @@ rust_library(
     aliases = {"//third_party/drc:report_rust_proto": "drc_proto"},
     crate_name = "guidelines",
     crate_root = "guidelines.rs",
+    edition = "2024",
     tags = ["judges"],
     deps = [
         "//ledare:exceptions_rust_proto",
@@ -45,6 +46,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":guidelines_rust",
+    edition = "2024",
 )
 
 # The crate's lower case of a str and its tables of Python's Unicode,
@@ -54,6 +56,7 @@ rust_binary(
     name = "python_lower_probe",
     testonly = True,
     srcs = ["python_lower_probe.rs"],
+    edition = "2024",
     tags = ["judges"],
     visibility = ["//visibility:private"],
     deps = [":guidelines_rust"],
@@ -69,6 +72,7 @@ py_test(
     size = "medium",
     srcs = ["python_lower_test.py"],
     data = [":python_lower_probe"],
+    python_version = "3.12",
     deps = [
         "//ledare:runfiles",
         "@rules_python//python/runfiles",
@@ -82,6 +86,7 @@ py_binary(
     name = "end_pads_fixtures",
     testonly = True,
     srcs = ["end_pads_fixtures.py"],
+    python_version = "3.12",
     visibility = ["//visibility:private"],
     deps = [
         "//ledare/circuit:circuit_py_pb2",
@@ -152,6 +157,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     data = [":fixtures"],
+    edition = "2024",
     deps = [
         ":guidelines_rust",
         "//ledare/layout:cell_rust_proto",

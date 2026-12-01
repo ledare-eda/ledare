@@ -29,6 +29,7 @@ py_test(
     name = "klayout_report_test",
     size = "small",
     srcs = ["klayout_report_test.py"],
+    python_version = "3.12",
     deps = [":klayout_report"],
 )
 
@@ -43,6 +44,7 @@ rust_library(
     ],
     crate_name = "klayout_report",
     crate_root = "klayout_report.rs",
+    edition = "2024",
     rustc_flags = ["-Coverflow-checks=on"],
     # Its readers alone: the sign-off table's program, and the tests'
     # answers program (signoff/answers_tests; proposals/done/layout_in_rust.md,
@@ -64,6 +66,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":klayout_report_rust",
+    edition = "2024",
 )
 
 # DRC of a block's layout as its action checks it, what a sweep and tests
@@ -91,6 +94,7 @@ py_test(
     name = "drc_check_test",
     size = "small",
     srcs = ["drc_check_test.py"],
+    python_version = "3.12",
     deps = [
         ":drc_check",
         ":klayout_report",
@@ -115,6 +119,7 @@ py_binary(
     name = "variants_fixture",
     testonly = True,
     srcs = ["variants_fixture.py"],
+    python_version = "3.12",
     deps = [
         "//ledare/layout:cell_py_pb2",
         "@pypi//gdstk",
@@ -140,6 +145,7 @@ py_test(
     srcs = ["variants_action_test.py"],
     args = ["$(rlocationpath :variants_fixture_drc_report.binpb)"],
     data = [":variants_fixture_drc_report.binpb"],
+    python_version = "3.12",
     deps = [
         ":drc_report_py_pb2",
         "@rules_python//python/runfiles",
@@ -152,6 +158,7 @@ py_test(
     name = "drc_check_wrapper_test",
     size = "small",
     srcs = ["drc_check_wrapper_test.py"],
+    python_version = "3.12",
     deps = [":drc_check"],
 )
 
@@ -192,6 +199,7 @@ rust_library(
     ],
     crate_name = "drc_adapter",
     crate_root = "adapter.rs",
+    edition = "2024",
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         ":drc_report_rust_proto",
@@ -213,6 +221,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":adapter_rust",
+    edition = "2024",
 )
 
 # The program of a layout's DRC report action's adapting step (adapt.rs):
@@ -221,6 +230,7 @@ rust_test(
 rust_binary(
     name = "drc_adapt",
     srcs = ["adapt.rs"],
+    edition = "2024",
     deps = [
         ":adapter_rust",
         "//ledare:os_error_rust",

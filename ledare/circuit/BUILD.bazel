@@ -56,6 +56,7 @@ rust_library(
     ],
     crate_name = "external_spice",
     crate_root = "external_spice.rs",
+    edition = "2024",
     deps = [
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
@@ -72,6 +73,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":external_spice_rust",
+    edition = "2024",
 )
 
 # The schematic's net names in an extracted netlist (net_names.rs), as
@@ -87,6 +89,7 @@ rust_library(
     ],
     crate_name = "net_names",
     crate_root = "net_names.rs",
+    edition = "2024",
     # Its readers alone: the symmetry check and the extraction.
     visibility = [
         "//ledare/layout/extraction:__pkg__",
@@ -106,6 +109,7 @@ rust_test(
     size = "small",
     args = ["--test-threads=1"],
     crate = ":net_names_rust",
+    edition = "2024",
 )
 
 # What the parity compares: texts and values, and what each language made
@@ -129,6 +133,7 @@ buffa_rust_library(
 rust_binary(
     name = "external_spice_probe",
     srcs = ["external_spice_probe.rs"],
+    edition = "2024",
     deps = [
         ":external_spice_probe_rust_proto",
         ":external_spice_rust",
@@ -164,6 +169,7 @@ py_binary(
     name = "external_spice_parity_program",
     srcs = ["external_spice_parity.py"],
     main = "external_spice_parity.py",
+    python_version = "3.12",
     deps = [
         ":external_spice_parity",
         "//ledare:runfiles",
@@ -177,6 +183,7 @@ py_test(
     size = "small",
     srcs = ["external_spice_parity_test.py"],
     data = glob(["testdata/*.spice"]),
+    python_version = "3.12",
     deps = [
         ":external_spice_parity",
         "//ledare:runfiles",
@@ -189,6 +196,7 @@ py_test(
     name = "external_spice_test",
     size = "small",
     srcs = ["external_spice_test.py"],
+    python_version = "3.12",
     deps = [
         ":external_spice",
         "//ledare/pdk",
@@ -206,6 +214,7 @@ py_test(
         "testdata/dummy_switch.txtpb",
         "testdata/inverter.txtpb",
     ],
+    python_version = "3.12",
     deps = [
         ":circuit",
         "//ledare:runfiles",
@@ -262,6 +271,7 @@ py_test(
     name = "net_images_test",
     size = "small",
     srcs = ["net_images_test.py"],
+    python_version = "3.12",
     deps = [
         ":circuit_py_pb2",
         ":net_images",
@@ -306,6 +316,7 @@ rust_library(
         "validate_tests.rs",
     ],
     crate_name = "circuit",
+    edition = "2024",
     deps = [
         ":circuit_rust_proto",
         ":net_images_rust_proto",
@@ -323,6 +334,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":circuit_rust",
+    edition = "2024",
     deps = ["@crates//:buffa"],
 )
 
@@ -345,6 +357,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     compile_data = [":inverter_binpb"],
+    edition = "2024",
     rustc_env = {"INVERTER": "$(execpath :inverter_binpb)"},
     deps = [
         ":circuit_rust_proto",
@@ -379,6 +392,7 @@ py_test(
         "BUILD.bazel",
         "//ledare/circuit/parity:BUILD.bazel",
     ],
+    python_version = "3.12",
     deps = ["@rules_python//python/runfiles"],
 )
 

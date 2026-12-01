@@ -115,6 +115,7 @@ def buffa_rust_library(name, proto, deps = [], crate_name = None, ordered_maps =
         **kwargs
     )
     rust_library(
+        edition = "2024",
         name = name,
         srcs = [":" + name + "_rs"],
         crate_name = crate,

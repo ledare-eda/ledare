@@ -93,6 +93,7 @@ py_test(
     name = "analysis_test",
     size = "small",
     srcs = ["analysis_test.py"],
+    python_version = "3.12",
     deps = [
         ":analysis",
         "@pypi//numpy",
@@ -261,6 +262,7 @@ py_library(
 py_binary(
     name = "harness",
     srcs = ["harness.py"],
+    python_version = "3.12",
     deps = [":harness_library"],
 )
 
@@ -281,6 +283,7 @@ py_test(
     name = "figure_test",
     size = "small",
     srcs = ["figure_test.py"],
+    python_version = "3.12",
     deps = [
         ":figure_py_pb2",
         ":figure_test_py_pb2",
@@ -298,6 +301,7 @@ py_test(
     name = "measurement_type_test",
     size = "small",
     srcs = ["measurement_type_test.py"],
+    python_version = "3.12",
     deps = [
         ":measurements",
         ":protocol_py_pb2",
@@ -320,6 +324,7 @@ py_test(
     name = "protocol_test",
     size = "small",
     srcs = ["protocol_test.py"],
+    python_version = "3.12",
     deps = [
         ":measurements",
         ":protocol_py_pb2",
@@ -351,6 +356,7 @@ py_test(
         "//ledare/spec/measurements/library:amplifier_offset_description",
         "//ledare/spec/measurements/library:amplifier_offset_program",
     ],
+    python_version = "3.12",
     deps = [
         ":description_py_pb2",
         ":harness_library",
@@ -396,6 +402,7 @@ py_test(
         "//ledare/spec/measurements/testdata:impure_data_purity_sources",
         "//ledare/spec/measurements/testdata:impure_purity_sources",
     ],
+    python_version = "3.12",
     deps = ["//ledare/lint:purity"],
 )
 

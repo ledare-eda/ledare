@@ -68,6 +68,7 @@ rust_library(
     ],
     crate_name = "stick_search",
     crate_root = "lib.rs",
+    edition = "2024",
     deps = [
         ":draw_report_rust_proto",
         ":search_report_rust_proto",
@@ -99,6 +100,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":search",
     data = [":search_test_descriptors"],
+    edition = "2024",
     env = {"SEARCH_TEST_DESCRIPTORS": "$(rlocationpath :search_test_descriptors)"},
     deps = ["@rules_rust//rust/runfiles"],
 )
@@ -108,6 +110,7 @@ rust_test(
 rust_binary(
     name = "stick_search",
     srcs = ["stick_search.rs"],
+    edition = "2024",
     deps = [
         ":draw_report_rust_proto",
         ":search",
@@ -126,6 +129,7 @@ rust_test(
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
+    edition = "2024",
     deps = [
         ":draw_report_rust_proto",
         ":search",
@@ -140,6 +144,7 @@ rust_binary(
     name = "fake_draw",
     testonly = True,
     srcs = ["fake_draw.rs"],
+    edition = "2024",
     visibility = ["//visibility:private"],
     deps = [
         ":draw_report_rust_proto",
@@ -176,6 +181,7 @@ rust_test(
         "//ledare/layout/stick/frontend:check_fixtures/pdk.binpb",
         "//ledare/layout/stick/frontend:pdk_descriptors",
     ],
+    edition = "2024",
     env = {
         "CIRCUIT": "$(rlocationpath //ledare/layout/stick/frontend:check_fixtures/circuit.binpb)",
         "DESCRIPTORS": "$(rlocationpath :search_test_descriptors)",

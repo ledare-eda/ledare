@@ -191,6 +191,7 @@ py_test(
         ]
         for pdk in _PDKS
     ],
+    python_version = "3.12",
     deps = [
         "//ledare/circuit:circuit_py_pb2",
         "@rules_python//python/runfiles",
@@ -220,6 +221,7 @@ py_test(
         ]
         for pdk in _PDKS
     ],
+    python_version = "3.12",
     deps = [
         "//ledare/circuit:circuit_py_pb2",
         "@rules_python//python/runfiles",
@@ -241,6 +243,7 @@ py_test(
     ],
     data = [":scripted_long_%s_schematic_circuit.binpb" % pdk for pdk in _PDKS],
     main_module = "ledare.schematic.procedural.generated_module_circuits",
+    python_version = "3.12",
     deps = [
         ":scripted_long_parameters",
         "//ledare/schematic/procedural:generated_module_circuits",
@@ -323,6 +326,7 @@ py_test(
         ":scripted_long_sky130A_schematic_render",
         ":scripted_sky130A_schematic_render",
     ],
+    python_version = "3.12",
     deps = ["@rules_python//python/runfiles"],
 )
 

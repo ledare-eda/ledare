@@ -46,6 +46,7 @@ py_test(
     size = "small",
     srcs = ["alike_test.py"],
     data = ["alike.schi.star"],
+    python_version = "3.12",
     deps = [
         ":alike",
         ":alike_py_pb2",

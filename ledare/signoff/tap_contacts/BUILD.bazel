@@ -22,6 +22,7 @@ rust_library(
     ],
     crate_name = "tap_contacts",
     crate_root = "tap_contacts.rs",
+    edition = "2024",
     deps = [
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust",
@@ -42,6 +43,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":tap_contacts_rust",
+    edition = "2024",
 )
 
 # The inverter of Ledare's layout tests on both PDKs, and cells made for
@@ -51,6 +53,7 @@ py_binary(
     name = "tap_contacts_fixtures",
     testonly = True,
     srcs = ["tap_contacts_fixtures.py"],
+    python_version = "3.12",
     visibility = ["//visibility:private"],
     deps = [
         "//ledare/circuit:circuit_py_pb2",
@@ -115,6 +118,7 @@ rust_test(
     srcs = ["tap_contacts_fixtures_test.rs"],
     args = ["--test-threads=1"],
     data = [":fixtures"],
+    edition = "2024",
     deps = [
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/rows/taps:taps_rust",
@@ -132,6 +136,7 @@ py_test(
     size = "small",
     srcs = ["tap_contacts_test.py"],
     data = ["fixtures/lu7_gf180mcuD.report.binpb"],
+    python_version = "3.12",
     deps = [
         "//ledare:exceptions_py_pb2",
         "//ledare:runfiles",

@@ -153,6 +153,7 @@ py_test(
         "//ledare/spec/measurements/library:operating_point_description",
         "//third_party/ngspice",
     ],
+    python_version = "3.12",
     deps = [
         ":pool_checks_listed",
         ":sweep",
@@ -220,6 +221,7 @@ py_test(
 py_test(
     name = "recovery_test",
     srcs = ["recovery_test.py"],
+    python_version = "3.12",
     deps = [
         ":sweep",
         ":sweep_py_pb2",
@@ -284,6 +286,7 @@ py_test(
     srcs = ["pool_checks_test.py"],
     args = ["$(rlocationpath :drawn_sweep_arguments)"],
     data = [":drawn_sweep_arguments"],
+    python_version = "3.12",
     deps = [
         ":pool_checks_listed",
         ":sweep",

@@ -68,6 +68,7 @@ rust_library(
     ],
     crate_name = "em_network",
     crate_root = "network.rs",
+    edition = "2024",
     visibility = [
         "//ledare/signoff/matching:__pkg__",
         "//ledare/signoff/poly_currents:__pkg__",
@@ -124,6 +125,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate_root = "network_cases_tests.rs",
     data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    edition = "2024",
     env = {"GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)"},
     deps = _NETWORK_CELLS_DEPS,
 )
@@ -139,6 +141,7 @@ rust_binary(
     ],
     crate_root = "record_network_goldens.rs",
     data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    edition = "2024",
     env = {"GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)"},
     tags = ["manual"],
     deps = _NETWORK_CELLS_DEPS,
@@ -158,6 +161,7 @@ rust_test(
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
+    edition = "2024",
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
@@ -181,6 +185,7 @@ py_binary(
     name = "record_lu_references",
     testonly = True,
     srcs = ["record_lu_references.py"],
+    python_version = "3.12",
     tags = ["manual"],
     visibility = ["//visibility:private"],
     deps = [
@@ -204,6 +209,7 @@ py_test(
         "record_lu_references_test.py",
     ],
     data = ["lu_references.rs"],
+    python_version = "3.12",
     deps = [
         "//ledare:runfiles",
         "@pypi//numpy",
@@ -223,6 +229,7 @@ rust_library(
     ],
     crate_name = "signoff_electromigration",
     crate_root = "check.rs",
+    edition = "2024",
     rustc_flags = ["-Coverflow-checks=on"],
     visibility = [
         "//ledare/signoff/matching:__pkg__",
@@ -261,6 +268,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     data = [":fixtures"],
+    edition = "2024",
     deps = [
         ":check_rust",
         ":network_rust",
@@ -289,6 +297,7 @@ rust_test(
     # The drawn cells that the crate's measuring is tested on, and the
     # judge's summary of what it measures.
     data = [":fixtures"],
+    edition = "2024",
     deps = [
         ":electromigration_reading_rust",
         "//ledare/signoff:fixture_reading_rust",
@@ -302,6 +311,7 @@ rust_binary(
     name = "electromigration_report",
     srcs = ["electromigration_report.rs"],
     crate_root = "electromigration_report.rs",
+    edition = "2024",
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         ":check_rust",
@@ -332,6 +342,7 @@ rust_library(
     ],
     crate_name = "em_poly",
     crate_root = "poly.rs",
+    edition = "2024",
     visibility = ["//ledare/signoff/poly_currents:__pkg__"],
     deps = [
         ":network_rust",
@@ -350,6 +361,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":poly_rust",
     data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    edition = "2024",
     env = {"GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)"},
     deps = [
         "//ledare/pdk:pdk_rust_proto",
@@ -404,6 +416,7 @@ py_test(
     name = "use_test",
     size = "small",
     srcs = ["use_test.py"],
+    python_version = "3.12",
     deps = [
         ":entering",
         ":testing",
@@ -488,6 +501,7 @@ rust_library(
     ],
     crate_name = "electromigration_reading",
     crate_root = "electromigration_reading.rs",
+    edition = "2024",
     tags = ["judges"],
     deps = [
         ":electromigration_report_rust_proto",
@@ -524,6 +538,7 @@ rust_test(
             "no_way_out_gf180mcuD",
         ]
     ],
+    edition = "2024",
     # The layout's rules' node layers, which the crate copies, the reports
     # that the tests make, and the fixtures' reader.
     deps = [
@@ -539,6 +554,7 @@ rust_test(
 rust_binary(
     name = "plan_rust",
     srcs = ["plan_rust.rs"],
+    edition = "2024",
     deps = ["//ledare/signoff/measure:layout_pools_rust"],
 )
 
@@ -626,6 +642,7 @@ py_test(
     # Small: 1.1 s on a quiet machine.
     size = "small",
     srcs = ["shapes_test.py"],
+    python_version = "3.12",
     deps = [
         ":electromigration",
         ":testing",
@@ -640,6 +657,7 @@ py_test(
     # Small: 1.3 s on a quiet machine.
     size = "small",
     srcs = ["entering_test.py"],
+    python_version = "3.12",
     deps = [
         ":at",
         ":electromigration",
@@ -662,6 +680,7 @@ rust_test(
     name = "ties_rust_test",
     size = "small",
     srcs = ["ties_tests.rs"],
+    edition = "2024",
     deps = [":network_rust"],
 )
 
@@ -683,6 +702,7 @@ py_test(
         "testdata/simulated_midway_gf180mcuD.readings.txtpb",
         "//ledare/signoff/reading_tests:reading",
     ],
+    python_version = "3.12",
     deps = [
         ":at",
         ":electromigration",
@@ -707,6 +727,7 @@ py_test(
     name = "limits_test",
     size = "small",
     srcs = ["limits_test.py"],
+    python_version = "3.12",
     deps = [
         ":limits",
         ":testing",
@@ -726,6 +747,7 @@ py_binary(
     name = "electromigration_fixtures",
     testonly = True,
     main_module = "ledare.signoff.electromigration.electromigration_fixtures",
+    python_version = "3.12",
     visibility = ["//visibility:private"],
     deps = [":electromigration_fixtures_library"],
 )
@@ -903,6 +925,7 @@ rust_test(
     srcs = ["electromigration_fixtures_test.rs"],
     args = ["--test-threads=1"],
     data = [":fixtures"],
+    edition = "2024",
     deps = [
         ":check_rust",
         ":electromigration_report_rust_proto",
@@ -923,6 +946,7 @@ py_test(
     size = "small",
     srcs = ["check_test.py"],
     data = [":fixtures"],
+    python_version = "3.12",
     deps = [
         ":at",
         ":electromigration",
@@ -953,6 +977,7 @@ py_test(
     # Small: 1.2 s on a quiet machine.
     size = "small",
     srcs = ["electromigration_report_test.py"],
+    python_version = "3.12",
     deps = [
         ":electromigration",
         ":limits",

@@ -22,6 +22,7 @@ rust_library(
     ],
     crate_name = "u_shaped_diffusion",
     crate_root = "u_shaped_diffusion.rs",
+    edition = "2024",
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         "//ledare:python_format_rust",
@@ -40,6 +41,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":u_shaped_diffusion_rust",
+    edition = "2024",
 )
 
 # Cells drawn with the rows on both PDKs, and rectangles drawn by hand, that
@@ -49,6 +51,7 @@ py_binary(
     name = "u_shaped_diffusion_fixtures",
     testonly = True,
     srcs = ["u_shaped_diffusion_fixtures.py"],
+    python_version = "3.12",
     visibility = ["//visibility:private"],
     deps = [
         "//ledare/circuit:circuit_py_pb2",
@@ -103,6 +106,7 @@ rust_test(
     srcs = ["u_shaped_diffusion_fixtures_test.rs"],
     args = ["--test-threads=1"],
     data = [":fixtures"],
+    edition = "2024",
     deps = [
         ":u_shaped_diffusion_rust",
         "//ledare/layout/model:geometry_rust",
@@ -122,6 +126,7 @@ py_test(
         "fixtures/hand_one_gf180mcuD.report.binpb",
         "fixtures/hand_two_gf180mcuD.report.binpb",
     ],
+    python_version = "3.12",
     deps = [
         "//ledare:exceptions_py_pb2",
         "//ledare:runfiles",

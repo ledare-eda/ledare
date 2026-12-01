@@ -27,6 +27,7 @@ rust_library(
         "lu.rs",
         "tests.rs",
     ],
+    edition = "2024",
     deps = [
         "//third_party/superlu:column_order",
         "@sparse_crates//:faer",
@@ -43,6 +44,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":sparse",
+    edition = "2024",
 )
 
 # Records the sparse systems that sign-off's Python solves, every block's,
@@ -51,6 +53,7 @@ rust_test(
 py_binary(
     name = "record_systems",
     srcs = ["record_systems.py"],
+    python_version = "3.12",
     tags = ["manual"],
     visibility = ["//visibility:private"],
 )

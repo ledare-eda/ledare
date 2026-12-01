@@ -217,6 +217,7 @@ def ledare_measurement(name, src, parameters, result, srcs = [], deps = [], visi
         deps = library_deps,
     )
     py_binary(
+        python_version = "3.12",
         name = name + "_program",
         srcs = [src] + srcs,
         main = src,
@@ -250,6 +251,7 @@ def ledare_measurement(name, src, parameters, result, srcs = [], deps = [], visi
         deps = deps,
     )
     py_test(
+        python_version = "3.12",
         name = name + "_purity",
         size = "small",
         main_module = "ledare.lint.purity",

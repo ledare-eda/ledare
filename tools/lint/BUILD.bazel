@@ -91,6 +91,7 @@ py_binary(
         ":spdx_configs",
     ],
     main = "spdx_headers.py",
+    python_version = "3.12",
     visibility = ["//tools/format:__pkg__"],
     deps = ["@rules_python//python/runfiles"],
 )
@@ -108,6 +109,7 @@ py_binary(
     name = "project_template_bazelversion_tool",
     srcs = ["project_template_bazelversion.py"],
     main = "project_template_bazelversion.py",
+    python_version = "3.12",
 )
 
 markdown_links(
@@ -120,6 +122,7 @@ py_binary(
     name = "markdown_links_tool",
     srcs = ["markdown_links.py"],
     main = "markdown_links.py",
+    python_version = "3.12",
     deps = [requirement("markdown-it-py")],
 )
 
@@ -130,6 +133,7 @@ py_test(
         "markdown_links.py",
         "markdown_links_test.py",
     ],
+    python_version = "3.12",
     deps = [requirement("markdown-it-py")],
 )
 
@@ -142,6 +146,7 @@ py_binary(
     name = "textproto_headers_tool",
     srcs = ["textproto_headers.py"],
     main = "textproto_headers.py",
+    python_version = "3.12",
 )
 
 py_test(
@@ -151,6 +156,7 @@ py_test(
         "textproto_headers.py",
         "textproto_headers_test.py",
     ],
+    python_version = "3.12",
 )
 
 genrule(
@@ -168,6 +174,7 @@ py_binary(
     ],
     data = ["@aspect_rules_lint//lint:ruff_bin"],
     main = "ruff.py",
+    python_version = "3.12",
     visibility = ["//visibility:public"],
     deps = ["@rules_python//python/runfiles"],
 )
@@ -188,12 +195,14 @@ rust_test(
     name = "license_build_files_test",
     size = "small",
     crate = ":license_build_files",
+    edition = "2024",
 )
 
 py_binary(
     name = "license_lint_tool",
     srcs = ["license_lint.py"],
     main = "license_lint.py",
+    python_version = "3.12",
 )
 
 py_test(
@@ -205,6 +214,7 @@ py_test(
     ],
     data = ["//tools/lint/license_fixture:license_query"],
     env = {"LICENSE_QUERY_RLOCATION": "$(rlocationpath //tools/lint/license_fixture:license_query)"},
+    python_version = "3.12",
     deps = ["@rules_python//python/runfiles"],
 )
 

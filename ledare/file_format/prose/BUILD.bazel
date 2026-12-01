@@ -23,6 +23,7 @@ rust_library(
         "tests.rs",
     ],
     crate_name = "prose_blocks",
+    edition = "2024",
 )
 
 rust_test(
@@ -32,6 +33,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":prose",
+    edition = "2024",
 )
 
 license_check(name = "license_query")

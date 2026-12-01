@@ -31,6 +31,7 @@ def parallel_py_test(name, workers = 1, env = {}, tags = [], **kwargs):
     if any([key in ("cpu", "resources:cpu") for key in kwargs.get("exec_properties", {})]):
         fail("parallel_py_test owns the CPU reservation; set workers instead")
     py_test(
+        python_version = "3.12",
         name = name,
         env = dict(env, LEDARE_WORKERS = str(workers)),
         tags = tags + ["cpu:" + str(workers)],

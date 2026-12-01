@@ -21,6 +21,7 @@ rust_library(
     ],
     crate_name = "redundant_cuts",
     crate_root = "redundant_cuts.rs",
+    edition = "2024",
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         "//ledare:python_format_rust",
@@ -36,6 +37,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":redundant_cuts_rust",
+    edition = "2024",
 )
 
 # Shapes made up for the check by sky130A's via1, a lowered layout whose
@@ -47,6 +49,7 @@ py_binary(
     testonly = True,
     srcs = ["redundant_cuts_fixtures.py"],
     data = ["//ledare/layout/draw/lowering_cases:three_vias_fixture"],
+    python_version = "3.12",
     visibility = ["//visibility:private"],
     deps = [
         "//ledare:runfiles",
@@ -129,6 +132,7 @@ rust_test(
     srcs = ["redundant_cuts_fixtures_test.rs"],
     args = ["--test-threads=1"],
     data = [":fixtures"],
+    edition = "2024",
     deps = [
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/pdk:signoff_rust_proto",

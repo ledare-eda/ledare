@@ -215,6 +215,7 @@ py_test(
         ":stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
     ],
+    python_version = "3.12",
     deps = [
         ":diagram",
         ":drawer_fixtures",
@@ -336,6 +337,7 @@ rust_test(
         "//ledare/layout/stick/expansion:fixtures/%s.stk" % case
         for case in _FIXTURE_COMPARISONS
     ],
+    edition = "2024",
     use_libtest_harness = False,
     deps = [
         "//ledare/circuit:circuit_rust_proto",
@@ -370,6 +372,7 @@ rust_library(
         "stick_arguments_tests.rs",
     ],
     crate_name = "stick_arguments",
+    edition = "2024",
     visibility = [":after_stick"],
     deps = [
         "@crates//:lexopt",
@@ -383,6 +386,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":stick_arguments_rust",
+    edition = "2024",
 )
 
 # stick_layout's failures, as its steps failed and its `main` printed them,
@@ -395,6 +399,7 @@ rust_library(
         "stick_failures_tests.rs",
     ],
     crate_name = "stick_failures",
+    edition = "2024",
     visibility = [":after_stick"],
     deps = [
         ":stick_arguments_rust",
@@ -414,6 +419,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":stick_failures_rust",
+    edition = "2024",
 )
 
 # A stick diagram's declarations and expansion steps on stick_layout's
@@ -427,6 +433,7 @@ rust_library(
         "stick_steps_tests.rs",
     ],
     crate_name = "stick_steps",
+    edition = "2024",
     deps = [
         ":stick_arguments_rust",
         ":stick_failures_rust",
@@ -447,12 +454,14 @@ rust_test(
     # The program itself, which the tests of its stdin, its stdout and its
     # environment run.
     data = [":stick_steps"],
+    edition = "2024",
     env = {"STICK_STEPS": "$(rootpath :stick_steps)"},
 )
 
 rust_binary(
     name = "stick_steps",
     srcs = ["stick_steps_main.rs"],
+    edition = "2024",
     deps = [":stick_steps_rust"],
 )
 

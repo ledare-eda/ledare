@@ -77,6 +77,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     compile_data = [":graph_binpb"],
+    edition = "2024",
     rustc_env = {"GRAPH": "$(execpath :graph_binpb)"},
     deps = [
         ":graph_rust_proto",
@@ -94,6 +95,7 @@ rust_library(
         "straight_runs_tests.rs",
     ],
     crate_name = "straight_runs",
+    edition = "2024",
     deps = [
         ":graph_rust_proto",
         "@crates//:buffa",
@@ -109,6 +111,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":straight_runs_rust",
+    edition = "2024",
 )
 
 # The graph's conversions both ways: on graphs built by hand, on the
@@ -119,6 +122,7 @@ py_test(
     size = "small",
     srcs = ["graph_messages_test.py"],
     data = ["testdata/graph.txtpb"],
+    python_version = "3.12",
     deps = [
         ":graph_py_pb2",
         ":ir",
@@ -168,6 +172,7 @@ py_test(
     name = "derived_gaps_test",
     size = "small",
     srcs = ["derived_gaps_test.py"],
+    python_version = "3.12",
     deps = [
         ":derived_gaps",
         "//ledare/layout:statements",
@@ -195,6 +200,7 @@ py_test(
     name = "pins_test",
     size = "small",
     srcs = ["pins_test.py"],
+    python_version = "3.12",
     deps = [
         ":pins",
         "//ledare/layout:choices",
@@ -251,6 +257,7 @@ py_test(
     size = "small",
     srcs = ["pins_cases_test.py"],
     data = ["testdata/pins_cases.txtpb"],
+    python_version = "3.12",
     deps = [
         ":pins",
         ":pins_cases_py_pb2",
@@ -267,6 +274,7 @@ py_test(
     name = "orders_test",
     size = "small",
     srcs = ["orders_test.py"],
+    python_version = "3.12",
     deps = [":ir"],
 )
 
@@ -332,6 +340,7 @@ py_library(
         name = name + "_test",
         size = "small",
         srcs = [name + "_test.py"],
+        python_version = "3.12",
         deps = [
             ":assistance",
             ":inspection",
@@ -365,6 +374,7 @@ rust_library(
     ],
     crate_name = "renaming",
     crate_root = "renaming.rs",
+    edition = "2024",
     visibility = [
         "//ledare/layout/draw/lowering_cases:__pkg__",
         "//ledare/layout/routing/lowering:__pkg__",
@@ -385,6 +395,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":renaming_rust",
+    edition = "2024",
     deps = ["//ledare:parameters_rust_proto"],
 )
 
@@ -416,6 +427,7 @@ py_test(
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
     },
+    python_version = "3.12",
     deps = [
         ":graph_py_pb2",
         ":renaming",

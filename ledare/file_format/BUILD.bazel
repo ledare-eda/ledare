@@ -29,6 +29,7 @@ rust_library(
         "render.rs",
         "render_tests.rs",
     ],
+    edition = "2024",
     deps = [
         "@crates//:buffa-descriptor",
         "@crates//:unicode-ident",
@@ -65,6 +66,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":file_format",
     data = [":file_format_test_descriptors"],
+    edition = "2024",
     env = {"FILE_FORMAT_TEST_DESCRIPTORS": "$(rlocationpath :file_format_test_descriptors)"},
     deps = ["@rules_rust//rust/runfiles"],
 )

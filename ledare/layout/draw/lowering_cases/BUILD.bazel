@@ -96,6 +96,7 @@ rust_library(
         "within.rs",
     ],
     crate_root = "rows_cases.rs",
+    edition = "2024",
     deps = [
         "//ledare:parameters_rust_proto",
         "//ledare/circuit:circuit_rust_proto",
@@ -165,6 +166,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate_root = "rows_cases_test.rs",
     data = _DATA + _PROGRAM_DATA + _COLLECTORS + _PINS_CASES,
+    edition = "2024",
     env = _ENV | _PROGRAM_ENV | _COLLECTORS_ENV | _PINS_CASES_ENV,
     deps = [
         ":rows_cases",
@@ -210,6 +212,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate_root = "native_access_applied_tests.rs",
     data = _DATA + _PROGRAM_DATA,
+    edition = "2024",
     env = _ENV | _PROGRAM_ENV,
     deps = [
         ":rows_cases",
@@ -270,6 +273,7 @@ rust_library(
         "stick_shapes_before.rs",
     ],
     crate_root = "stick_cases.rs",
+    edition = "2024",
     deps = [
         ":cases_rust_proto",
         ":rows_cases",
@@ -328,6 +332,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate_root = "stick_cases_test.rs",
     data = _DATA + _PROGRAM_DATA + _STICK_DATA,
+    edition = "2024",
     env = _ENV | _PROGRAM_ENV | _STICK_ENV,
     deps = [
         ":rows_cases",
@@ -359,6 +364,7 @@ rust_binary(
     testonly = True,
     srcs = ["pins_cases_choices.rs"],
     data = _DATA + _PROGRAM_DATA + _STICK_RUN_DATA,
+    edition = "2024",
     env = _ENV | _PROGRAM_ENV | _STICK_RUN_ENV,
     tags = ["manual"],
     deps = [
@@ -384,6 +390,7 @@ py_binary(
         "CLANG_FORMAT": "$(rlocationpath @llvm_toolchain//:clang-format)",
         "PINS_CASES_CHOICES": "$(rlocationpath :pins_cases_choices)",
     },
+    python_version = "3.12",
     tags = ["manual"],
     deps = [
         "//ledare/layout:statements",
@@ -406,6 +413,7 @@ rust_library(
     testonly = True,
     srcs = ["contact_cuts.rs"],
     crate_root = "contact_cuts.rs",
+    edition = "2024",
     deps = [
         ":rows_cases",
         "//ledare:parameters_rust_proto",
@@ -435,6 +443,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate_root = "contact_cuts_tests.rs",
     data = _DATA + _PROGRAM_DATA,
+    edition = "2024",
     env = _ENV | _PROGRAM_ENV,
     deps = [
         ":contact_cuts_cases",
@@ -482,6 +491,7 @@ rust_library(
     testonly = True,
     srcs = ["lowered_graphs.rs"],
     crate_root = "lowered_graphs.rs",
+    edition = "2024",
     deps = [
         ":rows_cases",
         "//ledare:parameters_rust_proto",
@@ -514,6 +524,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate_root = "lowered_graphs_tests.rs",
     data = _DATA + _PROGRAM_DATA + _GRAPHS_DATA,
+    edition = "2024",
     env = _ENV | _PROGRAM_ENV | _GRAPHS_ENV,
     deps = [
         ":lowered_graphs_cases",
@@ -539,6 +550,7 @@ rust_binary(
     testonly = True,
     srcs = ["three_vias_fixture.rs"],
     data = _DATA + _PROGRAM_DATA,
+    edition = "2024",
     env = _ENV | _PROGRAM_ENV,
     visibility = ["//ledare/signoff/redundant_cuts:__pkg__"],
     deps = [
@@ -559,6 +571,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":three_vias_fixture",
     data = _DATA + _PROGRAM_DATA,
+    edition = "2024",
     env = _ENV | _PROGRAM_ENV,
     deps = [
         "//ledare:parameters_rust_proto",
@@ -614,6 +627,7 @@ rust_library(
     testonly = True,
     srcs = ["expansion_e1.rs"],
     crate_root = "expansion_e1.rs",
+    edition = "2024",
     deps = [
         ":rows_cases",
         "//ledare/circuit:circuit_rust",
@@ -651,6 +665,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate_root = "expansion_e1_tests.rs",
     data = _DATA + _PROGRAM_DATA + _EXPANSION_E1_DATA,
+    edition = "2024",
     env = _ENV | _PROGRAM_ENV | _EXPANSION_E1_ENV,
     deps = [
         ":expansion_e1_cases",
@@ -678,6 +693,7 @@ rust_library(
     testonly = True,
     srcs = ["renaming.rs"],
     crate_root = "renaming.rs",
+    edition = "2024",
     deps = [
         ":rows_cases",
         "//ledare/circuit:circuit_rust_proto",
@@ -710,6 +726,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate_root = "renaming_tests.rs",
     data = _DATA + _PROGRAM_DATA + _COLLECTORS + _PINS_CASES,
+    edition = "2024",
     env = _ENV | _PROGRAM_ENV | _COLLECTORS_ENV | _PINS_CASES_ENV,
     deps = [
         ":renaming_cases",
@@ -760,6 +777,7 @@ rust_library(
         "expansion_e5.rs",
     ],
     crate_root = "expansion_cases.rs",
+    edition = "2024",
     deps = [
         ":rows_cases",
         "//ledare/circuit:circuit_rust_proto",
@@ -803,6 +821,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate_root = "expansion_e2_tests.rs",
     data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
+    edition = "2024",
     env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
     deps = [":expansion_cases"],
 )
@@ -818,6 +837,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate_root = "expansion_e3_tests.rs",
     data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
+    edition = "2024",
     env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
     deps = [":expansion_cases"],
 )
@@ -833,6 +853,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate_root = "expansion_e4_tests.rs",
     data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
+    edition = "2024",
     env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
     deps = [":expansion_cases"],
 )
@@ -867,6 +888,7 @@ rust_binary(
     testonly = True,
     srcs = ["results_fixtures.rs"],
     data = _RESULTS_FIXTURES_DATA,
+    edition = "2024",
     env = _RESULTS_FIXTURES_ENV,
     tags = ["manual"],
     deps = [
@@ -885,6 +907,7 @@ rust_test(
     size = "small",
     crate = ":results_fixtures",
     data = _RESULTS_FIXTURES_DATA + ["//ledare/layout/routing/lowering:results_fixtures"],
+    edition = "2024",
     env = _RESULTS_FIXTURES_ENV,
 )
 
@@ -898,6 +921,7 @@ rust_library(
     testonly = True,
     srcs = ["drc_cases.rs"],
     crate_root = "drc_cases.rs",
+    edition = "2024",
     deps = [
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout/model:cell_gds_rust",
@@ -922,6 +946,7 @@ rust_library(
     testonly = True,
     srcs = ["capacitor_units.rs"],
     crate_root = "capacitor_units.rs",
+    edition = "2024",
     deps = [
         ":drc_cases",
         ":rows_cases",
@@ -960,6 +985,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate_root = "capacitor_units_tests.rs",
     data = _DATA + _PROGRAM_DATA + ["//third_party/drc:check"],
+    edition = "2024",
     env = _ENV | _PROGRAM_ENV | {
         "DRC_CHECK": "$(rlocationpath //third_party/drc:check)",
     },
@@ -983,6 +1009,7 @@ rust_library(
     testonly = True,
     srcs = ["plate_reach_check.rs"],
     crate_root = "plate_reach_check.rs",
+    edition = "2024",
     deps = [
         ":rows_cases",
         "//ledare/layout:cell_rust_proto",
@@ -1013,6 +1040,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate_root = "plate_reach_check_tests.rs",
     data = _DATA + _PROGRAM_DATA + ["//third_party/drc:check"],
+    edition = "2024",
     env = _ENV | _PROGRAM_ENV | {
         "DRC_CHECK": "$(rlocationpath //third_party/drc:check)",
     },
@@ -1048,6 +1076,7 @@ rust_test(
         "//third_party/magic",
         "//tools/netgen",
     ],
+    edition = "2024",
     env = _ENV | _PROGRAM_ENV | {
         "DRC_CHECK": "$(rlocationpath //third_party/drc:check)",
         "LVS_PROGRAM": "$(rlocationpath //ledare/signoff/lvs:lvs_program)",
@@ -1075,6 +1104,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate_root = "expansion_e5_tests.rs",
     data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
+    edition = "2024",
     env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
     deps = [":expansion_cases"],
 )
@@ -1103,6 +1133,7 @@ rust_library(
         "matched_pair.rs",
     ],
     crate_root = "matched_gates.rs",
+    edition = "2024",
     deps = [
         ":rows_cases",
         "//ledare/circuit:circuit_rust_proto",
@@ -1142,6 +1173,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate_root = "matched_gates_tests.rs",
     data = _DATA + _PROGRAM_DATA + _MATCHED_GATES_DATA,
+    edition = "2024",
     env = _ENV | _PROGRAM_ENV | _MATCHED_GATES_ENV,
     deps = [
         ":matched_gates_cases",

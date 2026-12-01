@@ -58,6 +58,7 @@ rust_library(
         "walk.rs",
     ],
     crate_name = "spec_format",
+    edition = "2024",
     deps = [
         ":format_rust_proto",
         "//ledare/circuit:circuit_rust_proto",
@@ -82,6 +83,7 @@ rust_library(
 rust_binary(
     name = "spec_fmt",
     srcs = ["spec_fmt.rs"],
+    edition = "2024",
     deps = [":format"],
 )
 
@@ -90,6 +92,7 @@ rust_binary(
 rust_binary(
     name = "bench_places",
     srcs = ["bench_places.rs"],
+    edition = "2024",
     deps = [
         ":format",
         "//ledare/circuit:circuit_rust_proto",
@@ -103,6 +106,7 @@ rust_binary(
 rust_binary(
     name = "bench_shift",
     srcs = ["bench_shift.rs"],
+    edition = "2024",
     deps = [
         ":format",
     ],
@@ -114,6 +118,7 @@ rust_binary(
 rust_binary(
     name = "bench_scenes",
     srcs = ["bench_scenes.rs"],
+    edition = "2024",
     deps = [
         ":format",
         "//ledare/circuit:circuit_rust_proto",
@@ -127,6 +132,7 @@ rust_binary(
 rust_binary(
     name = "bench_render",
     srcs = ["bench_render.rs"],
+    edition = "2024",
     deps = [
         "//ledare/schematic/geometry",
         "//ledare/schematic/render:png",
@@ -208,6 +214,7 @@ _SLOW = [
             "//ledare/tests/data_spec_test:loaded.bench",
             "//ledare/tests/data_spec_test:loaded.spec",
         ],
+        edition = "2024",
         env = {
             "AMPLIFIER_OFFSET": "$(rlocationpath //ledare/spec/measurements/library:amplifier_offset_description)",
             "FORMAT_DESCRIPTORS": "$(rlocationpath :format_descriptors)",

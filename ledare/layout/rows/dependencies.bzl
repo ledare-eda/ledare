@@ -59,6 +59,7 @@ def rows_dependencies(name = "dependencies_test", allow = {}):
         scope = local,
     )
     py_test(
+        python_version = "3.12",
         name = name,
         size = "small",
         srcs = ["//ledare/layout/rows:dependencies_test.py"],

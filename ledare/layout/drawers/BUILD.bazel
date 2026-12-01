@@ -186,6 +186,7 @@ py_test(
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
     ],
+    python_version = "3.12",
     deps = [
         ":diagram_drawer",
         "//ledare:parameters_py_pb2",
@@ -232,6 +233,7 @@ py_test(
         "//ledare/layout/procedural:script_layout",
         "//ledare/layout/procedural:stated_descriptors",
     ],
+    python_version = "3.12",
     deps = [
         ":script_drawer",
         "//ledare:parameters_py_pb2",

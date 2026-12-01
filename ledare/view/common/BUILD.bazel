@@ -28,6 +28,7 @@ rust_library(
         "tip.css",
     ],
     crate_name = "view_common",
+    edition = "2024",
     deps = [
         "//ledare/quantity:quantity_rust",
         "//ledare/view/common/alpine:alpine_js_library",
@@ -45,6 +46,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":view_common",
+    edition = "2024",
 )
 
 # The Rust's writing of a table of figures (display.rs), which the script's
@@ -53,6 +55,7 @@ rust_binary(
     name = "display_table",
     testonly = True,
     srcs = ["display_table.rs"],
+    edition = "2024",
     deps = [":view_common"],
 )
 

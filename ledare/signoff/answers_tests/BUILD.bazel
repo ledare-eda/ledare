@@ -48,6 +48,7 @@ rust_library(
     compile_data = [":report_descriptors"],
     crate_name = "answers_program",
     crate_root = "answers.rs",
+    edition = "2024",
     rustc_env = {
         "ANSWERS_REPORT_DESCRIPTORS": "$(execpath :report_descriptors)",
     },
@@ -86,6 +87,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md); the tests set the environment.
     args = ["--test-threads=1"],
     crate = ":answers_program_rust",
+    edition = "2024",
     deps = [
         "//ledare/pdk:estimated_figure_rust_proto",
         "//third_party/drc:report_rust_proto",
@@ -95,6 +97,7 @@ rust_test(
 rust_binary(
     name = "answers_reading",
     srcs = ["main.rs"],
+    edition = "2024",
     tags = ["judges"],
     deps = [
         ":answers_program_rust",

@@ -23,6 +23,7 @@ rust_library(
         "tree_fingers_tests.rs",
     ],
     crate_name = "tree_fingers",
+    edition = "2024",
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         "//ledare/circuit:circuit_rust_proto",
@@ -40,6 +41,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":tree_fingers_rust",
+    edition = "2024",
     deps = ["@crates//:buffa"],
 )
 
@@ -58,6 +60,7 @@ rust_library(
     ],
     crate_name = "signoff_cells",
     crate_root = "cells.rs",
+    edition = "2024",
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         ":tree_fingers_rust",
@@ -102,6 +105,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":cells_rust",
     data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    edition = "2024",
     env = {"GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)"},
     deps = [
         "//ledare:parameters_rust_proto",

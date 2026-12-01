@@ -39,6 +39,7 @@ rust_library(
         "words.rs",
         "words_tests.rs",
     ],
+    edition = "2024",
     deps = [
         "//ledare/file_format",
         "//ledare/quantity:quantity_rust",
@@ -105,6 +106,7 @@ rust_test(
         "fixtures/unreadable.binpb",
         ":procedural_host_test_descriptors",
     ],
+    edition = "2024",
     env = {
         "PARAMETERS": "$(rlocationpath fixtures/parameters.binpb)",
         "PROCEDURAL_HOST_TEST_DESCRIPTORS": "$(rlocationpath :procedural_host_test_descriptors)",

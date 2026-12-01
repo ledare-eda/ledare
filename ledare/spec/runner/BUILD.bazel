@@ -80,6 +80,7 @@ rust_library(
     ],
     crate_name = "spec_fixtures",
     crate_root = "fixtures.rs",
+    edition = "2024",
     deps = [
         ":dut_rust_proto",
         ":protocol_rust_proto",
@@ -114,6 +115,7 @@ rust_library(
     ],
     crate_name = "spec_decode",
     crate_root = "decode.rs",
+    edition = "2024",
     deps = [
         ":preparation_rust_proto",
         ":protocol_rust_proto",
@@ -137,6 +139,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":decode",
+    edition = "2024",
 )
 
 # The crate `spec_runner`: plans, rounds, extractions, expectations and
@@ -159,6 +162,7 @@ rust_library(
         "tests.rs",
     ],
     crate_name = "spec_runner",
+    edition = "2024",
     deps = [
         ":decode",
         ":dut_rust_proto",
@@ -190,6 +194,7 @@ rust_library(
 rust_binary(
     name = "spec_runner",
     srcs = ["main.rs"],
+    edition = "2024",
     deps = [
         ":preparation_rust_proto",
         ":runner",
@@ -206,6 +211,7 @@ rust_binary(
 rust_binary(
     name = "answer",
     srcs = ["answer.rs"],
+    edition = "2024",
 )
 
 rust_test(
@@ -215,6 +221,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":answer",
+    edition = "2024",
 )
 
 # A spec of data's file, which `hooks_spec` reads and writes.
@@ -230,6 +237,7 @@ buffa_rust_library(
 rust_binary(
     name = "hooks_spec",
     srcs = ["hooks_spec.rs"],
+    edition = "2024",
     deps = [
         ":data_spec_rust_proto",
         "//ledare/spec/format",
@@ -244,6 +252,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":hooks_spec",
+    edition = "2024",
 )
 
 # The tests' own block and measurement type, whose parameters have a default
@@ -299,6 +308,7 @@ _FORMULAS_AT_RANDOM = "formulas_tests::a_part_of_any_expression_bound_to_a_formu
             ":runner_test_descriptors",
             "//ledare/spec/dut:chosen_records_files",
         ],
+        edition = "2024",
         env = {
             "CHOSEN_RECORDS": "$(rlocationpaths //ledare/spec/dut:chosen_records_files)",
             "RUNNER_TEST_DESCRIPTORS": "$(rlocationpath :runner_test_descriptors)",

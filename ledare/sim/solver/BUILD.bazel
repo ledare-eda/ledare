@@ -17,6 +17,7 @@ rust_library(
         "tests.rs",
     ],
     crate_name = "solver_kernel",
+    edition = "2024",
     deps = [
         "//ledare/sim:session_rust_proto",
         "@crates//:sha2",
@@ -34,6 +35,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":solver",
+    edition = "2024",
     deps = ["@crates//:libc"],
 )
 
@@ -45,6 +47,7 @@ rust_binary(
     name = "kernel",
     srcs = ["main.rs"],
     data = ["//third_party/ngspice"],
+    edition = "2024",
     rustc_env = {"NGSPICE_RLOCATION": "$(rlocationpath //third_party/ngspice)"},
     deps = [
         ":solver",
@@ -71,6 +74,7 @@ py_test(
         "KERNEL_RLOCATION": "$(rlocationpath :kernel)",
         "NGSPICE_RLOCATION": "$(rlocationpath //third_party/ngspice)",
     },
+    python_version = "3.12",
     deps = [
         "//ledare/sim:kernel_lib",
         "//ledare/sim:session_py_pb2",

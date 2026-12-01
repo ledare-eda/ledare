@@ -123,6 +123,7 @@ py_test(
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
     ],
+    python_version = "3.12",
     deps = [
         ":preamp",
         ":preamp_parameters",
@@ -167,6 +168,7 @@ rust_test(
         "//ledare/spec/measurements/library:operating_point_description",
         "//ledare/spec/measurements/library:swept_offset_description",
     ],
+    edition = "2024",
     env = {
         "BENCH": "$(rlocationpath preamp.bench)",
         "CIRCUIT": "$(rlocationpath :preamp_gf180mcuD_schematic_circuit.binpb)",

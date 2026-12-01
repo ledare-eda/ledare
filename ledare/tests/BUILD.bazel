@@ -48,6 +48,7 @@ py_library(
 py_binary(
     name = "pdk_parameters_tool",
     main_module = "ledare.tests.pdk_parameters",
+    python_version = "3.12",
     visibility = ["//ledare/tests:__subpackages__"],
     deps = [":pdk_parameters"],
 )
@@ -79,6 +80,7 @@ py_test(
         "//ledare/pdk:%s_descriptor_binpb" % pdk
         for pdk in PDKS
     ] + list(_TEST_MERGED_PARAMS.values()),
+    python_version = "3.12",
     deps = [
         ":pdk_parameters",
         ":pdk_parameters_py_pb2",

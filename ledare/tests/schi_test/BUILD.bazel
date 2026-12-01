@@ -78,6 +78,7 @@ py_test(
         "alike_golden.commented.txt",
         "//tools/lint:gpl_3_golden_spdx",
     ],
+    python_version = "3.12",
     # The front end's program and the finish's, which it runs as the build's
     # actions do, are in the runfiles of :alike, the generated module, which
     # names them.

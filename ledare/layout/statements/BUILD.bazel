@@ -56,6 +56,7 @@ rust_library(
     ],
     crate_name = "statements",
     crate_root = "statements.rs",
+    edition = "2024",
     # Overflow checks, as Python's ints don't wrap: a length past 64 bits
     # panics rather than wraps.
     rustc_flags = ["-Coverflow-checks=on"],
@@ -98,6 +99,7 @@ rust_test(
         "//ledare/layout:statements_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
+    edition = "2024",
     env = {
         "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
         "STATEMENTS": "$(rlocationpath //ledare/layout:statements_binpb)",
@@ -147,5 +149,6 @@ py_test(
         "BUILD.bazel",
         ":dependencies",
     ],
+    python_version = "3.12",
     deps = ["@rules_python//python/runfiles"],
 )

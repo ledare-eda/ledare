@@ -156,6 +156,7 @@ py_test(
     size = "large",
     srcs = ["kicked_sweep_test.py"],
     data = [":kicked_sweep"],
+    python_version = "3.12",
     deps = [
         ":kicked",
         "//ledare:runfiles",

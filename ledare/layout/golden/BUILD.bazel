@@ -39,6 +39,7 @@ rust_library(
     compile_data = [":golden_descriptors"],
     crate_name = "golden",
     crate_root = "golden.rs",
+    edition = "2024",
     rustc_env = {
         "GOLDEN_DESCRIPTORS": "$(execpath :golden_descriptors)",
     },
@@ -61,6 +62,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":golden_rust",
+    edition = "2024",
 )
 
 # What a size variants' golden test drew in its process, which
@@ -96,6 +98,7 @@ rust_binary(
         "block_golden.rs",
         "block_golden_tests.rs",
     ],
+    edition = "2024",
     deps = [
         ":drawn_entries_rust_proto",
         ":golden_rust",
@@ -117,6 +120,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":block_golden",
     data = [":block_golden"],
+    edition = "2024",
     env = {"BLOCK_GOLDEN": "$(rootpath :block_golden)"},
 )
 
@@ -132,6 +136,7 @@ rust_binary(
         "golden_update.rs",
         "golden_update_tests.rs",
     ],
+    edition = "2024",
     deps = [
         ":golden_rust",
         "//ledare:literals_rust",
@@ -151,6 +156,7 @@ rust_test(
     # what only its `main` does: its output held off a terminal, $BAZEL's
     # bytes and $TMPDIR read as Python's tempfile reads it.
     data = [":golden_update"],
+    edition = "2024",
     env = {"GOLDEN_UPDATE": "$(rootpath :golden_update)"},
 )
 
@@ -180,6 +186,7 @@ py_binary(
     name = "cornered_update",
     testonly = True,
     srcs = ["cornered_update.py"],
+    python_version = "3.12",
     deps = [":cornered_answers"],
 )
 
@@ -193,6 +200,7 @@ py_test(
     size = "small",
     srcs = ["cornered_answers_test.py"],
     data = ["//ledare/layout:testdata/cornered.txtpb"],
+    python_version = "3.12",
     deps = [
         ":cornered_answers",
         "//ledare:runfiles",

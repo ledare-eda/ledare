@@ -17,6 +17,7 @@ rust_library(
     name = "svg",
     srcs = ["svg_lib.rs"],
     crate_name = "schematic_svg",
+    edition = "2024",
     deps = [
         "//ledare/schematic/geometry",
         "//ledare/schematic/geometry:scene_rust_proto",
@@ -28,6 +29,7 @@ rust_library(
 rust_binary(
     name = "schematic_svg",
     srcs = ["svg_main.rs"],
+    edition = "2024",
     deps = [
         ":svg",
         "//ledare/schematic/geometry:scene_rust_proto",
@@ -41,6 +43,7 @@ rust_test(
     size = "small",
     args = ["--test-threads=1"],
     crate = ":svg",
+    edition = "2024",
 )
 
 # Deterministic SVG / Scene -> PNG rasterizer (`schematic_png`;
@@ -54,6 +57,7 @@ rust_library(
         "@roboto//:regular",
     ],
     crate_name = "schematic_png",
+    edition = "2024",
     rustc_env = {
         "ROBOTO_BOLD": "$(execpath @roboto//:bold)",
         "ROBOTO_REGULAR": "$(execpath @roboto//:regular)",
@@ -68,6 +72,7 @@ rust_library(
 rust_binary(
     name = "schematic_png",
     srcs = ["png_main.rs"],
+    edition = "2024",
     deps = [
         ":png",
         ":svg",
@@ -81,6 +86,7 @@ rust_test(
     size = "small",
     args = ["--test-threads=1"],
     crate = ":png",
+    edition = "2024",
 )
 
 descriptor_set(
@@ -94,6 +100,7 @@ rust_library(
     name = "showcases",
     testonly = True,
     srcs = ["showcases.rs"],
+    edition = "2024",
     visibility = ["//visibility:private"],
     deps = [
         "//ledare/schematic/geometry",
@@ -162,6 +169,7 @@ rust_test(
         ":fixture_outlines_orientations_binpb",
         ":fixture_wires_and_annotations_binpb",
     ],
+    edition = "2024",
     use_libtest_harness = False,
     deps = [
         ":svg",
@@ -185,6 +193,7 @@ rust_test(
         ":schematic_png",
         ":schematic_svg",
     ],
+    edition = "2024",
     env = {
         "FIXTURE_DEVICES_ORIENTATIONS": "$(rlocationpath :fixture_devices_orientations_binpb)",
         "FIXTURE_EXAMPLE_SYMBOLS": "$(rlocationpath :fixture_example_symbols_binpb)",
@@ -220,6 +229,7 @@ rust_binary(
         ":scene_descriptors",
         "@protobuf//:protoc",
     ],
+    edition = "2024",
     tags = ["manual"],
     visibility = ["//visibility:private"],
     deps = [

@@ -33,6 +33,7 @@ rust_library(
     srcs = ["alpine.rs"],
     compile_data = [":alpine_min_js"],
     crate_name = "alpine_js",
+    edition = "2024",
     rustc_env = {"ALPINE": "$(execpath :alpine_min_js)"},
 )
 

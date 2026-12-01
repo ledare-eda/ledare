@@ -61,6 +61,7 @@ rust_library(
     ],
     crate_name = "parameters_collect",
     crate_root = "collect/lib.rs",
+    edition = "2024",
     deps = [
         ":collect_manifest_rust_proto",
         ":parameters_view_rust_proto",
@@ -75,6 +76,7 @@ rust_library(
 rust_binary(
     name = "collect_data",
     srcs = ["collect_data.rs"],
+    edition = "2024",
     deps = [
         ":collect_data_library",
         ":collect_manifest_rust_proto",
@@ -99,6 +101,7 @@ rust_test(
         "@protobuf//:descriptor_proto_srcs",
         "@protobuf//:protoc",
     ],
+    edition = "2024",
     env = {
         "BINARY_PROTO": "$(rlocationpath //tools/proto:binary_proto)",
         "CIRCUIT_PROTO": "$(rlocationpath //ledare/circuit:circuit.proto)",
@@ -143,6 +146,7 @@ rust_library(
         ":parameters_view_bundle",
     ],
     crate_name = "parameters_view",
+    edition = "2024",
     rustc_env = {
         "PARAMETERS_VIEW_SCRIPT": "$(execpath :parameters_view_bundle)",
     },
@@ -165,6 +169,7 @@ rust_library(
 rust_binary(
     name = "parameters_view",
     srcs = ["parameters_view.rs"],
+    edition = "2024",
     deps = [
         ":parameters_view_library",
         ":parameters_view_rust_proto",
@@ -179,6 +184,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":parameters_view_library",
+    edition = "2024",
     rustc_env = {
         "PARAMETERS_VIEW_SCRIPT": "$(execpath :parameters_view_bundle)",
     },
@@ -191,6 +197,7 @@ rust_binary(
     name = "fixture_page",
     testonly = True,
     srcs = ["fixture_page.rs"],
+    edition = "2024",
     deps = [
         ":parameters_view_library",
         ":parameters_view_rust_proto",

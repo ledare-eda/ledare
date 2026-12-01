@@ -139,6 +139,7 @@ py_test(
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
     ],
+    python_version = "3.12",
     deps = [
         ":power_switch",
         ":power_switch_parameters",
@@ -185,6 +186,7 @@ rust_test(
         "//ledare/spec/measurements/library:energy_per_cycle_description",
         "//ledare/spec/measurements/library:operating_point_description",
     ],
+    edition = "2024",
     env = {
         "BENCH": "$(rlocationpath power_switch.bench)",
         "CIRCUIT": "$(rlocationpath :power_switch_gf180mcuD_schematic_circuit.binpb)",

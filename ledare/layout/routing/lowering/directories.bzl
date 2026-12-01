@@ -141,6 +141,7 @@ def lowering_directory(name = "dependencies_test", allow = [], edges = {}):
     arguments += ["--allow=" + a for a in FORMATS + allow]
     arguments += ["--kind=" + k for k in KINDS + TEST_KINDS]
     py_test(
+        python_version = "3.12",
         name = name,
         size = "small",
         srcs = ["//%s/testing:dependencies_test.py" % LOWERING],

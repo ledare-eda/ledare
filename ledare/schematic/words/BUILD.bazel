@@ -35,6 +35,7 @@ rust_library(
         "ports.rs",
         "ports_tests.rs",
     ],
+    edition = "2024",
     deps = [
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
@@ -50,6 +51,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":schematic_words",
+    edition = "2024",
 )
 
 license_check(name = "license_query")

@@ -28,6 +28,7 @@ py_test(
     name = "purity_test",
     size = "small",
     srcs = ["purity_test.py"],
+    python_version = "3.12",
     deps = [":purity"],
 )
 
@@ -44,6 +45,7 @@ py_library(
 py_binary(
     name = "pdk_names_tool",
     main_module = "ledare.lint.pdk_names",
+    python_version = "3.12",
     deps = [":pdk_names"],
 )
 
@@ -53,6 +55,7 @@ py_test(
     srcs = ["pdk_names_test.py"],
     args = ["$(rlocationpaths //ledare/pdk:descriptors)"],
     data = ["//ledare/pdk:descriptors"],
+    python_version = "3.12",
     deps = [
         ":pdk_names",
         "//ledare/pdk:pdk_py_pb2",
@@ -77,6 +80,7 @@ py_library(
 py_binary(
     name = "quantity_dimensions_tool",
     main_module = "ledare.lint.quantity_dimensions",
+    python_version = "3.12",
     deps = [":quantity_dimensions"],
 )
 
@@ -86,6 +90,7 @@ py_test(
     srcs = ["quantity_dimensions_test.py"],
     args = ["$(rlocationpath //ledare/quantity:quantity_test_proto)"],
     data = ["//ledare/quantity:quantity_test_proto"],
+    python_version = "3.12",
     deps = [
         ":quantity_dimensions",
         "//ledare/quantity:quantity_py_pb2",
@@ -156,6 +161,7 @@ py_binary(
     name = "pdk_names_fixture_binary",
     srcs = ["testdata/names_no_pdk.py"],
     main = "testdata/names_no_pdk.py",
+    python_version = "3.12",
     tags = ["manual"],
     deps = [":pdk_names_fixture"],
 )

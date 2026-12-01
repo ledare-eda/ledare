@@ -21,6 +21,7 @@ rust_library(
     srcs = ["lib.rs"],
     compile_data = ["fold.css"],
     crate_name = "view_fold",
+    edition = "2024",
 )
 
 license_check(name = "license_query")

@@ -25,6 +25,7 @@ rust_library(
         "validate.rs",
     ],
     crate_name = "ledare_exceptions",
+    edition = "2024",
     deps = [
         "//ledare:exceptions_rust_proto",
         "@crates//:buffa",
@@ -36,6 +37,7 @@ rust_library(
 rust_binary(
     name = "exceptions_extract",
     srcs = ["main.rs"],
+    edition = "2024",
     deps = [":exceptions"],
 )
 
@@ -64,6 +66,7 @@ rust_test(
         "exceptions_test_fixture.txtpb",
         "//ledare:listing.bzl",
     ],
+    edition = "2024",
     env = {
         "EXCEPTIONS_TEST_FIXTURE": "$(rlocationpath exceptions_test_fixture.txtpb)",
         "LISTING_BZL": "$(rlocationpath //ledare:listing.bzl)",

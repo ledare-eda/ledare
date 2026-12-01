@@ -163,6 +163,7 @@ py_test(
             ":unfinished_%s_gds_files" % pdk,
         )
     ],
+    python_version = "3.12",
     deps = [
         "//ledare/layout:cell_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
@@ -179,6 +180,7 @@ py_test(
     size = "small",
     srcs = ["unfinished_sweep_test.py"],
     data = [":unfinished_sweep"],
+    python_version = "3.12",
     deps = [
         ":unfinished_library",
         ":unfinished_py_pb2",
@@ -203,6 +205,7 @@ py_binary(
     testonly = False,
     srcs = ["unfinished_edit.py"],
     main = "unfinished_edit.py",
+    python_version = "3.12",
     tags = ["manual"],
 )
 
@@ -366,6 +369,7 @@ py_test(
         ":unfinished_sky130A_postlayout_report",
         ":unfinished_sky130A_signoff_report.binpb",
     ],
+    python_version = "3.12",
     # None of the block's code: the tests read the reports alone, and DRC's
     # the PDKs' sign-off files, by which it tells a hazard's rules.
     deps = [
@@ -2808,6 +2812,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     data = [":mismatched_signoff_table_arguments"],
+    edition = "2024",
     env = {"ARGUMENTS": "$(rlocationpath :mismatched_signoff_table_arguments)"},
     deps = ["//ledare/signoff/table:signoff_table_rust"],
 )
@@ -2830,6 +2835,7 @@ rust_test(
         "//ledare/signoff/table:signoff_data",
         "//ledare/signoff/table:signoff_table",
     ],
+    edition = "2024",
     env = {
         "MISMATCHED_ARGS": "$(rlocationpath :mismatched_signoff_table_arguments)",
         "MISMATCHED_GF180_DATA": "$(rlocationpath :mismatched_gf180mcuD_signoff_data)",
@@ -2890,6 +2896,7 @@ rust_test(
         ":unjudged_gf180mcuD_signoff_data",
         ":unjudged_gf180mcuD_signoff_view",
     ],
+    edition = "2024",
     env = {
         "MISMATCHED_GF180_DATA": "$(rlocationpath :mismatched_gf180mcuD_signoff_data)",
         "MISMATCHED_GF180_VIEW": "$(rlocationpath :mismatched_gf180mcuD_signoff_view)",
@@ -3108,6 +3115,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     data = [":mismatched_signoff_table"],
+    edition = "2024",
     env = {"TABLE": "$(rlocationpath :mismatched_signoff_table)"},
     deps = ["@rules_rust//rust/runfiles"],
 )

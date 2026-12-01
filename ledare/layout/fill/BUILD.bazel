@@ -25,6 +25,7 @@ rust_library(
     ],
     crate_name = "fill",
     crate_root = "fill.rs",
+    edition = "2024",
     deps = [
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
@@ -42,6 +43,7 @@ rust_test(
     size = "small",
     args = ["--test-threads=1"],
     crate = ":fill_rust",
+    edition = "2024",
     deps = ["@crates//:buffa"],
 )
 
@@ -55,6 +57,7 @@ rust_binary(
         "//ledare/pdk:gf180mcuD_fill_files",
         "//ledare/pdk:sky130A_fill_files",
     ],
+    edition = "2024",
     deps = [
         ":fill_rust",
         "//ledare:runfiles_rust",
@@ -71,6 +74,7 @@ rust_test(
     name = "fill_program_test",
     size = "small",
     crate = ":fill_program",
+    edition = "2024",
 )
 
 # What a block's own fill is called in its GDS (fill.rs's `SUFFIX`), which
@@ -88,6 +92,7 @@ rust_library(
     testonly = True,
     srcs = ["fill_testing.rs"],
     crate_name = "fill_testing",
+    edition = "2024",
     deps = [
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
@@ -120,6 +125,7 @@ _FILL_TEST_DATA = [
         # (decisions/netlists_and_simulation.md).
         args = ["--test-threads=1"],
         data = _FILL_TEST_DATA + ["//ledare/pdk:%s_descriptor_binpb" % pdk],
+        edition = "2024",
         env = {
             "DESCRIPTOR": "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk,
             "FILL_PROGRAM": "$(rlocationpath :fill_program)",
@@ -165,6 +171,7 @@ _PDK_FILL_FILES = {
             "//ledare/pdk:%s_descriptor_binpb" % pdk,
             _PDK_ROOTS[pdk],
         ],
+        edition = "2024",
         env = {
             "DESCRIPTOR": "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk,
             "FILL_PROGRAM": "$(rlocationpath :fill_program)",
@@ -200,6 +207,7 @@ py_test(
         "//ledare/layout/procedural:script_layout",
         "//ledare/layout/stick/cases:cases_descriptors",
     ],
+    python_version = "3.12",
     deps = [
         "//ledare:parameters_py_pb2",
         "//ledare:runfiles",

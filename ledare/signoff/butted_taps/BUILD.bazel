@@ -21,6 +21,7 @@ rust_library(
     ],
     crate_name = "butted_taps",
     crate_root = "butted_taps.rs",
+    edition = "2024",
     deps = [
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
@@ -37,6 +38,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":butted_taps_rust",
+    edition = "2024",
 )
 
 # The cells that the check's tests read, drawn with the rows on both PDKs,
@@ -45,6 +47,7 @@ py_binary(
     name = "butted_taps_fixtures",
     testonly = True,
     srcs = ["butted_taps_fixtures.py"],
+    python_version = "3.12",
     visibility = ["//visibility:private"],
     deps = [
         "//ledare/layout:cells",
@@ -99,6 +102,7 @@ rust_test(
     srcs = ["butted_taps_fixtures_test.rs"],
     args = ["--test-threads=1"],
     data = [":fixtures"],
+    edition = "2024",
     deps = [
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/pdk:signoff_rust_proto",

@@ -56,6 +56,7 @@ rust_library(
     ],
     crate_name = "signoff_diode_bias",
     crate_root = "diode_bias.rs",
+    edition = "2024",
     # And the tests that no test's program links it.
     visibility = ["//ledare/signoff:__pkg__"],
     deps = [
@@ -95,6 +96,7 @@ rust_test(
         "//ledare/pdk:sky130A_descriptor_binpb",
         "//ledare/pdk:sky130A_signoff_binpb",
     ],
+    edition = "2024",
     env = {
         "GF180MCUD_ANSWERS": "$(rlocationpath //ledare/pdk:gf180mcuD_voltages_answers)",
         "GF180MCUD_DESCRIPTOR": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
@@ -118,6 +120,7 @@ rust_test(
 rust_binary(
     name = "diode_bias_report",
     srcs = ["diode_bias_report.rs"],
+    edition = "2024",
     deps = [
         ":diode_bias_rust",
         "//ledare/circuit:circuit_rust_proto",
@@ -179,6 +182,7 @@ py_binary(
     name = "diode_bias_fixtures",
     testonly = True,
     main_module = "ledare.signoff.diode_bias.diode_bias_fixtures",
+    python_version = "3.12",
     visibility = ["//visibility:private"],
     deps = [":diode_bias_fixtures_library"],
 )
@@ -241,6 +245,7 @@ py_binary(
     ],
     env = SINGLE_CPU_ENV,
     main_module = "ledare.signoff.record_readings",
+    python_version = "3.12",
     tags = ["manual"],
     visibility = ["//visibility:private"],
     deps = [
@@ -265,6 +270,7 @@ py_test(
     ],
     env = SINGLE_CPU_ENV,
     main_module = "ledare.signoff.recordings_held",
+    python_version = "3.12",
     deps = [
         ":diode_bias_fixtures_library",
         "//ledare/signoff:recordings_held",
@@ -324,6 +330,7 @@ rust_library(
     ],
     crate_name = "diode_bias_reading",
     crate_root = "diode_bias_reading.rs",
+    edition = "2024",
     tags = ["judges"],
     deps = [
         ":diode_bias_report_rust_proto",
@@ -342,6 +349,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":diode_bias_reading_rust",
+    edition = "2024",
 )
 
 # The diode bias's program and its test's verdict, on the program's reports
@@ -353,6 +361,7 @@ py_test(
     size = "small",
     srcs = ["diode_bias_test.py"],
     data = [":fixtures"],
+    python_version = "3.12",
     deps = ["//ledare:runfiles"] + [
         ":diode_bias_fixtures_library",
         ":diode_bias_program",

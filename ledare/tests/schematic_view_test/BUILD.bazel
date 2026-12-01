@@ -382,6 +382,7 @@ py_test(
         ":latch_sky130A_schematic_view_fragment",
         "//ledare/tests/schi_geometry_test:chain_sky130A_schematic_view_for_view_test",
     ],
+    python_version = "3.12",
     deps = ["@rules_python//python/runfiles"],
 )
 

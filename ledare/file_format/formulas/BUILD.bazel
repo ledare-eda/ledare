@@ -34,6 +34,7 @@ rust_library(
         "typing.rs",
         "when.rs",
     ],
+    edition = "2024",
     deps = [
         "//ledare/file_format",
         "@crates//:buffa-descriptor",
@@ -70,6 +71,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":formulas",
     data = [":formulas_test_descriptors"],
+    edition = "2024",
     env = {"FORMULAS_TEST_DESCRIPTORS": "$(rlocationpath :formulas_test_descriptors)"},
     deps = [
         "@crates//:ruff_python_parser",

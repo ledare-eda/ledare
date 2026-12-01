@@ -308,6 +308,7 @@ py_test(
         ":nominal_gf180mcuD_report",
         ":scheduled_gf180mcuD_report",
     ],
+    python_version = "3.12",
     deps = ["//ledare/spec:reading"],
 )
 

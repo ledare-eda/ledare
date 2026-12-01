@@ -29,6 +29,7 @@ rust_library(
     ],
     crate_name = "lvs",
     crate_root = "lvs.rs",
+    edition = "2024",
     deps = [
         ":lvs_report_rust_proto",
         "//ledare:literals_rust",
@@ -55,6 +56,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":lvs_rust",
     data = ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS],
+    edition = "2024",
     env = {
         pdk.upper(): "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk
         for pdk in PDKS
@@ -73,6 +75,7 @@ rust_binary(
     name = "lvs_program",
     srcs = ["lvs_main.rs"],
     data = ["//ledare/pdk:%s_verification" % pdk for pdk in PDKS],
+    edition = "2024",
     deps = [
         ":lvs_rust",
         "//ledare:runfiles_rust",
@@ -87,6 +90,7 @@ rust_test(
     name = "lvs_program_test",
     size = "small",
     crate = ":lvs_program",
+    edition = "2024",
 )
 
 # LVS as a sweep and tests run it: the program run as a process, in a
@@ -117,6 +121,7 @@ py_test(
     name = "lvs_check_test",
     size = "small",
     srcs = ["lvs_check_test.py"],
+    python_version = "3.12",
     # Not eda.py, which only the wrapper's dependency may give, so that the
     # test holds it.
     deps = [
@@ -179,6 +184,7 @@ py_proto_library(
             "//tools/netgen",
         ],
         main = "foundry_lvs_test.py",
+        python_version = "3.12",
         deps = [
             ":foundry_lvs_py_pb2",
             ":lvs_check",

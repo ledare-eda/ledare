@@ -8,8 +8,8 @@ scipy==1.16.1
 psutil==7.2.2
 ty==0.0.84
 # Must match the protobuf bazel_dep in MODULE.bazel, whose protoc generates the
-# Python protos: 6.33.x for 33.x. Update both together.
-protobuf==6.33.4
+# Python protos: 7.35.x for 35.x. Update both together.
+protobuf==7.35.0
 
 # Writing and reading GDS files (ledare/layout/gds.py, eda.py).
 gdstk==0.9.62

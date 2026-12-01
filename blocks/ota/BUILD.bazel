@@ -65,6 +65,7 @@ py_test(
     name = "amplifier_swing_test",
     size = "small",
     srcs = ["measurements/amplifier_swing_test.py"],
+    python_version = "3.12",
     deps = [
         ":amplifier_swing_library",
         ":amplifier_swing_py_pb2",
@@ -228,6 +229,7 @@ py_test(
     name = "ota_test",
     size = "small",
     srcs = ["ota_test.py"],
+    python_version = "3.12",
     deps = [
         ":ota",
         ":ota_parameters",
@@ -258,6 +260,7 @@ py_test(
         for pdk in _PARAMETERS_FILES
         for flag in ("cells", "circuit")
     ],
+    python_version = "3.12",
     deps = [
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
@@ -320,6 +323,7 @@ rust_test(
         "//ledare/spec/measurements/library:operating_point_description",
         "//ledare/spec/measurements/library:output_noise_description",
     ],
+    edition = "2024",
     env = {
         "AMPLIFIER_OFFSET": "$(rlocationpath //ledare/spec/measurements/library:amplifier_offset_description)",
         "AMPLIFIER_SWING": "$(rlocationpath :amplifier_swing_description)",
@@ -358,6 +362,7 @@ py_test(
         ":ota_sweep_arguments",
     ],
     env = {"LEDARE_WORKERS": "4"},
+    python_version = "3.12",
     tags = ["cpu:4"],
     deps = [
         ":ota_sweep",

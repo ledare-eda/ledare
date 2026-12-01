@@ -23,6 +23,7 @@ rust_library(
     ],
     crate_name = "signoff_command",
     crate_root = "command.rs",
+    edition = "2024",
     deps = ["@crates//:lexopt"],
 )
 
@@ -33,6 +34,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":command",
+    edition = "2024",
 )
 
 license_check(name = "license_query")

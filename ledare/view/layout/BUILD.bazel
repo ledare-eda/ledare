@@ -81,6 +81,7 @@ rust_library(
         ":layout_view_bundle",
     ],
     crate_name = "layout_view",
+    edition = "2024",
     rustc_env = {
         "LAYOUT_VIEW_SCRIPT": "$(execpath :layout_view_bundle)",
     },
@@ -108,6 +109,7 @@ rust_library(
 rust_binary(
     name = "layout_view",
     srcs = ["layout_view.rs"],
+    edition = "2024",
     deps = [
         ":layout_view_library",
         "//ledare/pdk:pdk_rust_proto",
@@ -124,6 +126,7 @@ rust_binary(
 rust_binary(
     name = "gds_view",
     srcs = ["gds_view.rs"],
+    edition = "2024",
     deps = [
         ":layout_view_library",
         "//ledare/view/layout/gds:gds_view_library",
@@ -137,6 +140,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":layout_view_library",
+    edition = "2024",
 )
 
 rust_library(
@@ -144,6 +148,7 @@ rust_library(
     testonly = True,
     srcs = ["testing.rs"],
     crate_name = "layout_view_testing",
+    edition = "2024",
     visibility = ["//visibility:private"],
     deps = [
         "//ledare/layout:cell_rust_proto",
@@ -162,6 +167,7 @@ rust_test(
     compile_data = [
         "//ledare/view/layout/gds:testdata/square.gds",
     ],
+    edition = "2024",
     deps = [
         ":layout_view_library",
         ":layout_view_testing",
@@ -181,6 +187,7 @@ rust_test(
     size = "small",
     srcs = ["limits_scene_test.rs"],
     args = ["--test-threads=1"],
+    edition = "2024",
     deps = [
         ":layout_view_library",
         ":layout_view_testing",
@@ -198,6 +205,7 @@ rust_test(
     size = "small",
     srcs = ["proportional_scene_test.rs"],
     args = ["--test-threads=1"],
+    edition = "2024",
     deps = [
         ":layout_view_library",
         ":layout_view_testing",
@@ -220,6 +228,7 @@ rust_test(
         "//ledare/view/layout/gds:testdata/hierarchy.gds",
         "//ledare/view/layout/gds:testdata/square.gds",
     ],
+    edition = "2024",
     deps = [
         ":layout_view_library",
         ":layout_view_testing",
@@ -235,6 +244,7 @@ rust_test(
     size = "small",
     srcs = ["mask_passives_test.rs"],
     args = ["--test-threads=1"],
+    edition = "2024",
     deps = [
         ":layout_view_library",
         "//ledare/circuit:circuit_rust_proto",
@@ -501,6 +511,7 @@ js_test(
 py_binary(
     name = "render",
     srcs = ["render.py"],
+    python_version = "3.12",
     deps = [
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_klayout_layers",
@@ -513,6 +524,7 @@ py_test(
     name = "render_test",
     size = "small",
     srcs = ["render_test.py"],
+    python_version = "3.12",
     deps = [
         ":render",
         "//ledare/pdk",

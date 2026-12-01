@@ -58,6 +58,7 @@ rust_library(
         "wire.rs",
     ],
     crate_name = "schematic_geometry",
+    edition = "2024",
     deps = [
         ":scene_rust_proto",
         ":symbol_rust_proto",
@@ -74,6 +75,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":geometry",
+    edition = "2024",
 )
 
 license_check(name = "license_query")

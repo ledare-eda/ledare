@@ -65,6 +65,7 @@ py_test(
     srcs = ["inspection_test.py"],
     args = ["$(rlocationpaths :assisted_pair_%s_lowered)" % pdk for pdk in _PDKS],
     data = [":assisted_pair_%s_lowered" % pdk for pdk in _PDKS],
+    python_version = "3.12",
     deps = [
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cells",
@@ -91,6 +92,7 @@ py_binary(
         for pdk in _PDKS
     ] + ["$(rlocationpaths :assisted_pair_%s_lowered)" % pdk for pdk in _PDKS] + ["--"],
     data = [":assisted_pair_%s.gds" % pdk for pdk in _PDKS] + [":assisted_pair_%s_lowered" % pdk for pdk in _PDKS],
+    python_version = "3.12",
     deps = [
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout/routing:inspection",

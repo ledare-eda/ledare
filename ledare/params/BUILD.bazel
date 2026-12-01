@@ -29,6 +29,7 @@ rust_library(
     ],
     crate_name = "ledare_params",
     crate_root = "lib.rs",
+    edition = "2024",
     deps = [
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
@@ -44,6 +45,7 @@ rust_binary(
         "merge_parameters.rs",
         "merge_parameters_tests.rs",
     ],
+    edition = "2024",
     deps = [
         ":params_rust",
     ],
@@ -86,6 +88,7 @@ rust_test(
         ":test_descriptors",
         "//tools/proto:binary_proto",
     ],
+    edition = "2024",
     env = {
         "BINARY_PROTO": "$(rlocationpath //tools/proto:binary_proto)",
         "TEST_DESCRIPTORS": "$(rlocationpath :test_descriptors)",
@@ -107,6 +110,7 @@ rust_test(
         ":test_descriptors",
         "//tools/proto:binary_proto",
     ],
+    edition = "2024",
     env = {
         "BINARY_PROTO": "$(rlocationpath //tools/proto:binary_proto)",
         "MERGE_PARAMETERS": "$(rlocationpath :merge_parameters)",

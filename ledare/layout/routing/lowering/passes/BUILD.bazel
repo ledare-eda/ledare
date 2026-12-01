@@ -31,6 +31,7 @@ rust_library(
     ],
     crate_name = "widths",
     crate_root = "widths.rs",
+    edition = "2024",
     target_compatible_with = NATIVE,
     deps = [
         ":graph_rows_rust",
@@ -62,6 +63,7 @@ rust_test(
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
+    edition = "2024",
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
@@ -108,6 +110,7 @@ rust_library(
     ],
     crate_name = "graph_rows",
     crate_root = "graph_rows.rs",
+    edition = "2024",
     target_compatible_with = NATIVE,
     deps = [
         ":proofs_rust",
@@ -143,6 +146,7 @@ rust_test(
     size = "small",
     crate = ":graph_rows_rust",
     data = REQUEST_TESTING_DATA,
+    edition = "2024",
     env = REQUEST_TESTING_ENV,
     tags = ["manual"],
     target_compatible_with = NATIVE,
@@ -183,6 +187,7 @@ rust_library(
     ],
     crate_name = "proofs",
     crate_root = "proofs.rs",
+    edition = "2024",
     target_compatible_with = NATIVE,
     deps = [
         ":graph_order_rust",
@@ -218,6 +223,7 @@ rust_test(
     size = "small",
     crate = ":proofs_rust",
     data = REQUEST_TESTING_DATA,
+    edition = "2024",
     env = REQUEST_TESTING_ENV,
     tags = ["manual"],
     target_compatible_with = NATIVE,
@@ -254,6 +260,7 @@ rust_library(
     ],
     crate_name = "row_places",
     crate_root = "row_places.rs",
+    edition = "2024",
     target_compatible_with = NATIVE,
     deps = [
         ":least_gaps_rust",
@@ -283,6 +290,7 @@ rust_test(
     size = "small",
     crate = ":row_places_rust",
     data = REQUEST_TESTING_DATA,
+    edition = "2024",
     env = REQUEST_TESTING_ENV,
     tags = ["manual"],
     target_compatible_with = NATIVE,
@@ -322,6 +330,7 @@ rust_library(
     ],
     crate_name = "open_orders",
     crate_root = "open_orders.rs",
+    edition = "2024",
     target_compatible_with = NATIVE,
     deps = [
         ":graph_order_rust",
@@ -357,6 +366,7 @@ rust_test(
     size = "small",
     crate = ":open_orders_rust",
     data = REQUEST_TESTING_DATA,
+    edition = "2024",
     env = REQUEST_TESTING_ENV,
     tags = ["manual"],
     target_compatible_with = NATIVE,
@@ -394,6 +404,7 @@ rust_library(
     ],
     crate_name = "least_gaps",
     crate_root = "least_gaps.rs",
+    edition = "2024",
     target_compatible_with = NATIVE,
     deps = [
         ":graph_rows_rust",
@@ -418,6 +429,7 @@ rust_test(
     size = "small",
     crate = ":least_gaps_rust",
     data = REQUEST_TESTING_DATA,
+    edition = "2024",
     env = REQUEST_TESTING_ENV,
     tags = ["manual"],
     target_compatible_with = NATIVE,
@@ -459,6 +471,7 @@ rust_library(
     ],
     crate_name = "reading",
     crate_root = "reading.rs",
+    edition = "2024",
     target_compatible_with = NATIVE,
     deps = [
         ":graph_order_rust",
@@ -487,6 +500,7 @@ rust_test(
     size = "small",
     crate = ":reading_rust",
     data = REQUEST_TESTING_DATA,
+    edition = "2024",
     env = REQUEST_TESTING_ENV,
     tags = ["manual"],
     target_compatible_with = NATIVE,
@@ -524,6 +538,7 @@ rust_library(
     ],
     crate_name = "keep_off",
     crate_root = "keep_off.rs",
+    edition = "2024",
     target_compatible_with = NATIVE,
     deps = [
         ":least_gaps_rust",
@@ -562,6 +577,7 @@ rust_test(
     size = "small",
     crate = ":keep_off_rust",
     data = REQUEST_TESTING_DATA,
+    edition = "2024",
     env = REQUEST_TESTING_ENV,
     tags = ["manual"],
     target_compatible_with = NATIVE,
@@ -599,6 +615,7 @@ rust_library(
     ],
     crate_name = "array_rule",
     crate_root = "array_rule.rs",
+    edition = "2024",
     target_compatible_with = NATIVE,
     deps = [
         ":graph_rows_rust",
@@ -627,6 +644,7 @@ rust_test(
     size = "small",
     crate = ":array_rule_rust",
     data = REQUEST_TESTING_DATA,
+    edition = "2024",
     env = REQUEST_TESTING_ENV,
     tags = ["manual"],
     target_compatible_with = NATIVE,
@@ -665,6 +683,7 @@ rust_library(
     ],
     crate_name = "sides",
     crate_root = "sides.rs",
+    edition = "2024",
     target_compatible_with = NATIVE,
     deps = [
         ":proofs_rust",
@@ -689,6 +708,7 @@ rust_test(
     size = "small",
     crate = ":sides_rust",
     data = REQUEST_TESTING_DATA,
+    edition = "2024",
     env = REQUEST_TESTING_ENV,
     tags = ["manual"],
     target_compatible_with = NATIVE,
@@ -724,6 +744,7 @@ rust_library(
     ],
     crate_name = "via_rows",
     crate_root = "via_rows.rs",
+    edition = "2024",
     target_compatible_with = NATIVE,
     deps = [
         ":sides_rust",
@@ -754,6 +775,7 @@ rust_test(
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
+    edition = "2024",
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
@@ -798,6 +820,7 @@ rust_library(
     ],
     crate_name = "graph_footprints",
     crate_root = "graph_footprints.rs",
+    edition = "2024",
     target_compatible_with = NATIVE,
     deps = [
         ":graph_rows_rust",
@@ -832,6 +855,7 @@ rust_test(
     size = "small",
     crate = ":graph_footprints_rust",
     data = REQUEST_TESTING_DATA,
+    edition = "2024",
     env = REQUEST_TESTING_ENV,
     tags = ["manual"],
     target_compatible_with = NATIVE,
@@ -867,6 +891,7 @@ rust_library(
         "graph_order_tests.rs",
     ],
     crate_name = "graph_order",
+    edition = "2024",
     deps = [
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout/model:geometry_rust",
@@ -889,6 +914,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":graph_order_rust",
     data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    edition = "2024",
     env = {"GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)"},
     deps = [
         "//ledare/pdk:pdk_rust_proto",

@@ -70,6 +70,7 @@ py_library(
 rust_library(
     name = "prepared_session",
     srcs = ["prepared_session.rs"],
+    edition = "2024",
     visibility = ["//ledare:users"],
     deps = [
         "//ledare/sim/compile",
@@ -85,6 +86,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":prepared_session",
+    edition = "2024",
 )
 
 # Shared protocol-level deck compilation library used by both `:compile_rust`
@@ -92,6 +94,7 @@ rust_test(
 rust_library(
     name = "compile_protocol",
     srcs = ["compile_protocol.rs"],
+    edition = "2024",
     visibility = ["//visibility:private"],
     deps = [
         ":prepared_session",
@@ -113,6 +116,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":compile_protocol",
     data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    edition = "2024",
     env = {
         "GF180MCUD_PDK": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
     },
@@ -130,6 +134,7 @@ rust_test(
 rust_binary(
     name = "compile_rust",
     srcs = ["compile_main.rs"],
+    edition = "2024",
     deps = [
         ":compile_protocol",
         "//ledare/sim/compile",
@@ -146,6 +151,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":compile_rust",
+    edition = "2024",
 )
 
 # ledare.spec.measurements.framework._compile: exposes `:compile_protocol` as a
@@ -235,6 +241,7 @@ py_test(
     name = "sessions_test",
     size = "small",
     srcs = ["sessions_test.py"],
+    python_version = "3.12",
     deps = [
         ":measured",
         ":protocol",
@@ -289,6 +296,7 @@ py_test(
     name = "decode_test",
     size = "small",
     srcs = ["decode_test.py"],
+    python_version = "3.12",
     deps = [
         ":compile_rust_library",
         ":decode",
@@ -321,6 +329,7 @@ py_test(
     size = "small",
     srcs = ["decks_test.py"],
     data = glob(["testdata/decks/*.cir"]),
+    python_version = "3.12",
     deps = [
         ":measured",
         ":protocol",
@@ -353,6 +362,7 @@ py_test(
         "//ledare/pdk:cell_devices",
         "//third_party/ngspice",
     ],
+    python_version = "3.12",
     deps = [
         ":measured",
         ":protocol",
@@ -390,6 +400,7 @@ py_test(
         "//ledare/pdk:cell_devices",
         "//third_party/ngspice",
     ],
+    python_version = "3.12",
     deps = [
         ":measured",
         ":protocol",
@@ -439,6 +450,7 @@ py_test(
         "//ledare/pdk:sky130A_cell_devices_binpb",
         "//ledare/spec/measurements/library:amplifier_offset_program",
     ],
+    python_version = "3.12",
     deps = [
         ":decode",
         ":protocol",
@@ -477,6 +489,7 @@ py_test(
         "//ledare/pdk:sky130A_cell_devices_binpb",
         "//ledare/spec/measurements/library:amplifier_offset_program",
     ],
+    python_version = "3.12",
     deps = [
         ":compile_extension",
         ":compile_rust_library",
@@ -513,6 +526,7 @@ py_test(
     name = "compile_extension_no_cell_devices_test",
     size = "small",
     srcs = ["compile_extension_no_cell_devices_test.py"],
+    python_version = "3.12",
     deps = [
         ":compile_rust_library",
         ":decode",

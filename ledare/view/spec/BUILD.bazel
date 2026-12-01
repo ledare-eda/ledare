@@ -76,6 +76,7 @@ rust_library(
         ":bench_view_bundle",
     ],
     crate_name = "bench_view",
+    edition = "2024",
     rustc_env = {
         "BENCH_VIEW_SCRIPT": "$(execpath :bench_view_bundle)",
     },
@@ -114,6 +115,7 @@ rust_library(
 rust_binary(
     name = "bench_view",
     srcs = ["bench_view.rs"],
+    edition = "2024",
     deps = [
         ":bench_view_library",
         "//ledare/circuit:circuit_rust_proto",
@@ -134,6 +136,7 @@ rust_binary(
     name = "card_names",
     testonly = True,
     srcs = ["card_names.rs"],
+    edition = "2024",
     deps = [
         ":bench_view_library",
         "//ledare/circuit:circuit_rust_proto",
@@ -150,6 +153,7 @@ py_test(
     srcs = ["card_names_test.py"],
     data = [":card_names"],
     env = {"CARD_NAMES": "$(rlocationpath :card_names)"},
+    python_version = "3.12",
     deps = [
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
@@ -167,6 +171,7 @@ py_test(
 rust_binary(
     name = "figure_requests",
     srcs = ["figure_requests.rs"],
+    edition = "2024",
     deps = [
         "//ledare/spec/runner",
         "//ledare/spec/runner:preparation_rust_proto",
@@ -182,6 +187,7 @@ rust_binary(
     name = "live_markup",
     testonly = True,
     srcs = ["live_markup.rs"],
+    edition = "2024",
     deps = [":bench_view_library"],
 )
 
@@ -204,6 +210,7 @@ rust_binary(
     name = "tab_curve_fixtures",
     testonly = True,
     srcs = ["tab_curve_fixtures.rs"],
+    edition = "2024",
     deps = [
         ":bench_view_library",
         "//ledare/circuit:circuit_rust_proto",
@@ -257,6 +264,7 @@ rust_binary(
     name = "samples_fixture",
     testonly = True,
     srcs = ["samples_fixture.rs"],
+    edition = "2024",
     deps = [
         ":bench_view_library",
         "//ledare/circuit:circuit_rust_proto",
@@ -329,6 +337,7 @@ rust_test(
     ],
     crate = ":bench_view_library",
     data = [":bench_view_test_descriptors"],
+    edition = "2024",
     env = {"BENCH_VIEW_TEST_DESCRIPTORS": "$(rlocationpath :bench_view_test_descriptors)"},
     rustc_env = {
         "BENCH_VIEW_SCRIPT": "$(execpath :bench_view_bundle)",

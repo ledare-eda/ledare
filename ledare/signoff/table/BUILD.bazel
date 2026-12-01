@@ -100,6 +100,7 @@ rust_library(
     aliases = {"//third_party/drc:report_rust_proto": "drc_proto"},
     crate_name = "signoff_table",
     crate_root = "lib.rs",
+    edition = "2024",
     rustc_flags = ["-Coverflow-checks=on"],
     tags = ["judges"],
     deps = [
@@ -186,6 +187,7 @@ rust_test(
         # which drc_tests.rs places (ledare/signoff/drc's variants_fixture).
         "//ledare/signoff/drc:variants_fixture_drc_report.binpb",
     ],
+    edition = "2024",
     env = {
         "GF180MCUD_ANSWERS": "$(rlocationpath //ledare/pdk:gf180mcuD_table_answers)",
         "GF180MCUD_UNFILLED_ANSWERS": "$(rlocationpath //ledare/pdk:gf180mcuD_matching_answers)",
@@ -212,6 +214,7 @@ rust_test(
 rust_binary(
     name = "signoff_table",
     srcs = ["main.rs"],
+    edition = "2024",
     tags = ["judges"],
     deps = [
         ":signoff_table_rust",
@@ -234,6 +237,7 @@ rust_binary(
 rust_binary(
     name = "signoff_data",
     srcs = ["data_main.rs"],
+    edition = "2024",
     deps = [
         ":signoff_table_rust",
     ],
@@ -250,6 +254,7 @@ rust_binary(
         "consistency_tests.rs",
     ],
     crate_root = "consistency_main.rs",
+    edition = "2024",
     tags = ["judges"],
     deps = [
         ":signoff_table_rust",
@@ -266,6 +271,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":consistency",
+    edition = "2024",
 )
 
 license_check(name = "license_query")

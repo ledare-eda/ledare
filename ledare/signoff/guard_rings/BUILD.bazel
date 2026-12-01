@@ -22,6 +22,7 @@ rust_library(
     ],
     crate_name = "guard_rings",
     crate_root = "guard_rings.rs",
+    edition = "2024",
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         "//ledare/layout/model:geometry_rust",
@@ -36,6 +37,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":guard_rings_rust",
+    edition = "2024",
 )
 
 # Cells whose rows the rows draw with rings on both PDKs, and cells made of
@@ -45,6 +47,7 @@ py_binary(
     name = "guard_rings_fixtures",
     testonly = True,
     srcs = ["guard_rings_fixtures.py"],
+    python_version = "3.12",
     visibility = ["//visibility:private"],
     deps = [
         "//ledare/circuit:circuit_py_pb2",
@@ -142,6 +145,7 @@ rust_test(
     srcs = ["guard_rings_fixtures_test.rs"],
     args = ["--test-threads=1"],
     data = [":fixtures"],
+    edition = "2024",
     deps = [
         ":guard_rings_rust",
         "//ledare/layout:cell_rust_proto",
@@ -160,6 +164,7 @@ py_test(
     size = "small",
     srcs = ["guard_rings_test.py"],
     data = ["fixtures/gap_gf180mcuD.report.binpb"],
+    python_version = "3.12",
     deps = [
         "//ledare:exceptions_py_pb2",
         "//ledare:runfiles",

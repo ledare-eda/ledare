@@ -21,6 +21,7 @@ rust_library(
     ],
     crate_name = "contact_coverage",
     crate_root = "contact_coverage.rs",
+    edition = "2024",
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         "//ledare:python_format_rust",
@@ -36,6 +37,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":contact_coverage_rust",
+    edition = "2024",
 )
 
 # The inverter of Ledare's layout tests on both PDKs, shapes made up for the
@@ -46,6 +48,7 @@ py_binary(
     name = "contact_coverage_fixtures",
     testonly = True,
     srcs = ["contact_coverage_fixtures.py"],
+    python_version = "3.12",
     visibility = ["//visibility:private"],
     deps = [
         "//ledare/circuit:circuit_py_pb2",
@@ -105,6 +108,7 @@ rust_test(
     srcs = ["contact_coverage_fixtures_test.rs"],
     args = ["--test-threads=1"],
     data = [":fixtures"],
+    edition = "2024",
     deps = [
         "//ledare/pdk:signoff_rust_proto",
         "//ledare/signoff:fixture_reading_rust",

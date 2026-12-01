@@ -228,6 +228,7 @@ py_test(
         ":cut_upright_%s_cells.binpb" % pdk
         for pdk in ("gf180mcuD", "sky130A")
     ],
+    python_version = "3.12",
     deps = [
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
@@ -262,6 +263,7 @@ py_test(
         "cut_turned_layout_golden.txtpb",
     ],
     main = "cut_goldens_alike_test.py",
+    python_version = "3.12",
     deps = [
         "//ledare/layout:golden_py_pb2",
         "//third_party/python:protobuf",
@@ -285,6 +287,7 @@ rust_test(
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
+    edition = "2024",
     env = {
         "CELLS_GF180MCUD": "$(rlocationpath :cut_turned_gf180mcuD_cells.binpb)",
         "CELLS_SKY130A": "$(rlocationpath :cut_turned_sky130A_cells.binpb)",
@@ -330,6 +333,7 @@ py_test(
         for pdk in ("gf180mcuD", "sky130A")
         for output in ("cells.binpb", "circuit.binpb", "matching_report", "stick")
     ],
+    python_version = "3.12",
     deps = [
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
@@ -388,6 +392,7 @@ py_test(
         for pdk in ("gf180mcuD", "sky130A")
         for output in ("_cells.binpb", "_schematic_circuit.binpb", ".gds", "_stick", "_symmetry_report")
     ],
+    python_version = "3.12",
     deps = [
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout/fill:fill_cells",
@@ -431,6 +436,7 @@ layout_golden_test(
             block + "_layout_golden.txtpb",
         ],
         main = "cut_goldens_alike_test.py",
+        python_version = "3.12",
         deps = [
             "//ledare/layout:golden_py_pb2",
             "//third_party/python:protobuf",
@@ -533,6 +539,7 @@ py_test(
         ":cut_paired_nested_%s_signoff_report" % pdk
         for pdk in ("gf180mcuD", "sky130A")
     ],
+    python_version = "3.12",
     deps = [
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
@@ -593,6 +600,7 @@ py_test(
         "//ledare/layout/stick/frontend:pdk_descriptors",
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
     ],
+    python_version = "3.12",
     deps = [
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
@@ -628,6 +636,7 @@ py_test(
         ":cut_%s_stick" % pdk
         for pdk in ("gf180mcuD", "sky130A")
     ],
+    python_version = "3.12",
     deps = [
         ":cut",
         "//ledare:parameters",
@@ -667,6 +676,7 @@ py_test(
             ":%s_gf180mcuD_stick" % block,
         ],
         main = "cut_choices_test.py",
+        python_version = "3.12",
         deps = [
             "//ledare/layout/drawers:diagram_drawer",
             ":%s" % block,
@@ -794,6 +804,7 @@ py_test(
         for pdk in ("gf180mcuD", "sky130A")
         for output in ("_cells.binpb", ".gds", "_stick")
     ],
+    python_version = "3.12",
     deps = [
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout/fill:fill_cells",
@@ -922,6 +933,7 @@ py_test(
         "cut_turned_passives_layout_golden.txtpb",
     ],
     main = "cut_goldens_alike_test.py",
+    python_version = "3.12",
     deps = [
         "//ledare/layout:golden_py_pb2",
         "//third_party/python:protobuf",
@@ -959,6 +971,7 @@ py_test(
             "_extracted.spice",
         )
     ],
+    python_version = "3.12",
     deps = [
         "//ledare/circuit:external_spice",
         "//ledare/layout:cell_py_pb2",
@@ -991,6 +1004,7 @@ py_test(
         ":cut_nested_gf180mcuD_layout_reference",
     ],
     main_module = "ledare.layout.drawer_lines",
+    python_version = "3.12",
     deps = [
         ":cut_nested",
         "//ledare/layout:drawer_lines",

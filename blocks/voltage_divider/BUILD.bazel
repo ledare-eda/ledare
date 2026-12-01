@@ -98,6 +98,7 @@ rust_test(
         ":voltage_divider_gf180mcuD_schematic_circuit.binpb",
         "//ledare/spec/measurements/library:operating_point_description",
     ],
+    edition = "2024",
     env = {
         "BENCH": "$(rlocationpath voltage_divider.bench)",
         "CIRCUIT": "$(rlocationpath :voltage_divider_gf180mcuD_schematic_circuit.binpb)",
@@ -205,6 +206,7 @@ py_test(
         for target in ("voltage_divider", "voltage_divider_units2_2")
         for pdk in ("gf180mcuD", "sky130A")
     ],
+    python_version = "3.12",
     deps = [
         ":voltage_divider",
         ":voltage_divider_parameters",
@@ -318,6 +320,7 @@ py_test(
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
     ],
+    python_version = "3.12",
     deps = [
         ":voltage_divider",
         ":voltage_divider_parameters",

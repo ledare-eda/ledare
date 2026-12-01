@@ -265,6 +265,7 @@ py_test(
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
     ],
+    python_version = "3.12",
     deps = [
         ":buffer",
         ":buffer_parameters",
@@ -307,6 +308,7 @@ py_test(
         )
         for pdk in _PDKS
     ],
+    python_version = "3.12",
     deps = [
         ":buffer_parameters",
         ":inverter_x3_parameters",
@@ -344,6 +346,7 @@ rust_test(
         "//ledare/spec/measurements/library:logic_transfer_description",
         "//ledare/spec/measurements/library:propagation_delay_description",
     ],
+    edition = "2024",
     env = {
         "BENCH": "$(rlocationpath buffer.bench)",
         "CIRCUIT": "$(rlocationpath :buffer_gf180mcuD_schematic_circuit.binpb)",

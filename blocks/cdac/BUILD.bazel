@@ -72,6 +72,7 @@ py_test(
         "//third_party/ngspice",
     ],
     env = {"MEASUREMENT_PROGRAM_RLOCATION": "$(rlocationpath :capacitor_weights_program)"},
+    python_version = "3.12",
     deps = [
         ":capacitor_weights_library",
         ":capacitor_weights_py_pb2",
@@ -162,6 +163,7 @@ rust_test(
         ":cdac_format_descriptors",
         ":cdac_gf180mcuD_schematic_circuit.binpb",
     ],
+    edition = "2024",
     env = {
         "BENCH": "$(rlocationpath cdac.bench)",
         "CAPACITOR_WEIGHTS": "$(rlocationpath :capacitor_weights_description)",
@@ -206,6 +208,7 @@ py_test(
         ":cdac_parameters_descriptors",
         "//ledare/layout/procedural:script_layout",
     ],
+    python_version = "3.12",
     deps = [
         ":cdac",
         ":cdac_py_pb2",

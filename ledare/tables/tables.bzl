@@ -135,6 +135,7 @@ def rendered_table_test(name, table, lines = [], parts = [], path = None, **kwar
       **kwargs: As a test's, as `size`.
     """
     py_test(
+        python_version = "3.12",
         name = name,
         size = kwargs.pop("size", "small"),
         main_module = "ledare.tables.rendered",

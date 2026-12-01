@@ -145,6 +145,7 @@ rust_test(
         ":inverter_descriptors",
         ":mirror_descriptors",
     ],
+    edition = "2024",
     env = {
         # Every bench and spec of the package, by their paths in the
         # runfiles, apart with spaces.

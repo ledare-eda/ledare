@@ -131,6 +131,7 @@ py_test(
         "//ledare/layout/draw:draw_for_tests",
         "//ledare/layout/procedural:script_layout",
     ],
+    python_version = "3.12",
     deps = [
         ":turned",
         ":units_py_pb2",
@@ -171,6 +172,7 @@ py_test(
         "//ledare/layout/draw:draw_for_tests",
         "//ledare/layout/procedural:script_layout",
     ],
+    python_version = "3.12",
     tags = ["manual"],
     deps = [
         ":turned",
@@ -220,6 +222,7 @@ py_test(
         "//ledare/layout/draw:draw_for_tests",
         "//ledare/layout/procedural:script_layout",
     ],
+    python_version = "3.12",
     deps = [
         ":turned",
         ":units_py_pb2",

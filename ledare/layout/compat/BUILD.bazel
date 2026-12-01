@@ -18,6 +18,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = "//third_party/cpython:python_hash",
+    edition = "2024",
 )
 
 # The registry of the Rust copies of Python's value types' methods, the
@@ -28,6 +29,7 @@ rust_library(
     name = "mirrored_rust",
     srcs = ["mirrored.rs"],
     crate_name = "mirrored",
+    edition = "2024",
 )
 
 rust_test(
@@ -36,6 +38,7 @@ rust_test(
     # One CPU; its test installs a recording hook of its own.
     args = ["--test-threads=1"],
     crate = ":mirrored_rust",
+    edition = "2024",
 )
 
 license_check(name = "license_query")

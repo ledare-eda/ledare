@@ -250,6 +250,7 @@ py_test(
             "schematic_circuit.binpb",
         ]
     ],
+    python_version = "3.12",
     deps = [
         "@rules_python//python/runfiles",
     ],

@@ -63,6 +63,7 @@ rust_library(
     name = "runfiles_rust",
     srcs = ["runfiles.rs"],
     crate_name = "ledare_runfiles",
+    edition = "2024",
 )
 
 parallel_py_test(
@@ -86,6 +87,7 @@ py_test(
     name = "units_test",
     size = "small",
     srcs = ["units_test.py"],
+    python_version = "3.12",
     deps = [
         ":units",
         "//ledare:units_py_pb2",
@@ -106,6 +108,7 @@ py_test(
     name = "descriptor_set_test",
     size = "small",
     srcs = ["descriptor_set_test.py"],
+    python_version = "3.12",
     deps = [
         ":descriptor_set",
         ":parameters_py_pb2",
@@ -193,6 +196,7 @@ py_test(
     name = "parameters_test",
     size = "small",
     srcs = ["parameters_test.py"],
+    python_version = "3.12",
     deps = [
         ":parameters",
         ":parameters_py_pb2",
@@ -217,6 +221,7 @@ py_test(
     size = "small",
     srcs = ["arguments_test.py"],
     data = ["arguments_test.args"],
+    python_version = "3.12",
     deps = [
         ":arguments",
         "//ledare:runfiles",
@@ -241,6 +246,7 @@ py_test(
     name = "parameters_library_test",
     size = "small",
     srcs = ["parameters_library_test.py"],
+    python_version = "3.12",
     deps = [
         ":parameters",
         ":parameters_library",
@@ -276,6 +282,7 @@ py_test(
     name = "literals_test",
     size = "small",
     srcs = ["literals_test.py"],
+    python_version = "3.12",
     deps = [":literals"],
 )
 
@@ -289,6 +296,7 @@ rust_library(
     ],
     crate_name = "listing",
     crate_root = "listing.rs",
+    edition = "2024",
     tags = ["judges"],
     deps = [
         ":exceptions_rust_proto",
@@ -305,6 +313,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":listing_rust",
+    edition = "2024",
 )
 
 # Python's own formats and divisions, as Ledare's Rust writes the words
@@ -316,6 +325,7 @@ rust_library(
     name = "python_format_rust",
     srcs = ["python_format.rs"],
     crate_name = "python_format",
+    edition = "2024",
 )
 
 rust_test(
@@ -325,6 +335,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":python_format_rust",
+    edition = "2024",
 )
 
 # Ledare's literals, which no toolchain's version changes
@@ -341,6 +352,7 @@ rust_library(
     ],
     crate_name = "ledare_literals",
     crate_root = "literals.rs",
+    edition = "2024",
 )
 
 rust_test(
@@ -350,6 +362,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":literals_rust",
+    edition = "2024",
 )
 
 # The crates' formats of a float for python_format_test.py, which holds
@@ -370,6 +383,7 @@ py_test(
     name = "python_format_test",
     size = "small",
     srcs = ["python_format_test.py"],
+    python_version = "3.12",
     deps = [":python_format_extension"],
 )
 
@@ -384,6 +398,7 @@ rust_test(
     args = ["--test-threads=1"],
     compile_data = ["testdata/hypot_cpython.commented.txt"],
     crate = "//third_party/cpython:portable_hypot",
+    edition = "2024",
     rustc_env = {"HYPOT_CPYTHON": "$(execpath testdata/hypot_cpython.commented.txt)"},
 )
 
@@ -394,6 +409,7 @@ py_binary(
     args = ["$(rlocationpath //tools/lint:gpl_3_golden_spdx)"],
     data = ["//tools/lint:gpl_3_golden_spdx"],
     main = "testdata/hypot_cpython.py",
+    python_version = "3.12",
     deps = ["@rules_python//python/runfiles"],
 )
 
@@ -404,6 +420,7 @@ rust_library(
     name = "os_error_rust",
     srcs = ["os_error.rs"],
     crate_name = "os_error",
+    edition = "2024",
     visibility = [
         "//ledare:users",
         "//third_party/cpython:__pkg__",
@@ -418,6 +435,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":os_error_rust",
+    edition = "2024",
 )
 
 # Portable hypot, os_error, Python's formats and Ledare's literals reach nothing
@@ -544,6 +562,7 @@ py_test(
     name = "block_spec_test",
     size = "small",
     srcs = ["block_spec_test.py"],
+    python_version = "3.12",
     deps = [
         ":block_spec",
         ":child",
@@ -610,6 +629,7 @@ py_test(
     name = "children_test",
     size = "small",
     srcs = ["children_test.py"],
+    python_version = "3.12",
     deps = [
         ":child",
         ":children",
@@ -662,6 +682,7 @@ py_test(
     name = "requirements_test",
     size = "small",
     srcs = ["requirements_test.py"],
+    python_version = "3.12",
     deps = [
         ":parameters_py_pb2",
         ":requirements",
@@ -704,6 +725,7 @@ py_test(
     name = "threads_test",
     size = "small",
     srcs = ["threads_test.py"],
+    python_version = "3.12",
     deps = [
         ":threads",
         ":threads_fixture",
@@ -778,6 +800,7 @@ py_test(
     size = "small",
     srcs = ["proto_names_test.py"],
     args = sorted(_PROTO_MODULES),
+    python_version = "3.12",
     deps = _PROTO_MODULES.values() + ["//third_party/python:protobuf"],
 )
 

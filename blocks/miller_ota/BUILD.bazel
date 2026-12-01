@@ -136,6 +136,7 @@ rust_test(
         "//ledare/spec/measurements/library:operating_point_description",
         "//ledare/spec/measurements/library:switched_capacitor_step_description",
     ],
+    edition = "2024",
     env = {
         "AMPLIFIER_OFFSET": "$(rlocationpath //ledare/spec/measurements/library:amplifier_offset_description)",
         "BENCH": "$(rlocationpath miller_ota.bench)",
@@ -209,6 +210,7 @@ py_test(
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
     ],
+    python_version = "3.12",
     deps = [
         ":miller_ota",
         ":miller_ota_parameters",
@@ -267,6 +269,7 @@ py_binary(
     args = ["@$(rlocationpath :miller_ota_sweep_arguments)"],
     data = [":miller_ota_sweep_arguments"],
     main_module = "blocks.miller_ota.sky130_passive_sweep_run",
+    python_version = "3.12",
     deps = [
         ":sky130_passive_sweep_run",
         # The estimates and pooled sign-off programs that `miller_ota_sweep`'s
@@ -291,6 +294,7 @@ py_test(
     name = "sky130_passive_sweep_test",
     size = "small",
     srcs = ["sky130_passive_sweep_test.py"],
+    python_version = "3.12",
     deps = [
         ":sky130_passive_sweep_lib",
         ":sky130_passive_sweep_run",
@@ -307,6 +311,7 @@ py_binary(
     srcs = ["sky130_overlap_sensitivity.py"],
     args = ["--spec=$(rlocationpath :miller_ota_data_spec)"],
     data = [":miller_ota_data_spec"],
+    python_version = "3.12",
     deps = [
         ":miller_ota",
         ":miller_ota_measurement_types",
@@ -335,6 +340,7 @@ py_test(
     name = "sky130_overlap_sensitivity_test",
     size = "small",
     srcs = ["sky130_overlap_sensitivity_test.py"],
+    python_version = "3.12",
     deps = [
         ":sky130_overlap_sensitivity",
         "//ledare/circuit:external_spice",
@@ -361,6 +367,7 @@ py_test(
         ":miller_ota_sky130A_extracted.spice",
         ":miller_ota_sky130A_lvs_report.binpb",
     ],
+    python_version = "3.12",
     deps = [
         ":miller_ota",
         ":miller_ota_measurement_types",

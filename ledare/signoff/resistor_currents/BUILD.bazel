@@ -48,6 +48,7 @@ rust_library(
     ],
     crate_name = "signoff_resistor_currents",
     crate_root = "resistor_currents.rs",
+    edition = "2024",
     visibility = ["//ledare/signoff:__pkg__"],
     deps = [
         ":resistor_currents_report_rust_proto",
@@ -84,6 +85,7 @@ rust_test(
         "//ledare/pdk:gf180mcuD_signoff_binpb",
         "//ledare/pdk:sky130A_signoff_binpb",
     ],
+    edition = "2024",
     env = {
         "GF180MCUD_DESCRIPTOR": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "GF180MCUD_SIGNOFF": "$(rlocationpath //ledare/pdk:gf180mcuD_signoff_binpb)",
@@ -103,6 +105,7 @@ rust_binary(
     name = "resistor_currents_report",
     srcs = ["resistor_currents_report.rs"],
     crate_root = "resistor_currents_report.rs",
+    edition = "2024",
     rustc_env = {
         "HAZARD": "resistor_currents",
         "PROGRAM": "resistor_currents_report",
@@ -135,6 +138,7 @@ rust_binary(
     name = "preferred_resistor_currents_report",
     srcs = ["resistor_currents_report.rs"],
     crate_root = "resistor_currents_report.rs",
+    edition = "2024",
     rustc_env = {
         "HAZARD": "preferred_resistor_currents",
         "PROGRAM": "preferred_resistor_currents_report",
@@ -196,6 +200,7 @@ rust_library(
     ],
     crate_name = "resistor_currents_reading",
     crate_root = "resistor_currents_reading.rs",
+    edition = "2024",
     tags = ["judges"],
     deps = [
         ":resistor_currents_report_rust_proto",
@@ -211,6 +216,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":resistor_currents_reading_rust",
+    edition = "2024",
     deps = ["//ledare/pdk:pdk_rust_proto"],
 )
 
@@ -223,6 +229,7 @@ py_binary(
     name = "resistor_currents_fixtures",
     testonly = True,
     main_module = "ledare.signoff.resistor_currents.resistor_currents_fixtures",
+    python_version = "3.12",
     visibility = ["//visibility:private"],
     deps = [":resistor_currents_fixtures_library"],
 )
@@ -273,6 +280,7 @@ py_binary(
     ],
     env = SINGLE_CPU_ENV,
     main_module = "ledare.signoff.record_readings",
+    python_version = "3.12",
     tags = ["manual"],
     visibility = ["//visibility:private"],
     deps = [
@@ -300,6 +308,7 @@ py_test(
     ],
     env = SINGLE_CPU_ENV,
     main_module = "ledare.signoff.recordings_held",
+    python_version = "3.12",
     deps = [
         ":resistor_currents_fixtures_library",
         "//ledare/signoff:recordings_held",
@@ -355,6 +364,7 @@ rust_test(
     srcs = ["resistor_currents_fixtures_test.rs"],
     args = ["--test-threads=1"],
     data = [":fixtures"],
+    edition = "2024",
     deps = [
         ":resistor_currents_report_rust_proto",
         "//ledare/pdk:signoff_rust_proto",
@@ -368,6 +378,7 @@ py_test(
     name = "resistor_currents_test",
     size = "small",
     srcs = ["resistor_currents_test.py"],
+    python_version = "3.12",
     deps = [
         ":resistor_currents_program",
         "//ledare/pdk",

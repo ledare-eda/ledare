@@ -37,6 +37,7 @@ rust_library(
         "regions.rs",
     ],
     crate_root = "extraction.rs",
+    edition = "2024",
     deps = [
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
@@ -77,6 +78,7 @@ rust_test(
         )
         for pdk in PDKS
     ],
+    edition = "2024",
     env = {
         pdk.upper(): "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk
         for pdk in PDKS
@@ -105,6 +107,7 @@ rust_binary(
     name = "extract_program",
     srcs = ["extract_main.rs"],
     data = ["//ledare/pdk:%s_verification" % pdk for pdk in PDKS],
+    edition = "2024",
     deps = [
         ":extraction",
         "//ledare:runfiles_rust",
@@ -125,6 +128,7 @@ rust_test(
     size = "small",
     crate = ":extract_program",
     data = [":extract_program"],
+    edition = "2024",
     env = {"EXTRACT_PROGRAM": "$(rootpath :extract_program)"},
 )
 
@@ -134,6 +138,7 @@ rust_test(
 rust_binary(
     name = "diffusion_probe",
     srcs = ["diffusion_probe.rs"],
+    edition = "2024",
     deps = [
         ":extraction",
         "//ledare:literals_rust",
@@ -176,6 +181,7 @@ rust_binary(
     name = "marks_lines",
     testonly = True,
     srcs = ["marks_lines.rs"],
+    edition = "2024",
     deps = [":extraction"],
 )
 

@@ -55,6 +55,7 @@ py_test(
     size = "small",
     srcs = ["kernel_closure_test.py"],
     data = [":kernel_closure"],
+    python_version = "3.12",
     deps = ["@rules_python//python/runfiles"],
 )
 
@@ -67,6 +68,7 @@ py_test(
     size = "medium",
     srcs = ["kernel_test.py"],
     data = ["//third_party/ngspice"],
+    python_version = "3.12",
     deps = [
         ":kernel_lib",
         ":session_py_pb2",
@@ -104,6 +106,7 @@ py_test(
     name = "stress_test",
     size = "small",
     srcs = ["stress_test.py"],
+    python_version = "3.12",
     deps = [
         ":stress",
         "//ledare/circuit:external_spice",
@@ -119,6 +122,7 @@ py_test(
 rust_binary(
     name = "reference_netlist",
     srcs = ["reference_netlist.rs"],
+    edition = "2024",
     deps = [
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
@@ -132,6 +136,7 @@ rust_test(
     name = "reference_netlist_unit_test",
     size = "small",
     crate = ":reference_netlist",
+    edition = "2024",
 )
 
 py_library(
@@ -148,12 +153,14 @@ rust_library(
     name = "raw_plot",
     srcs = ["raw_plot.rs"],
     crate_name = "raw_plot",
+    edition = "2024",
 )
 
 rust_test(
     name = "raw_plot_unit_test",
     size = "small",
     crate = ":raw_plot",
+    edition = "2024",
 )
 
 # The reader on malformed and edge inputs, through its public API: a crate
@@ -163,6 +170,7 @@ rust_test(
     name = "raw_plot_edge_test",
     size = "small",
     srcs = ["raw_plot_tests.rs"],
+    edition = "2024",
     deps = [":raw_plot"],
 )
 
@@ -177,6 +185,7 @@ rust_library(
         "op_point_tests.rs",
     ],
     crate_name = "op_point",
+    edition = "2024",
     deps = [":raw_plot"],
 )
 
@@ -200,6 +209,7 @@ rust_test(
     size = "small",
     compile_data = [":op_point_testdata"],
     crate = ":op_point",
+    edition = "2024",
 )
 
 # Prints a raw file's values, for raw_plot_test.
@@ -207,6 +217,7 @@ rust_binary(
     name = "raw_plot_dump",
     testonly = True,
     srcs = ["raw_plot_dump.rs"],
+    edition = "2024",
     deps = [":raw_plot"],
 )
 
@@ -229,6 +240,7 @@ py_test(
         ":raw_plot_dump",
         "//third_party/ngspice",
     ],
+    python_version = "3.12",
     deps = [
         ":kernel_lib",
         ":raw_testing",
@@ -252,6 +264,7 @@ py_test(
     name = "session_cache_test",
     size = "small",
     srcs = ["session_cache_test.py"],
+    python_version = "3.12",
     deps = [
         ":kernel_lib",
         ":session_cache",
@@ -272,6 +285,7 @@ py_test(
     name = "tolerances_test",
     size = "small",
     srcs = ["tolerances_test.py"],
+    python_version = "3.12",
     deps = [":tolerances"],
 )
 
@@ -284,6 +298,7 @@ py_test(
     size = "small",
     srcs = ["external_spice_ngspice_test.py"],
     data = ["//third_party/ngspice"],
+    python_version = "3.12",
     deps = [
         ":kernel_lib",
         "//ledare/circuit:circuit_py_pb2",
@@ -302,6 +317,7 @@ py_test(
     name = "instance_parameters_test",
     size = "small",
     srcs = ["instance_parameters_test.py"],
+    python_version = "3.12",
     deps = [
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",

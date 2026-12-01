@@ -222,6 +222,7 @@ py_test(
         "EXT_VIEW_DATA": "$(rlocationpath :ext_block_sky130A_parameters_view_data)",
         "EXT_VIEW_HTML": "$(rlocationpath :ext_block_sky130A_parameters_view)",
     },
+    python_version = "3.12",
     deps = [
         ":aliased_hierarchy_py_pb2",
         "//ledare:parameters_py_pb2",
@@ -267,6 +268,7 @@ py_test(
         "SPEC_VIEW_HTML": "$(rlocationpath :aliased_leaf_sky130A_spec_view)",
         "SPEC_VIEW_SAVED_CURVES": "$(rlocationpath :aliased_leaf_sky130A_spec_view_saved_curves)",
     },
+    python_version = "3.12",
     deps = [
         "@rules_python//python/runfiles",
     ],

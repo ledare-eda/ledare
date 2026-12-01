@@ -2,7 +2,7 @@ SPDX-FileCopyrightText: Lumiary AB
 SPDX-FileCopyrightText: 2008 Google Inc.
 SPDX-License-Identifier: BSD-3-Clause
 
-Source: Protocol Buffers v33.4.
+Source: Protocol Buffers v35.0.
 
 --- a/BUILD.bazel
 +++ b/BUILD.bazel

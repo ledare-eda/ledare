@@ -34,6 +34,7 @@ rust_library(
         ":tab_view_bundle",
     ],
     crate_name = "tab_view",
+    edition = "2024",
     rustc_env = {
         "TAB_VIEW_SCRIPT": "$(execpath :tab_view_bundle)",
     },
@@ -50,6 +51,7 @@ rust_library(
 rust_binary(
     name = "tab_view",
     srcs = ["tab_view.rs"],
+    edition = "2024",
     deps = [":tab_view_library"],
 )
 
@@ -60,6 +62,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":tab_view_library",
+    edition = "2024",
 )
 
 rust_test(
@@ -68,6 +71,7 @@ rust_test(
     srcs = ["cli_test.rs"],
     args = ["--test-threads=1"],
     data = [":tab_view"],
+    edition = "2024",
     env = {"TAB_VIEW_BIN": "$(rootpath :tab_view)"},
 )
 
