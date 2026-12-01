@@ -171,7 +171,8 @@ py_library(
 # Small: its draws take about a second.
 py_test(
     name = "diagram_drawer_test",
-    size = "small",
+    # About 32 s in the full suite, including a 5 s process deadline.
+    size = "medium",
     srcs = ["diagram_drawer_test.py"],
     args = [
         "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",

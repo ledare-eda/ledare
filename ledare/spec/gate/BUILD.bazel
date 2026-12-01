@@ -74,7 +74,8 @@ rust_binary(
 
 rust_test(
     name = "pool_gate_test",
-    size = "small",
+    # About 21 s with three 5 s process deadlines; four times needs medium.
+    size = "medium",
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],

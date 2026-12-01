@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -51,9 +52,11 @@ class LvsCheckTest(unittest.TestCase):
         `status`."""
         source = self.root / "extracted_source.spice"
         source.write_bytes(extracted)
+        stat = "stat -f %Lp" if sys.platform == "darwin" else "stat -c %a"
         return self._tool(
             "magic",
-            f'echo "LEDARE CELL top"\nstat -c %a . > {self.root / "mode"}\n'
+            'echo "LEDARE CELL top"\n'
+            f'{stat} . > "{self.root / "mode"}"\n'
             f"cat {source} > extracted.spice\nexit {status}",
         )
 
@@ -100,6 +103,7 @@ class LvsCheckTest(unittest.TestCase):
         self.assertTrue(altered.properties_match)
         self.assertEqual(list(altered.unlike_sizes), [])
 
+    @unittest.skipIf(sys.platform == "darwin", "macOS rejects non-UTF-8 filenames")
     def test_a_path_whose_bytes_arent_utf8_is_refused(self) -> None:
         # The GDS of that name holds bits that no tool reads, and a valid
         # one stands where the name's replacement character would lead.
@@ -118,6 +122,7 @@ class LvsCheckTest(unittest.TestCase):
         )
         self.assertFalse((self.root / "mode").exists(), "Magic didn't run")
 
+    @unittest.skipIf(sys.platform == "darwin", "macOS rejects non-UTF-8 filenames")
     def test_a_link_whose_bytes_arent_utf8_is_refused_on_its_own_path(self) -> None:
         # Though it leads to a GDS of a UTF-8 path, the script is refused on
         # the path as given, before Magic runs.

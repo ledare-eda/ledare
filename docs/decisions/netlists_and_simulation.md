@@ -1489,6 +1489,20 @@ heuristics. Standalone sweeps choose their own job and worker limits outside
 Bazel's scheduler. *Rejected:* unbounded nested pools (multiply concurrency);
 inflated CPU tags (misstate the work and couple it to one scheduler).
 
+**Historical simulation byte hashes apply on the CPU family that recorded them;
+live comparisons run on every supported CPU.** The Python migration's output
+hashes were recorded on x86. ngspice's last digits, and the sign bits of
+arithmetic NaNs, can differ on ARM64. The capture test still compares the same
+host's decks with and without capture byte for byte, and the sign-off baseline
+tests compare the in-process readings with the Bazel actions' files on every
+host, streaming their hashes. The ideal RC test checks its analytic response
+everywhere, and the decoder checks the legacy conversion against an independent
+reader on the current host. Keep the historical hashes unchanged and check them
+on x86 as well. Replacing them with new outputs would lose the migration's
+reference; applying them across CPUs would reject valid numerical differences.
+The existing parsed sign-off recordings hold their figures within their stated
+tolerance off x86.
+
 ## Test sizes
 
 **A test's size is the least whose timeout holds four times its time at a low

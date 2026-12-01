@@ -1688,6 +1688,7 @@ fn cli_timeout_stops_bazel_with_sigint_and_escalates_if_ignored() {
     fs::create_dir_all(&workspace).unwrap();
     fs::create_dir_all(&workdir).unwrap();
 
+    // Allow shell startup and signal-handler installation under a full build.
     // Case 1: Child traps SIGINT, logs receipt, and exits cleanly.
     let sig_marker = dir.path().join("sigint.log");
     let trap_bazel = dir.path().join("trap_bazel.sh");
@@ -1714,14 +1715,14 @@ while :; do sleep 0.05; done
     };
     let mut err1 = Vec::new();
     let code1 = execute(
-        &os_strings(&["list", "--output=timed_out.txtpb", "--timeout=1"]),
+        &os_strings(&["list", "--output=timed_out.txtpb", "--timeout=5"]),
         &ctx_trap,
         &mut Vec::new(),
         &mut err1,
     );
     assert_eq!(code1, 1);
     let msg1 = String::from_utf8_lossy(&err1);
-    assert!(msg1.contains("timed out after 1s (sent SIGINT)"), "{msg1}");
+    assert!(msg1.contains("timed out after 5s (sent SIGINT)"), "{msg1}");
     assert_eq!(
         fs::read_to_string(&sig_marker).unwrap().trim(),
         "caught SIGINT"
@@ -1746,7 +1747,7 @@ while :; do sleep 0.05; done
     };
     let mut err2 = Vec::new();
     let code2 = execute(
-        &os_strings(&["list", "--output=killed.txtpb", "--timeout=1"]),
+        &os_strings(&["list", "--output=killed.txtpb", "--timeout=5"]),
         &ctx_ignore,
         &mut Vec::new(),
         &mut err2,
@@ -1754,7 +1755,7 @@ while :; do sleep 0.05; done
     assert_eq!(code2, 1);
     let msg2 = String::from_utf8_lossy(&err2);
     assert!(
-        msg2.contains("timed out after 1s (sent SIGINT, then SIGKILL)"),
+        msg2.contains("timed out after 5s (sent SIGINT, then SIGKILL)"),
         "{msg2}"
     );
 
@@ -1765,7 +1766,7 @@ while :; do sleep 0.05; done
     write_executable(
         &held_bazel,
         r#"#!/bin/sh
-sleep 8 &
+sleep 30 &
 wait
 "#,
     );
@@ -1779,7 +1780,7 @@ wait
     let mut err3 = Vec::new();
     let started = Instant::now();
     let code3 = execute(
-        &os_strings(&["list", "--output=held.txtpb", "--timeout=1"]),
+        &os_strings(&["list", "--output=held.txtpb", "--timeout=5"]),
         &ctx_held,
         &mut Vec::new(),
         &mut err3,
@@ -1787,8 +1788,8 @@ wait
     let took = started.elapsed();
     assert_eq!(code3, 1);
     let msg3 = String::from_utf8_lossy(&err3);
-    assert!(msg3.contains("timed out after 1s"), "{msg3}");
-    assert!(took < Duration::from_secs(5), "took {took:?}: {msg3}");
+    assert!(msg3.contains("timed out after 5s"), "{msg3}");
+    assert!(took < Duration::from_secs(10), "took {took:?}: {msg3}");
 }
 
 // ============================================================================

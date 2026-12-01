@@ -4130,9 +4130,13 @@ py_test(
             pdk,
             "$(rlocationpath //blocks/%s:%s_%s_pool_inputs)" % (block, block, pdk),
             "$(rlocationpath python_baselines.txtpb)",
+            "$(rlocationpaths //blocks/%s:%s_%s_electromigration_readings_baseline)" % (block, block, pdk),
+            "$(rlocationpaths //blocks/%s:%s_%s_symmetry_readings_baseline)" % (block, block, pdk),
         ],
         data = [
             "python_baselines.txtpb",
+            "//blocks/%s:%s_%s_electromigration_readings_baseline" % (block, block, pdk),
+            "//blocks/%s:%s_%s_symmetry_readings_baseline" % (block, block, pdk),
             "//blocks/%s:%s_%s_pool_inputs" % (block, block, pdk),
         ],
         main = "python_baselines_test.py",
