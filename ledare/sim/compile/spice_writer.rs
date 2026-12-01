@@ -21,7 +21,7 @@ use circuit_rust_proto::ledare::{
 };
 use external_spice::{Spice, Vocabulary};
 use pdk_rust_proto::ledare::{DiodeSpice, Pdk, Simulation, SourceDrain, SpiceGeometry, simulation};
-use python_format::{float_repr, repr};
+use python_format::repr;
 
 use crate::gradient::{self, Gradient, Parameter, Place, Polarity, Shifted};
 use crate::stress::{self, Mosfets, Stressed};
@@ -142,7 +142,7 @@ pub fn length(nm: i128, simulation: &Simulation) -> Result<String, String> {
     } else {
         Err(format!(
             "unsupported length unit {} m",
-            float_repr(simulation.length_unit_m)
+            ledare_words::float(simulation.length_unit_m)
         ))
     }
 }
@@ -158,7 +158,7 @@ pub fn area(num: i128, den: i128, simulation: &Simulation) -> Result<String, Str
     } else {
         Err(format!(
             "unsupported length unit {} m",
-            float_repr(simulation.length_unit_m)
+            ledare_words::float(simulation.length_unit_m)
         ))
     }
 }
@@ -197,12 +197,12 @@ pub fn source_drain(m: &Mosfet, geometry: &SourceDrain) -> Result<Junctions, Str
 
 /// Formats a [`SourceValue`] as SPICE text (`_source_value`).
 pub fn source_value(value: &SourceValue) -> String {
-    let mut parts = vec![format!("DC {}", float_repr(value.dc))];
+    let mut parts = vec![format!("DC {}", ledare_words::float(value.dc))];
     if value.ac_magnitude != 0.0 {
         parts.push(format!(
             "AC {} {}",
-            float_repr(value.ac_magnitude),
-            float_repr(value.ac_phase_degrees),
+            ledare_words::float(value.ac_magnitude),
+            ledare_words::float(value.ac_phase_degrees),
         ));
     }
     match &value.transient {
@@ -212,7 +212,7 @@ pub fn source_value(value: &SourceValue) -> String {
             ];
             let body = nums
                 .into_iter()
-                .map(float_repr)
+                .map(ledare_words::float)
                 .collect::<Vec<_>>()
                 .join(" ");
             parts.push(format!("PULSE({body})"));
@@ -227,7 +227,7 @@ pub fn source_value(value: &SourceValue) -> String {
             ];
             let body = nums
                 .into_iter()
-                .map(float_repr)
+                .map(ledare_words::float)
                 .collect::<Vec<_>>()
                 .join(" ");
             parts.push(format!("SIN({body})"));
@@ -236,7 +236,13 @@ pub fn source_value(value: &SourceValue) -> String {
             let body = pwl
                 .points
                 .iter()
-                .map(|pt| format!("{} {}", float_repr(pt.time_s), float_repr(pt.value)))
+                .map(|pt| {
+                    format!(
+                        "{} {}",
+                        ledare_words::float(pt.time_s),
+                        ledare_words::float(pt.value)
+                    )
+                })
                 .collect::<Vec<_>>()
                 .join(" ");
             parts.push(format!("PWL({body})"));
@@ -335,7 +341,7 @@ pub fn mosfet_line(
     let count = if scale == 1.0 {
         multiplier.to_string()
     } else {
-        float_repr((multiplier as f64) * scale)
+        ledare_words::float((multiplier as f64) * scale)
     };
     let mut line = format!(
         "{name} {nets} {} w={} l={} nf={fingers} m={count}",
@@ -550,19 +556,19 @@ pub fn device_line(
             let device::Kind::IdealResistor(r) = value else {
                 unreachable!()
             };
-            Ok(format!("{name} {nets} {}", float_repr(r.ohms)))
+            Ok(format!("{name} {nets} {}", ledare_words::float(r.ohms)))
         }
         Kind::IdealCapacitor => {
             let device::Kind::IdealCapacitor(c) = value else {
                 unreachable!()
             };
-            Ok(format!("{name} {nets} {}", float_repr(c.farads)))
+            Ok(format!("{name} {nets} {}", ledare_words::float(c.farads)))
         }
         Kind::IdealInductor => {
             let device::Kind::IdealInductor(l) = value else {
                 unreachable!()
             };
-            Ok(format!("{name} {nets} {}", float_repr(l.henries)))
+            Ok(format!("{name} {nets} {}", ledare_words::float(l.henries)))
         }
         Kind::VoltageSource => {
             let device::Kind::VoltageSource(v) = value else {
@@ -580,13 +586,13 @@ pub fn device_line(
             let device::Kind::Vcvs(e) = value else {
                 unreachable!()
             };
-            Ok(format!("{name} {nets} {}", float_repr(e.gain)))
+            Ok(format!("{name} {nets} {}", ledare_words::float(e.gain)))
         }
         Kind::Vccs => {
             let device::Kind::Vccs(g) = value else {
                 unreachable!()
             };
-            Ok(format!("{name} {nets} {}", float_repr(g.siemens)))
+            Ok(format!("{name} {nets} {}", ledare_words::float(g.siemens)))
         }
     }
 }
@@ -903,7 +909,7 @@ pub fn shift_external_spice(
             new_words.extend_from_slice(&cards[index][5..]);
         }
         if shifted.scale != 1.0 {
-            new_words.push(format!("m={}", float_repr(shifted.scale)));
+            new_words.push(format!("m={}", ledare_words::float(shifted.scale)));
         }
         cards[index] = new_words;
         after.insert(index, shifted.lines);

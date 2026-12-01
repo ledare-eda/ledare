@@ -29,7 +29,7 @@ use buffa_descriptor::FieldKind;
 use buffa_descriptor::SingularKind;
 use buffa_descriptor::reflect::{DynamicMessage, ReflectMessage, Value};
 use parameters_rust_proto::ledare as parameters;
-use python_format::{float_repr, is_space, splitlines};
+use python_format::{is_space, splitlines};
 use statements::Stated;
 
 /// The full name of the message of a block's built parameters, `text`, the
@@ -219,7 +219,7 @@ fn length_nm(length: &DynamicMessage) -> Result<(), PinsRefused> {
         Err(LengthError::NoValue) => Err(PinsRefused::Value("length is unset".to_string())),
         Err(LengthError::NotWhole(um)) => Err(PinsRefused::Value(format!(
             "{} um is not a whole number of nanometers",
-            float_repr(um)
+            ledare_words::float(um)
         ))),
         Err(LengthError::NotFinite(um)) if um.is_nan() => Err(PinsRefused::Value(
             "cannot convert float NaN to integer".to_string(),

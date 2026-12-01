@@ -48,7 +48,7 @@ impl ParamKey {
             Self::Str(s) => python_format::repr(s),
             Self::Int(n) => n.to_string(),
             Self::BigInt(s) => s.clone(),
-            Self::Float(f) => python_format::float_repr(*f),
+            Self::Float(f) => ledare_words::float(*f),
             Self::Bool(b) => if *b { "True" } else { "False" }.to_owned(),
             Self::Other(r) => r.clone(),
         }
@@ -61,7 +61,7 @@ impl ParamKey {
             Self::Str(s) => s.clone(),
             Self::Int(n) => n.to_string(),
             Self::BigInt(s) => s.clone(),
-            Self::Float(f) => python_format::float_repr(*f),
+            Self::Float(f) => ledare_words::float(*f),
             Self::Bool(b) => if *b { "True" } else { "False" }.to_owned(),
             Self::Other(r) => r.clone(),
         }
@@ -119,7 +119,7 @@ impl ParamValue {
             Self::Bool(b) => if *b { "True" } else { "False" }.to_owned(),
             Self::Int(n) => n.to_string(),
             Self::BigInt(s) => s.clone(),
-            Self::Float(f) => python_format::float_repr(*f),
+            Self::Float(f) => ledare_words::float(*f),
             Self::Str(s) => python_format::repr(s),
             Self::List(items) => {
                 let inner: Vec<String> = items.iter().map(Self::python_repr).collect();
@@ -1087,7 +1087,7 @@ fn extract_finite_f64(
             if !f.is_finite() {
                 return Err(ParamError::new(format!(
                     "{source}: {where_path}: number {} is not a finite {type_name}",
-                    python_format::float_repr(*f)
+                    ledare_words::float(*f)
                 )));
             }
             Ok(*f)

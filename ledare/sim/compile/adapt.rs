@@ -17,7 +17,7 @@ use circuit::devices::Kind as DeviceKind;
 use circuit_rust_proto::ledare::{Module, Package, SourceValue, device, module};
 use compile_rust_proto::ledare::sim as compile;
 use pdk_rust_proto::ledare::Pdk;
-use python_format::{float_repr, repr};
+use python_format::repr;
 use quantity_rust_proto::ledare::Quantity;
 
 use crate::gradient::{Gradient, Place};
@@ -896,8 +896,8 @@ fn validate_noise(
     if stop_hz < start_hz * (1.0 + NOISE_MIN_RELATIVE_SPAN) {
         return Err(format!(
             "noise stop_hz ({}) must exceed start_hz ({}) by at least a relative span of 1e-12",
-            float_repr(stop_hz),
-            float_repr(start_hz),
+            ledare_words::float(stop_hz),
+            ledare_words::float(start_hz),
         ));
     }
     if !(1..=MAX_NGSPICE_INT).contains(&points_per_decade) {

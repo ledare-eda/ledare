@@ -16,7 +16,7 @@
 
 use std::collections::BTreeMap;
 
-use python_format::{float_repr, format_g, format_general, repr};
+use python_format::{format_g, format_general, repr};
 
 /// What an instance's record holds, as ngspice names its BSIM4 instance
 /// parameters.
@@ -366,7 +366,7 @@ pub fn check(
 
 /// Python's `repr` of a float, as the check's words have always written one.
 fn r(value: f64) -> String {
-    float_repr(value)
+    ledare_words::float(value)
 }
 
 fn instance(

@@ -749,6 +749,7 @@ rust_library(
     deps = [
         "//ledare:parameters_rust_proto",
         "//ledare:python_format_rust",
+        "//ledare:words_rust",
         "//ledare/file_format",
         "//ledare/layout/statements:statements_rust",
         "@crates//:buffa",

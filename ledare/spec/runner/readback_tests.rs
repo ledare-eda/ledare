@@ -6,8 +6,6 @@
 
 use std::collections::BTreeMap;
 
-use python_format::float_repr;
-
 use crate::readback::{
     Checked, Coefficients, Instance, PARAMETERS, cell, check, checked, problems, shift, shown, tags,
 };
@@ -161,13 +159,13 @@ fn a_finger_at_another_scale_fails_and_shows_the_scale_that_it_had() {
         [
             format!(
                 "seed 0: m1 (nfet.3): delvto {}, where the estimate at scale 1 gives {}",
-                float_repr(own.delvto),
-                float_repr(want)
+                ledare_words::float(own.delvto),
+                ledare_words::float(want)
             ),
             format!(
                 "seed 0: m1 (nfet.3): mulu0 {}, where the estimate at scale 1 gives {}",
-                float_repr(own.mulu0),
-                float_repr(mobility)
+                ledare_words::float(own.mulu0),
+                ledare_words::float(mobility)
             ),
         ]
     );

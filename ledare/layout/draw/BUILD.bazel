@@ -263,6 +263,7 @@ rust_library(
         "//ledare:python_format_rust",
         "//ledare:runfiles_rust",
         "//ledare:units_rust_proto",
+        "//ledare:words_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:statements_rust_proto",
@@ -1541,6 +1542,7 @@ rust_library(
     deps = [
         ":draw_choices_rust",
         "//ledare:python_format_rust",
+        "//ledare:words_rust",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/routing/lowering/values:conflicts_rust",
         "//ledare/layout/routing/lowering/values:failures_rust",

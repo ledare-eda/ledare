@@ -282,16 +282,13 @@ rust_test(
 
 # Python's own formats and divisions, as Ledare's Rust writes the words
 # and computes the floats that its Python did, the layout's, the spec
-# framework's, the circuit's and sign-off's: the crate `python_format`, with
-# Python's `repr` of a float (python_format_float.rs), which the expectation
-# core's words and the reports' text write. At the root, below every
-# directory, as ledare/circuit and sign-off read it as well as the layout.
+# framework's, the circuit's and sign-off's: the crate `python_format`. At
+# the root, below every directory, as ledare/circuit and sign-off read it as
+# well as the layout.
 rust_library(
     name = "python_format_rust",
     srcs = [
         "python_format.rs",
-        "python_format_float.rs",
-        "python_format_float_tests.rs",
         "python_printable.rs",
     ],
     crate_name = "python_format",
@@ -306,7 +303,32 @@ rust_test(
     crate = ":python_format_rust",
 )
 
-# The crate's formats of a float for python_format_test.py, which holds
+# Ledare's formats of its words, which no toolchain's version changes
+# (decisions/layout_library.md, "Ledare spells a float and quotes a name by
+# formats of its own, ..."): the crate `ledare_words`, a float in every
+# message, golden, deck and textproto. At the root, below every directory,
+# as the circuit, the deck compiler, the layout, sign-off and the spec write
+# it.
+rust_library(
+    name = "words_rust",
+    srcs = [
+        "words.rs",
+        "words_tests.rs",
+    ],
+    crate_name = "ledare_words",
+    crate_root = "words.rs",
+)
+
+rust_test(
+    name = "words_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":words_rust",
+)
+
+# The crates' formats of a float for python_format_test.py, which holds
 # them to Python's own on a seeded corpus.
 pyo3_module(
     name = "python_format_extension",
@@ -314,7 +336,10 @@ pyo3_module(
     srcs = ["python_format_extension.rs"],
     module = "_python_format",
     visibility = ["//visibility:private"],
-    deps = [":python_format_rust"],
+    deps = [
+        ":python_format_rust",
+        ":words_rust",
+    ],
 )
 
 py_test(
@@ -371,8 +396,8 @@ rust_test(
     crate = ":os_error_rust",
 )
 
-# Portable hypot, os_error and Python's formats reach nothing of a
-# directory that reads them, ledare/circuit's, ledare/layout's,
+# Portable hypot, os_error, Python's formats and Ledare's words reach nothing
+# of a directory that reads them, ledare/circuit's, ledare/layout's,
 # ledare/signoff's or ledare/spec's, so that each may read them.
 no_target_test(
     name = "python_crates_test",
@@ -387,8 +412,9 @@ no_target_test(
         ":os_error_rust",
         "//third_party/cpython:portable_hypot",
         ":python_format_rust",
+        ":words_rust",
     ],
-    why = "os_error, portable_hypot and Python's formats are low-level helpers shared by layout, sign-off and specs.",
+    why = "os_error, portable_hypot, Python's formats and Ledare's words are low-level helpers shared by layout, sign-off and specs.",
 )
 
 # The libraries that hold a test's judging code, each tagged `judges`,

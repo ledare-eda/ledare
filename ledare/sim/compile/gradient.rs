@@ -5,7 +5,7 @@
 //! shifts each finger under a gradient (`ledare/sim/gradient.py`'s data).
 
 use compile_rust_proto::ledare::sim as compile;
-use python_format::{float_repr, format_g, repr};
+use python_format::{format_g, repr};
 
 /// Metres per nanometre, matching `ledare/sim/gradient.py`'s `_M_PER_NM`.
 pub const M_PER_NM: f64 = 1e-9;
@@ -167,8 +167,8 @@ impl Gradient {
         if (hypot_for_unit_check(dx, dy) - 1.0).abs() > 1e-9 {
             return Err(format!(
                 "a gradient's direction is a unit vector, not ({}, {})",
-                float_repr(dx),
-                float_repr(dy),
+                ledare_words::float(dx),
+                ledare_words::float(dy),
             ));
         }
         Ok(Self {
@@ -276,7 +276,7 @@ pub fn shifted(
     };
     let line = format!(
         "{source_name} {g} {gate_name} DC {}",
-        float_repr(sign * shift),
+        ledare_words::float(sign * shift),
     );
     Shifted {
         nodes: [d.to_string(), gate_name, s.to_string(), b.to_string()],

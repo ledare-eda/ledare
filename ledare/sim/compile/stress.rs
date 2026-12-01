@@ -9,7 +9,7 @@ use std::collections::HashSet;
 
 use external_spice::Spice;
 use pdk_rust_proto::ledare::Pdk;
-use python_format::{float_repr, repr};
+use python_format::repr;
 
 /// The instance parameter of each MOSFET subcircuit carrying Ledare's stress
 /// estimate (`ledare/sim/stress.py`'s `PARAMETER`).
@@ -48,9 +48,12 @@ pub fn shift(c: &Coefficients, w: f64, l: f64, sa: f64, sb: f64, scale: f64) -> 
 /// `f"({float(value)!r})"` (`ledare/sim/stress.py`'s `_written`).
 pub fn written(value: f64) -> Result<String, String> {
     if !value.is_finite() {
-        return Err(format!("not a finite number: {}", float_repr(value)));
+        return Err(format!(
+            "not a finite number: {}",
+            ledare_words::float(value)
+        ));
     }
-    Ok(format!("({})", float_repr(value)))
+    Ok(format!("({})", ledare_words::float(value)))
 }
 
 /// [`shift`] as `.param` lines of a subcircuit whose parameters `w`, `l`,
@@ -201,7 +204,7 @@ pub fn apply_stress(
                 card.line
             ));
         };
-        words.push(format!("{PARAMETER}={}", float_repr(scale)));
+        words.push(format!("{PARAMETER}={}", ledare_words::float(scale)));
         instances += 1;
         scaled += 1;
         if !scales.contains(&scale) {

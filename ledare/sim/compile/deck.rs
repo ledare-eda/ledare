@@ -19,7 +19,7 @@ use circuit::canonical;
 use circuit_rust_proto::ledare::{Device, Module, Package, SourceValue, device, module, port};
 use external_spice::{Item, Spice};
 use pdk_rust_proto::ledare::{Corner, PassiveCorner, Pdk, ResistorClass};
-use python_format::{float_repr, repr};
+use python_format::repr;
 use session_buffa_proto::ledare::sim::{Output, SessionRequest};
 use sha2::{Digest as _, Sha256};
 
@@ -125,9 +125,9 @@ impl Analysis {
                 step,
             } => format!(
                 "{STATIC_RELTOL_OPTION}\ndc V{source} {} {} {}",
-                float_repr(*start),
-                float_repr(*stop),
-                float_repr(*step),
+                ledare_words::float(*start),
+                ledare_words::float(*stop),
+                ledare_words::float(*step),
             ),
             Self::Ac {
                 start_hz,
@@ -135,8 +135,8 @@ impl Analysis {
                 points_per_decade,
             } => format!(
                 "{DEFAULT_RELTOL_OPTION}\nac dec {points_per_decade} {} {}",
-                float_repr(*start_hz),
-                float_repr(*stop_hz),
+                ledare_words::float(*start_hz),
+                ledare_words::float(*stop_hz),
             ),
             Self::Tran {
                 step_s,
@@ -144,9 +144,13 @@ impl Analysis {
                 max_step_s,
                 method,
             } => {
-                let mut cmd = format!("tran {} {}", float_repr(*step_s), float_repr(*stop_s));
+                let mut cmd = format!(
+                    "tran {} {}",
+                    ledare_words::float(*step_s),
+                    ledare_words::float(*stop_s)
+                );
                 if let Some(max_step) = max_step_s {
-                    let _ = write!(&mut cmd, " 0 {}", float_repr(*max_step));
+                    let _ = write!(&mut cmd, " 0 {}", ledare_words::float(*max_step));
                 }
                 format!(
                     "{DEFAULT_RELTOL_OPTION}\noption method={}\n{cmd}",
@@ -163,8 +167,8 @@ impl Analysis {
                 "{DEFAULT_RELTOL_OPTION}\nunset sqrnoise\noption sparse\n\
                  noise v({output}) V{source} dec {points_per_decade} {} {} 1\n\
                  option klu\nsetplot previous",
-                float_repr(*start_hz),
-                float_repr(*stop_hz),
+                ledare_words::float(*start_hz),
+                ledare_words::float(*stop_hz),
             ),
         }
     }
@@ -384,7 +388,10 @@ pub fn source_commands(
             ));
         }
         let sname = spice_writer::spice_name(device, None)?;
-        commands.push(format!("alter {sname} dc = {}", float_repr(*value)));
+        commands.push(format!(
+            "alter {sname} dc = {}",
+            ledare_words::float(*value)
+        ));
     }
     Ok(commands)
 }
@@ -484,7 +491,7 @@ pub fn check_noise(top_module: &Module, output: &str, source: &str) -> Result<()
             "noise source {} of {} needs a nonzero finite AC magnitude, got {}",
             repr(source),
             top_module.name,
-            float_repr(ac_magnitude),
+            ledare_words::float(ac_magnitude),
         ));
     }
     Ok(())
@@ -971,7 +978,7 @@ pub fn emit_deck(
     for (name, value) in &sim.params {
         lines.push(format!(".param {name}={value}"));
     }
-    lines.push(format!(".temp {}", float_repr(sim.temperature_c)));
+    lines.push(format!(".temp {}", ledare_words::float(sim.temperature_c)));
 
     let places_vec: Option<Vec<(String, Vec<Place>)>> = if sim.gradient.is_some() {
         let mut found = fixture.places_for_gradient()?.to_vec();
@@ -1117,7 +1124,7 @@ pub fn emit_deck(
                     lines.push(format!(
                         "alterparam {}={}",
                         draw.parameter,
-                        float_repr(draw.value(seed)),
+                        ledare_words::float(draw.value(seed)),
                     ));
                 }
             }

@@ -1060,20 +1060,20 @@ error, and layout/drawers/diagram_drawer.py's `_raised`, of the drawing
 program's); a str with a lone surrogate is no such text, which Rust's strings
 can't hold and whose encoding raises Python's `UnicodeEncodeError`. The formats
 that are read back (benches and specs, the reports' text, the generated modules)
-have writers of their own. Today `python_format`'s `float_repr` and `repr` write
-them; proposals/cpython_shaped_helpers.md's step 4a renames the first as
-Ledare's, and 4b switches the second to this quoting (its Decided 1 and 2). A
-new message or refusal of Ledare's that writes a float or quotes a name uses
-them, as does a file that writes them through the shared format, never Rust's
-`{:?}` or `{}` of a float or a name. *Rejected:* for the float, Rust's `{:?}` or
-`{}` with a point kept (its output isn't promised across Rust's versions, and a
-switch would change once every word, golden, textproto and deck whose float it
-spells differently, as `1e-05` and `100.0`), and `{:e}` (the same, and `1e-5`
-for `1e-05`); for the name, Python's `repr` kept (it pins Unicode 15.0.0's
-printable table, which breaks when either Python or Unicode upgrades), Rust's
-`{:?}` (its tables change with Rust's versions, and it quotes in double quotes),
-and quotes with nothing escaped (a newline in a name would split a message's
-line, and a quote in it would end the name early).
+have writers of their own. The crate `ledare_words` (ledare/words.rs) writes the
+float, `ledare_words::float`, and `python_format`'s `repr` the name until
+proposals/cpython_shaped_helpers.md's step 4b switches it to this quoting (its
+Decided 1 and 2). A new message or refusal of Ledare's that writes a float or
+quotes a name uses them, as does a file that writes them through the shared
+format, never Rust's `{:?}` or `{}` of a float or a name. *Rejected:* for the
+float, Rust's `{:?}` or `{}` with a point kept (its output isn't promised across
+Rust's versions, and a switch would change once every word, golden, textproto
+and deck whose float it spells differently, as `1e-05` and `100.0`), and `{:e}`
+(the same, and `1e-5` for `1e-05`); for the name, Python's `repr` kept (it pins
+Unicode 15.0.0's printable table, which breaks when either Python or Unicode
+upgrades), Rust's `{:?}` (its tables change with Rust's versions, and it quotes
+in double quotes), and quotes with nothing escaped (a newline in a name would
+split a message's line, and a quote in it would end the name early).
 
 **Ledare draws layouts itself, and layouts are data.** A layout is a cell of
 rectangles on named layers, each with the net it belongs to, in integer

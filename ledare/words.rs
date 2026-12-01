@@ -1,17 +1,28 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Python's `repr` of a float (`float_repr`), as spec.py's errors wrote a
-//! bound (`f"{low}"`) and protobuf's text format writes a double: the
-//! shortest decimal that reads back as the same double, the nearest of
-//! those, a tie to the even last digit, as CPython's `_Py_dg_dtoa` gives it
-//! in its mode 0, laid out as Python's `float_repr_style` "short" lays it
-//! (`format_float_short` in CPython's pystrtod.c, with `'r'` and
-//! `Py_DTSF_ADD_DOT_0`).
+//! Ledare's formats of its words, which no toolchain's version changes
+//! (decisions/layout_library.md, "Ledare spells a float and quotes a name
+//! by formats of its own, ..."): a float (`float`), in every message,
+//! golden, deck and textproto of Ledare's. A crate of its own at the root,
+//! below every directory, as the circuit, the deck compiler, the layout,
+//! sign-off and the spec write it.
+//!
+//! A float is the shortest decimal that reads back as the same double, the
+//! nearest of those, a tie to the even last digit, laid out from a ten
+//! thousandth to below ten to the sixteenth with a point and a digit after
+//! it, and else with an exponent of its sign and two digits at least: the
+//! spelling of Python's `repr`, which CPython's `_Py_dg_dtoa` gives in its
+//! mode 0, laid out as `format_float_short` in pystrtod.c lays it with
+//! `'r'` and `Py_DTSF_ADD_DOT_0`, and which every word, golden, textproto
+//! and deck had when the format became Ledare's
+//! (proposals/cpython_shaped_helpers.md, Decided 1). Rust's formats give
+//! only digits that they define exactly: how many the shortest that reads
+//! back has, and the value correctly rounded to that many.
 
-/// `value` as Python's `repr` writes it: "0.5", "100.0", "-0.0", "1e-05",
-/// "1e+16", "1.5e+300", "inf", "-inf" and "nan", whatever the sign of a NaN.
-pub fn repr(value: f64) -> String {
+/// `value` in Ledare's words: "0.5", "100.0", "-0.0", "1e-05", "1e+16",
+/// "1.5e+300", "inf", "-inf" and "nan", whatever the sign of a NaN.
+pub fn float(value: f64) -> String {
     if value.is_nan() {
         return "nan".to_string();
     }
@@ -78,5 +89,5 @@ fn mantissa_digits(written: &str) -> String {
 }
 
 #[cfg(test)]
-#[path = "python_format_float_tests.rs"]
+#[path = "words_tests.rs"]
 mod tests;

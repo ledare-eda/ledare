@@ -970,6 +970,7 @@ rust_library(
         ":estimate_part_rust_proto",
         ":pdk_rust_proto",
         "//ledare:python_format_rust",
+        "//ledare:words_rust",
         "//ledare/quantity:quantity_rust",
         "@crates//:buffa",
     ],

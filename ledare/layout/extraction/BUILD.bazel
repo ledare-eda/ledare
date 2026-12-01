@@ -39,6 +39,7 @@ rust_library(
     crate_root = "extraction.rs",
     deps = [
         "//ledare:python_format_rust",
+        "//ledare:words_rust",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:external_spice_rust",
@@ -136,6 +137,7 @@ rust_binary(
     deps = [
         ":extraction",
         "//ledare:python_format_rust",
+        "//ledare:words_rust",
         "//ledare/layout/gds",
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",

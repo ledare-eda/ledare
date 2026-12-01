@@ -718,18 +718,20 @@ kept for cross-platform bit-exactness across Linux and macOS, re-exported in
 `hypot_cpython_test` hold to the CPython 3.12 test vectors bit by bit, where
 Rust's `f64::hypot` is libm's; and in its words, Python's formats, which are one
 crate, the layout's `python_format`, which the layout's crates and
-`expectations`, `reports` and `reading` read: a float as Python's `repr` writes
-it, the nearest of the shortest decimals, a tie to the even digit, where Rust's
-shortest form rounds a tie up, and as its formats "g", "f" and "%" do, with "+",
-and a str's lines as `str.splitlines` splits them. Its first slice holds a limit
-made from its bounds, a value's margins at it, the bound of a statistic that it
-checks, the value nearest failing of several, and a label's worst measurement
-(`worst`, `least`); its second a report's summaries and the one check of a
-label's units (`summarize`, `unit_problems`, in `reports`) and the merge of a
-check's shards (`merge`, in `reading`), in Python's orders of dicts and of
-tuples of strs, but for a report's unknown fields, which only a report of
-another schema holds: the crate keeps them in their order and compares two in
-it, where Python compares them as sets, and writes a varint among them
+`expectations`, `reports` and `reading` read: a float as its formats "g", "f"
+and "%" write it, with "+", and a str's lines as `str.splitlines` splits them;
+and a float in Ledare's words, the crate `ledare_words`, the nearest of the
+shortest decimals that read back, a tie to the even digit, where Rust's shortest
+form rounds a tie up, spelled as Python's `repr` spells it (layout_library.md,
+"Ledare spells a float and quotes a name by formats of its own, ..."). Its first
+slice holds a limit made from its bounds, a value's margins at it, the bound of
+a statistic that it checks, the value nearest failing of several, and a label's
+worst measurement (`worst`, `least`); its second a report's summaries and the
+one check of a label's units (`summarize`, `unit_problems`, in `reports`) and
+the merge of a check's shards (`merge`, in `reading`), in Python's orders of
+dicts and of tuples of strs, but for a report's unknown fields, which only a
+report of another schema holds: the crate keeps them in their order and compares
+two in it, where Python compares them as sets, and writes a varint among them
 canonically; its third, recording a measurement: a statement's values, each
 quantity checked whole, and what its limit holds; its limit made of quantities,
 into whose unit its values convert; and the measurement that it records, but its

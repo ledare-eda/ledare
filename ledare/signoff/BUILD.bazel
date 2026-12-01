@@ -64,6 +64,7 @@ rust_library(
     crate_root = "answers_reading.rs",
     tags = ["judges"],
     deps = [
+        "//ledare:words_rust",
         ":catalogue_rust",
         ":report_rust_proto",
         "//ledare:listing_rust",
