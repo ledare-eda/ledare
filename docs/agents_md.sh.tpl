@@ -226,7 +226,57 @@ function decode_url(s,    i, n, ch, code, out) {
   return out
 }
 
-function rewrite_links(line,    out, pos, open_idx, close_idx, dest, raw_dest, hash_idx, target, decoded, frag, replacement, angle_end, rest) {
+function normalize_rel_path(path,    parts, n, i, seg, stack, sp, out) {
+  if (substr(path, 1, 1) == "/") {
+    return path
+  }
+  n = split(path, parts, "/")
+  sp = 0
+  for (i = 1; i <= n; i++) {
+    seg = parts[i]
+    if (seg == "" || seg == ".") {
+      continue
+    }
+    if (seg == "..") {
+      if (sp > 0 && stack[sp] != "..") {
+        sp--
+      } else {
+        sp++
+        stack[sp] = ".."
+      }
+    } else {
+      sp++
+      stack[sp] = seg
+    }
+  }
+  out = ""
+  for (i = 1; i <= sp; i++) {
+    out = (i == 1 ? stack[i] : out "/" stack[i])
+  }
+  return out
+}
+
+function unescape_md_dest(s,    i, n, ch, nxt, out) {
+  out = ""
+  n = length(s)
+  i = 1
+  while (i <= n) {
+    ch = substr(s, i, 1)
+    if (ch == "\\" && i < n) {
+      nxt = substr(s, i + 1, 1)
+      if (nxt ~ /^[!"#$%&'\''()*+,\-.\/:;<=>?@\[\\\]^_`{|}~]$/) {
+        out = out nxt
+        i += 2
+        continue
+      }
+    }
+    out = out ch
+    i++
+  }
+  return out
+}
+
+function rewrite_links(line,    out, pos, open_idx, close_idx, rest, n, i, j, k, ch, depth, lead, dest, after_dest, quote, end_quote, raw_inner, tail, q_idx, h_idx, suffix_idx, target, suffix, decoded_norm, raw_norm) {
   out = ""
   pos = 1
   while (pos <= length(line)) {
@@ -239,45 +289,126 @@ function rewrite_links(line,    out, pos, open_idx, close_idx, dest, raw_dest, h
     out = out substr(rest, 1, open_idx + 1)
     pos = pos + open_idx + 1
     rest = substr(line, pos)
-    if (substr(rest, 1, 1) == "<") {
-      angle_end = index(rest, ">)")
-      if (angle_end == 0) {
-        out = out rest
-        break
-      }
-      raw_dest = substr(rest, 1, angle_end)
-      dest = substr(rest, 2, angle_end - 2)
-      close_idx = angle_end + 1
-    } else {
-      close_idx = index(rest, ")")
-      if (close_idx == 0) {
-        out = out rest
-        break
-      }
-      raw_dest = substr(rest, 1, close_idx - 1)
-      dest = raw_dest
+    n = length(rest)
+    i = 1
+    while (i <= n && (substr(rest, i, 1) == " " || substr(rest, i, 1) == "\t")) {
+      i++
     }
-    if (index(dest, "://") == 0 && substr(dest, 1, 1) != "#") {
-      hash_idx = index(dest, "#")
-      if (hash_idx > 0) {
-        target = substr(dest, 1, hash_idx - 1)
-        frag = substr(dest, hash_idx)
+    lead = substr(rest, 1, i - 1)
+    if (i > n) {
+      continue
+    }
+    if (substr(rest, i, 1) == "<") {
+      j = i + 1
+      while (j <= n) {
+        ch = substr(rest, j, 1)
+        if (ch == "\\" && j < n) {
+          j += 2
+          continue
+        }
+        if (ch == ">") {
+          break
+        }
+        if (ch == "<") {
+          j = n + 1
+          break
+        }
+        j++
+      }
+      if (j > n || substr(rest, j, 1) != ">") {
+        continue
+      }
+      dest = substr(rest, i + 1, j - i - 1)
+      after_dest = j + 1
+    } else {
+      j = i
+      depth = 0
+      while (j <= n) {
+        ch = substr(rest, j, 1)
+        if (ch == "\\" && j < n) {
+          j += 2
+          continue
+        }
+        if (ch == " " || ch == "\t") {
+          break
+        }
+        if (ch == "(") {
+          depth++
+        } else if (ch == ")") {
+          if (depth == 0) {
+            break
+          }
+          depth--
+        }
+        j++
+      }
+      dest = substr(rest, i, j - i)
+      after_dest = j
+    }
+    k = after_dest
+    while (k <= n && (substr(rest, k, 1) == " " || substr(rest, k, 1) == "\t")) {
+      k++
+    }
+    if (k <= n && substr(rest, k, 1) != ")") {
+      if (k == after_dest) {
+        continue
+      }
+      quote = substr(rest, k, 1)
+      if (quote == "\"" || quote == "\047" || quote == "(") {
+        end_quote = (quote == "(" ? ")" : quote)
+        k++
+        while (k <= n) {
+          ch = substr(rest, k, 1)
+          if (ch == "\\" && k < n) {
+            k += 2
+            continue
+          }
+          if (ch == end_quote) {
+            k++
+            break
+          }
+          k++
+        }
+        while (k <= n && (substr(rest, k, 1) == " " || substr(rest, k, 1) == "\t")) {
+          k++
+        }
+      }
+    }
+    if (k > n || substr(rest, k, 1) != ")") {
+      continue
+    }
+    close_idx = k
+    raw_inner = substr(rest, 1, close_idx - 1)
+    tail = substr(rest, after_dest, close_idx - after_dest)
+    if (dest != "" && index(dest, "://") == 0 && substr(dest, 1, 1) != "#" && substr(dest, 1, 1) != "/") {
+      q_idx = index(dest, "?")
+      h_idx = index(dest, "#")
+      suffix_idx = 0
+      if (q_idx > 0 && h_idx > 0) {
+        suffix_idx = (q_idx < h_idx ? q_idx : h_idx)
+      } else if (q_idx > 0) {
+        suffix_idx = q_idx
+      } else if (h_idx > 0) {
+        suffix_idx = h_idx
+      }
+      if (suffix_idx > 0) {
+        target = substr(dest, 1, suffix_idx - 1)
+        suffix = substr(dest, suffix_idx)
       } else {
         target = dest
-        frag = ""
+        suffix = ""
       }
-      decoded = decode_url(target)
-      if (decoded in doc_map) {
-        replacement = encode_url(doc_map[decoded]) frag
-        out = out replacement ")"
-      } else if (target in doc_map) {
-        replacement = encode_url(doc_map[target]) frag
-        out = out replacement ")"
+      decoded_norm = normalize_rel_path(decode_url(unescape_md_dest(target)))
+      raw_norm = normalize_rel_path(target)
+      if (decoded_norm in doc_map) {
+        out = out lead encode_url(doc_map[decoded_norm]) suffix tail ")"
+      } else if (raw_norm in doc_map) {
+        out = out lead encode_url(doc_map[raw_norm]) suffix tail ")"
       } else {
-        out = out raw_dest ")"
+        out = out raw_inner ")"
       }
     } else {
-      out = out raw_dest ")"
+      out = out raw_inner ")"
     }
     pos = pos + close_idx
   }

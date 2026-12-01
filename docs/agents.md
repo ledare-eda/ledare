@@ -88,10 +88,13 @@ guides that apply to your task:
   the written files) or `bazel run <target> -- --update` followed by formatting
   the updated file (`bazel run //:format -- <file>` where canonical formatting
   is used), and review the diff.
-- **Note on Bazel macro visibility.** `@ledare//docs:agents_md`,
+- **Note on Bazel visibility.** `@ledare//docs:agents_md`,
   `@ledare//ledare/format:defs.bzl` (`ledare_format`, `ledare_lint`), and
-  `@ledare//ledare/spec/measurements:measurement.bzl` are publicly visible to
+  `@ledare//ledare/spec/measurements:measurement.bzl` (with
+  `@ledare//ledare/quantity:quantity_proto`, `@ledare//ledare/quantity`, and
+  `@ledare//ledare/spec/measurements:roles_proto`) are publicly visible to
   downstream Bazel modules; `ledare.bzl` (`ledare_block`, `ledare_variant`,
-  `simulation_schedule`, `spec_of_data`) and `ledare/tables:render` are
-  currently restricted to Ledare's own checkout while external block-macro
-  exposure is being prepared.
+  `simulation_schedule`, `spec_of_data`), `//ledare:parameters_proto`,
+  `//ledare/spec/measurements/library:*`, `//ledare/layout/routing:inspection`,
+  and `//ledare/tables:render` are currently restricted to Ledare's own checkout
+  while external block-macro exposure is being prepared.

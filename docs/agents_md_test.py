@@ -196,8 +196,12 @@ class AgentsMdTest(unittest.TestCase):
                 "<!-- SPDX-FileCopyrightText: Test -->\n\n"
                 "# Guide\n\n"
                 "See [first](guides/foo.md#sec), [second](other/foo.md), "
-                "[encoded](guides/a%20guide%20%28nested%29.md#part), and "
-                "[angle](<guides/a guide (nested).md>).\n",
+                "[encoded](guides/a%20guide%20%28nested%29.md#part), "
+                "[angle](<guides/a guide (nested).md>), "
+                '[dotrel](./guides/foo.md "Dot title"), '
+                "[normrel](./other/../guides/./foo.md#s2 'Norm title'), "
+                '[angle-titled](<guides/a guide (nested).md#p2> "Angle title"), '
+                "and [paren-title](other/foo.md (Paren title)).\n",
                 encoding="utf-8",
             )
             first = root / "guides" / "foo.md"
@@ -222,17 +226,25 @@ class AgentsMdTest(unittest.TestCase):
             output = self._run_agents_md(args=["--manifest", str(manifest)])
             body, _, file_list = output.partition("\n## Public documentation files\n")
             parsed = markdown_links.parse(body)
-            self.assertEqual(len(parsed.links), 4)
+            self.assertEqual(len(parsed.links), 8)
             expected = [
                 (Path(os.path.realpath(first)), "sec"),
                 (Path(os.path.realpath(second)), ""),
                 (Path(os.path.realpath(encoded_name)), "part"),
                 (Path(os.path.realpath(encoded_name)), ""),
+                (Path(os.path.realpath(first)), ""),
+                (Path(os.path.realpath(first)), "s2"),
+                (Path(os.path.realpath(encoded_name)), "p2"),
+                (Path(os.path.realpath(second)), ""),
             ]
             for link, (exp_path, exp_frag) in zip(parsed.links, expected, strict=True):
                 dest = urlsplit(link.destination)
                 self.assertEqual(Path(unquote(dest.path)), exp_path)
                 self.assertEqual(dest.fragment, exp_frag)
+            self.assertIn('"Dot title")', body)
+            self.assertIn("'Norm title')", body)
+            self.assertIn('"Angle title")', body)
+            self.assertIn("(Paren title))", body)
             self.assertIn(f"- `guides/foo.md`: `{os.path.realpath(first)}`", file_list)
             self.assertIn(f"- `other/foo.md`: `{os.path.realpath(second)}`", file_list)
             self.assertIn(

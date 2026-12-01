@@ -147,8 +147,9 @@ _INTERNAL_PREFIXES = (
     "tools",
 )
 _INTERNAL_FILES = frozenset({"AGENTS.md"})
+_PUBLIC_FALLBACK_PREFIXES = ("blocks/", "ledare/")
 _GITHUB_REPO_PREFIX_RE = re.compile(
-    r"^/ledare-eda/ledare/(?:blob|tree|raw|edit)/(.+)$",
+    r"^/ledare-eda/ledare/(?:blob|tree|raw|edit|blame|commits)/(.+)$",
     re.IGNORECASE,
 )
 _RAW_GITHUB_REPO_PREFIX_RE = re.compile(
@@ -176,14 +177,25 @@ def _is_internal_target(target: str) -> bool:
     )
 
 
-def _hosted_internal_target(url: SplitResult) -> str | None:
+def _repo_entries(paths: set[str]) -> set[str]:
+    """Return repository file paths together with their parent directory paths."""
+    entries = set(paths)
+    for path in paths:
+        parent = posixpath.dirname(path)
+        while parent and parent not in (".", "/"):
+            entries.add(parent)
+            parent = posixpath.dirname(parent)
+    return entries
+
+
+def _hosted_internal_target(url: SplitResult, repo_entries: set[str]) -> str | None:
     """Return the matched internal repository path for hosted Ledare repo URLs."""
     if url.scheme.lower() not in ("", "http", "https"):
         return None
     host = (url.hostname or "").lower()
     path = posixpath.normpath(unquote(url.path))
     match: re.Match[str] | None = None
-    if host == "github.com":
+    if host in ("github.com", "www.github.com"):
         match = _GITHUB_REPO_PREFIX_RE.match(path)
     elif host == "raw.githubusercontent.com":
         match = _RAW_GITHUB_REPO_PREFIX_RE.match(path)
@@ -191,11 +203,21 @@ def _hosted_internal_target(url: SplitResult) -> str | None:
         return None
     segments = [seg for seg in match.group(1).split("/") if seg and seg != "."]
     # A Git ref (branch/tag/refs/heads/...) occupies one or more leading path
-    # segments; check every suffix after at least one ref segment.
+    # segments. Prefer the longest suffix that matches an existing repository
+    # path or directory so a ref containing an internal name (e.g.
+    # feature/tools) cannot shadow a public target (e.g. docs/concepts.md).
     for index in range(1, len(segments)):
+        candidate = "/".join(segments[index:])
+        if candidate in repo_entries:
+            return candidate if _is_internal_target(candidate) else None
+    # Fallback for historical or nonexistent paths: scan from shortest to
+    # longest suffix and stop at a clearly public repo destination.
+    for index in range(len(segments) - 1, 0, -1):
         candidate = "/".join(segments[index:])
         if _is_internal_target(candidate):
             return candidate
+        if _is_public_doc(candidate) or candidate.startswith(_PUBLIC_FALLBACK_PREFIXES):
+            return None
     return None
 
 
@@ -207,13 +229,14 @@ def problems(
 ) -> list[str]:
     """Check relative and repository-root links; remote URLs are never fetched."""
     errors = []
+    known_entries = _repo_entries(paths) if enforce_ledare_public_docs else set()
     for name, document in sorted(documents.items()):
         check_public_boundary = enforce_ledare_public_docs and _is_public_doc(name)
         for link in document.links:
             url = urlsplit(link.destination)
             if url.scheme or url.netloc:
                 if check_public_boundary:
-                    hosted = _hosted_internal_target(url)
+                    hosted = _hosted_internal_target(url, known_entries)
                     if hosted is not None:
                         errors.append(
                             f"{name}:{link.line}: {link.destination!r}: "

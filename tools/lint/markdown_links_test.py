@@ -215,12 +215,18 @@ class MarkdownLinksTest(unittest.TestCase):
                 "[bad norm parent](../docs/proposals/)\n"
                 "[bad github blob](https://github.com/ledare-eda/ledare/blob/main/docs/internal/decisions.md#required-decisions)\n"
                 "[bad github tree](https://github.com/ledare-eda/ledare/tree/main/docs/proposals)\n"
+                "[bad github blame](https://github.com/ledare-eda/ledare/blame/main/docs/internal/decisions.md)\n"
+                "[bad github commits](https://github.com/ledare-eda/ledare/commits/main/AGENTS.md)\n"
                 "[bad raw agents](https://raw.githubusercontent.com/ledare-eda/ledare/main/AGENTS.md)\n"
                 "[bad scheme-relative](//github.com/ledare-eda/ledare/blob/main/docs/internal/decisions.md)\n"
                 "[bad slashed ref github](https://github.com/ledare-eda/ledare/blob/t3/split-internal-public-docs/docs/internal/decisions.md)\n"
                 "[bad slashed ref raw](https://raw.githubusercontent.com/ledare-eda/ledare/t3/split-internal-public-docs/AGENTS.md)\n"
+                "[bad tools ref internal](https://github.com/ledare-eda/ledare/blob/feature/tools/docs/internal/decisions.md)\n"
                 "[ok github public](https://github.com/ledare-eda/ledare/blob/main/docs/other.md)\n"
                 "[ok slashed ref public](https://github.com/ledare-eda/ledare/blob/t3/split-internal-public-docs/docs/other.md)\n"
+                "[ok tools ref public existing](https://github.com/ledare-eda/ledare/blob/feature/tools/docs/other.md)\n"
+                "[ok tools ref public future](https://github.com/ledare-eda/ledare/blob/feature/tools/docs/future.md)\n"
+                "[ok raw tools ref public](https://raw.githubusercontent.com/ledare-eda/ledare/refs/heads/feature/tools/docs/other.md)\n"
                 "[ok external](https://example.org/docs/internal/decisions.md)\n"
             ),
             "docs/guides/nested.md": (
@@ -261,7 +267,7 @@ class MarkdownLinksTest(unittest.TestCase):
             paths,
             enforce_ledare_public_docs=True,
         )
-        self.assertEqual(len(errors), 18)
+        self.assertEqual(len(errors), 21)
         for error, expected in zip(
             errors,
             (
@@ -277,10 +283,13 @@ class MarkdownLinksTest(unittest.TestCase):
                 "docs/proposals",
                 "docs/internal/decisions.md",
                 "docs/proposals",
+                "docs/internal/decisions.md",
+                "AGENTS.md",
                 "AGENTS.md",
                 "docs/internal/decisions.md",
                 "docs/internal/decisions.md",
                 "AGENTS.md",
+                "docs/internal/decisions.md",
                 "docs/internal/decisions.md",
                 "framework_tests/README.md",
             ),

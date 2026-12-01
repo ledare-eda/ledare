@@ -59,7 +59,9 @@ outside it is an error naming the field wherever the parameters are built, a
 file, a variant or a sweep's variant, rather than another circuit:
 `int32 top_units = 2 [(ledare.at_least) = 1];`, with `(ledare.at_most)` for the
 most: on integer and double fields. Import `ledare/parameters.proto`, with
-`@ledare//ledare:parameters_proto` in the block's `proto_library`'s deps.
+`//ledare:parameters_proto` in the block's `proto_library`'s deps (in a Ledare
+checkout; `//ledare:parameters_proto` is currently restricted alongside
+`ledare.bzl` while external block-macro exposure is being prepared).
 
 Use `ledare.Length` (`ledare/units.proto`), whole nanometers, for the sizes that
 the layout draws, `ledare.MosfetSize` (`ledare/parameters.proto`) for transistor
@@ -1327,6 +1329,9 @@ optional `--focus=<json>` to apply a host focus before rendering).
 
 ## BUILD
 
+In a Ledare checkout (where `ledare.bzl` and the built-in measurement library
+targets are currently visible):
+
 ```python
 _SPEC_OF_DATA = spec_of_data(
     bench = "inverter.bench",
@@ -1335,9 +1340,9 @@ _SPEC_OF_DATA = spec_of_data(
     requirements_type = "blocks.inverter.InverterRequirements",
     spec = "inverter.spec",
     types = [
-        "@ledare//ledare/spec/measurements/library:energy_per_cycle",
-        "@ledare//ledare/spec/measurements/library:logic_transfer",
-        "@ledare//ledare/spec/measurements/library:propagation_delay",
+        "//ledare/spec/measurements/library:energy_per_cycle",
+        "//ledare/spec/measurements/library:logic_transfer",
+        "//ledare/spec/measurements/library:propagation_delay",
     ],
 )
 
