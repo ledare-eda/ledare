@@ -33,7 +33,6 @@ from typing import ClassVar, Literal, Protocol, TypeAlias, TypeVar, runtime_chec
 
 import numpy as np
 import numpy.typing as npt
-from google.protobuf.descriptor import FieldDescriptor
 from google.protobuf.message import Message
 
 from ledare.circuit import circuit_pb2
