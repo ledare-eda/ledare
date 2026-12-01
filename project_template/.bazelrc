@@ -14,6 +14,7 @@ common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
 # assuming each action uses a single CPU.
 build --linkopt=-Wl,--threads=1
 build --host_linkopt=-Wl,--threads=1
+build --@rules_rust//rust/settings:codegen_units=1
 
 # macOS 11+ baseline so Abseil (used by Ledare's C++ tools) can use C++ aligned
 # allocation on Apple Silicon; rules_cc's older default disables it.
