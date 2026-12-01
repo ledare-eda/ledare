@@ -719,13 +719,14 @@ PDKs; the cells are **57.24 × 55.85 µm (3197 µm²) on gf180mcuD** and **30.42
 Of the 24 size variants that framework_tests draws, the diagram draws 13 (11
 before): the mirror's twice the fingers or the length on both PDKs now draw, and
 sky130A's pair at twice its fingers or length no longer does. Its rows then
-stand wider than the tail's row. The pair's `tail` wire puts `tail`'s columns
-beyond the pair's `tail` contacts. The tail row's wire writes them in brackets
-with that row's `tail` contacts, which puts them within those contacts, and the
-columns stand within that row's ends too. No place meets both wires, so the
-expansion refuses the columns. Freeing them of the tail row's ends alone still
-leaves them within its contacts. With them freed and the row's wire written
-`tail_left`, its contacts, `tail_right`, both as on gf180mcuD, they and the
+stand wider than the tail's row, and three constraints refuse it in turn. The
+diagram writes `tail`'s columns within the tail row's ends and outside the
+pair's rows', and with the pair's rows the wider no place lies between, so the
+expansion refuses them. Freed of the tail row's ends (`unordered`, as on
+gf180mcuD), they expand, but the tail row's wire writes them in brackets with
+that row's `tail` contacts, which holds them within those contacts and so still
+within the pair's rows, and the lowering refuses them. With that wire written
+`tail_left`, its contacts, `tail_right` as well, as on gf180mcuD, they and the
 inputs' columns then find no room between the pair's rows and the `vdd` columns
 within the top rail. `vdd`'s columns beyond the rails too, as on gf180mcuD, were
 tried: the pair at twice its length then drew, but at twice its fingers the
@@ -915,10 +916,11 @@ What they draw, and why:
   M7's rows in the core's well, as sky130A's picture draws them, would mean
   rewriting the picture.
 
-- **sky130A's compensation closes `compensation_gap` to 0** (auto; routing sets
-  1.66 µm between the core's rows and the compensation's box; the
-  [spacing sweep](sweeps/sky130A_spacing.txtpb), measured on the adopted layout
-  on 2026-11-26; the symmetry test's limit is 0.01 fF and 1 % of the larger):
+- **sky130A's compensation closes `compensation_gap` to 0** (auto; routing set
+  1.66 µm between the core's rows and the compensation's box in the single-row
+  layout; the [spacing sweep](sweeps/sky130A_spacing.txtpb), measured on that
+  layout, adopted on 2026-11-26, CC in one 14.615 × 26 µm unit; the symmetry
+  test's limit is 0.01 fF and 1 % of the larger):
 
   | `compensation_gap` | Cell | `inn` to `out` | `inp` to `out` | Apart, of the limit |
   | -- | -- | -- | -- | -- |
@@ -932,12 +934,15 @@ What they draw, and why:
   symmetry. On the earlier pre-dummy picture, gap 0 (1.87 µm) measured 0.3495 fF
   for `inn`–`out` against 0.3655 fF for `inp`–`out` (1.17 of the limit,
   failing), 3 µm measured 0.3422 against 0.3576 fF (1.14, failing) and 5 µm
-  measured 0.3393 against 0.3468 fF (0.56). On today's stick diagram with the
-  previous 19.5 × 19.5 µm CC and upright RZ, gap 0 (1.66 µm) already measured
-  0.5131 against 0.5210 fF (0.52 of the 0.0152 fF limit), and on the adopted
-  14.615 × 26 µm layout gap 0 measures 0.5131 against 0.5216 fF (0.56 of 0.0152
-  fF). On gf180mcuD the compensation stands beside the second stage, and `out`
-  couples nothing to the inputs.
+  measured 0.3393 against 0.3468 fF (0.56). On the single-row stick diagram with
+  the previous 19.5 × 19.5 µm CC and upright RZ, gap 0 (1.66 µm) already
+  measured 0.5131 against 0.5210 fF (0.52 of the 0.0152 fF limit), and on its
+  14.615 × 26 µm layout, adopted on 2026-11-26, gap 0 measured 0.5131 against
+  0.5216 fF (0.56 of 0.0152 fF). On the quads' layout, CC in two units
+  (2026-12-01), gap 0 measures 0.5417 against 0.5420 fF (0.02 of the limit; see
+  [The common-centroid quads](#the-common-centroid-quads)). On gf180mcuD the
+  compensation stands beside the second stage, and `out` couples nothing to the
+  inputs.
 
 - **sky130A's frames align at the ground rail and RZ's tap's rail**
   (`align=("ground", "rz")`), whose middles so stand level, and `vss`'s run
@@ -996,20 +1001,20 @@ What they draw, and why:
   joined the three top-edge pins with a trunk across the cell on both PDKs: a
   scratch parent that placed the block, the inputs and `ibias` its ports, joined
   each at y = 25.92 µm on gf180mcuD and 30.63 µm on sky130A, the trunk's middle
-  (measured at commit 3b891e2f4; no test pinned it). On sky130A's adopted layout
-  (14.615 × 26 µm CC, `compensation_gap = 0`), the compensation's `m4` stands
-  below the cell's top edge at y = 31.155 µm: CC's `n` plate reaches y = 29.865
-  µm (1.290 µm short) and `out`'s column reaches y = 30.065 µm (1.090 µm short;
-  `capm` reaches 30.100 µm, 1.055 µm short), against 29.805 µm (1.325 µm short
-  of 31.130 µm) with the 19.5 µm square CC before it. Matching CC's height to
-  the core's (14.115 × 26.915 µm) put `out`'s `m4` at y = 31.120 µm, only 0.035
-  µm short of the edge, so CC stops at 26 µm. Earlier, before the well tap
-  between the tail and the pair stood the edge 0.57 µm higher (to 31.04 µm, with
-  `out`'s column at 30.165 µm and CC's `n` plate at 29.965 µm, 0.875 µm short),
-  it had been 0.305 µm short, less than an `m4` wire and its spacing, and the
-  trunk found no room on sky130A (proposals/framework_feedback.md, "A parent's
-  `connect` across a block needs a free `m4` lane below the edge that its pins
-  reach, ...").
+  (measured at commit 3b891e2f4; no test pinned it). On sky130A's layout adopted
+  on 2026-11-26 (14.615 × 26 µm CC, `compensation_gap = 0`), the compensation's
+  `m4` stands below the cell's top edge at y = 31.155 µm: CC's `n` plate reaches
+  y = 29.865 µm (1.290 µm short) and `out`'s column reaches y = 30.065 µm (1.090
+  µm short; `capm` reaches 30.100 µm, 1.055 µm short), against 29.805 µm (1.325
+  µm short of 31.130 µm) with the 19.5 µm square CC before it. Matching CC's
+  height to the core's (14.115 × 26.915 µm) put `out`'s `m4` at y = 31.120 µm,
+  only 0.035 µm short of the edge, so CC stops at 26 µm. Earlier, before the
+  well tap between the tail and the pair stood the edge 0.57 µm higher (to 31.04
+  µm, with `out`'s column at 30.165 µm and CC's `n` plate at 29.965 µm, 0.875 µm
+  short), it had been 0.305 µm short, less than an `m4` wire and its spacing,
+  and the trunk found no room on sky130A (proposals/framework_feedback.md, "A
+  parent's `connect` across a block needs a free `m4` lane below the edge that
+  its pins reach, ...").
 
 Neither picture's labels depend on a device's finger count, so neither refuses
 one by name, as the folded cascode's and the resistor-load preamplifier's do
@@ -2686,10 +2691,11 @@ take V_GS to -1.95 V and V_BS to +1.95 V together. The simulations give terminal
 voltages and currents, not the oxide's field, and no lifetime was computed. So
 the block gives the estimate a figure of its own for its core PMOS alone, 2.45
 V, the measured worst rounded up, so that a larger excursion fails
-(`estimate_overrides` in `BUILD.bazel`), and every other figure stays
-SkyWater's; its sign-off line says "against the block's own figure, in place of
-Ledare's estimate". The figure bounds only the peak |V_GB|, less the check's
-tolerance, of each of the five core PMOS, at DC and in transients, and no
+(`estimate_overrides` in `BUILD.bazel`), and every other figure stays as it was,
+SkyWater's or, for the core NMOS's V_GB, Ledare's estimate; its sign-off line
+says "against the block's own figure, in place of Ledare's estimate". The check
+holds to the figure only the largest, over every sample, of each of the five
+core PMOS's |V_GB| less that sample's tolerance, at DC and in transients, and no
 duration. The 13.6 ns, the longest that M1's V_GB stands past Ledare's 1.95 V
 estimate beyond that tolerance in a period (at ss with passives lh, not the
 peak's corner), is evidence for the judgment, and nothing enforces it: a longer

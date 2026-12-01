@@ -3207,28 +3207,30 @@ device's life, which hold a gate to its body whatever its channel, into a line
 of model validity, so here the rule is too strict for the block rather than the
 block wrong. The block gives the estimate a figure of its own for its core PMOS
 alone (`estimate_overrides`), which a larger excursion fails, and every other
-figure stays SkyWater's; the simulations give terminal voltages and currents,
-not the oxide's field, and no lifetime was computed, which its reason says. The
-figure bounds only the peak |V_GB|, less the check's tolerance, of each of the
-five core PMOS, at DC and in transients: the 13.6 ns, the longest that M1's V_GB
-stands past the 1.95 V estimate in a period (at ss with passives lh, not the
-peak's corner), is evidence for the judgment, and nothing enforces it, as an
-override gives an estimate one figure per device class and polarity and no
-duration. *Rejected:* the estimate overridden to 3.9 V, the V_GB that SkyWater's
-V_GS and V_BS ranges allow together (the descriptor holds both already, so the
-figure could never fail: a check in name only, which the PR's first review
-found); a figure of the block's own for its core devices' transients
-(`transient_figures`, 1.25 of the DC figures for 15 % of a period: it held M1's
-V_GB to its peak and its time, but relaxed every quantity of every core device
-in transients with it, V_DS among them, which its second review found); the
-pair's bodies on `tail`, as the folded cascode's, which keeps V_GB within the
-estimate as V_SG (the body effect that it removes is what keeps M2's drain out
-of its linear region with the output at its range's low end, where `y` stands
-high: the gain there fell to 51.3 dB at sf, 125 °C and 1.62 V before layout,
-against 54.2; and it puts an n-well on a signal net, which the well bias's LU.9
-asks against); listing the excursion (the block judges it no shortfall);
-changing the estimate for every sky130A block here (a decision of the estimate's
-own, left as a follow-up: holding V_GB only where the channel isn't inverted).
+figure stays as it was, SkyWater's or, for the core NMOS's V_GB, Ledare's
+estimate; the simulations give terminal voltages and currents, not the oxide's
+field, and no lifetime was computed, which its reason says. The check holds to
+the figure only the largest, over every sample, of each of the five core PMOS's
+|V_GB| less that sample's tolerance, at DC and in transients: the 13.6 ns, the
+longest that M1's V_GB stands past the 1.95 V estimate in a period (at ss with
+passives lh, not the peak's corner), is evidence for the judgment, and nothing
+enforces it, as an override gives an estimate one figure per device class and
+polarity and no duration. *Rejected:* the estimate overridden to 3.9 V, the V_GB
+that SkyWater's V_GS and V_BS ranges allow together (the descriptor holds both
+already, so the figure could never fail: a check in name only, which the PR's
+first review found); a figure of the block's own for its core devices'
+transients (`transient_figures`, 1.25 of the DC figures for 15 % of a period: it
+held M1's V_GB to its peak and its time, but relaxed every quantity of every
+core device in transients with it, V_DS among them, which its second review
+found); the pair's bodies on `tail`, as the folded cascode's, which keeps V_GB
+within the estimate as V_SG (the body effect that it removes is what keeps M2's
+drain out of its linear region with the output at its range's low end, where `y`
+stands high: the gain there fell to 51.3 dB at sf, 125 °C and 1.62 V before
+layout, against 54.2; and it puts an n-well on a signal net, which the well
+bias's LU.9 asks against); listing the excursion (the block judges it no
+shortfall); changing the estimate for every sky130A block here (a decision of
+the estimate's own, left as a follow-up: holding V_GB only where the channel
+isn't inverted).
 
 ## Folded cascode
 
