@@ -4,6 +4,7 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("@npm//:defs.bzl", "npm_link_all_packages")
 load("@rules_python//python/uv:lock.bzl", "lock")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -52,10 +53,10 @@ lock(
     out = "requirements_lock.txt",
     args = [
         "--only-binary=:all:",
-        "--python-version=3.12",
+        "--python-version=" + PYTHON_VERSION,
         "--universal",
     ],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
 )
 
 license_check(name = "license_query")

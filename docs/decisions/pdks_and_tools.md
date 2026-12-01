@@ -1874,7 +1874,9 @@ build retains its patch that hides protobuf's pure-Python runtime, but does not
 override its version. Downstream users need no protobuf override for this graph.
 Keeping 33.4 was rejected because it required every consuming project to repeat
 a root-only version override. A future graph that selects a newer protoc must
-update the Python runtime alongside it.
+update the Python runtime alongside it. Native decoding keeps its existing
+errors; parity tests ignore protobuf 35's new backend-specific DecodeError
+suffixes.
 
 **Linux x86-64 and macOS ARM64 use pinned LLVM 23.1.5; other hosts keep LLVM
 22.1.8.** The macOS 27 SDK's TAPI files contain `arm64e.x1` entries, which LLVM
