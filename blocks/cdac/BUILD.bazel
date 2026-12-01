@@ -67,7 +67,10 @@ py_test(
     name = "capacitor_weights_test",
     size = "small",
     srcs = ["measurements/capacitor_weights_test.py"],
-    data = [":capacitor_weights_program"],
+    data = [
+        ":capacitor_weights_program",
+        "//third_party/ngspice",
+    ],
     env = {"MEASUREMENT_PROGRAM_RLOCATION": "$(rlocationpath :capacitor_weights_program)"},
     deps = [
         ":capacitor_weights_library",
@@ -79,7 +82,6 @@ py_test(
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/sim:kernel_lib",
-        "//ledare/sim:simulator",
         "//ledare/spec:conditions",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements:figure_py_pb2",

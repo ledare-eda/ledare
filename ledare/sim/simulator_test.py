@@ -45,7 +45,6 @@ from ledare.sim.simulator import (
     Probed,
     SimulationError,
     Tran,
-    _ngspice,
     _Simulator,
     pdk_diodes,
     pdk_passives,
@@ -512,7 +511,7 @@ class SolverTest(unittest.TestCase):
         # ngspice ignores an option that it doesn't know, and knows `klu`
         # only where it is built with KLU: what it prints says which solver
         # it used.
-        ngspice, environment = _ngspice()
+        ngspice, environment = kernel.ngspice()
         with tempfile.TemporaryDirectory() as directory:
             deck = Path(directory) / "deck.cir"
             deck.write_text(
@@ -665,7 +664,7 @@ class NoiseTest(unittest.TestCase):
                         )
 
     def test_ngspice_uses_sparse_for_noise_and_klu_after(self) -> None:
-        ngspice, environment = _ngspice()
+        ngspice, environment = kernel.ngspice()
         with tempfile.TemporaryDirectory() as directory:
             deck = Path(directory) / "deck.cir"
             deck.write_text(
@@ -700,7 +699,7 @@ class NoiseTest(unittest.TestCase):
         netlist.add("VIN", parts.vsource(vdd / 2, ac=1.0), p="in", n=GROUND)
         bench = netlist.build("noise_then_ac", [ground(GROUND)])
         simulator = _Simulator(pdk)
-        ngspice, environment = _ngspice()
+        ngspice, environment = kernel.ngspice()
         ac = Ac(1.0, 1e8, 10)
         # Keep both decks on the same netlist (without shared-session `alter`,
         # which changes the title and parses DC floats in the last bit) so the
@@ -1232,7 +1231,7 @@ class GradientTest(unittest.TestCase):
             + scan.request.deck[scan.shared :]
         )
         together.outputs.add(name="tight.raw", plot_prefix=Op.plot_prefix)
-        ngspice, environment = _ngspice()
+        ngspice, environment = kernel.ngspice()
         root = pdk_lib.models_root(pdk)
         after = kernel.execute(together, root, ngspice, environment, timeout=120)
         alone = kernel.execute(scan.request, root, ngspice, environment, timeout=120)
@@ -1782,7 +1781,7 @@ class PdkCircuitTest(unittest.TestCase):
         request.CopyFrom(lowered.request)
         self.assertEqual(request.deck.count(" sa=9.4e-07 "), 1)
         request.deck = request.deck.replace(" sa=9.4e-07 ", " ")
-        ngspice, environment = _ngspice()
+        ngspice, environment = kernel.ngspice()
         result = kernel.execute(
             request, pdk_lib.models_root(pdk), ngspice, environment, timeout=300
         )

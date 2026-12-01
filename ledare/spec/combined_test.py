@@ -4,32 +4,47 @@
 """Solver sessions of several requests, as merging makes them
 (ledare/spec/merge): which requests share one, and that each request's
 results are the same in it, to the bit, as alone, Monte Carlo samples'
-too."""
+too. The requests are the deck compiler's (ledare/sim/compile), each of a
+simulation of a testbench at a condition, as a pool's are."""
 
 from __future__ import annotations
 
 import tempfile
 import unittest
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 
 from ledare.circuit import circuit_pb2
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
+from ledare.runfiles import own_path
 from ledare.schematic import parts
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ledare.sim import kernel, session_pb2
-from ledare.sim.simulator import (
+from ledare.spec import _runner, preparation, preparation_pb2, recorded_plans
+from ledare.spec.conditions import Condition, _monte_carlo_conditions, nominal
+from ledare.spec.measurements.framework.measured import compiled
+from ledare.spec.measurements.framework.protocol import fixture_proto
+from ledare.spec.measurements.measurement_type import (
     Ac,
-    Analysis,
+    Drive,
     Op,
+    Simulation,
     Tran,
-    _ngspice,
-    _Simulator,
-    member_result,
 )
-from ledare.spec import preparation, preparation_pb2
+from ledare.spec.measurements.protocol import simulation_proto
+
+# The PDK of the testbenches of ideal parts, the fastest to simulate:
+# every deck is compiled on one.
+_IDEAL = "gf180mcuD"
+
+
+def _nominal(pdk: Pdk) -> Condition:
+    (condition,) = nominal.resolve(pdk)
+    return condition
 
 
 def _sources(drive: float, bias: float, load: float = 1e3) -> Block:
@@ -68,27 +83,82 @@ def _inverter_bench(pdk: Pdk, scale: float) -> Block:
     return netlist.build("testbench", [ground(GROUND)])
 
 
+def _driven(bench: Block, values: Mapping[str, float]) -> tuple[Drive, ...]:
+    """Drives of `bench`'s own sources, by name, to the DC `values`, each
+    keeping the rest of its value."""
+    devices = {device.name: device for device in bench.module.netlist.devices}
+    found = []
+    for name, dc in values.items():
+        device = devices[name]
+        kind = device.WhichOneof("kind")
+        assert kind in ("voltage_source", "current_source"), kind
+        source = getattr(device, kind)
+        value = circuit_pb2.SourceValue()
+        value.CopyFrom(source.value)
+        value.dc = dc
+        found.append(Drive(name, value))
+    return tuple(found)
+
+
 # A request, the length of its shared lines and its seams
-# (`PreparedSession.shared` and `seams`).
-_Request = tuple[session_pb2.SessionRequest, int, tuple[int, ...]]
+# (`PreparedSession.shared` and `seams`), and whether it simulates on the
+# copy of the models that deals mismatch.
+_Request = tuple[session_pb2.SessionRequest, int, tuple[int, ...], bool]
 
 
 def _requests(
-    simulator: _Simulator, uses: list[tuple[Block, list[Analysis]]]
+    condition: Condition,
+    uses: list[tuple[Block, Simulation]],
+    session_seeds: Sequence[int] = (),
 ) -> dict[str, _Request]:
+    """Each of `uses`' simulations compiled at `condition`, of a Monte Carlo
+    sample in the session of `session_seeds` where they are given, by its
+    request's digest."""
     found = {}
-    for bench, analyses in uses:
-        lowered = simulator.lowered(bench, analyses)
-        found[kernel.digest(lowered.request)] = (
-            lowered.request,
-            lowered.shared,
-            lowered.seams,
+    for bench, simulation in uses:
+        (planned,) = compiled(
+            fixture_proto(bench),
+            [simulation_proto(simulation)],
+            condition,
+            session_seeds=session_seeds,
+        )
+        session = planned.session
+        found[kernel.digest(planned.request)] = (
+            planned.request,
+            session.shared,
+            tuple(session.seams),
+            session.mismatch_models,
         )
     return found
 
 
 def _waveforms(result: session_pb2.SessionResult) -> dict[str, bytes]:
     return {wave.name: wave.raw for wave in result.waveforms}
+
+
+def _merged(
+    requests: dict[str, _Request], dealt: bool, root: Path
+) -> preparation_pb2.Preparation:
+    """The stage's plan that merging makes of `requests` in `root`, which
+    writes its sessions' requests in `root`'s `sessions` and
+    `mismatch_sessions`: with the models that deal mismatch where
+    `dealt`."""
+    (root / "requests").mkdir()
+    plan = preparation_pb2.Preparation(identity="combined_test")
+    for digest, (request, shared, seams, _) in requests.items():
+        (root / "requests" / f"{digest}.binpb").write_bytes(
+            request.SerializeToString(deterministic=True)
+        )
+        plan.invocations.add(id=digest).sessions.add(
+            digest=digest, shared=shared, seams=seams, mismatch_models=dealt
+        )
+    (root / "plan.binpb").write_bytes(plan.SerializeToString(deterministic=True))
+    return preparation.merge(
+        root / "plan.binpb",
+        root / "requests",
+        root / "sessions",
+        root / "mismatch_sessions",
+    )
 
 
 def _sessions(
@@ -100,22 +170,7 @@ def _sessions(
     deal mismatch where `dealt`."""
     with tempfile.TemporaryDirectory() as temporary:
         root = Path(temporary)
-        (root / "requests").mkdir()
-        plan = preparation_pb2.Preparation(identity="combined_test")
-        for digest, (request, shared, seams) in requests.items():
-            (root / "requests" / f"{digest}.binpb").write_bytes(
-                request.SerializeToString(deterministic=True)
-            )
-            plan.invocations.add(id=digest).sessions.add(
-                digest=digest, shared=shared, seams=seams, mismatch_models=dealt
-            )
-        (root / "plan.binpb").write_bytes(plan.SerializeToString(deterministic=True))
-        merged = preparation.merge(
-            root / "plan.binpb",
-            root / "requests",
-            root / "sessions",
-            root / "mismatch_sessions",
-        )
+        merged = _merged(requests, dealt, root)
         into = root / ("mismatch_sessions" if dealt else "sessions")
 
         def read(digest: str) -> session_pb2.SessionRequest:
@@ -135,18 +190,27 @@ def _sessions(
 
 
 class CombineTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.ideal = _nominal(pdk_lib.load(_IDEAL))
+
     def test_requests_of_one_structure_share_a_session(self) -> None:
-        analyses: list[Analysis] = [Op(), Ac(1, 10)]
+        analyses = Simulation(analyses=(Op(), Ac(1, 10)))
+        driven = _sources(2.0, -1e-3)
         alike = _requests(
-            _Simulator(None),
+            self.ideal,
             [(_sources(drive, 1e-3), analyses) for drive in (1.0, 1.25, 1.5)]
-            + [(_sources(2.0, -1e-3), [Op(sources={"drive": 3})])],
+            + [
+                (
+                    driven,
+                    Simulation(analyses=(Op(),), drives=_driven(driven, {"drive": 3})),
+                )
+            ],
         )
         apart = _requests(
-            _Simulator(None),
+            self.ideal,
             [
                 (_sources(1.0, 1e-3, load=2e3), analyses),
-                (_sources(1.0, 1e-3), [Op(), Tran(1e-4, 1e-3)]),
+                (_sources(1.0, 1e-3), Simulation(analyses=(Op(), Tran(1e-4, 1e-3)))),
             ],
         )
         found = _sessions({**alike, **apart})
@@ -165,7 +229,7 @@ class CombineTest(unittest.TestCase):
                 for output in alike[digest][0].outputs
             ],
         )
-        first, shared, _ = alike[members[0]]
+        first, shared, _, _ = alike[members[0]]
         self.assertTrue(session.deck.startswith(first.deck[:shared]))
         self.assertEqual(session.deck.count(first.deck[:shared]), 1)
         # Each request's operating point, and its capture's.
@@ -173,70 +237,149 @@ class CombineTest(unittest.TestCase):
         self.assertEqual(session.deck.count("\nop >& ledare_capture.log\n"), 4)
 
     def test_a_request_alone_is_its_own_session(self) -> None:
-        requests = _requests(_Simulator(None), [(_sources(1.0, 1e-3), [Op()])])
+        requests = _requests(
+            self.ideal, [(_sources(1.0, 1e-3), Simulation(analyses=(Op(),)))]
+        )
         self.assertEqual(list(_sessions(requests)), [tuple(requests)])
 
     def test_a_request_shares_whole_lines(self) -> None:
-        ((digest, (request, shared, _)),) = _requests(
-            _Simulator(None), [(_sources(1.0, 1e-3), [Op()])]
+        ((digest, (request, shared, _, _)),) = _requests(
+            self.ideal, [(_sources(1.0, 1e-3), Simulation(analyses=(Op(),)))]
         ).items()
-        self.assertEqual(list(_sessions({digest: (request, 0, ())})), [(digest,)])
+        self.assertEqual(
+            list(_sessions({digest: (request, 0, (), False)})), [(digest,)]
+        )
         with self.assertRaisesRegex(ValueError, "can't share"):
-            _sessions({digest: (request, shared - 1, ())})
+            _sessions({digest: (request, shared - 1, (), False)})
+
+    def _alike(
+        self, requests: dict[str, _Request], root: Path
+    ) -> tuple[list[str], session_pb2.SessionRequest, tuple[str, ...]]:
+        """That the one session that merging makes of `requests`, simulated
+        with the models in `root`, gives each of them, to the bit, what it
+        gives alone, each's own read from the stage's results as the
+        runner reads them (`_runner.stage_result`); the digests of
+        `requests`, in their order there, the session and the outputs that
+        its members share."""
+        ((dealt,),) = [{dealt for *_, dealt in requests.values()}]
+        ngspice, environment = kernel.ngspice()
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            merged = _merged(requests, dealt, directory)
+            (combined,) = merged.combined
+            self.assertEqual(sorted(combined.members), sorted(requests))
+            sessions = "mismatch_sessions" if dealt else "sessions"
+            session = session_pb2.SessionRequest.FromString(
+                (directory / sessions / f"{combined.digest}.binpb").read_bytes()
+            )
+            together = kernel.execute(session, root, ngspice, environment, timeout=600)
+            results = {False: directory / "results", True: directory / "mismatch"}
+            results[dealt].mkdir()
+            (results[dealt] / f"{combined.digest}.binpb").write_bytes(
+                together.SerializeToString(deterministic=True)
+            )
+            for digest in combined.members:
+                own = session_pb2.SessionResult.FromString(
+                    _runner.stage_result(
+                        merged.SerializeToString(deterministic=True),
+                        [str(results[False])],
+                        [str(results[True])],
+                        digest,
+                        dealt,
+                    )
+                )
+                alone = kernel.execute(
+                    requests[digest][0], root, ngspice, environment, timeout=600
+                )
+                self.assertEqual(own.request_digest, digest)
+                self.assertEqual(_waveforms(own), _waveforms(alone))
+        return list(combined.members), session, tuple(combined.shared_outputs)
 
     def _check_alike(
         self,
-        simulator: _Simulator,
-        uses: list[tuple[Block, list[Analysis]]],
-        root: Path,
+        condition: Condition,
+        uses: list[tuple[Block, Simulation]],
+        session_seeds: Sequence[int] = (),
     ) -> tuple[list[str], session_pb2.SessionRequest, tuple[str, ...]]:
-        """That a session of `uses` gives each of them, to the bit, what it
-        gives alone; the digests of `uses`' requests, in their order there,
-        the session and the outputs that its members share."""
-        requests = _requests(simulator, uses)
-        ((members, (session, shared)),) = _sessions(
-            requests, simulator.mismatch_models
-        ).items()
+        """`_alike` of `uses` compiled at `condition`, of a Monte Carlo
+        sample in the session of `session_seeds` where they are given, on
+        the condition's PDK's models or the copy that deals mismatch."""
+        requests = _requests(condition, uses, session_seeds)
+        ((dealt,),) = [{dealt for *_, dealt in requests.values()}]
+        pdk = condition.pdk
+        root = pdk_lib.mismatch_root(pdk) if dealt else pdk_lib.models_root(pdk)
+        members, session, shared = self._alike(requests, root)
         self.assertEqual(len(members), len(uses))
-        ngspice, environment = _ngspice()
-        together = kernel.execute(session, root, ngspice, environment, timeout=600)
-        for position, digest in enumerate(members):
-            own = member_result(together, position, digest, shared)
-            alone = kernel.execute(
-                requests[digest][0], root, ngspice, environment, timeout=600
-            )
-            self.assertEqual(own.request_digest, digest)
-            self.assertEqual(_waveforms(own), _waveforms(alone))
-        return list(members), session, shared
+        return members, session, shared
 
-    def test_each_requests_results_are_its_own_alone(self) -> None:
-        # The first sets the sources in its own analyses, which the next set
-        # to their values again.
-        uses: list[tuple[Block, list[Analysis]]] = [
-            (
-                _sources(1.26, 2e-3),
-                [Op(sources={"drive": 3, "bias": 0}), Ac(1, 1e3)],
-            ),
-            (_sources(1.0, 1e-3), [Op(), Ac(1, 1e3)]),
-            (_sources(1.5, -1e-3), [Op(), Ac(1, 1e3)]),
-        ]
-        members, _, _ = self._check_alike(_Simulator(None), uses, Path("."))
-        first, _ = _Simulator(None).shared_request(*uses[0])
+    def test_a_members_source_updates_in_its_analyses_are_its_own(self) -> None:
+        """Of requests that set their sources' DC values inside their
+        analyses, after an operating point's `destroy all`, as `_Simulator`
+        wrote one (`Op(sources=...)`) and the deck compiler doesn't, each
+        member's results in a session of them are its own alone, which a
+        merge that dropped a member's `alter`s of its analyses would change:
+        three requests of no PDK, recorded (testdata/source_updates.txtpb)."""
+        recording = recorded_plans.load(
+            own_path("ledare/spec/testdata/source_updates.txtpb")
+        )
+        (stage,) = recording.pools["source_updates"].stages
+        found = {kernel.digest(request): request for request in recording.requests}
+        requests = {
+            session.digest: (
+                found[session.digest],
+                session.shared,
+                tuple(session.seams),
+                False,
+            )
+            for invocation in stage.plan.invocations
+            for session in invocation.sessions
+        }
+        updated = "destroy all\nalter Ibias dc = 0.0\nalter Vdrive dc = 3.0\n"
+        first = stage.requests[0]
+        self.assertIn(updated, found[first].deck)
+        members, session, _ = self._alike(requests, Path("."))
+        self.assertEqual(session.deck.count(updated), 1)
         # A session orders its requests by their digests: the first is
         # followed by another.
-        self.assertLess(members.index(kernel.digest(first)), len(members) - 1)
+        self.assertLess(members.index(first), len(members) - 1)
+
+    def test_each_requests_results_are_its_own_alone(self) -> None:
+        # The first drives its sources otherwise than its fixture
+        # (`Simulation.drives`), which its own lines set as it enters the
+        # session, and the next set to their values again. A source updated
+        # inside a member's analyses is the recorded case's
+        # (`test_a_members_source_updates_in_its_analyses_are_its_own`).
+        first = _sources(1.26, 2e-3)
+        uses: list[tuple[Block, Simulation]] = [
+            (
+                first,
+                Simulation(
+                    analyses=(Op(), Ac(1, 1e3)),
+                    drives=_driven(first, {"drive": 3, "bias": 0}),
+                ),
+            ),
+            (_sources(1.0, 1e-3), Simulation(analyses=(Op(), Ac(1, 1e3)))),
+            (_sources(1.5, -1e-3), Simulation(analyses=(Op(), Ac(1, 1e3)))),
+        ]
+        members, _, _ = self._check_alike(self.ideal, uses)
+        (digest,) = _requests(self.ideal, uses[:1])
+        # A session orders its requests by their digests: the first is
+        # followed by another.
+        self.assertLess(members.index(digest), len(members) - 1)
 
     def test_a_corners_supplies_on_each_pdk(self) -> None:
         for name in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=name):
                 pdk = pdk_lib.load(name)
                 self._check_alike(
-                    _Simulator(pdk, "ss", 125.0),
+                    replace(_nominal(pdk), corner="ss", temperature_c=125.0),
                     [
-                        (_inverter_bench(pdk, scale), [Op(), Ac(1e3, 1e9)])
+                        (
+                            _inverter_bench(pdk, scale),
+                            Simulation(analyses=(Op(), Ac(1e3, 1e9))),
+                        )
                         for scale in (0.9, 1.0, 1.1)
                     ],
-                    pdk_lib.models_root(pdk),
                 )
 
     def test_monte_carlo_samples_on_each_pdk(self) -> None:
@@ -248,26 +391,18 @@ class CombineTest(unittest.TestCase):
         for name in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=name):
                 pdk = pdk_lib.load(name)
-                params = tuple(
-                    (p.name, p.value) for p in pdk.descriptor.simulation.mismatch_params
-                )
                 seeds = (1, 2, 3)
-                simulator = _Simulator(
-                    pdk,
-                    params=params,
-                    seed=1,
-                    session_seeds=seeds,
-                    mismatch=True,
-                )
-                uses: list[tuple[Block, list[Analysis]]] = [
-                    (_inverter_bench(pdk, 1.0), [Op()]),
-                    (_inverter_bench(pdk, 1.1), [Op(), Ac(1e3, 1e9)]),
-                    (_inverter_bench(pdk, 1.0), [Ac(1e3, 1e9)]),
+                (sample,) = _monte_carlo_conditions(_nominal(pdk), 1)
+                uses: list[tuple[Block, Simulation]] = [
+                    (_inverter_bench(pdk, 1.0), Simulation(analyses=(Op(),))),
+                    (
+                        _inverter_bench(pdk, 1.1),
+                        Simulation(analyses=(Op(), Ac(1e3, 1e9))),
+                    ),
+                    (_inverter_bench(pdk, 1.0), Simulation(analyses=(Ac(1e3, 1e9),))),
                 ]
-                _, session, shared = self._check_alike(
-                    simulator, uses, pdk_lib.mismatch_root(pdk)
-                )
-                (alone, _, _), *_ = _requests(simulator, uses[:1]).values()
+                _, session, shared = self._check_alike(sample, uses, seeds)
+                ((alone, *_),) = _requests(sample, uses[:1], seeds).values()
                 # The circuit read once a seed, and again negated on
                 # gf180mcuD, as by a request alone.
                 self.assertEqual(

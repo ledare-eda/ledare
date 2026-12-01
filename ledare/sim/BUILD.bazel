@@ -67,6 +67,7 @@ py_test(
     name = "kernel_test",
     size = "medium",
     srcs = ["kernel_test.py"],
+    data = ["//third_party/ngspice"],
     deps = [
         ":kernel_lib",
         ":session_py_pb2",
@@ -276,6 +277,7 @@ py_test(
         "//third_party/ngspice",
     ],
     deps = [
+        ":kernel_lib",
         ":rawfile",
         "//ledare:runfiles",
         "@rules_python//python/runfiles",
@@ -391,8 +393,8 @@ py_test(
     srcs = ["external_spice_ngspice_test.py"],
     data = ["//third_party/ngspice"],
     deps = [
+        ":kernel_lib",
         ":netlister",
-        "//ledare:runfiles",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/circuit:external_spice",
         "//ledare/pdk",
@@ -401,7 +403,6 @@ py_test(
         "//ledare/pdk:sky130A",
         "//ledare/schematic",
         "//ledare/schematic:parts",
-        "@rules_python//python/runfiles",
     ],
 )
 

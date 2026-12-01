@@ -5150,37 +5150,39 @@ simulates each of its simulations alone through the run's session cache, with
 the models that its session takes, holds each session to what ngspice read back
 of Ledare's estimate of each finger's stress, by the PDK's coefficients, as the
 pool holds it before a measurement reads it, through the pool's own check
-(`preparation.check_read_back`), decodes each simulation's raw plots through
-`decode.simulation_result` (the runner's Rust decoder, given the call's fixture
-and planned probes), and extracts its result with another, or gives the error
-that the type, deck compiler or decoder gives; of a search, each stage after its
-plan's is an advance of the one before, from its results and its state, by
-another fresh instance, compiled through `compile_bytes`, at the plan's
-condition, until an advance ends it, as the runner advances it, and its result
-is extracted from its last stage's results and its end's state, so that a script
-finds a search's result at one condition as a check finds it at each. `call`
-picks a test's one call at the nominal corner and temperature, a supply's scale,
-a sample and the block's own axes, `parameters_of` and `with_parameters` read
-and change its parameters, and `measured` gives its result or raises its error,
-which the current DAC's bench tests used first and the mirror bank's and the
-StrongARM's since; the StrongARM picks its call itself, at a condition's own
-temperature and gradient, which its bench's one fixture allows
-(blocks/strongarm/bench_calls.py). So a block's bench tests and its scripts
-measure the fixtures that its spec checks, at a finer step or with another
-integration, as the current DAC's bench tests and its characterization do
-(blocks/current_dac), rather than a description of the testbench in Python that
-could drift from the bench's. *Rejected:* a testbench built in Python beside the
-bench's (a Python bench's, which a port removes, and a second description of
-each fixture); a bench and spec of the script's own (each fixture's drawing
-copied); instances of the bench's own that only a script reads (a bench holds
-what its spec checks); the type's program run through the harness on the calls
-(`measurements/harness.py`, which runs a type on a fixture of its own, a process
-for each file of calls, where the class answers in process as a sweep answers
-it); the calls merged and simulated as a round (a script varies one call, which
-shares no session with another, and a test reads one call's result without the
-spec's expectations); a search's call refused, its advances left to the runner
-(`run`, which runs every condition of a test, where a script measures one, and
-reads its figures through the spec's expectations).
+(`preparation.check_read_back`), of every seed that the session simulated,
+decodes each simulation's raw plots through `decode.simulation_result` (the
+runner's Rust decoder, given the call's fixture and planned probes), the one way
+that a call is simulated in process, which Ledare's tests share
+(ledare/spec/measurements/framework/sessions.py), and extracts its result with
+another, or gives the error that the type, deck compiler or decoder gives; of a
+search, each stage after its plan's is an advance of the one before, from its
+results and its state, by another fresh instance, compiled through
+`compile_bytes`, at the plan's condition, until an advance ends it, as the
+runner advances it, and its result is extracted from its last stage's results
+and its end's state, so that a script finds a search's result at one condition
+as a check finds it at each. `call` picks a test's one call at the nominal
+corner and temperature, a supply's scale, a sample and the block's own axes,
+`parameters_of` and `with_parameters` read and change its parameters, and
+`measured` gives its result or raises its error, which the current DAC's bench
+tests used first and the mirror bank's and the StrongARM's since; the StrongARM
+picks its call itself, at a condition's own temperature and gradient, which its
+bench's one fixture allows (blocks/strongarm/bench_calls.py). So a block's bench
+tests and its scripts measure the fixtures that its spec checks, at a finer step
+or with another integration, as the current DAC's bench tests and its
+characterization do (blocks/current_dac), rather than a description of the
+testbench in Python that could drift from the bench's. *Rejected:* a testbench
+built in Python beside the bench's (a Python bench's, which a port removes, and
+a second description of each fixture); a bench and spec of the script's own
+(each fixture's drawing copied); instances of the bench's own that only a script
+reads (a bench holds what its spec checks); the type's program run through the
+harness on the calls (`measurements/harness.py`, which runs a type on a fixture
+of its own, a process for each file of calls, where the class answers in process
+as a sweep answers it); the calls merged and simulated as a round (a script
+varies one call, which shares no session with another, and a test reads one
+call's result without the spec's expectations); a search's call refused, its
+advances left to the runner (`run`, which runs every condition of a test, where
+a script measures one, and reads its figures through the spec's expectations).
 
 ## A spec's class
 
@@ -5719,22 +5721,24 @@ electromigration test's DC states and activities and the symmetry column's
 calibration. A run shares a directory of results between its variants' processes
 (ledare/sim/session_cache.py), each result under its request and its models
 (`session_cache.key`), which the loop of a pool's stages in process
-(ledare/spec/stages.py) and `_Simulator` read; the first to ask simulates a
-request while the others wait, and each variant takes its requests from where
-its rank among those checked at once puts it (`spread`), so that they simulate
-different ones first and read each other's. The directory is the run's own
-(`.ledare_sessions-*` in its output), removed as it ends; the run locks its
-output meanwhile, as its worker processes do, so that a second run into it is
-refused and a stopped run's directory, whose results another kernel, ngspice or
-models may have simulated, is removed as the next starts. The cache is bounded
-(`LIMIT_BYTES`, the least recently used first) and best-effort: what the disk
-refuses is simulated, so it never fails a run, and as a result read is the
-kernel's bytes, a variant's report is the same with it, which needs no flag to
-turn it off. A failure of ngspice's is kept for the run's other askers, not a
-timeout, which a busy machine may make. A variant is given its directory with
-its task (`session_cache.share`), which nothing in a Bazel action's program
-calls (a test of the sweep calls it in its own sandbox). The spec after layout
-simulates `alone`, as its call says: its sessions are the variant's
+(ledare/spec/stages.py), `_Simulator` and the tests whose Monte Carlo samples
+share sessions read; the first to ask simulates a request while the others wait,
+and each variant takes its requests from where its rank among those checked at
+once puts it (`spread`), so that they simulate different ones first and read
+each other's. The directory is the run's own (`.ledare_sessions-*` in its
+output), removed as it ends; the run locks its output meanwhile, as its worker
+processes do, so that a second run into it is refused and a stopped run's
+directory, whose results another kernel, ngspice or models may have simulated,
+is removed as the next starts. The cache is bounded (`LIMIT_BYTES`, the least
+recently used first) and best-effort: what the disk refuses is simulated, so it
+never fails a run, and as a result read is the kernel's bytes, a variant's
+report is the same with it, which needs no flag to turn it off. A failure of
+ngspice's is kept for the run's other askers, not a timeout, which a busy
+machine may make. A variant is given its directory with its task
+(`session_cache.share`), which nothing in a Bazel action's program calls (a test
+of the sweep, and the PDKs' conformance tests and the stress subcircuits' test,
+whose samples share sessions, call it in their own sandboxes). The spec after
+layout simulates `alone`, as its call says: its sessions are the variant's
 extraction's, which another variant repeats only where it draws the same cell,
 and the largest, which within the bound would push out results that later
 variants read. Later changes keep the rule that makes a read result right: a

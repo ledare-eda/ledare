@@ -36,7 +36,6 @@ from pathlib import Path
 from ledare.parallel import map_conditions
 from ledare.pdk import pdk as pdk_lib
 from ledare.sim import kernel, session_cache, session_pb2
-from ledare.sim.simulator import _ngspice
 from ledare.spec import preparation, preparation_pb2
 
 
@@ -92,7 +91,7 @@ def run(
     if stages < 1:
         raise ValueError("invalid stage capacity")
     roots = {False: pdk_lib.models_root(pdk), True: pdk_lib.mismatch_root(pdk)}
-    ngspice, environment = _ngspice()
+    ngspice, environment = kernel.ngspice()
     results: dict[bool, list[Path]] = {False: [], True: []}
     previous: Path | None = None
     for number in range(stages + 1):

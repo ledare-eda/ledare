@@ -52,6 +52,8 @@ from ledare.schematic.schematic import Block, Netlist, ground
 from ledare.sim import stress
 from ledare.sim.gradient import Polarity
 from ledare.spec.conditions import Condition, nominal
+from ledare.spec.measurements.framework.measured import analysed
+from ledare.spec.measurements.measurement_type import Op
 
 # The other length, the estimate's reference here, and the lengths that
 # move a finger against it, a short one and a long one, in nm.
@@ -233,7 +235,7 @@ def _currents(
             added = descriptor.device_classes.add(name=named)
             added.nmos.cell = added.pmos.cell = named
         including = dataclasses.replace(condition, pdk=pdk_lib.Pdk(descriptor))
-        result = including._simulator.op(bench.build("stress", [ground("gnd")]))
+        (result,) = analysed(bench.build("stress", [ground("gnd")]), [Op()], including)
     return {name: abs(result.scalar_i(f"V{name}")) for name in cases}
 
 

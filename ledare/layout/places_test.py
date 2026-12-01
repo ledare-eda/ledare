@@ -44,7 +44,11 @@ from ledare.schematic.schematic import (
 )
 from ledare.sim import kernel
 from ledare.sim.gradient import Place
-from ledare.sim.simulator import Op, _ngspice, _Simulator
+from ledare.spec.conditions import nominal
+from ledare.spec.measurements.framework.measured import compiled
+from ledare.spec.measurements.framework.protocol import fixture_proto
+from ledare.spec.measurements.measurement_type import Op, Simulation
+from ledare.spec.measurements.protocol import simulation_proto
 
 PDKS = ("gf180mcuD", "sky130A")
 
@@ -271,12 +275,19 @@ class ExtractedTest(unittest.TestCase):
             extracted,
             **({p.name: p.name for p in module.ports} | {"vss": "gnd"}),
         )
-        request = _Simulator(self.pdk).request(
-            bench.build("bench", [ground("gnd")]), [Op()]
+        (condition,) = nominal.resolve(self.pdk)
+        (planned,) = compiled(
+            fixture_proto(bench.build("bench", [ground("gnd")])),
+            [simulation_proto(Simulation(analyses=(Op(),)))],
+            condition,
         )
-        ngspice, environment = _ngspice()
+        ngspice, environment = kernel.ngspice()
         result = kernel.execute(
-            request, pdk_lib.models_root(self.pdk), ngspice, environment, timeout=300
+            planned.request,
+            pdk_lib.models_root(self.pdk),
+            ngspice,
+            environment,
+            timeout=300,
         )
         listing = next(w.raw for w in result.waveforms if w.name == "0_devices.show")
         listed = [

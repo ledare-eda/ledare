@@ -166,6 +166,7 @@ def check_read_back(
     raw: Mapping[str, bytes],
     cells: Callable[[], Mapping[str, stress.Coefficients]] | None,
     invocation: str,
+    seeds: Sequence[int] | None = None,
 ) -> None:
     """Of `session`, whose result's outputs are `raw`, by their names, where
     its deck read back what ngspice simulated of Ledare's estimate of each
@@ -173,12 +174,14 @@ def check_read_back(
     estimate, by the coefficients that `cells` gives, at the scales that
     `stressed`, its invocation's, carries of it, and ngspice's counts of its
     instances to those that its netlist wrote (`PreparedSession.mosfets` and
-    `fingers`); raises a `readback.ReadbackError` where ngspice simulated it
-    otherwise or wrote no read-back that reads, naming the invocation
+    `fingers`), of each of `seeds`, or of the session's own seed alone where
+    none are given; raises a `readback.ReadbackError` where ngspice simulated
+    it otherwise or wrote no read-back that reads, naming the invocation
     `invocation`, the session and the instance, so that no measurement reads
     such a session, and a ValueError where no coefficients are given. A
     session that read nothing back passes. As `data_of` holds a pool's
-    sessions, and `data_run.answered_alone` a call's."""
+    sessions, of their own seeds, and a call simulated in process its
+    session's every seed (ledare/spec/measurements/framework/sessions.py)."""
     if not session.read_back:
         return
     if cells is None:
@@ -199,7 +202,7 @@ def check_read_back(
         found = readback.checked(
             raw,
             session.read_back,
-            [session.seed],
+            [session.seed] if seeds is None else list(seeds),
             session.mismatch_models,
             scales,
             cells(),

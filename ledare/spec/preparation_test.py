@@ -1087,7 +1087,7 @@ class StagesTest(unittest.TestCase):
         patch(
             "ledare.pdk.pdk.mismatch_root", return_value=Path("/mismatch_models")
         ).start()
-        patch("ledare.spec.stages._ngspice", return_value=("ngspice", {})).start()
+        patch("ledare.sim.kernel.ngspice", return_value=("ngspice", {})).start()
         self.simulated: list[tuple[session_pb2.SessionRequest, Path]] = []
 
         def execute(

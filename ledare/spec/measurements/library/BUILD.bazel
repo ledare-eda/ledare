@@ -435,6 +435,7 @@ py_test(
         ":comparator_cycles_program",
         ":comparator_offset_program",
         ":regeneration_offset_program",
+        "//third_party/ngspice",
     ],
     deps = [
         ":comparator_cycles_py_pb2",
@@ -449,7 +450,6 @@ py_test(
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/sim:kernel_lib",
-        "//ledare/sim:simulator",
         "//ledare/spec:conditions",
         "//ledare/spec:preparation_py_pb2",
         "//ledare/spec/measurements",
@@ -489,6 +489,8 @@ py_test(
         ":operating_point_program",
         ":output_noise_program",
         ":switched_capacitor_step_program",
+        "//ledare/pdk:cell_devices",
+        "//third_party/ngspice",
     ],
     deps = [
         ":amplifier_offset_py_pb2",
@@ -510,7 +512,6 @@ py_test(
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/sim:kernel_lib",
-        "//ledare/sim:simulator",
         "//ledare/sim/compile:compile_py_pb2",
         "//ledare/spec:conditions",
         "//ledare/spec/measurements",

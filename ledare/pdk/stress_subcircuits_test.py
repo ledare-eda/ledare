@@ -50,10 +50,12 @@ from ledare.pdk import model_cards, pdk_pb2, section_files, stress_estimates
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
-from ledare.sim import stress
+from ledare.sim import session_cache, stress
 from ledare.sim.mismatch import Unit, Units
-from ledare.sim.netlister import NetlistError
 from ledare.spec.conditions import Condition, _monte_carlo_conditions, nominal
+from ledare.spec.measurements.framework.measured import analysed
+from ledare.spec.measurements.measurement_type import Op
+from ledare.spec.measurements.protocol import ProtocolError
 
 _PDKS = ("gf180mcuD", "sky130A")
 # The short diffusion, in nm.
@@ -81,8 +83,8 @@ def _subcircuits(
 
 def _decks(pdk: pdk_lib.Pdk) -> Iterator[tuple[str, list[str]]]:
     """Each deck that the descriptor makes, by its corners, and the files
-    that it includes from a copy of the models, as the simulator includes
-    them (ledare/sim/simulator.py)."""
+    that it includes from a copy of the models, as the deck compiler
+    includes them (ledare/sim/compile/deck.rs)."""
     simulation = pdk.descriptor.simulation
     for corner in simulation.corners:
         for passives in corner.passive_corners:
@@ -215,7 +217,12 @@ def _currents(
             bench.add(f"VG{name}", parts.vsource(drops[name]), p="g", n=gate)
         bench.add(f"V{name}", parts.vsource(vdd / 2), p=f"d_{name}", n="gnd")
         bench.add(name, finger, d=f"d_{name}", g=gate, s=rail, b=rail)
-    result = condition._simulator.op(bench.build("stress", [ground("gnd")]))
+    (result,) = analysed(
+        bench.build("stress", [ground("gnd")]),
+        [Op()],
+        condition,
+        execute=session_cache.execute,
+    )
     return {name: abs(result.scalar_i(f"V{name}")) for name in fingers}
 
 
@@ -247,6 +254,16 @@ def _statistical(pdk: pdk_lib.Pdk) -> pdk_lib.Pdk:
     (library,) = typical.libs
     library.section = "statistical"
     return pdk_lib.Pdk(descriptor)
+
+
+def setUpModule() -> None:
+    """The samples of a Monte Carlo session share its result, which the
+    first of them to ask simulates, as a pool simulates each session once
+    (ledare/sim/session_cache.py): `_currents` simulates through it."""
+    directory = tempfile.TemporaryDirectory()
+    unittest.addModuleCleanup(directory.cleanup)
+    session_cache.share(Path(directory.name))
+    unittest.addModuleCleanup(session_cache.share, None)
 
 
 class StressSubcircuitsTest(unittest.TestCase):
@@ -385,7 +402,7 @@ class StressSubcircuitsTest(unittest.TestCase):
                     self.assertAlmostEqual(share / whole, _SHARE, delta=0.1)
         for cell, finger in unscaled.items():
             with self.subTest(cell=cell, case="unscaled"):
-                with self.assertRaisesRegex(NetlistError, "without a scale"):
+                with self.assertRaisesRegex(ProtocolError, "without a scale"):
                     _currents(condition, {cell: finger})
 
     def test_a_finger_with_the_estimate_keeps_its_mismatch(self) -> None:
