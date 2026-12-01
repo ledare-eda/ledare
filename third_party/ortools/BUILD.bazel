@@ -8,11 +8,10 @@ load(":native.bzl", "NATIVE", "native_test")
 
 package(default_package_metadata = ["//LICENSES:apache_2_0"])
 
-# The patches that MODULE.bazel's archive_override of OR-Tools applies.
+# The patches that MODULE.bazel's OR-Tools archive applies.
 exports_files([
     "deterministic_time_order.patch",
     "lp_solution_assumptions.patch",
-    "module.patch",
     "protobuf_33.patch",
 ])
 
