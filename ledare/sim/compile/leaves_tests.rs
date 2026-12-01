@@ -387,7 +387,7 @@ fn float_spelling_edge_cases_negative_zero_subnormals_boundaries_and_ties() {
         gradient::shifted(&g_sub, &sub_place, "X0", nodes, None, None).lines,
         vec![format!(
             "VX0_gradient g X0_gradient_gate DC {}",
-            python_format::float_repr(expected_sub)
+            ledare_words::float(expected_sub)
         )]
     );
 
@@ -885,7 +885,7 @@ fn apply_stress_and_count_mosfets_match_spice_writer() {
         }]
     );
 
-    // apply_stress with -0.0 preserves signed zero in float_repr.
+    // apply_stress with -0.0 preserves signed zero in ledare_words::float.
     let mut cards_neg0: Vec<Vec<String>> = spice.cards().map(|c| c.words.clone()).collect();
     stress::apply_stress(
         "inverter",

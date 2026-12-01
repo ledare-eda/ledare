@@ -454,7 +454,7 @@ pub fn one_line(entry: &Golden) -> String {
                 out.push_str("bbox { ");
                 for (name, value) in [("x0", b.x0), ("y0", b.y0), ("x1", b.x1), ("y1", b.y1)] {
                     if let Some(value) = value {
-                        let _ = write!(out, "{name}: {} ", python_format::float_repr(value));
+                        let _ = write!(out, "{name}: {} ", ledare_words::float(value));
                     }
                 }
                 out.push_str("} ");
@@ -765,7 +765,7 @@ impl Tokenizer {
     /// reads as the same.
     fn float(&mut self) -> Result<f64, ParseError> {
         let Some(value) = (self.token.parse::<f64>().ok())
-            .filter(|value| python_format::float_repr(*value) == self.token)
+            .filter(|value| ledare_words::float(*value) == self.token)
         else {
             return Err(self.unwritten(format!(
                 "the float {}: it holds one as Python's repr writes it",
@@ -1536,7 +1536,7 @@ fn scalar(kind: SingularKind, value: ValueRef<'_>) -> String {
         ValueRef::I64(value) => value.to_string(),
         ValueRef::U32(value) => value.to_string(),
         ValueRef::U64(value) => value.to_string(),
-        ValueRef::F64(value) => python_format::float_repr(value),
+        ValueRef::F64(value) => ledare_words::float(value),
         ValueRef::F32(value) => {
             if value.is_nan() {
                 return "nan".to_owned();
@@ -1549,7 +1549,7 @@ fn scalar(kind: SingularKind, value: ValueRef<'_>) -> String {
                 })
                 .find(|rounded| *rounded as f32 == value)
                 .expect("nine significant digits read back as any float");
-            python_format::float_repr(shortest)
+            ledare_words::float(shortest)
         }
         ValueRef::String(value) => format!("\"{}\"", escaped(value)),
         ValueRef::Bytes(value) => format!("\"{}\"", escaped_bytes(value)),

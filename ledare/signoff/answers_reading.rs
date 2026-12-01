@@ -25,7 +25,7 @@ use drc_report_rust_proto::ledare::{AntennaViolation, DrcDeck, DrcReport, DrcRul
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use listing::{Dict, Taken};
 use pdk_rust_proto::ledare::DeckRules;
-use python_format::{float_repr, format_fixed, format_g, format_general, is_space, true_divide};
+use python_format::{format_fixed, format_g, format_general, is_space, true_divide};
 use report_rust_proto::ledare::{SignoffFinding, SignoffReport};
 
 #[cfg(test)]
@@ -480,7 +480,7 @@ fn rounded(value: f64) -> Result<String, Raised> {
 
 /// `{x}` of an `at_most`: its float's repr, or None.
 fn pinned(at_most: Option<f64>) -> String {
-    at_most.map_or("None".to_string(), float_repr)
+    at_most.map_or("None".to_string(), ledare_words::float)
 }
 
 /// A key of a hazard and an item, as a tuple of the two keys a dict: the

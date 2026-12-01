@@ -4,7 +4,8 @@
 """Tests python_format.rs's formats of a float against Python itself, as
 the Rust that takes the place of a check's Python writes its words with
 them: "g", ".{precision}g" at each precision that Ledare's words take and
-beyond, and `repr`, of a seeded corpus of thousands of doubles of every
+beyond, and a float in Ledare's words (words.rs), which Python's `repr`
+spells alike, of a seeded corpus of thousands of doubles of every
 magnitude, the subnormals among them, of the decimal ties that a format
 rounds at, of the bounds where "g" changes form, and of -0.0, the
 infinities and NaN."""
@@ -75,7 +76,7 @@ def _corpus() -> list[float]:
 class FormatTest(unittest.TestCase):
     def test_as_python_writes_each(self) -> None:
         """Each double of the corpus as Python's "g", each ".{n}g" from 1
-        to 17, and `repr` write it."""
+        to 17, and `repr` write it, the last as Ledare's words spell it."""
         corpus = _corpus()
         self.assertGreater(len(corpus), 4000)
         for value in corpus:
@@ -86,7 +87,7 @@ class FormatTest(unittest.TestCase):
                         _python_format.format_general(value, precision),
                         f"{value:.{precision}g}",
                     )
-                self.assertEqual(_python_format.float_repr(value), repr(value))
+                self.assertEqual(_python_format.float(value), repr(value))
         # A precision of 0 writes one digit, as Python's does.
         self.assertEqual(_python_format.format_general(2.5, 0), f"{2.5:.0g}")
 

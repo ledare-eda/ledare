@@ -4,16 +4,11 @@
 //! Python's own formats and divisions, as Ledare's Rust writes the words
 //! and computes the floats that its Python did, the layout's and the spec
 //! framework's alike: a float as the formats "g", ".{precision}g", "f" and
-//! "%" write it, with or without "+", and as `repr` writes it
-//! (`float_repr`), a str as `repr` writes it, a str's lines as
-//! `str.splitlines` splits them, a character that `str.isspace` counts a
-//! space, and an int divided by an int as Python's `/` divides them,
-//! correctly rounded.
-
-#[path = "python_format_float.rs"]
-mod float;
-
-pub use float::repr as float_repr;
+//! "%" write it, with or without "+", a str as `repr` writes it, a str's
+//! lines as `str.splitlines` splits them, a character that `str.isspace`
+//! counts a space, and an int divided by an int as Python's `/` divides
+//! them, correctly rounded. A float in Ledare's words is the crate
+//! `ledare_words`'s.
 
 /// `value` as Python's format of it with "g" writes it: six significant
 /// digits, without trailing zeros, in an exponent's form below 1e-4 or from

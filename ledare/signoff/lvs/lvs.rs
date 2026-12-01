@@ -326,7 +326,7 @@ fn diode_line(line: &str, spice: &DiodeSpice) -> Result<String, Raised> {
     let flush = |written: &mut String, word: &str| match parameter(word) {
         Some((name, _)) if found.contains_key(&lower(name)) => {
             let value = found[&lower(name)];
-            written.push_str(&format!("{name}={}", python_format::float_repr(value)));
+            written.push_str(&format!("{name}={}", ledare_words::float(value)));
         }
         _ => written.push_str(word),
     };

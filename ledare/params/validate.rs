@@ -261,7 +261,7 @@ pub fn format_f64_number(value: f64) -> String {
         }
         return format!("{value:.0}");
     }
-    python_format::float_repr(value)
+    ledare_words::float(value)
 }
 
 fn is_bounded_scalar(st: ScalarType) -> bool {

@@ -45,6 +45,7 @@ rust_library(
     visibility = ["//ledare/layout/golden:__subpackages__"],
     deps = [
         "//ledare:python_format_rust",
+        "//ledare:words_rust",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:golden_rust_proto",
         "@crates//:buffa",

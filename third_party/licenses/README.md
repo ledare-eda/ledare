@@ -145,7 +145,7 @@ a test generates from the interpreter, and translate none of its code:
 - [cpython/shutil_tests.rs](../cpython/shutil_tests.rs) exercises the Rust
   port's diagnostics, copied bytes and sendfile offsets. The expectations for
   sendfile failures come from a local probe of CPython 3.12.12's copy behavior.
-- ledare/python_format_float.rs: a float's `repr`, the shortest digits that read
+- ledare/words.rs: a float in Ledare's words, the shortest digits that read
   back, as CPython's `_Py_dg_dtoa` gives them, by Rust's own conversion, laid
   out by the rules of pystrtod.c's `format_float_short`, written anew.
 - ledare/signoff/table/python_round.rs: Python's `round` of a float to a place,

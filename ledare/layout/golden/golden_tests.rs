@@ -281,7 +281,7 @@ fn a_golden_file_is_read_in_the_forms_that_it_is_written_in() {
     ] {
         let read = parse(&format!("entries {{ drawn {{ bbox {{ x0: {value} }} }} }}")).unwrap();
         let x0 = facts(&read[0]).bbox.as_option().unwrap().x0.unwrap();
-        assert_eq!(python_format::float_repr(x0), value);
+        assert_eq!(ledare_words::float(x0), value);
     }
 }
 

@@ -339,7 +339,11 @@ port.
    with the cell model's port (Decided 3). It waits.
 4. **The float repr and the str repr, by Decided 1 and 2:**
    - **4a.** The float's format renamed as Ledare's, out of `python_format`;
-     every byte stays.
+     every byte stays. Done: the crate `ledare_words` (ledare/words.rs,
+     `//ledare:words_rust`), its `float` in the place of `float_repr`, which its
+     19 callers outside tests, the probe, the tests and the `_python_format`
+     binding call; python_format_test.py holds it to Python's `repr`, which
+     spells a float alike.
    - **4b.** The str's quoting switched to Ledare's, the printable table,
      `_placement.repr` and its test deleted; its outputs re-recorded and shown
      changed only in the spellings that differ, and in the order of the rows'

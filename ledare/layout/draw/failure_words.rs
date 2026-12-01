@@ -34,9 +34,7 @@ use graph_rust_proto::ledare::routing::SpatialOrder;
 use graph_rust_proto::ledare::routing::spatial_order::Direction;
 use num_bigint::{BigInt, Sign};
 use placement_rust_proto::ledare::rows::{Declarations, DeclaredRow, StatedGap, declared_row};
-use python_format::{
-    float_repr, format_fixed, format_g, format_general, is_space, repr, splitlines,
-};
+use python_format::{format_fixed, format_g, format_general, is_space, repr, splitlines};
 use results::{Room, Undetermined};
 use std::collections::{HashMap, HashSet};
 use work::{Call, Limit, Limited, Pass, Spent};
@@ -164,7 +162,7 @@ pub fn positional(numeral: &str) -> String {
 /// `units` as the shortest decimal that reads back as it, without an
 /// exponent (failures.py's `exact`).
 pub fn exact(units: f64) -> String {
-    positional(&float_repr(units))
+    positional(&ledare_words::float(units))
 }
 
 /// `units` to four significant digits, without an exponent (failures.py's

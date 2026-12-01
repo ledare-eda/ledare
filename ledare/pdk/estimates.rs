@@ -32,7 +32,7 @@ use estimate_part_rust_proto::ledare::estimate_part::Fills;
 use estimate_part_rust_proto::ledare::{DiffusionStress, EstimatePart, Firmness};
 use pdk_rust_proto::ledare::Pdk;
 use pdk_rust_proto::ledare::mismatch_cell::Form;
-use python_format::{float_repr, repr};
+use python_format::repr;
 
 /// Why what a block takes of Ledare's estimates can't be dealt.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -265,7 +265,7 @@ pub fn taken_figure(name: &str, value: f64) -> Result<(), Error> {
     }
     Err(Error::Estimate(format!(
         "{name}'s own figure is {}, not above 0",
-        float_repr(value)
+        ledare_words::float(value)
     )))
 }
 

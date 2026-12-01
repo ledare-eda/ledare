@@ -278,7 +278,7 @@ pub fn in_netlist_units(spice: &Spice, pdk: &Pdk) -> Result<Spice, Raised> {
             match (factors.get(name), value_of(name)) {
                 (Some(&factor), Some(value)) => {
                     let divided = net_names::number(value, 0)? / factor as f64;
-                    words.push(format!("{name}={}", python_format::float_repr(divided)));
+                    words.push(format!("{name}={}", ledare_words::float(divided)));
                 }
                 // A word of a factor's name that no parameter gives: the
                 // KeyError of `values[name]`.

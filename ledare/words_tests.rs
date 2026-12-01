@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Python's `repr` of floats at each turn of its layout;
-//! expectations_extension_test holds it to the interpreter's on many
+//! A float in Ledare's words at each turn of its layout; python_format_test
+//! holds it to Python's `repr`, which spells a float alike, on many
 //! doubles, and text_format_python_test on random reports.
 
 use super::*;
@@ -26,7 +26,7 @@ fn fixed_between_a_ten_thousandth_and_ten_to_the_sixteenth() {
         // ...456.75, a tie of .7 and .8 that the even takes.
         (1234567890123456.0 + 0.75, "1234567890123456.8"),
     ] {
-        assert_eq!(repr(value), written, "{value:?}");
+        assert_eq!(float(value), written, "{value:?}");
     }
 }
 
@@ -43,31 +43,31 @@ fn an_exponent_below_a_ten_thousandth_and_from_ten_to_the_sixteenth() {
         (5e-324, "5e-324"),
         (-1e-300, "-1e-300"),
     ] {
-        assert_eq!(repr(value), written, "{value:?}");
+        assert_eq!(float(value), written, "{value:?}");
     }
 }
 
 #[test]
 fn of_two_shortest_that_tie_the_even() {
     // ...166.25 is as near ...166.2 as ...166.3, both of which read back
-    // as it: Python writes the even, where Rust's shortest form rounds up.
+    // as it: the even is written, where Rust's shortest form rounds up.
     assert_eq!(
         format!("{:e}", 2227192530308166.0 + 0.25),
         "2.2271925303081663e15"
     );
-    assert_eq!(repr(2227192530308166.0 + 0.25), "2227192530308166.2");
-    assert_eq!(repr(2227192530308166.0 + 0.75), "2227192530308166.8");
-    assert_eq!(repr(-(2227192530308166.0 + 0.25)), "-2227192530308166.2");
+    assert_eq!(float(2227192530308166.0 + 0.25), "2227192530308166.2");
+    assert_eq!(float(2227192530308166.0 + 0.75), "2227192530308166.8");
+    assert_eq!(float(-(2227192530308166.0 + 0.25)), "-2227192530308166.2");
     // 2**-25: ...3125 is as near ...312 as ...313, in an exponent's form.
     assert_eq!(format!("{:e}", 2f64.powi(-25)), "2.9802322387695313e-8");
-    assert_eq!(repr(2f64.powi(-25)), "2.9802322387695312e-08");
+    assert_eq!(float(2f64.powi(-25)), "2.9802322387695312e-08");
 }
 
 #[test]
-fn infinities_and_nan_as_python_names_them() {
-    assert_eq!(repr(f64::INFINITY), "inf");
-    assert_eq!(repr(f64::NEG_INFINITY), "-inf");
-    assert_eq!(repr(f64::NAN), "nan");
-    // Python writes no sign of a NaN.
-    assert_eq!(repr(-f64::NAN), "nan");
+fn infinities_and_nan_by_their_names() {
+    assert_eq!(float(f64::INFINITY), "inf");
+    assert_eq!(float(f64::NEG_INFINITY), "-inf");
+    assert_eq!(float(f64::NAN), "nan");
+    // No sign of a NaN.
+    assert_eq!(float(-f64::NAN), "nan");
 }

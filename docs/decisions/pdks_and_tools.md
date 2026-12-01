@@ -2325,66 +2325,67 @@ units are one library in Rust, ..."); `ledare.spec._expectations`
 spec.py imports, an extension of its own, as the checks' statistics are neither
 the layout's nor units', so that checks don't import the layout's `_core`, and
 which links its own copy of the crate `quantity`, whose units a statistic's
-samples convert in, as `_core` does, and of the layout's crates `python_format`
-alone, Python's formats, one crate, which the layout's crates and the spec
-framework's read; `ledare.pdk._estimates` (//ledare/pdk:estimates_extension),
-what a block takes of Ledare's estimates, how a Monte Carlo sample's netlist
-deals them and the words in which a passive unit's spread rests on one, the
-crate `estimates`, their one implementation, which the spec checks' words share
-and sign-off's Rust planner is to link directly, so that a spec check's pool and
-the symmetry calibration can't take a block's choices differently, an extension
-of its own, private to its package, which only ledare/pdk/estimates.py imports,
-so that its importers, the spec checks' block under test and the sweep among
-them, load no other's, and which links the part of an estimate that programs
-read alone (proposals/done/measurement_api.md, "Passive units' estimates");
+samples convert in, as `_core` does, and of the layout's crates `python_format`,
+Python's formats, and `ledare_words`, a float in Ledare's words, alone, which
+the layout's crates and the spec framework's read; `ledare.pdk._estimates`
+(//ledare/pdk:estimates_extension), what a block takes of Ledare's estimates,
+how a Monte Carlo sample's netlist deals them and the words in which a passive
+unit's spread rests on one, the crate `estimates`, their one implementation,
+which the spec checks' words share and sign-off's Rust planner is to link
+directly, so that a spec check's pool and the symmetry calibration can't take a
+block's choices differently, an extension of its own, private to its package,
+which only ledare/pdk/estimates.py imports, so that its importers, the spec
+checks' block under test and the sweep among them, load no other's, and which
+links the part of an estimate that programs read alone
+(proposals/done/measurement_api.md, "Passive units' estimates");
 `ledare.spec._reports` (//ledare/spec:reports_extension), the expectation core's
 part of a report, its summaries and its text, which reports.py imports, an
 extension of its own so that what carries spec.py carries none of
 spec_report.proto's messages, which it links with pdk.proto's and
 lvs_report.proto's, and their descriptors, of which buffa-descriptor's
-reflection writes the text, with its own copy of `python_format` (a test's own,
-`ledare.spec._text_format_testing`, writes the text of any descriptors'
-message); `ledare.spec._reading` (//ledare/spec:reading_extension), the merge of
-a check's shards and the words in which the spec test and the tables describe a
-report, which reading.py imports, with its own copies of `quantity` and
-`python_format`, so that the runner, which writes reports, carries nothing of
-how they are read (specs.md, "The expectation core is the crate `expectations`,
-..."); `ledare.signoff._flat_devices` (//ledare/signoff:flat_devices_extension),
-each device of a block at every level by its flat name, the crate
-`signoff_devices`' walk, which the readings' programs walk a block by and
-flat_devices.py wraps for the sign-off checks' fixtures and tests, an extension
-of its own, private to its package, so that they load no check's program's
-crates; `ledare.spec._readback` (//ledare/spec:readback_extension), the check of
-what ngspice read back of Ledare's estimate of each finger's stress, the
-runner's crate's `readback`, by which a pool's rounds and the sign-off checks'
-prepared sessions hold a session, and which preparation.py wraps for the
-sessions simulated in process, an extension of its own, private to its package,
-not the sweep's `_runner`, so that the loop of a pool's stages and a test's
-calls load none of the runner's other steps, and which links the runner's crate
-whole, as `_runner` does, the check being a module of it, so that the runner's
-tools stay as they are; and `ledare.sim.compile._subcircuits`
-(//ledare/sim/compile:subcircuits_extension), a layout's reference netlist by
-the deck compiler's writer of SPICE, which subcircuits.py wraps for
-ledare/layout/dummies.py, an extension of its own, not the measurement
-framework's `_compile`, which brings the measurement protocol with it, so that a
-layout's LVS in process carries nothing of the measurements (layout_library.md,
-"A layout's reference netlist, ..."). The second links its own copy of the
-first's crates that it reads, as `_core` does of the crate `quantity`, by which
-`tech` reads the PDK's electromigration figures ("A current limit's figures are
-of the dimension of its layer's kind, ..."), and no Rust value crosses between
-any two. *Rejected:* nanobind (the code behind it is Rust, as the Stick front
-end is, which reads the rows' crates too); PyO3 from crate_universe (its build
-scripts would need the annotations that the module's own crates carry); stubs
-written by hand, with a test that holds them to the extension (stubgen's are
-what the extension defines, its doc comments among them); an unoptimized
-extension in a fastbuild build (the rules and the spacing are called often and
-in small pieces); one extension (the lowering's records would carry the
-placement, a spec the layout's core, block code the report's messages, and the
-runner how reports are read); the read-back's check moved into a crate of its
-own, which `_readback`, the runner and the sign-off readers would each link
-(moving it would change the runner's and the sign-off readers' binaries, and
-rerun every pool's planning and reading actions); the expectation core in
-`_quantity` (the quantities' package depends on no other of Ledare's, as
+reflection writes the text, with its own copies of `python_format` and
+`ledare_words` (a test's own, `ledare.spec._text_format_testing`, writes the
+text of any descriptors' message); `ledare.spec._reading`
+(//ledare/spec:reading_extension), the merge of a check's shards and the words
+in which the spec test and the tables describe a report, which reading.py
+imports, with its own copies of `quantity` and `python_format`, so that the
+runner, which writes reports, carries nothing of how they are read (specs.md,
+"The expectation core is the crate `expectations`, ...");
+`ledare.signoff._flat_devices` (//ledare/signoff:flat_devices_extension), each
+device of a block at every level by its flat name, the crate `signoff_devices`'
+walk, which the readings' programs walk a block by and flat_devices.py wraps for
+the sign-off checks' fixtures and tests, an extension of its own, private to its
+package, so that they load no check's program's crates; `ledare.spec._readback`
+(//ledare/spec:readback_extension), the check of what ngspice read back of
+Ledare's estimate of each finger's stress, the runner's crate's `readback`, by
+which a pool's rounds and the sign-off checks' prepared sessions hold a session,
+and which preparation.py wraps for the sessions simulated in process, an
+extension of its own, private to its package, not the sweep's `_runner`, so that
+the loop of a pool's stages and a test's calls load none of the runner's other
+steps, and which links the runner's crate whole, as `_runner` does, the check
+being a module of it, so that the runner's tools stay as they are; and
+`ledare.sim.compile._subcircuits` (//ledare/sim/compile:subcircuits_extension),
+a layout's reference netlist by the deck compiler's writer of SPICE, which
+subcircuits.py wraps for ledare/layout/dummies.py, an extension of its own, not
+the measurement framework's `_compile`, which brings the measurement protocol
+with it, so that a layout's LVS in process carries nothing of the measurements
+(layout_library.md, "A layout's reference netlist, ..."). The second links its
+own copy of the first's crates that it reads, as `_core` does of the crate
+`quantity`, by which `tech` reads the PDK's electromigration figures ("A current
+limit's figures are of the dimension of its layer's kind, ..."), and no Rust
+value crosses between any two. *Rejected:* nanobind (the code behind it is Rust,
+as the Stick front end is, which reads the rows' crates too); PyO3 from
+crate_universe (its build scripts would need the annotations that the module's
+own crates carry); stubs written by hand, with a test that holds them to the
+extension (stubgen's are what the extension defines, its doc comments among
+them); an unoptimized extension in a fastbuild build (the rules and the spacing
+are called often and in small pieces); one extension (the lowering's records
+would carry the placement, a spec the layout's core, block code the report's
+messages, and the runner how reports are read); the read-back's check moved into
+a crate of its own, which `_readback`, the runner and the sign-off readers would
+each link (moving it would change the runner's and the sign-off readers'
+binaries, and rerun every pool's planning and reading actions); the expectation
+core in `_quantity` (the quantities' package depends on no other of Ledare's, as
 measurement.proto's messages would make it); a wheel built outside Bazel, by
 maturin.
 

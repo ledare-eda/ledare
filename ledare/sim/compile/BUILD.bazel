@@ -101,6 +101,7 @@ rust_library(
         ":probed",
         ":session_buffa_proto",
         "//ledare:python_format_rust",
+        "//ledare:words_rust",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:external_spice_rust",

@@ -663,7 +663,7 @@ fn length_nm(length: &units_rust_proto::ledare::Length, block: &str) -> Result<N
             if (scaled - rounded).abs() > 1e-6 {
                 return Err(value(format!(
                     "{} um is not a whole number of nanometers",
-                    python_format::float_repr(um)
+                    ledare_words::float(um)
                 )));
             }
             Ok(if (-BEYOND..BEYOND).contains(&rounded) {
