@@ -1478,15 +1478,33 @@ py_library(
 )
 
 # Each device of a block at every level, by its name in its flat netlist
-# (flat_devices.py), of which the fixtures and the tests make up readings.
+# (flat_devices.py), of which the fixtures and the tests make up readings:
+# the readings' programs' own walk, `signoff_devices::flat_devices`, through
+# its extension.
 py_library(
     name = "flat_devices",
     srcs = ["flat_devices.py"],
     deps = [
-        "//ledare/circuit",
+        ":flat_devices_extension",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:names",
         "//ledare/schematic",
+    ],
+)
+
+# The devices' walk's own extension, `ledare.signoff._flat_devices`, which
+# only flat_devices.py imports, so that the fixtures and the tests load no
+# check's program's crates (decisions/pdks_and_tools.md, "Ledare's Rust
+# reaches Python through PyO3 extensions, ...").
+pyo3_module(
+    name = "flat_devices_extension",
+    srcs = ["flat_devices_extension.rs"],
+    module = "_flat_devices",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":readings_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/signoff/voltages:devices_rust",
+        "@crates//:buffa",
     ],
 )
 
