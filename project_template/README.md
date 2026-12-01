@@ -7,6 +7,14 @@ host-installed EDA tools are required.
 
 ## Quick-start guide
 
+### Install an agentic coding tool
+
+This step is not required by Ledare itself, but is used in the walkthrough
+below. [T3 Code](https://t3.codes) can display HTML documents inline in its chat
+view, which pairs nicely with Ledare's interactive HTML viewers for schematics,
+layouts, simulation results, and sign-off reports. Command-line agents such as
+Claude Code (`claude`) also work well.
+
 ### Install Bazelisk
 
 Install [Bazelisk](https://github.com/bazelbuild/bazelisk), which automatically
@@ -35,14 +43,6 @@ startup --max_idle_secs=1800
 Bazel does not automatically clean up per-worktree caches or shut down
 per-worktree servers. When a worktree is no longer used, clean up its cache
 (`bazel clean --expunge`) and shut down its Bazel server (`bazel shutdown`).
-
-### Install an agentic coding tool
-
-This step is not required by Ledare itself, but is used in the walkthrough
-below. [T3 Code](https://t3.codes) can display HTML documents inline in its chat
-view, which pairs nicely with Ledare's interactive HTML viewers for schematics,
-layouts, simulation results, and sign-off reports. Command-line agents such as
-Claude Code (`claude`) also work well.
 
 ### Set up the project directory
 
