@@ -1849,6 +1849,10 @@ every file has an upstream author or the same licence.
 `tools/lint`.** They are maintained together with the repository's own checks.
 `third_party/lint` holds the upstream `rules_lint` patches.
 
+**The project template's `.bazelversion` matches Ledare's pin byte for byte.** A
+checked-in copy travels with the template and works in a project of its own. The
+lint build compares the two files so a version bump updates both pins.
+
 **Linux x86-64 and macOS ARM64 use pinned LLVM 23.1.5; other hosts keep LLVM
 22.1.8.** The macOS 27 SDK's TAPI files contain `arm64e.x1` entries, which LLVM
 22's `ld64.lld` rejects before it can link even Rust's process wrapper or
