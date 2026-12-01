@@ -1,0 +1,7 @@
+*_golden.txtpb rules-lint-ignored
+*.stk gitlab-language=python linguist-language=Python -linguist-detectable
+*.bench gitlab-language=python linguist-language=Python -linguist-detectable
+*.spec gitlab-language=python linguist-language=Python -linguist-detectable
+*.schi gitlab-language=python linguist-language=Python -linguist-detectable
+*.star gitlab-language=python linguist-language=Starlark
+*.binpb binary
