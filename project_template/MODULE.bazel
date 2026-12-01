@@ -6,7 +6,7 @@ git_override(
     # It is strongly recommended to pin a specific `commit = "..."` instead of
     # tracking a moving branch so builds stay reproducible.
     branch = "main",
-    remote = "git@github.com:ledare-eda/ledare.git",
+    remote = "https://github.com/ledare-eda/ledare.git",
 )
 
 # A source view includes files that no BUILD target references, across package

@@ -67,8 +67,7 @@ LEDARE_COMMIT="$(git ls-remote https://github.com/ledare-eda/ledare.git refs/hea
 ```
 
 You can also update `module(name = "my_project")` in `MODULE.bazel` to your own
-project name. If you do not have GitHub SSH keys configured, change `remote` in
-`MODULE.bazel` to `https://github.com/ledare-eda/ledare.git`.
+project name.
 
 ### Build an example block
 
@@ -81,8 +80,8 @@ claude --model opus <<'EOC'
 Please build a Ledare block for a diode-loaded common-source amplifier for the
 GF180 PDK, including a schematic, spec, test bench, and layout. Target 10 dB of
 gain, as well as other reasonable specs for the block. Save the files under
-`blocks/diode_amp`. Once the block is complete and passes all spec and sign-off
-rules, show me the result in an HTML view.
+`diode_amp/`. Once the block is complete and passes all spec and sign-off rules,
+show me the result in an HTML view.
 EOC
 ```
 
