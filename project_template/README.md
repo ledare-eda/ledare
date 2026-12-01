@@ -81,11 +81,9 @@ your project directory):
 
 ```sh
 claude --model opus "$(cat <<'EOC'
-Please build a Ledare block for a diode-loaded common-source amplifier for the
-GF180MCU PDK, including a schematic, spec, test bench, and layout. Target 10 dB
-of gain, as well as other reasonable specs for the block. Save the files under
-`diode_amp/`. Once the block is complete and passes all spec and sign-off rules,
-show me the result in an HTML view.
+Please build a Ledare block for a source-degenerated, diode-loaded common-source amplifier for the GF180MCU PDK, including a schematic, spec, test bench, and layout. Target 10 dB of small-signal voltage gain, good linearity, and other reasonable specs for the block. Assume a DC-biased input signal.
+
+Save the files under degenerated_amp/. Once the block is complete and passes all spec and sign-off rules, show me the result in an HTML view.
 EOC
 )"
 ```
