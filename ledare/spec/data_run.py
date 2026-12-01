@@ -35,21 +35,16 @@ from typing import Any, TypeVar
 from google.protobuf.message import Message
 
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import stress_estimates
 from ledare.quantity.quantity import value_in
 from ledare.sim import session_cache
 from ledare.sim.compile import compile_pb2
-from ledare.sim.simulator import _ngspice
-from ledare.spec import _runner, data_spec_pb2, preparation, spec_report_pb2, stages
+from ledare.spec import _runner, data_spec_pb2, spec_report_pb2, stages
 from ledare.spec.conditions import nominal
 from ledare.spec.dut import dut_pb2
 from ledare.spec.measurements import description_pb2, program, protocol_pb2
+from ledare.spec.measurements.framework import sessions
 from ledare.spec.measurements.framework.compile_rust import compile_bytes
-from ledare.spec.measurements.framework.decode import (
-    bound_probes,
-    fixture_view,
-    simulation_result,
-)
+from ledare.spec.measurements.framework.decode import bound_probes, fixture_view
 from ledare.spec.measurements.measurement_type import MeasurementType
 from ledare.spec.measurements.protocol import pack, unpack
 from ledare.spec.preparation_pb2 import WorkflowState
@@ -256,8 +251,8 @@ def answered_alone(
     alone, unmerged, through the run's session cache with the models that
     its session takes (`PreparedSession.mismatch_models`), and held, as the
     pool holds it, to what ngspice read back of Ledare's estimate of each
-    finger's stress, by the PDK's coefficients of it
-    (`preparation.check_read_back`); or the error that its plan, an advance
+    finger's stress, by the PDK's coefficients of it, of every seed that its
+    session simulated (`sessions.simulated`); or the error that its plan, an advance
     or its extraction gives. So a script or a test runs a bench's instance
     as a spec's test calls it, or with its parameters changed, without the
     spec's expectations or a pool's merging. Raises
@@ -282,7 +277,6 @@ def answered_alone(
 
     planned = _compile(requests).responses
     answered = {response.id: response for response in planned}
-    ngspice, environment = _ngspice()
     by_id = {request.id: request for request in requests.requests}
 
     def simulated(
@@ -290,43 +284,16 @@ def answered_alone(
         response: protocol_pb2.Response,
     ) -> list[protocol_pb2.SimulationResult]:
         """The decoded results of `response`'s planned simulations, in their
-        order."""
-        stressed = [
-            simulation.stressed
-            for simulation in response.planned.simulations
-            if simulation.HasField("stressed")
-        ]
-        fixture = compile_inputs.fixtures[request.fixture]
-        descriptor = compile_inputs.pdk if compile_inputs.HasField("pdk") else None
-        results = []
-        for simulation in response.planned.simulations:
-            result = session_cache.execute(
-                simulation.request,
-                pdk_lib.mismatch_root(pdk)
-                if simulation.session.mismatch_models
-                else pdk_lib.models_root(pdk),
-                ngspice,
-                environment,
-                timeout=timeout,
-            )
-            # As the pool holds a session before a measurement reads it.
-            preparation.check_read_back(
-                simulation.session,
-                stressed,
-                {wave.name: wave.raw for wave in result.waveforms},
-                lambda: stress_estimates.coefficients(pdk),
-                response.id,
-            )
-            results.append(
-                simulation_result(
-                    simulation.session,
-                    result,
-                    fixture,
-                    descriptor,
-                    simulation.probes,
-                )
-            )
-        return results
+        order, each simulated alone through the run's session cache."""
+        return sessions.simulated(
+            response.planned.simulations,
+            compile_inputs.fixtures[request.fixture],
+            pdk,
+            compile_inputs.pdk if compile_inputs.HasField("pdk") else None,
+            response.id,
+            execute=session_cache.execute,
+            timeout=timeout,
+        )
 
     def called(request: protocol_pb2.Request) -> protocol_pb2.Response:
         """The compiled response to an advance `request`, alone, by a fresh

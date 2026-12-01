@@ -1,24 +1,35 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Monte Carlo simulation through conditions, on GF180MCU (fast to simulate)."""
+"""Monte Carlo simulation through conditions, on GF180MCU (fast to
+simulate): each sample compiled by the deck compiler (ledare/sim/compile)
+in its session, and simulated by the solver."""
 
 from __future__ import annotations
 
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 from ledare.circuit import circuit_pb2
 from ledare.parallel import map_conditions
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
-from ledare.sim import simulator as simulation
+from ledare.sim import kernel, session_cache
 from ledare.spec.conditions import (
     Condition,
     _monte_carlo_conditions,
     monte_carlo,
     nominal,
 )
+from ledare.spec.measurements import protocol_pb2
+from ledare.spec.measurements.framework.measured import analysed, compiled
+from ledare.spec.measurements.framework.protocol import fixture_proto
+from ledare.spec.measurements.framework.sessions import Execute
+from ledare.spec.measurements.measurement_type import Op, Simulation
+from ledare.spec.measurements.protocol import simulation_proto
 
 
 def _pair_bench(pdk: pdk_lib.Pdk) -> Block:
@@ -33,6 +44,32 @@ def _pair_bench(pdk: pdk_lib.Pdk) -> Block:
     return netlist.build("testbench", [ground(GROUND)])
 
 
+def _compiled(condition: Condition) -> protocol_pb2.PlannedSimulation:
+    """The operating point of the pair at `condition`, compiled."""
+    (planned,) = compiled(
+        fixture_proto(_pair_bench(condition.pdk)),
+        [simulation_proto(Simulation(analyses=(Op(),)))],
+        condition,
+    )
+    return planned
+
+
+def _seeds(planned: protocol_pb2.PlannedSimulation) -> tuple[int, ...]:
+    """The seeds of the session that simulates `planned`, in their order,
+    as its deck sets them."""
+    return tuple(
+        int(line.split()[1])
+        for line in planned.request.deck.splitlines()
+        if line.startswith("setseed ")
+    )
+
+
+def _current(condition: Condition, execute: Execute = kernel.execute) -> float:
+    """The pair's drain current at `condition`, simulated by `execute`."""
+    (result,) = analysed(_pair_bench(condition.pdk), [Op()], condition, execute=execute)
+    return result.scalar_i("VD")
+
+
 class MonteCarloTest(unittest.TestCase):
     def setUp(self) -> None:
         self.pdk = pdk_lib.load("gf180mcuD")
@@ -45,55 +82,63 @@ class MonteCarloTest(unittest.TestCase):
         self.assertEqual(
             samples[0].describe(), "tt, 27 °C, vdd 3.3 V, mismatch sample 1"
         )
-        simulator = samples[1]._simulator
-        self.assertEqual(simulator.params, (("sw_stat_mismatch", "1"),))
+        planned = _compiled(samples[1])
+        # The PDK's parameters that draw mismatch, and none of process.
+        self.assertEqual(
+            [
+                line
+                for line in planned.request.deck.splitlines()
+                if line.startswith(".param ") and not line.startswith(".param ledare_")
+            ],
+            [".param sw_stat_mismatch=1"],
+        )
         # Both PDKs simulate eight samples per session.
         self.assertEqual(
-            (simulator.seed, simulator.session_seeds), (2, tuple(range(1, 9)))
+            (planned.session.seed, _seeds(planned)), (2, tuple(range(1, 9)))
         )
         sky130 = pdk_lib.load("sky130A")
-        tenth = list(monte_carlo(10).resolve(sky130))[9]._simulator
-        self.assertEqual((tenth.seed, tenth.session_seeds), (10, tuple(range(9, 17))))
+        tenth = _compiled(list(monte_carlo(10).resolve(sky130))[9])
+        self.assertEqual((tenth.session.seed, _seeds(tenth)), (10, tuple(range(9, 17))))
         # A descriptor that sets no session simulates one sample per session.
         descriptor = type(self.pdk.descriptor)()
         descriptor.CopyFrom(self.pdk.descriptor)
         descriptor.simulation.ClearField("monte_carlo_session")
-        alone = list(monte_carlo(3).resolve(pdk_lib.Pdk(descriptor)))[1]._simulator
-        self.assertEqual((alone.seed, alone.session_seeds), (2, (2,)))
+        alone = _compiled(list(monte_carlo(3).resolve(pdk_lib.Pdk(descriptor)))[1])
+        self.assertEqual((alone.session.seed, _seeds(alone)), (2, (2,)))
 
     def test_samples_vary_and_repeat(self) -> None:
         samples = _monte_carlo_conditions(self.nominal, 4)
-        currents = map_conditions(
-            lambda c: c._simulator.op(_pair_bench(c.pdk)).scalar_i("VD"), samples
-        )
-        nominal_current = self.nominal._simulator.op(_pair_bench(self.pdk)).scalar_i(
-            "VD"
-        )
+        currents = map_conditions(_current, samples)
+        nominal_current = _current(self.nominal)
         # Mismatch changes the total current from sample to sample...
         self.assertEqual(len(set(currents)), 4)
         self.assertTrue(all(abs(c / nominal_current - 1) < 0.2 for c in currents))
-        # ...and the same sample gives the same result, in a new session.
-        simulation.clear_cache()
-        again = map_conditions(
-            lambda c: c._simulator.op(_pair_bench(c.pdk)).scalar_i("VD"), samples
-        )
+        # ...and the same sample gives the same result, simulated again.
+        again = map_conditions(_current, samples)
         self.assertEqual(currents, again)
 
     def test_session_samples_are_deterministic(self) -> None:
-        """On SKY130, samples share ngspice sessions. A sample simulated on
-        its own gets the same random values as in a batch."""
+        """On SKY130, samples share ngspice sessions: three samples read
+        their values of one simulation of their session, shared as a run
+        shares it (ledare/sim/session_cache.py); and a sample whose session
+        is simulated again, alone, gets the same random values."""
         sky130 = pdk_lib.load("sky130A")
         (nominal_sky130,) = nominal.resolve(sky130)
         samples = _monte_carlo_conditions(nominal_sky130, 3)
-
-        def current(condition: Condition) -> float:
-            bench = _pair_bench(condition.pdk)
-            return condition._simulator.op(bench).scalar_i("VD")
-
-        batch = map_conditions(current, samples)
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            mock.patch.object(kernel, "execute", wraps=kernel.execute) as executed,
+        ):
+            session_cache.share(Path(directory))
+            try:
+                batch = map_conditions(
+                    lambda c: _current(c, session_cache.execute), samples
+                )
+            finally:
+                session_cache.share(None)
+        self.assertEqual(executed.call_count, 1)
         self.assertEqual(len(set(batch)), 3)
-        simulation.clear_cache()
-        self.assertEqual(current(samples[2]), batch[2])
+        self.assertEqual(_current(samples[2]), batch[2])
 
 
 if __name__ == "__main__":

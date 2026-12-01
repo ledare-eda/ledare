@@ -16,9 +16,8 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare.runfiles import own_path
-from ledare.sim import rawfile
+from ledare.sim import kernel, rawfile
 
-_NGSPICE = own_path("third_party/ngspice/ngspice")
 _DUMP = own_path("ledare/sim/raw_plot_dump")
 
 _DECK = """* an RC driven by a source of every analysis
@@ -80,19 +79,18 @@ def _dumped(path: Path) -> dict[str, list[list[tuple[float, float]]]]:
 
 class RawPlotTest(unittest.TestCase):
     def test_each_value_is_rawfiles(self) -> None:
-        located = runfiles.Create()
-        assert located is not None
+        ngspice, environment = kernel.ngspice()
         with tempfile.TemporaryDirectory() as directory:
             here = Path(directory)
             (here / ".spiceinit").write_text("set ngbehavior=hsa\n")
             (here / "deck.cir").write_text(_DECK)
             ran = subprocess.run(
-                [_located(_NGSPICE), "-b", "deck.cir"],
+                [ngspice, "-b", "deck.cir"],
                 cwd=here,
                 capture_output=True,
                 text=True,
                 timeout=300,
-                env={**os.environ, **located.EnvVars()},
+                env={**os.environ, **environment},
             )
             self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
             kinds = set()

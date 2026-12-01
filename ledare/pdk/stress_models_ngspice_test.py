@@ -35,14 +35,10 @@ import unittest
 from collections.abc import Iterator
 from pathlib import Path
 
-from python.runfiles import runfiles
-
 from ledare.pdk import estimate_part_pb2, model_cards, pdk_pb2, stress_models
 from ledare.quantity.quantity import Quantity
-from ledare.runfiles import own_path
-from ledare.sim import stress
+from ledare.sim import kernel, stress
 
-_NGSPICE = own_path("third_party/ngspice/ngspice")
 # The comment lines and blank lines that a continuation crosses, or doesn't,
 # where a ";" begins a card that ngspice drops with its continuations.
 _SEPARATORS = (
@@ -89,10 +85,7 @@ def _ngspice(
 ) -> tuple[int, str]:
     """ngspice's exit status and its output of `deck`, in batch mode, beside
     `files`, by their names."""
-    located = runfiles.Create()
-    assert located is not None
-    path = located.Rlocation(_NGSPICE)
-    assert path is not None
+    path, environment = kernel.ngspice()
     with tempfile.TemporaryDirectory() as directory:
         for name, text in files.items():
             (Path(directory) / name).write_text(text)
@@ -106,7 +99,7 @@ def _ngspice(
             capture_output=True,
             text=True,
             timeout=60,
-            env={**os.environ, **located.EnvVars()},
+            env={**os.environ, **environment},
         )
     return ran.returncode, ran.stdout + ran.stderr
 

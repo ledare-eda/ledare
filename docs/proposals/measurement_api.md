@@ -1132,6 +1132,19 @@ exception that Decided 4 names, for every spec check and sign-off pool of
      `.run`: it compiles through the deck compiler's function and simulates
      through the kernel, as measured.py does from step 1.
 
+   Beyond these four, the audit of step 8 found more callers of ledare/sim's
+   Python:
+
+   - **Tests that simulated in process through `_Simulator`:** ledare/pdk's
+     cell_devices_test.py, stress_subcircuits_test.py and stress_bsim4_test.py,
+     ledare/layout's places_test.py and check_test.py, and ledare/spec's
+     monte_carlo_test.py and combined_test.py. They move with
+     conformance_test.py onto measured.py's `compiled`, `simulated` and
+     `analysed`, as do stages.py's and the tests' lookups of ngspice.
+   - **`//ledare/sim:reference_netlist`:** every layout's action writes its LVS
+     netlist with it, through `spice_writer.subcircuits`. It moves to the deck
+     compiler's crate with dummies.py's `netlist`.
+
    Then the deletions. Of ledare/sim: simulator.py's deck and its `_Simulator`,
    netlister.py, spice_writer.py, rawfile.py and what only they import, with
    their tests moved to the crates' or deleted with what they test. Of sign-off:

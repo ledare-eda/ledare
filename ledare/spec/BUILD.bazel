@@ -333,6 +333,7 @@ parallel_py_test(
     # Simulates on SKY130, whose models take seconds to load.
     size = "medium",
     srcs = ["monte_carlo_test.py"],
+    data = ["//third_party/ngspice"],
     workers = 4,
     deps = [
         ":spec",
@@ -343,7 +344,13 @@ parallel_py_test(
         "//ledare/pdk:sky130A",
         "//ledare/schematic",
         "//ledare/schematic:parts",
-        "//ledare/sim:simulator",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:session_cache",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/spec/measurements/framework:measured",
+        "//ledare/spec/measurements/framework:protocol",
+        "//ledare/spec/measurements/framework:sessions",
     ],
 )
 
@@ -992,10 +999,18 @@ py_test(
     name = "combined_test",
     size = "small",
     srcs = ["combined_test.py"],
+    data = [
+        "testdata/source_updates.txtpb",
+        "//third_party/ngspice",
+    ],
     deps = [
+        ":conditions",
         ":preparation",
         ":preparation_py_pb2",
+        ":recorded_plans",
+        ":runner_extension",
         "//ledare:parameters_py_pb2",
+        "//ledare:runfiles",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
@@ -1005,7 +1020,9 @@ py_test(
         "//ledare/schematic/procedural:testing",
         "//ledare/sim:kernel_lib",
         "//ledare/sim:session_py_pb2",
-        "//ledare/sim:simulator",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements/framework:measured",
+        "//ledare/spec/measurements/framework:protocol",
     ],
 )
 
@@ -1041,6 +1058,7 @@ py_library(
 py_library(
     name = "stages",
     srcs = ["stages.py"],
+    data = ["//third_party/ngspice"],
     deps = [
         ":preparation",
         ":preparation_py_pb2",
@@ -1049,7 +1067,6 @@ py_library(
         "//ledare/sim:kernel_lib",
         "//ledare/sim:session_cache",
         "//ledare/sim:session_py_pb2",
-        "//ledare/sim:simulator",
     ],
 )
 
@@ -1195,19 +1212,17 @@ py_library(
 py_library(
     name = "data_run",
     srcs = ["data_run.py"],
+    data = ["//ledare/pdk:cell_devices"],
     deps = [
         ":conditions",
         ":data_spec_py_pb2",
-        ":preparation",
         ":preparation_py_pb2",
         ":runner_extension",
         ":spec_report_py_pb2",
         ":stages",
         "//ledare/pdk",
-        "//ledare/pdk:stress_estimates",
         "//ledare/quantity",
         "//ledare/sim:session_cache",
-        "//ledare/sim:simulator",
         "//ledare/sim/compile:compile_py_pb2",
         "//ledare/spec/dut:dut_py_pb2",
         "//ledare/spec/measurements",
@@ -1215,6 +1230,7 @@ py_library(
         "//ledare/spec/measurements:protocol_py_pb2",
         "//ledare/spec/measurements/framework:compile_rust_library",
         "//ledare/spec/measurements/framework:decode",
+        "//ledare/spec/measurements/framework:sessions",
         "//third_party/python:protobuf",
     ],
 )

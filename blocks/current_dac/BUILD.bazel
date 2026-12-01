@@ -136,6 +136,7 @@ py_test(
     name = "current_dac_bench_test",
     size = "large",
     srcs = ["current_dac_bench_test.py"],
+    data = ["//third_party/ngspice"],
     shard_count = 4,
     deps = [
         ":bench_calls",
@@ -156,7 +157,6 @@ py_test(
         "//ledare/pdk:sky130A",
         "//ledare/quantity",
         "//ledare/sim:kernel_lib",
-        "//ledare/sim:simulator",
         "//ledare/spec:data_run",
         "//ledare/spec:data_spec",
         "//ledare/spec:preparation_py_pb2",
@@ -248,7 +248,10 @@ py_test(
     name = "code_transition_test",
     size = "small",
     srcs = ["measurements/code_transition_test.py"],
-    data = [":code_transition_program"],
+    data = [
+        ":code_transition_program",
+        "//third_party/ngspice",
+    ],
     env = {"MEASUREMENT_PROGRAM_RLOCATION": "$(rlocationpath :code_transition_program)"},
     deps = [
         ":code_transition_library",
@@ -260,7 +263,6 @@ py_test(
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/sim:kernel_lib",
-        "//ledare/sim:simulator",
         "//ledare/spec:conditions",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements:figure_py_pb2",

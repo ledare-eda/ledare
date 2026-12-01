@@ -44,7 +44,6 @@ from ledare.sim.simulator import (
     Noise,
     Op,
     Tran,
-    _ngspice,
     _Simulator,
 )
 
@@ -118,7 +117,7 @@ def _bench(
 def _run(
     request: session_pb2.SessionRequest, pdk: Pdk | None, mismatch: bool = False
 ) -> dict[str, bytes]:
-    ngspice, environment = _ngspice()
+    ngspice, environment = kernel.ngspice()
     if pdk is None:
         root = Path(".")
     else:

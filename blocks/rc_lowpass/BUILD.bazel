@@ -58,7 +58,10 @@ py_test(
     name = "input_capacitance_test",
     size = "small",
     srcs = ["measurements/input_capacitance_test.py"],
-    data = [":input_capacitance_program"],
+    data = [
+        ":input_capacitance_program",
+        "//third_party/ngspice",
+    ],
     env = {"MEASUREMENT_PROGRAM_RLOCATION": "$(rlocationpath :input_capacitance_program)"},
     deps = [
         ":input_capacitance_library",
@@ -70,7 +73,6 @@ py_test(
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/sim:kernel_lib",
-        "//ledare/sim:simulator",
         "//ledare/spec:conditions",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements:harness_library",

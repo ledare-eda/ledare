@@ -83,7 +83,6 @@ from ledare.sim.tolerances import (
     STATIC_RELTOL_OPTION,
 )
 
-_NGSPICE = "third_party/ngspice/ngspice"
 _SOURCE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _NET_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_.\[\]]*")
 _NOISE_VECTORS = (
@@ -617,18 +616,10 @@ def _structure(bench: Block) -> circuit_pb2.Package:
     return package
 
 
-def _ngspice() -> tuple[str, dict[str, str]]:
-    files = runfiles.Create()
-    path = (
-        files.Rlocation(ledare_runfiles.own_path(_NGSPICE))
-        if files is not None
-        else None
-    )
-    if files is None or path is None or not Path(path).exists():
-        raise SimulationError(
-            "ngspice is not in the runfiles; depend on //third_party/ngspice"
-        )
-    return path, files.EnvVars()
+# ngspice in the runfiles (`kernel.ngspice`), by the name that
+# ledare/spec/preparation.py imports until step 8 of
+# proposals/measurement_api.md deletes this module.
+_ngspice = kernel.ngspice
 
 
 # Results by deck, per Monte Carlo seed and analysis: the most recent ones,
@@ -1174,7 +1165,7 @@ class _Simulator:
     def _simulate(
         self, bench: Block, analyses: Sequence[Analysis], probes: Sequence[str]
     ) -> list[list[rawfile.Plot]]:
-        ngspice, environment = _ngspice()
+        ngspice, environment = kernel.ngspice()
         lowered = self.lowered(bench, analyses, probes)
         result = session_cache.execute(
             lowered.request,

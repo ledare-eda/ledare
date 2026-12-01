@@ -49,7 +49,6 @@ from ledare.sim.simulator import (
 )
 from ledare.sim.simulator import (
     SimulationError,
-    _ngspice,
     _saved,
 )
 from ledare.sim.simulator import (
@@ -270,7 +269,7 @@ class DecoderParityTest(unittest.TestCase):
         )
         self.assertEqual(list(compiled.probes), list(probes))
 
-        ngspice, environment = _ngspice()
+        ngspice, environment = kernel.ngspice()
         raw_session = kernel.execute(
             compiled.request,
             pdk_lib.models_root(_PDK),
@@ -339,7 +338,7 @@ class DecoderParityTest(unittest.TestCase):
             condition,
             Simulation(analyses=(Tran(50e-9, 1e-6),)),
         )
-        ngspice, environment = _ngspice()
+        ngspice, environment = kernel.ngspice()
         raw_session = kernel.execute(
             compiled.request,
             pdk_lib.models_root(_PDK),
@@ -394,7 +393,7 @@ class DecoderParityTest(unittest.TestCase):
             condition,
             Simulation(analyses=analyses, probes=probes),
         )
-        ngspice, environment = _ngspice()
+        ngspice, environment = kernel.ngspice()
         raw_session = kernel.execute(
             compiled.request,
             pdk_lib.models_root(_PDK),
@@ -588,7 +587,7 @@ class DecoderParityTest(unittest.TestCase):
         self.assertEqual(seen["stage2_advance"], seen["stage2_extract"])
 
         # Compare both stages against rawfile.read directly.
-        ngspice, environment = _ngspice()
+        ngspice, environment = kernel.ngspice()
         for label, sim, sim_analysis in (
             (
                 "stage1",
@@ -662,7 +661,7 @@ class DecoderParityTest(unittest.TestCase):
         self.assertIn(f"v({long_net})", compiled.request.deck)
         # `_saves` drops the >500-char capture extra `v(xDUT.<long_inner>)`.
         self.assertNotIn(f"v(xDUT.{long_inner})", compiled.request.deck)
-        ngspice, environment = _ngspice()
+        ngspice, environment = kernel.ngspice()
 
         # 1. With the real compiled deck, ngspice saves the 503-char main-line
         # vector; the decoder decodes it bit-for-bit identically to `rawfile`,
@@ -728,7 +727,7 @@ class DecoderParityTest(unittest.TestCase):
             condition,
             Simulation(analyses=(Op(),), probes=probes),
         )
-        ngspice, environment = _ngspice()
+        ngspice, environment = kernel.ngspice()
         raw_session = kernel.execute(
             compiled.request,
             pdk_lib.models_root(_PDK),

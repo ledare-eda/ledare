@@ -407,7 +407,10 @@ py_test(
     name = "decision_threshold_test",
     size = "small",
     srcs = ["measurements/decision_threshold_test.py"],
-    data = [":decision_threshold_program"],
+    data = [
+        ":decision_threshold_program",
+        "//third_party/ngspice",
+    ],
     env = {"MEASUREMENT_PROGRAM_RLOCATION": "$(rlocationpath :decision_threshold_program)"},
     deps = [
         ":decision_threshold_library",
@@ -419,7 +422,6 @@ py_test(
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/sim:kernel_lib",
-        "//ledare/sim:simulator",
         "//ledare/sim/compile:compile_py_pb2",
         "//ledare/spec:conditions",
         "//ledare/spec:preparation_py_pb2",

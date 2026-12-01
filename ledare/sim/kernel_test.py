@@ -3,7 +3,8 @@
 
 """`kernel.execute`, which runs the Rust kernel (ledare/sim/solver,
 whose kernel_test holds it to the Python kernel's bytes) for in-process
-callers: what it gives the kernel and ngspice, and what it raises."""
+callers: what it gives the kernel and ngspice, and what it raises; and
+`kernel.ngspice`, where those callers find ngspice."""
 
 from __future__ import annotations
 
@@ -138,7 +139,7 @@ class KernelTest(unittest.TestCase):
         self.assertEqual(str(raised.exception), "the kernel was stopped by SIGTERM")
 
     def test_a_simulation_past_its_deadline_is_killed_and_fails(self) -> None:
-        """Given a deadline, as a sweep gives it (preparation.local), the
+        """Given a deadline, as a sweep gives it (ledare/spec/stages.py), the
         kernel bounds ngspice's time: past it, ngspice is killed, and
         `execute` raises SimulationTimeout with what ngspice wrote. (The
         stand-in execs its sleep, as //third_party/ngspice's launcher execs
@@ -173,6 +174,33 @@ class KernelTest(unittest.TestCase):
             str(raised.exception),
             f"ngspice exceeded its {deadline} second timeout:\nstarted",
         )
+
+
+class NgspiceTest(unittest.TestCase):
+    def test_ngspice_is_found_in_the_runfiles_with_their_environment(self) -> None:
+        """This test carries //third_party/ngspice: `ngspice` gives its
+        launcher, a program, and the runfiles' environment, by which the
+        launcher finds ngspice's own files."""
+        path, environment = kernel.ngspice()
+        self.assertTrue(path.endswith("third_party/ngspice/ngspice"), path)
+        self.assertTrue(os.access(path, os.X_OK), path)
+        self.assertTrue(
+            {"RUNFILES_DIR", "RUNFILES_MANIFEST_FILE"} & environment.keys(),
+            environment,
+        )
+
+    def test_ngspice_missing_from_the_runfiles_is_refused(self) -> None:
+        missing = mock.Mock()
+        missing.Rlocation.return_value = "/nowhere/ngspice"
+        for files in (None, missing):
+            with self.subTest(files=files):
+                with mock.patch.object(kernel.runfiles, "Create", return_value=files):
+                    with self.assertRaises(kernel.SimulationError) as raised:
+                        kernel.ngspice()
+                self.assertEqual(
+                    str(raised.exception),
+                    "ngspice is not in the runfiles; depend on //third_party/ngspice",
+                )
 
 
 if __name__ == "__main__":

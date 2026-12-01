@@ -5,6 +5,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
+load("//ledare:listing.bzl", "estimates_of")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 
@@ -207,22 +208,74 @@ no_dependency_test(
     programs = ["//ledare/sim:simulator"],
 )
 
+# A call's planned simulations simulated in process, each alone: on the
+# models that its session takes, held to what ngspice read back of Ledare's
+# estimate of each finger's stress, and decoded (sessions.py), the one way
+# that `data_run.answered_alone` and measured.py simulate a call's plan.
+py_library(
+    name = "sessions",
+    srcs = ["sessions.py"],
+    data = ["//third_party/ngspice"],
+    deps = [
+        ":decode",
+        "//ledare/pdk",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:stress_estimates",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:readback",
+        "//ledare/sim:session_py_pb2",
+        "//ledare/sim/compile:compile_py_pb2",
+        "//ledare/spec:preparation",
+        "//ledare/spec/measurements:protocol_py_pb2",
+    ],
+)
+
+# A call's session held to the read-back of each of its seeds: one
+# GF180MCU Monte Carlo session of eight seeds.
+py_test(
+    name = "sessions_test",
+    size = "small",
+    srcs = ["sessions_test.py"],
+    deps = [
+        ":measured",
+        ":protocol",
+        ":sessions",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:stress_estimates",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:readback",
+        "//ledare/sim:session_py_pb2",
+        "//ledare/spec:conditions",
+        "//ledare/spec:preparation",
+        "//ledare/spec/measurements",
+    ] + [
+        # Its estimate of the stress, which the read-back holds.
+        "//ledare/pdk:gf180mcuD_" + name
+        for name in estimates_of("gf180mcuD", "stress")
+    ],
+)
+
 # A library type's instance planned by its program, simulated and
 # extracted, and a divider of a PDK's resistors, for the library's tests.
 py_library(
     name = "measured",
     testonly = True,
     srcs = ["measured.py"],
+    data = ["//ledare/pdk:cell_devices"],
     deps = [
         ":compile_rust_library",
         ":decode",
         ":protocol",
+        ":sessions",
         "//ledare:runfiles",
         "//ledare:units",
         "//ledare/pdk",
         "//ledare/schematic",
         "//ledare/sim:kernel_lib",
-        "//ledare/sim:simulator",
         "//ledare/sim/compile:compile_py_pb2",
         "//ledare/spec:conditions",
         "//ledare/spec:preparation_py_pb2",

@@ -46,18 +46,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from python.runfiles import runfiles
-
 from ledare.circuit import circuit_pb2, external_spice
 from ledare.circuit.external_spice import number
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import section_files
-from ledare.runfiles import own_path
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
-from ledare.sim import netlister
+from ledare.sim import kernel, netlister
 
-_NGSPICE = own_path("third_party/ngspice/ngspice")
 # The characters of a name and of a node, but for their first, by the case
 # of their letters.
 _NAMES = {
@@ -124,10 +120,7 @@ def _substituted(value: float) -> float:
 
 def _run(deck: str) -> subprocess.CompletedProcess[str]:
     """ngspice's run of `deck`, in batch mode, with Ledare's `hsa`."""
-    located = runfiles.Create()
-    assert located is not None
-    path = located.Rlocation(_NGSPICE)
-    assert path is not None
+    path, environment = kernel.ngspice()
     with tempfile.TemporaryDirectory() as directory:
         (Path(directory) / ".spiceinit").write_text("set ngbehavior=hsa\n")
         (Path(directory) / "deck.cir").write_text(deck)
@@ -137,7 +130,7 @@ def _run(deck: str) -> subprocess.CompletedProcess[str]:
             capture_output=True,
             text=True,
             timeout=300,
-            env={**os.environ, **located.EnvVars()},
+            env={**os.environ, **environment},
         )
 
 

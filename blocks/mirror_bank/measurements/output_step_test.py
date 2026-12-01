@@ -27,7 +27,6 @@ from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
 from ledare.sim import kernel
-from ledare.sim.simulator import _ngspice
 from ledare.spec.conditions import nominal
 from ledare.spec.measurements import analysis, protocol_pb2
 from ledare.spec.measurements.figure_pb2 import Curve, Figure, Side
@@ -394,7 +393,7 @@ def _run_program(
         )
     )
     assert planned.WhichOneof("outcome") == "planned", planned
-    ngspice, environment = _ngspice()
+    ngspice, environment = kernel.ngspice()
     results = [
         simulation_result(
             sim.session,

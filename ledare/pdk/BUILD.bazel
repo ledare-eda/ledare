@@ -1267,6 +1267,7 @@ py_test(
     name = "stress_bsim4_test",
     size = "small",
     srcs = ["stress_bsim4_test.py"],
+    data = ["//third_party/ngspice"],
     deps = [
         ":gf180mcuD_descriptor",
         ":gf180mcuD_estimated_diffusion_stress",
@@ -1282,9 +1283,10 @@ py_test(
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/sim:gradient",
-        "//ledare/sim:simulator",
         "//ledare/sim:stress",
         "//ledare/spec",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements/framework:measured",
     ],
 )
 
@@ -1298,6 +1300,7 @@ py_test(
     name = "stress_subcircuits_test",
     size = "medium",
     srcs = ["stress_subcircuits_test.py"],
+    data = ["//third_party/ngspice"],
     deps = [
         ":gf180mcuD",
         ":gf180mcuD_estimated_diffusion_stress",
@@ -1311,10 +1314,11 @@ py_test(
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/sim:mismatch",
-        "//ledare/sim:netlister",
-        "//ledare/sim:simulator",
+        "//ledare/sim:session_cache",
         "//ledare/sim:stress",
         "//ledare/spec",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements/framework:measured",
     ],
 )
 
@@ -1327,16 +1331,26 @@ py_test(
     name = "cell_devices_test",
     size = "small",
     srcs = ["cell_devices_test.py"],
+    data = [
+        ":cell_devices",
+        "//third_party/ngspice",
+    ],
     deps = [
+        ":cell_devices_py_pb2",
         ":gf180mcuD",
         ":pdk",
         ":sky130A",
+        "//ledare:runfiles",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/sim:kernel_lib",
         "//ledare/sim:session_py_pb2",
-        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements/framework:measured",
+        "//ledare/spec/measurements/framework:protocol",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -1366,10 +1380,9 @@ py_test(
         ":model_cards",
         ":pdk_py_pb2",
         ":stress_models",
-        "//ledare:runfiles",
         "//ledare/quantity",
+        "//ledare/sim:kernel_lib",
         "//ledare/sim:stress",
-        "@rules_python//python/runfiles",
     ],
 )
 
@@ -1394,6 +1407,12 @@ py_test(
         size = "large",
         srcs = ["conformance_test.py"],
         args = [pdk],
+        # ngspice, and the devices of each PDK's subcircuit cells, which the
+        # deck compiler reads for a noise analysis.
+        data = [
+            ":cell_devices",
+            "//third_party/ngspice",
+        ],
         main = "conformance_test.py",
         # Different CPU tags conflict on the shared main's optional .pyc
         # output. Don't declare GF180's unused PyCompile action: both
@@ -1420,10 +1439,14 @@ py_test(
             "//ledare/sim:gradient",
             "//ledare/sim:kernel_lib",
             "//ledare/sim:mismatch",
+            "//ledare/sim:session_cache",
             "//ledare/sim:session_py_pb2",
-            "//ledare/sim:simulator",
             "//ledare/spec",
             "//ledare/spec:sampling_error",
+            "//ledare/spec/measurements",
+            "//ledare/spec/measurements:protocol_py_pb2",
+            "//ledare/spec/measurements/framework:measured",
+            "//ledare/spec/measurements/framework:protocol",
         ] + [
             ":" + pdk + "_" + name
             for name in estimates_of(pdk, "mismatch") + estimates_of(pdk, "stress")

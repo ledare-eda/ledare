@@ -127,7 +127,10 @@ py_test(
     name = "output_compliance_test",
     size = "small",
     srcs = ["measurements/output_compliance_test.py"],
-    data = [":output_compliance_program"],
+    data = [
+        ":output_compliance_program",
+        "//third_party/ngspice",
+    ],
     env = {"MEASUREMENT_PROGRAM_RLOCATION": "$(rlocationpath :output_compliance_program)"},
     deps = [
         ":output_compliance_library",
@@ -139,7 +142,6 @@ py_test(
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/sim:kernel_lib",
-        "//ledare/sim:simulator",
         "//ledare/spec:conditions",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements:figure_py_pb2",
@@ -157,7 +159,10 @@ py_test(
     name = "output_step_test",
     size = "small",
     srcs = ["measurements/output_step_test.py"],
-    data = [":output_step_program"],
+    data = [
+        ":output_step_program",
+        "//third_party/ngspice",
+    ],
     env = {"MEASUREMENT_PROGRAM_RLOCATION": "$(rlocationpath :output_step_program)"},
     deps = [
         ":output_step_library",
@@ -169,7 +174,6 @@ py_test(
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/sim:kernel_lib",
-        "//ledare/sim:simulator",
         "//ledare/spec:conditions",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements:figure_py_pb2",

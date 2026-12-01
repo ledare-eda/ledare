@@ -60,7 +60,6 @@ from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out
 from ledare.sim import kernel
 from ledare.sim.compile import compile_pb2
-from ledare.sim.simulator import _ngspice
 from ledare.spec.conditions import nominal
 from ledare.spec.measurements import analysis, protocol_pb2
 from ledare.spec.measurements.figure_pb2 import Figure, Side
@@ -371,7 +370,7 @@ def _simulated(
         ],
     )
     planned = compile_responses(compile_inputs, run(path, plan_requests)).responses
-    ngspice, environment = _ngspice()
+    ngspice, environment = kernel.ngspice()
     results = {
         response.id: [
             simulation_result(

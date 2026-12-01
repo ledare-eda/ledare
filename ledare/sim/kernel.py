@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """The solver kernel's protocol, and `execute`, which runs the kernel for
-in-process callers.
+in-process callers, with ngspice where `ngspice` finds it.
 
 The kernel is a Rust program (ledare/sim/solver), which every solver
 action runs alone (ledare/spec/simulation.bzl), so whatever it holds is
@@ -30,6 +30,7 @@ MODELS = "@LEDARE_MODELS@"
 OUTPUT = "@LEDARE_OUTPUT@"
 
 _KERNEL = "ledare/sim/solver/kernel"
+_NGSPICE = "third_party/ngspice/ngspice"
 
 # The kernel's exit status where ngspice ran past its deadline, and where
 # its own I/O failed, not the session (solver/main.rs).
@@ -60,6 +61,23 @@ def _kernel() -> str:
             "//ledare/sim:kernel_lib"
         )
     return path
+
+
+def ngspice() -> tuple[str, dict[str, str]]:
+    """ngspice in the runfiles, and the runfiles' environment, which an
+    in-process caller gives `execute` to run it with: its program carries
+    //third_party/ngspice. Raises SimulationError where it isn't there."""
+    files = runfiles.Create()
+    path = (
+        files.Rlocation(ledare_runfiles.own_path(_NGSPICE))
+        if files is not None
+        else None
+    )
+    if files is None or path is None or not Path(path).exists():
+        raise SimulationError(
+            "ngspice is not in the runfiles; depend on //third_party/ngspice"
+        )
+    return path, files.EnvVars()
 
 
 def _signal(number: int) -> str:

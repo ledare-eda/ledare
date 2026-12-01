@@ -30,7 +30,6 @@ from blocks.current_dac.measurements.code_transition_pb2 import (
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.sim import kernel
-from ledare.sim.simulator import _ngspice
 from ledare.spec import data_run, data_spec
 from ledare.spec.dut import dut_pb2
 from ledare.spec.measurements import protocol_pb2
@@ -140,7 +139,7 @@ class BenchTest(unittest.TestCase):
             ).responses
             assert compiled_resp.WhichOneof("outcome") == "planned", compiled_resp
             (compiled_sim,) = compiled_resp.planned.simulations
-            ngspice, environment = _ngspice()
+            ngspice, environment = kernel.ngspice()
             with self.subTest(pdk=name):
                 raw = kernel.execute(
                     compiled_sim.request,

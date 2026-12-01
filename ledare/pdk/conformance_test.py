@@ -33,7 +33,7 @@ a descriptor, the netlister or the PDK's models broke once:
   mismatch that it draws, and a device written a finger at a time must be
   the device.
 * Dealt mismatch: Ledare deals each device's random values by its identity
-  (ledare/sim/mismatch.py), into a copy of the models that takes them
+  (ledare/sim/compile/mismatch.rs), into a copy of the models that takes them
   from each instance. A cell that the descriptor doesn't list would draw
   from ngspice's sequence again; the copy must vary as the PDK's models
   do, and a cell whose mismatch it adds, puts back, or Ledare estimates,
@@ -55,6 +55,9 @@ a descriptor, the netlister or the PDK's models broke once:
   where Ledare's copies of the models hold its estimate, at the scale that
   the netlister writes on the finger's instance.
 
+Each simulation is compiled by the deck compiler (ledare/sim/compile) and
+simulated by the solver, as a pool's are (measured.py, `analysed`).
+
 Run for each PDK: conformance_test.py <pdk name>.
 """
 
@@ -63,10 +66,12 @@ from __future__ import annotations
 import math
 import statistics
 import sys
+import tempfile
 import unittest
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from functools import cache, partial
+from pathlib import Path
 
 from ledare import units
 from ledare.circuit import circuit_pb2
@@ -84,11 +89,9 @@ from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.parts import DevicePart, Part
 from ledare.schematic.schematic import Block, Netlist, ground, inout
-from ledare.sim import kernel, mismatch, session_pb2
-from ledare.sim import simulator as simulation
+from ledare.sim import kernel, mismatch, session_cache, session_pb2
 from ledare.sim.gradient import Gradient, Place, Places, Polarity
 from ledare.sim.kernel import SimulationError
-from ledare.sim.simulator import Ac, Analysis, Noise, Op
 from ledare.spec.conditions import (
     ALL_PASSIVE_CORNERS,
     TYPICAL_PASSIVE_CORNER,
@@ -98,10 +101,73 @@ from ledare.spec.conditions import (
     nominal,
     passive_corners,
 )
+from ledare.spec.measurements import protocol_pb2
+from ledare.spec.measurements.framework.measured import analysed, compiled
+from ledare.spec.measurements.framework.protocol import fixture_proto
+from ledare.spec.measurements.measurement_type import (
+    Ac,
+    Analysis,
+    Noise,
+    Op,
+    Result,
+    Simulation,
+)
+from ledare.spec.measurements.protocol import ProtocolError, simulation_proto
 from ledare.spec.sampling_error import assert_sigma
 from ledare.spec.spec import Estimate, sigma
 
 PDK = ""
+
+
+def setUpModule() -> None:
+    """The samples of a Monte Carlo session share its result, which the
+    first of them to ask simulates, as a pool simulates each session once
+    (ledare/sim/session_cache.py): `_run` simulates through it."""
+    directory = tempfile.TemporaryDirectory()
+    unittest.addModuleCleanup(directory.cleanup)
+    session_cache.share(Path(directory.name))
+    unittest.addModuleCleanup(session_cache.share, None)
+
+
+def _run(
+    condition: Condition, bench: Block, analyses: Sequence[Analysis]
+) -> tuple[Result, ...]:
+    """Each of `analyses` of `bench` at `condition`, in one simulation,
+    compiled by the deck compiler and simulated, a session that its
+    samples share once (`setUpModule`)."""
+    return analysed(
+        bench, analyses, condition, execute=session_cache.execute, timeout=300
+    )
+
+
+def _op(condition: Condition, bench: Block) -> Result:
+    """The operating point of `bench` at `condition` (`_run`)."""
+    (result,) = _run(condition, bench, [Op()])
+    return result
+
+
+def _compiled(
+    condition: Condition, bench: Block, analyses: Sequence[Analysis]
+) -> protocol_pb2.PlannedSimulation:
+    """The simulation of `analyses` of `bench` at `condition`, compiled by
+    the deck compiler: its request, and what its session's plan records of
+    it."""
+    (planned,) = compiled(
+        fixture_proto(bench),
+        [simulation_proto(Simulation(analyses=tuple(analyses)))],
+        condition,
+    )
+    return planned
+
+
+def _corner_sections(
+    pdk: pdk_lib.Pdk, corner: str, passive_corner: str
+) -> tuple[pdk_pb2.Corner, pdk_pb2.PassiveCorner]:
+    """The descriptor's MOSFET corner `corner` and its passive corner
+    `passive_corner`, whose sections a deck includes in that order."""
+    (mosfets,) = [c for c in pdk.descriptor.simulation.corners if c.name == corner]
+    (passives,) = [c for c in mosfets.passive_corners if c.name == passive_corner]
+    return mosfets, passives
 
 
 def _nominal(pdk: pdk_lib.Pdk) -> Condition:
@@ -123,11 +189,9 @@ def _map_samples[T, R](
     """`map_conditions` of `function` over `cases`, each with its Monte
     Carlo sample, but begun with each session's first sample. The workers
     take the cases in order, and a session's samples wait for the first of
-    them to simulate it, so in the cases' own order most workers would
-    wait: a SKY130 session holds 8 samples, and 12 workers would simulate
-    two sessions at a time. Each session's decks must then stay in the
-    simulator's cache, of 64, until its last sample reads them, or that
-    sample simulates the session again: `_dealt_runs` has 48."""
+    them to simulate it (`setUpModule`), so in the cases' own order most
+    workers would wait: a SKY130 session holds 8 samples, and 12 workers
+    would simulate two sessions at a time."""
     order = sorted(
         range(len(cases)), key=lambda k: sample(cases[k]).monte_carlo_session[1]
     )
@@ -155,19 +219,19 @@ def _currents(
     condition: Condition, devices: Sequence[tuple[str, Part]], polarity: int
 ) -> dict[str, float]:
     bench = _mosfet_bench(devices, polarity, condition.vdd)
-    result = condition._simulator.op(bench)
+    result = _op(condition, bench)
     return {name: abs(result.scalar_i(f"V{name}")) for name, _ in devices}
 
 
 def _passives(
-    simulator: simulation._Simulator,
+    condition: Condition,
     resistors: Mapping[str, Part],
     capacitor: Part,
 ) -> tuple[dict[str, float], float]:
     """The resistance of each of `resistors` (at DC), by its name, and the
-    capacitance of `capacitor` (at 1 MHz), each on its own source, by
-    `simulator`, a condition's. The kth of `resistors` is the testbench's
-    device R<k>, whose units a sample deals as "R<k>#<unit>:<parameter>"
+    capacitance of `capacitor` (at 1 MHz), each on its own source, at
+    `condition`. The kth of `resistors` is the testbench's device R<k>,
+    whose units a sample deals as "R<k>#<unit>:<parameter>"
     (`mismatch.unit`)."""
     frequency = 1e6
     bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
@@ -177,7 +241,7 @@ def _passives(
     bench.add("VC", parts.vsource(0, ac=1.0), p="c", n="gnd")
     bench.add("C", capacitor, a="c", b="gnd")
     block = bench.build("conformance", [ground("gnd")])
-    op, ac = simulator.run(block, [Op(), Ac(frequency, frequency, 1)])
+    op, ac = _run(condition, block, [Op(), Ac(frequency, frequency, 1)])
     resistances = {
         name: 1 / abs(op.scalar_i(f"VR{k}")) for k, name in enumerate(resistors)
     }
@@ -271,7 +335,7 @@ def _gate_voltages(
             bench.add(f"I{name}", parts.isource(current), p=drain, n="gnd")
         bench.add(f"E{name}", parts.vcvs(1e3), p=gate, n="gnd", cp=drain, cn="ref")
     bench.add("DUT", _fingers(devices), **connections)
-    result = condition._simulator.op(bench.build("conformance", [ground("gnd")]))
+    result = _op(condition, bench.build("conformance", [ground("gnd")]))
     return {name: result.scalar_v(f"g_{name}") for name, _, _ in devices}
 
 
@@ -288,7 +352,7 @@ def _drain_currents(condition: Condition, devices: _Placed) -> dict[str, float]:
         bench.add(f"V{name}", parts.vsource(vdd / 2), p=drain, n="gnd")
         connections |= {drain: drain, f"g_{name}": "g"}
     bench.add("DUT", _fingers(devices), **connections)
-    result = condition._simulator.op(bench.build("conformance", [ground("gnd")]))
+    result = _op(condition, bench.build("conformance", [ground("gnd")]))
     return {name: abs(result.scalar_i(f"V{name}")) for name, _, _ in devices}
 
 
@@ -373,8 +437,7 @@ def _gradient_runs(pdk_name: str) -> dict[_Run, dict[str, float]]:
 # 99.9 % (ledare/spec/sampling_error.py), which excludes a copy that
 # doubles or halves the models' spread for all but 1.7 % of draws, and
 # passes one that multiplies it by 1.5 about half the time. Twice as many
-# would hold it to 1.34 in 96 sessions, more than the simulator's cache
-# holds (`_map_samples`).
+# would hold it to 1.34, in twice the sessions.
 _DEALT_SAMPLES = 64
 
 # The length of `_pair_and_passives`'s resistor, of its class's least
@@ -401,35 +464,42 @@ def _pair_and_passives(
     capacitor_class = pdk.capacitor_class("mim")
     side = capacitor_class.descriptor.min_width_nm
     capacitor = capacitor_class.capacitor(w=side, l=side)
-    simulator = (
-        replace(condition._simulator, mismatch=True)
-        if dealt
-        else _drawn(condition._simulator)
-    )
-    result = simulator.op(pair)
+    at = condition if dealt else _drawn(condition)
+    result = _op(at, pair)
     found = {name: abs(result.scalar_i(f"V{name}")) for name in "AB"}
-    result = simulator.op(pmos_pair)
+    result = _op(at, pmos_pair)
     found |= {f"P{name}": abs(result.scalar_i(f"V{name}")) for name in "CD"}
-    resistances, found["C"] = _passives(simulator, _dealt_resistors(pdk), capacitor)
+    resistances, found["C"] = _passives(at, _dealt_resistors(pdk), capacitor)
     return found | resistances | {"seed": float(condition.sample)}
 
 
-def _drawn(simulator: simulation._Simulator) -> simulation._Simulator:
-    """`simulator` drawing a sample's mismatch by the PDK's models' own
-    agauss, in the netlist's order, not by Ledare's dealt values: on a PDK
-    whose subcircuits take the scale of Ledare's estimate of each finger's
+def _drawn(condition: Condition) -> Condition:
+    """`condition`, a Monte Carlo sample's, with its mismatch drawn by the
+    PDK's models' own agauss, in the netlist's order, not dealt by Ledare:
+    the deck compiler deals a sample's mismatch wherever it has mismatch
+    (`Condition.mismatch`), so the sample has process variation alone, of
+    a copy of the descriptor whose parameters of process
+    (`Simulation.process_params`) are those that draw its mismatch and its
+    process, in that order, as a sample's of both draw them; its deck is
+    the same as of the sample but for the dealing. And on a PDK whose
+    subcircuits take the scale of Ledare's estimate of each finger's
     stress, by its descriptor without it (`Simulation.stress_subcircuits`),
     as no read-back of what ngspice simulated can tell those draws from the
     stress, which these benches' schematic instances, without sa and sb,
-    take none of (ledare/sim/readback.py). The models that it simulates
-    with are the PDK's, and its netlist the same."""
-    pdk = simulator.pdk
-    if pdk is None or not pdk.descriptor.simulation.HasField("stress_subcircuits"):
-        return replace(simulator, mismatch=False)
+    take none of (ledare/sim/compile/readback.rs). The models that it
+    simulates with are the PDK's, and its netlist the same."""
     descriptor = pdk_pb2.Pdk()
-    descriptor.CopyFrom(pdk.descriptor)
-    descriptor.simulation.ClearField("stress_subcircuits")
-    return replace(simulator, mismatch=False, pdk=pdk_lib.Pdk(descriptor))
+    descriptor.CopyFrom(condition.pdk.descriptor)
+    simulation = descriptor.simulation
+    params = [
+        *(simulation.mismatch_params if condition.mismatch else ()),
+        *(simulation.process_params if condition.process else ()),
+    ]
+    drawing = [pdk_pb2.Param(name=p.name, value=p.value) for p in params]
+    del simulation.process_params[:]
+    simulation.process_params.extend(drawing)
+    simulation.ClearField("stress_subcircuits")
+    return replace(condition, pdk=pdk_lib.Pdk(descriptor), mismatch=False, process=True)
 
 
 @cache
@@ -551,7 +621,7 @@ def _finger_current(
     )
     bench.add("VD", parts.vsource(drain if nmos else vdd - drain), p="d", n="gnd")
     bench.add("DUT", finger, d="d", g="g", s=rail, b=rail)
-    result = condition._simulator.op(bench.build("conformance", [ground("gnd")]))
+    result = _op(condition, bench.build("conformance", [ground("gnd")]))
     return abs(result.scalar_i("VD"))
 
 
@@ -685,7 +755,7 @@ class ConformanceTest(unittest.TestCase):
         capacitor = capacitor_class.capacitor(w=side, l=side)
         conditions = list(corners().resolve(self.pdk))
         measured = map_conditions(
-            lambda c: _passives(c._simulator, resistors, capacitor), conditions
+            lambda c: _passives(c, resistors, capacitor), conditions
         )
         values = {c.corner: value for c, value in zip(conditions, measured)}
         typical_r, typical_c = values["tt"]
@@ -725,7 +795,7 @@ class ConformanceTest(unittest.TestCase):
         capacitor = capacitor_class.capacitor(w=side, l=side)
         conditions = list((corners() * passive_corners()).resolve(self.pdk))
         measured = map_conditions(
-            lambda c: _passives(c._simulator, resistors, capacitor), conditions
+            lambda c: _passives(c, resistors, capacitor), conditions
         )
         values = {
             (c.corner, c.passive_corner): value
@@ -754,7 +824,8 @@ class ConformanceTest(unittest.TestCase):
         resistor and an ideal capacitor, simulates the same, to the bit, at
         every passive corner of every MOSFET corner: no MOSFET's model
         reads a passive corner's parameters, so its deck takes the typical
-        passive corner's sections (simulator.py, `pdk_passives`), which
+        passive corner's sections (ledare/sim/compile/deck.rs,
+        `pdk_passives`), which
         this checks by simulating its deck with each passive corner's
         sections in their place. A PDK whose MOSFETs read them fails here."""
         pdk = self.pdk
@@ -777,14 +848,16 @@ class ConformanceTest(unittest.TestCase):
         bench.add("C", parts.capacitor(1e-12), a="g", b="gnd")
         block = bench.build("conformance", [ground("gnd")])
         analyses: list[Analysis] = [Op(), Ac(1e6, 1e6, 1)]
-        ngspice, environment = simulation._ngspice()
+        ngspice, environment = kernel.ngspice()
         cases: list[tuple[str, str, session_pb2.SessionRequest]] = []
         for condition in (corners() * passive_corners()).resolve(pdk):
             corner, name = condition.corner, condition.passive_corner
-            request = condition._simulator.request(block, analyses)
-            typical = replace(
-                condition, passive_corner=TYPICAL_PASSIVE_CORNER
-            )._simulator.request(block, analyses)
+            request = _compiled(condition, block, analyses).request
+            typical = _compiled(
+                replace(condition, passive_corner=TYPICAL_PASSIVE_CORNER),
+                block,
+                analyses,
+            ).request
             with self.subTest(corner=corner, passive_corner=name):
                 self.assertEqual(request, typical)
             # The same deck with this passive corner's sections in place of
@@ -793,7 +866,7 @@ class ConformanceTest(unittest.TestCase):
                 passive: "".join(
                     f'.include "{kernel.MODELS}/'
                     f'{section_files.section_file(s.file, s.section)}"\n'
-                    for s in simulation.corner_sections(pdk, corner, passive)[1].libs
+                    for s in _corner_sections(pdk, corner, passive)[1].libs
                 )
                 for passive in (TYPICAL_PASSIVE_CORNER, name)
             }
@@ -917,7 +990,7 @@ class ConformanceTest(unittest.TestCase):
         nothing.)"""
         pdk = self.pdk
         (sample,) = _monte_carlo_conditions(_estimated(pdk), 1)
-        ngspice, environment = simulation._ngspice()
+        ngspice, environment = kernel.ngspice()
         benches: list[tuple[str, Block, list[Analysis]]] = []
         for device_class in pdk.descriptor.device_classes:
             cell = pdk.device_class(device_class.name)
@@ -945,10 +1018,9 @@ class ConformanceTest(unittest.TestCase):
             bench.add("C", capacitor, a="c", b="gnd")
             block = bench.build("conformance", [ground("gnd")])
             benches.append((capacitor_class.name, block, [Ac(1e6, 1e6, 1)]))
-        self.assertTrue(sample._simulator.mismatch_models)
-        requests = [
-            sample._simulator.request(bench, analyses) for _, bench, analyses in benches
-        ]
+        planned = [_compiled(sample, bench, analyses) for _, bench, analyses in benches]
+        self.assertTrue(all(p.session.mismatch_models for p in planned))
+        requests = [p.request for p in planned]
         others = [type(request)() for request in requests]
         for request, other in zip(requests, others):
             other.CopyFrom(request)
@@ -1161,24 +1233,25 @@ class ConformanceTest(unittest.TestCase):
         block = bench.build("conformance", [ground("gnd")])
         analyses: list[Analysis] = [Op(), Ac(1e6, 1e6, 1)]
         (sample,) = _monte_carlo_conditions(_nominal(pdk), 1, process=True)
-        simulators = [
-            c._simulator for c in (corners() * passive_corners()).resolve(pdk)
-        ]
+        conditions = list((corners() * passive_corners()).resolve(pdk))
         # ngspice's draws, and Ledare's dealt mismatch.
-        simulators += [_drawn(sample._simulator), sample._simulator]
-        self.assertEqual([s.mismatch_models for s in simulators], [False] * 26 + [True])
-        simulation_ = pdk.descriptor.simulation
-        ngspice, environment = simulation._ngspice()
+        conditions += [_drawn(sample), sample]
+        planned = [_compiled(c, block, analyses) for c in conditions]
+        self.assertEqual(
+            [p.session.mismatch_models for p in planned], [False] * 26 + [True]
+        )
+        simulation = pdk.descriptor.simulation
+        ngspice, environment = kernel.ngspice()
         # Each request, and whether it loads its sections from the libraries.
         cases: list[tuple[session_pb2.SessionRequest, bool]] = []
-        for simulator in simulators:
-            request = simulator.request(block, analyses)
-            corner, passives = simulation.corner_sections(
-                pdk, simulator.corner, simulator.passive_corner
+        for condition, compiled_ in zip(conditions, planned):
+            request = compiled_.request
+            corner, passives = _corner_sections(
+                pdk, condition.corner, condition.passive_corner
             )
             library = session_pb2.SessionRequest()
             library.CopyFrom(request)
-            for section in [*simulation_.always, *corner.libs, *passives.libs]:
+            for section in [*simulation.always, *corner.libs, *passives.libs]:
                 own = section_files.section_file(section.file, section.section)
                 line = f'.include "{kernel.MODELS}/{own}"\n'
                 self.assertEqual(request.deck.count(line), 1, line)
@@ -1192,7 +1265,7 @@ class ConformanceTest(unittest.TestCase):
             case: tuple[int, session_pb2.SessionRequest, bool],
         ) -> session_pb2.SessionResult:
             k, request, libraries = case
-            if simulators[k].mismatch_models:
+            if planned[k].session.mismatch_models:
                 root = pdk_lib.mismatch_root(pdk)
             elif libraries:
                 root = pdk_lib.root(pdk)
@@ -1206,19 +1279,19 @@ class ConformanceTest(unittest.TestCase):
 
         def plots(k: int) -> list[session_pb2.Waveform]:
             # Not the read-back of what ngspice simulated of Ledare's
-            # estimate of the stress (ledare/sim/readback.py), whose
+            # estimate of the stress (ledare/sim/compile/readback.rs), whose
             # copies' delvto adds the stress's 0 to the mismatch's draw
             # times 0, which the PDK's libraries leave -0 where it draws
             # below 0.
             text = {o.name for o in cases[k][0].outputs if o.text}
             return [w for w in results[k].waveforms if w.name not in text]
 
-        for k, simulator in enumerate(simulators):
+        for k, (condition, compiled_) in enumerate(zip(conditions, planned)):
             with self.subTest(
-                corner=simulator.corner,
-                passive_corner=simulator.passive_corner,
-                seed=simulator.seed,
-                dealt=simulator.mismatch_models,
+                corner=condition.corner,
+                passive_corner=condition.passive_corner,
+                seed=condition.sample,
+                dealt=compiled_.session.mismatch_models,
             ):
                 self.assertEqual(plots(2 * k), plots(2 * k + 1))
 
@@ -1228,7 +1301,7 @@ class ConformanceTest(unittest.TestCase):
 
         def values(multiplier: int) -> tuple[dict[str, float], float]:
             return _passives(
-                _nominal(self.pdk)._simulator,
+                _nominal(self.pdk),
                 _resistors(self.pdk, multiplier=multiplier),
                 capacitor_class.capacitor(w=side, l=side, multiplier=multiplier),
             )
@@ -1379,8 +1452,8 @@ class ConformanceTest(unittest.TestCase):
                 bench.add(f"V{name}", source, p=name.lower(), n="gnd")
                 bench.add(f"D{name}", diode, a=name.lower(), c="gnd")
             block = bench.build("diodes", [ground("gnd")])
-            op, ac = _nominal(self.pdk)._simulator.run(
-                block, [Op(), Ac(frequency, frequency, 1)]
+            op, ac = _run(
+                _nominal(self.pdk), block, [Op(), Ac(frequency, frequency, 1)]
             )
             capacitance = abs(complex(ac.i("VZ")[0])) / (2 * math.pi * frequency)
             with self.subTest(diode_class=c.name):
@@ -1416,8 +1489,8 @@ class ConformanceTest(unittest.TestCase):
         bench.add("VS", parts.vsource(0.0), p="s2", n="gnd")
         bench.add("M2", device, d="d2", g="g", s="s2", b="gnd")
         block = bench.build("mosfet_noise", [ground("gnd")])
-        simulator = _nominal(self.pdk)._simulator
-        noise, ac = simulator.run(
+        noise, ac = _run(
+            _nominal(self.pdk),
             block,
             [
                 Noise("out", "VIN", 1.0, 1e9, points_per_decade=5),
@@ -1476,8 +1549,8 @@ class ConformanceTest(unittest.TestCase):
                 probed.CopyFrom(self.pdk.descriptor)
                 for entry in probed.resistor_classes:
                     entry.noise.thermal = True
-                probed_sim = _nominal(pdk_lib.Pdk(probed))._simulator
-                op, noise = probed_sim.run(
+                op, noise = _run(
+                    _nominal(pdk_lib.Pdk(probed)),
                     block,
                     [Op(), Noise("out", "VIN", 1.0, 1e5, points_per_decade=5)],
                 )
@@ -1494,11 +1567,13 @@ class ConformanceTest(unittest.TestCase):
                 else:
                     self.assertLess(measured, 0.5 * expected)
                     with self.assertRaisesRegex(
-                        SimulationError,
+                        ProtocolError,
                         rf"R1.*{resistor_class.name}.*thermal noise",
                     ):
-                        _nominal(self.pdk)._simulator.lowered(
-                            block, [Noise("out", "VIN", 1.0, 1e5, 5)]
+                        _compiled(
+                            _nominal(self.pdk),
+                            block,
+                            [Noise("out", "VIN", 1.0, 1e5, 5)],
                         )
 
 

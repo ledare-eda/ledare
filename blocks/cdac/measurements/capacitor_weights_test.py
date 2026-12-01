@@ -30,7 +30,6 @@ from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
 from ledare.sim import kernel
-from ledare.sim.simulator import _ngspice
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.figure_pb2 import CurveKind, Figure, Side
@@ -130,7 +129,7 @@ def _shown(testbench: Block) -> tuple[CapacitorWeightsResult, Figure]:
         ),
         condition=condition,
     )
-    ngspice, environment = _ngspice()
+    ngspice, environment = kernel.ngspice()
     fixture = fixture_proto(testbench)
     results = [
         simulation_result(

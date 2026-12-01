@@ -4,8 +4,8 @@
 """Holds each PDK's file of the devices that ngspice builds of each
 subcircuit cell of its classes, `<pdk>_cell_devices.txtpb`
 (cell_devices.proto), by which every deck's
-capture of the operating point names their noise (ledare/sim/simulator.py),
-to what ngspice builds: a testbench of a device of each class's cell, of
+capture of the operating point names their noise (the deck compiler,
+ledare/sim/compile/deck.rs), to what ngspice builds: a testbench of a device of each class's cell, of
 either polarity of each MOSFET class, and of each capacitor class's
 `extracted_cell` in a module of SPICE text, simulated with each of the
 PDK's devices listed by `show all`. A cell that is a model, as GF180MCU's
@@ -15,13 +15,22 @@ from __future__ import annotations
 
 import unittest
 from collections import defaultdict
+from pathlib import Path
+
+from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
+from ledare.pdk import cell_devices_pb2
 from ledare.pdk import pdk as pdk_lib
+from ledare.runfiles import own_path
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
-from ledare.sim import kernel, session_pb2, simulator
-from ledare.sim.simulator import Op, _ngspice, _Simulator
+from ledare.sim import kernel, session_pb2
+from ledare.spec.conditions import nominal
+from ledare.spec.measurements.framework.measured import compiled
+from ledare.spec.measurements.framework.protocol import fixture_proto
+from ledare.spec.measurements.measurement_type import Op, Simulation
+from ledare.spec.measurements.protocol import simulation_proto
 
 _PDKS = ("gf180mcuD", "sky130A")
 
@@ -96,28 +105,43 @@ def _bench(pdk: pdk_lib.Pdk) -> tuple[Block, dict[str, str]]:
     return netlist.build("cells", [ground("gnd")]), cells
 
 
+def _listed(pdk: pdk_lib.Pdk) -> dict[str, list[str]]:
+    """The devices of each subcircuit cell, by the cell's name in lower
+    case, as the PDK's file of them, compiled, lists them
+    (`<pdk>_cell_devices.binpb`, which the deck compiler reads)."""
+    files = runfiles.Create()
+    assert files is not None
+    path = files.Rlocation(own_path(f"ledare/pdk/{pdk.name}_cell_devices.binpb"))
+    assert path is not None
+    message = cell_devices_pb2.CellDevices.FromString(Path(path).read_bytes())
+    return {c.cell.lower(): sorted(c.devices) for c in message.cells}
+
+
 class CellDevicesTest(unittest.TestCase):
     def test_each_subcircuit_cell_lists_what_ngspice_builds_of_it(self) -> None:
         for name in _PDKS:
             with self.subTest(pdk=name):
                 pdk = pdk_lib.load(name)
                 bench, cells = _bench(pdk)
-                listed = {
-                    cell: sorted(devices)
-                    for cell, devices in simulator.cell_devices(pdk).items()
-                }
+                listed = _listed(pdk)
                 # One entry of each subcircuit cell, and of no other.
                 self.assertEqual(
                     sorted(listed), sorted({cell.lower() for cell in cells.values()})
                 )
+                (condition,) = nominal.resolve(pdk)
+                (planned,) = compiled(
+                    fixture_proto(bench),
+                    [simulation_proto(Simulation(analyses=(Op(),)))],
+                    condition,
+                )
                 request = session_pb2.SessionRequest()
-                request.CopyFrom(_Simulator(pdk).request(bench, [Op()]))
+                request.CopyFrom(planned.request)
                 request.deck = request.deck.replace(
                     ".endc\n",
                     "set show_exact\nshow all > @LEDARE_OUTPUT@/all.show\n.endc\n",
                 )
                 request.outputs.append(session_pb2.Output(name="all.show", text=True))
-                ngspice, environment = _ngspice()
+                ngspice, environment = kernel.ngspice()
                 result = kernel.execute(
                     request,
                     pdk_lib.models_root(pdk),

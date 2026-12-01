@@ -774,6 +774,12 @@ Each solver session there has a finite 3600-second deadline, which allows the
 existing slow extracted DC sweeps, and each of them takes `timeout=...` to
 change it; the actions of Bazel's pools and spec checks' reports have none (see
 decisions/netlists_and_simulation.md, "A simulation pool's actions and a spec
-check's report actions have no deadline of their own"). Framework numerical
-conformance tests can exercise the private solver directly to validate the
-kernel and model behavior.
+check's report actions have no deadline of their own"). A test that simulates a
+testbench of its own, as the PDKs' conformance tests do, compiles it with the
+deck compiler at a condition and simulates it with the kernel in process
+(`ledare/spec/measurements/framework/measured.py`: `compiled`, `simulated` and
+`analysed`), each session alone, held to its read-back of every seed that it
+simulated, as a script's call is (`sessions.simulated`, beside it); where its
+Monte Carlo samples share sessions, it shares their results
+(`ledare/sim/session_cache.py`), so that each session simulates once. Each finds
+ngspice in its runfiles with `kernel.ngspice`.

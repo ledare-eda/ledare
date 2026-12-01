@@ -29,7 +29,6 @@ from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
 from ledare.sim import kernel
-from ledare.sim.simulator import _ngspice
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.framework.compile_rust import compile_responses
@@ -122,7 +121,7 @@ def _measured(testbench: Block) -> InputCapacitanceResult:
         ),
         condition=condition,
     )
-    ngspice, environment = _ngspice()
+    ngspice, environment = kernel.ngspice()
     fixture = fixture_proto(testbench)
     results: Sequence[protocol_pb2.SimulationResult] = [
         simulation_result(

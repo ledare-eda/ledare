@@ -205,6 +205,30 @@ mod _runner {
         Results::new(paths(found), paths(mismatch), &plan.combined)
     }
 
+    /// The result of the request `digest` of a pool's stage, as the runner
+    /// reads it (`Results::result`): of `plan`, the stage's merged plan, a
+    /// `Preparation`'s bytes, whose sessions of several it names, from the
+    /// directories of the stage's results, `found` and `mismatch`, with the
+    /// models that `mismatch_models` says; its own outputs and those that
+    /// its session's members share, where a session of several simulated
+    /// it; as a `SessionResult`'s bytes. Refused, in `Results.read`'s words,
+    /// where there is none.
+    #[pyfunction]
+    fn stage_result<'py>(
+        py: Python<'py>,
+        plan: &[u8],
+        found: Vec<String>,
+        mismatch: Vec<String>,
+        digest: &str,
+        mismatch_models: bool,
+    ) -> PyResult<Bound<'py, PyBytes>> {
+        let plan: Preparation = decoded(plan, "the plan")?;
+        let result = results(&plan, &found, &mismatch)
+            .result(digest, mismatch_models)
+            .map_err(|unread| refused(unread.to_string()))?;
+        Ok(PyBytes::new(py, &result.encode_to_vec()))
+    }
+
     /// Each type's calls, as bytes, by its name.
     fn encoded<'py>(py: Python<'py>, calls: BTreeMap<String, protocol::Requests>) -> Named<'py> {
         calls

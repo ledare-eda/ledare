@@ -39,7 +39,6 @@ from ledare.schematic.schematic import (
     supply,
 )
 from ledare.sim import kernel
-from ledare.sim.simulator import _ngspice
 from ledare.spec import preparation_pb2
 from ledare.spec.conditions import nominal
 from ledare.spec.measurements import analysis, protocol_pb2
@@ -288,7 +287,7 @@ class LatchTest(unittest.TestCase):
         step = 6e-3 / 11
         (condition,) = nominal.resolve(_PDK)
         path = program(library_program("comparator_offset"))
-        ngspice, environment = _ngspice()
+        ngspice, environment = kernel.ngspice()
         rising = [_T / 2 + k * _T for k in range(12)]
         width = _T / 2 - _EDGE
         for source in (0.0, 2e-3):

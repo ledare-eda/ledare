@@ -1585,6 +1585,7 @@ py_test(
         "testdata/places_plain.stk",
         "testdata/places_quad.stk",
         "//ledare/layout/stick/cases:cases_descriptors",
+        "//third_party/ngspice",
     ],
     deps = [
         ":cells",
@@ -1606,7 +1607,10 @@ py_test(
         "//ledare/schematic/procedural:testing",
         "//ledare/sim:gradient",
         "//ledare/sim:kernel_lib",
-        "//ledare/sim:simulator",
+        "//ledare/spec:conditions",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements/framework:measured",
+        "//ledare/spec/measurements/framework:protocol",
     ],
 )
 
@@ -2087,6 +2091,7 @@ _CHECK_SCRIPTS = [
             "//ledare/layout/draw:finish_placed",
             "//ledare/layout/stick/cases:cases_descriptors",
             "//third_party/magic",
+            "//third_party/ngspice",
             "//tools/netgen",
         ],
         main = "check_test.py",
@@ -2143,6 +2148,8 @@ _CHECK_SCRIPTS = [
             "//ledare/signoff/lvs:lvs_report_py_pb2",
             "//ledare/sim:spice_writer",
             "//ledare/spec",
+            "//ledare/spec/measurements",
+            "//ledare/spec/measurements/framework:measured",
             "//ledare/tests/chain_fixture:chain",
             "//ledare/tests/chain_fixture:stage",
             "//ledare/tests/chain_fixture:testing",
