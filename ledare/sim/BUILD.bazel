@@ -275,7 +275,17 @@ rust_binary(
     deps = [":raw_plot"],
 )
 
-# raw_plot and rawfile.py read ngspice's own plots alike, value for value.
+# ngspice's binary raw files read by the tests themselves, an oracle of
+# raw_plot and the runner's decoder (raw_testing.py).
+py_library(
+    name = "raw_testing",
+    testonly = True,
+    srcs = ["raw_testing.py"],
+    deps = ["@pypi//numpy"],
+)
+
+# raw_plot and the tests' own reader read ngspice's own plots alike, value
+# for value.
 py_test(
     name = "raw_plot_test",
     size = "small",
@@ -286,7 +296,7 @@ py_test(
     ],
     deps = [
         ":kernel_lib",
-        ":rawfile",
+        ":raw_testing",
         "//ledare:runfiles",
         "@rules_python//python/runfiles",
     ],
@@ -402,7 +412,6 @@ py_test(
     data = ["//third_party/ngspice"],
     deps = [
         ":kernel_lib",
-        ":netlister",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/circuit:external_spice",
         "//ledare/pdk",
@@ -411,6 +420,7 @@ py_test(
         "//ledare/pdk:sky130A",
         "//ledare/schematic",
         "//ledare/schematic:parts",
+        "//ledare/sim/compile:netlister_testing",
     ],
 )
 
@@ -419,7 +429,6 @@ py_test(
     size = "small",
     srcs = ["instance_parameters_test.py"],
     deps = [
-        ":spice_writer",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
@@ -427,6 +436,7 @@ py_test(
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:sky130A",
         "//ledare/pdk:sky130A_model_sources",
+        "//ledare/sim/compile:subcircuits",
     ],
 )
 

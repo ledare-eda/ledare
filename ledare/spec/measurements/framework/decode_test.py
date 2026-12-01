@@ -2,11 +2,16 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Tests the runner's Rust raw-plot decoder (`decode.simulation_result`) and
-probe walk (`decode.probed`) against `rawfile.py` and `simulator.probed`:
+probe walk (`decode.probed`), against the test's own reading of ngspice's
+plots (`_Want`: a binary raw file's vectors, by ngspice's own names of them),
+and the answers that ledare/sim/simulator.py's walk gave, recorded before
+step 8 of proposals/measurement_api.md deleted it:
 
 - ngspice's own plots across `Op`, `Dc`, `Ac`, `Tran` and `Noise` (real and
-  complex), compared to the bit against `rawfile.read` + `simulator.Result`,
-  as `raw_plot_test.py` holds `raw_plot`;
+  complex), compared to the bit against `_Want`;
+- a complex plot's signed zeros, infinities and NaNs, which the decoder
+  keeps as the file holds them, and which `Result` converts as rawfile.py
+  did, to the bits recorded on main;
 - decoder vector names held to the `save` lines the deck compiler writes;
 - custom ground net (`vss`) returning read-only zeros without a stored series,
   missing vectors refused by the decoder, unsaved nets raising `KeyError`, and
@@ -15,14 +20,16 @@ probe walk (`decode.probed`) against `rawfile.py` and `simulator.probed`:
   `DUT.X1.X2.tail`, `DUT.X1.R1.b`) simulated in ngspice and compared to the
   bit;
 - multi-stage search `advance` and `extract` receiving bit-identical values to
-  `rawfile.read` on the same solver sessions.
+  `_Want` on the same solver sessions.
 """
 
 from __future__ import annotations
 
+import hashlib
 import math
 import struct
 import unittest
+from collections.abc import Sequence
 
 import numpy as np
 
@@ -31,37 +38,16 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out
-from ledare.sim import kernel, rawfile, session_pb2
-from ledare.sim.simulator import (
-    Ac as SimAc,
-)
-from ledare.sim.simulator import (
-    Dc as SimDc,
-)
-from ledare.sim.simulator import (
-    Noise as SimNoise,
-)
-from ledare.sim.simulator import (
-    Op as SimOp,
-)
-from ledare.sim.simulator import (
-    Result as SimResult,
-)
-from ledare.sim.simulator import (
-    SimulationError,
-    _saved,
-)
-from ledare.sim.simulator import (
-    Tran as SimTran,
-)
-from ledare.sim.simulator import (
-    probed as py_probed,
-)
+from ledare.sim import kernel, raw_testing, session_pb2
 from ledare.spec import data_run
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.framework.compile_rust import compile_responses
-from ledare.spec.measurements.framework.decode import fixture_view, simulation_result
+from ledare.spec.measurements.framework.decode import (
+    Probed,
+    fixture_view,
+    simulation_result,
+)
 from ledare.spec.measurements.framework.decode import probed as rust_probed
 from ledare.spec.measurements.framework.protocol import (
     condition_proto,
@@ -180,6 +166,23 @@ def _extracted_multilevel_dut() -> Block:
     return Block(circuit_pb2.Package(top=module.name, modules=[module]))
 
 
+def _wrapper() -> Block:
+    """`_extracted_multilevel_dut` placed as `DUT` in a schematic block."""
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("DUT", _extracted_multilevel_dut(), a="a", y="y")
+    return netlist.build("wrapper", [inp("a"), out("y")])
+
+
+def _wrapped_bench() -> Block:
+    """A testbench of `_wrapper` as `XWRAP`: an extracted block below a
+    schematic one."""
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("XWRAP", _wrapper(), a="in", y="out")
+    netlist.add("VIN", parts.vsource(1.0), p="in", n="gnd")
+    netlist.add("RL", parts.resistor(1e3), a="out", b="gnd")
+    return netlist.build("wrapped_bench", [ground("gnd")])
+
+
 def _rc_bench(dut: Block, *, ground_name: str = "gnd") -> Block:
     """A testbench driving `dut` with a voltage source (DC, AC and sine) and
     an independent current source, loaded by an RC to `ground_name`."""
@@ -209,6 +212,56 @@ def _save_vectors(deck: str) -> set[str]:
     return saved
 
 
+class _Want:
+    """What a type reads of one analysis's plot, read by the tests' own
+    reader of ngspice's binary raw files (ledare/sim/raw_testing.py), as an
+    independent oracle of the decoder: a net's voltage by ngspice's name of it, `v(<net>)`, and inside instances
+    `v(x<instance>. ... .<net>)`; a voltage source's current, `i(v<source>)`;
+    a noise analysis's spectra; the sweep, the first variable's real part;
+    and the ground's zeros."""
+
+    def __init__(self, raw: bytes, ground: str = "gnd") -> None:
+        (plot,) = raw_testing.plots(raw)
+        self._vectors = plot.vectors
+        self._sweep = plot.variables[0]
+        self._ground = ground
+
+    def vector(self, name: str) -> np.ndarray:
+        return self._vectors[name]
+
+    @property
+    def x(self) -> np.ndarray:
+        return np.real(self._vectors[self._sweep]).astype(np.float64)
+
+    def v(self, net: str, inside: tuple[str, ...] = ()) -> np.ndarray:
+        if net == self._ground and not inside:
+            return np.zeros(len(self._vectors[self._sweep]))
+        path = ".".join([*(f"x{instance}" for instance in inside), net])
+        return self._vectors[f"v({path})".lower()]
+
+    def i(self, source: str) -> np.ndarray:
+        return self._vectors[f"i(v{source})".lower()]
+
+    def scalar_v(self, net: str) -> float:
+        return float(np.real(self.v(net))[0])
+
+    def scalar_i(self, source: str) -> float:
+        return float(np.real(self.i(source))[0])
+
+    @property
+    def onoise(self) -> np.ndarray:
+        return np.real(self._vectors["onoise_spectrum"]).astype(np.float64)
+
+    @property
+    def inoise(self) -> np.ndarray:
+        return np.real(self._vectors["inoise_spectrum"]).astype(np.float64)
+
+
+def _bits(values: Sequence[float]) -> bytes:
+    """`values`' little-endian float64 bits, in their order."""
+    return struct.pack(f"<{len(values)}d", *values)
+
+
 def _assert_same_array(
     test: unittest.TestCase,
     got: np.ndarray,
@@ -222,12 +275,14 @@ def _assert_same_array(
 
 
 class DecoderParityTest(unittest.TestCase):
-    def test_decoder_matches_rawfile_across_all_analyses_on_ngspice_plots(
+    def test_decoder_reads_ngspice_plots_across_all_analyses(
         self,
     ) -> None:
         """Op, Dc, Ac (complex), Tran and Noise plots from ngspice decode
-        bit-for-bit identically to `rawfile.read` + `simulator.Result`, and
-        the decoder's expected vectors match the deck compiler's `save` lines."""
+        bit-for-bit identically to `_Want`, and the decoder's expected
+        vectors match the deck compiler's `save` lines: the nets and the
+        source of the testbench's own and the probe, as simulator.py's
+        `_saved` listed them."""
         bench = _rc_bench(_nested_dut())
         fixture = fixture_proto(bench)
         (condition,) = nominal.resolve(_PDK)
@@ -237,13 +292,6 @@ class DecoderParityTest(unittest.TestCase):
             Ac(1e3, 1e8, 5),
             Tran(20e-9, 1e-6),
             Noise("out", "VIN", 1e3, 1e8, 5),
-        )
-        sim_analyses = (
-            SimOp(),
-            SimDc("VIN", 0.0, 1.0, 0.2),
-            SimAc(1e3, 1e8, 5),
-            SimTran(20e-9, 1e-6),
-            SimNoise("out", "VIN", 1e3, 1e8, 5),
         )
         probes = ("DUT.X1.R1.b",)
         compiled = _compile_one(
@@ -260,7 +308,7 @@ class DecoderParityTest(unittest.TestCase):
             condition,
             Simulation(analyses=(Op(),), probes=probes),
         )
-        expected_saved = {v.lower() for v in _saved(bench, probes, _PDK.descriptor)}
+        expected_saved = {"i(vvin)", "v(in)", "v(out)", "v(xdut.xx1.r1.b)"}
         self.assertEqual(_save_vectors(non_noise_compiled.request.deck), expected_saved)
         self.assertTrue(
             (expected_saved | {"onoise_spectrum", "inoise_spectrum"}).issubset(
@@ -288,15 +336,14 @@ class DecoderParityTest(unittest.TestCase):
         waveforms = {w.name: w.raw for w in raw_session.waveforms}
 
         self.assertEqual(len(decoded_results), len(analyses))
-        for index, (sim_analysis, got) in enumerate(
-            zip(sim_analyses, decoded_results, strict=True)
+        for index, (analysis, got) in enumerate(
+            zip(analyses, decoded_results, strict=True)
         ):
             raw_bytes = waveforms[f"{compiled.session.seed}_{index}.raw"]
-            (plot,) = rawfile.read(raw_bytes)
-            want = SimResult(sim_analysis, plot)
-            tag = type(sim_analysis).__name__
+            want = _Want(raw_bytes)
+            tag = type(analysis).__name__
             _assert_same_array(self, got.x, want.x, f"{tag}.x")
-            if isinstance(sim_analysis, SimNoise):
+            if isinstance(analysis, Noise):
                 _assert_same_array(self, got.onoise, want.onoise, "Noise.onoise")
                 _assert_same_array(self, got.inoise, want.inoise, "Noise.inoise")
                 _assert_same_array(self, got.v("gnd"), want.v("gnd"), "Noise.v(gnd)")
@@ -378,16 +425,23 @@ class DecoderParityTest(unittest.TestCase):
         with self.assertRaises(KeyError):
             tran.v("unsaved_net")
 
-    def test_extracted_multilevel_probes_match_rawfile_on_ngspice(self) -> None:
+    def test_extracted_multilevel_probes_on_ngspice(self) -> None:
         """Probes inside an extracted block at 1, 2 and 3 levels (and a dotted
-        net at level 2) decode from real ngspice Op and Ac plots identically to
-        `rawfile.read`."""
+        net at level 2) resolve as simulator.py's walk resolved them and
+        decode from real ngspice Op and Ac plots identically to `_Want`."""
         bench = _rc_bench(_extracted_multilevel_dut())
         fixture = fixture_proto(bench)
         (condition,) = nominal.resolve(_PDK)
-        probes = ("DUT.mid", "DUT.X1.mid", "DUT.X1.X2.tail", "DUT.X1.R1.b")
+        resolved = {
+            "DUT.mid": Probed(("DUT",), "mid", "v(xDUT.mid)"),
+            "DUT.X1.mid": Probed(("DUT", "X1"), "mid", "v(xDUT.XX1.mid)"),
+            "DUT.X1.X2.tail": Probed(
+                ("DUT", "X1", "X2"), "tail", "v(xDUT.XX1.XX2.tail)"
+            ),
+            "DUT.X1.R1.b": Probed(("DUT", "X1"), "R1.b", "v(xDUT.XX1.R1.b)"),
+        }
+        probes = tuple(resolved)
         analyses = (Op(), Ac(1e3, 1e7, 5))
-        sim_analyses = (SimOp(), SimAc(1e3, 1e7, 5))
         compiled = _compile_one(
             bench,
             condition,
@@ -411,73 +465,116 @@ class DecoderParityTest(unittest.TestCase):
         decoded_results = results_of([decoded_sim], WorkflowState()).sessions[0]
         waveforms = {w.name: w.raw for w in raw_session.waveforms}
 
-        for index, (sim_analysis, got) in enumerate(
-            zip(sim_analyses, decoded_results, strict=True)
+        for index, (analysis, got) in enumerate(
+            zip(analyses, decoded_results, strict=True)
         ):
-            (plot,) = rawfile.read(waveforms[f"{compiled.session.seed}_{index}.raw"])
-            want = SimResult(sim_analysis, plot)
-            for path in probes:
-                resolved = rust_probed(bench.package, path, _PDK.descriptor)
-                self.assertEqual(resolved, py_probed(bench, path, _PDK.descriptor))
+            want = _Want(waveforms[f"{compiled.session.seed}_{index}.raw"])
+            for path, expected in resolved.items():
+                found = rust_probed(bench.package, path, _PDK.descriptor)
+                self.assertEqual(found, expected)
                 _assert_same_array(
                     self,
-                    got.v(resolved.net, inside=resolved.inside),
-                    want.v(resolved.net, inside=resolved.inside),
-                    f"{type(sim_analysis).__name__}.{path}",
+                    got.v(found.net, inside=found.inside),
+                    want.v(found.net, inside=found.inside),
+                    f"{type(analysis).__name__}.{path}",
                 )
 
-    def test_probed_rust_matches_python_on_unit_cases(self) -> None:
-        """Rust `probed` agrees with Python `simulator.probed` on schematic,
-        nested, dotted, extracted, and refused probe paths."""
-        cases: list[tuple[Block, tuple[str, ...]]] = [
+    def test_probed_on_unit_cases(self) -> None:
+        """The probe walk resolves schematic, nested, dotted and extracted
+        probe paths, an extracted block's below a schematic block's too, and
+        refuses the rest with its words, a top net, an instance, a port, a
+        missing net and a missing nested instance, as
+        ledare/sim/simulator.py's walk did, word for word (recorded before
+        step 8 deleted it; framework_tests/private/pool_views_test.py holds
+        it to them on real blocks' fixtures)."""
+        halves, nested, wrapper = _halves().name, _nested_dut().name, _wrapper().name
+        top = "top_extracted"
+        port = "'y' is a port of {}; probe the net that it is connected to"
+        outside = (
+            "probe 'out' is not inside an instance; the testbench's own nets are "
+            "always saved"
+        )
+        cases: list[tuple[Block, dict[str, Probed | str]]] = [
             (
                 _rc_bench(_halves()),
-                ("DUT.R1.b", "DUT.X9.mid", "out", "DUT", "DUT.y"),
+                {
+                    "DUT.R1.b": Probed(("DUT",), "R1.b", "v(xDUT.R1.b)"),
+                    "DUT.X9.mid": f"probe 'DUT.X9.mid': {halves} has no instance "
+                    "'X9' or net 'X9.mid'",
+                    "out": outside,
+                    "DUT": "probe 'DUT' is an instance, not a net",
+                    "DUT.y": "probe 'DUT.y': " + port.format(halves),
+                },
             ),
             (
                 _rc_bench(_nested_dut()),
-                ("DUT.X1.R1.b", "DUT.X1", "DUT.X1.y", "DUT.X9.R1.b"),
+                {
+                    "DUT.X1.R1.b": Probed(("DUT", "X1"), "R1.b", "v(xDUT.xX1.R1.b)"),
+                    "DUT.X1": "probe 'DUT.X1' is an instance, not a net",
+                    "DUT.X1.y": "probe 'DUT.X1.y': " + port.format(halves),
+                    "DUT.X9.R1.b": f"probe 'DUT.X9.R1.b': {nested} has no instance "
+                    "'X9' or net 'X9.R1.b'",
+                    "DUT.X99.no_such_net": f"probe 'DUT.X99.no_such_net': {nested} "
+                    "has no instance 'X99' or net 'X99.no_such_net'",
+                    "DUT.X1.X99.no_such_net": "probe 'DUT.X1.X99.no_such_net': "
+                    f"{halves} has no instance 'X99' or net 'X99.no_such_net'",
+                },
             ),
             (
                 _rc_bench(_extracted_multilevel_dut()),
-                (
-                    "DUT.mid",
-                    "DUT.X1.mid",
-                    "DUT.X1.X2.tail",
-                    "DUT.X1.R1.b",
-                    "DUT.y",
-                    "DUT.R0",
-                    "DUT.X1.nope",
-                    "DUT",
-                    "out",
-                ),
+                {
+                    "DUT.mid": Probed(("DUT",), "mid", "v(xDUT.mid)"),
+                    "DUT.X1.mid": Probed(("DUT", "X1"), "mid", "v(xDUT.XX1.mid)"),
+                    "DUT.X1.X2.tail": Probed(
+                        ("DUT", "X1", "X2"), "tail", "v(xDUT.XX1.XX2.tail)"
+                    ),
+                    "DUT.X1.R1.b": Probed(("DUT", "X1"), "R1.b", "v(xDUT.XX1.R1.b)"),
+                    "DUT.y": "probe 'DUT.y': " + port.format(top),
+                    "DUT.R0": f"probe 'DUT.R0': {top} has no net 'R0'",
+                    "DUT.X1.nope": f"probe 'DUT.X1.nope': {top} has no net 'X1.nope'",
+                    "DUT.X99.no_such_net": f"probe 'DUT.X99.no_such_net': {top} has "
+                    "no net 'X99.no_such_net'",
+                    "DUT": "probe 'DUT' is an instance, not a net",
+                    "out": outside,
+                },
+            ),
+            (
+                _wrapped_bench(),
+                {
+                    "XWRAP.DUT.mid": Probed(
+                        ("XWRAP", "DUT"), "mid", "v(xXWRAP.xDUT.mid)"
+                    ),
+                    "XWRAP.DUT.X1.mid": Probed(
+                        ("XWRAP", "DUT", "X1"), "mid", "v(xXWRAP.xDUT.XX1.mid)"
+                    ),
+                    "XWRAP.DUT.X1.R1.b": Probed(
+                        ("XWRAP", "DUT", "X1"), "R1.b", "v(xXWRAP.xDUT.XX1.R1.b)"
+                    ),
+                    "XWRAP.DUT": "probe 'XWRAP.DUT' is an instance, not a net",
+                    "XWRAP.DUT.X99.no_such_net": "probe 'XWRAP.DUT.X99.no_such_net': "
+                    f"{top} has no net 'X99.no_such_net'",
+                    "XWRAP.X99.no_such_net": "probe 'XWRAP.X99.no_such_net': "
+                    f"{wrapper} has no instance 'X99' or net 'X99.no_such_net'",
+                    "XWRAP.DUT.y": "probe 'XWRAP.DUT.y': " + port.format(top),
+                },
             ),
         ]
-        for bench, paths in cases:
-            for path in paths:
+        for bench, expected in cases:
+            for path, want in expected.items():
                 with self.subTest(bench=bench.name, path=path):
-                    py_err: Exception | None = None
-                    try:
-                        py_res = py_probed(bench, path, _PDK.descriptor)
-                    except SimulationError as error:
-                        py_err = error
-                        py_res = None
-                    rust_err: Exception | None = None
-                    try:
-                        rust_res = rust_probed(bench.package, path, _PDK.descriptor)
-                    except ProtocolError as error:
-                        rust_err = error
-                        rust_res = None
-                    self.assertEqual(
-                        py_err is None, rust_err is None, (py_err, rust_err)
-                    )
-                    if py_res is not None:
-                        self.assertEqual(rust_res, py_res)
+                    if isinstance(want, Probed):
+                        self.assertEqual(
+                            rust_probed(bench.package, path, _PDK.descriptor), want
+                        )
+                        continue
+                    with self.assertRaises(ProtocolError) as raised:
+                        rust_probed(bench.package, path, _PDK.descriptor)
+                    self.assertEqual(str(raised.exception), want)
 
-    def test_search_advances_and_extractions_match_rawfile_bits(self) -> None:
+    def test_search_advances_and_extractions_read_the_plots_bits(self) -> None:
         """A two-stage search run through `data_run.answered_alone` sees the
         exact same IEEE-754 float64 bits in both `advance` and `extract` as
-        `rawfile.read` + `simulator.Result` on the same ngspice sessions."""
+        `_Want` on the same ngspice sessions."""
         seen: dict[str, tuple[bytes, bytes, bytes, bytes]] = {}
 
         class _RecordingSearch:
@@ -586,9 +683,9 @@ class DecoderParityTest(unittest.TestCase):
         self.assertEqual(answered["search"].WhichOneof("outcome"), "result", answered)
         self.assertEqual(seen["stage2_advance"], seen["stage2_extract"])
 
-        # Compare both stages against rawfile.read directly.
+        # Compare both stages against the test's own reading directly.
         ngspice, environment = kernel.ngspice()
-        for label, sim, sim_analysis in (
+        for label, sim in (
             (
                 "stage1",
                 Simulation(
@@ -596,7 +693,6 @@ class DecoderParityTest(unittest.TestCase):
                     probes=("DUT.X1.R1.b",),
                     drives=(drive("VIN", 1.0),),
                 ),
-                SimOp(),
             ),
             (
                 "stage2_extract",
@@ -604,7 +700,6 @@ class DecoderParityTest(unittest.TestCase):
                     analyses=(Dc("VIN", 0.0, 1.0, 0.5),),
                     probes=("DUT.X1.R1.b",),
                 ),
-                SimDc("VIN", 0.0, 1.0, 0.5),
             ),
         ):
             compiled = _compile_one(bench, condition, sim)
@@ -618,8 +713,7 @@ class DecoderParityTest(unittest.TestCase):
             raw_bytes = next(
                 w.raw for w in raw_session.waveforms if w.name == "0_0.raw"
             )
-            (plot,) = rawfile.read(raw_bytes)
-            want = SimResult(sim_analysis, plot)
+            want = _Want(raw_bytes)
             expected = (
                 want.x.tobytes(),
                 want.v("out").tobytes(),
@@ -631,7 +725,7 @@ class DecoderParityTest(unittest.TestCase):
         self.assertAlmostEqual(extracted.offset.value, 10.0 / 13.0, places=6)
 
     def test_long_main_line_net_saved_and_missing_refused(self) -> None:
-        """The deck compiler writes `_saved(...)` straight onto its main `save`
+        """The deck compiler writes the saved vectors straight onto its main `save`
         line with no 500-character filter (`_saves` only filters extra noise
         and operating-point capture vectors). A >500-char main-line vector is
         therefore decoded when present and refused when missing, while an
@@ -664,7 +758,7 @@ class DecoderParityTest(unittest.TestCase):
         ngspice, environment = kernel.ngspice()
 
         # 1. With the real compiled deck, ngspice saves the 503-char main-line
-        # vector; the decoder decodes it bit-for-bit identically to `rawfile`,
+        # vector; the decoder decodes it bit-for-bit identically to `_Want`,
         # does not require the unprobed >500-char inner net, and raises
         # `KeyError` when reading that unprobed net.
         saved_session = kernel.execute(
@@ -679,8 +773,7 @@ class DecoderParityTest(unittest.TestCase):
         )
         (got_saved,) = results_of([decoded_saved], WorkflowState()).sessions[0]
         raw_saved = next(w.raw for w in saved_session.waveforms if w.name == "0_0.raw")
-        (plot_saved,) = rawfile.read(raw_saved)
-        want_saved = SimResult(SimOp(), plot_saved)
+        want_saved = _Want(raw_saved)
 
         _assert_same_array(self, got_saved.v("out"), want_saved.v("out"), "saved.out")
         _assert_same_array(
@@ -715,9 +808,9 @@ class DecoderParityTest(unittest.TestCase):
             )
 
     def test_case_insensitive_reads_and_probe_boundary(self) -> None:
-        """`_DecodedResult` matches `simulator.Result`'s case-insensitive reads
-        on nets, sources and probes, and preserves the boundary between
-        `inside` instances and dotted net names."""
+        """`_DecodedResult` reads nets, sources and probes case-insensitively,
+        as ngspice's own names of them are, and preserves the boundary
+        between `inside` instances and dotted net names."""
         bench = _rc_bench(_extracted_multilevel_dut())
         fixture = fixture_proto(bench)
         (condition,) = nominal.resolve(_PDK)
@@ -744,10 +837,9 @@ class DecoderParityTest(unittest.TestCase):
         )
         (got,) = results_of([decoded_sim], WorkflowState()).sessions[0]
         raw_bytes = next(w.raw for w in raw_session.waveforms if w.name == "0_0.raw")
-        (plot,) = rawfile.read(raw_bytes)
-        want = SimResult(SimOp(), plot)
+        want = _Want(raw_bytes)
 
-        # Case-insensitive reads match the old reader.
+        # Case-insensitive reads match ngspice's own names.
         _assert_same_array(self, got.v("OUT"), want.v("OUT"), "v(OUT)")
         _assert_same_array(self, got.i("vin"), want.i("vin"), "i(vin)")
         _assert_same_array(
@@ -776,8 +868,8 @@ class DecoderParityTest(unittest.TestCase):
 
     def test_duplicate_raw_vector_names_and_sweep_pick_last_column(self) -> None:
         """Duplicate lowercased variable names in a raw plot (including the
-        first variable used for `x`) select the last column, matching
-        `rawfile.read` + `simulator.Result`."""
+        first variable used for `x`) select the last column, as `_Want`
+        does."""
         bench = _rc_bench(_halves())
         fixture = fixture_proto(bench)
         variables = [
@@ -821,7 +913,7 @@ class DecoderParityTest(unittest.TestCase):
             digest="dup",
             seed=0,
             commands=["ac dec 1 1 2"],
-            plot_prefixes=[SimAc.plot_prefix],
+            plot_prefixes=["ac analysis"],
         )
         raw_session = session_pb2.SessionResult(
             request_digest="dup",
@@ -829,18 +921,21 @@ class DecoderParityTest(unittest.TestCase):
         )
         decoded_sim = simulation_result(session, raw_session, fixture)
         (got,) = results_of([decoded_sim], WorkflowState()).sessions[0]
-        (plot,) = rawfile.read(raw_bytes)
-        want = SimResult(SimAc(1.0, 2.0, 1), plot)
+        want = _Want(raw_bytes)
 
         _assert_same_array(self, got.x, want.x, "dup.x")
         _assert_same_array(self, got.v("out"), want.v("out"), "dup.v(out)")
         self.assertEqual(got.x.tolist(), [100.0, 200.0])
         self.assertEqual(got.v("out").tolist(), [20.0, 21.0])
 
-    def test_complex_sweep_matches_rawfile_bits_on_edge_cases(self) -> None:
-        """Complex sweeps match `rawfile.read` + `simulator.Result.x` bit-for-bit
-        across signed zeros, infinities and NaNs, including `(-0.0, +0.0)` and
-        `(42.0, NaN)`."""
+    def test_complex_sweep_bits_on_edge_cases(self) -> None:
+        """A complex plot's parts, signed zeros, infinities and NaNs among
+        them, reach the decoded series as the file holds them, to the bit of
+        `_Want`'s. And `Result` makes of them what rawfile.py's reader and
+        simulator.py's `Result` made of the same plot on main (`716cb8b5c`),
+        recorded here before step 8 deleted them: `real + 1j * imag`, whose
+        real part is NaN where the imaginary part is infinite or NaN, and
+        +0.0 of `(-0.0, +0.0)`; and whose imaginary part is +0.0 of -0.0."""
         bench = _rc_bench(_halves())
         fixture = fixture_proto(bench)
         atoms = (0.0, -0.0, 1.0, -1.0, 42.0, float("inf"), float("-inf"), float("nan"))
@@ -873,22 +968,30 @@ class DecoderParityTest(unittest.TestCase):
             digest="cx",
             seed=0,
             commands=["ac dec 1 1 2"],
-            plot_prefixes=[SimAc.plot_prefix],
+            plot_prefixes=["ac analysis"],
         )
         raw_session = session_pb2.SessionResult(
             request_digest="cx",
             waveforms=[session_pb2.Waveform(name="0_0.raw", raw=raw_bytes)],
         )
         decoded_sim = simulation_result(session, raw_session, fixture)
-        (got,) = results_of([decoded_sim], WorkflowState()).sessions[0]
-        (plot,) = rawfile.read(raw_bytes)
-        want = SimResult(SimAc(1.0, 2.0, 1), plot)
+        want = _Want(raw_bytes)
 
-        self.assertEqual(got.x.dtype, want.x.dtype)
-        self.assertEqual(got.x.tobytes(), want.x.tobytes())
-        self.assertEqual(got.v("out").tobytes(), want.v("out").tobytes())
-        # Verify the two specifically flagged edge pairs explicitly (selecting
-        # `(-0.0, +0.0)` via `math.copysign`, since `-0.0 == 0.0` in Python):
+        # The decoder: each part as the file holds it.
+        (analysis,) = decoded_sim.analyses
+        (out,) = [named for named in analysis.voltages if named.name == "out"]
+        for label, series, wanted in (
+            ("sweep", analysis.sweep, want.vector("frequency")),
+            ("v(out)", out.values, want.v("out")),
+        ):
+            self.assertEqual(
+                _bits(series.real), wanted.real.astype("<f8").tobytes(), label
+            )
+            self.assertEqual(
+                _bits(series.imaginary), wanted.imag.astype("<f8").tobytes(), label
+            )
+        # `(-0.0, +0.0)` and `(42.0, NaN)` themselves, to the bit; selected
+        # with `math.copysign`, as `-0.0 == 0.0`.
         neg_zero_idx = next(
             i
             for i, (r, im) in enumerate(pairs)
@@ -898,18 +1001,41 @@ class DecoderParityTest(unittest.TestCase):
             and math.copysign(1.0, im) > 0.0
         )
         self.assertEqual(neg_zero_idx, len(atoms))
-        self.assertEqual(
-            got.x[neg_zero_idx : neg_zero_idx + 1].tobytes(),
-            want.x[neg_zero_idx : neg_zero_idx + 1].tobytes(),
-        )
-        self.assertEqual(
-            got.x[neg_zero_idx : neg_zero_idx + 1].tobytes(),
-            np.array([0.0], dtype=np.float64).tobytes(),
-        )
         nan_imag_idx = next(
             i for i, (r, im) in enumerate(pairs) if r == 42.0 and np.isnan(im)
         )
+        self.assertEqual(
+            _bits(
+                [analysis.sweep.real[neg_zero_idx], analysis.sweep.real[nan_imag_idx]]
+            ),
+            struct.pack("<2d", -0.0, 42.0),
+        )
+
+        # `Result`: main's legacy conversion, to the bits recorded on main.
+        (got,) = results_of([decoded_sim], WorkflowState()).sessions[0]
+        self.assertEqual(got.x.dtype, np.float64)
+        self.assertEqual(
+            hashlib.sha256(got.x.tobytes()).hexdigest(),
+            "981d7a3f40e5c4cd72cfac04765bb8173b2f089241f1ffefb3242b712aaebbe3",
+        )
+        self.assertEqual(got.v("out").dtype, np.complex128)
+        self.assertEqual(
+            hashlib.sha256(got.v("out").tobytes()).hexdigest(),
+            "0f543f9c3b719e1cf16849f48ece82cd3522bc4493c86580caff522fbfa2f332",
+        )
+        self.assertEqual(
+            got.x[neg_zero_idx : neg_zero_idx + 1].tobytes(), struct.pack("<d", 0.0)
+        )
         self.assertTrue(np.isnan(got.x[nan_imag_idx]))
+        # Of finite non-zero parts, `Result` holds what the file does.
+        plain = [
+            i
+            for i, (r, im) in enumerate(pairs)
+            if r in (1.0, -1.0, 42.0) and im in (1.0, -1.0, 42.0)
+        ]
+        self.assertEqual(len(plain), 9)
+        self.assertEqual(got.x[plain].tobytes(), want.x[plain].tobytes())
+        self.assertEqual(got.v("out")[plain].tobytes(), want.v("out")[plain].tobytes())
 
     def test_fixture_view_matches_testbench_and_resolves_probes(self) -> None:
         """`decode.fixture_view` exposes top-module nets, ground, voltage

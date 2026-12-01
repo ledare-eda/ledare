@@ -409,7 +409,6 @@ py_test(
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/schematic:parts",
-        "//ledare/sim:simulator",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements:analysis",
         "//ledare/spec/measurements:figure_py_pb2",

@@ -34,7 +34,6 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground, inp
-from ledare.sim.simulator import Tran as SimTran
 from ledare.spec.measurements import analysis, protocol_pb2
 from ledare.spec.measurements import figure as figure_lib
 from ledare.spec.measurements.figure_pb2 import CurveKind, Figure, Side
@@ -487,20 +486,26 @@ class ComparatorCyclesTest(unittest.TestCase):
         differences = (1e-3, -1e-3)
         refined = _parameters(differences, max_step=Quantity(value=_T / 1600, unit="s"))
         refined.gear = True
+        # A transient's commands as a deck writes them: the default
+        # tolerance, the method and the analysis, each number as Python
+        # spells the float.
         cases = [
-            (_parameters(differences), SimTran(_T / 400, 2 * _T, max_step_s=_T / 400)),
+            (
+                _parameters(differences),
+                "option reltol=1e-3\noption method=trap\n"
+                f"tran {_T / 400!r} {2 * _T!r} 0 {_T / 400!r}",
+            ),
             (
                 refined,
-                SimTran(_T / 1600, 2 * _T, max_step_s=_T / 1600, method="gear"),
+                "option reltol=1e-3\noption method=gear\n"
+                f"tran {_T / 1600!r} {2 * _T!r} 0 {_T / 1600!r}",
             ),
         ]
         for parameters, transient in cases:
             with self.subTest(gear=parameters.gear):
                 response = planned("comparator_cycles", parameters, _comparator(), _PDK)
                 (simulation,) = response.planned.simulations
-                self.assertEqual(
-                    list(simulation.session.commands), [transient.command()]
-                )
+                self.assertEqual(list(simulation.session.commands), [transient])
         stalled = _parameters(differences, max_step=Quantity(value=0.0, unit="s"))
         response = planned("comparator_cycles", stalled, _comparator(), _PDK)
         self.assertIn("a transient's step of 0 s", response.error)

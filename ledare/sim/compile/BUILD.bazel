@@ -165,6 +165,63 @@ py_library(
     ],
 )
 
+# The netlister for Ledare's tests, which hold what it writes of a circuit and
+# its units' draws to what LVS, ngspice or a layout's units make of them
+# (netlister_testing.py): no program of Ledare's runs it.
+pyo3_module(
+    name = "netlister_testing_extension",
+    testonly = True,
+    srcs = ["netlister_testing_extension.rs"],
+    module = "_netlister",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":compile",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+py_library(
+    name = "netlister_testing",
+    testonly = True,
+    srcs = ["netlister_testing.py"],
+    deps = [
+        ":netlister_testing_extension",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+    ],
+)
+
+# The netlister for the tests through its extension, held to what
+# netlister.py wrote on main of a testbench of fingered MOSFETs and a child
+# placed twice on each PDK (testdata/netlister_cell_<pdk>.spice) and its
+# sample's draws, of ideal parts on no PDK, and of a module of SPICE text at a
+# scale of stress (testdata/netlister_stressed_gf180mcuD.spice); and its
+# refusals.
+py_test(
+    name = "netlister_testing_test",
+    size = "small",
+    srcs = ["netlister_testing_test.py"],
+    data = [
+        "testdata/netlister_cell_gf180mcuD.spice",
+        "testdata/netlister_cell_sky130A.spice",
+        "testdata/netlister_stressed_gf180mcuD.spice",
+    ],
+    deps = [
+        ":netlister_testing",
+        ":netlister_testing_extension",
+        "//ledare:runfiles",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:sky130A",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # The writer through its extension, held to what spice_writer.py wrote on
 # each PDK of a cell of every kind of device, an empty package, an empty
 # module, a module of SPICE text and a child of reversed ports and dotted and

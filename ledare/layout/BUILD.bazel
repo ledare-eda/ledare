@@ -1201,7 +1201,7 @@ py_test(
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/signoff:verification_py_pb2",
-        "//ledare/sim:netlister",
+        "//ledare/sim/compile:netlister_testing",
     ],
 )
 

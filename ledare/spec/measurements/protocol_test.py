@@ -25,12 +25,6 @@ from ledare.sim import session_pb2
 from ledare.sim.compile import compile_pb2
 from ledare.sim.gradient import Gradient, Place, Places
 from ledare.sim.mismatch import Estimated, Unit, Units
-from ledare.sim.simulator import (
-    Noise as SimNoise,
-)
-from ledare.sim.simulator import (
-    Op as SimOp,
-)
 from ledare.spec.conditions import (
     Condition,
     corners,
@@ -125,6 +119,16 @@ def _testbench(stage: Block, *more: Block) -> Block:
 def _placed(stage: Block, x: float) -> Block:
     found = (Place("M1", "nmos", x, -x / 3),)
     return replace(stage, places=Places(lambda: found))
+
+
+class _Named:
+    """An operating point of a class of its own, of the name `Op`, as
+    ledare/sim's own was."""
+
+    plot_prefix = "operating point"
+
+
+_Named.__name__ = _Named.__qualname__ = "Op"
 
 
 class ConditionTest(unittest.TestCase):
@@ -369,7 +373,7 @@ class SimulationResultTest(unittest.TestCase):
             digest="n1",
             seed=0,
             commands=["noise ..."],
-            plot_prefixes=[SimNoise.plot_prefix],
+            plot_prefixes=["noise spectral density curves"],
         )
         result = session_pb2.SessionResult(
             request_digest="n1",
@@ -425,7 +429,7 @@ class SimulationResultTest(unittest.TestCase):
             digest="m1",
             seed=0,
             commands=["op"],
-            plot_prefixes=[SimOp.plot_prefix],
+            plot_prefixes=["operating point"],
         )
         result = session_pb2.SessionResult(
             request_digest="m1",
@@ -579,7 +583,7 @@ class SimulationPlanTest(unittest.TestCase):
 
     def test_simulator_analyses_and_invalid_plans_are_refused(self) -> None:
         with self.assertRaisesRegex(ProtocolError, "where the API's Op"):
-            simulation_proto(Simulation((cast(Any, SimOp(sources={"VIN": 0.5})),)))
+            simulation_proto(Simulation((cast(Any, _Named()),)))
         with self.assertRaisesRegex(ProtocolError, "at least one analysis"):
             simulation_proto(Simulation(()))
         with self.assertRaisesRegex(ProtocolError, "outside uint32"):

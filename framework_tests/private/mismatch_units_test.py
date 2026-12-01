@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """That a real block's Monte Carlo samples deal the same units before and
-after layout (ledare/sim/mismatch.py): the identities that the
-schematic's netlist deals, by the devices' paths of instances, are those
+after layout (ledare/sim/compile/mismatch.rs): the identities that the
+deck compiler's netlist of the schematic deals, by the devices' paths of instances, are those
 that the units of its drawn fingers have (`places.units`), by the paths
 that the drawn cell names them by, so that a sample before and after
 layout shares its values. The buffer places the inverters as blocks, drawn
@@ -41,8 +41,8 @@ from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Netlist, ground
-from ledare.sim import mismatch, netlister
-from ledare.sim.mismatch import Dealer
+from ledare.sim import mismatch
+from ledare.sim.compile import netlister_testing
 
 _PDK = "gf180mcuD"
 
@@ -88,11 +88,13 @@ def _identities(
             for port in schematic.module.ports
         },
     )
-    dealer = Dealer()
-    netlister.circuit(
-        bench.build("units", [ground("gnd")]).package, pdk.descriptor, dealer=dealer
-    )
-    before = {unit for draw in dealer.draws for unit in draw.units}
+    before = {
+        unit
+        for draw in netlister_testing.dealt(
+            bench.build("units", [ground("gnd")]).package, pdk.descriptor
+        )
+        for unit in draw
+    }
     cell = child_cells.draw(layout, p, pdk, children).cell
     fingers = places.drawn(cell, schematic.package)
     parameters = {

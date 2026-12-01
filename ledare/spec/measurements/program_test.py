@@ -23,7 +23,6 @@ from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
 from ledare.sim import session_pb2
 from ledare.sim.compile import compile_pb2
-from ledare.sim.simulator import Op as SimOp
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurement_pb2 import NamedValue
 from ledare.spec.measurements import description_pb2, figure, program, protocol_pb2
@@ -351,7 +350,7 @@ class RequestTest(unittest.TestCase):
         compiled = _answer(AmplifierOffset(), _request(_offset()), compile_plans=True)
         self.assertEqual(len(compiled.planned.plans), 0)
         (simulation,) = compiled.planned.simulations
-        self.assertEqual(simulation.session.commands, [SimOp().command()])
+        self.assertEqual(simulation.session.commands, ["option reltol=1e-6\nop"])
         self.assertEqual(simulation.session.seed, 0)
         self.assertFalse(compiled.planned.HasField("state"))
 
@@ -757,12 +756,13 @@ class DriveTest(unittest.TestCase):
     def test_an_analysis_is_one_of_the_frameworks(self) -> None:
         """An analysis of another class is refused: one whose command calls
         back into the type, giving another text each time, a subclass of
-        the API's, or the simulator's own `Op`."""
+        the API's, or another class of the name `Op`, as ledare/sim's own
+        was."""
         for analysis, words in (
             (_Shifty(), "an analysis of _Shifty planned"),
             (_OwnOp(), "an analysis of _OwnOp planned"),
             (_OwnNoise("out", "VIN", 1.0, 1e3), "an analysis of _OwnNoise planned"),
-            (SimOp(sources={"VIN": 0.5}), "an analysis of Op planned"),
+            (_Named(), "an analysis of Op planned"),
         ):
             with self.subTest(words=words):
                 plan = Simulation((cast(Any, analysis),))
@@ -878,11 +878,24 @@ class _Shifty:
 
     def command(self) -> str:
         self.calls += 1
-        return SimOp().command() if self.calls == 1 else "op\nalter vin dc = 9"
+        return "option reltol=1e-6\nop" if self.calls == 1 else "op\nalter vin dc = 9"
 
 
 class _OwnOp(Op):
     """A subclass of the framework's operating point."""
+
+
+class _Named:
+    """An operating point of a class of its own, of the name `Op`, as the
+    simulator's own was."""
+
+    plot_prefix = "operating point"
+
+    def command(self) -> str:
+        return "option reltol=1e-6\nop"
+
+
+_Named.__name__ = _Named.__qualname__ = "Op"
 
 
 class _OwnNoise(Noise):

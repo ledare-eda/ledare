@@ -929,12 +929,16 @@ a missing vector later, and so is a probe of a port inside an instance
 (`DUT.y`): ngspice has no node of that name, as the port's node is the parent's
 net. For decoding measurement results and building each fixture's view
 (`FixtureView`) in Rust, `probed` (ledare/sim/compile/probed.rs, which
-`spec_decode::lookup` re-exports) implements the same walk (`probed_parity_test`
-holds both `probed` and `FixtureView` to Python on real schematic and
-post-layout fixtures); `spec_runner plan` resolves each call's bound
-`ledare.Probe` roles through it and refuses invalid probes in `probed`'s words
-before any measurement type runs. *Rejected:* forbidding dots in net names (the
-drawing parser names unlabelled nets after a terminal, `M1.d`).
+`spec_decode::lookup` re-exports) implements the same walk (decode_test holds it
+to the Python walk's answers, recorded before step 8 of
+proposals/measurement_api.md deletes it, on schematic, nested, dotted, extracted
+and wrapped probes and each refusal, and
+`//framework_tests/private:pool_views_test` on real blocks' fixtures, their
+pools' first-round views and dac_comparator's generated extractions, direct and
+wrapped); `spec_runner plan` resolves each call's bound `ledare.Probe` roles
+through it and refuses invalid probes in `probed`'s words before any measurement
+type runs. *Rejected:* forbidding dots in net names (the drawing parser names
+unlabelled nets after a terminal, `M1.d`).
 
 **ngspice's raw plots are read for the tools and the runner by the crate
 `raw_plot` of ledare/sim, beside rawfile.py, which reads them as it does, and
@@ -946,13 +950,18 @@ and both the tools that show what a simulation saved, as the spec views' curves
 (ledare/view/spec), and the runner's result decoder (`spec_decode` of
 ledare/spec/runner, which decodes each analysis's plot into a decoded
 `AnalysisResult` for advances, extractions and `Show` calls) read plots with
-`raw_plot`. `raw_plot_test` holds `raw_plot` to rawfile.py value for value on
+`raw_plot`. Their oracle is the tests' own reader, ledare/sim/raw_testing.py,
+which unpacks each value from its offset and assigns a complex value's parts as
+the file holds them: `raw_plot_test` holds `raw_plot` to it bit for bit on
 ngspice's own plots, and `//ledare/spec/measurements/framework:decode_test`
-holds the decoded `AnalysisResult` and lazy `Result` to rawfile.py bit for bit
-across Op, Dc, Ac, Tran and Noise. _Rejected:_ the kernel's reader made public
-(it validates and normalizes, and its crate is the kernel's); a reader in the
-spec view's crate (a second reader of the format for the next tool to copy); the
-plots read in Python (the view is Rust).
+holds the decoded `AnalysisResult` and lazy `Result` to it bit for bit across
+Op, Dc, Ac, Tran and Noise. `Result` converts a complex series as rawfile.py
+does, `real + 1j * imag`, and `decode_test` holds that conversion of signed
+zeros, infinities and NaNs to the bits that rawfile.py gave on main before step
+8\. _Rejected:_ the kernel's reader made public (it validates and normalizes, and
+its crate is the kernel's); a reader in the spec view's crate (a second reader
+of the format for the next tool to copy); the plots read in Python (the view is
+Rust).
 
 ## Running bench measurements in Bazel
 

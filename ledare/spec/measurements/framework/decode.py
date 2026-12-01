@@ -9,6 +9,7 @@ without pulling the decoder into measurement types' own programs."""
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from google.protobuf import symbol_database
 from google.protobuf.message import Message
@@ -17,12 +18,23 @@ from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk_pb2
 from ledare.sim import session_pb2
 from ledare.sim.compile import compile_pb2
-from ledare.sim.simulator import Probed
 from ledare.spec import preparation_pb2
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.framework import _decode
 from ledare.spec.measurements.measurement_type import Role, roles
 from ledare.spec.measurements.protocol import ProtocolError
+
+
+@dataclass(frozen=True)
+class Probed:
+    """The net that a probe's path names inside an instance of a testbench
+    (`probed`): the instances that hold it, outermost first, its name inside
+    the innermost, by which a result reads it (`Result.v(net, inside)`),
+    and the vector that a simulation saves of it."""
+
+    inside: tuple[str, ...]
+    net: str
+    vector: str
 
 
 def bound_probes(parameters: Message) -> list[str]:

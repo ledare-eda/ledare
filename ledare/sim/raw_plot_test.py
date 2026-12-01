@@ -2,12 +2,14 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """The crate raw_plot (raw_plot.rs) reads ngspice's own binary raw plots as
-rawfile.py reads them, value for value: an RC's operating point, AC, DC,
-transient and noise plots, which ngspice writes here, read by both and
-compared to the bit (raw_plot_dump prints each value as the shortest text
-that reads back as it)."""
+the tests' own reader (raw_testing.py) reads them, value for value: an RC's
+operating point, AC, DC, transient and noise plots, which ngspice writes
+here, read by both and compared to the bit (raw_plot_dump prints each value
+as the shortest text that reads back as it). Until step 8 of
+proposals/measurement_api.md, the oracle was rawfile.py's reader."""
 
 import os
+import struct
 import subprocess
 import tempfile
 import unittest
@@ -16,7 +18,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare.runfiles import own_path
-from ledare.sim import kernel, rawfile
+from ledare.sim import kernel, raw_testing
 
 _DUMP = own_path("ledare/sim/raw_plot_dump")
 
@@ -78,7 +80,7 @@ def _dumped(path: Path) -> dict[str, list[list[tuple[float, float]]]]:
 
 
 class RawPlotTest(unittest.TestCase):
-    def test_each_value_is_rawfiles(self) -> None:
+    def test_each_value_is_the_raw_files(self) -> None:
         ngspice, environment = kernel.ngspice()
         with tempfile.TemporaryDirectory() as directory:
             here = Path(directory)
@@ -96,7 +98,7 @@ class RawPlotTest(unittest.TestCase):
             kinds = set()
             for name in ("op", "ac", "dc", "tran", "noise"):
                 data = (here / f"{name}.raw").read_bytes()
-                expected = rawfile.read(data)
+                expected = raw_testing.plots(data)
                 found = _dumped(here / f"{name}.raw")
                 self.assertEqual(list(found), [plot.name for plot in expected])
                 for plot in expected:
@@ -107,8 +109,11 @@ class RawPlotTest(unittest.TestCase):
                         own = plot.vectors[variable]
                         self.assertEqual(len(values), len(own), variable)
                         for (re, im), value in zip(values, own, strict=True):
-                            self.assertEqual(re, complex(value).real, variable)
-                            self.assertEqual(im, complex(value).imag, variable)
+                            self.assertEqual(
+                                struct.pack("<2d", re, im),
+                                struct.pack("<2d", value.real, value.imag),
+                                variable,
+                            )
             self.assertEqual(len(kinds), 5, kinds)
 
 
