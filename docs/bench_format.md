@@ -796,9 +796,9 @@ can't, or at its name where it is bound twice or read nowhere.
 ota_low_offset.spec:2:1: the formula gradient_budget is read nowhere: read it, or remove it
 ```
 
-A block's test reads and checks its files, as `//blocks/ota:ota_format_test`
-does the OTA's, holds wrong variants of them to their errors, and holds each to
-its canonical text (below).
+The build reads and checks each block's `.bench` and `.spec` files against its
+descriptors, measurement types, and schematic ports, and
+`bazel run //:format.check` holds them to their canonical text (below).
 
 ## Formatting
 
@@ -811,9 +811,7 @@ requirements or types, and prints it: in a Ledare checkout (or a project
 configured with `ledare_format` from `@ledare//ledare/format:defs.bzl`),
 `bazel run //:format` formats every `.bench` and `.spec` file with `spec_fmt`,
 and `bazel run //:format.check` checks them; both take paths after `--`. A file
-whose shape doesn't read is left as it is, and its diagnostics fail both. A
-block's format test holds its files to their canonical texts, as
-`//blocks/ota:ota_format_test` does the OTA's.
+whose shape doesn't read is left as it is, and its diagnostics fail both.
 
 - The [file comment](#file-comments) first, with its lines unwrapped.
 

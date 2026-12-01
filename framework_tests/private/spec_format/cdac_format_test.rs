@@ -1,14 +1,14 @@
 // SPDX-FileCopyrightText: Lumiary AB
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-only
 
-//! The StrongARM's bench and spec in the format of benches and specs
+//! The CDAC's bench and spec in the format of benches and specs
 //! (docs/bench_format.md): that each is its canonical text, and reads and
-//! checks against strongarm.proto's messages, the condition's, the schemas
-//! of the comparators' types and of its own DecisionThreshold, and the
-//! ports of the block's schematic; and that what its port holds is refused
-//! where it would fail: a decision checked by its sign rather than by
-//! whether it decided, clkb's source bound to a capacitor, and a steered
-//! input that is no port.
+//! checks against cdac.proto's messages, the condition's, its own type's
+//! schemas and the ports of the block's schematic; and that what its port
+//! holds is refused where it would fail: a bottom plate that the fixture
+//! doesn't have, the steps' DNL every one held as one measurement, its
+//! label naming no key, and the spread read across each sample's list, not
+//! outside one.
 
 use std::path::PathBuf;
 
@@ -54,8 +54,8 @@ fn described(name: &str, variable: &str) -> MeasurementType {
 fn diagnostics(bench: &str, spec: &str) -> Vec<String> {
     let render = |diagnostic: &Diagnostic| {
         let (name, text) = match diagnostic.file {
-            File::Bench => ("strongarm.bench", bench),
-            File::Spec => ("strongarm.spec", spec),
+            File::Bench => ("cdac.bench", bench),
+            File::Spec => ("cdac.spec", spec),
         };
         diagnostic
             .render(name, text)
@@ -80,26 +80,21 @@ fn diagnostics(bench: &str, spec: &str) -> Vec<String> {
     .expect("a descriptor set");
     let schema = Schema::new(
         descriptors,
-        "blocks.strongarm.StrongArmParameters",
-        "blocks.strongarm.StrongArmRequirements",
+        "blocks.cdac.CdacParameters",
+        "blocks.cdac.CdacRequirements",
         "ledare.Condition",
-        vec![
-            described("comparator_cycles", "COMPARATOR_CYCLES"),
-            described("comparator_offset", "COMPARATOR_OFFSET"),
-            described("decision_threshold", "DECISION_THRESHOLD"),
-            described("regeneration_offset", "REGENERATION_OFFSET"),
-        ],
+        vec![described("capacitor_weights", "CAPACITOR_WEIGHTS")],
         &ports(),
     )
-    .expect("the comparator's schema");
+    .expect("the array's schema");
     check(&bench_model, &spec_model, &schema)
         .iter()
         .map(render)
         .collect()
 }
 
-/// The diagnostics of the stage's files with `old`'s first occurrence in
-/// the bench replaced by `new`.
+/// The diagnostics of the array's files with `old`'s first occurrence
+/// in the bench replaced by `new`.
 fn bench_with(old: &str, new: &str) -> Vec<String> {
     let bench = text("BENCH");
     assert!(bench.contains(old), "{old:?} is in the bench");
@@ -122,7 +117,7 @@ fn each_file_is_its_canonical_text() {
         assert_eq!(
             format(&written, file),
             Ok(written.clone()),
-            "{variable}'s file is canonical: bazel run //:format -- blocks/strongarm formats it"
+            "{variable}'s file is canonical: bazel run //:format -- blocks/cdac formats it"
         );
     }
 }
@@ -133,61 +128,41 @@ fn the_bench_and_the_spec_check() {
         diagnostics(&text("BENCH"), &text("SPEC")),
         Vec::<String>::new()
     );
-    assert_eq!(
-        ports(),
-        ["inp", "inn", "clk", "clkb", "outp", "outn", "vdd", "vss"]
-    );
+    // Its five bits' bottom plates, LSB first, then the dummy's, which the
+    // fixture holds, each by a source of its own.
+    assert_eq!(ports(), ["top", "b0", "b1", "b2", "b3", "b4", "bd", "vss"]);
 }
 
 #[test]
-fn a_decision_is_checked_by_its_bool() {
-    // ComparatorCycles' `decided`, the Python's `_decided`; its decision,
-    // -1, 0 or 1, is no condition.
+fn a_bottom_plate_is_one_of_the_fixtures_sources() {
+    let refused = bench_with("\"VB4\", \"VBD\"]", "\"VB4\", \"VBX\"]");
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert!(refused[0].contains("VBX"), "{refused:?}");
+}
+
+#[test]
+fn every_steps_dnl_is_one_measurement() {
     let refused = spec_with(
-        "is_true(every(cycles.cycles.decided), label = \"correct_decisions\")",
-        "is_true(every(cycles.cycles.decision), label = \"correct_decisions\")",
+        "r().max_systematic,\n                    label = \"dnl\"",
+        "r().max_systematic,\n                    label = \"dnl{}\"",
     );
-    assert_eq!(
-        refused,
-        [
-            "strongarm.spec:120:31: correct_decisions: cycles.cycles.decision is a figure in 1, not a bool, a condition, which is_true holds true"
-        ]
-    );
-}
-
-#[test]
-fn clkb_is_a_source_of_the_fixture() {
-    // Whose charge each cycle's energy counts, as the supply's.
-    let refused = bench_with("other_clocks = [\"VCLKB\"],", "other_clocks = [\"CLP\"],");
-    assert_eq!(
-        refused,
-        [
-            "strongarm.bench:133:29: CLP is a capacitor of clocked, where other_clocks binds a voltage source of the fixture, by its element's name: of its elements, VCLK, VCLKB, VDD, VINN and VINP are"
-        ]
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert!(
+        refused[0].contains("every(...)'s expectation is one measurement"),
+        "{refused:?}"
     );
 }
 
 #[test]
-fn a_steered_input_is_a_port() {
-    let refused = spec_with("steered = \"inp\",", "steered = \"in\",");
-    assert_eq!(
-        refused,
-        [
-            "strongarm.spec:91:23: the block under test has no port in: steered names one of its inputs, of inp, inn, clk, clkb, outp, outn, vdd and vss"
-        ]
+fn the_spread_reads_across_each_samples_list() {
+    let refused = spec_with(
+        "every(3 * sigma(weights.dnl[1:]))",
+        "3 * sigma(weights.dnl[1:])",
     );
-}
-
-#[test]
-fn a_wire_pin_must_exist_on_its_element() {
-    assert_eq!(
-        bench_with(
-            "wire(\"clk\", [\"VCLK.p\", \"DUT.clk\"]),",
-            "wire(\"clk\", [\"VCLK.x\", \"DUT.clk\"]),",
-        ),
-        [
-            "strongarm.bench:21:9: pin `p` of `VCLK` is on no net: connect it with a wire, a label, or a port flag",
-            "strongarm.bench:86:9: wire for net `clk` names `VCLK.x`, but `VCLK` has no pin `x` (its pins are `p`, `n`)",
-        ]
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert!(
+        refused[0]
+            .contains("weights.dnl is a list of quantities, of which an expression reads one"),
+        "{refused:?}"
     );
 }

@@ -20,7 +20,6 @@ blocks/inverter/
                           hashes of what its layout draws
   inverter.bench          measurements, as data
   inverter.spec           what it must do, as tests, as data
-  inverter_format_test.rs holds the bench and the spec to their format
   parameters/sky130A.txtpb
   parameters/gf180mcuD.txtpb
   requirements/sky130A.txtpb

@@ -107,8 +107,8 @@ a unity-gain buffer for the reference of a ratiometric 8-bit ADC, half the
 supply, `condition().vdd / 2`, which every limit that is a fraction of the
 reference multiplies, in parentheses, as the Python spec multiplied the
 reference that it computed first (see [ota_low_offset](#ota_low_offset)).
-`ota_format_test` reads and checks the files and holds them to their canonical
-text.
+`//framework_tests/private/spec_format:ota_format_test` reads and checks the
+files and holds them to their canonical text.
 
 ## Layout
 

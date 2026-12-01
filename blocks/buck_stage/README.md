@@ -28,8 +28,9 @@ and rings it.
 - `buck_stage.spec`: the spec as data: the drops over corners, temperatures and
   supplies, the converter's last period over corners, the extreme temperatures
   and supplies, and the cell's area; and its activity, the converter switching.
-  `buck_stage_format_test.rs` holds both files to their canonical text and
-  checks them against the block's messages, its types and its ports.
+  `//framework_tests/private/spec_format:buck_stage_format_test` holds both
+  files to their canonical text and checks them against the block's messages,
+  its types and its ports.
 - `measurements/`: `converter_period.py`, its schemas in
   `converter_period.proto`: ConverterPeriod, the stage's own measurement type,
   the converter's last period of a transient from both switches off and the

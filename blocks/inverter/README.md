@@ -30,8 +30,9 @@ that Ledare works on every PDK.
   driving 10 fF over corners, and the energy that a cycle of the input, a rising
   and a falling edge, takes from the supply; and the cell's area. Its activity,
   `cycling`, is what the electromigration test holds the layout to (see
-  [Electromigration](#electromigration)). `inverter_format_test.rs` holds both
-  files to their canonical text and checks them.
+  [Electromigration](#electromigration)).
+  `//framework_tests/private/spec_format:inverter_format_test` holds both files
+  to their canonical text and checks them.
 - `requirements/`: what a use requires on each PDK, which the spec reads: the 10
   fF load, how often the input cycles (`rate`), where the chip runs for its
   lifetime (`lifetime`) and the limits on the delay, the energy and the area

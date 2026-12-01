@@ -1,14 +1,13 @@
 // SPDX-FileCopyrightText: Lumiary AB
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-only
 
-//! The power switch's bench and spec in the format of benches and specs
+//! The voltage divider's bench and spec in the format of benches and specs
 //! (docs/bench_format.md): that each is its canonical text, and reads and
-//! checks against power_switch.proto's messages, the condition's,
-//! OperatingPoint's and EnergyPerCycle's schemas and the ports of the
-//! block's schematic; and that what its port holds is refused where it
-//! would fail: the gate's pulse's times in s, the energy of a source that is
-//! a voltage source of its fixture, and a supply's wiring held by a drop in
-//! V alone.
+//! checks against voltage_divider.proto's messages, the condition's, the
+//! PDK's descriptor's, OperatingPoint's schemas and the ports of the block's
+//! schematic; and that what its port holds is refused where it would fail:
+//! a ratio, in V/V, held to a limit in 1, a statistic of anything but a
+//! ratio's samples that holds resistors' size, and squares read in ohm.
 
 use std::path::PathBuf;
 
@@ -43,19 +42,13 @@ fn ports() -> Vec<String> {
     top.ports.iter().map(|port| port.name.clone()).collect()
 }
 
-/// The type `name`, of the description that the runfile `variable` names.
-fn described(name: &str, variable: &str) -> MeasurementType {
-    let description = std::fs::read(runfile(variable)).expect("the description");
-    MeasurementType::from_description(name, &description).expect("a description")
-}
-
 /// Every diagnostic of reading and checking `bench` and `spec`, each as
 /// `file:line:column: message`.
 fn diagnostics(bench: &str, spec: &str) -> Vec<String> {
     let render = |diagnostic: &Diagnostic| {
         let (name, text) = match diagnostic.file {
-            File::Bench => ("power_switch.bench", bench),
-            File::Spec => ("power_switch.spec", spec),
+            File::Bench => ("voltage_divider.bench", bench),
+            File::Spec => ("voltage_divider.spec", spec),
         };
         diagnostic
             .render(name, text)
@@ -78,33 +71,27 @@ fn diagnostics(bench: &str, spec: &str) -> Vec<String> {
         &std::fs::read(runfile("DESCRIPTORS")).expect("the descriptors"),
     )
     .expect("a descriptor set");
+    let description = std::fs::read(runfile("OPERATING_POINT")).expect("the description");
     let schema = Schema::new(
         descriptors,
-        "blocks.power_switch.PowerSwitchParameters",
-        "blocks.power_switch.PowerSwitchRequirements",
+        "blocks.voltage_divider.VoltageDividerParameters",
+        "blocks.voltage_divider.VoltageDividerRequirements",
         "ledare.Condition",
         vec![
-            described("energy_per_cycle", "ENERGY_PER_CYCLE"),
-            described("operating_point", "OPERATING_POINT"),
+            MeasurementType::from_description("operating_point", &description)
+                .expect("a description"),
         ],
         &ports(),
     )
-    .expect("the switch's schema");
+    .expect("the divider's schema");
     check(&bench_model, &spec_model, &schema)
         .iter()
         .map(render)
         .collect()
 }
 
-/// The diagnostics of the switch's files with `old`'s first occurrence in
-/// the bench replaced by `new`.
-fn bench_with(old: &str, new: &str) -> Vec<String> {
-    let bench = text("BENCH");
-    assert!(bench.contains(old), "{old:?} is in the bench");
-    diagnostics(&bench.replacen(old, new, 1), &text("SPEC"))
-}
-
-/// As `bench_with`, of the spec.
+/// The diagnostics of the divider's files with `old`'s first occurrence in
+/// the spec replaced by `new`.
 fn spec_with(old: &str, new: &str) -> Vec<String> {
     let spec = text("SPEC");
     assert!(spec.contains(old), "{old:?} is in the spec");
@@ -120,7 +107,7 @@ fn each_file_is_its_canonical_text() {
         assert_eq!(
             format(&written, file),
             Ok(written.clone()),
-            "{variable}'s file is canonical: bazel run //:format -- blocks/power_switch formats it"
+            "{variable}'s file is canonical: bazel run //:format -- blocks/voltage_divider formats it"
         );
     }
 }
@@ -131,55 +118,68 @@ fn the_bench_and_the_spec_check() {
         diagnostics(&text("BENCH"), &text("SPEC")),
         Vec::<String>::new()
     );
-    assert_eq!(ports(), ["sleep", "vdd", "vvdd", "vss"]);
+    assert_eq!(ports(), ["vin", "out", "vss"]);
 }
 
 #[test]
-fn the_gates_pulse_is_of_times_in_s() {
-    let refused = bench_with("rise = edge,", "rise = condition().vdd,");
-    assert_eq!(refused.len(), 1, "{refused:?}");
-    assert!(
-        refused[0].contains("VSLEEP's pulse's rise, a time, is of dimension s, and this is in V"),
-        "{refused:?}"
-    );
-}
-
-#[test]
-fn the_energy_is_of_a_voltage_source_of_its_fixture() {
-    let refused = bench_with("source = \"VSLEEP\",", "source = \"LOAD\",");
-    assert_eq!(refused.len(), 1, "{refused:?}");
-    assert!(
-        refused[0].contains("LOAD is a resistor of gate_cycle"),
-        "{refused:?}"
-    );
-}
-
-#[test]
-fn a_supplys_wiring_is_held_by_a_drop() {
-    // The guideline that the drop's budget holds, which only a figure in V
-    // holds, a drop; the off current's budget holds none.
+fn a_ratio_of_voltages_is_in_v_per_v_never_1() {
+    // The target, a ratio of counts, is a number, which the ratio, of
+    // voltages, isn't (decisions/specs.md, "A ratio of two quantities of one
+    // dimension is stated in its own unit, ...").
     let refused = spec_with(
-        "label = \"supply_current_budget\",",
-        "label = \"supply_current_budget\",\n                    holds = \"SUPPLY_WIRING\",",
+        "                    target_ratio,\n",
+        "                    target,\n",
     );
     assert_eq!(
         refused,
         [
-            "power_switch.spec:61:29: supply_current_budget holds a supply's wiring, which only a drop of a supply or ground holds, in V, and this is in A"
+            "voltage_divider.spec:5:1: the formula target_ratio is read nowhere: read it, or remove it",
+            "voltage_divider.spec:37:21: ratio's value is in V/V and its target in 1, two dimensions: hold a figure to a limit of its own dimension",
         ]
     );
 }
 
 #[test]
-fn a_wire_pin_must_exist_on_its_element() {
-    assert_eq!(
-        bench_with(
-            "wire(\"sleep\", [\"VSLEEP.p\", \"DUT.sleep\"]),",
-            "wire(\"sleep\", [\"VSLEEP.x\", \"DUT.sleep\"]),",
+fn only_the_ratios_spread_holds_resistors_size() {
+    let refused = spec_with(
+        "3 * sigma(dividers.voltages[\"out\"] / condition().vdd) / target,",
+        "mean(dividers.voltages[\"out\"] / condition().vdd) / target,",
+    );
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert!(
+        refused[0].contains(
+            "ratio_3sigma holds resistors' size, which only a spread of Monte Carlo samples holds"
         ),
+        "{refused:?}"
+    );
+}
+
+#[test]
+fn the_squares_scale_a_sheet_resistance_per_square() {
+    // A ratio of lengths, which a resistance per square makes a resistance,
+    // and an ohm doesn't.
+    let refused = spec_with(
+        "\"ohm/sq\") * squares",
+        "\"ohm/sq\") * squares / q(\"1 sq\") * q(\"1 m\")",
+    );
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert!(refused[0].contains("can't add"), "{refused:?}");
+}
+
+#[test]
+fn a_wire_pin_must_exist_on_its_element() {
+    let bench = text("BENCH");
+    let old = "wire(\"vin\", [\"VIN.p\", \"DUT.vin\"]),";
+    assert!(bench.contains(old), "{old:?} is in the bench");
+    let refused = diagnostics(
+        &bench.replacen(old, "wire(\"vin\", [\"VIN.x\", \"DUT.vin\"]),", 1),
+        &text("SPEC"),
+    );
+    assert_eq!(
+        refused,
         [
-            "power_switch.bench:15:9: pin `p` of `VSLEEP` is on no net: connect it with a wire, a label, or a port flag",
-            "power_switch.bench:23:9: wire for net `sleep` names `VSLEEP.x`, but `VSLEEP` has no pin `x` (its pins are `p`, `n`)",
+            "voltage_divider.bench:8:9: pin `p` of `VIN` is on no net: connect it with a wire, a label, or a port flag",
+            "voltage_divider.bench:11:9: wire for net `vin` names `VIN.x`, but `VIN` has no pin `x` (its pins are `p`, `n`)",
         ]
     );
 }

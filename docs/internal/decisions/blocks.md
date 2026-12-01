@@ -249,23 +249,26 @@ sweep of it. Where a fixture of Ledare's own that copies no block serves (the
 Stick cases' crossings, the routing IR's units), the test stays in Ledare.
 Standalone fixture block packages live under `ledare/tests/` to keep the
 framework's top-level directory focused on its implementation. The one narrow
-exception is `framework_tests/public_api/` (including
-`framework_tests/public_api/block/`), which verifies declaring, purity-checking
-and running measurement types and blocks through Ledare's public surface alone.
-It sits outside `//ledare:internal` and `measurement.bzl`'s `_FRAMEWORK`.
-Internal visibility grants access to `//framework_tests/private/...` so
-`public_api` exercises the same visibility as outside callers. The dependencies
-run from `framework_tests/private` to `blocks` to `ledare`, tests included. A
-block's package gives its targets the visibility of `//blocks:users`
-(`//blocks/...`, `//framework_tests/private/...` and `//scratch/...`), and
-`framework_tests/private`'s are private, so the build refuses a dependency the
-other way. An unfinished target's `name_library`, which no other block can use,
-is visible here too, as these tests rely on none of a block's results
-(verification.md, "A block that lists what a foundry or its use rejects is
-unfinished, ..."). So the blocks stay examples of production blocks, and
-Ledare's tests stay independent of them. A change to a block's diagram, or to
-Ledare, can then fail a framework test that pins what the diagram means, which
-the change updates. *Rejected:* tests in Ledare that depend on blocks, as
+exception is `framework_tests/public_api/`, which verifies declaring,
+purity-checking and running custom measurement types and accessing standalone
+public CLI tools/views through Ledare's public surface alone. It sits outside
+`//ledare:internal` and `measurement.bzl`'s `_FRAMEWORK`. Real blocks outside
+`//ledare:internal` (such as `//blocks/current_mirror` and
+`//blocks/dac_comparator`, as legacy block packages with internal tests/scripts
+are drained from `INTERNAL` in `ledare/internal.bzl`) directly guard Ledare's
+public block-authoring visibility. Internal visibility grants access to
+`//framework_tests/private/...` so `public_api` exercises the same visibility as
+outside callers. The dependencies run from `framework_tests/private` to `blocks`
+to `ledare`, tests included. A block's package gives its targets the visibility
+of `//blocks:users` (`//blocks/...`, `//framework_tests/private/...` and
+`//scratch/...`), and `framework_tests/private`'s are private, so the build
+refuses a dependency the other way. An unfinished target's `name_library`, which
+no other block can use, is visible here too, as these tests rely on none of a
+block's results (verification.md, "A block that lists what a foundry or its use
+rejects is unfinished, ..."). So the blocks stay examples of production blocks,
+and Ledare's tests stay independent of them. A change to a block's diagram, or
+to Ledare, can then fail a framework test that pins what the diagram means,
+which the change updates. *Rejected:* tests in Ledare that depend on blocks, as
 `ledare/sweep`'s `sweep_inverter_test` did (a block's change would fail Ledare's
 tests, and Ledare would depend on what it is the framework of); framework tests
 in the blocks' packages (a block would carry tests that a production block

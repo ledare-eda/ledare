@@ -1,14 +1,15 @@
 // SPDX-FileCopyrightText: Lumiary AB
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-only
 
-//! The folded cascode's bench and spec in the format of benches and specs
+//! The current DAC's bench and spec in the format of benches and specs
 //! (docs/bench_format.md): that each is its canonical text, and reads and
-//! checks against folded_cascode.proto's messages, the condition's, its
+//! checks against current_dac.proto's messages, the condition's, its own
 //! types' schemas and the ports of the block's schematic; and that what its
-//! port holds is refused where it would fail: the feedback factor, a ratio
-//! of capacitances, made a number before a gain is held to it, the plate
-//! that the settling's type steps a voltage source of its fixture, and the
-//! slewing activity's most step a time.
+//! port holds is refused where it would fail: a table of output cases
+//! without a case of a value that its test sweeps, the codes' currents
+//! every one held as one measurement, its label naming no key, the
+//! linearity's spread read across each sample's map, not outside one, and
+//! the transition's sample times of another dimension.
 
 use std::path::PathBuf;
 
@@ -54,8 +55,8 @@ fn described(name: &str, variable: &str) -> MeasurementType {
 fn diagnostics(bench: &str, spec: &str) -> Vec<String> {
     let render = |diagnostic: &Diagnostic| {
         let (name, text) = match diagnostic.file {
-            File::Bench => ("folded_cascode.bench", bench),
-            File::Spec => ("folded_cascode.spec", spec),
+            File::Bench => ("current_dac.bench", bench),
+            File::Spec => ("current_dac.spec", spec),
         };
         diagnostic
             .render(name, text)
@@ -80,14 +81,12 @@ fn diagnostics(bench: &str, spec: &str) -> Vec<String> {
     .expect("a descriptor set");
     let schema = Schema::new(
         descriptors,
-        "blocks.folded_cascode.FoldedCascodeParameters",
-        "blocks.folded_cascode.FoldedCascodeRequirements",
+        "blocks.current_dac.CurrentDacParameters",
+        "blocks.current_dac.CurrentDacRequirements",
         "ledare.Condition",
         vec![
-            described("amplifier_offset", "AMPLIFIER_OFFSET"),
-            described("open_loop_response", "OPEN_LOOP_RESPONSE"),
-            described("operating_point", "OPERATING_POINT"),
-            described("switched_capacitor_step", "SWITCHED_CAPACITOR_STEP"),
+            described("code_transfer", "CODE_TRANSFER"),
+            described("code_transition", "CODE_TRANSITION"),
         ],
         &ports(),
     )
@@ -122,7 +121,7 @@ fn each_file_is_its_canonical_text() {
         assert_eq!(
             format(&written, file),
             Ok(written.clone()),
-            "{variable}'s file is canonical: bazel run //:format -- blocks/folded_cascode formats it"
+            "{variable}'s file is canonical: bazel run //:format -- blocks/current_dac formats it"
         );
     }
 }
@@ -133,41 +132,68 @@ fn the_bench_and_the_spec_check() {
         diagnostics(&text("BENCH"), &text("SPEC")),
         Vec::<String>::new()
     );
-    assert_eq!(ports(), ["inp", "inn", "out", "ibias", "vdd", "vss"]);
+    assert_eq!(
+        ports(),
+        [
+            "ibias", "vdd", "vss", "outp", "outn", "a", "an", "b", "bn", "c", "cn"
+        ]
+    );
 }
 
 #[test]
-fn the_feedback_factor_is_a_number() {
-    // A ratio of capacitances is in F/F, which a gain in V/V times it isn't
-    // (decisions/specs.md, "Two units are of one dimension where a value
-    // converts from one to the other; ...").
+fn a_table_of_output_cases_has_a_case_of_each_swept_value() {
+    // The transfer's tables of the outputs' levels have a case of each
+    // value that its test sweeps the output case to, and no default.
     let refused = spec_with(
-        "(r().sampling_capacitance + r().feedback_capacitance) / q(\"1 F/F\")",
-        "(r().sampling_capacitance + r().feedback_capacitance)",
+        "sweep(\"output_case\", q(\"0 1\"), q(\"1 1\"), q(\"2 1\"), q(\"3 1\"), q(\"4 1\"))",
+        "sweep(\"output_case\", q(\"0 1\"), q(\"1 1\"), q(\"2 1\"), q(\"3 1\"), q(\"4 1\"), q(\"6 1\"))",
     );
-    assert!(!refused.is_empty(), "{refused:?}");
-    assert!(
-        refused.iter().any(|error| error.contains("F/F")),
-        "{refused:?}"
-    );
-}
-
-#[test]
-fn the_settlings_plate_is_a_voltage_source_of_its_fixture() {
-    let refused = bench_with("source = \"VSTEP\",", "source = \"CS\",");
-    assert_eq!(refused.len(), 1, "{refused:?}");
-    assert!(
-        refused[0].contains("CS is a capacitor of step"),
-        "{refused:?}"
+    assert_eq!(
+        refused,
+        [
+            "current_dac.spec:64:42: outp_case, a table of output_case, has no case of 6, to which test transfer's conditions sweep it: a table has a case of each value of its axis, and no default",
+            "current_dac.spec:64:42: outn_case, a table of output_case, has no case of 6, to which test transfer's conditions sweep it: a table has a case of each value of its axis, and no default",
+        ]
     );
 }
 
 #[test]
-fn the_slewings_most_step_is_a_time() {
-    let refused = spec_with("max_step = phase * (1 / 200),", "max_step = 1 / 200,");
+fn every_codes_current_is_one_measurement() {
+    let refused = spec_with(
+        "every(curve.current_budget), r().max_current, label = \"current_budget\"",
+        "every(curve.current_budget), r().max_current, label = \"current_budget{}\"",
+    );
+    assert_eq!(
+        refused,
+        [
+            "current_dac.spec:69:79: current_budget{}: every(...)'s expectation is one measurement, which records the key of the figure nearest failing beside its label: a label without {}, as \"current_budget\""
+        ]
+    );
+}
+
+#[test]
+fn the_spread_reads_across_each_samples_map() {
+    let refused = spec_with(
+        "each(3 * sigma(curves.linearity))",
+        "3 * sigma(curves.linearity)",
+    );
+    assert_eq!(
+        refused,
+        [
+            "current_dac.spec:122:31: curves.linearity is a map of quantities, of which an expression reads one, as curves.linearity[\"VDD\"], or, as an expectation's value, every one, each(curves.linearity) or every(curves.linearity)"
+        ]
+    );
+}
+
+#[test]
+fn the_transitions_samples_are_times() {
+    let refused = bench_with(
+        "samples = [r().max_settling_time]",
+        "samples = [r().max_sampled_error]",
+    );
     assert_eq!(refused.len(), 1, "{refused:?}");
     assert!(
-        refused[0].contains("an activity's most step is of dimension s"),
+        refused[0].contains("samples is of dimension s, and this is in LSB"),
         "{refused:?}"
     );
 }

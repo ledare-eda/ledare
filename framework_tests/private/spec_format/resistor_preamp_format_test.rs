@@ -1,14 +1,14 @@
 // SPDX-FileCopyrightText: Lumiary AB
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-only
 
-//! The preamplifier's bench and spec in the format of benches and specs
-//! (docs/bench_format.md): that each is its canonical text, and reads and
-//! checks against preamp.proto's messages, the condition's, the schemas of
-//! DifferentialLowPassResponse, InputRecovery, OperatingPoint and
-//! SweptOffset and the ports of the block's schematic; and that what its
-//! port holds is refused where it would fail: its differential response's
-//! roles bound to what isn't of their kind, and its negative input's AC
-//! phase of no angle.
+//! The resistor-load preamplifier's bench and spec in the format of benches
+//! and specs (docs/bench_format.md): that each is its canonical text, and
+//! reads and checks against resistor_preamp.proto's messages, the
+//! condition's, the schemas of DifferentialLowPassResponse, InputRecovery,
+//! OperatingPoint and SweptOffset and the ports of the block's schematic;
+//! and that what its port holds is refused where it would fail: its bias
+//! nodes' probes named by no path inside the block, and their figures held
+//! apart (`each`) under a label without its key's `{}`.
 
 use std::path::PathBuf;
 
@@ -48,8 +48,8 @@ fn ports() -> Vec<String> {
 fn diagnostics(bench: &str, spec: &str) -> Vec<String> {
     let render = |diagnostic: &Diagnostic| {
         let (name, text) = match diagnostic.file {
-            File::Bench => ("preamp.bench", bench),
-            File::Spec => ("preamp.spec", spec),
+            File::Bench => ("resistor_preamp.bench", bench),
+            File::Spec => ("resistor_preamp.spec", spec),
         };
         diagnostic
             .render(name, text)
@@ -78,8 +78,8 @@ fn diagnostics(bench: &str, spec: &str) -> Vec<String> {
     };
     let schema = Schema::new(
         descriptors,
-        "blocks.preamp.PreampParameters",
-        "blocks.preamp.PreampRequirements",
+        "blocks.resistor_preamp.ResistorPreampParameters",
+        "blocks.resistor_preamp.ResistorPreampRequirements",
         "ledare.Condition",
         vec![
             described(
@@ -100,11 +100,11 @@ fn diagnostics(bench: &str, spec: &str) -> Vec<String> {
 }
 
 /// The diagnostics of the block's files with `old`'s first occurrence in
-/// the bench replaced by `new`.
-fn bench_with(old: &str, new: &str) -> Vec<String> {
-    let bench = text("BENCH");
-    assert!(bench.contains(old), "{old:?} is in the bench");
-    diagnostics(&bench.replacen(old, new, 1), &text("SPEC"))
+/// the spec replaced by `new`.
+fn spec_with(old: &str, new: &str) -> Vec<String> {
+    let spec = text("SPEC");
+    assert!(spec.contains(old), "{old:?} is in the spec");
+    diagnostics(&text("BENCH"), &spec.replacen(old, new, 1))
 }
 
 #[test]
@@ -116,7 +116,7 @@ fn each_file_is_its_canonical_text() {
         assert_eq!(
             format(&written, file),
             Ok(written.clone()),
-            "{variable}'s file is canonical: bazel run //:format -- blocks/preamp formats it"
+            "{variable}'s file is canonical: bazel run //:format -- blocks/resistor_preamp formats it"
         );
     }
 }
@@ -134,29 +134,45 @@ fn the_bench_and_the_spec_check() {
 }
 
 #[test]
-fn the_differential_response_reads_a_pair_of_outputs_and_of_sources() {
-    assert_eq!(
-        bench_with("positive_output = \"outp\",", "positive_output = \"VINP\","),
-        [
-            "preamp.bench:68:31: VINP is a voltage source of inputs, where positive_output binds a net of the fixture, by its name: its nets are ibias, inn, inp, outn, outp, vdd and vss"
-        ]
-    );
-    assert_eq!(
-        bench_with("negative_source = \"VINN\",", "negative_source = \"outn\","),
-        [
-            "preamp.bench:71:31: outn is a net of inputs, where negative_source binds a voltage source of the fixture, by its element's name: of its elements, VDD, VINN and VINP are"
-        ]
+fn a_probe_is_a_net_inside_the_block() {
+    // The headroom's, the bench's second of them.
+    let bench = text("BENCH");
+    let probes = "probes = [\"DUT.tail\", \"DUT.ref\"],";
+    let at = bench.rfind(probes).expect("the headroom's probes");
+    let mut changed = bench.clone();
+    changed.replace_range(at..at + probes.len(), "probes = [\"tail\", \"DUT.ref\"],");
+    let refused = diagnostics(&changed, &text("SPEC"));
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert!(
+        refused[0].contains("tail isn't a net inside inputs's block under test"),
+        "{refused:?}"
     );
 }
 
 #[test]
-fn the_negative_input_is_driven_180_degrees_apart() {
-    // Its AC phase an angle (decisions/specs.md, "A source states its AC
-    // drive's phase as `ac_phase`, ...").
-    let refused = bench_with("ac_phase = q(\"180 deg\")", "ac_phase = q(\"180 V\")");
+fn each_node_is_labelled_by_its_name() {
+    let refused = spec_with("label = \"{}_voltage\"", "label = \"voltage\"");
     assert_eq!(refused.len(), 1, "{refused:?}");
     assert!(
-        refused[0].contains("VINN's AC phase is of dimension rad, and this is in V"),
+        refused[0].contains("voltage: each(...)'s expectations are each labelled by its key"),
         "{refused:?}"
+    );
+}
+
+#[test]
+fn a_wire_pin_must_exist_on_its_element() {
+    let bench = text("BENCH");
+    let old = "wire(\"inp\", [\"VINP.p\", \"DUT.inp\"]),";
+    assert!(bench.contains(old), "{old:?} is in the bench");
+    let refused = diagnostics(
+        &bench.replacen(old, "wire(\"inp\", [\"VINP.x\", \"DUT.inp\"]),", 1),
+        &text("SPEC"),
+    );
+    assert_eq!(
+        refused,
+        [
+            "resistor_preamp.bench:18:9: pin `p` of `VINP` is on no net: connect it with a wire, a label, or a port flag",
+            "resistor_preamp.bench:29:9: wire for net `inp` names `VINP.x`, but `VINP` has no pin `x` (its pins are `p`, `n`)",
+        ]
     );
 }

@@ -1,15 +1,14 @@
 // SPDX-FileCopyrightText: Lumiary AB
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-only
 
-//! The current DAC's bench and spec in the format of benches and specs
+//! The StrongARM's bench and spec in the format of benches and specs
 //! (docs/bench_format.md): that each is its canonical text, and reads and
-//! checks against current_dac.proto's messages, the condition's, its own
-//! types' schemas and the ports of the block's schematic; and that what its
-//! port holds is refused where it would fail: a table of output cases
-//! without a case of a value that its test sweeps, the codes' currents
-//! every one held as one measurement, its label naming no key, the
-//! linearity's spread read across each sample's map, not outside one, and
-//! the transition's sample times of another dimension.
+//! checks against strongarm.proto's messages, the condition's, the schemas
+//! of the comparators' types and of its own DecisionThreshold, and the
+//! ports of the block's schematic; and that what its port holds is refused
+//! where it would fail: a decision checked by its sign rather than by
+//! whether it decided, clkb's source bound to a capacitor, and a steered
+//! input that is no port.
 
 use std::path::PathBuf;
 
@@ -55,8 +54,8 @@ fn described(name: &str, variable: &str) -> MeasurementType {
 fn diagnostics(bench: &str, spec: &str) -> Vec<String> {
     let render = |diagnostic: &Diagnostic| {
         let (name, text) = match diagnostic.file {
-            File::Bench => ("current_dac.bench", bench),
-            File::Spec => ("current_dac.spec", spec),
+            File::Bench => ("strongarm.bench", bench),
+            File::Spec => ("strongarm.spec", spec),
         };
         diagnostic
             .render(name, text)
@@ -81,24 +80,26 @@ fn diagnostics(bench: &str, spec: &str) -> Vec<String> {
     .expect("a descriptor set");
     let schema = Schema::new(
         descriptors,
-        "blocks.current_dac.CurrentDacParameters",
-        "blocks.current_dac.CurrentDacRequirements",
+        "blocks.strongarm.StrongArmParameters",
+        "blocks.strongarm.StrongArmRequirements",
         "ledare.Condition",
         vec![
-            described("code_transfer", "CODE_TRANSFER"),
-            described("code_transition", "CODE_TRANSITION"),
+            described("comparator_cycles", "COMPARATOR_CYCLES"),
+            described("comparator_offset", "COMPARATOR_OFFSET"),
+            described("decision_threshold", "DECISION_THRESHOLD"),
+            described("regeneration_offset", "REGENERATION_OFFSET"),
         ],
         &ports(),
     )
-    .expect("the amplifier's schema");
+    .expect("the comparator's schema");
     check(&bench_model, &spec_model, &schema)
         .iter()
         .map(render)
         .collect()
 }
 
-/// The diagnostics of the amplifier's files with `old`'s first occurrence
-/// in the bench replaced by `new`.
+/// The diagnostics of the stage's files with `old`'s first occurrence in
+/// the bench replaced by `new`.
 fn bench_with(old: &str, new: &str) -> Vec<String> {
     let bench = text("BENCH");
     assert!(bench.contains(old), "{old:?} is in the bench");
@@ -121,7 +122,7 @@ fn each_file_is_its_canonical_text() {
         assert_eq!(
             format(&written, file),
             Ok(written.clone()),
-            "{variable}'s file is canonical: bazel run //:format -- blocks/current_dac formats it"
+            "{variable}'s file is canonical: bazel run //:format -- blocks/strongarm formats it"
         );
     }
 }
@@ -134,66 +135,59 @@ fn the_bench_and_the_spec_check() {
     );
     assert_eq!(
         ports(),
-        [
-            "ibias", "vdd", "vss", "outp", "outn", "a", "an", "b", "bn", "c", "cn"
-        ]
+        ["inp", "inn", "clk", "clkb", "outp", "outn", "vdd", "vss"]
     );
 }
 
 #[test]
-fn a_table_of_output_cases_has_a_case_of_each_swept_value() {
-    // The transfer's tables of the outputs' levels have a case of each
-    // value that its test sweeps the output case to, and no default.
+fn a_decision_is_checked_by_its_bool() {
+    // ComparatorCycles' `decided`, the Python's `_decided`; its decision,
+    // -1, 0 or 1, is no condition.
     let refused = spec_with(
-        "sweep(\"output_case\", q(\"0 1\"), q(\"1 1\"), q(\"2 1\"), q(\"3 1\"), q(\"4 1\"))",
-        "sweep(\"output_case\", q(\"0 1\"), q(\"1 1\"), q(\"2 1\"), q(\"3 1\"), q(\"4 1\"), q(\"6 1\"))",
+        "is_true(every(cycles.cycles.decided), label = \"correct_decisions\")",
+        "is_true(every(cycles.cycles.decision), label = \"correct_decisions\")",
     );
     assert_eq!(
         refused,
         [
-            "current_dac.spec:64:42: outp_case, a table of output_case, has no case of 6, to which test transfer's conditions sweep it: a table has a case of each value of its axis, and no default",
-            "current_dac.spec:64:42: outn_case, a table of output_case, has no case of 6, to which test transfer's conditions sweep it: a table has a case of each value of its axis, and no default",
+            "strongarm.spec:120:31: correct_decisions: cycles.cycles.decision is a figure in 1, not a bool, a condition, which is_true holds true"
         ]
     );
 }
 
 #[test]
-fn every_codes_current_is_one_measurement() {
-    let refused = spec_with(
-        "every(curve.current_budget), r().max_current, label = \"current_budget\"",
-        "every(curve.current_budget), r().max_current, label = \"current_budget{}\"",
-    );
+fn clkb_is_a_source_of_the_fixture() {
+    // Whose charge each cycle's energy counts, as the supply's.
+    let refused = bench_with("other_clocks = [\"VCLKB\"],", "other_clocks = [\"CLP\"],");
     assert_eq!(
         refused,
         [
-            "current_dac.spec:69:79: current_budget{}: every(...)'s expectation is one measurement, which records the key of the figure nearest failing beside its label: a label without {}, as \"current_budget\""
+            "strongarm.bench:133:29: CLP is a capacitor of clocked, where other_clocks binds a voltage source of the fixture, by its element's name: of its elements, VCLK, VCLKB, VDD, VINN and VINP are"
         ]
     );
 }
 
 #[test]
-fn the_spread_reads_across_each_samples_map() {
-    let refused = spec_with(
-        "each(3 * sigma(curves.linearity))",
-        "3 * sigma(curves.linearity)",
-    );
+fn a_steered_input_is_a_port() {
+    let refused = spec_with("steered = \"inp\",", "steered = \"in\",");
     assert_eq!(
         refused,
         [
-            "current_dac.spec:122:31: curves.linearity is a map of quantities, of which an expression reads one, as curves.linearity[\"VDD\"], or, as an expectation's value, every one, each(curves.linearity) or every(curves.linearity)"
+            "strongarm.spec:91:23: the block under test has no port in: steered names one of its inputs, of inp, inn, clk, clkb, outp, outn, vdd and vss"
         ]
     );
 }
 
 #[test]
-fn the_transitions_samples_are_times() {
-    let refused = bench_with(
-        "samples = [r().max_settling_time]",
-        "samples = [r().max_sampled_error]",
-    );
-    assert_eq!(refused.len(), 1, "{refused:?}");
-    assert!(
-        refused[0].contains("samples is of dimension s, and this is in LSB"),
-        "{refused:?}"
+fn a_wire_pin_must_exist_on_its_element() {
+    assert_eq!(
+        bench_with(
+            "wire(\"clk\", [\"VCLK.p\", \"DUT.clk\"]),",
+            "wire(\"clk\", [\"VCLK.x\", \"DUT.clk\"]),",
+        ),
+        [
+            "strongarm.bench:21:9: pin `p` of `VCLK` is on no net: connect it with a wire, a label, or a port flag",
+            "strongarm.bench:86:9: wire for net `clk` names `VCLK.x`, but `VCLK` has no pin `x` (its pins are `p`, `n`)",
+        ]
     );
 }
