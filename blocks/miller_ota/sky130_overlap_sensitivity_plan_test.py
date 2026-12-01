@@ -57,7 +57,7 @@ class OverlapPlanTest(unittest.TestCase):
         original = extracted.block(
             schematic, _runfile(_EXTRACTED).read_text(), lvs, pdk
         )
-        dut, _, removed, capacitance = tool.derived(original, pdk)
+        dut, _, removed, capacitance = tool.derived(original, pdk, params.cc_multiplier)
         self.assertTrue(removed)
         self.assertGreater(capacitance, 0.0)
         selected = passive_corner(pdk, "ll")

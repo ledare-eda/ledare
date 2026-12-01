@@ -48,9 +48,10 @@ def _net(node: str, name: str) -> bool:
     return node == name or node.startswith(name + ".")
 
 
-def without_overlap(spice: Spice) -> tuple[Spice, list[str], float]:
+def without_overlap(spice: Spice, units: int = 1) -> tuple[Spice, list[str], float]:
     """Remove only C devices joining n/out, including their resistor nodes,
-    from `spice`, an extracted netlist, parsed.
+    from `spice`, an extracted netlist, parsed, whose CC is `units` explicit
+    SKY130 MIMs in parallel (`cc_multiplier`).
 
     Removing all such C also removes any real fringe coupling between these
     nets, making this a conservative check of the documented MIM artifact.
@@ -74,8 +75,11 @@ def without_overlap(spice: Spice) -> tuple[Spice, list[str], float]:
                 removed.append(item.text())
                 continue
         body.append(item)
-    if not removed or mim_count != 1:
-        raise ValueError("expected n/out parasitics and one explicit SKY130 MIM")
+    if not removed or mim_count != units:
+        raise ValueError(
+            f"expected n/out parasitics and {units} explicit SKY130 MIMs, "
+            f"not {mim_count}"
+        )
     head = [
         "* Unverified sensitivity circuit: n/out parasitic capacitors removed.",
         *(
@@ -118,13 +122,18 @@ def verified_source(
 TESTS = ("test_frequency_response", "test_output_swing")
 
 
-def derived(original: Block, pdk: pdk_lib.Pdk) -> tuple[Block, str, list[str], float]:
+def derived(
+    original: Block, pdk: pdk_lib.Pdk, units: int = 1
+) -> tuple[Block, str, list[str], float]:
     """The sensitivity circuit of `original`, a block extracted on `pdk`:
     its netlist without the n/out parasitics (`without_overlap`), under a
     name of its own, without the extraction's mark, so that its source
     remains verified but it has no LVS claim; with its netlist's text, the
-    lines removed and their capacitance, in farads."""
-    parsed, removed, capacitance = without_overlap(extracted.parsed(original, pdk))
+    lines removed and their capacitance, in farads. CC is `units` MIMs in
+    parallel."""
+    parsed, removed, capacitance = without_overlap(
+        extracted.parsed(original, pdk), units
+    )
     package = circuit_pb2.Package()
     package.CopyFrom(original.package)
     module = package.modules[0]
@@ -209,7 +218,7 @@ def main(argv: Sequence[str]) -> int:
             str(args.requirements_file),
         )
     params, schematic, original, variant = verified_source(source, args.variant, pdk)
-    dut, spice, removed, capacitance = derived(original, pdk)
+    dut, spice, removed, capacitance = derived(original, pdk, params.cc_multiplier)
     output.mkdir(parents=True, exist_ok=False)
     (output / "source_report.txtpb").write_text(source.read_text())
     (output / "source_lvs.txtpb").write_text(text_format.MessageToString(variant.lvs))

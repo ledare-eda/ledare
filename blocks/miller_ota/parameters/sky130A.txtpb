@@ -12,7 +12,9 @@
 # 60 uA per side, with the input area kept for mismatch. The original
 # 2 pF exploration rejected 0.25 um length for offset and low-output gain,
 # and 1 um for its extra capacitance on x and y (README.md, Design).
-# Eight fingers, four in each member's two places, M1 M2 | M1 M2.
+# Eight fingers, two in each of each member's four places, in a quad of
+# two rows, M1 M2 | M1 M2 over M2 M1 | M2 M1 (README.md, "The
+# common-centroid quads").
 input {
   w { um: 24 }
   l { um: 0.5 }
@@ -46,12 +48,16 @@ driver {
   l { um: 1 }
   fingers: 8
 }
-# About 0.773 pF (matched to the 19.5 um square). Taller and narrower to
-# use the height freed by laying RZ across (90 deg), stopped at 26 um to
-# keep 1.09 um of m4 clearance below the cell's top edge for a parent's
-# trunk (README.md, "Layout").
-cc_width { um: 14.615 }
-cc_length { um: 26 }
+# About 0.773 pF (matched to the 19.5 um square), as two units of
+# 16.4 x 11.51 um in parallel on one bottom plate, turned a quarter so that
+# they stand one above the other: a unit of SkyWater's MIM is at most 30 um
+# a side, and the two fill the core's height, CC's m4 at least 1.09 um below
+# the cell's top edge, which keeps an m4 lane there for a parent's trunk
+# (README.md, "The common-centroid quads"; 12.655 x 30 um in one unit
+# before, and 14.615 x 26 um before the quads).
+cc_width { um: 16.4 }
+cc_length { um: 11.51 }
+cc_multiplier: 2
 # About 1.8 kohm total, in three longer poly strips. They share global
 # process variation: the benefit is the model's smaller relative spread
 # at longer length, not averaging independent errors. The extra strips

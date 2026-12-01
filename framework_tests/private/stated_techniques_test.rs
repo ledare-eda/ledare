@@ -269,9 +269,9 @@ fn ota_low_offset() {
     );
 }
 
-/// Metal of ibias drawn over the Miller OTA's mirror.
+/// Metal of ibias drawn over the Miller OTA's mirror's upper row.
 fn miller_ota() {
-    assert_refused(crossed("miller_ota", "load", "ibias", 280), "clear(");
+    assert_refused(crossed("miller_ota", "load1", "ibias", 280), "clear(");
 }
 
 /// Metal of ibias drawn over the resistor-load preamplifier's quad's upper

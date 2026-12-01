@@ -2669,6 +2669,7 @@ py_library(
         "//ledare/layout:draw_failure_py_pb2",
         "//ledare/layout:dummies",
         "//ledare/layout:gds",
+        "//ledare/layout:turned",
         "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/routing:ir",
         "//ledare/layout/routing/lowering",

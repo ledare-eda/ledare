@@ -39,6 +39,7 @@ schematic(
             "mim",
             w = p().cc_width,
             l = p().cc_length,
+            multiplier = p().cc_multiplier,
             at = (42, 16),
             flip = True,
             turn = 90,
