@@ -10,6 +10,7 @@ load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_test")
 load("//ledare/layout/golden:spdx.bzl", "golden_spdx_header")
 load("//LICENSES:lint.bzl", "license_check", "license_lint_root")
 load(":markdown_links.bzl", "markdown_links")
+load(":project_template.bzl", "project_template_bazelversion")
 load(":spdx_policy.bzl", "SPDX_COPYRIGHT_HOLDER", "SPDX_DIRECTORIES", "spdx_configs")
 load(":textproto_headers.bzl", "textproto_headers")
 
@@ -96,6 +97,18 @@ py_binary(
 
 # The pinned ESLint (//:package.json), which linters.bzl's aspect runs.
 eslint_bin.eslint_binary(name = "eslint")
+
+project_template_bazelversion(
+    name = "project_template_bazelversion",
+    template_version = "//:project_template/.bazelversion",
+    version = "//:.bazelversion",
+)
+
+py_binary(
+    name = "project_template_bazelversion_tool",
+    srcs = ["project_template_bazelversion.py"],
+    main = "project_template_bazelversion.py",
+)
 
 markdown_links(
     name = "markdown_links",

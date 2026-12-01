@@ -33,7 +33,9 @@ alias(
 )
 
 exports_files([
+    ".bazelversion",
     ".clang-tidy",
+    "project_template/.bazelversion",
     "pyproject.toml",
     "requirements.in",
     "requirements_lock.txt",
