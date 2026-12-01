@@ -379,13 +379,95 @@ function parse_dest(text, start,    n, j, ch, depth) {
   return 1
 }
 
-function has_multiline_link_close(line_idx,    idx, l, n, k, quote, end_quote, ch, state) {
+function strip_blockquote(line,    pos, n, spaces, rest) {
+  bq_depth = 0
+  pos = 1
+  n = length(line)
+  while (pos <= n) {
+    spaces = 0
+    while (pos + spaces <= n && spaces < 3 && substr(line, pos + spaces, 1) == " ") {
+      spaces++
+    }
+    if (pos + spaces <= n && substr(line, pos + spaces, 1) == ">") {
+      bq_depth++
+      pos = pos + spaces + 1
+      if (pos <= n && substr(line, pos, 1) == " ") {
+        pos++
+      }
+    } else {
+      break
+    }
+  }
+  bq_prefix = substr(line, 1, pos - 1)
+  bq_rest = substr(line, pos)
+}
+
+function leading_indent_cols(text,    i, n, ch, col) {
+  col = 0
+  n = length(text)
+  for (i = 1; i <= n; i++) {
+    ch = substr(text, i, 1)
+    if (ch == " ") {
+      col++
+    } else if (ch == "\t") {
+      col = col + (4 - (col % 4))
+    } else {
+      break
+    }
+  }
+  return col
+}
+
+function list_item_content_indent(text,    i, n, ch, col, digits) {
+  n = length(text)
+  i = 1
+  col = 0
+  while (i <= n && col < 4 && substr(text, i, 1) == " ") {
+    i++
+    col++
+  }
+  if (col >= 4 || i > n) {
+    return -1
+  }
+  ch = substr(text, i, 1)
+  if (ch == "-" || ch == "*" || ch == "+") {
+    if (i == n) {
+      return col + 2
+    }
+    if (substr(text, i + 1, 1) == " " || substr(text, i + 1, 1) == "\t") {
+      return col + 2
+    }
+    return -1
+  }
+  if (ch ~ /^[0-9]$/) {
+    digits = 0
+    while (i + digits <= n && digits < 9 && substr(text, i + digits, 1) ~ /^[0-9]$/) {
+      digits++
+    }
+    if (digits > 0 && i + digits <= n) {
+      ch = substr(text, i + digits, 1)
+      if ((ch == "." || ch == ")") && (i + digits == n || substr(text, i + digits + 1, 1) == " " || substr(text, i + digits + 1, 1) == "\t")) {
+        return col + digits + 2
+      }
+    }
+  }
+  return -1
+}
+
+function has_multiline_link_close(line_idx, init_state, init_end_quote,    idx, l, n, k, quote, end_quote, ch, state, saved_depth, saved_prefix, saved_rest) {
   # state: 0 = before title/close, 1 = inside title, 2 = after title awaiting )
-  state = 0
-  end_quote = ""
+  saved_depth = bq_depth
+  saved_prefix = bq_prefix
+  saved_rest = bq_rest
+  state = init_state
+  end_quote = init_end_quote
   for (idx = line_idx + 1; idx <= body_count; idx++) {
-    l = body[idx]
+    strip_blockquote(body[idx])
+    l = bq_rest
     if (l ~ /^[ \t]*$/) {
+      bq_depth = saved_depth
+      bq_prefix = saved_prefix
+      bq_rest = saved_rest
       return 0
     }
     n = length(l)
@@ -399,6 +481,9 @@ function has_multiline_link_close(line_idx,    idx, l, n, k, quote, end_quote, c
       }
       ch = substr(l, k, 1)
       if (ch == ")") {
+        bq_depth = saved_depth
+        bq_prefix = saved_prefix
+        bq_rest = saved_rest
         return 1
       }
       if (state == 0 && (ch == "\"" || ch == "\047" || ch == "(")) {
@@ -407,6 +492,9 @@ function has_multiline_link_close(line_idx,    idx, l, n, k, quote, end_quote, c
         state = 1
         k++
       } else {
+        bq_depth = saved_depth
+        bq_prefix = saved_prefix
+        bq_rest = saved_rest
         return 0
       }
     }
@@ -422,24 +510,40 @@ function has_multiline_link_close(line_idx,    idx, l, n, k, quote, end_quote, c
           k++
         }
         if (k <= n && substr(l, k, 1) == ")") {
+          bq_depth = saved_depth
+          bq_prefix = saved_prefix
+          bq_rest = saved_rest
           return 1
         }
         if (k > n) {
           state = 2
           break
         }
+        bq_depth = saved_depth
+        bq_prefix = saved_prefix
+        bq_rest = saved_rest
         return 0
       }
       k++
     }
   }
+  bq_depth = saved_depth
+  bq_prefix = saved_prefix
+  bq_rest = saved_rest
   return 0
 }
 
-function find_closing_ticks(line_idx, start_pos, tick_len,    idx, l, n, p, run) {
+function find_closing_ticks(line_idx, start_pos, tick_len,    idx, l, n, p, run, saved_depth, saved_prefix, saved_rest) {
+  saved_depth = bq_depth
+  saved_prefix = bq_prefix
+  saved_rest = bq_rest
   for (idx = line_idx; idx <= body_count; idx++) {
-    l = body[idx]
+    strip_blockquote(body[idx])
+    l = bq_rest
     if (idx > line_idx && l ~ /^[ \t]*$/) {
+      bq_depth = saved_depth
+      bq_prefix = saved_prefix
+      bq_rest = saved_rest
       return 0
     }
     n = length(l)
@@ -451,6 +555,9 @@ function find_closing_ticks(line_idx, start_pos, tick_len,    idx, l, n, p, run)
           run++
         }
         if (run == tick_len) {
+          bq_depth = saved_depth
+          bq_prefix = saved_prefix
+          bq_rest = saved_rest
           return 1
         }
         p += run
@@ -459,6 +566,9 @@ function find_closing_ticks(line_idx, start_pos, tick_len,    idx, l, n, p, run)
       }
     }
   }
+  bq_depth = saved_depth
+  bq_prefix = saved_prefix
+  bq_rest = saved_rest
   return 0
 }
 
@@ -551,7 +661,7 @@ function try_rewrite_ref_def(line,    n, i, j, ch, colon_pos, rest_after, rewrit
   return (rewritten != "" ? rewritten : line)
 }
 
-function rewrite_inline_line(line, line_idx,    out, pos, n, ch, run, i, k, lead, quote, end_quote, raw_inner, tail, resolved, rest_after) {
+function rewrite_inline_line(line, line_idx,    out, pos, n, ch, run, i, k, lead, quote, end_quote, found_end_quote, raw_inner, tail, resolved, rest_after) {
   out = ""
   pos = 1
   n = length(line)
@@ -619,7 +729,7 @@ function rewrite_inline_line(line, line_idx,    out, pos, n, ch, run, i, k, lead
         k++
       }
       if (k > n) {
-        if (has_multiline_link_close(line_idx)) {
+        if (has_multiline_link_close(line_idx, 0, "")) {
           resolved = resolve_doc_dest(p_dest)
           if (resolved != "") {
             out = out lead resolved substr(line, p_after)
@@ -638,6 +748,7 @@ function rewrite_inline_line(line, line_idx,    out, pos, n, ch, run, i, k, lead
         if (quote == "\"" || quote == "\047" || quote == "(") {
           end_quote = (quote == "(" ? ")" : quote)
           k++
+          found_end_quote = 0
           while (k <= n) {
             ch = substr(line, k, 1)
             if (ch == "\\" && k < n) {
@@ -645,13 +756,38 @@ function rewrite_inline_line(line, line_idx,    out, pos, n, ch, run, i, k, lead
               continue
             }
             if (ch == end_quote) {
+              found_end_quote = 1
               k++
               break
             }
             k++
           }
+          if (!found_end_quote) {
+            if (has_multiline_link_close(line_idx, 1, end_quote)) {
+              resolved = resolve_doc_dest(p_dest)
+              if (resolved != "") {
+                out = out lead resolved substr(line, p_after)
+              } else {
+                out = out substr(line, pos)
+              }
+              pos = n + 1
+            }
+            continue
+          }
           while (k <= n && (substr(line, k, 1) == " " || substr(line, k, 1) == "\t")) {
             k++
+          }
+          if (k > n) {
+            if (has_multiline_link_close(line_idx, 2, "")) {
+              resolved = resolve_doc_dest(p_dest)
+              if (resolved != "") {
+                out = out lead resolved substr(line, p_after)
+              } else {
+                out = out substr(line, pos)
+              }
+              pos = n + 1
+            }
+            continue
           }
         }
       }
@@ -730,51 +866,115 @@ END {
   in_fence = 0
   fence_char = ""
   fence_len = 0
+  fence_bq_depth = 0
+  in_indented_code = 0
+  indent_bq_depth = 0
+  indent_min_cols = 4
+  can_start_indented = 1
+  list_indent = 0
+  prev_bq_depth = 0
   in_code_ticks = 0
   bracket_depth = 0
   expect_ref_dest = 0
+  expect_ref_bq_depth = 0
   for (idx = 1; idx <= body_count; idx++) {
     line = body[idx]
+    strip_blockquote(line)
     if (in_fence) {
-      if (detect_fence(line) && f_kind == fence_char && f_len >= fence_len && f_rest ~ /^[ \t]*$/) {
+      if (bq_depth < fence_bq_depth) {
         in_fence = 0
+        can_start_indented = 1
+      } else {
+        if (bq_depth == fence_bq_depth && detect_fence(bq_rest) && f_kind == fence_char && f_len >= fence_len && f_rest ~ /^[ \t]*$/) {
+          in_fence = 0
+          can_start_indented = 1
+        }
+        print line
+        prev_bq_depth = bq_depth
+        continue
       }
-      print line
-      continue
     }
-    if (in_code_ticks == 0 && detect_fence(line)) {
-      in_fence = 1
-      fence_char = f_kind
-      fence_len = f_len
-      bracket_depth = 0
-      expect_ref_dest = 0
-      print line
-      continue
+    if (bq_depth != prev_bq_depth) {
+      can_start_indented = 1
+      list_indent = 0
     }
-    if (line ~ /^[ \t]*$/) {
+    if (bq_rest ~ /^[ \t]*$/) {
       in_code_ticks = 0
       bracket_depth = 0
       expect_ref_dest = 0
+      can_start_indented = 1
       print line
+      prev_bq_depth = bq_depth
       continue
     }
-    if (expect_ref_dest) {
+    cols = leading_indent_cols(bq_rest)
+    if (in_indented_code) {
+      if (bq_depth == indent_bq_depth && cols >= indent_min_cols) {
+        print line
+        prev_bq_depth = bq_depth
+        continue
+      }
+      in_indented_code = 0
+    }
+    if (in_code_ticks == 0 && can_start_indented && cols >= list_indent + 4) {
+      in_indented_code = 1
+      indent_bq_depth = bq_depth
+      indent_min_cols = list_indent + 4
+      bracket_depth = 0
       expect_ref_dest = 0
-      rewritten_next = rewrite_ref_def_dest(line, 1)
+      print line
+      prev_bq_depth = bq_depth
+      continue
+    }
+    if (cols < list_indent) {
+      list_indent = 0
+    }
+    if (in_code_ticks == 0 && detect_fence(bq_rest)) {
+      in_fence = 1
+      fence_char = f_kind
+      fence_len = f_len
+      fence_bq_depth = bq_depth
+      bracket_depth = 0
+      expect_ref_dest = 0
+      can_start_indented = 0
+      print line
+      prev_bq_depth = bq_depth
+      continue
+    }
+    li = list_item_content_indent(bq_rest)
+    if (li >= 0) {
+      list_indent = li
+    }
+    if (expect_ref_dest && bq_depth == expect_ref_bq_depth) {
+      expect_ref_dest = 0
+      rewritten_next = rewrite_ref_def_dest(bq_rest, 1)
       if (rewritten_next != "") {
-        print rewritten_next
+        can_start_indented = 1
+        print bq_prefix rewritten_next
+        prev_bq_depth = bq_depth
         continue
       }
     }
+    expect_ref_dest = 0
     if (in_code_ticks == 0) {
-      ref_result = try_rewrite_ref_def(line)
+      ref_result = try_rewrite_ref_def(bq_rest)
       if (ref_result != "") {
         expect_ref_dest = ref_def_expect_next
-        print ref_result
+        expect_ref_bq_depth = bq_depth
+        can_start_indented = 1
+        print bq_prefix ref_result
+        prev_bq_depth = bq_depth
         continue
       }
     }
-    print rewrite_inline_line(line, idx)
+    if (bq_rest ~ /^[ ]{0,3}#+([ \t]|$)/) {
+      can_start_indented = 1
+      list_indent = 0
+    } else {
+      can_start_indented = 0
+    }
+    print bq_prefix rewrite_inline_line(bq_rest, idx)
+    prev_bq_depth = bq_depth
   }
   print ""
   print "## Public documentation files"

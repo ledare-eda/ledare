@@ -279,10 +279,24 @@ class AgentsMdTest(unittest.TestCase):
                 "~~~\n"
                 "[fenced-tilde](other/foo.md)\n"
                 "~~~\n\n"
+                "> ~~~md\n"
+                "> [quoted-fence](guides/foo.md)\n"
+                "> ~~~\n\n"
+                "> > ```\n"
+                "> > [nested-quoted-fence](other/foo.md)\n"
+                "> > ```\n\n"
+                "    [indented-code](guides/foo.md)\n\n"
+                ">     [quoted-indented](other/foo.md)\n\n"
                 "Links: [root](/docs/guides/foo.md#root), "
                 "[multi](guides/foo.md#multi\n"
                 '  "Multiline title"), '
+                '[multi-inline-start](guides/foo.md#m2 "line one\n'
+                'line two"), '
+                '[multi-close-next](other/foo.md#m3 "single"\n'
+                "), "
                 "[full][g1], [g2][], and [g3].\n\n"
+                '> [quoted-real](guides/foo.md#qr "q1\n'
+                '> q2")\n\n'
                 '[g1]: guides/foo.md#r1 "Ref title"\n'
                 "[g2]: /docs/other/foo.md\n"
                 "[g3]:\n"
@@ -312,16 +326,23 @@ class AgentsMdTest(unittest.TestCase):
             self.assertIn("[fenced-backtick](guides/foo.md)", body)
             self.assertIn("[fenced-ref]: guides/foo.md", body)
             self.assertIn("[fenced-tilde](other/foo.md)", body)
+            self.assertIn("> [quoted-fence](guides/foo.md)", body)
+            self.assertIn("> > [nested-quoted-fence](other/foo.md)", body)
+            self.assertIn("    [indented-code](guides/foo.md)", body)
+            self.assertIn(">     [quoted-indented](other/foo.md)", body)
 
             # All real Markdown links must resolve to absolute file paths.
             parsed = markdown_links.parse(body)
-            self.assertEqual(len(parsed.links), 5)
+            self.assertEqual(len(parsed.links), 8)
             expected = [
                 (Path(os.path.realpath(first)), "root"),
                 (Path(os.path.realpath(first)), "multi"),
+                (Path(os.path.realpath(first)), "m2"),
+                (Path(os.path.realpath(second)), "m3"),
                 (Path(os.path.realpath(first)), "r1"),
                 (Path(os.path.realpath(second)), ""),
                 (Path(os.path.realpath(nested)), "r3"),
+                (Path(os.path.realpath(first)), "qr"),
             ]
             for link, (exp_path, exp_frag) in zip(parsed.links, expected, strict=True):
                 dest = urlsplit(link.destination)

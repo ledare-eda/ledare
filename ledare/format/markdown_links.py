@@ -219,26 +219,23 @@ def _hosted_internal_target(url: SplitResult, repo_entries: set[str]) -> str | N
         return repo_path if _is_internal_target(repo_path) else None
     # Otherwise a branch or tag ref may contain slashes. Prefer the longest
     # suffix matching an existing repository path or directory, without letting
-    # a bare root filename (like AGENTS.md) shadow a public tree prefix.
-    seen_public_prefix = False
+    # a bare root filename (like AGENTS.md or README.md) shadow a known
+    # top-level tree prefix (like blocks/ or tools/).
+    seen_known_tree = False
     for index in range(1, len(segments)):
         candidate = "/".join(segments[index:])
         if candidate in repo_entries:
-            if "/" not in candidate and seen_public_prefix:
+            if "/" not in candidate and seen_known_tree:
                 continue
             return candidate if _is_internal_target(candidate) else None
-        if _is_public_doc(candidate) or candidate.startswith(_PUBLIC_FALLBACK_PREFIXES):
-            seen_public_prefix = True
-    # Next prefer a suffix whose parent directory exists in the checkout (for
-    # example feature/tools/docs/future.md where docs exists but tools/docs
-    # does not).
-    for index in range(1, len(segments)):
-        candidate = "/".join(segments[index:])
-        parent = posixpath.dirname(candidate)
-        if parent and parent in repo_entries:
-            return candidate if _is_internal_target(candidate) else None
-    # Final fallback for paths whose parent is also absent from the checkout:
-    # scan left-to-right so the top-level repository tree decides.
+        if (
+            _is_internal_target(candidate)
+            or _is_public_doc(candidate)
+            or candidate.startswith(_PUBLIC_FALLBACK_PREFIXES)
+        ):
+            seen_known_tree = True
+    # Fallback for historical or absent paths under ambiguous refs: scan
+    # left-to-right so the top-level repository tree decides.
     for index in range(1, len(segments)):
         candidate = "/".join(segments[index:])
         if _is_internal_target(candidate):
