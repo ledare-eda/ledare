@@ -7,6 +7,7 @@ load("//LICENSES:lint.bzl", "license_check")
 package(default_package_metadata = ["//LICENSES:apache_2_0"])
 
 exports_files([
+    "0BSD.txt",
     "Apache-2.0.txt",
     "GPL-3.0-only.txt",
 ])
