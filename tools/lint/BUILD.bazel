@@ -3,7 +3,6 @@
 
 load("@markdown_sources//:paths.bzl", "PATHS")
 load("@npm//:eslint/package_json.bzl", eslint_bin = "bin")
-load("@pypi//:requirements.bzl", "requirement")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_test")
@@ -149,23 +148,19 @@ markdown_links(
     paths = PATHS,
 )
 
-py_binary(
+alias(
     name = "markdown_links_tool",
-    srcs = ["markdown_links.py"],
-    main = "markdown_links.py",
-    python_version = PYTHON_VERSION,
-    deps = [requirement("markdown-it-py")],
+    actual = "//ledare/format:markdown_links_tool",
 )
 
 py_test(
     name = "markdown_links_test",
     size = "small",
     srcs = [
-        "markdown_links.py",
         "markdown_links_test.py",
     ],
     python_version = PYTHON_VERSION,
-    deps = [requirement("markdown-it-py")],
+    deps = ["//ledare/format:markdown_links"],
 )
 
 textproto_headers(

@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-only
 
 """The files that a formatter of one suffix formats: those that it is given,
 or every file that Git tracks or would track, without those that
@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 
-def files(paths: Sequence[str], suffix: str) -> list[Path]:
+def project_files(paths: Sequence[str], suffix: str = "") -> list[Path]:
     """The files of ``suffix`` (".txtpb") among ``paths`` and under the
     directories among them, or in the repository if there are none."""
     if paths:
@@ -32,7 +32,11 @@ def files(paths: Sequence[str], suffix: str) -> list[Path]:
             Path(os.fsdecode(name)) for name in result.stdout.split(b"\0") if name
         ]
     files = sorted(
-        {file for file in candidates if file.suffix == suffix and file.is_file()}
+        {
+            file
+            for file in candidates
+            if (not suffix or file.suffix == suffix) and file.is_file()
+        }
     )
     if not files:
         return []
@@ -57,3 +61,8 @@ def files(paths: Sequence[str], suffix: str) -> list[Path]:
         if attributes[index + 2] in (b"set", b"true")
     }
     return [file for file in files if file not in ignored]
+
+
+def files(paths: Sequence[str], suffix: str) -> list[Path]:
+    """Select one suffix with the same discovery and exclusions as the CLI."""
+    return project_files(paths, suffix)
