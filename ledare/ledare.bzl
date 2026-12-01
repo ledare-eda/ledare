@@ -3617,7 +3617,7 @@ def _check_exceptions(name, processes, exceptions, unfinished):
 # blocks.md, "Tests of Ledare that need real blocks are in
 # framework_tests.").
 _UNFINISHED_USERS = [
-    Label("//framework_tests/private:__pkg__"),
+    Label("//framework_tests/private:__subpackages__"),
     Label("//scratch:__subpackages__"),
 ]
 
@@ -3725,7 +3725,7 @@ def ledare_block(
       that fails to build, giving the reason, so that no other block can use
       it; the block is then `name_library`, which only the block's own package,
       scratch code (`//scratch/...`) and Ledare's tests on real blocks
-      (`//framework_tests/private`) can use.
+      (`//framework_tests/private/...`) can use.
     * `name_schematic`: the block's code with its children's
       `name_schematic`, `name_schematic_code`, forwarded with its
       LedareBlockInfo, on which the programs of its checks that draw

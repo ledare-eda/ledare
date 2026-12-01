@@ -76,8 +76,9 @@ of the inverter declared here, with the buffer's load (see
 - `buffer.spec`: the spec as data: output levels, switching threshold and gain
   over corners, temperatures and supply; the rising and the falling delay, each,
   driving 100 fF over corners, and the energy that a cycle of the input takes
-  from the supply; and the cell's area. `buffer_format_test.rs` holds both files
-  to their canonical text and checks them.
+  from the supply; and the cell's area.
+  `//framework_tests/private/spec_format:buffer_format_test` holds both files to
+  their canonical text and checks them.
 - `requirements/`: what a use requires on each PDK, which the spec reads: the
   limits on the delays, the energy and the area (`BufferRequirements`), with
   where each comes from; and in `requirements/inverter_x3/`, what the buffer

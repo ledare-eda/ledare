@@ -4,8 +4,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("@rules_rust//rust:defs.bzl", "rust_test")
-load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
@@ -113,45 +112,10 @@ _SPEC_OF_DATA = spec_of_data(
 # The descriptors of the stage's messages and the condition's.
 descriptor_set(
     name = "buck_stage_format_descriptors",
-    visibility = ["//visibility:private"],
+    visibility = ["//framework_tests/private:__subpackages__"],
     deps = [
         ":buck_stage_proto",
         "//ledare/spec:measurement_proto",
-    ],
-)
-
-# Its bench and spec read and checked against those descriptors, its
-# types' descriptions and the ports of its schematic, each its canonical
-# text, and what the port holds refused where it would fail.
-rust_test(
-    name = "buck_stage_format_test",
-    size = "small",
-    srcs = ["buck_stage_format_test.rs"],
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    data = [
-        "buck_stage.bench",
-        "buck_stage.spec",
-        ":buck_stage_format_descriptors",
-        ":buck_stage_gf180mcuD_schematic_circuit.binpb",
-        ":converter_period_description",
-        "//ledare/spec/measurements/library:operating_point_description",
-    ],
-    edition = RUST_EDITION,
-    env = {
-        "BENCH": "$(rlocationpath buck_stage.bench)",
-        "CIRCUIT": "$(rlocationpath :buck_stage_gf180mcuD_schematic_circuit.binpb)",
-        "CONVERTER_PERIOD": "$(rlocationpath :converter_period_description)",
-        "DESCRIPTORS": "$(rlocationpath :buck_stage_format_descriptors)",
-        "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements/library:operating_point_description)",
-        "SPEC": "$(rlocationpath buck_stage.spec)",
-    },
-    deps = [
-        "//ledare/circuit:circuit_rust_proto",
-        "//ledare/spec/format",
-        "@crates//:buffa",
-        "@rules_rust//rust/runfiles",
     ],
 )
 

@@ -4,9 +4,8 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
-load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//LICENSES:lint.bzl", "license_check")
@@ -142,49 +141,10 @@ py_test(
 # The descriptors of the preamplifier's messages and the condition's.
 descriptor_set(
     name = "preamp_format_descriptors",
-    visibility = ["//visibility:private"],
+    visibility = ["//framework_tests/private:__subpackages__"],
     deps = [
         ":preamp_proto",
         "//ledare/spec:measurement_proto",
-    ],
-)
-
-# Its bench and spec read and checked against those descriptors, its
-# types' descriptions and the ports of its schematic, each its canonical
-# text, and what the port holds refused where it would fail.
-rust_test(
-    name = "preamp_format_test",
-    size = "small",
-    srcs = ["preamp_format_test.rs"],
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    data = [
-        "preamp.bench",
-        "preamp.spec",
-        ":preamp_format_descriptors",
-        ":preamp_gf180mcuD_schematic_circuit.binpb",
-        "//ledare/spec/measurements/library:differential_low_pass_response_description",
-        "//ledare/spec/measurements/library:input_recovery_description",
-        "//ledare/spec/measurements/library:operating_point_description",
-        "//ledare/spec/measurements/library:swept_offset_description",
-    ],
-    edition = RUST_EDITION,
-    env = {
-        "BENCH": "$(rlocationpath preamp.bench)",
-        "CIRCUIT": "$(rlocationpath :preamp_gf180mcuD_schematic_circuit.binpb)",
-        "DESCRIPTORS": "$(rlocationpath :preamp_format_descriptors)",
-        "DIFFERENTIAL_LOW_PASS_RESPONSE": "$(rlocationpath //ledare/spec/measurements/library:differential_low_pass_response_description)",
-        "INPUT_RECOVERY": "$(rlocationpath //ledare/spec/measurements/library:input_recovery_description)",
-        "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements/library:operating_point_description)",
-        "SPEC": "$(rlocationpath preamp.spec)",
-        "SWEPT_OFFSET": "$(rlocationpath //ledare/spec/measurements/library:swept_offset_description)",
-    },
-    deps = [
-        "//ledare/circuit:circuit_rust_proto",
-        "//ledare/spec/format",
-        "@crates//:buffa",
-        "@rules_rust//rust/runfiles",
     ],
 )
 

@@ -1,14 +1,13 @@
 // SPDX-FileCopyrightText: Lumiary AB
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-only
 
-//! The resistor-load preamplifier's bench and spec in the format of benches
-//! and specs (docs/bench_format.md): that each is its canonical text, and
-//! reads and checks against resistor_preamp.proto's messages, the
-//! condition's, the schemas of DifferentialLowPassResponse, InputRecovery,
-//! OperatingPoint and SweptOffset and the ports of the block's schematic;
-//! and that what its port holds is refused where it would fail: its bias
-//! nodes' probes named by no path inside the block, and their figures held
-//! apart (`each`) under a label without its key's `{}`.
+//! The buck stage's bench and spec in the format of benches and specs
+//! (docs/bench_format.md): that each is its canonical text, and reads and
+//! checks against buck_stage.proto's messages, the condition's, the schemas
+//! of OperatingPoint and of its own ConverterPeriod and the ports of the
+//! block's schematic; and that what its port holds is refused where it
+//! would fail: the inductor's meter a voltage source of the converter, its
+//! periods a count, and a supply's wiring held by a drop in V alone.
 
 use std::path::PathBuf;
 
@@ -43,13 +42,19 @@ fn ports() -> Vec<String> {
     top.ports.iter().map(|port| port.name.clone()).collect()
 }
 
+/// The type `name`, of the description that the runfile `variable` names.
+fn described(name: &str, variable: &str) -> MeasurementType {
+    let description = std::fs::read(runfile(variable)).expect("the description");
+    MeasurementType::from_description(name, &description).expect("a description")
+}
+
 /// Every diagnostic of reading and checking `bench` and `spec`, each as
 /// `file:line:column: message`.
 fn diagnostics(bench: &str, spec: &str) -> Vec<String> {
     let render = |diagnostic: &Diagnostic| {
         let (name, text) = match diagnostic.file {
-            File::Bench => ("resistor_preamp.bench", bench),
-            File::Spec => ("resistor_preamp.spec", spec),
+            File::Bench => ("buck_stage.bench", bench),
+            File::Spec => ("buck_stage.spec", spec),
         };
         diagnostic
             .render(name, text)
@@ -72,35 +77,33 @@ fn diagnostics(bench: &str, spec: &str) -> Vec<String> {
         &std::fs::read(runfile("DESCRIPTORS")).expect("the descriptors"),
     )
     .expect("a descriptor set");
-    let described = |name: &str, variable: &str| {
-        let description = std::fs::read(runfile(variable)).expect("the description");
-        MeasurementType::from_description(name, &description).expect("a description")
-    };
     let schema = Schema::new(
         descriptors,
-        "blocks.resistor_preamp.ResistorPreampParameters",
-        "blocks.resistor_preamp.ResistorPreampRequirements",
+        "blocks.buck_stage.BuckStageParameters",
+        "blocks.buck_stage.BuckStageRequirements",
         "ledare.Condition",
         vec![
-            described(
-                "differential_low_pass_response",
-                "DIFFERENTIAL_LOW_PASS_RESPONSE",
-            ),
-            described("input_recovery", "INPUT_RECOVERY"),
+            described("converter_period", "CONVERTER_PERIOD"),
             described("operating_point", "OPERATING_POINT"),
-            described("swept_offset", "SWEPT_OFFSET"),
         ],
         &ports(),
     )
-    .expect("the block's schema");
+    .expect("the stage's schema");
     check(&bench_model, &spec_model, &schema)
         .iter()
         .map(render)
         .collect()
 }
 
-/// The diagnostics of the block's files with `old`'s first occurrence in
-/// the spec replaced by `new`.
+/// The diagnostics of the stage's files with `old`'s first occurrence in
+/// the bench replaced by `new`.
+fn bench_with(old: &str, new: &str) -> Vec<String> {
+    let bench = text("BENCH");
+    assert!(bench.contains(old), "{old:?} is in the bench");
+    diagnostics(&bench.replacen(old, new, 1), &text("SPEC"))
+}
+
+/// As `bench_with`, of the spec.
 fn spec_with(old: &str, new: &str) -> Vec<String> {
     let spec = text("SPEC");
     assert!(spec.contains(old), "{old:?} is in the spec");
@@ -116,7 +119,7 @@ fn each_file_is_its_canonical_text() {
         assert_eq!(
             format(&written, file),
             Ok(written.clone()),
-            "{variable}'s file is canonical: bazel run //:format -- blocks/resistor_preamp formats it"
+            "{variable}'s file is canonical: bazel run //:format -- blocks/buck_stage formats it"
         );
     }
 }
@@ -127,52 +130,41 @@ fn the_bench_and_the_spec_check() {
         diagnostics(&text("BENCH"), &text("SPEC")),
         Vec::<String>::new()
     );
+    assert_eq!(ports(), ["pg", "ng", "lx", "vdd", "vss"]);
+}
+
+#[test]
+fn the_inductors_meter_is_a_voltage_source_of_the_converter() {
+    let refused = bench_with("meter = \"VL\",", "meter = \"L\",");
     assert_eq!(
-        ports(),
-        ["inp", "inn", "outp", "outn", "ibias", "vdd", "vss"]
+        refused,
+        [
+            "buck_stage.bench:147:21: L is an inductor of converter, where meter binds a voltage source of the fixture, by its element's name: of its elements, VDD, VL, VNG and VPG are"
+        ]
     );
 }
 
 #[test]
-fn a_probe_is_a_net_inside_the_block() {
-    // The headroom's, the bench's second of them.
-    let bench = text("BENCH");
-    let probes = "probes = [\"DUT.tail\", \"DUT.ref\"],";
-    let at = bench.rfind(probes).expect("the headroom's probes");
-    let mut changed = bench.clone();
-    changed.replace_range(at..at + probes.len(), "probes = [\"tail\", \"DUT.ref\"],");
-    let refused = diagnostics(&changed, &text("SPEC"));
-    assert_eq!(refused.len(), 1, "{refused:?}");
-    assert!(
-        refused[0].contains("tail isn't a net inside inputs's block under test"),
-        "{refused:?}"
+fn the_periods_are_a_count() {
+    let refused = bench_with("periods = 12,", "periods = q(\"12 s\"),");
+    assert_eq!(
+        refused,
+        ["buck_stage.bench:151:23: periods is a number, and this is in s"]
     );
 }
 
 #[test]
-fn each_node_is_labelled_by_its_name() {
-    let refused = spec_with("label = \"{}_voltage\"", "label = \"voltage\"");
-    assert_eq!(refused.len(), 1, "{refused:?}");
-    assert!(
-        refused[0].contains("voltage: each(...)'s expectations are each labelled by its key"),
-        "{refused:?}"
-    );
-}
-
-#[test]
-fn a_wire_pin_must_exist_on_its_element() {
-    let bench = text("BENCH");
-    let old = "wire(\"inp\", [\"VINP.p\", \"DUT.inp\"]),";
-    assert!(bench.contains(old), "{old:?} is in the bench");
-    let refused = diagnostics(
-        &bench.replacen(old, "wire(\"inp\", [\"VINP.x\", \"DUT.inp\"]),", 1),
-        &text("SPEC"),
+fn a_supplys_wiring_is_held_by_a_drop() {
+    // The guideline that the drops' budgets hold, which only a figure in V
+    // holds, a drop; the energy's budget holds none.
+    let refused = spec_with(
+        "label = \"energy_budget\")",
+        "label = \"energy_budget\", holds = \"SUPPLY_WIRING\")",
     );
     assert_eq!(
         refused,
         [
-            "resistor_preamp.bench:18:9: pin `p` of `VINP` is on no net: connect it with a wire, a label, or a port flag",
-            "resistor_preamp.bench:29:9: wire for net `inp` names `VINP.x`, but `VINP` has no pin `x` (its pins are `p`, `n`)",
+            "buck_stage.spec:126:102: energy_budget holds a supply's wiring, which only a drop of a supply or ground holds, in V, and this is in J"
         ]
     );
 }

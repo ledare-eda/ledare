@@ -6,9 +6,8 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
-load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "simulation_schedule", "spec_of_data")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
@@ -61,47 +60,10 @@ _SPEC_OF_DATA = spec_of_data(
 # The descriptors of the comparator's messages and the condition's.
 descriptor_set(
     name = "double_tail_format_descriptors",
-    visibility = ["//visibility:private"],
+    visibility = ["//framework_tests/private:__subpackages__"],
     deps = [
         ":double_tail_proto",
         "//ledare/spec:measurement_proto",
-    ],
-)
-
-# Its bench and spec read and checked against those descriptors, its
-# types' descriptions and the ports of its schematic, each its canonical
-# text, and what the port holds refused where it would fail.
-rust_test(
-    name = "double_tail_format_test",
-    size = "small",
-    srcs = ["double_tail_format_test.rs"],
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    data = [
-        "double_tail.bench",
-        "double_tail.spec",
-        ":double_tail_format_descriptors",
-        ":double_tail_gf180mcuD_schematic_circuit.binpb",
-        "//ledare/spec/measurements/library:comparator_cycles_description",
-        "//ledare/spec/measurements/library:comparator_offset_description",
-        "//ledare/spec/measurements/library:regeneration_offset_description",
-    ],
-    edition = RUST_EDITION,
-    env = {
-        "BENCH": "$(rlocationpath double_tail.bench)",
-        "CIRCUIT": "$(rlocationpath :double_tail_gf180mcuD_schematic_circuit.binpb)",
-        "COMPARATOR_CYCLES": "$(rlocationpath //ledare/spec/measurements/library:comparator_cycles_description)",
-        "COMPARATOR_OFFSET": "$(rlocationpath //ledare/spec/measurements/library:comparator_offset_description)",
-        "DESCRIPTORS": "$(rlocationpath :double_tail_format_descriptors)",
-        "REGENERATION_OFFSET": "$(rlocationpath //ledare/spec/measurements/library:regeneration_offset_description)",
-        "SPEC": "$(rlocationpath double_tail.spec)",
-    },
-    deps = [
-        "//ledare/circuit:circuit_rust_proto",
-        "//ledare/spec/format",
-        "@crates//:buffa",
-        "@rules_rust//rust/runfiles",
     ],
 )
 

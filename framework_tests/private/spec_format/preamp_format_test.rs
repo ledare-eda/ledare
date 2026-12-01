@@ -1,14 +1,14 @@
 // SPDX-FileCopyrightText: Lumiary AB
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-only
 
-//! The CDAC's bench and spec in the format of benches and specs
+//! The preamplifier's bench and spec in the format of benches and specs
 //! (docs/bench_format.md): that each is its canonical text, and reads and
-//! checks against cdac.proto's messages, the condition's, its own type's
-//! schemas and the ports of the block's schematic; and that what its port
-//! holds is refused where it would fail: a bottom plate that the fixture
-//! doesn't have, the steps' DNL every one held as one measurement, its
-//! label naming no key, and the spread read across each sample's list, not
-//! outside one.
+//! checks against preamp.proto's messages, the condition's, the schemas of
+//! DifferentialLowPassResponse, InputRecovery, OperatingPoint and
+//! SweptOffset and the ports of the block's schematic; and that what its
+//! port holds is refused where it would fail: its differential response's
+//! roles bound to what isn't of their kind, and its negative input's AC
+//! phase of no angle.
 
 use std::path::PathBuf;
 
@@ -43,19 +43,13 @@ fn ports() -> Vec<String> {
     top.ports.iter().map(|port| port.name.clone()).collect()
 }
 
-/// The type `name`, of the description that the runfile `variable` names.
-fn described(name: &str, variable: &str) -> MeasurementType {
-    let description = std::fs::read(runfile(variable)).expect("the description");
-    MeasurementType::from_description(name, &description).expect("a description")
-}
-
 /// Every diagnostic of reading and checking `bench` and `spec`, each as
 /// `file:line:column: message`.
 fn diagnostics(bench: &str, spec: &str) -> Vec<String> {
     let render = |diagnostic: &Diagnostic| {
         let (name, text) = match diagnostic.file {
-            File::Bench => ("cdac.bench", bench),
-            File::Spec => ("cdac.spec", spec),
+            File::Bench => ("preamp.bench", bench),
+            File::Spec => ("preamp.spec", spec),
         };
         diagnostic
             .render(name, text)
@@ -78,34 +72,39 @@ fn diagnostics(bench: &str, spec: &str) -> Vec<String> {
         &std::fs::read(runfile("DESCRIPTORS")).expect("the descriptors"),
     )
     .expect("a descriptor set");
+    let described = |name: &str, variable: &str| {
+        let description = std::fs::read(runfile(variable)).expect("the description");
+        MeasurementType::from_description(name, &description).expect("a description")
+    };
     let schema = Schema::new(
         descriptors,
-        "blocks.cdac.CdacParameters",
-        "blocks.cdac.CdacRequirements",
+        "blocks.preamp.PreampParameters",
+        "blocks.preamp.PreampRequirements",
         "ledare.Condition",
-        vec![described("capacitor_weights", "CAPACITOR_WEIGHTS")],
+        vec![
+            described(
+                "differential_low_pass_response",
+                "DIFFERENTIAL_LOW_PASS_RESPONSE",
+            ),
+            described("input_recovery", "INPUT_RECOVERY"),
+            described("operating_point", "OPERATING_POINT"),
+            described("swept_offset", "SWEPT_OFFSET"),
+        ],
         &ports(),
     )
-    .expect("the array's schema");
+    .expect("the block's schema");
     check(&bench_model, &spec_model, &schema)
         .iter()
         .map(render)
         .collect()
 }
 
-/// The diagnostics of the array's files with `old`'s first occurrence
-/// in the bench replaced by `new`.
+/// The diagnostics of the block's files with `old`'s first occurrence in
+/// the bench replaced by `new`.
 fn bench_with(old: &str, new: &str) -> Vec<String> {
     let bench = text("BENCH");
     assert!(bench.contains(old), "{old:?} is in the bench");
     diagnostics(&bench.replacen(old, new, 1), &text("SPEC"))
-}
-
-/// As `bench_with`, of the spec.
-fn spec_with(old: &str, new: &str) -> Vec<String> {
-    let spec = text("SPEC");
-    assert!(spec.contains(old), "{old:?} is in the spec");
-    diagnostics(&text("BENCH"), &spec.replacen(old, new, 1))
 }
 
 #[test]
@@ -117,7 +116,7 @@ fn each_file_is_its_canonical_text() {
         assert_eq!(
             format(&written, file),
             Ok(written.clone()),
-            "{variable}'s file is canonical: bazel run //:format -- blocks/cdac formats it"
+            "{variable}'s file is canonical: bazel run //:format -- blocks/preamp formats it"
         );
     }
 }
@@ -128,41 +127,36 @@ fn the_bench_and_the_spec_check() {
         diagnostics(&text("BENCH"), &text("SPEC")),
         Vec::<String>::new()
     );
-    // Its five bits' bottom plates, LSB first, then the dummy's, which the
-    // fixture holds, each by a source of its own.
-    assert_eq!(ports(), ["top", "b0", "b1", "b2", "b3", "b4", "bd", "vss"]);
-}
-
-#[test]
-fn a_bottom_plate_is_one_of_the_fixtures_sources() {
-    let refused = bench_with("\"VB4\", \"VBD\"]", "\"VB4\", \"VBX\"]");
-    assert_eq!(refused.len(), 1, "{refused:?}");
-    assert!(refused[0].contains("VBX"), "{refused:?}");
-}
-
-#[test]
-fn every_steps_dnl_is_one_measurement() {
-    let refused = spec_with(
-        "r().max_systematic,\n                    label = \"dnl\"",
-        "r().max_systematic,\n                    label = \"dnl{}\"",
-    );
-    assert_eq!(refused.len(), 1, "{refused:?}");
-    assert!(
-        refused[0].contains("every(...)'s expectation is one measurement"),
-        "{refused:?}"
+    assert_eq!(
+        ports(),
+        ["inp", "inn", "outp", "outn", "ibias", "vdd", "vss"]
     );
 }
 
 #[test]
-fn the_spread_reads_across_each_samples_list() {
-    let refused = spec_with(
-        "every(3 * sigma(weights.dnl[1:]))",
-        "3 * sigma(weights.dnl[1:])",
+fn the_differential_response_reads_a_pair_of_outputs_and_of_sources() {
+    assert_eq!(
+        bench_with("positive_output = \"outp\",", "positive_output = \"VINP\","),
+        [
+            "preamp.bench:68:31: VINP is a voltage source of inputs, where positive_output binds a net of the fixture, by its name: its nets are ibias, inn, inp, outn, outp, vdd and vss"
+        ]
     );
+    assert_eq!(
+        bench_with("negative_source = \"VINN\",", "negative_source = \"outn\","),
+        [
+            "preamp.bench:71:31: outn is a net of inputs, where negative_source binds a voltage source of the fixture, by its element's name: of its elements, VDD, VINN and VINP are"
+        ]
+    );
+}
+
+#[test]
+fn the_negative_input_is_driven_180_degrees_apart() {
+    // Its AC phase an angle (decisions/specs.md, "A source states its AC
+    // drive's phase as `ac_phase`, ...").
+    let refused = bench_with("ac_phase = q(\"180 deg\")", "ac_phase = q(\"180 V\")");
     assert_eq!(refused.len(), 1, "{refused:?}");
     assert!(
-        refused[0]
-            .contains("weights.dnl is a list of quantities, of which an expression reads one"),
+        refused[0].contains("VINN's AC phase is of dimension rad, and this is in V"),
         "{refused:?}"
     );
 }

@@ -4,9 +4,8 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
-load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//LICENSES:lint.bzl", "license_check")
@@ -160,49 +159,10 @@ filegroup(
 # The descriptors of the amplifier's messages and the condition's.
 descriptor_set(
     name = "folded_cascode_format_descriptors",
-    visibility = ["//visibility:private"],
+    visibility = ["//framework_tests/private:__subpackages__"],
     deps = [
         ":folded_cascode_proto",
         "//ledare/spec:measurement_proto",
-    ],
-)
-
-# Its bench and spec read and checked against those descriptors, its types'
-# descriptions and the ports of its schematic, each its canonical text, and
-# what the port holds refused where it would fail.
-rust_test(
-    name = "folded_cascode_format_test",
-    size = "small",
-    srcs = ["folded_cascode_format_test.rs"],
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    data = [
-        "folded_cascode.bench",
-        "folded_cascode.spec",
-        ":folded_cascode_format_descriptors",
-        ":folded_cascode_gf180mcuD_schematic_circuit.binpb",
-        "//ledare/spec/measurements/library:amplifier_offset_description",
-        "//ledare/spec/measurements/library:open_loop_response_description",
-        "//ledare/spec/measurements/library:operating_point_description",
-        "//ledare/spec/measurements/library:switched_capacitor_step_description",
-    ],
-    edition = RUST_EDITION,
-    env = {
-        "AMPLIFIER_OFFSET": "$(rlocationpath //ledare/spec/measurements/library:amplifier_offset_description)",
-        "BENCH": "$(rlocationpath folded_cascode.bench)",
-        "CIRCUIT": "$(rlocationpath :folded_cascode_gf180mcuD_schematic_circuit.binpb)",
-        "DESCRIPTORS": "$(rlocationpath :folded_cascode_format_descriptors)",
-        "OPEN_LOOP_RESPONSE": "$(rlocationpath //ledare/spec/measurements/library:open_loop_response_description)",
-        "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements/library:operating_point_description)",
-        "SPEC": "$(rlocationpath folded_cascode.spec)",
-        "SWITCHED_CAPACITOR_STEP": "$(rlocationpath //ledare/spec/measurements/library:switched_capacitor_step_description)",
-    },
-    deps = [
-        "//ledare/circuit:circuit_rust_proto",
-        "//ledare/spec/format",
-        "@crates//:buffa",
-        "@rules_rust//rust/runfiles",
     ],
 )
 

@@ -4,8 +4,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("@rules_rust//rust:defs.bzl", "rust_test")
-load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
@@ -140,43 +139,10 @@ ledare_block(
 # The descriptors of the array's messages and the condition's.
 descriptor_set(
     name = "cdac_format_descriptors",
-    visibility = ["//visibility:private"],
+    visibility = ["//framework_tests/private:__subpackages__"],
     deps = [
         ":cdac_proto",
         "//ledare/spec:measurement_proto",
-    ],
-)
-
-# Its bench and spec read and checked against those descriptors, its
-# type's description and the ports of its schematic, each its canonical
-# text, and what the port holds refused where it would fail.
-rust_test(
-    name = "cdac_format_test",
-    size = "small",
-    srcs = ["cdac_format_test.rs"],
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    data = [
-        "cdac.bench",
-        "cdac.spec",
-        ":capacitor_weights_description",
-        ":cdac_format_descriptors",
-        ":cdac_gf180mcuD_schematic_circuit.binpb",
-    ],
-    edition = RUST_EDITION,
-    env = {
-        "BENCH": "$(rlocationpath cdac.bench)",
-        "CAPACITOR_WEIGHTS": "$(rlocationpath :capacitor_weights_description)",
-        "CIRCUIT": "$(rlocationpath :cdac_gf180mcuD_schematic_circuit.binpb)",
-        "DESCRIPTORS": "$(rlocationpath :cdac_format_descriptors)",
-        "SPEC": "$(rlocationpath cdac.spec)",
-    },
-    deps = [
-        "//ledare/circuit:circuit_rust_proto",
-        "//ledare/spec/format",
-        "@crates//:buffa",
-        "@rules_rust//rust/runfiles",
     ],
 )
 

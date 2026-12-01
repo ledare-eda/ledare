@@ -4,9 +4,8 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//blocks:voltages.bzl", "LOGIC_TRANSIENT_FIGURES")
-load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:layout_check_test.bzl", "check_arguments_test")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
@@ -159,47 +158,10 @@ filegroup(
 # The descriptors of the inverter's messages and the condition's.
 descriptor_set(
     name = "inverter_format_descriptors",
-    visibility = ["//visibility:private"],
+    visibility = ["//framework_tests/private:__subpackages__"],
     deps = [
         ":inverter_proto",
         "//ledare/spec:measurement_proto",
-    ],
-)
-
-# Its bench and spec read and checked against those descriptors, its
-# types' descriptions and the ports of its schematic, each its canonical
-# text, and what the port holds refused where it would fail.
-rust_test(
-    name = "inverter_format_test",
-    size = "small",
-    srcs = ["inverter_format_test.rs"],
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    data = [
-        "inverter.bench",
-        "inverter.spec",
-        ":inverter_format_descriptors",
-        ":inverter_gf180mcuD_schematic_circuit.binpb",
-        "//ledare/spec/measurements/library:energy_per_cycle_description",
-        "//ledare/spec/measurements/library:logic_transfer_description",
-        "//ledare/spec/measurements/library:propagation_delay_description",
-    ],
-    edition = RUST_EDITION,
-    env = {
-        "BENCH": "$(rlocationpath inverter.bench)",
-        "CIRCUIT": "$(rlocationpath :inverter_gf180mcuD_schematic_circuit.binpb)",
-        "DESCRIPTORS": "$(rlocationpath :inverter_format_descriptors)",
-        "ENERGY_PER_CYCLE": "$(rlocationpath //ledare/spec/measurements/library:energy_per_cycle_description)",
-        "LOGIC_TRANSFER": "$(rlocationpath //ledare/spec/measurements/library:logic_transfer_description)",
-        "PROPAGATION_DELAY": "$(rlocationpath //ledare/spec/measurements/library:propagation_delay_description)",
-        "SPEC": "$(rlocationpath inverter.spec)",
-    },
-    deps = [
-        "//ledare/circuit:circuit_rust_proto",
-        "//ledare/spec/format",
-        "@crates//:buffa",
-        "@rules_rust//rust/runfiles",
     ],
 )
 

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: Lumiary AB
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-only
 
 //! The OTA's bench and its two specs in the format of benches and specs
 //! (docs/bench_format.md): that each is its canonical text, and reads and

@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: Lumiary AB
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-only
 
-//! The buck stage's bench and spec in the format of benches and specs
+//! The folded cascode's bench and spec in the format of benches and specs
 //! (docs/bench_format.md): that each is its canonical text, and reads and
-//! checks against buck_stage.proto's messages, the condition's, the schemas
-//! of OperatingPoint and of its own ConverterPeriod and the ports of the
-//! block's schematic; and that what its port holds is refused where it
-//! would fail: the inductor's meter a voltage source of the converter, its
-//! periods a count, and a supply's wiring held by a drop in V alone.
+//! checks against folded_cascode.proto's messages, the condition's, its
+//! types' schemas and the ports of the block's schematic; and that what its
+//! port holds is refused where it would fail: the feedback factor, a ratio
+//! of capacitances, made a number before a gain is held to it, the plate
+//! that the settling's type steps a voltage source of its fixture, and the
+//! slewing activity's most step a time.
 
 use std::path::PathBuf;
 
@@ -53,8 +54,8 @@ fn described(name: &str, variable: &str) -> MeasurementType {
 fn diagnostics(bench: &str, spec: &str) -> Vec<String> {
     let render = |diagnostic: &Diagnostic| {
         let (name, text) = match diagnostic.file {
-            File::Bench => ("buck_stage.bench", bench),
-            File::Spec => ("buck_stage.spec", spec),
+            File::Bench => ("folded_cascode.bench", bench),
+            File::Spec => ("folded_cascode.spec", spec),
         };
         diagnostic
             .render(name, text)
@@ -79,24 +80,26 @@ fn diagnostics(bench: &str, spec: &str) -> Vec<String> {
     .expect("a descriptor set");
     let schema = Schema::new(
         descriptors,
-        "blocks.buck_stage.BuckStageParameters",
-        "blocks.buck_stage.BuckStageRequirements",
+        "blocks.folded_cascode.FoldedCascodeParameters",
+        "blocks.folded_cascode.FoldedCascodeRequirements",
         "ledare.Condition",
         vec![
-            described("converter_period", "CONVERTER_PERIOD"),
+            described("amplifier_offset", "AMPLIFIER_OFFSET"),
+            described("open_loop_response", "OPEN_LOOP_RESPONSE"),
             described("operating_point", "OPERATING_POINT"),
+            described("switched_capacitor_step", "SWITCHED_CAPACITOR_STEP"),
         ],
         &ports(),
     )
-    .expect("the stage's schema");
+    .expect("the amplifier's schema");
     check(&bench_model, &spec_model, &schema)
         .iter()
         .map(render)
         .collect()
 }
 
-/// The diagnostics of the stage's files with `old`'s first occurrence in
-/// the bench replaced by `new`.
+/// The diagnostics of the amplifier's files with `old`'s first occurrence
+/// in the bench replaced by `new`.
 fn bench_with(old: &str, new: &str) -> Vec<String> {
     let bench = text("BENCH");
     assert!(bench.contains(old), "{old:?} is in the bench");
@@ -119,7 +122,7 @@ fn each_file_is_its_canonical_text() {
         assert_eq!(
             format(&written, file),
             Ok(written.clone()),
-            "{variable}'s file is canonical: bazel run //:format -- blocks/buck_stage formats it"
+            "{variable}'s file is canonical: bazel run //:format -- blocks/folded_cascode formats it"
         );
     }
 }
@@ -130,41 +133,41 @@ fn the_bench_and_the_spec_check() {
         diagnostics(&text("BENCH"), &text("SPEC")),
         Vec::<String>::new()
     );
-    assert_eq!(ports(), ["pg", "ng", "lx", "vdd", "vss"]);
+    assert_eq!(ports(), ["inp", "inn", "out", "ibias", "vdd", "vss"]);
 }
 
 #[test]
-fn the_inductors_meter_is_a_voltage_source_of_the_converter() {
-    let refused = bench_with("meter = \"VL\",", "meter = \"L\",");
-    assert_eq!(
-        refused,
-        [
-            "buck_stage.bench:147:21: L is an inductor of converter, where meter binds a voltage source of the fixture, by its element's name: of its elements, VDD, VL, VNG and VPG are"
-        ]
-    );
-}
-
-#[test]
-fn the_periods_are_a_count() {
-    let refused = bench_with("periods = 12,", "periods = q(\"12 s\"),");
-    assert_eq!(
-        refused,
-        ["buck_stage.bench:151:23: periods is a number, and this is in s"]
-    );
-}
-
-#[test]
-fn a_supplys_wiring_is_held_by_a_drop() {
-    // The guideline that the drops' budgets hold, which only a figure in V
-    // holds, a drop; the energy's budget holds none.
+fn the_feedback_factor_is_a_number() {
+    // A ratio of capacitances is in F/F, which a gain in V/V times it isn't
+    // (decisions/specs.md, "Two units are of one dimension where a value
+    // converts from one to the other; ...").
     let refused = spec_with(
-        "label = \"energy_budget\")",
-        "label = \"energy_budget\", holds = \"SUPPLY_WIRING\")",
+        "(r().sampling_capacitance + r().feedback_capacitance) / q(\"1 F/F\")",
+        "(r().sampling_capacitance + r().feedback_capacitance)",
     );
-    assert_eq!(
-        refused,
-        [
-            "buck_stage.spec:126:102: energy_budget holds a supply's wiring, which only a drop of a supply or ground holds, in V, and this is in J"
-        ]
+    assert!(!refused.is_empty(), "{refused:?}");
+    assert!(
+        refused.iter().any(|error| error.contains("F/F")),
+        "{refused:?}"
+    );
+}
+
+#[test]
+fn the_settlings_plate_is_a_voltage_source_of_its_fixture() {
+    let refused = bench_with("source = \"VSTEP\",", "source = \"CS\",");
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert!(
+        refused[0].contains("CS is a capacitor of step"),
+        "{refused:?}"
+    );
+}
+
+#[test]
+fn the_slewings_most_step_is_a_time() {
+    let refused = spec_with("max_step = phase * (1 / 200),", "max_step = 1 / 200,");
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert!(
+        refused[0].contains("an activity's most step is of dimension s"),
+        "{refused:?}"
     );
 }

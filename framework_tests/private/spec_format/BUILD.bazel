@@ -1,0 +1,647 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""Tests of `//ledare/spec/format` on the example blocks' `.bench` and `.spec`
+files: canonical text, type-checking against each block's parameters,
+requirements, measurement types and schematic ports, and refusal of malformed
+edits."""
+
+load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(default_package_metadata = ["//LICENSES:gpl_3_0_only"])
+
+# Its bench and spec read and checked against those descriptors, its
+# types' descriptions and the ports of its schematic, each its canonical
+# text, and what the port holds refused where it would fail.
+rust_test(
+    name = "buck_stage_format_test",
+    size = "small",
+    srcs = ["buck_stage_format_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "//blocks/buck_stage:buck_stage.bench",
+        "//blocks/buck_stage:buck_stage.spec",
+        "//blocks/buck_stage:buck_stage_format_descriptors",
+        "//blocks/buck_stage:buck_stage_gf180mcuD_schematic_circuit.binpb",
+        "//blocks/buck_stage:converter_period_description",
+        "//ledare/spec/measurements/library:operating_point_description",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "BENCH": "$(rlocationpath //blocks/buck_stage:buck_stage.bench)",
+        "CIRCUIT": "$(rlocationpath //blocks/buck_stage:buck_stage_gf180mcuD_schematic_circuit.binpb)",
+        "CONVERTER_PERIOD": "$(rlocationpath //blocks/buck_stage:converter_period_description)",
+        "DESCRIPTORS": "$(rlocationpath //blocks/buck_stage:buck_stage_format_descriptors)",
+        "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements/library:operating_point_description)",
+        "SPEC": "$(rlocationpath //blocks/buck_stage:buck_stage.spec)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Its bench and spec read and checked against those descriptors, its
+# types' descriptions and the ports and children of its schematic, each its
+# canonical text, and what the port holds refused where it would fail.
+rust_test(
+    name = "buffer_format_test",
+    size = "small",
+    srcs = ["buffer_format_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "//blocks/buffer:buffer.bench",
+        "//blocks/buffer:buffer.spec",
+        "//blocks/buffer:buffer_format_descriptors",
+        "//blocks/buffer:buffer_gf180mcuD_schematic_circuit.binpb",
+        "//ledare/spec/measurements/library:energy_per_cycle_description",
+        "//ledare/spec/measurements/library:logic_transfer_description",
+        "//ledare/spec/measurements/library:propagation_delay_description",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "BENCH": "$(rlocationpath //blocks/buffer:buffer.bench)",
+        "CIRCUIT": "$(rlocationpath //blocks/buffer:buffer_gf180mcuD_schematic_circuit.binpb)",
+        "DESCRIPTORS": "$(rlocationpath //blocks/buffer:buffer_format_descriptors)",
+        "ENERGY_PER_CYCLE": "$(rlocationpath //ledare/spec/measurements/library:energy_per_cycle_description)",
+        "LOGIC_TRANSFER": "$(rlocationpath //ledare/spec/measurements/library:logic_transfer_description)",
+        "PROPAGATION_DELAY": "$(rlocationpath //ledare/spec/measurements/library:propagation_delay_description)",
+        "SPEC": "$(rlocationpath //blocks/buffer:buffer.spec)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Its bench and spec read and checked against those descriptors, its
+# type's description and the ports of its schematic, each its canonical
+# text, and what the port holds refused where it would fail.
+rust_test(
+    name = "cdac_format_test",
+    size = "small",
+    srcs = ["cdac_format_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "//blocks/cdac:capacitor_weights_description",
+        "//blocks/cdac:cdac.bench",
+        "//blocks/cdac:cdac.spec",
+        "//blocks/cdac:cdac_format_descriptors",
+        "//blocks/cdac:cdac_gf180mcuD_schematic_circuit.binpb",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "BENCH": "$(rlocationpath //blocks/cdac:cdac.bench)",
+        "CAPACITOR_WEIGHTS": "$(rlocationpath //blocks/cdac:capacitor_weights_description)",
+        "CIRCUIT": "$(rlocationpath //blocks/cdac:cdac_gf180mcuD_schematic_circuit.binpb)",
+        "DESCRIPTORS": "$(rlocationpath //blocks/cdac:cdac_format_descriptors)",
+        "SPEC": "$(rlocationpath //blocks/cdac:cdac.spec)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Its bench and spec read and checked against those descriptors, its
+# types' descriptions and the ports of its schematic, each its canonical
+# text, and what the port holds refused where it would fail.
+rust_test(
+    name = "current_dac_format_test",
+    size = "small",
+    srcs = ["current_dac_format_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "//blocks/current_dac:code_transfer_description",
+        "//blocks/current_dac:code_transition_description",
+        "//blocks/current_dac:current_dac.bench",
+        "//blocks/current_dac:current_dac.spec",
+        "//blocks/current_dac:current_dac_format_descriptors",
+        "//blocks/current_dac:current_dac_gf180mcuD_schematic_circuit.binpb",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "BENCH": "$(rlocationpath //blocks/current_dac:current_dac.bench)",
+        "CIRCUIT": "$(rlocationpath //blocks/current_dac:current_dac_gf180mcuD_schematic_circuit.binpb)",
+        "CODE_TRANSFER": "$(rlocationpath //blocks/current_dac:code_transfer_description)",
+        "CODE_TRANSITION": "$(rlocationpath //blocks/current_dac:code_transition_description)",
+        "DESCRIPTORS": "$(rlocationpath //blocks/current_dac:current_dac_format_descriptors)",
+        "SPEC": "$(rlocationpath //blocks/current_dac:current_dac.spec)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Its bench and spec read and checked against those descriptors,
+# OperatingPoint's description and the ports of its schematic, each its
+# canonical text, and what the port holds refused where it would fail.
+rust_test(
+    name = "current_mirror_format_test",
+    size = "small",
+    srcs = ["current_mirror_format_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "//blocks/current_mirror:current_mirror.bench",
+        "//blocks/current_mirror:current_mirror.spec",
+        "//blocks/current_mirror:current_mirror_format_descriptors",
+        "//blocks/current_mirror:current_mirror_gf180mcuD_schematic_circuit.binpb",
+        "//ledare/spec/measurements/library:operating_point_description",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "BENCH": "$(rlocationpath //blocks/current_mirror:current_mirror.bench)",
+        "CIRCUIT": "$(rlocationpath //blocks/current_mirror:current_mirror_gf180mcuD_schematic_circuit.binpb)",
+        "DESCRIPTORS": "$(rlocationpath //blocks/current_mirror:current_mirror_format_descriptors)",
+        "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements/library:operating_point_description)",
+        "SPEC": "$(rlocationpath //blocks/current_mirror:current_mirror.spec)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Its bench and spec read and checked against those descriptors, its
+# types' descriptions and the ports of its schematic, each its canonical
+# text, and what the port holds refused where it would fail.
+rust_test(
+    name = "double_tail_format_test",
+    size = "small",
+    srcs = ["double_tail_format_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "//blocks/double_tail:double_tail.bench",
+        "//blocks/double_tail:double_tail.spec",
+        "//blocks/double_tail:double_tail_format_descriptors",
+        "//blocks/double_tail:double_tail_gf180mcuD_schematic_circuit.binpb",
+        "//ledare/spec/measurements/library:comparator_cycles_description",
+        "//ledare/spec/measurements/library:comparator_offset_description",
+        "//ledare/spec/measurements/library:regeneration_offset_description",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "BENCH": "$(rlocationpath //blocks/double_tail:double_tail.bench)",
+        "CIRCUIT": "$(rlocationpath //blocks/double_tail:double_tail_gf180mcuD_schematic_circuit.binpb)",
+        "COMPARATOR_CYCLES": "$(rlocationpath //ledare/spec/measurements/library:comparator_cycles_description)",
+        "COMPARATOR_OFFSET": "$(rlocationpath //ledare/spec/measurements/library:comparator_offset_description)",
+        "DESCRIPTORS": "$(rlocationpath //blocks/double_tail:double_tail_format_descriptors)",
+        "REGENERATION_OFFSET": "$(rlocationpath //ledare/spec/measurements/library:regeneration_offset_description)",
+        "SPEC": "$(rlocationpath //blocks/double_tail:double_tail.spec)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Its bench and spec read and checked against those descriptors, its types'
+# descriptions and the ports of its schematic, each its canonical text, and
+# what the port holds refused where it would fail.
+rust_test(
+    name = "folded_cascode_format_test",
+    size = "small",
+    srcs = ["folded_cascode_format_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "//blocks/folded_cascode:folded_cascode.bench",
+        "//blocks/folded_cascode:folded_cascode.spec",
+        "//blocks/folded_cascode:folded_cascode_format_descriptors",
+        "//blocks/folded_cascode:folded_cascode_gf180mcuD_schematic_circuit.binpb",
+        "//ledare/spec/measurements/library:amplifier_offset_description",
+        "//ledare/spec/measurements/library:open_loop_response_description",
+        "//ledare/spec/measurements/library:operating_point_description",
+        "//ledare/spec/measurements/library:switched_capacitor_step_description",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "AMPLIFIER_OFFSET": "$(rlocationpath //ledare/spec/measurements/library:amplifier_offset_description)",
+        "BENCH": "$(rlocationpath //blocks/folded_cascode:folded_cascode.bench)",
+        "CIRCUIT": "$(rlocationpath //blocks/folded_cascode:folded_cascode_gf180mcuD_schematic_circuit.binpb)",
+        "DESCRIPTORS": "$(rlocationpath //blocks/folded_cascode:folded_cascode_format_descriptors)",
+        "OPEN_LOOP_RESPONSE": "$(rlocationpath //ledare/spec/measurements/library:open_loop_response_description)",
+        "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements/library:operating_point_description)",
+        "SPEC": "$(rlocationpath //blocks/folded_cascode:folded_cascode.spec)",
+        "SWITCHED_CAPACITOR_STEP": "$(rlocationpath //ledare/spec/measurements/library:switched_capacitor_step_description)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Its bench and spec read and checked against those descriptors, its
+# types' descriptions and the ports of its schematic, each its canonical
+# text, and what the port holds refused where it would fail.
+rust_test(
+    name = "inverter_format_test",
+    size = "small",
+    srcs = ["inverter_format_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "//blocks/inverter:inverter.bench",
+        "//blocks/inverter:inverter.spec",
+        "//blocks/inverter:inverter_format_descriptors",
+        "//blocks/inverter:inverter_gf180mcuD_schematic_circuit.binpb",
+        "//ledare/spec/measurements/library:energy_per_cycle_description",
+        "//ledare/spec/measurements/library:logic_transfer_description",
+        "//ledare/spec/measurements/library:propagation_delay_description",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "BENCH": "$(rlocationpath //blocks/inverter:inverter.bench)",
+        "CIRCUIT": "$(rlocationpath //blocks/inverter:inverter_gf180mcuD_schematic_circuit.binpb)",
+        "DESCRIPTORS": "$(rlocationpath //blocks/inverter:inverter_format_descriptors)",
+        "ENERGY_PER_CYCLE": "$(rlocationpath //ledare/spec/measurements/library:energy_per_cycle_description)",
+        "LOGIC_TRANSFER": "$(rlocationpath //ledare/spec/measurements/library:logic_transfer_description)",
+        "PROPAGATION_DELAY": "$(rlocationpath //ledare/spec/measurements/library:propagation_delay_description)",
+        "SPEC": "$(rlocationpath //blocks/inverter:inverter.spec)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Its bench and spec read and checked against those descriptors, its types'
+# descriptions and the ports of its schematic, each its canonical text, and
+# what the port holds refused where it would fail.
+rust_test(
+    name = "miller_ota_format_test",
+    size = "small",
+    srcs = ["miller_ota_format_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "//blocks/miller_ota:miller_ota.bench",
+        "//blocks/miller_ota:miller_ota.spec",
+        "//blocks/miller_ota:miller_ota_format_descriptors",
+        "//blocks/miller_ota:miller_ota_gf180mcuD_schematic_circuit.binpb",
+        "//ledare/spec/measurements/library:amplifier_offset_description",
+        "//ledare/spec/measurements/library:open_loop_response_description",
+        "//ledare/spec/measurements/library:operating_point_description",
+        "//ledare/spec/measurements/library:switched_capacitor_step_description",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "AMPLIFIER_OFFSET": "$(rlocationpath //ledare/spec/measurements/library:amplifier_offset_description)",
+        "BENCH": "$(rlocationpath //blocks/miller_ota:miller_ota.bench)",
+        "CIRCUIT": "$(rlocationpath //blocks/miller_ota:miller_ota_gf180mcuD_schematic_circuit.binpb)",
+        "DESCRIPTORS": "$(rlocationpath //blocks/miller_ota:miller_ota_format_descriptors)",
+        "OPEN_LOOP_RESPONSE": "$(rlocationpath //ledare/spec/measurements/library:open_loop_response_description)",
+        "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements/library:operating_point_description)",
+        "SPEC": "$(rlocationpath //blocks/miller_ota:miller_ota.spec)",
+        "SWITCHED_CAPACITOR_STEP": "$(rlocationpath //ledare/spec/measurements/library:switched_capacitor_step_description)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Its bench and spec read and checked against those descriptors, its
+# types' descriptions and the ports and MOSFETs of its schematic, each its
+# canonical text, and what the port holds refused where it would fail.
+rust_test(
+    name = "mirror_bank_format_test",
+    size = "small",
+    srcs = ["mirror_bank_format_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "//blocks/mirror_bank:mirror_bank.bench",
+        "//blocks/mirror_bank:mirror_bank.spec",
+        "//blocks/mirror_bank:mirror_bank_format_descriptors",
+        "//blocks/mirror_bank:mirror_bank_gf180mcuD_schematic_circuit.binpb",
+        "//blocks/mirror_bank:output_compliance_description",
+        "//blocks/mirror_bank:output_ratios_description",
+        "//blocks/mirror_bank:output_step_description",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "BENCH": "$(rlocationpath //blocks/mirror_bank:mirror_bank.bench)",
+        "CIRCUIT": "$(rlocationpath //blocks/mirror_bank:mirror_bank_gf180mcuD_schematic_circuit.binpb)",
+        "DESCRIPTORS": "$(rlocationpath //blocks/mirror_bank:mirror_bank_format_descriptors)",
+        "OUTPUT_COMPLIANCE": "$(rlocationpath //blocks/mirror_bank:output_compliance_description)",
+        "OUTPUT_RATIOS": "$(rlocationpath //blocks/mirror_bank:output_ratios_description)",
+        "OUTPUT_STEP": "$(rlocationpath //blocks/mirror_bank:output_step_description)",
+        "SPEC": "$(rlocationpath //blocks/mirror_bank:mirror_bank.spec)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# The OTA's bench and its two specs in the format of benches and specs
+# (docs/bench_format.md), which the runner checks the blocks against: each read
+# and checked against ota.proto's messages, the condition's, the descriptions
+# of the six measurement types that the bench instantiates and the ports of
+# each block's schematic, and wrong variants of them refused, each error at
+# its place.
+rust_test(
+    name = "ota_format_test",
+    size = "small",
+    srcs = ["ota_format_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "//blocks/ota:amplifier_swing_description",
+        "//blocks/ota:ota.bench",
+        "//blocks/ota:ota.spec",
+        "//blocks/ota:ota_format_descriptors",
+        "//blocks/ota:ota_low_offset.spec",
+        "//blocks/ota:ota_low_offset_sky130A_schematic_circuit.binpb",
+        "//blocks/ota:ota_sky130A_schematic_circuit.binpb",
+        "//ledare/spec/measurements/library:amplifier_offset_description",
+        "//ledare/spec/measurements/library:loop_gain_description",
+        "//ledare/spec/measurements/library:open_loop_response_description",
+        "//ledare/spec/measurements/library:operating_point_description",
+        "//ledare/spec/measurements/library:output_noise_description",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "AMPLIFIER_OFFSET": "$(rlocationpath //ledare/spec/measurements/library:amplifier_offset_description)",
+        "AMPLIFIER_SWING": "$(rlocationpath //blocks/ota:amplifier_swing_description)",
+        "BENCH": "$(rlocationpath //blocks/ota:ota.bench)",
+        "DESCRIPTORS": "$(rlocationpath //blocks/ota:ota_format_descriptors)",
+        "LOOP_GAIN": "$(rlocationpath //ledare/spec/measurements/library:loop_gain_description)",
+        "LOW_OFFSET_CIRCUIT": "$(rlocationpath //blocks/ota:ota_low_offset_sky130A_schematic_circuit.binpb)",
+        "LOW_OFFSET_SPEC": "$(rlocationpath //blocks/ota:ota_low_offset.spec)",
+        "OPEN_LOOP_RESPONSE": "$(rlocationpath //ledare/spec/measurements/library:open_loop_response_description)",
+        "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements/library:operating_point_description)",
+        "OTA_CIRCUIT": "$(rlocationpath //blocks/ota:ota_sky130A_schematic_circuit.binpb)",
+        "OUTPUT_NOISE": "$(rlocationpath //ledare/spec/measurements/library:output_noise_description)",
+        "SPEC": "$(rlocationpath //blocks/ota:ota.spec)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Its bench and spec read and checked against those descriptors, its types'
+# descriptions and the ports of its schematic, each its canonical text, and
+# what the port holds refused where it would fail.
+rust_test(
+    name = "power_switch_format_test",
+    size = "small",
+    srcs = ["power_switch_format_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "//blocks/power_switch:power_switch.bench",
+        "//blocks/power_switch:power_switch.spec",
+        "//blocks/power_switch:power_switch_format_descriptors",
+        "//blocks/power_switch:power_switch_gf180mcuD_schematic_circuit.binpb",
+        "//ledare/spec/measurements/library:energy_per_cycle_description",
+        "//ledare/spec/measurements/library:operating_point_description",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "BENCH": "$(rlocationpath //blocks/power_switch:power_switch.bench)",
+        "CIRCUIT": "$(rlocationpath //blocks/power_switch:power_switch_gf180mcuD_schematic_circuit.binpb)",
+        "DESCRIPTORS": "$(rlocationpath //blocks/power_switch:power_switch_format_descriptors)",
+        "ENERGY_PER_CYCLE": "$(rlocationpath //ledare/spec/measurements/library:energy_per_cycle_description)",
+        "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements/library:operating_point_description)",
+        "SPEC": "$(rlocationpath //blocks/power_switch:power_switch.spec)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Its bench and spec read and checked against those descriptors, its
+# types' descriptions and the ports of its schematic, each its canonical
+# text, and what the port holds refused where it would fail.
+rust_test(
+    name = "preamp_format_test",
+    size = "small",
+    srcs = ["preamp_format_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "//blocks/preamp:preamp.bench",
+        "//blocks/preamp:preamp.spec",
+        "//blocks/preamp:preamp_format_descriptors",
+        "//blocks/preamp:preamp_gf180mcuD_schematic_circuit.binpb",
+        "//ledare/spec/measurements/library:differential_low_pass_response_description",
+        "//ledare/spec/measurements/library:input_recovery_description",
+        "//ledare/spec/measurements/library:operating_point_description",
+        "//ledare/spec/measurements/library:swept_offset_description",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "BENCH": "$(rlocationpath //blocks/preamp:preamp.bench)",
+        "CIRCUIT": "$(rlocationpath //blocks/preamp:preamp_gf180mcuD_schematic_circuit.binpb)",
+        "DESCRIPTORS": "$(rlocationpath //blocks/preamp:preamp_format_descriptors)",
+        "DIFFERENTIAL_LOW_PASS_RESPONSE": "$(rlocationpath //ledare/spec/measurements/library:differential_low_pass_response_description)",
+        "INPUT_RECOVERY": "$(rlocationpath //ledare/spec/measurements/library:input_recovery_description)",
+        "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements/library:operating_point_description)",
+        "SPEC": "$(rlocationpath //blocks/preamp:preamp.spec)",
+        "SWEPT_OFFSET": "$(rlocationpath //ledare/spec/measurements/library:swept_offset_description)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Its bench and spec read and checked against those descriptors, its
+# types' descriptions and the ports of its schematic, each its canonical
+# text, and what the port holds refused where it would fail.
+rust_test(
+    name = "rc_lowpass_format_test",
+    size = "small",
+    srcs = ["rc_lowpass_format_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "//blocks/rc_lowpass:input_capacitance_description",
+        "//blocks/rc_lowpass:rc_lowpass.bench",
+        "//blocks/rc_lowpass:rc_lowpass.spec",
+        "//blocks/rc_lowpass:rc_lowpass_format_descriptors",
+        "//blocks/rc_lowpass:rc_lowpass_gf180mcuD_schematic_circuit.binpb",
+        "//ledare/spec/measurements/library:low_pass_response_description",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "BENCH": "$(rlocationpath //blocks/rc_lowpass:rc_lowpass.bench)",
+        "CIRCUIT": "$(rlocationpath //blocks/rc_lowpass:rc_lowpass_gf180mcuD_schematic_circuit.binpb)",
+        "DESCRIPTORS": "$(rlocationpath //blocks/rc_lowpass:rc_lowpass_format_descriptors)",
+        "INPUT_CAPACITANCE": "$(rlocationpath //blocks/rc_lowpass:input_capacitance_description)",
+        "LOW_PASS_RESPONSE": "$(rlocationpath //ledare/spec/measurements/library:low_pass_response_description)",
+        "SPEC": "$(rlocationpath //blocks/rc_lowpass:rc_lowpass.spec)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Its bench and spec read and checked against those descriptors, its
+# types' descriptions and the ports of its schematic, each its canonical
+# text, and what the port holds refused where it would fail.
+rust_test(
+    name = "resistor_preamp_format_test",
+    size = "small",
+    srcs = ["resistor_preamp_format_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "//blocks/resistor_preamp:resistor_preamp.bench",
+        "//blocks/resistor_preamp:resistor_preamp.spec",
+        "//blocks/resistor_preamp:resistor_preamp_format_descriptors",
+        "//blocks/resistor_preamp:resistor_preamp_sky130A_schematic_circuit.binpb",
+        "//ledare/spec/measurements/library:differential_low_pass_response_description",
+        "//ledare/spec/measurements/library:input_recovery_description",
+        "//ledare/spec/measurements/library:operating_point_description",
+        "//ledare/spec/measurements/library:swept_offset_description",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "BENCH": "$(rlocationpath //blocks/resistor_preamp:resistor_preamp.bench)",
+        "CIRCUIT": "$(rlocationpath //blocks/resistor_preamp:resistor_preamp_sky130A_schematic_circuit.binpb)",
+        "DESCRIPTORS": "$(rlocationpath //blocks/resistor_preamp:resistor_preamp_format_descriptors)",
+        "DIFFERENTIAL_LOW_PASS_RESPONSE": "$(rlocationpath //ledare/spec/measurements/library:differential_low_pass_response_description)",
+        "INPUT_RECOVERY": "$(rlocationpath //ledare/spec/measurements/library:input_recovery_description)",
+        "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements/library:operating_point_description)",
+        "SPEC": "$(rlocationpath //blocks/resistor_preamp:resistor_preamp.spec)",
+        "SWEPT_OFFSET": "$(rlocationpath //ledare/spec/measurements/library:swept_offset_description)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Its bench and spec read and checked against those descriptors, its
+# types' descriptions and the ports of its schematic, each its canonical
+# text, and what the port holds refused where it would fail.
+rust_test(
+    name = "strongarm_format_test",
+    size = "small",
+    srcs = ["strongarm_format_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "//blocks/strongarm:decision_threshold_description",
+        "//blocks/strongarm:strongarm.bench",
+        "//blocks/strongarm:strongarm.spec",
+        "//blocks/strongarm:strongarm_format_descriptors",
+        "//blocks/strongarm:strongarm_gf180mcuD_schematic_circuit.binpb",
+        "//ledare/spec/measurements/library:comparator_cycles_description",
+        "//ledare/spec/measurements/library:comparator_offset_description",
+        "//ledare/spec/measurements/library:regeneration_offset_description",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "BENCH": "$(rlocationpath //blocks/strongarm:strongarm.bench)",
+        "CIRCUIT": "$(rlocationpath //blocks/strongarm:strongarm_gf180mcuD_schematic_circuit.binpb)",
+        "COMPARATOR_CYCLES": "$(rlocationpath //ledare/spec/measurements/library:comparator_cycles_description)",
+        "COMPARATOR_OFFSET": "$(rlocationpath //ledare/spec/measurements/library:comparator_offset_description)",
+        "DECISION_THRESHOLD": "$(rlocationpath //blocks/strongarm:decision_threshold_description)",
+        "DESCRIPTORS": "$(rlocationpath //blocks/strongarm:strongarm_format_descriptors)",
+        "REGENERATION_OFFSET": "$(rlocationpath //ledare/spec/measurements/library:regeneration_offset_description)",
+        "SPEC": "$(rlocationpath //blocks/strongarm:strongarm.spec)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Its bench and spec read and checked against those descriptors,
+# OperatingPoint's description and the ports of its schematic, each its
+# canonical text, and what the port holds refused where it would fail.
+rust_test(
+    name = "voltage_divider_format_test",
+    size = "small",
+    srcs = ["voltage_divider_format_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "//blocks/voltage_divider:voltage_divider.bench",
+        "//blocks/voltage_divider:voltage_divider.spec",
+        "//blocks/voltage_divider:voltage_divider_format_descriptors",
+        "//blocks/voltage_divider:voltage_divider_gf180mcuD_schematic_circuit.binpb",
+        "//ledare/spec/measurements/library:operating_point_description",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "BENCH": "$(rlocationpath //blocks/voltage_divider:voltage_divider.bench)",
+        "CIRCUIT": "$(rlocationpath //blocks/voltage_divider:voltage_divider_gf180mcuD_schematic_circuit.binpb)",
+        "DESCRIPTORS": "$(rlocationpath //blocks/voltage_divider:voltage_divider_format_descriptors)",
+        "OPERATING_POINT": "$(rlocationpath //ledare/spec/measurements/library:operating_point_description)",
+        "SPEC": "$(rlocationpath //blocks/voltage_divider:voltage_divider.spec)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+license_check(name = "license_query")
