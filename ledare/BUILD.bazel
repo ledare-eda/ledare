@@ -595,7 +595,6 @@ py_test(
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/quantity",
         "//ledare/schematic",
-        "//ledare/sim:simulator",
         "//ledare/spec",
         "//third_party/python:protobuf",
     ],

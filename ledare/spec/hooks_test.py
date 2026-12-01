@@ -17,7 +17,6 @@ import unittest
 from ledare.parameters_pb2 import NoParameters, NoRequirements
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block, Netlist, inout
-from ledare.sim.simulator import Tran
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import (
     Activity,
@@ -44,7 +43,7 @@ _STEADY = "a fixture: nothing in it switches"
 
 
 def _activity(name: str, period_s: float = 1e-9, stop_s: float = 2e-9) -> Activity:
-    return Activity(_bench(name), Tran(1e-12, stop_s), period_s)
+    return Activity(_bench(name), step_s=1e-12, stop_s=stop_s, period_s=period_s)
 
 
 class _Dac(Spec[NoParameters, NoRequirements], no_activity=_STEADY):
