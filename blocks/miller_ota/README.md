@@ -299,9 +299,17 @@ limit; offset statistics are the separate nominal-passive, 50-sample Monte Carlo
 check. The rows engine's column is of its layout with the pair and the mirror
 kept clear, on 2026-10-19, at up to 1.98 V; the picture's column is of the
 picture's layout before its dummies and stress, at up to 1.95 V, on 2026-10-30;
-the schematic and stick-diagram columns are of the adopted layout (CC 14.615 ×
-26 µm, RZ laid across, `compensation_gap = 0`, with dummies, fill and stress),
-at up to 1.95 V, on 2026-11-26.
+the schematic and stick-diagram columns are of the layout adopted then (CC
+14.615 × 26 µm, RZ laid across, `compensation_gap = 0`, with dummies, fill and
+stress, the pair and the mirror in single mirrored rows), at up to 1.95 V, on
+2026-11-26. Since 2026-12-01 the adopted layout is the quads' (see
+[The common-centroid quads](#the-common-centroid-quads); CC 12.655 × 30 µm, 1279
+µm²), measured by the spec's own conditions, with typical passives, but not
+through the passive-corner sweep again: after layout the gain at the output's
+low end is 54.66 dB against 54.19 dB, its tightest figure, the unity-gain
+frequency 82.18 MHz, the phase margin 72.85°, the rising step's settling 37.22
+ns, and the offset's 95 % bounds 10.31 mV (3-sigma, against 10.8 mV) and 1.073
+mV (mean, against 1.08 mV).
 
 |  | Schematic | Extracted, rows engine | Extracted, picture | Extracted, diagram | Limit |
 | -- | -- | -- | -- | -- | -- |
@@ -678,13 +686,23 @@ PDKs; the cells are **57.24 × 55.85 µm (3197 µm²) on gf180mcuD** and **31.49
 - **CC is taller and narrower** (the user's suggestion), as the quads made the
   cores taller: 6.805 × 47 µm on gf180mcuD (from 18 × 18), 662.1 fF against
   661.9 by GF's model, and 12.655 × 30 µm on sky130A (from 14.615 × 26), 773.4
-  fF either way, 30 µm being the most that SkyWater's MIM allows.
+  fF either way, 30 µm being the most that SkyWater's MIM allows. CC's `m4`
+  stands 6.5 µm below the cell's top edge on sky130A (1.09 µm before) and 2.3 µm
+  on gf180mcuD, which keeps an `m4` lane there for a parent's trunk.
+- **sky130A's input transients have a figure of the block's own**, 1.25 of the
+  DC figures for at most 15 % of a period, for `inn`'s excursion below `vss`
+  while the stage slews (see [Sign-off](#sign-off)).
 
 Of the 24 size variants that framework_tests draws, the diagram draws 13 (11
 before): the mirror's twice the fingers or the length on both PDKs now draw, and
 sky130A's pair at twice its fingers or length no longer does, as its inputs'
 columns then find no room between the pair's rows and the `vdd` columns within
-the top rail.
+the top rail. `vdd`'s columns beyond the rails, as on gf180mcuD, with the
+inputs' and `tail`'s columns free of the rails' ends, were tried: the pair at
+twice its length then drew, but at twice its fingers the lowering's solve
+reached its work limit, the mirror at twice its fingers stopped drawing, and the
+inputs' couplings to `vss` came 0.0205 fF apart, past the symmetry test's 0.016
+fF.
 
 ### The stick diagram
 
@@ -1387,10 +1405,15 @@ was 8.18 µm from its taps (8.29 µm by step 1's probe, 10.19 µm by the rows'
 measure before step 5a). A well tap between the tail and the pair (`well_tail`),
 its rail landing on `vdd`'s straps D and V, holds it (5b-2, commit 3b891e2f4).
 gf180mcuD's tap rows meet its 20 µm, the worst M7's 9.48 µm, 0.47 of it, and its
-picture is its own, so it has none
+picture is its own, so it had none
 ([decisions/blocks.md](../../docs/internal/decisions/blocks.md), "Where one
-construction draws a block on both PDKs, its tap rows go on both, ..."). The
-sign-off test (`:miller_ota_sky130A_signoff`) holds the sky130A cell to 6 µm.
+construction draws a block on both PDKs, its tap rows go on both, ...") until
+the quads, since which its core has one too, `well_tail`, for other guidelines
+than the tap distance: the pair's well's tap contacts, 2.58 % of its channels'
+area without it against GF180MCU's LU.7's 3 %, are 5.35 % with it, and the
+tail's row, beside the tap rather than the pair's PMOS row, is butted (LU.8; see
+[The common-centroid quads](#the-common-centroid-quads)). The sign-off test
+(`:miller_ota_sky130A_signoff`) holds the sky130A cell to 6 µm.
 
 - **The tap distance** of each sky130A row, its furthest point's, by the shared
   tap geometry (ledare/layout/rows/taps/taps.py):
@@ -2614,23 +2637,26 @@ distance to its taps for the input pair.
 
 ### The input's excursion and V_GB on sky130A
 
-In the slewing activity the switched-capacitor stage's step kicks `inn` below
-`vss`, -0.462 V at fs with passives hl, for a fraction of a nanosecond in each
-period, which put M1's gate 2.411 V below its n-well, on `vdd`, 1.24 of Ledare's
-rough estimate of a gate-to-body figure for sky130A, 1.95 V, SKY130's V_GS
-figure held to the body as GF180MCU's and IHP's limits for a device's life hold
-it (`ledare/pdk/sky130A_estimates.txtpb`). The exceptions file listed it.
+In the slewing activity the switched-capacitor stage's step holds `inn` below
+`vss` for up to 13.5 ns of each 100 ns period while the stage slews, at worst
+-0.462 V at fs with passives hl, which puts M1's gate 2.411 V from its n-well,
+on `vdd`, 1.24 of Ledare's rough estimate of a gate-to-body figure for sky130A,
+1.95 V, SKY130's V_GS figure held to the body as GF180MCU's and IHP's limits for
+a device's life hold it (`ledare/pdk/sky130A_estimates.txtpb`). The exceptions
+file listed it.
 
 Here the rule falls short, not the block. The excursion is the stage's, not the
 bench's: a step of the sampling capacitor's plate divides onto `inn` through the
 feedback capacitor before the amplifier can answer, whatever its edge. While it
 lasts M1 conducts the whole tail current, its channel inverted between its gate
 and its n-well, so that its oxide sees V_GS, about 1.66 V, which the check holds
-to 1.95 V apart; and SkyWater's own ranges for pfet_01v8, where its models are
-valid, take V_GS to -1.95 V and V_BS to +1.95 V together, a gate 3.9 V below its
-body, which no figure of SkyWater's narrows. So the block holds its core PMOS's
-V_GB to 3.9 V in place of the estimate (`estimate_overrides` in `BUILD.bazel`),
-and its sign-off line says so.
+to 1.95 V apart. So the block holds its core devices' transients to a figure of
+its own, 1.25 of the DC figures for at most 15 % of a period, the measured worst
+rounded up (`transient_figures` in `BUILD.bazel`), and V_GB at DC to the
+estimate as before; its sign-off line says "transients against the block's own
+figure". An override of the estimate to 3.9 V, the V_GB that SkyWater's V_GS and
+V_BS ranges allow together, was the first version, and was rejected in review:
+the descriptor holds both ranges already, so that figure could never fail.
 
 Tying the pair's bodies to their sources, as the folded cascode does, keeps V_GB
 within the estimate as it stands (V_GB is then V_SG), and was tried: the body
@@ -2639,5 +2665,5 @@ output at its range's low end, where `y` stands high, and without it the gain
 there fell to 51.3 dB at sf, 125 °C and 1.62 V before layout, against 54.2 dB;
 it also puts an n-well on a signal net, which the well bias's LU.9 asks against.
 Ledare's estimate itself would be the place to fix this for every block (holding
-V_GB only where the channel isn't inverted, or by SkyWater's ranges together),
-which this block leaves as a follow-up.
+V_GB only where the channel isn't inverted), which this block leaves as a
+follow-up.

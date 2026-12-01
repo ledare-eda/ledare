@@ -50,8 +50,9 @@ driver {
 }
 # About 0.773 pF (matched to the 19.5 um square). Taller and narrower to
 # use the height freed by laying RZ across (90 deg) and the quads' taller
-# core, up to the 30 um that SkyWater's MIM allows (14.615 x 26 um before;
-# README.md, "The common-centroid quads").
+# core, up to the 30 um that SkyWater's MIM allows (14.615 x 26 um before),
+# its m4 6.5 um below the cell's top edge, which keeps an m4 lane there for a
+# parent's trunk (README.md, "The common-centroid quads").
 cc_width { um: 12.655 }
 cc_length { um: 30 }
 # About 1.8 kohm total, in three longer poly strips. They share global

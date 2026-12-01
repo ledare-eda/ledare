@@ -2850,10 +2850,12 @@ but never against the mirror or the driver, nor `out`'s against the input row,
 which `clear` keeps to their own nets: the side of a band's end that `columns`
 would state follows from the rows' widths, which the sizes change, and written
 so the diagram drew 3 of the 24 size variants, gf180mcuD's driver's, where its
-pictures drew 11 (proposals/done/stick_column_places.md, step 2). Freed, it
-draws 11, the pair's and the bias devices' at twice their fingers or length too,
+pictures drew 11 (proposals/done/stick_column_places.md, step 2). Freed, it drew
+11, the pair's and the bias devices' at twice their fingers or length too,
 gf180mcuD's cell the same and sky130A's but `y_lane`, 45 nm away at equal
-levels. It still draws fewer than its pictures in kind (accepted by the user,
+levels; with the quads (below) it draws 13, the mirror's at twice its fingers or
+length on both PDKs now, and sky130A's pair at twice its fingers or length no
+longer. It still draws fewer than its pictures in kind (accepted by the user,
 2026-11-20): a load or driver wider than the rails that `vdd`'s columns join
 reverses their side of those rails' ends, which a column's `unordered` doesn't
 free. The constructions are proposals/done/composition.md's section 3 pictures
@@ -2864,22 +2866,26 @@ aligned at the ground rail and the resistor's tap's (`align=("ground", "rz")`),
 so that one `vss` run lands on both. The core's declarations hold its frame
 (`frame="core"`), and the pair and the mirror are kept clear. Where the paper
 drew otherwise: M8 and M3 are diode-connected in their rows (`ibias.sd+g`,
-`x.sd+g`), so that no column but `y`'s, held on the axis, crosses the mirror;
-and sky130A's `y` lane passes the capacitor's lines as well as the resistor's,
-which orders it left of the capacitor at any resistor length. `stage_gap` keeps
-the wells as far apart as the rows engine's frames did; sky130A's compensation
-shape and closed `compensation_gap` are decided below. The README's "Layout"
-gives the figures. *Rejected:* one construction for both PDKs (it redraws a
-qualified layout: routing.md's entry above); the paper's access to M8's drain on
-the axis (`draw` can't order its escape against the gates' access); `x`'s column
-across the mirror (over one of M3's gates on sky130A, which same metal refuses);
-`y`'s column off the axis (nothing holds it over a contact); `y`'s lane beside
-the resistor alone (unproven against the capacitor at short resistors); the
-ground rail drawn taller to meet the resistor's (`rail_widths`, a number for one
-PDK's implant); a step between the two rails' lines or a `vss` track below them
-(a column shorter than a spacing, or a track's height); `stage_gap` at the rows
-engine's value between envelopes (the wells nearer); `compensation_extra_gap`
-kept as an addition (the lowering derives the room).
+`x.sd+g`), so that no column but `y`'s, held on the axis, crossed the mirror
+(since the quads none does: columns beside the mirror's rows carry `x` and `y`,
+and `y`'s column in the pair's channel stands off the axis, within the pair's
+`y` contacts, over the lower row's contacts, which the pair's same metal holds
+alike with `x`'s, and stops at a link track above the mirror); and sky130A's `y`
+lane passes the capacitor's lines as well as the resistor's, which orders it
+left of the capacitor at any resistor length. `stage_gap` keeps the wells as far
+apart as the rows engine's frames did; sky130A's compensation shape and closed
+`compensation_gap` are decided below. The README's "Layout" gives the figures.
+*Rejected:* one construction for both PDKs (it redraws a qualified layout:
+routing.md's entry above); the paper's access to M8's drain on the axis (`draw`
+can't order its escape against the gates' access); `x`'s column across the
+mirror (over one of M3's gates on sky130A, which same metal refuses); `y`'s
+column off the axis in the single row's layout (nothing held it over a contact);
+`y`'s lane beside the resistor alone (unproven against the capacitor at short
+resistors); the ground rail drawn taller to meet the resistor's (`rail_widths`,
+a number for one PDK's implant); a step between the two rails' lines or a `vss`
+track below them (a column shorter than a spacing, or a track's height);
+`stage_gap` at the rows engine's value between envelopes (the wells nearer);
+`compensation_extra_gap` kept as an addition (the lowering derives the room).
 
 **On sky130A the Miller OTA lays RZ across (`turned = {"RZ": 90}`) and closes
 `compensation_gap` to 0, and on both PDKs it draws CC tall and narrow, at its
@@ -2892,19 +2898,22 @@ since the input pair and the mirror are quads (below), which made both cores
 taller, CC is 12.655 × 30 µm on sky130A (14.615 × 26 µm before), 773.4 fF by
 SkyWater's model as the 19.5 µm square was, at 30 µm, the most length that
 SkyWater's MIM allows (33 µm broke it), and 6.805 × 47 µm on gf180mcuD (the 18
-µm square before), 662.1 fF by GF's model against the square's 661.9, about 2 µm
-below the cell's top edge, which keeps an `m4` lane there for a parent's trunk
-across the top pins; each matched on the 5 nm grid by the model's area and
-perimeter terms, and each the user's suggestion for area (2026-12-01):
-gf180mcuD's cell is 11.2 µm narrower than at the square. gf180mcuD keeps
-`turned = {"RZ": 180}`. The README's "Layout" and "Results" record the area,
-spacing sweep, passive-corner sweep, overlap check and `m4` clearance.
+µm square before), 662.1 fF by GF's model against the square's 661.9; each
+matched on the 5 nm grid by the model's area and perimeter terms, and each the
+user's suggestion for area (2026-12-01). CC's `m4` stands 6.5 µm below the
+cell's top edge on sky130A (1.09 µm before) and 2.3 µm on gf180mcuD, which keeps
+an `m4` lane there for a parent's trunk across the top pins. gf180mcuD's CC is
+11.2 µm narrower than the square; its cell, drawn with the square beside the
+quads' core, was 3474 µm², 0.7 % under the area limit, against 3197 µm² now.
+gf180mcuD keeps `turned = {"RZ": 180}`. The README's "Layout" and "Results"
+record the area, spacing sweep, passive-corner sweep and overlap check of the
+14.615 × 26 µm CC, and "The common-centroid quads" the figures since.
 *Rejected:* keeping the 19.5 µm square CC over an upright (180°) RZ (wider
 compensation frame, larger cell); keeping the 5 µm `compensation_gap` (costs
 width when the closed gap passes symmetry on today's layout); CC as tall as the
 core, on sky130A past the MIM's most length, and on gf180mcuD within a µm of the
 top edge (too little `m4` clearance below it for a parent's trunk); gf180mcuD's
-square kept beside the taller core (3313 µm², 5.3 % below the area limit).
+square kept beside the taller core (3474 µm², 0.7 % below the area limit).
 
 **On gf180mcuD the Miller OTA's supplies and output are 0.9 µm wide, and the
 rails that carry their current as tall, as electromigration asks of a landing's
@@ -2985,28 +2994,29 @@ routing held the core's gap below its tail 1.11 µm wide, which kept the access
 to M8's gates apart from its diode's bus.
 
 **The Miller OTA's sky130A core has a well tap between the tail and the pair,
-which holds every diffusion within sky130A's 6 µm of a tap.** sky130A holds
-blocks to 6 µm (proposals/done/signoff.md, decision 4), which the tail's row, M5
-with M8, the middle of the sky130A core's three PMOS rows between its top tap
-row and the well tap below the pair, didn't meet: 8.18 µm. A well tap between
-the tail and the pair (`well_tail`), its rail landing on `vdd`'s straps D and V,
-holds it at 4.85 µm and the pair at 2.91; the worst is then the driver's 5.21
-µm, as before, between the substrate tap and the ground tap. It stands between
-the tail's gates' access, on `ibias`, and the pair's, on the inputs, which cross
-it on their columns, and shields them: each input couples 0.99 fF to `ibias`
-rather than 1.38. The cell is 0.57 µm taller, 1263 µm² rather than 1240 (1.9 %).
-gf180mcuD, whose tap rows meet its 20 µm, had none until the quads (below): its
-core has one since (2026-12-01), for three things that the quads brought, not
-its tap distance: the pair's well held 2.58 % of tap contacts against GF180MCU's
-LU.7's 3 % without it (5.35 % with it); it lets the tail's row be butted, whose
-neighbour had been the pair's PMOS row, which LU.8's butted taps then found
-unbutted; and it keeps `ibias`'s gate access apart from the inputs'. The
-README's "The well tap between the tail and the pair" and "The common-centroid
-quads" give the figures. *Rejected:* a tap row above the tail instead, between
-it and M7's row (it would hold the tail too, but leave the pair at 4.97 µm and
-its gates' access beside the tail's); another tap row for margin (the worst, the
-driver's, is where it was); on gf180mcuD, two rows of contacts in the top tap
-alone (`contact_rows`, which holds LU.7 but not LU.8).
+which holds every diffusion within sky130A's 6 µm of a tap, and since the quads
+gf180mcuD's core has one too, for LU.7's tap contacts and LU.8's butted tail.**
+sky130A holds blocks to 6 µm (proposals/done/signoff.md, decision 4), which the
+tail's row, M5 with M8, the middle of the sky130A core's three PMOS rows between
+its top tap row and the well tap below the pair, didn't meet: 8.18 µm. A well
+tap between the tail and the pair (`well_tail`), its rail landing on `vdd`'s
+straps D and V, holds it at 4.85 µm and the pair at 2.91; the worst is then the
+driver's 5.21 µm, as before, between the substrate tap and the ground tap. It
+stands between the tail's gates' access, on `ibias`, and the pair's, on the
+inputs, which cross it on their columns, and shields them: each input couples
+0.99 fF to `ibias` rather than 1.38. The cell is 0.57 µm taller, 1263 µm² rather
+than 1240 (1.9 %). gf180mcuD, whose tap rows meet its 20 µm, had none until the
+quads (below): its core has one since (2026-12-01), for three things that the
+quads brought, not its tap distance: the pair's well held 2.58 % of tap contacts
+against GF180MCU's LU.7's 3 % without it (5.35 % with it); it lets the tail's
+row be butted, whose neighbour had been the pair's PMOS row, which LU.8's butted
+taps then found unbutted; and it keeps `ibias`'s gate access apart from the
+inputs'. The README's "The well tap between the tail and the pair" and "The
+common-centroid quads" give the figures. *Rejected:* a tap row above the tail
+instead, between it and M7's row (it would hold the tail too, but leave the pair
+at 4.97 µm and its gates' access beside the tail's); another tap row for margin
+(the worst, the driver's, is where it was); on gf180mcuD, two rows of contacts
+in the top tap alone (`contact_rows`, which holds LU.7 but not LU.8).
 
 **The Miller OTA's gf180mcuD second stage has a third well tap, between M7's
 rows, its rail at its least, for GF180MCU's LU.7 (decided by the user,
@@ -3140,30 +3150,34 @@ refuses, and the mirror's same metal); no metal over the pair's gates
 (`coverage = "none"`: sky130A's rows draw `li` over them); the pair's bodies on
 `tail` (the next entry).
 
-**On sky130A the Miller OTA holds its core PMOS's |V_GB| to 3.9 V, the figure
-that SkyWater's V_GS and V_BS ranges give together, in place of Ledare's
-estimate, V_GS's 1.95 V (the user asked whether the rule or the block was wrong,
-2026-12-01).** In the slewing activity the switched-capacitor stage's step kicks
-`inn` below `vss`, -0.46 V for a fraction of a nanosecond in each period, the
+**On sky130A the Miller OTA holds its core devices' transients to a figure of
+its own, 1.25 of the DC figures for at most 15 % of a period, which the input
+pair's V_GB in the slewing activity needs (the user asked whether the rule or
+the block was wrong, 2026-12-01).** The switched-capacitor stage's step holds
+`inn` below `vss` for up to 13.5 ns of each 100 ns period while it slews, the
 stage's own, not the bench's: the plate's step divides onto `inn` before the
-amplifier can answer. M1 then conducts the whole tail current, its channel
-inverted between its gate and its n-well, so that its oxide sees V_GS, about
-1.66 V, which the voltage check holds to 1.95 V apart, as it holds the body's
-bias; pfet_01v8's ranges, where its models are valid, take V_GS to -1.95 V and
-V_BS to +1.95 V together, a gate 3.9 V below its body. The estimate borrows
-GF180MCU's and IHP's limits for a device's life, which hold a gate to its body
-whatever its channel, into a line of model validity, so here it is the rule, not
-the block, that falls short; the block gives its own figure
-(`estimate_overrides`), which its sign-off line names, rather than listing a
-shortfall. *Rejected:* the pair's bodies on `tail`, as the folded cascode's,
-which keeps V_GB within the estimate as V_SG (the body effect that it removes is
-what keeps M2's drain out of its linear region with the output at its range's
-low end, where `y` stands high: the gain there fell to 51.3 dB at sf, 125 °C and
-1.62 V before layout, against 54.2; and it puts an n-well on a signal net, which
-the well bias's LU.9 asks against); listing the excursion (the block judges it
-no shortfall); changing the estimate for every sky130A block here (a decision of
+amplifier can answer. That puts M1's gate up to 2.411 V from its n-well, 1.24 of
+Ledare's rough estimate of the gate-to-body figure, SKY130's V_GS figure held to
+the body. Throughout, M1 conducts the tail current, its channel inverted between
+its gate and its n-well, so that its oxide sees V_GS, which stays within 1.95 V:
+the estimate borrows GF180MCU's and IHP's limits for a device's life, which hold
+a gate to its body whatever its channel, into a line of model validity, so here
+it is the rule that falls short, not the block. The block holds the transient to
+the measured worst rounded up (`transient_figures`, the voltage check's least
+figure that holds it), and V_GB at DC to the estimate, as before; the sign-off
+line says "transients against the block's own figure". *Rejected:* the estimate
+overridden to 3.9 V, the V_GB that SkyWater's V_GS and V_BS ranges allow
+together (the descriptor holds both already, so the figure could never fail, at
+DC or in transients, for any core PMOS: a check in name only, which the PR's
+review found); the pair's bodies on `tail`, as the folded cascode's, which keeps
+V_GB within the estimate as V_SG (the body effect that it removes is what keeps
+M2's drain out of its linear region with the output at its range's low end,
+where `y` stands high: the gain there fell to 51.3 dB at sf, 125 °C and 1.62 V
+before layout, against 54.2; and it puts an n-well on a signal net, which the
+well bias's LU.9 asks against); listing the excursion (the block judges it no
+shortfall); changing the estimate for every sky130A block here (a decision of
 the estimate's own, left as a follow-up: holding V_GB only where the channel
-isn't inverted, or to the ranges together).
+isn't inverted).
 
 ## Folded cascode
 
