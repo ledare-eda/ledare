@@ -5,8 +5,9 @@
 file, every card, comment and line as `external_spice.parse` read it; the
 calibration's operating point and units through it, each spread looked up
 as the calibration's own reduction looks it up, and refused as it refuses
-one that it didn't calibrate; why the drops go unchecked, as
-operating_point.py says it; the calibration's values, read of protobuf's
+one that it didn't calibrate; why the drops go unchecked, as the
+calibration says it (calibration.rs's `drops_unchecked`); the
+calibration's values, read of protobuf's
 maps, the same bytes in every process; and symmetry intents that the check
 can't read, refused in process before the netlist is parsed, as the
 report's program refuses them.
@@ -15,8 +16,7 @@ The readings' action's program is Rust, ledare/signoff/symmetry:read_rust,
 whose order of refusals, of a netlist not named as the schematic, of a
 calibration that it can't reduce and of intents that the check can't read,
 its own tests hold (read_rust_tests.rs and
-ledare/signoff/measure/symmetry_readings_tests.rs), as this test held
-read.py's (proposals/measurement_api.md, step 7)."""
+ledare/signoff/measure/symmetry_readings_tests.rs)."""
 
 from __future__ import annotations
 
@@ -29,11 +29,7 @@ from ledare.circuit.external_spice import SpiceError, parse, vocabulary
 from ledare.circuit.symmetry import SymmetryError
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff import fresh_processes
-from ledare.signoff.symmetry import (
-    mirror,
-    operating_point,
-    symmetry_program,
-)
+from ledare.signoff.symmetry import mirror, symmetry_program
 from ledare.signoff.symmetry.symmetry_readings import (
     Calibration,
     SymmetryReadings,
@@ -107,13 +103,25 @@ class _Refusing(
 class DeclaredTest(unittest.TestCase):
     def test_as_operating_point_says_it(self) -> None:
         """What the spec says of its typical DC state, and why the drops go
-        unchecked without one, as operating_point.py's `unchecked_drops`
-        says it, of a block without a spec, of one that refuses DC states
+        unchecked without one, as calibration.rs's `drops_unchecked` says
+        it, of a block without a spec, of one that refuses DC states
         and of one that declares them."""
-        for spec_class, state in (
-            (None, None),
-            (_Refusing, None),
-            (_Declaring, "fed"),
+        for spec_class, state, without in (
+            (
+                None,
+                None,
+                "the block has no spec, which would declare its DC states",
+            ),
+            (
+                _Refusing,
+                None,
+                "the block's spec refuses DC states: a fixture that has none",
+            ),
+            (
+                _Declaring,
+                "fed",
+                "the block's spec declares DC states, but none was measured",
+            ),
         ):
             with self.subTest(spec=spec_class.__name__ if spec_class else None):
                 found = Message()
@@ -122,9 +130,7 @@ class DeclaredTest(unittest.TestCase):
                     Message.FromString(found.SerializeToString())
                 )
                 self.assertEqual(readings.typical_state, state)
-                self.assertEqual(
-                    readings.without, operating_point.unchecked_drops(spec_class)
-                )
+                self.assertEqual(readings.without, without)
         self.assertEqual(drops_unchecked(False, None), mirror.NO_SPEC)
 
 

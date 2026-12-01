@@ -16,9 +16,8 @@ A block's bench and spec are data, `<block>.bench` and `<spec>.spec`
 ([bench_format.md](bench_format.md)), whose instances measurement types measure
 ([measurement_types.md](measurement_types.md)). The sign-off checks' own
 measurements and pools are their Rust planners'
-([A check's own measurements](#a-checks-own-measurements)), and
-`ledare.spec.bench` and `ledare.spec.preparation`, below, a tool's that runs a
-bench alone; neither is a bench API for blocks.
+([A check's own measurements](#a-checks-own-measurements)), no bench API for
+blocks.
 
 ## A spec's simulations
 
@@ -169,83 +168,14 @@ readings of the checks that read the pools are the readings' programs',
 `//ledare/signoff:pool_readings_rust` and, of the symmetry test's calibration,
 `//ledare/signoff/symmetry:read_rust`, from the pools' results.
 
-A tool's bench that runs alone (`preparation.local`) states what it simulates in
-Python, as the sign-off checks' planners did until they were Rust's
-(proposals/measurement_api.md, step 7): a bench of its own, a class that
-inherits `Bench` and holds what it simulates, and a measurement of it, a reader
-that `@measurement` decorates. Its preparation returns the `Simulation` of a
-testbench and its analyses, or a tuple of independent simulations, and the
-reader receives their results in the same order in `MeasurementData.sessions`,
-as the electromigration test's Python planner read its currents over a period of
-an activity, which no action runs since its Rust planner replaced it
-([ledare/signoff/electromigration/simulation.py](../ledare/signoff/electromigration/simulation.py)):
-
-```python
-class _ActivityTerminals(Bench):
-    def __init__(self, spec: Spec[Any, Any], condition: Condition) -> None:
-        self.spec = spec
-        self.condition = condition
-
-    def _prepare(self, name: str) -> Simulation:
-        built = _activity(self.spec, name).activity(self.spec, self.condition)
-        return Simulation(
-            operating_point.metered(built.testbench, self.spec.dut),
-            self.condition,
-            (built.transient,),
-        )
-
-    @measurement(prepare=_prepare, result=ActivityTerminals)
-    def terminals(self, data: MeasurementData, name: str) -> ActivityTerminals:
-        """Each device's current into each terminal, and each terminal's
-        voltage, over the period that the activity's transient ends with
-        (`activity_terminals`)."""
-        built = _activity(self.spec, name).activity(self.spec, self.condition)
-        return activity_terminals(
-            built.testbench,
-            self.spec.dut,
-            data.sessions[0][0],
-            built.start_s,
-            built.transient.stop_s,
-        )
-```
-
-The check declares each call, a typed declaration rather than an invocation,
-`use(_ActivityTerminals(spec, condition), _ActivityTerminals.terminals.call(name))`,
-and its pool's catalog of them, `preparation.Catalog.for_bench(*uses)`, which
-its planning action plans and its later actions read (`Catalog.bind`): a check
-reads the testbenches that a spec's hooks build and simulates them in a pool of
-its own, never in the spec check's. A call is identified by its arguments'
-values: their identity preserves types and signed zeros, and positional and
-keyword spelling and omitted defaults are normalized through the preparation's
-signature. `result` declares what the reader returns, a message class, whose
-every quantity each reading checks against its field's dimension.
-
-`Simulation` takes ordered `Op`, `Dc`, `Ac`, `Tran` or `Noise` analyses, plus
-optional internal probes such as `DUT.mid`. `Simulation`, `MeasurementData`,
-`Bench`, `BenchUse`, `use`, `measurement`, `Step` and `Done` live in
-`ledare.spec.bench`. Typed analyses and `Result` live in `ledare.sim.simulator`,
-which exposes no public immediate simulator; results provide `v`, `i`,
-`scalar_v`, `scalar_i`, `x`, `onoise` and `inoise`, read-only vectors. A
-measurement's result is never serialized: the check receives what the reader
-returns, checked against what it declares.
-
-Preparation and reading are pure computation. A bench's constructor holds
-configuration, values, circuit blocks, conditions and protobuf messages, not
-mutable execution state, and no files, environment, subprocesses or unseeded
-randomness. Several independent sessions need no adaptive workflow: a
-preparation may return a transient and an operating point, whose reader combines
-the two completed sessions.
-
 ## Adaptive measurements
 
 A measurement whose next request depends on a result is a search, of a type's in
 a spec ([measurement_types.md](measurement_types.md)), as the comparators'
-RegenerationOffset, or of a check's. A check's declares an `advance` function
-and `max_stages`: its preparation returns `Step(simulations=..., state=...)`,
-and after each step `advance` receives its completed sessions and its protobuf
-state, and returns another `Step` or `Done(state=...)`; the reader receives the
-final state and the last step's sessions. Every transition runs once, and the
-check and the transitions before it are never replayed.
+RegenerationOffset, or of a sign-off check's, in Rust: after each stage the
+measurement's `advance` receives its completed sessions and its state, and gives
+another stage or its last. Every transition runs once, and the check and the
+transitions before it are never replayed.
 
 The symmetry test's calibration is such a search in Rust, in the stages that
 every sign-off planner in Rust shares (`signoff_prepared::Measurement`,
@@ -768,15 +698,14 @@ under its explicit worker budget and through the same protocol as a check, with
 no testbench of its own. A sign-off check's pool runs in process by the Rust
 programs that its actions run (`ledare/signoff/local_pool.py`), a sweep's, a
 fixtures' generator's and a test's, through the loop of a pool's stages that a
-sweep's spec runs too (`ledare/spec/stages.py`); a Python bench's measurements
-run alone through `prepare(use(...))` in a tool or a test (`preparation.local`).
-Each solver session there has a finite 3600-second deadline, which allows the
-existing slow extracted DC sweeps, and each of them takes `timeout=...` to
-change it; the actions of Bazel's pools and spec checks' reports have none (see
-decisions/netlists_and_simulation.md, "A simulation pool's actions and a spec
-check's report actions have no deadline of their own"). A test that simulates a
-testbench of its own, as the PDKs' conformance tests do, compiles it with the
-deck compiler at a condition and simulates it with the kernel in process
+sweep's spec runs too (`ledare/spec/stages.py`). Each solver session there has a
+finite 3600-second deadline, which allows the existing slow extracted DC sweeps,
+and each of them takes `timeout=...` to change it; the actions of Bazel's pools
+and spec checks' reports have none (see decisions/netlists_and_simulation.md, "A
+simulation pool's actions and a spec check's report actions have no deadline of
+their own"). A test that simulates a testbench of its own, as the PDKs'
+conformance tests do, compiles it with the deck compiler at a condition and
+simulates it with the kernel in process
 (`ledare/spec/measurements/framework/measured.py`: `compiled`, `simulated` and
 `analysed`), each session alone, held to its read-back of every seed that it
 simulated, as a script's call is (`sessions.simulated`, beside it); where its

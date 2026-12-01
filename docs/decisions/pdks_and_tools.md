@@ -455,15 +455,14 @@ fails every layout and check of its PDK, and a column that Ledare's estimates
 add, when the check makes its `Tech` of the filled descriptor; a cut is a layer
 of the layout's `cuts`, which `Tech` holds already, and each accessor gives the
 figure in mA a µm or a cut, as before. Python that scales or compares a column's
-figures (check_estimates.py, the derating of electromigration/simulation.py)
-keeps each figure's own unit, comparing two of one layer in the cooler's.
-*Rejected:* a field for each kind, `unidirectional_per_width` and
-`unidirectional_per_cut` and so on (six fields, of which a limit sets three,
-each restating its layer's kind, which could disagree with it); the wires' and
-the cuts' limits in two lists of two messages (every column of every file
-rewritten, and a reader still finds a layer's list by its kind); the kind's
-dimension checked by the compile (it would read the layout's cuts, which is
-`Tech`'s reading).
+figures (check_estimates.py, the derating of electromigration/limits.py) keeps
+each figure's own unit, comparing two of one layer in the cooler's. *Rejected:*
+a field for each kind, `unidirectional_per_width` and `unidirectional_per_cut`
+and so on (six fields, of which a limit sets three, each restating its layer's
+kind, which could disagree with it); the wires' and the cuts' limits in two
+lists of two messages (every column of every file rewritten, and a reader still
+finds a layer's list by its kind); the kind's dimension checked by the compile
+(it would read the layout's cuts, which is `Tech`'s reading).
 
 ## Sign-off
 

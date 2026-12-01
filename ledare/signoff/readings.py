@@ -12,8 +12,8 @@ it. What the spec declares and refuses (`declared`, `states`,
 electromigration check, the steered states); the conditions of its use,
 held to the check's own limits (`conditions`); the spec's block under test
 (`dut`); each DC state's and activity's currents (`currents`) or voltages
-(`voltages`), as signoff/electromigration/simulation.py's `prepared` and
-`voltages` give them; and the children of the electromigration check's
+(`voltages`), as the readings' program reads them of the pool
+(ledare/signoff/measure/pool_readings.rs); and the children of the electromigration check's
 parent (`children`). How each message part is written from the Python
 values is here too (`held`, `cycled`, `currents_part`, `voltages_part`), so
 that a file and an in-process reading are one encoding. It holds no spec
@@ -81,7 +81,7 @@ class VoltageReadings:
 def declared_names(states: Sequence[str], activities: Sequence[str]) -> list[str]:
     """What a block's spec class declares that the check reads, for people:
     its DC states and its activities, by their methods' names, `states` and
-    `activities` (simulation.py's `declared`)."""
+    `activities` (electromigration/use.py's `declared`)."""
     return [
         *(f"the DC state {state}" for state in states),
         *(f"the activity {found}" for found in activities),
@@ -108,8 +108,8 @@ def held_conditions(
     ElectromigrationError for a PDK whose descriptor, `tech`'s, gives no
     limits, RequirementError for a use that states no lifetime, and
     TechError for one that no limits cover, in that order, as
-    simulation.py's `conditions_of` does, which is this of its `use_of`
-    (`stated_conditions`)."""
+    electromigration/use.py's `conditions_of` does, which is this of its
+    `use_of` (`stated_conditions`)."""
     if use is None:
         return []
     if not tech.current_limits:
@@ -236,8 +236,7 @@ def voltages_part(readings: VoltageReadings) -> list[PoolReadings.Reading]:
 
 
 def _array(values: Sequence[float]) -> npt.NDArray[np.float64]:
-    """A message's repeated doubles as an array, as simulation.py reads a
-    bench's (`_array`)."""
+    """A message's repeated doubles as an array."""
     return np.fromiter(values, dtype=np.float64, count=len(values))
 
 
@@ -301,7 +300,7 @@ class Readings:
     @property
     def declared(self) -> list[str]:
         """What the spec declares that the check reads, for people
-        (simulation.py's `declared`); none without a spec."""
+        (electromigration/use.py's `declared`); none without a spec."""
         return declared_names(self.states, self.activities)
 
     def _reason(self, field: str) -> str | None:

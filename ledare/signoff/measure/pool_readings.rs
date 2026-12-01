@@ -31,6 +31,8 @@
 //! have failed the check's.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fmt::Display;
+use std::hash::Hash;
 use std::io::Write;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -367,9 +369,15 @@ fn by_name<T>(found: Dict<String, Dict<String, T>>) -> Terminals<T> {
 
 /// The check's error where `ats` holds a DC state or an activity twice at
 /// one condition, as `Condition.describe` says two alike, whose currents
-/// one entry would keep (simulation.py's `_once`).
-fn once(ats: &[At]) -> Result<(), Fault> {
-    let mut counted: HashMap<&At, usize> = HashMap::new();
+/// one entry would keep (simulation.py's `_once`): each pair counted in a
+/// map, so compared about once, not with every other pair. Of any pair of
+/// names, as its test counts how often they're compared.
+fn once<S, C>(ats: &[(S, C)]) -> Result<(), Fault>
+where
+    S: Eq + Hash + Display,
+    C: Eq + Hash + Display,
+{
+    let mut counted: HashMap<&(S, C), usize> = HashMap::new();
     for found in ats {
         *counted.entry(found).or_default() += 1;
     }

@@ -327,24 +327,131 @@ fn each_checks_file_once() {
     );
 }
 
-/// Replaces simulation_test.py's `OnceTest.test_twice_is_counted_once`: each
-/// pair of a state and a condition given twice named once, sorted, in the
-/// check's error.
+thread_local! {
+    /// How often `Counted`s were compared.
+    static COMPARED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// A state's name that counts how often it is compared (simulation_test.py's
+/// `_Counted`).
+struct Counted(String);
+
+impl PartialEq for Counted {
+    fn eq(&self, other: &Counted) -> bool {
+        COMPARED.with(|compared| compared.set(compared.get() + 1));
+        self.0 == other.0
+    }
+}
+
+impl Eq for Counted {}
+
+impl std::hash::Hash for Counted {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.0.hash(state);
+    }
+}
+
+impl std::fmt::Display for Counted {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// Replaces simulation_test.py's `OnceTest.test_twice_is_counted_once`: every
+/// pair of a state and a condition given twice, as accepted supplies that
+/// `describe` gives alike make it, is named once, sorted, in the check's
+/// error; and the pairs are compared about once each, not once for each
+/// other pair, which 400 of them would make 160,000 times.
 #[test]
 fn twice_at_one_condition_is_counted_once() {
-    let ats: Vec<(String, String)> = (0..200)
+    let ats: Vec<(Counted, String)> = (0..200)
         .chain(0..200)
-        .map(|k| (format!("s{k:03}"), "tt, 125 °C, vdd 3.3 V".to_string()))
+        .map(|k| {
+            (
+                Counted(format!("s{k:03}")),
+                "tt, 125 °C, vdd 3.3 V".to_string(),
+            )
+        })
         .collect();
+    COMPARED.with(|compared| compared.set(0));
     let Err(Fault::Reported(words)) = once(&ats) else {
         panic!("twice");
     };
+    let compared = COMPARED.with(std::cell::Cell::get);
+    assert!(compared < 10 * ats.len(), "compared {compared} times");
     assert!(words.starts_with(
         "the DC states or the activities are simulated twice at one condition: s000 at tt, \
          125 °C, vdd 3.3 V, s001 at tt, "
     ));
     assert!(words.ends_with("s199 at tt, 125 °C, vdd 3.3 V"));
     assert_eq!(once(&ats[..200]), Ok(()));
+}
+
+/// Replaces simulation_test.py's
+/// `SimulationTest.test_one_entry_a_state_and_condition`, of the readings'
+/// writer: a pool whose last plan holds a DC state twice at one condition,
+/// each entry complete and its result written, would keep one state's
+/// currents there in one entry, so every check's readings are its error, in
+/// its words, and nothing of the pool; the hot carrier check reads no
+/// channels.
+#[test]
+fn a_dc_state_twice_at_one_condition_is_every_checks_error() {
+    let given = given(Some(1));
+    let hooks = Fixed::of(&["rest"], &[]);
+    let tech = given.tech().expect("the limits");
+    let checks: Vec<String> = READERS.iter().map(|(name, _)| name.to_string()).collect();
+    let scratch = Scratch::new("dc_twice");
+    let directory = scratch.0.join("results");
+    let found = written(
+        &given,
+        Some(&hooks as &dyn signoff_measure::hooks::HooksSource),
+        &tech,
+        &checks,
+        |entries| {
+            assert_eq!(entries.len(), 1, "one DC state at one condition");
+            let mut twice = entries.clone();
+            twice.extend(entries.iter().map(|entry| Entry {
+                id: format!("{}_again", entry.id),
+                ..entry.clone()
+            }));
+            Pool {
+                planned: pool_of(&twice, "pool", &directory),
+                results: Results::new(vec![directory.clone()], Vec::new(), &[]),
+                cells: &given.cells,
+                identity: "pool".to_string(),
+                entries: twice,
+            }
+        },
+        |_| None,
+        &BTreeMap::new(),
+    )
+    .expect("the readings");
+    let error = |reads: &Reads| PoolReadings {
+        read: true,
+        error: "the DC states or the activities are simulated twice at one condition: rest at \
+                tt, 125 °C, vdd 3.3 V"
+            .to_string(),
+        ..base_of(&given, &hooks, reads.steering, reads.dut)
+    };
+    assert_eq!(found.len(), READERS.len());
+    for ((check, reads), file) in READERS.iter().zip(&found) {
+        let bytes = file.encode();
+        if *check == "hot_carriers" {
+            assert_eq!(
+                HotCarriersReadings::decode_from_slice(&bytes).expect("the hot carriers'"),
+                HotCarriersReadings {
+                    pool: MessageField::some(error(reads)),
+                    ..Default::default()
+                }
+            );
+        } else {
+            assert_eq!(
+                PoolReadings::decode_from_slice(&bytes).expect("the readings"),
+                error(reads),
+                "{check}'s readings"
+            );
+        }
+    }
 }
 
 /// Replaces readings_test.py's `_recorded` cases and channel_readings.py's

@@ -7,8 +7,6 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
-load("//ledare:parallel.bzl", "parallel_py_test")
-load("//ledare:threads.bzl", "threads_main")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
@@ -327,141 +325,6 @@ py_library(
     ],
 )
 
-# The program that a block's symmetry readings action ran (read.py), with
-# the block's code, before its Rust program, read_rust. No action runs it;
-# the tests that hold the Rust to it as the Python baseline do, until step
-# 8 of proposals/measurement_api.md deletes it.
-py_library(
-    name = "read",
-    srcs = ["read.py"],
-    deps = [
-        ":calibration",
-        ":mirror",
-        ":symmetry_readings",
-        ":symmetry_readings_py_pb2",
-        ":taken",
-        "//ledare:arguments",
-        "//ledare:block_spec",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/circuit:external_spice",
-        "//ledare/layout:extracted_marks",
-        "//ledare/pdk",
-        "//ledare/spec:preparation",
-        "//ledare/spec:preparation_py_pb2",
-    ],
-)
-
-threads_main(
-    name = "read_run",
-    module = "ledare.signoff.symmetry.read",
-    program = ":read",
-)
-
-# What a block takes of Ledare's estimates of a mismatch, as the report and
-# the planner both read it.
-py_library(
-    name = "taken",
-    srcs = ["taken.py"],
-    deps = [
-        ":mirror",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:estimate_part_py_pb2",
-        "//ledare/pdk:estimates",
-        "//ledare/pdk:mismatch_estimates",
-    ],
-)
-
-# The planner that blocks' `<block>_<pdk>_symmetry_simulations` ran
-# (plan.py), with the block's code, before its Rust program, plan_rust; its
-# calibration runs the report's program, the matched groups' comparison
-# alone (`--plan`, symmetry_program.py's `planned`). No action runs it;
-# step 8 of proposals/measurement_api.md deletes it, with `plan_run`.
-py_library(
-    name = "plan",
-    srcs = ["plan.py"],
-    deps = [
-        ":calibration",
-        ":mirror",
-        ":taken",
-        "//ledare:arguments",
-        "//ledare:block_spec",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:extracted_marks",
-        "//ledare/pdk",
-        "//ledare/spec",
-        "//ledare/spec:preparation",
-        "//ledare/spec:preparation_py_pb2",
-    ],
-)
-
-threads_main(
-    name = "plan_run",
-    module = "ledare.signoff.symmetry.plan",
-    program = ":plan",
-)
-
-# The operating point at which the symmetry test compares the drops of
-# matched groups; see operating_point.py.
-py_library(
-    name = "operating_point",
-    srcs = ["operating_point.py"],
-    deps = [
-        ":mirror",
-        "//ledare:parallel",
-        "//ledare/circuit",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:names",
-        "//ledare/pdk",
-        "//ledare/pdk:estimate_part_py_pb2",
-        "//ledare/pdk:estimates",
-        "//ledare/quantity",
-        "//ledare/schematic",
-        "//ledare/schematic:parts",
-        "//ledare/sim:mismatch",
-        "//ledare/sim:session_cache",
-        "//ledare/sim:simulator",
-        "//ledare/spec",
-        "@pypi//numpy",
-    ],
-)
-
-# Keep whole methods and statistical populations together. Four two-worker
-# shards took 19.4-19.6 s, versus 33.9-34.1 s with one eight-worker process,
-# in warm comparisons on a busy host (2026-11-18). Retain medium pending a
-# full-build measurement; no population is partitioned between shards.
-parallel_py_test(
-    name = "operating_point_test",
-    size = "medium",
-    srcs = ["operating_point_test.py"],
-    shard_count = 4,
-    workers = 2,
-    deps = [
-        ":mirror",
-        ":operating_point",
-        "//ledare:parallel",
-        "//ledare:parameters_py_pb2",
-        "//ledare:units",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:estimates",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:gf180mcuD_estimated_resistor_mismatch",
-        "//ledare/pdk:mismatch_estimates",
-        "//ledare/pdk:sky130A",
-        "//ledare/quantity",
-        "//ledare/schematic",
-        "//ledare/schematic:parts",
-        "//ledare/sim:kernel_lib",
-        "//ledare/sim:session_cache",
-        "//ledare/sim:simulator",
-        "//ledare/spec",
-        "//ledare/spec:sampling_error",
-        "//third_party/python:sharded_unittest",
-        "@pypi//numpy",
-    ],
-)
-
 proto_library(
     name = "symmetry_report_proto",
     srcs = ["symmetry_report.proto"],
@@ -519,75 +382,23 @@ buffa_rust_library(
     deps = ["//ledare/circuit:circuit_rust_proto"],
 )
 
-py_library(
-    name = "calibration",
-    srcs = ["calibration.py"],
-    deps = [
-        ":calibration_py_pb2",
-        ":mirror",
-        ":operating_point",
-        ":symmetry_program",
-        ":symmetry_readings",
-        "//ledare/circuit",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:estimate_part_py_pb2",
-        "//ledare/pdk:estimates",
-        "//ledare/quantity",
-        "//ledare/sim:mismatch",
-        "//ledare/sim:simulator",
-        "//ledare/spec",
-        "//ledare/spec:preparation",
-        "//ledare/spec:preparation_py_pb2",
-        "@pypi//numpy",
-    ],
-)
-
-py_test(
-    name = "calibration_test",
-    size = "small",
-    srcs = ["calibration_test.py"],
-    deps = [
-        ":calibration",
-        ":calibration_py_pb2",
-        ":group_comparisons",
-        ":mirror",
-        ":operating_point",
-        "//ledare:parameters_py_pb2",
-        "//ledare:units",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/circuit:external_spice",
-        "//ledare/layout:names",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/quantity",
-        "//ledare/schematic",
-        "//ledare/spec",
-        "@pypi//numpy",
-    ],
-)
-
 # The report's program, the action's binary and the build of it that a
 # sweep and the tests run, carries no Python SPICE parser
 # (ledare/circuit/external_spice.py), as it reads the readings' cards, so
 # that an edit of the parser reruns no symmetry report (proposals/done/
-# layout_in_rust.md, step 16h); nor mirror.py, the calibration's benches or
-# the readings' program, which reads the pool, so that Bazel keys the
-# report on its readings and an edit of the benches that leaves them the
-# same reruns no report (step 16c). The readings' program carries them, so
-# that the test can tell.
+# layout_in_rust.md, step 16h); nor mirror.py, so that Bazel keys the
+# report on its readings and an edit of the comparison's Python reruns no
+# report (step 16c). The readings' tests carry them, so that the test can
+# tell.
+_REPORT_FORBIDDEN = [
+    "ledare/circuit/external_spice.py",
+    "ledare/signoff/symmetry/mirror.py",
+]
+
 no_dependency_test(
     name = "report_program_imports_test",
     size = "small",
-    forbidden = [
-        "ledare/circuit/external_spice.py",
-        "ledare/signoff/electromigration/simulation.py",
-        "ledare/signoff/symmetry/calibration.py",
-        "ledare/signoff/symmetry/mirror.py",
-        "ledare/signoff/symmetry/operating_point.py",
-        "ledare/signoff/symmetry/read.py",
-    ],
+    forbidden = _REPORT_FORBIDDEN,
     programs = [
         ":symmetry_report",
         ":symmetry_report_program",
@@ -599,14 +410,8 @@ no_dependency_test(
     name = "report_program_imports_found_test",
     size = "small",
     expected = True,
-    forbidden = [
-        "ledare/circuit/external_spice.py",
-        "ledare/signoff/symmetry/calibration.py",
-        "ledare/signoff/symmetry/mirror.py",
-        "ledare/signoff/symmetry/operating_point.py",
-        "ledare/signoff/symmetry/read.py",
-    ],
-    programs = [":read_run"],
+    forbidden = _REPORT_FORBIDDEN,
+    programs = [":symmetry_readings_test"],
 )
 
 # The symmetry check's readings: the netlist and the calibration through
@@ -621,7 +426,6 @@ py_test(
         # The plan's messages, which a child process reads.
         ":calibration_py_pb2",
         ":mirror",
-        ":operating_point",
         ":symmetry_program",
         ":symmetry_readings",
         ":symmetry_readings_py_pb2",

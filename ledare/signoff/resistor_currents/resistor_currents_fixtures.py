@@ -52,12 +52,12 @@ from ledare.signoff import fixture_files, pool_readings, recordings
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Measured
 from ledare.signoff.fixture_files import PoolFixture, Program
+from ledare.signoff.flat_devices import flat_devices
 from ledare.signoff.readings_pb2 import PoolReadings
 from ledare.signoff.resistor_currents import (
     preferred_resistor_currents_program,
     resistor_currents_program,
 )
-from ledare.signoff.symmetry import operating_point
 from ledare.signoff.testing import LoadedSpec, loaded_spec
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec
@@ -92,7 +92,7 @@ def _made_up(
     it (!1350's review)."""
     resistors = [
         flat
-        for flat, _, device in operating_point.flat_devices(spec.dut)
+        for flat, _, device in flat_devices(spec.dut)
         if device.WhichOneof("kind") == "pdk_resistor"
     ]
     return {

@@ -562,19 +562,18 @@ signoff/poly_currents/poly_currents_report.rs, each of its hazard, and the hot
 carrier check's signoff/hot_carriers/hot_carriers_report.rs, and each imports
 its own report's module; their Python wrappers, which run them as processes for
 a sweep and the tests, share signoff/pool.py, which holds what they measure from
-(`Given`) and the pool's data (`Simulations`, bound to its benches by
-signoff/pool_simulations.py), and no check's code. The voltage check reads the
-electromigration check's pool through its readings, which the pool's readings
-action writes of it (`_pool_readings`), apart from the rest of that check, whose
-report it doesn't load ("The voltage check reads the electromigration check's
-simulations, ..."). So an edit of a check's report or its code reruns its own
-check's actions and the tests and sweep that read reports, no other check's
-action, no layout and no spec check; and its pool's planning only where the
-pool's planner carries the edited code, as each planner is a program apart from
-its report's (proposals/done/layout_in_rust.md, step 16b; "The symmetry,
-matching and electromigration checks' simulations, reports and arguments are
-rules ..."). An edit of code or a message that only the report's program carries
-reruns no planning (each of the electromigration and hot carrier checks'
+(`Given`), and no check's code. The voltage check reads the electromigration
+check's pool through its readings, which the pool's readings action writes of it
+(`_pool_readings`), apart from the rest of that check, whose report it doesn't
+load ("The voltage check reads the electromigration check's simulations, ...").
+So an edit of a check's report or its code reruns its own check's actions and
+the tests and sweep that read reports, no other check's action, no layout and no
+spec check; and its pool's planning only where the pool's planner carries the
+edited code, as each planner is a program apart from its report's
+(proposals/done/layout_in_rust.md, step 16b; "The symmetry, matching and
+electromigration checks' simulations, reports and arguments are rules ..."). An
+edit of code or a message that only the report's program carries reruns no
+planning (each of the electromigration and hot carrier checks'
 `pool_programs_crates_test` names what its planner and the readings' program
 don't link); one of code that both carry, as the crate of the readings that the
 planners and the reports share (`signoff_readings`) or the symmetry check's
@@ -2814,19 +2813,16 @@ reduction, has the same bits whoever simulated the sessions and in whatever
 order: the pool's solver actions, or, in a sweep, a fixtures' generator or a
 test, the loop of a pool's stages in process, which simulates a calibration's
 stage as it does any stage, each session once (netlists_and_simulation.md, "A
-pool's stages run in process through one loop, ..."). The in-process
-calibration, operating_point.py's `measure`, `unit_sigma` and `passive_spread`
-through `_map_samples`, which started a population's sessions before its
-siblings only when parallel and the population fit the simulator's cache, has no
-production caller since the pool's planner and a sweep's calibration are the
-Rust programs (proposals/measurement_api.md, step 7): those functions stay for
-the tests that still run them (operating_point_test.py) until step 8 deletes
-them. *Rejected:* reducing in submission order (changes floating-point
-reductions); a scheduling of the calibration's own in process beside the loop of
-a pool's stages (two schedulers of one pool's sessions, one of which a sweep
-would leave, which a cache's eviction made sample by sample: on one worker, 520
-samples simulated 520 times instead of 65 in the 64-entry cache unless it kept
-the process's order).
+pool's stages run in process through one loop, ..."). The Python's in-process
+calibration, which started a population's sessions before its siblings only when
+parallel and the population fit the simulator's cache, went at step 8 of
+proposals/measurement_api.md, as nothing ran it once the pool's planner and a
+sweep's calibration were the Rust programs. *Rejected:* reducing in submission
+order (changes floating-point reductions); a scheduling of the calibration's own
+in process beside the loop of a pool's stages (two schedulers of one pool's
+sessions, one of which a sweep would leave, which a cache's eviction made sample
+by sample: on one worker, 520 samples simulated 520 times instead of 65 in the
+64-entry cache unless it kept the process's order).
 
 **Symmetry calibration uses fixed chunks of at least 32 seeds where the PDK
 batches Monte Carlo, preserving unbatched simulation and larger PDK chunks.**
@@ -3688,7 +3684,7 @@ in ledare/spec/simulation.bzl), which its program plans from the circuit and the
 use, not the drawn cells, as the currents are theirs, so that a layout that
 draws the same circuit otherwise simulates nothing again: a DC state in two
 stages, the operating point with the schematic under test, then each device held
-at its terminals' voltages (signoff/symmetry/operating_point.py), and an
+at its terminals' voltages (ledare/signoff/measure/transform.rs), and an
 activity in one, its transient (below), as cached actions keyed by their
 requests. Rules write the action's arguments and the test's from LedareBlockInfo
 and LedareLayoutInfo, as the symmetry check's. It isn't a case of the spec: it
@@ -4243,7 +4239,7 @@ other nets by their path, "X1/mid", as the matching test names them
 (`cell.Nets`); the cell's own pins, where a parent joins it, not its children's;
 and each device of the circuit at every level, named as its flat netlist names
 it, "XX1.M1", where the activity's and the DC states' currents come from
-(signoff/symmetry/operating_point.py meters every level). So the parent's states
+(ledare/signoff/measure/transform.rs meters every level). So the parent's states
 and activities drive the whole, and its children's wires carry the currents that
 it puts through them, which their own tests, at their own uses, don't: the
 buffer's first stage drives the second's input rather than the inverter's 10 fF.

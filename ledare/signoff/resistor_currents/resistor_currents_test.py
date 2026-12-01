@@ -18,8 +18,8 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.signoff import pool, pool_readings
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Measured
+from ledare.signoff.flat_devices import flat_devices
 from ledare.signoff.resistor_currents import resistor_currents_program
-from ledare.signoff.symmetry import operating_point
 from ledare.signoff.testing import loaded_spec
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec
@@ -33,7 +33,7 @@ def _made_up(
     """0.3 mA through every resistor, at each DC state and condition."""
     resistors = [
         flat
-        for flat, _, device in operating_point.flat_devices(spec.dut)
+        for flat, _, device in flat_devices(spec.dut)
         if device.WhichOneof("kind") == "pdk_resistor"
     ]
     return {
@@ -48,7 +48,7 @@ class ProgramTest(unittest.TestCase):
     def test_a_block_under_test_without_its_top_module(self) -> None:
         """A block under test whose top names no module of it raises the
         bare StopIteration of `Block.module`'s `next` through the program,
-        as operating_point.py's `flat_devices` did: resistor_currents_tests.rs
+        as flat_devices.py's `flat_devices` does: resistor_currents_tests.rs
         holds the crate's, of a file's readings; this, the program's, end
         to end."""
         spec = loaded_spec(GF180)

@@ -9,7 +9,6 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test", "no_judging_test", "no_target_test")
 load("//ledare:listing.bzl", "CHECKS", "estimates_of", "estimates_planned", "estimates_read_by")
-load("//ledare:threads.bzl", "threads_main")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/pdk:pdks.bzl", "PDKS")
 load("//LICENSES:lint.bzl", "license_check")
@@ -1039,6 +1038,7 @@ py_binary(
     srcs = ["record_python.py"],
     tags = ["manual"],
     deps = [
+        ":readings_py_pb2",
         "//ledare/signoff/symmetry:symmetry_readings_py_pb2",
         "//ledare/sim:kernel_lib",
         "//ledare/sim:session_py_pb2",
@@ -1322,45 +1322,26 @@ py_library(
     visibility = ["//ledare/signoff:__subpackages__"],
 )
 
-# The readings of each check that reads the pool, from the block's spec and
-# its pool, in Python (pool_readings.py), as the readings action wrote them
-# until its program was Rust's (`pool_readings_rust`): the tests that hold
-# the Rust to the Python, and the fixtures' made-up readings (`of_spec`),
-# build them in process; step 8 of proposals/measurement_api.md deletes
-# what of it nothing else calls.
+# The readings of each check that reads the pool, of a block's spec and of
+# values that a fixture or a test gives, built in process
+# (pool_readings.py's `of_spec`), as the readings action's program,
+# `pool_readings_rust`, writes them of the pool.
 py_library(
     name = "pool_readings",
     srcs = ["pool_readings.py"],
     deps = [
         ":channel_values",
-        ":channels",
-        ":pool",
-        ":pool_measuring",
-        ":pool_simulations",
         ":readings",
         ":readings_py_pb2",
-        "//ledare:arguments",
-        "//ledare:block_spec",
         "//ledare:child",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/pdk",
         "//ledare/schematic",
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:entering",
-        "//ledare/signoff/electromigration:simulation",
+        "//ledare/signoff/electromigration:use",
         "//ledare/signoff/hot_carriers:channel_readings",
         "//ledare/signoff/hot_carriers:channel_readings_py_pb2",
         "//ledare/spec",
-        "//ledare/spec:preparation",
-        "//ledare/spec:preparation_py_pb2",
     ],
-)
-
-threads_main(
-    name = "pool_readings_run",
-    module = "ledare.signoff.pool_readings",
-    program = ":pool_readings",
 )
 
 # The readings action's program, Rust's, one for every block and PDK, which
@@ -1371,13 +1352,12 @@ rust_binary(
     deps = ["//ledare/signoff/measure:layout_pools_rust"],
 )
 
-# The programs of the reports that read their readings carry none of the
-# pool's benches (electromigration/simulation.py) nor the hot carrier
-# check's (channels.py), which the readings action alone runs, so that Bazel
+# The programs of the reports that read their readings link none of the
+# crates of the pools' measurements (ledare/signoff/measure), their
+# benches, which the readings action's program alone links, so that Bazel
 # keys each report on its readings and an edit of the benches that leaves
-# them the same reruns no report (proposals/done/layout_in_rust.md, step 16c);
-# and the Python readings' program does carry them, so that the test can
-# tell.
+# them the same reruns no report (proposals/done/layout_in_rust.md, step
+# 16c); and the readings' program does link them, so that the test can tell.
 _READING_REPORTS = [
     "//ledare/signoff/diode_bias:diode_bias_report",
     "//ledare/signoff/electromigration:electromigration_report",
@@ -1390,31 +1370,6 @@ _READING_REPORTS = [
     "//ledare/signoff/voltages:voltages_report",
 ]
 
-_BENCHES = [
-    "ledare/signoff/electromigration/simulation.py",
-    "ledare/signoff/channels.py",
-]
-
-no_dependency_test(
-    name = "reports_read_no_benches_test",
-    size = "small",
-    forbidden = _BENCHES,
-    programs = _READING_REPORTS,
-    why = "A report reads its readings, which the pool's readings action writes, and no bench (proposals/done/layout_in_rust.md, step 16c)",
-)
-
-no_dependency_test(
-    name = "reports_read_no_benches_found_test",
-    size = "small",
-    expected = True,
-    forbidden = _BENCHES,
-    programs = [":pool_readings_run"],
-)
-
-# Nor do they link the crates of the pools' measurements in Rust, their
-# benches since the readings action's program is Rust's
-# (ledare/signoff/measure), which that program links, so that the test can
-# tell.
 _RUST_BENCHES = [
     "//ledare/signoff/measure:layout_pools_rust",
     "//ledare/signoff/measure:measure_rust",
@@ -1468,10 +1423,10 @@ py_test(
         "//ledare/signoff/diode_bias:diode_bias_program",
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:entering",
-        "//ledare/signoff/electromigration:simulation",
         "//ledare/signoff/electromigration:simulation_py_pb2",
         "//ledare/signoff/electromigration:testing",
         "//ledare/signoff/electromigration:testing_py_pb2",
+        "//ledare/signoff/electromigration:use",
         "//ledare/signoff/hot_carriers:channel_readings_py_pb2",
         "//ledare/signoff/voltages:voltages_program",
         "//ledare/spec",
@@ -1501,17 +1456,16 @@ py_library(
     ],
 )
 
-# What the programs of the checks that read the electromigration check's
-# pool share: what a check measures from, the cells and the circuit that the
-# layout action drew, the block's spec and the pool, which their command
-# line loads and a sweep gives, and what a check reads of the pool, its
-# benches bound to its results. No check's code.
+# What the Python of the checks that read the electromigration check's pool
+# shares, by which a sweep and the tests run their Rust programs: what a
+# check measures from, the cells and the circuit that the layout action
+# drew and its readings, the limits that cover a use, and the descriptor's
+# answers. No check's code.
 py_library(
     name = "pool",
     srcs = ["pool.py"],
     deps = [
         ":readings",
-        "//ledare:block_spec",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cells",
         "//ledare/pdk",
@@ -1520,22 +1474,32 @@ py_library(
         "//ledare/pdk:estimate_part_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/signoff/electromigration:limits",
-        "//ledare/spec",
-        "//ledare/spec:preparation",
-        "//ledare/spec:preparation_py_pb2",
     ],
 )
 
-# What reads the pool in process, its benches bound to its results, apart
-# from the reports' command line (pool_simulations.py): the readings
-# action's, a sweep's and the hot carrier check's.
+# Each device of a block at every level, by its name in its flat netlist
+# (flat_devices.py), of which the fixtures and the tests make up readings.
 py_library(
-    name = "pool_simulations",
-    srcs = ["pool_simulations.py"],
+    name = "flat_devices",
+    srcs = ["flat_devices.py"],
     deps = [
-        ":pool",
-        "//ledare/signoff/electromigration:simulation",
-        "//ledare/spec",
+        "//ledare/circuit",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:names",
+        "//ledare/schematic",
+    ],
+)
+
+# Its walk of blocks made up by hand, what it refuses and which of several
+# modules of a name it walks (flat_devices_test.py).
+py_test(
+    name = "flat_devices_test",
+    size = "small",
+    srcs = ["flat_devices_test.py"],
+    deps = [
+        ":flat_devices",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/schematic",
     ],
 )
 
@@ -1624,69 +1588,15 @@ py_proto_library(
     deps = [":channels_proto"],
 )
 
-# Each MOSFET's channel current over each activity's period, from a pool
-# of the hot carrier check's own: the electromigration check's transient,
-# saving every device's currents too, so that no other request changes.
-# The hot carrier check's channels as values, and the error of a channel
-# result that the bench can't read, apart from the bench (channel_values.py),
-# which the check's report reads and raises without it.
+# The hot carrier check's channels as values, each MOSFET's channel current
+# over each activity's period, which its own pool simulates
+# (ledare/signoff/measure/channels_plan.rs), and the error of a channel
+# result that its readings can't read (channel_values.py), which the
+# check's readings and its Python read and raise.
 py_library(
     name = "channel_values",
     srcs = ["channel_values.py"],
     deps = ["@pypi//numpy"],
-)
-
-py_library(
-    name = "channels",
-    srcs = ["channels.py"],
-    deps = [
-        ":channel_values",
-        ":channels_py_pb2",
-        "//ledare/signoff:readings",
-        "//ledare/signoff/electromigration:at",
-        "//ledare/signoff/electromigration:simulation",
-        "//ledare/signoff/symmetry:operating_point",
-        "//ledare/sim:session_py_pb2",
-        "//ledare/sim:simulator",
-        "//ledare/spec",
-        "//ledare/spec:preparation",
-        "//ledare/spec:preparation_py_pb2",
-        "@pypi//numpy",
-    ],
-)
-
-# The channels' deck and a metered device's vector, the inverter's channels
-# read of a made-up transient where its terminals' currents mislead, and the
-# cycling inverter's transient simulated in process by the Rust programs with
-# the channels' deck on both PDKs. Small: a few seconds.
-py_test(
-    name = "channels_test",
-    size = "small",
-    srcs = ["channels_test.py"],
-    deps = [
-        ":channel_values",
-        ":channels",
-        ":channels_py_pb2",
-        ":local_pool",
-        ":readings",
-        ":readings_py_pb2",
-        "//ledare:units",
-        "//ledare/layout:cells",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:sky130A",
-        "//ledare/schematic",
-        "//ledare/signoff/electromigration:entering",
-        "//ledare/signoff/electromigration:testing",
-        "//ledare/signoff/electromigration:testing_py_pb2",
-        "//ledare/signoff/hot_carriers:channel_readings",
-        "//ledare/signoff/hot_carriers:channel_readings_py_pb2",
-        "//ledare/signoff/symmetry:operating_point",
-        "//ledare/sim:rawfile",
-        "//ledare/sim:simulator",
-        "//ledare/spec",
-        "@pypi//numpy",
-    ],
 )
 
 # The shared measuring steps of the checks that read the pool, on the
@@ -2193,6 +2103,7 @@ py_binary(
     visibility = ["//visibility:private"],
     deps = [
         ":fixture_files",
+        ":flat_devices",
         ":hazard_fixtures",
         ":items",
         ":readings",
@@ -2214,7 +2125,6 @@ py_binary(
         "//ledare/signoff/poly_currents:poly_currents_report_py_pb2",
         "//ledare/signoff/resistor_currents:preferred_resistor_currents_program",
         "//ledare/signoff/resistor_currents:resistor_currents_program",
-        "//ledare/signoff/symmetry:operating_point",
         "//ledare/signoff/voltages:voltages_program",
         "//ledare/signoff/voltages:voltages_report_py_pb2",
         "//ledare/spec:conditions",

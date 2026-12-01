@@ -296,7 +296,6 @@ py_test(
         "//ledare/signoff:programs",
         "//ledare/signoff:readings",
         "//ledare/signoff/electromigration:at",
-        "//ledare/signoff/electromigration:simulation",
         "//ledare/signoff/electromigration:testing",
         "//ledare/signoff/electromigration:testing_py_pb2",
         "//ledare/spec",

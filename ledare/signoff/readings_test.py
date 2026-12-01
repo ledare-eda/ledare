@@ -45,7 +45,6 @@ from ledare.signoff.diode_bias import diode_bias_program
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Waveforms
 from ledare.signoff.electromigration.shapes import ElectromigrationError
-from ledare.signoff.electromigration.simulation import conditions_of, use_of
 from ledare.signoff.electromigration.testing import (
     GF180,
     TECH,
@@ -58,6 +57,7 @@ from ledare.signoff.electromigration.testing import (
     lifetime,
 )
 from ledare.signoff.electromigration.testing_pb2 import Use
+from ledare.signoff.electromigration.use import conditions_of, use_of
 from ledare.signoff.hot_carriers.channel_readings_pb2 import HotCarriersReadings
 from ledare.signoff.readings import (
     Readings,

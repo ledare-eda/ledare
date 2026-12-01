@@ -1191,8 +1191,15 @@ exception that Decided 4 names, for every spec check and sign-off pool of
    preparation_test.py's StagesTest, merge/copy_test.py and the mirror's
    calibration of 35 samples (ledare/spec/recorded_plans.proto), which they
    replay, each stage held to what its planner was handed. **8b** deletes
-   sign-off's replaced Python, **8c** bench.py and preparation.py's catalog,
-   planning, reading and `local`, and **8d** `--input-paths`.
+   sign-off's replaced Python: the 14 files, `pool_readings.py`'s action,
+   `symmetry_program.py`'s `planned` and `pool.py`'s `Simulations`, with their
+   programs' targets and the dependency tests that held them; it moves
+   `flat_devices` to ledare/signoff/flat_devices.py, `use_of`, `conditions_of`
+   and `declared` to electromigration/use.py, simulation_test.py's limits cases
+   to limits_test.py and its simulated cases onto the Rust programs
+   (simulated_test.py), and channels_test.py's simulated case to
+   channel_readings_test.py. **8c** deletes bench.py and preparation.py's
+   catalog, planning, reading and `local`, and **8d** `--input-paths`.
 
    This proposal moves to `proposals/done`.
 

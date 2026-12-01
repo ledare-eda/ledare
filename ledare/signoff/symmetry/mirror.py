@@ -6,10 +6,9 @@ readings ask of a block.
 
 The check's comparisons are its crate's, `signoff_symmetry`'s: of the pairs
 (compare.rs) and of the matched groups (groups.rs), which its program runs
-(symmetry_report.rs), and which the planner asks what they use, as a sweep
-runs the program (calibration.py's `plan`, proposals/layout_in_rust.md,
-Decided 16). This module keeps what the planner and the readings ask of a
-block in Python: whether its top module has pairs (`symmetric`); whether
+(symmetry_report.rs), and which the calibration's planner runs in process
+to find what they use (ledare/signoff/measure/symmetry_plan.rs). This
+module keeps what the check's Python asks of a block: whether its top module has pairs (`symmetric`); whether
 its groups need an operating point or their units' spread
 (`needs_operating_point`, `needs_units`); a passive's unit (`unit_of`);
 the operating point and units that the program's calibration is answered
@@ -74,7 +73,8 @@ member's gate, and one of every member's source and drain.
   members of n_a and n_b unit fingers may differ by a tenth of the random
   spread of their gate voltages' difference, sigma * sqrt((1 / n_a + 1 /
   n_b) / 2) / 10, where sigma is that of two units at the members' current
-  per finger, from a Monte Carlo (see operating_point.py): an offset a
+  per finger, from a Monte Carlo (the calibration,
+  ledare/signoff/measure/symmetry_plan.rs): an offset a
   tenth of the random one widens the spread by half a percent. A limit in
   ohms, as the pairs', would fail a mirror at microamperes a finger for
   microvolts, and pass one at a milliampere for millivolts. Every two
@@ -95,7 +95,7 @@ Groups of resistors and of capacitors are compared by the same rules, each
 member by its own ends, as a passive's value is set by the voltage across
 it, and each to a tenth of the random spread of two units' relative
 difference, from a Monte Carlo of two units of the members' cell and size
-(see operating_point.py), with Ledare's estimates of a mismatch that the
+(the calibration's), with Ledare's estimates of a mismatch that the
 models don't draw:
 
 * The same drops: the share of each member's voltage that its wiring
@@ -165,7 +165,8 @@ def refused(reason: str) -> str:
 class OperatingPoint:
     """What the drops of matched groups are computed with: each device's
     current at the block's operating point, and the random spread of two
-    units' gate voltages (see ledare/signoff/symmetry/operating_point.py)."""
+    units' gate voltages (the calibration's,
+    ledare/signoff/measure/symmetry_plan.rs)."""
 
     # The current into each terminal of each device, in amperes, by the
     # device's name in the flat netlist (see `names.inside`) and terminal:
@@ -187,7 +188,8 @@ class OperatingPoint:
 @dataclass(frozen=True)
 class PassiveUnit:
     """What a group of resistors or capacitors is compared with: the random
-    spread of two of its units (see ledare/signoff/symmetry/operating_point.py)."""
+    spread of two of its units (the calibration's,
+    ledare/signoff/measure/symmetry_plan.rs)."""
 
     # The standard deviation of the relative difference of two units'
     # values, each of the members' cell and size, of multiplier 1, over 100
@@ -264,7 +266,7 @@ def needs_units(package: circuit_pb2.Package) -> bool:
     spread of two of its units (`PassiveUnit`): a group of resistors or
     capacitors that asks for the same drops, or of capacitors for the same
     coupling. Which units it needs, the comparison finds
-    (calibration.py's `plan`)."""
+    (symmetry_plan.rs, of report.rs's `plan_calibrations`)."""
     devices = {d.name: d for d in _top(package).netlist.devices}
     for group in groups(package):
         found = _members(group, devices)

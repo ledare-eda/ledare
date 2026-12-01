@@ -63,11 +63,11 @@ from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Measured
 from ledare.signoff.electromigration.inverters import LogicSpec, inverter_spec
 from ledare.signoff.fixture_files import Fixture, PoolFixture, Program
+from ledare.signoff.flat_devices import flat_devices
 from ledare.signoff.hot_carriers import hot_carriers_program
 from ledare.signoff.hot_carriers.channel_readings import ChannelReadings
 from ledare.signoff.hot_carriers.channel_readings_pb2 import HotCarriersReadings
 from ledare.signoff.readings import VoltageReadings
-from ledare.signoff.symmetry import operating_point
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec
 
@@ -119,7 +119,7 @@ def _made_up(
     times = np.array([0.0, 1e-9])
     amperes = {}
     volts = {}
-    for flat, _, device in operating_point.flat_devices(spec.dut):
+    for flat, _, device in flat_devices(spec.dut):
         sign = 1.0 if device.mosfet.polarity == circuit_pb2.NMOS else -1.0
         amperes[flat] = np.array([sign * 5e-5, 0.0])
         volts[flat] = {"d": np.array([sign * 3.0, 0.0]), "s": np.zeros(2)}

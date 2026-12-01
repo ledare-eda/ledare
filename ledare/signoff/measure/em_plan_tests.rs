@@ -6,32 +6,44 @@
 //! pool's answers: the pool's entries, the conditions that it plans at, its
 //! first stage's plan and requests, a DC state's stages after it, its
 //! catalog of the stages', its state's bytes, which are the Python's, and
-//! each refusal by its words.
+//! each refusal by its words. One case simulates, `physics_`: an
+//! activity's metered transient of a nested block, by the solver's kernel
+//! (layout_pools_physics_test).
 
 use std::collections::BTreeMap;
 
-use buffa::{Message, MessageField, MessageName};
+use buffa::{EnumValue, Message, MessageField, MessageName};
+use circuit_rust_proto::ledare::{Package, Pulse, SourceValue, device, module, source_value};
 use dc_terminals_rust_proto::ledare::DcTerminalsState;
 use dc_terminals_rust_proto::ledare::dc_terminals_state::{TerminalCurrents, TerminalVolts};
 use descriptor_answers_rust_proto::ledare::DescriptorAnswers;
+use estimate_part_rust_proto::ledare::EstimatePart;
 use preparation_rust_proto::ledare::spec::{
     Preparation, PreparedInvocation, PreparedSession, WorkflowState,
 };
+use quantity_rust_proto::ledare::Quantity;
+use raw_plot::Vector;
 use sha2::{Digest, Sha256};
-use signoff_measure::extract::Analysis;
+use signoff_measure::extract::{Analysis, metered_currents};
 use signoff_measure::hooks::{condition_proto, conditions_of};
 use signoff_measure::transform::held_devices;
 use signoff_prepared::{
-    Cells, Fault, Measurement, Next, Simulation, Stage, Start, last_stage, plan_stage,
+    Cells, Fault, Measurement, Next, Simulation, Stage, Start, data_of, decoded, last_stage,
+    plan_stage,
 };
 use signoff_readings::{Class, Failure, Raised};
 use spec_decode::results::Results;
 use spec_fixtures::compile;
 
-use super::{EXCEEDED, Electromigration, catalog, conditions, state_bytes, workflow};
+use super::{
+    EXCEEDED, Electromigration, Period, catalog, conditions, metered_transient, state_bytes,
+    workflow,
+};
 use crate::layout_pool::{Catalog, Entry, Measure, Measuring};
-use crate::pools_testing::{Fixed, Scratch, given, operating_point, write_result};
-use crate::testing::{analysis, fed, mirror};
+use crate::pools_testing::{
+    Fixed, Scratch, gf180, given, operating_point, runfile, runfile_path, write_result,
+};
+use crate::testing::{analysis, fed, mirror, nested, pulsed};
 
 /// The conditions of the mirror's use, 125 °C at the nominal supply, the
 /// first `most` of them.
@@ -603,4 +615,238 @@ fn a_states_bytes_are_the_pythons() {
     let kept = workflow(&state);
     assert_eq!(kept.type_name, "ledare.DcTerminalsState");
     assert_eq!(kept.payload, python);
+}
+
+/// A measurement of one stage, `bench/0`, that simulates `0` and ends, as
+/// an activity's entry does (`Start::Once`).
+struct Once(Vec<Simulation>);
+
+impl Measurement for Once {
+    fn ids(&self) -> Vec<String> {
+        vec!["bench/0".to_string()]
+    }
+
+    fn max_stages(&self, _: &str) -> u32 {
+        1
+    }
+
+    fn type_name(&self) -> &str {
+        DcTerminalsState::FULL_NAME
+    }
+
+    fn start(&self, _: &str) -> Result<Start, Fault> {
+        Ok(Start::Once(self.0.clone()))
+    }
+
+    fn advance(&self, _: &str, _: &WorkflowState, _: Vec<Vec<Analysis>>) -> Result<Next, Fault> {
+        unreachable!("one stage")
+    }
+}
+
+/// testing.rs's `pulsed`, its IIN the pulse of operating_point_test.py's
+/// `_pulsed`: 10 uA from 1 ns for 6 ns, its edges 0.1 ns, every 20 ns.
+fn pulsing() -> Package {
+    let mut bench = pulsed(false);
+    let top = bench.top.clone();
+    let module = bench
+        .modules
+        .iter_mut()
+        .find(|m| m.name == top)
+        .expect("the testbench");
+    let Some(module::Body::Netlist(netlist)) = &mut module.body else {
+        panic!("the testbench's netlist")
+    };
+    let iin = netlist
+        .devices
+        .iter_mut()
+        .find(|d| d.name == "IIN")
+        .expect("IIN");
+    let Some(device::Kind::CurrentSource(source)) = &mut iin.kind else {
+        panic!("IIN a current source")
+    };
+    source.value = MessageField::some(SourceValue {
+        transient: Some(source_value::Transient::Pulse(Box::new(Pulse {
+            initial: 0.0,
+            pulsed: 10e-6,
+            delay_s: 1e-9,
+            rise_s: 0.1e-9,
+            fall_s: 0.1e-9,
+            width_s: 6e-9,
+            period_s: 20e-9,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    bench
+}
+
+/// A real vector's values.
+fn reals_of(vector: Vector) -> Vec<f64> {
+    match vector {
+        Vector::Real(values) => values,
+        Vector::Complex(_) => panic!("a real vector"),
+    }
+}
+
+/// `ys` of `xs`, ascending, at `x`, linearly between the two about it
+/// (numpy's `interp`).
+fn interpolated(x: f64, xs: &[f64], ys: &[f64]) -> f64 {
+    let after = xs.partition_point(|&at| at <= x);
+    if after == 0 {
+        return ys[0];
+    }
+    if after == xs.len() {
+        return ys[xs.len() - 1];
+    }
+    let (x0, x1) = (xs[after - 1], xs[after]);
+    ys[after - 1] + (ys[after] - ys[after - 1]) * (x - x0) / (x1 - x0)
+}
+
+/// Replaces operating_point_test.py's `MeteredTest.test_a_transient_of_the_
+/// devices_placed_in_the_bench`, which the Python's activities simulated
+/// alike: the nested stack's devices, at both levels of its hierarchy, in
+/// a metered copy of the pulsed bench, as an activity's entry simulates it
+/// (`metered_transient`), and the bench itself, saving the net inside the
+/// block, planned into one stage's requests (`plan_stage`), each simulated
+/// by the solver's kernel on Ledare's copy of gf180mcuD's models, as a
+/// `LedareSimulate` action runs it, and read as the readings read them
+/// (`data_of`, each session held to its read-back of the stress). Each
+/// device's terminals' currents add up to nothing over the transient;
+/// settled within the pulse, M1 and M2 each carry its 10 uA; and the
+/// metered copy's net inside the block is where the bench's own transient
+/// puts it.
+#[test]
+fn physics_a_metered_transient_of_a_nested_block() {
+    let pdk = gf180();
+    let dut = nested();
+    let bench = pulsing();
+    let condition = planned_at(1).remove(0);
+    let seconds = |value: f64| Quantity {
+        value: Some(value),
+        unit: Some("s".to_string()),
+        ..Default::default()
+    };
+    let period = Period {
+        fixture: compile::Fixture {
+            testbench: MessageField::some(bench.clone()),
+            ..Default::default()
+        },
+        transient: compile::Analysis {
+            kind: Some(compile::analysis::Kind::Tran(Box::new(compile::Tran {
+                step: MessageField::some(seconds(10e-12)),
+                stop: MessageField::some(seconds(9e-9)),
+                max_step: MessageField::some(seconds(20e-12)),
+                method: EnumValue::from(compile::tran::Method::TRAPEZOIDAL),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+        start_s: 0.0,
+        stop_s: 9e-9,
+    };
+    let metered = metered_transient(&period, &dut, &condition, false).expect("the metered copy");
+    let plain = Simulation {
+        fixture: period.fixture.clone(),
+        condition: condition_proto(&condition),
+        plan: compile::Simulation {
+            analyses: vec![period.transient.clone()],
+            probes: vec!["DUT.X1.mid".to_string()],
+            ..Default::default()
+        },
+    };
+    let coefficients: EstimatePart =
+        decoded(&runfile("GF180MCUD_STRESS_COEFFICIENTS")).expect("the coefficients");
+    let cells = Cells(Some(
+        signoff_prepared::cells(&pdk, &[coefficients]).expect("the cells"),
+    ));
+    let stage = plan_stage(
+        &Once(vec![metered, plain]),
+        "pool",
+        &pdk,
+        None,
+        &mut Results::new(Vec::new(), Vec::new(), &[]),
+        &cells,
+        1,
+    )
+    .expect("the stage");
+    let scratch = Scratch::new("metered");
+    let results = scratch.0.join("results");
+    std::fs::create_dir_all(&results).expect("the results' directory");
+    for (digest, request) in &stage.requests {
+        let path = scratch.0.join(format!("{digest}.request.binpb"));
+        std::fs::write(&path, request).expect("the request");
+        let output = std::process::Command::new(runfile_path("KERNEL"))
+            .arg(format!("--request={}", path.display()))
+            .arg(format!(
+                "--output={}",
+                results.join(format!("{digest}.binpb")).display()
+            ))
+            .arg(format!(
+                "--model-root={}",
+                runfile_path("GF180MCUD_MODELS").display()
+            ))
+            .arg("--timeout-s=600")
+            .output()
+            .expect("the kernel");
+        assert!(
+            output.status.success(),
+            "the kernel of {digest}: {}: {}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    let sessions = data_of(
+        &stage.plan.invocations[0],
+        &mut Results::new(vec![results], Vec::new(), &[]),
+        &cells,
+    )
+    .expect("the sessions");
+    let [metered, plain] = [&sessions[0][0], &sessions[1][0]];
+    let currents = metered_currents(&bench, &dut, metered).expect("the currents");
+    assert_eq!(
+        currents.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["XX1.M1", "XX1.M2"]
+    );
+    for (device, terminals) in currents.iter() {
+        let mut names: Vec<&str> = terminals.keys().map(String::as_str).collect();
+        names.sort_unstable();
+        assert_eq!(names, ["b", "d", "g", "s"], "{device}");
+        let points = terminals.values().next().map_or(0, Vec::len);
+        assert!(points > 0, "{device}");
+        for point in 0..points {
+            let total: f64 = terminals.values().map(|values| values[point]).sum();
+            assert!(total.abs() < 1e-12, "{device} at {point}: {total}");
+        }
+    }
+    let t = metered.x().expect("the times");
+    // Settled within the pulse, the diode-connected M1 carries it all, and
+    // M2 the same, through mid.
+    let settled = t.partition_point(|&at| at < 6.5e-9);
+    for name in ["XX1.M1", "XX1.M2"] {
+        let drain = currents
+            .get(&name.to_string())
+            .and_then(|terminals| terminals.get(&"d".to_string()))
+            .expect("the drain's current")[settled];
+        assert!((drain - 10e-6).abs() <= 0.1e-6, "{name}: {drain}");
+    }
+    let inside = reals_of(
+        plain
+            .v("mid", &["DUT".to_string(), "X1".to_string()])
+            .expect("the plain bench's mid"),
+    );
+    let plain_t = plain.x().expect("the plain bench's times");
+    let mid = reals_of(
+        metered
+            .v("DUT.X1.mid", &[])
+            .expect("the metered copy's mid"),
+    );
+    assert_eq!(mid.len(), t.len());
+    for (k, &at) in t.iter().enumerate() {
+        let expected = interpolated(at, &plain_t, &inside);
+        assert!(
+            (mid[k] - expected).abs() <= 2e-3 + 1e-7 * expected.abs(),
+            "at {at}: {} where the bench's is {expected}",
+            mid[k]
+        );
+    }
 }
