@@ -1,0 +1,4 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+| Spec: OK | Worst 0.52 of its limit |

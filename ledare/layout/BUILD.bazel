@@ -789,12 +789,12 @@ py_test(
     # And what the schematic front ends' fixtures render, whose diagnostics
     # the test normalises as a golden entry's error (`failed`).
     data = stick_data(_BLOCK_GOLDEN, ":block_golden_descriptors") + [
-        "//ledare/schematic/format:declare_fixtures_golden.txt",
-        "//ledare/schematic/procedural:fixtures_golden.txt",
+        "//ledare/schematic/format:declare_fixtures_golden.commented.txt",
+        "//ledare/schematic/procedural:fixtures_golden.commented.txt",
     ],
     env = {
-        "DECLARE_FIXTURES_GOLDEN": "$(rlocationpath //ledare/schematic/format:declare_fixtures_golden.txt)",
-        "SCRIPT_FIXTURES_GOLDEN": "$(rlocationpath //ledare/schematic/procedural:fixtures_golden.txt)",
+        "DECLARE_FIXTURES_GOLDEN": "$(rlocationpath //ledare/schematic/format:declare_fixtures_golden.commented.txt)",
+        "SCRIPT_FIXTURES_GOLDEN": "$(rlocationpath //ledare/schematic/procedural:fixtures_golden.commented.txt)",
     },
     deps = [
         ":block_golden",

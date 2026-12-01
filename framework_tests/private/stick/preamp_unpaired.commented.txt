@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 # What preamp.stk's symmetry statements list, the points that none gives an image and the free ends that none places, in the variants that pass, as stick_diagrams_test writes them.
 preamp.stk:41:74: the free end of a wire on "inn" on `i2` is placed by no symmetry statement: the statement at line 120 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in preamp on gf180mcuD)
                 i2 := track(wire("inp", inp_left, inp_step), wire("inn", end(), inn_right)),

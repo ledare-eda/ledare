@@ -669,10 +669,10 @@ drew, their centroids, dummies, pins and the m3 over the sources' gates, and
 checks that the diagram refuses other finger counts. `framework_tests` tests
 Ledare on the diagram (`current_dac_stick_test`), draws and checks it in the
 stick harness (`stick_current_dac_check_test_<pdk>`), pins the points that its
-symmetry statement leaves without an image (`stick/current_dac_unpaired.txt`),
-and pins its layout at twice the units' and the switches' lengths, which it
-draws, and at other finger counts, which it refuses
-(`current_dac_size_variants_golden`).
+symmetry statement leaves without an image
+(`stick/current_dac_unpaired.commented.txt`), and pins its layout at twice the
+units' and the switches' lengths, which it draws, and at other finger counts,
+which it refuses (`current_dac_size_variants_golden`).
 
 The layout runs through DRC, LVS, extraction, matching and the selected spec
 tests in a sweep of the parameter files' design, whose report the

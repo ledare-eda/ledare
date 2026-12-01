@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 # What miller_ota.stk's symmetry statements list, the points that none gives an image and the free ends that none places, in the variants that pass, as stick_diagrams_test writes them.
 miller_ota.stk:45:81: the free end of a wire on "inn" on `t_inp_inn` is placed by no symmetry statement: the statement at line 120 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in miller_ota on gf180mcuD)
                 t_inp_inn := track(wire("inp", inp_left, inp_step), wire("inn", end(), inn_right)),

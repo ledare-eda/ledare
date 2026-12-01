@@ -11,10 +11,12 @@ package(
     default_visibility = ["//ledare:users"],
 )
 
+_GOLDEN_SPDX = "//tools/lint:gpl_3_golden_spdx"
+
 # What the declare fixtures render, which the golden tests' normalisation
 # reads as a drawn schematic's diagnostics (ledare/layout/block_golden_test.py, `failed`).
 exports_files(
-    ["declare_fixtures_golden.txt"],
+    ["declare_fixtures_golden.commented.txt"],
     visibility = ["//ledare/layout:__pkg__"],
 )
 
@@ -146,7 +148,7 @@ rust_test(
 
 # The fixtures, each read against format_test.proto's parameters: what each
 # prints, or each rule of reading that it breaks, with its diagnostics at
-# their places, as fixtures_golden.txt holds them. After a change that is
+# their places, as fixtures_golden.commented.txt holds them. After a change that is
 # meant to change them, update the golden file with
 # `bazel run //ledare/schematic/format:fixtures_test -- --update`.
 rust_test(
@@ -155,12 +157,14 @@ rust_test(
     srcs = ["fixtures_test.rs"],
     args = [
         "--descriptors=$(rlocationpath :format_test_descriptors)",
-        "--golden=$(rlocationpath fixtures_golden.txt)",
+        "--golden=$(rlocationpath fixtures_golden.commented.txt)",
     ] + ["$(rlocationpath %s)" % fixture for fixture in glob(["fixtures/*.schi"])],
+    compile_data = [_GOLDEN_SPDX],
     data = [
-        "fixtures_golden.txt",
+        "fixtures_golden.commented.txt",
         ":format_test_descriptors",
     ] + glob(["fixtures/*.schi"]),
+    rustc_env = {"SPDX_HEADER": "$(execpath %s)" % _GOLDEN_SPDX},
     use_libtest_harness = False,
     deps = [
         ":format",
@@ -244,7 +248,7 @@ genrule(
 # declare_fixtures/parameters.txtpb or its own parameters beside it, and in
 # each further variant of its own, and the child `leg`: its declarations, as
 # the scripts' host's `describe` writes them, or each error at its place, as
-# declare_fixtures_golden.txt holds them. After a change that is meant to
+# declare_fixtures_golden.commented.txt holds them. After a change that is meant to
 # change them, update the golden file with
 # `bazel run //ledare/schematic/format:declare_fixtures_test -- --update`.
 rust_test(
@@ -255,7 +259,7 @@ rust_test(
         "--descriptors=$(rlocationpath :format_test_descriptors)",
         "--parameters=$(rlocationpath declare_fixtures/parameters.binpb)",
         "--leg=$(rlocationpath declare_fixtures/children/leg.binpb)",
-        "--golden=$(rlocationpath declare_fixtures_golden.txt)",
+        "--golden=$(rlocationpath declare_fixtures_golden.commented.txt)",
     ] + [
         "$(rlocationpath %s):$(rlocationpath %s)" % (
             fixture,
@@ -268,11 +272,13 @@ rust_test(
         for variant in _PARAMETERS
         if variant.startswith(fixture.removesuffix(".schi") + ".")
     ],
+    compile_data = [_GOLDEN_SPDX],
     data = [
         "declare_fixtures/children/leg.binpb",
-        "declare_fixtures_golden.txt",
+        "declare_fixtures_golden.commented.txt",
         ":format_test_descriptors",
     ] + glob(["declare_fixtures/*.schi"]) + [path + ".binpb" for path in _PARAMETERS],
+    rustc_env = {"SPDX_HEADER": "$(execpath %s)" % _GOLDEN_SPDX},
     use_libtest_harness = False,
     deps = [
         ":format",

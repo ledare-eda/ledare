@@ -13,7 +13,7 @@
 //! name starts with the prefix of `--cells` on that flag's PDK, with its
 //! circuit, the
 //! cells of the blocks that the circuit places, which its rows of cells
-//! place, and its parameters; and compares what comes of each with fixtures_golden.txt:
+//! place, and its parameters; and compares what comes of each with fixtures_golden.commented.txt:
 //! its outputs as `describe` writes them, or each error rendered at its
 //! place. Of the provenance of the placed rows' objects, which the host
 //! writes of every one, the file holds each row's bound and the objects
@@ -324,9 +324,10 @@ fn main() -> ExitCode {
         },
     );
     fixtures.sort();
-    let mut actual = String::from(
-        "# What each fixture of fixtures/ gives, or its errors, as fixtures_test writes it.\n",
-    );
+    let mut actual = String::from(concat!(
+        include_str!(env!("SPDX_HEADER")),
+        "# What each fixture of fixtures/ gives, or its errors, as fixtures_test writes it.\n"
+    ));
     for fixture in &fixtures {
         let (script, parameters) = match fixture.split_once(':') {
             Some((script, parameters)) => (script, parameters.to_string()),

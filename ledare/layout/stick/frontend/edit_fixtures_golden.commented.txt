@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 # What each case of edit_fixtures/ edits to, as edit_fixtures_test writes it.
 
 == channel.stk: move t_outp --above=t_outn

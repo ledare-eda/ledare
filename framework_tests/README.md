@@ -70,7 +70,7 @@ What belongs here, for any block:
   PDKs, which print back to themselves and pass every check in each declared
   variant of their blocks, against each variant's circuit from its schematic,
   and the points that their symmetry statements leave without an image, which
-  `stick/<block>_unpaired.txt` pins (`stick_diagrams_test`;
+  `stick/<block>_unpaired.commented.txt` pins (`stick_diagrams_test`;
   docs/proposals/done/stick.md, "Steps"); and each drawn from its diagram in
   those variants by the harness (stick_layouts.py): its rows placed from the
   declarations that Stick's expansion writes of it after the statements that

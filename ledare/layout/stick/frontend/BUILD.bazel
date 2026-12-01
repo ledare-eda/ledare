@@ -11,6 +11,8 @@ package(
     default_visibility = ["//ledare:users"],
 )
 
+_GOLDEN_SPDX = "//tools/lint:gpl_3_golden_spdx"
+
 # Stick's front end: reads a stick diagram and prints one, evaluates its
 # formulas in a variant, and checks it there (proposals/done/stick.md, "The
 # front end"). Its formulas are the crate `formulas`'
@@ -89,7 +91,7 @@ rust_test(
 
 # Ledare's fixtures, each read against stick_test.proto's parameters on
 # both PDKs: what each prints, or each rule of reading that it breaks, with
-# its diagnostics at their places, as fixtures_golden.txt holds them. After
+# its diagnostics at their places, as fixtures_golden.commented.txt holds them. After
 # a change that is meant to change them, update the golden file with
 # `bazel run //ledare/layout/stick/frontend:fixtures_test -- --update`.
 rust_test(
@@ -98,12 +100,14 @@ rust_test(
     srcs = ["fixtures_test.rs"],
     args = [
         "--descriptors=$(rlocationpath :stick_test_descriptors)",
-        "--golden=$(rlocationpath fixtures_golden.txt)",
+        "--golden=$(rlocationpath fixtures_golden.commented.txt)",
     ] + ["$(rlocationpath %s)" % fixture for fixture in glob(["fixtures/*.stk"])],
+    compile_data = [_GOLDEN_SPDX],
     data = [
-        "fixtures_golden.txt",
+        "fixtures_golden.commented.txt",
         ":stick_test_descriptors",
     ] + glob(["fixtures/*.stk"]),
+    rustc_env = {"SPDX_HEADER": "$(execpath %s)" % _GOLDEN_SPDX},
     use_libtest_harness = False,
     deps = [
         ":stick_frontend",
@@ -137,7 +141,7 @@ _VARIANT_FIXTURES = [fixture.removesuffix(".stk") for fixture in glob(["variant_
 # Ledare's variant fixtures, each evaluated in its variant, its parameters
 # and each of gf180mcuD and sky130A: each formula's value, or each formula
 # that fails, with its diagnostic at its place, as
-# variant_fixtures_golden.txt holds them. After a change that is meant to
+# variant_fixtures_golden.commented.txt holds them. After a change that is meant to
 # change them, update the golden file with
 # `bazel run //ledare/layout/stick/frontend:variant_fixtures_test -- --update`.
 rust_test(
@@ -146,15 +150,17 @@ rust_test(
     srcs = ["variant_fixtures_test.rs"],
     args = [
         "--descriptors=$(rlocationpath :stick_test_descriptors)",
-        "--golden=$(rlocationpath variant_fixtures_golden.txt)",
+        "--golden=$(rlocationpath variant_fixtures_golden.commented.txt)",
     ] + [
         "$(rlocationpath %s.stk):$(rlocationpath %s.binpb)" % (fixture, fixture)
         for fixture in _VARIANT_FIXTURES
     ],
+    compile_data = [_GOLDEN_SPDX],
     data = [
-        "variant_fixtures_golden.txt",
+        "variant_fixtures_golden.commented.txt",
         ":stick_test_descriptors",
     ] + glob(["variant_fixtures/*.stk"]) + [fixture + ".binpb" for fixture in _VARIANT_FIXTURES],
+    rustc_env = {"SPDX_HEADER": "$(execpath %s)" % _GOLDEN_SPDX},
     use_libtest_harness = False,
     deps = [
         ":stick_frontend",
@@ -366,7 +372,7 @@ _DIODES_BLOCK = ":$(rlocationpath check_fixtures/diodes_circuit.binpb):$(rlocati
 # check_fixtures/diodes_circuit.txtpb for a row of a diode's: each
 # check that it fails, with its diagnostics at their places, or the points
 # that its symmetry statements leave without an image, as
-# check_fixtures_golden.txt holds them. After a change that is meant to
+# check_fixtures_golden.commented.txt holds them. After a change that is meant to
 # change them, update the golden file with
 # `bazel run //ledare/layout/stick/frontend:check_fixtures_test -- --update`.
 rust_test(
@@ -379,7 +385,7 @@ rust_test(
         "--circuit=$(rlocationpath check_fixtures/circuit.binpb)",
         "--images=$(rlocationpath check_fixtures/net_images.binpb)",
         "--pdk=$(rlocationpath check_fixtures/pdk.binpb)",
-        "--golden=$(rlocationpath check_fixtures_golden.txt)",
+        "--golden=$(rlocationpath check_fixtures_golden.commented.txt)",
     ] + [
         "$(rlocationpath %s.stk):$(rlocationpath %s.binpb)" % (fixture, fixture) +
         _SUBCELL_BLOCK_ARGS.get(
@@ -390,6 +396,7 @@ rust_test(
         )
         for fixture in _CHECK_FIXTURES
     ],
+    compile_data = [_GOLDEN_SPDX],
     data = [
         "check_fixtures/cells_circuit.binpb",
         "check_fixtures/cells_net_images.binpb",
@@ -398,13 +405,14 @@ rust_test(
         "check_fixtures/empty_net_images.binpb",
         "check_fixtures/net_images.binpb",
         "check_fixtures/pdk.binpb",
-        "check_fixtures_golden.txt",
+        "check_fixtures_golden.commented.txt",
         ":pdk_descriptors",
         ":stick_test_descriptors",
     ] + glob(["check_fixtures/*.stk"]) + [fixture + ".binpb" for fixture in _CHECK_FIXTURES] + [
         "check_fixtures/%s_circuit.binpb" % block
         for block in _SUBCELL_IMAGES
     ],
+    rustc_env = {"SPDX_HEADER": "$(execpath %s)" % _GOLDEN_SPDX},
     use_libtest_harness = False,
     deps = [
         ":stick_frontend",
@@ -639,7 +647,7 @@ _EDIT_CASES = {
 # Ledare's edit fixtures, each case made and checked in the fixtures'
 # variant on gf180mcuD and sky130A, a diagram of the check fixtures' block:
 # the lines that it changes, or each refusal with its diagnostics at their
-# places, as edit_fixtures_golden.txt holds them. After a change that is
+# places, as edit_fixtures_golden.commented.txt holds them. After a change that is
 # meant to change them, update the golden file with
 # `bazel run //ledare/layout/stick/frontend:edit_fixtures_test -- --update`.
 rust_test(
@@ -652,7 +660,7 @@ rust_test(
         "--circuit=$(rlocationpath check_fixtures/circuit.binpb)",
         "--images=$(rlocationpath check_fixtures/net_images.binpb)",
         "--pdk=$(rlocationpath check_fixtures/pdk.binpb)",
-        "--golden=$(rlocationpath edit_fixtures_golden.txt)",
+        "--golden=$(rlocationpath edit_fixtures_golden.commented.txt)",
     ] + [
         # In single quotes, as test arguments are tokenized as a shell does.
         "'$(rlocationpath edit_fixtures/%s.stk):$(rlocationpath edit_fixtures/parameters.binpb)%s:%s'" % (
@@ -666,6 +674,7 @@ rust_test(
         for fixture, cases in _EDIT_CASES.items()
         for case in cases
     ],
+    compile_data = [_GOLDEN_SPDX],
     data = [
         "check_fixtures/circuit.binpb",
         "check_fixtures/load_circuit.binpb",
@@ -673,10 +682,11 @@ rust_test(
         "check_fixtures/ota_circuit.binpb",
         "check_fixtures/pdk.binpb",
         "edit_fixtures/parameters.binpb",
-        "edit_fixtures_golden.txt",
+        "edit_fixtures_golden.commented.txt",
         ":pdk_descriptors",
         ":stick_test_descriptors",
     ] + ["edit_fixtures/%s.stk" % fixture for fixture in _EDIT_CASES],
+    rustc_env = {"SPDX_HEADER": "$(execpath %s)" % _GOLDEN_SPDX},
     use_libtest_harness = False,
     deps = [
         ":stick_frontend",

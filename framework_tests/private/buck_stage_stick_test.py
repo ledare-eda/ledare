@@ -32,7 +32,7 @@ stick_expansions_golden, the cells that the harness lowers, with DRC and
 LVS, by stick_buck_stage_check_test_<pdk>, the expansions and declarations
 of the build's actions by stick_chain_test, the points that its symmetry
 statements leave without an image, none as it states no symmetry, by
-stick_diagrams_test (stick/buck_stage_unpaired.txt), its layout's cells by
+stick_diagrams_test (stick/buck_stage_unpaired.commented.txt), its layout's cells by
 the block's own golden, and the voltage check's holding of its statement of
 MN's drain by buck_stage_forward_bias_test.
 

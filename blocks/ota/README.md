@@ -44,9 +44,9 @@ mirrors the bias current fed into `ibias` through the diode-connected M6,
   that they drew hold every finger and a pin of each port; the layout golden
   (`golden/`) pins what they draw from the parameters, and `framework_tests`
   what it draws at other sizes (`ota_size_variants_golden`), the points that its
-  symmetry statement leaves without an image (`stick/ota_unpaired.txt`) and, in
-  `ota_stick_test.py`, its rows and pins, its symmetry, its techniques and its
-  labels renamed.
+  symmetry statement leaves without an image
+  (`stick/ota_unpaired.commented.txt`) and, in `ota_stick_test.py`, its rows and
+  pins, its symmetry, its techniques and its labels renamed.
 - `ota.spec`: with the bias current of the parameters (10 µA), a 1 pF load and
   the inputs at half the supply, over corners and temperatures (-40, 27 and 125
   °C): DC gain, the unity-gain frequency and phase margin of the follower's own
@@ -71,8 +71,9 @@ mirrors the bias current fed into `ibias` through the diode-connected M6,
   `ota_layout_test.py` checks its cells too; `framework_tests` holds what it
   draws at other sizes (`ota_low_offset_size_variants_golden`), the points that
   its symmetry statements leave without an image
-  (`stick/ota_low_offset_unpaired.txt`) and, in `ota_low_offset_stick_test.py`,
-  its rows and pins, its techniques and its labels renamed.
+  (`stick/ota_low_offset_unpaired.commented.txt`) and, in
+  `ota_low_offset_stick_test.py`, its rows and pins, its techniques and its
+  labels renamed.
 
 Both PDKs use the same sizes; the parameter files say why. The offset without
 mismatch is the follower's error from the OTA's finite gain and the difference
@@ -141,10 +142,10 @@ that joins a port elsewhere needs the diagram to export it there.
 Its frame's `mirror_x`, which pairs `x` with `out` and `inp` with `inn`, `x`'s
 column with `out`'s and the tail's column with itself, leaves only the diode,
 `x`'s run on to it and the output's pin without an image, which
-`framework_tests/private/stick/ota_unpaired.txt` pins. `clear(load)` and
-`clear(pair)` keep the pair's and the load's rows clear of other nets' metal,
-which the front end checks in the diagram and `finish` in the drawn cell. `x`'s
-and `out`'s vias keep one cut (`single_cuts`), which its exceptions file's
+`framework_tests/private/stick/ota_unpaired.commented.txt` pins. `clear(load)`
+and `clear(pair)` keep the pair's and the load's rows clear of other nets'
+metal, which the front end checks in the diagram and `finish` in the drawn cell.
+`x`'s and `out`'s vias keep one cut (`single_cuts`), which its exceptions file's
 `redundant_cuts` declines say why of: two made the cell 520 nm taller on
 gf180mcuD, as the diagram drew it before the lowering kept the room of DMF.5's
 end pads, and make the fast OTA's on sky130A 320 nm, for no rule that the
@@ -769,8 +770,8 @@ pair's drains couple about 36 % more to the tail (0.52 against 0.38 fF a
 finger); the spec after layout doesn't move.
 
 Its symmetry statements leave 18 points without an image
-(`framework_tests/private/stick/ota_low_offset_unpaired.txt`), where the
-picture's `Expansion.asymmetric` listed 5: the same asymmetry, read at each
+(`framework_tests/private/stick/ota_low_offset_unpaired.commented.txt`), where
+the picture's `Expansion.asymmetric` listed 5: the same asymmetry, read at each
 join. The picture listed X's and O's landings at the ends of the load's upper
 row's and the pair's lower row's tracks and `out`'s pin; the diagram lists each
 channel's two tracks' contacts and landings, which `mirror_x` takes to the other

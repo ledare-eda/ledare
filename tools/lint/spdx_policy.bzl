@@ -15,7 +15,7 @@ SPDX_DIRECTORIES = {
 
 SPDX_STYLES = {
     "doubleslash": ["c", "cc", "cjs", "cpp", "h", "hh", "hpp", "js", "mjs", "proto", "rs", "ts"],
-    "script": ["bazel", "bench", "bzl", "py", "pyi", "schi", "sh", "sh.tpl", "spec", "star", "stk", "stkexp", "txtpb"],
+    "script": ["bazel", "bench", "bzl", "commented.txt", "py", "pyi", "schi", "sh", "sh.tpl", "spec", "star", "stk", "stkexp", "txtpb"],
     "slashstar": ["css", "h.in"],
     "spice": ["spice"],
     "xml": ["html", "lyp", "md"],

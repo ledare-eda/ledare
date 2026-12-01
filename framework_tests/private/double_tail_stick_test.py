@@ -22,7 +22,7 @@ without, as a variant that clears `dummy_switches` draws it:
 What it says elsewhere is held elsewhere: the points that its symmetry
 statements leave without an image, the crossing's vias on N and P, as the
 pictures' `Expansion.asymmetric` listed them, and the ends of W's pin, by
-stick_diagrams_test (stick/double_tail_unpaired.txt); its routing as
+stick_diagrams_test (stick/double_tail_unpaired.commented.txt); its routing as
 expanded, its orders among it, by stick_expansions_golden; the cell that
 the harness lowers, with DRC and LVS, by stick_double_tail_check_test_*;
 the expansions and declarations of the build's actions by

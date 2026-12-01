@@ -9,7 +9,7 @@
 //! `--fails` names, where the test holds that the diagram fails with that
 //! diagnostic alone. It pins the points that each diagram's symmetry
 //! statements leave without an image, merged across the variants, to the
-//! diagram's golden file, `stick/<block>_unpaired.txt`, as a block's picture
+//! diagram's golden file, `stick/<block>_unpaired.commented.txt`, as a block's picture
 //! test pins `Expansion.asymmetric`.
 //!
 //! Its arguments:
@@ -199,9 +199,10 @@ fn check(inputs: &Inputs, arg: &str) -> (String, bool) {
     // The unpaired points, merged across the variants, against the golden
     // file.
     let actual: String = std::iter::once(format!(
-        "# What {name}'s symmetry statements list, the points that none gives an image \
+        "{}# What {name}'s symmetry statements list, the points that none gives an image \
          and the free ends that none places, in the variants that pass, as \
-         stick_diagrams_test writes them.\n"
+         stick_diagrams_test writes them.\n",
+        include_str!(env!("SPDX_HEADER")),
     ))
     .chain(
         Diagnostic::merge(unpaired)

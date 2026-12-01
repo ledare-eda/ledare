@@ -31,7 +31,7 @@ declarations of the build's actions by stick_chain_test, its cells at its
 derived gaps against those gaps, its rooms and its orders pinned by
 derived_gaps_test, the points that
 its symmetry statements leave without an image by stick_diagrams_test
-(stick/mirror_bank_unpaired.txt), and its layout's cells, with the orders
+(stick/mirror_bank_unpaired.commented.txt), and its layout's cells, with the orders
 that the lowering completed, by the block's own golden.
 
     mirror_bank_stick_test --diagram=<rlocation> --descriptors=<rlocation>

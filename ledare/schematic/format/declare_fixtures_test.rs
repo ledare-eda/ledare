@@ -6,7 +6,7 @@
 //! of declare_fixtures/parameters.txtpb or the fixture's own beside it, and
 //! in each further variant beside it, `<fixture>.<variant>.txtpb`, with the
 //! child `leg` of declare_fixtures/children/, and compares what comes of it
-//! with declare_fixtures_golden.txt: the declarations as the scripts'
+//! with declare_fixtures_golden.commented.txt: the declarations as the scripts'
 //! host's `describe` writes them, so that a script's and a drawn
 //! schematic's read alike, or each error rendered at its place.
 //!
@@ -102,10 +102,11 @@ fn main() -> ExitCode {
     let leg = Package::decode_from_slice(&read(&flag("--leg"))).expect("a child's package");
     let children = BTreeMap::from([("leg".to_string(), leg)]);
     fixtures.sort();
-    let mut actual = String::from(
+    let mut actual = String::from(concat!(
+        include_str!(env!("SPDX_HEADER")),
         "# What each fixture of declare_fixtures/ declares, or its errors, as \
-         declare_fixtures_test writes it.\n",
-    );
+         declare_fixtures_test writes it.\n"
+    ));
     for fixture in &fixtures {
         let (file, parameters) = match fixture.split_once(':') {
             Some((file, parameters)) => (file, parameters.to_string()),

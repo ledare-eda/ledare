@@ -4,7 +4,7 @@
 //! Makes each case of Ledare's edit fixtures (edit_fixtures/*.stk), a
 //! sequence of track edits, as `stick_frontend::edit` makes it, checked in
 //! the fixture's variant on gf180mcuD and sky130A, and compares what comes of
-//! it with edit_fixtures_golden.txt: the lines that the edits change, or
+//! it with edit_fixtures_golden.commented.txt: the lines that the edits change, or
 //! each diagnostic of why they are refused, at its place in the text that
 //! the refusing check read. A fixture is a diagram of the check fixtures'
 //! block (check_fixtures/circuit.txtpb, its nets' images and its PDK), in
@@ -184,9 +184,10 @@ fn main() -> ExitCode {
         .expect("the fixtures' block");
     let pdks: Vec<Pdk> = PDKS.iter().map(|pdk| Pdk::new(*pdk)).collect();
     let schema = Schema::new(&pool, PARAMETERS, &pdks).expect("the fixtures' schema");
-    let mut actual = String::from(
-        "# What each case of edit_fixtures/ edits to, as edit_fixtures_test writes it.\n",
-    );
+    let mut actual = String::from(concat!(
+        include_str!(env!("SPDX_HEADER")),
+        "# What each case of edit_fixtures/ edits to, as edit_fixtures_test writes it.\n"
+    ));
     for (fixture, parameters, block, written) in &cases {
         let name = Path::new(fixture)
             .file_name()

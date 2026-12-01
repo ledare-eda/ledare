@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 # What current_dac.stk's symmetry statements list, the points that none gives an image and the free ends that none places, in the variants that pass, as stick_diagrams_test writes them.
 current_dac.stk:54:71: "ibias" at `ibias` on `t_ibias_r5` has no image under the symmetry statement at line 149 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
                 t_ibias_r5 := track(wire("ibias", [gate(r5, "ibias"), ibias])),

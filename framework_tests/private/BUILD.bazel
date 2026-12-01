@@ -2434,7 +2434,7 @@ _STICK_FAILURES = {}
 # check in each declared variant of its block, which it resolves as
 # `stick_check` does (proposals/done/stick.md, steps 2 to 4), and that the
 # points that its symmetry statements leave without an image are those that
-# stick/<block>_unpaired.txt pins. After a change that is meant to change
+# stick/<block>_unpaired.commented.txt pins. After a change that is meant to change
 # them, update the golden files with
 # `bazel run //framework_tests/private:stick_diagrams_test -- --update`.
 rust_test(
@@ -2460,15 +2460,16 @@ rust_test(
         )
         for (block, variant, pdk), files in _STICK_VARIANT_FILES.items()
     ] + [
-        "--unpaired=%s:$(rlocationpath stick/%s_unpaired.txt)" % (block, block)
+        "--unpaired=%s:$(rlocationpath stick/%s_unpaired.commented.txt)" % (block, block)
         for block in _STICK_DIAGRAMS
     ] + [
         # In single quotes, as test arguments are tokenized as a shell does.
         "'--fails=%s:%s:%s'" % (variant, pdk, message)
         for (variant, pdk), message in _STICK_FAILURES.items()
     ],
+    compile_data = [_GOLDEN_SPDX],
     data = [_STICK_FILES[block] for block in _STICK_DIAGRAMS] + [
-        "stick/%s_unpaired.txt" % block
+        "stick/%s_unpaired.commented.txt" % block
         for block in _STICK_DIAGRAMS
     ] + [
         ":%s_parameters_descriptors" % block
@@ -2476,6 +2477,7 @@ rust_test(
     ] + [
         "//ledare/layout/stick/frontend:pdk_descriptors",
     ] + depset([f for files in _STICK_VARIANT_FILES.values() for f in files]).to_list(),
+    rustc_env = {"SPDX_HEADER": "$(execpath %s)" % _GOLDEN_SPDX},
     use_libtest_harness = False,
     deps = [
         "//ledare/layout/stick/frontend:stick_frontend",

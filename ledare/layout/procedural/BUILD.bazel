@@ -349,7 +349,7 @@ rust_test(
 # fixtures/diodes.txtpb's parameters, and each whose name starts with
 # `cells_` on sky130A with the DAC's circuit, its children's cells and
 # fixtures/cells.txtpb's parameters: its
-# outputs, or each error at its place, as fixtures_golden.txt holds them; of
+# outputs, or each error at its place, as fixtures_golden.commented.txt holds them; of
 # each whose name starts with `subcells_`, a script with subcells, its plan's
 # files and parts, and what each subcell that places none gives, at a
 # `subcell_depth` of 1, or 2 where it starts with `subcells_nested_`. After a change that is meant to
@@ -362,7 +362,7 @@ rust_test(
     args = [
         "--descriptors=$(rlocationpath :procedural_layout_test_descriptors)",
         "--parameters=$(rlocationpath fixtures/parameters.binpb)",
-        "--golden=$(rlocationpath fixtures_golden.txt)",
+        "--golden=$(rlocationpath fixtures_golden.commented.txt)",
     ] + [
         # gf180mcuD first: the PDK of every fixture but those of each PDK.
         "--pdk=%s:$(rlocationpath //ledare/pdk:%s_descriptor_binpb):$(rlocationpath circuits/%s.binpb)" % (pdk, pdk, pdk)
@@ -385,8 +385,9 @@ rust_test(
         ) if fixture.removesuffix(".stk.star") in _PARAMETERS else "$(rlocationpath %s)" % fixture
         for fixture in glob(["fixtures/*.stk.star"])
     ],
+    compile_data = ["//tools/lint:gpl_3_golden_spdx"],
     data = [
-        "fixtures_golden.txt",
+        "fixtures_golden.commented.txt",
         ":procedural_layout_test_descriptors",
         # The DAC's, but its PDK's descriptor, which each PDK's below is.
     ] + _DAC[:-1] + ["circuits/%s.binpb" % pdk for pdk in PDKS] + [
@@ -396,6 +397,7 @@ rust_test(
         "//ledare/pdk:%s_descriptor_binpb" % pdk
         for pdk in PDKS
     ] + glob(["fixtures/*.stk.star"]) + [path + ".binpb" for path in _PARAMETERS],
+    rustc_env = {"SPDX_HEADER": "$(execpath //tools/lint:gpl_3_golden_spdx)"},
     use_libtest_harness = False,
     deps = [
         ":procedural_layout",

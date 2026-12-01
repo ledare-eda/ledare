@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Finishes each of the finish's fixtures (finish_fixtures/) on each PDK
-//! given, and compares what comes of it with finish_golden.txt: the top
+//! given, and compares what comes of it with finish_golden.commented.txt: the top
 //! module's name, which ends in its content's hash, the images of its
 //! nets and each intent with its source; or each error of the script's
 //! rendered at its place, or at none; or the words of its caller's error.
@@ -223,10 +223,11 @@ fn main() -> ExitCode {
         .collect();
     pdks.sort_by(|a, b| a.name().cmp(b.name()));
     fixtures.sort();
-    let mut actual = String::from(
+    let mut actual = String::from(concat!(
+        include_str!(env!("SPDX_HEADER")),
         "# What the finish makes of each fixture of finish_fixtures/ on each PDK, as\n\
-         # finish_fixtures_test writes it.\n",
-    );
+         # finish_fixtures_test writes it.\n"
+    ));
     for fixture in &fixtures {
         let (path, script) = match fixture.split_once(':') {
             Some((path, script)) => (path, Some(script)),

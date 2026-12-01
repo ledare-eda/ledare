@@ -24,7 +24,7 @@ stick_expansions_golden, the cells that the harness lowers, with DRC and
 LVS, by stick_miller_ota_check_test_<pdk>, the expansions and declarations
 of the build's actions by stick_chain_test, its gaps, rooms and orders by
 derived_gaps_test, the points that its symmetry statements leave without
-an image by stick_diagrams_test (stick/miller_ota_unpaired.txt), its
+an image by stick_diagrams_test (stick/miller_ota_unpaired.commented.txt), its
 frames' gaps, rails and widths by the block's layout test, and its
 layout's cells by the block's own golden.
 

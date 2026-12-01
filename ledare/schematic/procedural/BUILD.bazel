@@ -19,10 +19,12 @@ package(
     default_visibility = ["//ledare:users"],
 )
 
+_GOLDEN_SPDX = "//tools/lint:gpl_3_golden_spdx"
+
 # What the fixtures render, which the golden tests' normalisation reads as a
 # script's diagnostics (ledare/layout/block_golden_test.py, `failed`).
 exports_files(
-    ["fixtures_golden.txt"],
+    ["fixtures_golden.commented.txt"],
     visibility = ["//ledare/layout:__pkg__"],
 )
 
@@ -439,7 +441,7 @@ rust_test(
 
 # The fixtures, each evaluated with fixtures/parameters.txtpb, or its own
 # parameters beside it, and the children `left` and `right`: its
-# declarations, or each error at its place, as fixtures_golden.txt holds
+# declarations, or each error at its place, as fixtures_golden.commented.txt holds
 # them. After a change that is meant to change them, update the golden file
 # with `bazel run //ledare/schematic/procedural:fixtures_test -- --update`.
 rust_test(
@@ -451,7 +453,7 @@ rust_test(
         "--parameters=$(rlocationpath fixtures/parameters.binpb)",
         "--left=$(rlocationpath fixtures/children/left.binpb)",
         "--right=$(rlocationpath fixtures/children/right.binpb)",
-        "--golden=$(rlocationpath fixtures_golden.txt)",
+        "--golden=$(rlocationpath fixtures_golden.commented.txt)",
     ] + [
         "$(rlocationpath %s):$(rlocationpath %s)" % (
             fixture,
@@ -459,12 +461,14 @@ rust_test(
         ) if fixture.removesuffix(".schi.star") in _PARAMETERS else "$(rlocationpath %s)" % fixture
         for fixture in glob(["fixtures/*.schi.star"])
     ],
+    compile_data = [_GOLDEN_SPDX],
     data = [
         "fixtures/children/left.binpb",
         "fixtures/children/right.binpb",
-        "fixtures_golden.txt",
+        "fixtures_golden.commented.txt",
         ":procedural_test_descriptors",
     ] + glob(["fixtures/*.schi.star"]) + [path + ".binpb" for path in _PARAMETERS],
+    rustc_env = {"SPDX_HEADER": "$(execpath %s)" % _GOLDEN_SPDX},
     use_libtest_harness = False,
     deps = [
         ":procedural_schematic",
@@ -560,7 +564,7 @@ _FINISH_SCRIPTS = [
 # `right`, or declarations written by hand, with the script whose places
 # they name where there is one; the finish is given the host's children
 # and finish_fixtures/children/. What it makes of each, or its errors, as
-# finish_golden.txt holds them (finish_fixtures_test.rs). After a change
+# finish_golden.commented.txt holds them (finish_fixtures_test.rs). After a change
 # that is meant to change them, update the golden file with
 # `bazel run //ledare/schematic/procedural:finish_fixtures_test -- --update`.
 rust_test(
@@ -572,7 +576,7 @@ rust_test(
         "--parameters=$(rlocationpath fixtures/parameters.binpb)",
         "--left=$(rlocationpath fixtures/children/left.binpb)",
         "--right=$(rlocationpath fixtures/children/right.binpb)",
-        "--golden=$(rlocationpath finish_golden.txt)",
+        "--golden=$(rlocationpath finish_golden.commented.txt)",
     ] + [
         "--pdk=$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk
         for pdk in PDKS
@@ -589,8 +593,9 @@ rust_test(
         "$(rlocationpath %s.binpb):$(rlocationpath %s.schi.star)" % (path, path) if path + ".schi.star" in glob(["finish_fixtures/*.schi.star"]) else "$(rlocationpath %s.binpb)" % path
         for path in _FINISH_DECLARED
     ],
+    compile_data = [_GOLDEN_SPDX],
     data = [
-        "finish_golden.txt",
+        "finish_golden.commented.txt",
         "fixtures/children/left.binpb",
         "fixtures/children/right.binpb",
         "fixtures/parameters.binpb",
@@ -599,6 +604,7 @@ rust_test(
         path + ".binpb"
         for path in _FINISH_DECLARED + _FINISH_CHILDREN
     ],
+    rustc_env = {"SPDX_HEADER": "$(execpath %s)" % _GOLDEN_SPDX},
     use_libtest_harness = False,
     deps = [
         ":declarations_rust_proto",

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 # What folded_cascode.stk's symmetry statements list, the points that none gives an image and the free ends that none places, in the variants that pass, as stick_diagrams_test writes them.
 folded_cascode.stk:49:17: `out`'s end at the bottom edge has no image under the symmetry statement at line 300 that compares it (in folded_cascode on gf180mcuD)
                 out := column("out", to = ["top", "bottom"], pin = True),

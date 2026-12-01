@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
 # What ota_low_offset.stk's symmetry statements list, the points that none gives an image and the free ends that none places, in the variants that pass, as stick_diagrams_test writes them.
 ota_low_offset.stk:44:47: "out" at `load1`'s contacts of "out" on `out_top` has no image under the symmetry statement at line 129 that compares it (in ota_low_offset on gf180mcuD, ota_low_offset on sky130A)
                 out_top := track(wire("out", [contacts(load1, "out"), out_top_end := via(O)])),

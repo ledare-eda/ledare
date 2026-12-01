@@ -26,7 +26,7 @@ or from a copy changed in memory:
 What it says elsewhere is held elsewhere: the points that its symmetry
 statements leave without an image, none, as its picture's
 `Expansion.asymmetric` had none, by stick_diagrams_test
-(stick/preamp_unpaired.txt); its routing as expanded, its orders among
+(stick/preamp_unpaired.commented.txt); its routing as expanded, its orders among
 it, by stick_expansions_golden; the cell that the harness lowers, with DRC
 and LVS, by stick_preamp_check_test_gf180mcuD; the expansions and
 declarations of the build's actions by stick_chain_test; its cell at its

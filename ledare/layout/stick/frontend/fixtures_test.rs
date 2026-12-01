@@ -3,7 +3,7 @@
 
 //! Reads each of Ledare's fixtures (fixtures/*.stk) against
 //! stick_test.proto's parameters, on gf180mcuD and sky130A, and compares what
-//! comes of it with fixtures_golden.txt: a fixture that reads prints back to
+//! comes of it with fixtures_golden.commented.txt: a fixture that reads prints back to
 //! itself, or the golden file holds the text that it prints; one that
 //! doesn't read has each diagnostic at its place.
 //!
@@ -83,8 +83,10 @@ fn main() -> ExitCode {
     let pdks: Vec<Pdk> = PDKS.iter().map(|pdk| Pdk::new(*pdk)).collect();
     let schema = Schema::new(&pool, PARAMETERS, &pdks).expect("the fixtures' schema");
     fixtures.sort();
-    let mut actual =
-        String::from("# What each fixture of fixtures/ reads to, as fixtures_test writes it.\n");
+    let mut actual = String::from(concat!(
+        include_str!(env!("SPDX_HEADER")),
+        "# What each fixture of fixtures/ reads to, as fixtures_test writes it.\n"
+    ));
     for fixture in &fixtures {
         let name = Path::new(fixture)
             .file_name()
