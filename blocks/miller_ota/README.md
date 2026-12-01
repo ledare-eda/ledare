@@ -306,12 +306,15 @@ stress, the pair and the mirror in single mirrored rows), at up to 1.95 V, on
 2026-11-26. Since 2026-12-01 the adopted layout is the quads' (see
 [The common-centroid quads](#the-common-centroid-quads); CC two units of 16.4 ×
 11.51 µm, 1211 µm²), measured by the spec's own conditions, with typical
-passives, but not through the passive-corner sweep again: after layout the gain
-at the output's low end is 54.66 dB against 54.19 dB, the unity-gain frequency
-82.73 MHz, the phase margin 73.11°, the rising step's settling 37.28 ns, and the
-offset's 95 % bounds 10.31 mV (3-sigma, against 10.8 mV) and 1.073 mV (mean,
-against 1.08 mV), its tightest figure; with CC in one unit of 12.655 × 30 µm
-they were the same within 0.3° and 0.6 MHz.
+passives, but not through the passive-corner sweep again (its file holds the
+adopted CC, `adopted_two_unit_cc`, beside the 1 pF sizing's, both with their
+units stated, as the sweeps' other CCs are, one unit each): after layout the
+gain at the output's low end is 54.66 dB against 54.19 dB, the unity-gain
+frequency 82.73 MHz, the phase margin 73.68° where it idles and 73.11° at the
+output's high end, the rising step's settling 37.28 ns, and the offset's 95 %
+bounds 10.31 mV (3-sigma, against 10.8 mV) and 1.073 mV (mean, against 1.08 mV),
+its tightest figure; with CC in one unit of 12.655 × 30 µm they were the same
+within 0.3° and 0.6 MHz.
 
 |  | Schematic | Extracted, rows engine | Extracted, picture | Extracted, diagram | Limit |
 | -- | -- | -- | -- | -- | -- |
@@ -660,7 +663,7 @@ PDKs; the cells are **57.24 × 55.85 µm (3197 µm²) on gf180mcuD** and **30.42
   `y2`, each row's drains on its own side of `tail`, and a `mirror_y` over the
   two rows, `x` paired with `y`, holds them alike: each drain's track runs
   beside `tail` once near and once far, and each column crosses `tail` once. So
-  M1's drain and M2's couple to `tail` alike, 0.4183 against 0.4177 fF per
+  M1's drain and M2's couple to `tail` alike, 0.4187 against 0.4186 fF per
   finger on sky130A and 0.4956 against 0.4951 on gf180mcuD, where the single
   row's channel, `x` between `y` and `tail`, had `x` 20 % above `y`. `x`'s and
   `y`'s columns land in the channel's middle and leave it down through the lower
@@ -699,9 +702,9 @@ PDKs; the cells are **57.24 × 55.85 µm (3197 µm²) on gf180mcuD** and **30.42
   it. CC's `m4` stands 1.11 µm below the cell's top edge on sky130A (1.09 µm
   before the quads) and 2.3 µm on gf180mcuD, which keeps an `m4` lane there for
   a parent's trunk.
-- **sky130A's input transients have a figure of the block's own**, 1.25 of the
-  DC figures for at most 15 % of a period, for `inn`'s excursion below `vss`
-  while the stage slews (see [Sign-off](#sign-off)).
+- **sky130A's core PMOS hold V_GB to a figure of the block's own**, 2.45 V in
+  place of Ledare's 1.95 V estimate, for `inn`'s excursion below `vss` while the
+  stage slews (see [Sign-off](#sign-off)).
 
 Of the 24 size variants that framework_tests draws, the diagram draws 13 (11
 before): the mirror's twice the fingers or the length on both PDKs now draw, and
@@ -2648,25 +2651,35 @@ distance to its taps for the input pair.
 ### The input's excursion and V_GB on sky130A
 
 In the slewing activity the switched-capacitor stage's step holds `inn` below
-`vss` for up to 13.5 ns of each 100 ns period while the stage slews, at worst
+`vss` for up to 13.6 ns of each 100 ns period while the stage slews, at worst
 -0.462 V at fs with passives hl, which puts M1's gate 2.411 V from its n-well,
 on `vdd`, 1.24 of Ledare's rough estimate of a gate-to-body figure for sky130A,
 1.95 V, SKY130's V_GS figure held to the body as GF180MCU's and IHP's limits for
 a device's life hold it (`ledare/pdk/sky130A_estimates.txtpb`). The exceptions
 file listed it.
 
-Here the rule falls short, not the block. The excursion is the stage's, not the
-bench's: a step of the sampling capacitor's plate divides onto `inn` through the
-feedback capacitor before the amplifier can answer, whatever its edge. While it
-lasts M1 conducts the whole tail current, its channel inverted between its gate
-and its n-well, so that its oxide sees V_GS, about 1.66 V, which the check holds
-to 1.95 V apart. So the block holds its core devices' transients to a figure of
-its own, 1.25 of the DC figures for at most 15 % of a period, the measured worst
-rounded up (`transient_figures` in `BUILD.bazel`), and V_GB at DC to the
-estimate as before; its sign-off line says "transients against the block's own
-figure". An override of the estimate to 3.9 V, the V_GB that SkyWater's V_GS and
-V_BS ranges allow together, was the first version, and was rejected in review:
-the descriptor holds both ranges already, so that figure could never fail.
+Here the rule is too strict for the block, rather than the block wrong. The
+excursion is the stage's, not the bench's: a step of the sampling capacitor's
+plate divides onto `inn` through the feedback capacitor before the amplifier can
+answer, whatever its edge. While it lasts M1 conducts most of the tail current
+(at its least share, at 12.125 ns into the fs, passives hl period at 1.949 V, M2
+still drew 17.4 µA of the 111.3 µA that M5 gave), its |V_GS| at most 1.508 V,
+within the 1.95 V that the check holds apart; and SkyWater's ranges for
+pfet_01v8, where its models are valid, give V_GB no figure of their own, and
+take V_GS to -1.95 V and V_BS to +1.95 V together. The simulations give terminal
+voltages and currents, not the oxide's field, and no lifetime was computed. So
+the block gives the estimate a figure of its own for its core PMOS alone, 2.45
+V, the measured worst rounded up, so that a larger excursion fails
+(`estimate_overrides` in `BUILD.bazel`), and every other figure stays
+SkyWater's; its sign-off line says "against the block's own figure, in place of
+Ledare's estimate".
+
+Two other ways were tried and rejected in review. The estimate overridden to 3.9
+V, the V_GB that SkyWater's V_GS and V_BS ranges allow together, could never
+fail, as the descriptor holds both ranges already. A figure of the block's own
+for its core devices' transients (`transient_figures`), 1.25 of the DC figures
+for 15 % of a period, held M1's V_GB to its peak and its time, but relaxed every
+quantity of every core device in transients with it, V_DS among them.
 
 Tying the pair's bodies to their sources, as the folded cascode does, keeps V_GB
 within the estimate as it stands (V_GB is then V_SG), and was tried: the body

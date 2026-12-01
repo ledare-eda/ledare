@@ -4,7 +4,10 @@
 # proto-file: ledare/sweep/sweep.proto
 # proto-message: ledare.Sweep
 
-# Fixed selected geometry. Run sky130_passive_sweep at ll, lh, hl and hh.
+# Fixed selected geometry: the 1 pF sizing's, CC in one unit, whose results
+# README.md records, and the adopted layout's, CC in two units one above the
+# other (README.md, "The common-centroid quads"), which hasn't been run
+# through it. Run sky130_passive_sweep at ll, lh, hl and hh.
 # Includes extracted transients and endpoint gain/phase checks. Mismatch
 # stays in the ordinary block test at nominal passives (50 samples).
 pdk: "sky130A"
@@ -15,5 +18,9 @@ tests: "test_slewing"
 tests: "test_area"
 variants {
   name: "selected_three_strip"
-  parameters: "source_ratio: 9 driver { w { um: 36 } l { um: 1 } fingers: 8 } cc_width { um: 14.615 } cc_length { um: 26 } rz_length { um: 4.3 } rz_multiplier: 3 compensation_gap { um: 0 }"
+  parameters: "source_ratio: 9 driver { w { um: 36 } l { um: 1 } fingers: 8 } cc_width { um: 14.615 } cc_length { um: 26 } cc_multiplier: 1 rz_length { um: 4.3 } rz_multiplier: 3 compensation_gap { um: 0 }"
+}
+variants {
+  name: "adopted_two_unit_cc"
+  parameters: "source_ratio: 9 driver { w { um: 36 } l { um: 1 } fingers: 8 } cc_width { um: 16.4 } cc_length { um: 11.51 } cc_multiplier: 2 rz_length { um: 4.3 } rz_multiplier: 3 compensation_gap { um: 0 }"
 }

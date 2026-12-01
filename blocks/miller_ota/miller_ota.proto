@@ -44,7 +44,10 @@ message MillerOtaParameters {
   // Identical CC units in parallel, each `cc_width` by `cc_length` on one
   // bottom plate: a PDK's MIM unit has a most width and length (30 um on
   // sky130A), so a capacitor longer than one unit is several.
-  int32 cc_multiplier = 26 [default = 1];
+  int32 cc_multiplier = 26 [
+    default = 1,
+    (ledare.at_least) = 1
+  ];
   // The least gap between the core's rows and the second stage's, from
   // the one's rows' envelopes (their diffusion and taps) to the other's,
   // on gf180mcuD, whose picture places the second stage in a frame of its

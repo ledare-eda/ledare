@@ -3122,7 +3122,7 @@ drains down and its lower row up, to one channel of five tracks between them,
 `x1`, `y1`, `tail`, `x2`, `y2`, each row's drains on its own side of `tail`,
 which a `mirror_y` over the two rows, `x` paired with `y`, holds alike; so each
 drain runs beside `tail` once near and once far, and M1's drain and M2's couple
-to it alike (0.4183 and 0.4177 fF per finger on sky130A, 0.4956 and 0.4951 on
+to it alike (0.4187 and 0.4186 fF per finger on sky130A, 0.4956 and 0.4951 on
 gf180mcuD, against a tolerance of about 0.015), where the single row's channel,
 `x` between `y` and `tail`, had `x` 20 % above `y`. `x`'s and `y`'s columns land
 in the channel's middle, leave it down through the lower row over its contacts
@@ -3159,34 +3159,38 @@ refuses, and the mirror's same metal); no metal over the pair's gates
 (`coverage = "none"`: sky130A's rows draw `li` over them); the pair's bodies on
 `tail` (the next entry).
 
-**On sky130A the Miller OTA holds its core devices' transients to a figure of
-its own, 1.25 of the DC figures for at most 15 % of a period, which the input
-pair's V_GB in the slewing activity needs (the user asked whether the rule or
-the block was wrong, 2026-12-01).** The switched-capacitor stage's step holds
-`inn` below `vss` for up to 13.5 ns of each 100 ns period while it slews, the
-stage's own, not the bench's: the plate's step divides onto `inn` before the
-amplifier can answer. That puts M1's gate up to 2.411 V from its n-well, 1.24 of
-Ledare's rough estimate of the gate-to-body figure, SKY130's V_GS figure held to
-the body. Throughout, M1 conducts the tail current, its channel inverted between
-its gate and its n-well, so that its oxide sees V_GS, which stays within 1.95 V:
-the estimate borrows GF180MCU's and IHP's limits for a device's life, which hold
-a gate to its body whatever its channel, into a line of model validity, so here
-it is the rule that falls short, not the block. The block holds the transient to
-the measured worst rounded up (`transient_figures`, the voltage check's least
-figure that holds it), and V_GB at DC to the estimate, as before; the sign-off
-line says "transients against the block's own figure". *Rejected:* the estimate
-overridden to 3.9 V, the V_GB that SkyWater's V_GS and V_BS ranges allow
-together (the descriptor holds both already, so the figure could never fail, at
-DC or in transients, for any core PMOS: a check in name only, which the PR's
-review found); the pair's bodies on `tail`, as the folded cascode's, which keeps
-V_GB within the estimate as V_SG (the body effect that it removes is what keeps
-M2's drain out of its linear region with the output at its range's low end,
-where `y` stands high: the gain there fell to 51.3 dB at sf, 125 °C and 1.62 V
-before layout, against 54.2; and it puts an n-well on a signal net, which the
-well bias's LU.9 asks against); listing the excursion (the block judges it no
-shortfall); changing the estimate for every sky130A block here (a decision of
-the estimate's own, left as a follow-up: holding V_GB only where the channel
-isn't inverted).
+**On sky130A the Miller OTA holds its core PMOS's |V_GB| to 2.45 V, the measured
+worst rounded up, in place of Ledare's estimate, V_GS's 1.95 V (the user asked
+whether the rule or the block was wrong, 2026-12-01).** The switched-capacitor
+stage's step holds `inn` below `vss` for up to 13.6 ns of each 100 ns period
+while it slews, the stage's own, not the bench's: the plate's step divides onto
+`inn` before the amplifier can answer. That puts M1's gate up to 2.411 V from
+its n-well, 1.24 of Ledare's rough estimate, SKY130's V_GS figure held to the
+body. Throughout, M1 conducts most of the tail current (at its least share M2
+drew 17.4 of M5's 111.3 µA) and its |V_GS| stays at most 1.508 V, within the
+1.95 V that the check holds apart, and SkyWater's ranges for pfet_01v8 give V_GB
+no figure of their own: the estimate borrows GF180MCU's and IHP's limits for a
+device's life, which hold a gate to its body whatever its channel, into a line
+of model validity, so here the rule is too strict for the block rather than the
+block wrong. The block gives the estimate a figure of its own for its core PMOS
+alone (`estimate_overrides`), which a larger excursion fails, and every other
+figure stays SkyWater's; the simulations give terminal voltages and currents,
+not the oxide's field, and no lifetime was computed, which its reason says.
+*Rejected:* the estimate overridden to 3.9 V, the V_GB that SkyWater's V_GS and
+V_BS ranges allow together (the descriptor holds both already, so the figure
+could never fail: a check in name only, which the PR's first review found); a
+figure of the block's own for its core devices' transients (`transient_figures`,
+1.25 of the DC figures for 15 % of a period: it held M1's V_GB to its peak and
+its time, but relaxed every quantity of every core device in transients with it,
+V_DS among them, which its second review found); the pair's bodies on `tail`, as
+the folded cascode's, which keeps V_GB within the estimate as V_SG (the body
+effect that it removes is what keeps M2's drain out of its linear region with
+the output at its range's low end, where `y` stands high: the gain there fell to
+51.3 dB at sf, 125 °C and 1.62 V before layout, against 54.2; and it puts an
+n-well on a signal net, which the well bias's LU.9 asks against); listing the
+excursion (the block judges it no shortfall); changing the estimate for every
+sky130A block here (a decision of the estimate's own, left as a follow-up:
+holding V_GB only where the channel isn't inverted).
 
 ## Folded cascode
 

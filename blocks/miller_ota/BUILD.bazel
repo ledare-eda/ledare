@@ -62,6 +62,19 @@ _SPEC_OF_DATA = spec_of_data(
 ledare_block(
     name = "miller_ota",
     srcs = [],
+    # The core PMOS's gate-to-body voltage on sky130A, held to the measured
+    # worst rounded up in place of Ledare's estimate, V_GS's 1.95 V: the
+    # switched-capacitor stage's step drives inn below vss while M1
+    # conducts, and no other quantity or class is relaxed (README.md,
+    # "Sign-off").
+    estimate_overrides = {
+        "sky130A": {
+            "estimated_gate_body_voltage": {
+                "value": {"core: pmos": 2.45},
+                "why": "the switched-capacitor stage's step holds inn below vss for up to 13.6 ns of each 100 ns period while it slews, which puts the input pair's M1 at most 2.411 V from its gate to its n-well at vdd (fs, passives hl, 1.949 V), 1.24 of Ledare's rough estimate, SKY130's V_GS figure held to the body as GF180MCU's and IHP's limits for a device's life hold it; M1 then conducts most of the tail current and its |V_GS| stays at most 1.508 V, within the 1.95 V that the check holds apart, and SkyWater's ranges for pfet_01v8, where its models are valid, give V_GB no figure of their own, and take V_GS to -1.95 V and V_BS to +1.95 V together; 2.45 V is the measured worst rounded up, so a larger excursion fails, and it holds V_GB alone, of core PMOS alone; the simulations give terminal voltages and currents, not the oxide's field, and no lifetime was computed: it is the block's judgment, not SkyWater's figure (README.md, \"Sign-off\")",
+            },
+        },
+    },
     exceptions = "miller_ota_exceptions.txtpb",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "miller_ota.stk",
@@ -101,18 +114,6 @@ ledare_block(
     },
     schematic = "miller_ota.schi",
     spec = _SPEC_OF_DATA,
-    # On sky130A its core devices' transients may stand past the figures
-    # that hold them at DC, as the switched-capacitor stage's step drives the
-    # inverting input below vss while M1 conducts (README.md, "Sign-off").
-    transient_figures = {
-        "sky130A": {
-            "core": {
-                "duty": 0.15,
-                "peak": 1.25,
-                "why": "the switched-capacitor stage's step holds inn below vss for up to 13.5 ns of each 100 ns period while it slews, which puts the input pair's M1 at most 2.411 V from its gate to its n-well at vdd, 1.24 of Ledare's rough estimate of the gate-to-body voltage, SKY130's V_GS figure held to the body; throughout it M1 conducts the tail current, its channel inverted between its gate and its n-well, so that its oxide sees V_GS, which stays within 1.95 V, and SkyWater's ranges give V_GB no figure of their own; 1.25 of the figures for 15 % of a period is that worst rounded up, at 1.083 of the supply; it is the block's judgment, not SkyWater's figure, and no lifetime was computed (README.md, \"Sign-off\")",
-            },
-        },
-    },
     deps = [
         ":miller_ota_py_pb2",
         "//ledare/quantity",
