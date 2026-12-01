@@ -4,6 +4,7 @@
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//LICENSES:lint.bzl", "license_check")
 load(":tables.bzl", "ledare_table", "rendered_table_test")
 
@@ -21,14 +22,14 @@ exports_files(["tables.bzl"])
 py_binary(
     name = "render",
     srcs = ["render.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
 )
 
 py_test(
     name = "render_test",
     size = "small",
     srcs = ["render_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [":render"],
 )
 
@@ -42,7 +43,7 @@ py_test(
     name = "table_file_test",
     size = "small",
     srcs = ["table_file_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [":table_file"],
 )
 
@@ -58,7 +59,7 @@ py_test(
     name = "rendered_test",
     size = "small",
     srcs = ["rendered_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [":rendered"],
 )
 
@@ -72,7 +73,7 @@ py_binary(
     name = "example_writer",
     testonly = True,
     srcs = ["example_writer.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = ["@rules_python//python/runfiles"],
 )
 

@@ -21,12 +21,13 @@ To check the public quantity API, add
 a `BUILD.bazel`:
 
 ```starlark
+load("@ledare//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("@rules_python//python:py_test.bzl", "py_test")
 
 py_test(
     name = "smoke_test",
     size = "small",
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     srcs = ["smoke_test.py"],
     deps = ["@ledare//ledare/quantity"],
 )

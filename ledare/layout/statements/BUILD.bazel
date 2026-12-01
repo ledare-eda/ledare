@@ -3,6 +3,7 @@
 
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 
 # The statements' crates (proposals/done/layout_in_rust.md, "The directory
@@ -56,7 +57,7 @@ rust_library(
     ],
     crate_name = "statements",
     crate_root = "statements.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     # Overflow checks, as Python's ints don't wrap: a length past 64 bits
     # panics rather than wraps.
     rustc_flags = ["-Coverflow-checks=on"],
@@ -99,7 +100,7 @@ rust_test(
         "//ledare/layout:statements_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
-    edition = "2024",
+    edition = RUST_EDITION,
     env = {
         "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
         "STATEMENTS": "$(rlocationpath //ledare/layout:statements_binpb)",
@@ -149,6 +150,6 @@ py_test(
         "BUILD.bazel",
         ":dependencies",
     ],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = ["@rules_python//python/runfiles"],
 )

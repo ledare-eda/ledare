@@ -8,6 +8,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:listing.bzl", "ESTIMATES", "ESTIMATE_READERS", "estimates_of")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//LICENSES:lint.bzl", "license_check")
@@ -39,7 +40,7 @@ py_test(
         "//third_party/drc/gf180mcuD:rules.txtpb",
         "//third_party/drc/sky130A:rules.txtpb",
     ],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":estimates_py_pb2",
         ":pdk_py_pb2",
@@ -109,7 +110,7 @@ py_library(
             ],
         }[pdk],
         main = "rules_index_test.py",
-        python_version = "3.12",
+        python_version = PYTHON_VERSION,
         deps = [
             ":pdk_py_pb2",
             ":rules_index",
@@ -411,7 +412,7 @@ py_test(
     name = "pdk_test",
     size = "small",
     srcs = ["pdk_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":gf180mcuD",
         ":gf180mcuD_model_sources",
@@ -461,7 +462,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     compile_data = [":%s_descriptor_binpb" % pdk for pdk in PDKS],
-    edition = "2024",
+    edition = RUST_EDITION,
     rustc_env = {
         pdk.upper(): "$(execpath :%s_descriptor_binpb)" % pdk
         for pdk in PDKS
@@ -486,7 +487,7 @@ rust_library(
         "pdk_classes_tests.rs",
     ],
     crate_name = "pdk_classes",
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         ":pdk_rust_proto",
         "//ledare:literals_rust",
@@ -503,7 +504,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":pdk_classes_rust",
     data = [":%s_descriptor_binpb" % pdk for pdk in PDKS],
-    edition = "2024",
+    edition = RUST_EDITION,
     env = {
         pdk.upper(): "$(rlocationpath :%s_descriptor_binpb)" % pdk
         for pdk in PDKS
@@ -670,7 +671,7 @@ py_test(
         )
     ],
     env = {"PDKS": " ".join(PDKS)},
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":cell_devices_py_pb2",
         ":estimates_listed",
@@ -799,7 +800,7 @@ py_proto_library(
 rust_binary(
     name = "split_estimates_tool",
     srcs = ["split_estimates.rs"],
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         ":estimates_rust_proto",
         "@crates//:buffa",
@@ -813,7 +814,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":split_estimates_tool",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 no_dependency_test(
@@ -927,7 +928,7 @@ py_binary(
     name = "estimate_part_tool",
     srcs = ["estimate_part.py"],
     main = "estimate_part.py",
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":estimates_py_pb2",
         "//third_party/python:protobuf",
@@ -938,7 +939,7 @@ py_test(
     name = "estimate_part_test",
     size = "small",
     srcs = ["estimate_part_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":estimate_part_tool",
         ":estimates_py_pb2",
@@ -979,7 +980,7 @@ rust_library(
     ],
     crate_name = "estimates",
     crate_root = "estimates.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         ":estimate_part_rust_proto",
         ":pdk_rust_proto",
@@ -997,7 +998,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":estimates_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = ["//ledare/quantity:quantity_rust_proto"],
 )
 
@@ -1024,7 +1025,7 @@ py_test(
     name = "estimates_extension_test",
     size = "small",
     srcs = ["estimates_extension_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":estimate_part_py_pb2",
         ":estimates",
@@ -1107,7 +1108,7 @@ py_test(
     name = "check_estimates_test",
     size = "small",
     srcs = ["check_estimates_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":check_estimates",
         ":estimate_part_py_pb2",
@@ -1176,7 +1177,7 @@ py_test(
     srcs = ["estimates_test.py"],
     args = PDKS,
     data = [":" + pdk + "_estimates_binpb" for pdk in PDKS],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":check_estimates",
         ":estimate_part_py_pb2",
@@ -1287,7 +1288,7 @@ py_test(
     size = "small",
     srcs = ["stress_bsim4_test.py"],
     data = ["//third_party/ngspice"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":gf180mcuD_descriptor",
         ":gf180mcuD_estimated_diffusion_stress",
@@ -1321,7 +1322,7 @@ py_test(
     size = "medium",
     srcs = ["stress_subcircuits_test.py"],
     data = ["//third_party/ngspice"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":gf180mcuD",
         ":gf180mcuD_estimated_diffusion_stress",
@@ -1356,7 +1357,7 @@ py_test(
         ":cell_devices",
         "//third_party/ngspice",
     ],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":cell_devices_py_pb2",
         ":gf180mcuD",
@@ -1380,7 +1381,7 @@ py_test(
     name = "vocabulary_test",
     size = "small",
     srcs = ["vocabulary_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":gf180mcuD",
         ":pdk",
@@ -1398,7 +1399,7 @@ py_test(
     size = "small",
     srcs = ["stress_models_ngspice_test.py"],
     data = ["//third_party/ngspice"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":estimate_part_py_pb2",
         ":model_cards",
@@ -1495,7 +1496,7 @@ py_test(
     name = "model_cards_test",
     size = "small",
     srcs = ["model_cards_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [":model_cards"],
 )
 
@@ -1531,7 +1532,7 @@ py_test(
     name = "sections_test",
     size = "small",
     srcs = ["sections_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":model_cards",
         ":section_files",
@@ -1567,7 +1568,7 @@ py_test(
     name = "stress_models_test",
     size = "small",
     srcs = ["stress_models_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":estimate_part_py_pb2",
         ":pdk_py_pb2",
@@ -1581,7 +1582,7 @@ py_binary(
     name = "models_tool",
     srcs = ["models.py"],
     main = "models.py",
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":estimate_part_py_pb2",
         ":mismatch_models",
@@ -1598,7 +1599,7 @@ py_test(
     name = "mismatch_models_test",
     size = "small",
     srcs = ["mismatch_models_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":estimates_py_pb2",
         ":mismatch_models",
@@ -1613,7 +1614,7 @@ py_test(
     name = "models_test",
     size = "small",
     srcs = ["models_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":models_tool",
         ":section_files",
@@ -1683,7 +1684,7 @@ py_binary(
     name = "model_bins_tool",
     srcs = ["model_bins_extraction.py"],
     main = "model_bins_extraction.py",
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":model_bins_py_pb2",
         ":model_cards",
@@ -1699,7 +1700,7 @@ py_test(
     name = "model_bins_extraction_test",
     size = "small",
     srcs = ["model_bins_extraction_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":model_bins",
         ":model_bins_py_pb2",
@@ -1746,7 +1747,7 @@ rust_library(
     name = "figures_rust",
     srcs = ["figures.rs"],
     crate_name = "figures",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 rust_test(
@@ -1756,14 +1757,14 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":figures_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 py_test(
     name = "figures_test",
     size = "small",
     srcs = ["figures_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":figures",
         ":pdk_py_pb2",
@@ -1872,7 +1873,7 @@ py_binary(
     name = "answers_tool",
     srcs = ["answers.py"],
     main = "answers.py",
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":check_estimates",
         ":descriptor_answers",
@@ -1913,7 +1914,7 @@ py_test(
         for pdk in PDKS
         for answers in ANSWERS
     ] + [":%s_descriptor_binpb" % pdk for pdk in PDKS],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = ["//ledare:runfiles"] + [
         ":answers_tool",
         ":check_estimates",

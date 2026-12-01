@@ -3,6 +3,7 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
@@ -54,7 +55,7 @@ rust_library(
         "syntax.css",
     ],
     crate_name = "code_view",
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         ":formats_rust_proto",
         "//ledare/view/common:view_common",
@@ -77,7 +78,7 @@ rust_binary(
     srcs = ["code_view.rs"],
     args = ["--default-formats=$(rootpath :formats_binpb)"],
     data = [":formats_binpb"],
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         ":code_view_library",
         "@crates//:libc",
@@ -92,7 +93,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":code_view_library",
     data = [":formats_binpb"],
-    edition = "2024",
+    edition = RUST_EDITION,
     env = {"FORMATS_BINPB": "$(rootpath :formats_binpb)"},
 )
 
@@ -101,7 +102,7 @@ rust_test(
     size = "small",
     args = ["--test-threads=1"],
     crate = ":code_view",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 rust_test(
@@ -114,7 +115,7 @@ rust_test(
         ":code_view",
         ":formats_binpb",
     ],
-    edition = "2024",
+    edition = RUST_EDITION,
     env = {
         "CODE_VIEW_BIN": "$(rootpath :code_view)",
         "FORMATS_BINPB": "$(rootpath :formats_binpb)",

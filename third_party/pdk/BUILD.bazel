@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(default_package_metadata = ["//LICENSES:apache_2_0"])
@@ -24,6 +25,7 @@ py_test(
         "@gf180mcu//:PDK_ROOT",
         "@gf180mcu//:gf180mcuD_klayout_lvs",
     ],
+    python_version = PYTHON_VERSION,
     deps = ["@rules_python//python/runfiles"],
 )
 
@@ -44,6 +46,7 @@ py_test(
         "@gf180mcu//:PDK_ROOT",
         "@gf180mcu//:gf180mcuD_klayout_fill",
     ],
+    python_version = PYTHON_VERSION,
     deps = [
         "@pypi//gdstk",
         "@rules_python//python/runfiles",
@@ -69,6 +72,7 @@ py_test(
         "@sky130//:PDK_ROOT",
         "@sky130//:sky130A_magic",
     ],
+    python_version = PYTHON_VERSION,
     deps = [
         "@pypi//gdstk",
         "@rules_python//python/runfiles",

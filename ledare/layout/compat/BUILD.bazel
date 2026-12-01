@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -18,7 +19,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = "//third_party/cpython:python_hash",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 # The registry of the Rust copies of Python's value types' methods, the
@@ -29,7 +30,7 @@ rust_library(
     name = "mirrored_rust",
     srcs = ["mirrored.rs"],
     crate_name = "mirrored",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 rust_test(
@@ -38,7 +39,7 @@ rust_test(
     # One CPU; its test installs a recording hook of its own.
     args = ["--test-threads=1"],
     crate = ":mirrored_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 license_check(name = "license_query")

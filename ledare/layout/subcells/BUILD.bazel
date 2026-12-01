@@ -3,6 +3,7 @@
 
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 
 # A subcell's crates (proposals/done/layout_in_rust.md, "The directory
@@ -48,7 +49,7 @@ rust_library(
         "flatten_tests.rs",
     ],
     crate_name = "flatten",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 # The order, the instances' places, a scope's head, the names, the dummies'
@@ -60,7 +61,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":flatten_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 # Every dependency of subcells/'s crates, each a crate of this package
@@ -96,7 +97,7 @@ py_test(
         "BUILD.bazel",
         ":dependencies",
     ],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = ["@rules_python//python/runfiles"],
 )
 

@@ -3,6 +3,7 @@
 
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -48,7 +49,7 @@ py_test(
     name = "testing_test",
     size = "small",
     srcs = ["testing_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":schematic",
         ":testing",
@@ -63,7 +64,7 @@ py_test(
     name = "schematic_test",
     size = "small",
     srcs = ["schematic_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":parts",
         ":schematic",
@@ -83,7 +84,7 @@ py_test(
     name = "dummy_switch_test",
     size = "small",
     srcs = ["dummy_switch_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":schematic",
         "//ledare:units",

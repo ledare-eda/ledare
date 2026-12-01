@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 
 # Shared stylesheet for collapsible `.inspector` disclosures, animated height
@@ -21,7 +22,7 @@ rust_library(
     srcs = ["lib.rs"],
     compile_data = ["fold.css"],
     crate_name = "view_fold",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 license_check(name = "license_query")

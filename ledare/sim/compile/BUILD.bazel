@@ -6,6 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
@@ -64,7 +65,7 @@ rust_library(
     name = "probed",
     srcs = ["probed.rs"],
     crate_name = "sim_compile_probed",
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
@@ -98,7 +99,7 @@ rust_library(
     ],
     crate_name = "sim_compile",
     crate_root = "lib.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         ":compile_rust_proto",
         ":probed",
@@ -131,7 +132,7 @@ rust_test(
         "//ledare/pdk:sky130A_cell_devices_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
-    edition = "2024",
+    edition = RUST_EDITION,
     env = {
         "GF180MCUD_CELL_DEVICES": "$(rlocationpath //ledare/pdk:gf180mcuD_cell_devices_binpb)",
         "GF180MCUD_PDK": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
@@ -214,7 +215,7 @@ py_test(
         "testdata/netlister_cell_sky130A.spice",
         "testdata/netlister_stressed_gf180mcuD.spice",
     ],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":netlister_testing",
         ":netlister_testing_extension",
@@ -251,7 +252,7 @@ py_test(
             "sky130A",
         ]
     ],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":subcircuits",
         ":subcircuits_extension",

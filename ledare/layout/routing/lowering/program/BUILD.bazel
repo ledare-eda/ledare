@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
+load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//ledare/layout/routing/lowering:directories.bzl", "lowering_directory")
 load("//ledare/layout/routing/lowering:rust.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare/layout/routing/lowering/testing:request_testing.bzl", "REQUEST_TESTING_DATA", "REQUEST_TESTING_DEPS", "REQUEST_TESTING_ENV")
@@ -33,7 +34,7 @@ rust_binary(
     ],
     crate_name = "lower",
     crate_root = "lower.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     tags = ["manual"],
     target_compatible_with = NATIVE,
     deps = [
@@ -69,7 +70,7 @@ rust_test(
         "//ledare/layout/routing/lowering:room_request_binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
-    edition = "2024",
+    edition = RUST_EDITION,
     env = {
         "DRAWING": "$(rlocationpath //ledare/layout/routing/lowering:drawing_binpb)",
         "LOWER_BINARY": "$(rlocationpath :lower_binary)",
@@ -122,7 +123,7 @@ rust_library(
     ],
     crate_name = "realization",
     crate_root = "realization.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     target_compatible_with = NATIVE,
     deps = [
         "//ledare:literals_rust",
@@ -156,7 +157,7 @@ rust_test(
     size = "small",
     crate = ":realization_rust",
     data = REQUEST_TESTING_DATA,
-    edition = "2024",
+    edition = RUST_EDITION,
     env = REQUEST_TESTING_ENV,
     tags = ["manual"],
     target_compatible_with = NATIVE,
@@ -189,7 +190,7 @@ rust_library(
     ],
     crate_name = "assembly",
     crate_root = "assembly.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     target_compatible_with = NATIVE,
     deps = [
         ":realization_rust",
@@ -234,7 +235,7 @@ rust_test(
     size = "small",
     crate = ":assembly_rust",
     data = REQUEST_TESTING_DATA,
-    edition = "2024",
+    edition = RUST_EDITION,
     env = REQUEST_TESTING_ENV,
     tags = ["manual"],
     target_compatible_with = NATIVE,
@@ -275,7 +276,7 @@ rust_library(
     ],
     crate_name = "passes",
     crate_root = "passes.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     target_compatible_with = NATIVE,
     # cuts' own unit tests lower whole requests (rules/cuts_tests.rs), the
     # one test of a directory before the program that links it.
@@ -317,7 +318,7 @@ rust_test(
     size = "small",
     crate = ":passes_rust",
     data = REQUEST_TESTING_DATA,
-    edition = "2024",
+    edition = RUST_EDITION,
     env = REQUEST_TESTING_ENV,
     tags = ["manual"],
     target_compatible_with = NATIVE,
@@ -351,7 +352,7 @@ rust_binary(
     testonly = True,
     srcs = ["array_conformance.rs"],
     crate_name = "array_conformance",
-    edition = "2024",
+    edition = RUST_EDITION,
     tags = ["manual"],
     target_compatible_with = NATIVE,
     deps = [

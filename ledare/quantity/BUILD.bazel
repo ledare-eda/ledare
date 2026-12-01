@@ -6,6 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
@@ -89,7 +90,7 @@ rust_library(
     compile_data = [":registry_binpb"],
     crate_name = "quantity",
     crate_root = "quantity.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     rustc_env = {"REGISTRY": "$(execpath :registry_binpb)"},
     deps = [
         ":quantity_rust_proto",
@@ -105,7 +106,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":quantity_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 # Expressions of quantities read from Python's expression syntax: Ruff's
@@ -121,7 +122,7 @@ rust_library(
     ],
     crate_name = "quantity_from_python",
     crate_root = "from_python.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         ":quantity_rust",
         "@crates//:ruff_python_ast",
@@ -137,7 +138,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":from_python",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 # ledare.quantity._quantity, an extension of its own, so that specs don't
@@ -155,7 +156,7 @@ py_test(
     name = "quantity_extension_test",
     size = "small",
     srcs = ["quantity_extension_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [":quantity_extension"],
 )
 
@@ -191,7 +192,7 @@ py_test(
     name = "quantity_test",
     size = "small",
     srcs = ["quantity_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":quantity",
         ":quantity_py_pb2",

@@ -10,6 +10,7 @@ order, holds the file to ending with the call, so that no rule escapes the
 graph, and reads the file's loads."""
 
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 
 visibility(["//ledare/layout/rows/..."])
 
@@ -59,7 +60,7 @@ def rows_dependencies(name = "dependencies_test", allow = {}):
         scope = local,
     )
     py_test(
-        python_version = "3.12",
+        python_version = PYTHON_VERSION,
         name = name,
         size = "small",
         srcs = ["//ledare/layout/rows:dependencies_test.py"],

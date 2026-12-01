@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 
 # Alpine, which a viewer's page under ledare/view holds for its interaction
@@ -33,7 +34,7 @@ rust_library(
     srcs = ["alpine.rs"],
     compile_data = [":alpine_min_js"],
     crate_name = "alpine_js",
-    edition = "2024",
+    edition = RUST_EDITION,
     rustc_env = {"ALPINE": "$(execpath :alpine_min_js)"},
 )
 

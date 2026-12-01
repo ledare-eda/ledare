@@ -6,6 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//blocks:voltages.bzl", "LOGIC_TRANSIENT_FIGURES")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:layout_check_test.bzl", "check_arguments_test")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
@@ -124,7 +125,7 @@ py_test(
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
     ],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":inverter",
         ":inverter_parameters",
@@ -184,7 +185,7 @@ rust_test(
         "//ledare/spec/measurements/library:logic_transfer_description",
         "//ledare/spec/measurements/library:propagation_delay_description",
     ],
-    edition = "2024",
+    edition = RUST_EDITION,
     env = {
         "BENCH": "$(rlocationpath inverter.bench)",
         "CIRCUIT": "$(rlocationpath :inverter_gf180mcuD_schematic_circuit.binpb)",

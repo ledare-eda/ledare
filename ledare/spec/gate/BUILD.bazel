@@ -3,6 +3,7 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
@@ -31,7 +32,7 @@ buffa_rust_library(
 rust_library(
     name = "dealt_mc",
     srcs = ["dealt_mc.rs"],
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = ["//ledare/sim/compile:session_buffa_proto"],
 )
 
@@ -43,7 +44,7 @@ rust_library(
         "tests.rs",
     ],
     crate_name = "pool_gate",
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         ":dealt_mc",
         ":gate_rust_proto",
@@ -66,7 +67,7 @@ rust_library(
 rust_binary(
     name = "pool_gate",
     srcs = ["main.rs"],
-    edition = "2024",
+    edition = RUST_EDITION,
     tags = ["manual"],
     deps = [":pool_gate_lib"],
 )
@@ -78,7 +79,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":pool_gate_lib",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 license_check(name = "license_query")

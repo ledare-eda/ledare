@@ -7,6 +7,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
@@ -74,7 +75,7 @@ py_test(
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
     ],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":current_dac",
         ":current_dac_parameters",
@@ -138,7 +139,7 @@ py_test(
     size = "large",
     srcs = ["current_dac_bench_test.py"],
     data = ["//third_party/ngspice"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     shard_count = 4,
     deps = [
         ":bench_calls",
@@ -229,7 +230,7 @@ py_test(
     name = "code_transfer_test",
     size = "small",
     srcs = ["measurements/code_transfer_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":code_transfer_library",
         ":code_transfer_py_pb2",
@@ -256,7 +257,7 @@ py_test(
         "//third_party/ngspice",
     ],
     env = {"MEASUREMENT_PROGRAM_RLOCATION": "$(rlocationpath :code_transition_program)"},
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":code_transition_library",
         ":code_transition_py_pb2",
@@ -292,7 +293,7 @@ py_binary(
     args = ["--spec=$(rlocationpath :current_dac_data_spec)"],
     data = [":current_dac_data_spec"],
     main = "characterize.py",
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":bench_calls",
         ":code_transfer_library",
@@ -327,7 +328,7 @@ py_test(
     name = "characterize_test",
     size = "small",
     srcs = ["characterize_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":current_dac_characterize",
         "//ledare/circuit:circuit_py_pb2",
@@ -403,7 +404,7 @@ rust_test(
         ":current_dac_format_descriptors",
         ":current_dac_gf180mcuD_schematic_circuit.binpb",
     ],
-    edition = "2024",
+    edition = RUST_EDITION,
     env = {
         "BENCH": "$(rlocationpath current_dac.bench)",
         "CIRCUIT": "$(rlocationpath :current_dac_gf180mcuD_schematic_circuit.binpb)",

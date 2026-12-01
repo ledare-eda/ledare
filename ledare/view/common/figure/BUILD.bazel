@@ -3,6 +3,7 @@
 
 load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
 load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 
 # The figure renderer: a figure drawn from a plain-data description
@@ -23,7 +24,7 @@ rust_library(
     srcs = ["lib.rs"],
     compile_data = ["figure.css"],
     crate_name = "view_figure",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 # The renderer's ES modules, bundled into the script of each view that

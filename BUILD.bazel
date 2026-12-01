@@ -33,6 +33,7 @@ alias(
 )
 
 exports_files([
+    "MODULE.bazel",
     ".bazelversion",
     ".clang-tidy",
     "project_template/.bazelversion",

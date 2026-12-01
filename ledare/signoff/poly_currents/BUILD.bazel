@@ -8,6 +8,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_judging_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
@@ -53,7 +54,7 @@ rust_library(
     ],
     crate_name = "signoff_poly_currents",
     crate_root = "poly_currents.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     rustc_flags = ["-Coverflow-checks=on"],
     visibility = ["//visibility:private"],
     deps = [
@@ -88,7 +89,7 @@ rust_test(
     # The cells that the electromigration check's generator draws, whose
     # poly the crate's measuring is tested on.
     data = ["//ledare/signoff/electromigration:poly_fixtures"],
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         "//ledare/signoff:fixture_reading_rust",
         "@crates//:buffa",
@@ -104,7 +105,7 @@ rust_test(
         name = hazard + "_report",
         srcs = ["poly_currents_report.rs"],
         crate_root = "poly_currents_report.rs",
-        edition = "2024",
+        edition = RUST_EDITION,
         rustc_env = {
             "HAZARD": hazard,
             "PROGRAM": hazard + "_report",
@@ -194,7 +195,7 @@ rust_library(
     ],
     crate_name = "poly_currents_reading",
     crate_root = "poly_currents_reading.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     tags = ["judges"],
     deps = [
         ":poly_currents_report_rust_proto",
@@ -213,7 +214,7 @@ py_binary(
     name = "poly_constants",
     testonly = True,
     srcs = ["poly_constants.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     visibility = ["//visibility:private"],
     deps = [
         "//ledare/signoff/voltages:python_constants_py_pb2",
@@ -244,7 +245,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":poly_currents_reading_rust",
     data = [":python_constants"],
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         "//ledare/pdk:estimated_figure_rust_proto",
         "//ledare/signoff:fixture_reading_rust",
@@ -265,7 +266,7 @@ py_test(
     # (2026-11-27).
     size = "medium",
     srcs = ["poly_currents_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":narrow_poly_program",
         ":poly_currents",

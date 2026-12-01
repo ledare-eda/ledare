@@ -3,6 +3,7 @@
 
 load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//ledare/view:bundle.bzl", "view_js_bundle")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -47,7 +48,7 @@ rust_library(
         ":signoff_view_bundle",
     ],
     crate_name = "signoff_view",
-    edition = "2024",
+    edition = RUST_EDITION,
     rustc_env = {
         "SIGNOFF_VIEW_SCRIPT": "$(execpath :signoff_view_bundle)",
     },
@@ -65,7 +66,7 @@ rust_library(
 rust_binary(
     name = "signoff_view",
     srcs = ["signoff_view.rs"],
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         ":signoff_view_library",
         "//ledare/signoff/table:signoff_table_rust_proto",
@@ -80,7 +81,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":signoff_view_library",
-    edition = "2024",
+    edition = RUST_EDITION,
     rustc_env = {
         "SIGNOFF_VIEW_SCRIPT": "$(execpath :signoff_view_bundle)",
     },
@@ -97,7 +98,7 @@ rust_test(
     size = "small",
     srcs = ["ratio_parity_test.rs"],
     args = ["--test-threads=1"],
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         ":signoff_view_library",
         "//ledare/signoff/table:signoff_table_rust",
@@ -113,7 +114,7 @@ rust_test(
     size = "small",
     srcs = ["legend_intro_guard_test.rs"],
     args = ["--test-threads=1"],
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         "//ledare/signoff/table:signoff_table_rust",
     ],
@@ -129,7 +130,7 @@ rust_test(
     size = "small",
     srcs = ["composed_model_test.rs"],
     args = ["--test-threads=1"],
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         ":signoff_view_library",
         "//ledare:listing_rust",
@@ -156,7 +157,7 @@ rust_binary(
     testonly = True,
     srcs = ["fixture_page.rs"],
     aliases = {"//third_party/drc:report_rust_proto": "drc_proto"},
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         ":signoff_view_library",
         "//ledare:listing_rust",
@@ -187,7 +188,7 @@ rust_test(
     size = "small",
     args = ["--test-threads=1"],
     crate = ":fixture_page",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 genrule(

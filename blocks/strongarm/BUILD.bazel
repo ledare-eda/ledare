@@ -8,6 +8,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "simulation_schedule", "spec_of_data")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
@@ -28,7 +29,7 @@ py_test(
     name = "strongarm_intents_test",
     size = "small",
     srcs = ["strongarm_intents_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":strongarm",
         ":strongarm_parameters",
@@ -106,7 +107,7 @@ rust_test(
         "//ledare/spec/measurements/library:comparator_offset_description",
         "//ledare/spec/measurements/library:regeneration_offset_description",
     ],
-    edition = "2024",
+    edition = RUST_EDITION,
     env = {
         "BENCH": "$(rlocationpath strongarm.bench)",
         "CIRCUIT": "$(rlocationpath :strongarm_gf180mcuD_schematic_circuit.binpb)",
@@ -260,7 +261,7 @@ py_test(
     name = "strongarm_bench_test",
     size = "small",
     srcs = ["strongarm_bench_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":bench_calls",
         ":decision_threshold_library",
@@ -332,7 +333,7 @@ py_binary(
     args = ["--spec=$(rlocationpath :strongarm_data_spec)"],
     data = [":strongarm_data_spec"],
     main = "characterize.py",
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":bench_calls",
         ":characterize_py_pb2",
@@ -365,7 +366,7 @@ py_test(
     name = "characterize_test",
     size = "small",
     srcs = ["characterize_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":strongarm_characterize",
         "//ledare/circuit:circuit_py_pb2",
@@ -416,7 +417,7 @@ py_test(
         "//third_party/ngspice",
     ],
     env = {"MEASUREMENT_PROGRAM_RLOCATION": "$(rlocationpath :decision_threshold_program)"},
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":decision_threshold_library",
         ":decision_threshold_py_pb2",
@@ -487,7 +488,7 @@ py_test(
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
     ],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":strongarm",
         ":strongarm_parameters",
@@ -533,7 +534,7 @@ py_test(
         "OMP_NUM_THREADS": "1",
         "OPENBLAS_NUM_THREADS": "1",
     },
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     shard_count = 6,
     deps = [
         ":bench_calls",

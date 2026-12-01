@@ -7,6 +7,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/pdk:pdks.bzl", "PDKS")
 load("//LICENSES:lint.bzl", "license_check")
@@ -72,7 +73,7 @@ rust_library(
         "words.rs",
         "words_tests.rs",
     ],
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         ":declarations_rust_proto",
         "//ledare/circuit:circuit_rust_proto",
@@ -97,7 +98,7 @@ rust_test(
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = ["@starlark_crates//:starlark"],
 )
 
@@ -108,7 +109,7 @@ rust_test(
 rust_binary(
     name = "script_declarations",
     srcs = ["script_declarations.rs"],
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         ":procedural_schematic",
         "//ledare/circuit:circuit_rust_proto",
@@ -137,7 +138,7 @@ rust_library(
         "parts_tests.rs",
     ],
     crate_root = "finish.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         ":declarations_rust_proto",
         "//ledare:literals_rust",
@@ -157,7 +158,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":procedural_finish",
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
@@ -172,7 +173,7 @@ rust_test(
 rust_binary(
     name = "script_circuit",
     srcs = ["script_circuit.rs"],
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         ":declarations_rust_proto",
         ":procedural_finish",
@@ -210,7 +211,7 @@ py_test(
     size = "small",
     srcs = ["script_test.py"],
     data = ["fixtures/parameters.txtpb"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":procedural_test_py_pb2",
         ":script",
@@ -268,7 +269,7 @@ py_test(
     size = "small",
     srcs = ["testing_test.py"],
     data = ["fixtures/parameters.txtpb"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":procedural_test_py_pb2",
         ":script",
@@ -301,7 +302,7 @@ py_library(
 py_binary(
     name = "generated_module",
     main_module = "ledare.schematic.procedural.generated_module",
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [":generated_module_writer"],
 )
 
@@ -315,7 +316,7 @@ py_test(
         "script.bzl",
         ":procedural_test_descriptors",
     ],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":generated_module_writer",
         "//ledare:runfiles",
@@ -439,7 +440,7 @@ rust_test(
         "fixtures/steps_in_loop.schi.star",
         ":procedural_test_descriptors",
     ],
-    edition = "2024",
+    edition = RUST_EDITION,
     env = {
         "LEFT": "$(rlocationpath fixtures/children/left.binpb)",
         "PARAMETERS": "$(rlocationpath fixtures/parameters.binpb)",
@@ -480,7 +481,7 @@ rust_test(
         "fixtures_golden.commented.txt",
         ":procedural_test_descriptors",
     ] + glob(["fixtures/*.schi.star"]) + [path + ".binpb" for path in _PARAMETERS],
-    edition = "2024",
+    edition = RUST_EDITION,
     rustc_env = {"SPDX_HEADER": "$(execpath %s)" % _GOLDEN_SPDX},
     use_libtest_harness = False,
     deps = [
@@ -516,7 +517,7 @@ rust_test(
         ":procedural_test_descriptors",
         ":script_declarations",
     ],
-    edition = "2024",
+    edition = RUST_EDITION,
     use_libtest_harness = False,
     deps = [
         ":declarations_rust_proto",
@@ -618,7 +619,7 @@ rust_test(
         path + ".binpb"
         for path in _FINISH_DECLARED + _FINISH_CHILDREN
     ],
-    edition = "2024",
+    edition = RUST_EDITION,
     rustc_env = {"SPDX_HEADER": "$(execpath %s)" % _GOLDEN_SPDX},
     use_libtest_harness = False,
     deps = [
@@ -667,7 +668,7 @@ rust_test(
         ":script_declarations",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
-    edition = "2024",
+    edition = RUST_EDITION,
     use_libtest_harness = False,
     deps = [
         ":declarations_rust_proto",

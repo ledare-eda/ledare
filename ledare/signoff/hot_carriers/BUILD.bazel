@@ -8,6 +8,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_target_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 load("//ledare/signoff:program.bzl", "exec_program")
@@ -77,7 +78,7 @@ rust_library(
     ],
     crate_name = "signoff_hot_carriers",
     crate_root = "hot_carriers.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     visibility = ["//visibility:private"],
     deps = [
         ":channel_readings_rust_proto",
@@ -122,7 +123,7 @@ rust_test(
         "//ledare/pdk:sky130A_descriptor_binpb",
         "//ledare/pdk:sky130A_hot_carriers_answers",
     ],
-    edition = "2024",
+    edition = RUST_EDITION,
     env = {
         "GF180MCUD_ANSWERS": "$(rlocationpath //ledare/pdk:gf180mcuD_hot_carriers_answers)",
         "GF180MCUD_DESCRIPTOR": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
@@ -142,7 +143,7 @@ rust_binary(
     name = "hot_carriers_report",
     srcs = ["hot_carriers_report.rs"],
     crate_root = "hot_carriers_report.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         ":channel_readings_rust_proto",
         ":hot_carriers_rust",
@@ -196,7 +197,7 @@ py_library(
 rust_binary(
     name = "plan_rust",
     srcs = ["plan_rust.rs"],
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = ["//ledare/signoff/measure:layout_pools_rust"],
 )
 
@@ -210,7 +211,7 @@ py_binary(
     name = "hot_carriers_fixtures",
     testonly = True,
     main_module = "ledare.signoff.hot_carriers.hot_carriers_fixtures",
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     visibility = ["//visibility:private"],
     deps = [":hot_carriers_fixtures_library"],
 )
@@ -269,7 +270,7 @@ py_binary(
     ],
     env = SINGLE_CPU_ENV,
     main_module = "ledare.signoff.record_readings",
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     tags = ["manual"],
     visibility = ["//visibility:private"],
     deps = [
@@ -297,7 +298,7 @@ py_test(
     ],
     env = SINGLE_CPU_ENV,
     main_module = "ledare.signoff.recordings_held",
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":hot_carriers_fixtures_library",
         "//ledare/signoff:recordings_held",
@@ -342,7 +343,7 @@ rust_test(
     srcs = ["hot_carriers_fixtures_test.rs"],
     args = ["--test-threads=1"],
     data = [":fixtures"],
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         ":channel_readings_rust_proto",
         ":hot_carriers_report_rust_proto",
@@ -363,7 +364,7 @@ rust_library(
     ],
     crate_name = "hot_carriers_reading",
     crate_root = "hot_carriers_reading.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     tags = ["judges"],
     deps = [
         ":hot_carriers_report_rust_proto",
@@ -382,7 +383,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":hot_carriers_reading_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 # Ledare's estimates on both PDKs, a block's own statement of an
@@ -394,7 +395,7 @@ py_test(
     name = "hot_carriers_test",
     size = "small",
     srcs = ["hot_carriers_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":channel_readings",
         ":channel_readings_py_pb2",
@@ -494,7 +495,7 @@ py_test(
     name = "channel_readings_test",
     size = "small",
     srcs = ["channel_readings_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":channel_readings",
         ":channel_readings_py_pb2",

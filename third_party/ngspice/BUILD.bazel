@@ -6,6 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_license//rules:license.bzl", "license")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//LICENSES:lint.bzl", "license_check")
 load(":defs.bzl", "ngspice_binary")
 
@@ -55,6 +56,7 @@ py_test(
     srcs = ["show_exact_test.py"],
     data = [":ngspice"],
     env = {"NGSPICE_RLOCATION": "$(rlocationpath :ngspice)"},
+    python_version = PYTHON_VERSION,
     deps = ["@rules_python//python/runfiles"],
 )
 
@@ -77,6 +79,7 @@ py_test(
     size = "small",
     srcs = ["cards_test.py"],
     data = ["@ngspice//:cards"],
+    python_version = PYTHON_VERSION,
     deps = [
         ":cards_py_pb2",
         ":include_forms",
@@ -105,6 +108,7 @@ py_test(
         "CARDS_RLOCATION": "$(rlocationpath @ngspice//:cards)",
         "NGSPICE_RLOCATION": "$(rlocationpath :ngspice)",
     },
+    python_version = PYTHON_VERSION,
     deps = [
         ":cards_py_pb2",
         ":include_forms",
@@ -125,6 +129,7 @@ py_test(
         "@ngspice//:cards",
         "@sky130//:sky130A_simulation",
     ],
+    python_version = PYTHON_VERSION,
     deps = [
         ":cards_py_pb2",
         "@rules_python//python/runfiles",

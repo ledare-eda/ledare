@@ -5,6 +5,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/layout/routing/lowering/testing:request_testing.bzl", "REQUEST_TESTING_DATA", "REQUEST_TESTING_DEPS", "REQUEST_TESTING_ENV")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
@@ -152,7 +153,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     compile_data = [":drawing_binpb"],
-    edition = "2024",
+    edition = RUST_EDITION,
     rustc_env = {"DRAWING": "$(execpath :drawing_binpb)"},
     deps = [
         ":lowering_rust_proto",
@@ -202,7 +203,7 @@ py_test(
     name = "rows_test",
     size = "small",
     srcs = ["rows_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":lowering",
         "//ledare/layout:cells",
@@ -224,7 +225,7 @@ py_test(
         "testdata/mim_cells.txtpb",
         "testdata/rows.txtpb",
     ],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":lowering",
         ":message_edits",
@@ -290,7 +291,7 @@ py_test(
     name = "conflict_format_test",
     size = "small",
     srcs = ["conflict_format_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [":lowering"],
 )
 
@@ -298,7 +299,7 @@ py_test(
     name = "metric_test",
     size = "small",
     srcs = ["metric_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":lowering",
         "//ledare/layout:errors",
@@ -311,7 +312,7 @@ py_test(
     name = "conflict_test",
     size = "small",
     srcs = ["conflict_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":lowering",
         "//ledare/layout:errors",
@@ -334,7 +335,7 @@ py_test(
     name = "cluster_gaps_check_test",
     size = "large",
     srcs = ["cluster_gaps_check_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":array_conformance_py",
         ":cluster_cases",
@@ -368,7 +369,7 @@ py_test(
     name = "failures_test",
     size = "small",
     srcs = ["failures_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [":lowering"],
 )
 
@@ -406,7 +407,7 @@ py_test(
         "testdata/room.txtpb",
         ":results_fixtures",
     ],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":lowering",
         ":lowering_py_pb2",
@@ -558,7 +559,7 @@ rust_library(
         "//ledare/layout/routing/lowering/testing:request_testing.rs",
     ],
     crate_root = "cases/cases.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     # The cases that place rows from declarations, which draw/ holds, as
     # they build their requests by the drawing's own code, run here.
     visibility = ["//ledare/layout/draw/lowering_cases:__pkg__"],
@@ -601,7 +602,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate_root = "cases/cases_test.rs",
     data = _CASES_DATA + _PINS_CASES + ["//ledare/layout/routing/lowering/program:lower"],
-    edition = "2024",
+    edition = RUST_EDITION,
     env = dict(
         _CASES_ENV | _PINS_CASES_ENV,
         LOWER = "$(rlocationpath //ledare/layout/routing/lowering/program:lower)",
@@ -628,7 +629,7 @@ rust_library(
     testonly = True,
     srcs = ["cases/native_access.rs"],
     crate_root = "cases/native_access.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     # The drawing's cases apply the collector's drawings and say its
     # failures (draw/lowering_cases' native_access_applied_test).
     visibility = ["//ledare/layout/draw/lowering_cases:__pkg__"],
@@ -652,7 +653,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate_root = "cases/native_access_tests.rs",
     data = REQUEST_TESTING_DATA + ["//ledare/layout/routing/lowering/program:lower"],
-    edition = "2024",
+    edition = RUST_EDITION,
     env = dict(
         REQUEST_TESTING_ENV,
         LOWER = "$(rlocationpath //ledare/layout/routing/lowering/program:lower)",
@@ -679,7 +680,7 @@ rust_binary(
     name = "lower_proxy",
     testonly = True,
     srcs = ["lower_proxy.rs"],
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         ":lowering_rust_proto",
         "//ledare/layout:cell_rust_proto",
@@ -703,7 +704,7 @@ rust_test(
         "//ledare/layout/routing/lowering/program:lower",
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
     ],
-    edition = "2024",
+    edition = RUST_EDITION,
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "LOWER": "$(rlocationpath //ledare/layout/routing/lowering/program:lower)",
@@ -745,7 +746,7 @@ py_test(
     name = "lower_stand_in_test",
     size = "small",
     srcs = ["lower_stand_in_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":lower_stand_in",
         ":lowering_py_pb2",

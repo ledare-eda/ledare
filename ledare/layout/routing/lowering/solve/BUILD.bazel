@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//ledare/layout/routing/lowering:directories.bzl", "lowering_directory")
 load("//ledare/layout/routing/lowering:rust.bzl", "rust_binary", "rust_library", "rust_test")
 load("//LICENSES:lint.bzl", "license_check")
@@ -69,7 +70,7 @@ rust_library(
         "cpsat_tests.rs",
     ],
     crate_name = "cpsat",
-    edition = "2024",
+    edition = RUST_EDITION,
     link_deps = [":cpsat_c"],
     target_compatible_with = NATIVE,
 )
@@ -88,7 +89,7 @@ rust_test(
     # Read through the runfiles, as a generated file among compile_data
     # moves the crate's sources where its root isn't.
     data = ["//ledare/layout/routing/lowering:metric_expectations_binpb"],
-    edition = "2024",
+    edition = RUST_EDITION,
     env = {"METRIC_EXPECTATIONS": "$(rlocationpath //ledare/layout/routing/lowering:metric_expectations_binpb)"},
     link_deps = [":cpsat_c_testing"],
     rustc_env = {"METRIC_CORPUS": "$(execpath metric_corpus.binpb)"},
@@ -131,7 +132,7 @@ rust_binary(
     ],
     compile_data = ["metric_corpus.binpb"],
     crate_name = "metric_expectations_update",
-    edition = "2024",
+    edition = RUST_EDITION,
     rustc_env = {"METRIC_CORPUS": "$(execpath metric_corpus.binpb)"},
     tags = ["manual"],
     target_compatible_with = NATIVE,
@@ -160,7 +161,7 @@ rust_test(
     name = "metric_expectations_update_unit_test",
     size = "small",
     crate = ":metric_expectations_update_binary",
-    edition = "2024",
+    edition = RUST_EDITION,
     tags = ["manual"],
     target_compatible_with = NATIVE,
 )
@@ -210,7 +211,7 @@ rust_library(
         "differences_tests.rs",
     ],
     crate_name = "differences",
-    edition = "2024",
+    edition = RUST_EDITION,
     # Overflow checks (rust.bzl): a sum past 128 bits panics rather than
     # wraps.
     deps = ["//ledare/layout/routing/lowering/values:exact_rust"],
@@ -231,7 +232,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":differences_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 # The metric solve (decisions/routing.md, "The metric solve runs
@@ -245,7 +246,7 @@ rust_library(
         "metric_tests.rs",
     ],
     crate_name = "metric",
-    edition = "2024",
+    edition = RUST_EDITION,
     # Overflow checks (rust.bzl): an overflow panics rather than wraps.
     target_compatible_with = NATIVE,
     deps = [
@@ -271,7 +272,7 @@ rust_test(
     size = "small",
     crate = ":metric_rust",
     data = ["//ledare/layout/routing/lowering:metric_cases_binpb"],
-    edition = "2024",
+    edition = RUST_EDITION,
     env = {"METRIC_CASES": "$(rlocationpath //ledare/layout/routing/lowering:metric_cases_binpb)"},
     tags = ["manual"],
     target_compatible_with = NATIVE,
@@ -309,7 +310,7 @@ rust_binary(
         "replay_tests.rs",
     ],
     crate_name = "replay",
-    edition = "2024",
+    edition = RUST_EDITION,
     tags = ["manual"],
     target_compatible_with = NATIVE,
     deps = [
@@ -332,7 +333,7 @@ rust_test(
     name = "replay_rust_unit_test",
     size = "small",
     crate = ":replay_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
     tags = ["manual"],
     target_compatible_with = NATIVE,
 )
@@ -370,7 +371,7 @@ rust_library(
         "constraints_tests.rs",
     ],
     crate_name = "constraints",
-    edition = "2024",
+    edition = RUST_EDITION,
     # Overflow checks (rust.bzl): an overflow panics rather than wraps.
     target_compatible_with = NATIVE,
     deps = [
@@ -393,7 +394,7 @@ rust_test(
     name = "constraints_rust_unit_test",
     size = "small",
     crate = ":constraints_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
     tags = ["manual"],
     target_compatible_with = NATIVE,
     deps = ["//ledare/layout/routing/lowering/values:work_rust"],
@@ -427,7 +428,7 @@ rust_library(
     ],
     crate_name = "traces",
     crate_root = "traces.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     target_compatible_with = NATIVE,
     deps = [
         ":constraints_rust",
@@ -451,7 +452,7 @@ rust_test(
     name = "traces_rust_unit_test",
     size = "small",
     crate = ":traces_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
     tags = ["manual"],
     target_compatible_with = NATIVE,
 )

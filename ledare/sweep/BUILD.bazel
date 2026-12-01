@@ -5,6 +5,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "pool_checks_listing", "rules_for_tests", "swept_pool_check_libraries")
 load("//ledare:listing.bzl", "estimates_of")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
@@ -153,7 +154,7 @@ py_test(
         "//ledare/spec/measurements/library:operating_point_description",
         "//third_party/ngspice",
     ],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":pool_checks_listed",
         ":sweep",
@@ -221,7 +222,7 @@ py_test(
 py_test(
     name = "recovery_test",
     srcs = ["recovery_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":sweep",
         ":sweep_py_pb2",
@@ -286,7 +287,7 @@ py_test(
     srcs = ["pool_checks_test.py"],
     args = ["$(rlocationpath :drawn_sweep_arguments)"],
     data = [":drawn_sweep_arguments"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":pool_checks_listed",
         ":sweep",

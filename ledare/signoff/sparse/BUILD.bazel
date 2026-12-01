@@ -3,6 +3,7 @@
 
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -27,7 +28,7 @@ rust_library(
         "lu.rs",
         "tests.rs",
     ],
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         "//third_party/superlu:column_order",
         "@sparse_crates//:faer",
@@ -44,7 +45,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":sparse",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 # Records the sparse systems that sign-off's Python solves, every block's,
@@ -53,7 +54,7 @@ rust_test(
 py_binary(
     name = "record_systems",
     srcs = ["record_systems.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     tags = ["manual"],
     visibility = ["//visibility:private"],
 )

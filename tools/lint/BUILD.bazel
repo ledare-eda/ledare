@@ -7,8 +7,11 @@ load("@pypi//:requirements.bzl", "requirement")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/layout/golden:spdx.bzl", "golden_spdx_header")
 load("//LICENSES:lint.bzl", "license_check", "license_lint_root")
+load(":language_versions.bzl", "module_language_versions")
+load(":language_versions_test.bzl", "language_versions_test")
 load(":markdown_links.bzl", "markdown_links")
 load(":project_template.bzl", "project_template_bazelversion")
 load(":spdx_policy.bzl", "SPDX_COPYRIGHT_HOLDER", "SPDX_DIRECTORIES", "spdx_configs")
@@ -17,9 +20,37 @@ load(":textproto_headers.bzl", "textproto_headers")
 package(default_package_metadata = ["//LICENSES:apache_2_0"])
 
 exports_files([
+    "language_versions.bzl",
     "hawkeye.BUILD.bazel",
     "linters.bzl",
 ])
+
+language_versions_test(
+    name = "language_versions_test",
+    size = "small",
+)
+
+module_language_versions(
+    name = "module_language_versions",
+    module = "//:MODULE.bazel",
+)
+
+py_binary(
+    name = "module_language_versions_tool",
+    srcs = ["module_language_versions.py"],
+    main = "module_language_versions.py",
+    python_version = PYTHON_VERSION,
+)
+
+py_test(
+    name = "module_language_versions_test",
+    size = "small",
+    srcs = [
+        "module_language_versions.py",
+        "module_language_versions_test.py",
+    ],
+    python_version = PYTHON_VERSION,
+)
 
 [
     config_setting(
@@ -91,7 +122,7 @@ py_binary(
         ":spdx_configs",
     ],
     main = "spdx_headers.py",
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     visibility = ["//tools/format:__pkg__"],
     deps = ["@rules_python//python/runfiles"],
 )
@@ -109,7 +140,7 @@ py_binary(
     name = "project_template_bazelversion_tool",
     srcs = ["project_template_bazelversion.py"],
     main = "project_template_bazelversion.py",
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
 )
 
 markdown_links(
@@ -122,7 +153,7 @@ py_binary(
     name = "markdown_links_tool",
     srcs = ["markdown_links.py"],
     main = "markdown_links.py",
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [requirement("markdown-it-py")],
 )
 
@@ -133,7 +164,7 @@ py_test(
         "markdown_links.py",
         "markdown_links_test.py",
     ],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [requirement("markdown-it-py")],
 )
 
@@ -146,7 +177,7 @@ py_binary(
     name = "textproto_headers_tool",
     srcs = ["textproto_headers.py"],
     main = "textproto_headers.py",
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
 )
 
 py_test(
@@ -156,7 +187,7 @@ py_test(
         "textproto_headers.py",
         "textproto_headers_test.py",
     ],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
 )
 
 genrule(
@@ -174,7 +205,7 @@ py_binary(
     ],
     data = ["@aspect_rules_lint//lint:ruff_bin"],
     main = "ruff.py",
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     visibility = ["//visibility:public"],
     deps = ["@rules_python//python/runfiles"],
 )
@@ -187,7 +218,7 @@ license_lint_root(
 rust_binary(
     name = "license_build_files",
     srcs = ["license_build_files.rs"],
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = ["@starlark_crates//:starlark"],
 )
 
@@ -195,14 +226,14 @@ rust_test(
     name = "license_build_files_test",
     size = "small",
     crate = ":license_build_files",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 py_binary(
     name = "license_lint_tool",
     srcs = ["license_lint.py"],
     main = "license_lint.py",
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
 )
 
 py_test(
@@ -214,7 +245,7 @@ py_test(
     ],
     data = ["//tools/lint/license_fixture:license_query"],
     env = {"LICENSE_QUERY_RLOCATION": "$(rlocationpath //tools/lint/license_fixture:license_query)"},
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = ["@rules_python//python/runfiles"],
 )
 

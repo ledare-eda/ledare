@@ -7,6 +7,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
@@ -40,7 +41,7 @@ py_test(
     name = "mirror_test",
     size = "small",
     srcs = ["mirror_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":group_comparisons",
         ":mirror",
@@ -108,7 +109,7 @@ rust_library(
     ],
     crate_name = "signoff_symmetry",
     crate_root = "symmetry.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         ":symmetry_readings_rust_proto",
@@ -134,7 +135,7 @@ rust_library(
 rust_binary(
     name = "symmetry_report",
     srcs = ["symmetry_report.rs"],
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         ":calibration_asked_rust_proto",
         ":symmetry_readings_rust_proto",
@@ -153,7 +154,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":symmetry_report",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 # The program as its action builds it, optimized for the build's machine,
@@ -195,7 +196,7 @@ rust_binary(
         "plan_rust_tests.rs",
     ],
     crate_root = "plan_rust.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = _CALIBRATION_PROGRAM_DEPS,
 )
 
@@ -207,7 +208,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":plan_rust",
     data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
-    edition = "2024",
+    edition = RUST_EDITION,
     env = {"GF180MCUD_DESCRIPTOR": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)"},
     deps = ["@rules_rust//rust/runfiles"],
 )
@@ -220,7 +221,7 @@ rust_binary(
         "read_rust_tests.rs",
     ],
     crate_root = "read_rust.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = _CALIBRATION_PROGRAM_DEPS,
 )
 
@@ -232,7 +233,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":read_rust",
     data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
-    edition = "2024",
+    edition = RUST_EDITION,
     env = {"GF180MCUD_DESCRIPTOR": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)"},
     deps = ["@rules_rust//rust/runfiles"],
 )
@@ -266,7 +267,7 @@ py_test(
     name = "unit_keys_test",
     size = "small",
     srcs = ["unit_keys_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         "//ledare/circuit:circuit_py_pb2",
         "//third_party/python:protobuf",
@@ -280,7 +281,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":symmetry_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 # What the symmetry check reads of the block's spec, its extracted netlist
@@ -306,7 +307,7 @@ rust_binary(
     name = "group_lines",
     testonly = True,
     srcs = ["group_lines.rs"],
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         ":calibration_asked_rust_proto",
         ":symmetry_readings_rust_proto",
@@ -434,7 +435,7 @@ py_test(
     name = "symmetry_readings_test",
     size = "small",
     srcs = ["symmetry_readings_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         # The plan's messages, which a child process reads.
         ":calibration_py_pb2",

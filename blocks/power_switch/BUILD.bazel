@@ -6,6 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//LICENSES:lint.bzl", "license_check")
@@ -139,7 +140,7 @@ py_test(
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
     ],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":power_switch",
         ":power_switch_parameters",
@@ -186,7 +187,7 @@ rust_test(
         "//ledare/spec/measurements/library:energy_per_cycle_description",
         "//ledare/spec/measurements/library:operating_point_description",
     ],
-    edition = "2024",
+    edition = RUST_EDITION,
     env = {
         "BENCH": "$(rlocationpath power_switch.bench)",
         "CIRCUIT": "$(rlocationpath :power_switch_gf180mcuD_schematic_circuit.binpb)",

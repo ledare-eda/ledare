@@ -6,6 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:listing.bzl", "CHECKS")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//LICENSES:lint.bzl", "license_check")
@@ -96,7 +97,7 @@ rust_library(
     ],
     crate_name = "tests_program",
     crate_root = "program.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     rustc_flags = ["-Coverflow-checks=on"],
     tags = ["judges"],
     deps = [
@@ -127,7 +128,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":tests_program_rust",
     data = [":test_descriptors"],
-    edition = "2024",
+    edition = RUST_EDITION,
     env = {
         "TESTS_PROGRAM_TEST_DESCRIPTORS": "$(rootpath :test_descriptors)",
     },
@@ -153,7 +154,7 @@ rust_library(
     compile_data = [":report_descriptors"],
     crate_name = "reading_program",
     crate_root = "reading.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     rustc_env = {
         "READING_REPORT_DESCRIPTORS": "$(execpath :report_descriptors)",
     },
@@ -199,7 +200,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md); the tests set the environment.
     args = ["--test-threads=1"],
     crate = ":reading_program_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
     # Which checks follow another's opt-out in CHECKS (ledare/listing.bzl),
     # held to pool_reading::OPT_OUT and the pool checks' keys
     # (checks_tests.rs's `the_checks_of_the_pool_follow_the_electromigration_opt_out`).
@@ -225,7 +226,7 @@ rust_test(
 rust_binary(
     name = "reading",
     srcs = ["main.rs"],
-    edition = "2024",
+    edition = RUST_EDITION,
     tags = ["judges"],
     deps = [":reading_program_rust"],
 )
@@ -249,7 +250,7 @@ py_test(
     name = "arguments_test",
     size = "small",
     srcs = ["arguments_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":arguments",
         "//ledare:exceptions_py_pb2",
@@ -280,7 +281,7 @@ py_test(
     name = "processes_test",
     size = "small",
     srcs = ["processes_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":processes",
         "//ledare/signoff:verification_py_pb2",

@@ -6,6 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:dependency_test.bzl", "no_judging_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:layout_check_test.bzl", "layout_action_test")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "simulation_schedule", "spec_of_data")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
@@ -330,7 +331,7 @@ py_test(
         ]
         for pdk in _PDKS
     ],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         "//ledare/circuit:circuit_py_pb2",
         "@rules_python//python/runfiles",
@@ -352,7 +353,7 @@ py_test(
     ],
     data = [":stage_long_%s_schematic_circuit.binpb" % pdk for pdk in _PDKS],
     main_module = "ledare.schematic.procedural.generated_module_circuits",
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":stage_long_parameters",
         "//ledare/schematic/procedural:generated_module_circuits",

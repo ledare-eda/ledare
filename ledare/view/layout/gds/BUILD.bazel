@@ -4,6 +4,7 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -47,7 +48,7 @@ rust_library(
         "lyp_tests.rs",
     ],
     crate_name = "gds_view",
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         "//ledare/layout/gds",
         "//ledare/pdk:pdk_rust_proto",
@@ -73,7 +74,7 @@ rust_test(
         "testdata/square.lyp",
     ],
     crate = ":gds_view_library",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 # Both PDKs' .lyp files read, and every pattern that an entry names found;
@@ -89,7 +90,7 @@ rust_test(
         "//ledare/pdk:sky130A_descriptor_binpb",
         "//ledare/pdk:sky130A_klayout_layer_files",
     ],
-    edition = "2024",
+    edition = RUST_EDITION,
     env = {
         "GF180MCUD_DESCRIPTOR": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "GF180MCUD_LYP": "$(rlocationpaths //ledare/pdk:gf180mcuD_klayout_layer_files)",
@@ -120,7 +121,7 @@ py_binary(
     # PDK, ...").
     testonly = True,
     srcs = ["write_testdata.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     visibility = ["//ledare/view/layout:__pkg__"],
     deps = ["@pypi//gdstk"],
 )

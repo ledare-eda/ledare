@@ -46,6 +46,7 @@ build --@rules_rust//rust/settings:codegen_units=1
 build --nobuild_runfile_links
 
 build:lint --aspects=//tools/lint:license_lint.bzl%license_lint
+build:lint --aspects=//tools/lint:language_versions.bzl%language_versions
 build:lint --aspects=//tools/lint:linters.bzl%ruff
 build:lint --aspects=//tools/lint:linters.bzl%buildifier
 build:lint --aspects=//tools/lint:linters.bzl%clang_tidy

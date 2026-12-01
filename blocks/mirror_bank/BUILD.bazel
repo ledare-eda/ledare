@@ -5,6 +5,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
@@ -109,7 +110,7 @@ py_test(
     name = "output_ratios_test",
     size = "small",
     srcs = ["measurements/output_ratios_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":output_ratios_library",
         ":output_ratios_py_pb2",
@@ -133,7 +134,7 @@ py_test(
         "//third_party/ngspice",
     ],
     env = {"MEASUREMENT_PROGRAM_RLOCATION": "$(rlocationpath :output_compliance_program)"},
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":output_compliance_library",
         ":output_compliance_py_pb2",
@@ -166,7 +167,7 @@ py_test(
         "//third_party/ngspice",
     ],
     env = {"MEASUREMENT_PROGRAM_RLOCATION": "$(rlocationpath :output_step_program)"},
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":output_step_library",
         ":output_step_py_pb2",
@@ -256,7 +257,7 @@ rust_test(
         ":output_ratios_description",
         ":output_step_description",
     ],
-    edition = "2024",
+    edition = RUST_EDITION,
     env = {
         "BENCH": "$(rlocationpath mirror_bank.bench)",
         "CIRCUIT": "$(rlocationpath :mirror_bank_gf180mcuD_schematic_circuit.binpb)",
@@ -291,7 +292,7 @@ py_test(
     size = "medium",
     srcs = ["mirror_bank_bench_test.py"],
     data = [":mirror_bank_data_spec"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":mirror_bank",
         ":mirror_bank_parameters",
@@ -360,7 +361,7 @@ py_test(
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/frontend:pdk_descriptors",
     ],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":mirror_bank",
         ":mirror_bank_parameters",

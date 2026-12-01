@@ -8,6 +8,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_judging_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:listing.bzl", "estimates_read_by")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
@@ -62,7 +63,7 @@ rust_library(
     ],
     crate_name = "signoff_devices",
     crate_root = "devices.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     visibility = ["//ledare/signoff:__subpackages__"],
     deps = [
         "//ledare:literals_rust",
@@ -82,7 +83,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":devices_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 # The voltage check's measuring in Rust, the crate `signoff_voltages`
@@ -96,7 +97,7 @@ rust_library(
     ],
     crate_name = "signoff_voltages",
     crate_root = "voltages.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     visibility = ["//ledare/signoff:__subpackages__"],
     deps = [
         ":devices_rust",
@@ -136,7 +137,7 @@ rust_test(
         "//ledare/pdk:gf180mcuD_voltages_answers",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
-    edition = "2024",
+    edition = RUST_EDITION,
     env = {
         "GF180MCUD_ANSWERS": "$(rlocationpath //ledare/pdk:gf180mcuD_voltages_answers)",
         "GF180MCUD_DESCRIPTOR": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
@@ -156,7 +157,7 @@ rust_test(
 rust_binary(
     name = "voltages_report",
     srcs = ["voltages_report.rs"],
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         ":voltages_rust",
         "//ledare/circuit:circuit_rust_proto",
@@ -201,7 +202,7 @@ py_binary(
     name = "voltages_fixtures",
     testonly = True,
     main_module = "ledare.signoff.voltages.voltages_fixtures",
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     visibility = ["//visibility:private"],
     deps = [":voltages_fixtures_library"],
 )
@@ -264,7 +265,7 @@ py_binary(
     ],
     env = SINGLE_CPU_ENV,
     main_module = "ledare.signoff.record_readings",
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     tags = ["manual"],
     visibility = ["//visibility:private"],
     deps = [
@@ -289,7 +290,7 @@ py_test(
     ],
     env = SINGLE_CPU_ENV,
     main_module = "ledare.signoff.recordings_held",
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":voltages_fixtures_library",
         "//ledare/signoff:recordings_held",
@@ -367,7 +368,7 @@ py_binary(
     name = "voltages_constants",
     testonly = True,
     srcs = ["voltages_constants.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     visibility = ["//visibility:private"],
     deps = [
         ":python_constants_py_pb2",
@@ -407,7 +408,7 @@ rust_test(
         ":fixtures",
         ":python_constants",
     ],
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         ":python_constants_rust_proto",
         ":voltages_rust",
@@ -428,7 +429,7 @@ rust_library(
     ],
     crate_name = "voltages_reading",
     crate_root = "voltages_reading.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     tags = ["judges"],
     deps = [
         ":voltages_report_rust_proto",
@@ -472,7 +473,7 @@ py_binary(
     testonly = True,
     srcs = ["python_sort_cases.py"],
     main = "python_sort_cases.py",
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     visibility = ["//visibility:private"],
     deps = [":python_sort_cases_py_pb2"],
 )
@@ -505,7 +506,7 @@ rust_test(
         ":python_constants",
         ":python_sort_cases",
     ],
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         ":python_constants_rust_proto",
         ":python_sort_cases_rust_proto",
@@ -523,7 +524,7 @@ py_test(
     size = "small",
     srcs = ["voltages_test.py"],
     data = [":fixtures"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = ["//ledare:runfiles"] + [
         ":voltages_fixtures_library",
         ":voltages_program",

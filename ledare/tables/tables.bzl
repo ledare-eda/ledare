@@ -14,6 +14,7 @@ sign-off table, ...").
 """
 
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:runfiles.bzl", _rlocationpath = "rlocationpath")
 load("//ledare:users.bzl", "USERS")
 
@@ -135,7 +136,7 @@ def rendered_table_test(name, table, lines = [], parts = [], path = None, **kwar
       **kwargs: As a test's, as `size`.
     """
     py_test(
-        python_version = "3.12",
+        python_version = PYTHON_VERSION,
         name = name,
         size = kwargs.pop("size", "small"),
         main_module = "ledare.tables.rendered",

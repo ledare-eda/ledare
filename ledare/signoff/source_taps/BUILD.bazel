@@ -3,6 +3,7 @@
 
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -21,7 +22,7 @@ rust_library(
     ],
     crate_name = "source_taps",
     crate_root = "source_taps.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         "//ledare/layout/model:geometry_rust",
@@ -39,7 +40,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":source_taps_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 # Rows that the rows draw on both PDKs, their rows recorded, and cells made
@@ -49,7 +50,7 @@ py_binary(
     name = "source_taps_fixtures",
     testonly = True,
     srcs = ["source_taps_fixtures.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     visibility = ["//visibility:private"],
     deps = [
         "//ledare/circuit:circuit_py_pb2",
@@ -152,7 +153,7 @@ rust_test(
     srcs = ["source_taps_fixtures_test.rs"],
     args = ["--test-threads=1"],
     data = [":fixtures"],
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout/model:geometry_rust",

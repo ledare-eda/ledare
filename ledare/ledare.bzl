@@ -10,6 +10,7 @@ load("@rules_python//python:py_cc_link_params_info.bzl", "PyCcLinkParamsInfo")
 load("@rules_python//python:py_info.bzl", "PyInfo")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:runfiles.bzl", _rlocationpath = "rlocationpath")
 load("//ledare/layout:layout.bzl", "LedareCellsInfo", "LedareDrcInfo", "LedareExtractionInfo", "LedareLayoutInfo", "LedareLvsInfo", "block_layout", "extracted_netlist", "layout_drc", "layout_extraction", "layout_gds", "layout_lvs", "layout_process", "layout_signoff", "layout_view")
 load("//ledare/lint:pdk_names.bzl", "BLOCK_CODE")
@@ -2345,7 +2346,7 @@ def ledare_layout_edit(name, srcs, deps = [], main = None, visibility = None):
       visibility: The edit's visibility.
     """
     py_binary(
-        python_version = "3.12",
+        python_version = PYTHON_VERSION,
         name = name + "_program",
         testonly = True,
         srcs = srcs,
@@ -3360,7 +3361,7 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
     # block_info.bzl).
     dut = name + "_block_under_test"
     py_binary(
-        python_version = "3.12",
+        python_version = PYTHON_VERSION,
         name = dut,
         testonly = True,
         main_module = "ledare.spec.dut.dut",
@@ -4884,7 +4885,7 @@ def ledare_block(
             for pdk in processes
         }
         py_binary(
-            python_version = "3.12",
+            python_version = PYTHON_VERSION,
             name = name + "_stick_edit",
             main_module = "ledare.layout.stick.edit",
             args = [
@@ -6077,7 +6078,7 @@ def _matching_check(name, block, pdk, drawn):
     # it builds the schematic, to say whose code each module that it places
     # is: the check's program imports no block's code.
     py_binary(
-        python_version = "3.12",
+        python_version = PYTHON_VERSION,
         name = name + "_origins_tool",
         testonly = True,
         main_module = "ledare.signoff.matching.matching_origins",
@@ -7085,7 +7086,7 @@ def _layout_checks(name, block, pdk):
         if not rust:
             program = traits.program.same_package_label(traits.program.name + "_run")
             py_binary(
-                python_version = "3.12",
+                python_version = PYTHON_VERSION,
                 name = tool,
                 testonly = True,
                 main_module = _library_module(program),
@@ -7364,7 +7365,7 @@ def layout_golden_test(
         visibility = ["//visibility:private"],
     )
     py_test(
-        python_version = "3.12",
+        python_version = PYTHON_VERSION,
         name = name,
         size = size,
         shard_count = shard_count,
@@ -8227,7 +8228,7 @@ def _block_checks(
         **(_SWEEP_TOOLS if layout else {})
     )
     py_binary(
-        python_version = "3.12",
+        python_version = PYTHON_VERSION,
         name = name + "_sweep",
         main_module = "ledare.sweep.main",
         args = ["@$(rlocationpath :" + name + "_sweep_arguments)"],
@@ -8291,7 +8292,7 @@ def _qualification_table(name, reports, processes, unsimulated = {}, declined_es
     reasons = unsimulated_arguments(unsimulated) + estimate_reason_arguments(declined_estimates, estimate_overrides, processes, reads = ["mismatch", "stress"])
     target = "--target=//%s:%s" % (package, binary)
     py_binary(
-        python_version = "3.12",
+        python_version = PYTHON_VERSION,
         name = binary,
         testonly = True,
         main_module = "ledare.spec.qualification",
@@ -8347,7 +8348,7 @@ def _check_test(check, **kwargs):
     if check not in BLOCK_TEST_CHECKS:
         fail("no aggregate suite for Ledare check %s" % check)
     kwargs["tags"] = kwargs.get("tags", []) + ["ledare_check_" + check]
-    py_test(python_version = "3.12", **kwargs)
+    py_test(python_version = PYTHON_VERSION, **kwargs)
 
 # The checks of a layout whose tests the tests' Rust programs judge, every
 # one's (//ledare/signoff/reading_tests, and //ledare/signoff/answers_tests

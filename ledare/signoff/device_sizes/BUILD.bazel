@@ -4,6 +4,7 @@
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -23,7 +24,7 @@ rust_library(
     ],
     crate_name = "device_sizes",
     crate_root = "device_sizes.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
@@ -44,7 +45,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":device_sizes_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 # Circuits that the schematic API builds for the check, each PDK's classes
@@ -54,7 +55,7 @@ py_binary(
     name = "device_sizes_fixtures",
     testonly = True,
     srcs = ["device_sizes_fixtures.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     visibility = ["//visibility:private"],
     deps = [
         "//ledare/circuit:circuit_py_pb2",
@@ -161,7 +162,7 @@ rust_test(
     srcs = ["device_sizes_fixtures_test.rs"],
     args = ["--test-threads=1"],
     data = [":fixtures"],
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         ":device_sizes_rust",
         "//ledare/pdk:model_bins_rust_proto",
@@ -178,7 +179,7 @@ py_test(
     name = "device_sizes_test",
     size = "small",
     srcs = ["device_sizes_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",

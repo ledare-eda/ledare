@@ -3,6 +3,7 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/proto:descriptor_set.bzl", "descriptor_set")
 
@@ -29,7 +30,7 @@ rust_library(
     ],
     crate_name = "ledare_params",
     crate_root = "lib.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
@@ -45,7 +46,7 @@ rust_binary(
         "merge_parameters.rs",
         "merge_parameters_tests.rs",
     ],
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         ":params_rust",
     ],
@@ -88,7 +89,7 @@ rust_test(
         ":test_descriptors",
         "//tools/proto:binary_proto",
     ],
-    edition = "2024",
+    edition = RUST_EDITION,
     env = {
         "BINARY_PROTO": "$(rlocationpath //tools/proto:binary_proto)",
         "TEST_DESCRIPTORS": "$(rlocationpath :test_descriptors)",
@@ -110,7 +111,7 @@ rust_test(
         ":test_descriptors",
         "//tools/proto:binary_proto",
     ],
-    edition = "2024",
+    edition = RUST_EDITION,
     env = {
         "BINARY_PROTO": "$(rlocationpath //tools/proto:binary_proto)",
         "MERGE_PARAMETERS": "$(rlocationpath :merge_parameters)",

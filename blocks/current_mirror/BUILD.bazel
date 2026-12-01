@@ -4,6 +4,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//LICENSES:lint.bzl", "license_check")
@@ -141,7 +142,7 @@ rust_test(
         ":current_mirror_gf180mcuD_schematic_circuit.binpb",
         "//ledare/spec/measurements/library:operating_point_description",
     ],
-    edition = "2024",
+    edition = RUST_EDITION,
     env = {
         "BENCH": "$(rlocationpath current_mirror.bench)",
         "CIRCUIT": "$(rlocationpath :current_mirror_gf180mcuD_schematic_circuit.binpb)",

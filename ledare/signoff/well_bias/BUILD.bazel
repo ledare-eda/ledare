@@ -4,6 +4,7 @@
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -22,7 +23,7 @@ rust_library(
     ],
     crate_name = "well_bias",
     crate_root = "well_bias.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
@@ -43,7 +44,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":well_bias_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         "@crates//:buffa",
     ],
@@ -56,7 +57,7 @@ py_binary(
     name = "well_bias_fixtures",
     testonly = True,
     srcs = ["well_bias_fixtures.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     visibility = ["//visibility:private"],
     deps = [
         "//ledare/circuit:circuit_py_pb2",
@@ -137,7 +138,7 @@ rust_test(
     srcs = ["well_bias_fixtures_test.rs"],
     args = ["--test-threads=1"],
     data = [":fixtures"],
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         ":well_bias_rust",
         "//ledare/pdk:pdk_rust_proto",
@@ -157,7 +158,7 @@ py_test(
         "fixtures/inverter_gf180mcuD.circuit_report.binpb",
         "fixtures/tied_gf180mcuD.circuit_report.binpb",
     ],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         "//ledare:exceptions_py_pb2",
         "//ledare:runfiles",

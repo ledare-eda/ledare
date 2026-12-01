@@ -3,6 +3,7 @@
 
 load("@rules_license//rules:license.bzl", "license")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -42,7 +43,7 @@ license(
 rust_library(
     name = "portable_hypot",
     srcs = ["portable_hypot.rs"],
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 rust_library(
@@ -52,7 +53,7 @@ rust_library(
         "python_hash_tests.rs",
     ],
     crate_root = "python_hash.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     package_metadata = [
         ":license",
         "//LICENSES:apache_2_0",
@@ -62,7 +63,7 @@ rust_library(
 rust_library(
     name = "python_sort",
     srcs = ["python_sort.rs"],
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 rust_library(
@@ -73,7 +74,7 @@ rust_library(
         "py_random_tests.rs",
     ],
     crate_root = "py_random.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     package_metadata = [
         ":license",
         ":mt19937_license",
@@ -86,7 +87,7 @@ rust_library(
     name = "rows_random",
     testonly = True,
     srcs = ["rows_random.rs"],
-    edition = "2024",
+    edition = RUST_EDITION,
     package_metadata = [
         ":license",
         ":mt19937_license",
@@ -98,14 +99,14 @@ rust_library(
     name = "math",
     srcs = ["math.rs"],
     crate_name = "cpython_math",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 rust_library(
     name = "textwrap",
     srcs = ["textwrap.rs"],
     crate_name = "cpython_textwrap",
-    edition = "2024",
+    edition = RUST_EDITION,
     package_metadata = [
         ":license",
         ":textwrap_license",
@@ -120,7 +121,7 @@ rust_library(
     ],
     crate_name = "cpython_shutil",
     crate_root = "shutil.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     package_metadata = [
         ":license",
         "//LICENSES:apache_2_0",
@@ -137,7 +138,7 @@ rust_test(
     size = "small",
     args = ["--test-threads=1"],
     crate = ":shutil",
-    edition = "2024",
+    edition = RUST_EDITION,
     package_metadata = [
         ":license",
         "//LICENSES:apache_2_0",

@@ -4,6 +4,7 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "layout_action_test")
 load("//ledare:ledare.bzl", "ledare_variant", "rules_for_tests", "simulation_schedule")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
@@ -45,7 +46,7 @@ py_test(
         ":sized_wide_gf180mcuD_requirements_binary",
         ":sized_wide_gf180mcuD_requirements_file_binary",
     ],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":sized_wide_parameters",
         "//ledare:units",

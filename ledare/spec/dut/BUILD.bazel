@@ -6,6 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:listing.bzl", "estimates_of")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -76,7 +77,7 @@ py_test(
     name = "block_test",
     size = "small",
     srcs = ["block_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":block",
         "//ledare:parameters_py_pb2",
@@ -98,7 +99,7 @@ py_test(
     name = "coupling_test",
     size = "small",
     srcs = ["coupling_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":dut",
         "//ledare/layout:extracted",
@@ -114,7 +115,7 @@ py_test(
     name = "resting_test",
     size = "small",
     srcs = ["resting_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":block",
         "//ledare/circuit:circuit_py_pb2",
@@ -167,7 +168,7 @@ py_test(
     name = "dut_test",
     size = "small",
     srcs = ["dut_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":dut",
         "//ledare/pdk",
@@ -192,7 +193,7 @@ py_binary(
     name = "chosen_records",
     testonly = True,
     srcs = ["chosen_records.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     visibility = ["//visibility:private"],
     deps = [
         ":dut",

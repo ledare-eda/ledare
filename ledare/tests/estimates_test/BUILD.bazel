@@ -5,6 +5,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "rules_for_tests", "spec_of_data")
 load("//ledare:spec_check_test.bzl", "spec_runner_report_test", "spec_runner_simulations_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
@@ -63,7 +64,7 @@ py_test(
     args = ["$(rlocationpaths :resistor_gf180mcuD_report)"],
     data = [":resistor_gf180mcuD_report"],
     main = "resistor_report_test.py",
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = _REPORT_TEST_DEPS,
 )
 
@@ -98,7 +99,7 @@ py_test(
     ],
     data = [":resistor_overridden_gf180mcuD_report"],
     main = "resistor_report_test.py",
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = _REPORT_TEST_DEPS,
 )
 
@@ -155,7 +156,7 @@ py_test(
     srcs = ["declined_report_test.py"],
     args = ["$(rlocationpaths :resistor_declined_gf180mcuD_report)"],
     data = [":resistor_declined_gf180mcuD_report"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = ["//ledare/spec:reading"],
 )
 
@@ -290,7 +291,7 @@ py_test(
     args = ["$(rlocationpaths :parent_gf180mcuD_report)"],
     data = [":parent_gf180mcuD_report"],
     main = "resistor_report_test.py",
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = _REPORT_TEST_DEPS,
 )
 

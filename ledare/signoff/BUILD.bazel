@@ -8,6 +8,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test", "no_judging_test", "no_target_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:listing.bzl", "CHECKS", "estimates_of", "estimates_planned", "estimates_read_by")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/pdk:pdks.bzl", "PDKS")
@@ -33,7 +34,7 @@ rust_library(
     ],
     crate_name = "layout_reading",
     crate_root = "layout_reading.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     tags = ["judges"],
     deps = [
         "//ledare:literals_rust",
@@ -51,7 +52,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":layout_reading_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 # The verdicts and words of the tests whose verdicts read the PDK's sign-off
@@ -65,7 +66,7 @@ rust_library(
     ],
     crate_name = "answers_reading",
     crate_root = "answers_reading.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     tags = ["judges"],
     deps = [
         "//ledare:literals_rust",
@@ -91,7 +92,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":answers_reading_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 # The tests' files in Rust, the crate `report_files` (report_files.rs), a
@@ -105,7 +106,7 @@ rust_library(
     ],
     crate_name = "report_files",
     crate_root = "report_files.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     tags = ["judges"],
     deps = [
         "//ledare:os_error_rust",
@@ -167,7 +168,7 @@ py_binary(
     testonly = True,
     srcs = ["report_text_cases.py"],
     main = "report_text_cases.py",
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     visibility = ["//visibility:private"],
     deps = [
         ":report_py_pb2",
@@ -204,7 +205,7 @@ rust_test(
         ":report_files_test_descriptors",
         ":report_text_cases",
     ],
-    edition = "2024",
+    edition = RUST_EDITION,
     env = {
         "REPORT_FILES_TEST_DESCRIPTORS": "$(rootpath :report_files_test_descriptors)",
         "REPORT_TEXT_CASES": "$(rootpath :report_text_cases)",
@@ -494,7 +495,7 @@ rust_library(
     ],
     crate_name = "passive_units",
     crate_root = "passive_units.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     rustc_flags = ["-Coverflow-checks=on"],
     visibility = ["//ledare/signoff:__subpackages__"],
     deps = [
@@ -512,7 +513,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":passive_units_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 # The units' own extension, which the sign-off checks' program and the
@@ -538,7 +539,7 @@ py_test(
     name = "passive_units_test",
     size = "small",
     srcs = ["passive_units_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":passive_units",
         "//ledare:units",
@@ -594,7 +595,7 @@ rust_library(
     compile_data = [":signoff_descriptors"],
     crate_name = "catalogue",
     crate_root = "catalogue.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     rustc_env = {
         "SIGNOFF_DESCRIPTORS": "$(execpath :signoff_descriptors)",
     },
@@ -616,7 +617,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":catalogue_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 # Every PDK's whole catalogue judged by the crate (pdk_catalogues_test.rs):
@@ -636,7 +637,7 @@ rust_test(
         for pdk in PDKS
         for kind in ("descriptor", "signoff")
     ] + ["//third_party/drc/%s:decks" % pdk for pdk in PDKS],
-    edition = "2024",
+    edition = RUST_EDITION,
     env = {
         "DECK_KEYS": " ".join([
             check
@@ -682,7 +683,7 @@ py_test(
     name = "hazards_test",
     size = "small",
     srcs = ["hazards_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":hazards",
         "//ledare/pdk:pdk_py_pb2",
@@ -712,7 +713,7 @@ rust_library(
     compile_data = [":signoff_descriptors"],
     crate_name = "signoff_hazards",
     crate_root = "hazards.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     rustc_env = {
         "SIGNOFF_DESCRIPTORS": "$(execpath :signoff_descriptors)",
     },
@@ -727,7 +728,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":hazards_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         "//ledare/pdk:signoff_rust_proto",
         "@crates//:buffa",
@@ -748,7 +749,7 @@ rust_library(
     name = "report_rust",
     srcs = ["report.rs"],
     crate_name = "signoff_report",
-    edition = "2024",
+    edition = RUST_EDITION,
     visibility = ["//ledare/signoff/program:__pkg__"],
     deps = [
         ":hazards_rust",
@@ -761,7 +762,7 @@ rust_test(
     size = "small",
     args = ["--test-threads=1"],
     crate = ":report_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
     # The tests encode the report, as the program does.
     deps = ["@crates//:buffa"],
 )
@@ -807,7 +808,7 @@ py_test(
     name = "items_test",
     size = "small",
     srcs = ["items_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [":items"],
 )
 
@@ -816,7 +817,7 @@ rust_library(
     srcs = ["items.rs"],
     crate_name = "signoff_items",
     crate_root = "items.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     visibility = ["//ledare/signoff:__subpackages__"],
 )
 
@@ -825,7 +826,7 @@ rust_test(
     size = "small",
     args = ["--test-threads=1"],
     crate = ":items_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 # Python's float of an int and its true division of ints past any fixed
@@ -835,7 +836,7 @@ rust_library(
     name = "exact_rust",
     srcs = ["exact.rs"],
     crate_name = "signoff_exact",
-    edition = "2024",
+    edition = RUST_EDITION,
     rustc_flags = ["-Coverflow-checks=on"],
     visibility = ["//ledare/signoff:__subpackages__"],
     deps = [
@@ -855,7 +856,7 @@ rust_library(
     ],
     crate_name = "signoff_boxes",
     crate_root = "boxes.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     rustc_flags = ["-Coverflow-checks=on"],
     visibility = ["//ledare/signoff:__subpackages__"],
     deps = ["//ledare/layout/model:geometry_rust"],
@@ -868,7 +869,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":boxes_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 rust_test(
@@ -878,7 +879,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":exact_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 pyo3_module(
@@ -900,7 +901,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = "//third_party/numpy:signoff_numpy",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 # The crate's operations for numpy_test.py, which holds them to NumPy's.
@@ -917,7 +918,7 @@ py_test(
     name = "numpy_test",
     size = "small",
     srcs = ["numpy_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":numpy_extension",
         "@pypi//numpy",
@@ -932,7 +933,7 @@ rust_library(
     ],
     crate_name = "signoff_holding",
     crate_root = "holding.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     visibility = ["//ledare/signoff:__subpackages__"],
     deps = ["//third_party/numpy:signoff_numpy"],
 )
@@ -942,7 +943,7 @@ rust_test(
     size = "small",
     args = ["--test-threads=1"],
     crate = ":holding_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 # A program of Ledare's run as a process, on files, as the build runs it,
@@ -1026,7 +1027,7 @@ py_test(
             "voltages",
         ]
     ],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":local_pool",
         ":pool_readings",
@@ -1069,7 +1070,7 @@ py_binary(
     name = "record_python",
     testonly = True,
     srcs = ["record_python.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     tags = ["manual"],
     deps = [
         ":readings_py_pb2",
@@ -1088,7 +1089,7 @@ py_test(
     size = "small",
     srcs = ["programs_test.py"],
     data = ["//ledare/signoff/program:signoff"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":programs",
         "//ledare:runfiles",
@@ -1109,7 +1110,7 @@ py_test(
     srcs = ["pool_program_test.py"],
     # The reports that the checks' bindings wrote at base, recorded once.
     data = ["testdata/pool_program_base_reports.txtpb"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = ["//ledare:runfiles"] + [
         ":fixture_files",
         ":pool",
@@ -1168,7 +1169,7 @@ rust_library(
     srcs = ["signoff_file.rs"],
     crate_name = "signoff_file",
     crate_root = "signoff_file.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         ":readings_rust",
         "//ledare/pdk:pdk_rust_proto",
@@ -1184,7 +1185,7 @@ rust_test(
     size = "small",
     args = ["--test-threads=1"],
     crate = "//third_party/cpython:python_sort",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 # Python's arithmetic of ints that the checks' crates do with i128s, its
@@ -1197,7 +1198,7 @@ rust_library(
     ],
     crate_name = "python_int",
     crate_root = "python_int.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 rust_test(
@@ -1207,7 +1208,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":python_int_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 # A program's files of arguments read in place, as ledare/arguments.py's
@@ -1221,7 +1222,7 @@ rust_library(
     ],
     crate_name = "argument_files",
     crate_root = "argument_files.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     tags = ["judges"],
     visibility = [
         "//ledare:__pkg__",
@@ -1239,7 +1240,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":argument_files_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 # What the Rust program of a check that reads the pool does of its action's
@@ -1253,7 +1254,7 @@ rust_library(
     ],
     crate_name = "signoff_pool_program",
     crate_root = "pool_program.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     visibility = ["//ledare/signoff:__subpackages__"],
     deps = [
         ":readings_rust",
@@ -1281,7 +1282,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":pool_program_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 # What a check that reads the electromigration check's pool reads of it and
@@ -1317,7 +1318,7 @@ rust_library(
     ],
     crate_name = "signoff_readings",
     crate_root = "readings.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     visibility = ["//ledare/signoff:__subpackages__"],
     deps = [
         ":readings_rust_proto",
@@ -1338,7 +1339,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":readings_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 # The readings as a check reads them, from its file or built in process,
@@ -1397,7 +1398,7 @@ py_library(
 rust_binary(
     name = "pool_readings_rust",
     srcs = ["pool_readings_rust.rs"],
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = ["//ledare/signoff/measure:layout_pools_rust"],
 )
 
@@ -1449,7 +1450,7 @@ py_test(
     name = "readings_test",
     size = "small",
     srcs = ["readings_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":fixture_files",
         ":fresh_processes",
@@ -1564,7 +1565,7 @@ py_test(
     name = "flat_devices_test",
     size = "small",
     srcs = ["flat_devices_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":flat_devices",
         "//ledare/circuit:circuit_py_pb2",
@@ -1578,7 +1579,7 @@ py_test(
     name = "pool_test",
     size = "small",
     srcs = ["pool_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":pool",
         "//ledare:runfiles",
@@ -1602,7 +1603,7 @@ rust_library(
     ],
     crate_name = "pool_reading",
     crate_root = "pool_reading.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     tags = ["judges"],
     deps = [
         "//ledare:listing_rust",
@@ -1618,7 +1619,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":pool_reading_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         "//ledare:exceptions_rust_proto",
         "@crates//:buffa",
@@ -1632,7 +1633,7 @@ rust_binary(
     name = "pool_first_upper_probe",
     testonly = True,
     srcs = ["pool_first_upper_probe.rs"],
-    edition = "2024",
+    edition = RUST_EDITION,
     tags = ["judges"],
     visibility = ["//visibility:private"],
     deps = [":pool_reading_rust"],
@@ -1645,7 +1646,7 @@ py_test(
     size = "small",
     srcs = ["pool_first_upper_test.py"],
     data = [":pool_first_upper_probe"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         "//ledare:runfiles",
         "@rules_python//python/runfiles",
@@ -1681,7 +1682,7 @@ py_test(
     name = "pool_measuring_test",
     size = "small",
     srcs = ["pool_measuring_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":pool_measuring",
         ":pool_readings",
@@ -1727,7 +1728,7 @@ py_test(
     name = "measuring_test",
     size = "small",
     srcs = ["measuring_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":estimated",
         ":hazard_fixtures",
@@ -1790,7 +1791,7 @@ py_test(
     name = "gaps_alike_test",
     size = "small",
     srcs = ["gaps_alike_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":finish_placed",
         ":measuring",
@@ -1877,7 +1878,7 @@ py_test(
     name = "placed_rows_test",
     size = "small",
     srcs = ["placed_rows_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":placed_rows",
         "//ledare:runfiles",
@@ -1964,7 +1965,7 @@ py_test(
     name = "fixture_files_test",
     size = "small",
     srcs = ["fixture_files_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":fixture_files",
         ":readings",
@@ -1991,7 +1992,7 @@ rust_library(
     ],
     crate_name = "signoff_fixtures",
     crate_root = "fixture_reading.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         ":readings_rust_proto",
         ":report_rust_proto",
@@ -2018,7 +2019,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":fixture_reading_rust",
     data = ["//ledare/signoff/electromigration:reading_fixtures"],
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 # The golden file of a check's fixtures' reports (report_goldens.py): the
@@ -2094,7 +2095,7 @@ py_test(
     name = "recordings_held_test",
     size = "small",
     srcs = ["recordings_held_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":readings_py_pb2",
         ":recordings_held",
@@ -2138,7 +2139,7 @@ py_test(
     name = "report_goldens_test",
     size = "small",
     srcs = ["report_goldens_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":report_golden_py_pb2",
         ":report_goldens",
@@ -2184,7 +2185,7 @@ py_binary(
     name = "conformance_fixtures",
     testonly = True,
     srcs = ["conformance_fixtures.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     visibility = ["//visibility:private"],
     deps = [
         ":fixture_files",
@@ -2368,7 +2369,7 @@ py_library(
             "fixtures/poly_%s.narrow_poly_report.binpb" % pdk,
         ],
         main = "conformance_test.py",
-        python_version = "3.12",
+        python_version = PYTHON_VERSION,
         deps = ["//ledare:runfiles"] + [
             ":fixtures",
             ":hazard_fixtures",

@@ -9,6 +9,7 @@ program, or a pool check's own program, writes of them (report_goldens.py)."""
 
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:dependency_test.bzl", "no_judging_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare:users.bzl", "USERS")
 
@@ -32,7 +33,7 @@ def _golden_test(name, package, golden, golden_spdx, args, files):
     """
     target = "//%s:%s" % (package, name)
     py_test(
-        python_version = "3.12",
+        python_version = PYTHON_VERSION,
         name = name,
         size = "small",
         srcs = ["//ledare/signoff:report_goldens.py"],

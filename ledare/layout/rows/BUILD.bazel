@@ -6,6 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/layout/rows:dependencies.bzl", "rows_dependencies")
 load("//ledare/pdk:pdks.bzl", "PDKS")
 load("//LICENSES:lint.bzl", "license_check")
@@ -192,7 +193,7 @@ rust_library(
     ],
     crate_name = "placed",
     crate_root = "placed.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         "//ledare:literals_rust",
@@ -210,7 +211,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":placed_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 # A pin's landing window on real metal (window.rs, the old native_ports.py's
@@ -221,7 +222,7 @@ rust_test(
     size = "small",
     srcs = ["window_test.rs"],
     data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
-    edition = "2024",
+    edition = RUST_EDITION,
     env = {"GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)"},
     deps = [
         ":placed_rust",
@@ -278,7 +279,7 @@ py_test(
     name = "matched_cuts_testing_test",
     size = "small",
     srcs = ["matched_cuts_testing_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":matched_cuts_testing",
         "//ledare/pdk",
@@ -292,7 +293,7 @@ py_test(
     name = "declarations_test",
     size = "small",
     srcs = ["declarations_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":placement",
         ":testing",
@@ -305,7 +306,7 @@ py_test(
     name = "capacitor_rows_test",
     size = "small",
     srcs = ["capacitor_rows_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":placement",
         ":testing",
@@ -325,7 +326,7 @@ py_test(
     name = "diode_rows_test",
     size = "small",
     srcs = ["diode_rows_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":placement",
         ":testing",
@@ -342,7 +343,7 @@ py_test(
     name = "capacitor_units_test",
     size = "small",
     srcs = ["capacitor_units_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":placement",
         ":testing",
@@ -362,7 +363,7 @@ py_test(
     name = "frames_test",
     size = "small",
     srcs = ["frames_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":placed",
         ":placement",
@@ -380,7 +381,7 @@ py_test(
     name = "resistor_rows_test",
     size = "small",
     srcs = ["resistor_rows_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":placement",
         ":testing",
@@ -427,7 +428,7 @@ py_test(
         "testdata/latch.txtpb",
         "testdata/subcell_chain.txtpb",
     ],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":inputs",
         ":placement",
@@ -445,7 +446,7 @@ py_test(
     name = "native_test",
     size = "small",
     srcs = ["native_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":placement",
         ":testing",
@@ -554,7 +555,7 @@ rust_library(
     ],
     crate_name = "rows",
     crate_root = "rows.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         ":placed_rust",
@@ -653,7 +654,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":rows_rust",
     data = ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS] + _CELLS,
-    edition = "2024",
+    edition = RUST_EDITION,
     env = {
         pdk.upper(): "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk
         for pdk in PDKS
@@ -684,7 +685,7 @@ rust_test(
         "testdata/matched_circuit.binpb",
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
     ],
-    edition = "2024",
+    edition = RUST_EDITION,
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "MATCHED": "$(rlocationpath testdata/matched.binpb)",
@@ -722,7 +723,7 @@ rust_library(
     ],
     crate_name = "rows_inputs",
     crate_root = "inputs.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         ":placement_rust_proto",
@@ -747,7 +748,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":rows_inputs_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 # The crate `stated_parameters`: what a block's built parameters state of
@@ -764,7 +765,7 @@ rust_library(
         "stated_parameters_tests.rs",
     ],
     crate_root = "stated_parameters.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     deps = [
         "//ledare:literals_rust",
         "//ledare:parameters_rust_proto",
@@ -786,7 +787,7 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":stated_parameters",
     data = ["//ledare/layout/stick:stated_descriptors"],
-    edition = "2024",
+    edition = RUST_EDITION,
     env = {"STATED": "$(rlocationpath //ledare/layout/stick:stated_descriptors)"},
     deps = ["@rules_rust//rust/runfiles"],
 )
@@ -804,7 +805,7 @@ rust_binary(
         "place_rows.rs",
         "place_rows_tests.rs",
     ],
-    edition = "2024",
+    edition = RUST_EDITION,
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         ":rows_placing_rust",
@@ -824,7 +825,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":place_rows",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 # The rows step (place_rows.rs) on an inverter's rows and on messages of
@@ -846,7 +847,7 @@ py_test(
         "PLACE_ROWS": "$(rlocationpath :place_rows)",
         "STATED": "$(rlocationpath //ledare/layout/stick:stated_descriptors)",
     },
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":placement",
         ":placement_py_pb2",
@@ -870,7 +871,7 @@ rust_library(
     ],
     crate_name = "rows_step",
     crate_root = "rows_step.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         ":placement_rust_proto",
@@ -896,7 +897,7 @@ rust_test(
     name = "rows_step_rust_test",
     size = "small",
     crate = ":rows_step_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 # The rows that a block's drawing declares placed as the drawing step
@@ -911,7 +912,7 @@ rust_library(
     ],
     crate_name = "rows_placing",
     crate_root = "placing.rs",
-    edition = "2024",
+    edition = RUST_EDITION,
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         ":placed_rust_proto",
@@ -948,7 +949,7 @@ rust_test(
         "//ledare/layout/stick:stated_descriptors",
         "//ledare/pdk:gf180mcuD_descriptor_binpb",
     ] + _CELLS,
-    edition = "2024",
+    edition = RUST_EDITION,
     env = {
         "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
         "STATED": "$(rlocationpath //ledare/layout/stick:stated_descriptors)",
@@ -963,7 +964,7 @@ py_test(
     name = "placement_extension_test",
     size = "small",
     srcs = ["placement_extension_test.py"],
-    python_version = "3.12",
+    python_version = PYTHON_VERSION,
     deps = [
         ":placement_extension",
         "//ledare/layout:core_extension",
@@ -981,7 +982,7 @@ rust_library(
         "intervening_rows_tests.rs",
     ],
     crate_name = "intervening_rows",
-    edition = "2024",
+    edition = RUST_EDITION,
     # Overflow checks, as Python's ints don't wrap: a length past 64 bits
     # panics rather than wraps.
     rustc_flags = ["-Coverflow-checks=on"],
@@ -1010,7 +1011,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":intervening_rows_rust",
-    edition = "2024",
+    edition = RUST_EDITION,
 )
 
 license_check(name = "license_query")
