@@ -339,23 +339,23 @@ within 0.3° and 0.6 MHz.
 
 The lowest phase margins are at `ll`, sf, 125 °C and 1.95 V; minimum bandwidth
 at `lh`, ss, 125 °C and 1.62 V. The longest extracted settling times in the
-adopted diagram are at `hh`: 41.025 ns rising at ss, 27 °C and 1.95 V, and
-31.275 ns falling at fs, 125 °C and 1.62 V (41.725 ns and 31.375 ns in the
-picture's layout). The low-output gain remains the tightest gain margin, 0.56
-dB. The schematic current falls from the original sizing's 439.0 µA maximum
-(2026-10-18, at up to 1.98 V) to 317.7 µA, 27.6 % less (328.3 µA after layout
-with stress), and the area from the original 1544 µm² to 1051 µm², 31.9 % less
-(1309 µm² on the stick diagram before the 2026-11-26 compensation change, 1263
-µm² on the pre-dummy picture, 1366 µm² on the rows engine's layout and 1443 µm²
-kept clear). GF180's sizing is unchanged. The schematic's and the layouts'
-offsets are of the same 50 samples, each device's values dealt by its identity
-(ledare/sim/mismatch.py), and differ by what the layout does. These 50 samples
-are low: 400 of ngspice's, in scratch code, gave 9.32 mV before layout, and 9.53
-and 9.38 mV after it in the rows engine's layouts, without and with the rows
-kept clear, 12 to 13 % below the limit, where a bound of 50 samples, 1.20 times
-the estimate, would be over it. The 3-sigma offset's bound is 3.7 % within its
-limit after layout because these samples are, so a change that deals other
-values (a device renamed or resized) may fail it.
+single-row diagram's layout, adopted on 2026-11-26, are at `hh`: 41.025 ns
+rising at ss, 27 °C and 1.95 V, and 31.275 ns falling at fs, 125 °C and 1.62 V
+(41.725 ns and 31.375 ns in the picture's layout). The low-output gain remains
+the tightest gain margin, 0.56 dB. The schematic current falls from the original
+sizing's 439.0 µA maximum (2026-10-18, at up to 1.98 V) to 317.7 µA, 27.6 % less
+(328.3 µA after layout with stress), and the area from the original 1544 µm² to
+1051 µm², 31.9 % less (1309 µm² on the stick diagram before the 2026-11-26
+compensation change, 1263 µm² on the pre-dummy picture, 1366 µm² on the rows
+engine's layout and 1443 µm² kept clear). GF180's sizing is unchanged. The
+schematic's and the layouts' offsets are of the same 50 samples, each device's
+values dealt by its identity (ledare/sim/mismatch.py), and differ by what the
+layout does. These 50 samples are low: 400 of ngspice's, in scratch code, gave
+9.32 mV before layout, and 9.53 and 9.38 mV after it in the rows engine's
+layouts, without and with the rows kept clear, 12 to 13 % below the limit, where
+a bound of 50 samples, 1.20 times the estimate, would be over it. The 3-sigma
+offset's bound is 3.7 % within its limit after layout because these samples are,
+so a change that deals other values (a device renamed or resized) may fail it.
 
 The known MIM extraction artifact in
 [finding 5](#5-on-sky130a-extraction-counts-the-mim-capacitors-top-plate-metal-as-coupling-to-its-bottom-plate)
@@ -390,9 +390,10 @@ sizing, its RZ-only control, the short-strip and two-strip controls, the
 selected point with CC in one unit, and the adopted point,
 `adopted_two_unit_cc`, with CC in two units as the parameters draw it. It runs
 the block's gain, operating-point, transient and area tests through layout. The
-[passive sweep](sweeps/sky130A_passives.txtpb) checks only the fixed selected
-geometry. Run the ordinary block tests, including nominal-passive mismatch, with
-`bazel test //blocks/miller_ota:all`. For example:
+[passive sweep](sweeps/sky130A_passives.txtpb) checks two fixed geometries, the
+selected point with CC in one unit and `adopted_two_unit_cc`, at each passive
+corner it is run at. Run the ordinary block tests, including nominal-passive
+mismatch, with `bazel test //blocks/miller_ota:all`. For example:
 
 ```sh
 bazel run //blocks/miller_ota:miller_ota_sweep -- blocks/miller_ota/sweeps/sky130A_1pf.txtpb --jobs=1 --workers=8
