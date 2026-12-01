@@ -212,12 +212,10 @@ finger.
 `ledare_block` creates one shared simulation pool per PDK and
 schematic/extracted circuit, before sharding checks. Ordinary measurements and
 populations require one stage by default. A bench whose types search needs
-enough BUILD capacity (shown here inside a Ledare checkout; `ledare.bzl` is
-currently restricted to Ledare's own packages while external block-macro
-visibility is being prepared):
+enough BUILD capacity:
 
 ```starlark
-load("//ledare:ledare.bzl", "ledare_block", "simulation_schedule")
+load("@ledare//ledare:ledare.bzl", "ledare_block", "simulation_schedule")
 
 ledare_block(
     # Existing generator, spec, parameters, sources and dependencies...

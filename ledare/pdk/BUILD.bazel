@@ -168,6 +168,7 @@ buffa_rust_library(
         out = pdk + "_cell_devices.binpb",
         message = "ledare.CellDevices",
         proto = ":cell_devices_proto",
+        visibility = ["//visibility:public"],
     )
     for pdk in PDKS
 ]
@@ -188,6 +189,7 @@ filegroup(
 py_library(
     name = "pdk",
     srcs = ["pdk.py"],
+    visibility = ["//visibility:public"],
     deps = [
         "//ledare:literals",
         "//ledare:parameters_py_pb2",
@@ -224,6 +226,7 @@ py_library(
         ":sky130A_mismatch_models",
         ":sky130A_models",
     ],
+    visibility = ["//visibility:public"],
     deps = [
         ":sky130A_fill",
         ":sky130A_verification",
@@ -277,6 +280,7 @@ py_library(
 py_library(
     name = "sky130A_descriptor",
     data = [":sky130A_descriptor_binpb"],
+    visibility = ["//visibility:public"],
     deps = [":pdk"],
 )
 
@@ -286,6 +290,7 @@ py_library(
 py_library(
     name = "sky130A_signoff",
     data = [":sky130A_signoff_binpb"],
+    visibility = ["//visibility:public"],
     deps = [
         ":signoff",
         ":sky130A_descriptor",
@@ -298,6 +303,7 @@ py_library(
         ":gf180mcuD_mismatch_models",
         ":gf180mcuD_models",
     ],
+    visibility = ["//visibility:public"],
     # And the coefficients of Ledare's estimates of each finger's stress,
     # which the copies write into its subcircuits, and against which the
     # read-back of what ngspice simulated holds each instance
@@ -355,6 +361,7 @@ py_library(
 py_library(
     name = "gf180mcuD_descriptor",
     data = [":gf180mcuD_descriptor_binpb"],
+    visibility = ["//visibility:public"],
     deps = [":pdk"],
 )
 
@@ -364,6 +371,7 @@ py_library(
 py_library(
     name = "gf180mcuD_signoff",
     data = [":gf180mcuD_signoff_binpb"],
+    visibility = ["//visibility:public"],
     deps = [
         ":gf180mcuD_descriptor",
         ":signoff",
@@ -404,6 +412,7 @@ py_library(
     filegroup(
         name = pdk + "_klayout_layer_files",
         srcs = ["@" + REPOSITORIES[pdk] + "//:" + pdk + "_klayout_layers"],
+        visibility = ["//visibility:public"],
     )
     for pdk in PDKS
 ]
@@ -435,6 +444,7 @@ py_test(
 proto_library(
     name = "pdk_proto",
     srcs = ["pdk.proto"],
+    visibility = ["//visibility:public"],
     deps = ["//ledare/quantity:quantity_proto"],
 )
 
@@ -635,6 +645,7 @@ py_library(
         out = pdk + ".binpb",
         message = "ledare.Pdk",
         proto = ":pdk_proto",
+        visibility = ["//visibility:public"],
     )
     for pdk in PDKS
 ]
@@ -646,6 +657,7 @@ py_library(
         out = pdk + "_signoff.binpb",
         message = "ledare.Signoff",
         proto = ":signoff_proto",
+        visibility = ["//visibility:public"],
     )
     for pdk in PDKS
 ]
@@ -847,6 +859,7 @@ no_dependency_test(
             "source",
             estimate.fills,
         ],
+        visibility = ["//visibility:public"],
     )
     for name, estimate in ESTIMATES.items()
     for pdk in estimate.pdks
@@ -856,6 +869,7 @@ no_dependency_test(
     py_library(
         name = pdk + "_" + name,
         data = [":" + pdk + "_" + name + "_read.binpb"],
+        visibility = ["//visibility:public"],
         deps = [":estimates"],
     )
     for name, estimate in ESTIMATES.items()
@@ -904,6 +918,7 @@ no_dependency_test(
             "name",
             "stress",
         ],
+        visibility = ["//visibility:public"],
     )
     for name in ESTIMATES
     for pdk in PDKS
@@ -918,6 +933,7 @@ no_dependency_test(
     py_library(
         name = pdk + "_" + name + "_coefficients",
         data = [":" + pdk + "_" + name + "_coefficients.binpb"],
+        visibility = ["//visibility:public"],
     )
     for name in ESTIMATES
     for pdk in PDKS
@@ -1637,6 +1653,7 @@ py_test(
             for name in estimates_of(pdk, "stress")
         ],
         variant = pdk,
+        visibility = ["//visibility:public"],
     )
     for family, pdk in [
         ("sky130", "sky130A"),
@@ -1896,6 +1913,7 @@ py_binary(
         name = "%s_%s_answers" % (pdk, answers),
         answers = answers,
         pdk = pdk,
+        visibility = ["//visibility:public"],
     )
     for pdk in PDKS
     for answers in ANSWERS

@@ -111,6 +111,7 @@ rust_binary(
         "HAZARD": "resistor_currents",
         "PROGRAM": "resistor_currents_report",
     },
+    visibility = ["//visibility:public"],
     deps = [
         ":resistor_currents_rust",
         "//ledare/circuit:circuit_rust_proto",
@@ -144,6 +145,7 @@ rust_binary(
         "HAZARD": "preferred_resistor_currents",
         "PROGRAM": "preferred_resistor_currents_report",
     },
+    visibility = ["//visibility:public"],
     deps = [
         ":resistor_currents_rust",
         "//ledare/circuit:circuit_rust_proto",
@@ -171,6 +173,7 @@ py_library(
     name = "resistor_currents_program",
     srcs = ["resistor_currents_program.py"],
     data = [":resistor_currents_report_program"],
+    visibility = ["//visibility:public"],
     deps = [
         ":resistor_currents_report_py_pb2",
         "//ledare:runfiles",
@@ -185,6 +188,7 @@ py_library(
     name = "preferred_resistor_currents_program",
     srcs = ["preferred_resistor_currents_program.py"],
     data = [":preferred_resistor_currents_report_program"],
+    visibility = ["//visibility:public"],
     deps = [
         ":resistor_currents_program",
         "//ledare:runfiles",

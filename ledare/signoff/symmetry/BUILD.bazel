@@ -136,6 +136,7 @@ rust_binary(
     name = "symmetry_report",
     srcs = ["symmetry_report.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = [
         ":calibration_asked_rust_proto",
         ":symmetry_readings_rust_proto",
@@ -197,6 +198,7 @@ rust_binary(
     ],
     crate_root = "plan_rust.rs",
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = _CALIBRATION_PROGRAM_DEPS,
 )
 
@@ -222,6 +224,7 @@ rust_binary(
     ],
     crate_root = "read_rust.rs",
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = _CALIBRATION_PROGRAM_DEPS,
 )
 

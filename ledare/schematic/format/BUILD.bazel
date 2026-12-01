@@ -77,6 +77,7 @@ rust_binary(
     name = "schi_declarations",
     srcs = ["schi_declarations.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = [
         ":format",
         "//ledare/circuit:circuit_rust_proto",
@@ -101,6 +102,7 @@ rust_binary(
     name = "schi_places",
     srcs = ["schi_places.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = [
         ":format",
         "//ledare/circuit:circuit_rust_proto",
@@ -116,6 +118,7 @@ rust_binary(
     name = "schi_shift",
     srcs = ["schi_shift.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = [":format"],
 )
 

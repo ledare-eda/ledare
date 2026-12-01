@@ -3,6 +3,8 @@
 
 """SPDX notices for golden files, with metadata supplied by their callers."""
 
+visibility("public")
+
 def _golden_spdx_header_impl(ctx):
     holder = ctx.attr.copyright_holder
     license = ctx.attr.license_identifier

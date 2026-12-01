@@ -741,6 +741,7 @@ py_library(
     srcs = ["block_golden.py"],
     # The runner that compares what it drew with the golden file.
     data = ["//ledare/layout/golden:block_golden"],
+    visibility = ["//visibility:public"],
     deps = [
         ":child_cells",
         ":fingers",
@@ -764,6 +765,7 @@ py_library(
 alias(
     name = "golden_update",
     actual = "//ledare/layout/golden:golden_update",
+    visibility = ["//visibility:public"],
 )
 
 # Parameters with sizes where no block's have them yet, for

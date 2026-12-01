@@ -103,6 +103,7 @@ rust_binary(
     srcs = ["high_voltage_wells_report.rs"],
     crate_root = "high_voltage_wells_report.rs",
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = [
         ":high_voltage_wells_rust",
         "//ledare/circuit:circuit_rust_proto",
@@ -130,6 +131,7 @@ py_library(
     name = "high_voltage_wells_program",
     srcs = ["high_voltage_wells_program.py"],
     data = [":high_voltage_wells_report_program"],
+    visibility = ["//visibility:public"],
     deps = [
         ":high_voltage_wells_report_py_pb2",
         "//ledare:runfiles",

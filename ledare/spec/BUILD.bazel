@@ -196,6 +196,7 @@ py_library(
     name = "reading",
     srcs = ["reading.py"],
     tags = ["judges"],
+    visibility = ["//visibility:public"],
     deps = [
         ":measurement_py_pb2",
         ":reading_extension",
@@ -357,6 +358,7 @@ py_binary(
     name = "datasheet",
     srcs = ["datasheet.py"],
     python_version = PYTHON_VERSION,
+    visibility = ["//visibility:public"],
     deps = [
         ":measurement_py_pb2",
         ":prefixes",
@@ -372,6 +374,7 @@ py_binary(
 py_library(
     name = "qualification",
     srcs = ["qualification.py"],
+    visibility = ["//visibility:public"],
     deps = [
         ":datasheet",
         ":reading",
@@ -449,6 +452,7 @@ py_test(
 proto_library(
     name = "measurement_proto",
     srcs = ["measurement.proto"],
+    visibility = ["//visibility:public"],
     deps = [
         ":holds_proto",
         "//ledare/quantity:quantity_proto",
@@ -769,6 +773,7 @@ py_library(
     name = "report_text",
     testonly = True,
     srcs = ["report_text.py"],
+    visibility = ["//visibility:public"],
     deps = [
         ":reports",
         ":spec_report_py_pb2",
@@ -1227,6 +1232,7 @@ py_proto_library(
 py_library(
     name = "data_spec",
     srcs = ["data_spec.py"],
+    visibility = ["//visibility:public"],
     deps = [
         ":data_spec_py_pb2",
         ":hooks_extension",

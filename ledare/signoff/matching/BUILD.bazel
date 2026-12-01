@@ -204,6 +204,7 @@ py_proto_library(
 py_library(
     name = "matching_origins",
     srcs = ["matching_origins.py"],
+    visibility = ["//visibility:public"],
     deps = [
         ":matching_origins_py_pb2",
         "//ledare:arguments",
@@ -285,6 +286,7 @@ rust_binary(
     srcs = ["matching_report.rs"],
     crate_root = "matching_report.rs",
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = [
         ":matching_check_rust",
         ":matching_origins_rust_proto",

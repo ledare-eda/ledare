@@ -94,6 +94,7 @@ rust_binary(
     name = "bench_places",
     srcs = ["bench_places.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = [
         ":format",
         "//ledare/circuit:circuit_rust_proto",
@@ -108,6 +109,7 @@ rust_binary(
     name = "bench_shift",
     srcs = ["bench_shift.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = [
         ":format",
     ],

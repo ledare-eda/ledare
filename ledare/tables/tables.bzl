@@ -14,12 +14,11 @@ sign-off table, ...").
 """
 
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ledare:internal.bzl", "INTERNAL")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:runfiles.bzl", _rlocationpath = "rlocationpath")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 
-visibility(INTERNAL)
+visibility("public")
 
 # The tag by which `//ledare/tables:render` finds the launchers.
 TAG = "ledare_table"
@@ -150,6 +149,6 @@ def rendered_table_test(name, table, lines = [], parts = [], path = None, **kwar
         ],
         data = [table],
         env = SINGLE_CPU_ENV | (kwargs.pop("env", None) or {}),
-        deps = ["//ledare/tables:rendered"],
+        deps = [Label("//ledare/tables:rendered")],
         **kwargs
     )

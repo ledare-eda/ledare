@@ -122,6 +122,7 @@ rust_binary(
     name = "diode_bias_report",
     srcs = ["diode_bias_report.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = [
         ":diode_bias_rust",
         "//ledare/circuit:circuit_rust_proto",
@@ -150,6 +151,7 @@ py_library(
     name = "diode_bias_program",
     srcs = ["diode_bias_program.py"],
     data = [":diode_bias_report_program"],
+    visibility = ["//visibility:public"],
     deps = [
         ":diode_bias_report_py_pb2",
         "//ledare:runfiles",

@@ -67,6 +67,7 @@ rust_binary(
     name = "signoff_view",
     srcs = ["signoff_view.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = [
         ":signoff_view_library",
         "//ledare/signoff/table:signoff_table_rust_proto",

@@ -14,6 +14,7 @@ package(
 py_library(
     name = "parts",
     srcs = ["parts.py"],
+    visibility = ["//visibility:public"],
     deps = ["//ledare/circuit:circuit_py_pb2"],
 )
 
@@ -23,6 +24,7 @@ py_library(
         "intents.py",
         "schematic.py",
     ],
+    visibility = ["//visibility:public"],
     deps = [
         ":parts",
         "//ledare:literals",

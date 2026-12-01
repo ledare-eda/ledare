@@ -1399,6 +1399,7 @@ rust_binary(
     name = "pool_readings_rust",
     srcs = ["pool_readings_rust.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = ["//ledare/signoff/measure:layout_pools_rust"],
 )
 

@@ -111,6 +111,7 @@ rust_test(
             "PROGRAM": hazard + "_report",
         },
         rustc_flags = ["-Coverflow-checks=on"],
+        visibility = ["//visibility:public"],
         deps = [
             ":poly_currents_rust",
             "//ledare/circuit:circuit_rust_proto",
@@ -152,6 +153,7 @@ py_library(
         ":narrow_poly_report_program",
         ":poly_currents_report_program",
     ],
+    visibility = ["//visibility:public"],
     deps = [
         ":poly_currents",
         ":poly_currents_report_py_pb2",
@@ -172,6 +174,7 @@ py_library(
 py_library(
     name = "narrow_poly_program",
     srcs = ["narrow_poly_program.py"],
+    visibility = ["//visibility:public"],
     deps = [
         ":poly_currents",
         ":poly_currents_program",

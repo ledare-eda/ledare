@@ -1,0 +1,105 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""Tests that a package outside `//ledare:internal` can declare and build a
+`ledare_block`, `ledare_variant`, `spec_of_data`, `descriptor_set`,
+`golden_spdx_header`, built-in measurements, block protos, and public CLI tools
+and views through Ledare's public visibility surface alone."""
+
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "simulation_schedule", "spec_of_data")
+load("//ledare/layout/golden:spdx.bzl", "golden_spdx_header")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+)
+
+golden_spdx_header(
+    name = "golden_spdx",
+    copyright_holder = "Lumiary AB",
+    license_identifier = "GPL-3.0-only",
+)
+
+proto_library(
+    name = "public_block_proto",
+    srcs = ["public_block.proto"],
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare:units_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
+)
+
+py_proto_library(
+    name = "public_block_py_pb2",
+    deps = [":public_block_proto"],
+)
+
+descriptor_set(
+    name = "public_block_descriptors",
+    deps = [
+        ":public_block_proto",
+        "//ledare/circuit:circuit_proto",
+        "//ledare/spec:measurement_proto",
+    ],
+)
+
+ledare_block(
+    name = "public_block",
+    exceptions = "public_block_exceptions.txtpb",
+    golden_spdx = ":golden_spdx",
+    layout = "public_block.stk",
+    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
+    parameters_type = "framework_tests.public_api.block.PublicBlockParameters",
+    requirements_files = {"gf180mcuD": "requirements/gf180mcuD.txtpb"},
+    schematic = "public_block.schi.star",
+    simulations = simulation_schedule(stages = 1),
+    spec = spec_of_data(
+        bench = "public_block.bench",
+        descriptors = ":public_block_descriptors",
+        parameters_type = "framework_tests.public_api.block.PublicBlockParameters",
+        requirements_type = "framework_tests.public_api.block.PublicBlockRequirements",
+        spec = "public_block.spec",
+        types = [
+            "//ledare/spec/measurements/library:operating_point",
+        ],
+    ),
+    deps = [
+        ":public_block_py_pb2",
+        "//ledare/quantity",
+    ],
+)
+
+ledare_variant(
+    name = "public_block_wide",
+    block = ":public_block",
+    exceptions = "public_block_exceptions.txtpb",
+    golden_spdx = ":golden_spdx",
+    parameters = {"gf180mcuD": {"w": {"um": 1.2}}},
+)
+
+# Exercises public visibility of documented CLI tools, views, and helpers from
+# outside `//ledare:internal`.
+filegroup(
+    name = "public_tools_visibility",
+    srcs = [
+        "//ledare/layout:golden_update",
+        "//ledare/layout/routing:inspection",
+        "//ledare/schematic/format:schi_places",
+        "//ledare/schematic/format:schi_shift",
+        "//ledare/spec:datasheet",
+        "//ledare/tables:render",
+        "//ledare/view/layout:gds_view",
+        "//ledare/view/layout:layout_view",
+        "//ledare/view/layout:layout_view_png",
+        "//ledare/view/layout:render",
+        "//ledare/view/spec:bench_view",
+        "//ledare/view/tabs:tab_view",
+    ],
+)
+
+license_check(name = "license_query")

@@ -140,6 +140,7 @@ rust_binary(
 py_library(
     name = "script",
     srcs = ["script_layout.py"],
+    visibility = ["//visibility:public"],
     deps = [
         "//ledare/layout:child_cells",
         "//ledare/layout:errors",

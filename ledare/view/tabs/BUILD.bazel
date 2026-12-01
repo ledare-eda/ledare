@@ -53,6 +53,7 @@ rust_binary(
     name = "tab_view",
     srcs = ["tab_view.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = [":tab_view_library"],
 )
 

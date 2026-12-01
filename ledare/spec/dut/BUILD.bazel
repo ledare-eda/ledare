@@ -133,6 +133,7 @@ py_test(
 py_library(
     name = "dut",
     srcs = ["dut.py"],
+    visibility = ["//visibility:public"],
     deps = [
         ":block",
         ":dut_py_pb2",

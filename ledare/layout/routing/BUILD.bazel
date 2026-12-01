@@ -326,6 +326,7 @@ py_proto_library(
 py_library(
     name = "inspection",
     srcs = ["inspection.py"],
+    visibility = ["//visibility:public"],
     deps = [
         ":assistance",
         ":inspection_py_pb2",

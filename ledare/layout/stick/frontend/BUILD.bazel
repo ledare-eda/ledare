@@ -12,6 +12,11 @@ package(
     default_visibility = ["//ledare:internal"],
 )
 
+exports_files(
+    ["stick.bzl"],
+    visibility = ["//visibility:public"],
+)
+
 _GOLDEN_SPDX = "//tools/lint:gpl_3_golden_spdx"
 
 # Stick's front end: reads a stick diagram and prints one, evaluates its
@@ -180,6 +185,7 @@ rust_binary(
     name = "stick_edit",
     srcs = ["stick_edit.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = [":stick_frontend"],
 )
 
@@ -197,6 +203,7 @@ rust_binary(
 # descriptor (`//ledare/pdk:<pdk>_descriptor_binpb`).
 descriptor_set(
     name = "pdk_descriptors",
+    visibility = ["//visibility:public"],
     deps = ["//ledare/pdk:pdk_proto"],
 )
 
@@ -209,6 +216,7 @@ rust_binary(
     name = "stick_check",
     srcs = ["stick_check.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = [":stick_frontend"],
 )
 

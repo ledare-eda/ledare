@@ -70,6 +70,7 @@ rust_binary(
     name = "schematic_view",
     srcs = ["schematic_view.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = [":schematic_view_library"],
 )
 

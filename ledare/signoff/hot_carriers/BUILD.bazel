@@ -144,6 +144,7 @@ rust_binary(
     srcs = ["hot_carriers_report.rs"],
     crate_root = "hot_carriers_report.rs",
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = [
         ":channel_readings_rust_proto",
         ":hot_carriers_rust",
@@ -171,6 +172,7 @@ py_library(
     name = "hot_carriers_program",
     srcs = ["hot_carriers_program.py"],
     data = [":hot_carriers_report_program"],
+    visibility = ["//visibility:public"],
     deps = [
         ":channel_readings",
         ":channels_part_py_pb2",
@@ -198,6 +200,7 @@ rust_binary(
     name = "plan_rust",
     srcs = ["plan_rust.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = ["//ledare/signoff/measure:layout_pools_rust"],
 )
 

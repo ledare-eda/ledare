@@ -34,16 +34,18 @@ package_group(
 exports_files([
     "block_attributes.bzl",
     "block_info.bzl",
-    "single_cpu.bzl",
     "layout_file.bzl",
-    "ledare.bzl",
     "listing.bzl",
     "parallel.bzl",
+    "single_cpu.bzl",
     "testdata/hypot_cpython.commented.txt",
 ])
 
 exports_files(
-    ["language_versions.bzl"],
+    [
+        "language_versions.bzl",
+        "ledare.bzl",
+    ],
     visibility = ["//visibility:public"],
 )
 
@@ -83,6 +85,7 @@ parallel_py_test(
 py_library(
     name = "units",
     srcs = ["units.py"],
+    visibility = ["//visibility:public"],
     deps = [
         "//ledare:units_py_pb2",
         "//third_party/python:protobuf",
@@ -125,10 +128,12 @@ py_test(
 proto_library(
     name = "units_proto",
     srcs = ["units.proto"],
+    visibility = ["//visibility:public"],
 )
 
 py_proto_library(
     name = "units_py_pb2",
+    visibility = ["//visibility:public"],
     deps = [":units_proto"],
 )
 
@@ -140,6 +145,7 @@ buffa_rust_library(
 proto_library(
     name = "parameters_proto",
     srcs = ["parameters.proto"],
+    visibility = ["//visibility:public"],
     deps = [
         ":units_proto",
         "//ledare/quantity:quantity_proto",
@@ -149,6 +155,7 @@ proto_library(
 
 py_proto_library(
     name = "parameters_py_pb2",
+    visibility = ["//visibility:public"],
     deps = [":parameters_proto"],
 )
 
@@ -239,6 +246,7 @@ py_test(
 py_library(
     name = "parameters_library",
     srcs = ["parameters_library.py"],
+    visibility = ["//visibility:public"],
     deps = [
         ":parameters",
         "//ledare/schematic",
@@ -629,6 +637,7 @@ threads_main(
     name = "children_run",
     module = "ledare.children",
     program = ":children",
+    visibility = ["//visibility:public"],
 )
 
 py_test(

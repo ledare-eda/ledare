@@ -228,6 +228,7 @@ rust_binary(
     srcs = ["main.rs"],
     edition = RUST_EDITION,
     tags = ["judges"],
+    visibility = ["//visibility:public"],
     deps = [":reading_program_rust"],
 )
 

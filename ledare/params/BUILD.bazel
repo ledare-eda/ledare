@@ -47,6 +47,7 @@ rust_binary(
         "merge_parameters_tests.rs",
     ],
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = [
         ":params_rust",
     ],

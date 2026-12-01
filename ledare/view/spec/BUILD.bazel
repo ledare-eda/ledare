@@ -117,6 +117,7 @@ rust_binary(
     name = "bench_view",
     srcs = ["bench_view.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = [
         ":bench_view_library",
         "//ledare/circuit:circuit_rust_proto",

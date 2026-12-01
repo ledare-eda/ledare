@@ -44,6 +44,7 @@ py_proto_library(
 py_library(
     name = "main",
     srcs = ["main.py"],
+    visibility = ["//visibility:public"],
     deps = [
         ":sweep",
         "//ledare:threads",

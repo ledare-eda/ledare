@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: framework_tests/public_api/block/public_block.proto
+# proto-message: framework_tests.public_api.block.PublicBlockRequirements
+
+max_area { value: 30e-12 unit: "m^2" }

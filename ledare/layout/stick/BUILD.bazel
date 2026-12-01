@@ -53,6 +53,7 @@ package_group(
 py_library(
     name = "diagram",
     srcs = ["diagram.py"],
+    visibility = ["//visibility:public"],
     deps = [
         ":choices_py_pb2",
         ":diagram_choices",
@@ -138,6 +139,7 @@ alias(
 py_library(
     name = "edit",
     srcs = ["edit.py"],
+    visibility = ["//visibility:public"],
     deps = [
         "@rules_python//python/runfiles",
     ],

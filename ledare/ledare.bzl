@@ -26,12 +26,11 @@ load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_ac
 load(":block_attributes.bzl", "children_problem", "processes_of")
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
 load(":dependency_test.bzl", "no_dependency_test", "no_judging_test")
-load(":internal.bzl", "INTERNAL")
 load(":layout_file.bzl", "layout_problem")
 load(":listing.bzl", "CHECKS", "ESTIMATES", "ESTIMATE_READERS", "GUIDELINE_CHECKS", "GUIDELINE_MATCHING_RULES", "LINE_BREAKS", "check_estimates", "check_transient_figures", "check_unsimulated", "estimate_arguments", "estimate_figure_arguments", "estimate_reason_arguments", "estimates_of", "planned_estimate_arguments", "sweep_estimate_arguments", "transient_figure_arguments", "unsimulated_arguments", "unsimulated_words")
 load(":single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
 
-visibility(INTERNAL)
+visibility("public")
 
 simulation_schedule = _simulation_schedule
 
@@ -8092,12 +8091,14 @@ def _block_checks(
     # them (decisions/pdks_and_tools.md, "A sign-off answer is in a file
     # that only its readers load, ...").
     if programs:
+        ledare_repo = Label("//ledare:internal").repo_name
+        signoff_pb2 = ("../%s/" % ledare_repo if ledare_repo else "") + "ledare/pdk/signoff_pb2.py"
         no_dependency_test(
             name = name + "_signoff_imports_test",
             size = "small",
             tags = ["ledare_check_signoff_imports"],
             programs = programs,
-            forbidden = ["ledare/pdk/signoff_pb2.py"],
+            forbidden = [signoff_pb2],
             why = "The programs of its checks that don't load a sign-off file may not depend on //ledare/pdk:signoff_py_pb2, so that a new hazard reruns none of them (decisions/pdks_and_tools.md, \"A sign-off answer is in a file that only its readers load, ...\")",
         )
 

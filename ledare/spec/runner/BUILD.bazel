@@ -17,6 +17,11 @@ package(
     default_visibility = ["//ledare:internal"],
 )
 
+exports_files(
+    ["runner.bzl"],
+    visibility = ["//visibility:public"],
+)
+
 # The runner's crates of the protos that it reads and writes, each with
 # BTreeMaps, which encode in their keys' order, so that what an action of
 # the runner writes is the same bytes in every run. The solver kernel's and
