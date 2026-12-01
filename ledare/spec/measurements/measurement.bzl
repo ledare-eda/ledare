@@ -16,7 +16,7 @@ load("@rules_python//python:py_info.bzl", "PyInfo")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:single_cpu.bzl", "single_cpu_action")
+load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
 
 visibility("public")
 
@@ -262,6 +262,7 @@ def ledare_measurement(name, src, parameters, result, srcs = [], deps = [], visi
             "$(rootpaths :" + name + "_purity_sources)",
         ],
         data = [":" + name + "_purity_sources"],
+        env = SINGLE_CPU_ENV,
         tags = tags + ["ledare_check_purity"],
         deps = [_PURITY],
     )

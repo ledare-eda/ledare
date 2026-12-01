@@ -16,6 +16,7 @@ sign-off table, ...").
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:runfiles.bzl", _rlocationpath = "rlocationpath")
+load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare:users.bzl", "USERS")
 
 visibility(USERS)
@@ -148,6 +149,7 @@ def rendered_table_test(name, table, lines = [], parts = [], path = None, **kwar
             for part in parts
         ],
         data = [table],
+        env = SINGLE_CPU_ENV | (kwargs.pop("env", None) or {}),
         deps = ["//ledare/tables:rendered"],
         **kwargs
     )
