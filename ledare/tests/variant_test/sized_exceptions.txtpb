@@ -6,8 +6,6 @@
 
 target: "sized"
 target: "sized_long"
-target: "sized_unpinned"
-target: "sized_unpinned_variant"
 
 unchecked {
   check: "electromigration"

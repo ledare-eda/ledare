@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Holds every layout block and variant in //blocks/... to declaring `layout_golden`."""
+"""Holds every layout block and variant in //blocks' block packages to declaring `layout_golden`."""
 
 from __future__ import annotations
 
@@ -28,8 +28,8 @@ def main(argv: list[str]) -> int:
     ]
     if missing:
         print(
-            "Every layout block and variant in //blocks/... must set `layout_golden` "
-            "so Ledare pins framework drawing behavior; missing for:\n  "
+            "Every layout block and variant in //blocks' block packages must set "
+            "`layout_golden` so Ledare pins framework drawing behavior; missing for:\n  "
             + "\n  ".join(missing),
             file=sys.stderr,
         )

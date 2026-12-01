@@ -2247,8 +2247,8 @@ extraction's names check takes an extracted device on a dummy's nets as that
 dummy, and reports a dummy that isn't extracted; and the symmetry test's
 terminals leave them out, as devices that aren't the schematic's. Post-layout
 simulation has them from extraction, as devices that stay off and load the nets
-of the regions they share. Each block's golden test recognises the fingers of
-every layout it reads or draws (see
+of the regions they share. Each pinned layout golden test recognises the fingers
+of every layout it reads or draws (see
 [Changing what layout code draws](#changing-what-layout-code-draws)).
 
 The cells record the MIM capacitors and resistors that they turn a quarter, by a

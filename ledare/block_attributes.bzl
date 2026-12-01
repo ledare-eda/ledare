@@ -116,7 +116,18 @@ def layout_golden_problem(name, has_layout, layout_golden, golden_spdx, variant 
     """
     if layout_golden != None:
         if type(layout_golden) != "string" or not layout_golden:
-            return "layout_golden: %s's layout_golden is %r, not the golden file's path within its package (e.g. \"%s_layout_golden.txtpb\")" % (name, layout_golden, name)
+            return "layout_golden: %s's layout_golden is %r, not a relative golden file path within its package (e.g. \"%s_layout_golden.txtpb\")" % (name, layout_golden, name)
+        parts = layout_golden.split("/")
+        if (
+            ":" in layout_golden or
+            "*" in layout_golden or
+            "?" in layout_golden or
+            "[" in layout_golden or
+            "" in parts or
+            "." in parts or
+            ".." in parts
+        ):
+            return "layout_golden: %s's layout_golden is %r, not a relative golden file path within its package (e.g. \"%s_layout_golden.txtpb\")" % (name, layout_golden, name)
         if not has_layout:
             if variant:
                 return "layout_golden: %s states has_layout = False, so it has no layout, whose layout_golden this would be" % name

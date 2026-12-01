@@ -107,13 +107,16 @@ genquery(
     scope = ["//blocks:drc_tests"],
 )
 
-# Every layout block and variant in `//blocks/...` opts into `layout_golden` so
-# Ledare's own example blocks keep pinning framework drawing behavior even
-# though `layout_golden` is optional for downstream projects.
+# Every layout block and variant in the block packages aggregated by
+# `//blocks:drc_tests` opts into `layout_golden` so Ledare's own example blocks
+# keep pinning framework drawing behavior even though `layout_golden` is
+# optional for downstream projects. Subtracting `labels(layouts, ...)` from
+# `_golden_arguments` (rather than transitive `deps(...)`) ensures a child block
+# cannot hide a missing golden behind a parent's golden.
 genquery(
     name = "blocks_missing_layout_goldens",
     testonly = True,
-    expression = "kind(block_layout, deps(//blocks:drc_tests)) - kind(block_layout, deps(//blocks:layout_golden_tests))",
+    expression = "kind(block_layout, deps(//blocks:drc_tests)) - labels(layouts, kind(_golden_arguments, deps(//blocks:layout_golden_tests)))",
     scope = [
         "//blocks:drc_tests",
         "//blocks:layout_golden_tests",

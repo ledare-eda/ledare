@@ -91,10 +91,12 @@ ledare_variant(
 
 # A block and a variant with layouts that omit `layout_golden`: Ledare creates
 # no `<name>_layout_golden` target for them while still running every layout
-# check (DRC, LVS, matching, sign-off, post-layout spec).
+# check (DRC, LVS, matching, sign-off, post-layout spec). Deriving
+# `sized_unpinned_variant` from `:sized` (which sets `layout_golden`) also
+# confirms a variant does not inherit its base block's golden pin.
 ledare_block(
     name = "sized_unpinned",
-    exceptions = "sized_exceptions.txtpb",
+    exceptions = "sized_unpinned_exceptions.txtpb",
     layout = "sized.stk",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
     parameters_type = "ledare.tests.variant_test.SizedParameters",
@@ -117,8 +119,8 @@ ledare_block(
 
 ledare_variant(
     name = "sized_unpinned_variant",
-    block = ":sized_unpinned",
-    exceptions = "sized_exceptions.txtpb",
+    block = ":sized",
+    exceptions = "sized_unpinned_exceptions.txtpb",
     parameters = {"gf180mcuD": {"l": {"um": 1}}},
 )
 

@@ -66,7 +66,8 @@ Python drawing, `<name>_<pdk>_profile`, went with it
 
 Layout goldens are opt-in on `ledare_block` and `ledare_variant` for downstream
 projects (`layout_golden = "<path>"`). Within this repository, every layout
-block and variant under `blocks/` explicitly sets `layout_golden` (enforced by
+block and variant in the block packages under `blocks/` explicitly sets
+`layout_golden` (enforced by
 `//framework_tests/private:blocks_layout_goldens_test`), so framework changes
 keep regression coverage over the real blocks (documented in
 [layout.md, Changing what layout code draws](../layout.md#changing-what-layout-code-draws)).

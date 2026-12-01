@@ -3759,35 +3759,36 @@ per PDK, so that a reviewer reads its diff. Leaving `layout_golden` unset
 Ledare, pinning layouts across `blocks/` and framework tests is essential to
 verify that engine refactors, ports and lowering changes preserve geometry
 (`//framework_tests/private:blocks_layout_goldens_test` enforces that every
-layout target under `//blocks/...` sets `layout_golden`). For downstream
-projects that author blocks on top of Ledare, mandatory goldens mostly add
-ceremony, merge conflicts and churn on normal parameter/layout edits and Ledare
-upgrades when `finish`, DRC, LVS, matching, sign-off and post-layout specs
-already enforce the block's engineering contracts; opt-in `layout_golden` lets
-downstream teams pin specific frozen or refactored blocks without paying the
-cost everywhere. Every use of a block is to depend on a declared target with the
-whole suite, the spec before and after layout, DRC, LVS, matching and symmetry
-(proposed in Commit d2ebd35f8), so a size that no target declares needn't draw,
-and what a layout draws at such sizes says nothing about the block. It is
-Ledare's to know (the next decision). A layout that a block keeps beside its
-own, the StrongARM's four tracks, is a variant's, which its parameters choose
-(blocks.md, "A block is its schematic, bench and spec, ..."), whose golden is a
-variant's; one of another kind, the double tail's procedural layout, is a
-block's of its own, whose golden is that block's (blocks.md, "The double tail's
-procedural layout is a block of its own, ..."). When enabled, the test still
-recognises each layout's fingers (verification.md, "Every pinned layout golden
-test recognises its layouts' fingers"). *Rejected:* mandatory layout goldens on
-every `ledare_block` and `ledare_variant` (high ceremony and merge conflicts for
-downstream block authors); implicit opt-in by checking whether
-`<name>_layout_golden.txtpb` exists via `glob` (deleting or mistyping a golden
-file would silently disable the test); removing `layout_golden` from
-`ledare_block` and `ledare_variant` altogether (loses the fast path that reads
-the layout action's pre-drawn `Drawing` without redrawing, and removes opt-in
-pinning for frozen blocks); qualifying a block over a grid of its parameters, as
-a pcell is (the whole suite at every point, for sizes that nothing uses, or a
-grid that claims what only its points show); keeping size variants in the
-blocks' goldens, as they were (up to 86 entries a block, which no reviewer
-reads, which pin no claim about the block, and whose cost took up to 16 shards).
+layout target in the block packages aggregated by `//blocks:drc_tests` sets
+`layout_golden`). For downstream projects that author blocks on top of Ledare,
+mandatory goldens mostly add ceremony, merge conflicts and churn on normal
+parameter/layout edits and Ledare upgrades when `finish`, DRC, LVS, matching,
+sign-off and post-layout specs already enforce the block's engineering
+contracts; opt-in `layout_golden` lets downstream teams pin specific frozen or
+refactored blocks without paying the cost everywhere. Every use of a block is to
+depend on a declared target with the whole suite, the spec before and after
+layout, DRC, LVS, matching and symmetry (proposed in Commit d2ebd35f8), so a
+size that no target declares needn't draw, and what a layout draws at such sizes
+says nothing about the block. It is Ledare's to know (the next decision). A
+layout that a block keeps beside its own, the StrongARM's four tracks, is a
+variant's, which its parameters choose (blocks.md, "A block is its schematic,
+bench and spec, ..."), whose golden is a variant's; one of another kind, the
+double tail's procedural layout, is a block's of its own, whose golden is that
+block's (blocks.md, "The double tail's procedural layout is a block of its own,
+..."). When enabled, the test still recognises each layout's fingers
+(verification.md, "Every pinned layout golden test recognises its layouts'
+fingers"). *Rejected:* mandatory layout goldens on every `ledare_block` and
+`ledare_variant` (high ceremony and merge conflicts for downstream block
+authors); implicit opt-in by checking whether `<name>_layout_golden.txtpb`
+exists via `glob` (deleting or mistyping a golden file would silently disable
+the test); removing `layout_golden` from `ledare_block` and `ledare_variant`
+altogether (loses the fast path that reads the layout action's pre-drawn
+`Drawing` without redrawing, and removes opt-in pinning for frozen blocks);
+qualifying a block over a grid of its parameters, as a pcell is (the whole suite
+at every point, for sizes that nothing uses, or a grid that claims what only its
+points show); keeping size variants in the blocks' goldens, as they were (up to
+86 entries a block, which no reviewer reads, which pin no claim about the block,
+and whose cost took up to 16 shards).
 
 **A golden test reads what it pins from the block's target, and a block's own
 reads what its layout actions drew.** A block's golden test, which

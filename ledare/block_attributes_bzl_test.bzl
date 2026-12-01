@@ -217,16 +217,25 @@ def _layout_golden_impl(ctx):
         asserts.equals(env, None, layout_golden_problem("x", True, None, None, variant = variant))
         asserts.equals(env, None, layout_golden_problem("x", True, "x_layout_golden.txtpb", None, variant = variant))
         asserts.equals(env, None, layout_golden_problem("x", True, "golden/x_layout_golden.txtpb", "//tools/lint:gpl_3_golden_spdx", variant = variant))
-        asserts.equals(
-            env,
-            "layout_golden: x's layout_golden is \"\", not the golden file's path within its package (e.g. \"x_layout_golden.txtpb\")",
-            layout_golden_problem("x", True, "", None, variant = variant),
-        )
-        asserts.equals(
-            env,
-            "layout_golden: x's layout_golden is True, not the golden file's path within its package (e.g. \"x_layout_golden.txtpb\")",
-            layout_golden_problem("x", True, True, None, variant = variant),
-        )
+        for bad in (
+            "",
+            True,
+            "golden/*.txtpb",
+            "golden/x_?.txtpb",
+            "golden/[ab].txtpb",
+            ":x_layout_golden.txtpb",
+            "/x_layout_golden.txtpb",
+            "golden/",
+            "golden//x.txtpb",
+            "./x_layout_golden.txtpb",
+            "../x_layout_golden.txtpb",
+            "golden/../x_layout_golden.txtpb",
+        ):
+            asserts.equals(
+                env,
+                "layout_golden: x's layout_golden is %r, not a relative golden file path within its package (e.g. \"x_layout_golden.txtpb\")" % (bad,),
+                layout_golden_problem("x", True, bad, None, variant = variant),
+            )
         asserts.equals(
             env,
             "golden_spdx: x has no layout golden to write a notice into",
