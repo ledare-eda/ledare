@@ -31,7 +31,8 @@ package_group(
         "-//ledare/layout/stick/frontend/...",
         "-//ledare/layout/stick/search/...",
         "-//ledare/layout/subcells/...",
-        "//blocks/...",
+        # Legacy block inspection tool (being drained out of blocks/).
+        "//blocks/double_tail",
         "//framework_tests/private/...",
         "//ledare/...",
         "//scratch/...",

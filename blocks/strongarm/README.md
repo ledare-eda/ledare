@@ -1414,10 +1414,11 @@ pins reach the edges the schematic declares; the inputs jog below the clock's
 track to columns beside the tail's, and the cell abuts its neighbours, its rails
 going on to its left and right edges (see Standing on the DAC, below). It is the
 block's default layout: the block's DRC, LVS, symmetry, matching and golden
-tests and its spec after layout check it, with `:strongarm_layout_test` (the
-picture's kept form and its pins and rails); the tests of Ledare on it, its
-symmetry check's report, the orders that `draw()` completes and what each
-accepted edit does, are `//framework_tests/private:strongarm_picture_test` and
+tests and its spec after layout check it, with
+`//framework_tests/private/block_layouts:strongarm_layout_test` (the picture's
+kept form and its pins and rails); the tests of Ledare on it, its symmetry
+check's report, the orders that `draw()` completes and what each accepted edit
+does, are `//framework_tests/private:strongarm_picture_test` and
 `//framework_tests/private:strongarm_picture_explain_test`. It stated the clock
 kept from the outputs, `spacing("clk", ("outp", "outn"), times=2)`, until the
 dummy switches left it little to keep (see The clock and the outputs, below). It
@@ -1693,7 +1694,8 @@ side (`Layout.abut`): its shapes keep their margins from its edges, but for its
 pins and its rails, which go on to its left and right edges (`←`, `→`), named as
 ports, so that they are its supplies' pins there and continue into a neighbour's
 rails. The four tracks' picture draws the same below its crossing
-(`:strongarm_layout_test` keeps their lines alike).
+(`//framework_tests/private/block_layouts:strongarm_layout_test` keeps their
+lines alike).
 
 Standing on the DAC costs area and little else. Against the picture before,
 after layout, and before the clock was kept from the outputs (see below): the

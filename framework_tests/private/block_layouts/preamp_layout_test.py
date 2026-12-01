@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-only
 
 """The preamplifier's layout, drawn from its stick diagram (preamp.stk):
 each port's pin a strap over the cell's height in the cell that its layout

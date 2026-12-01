@@ -32,7 +32,6 @@ package_group(
         "-//ledare/layout/gds/...",
         "-//ledare/layout/model/...",
         "-//ledare/layout/statements/...",
-        "//blocks/...",
         "//framework_tests/private/...",
         "//ledare/...",
         "//scratch/...",

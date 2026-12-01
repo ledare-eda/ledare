@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-only
 
 """The capacitor array's grid, as its script deals it (cdac.stk.star's
 `_common_centroid`), read from the rows that it declares: at the block's 5

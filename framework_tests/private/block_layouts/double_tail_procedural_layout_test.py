@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-only
 
 """The procedural double tail's layout (double_tail.stk.star):
 the cells that its layout actions drew place the rows that the double

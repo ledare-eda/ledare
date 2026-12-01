@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-only
 
 """The power switch's layout, drawn from its stick diagram
 (power_switch.stk), on both PDKs: the cells that its layout actions drew,

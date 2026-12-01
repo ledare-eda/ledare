@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-only
 
 """The Miller OTA's layout, drawn from its stick diagram (miller_ota.stk),
 on both PDKs: the pins of the cells that its layout actions drew reach the

@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-only
 
 """The buffer's stages join at its middle node, where the diagram's `mid`
 wire lands on the first's output pin and the second's input pin, which spans

@@ -1411,9 +1411,8 @@ Independent hierarchies may choose different layouts of the same circuit;
 finishes, including nested blocks. Equal cells share one library entry;
 different cells of one name fail before the connections are checked. A parent
 reaches a child's pin from outside the child's cell where the child fills its
-layers, as a diagram parent reaches the divider's m3 pins at its edges
-(`blocks/voltage_divider`'s `voltage_divider_parent.stk`), or lands on it from a
-layer that the child leaves open, by a via whose pad the pin holds.
+layers, as a diagram parent reaches the divider's m3 pins at its edges, or lands
+on it from a layer that the child leaves open, by a via whose pad the pin holds.
 
 ### Cells that abut their neighbours
 

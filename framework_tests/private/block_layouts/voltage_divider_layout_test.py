@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-only
 
 """The divider's own rules for its layout, drawn from its stick diagram
 (voltage_divider.stk) at the sizes that its targets declare: the parameter

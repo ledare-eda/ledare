@@ -39,64 +39,6 @@ proto_library(
     ],
 )
 
-# The cells that its layout actions drew from its diagram, their fingers,
-# centroids, dummies, pins and the m3 over the sources on both PDKs, and
-# its diagram's refusal of other finger and bit counts, its front end run in the
-# test's process at those parameters (current_dac_test.py); and the DC
-# states that its spec declares. Small: it reads the cells and runs the
-# front end alone, in under a second at a low load (2026-11-19).
-py_test(
-    name = "current_dac_test",
-    size = "small",
-    srcs = ["current_dac_test.py"],
-    args = [
-        "--%s=%s=$(rlocationpath :current_dac_%s_%s.binpb)" % (flag, pdk, pdk, flag)
-        for pdk in _PARAMETERS_FILES
-        for flag in ("cells", "circuit")
-    ] + [
-        "--diagram=$(rlocationpath current_dac.stk)",
-        "--descriptors=$(rlocationpath :current_dac_parameters_descriptors)",
-        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
-        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
-        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
-        "--draw=$(rlocationpath //ledare/layout/draw:draw)",
-    ],
-    data = [
-        ":current_dac_%s_%s.binpb" % (pdk, kind)
-        for pdk in _PARAMETERS_FILES
-        for kind in ("cells", "circuit")
-    ] + [
-        "current_dac.stk",
-        ":current_dac_data_spec",
-        ":current_dac_parameters_descriptors",
-        "//ledare/layout/draw",
-        "//ledare/layout/stick:stick_declarations",
-        "//ledare/layout/stick:stick_expand",
-        "//ledare/layout/stick/frontend:pdk_descriptors",
-    ],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":current_dac",
-        ":current_dac_parameters",
-        ":current_dac_py_pb2",
-        "//ledare:runfiles",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout:fingers",
-        "//ledare/layout/drawers:diagram_drawer",
-        "//ledare/layout/stick:diagram",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:sky130A",
-        "//ledare/schematic",
-        "//ledare/spec",
-        "//ledare/spec:conditions",
-        "//ledare/spec:data_spec",
-        "@rules_python//python/runfiles",
-    ],
-)
-
 # The block under test and the spec of data on which the bench's tests and
 # the characterization of a sweep's variants run the bench's instances as
 # its spec's tests call them, at one condition, each run alone by its type
@@ -391,7 +333,7 @@ descriptor_set(
 filegroup(
     name = "current_dac_diagram",
     srcs = ["current_dac.stk"],
-    visibility = ["//framework_tests/private:__pkg__"],
+    visibility = ["//framework_tests/private:__subpackages__"],
 )
 
 # current_dac's drawing lines on gf180mcuD, its manifest and every file that
