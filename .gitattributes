@@ -15,24 +15,25 @@ third_party/drc/*/coverage.md rules-lint-ignored
 # The PDK rule indices cite this completed inventory by exact source line.
 docs/proposals/done/pdk_rules.md rules-lint-ignored
 
-# GitLab highlights stick diagrams as Python, whose expression syntax they are
-# written in (docs/stick_format.md).
-*.stk gitlab-language=python
+# GitLab and GitHub use Python highlighting for Ledare's data formats.
+# -linguist-detectable keeps these files out of the repository's language stats.
+# Stick diagrams use Python's expression syntax (docs/stick_format.md).
+*.stk gitlab-language=python linguist-language=Python -linguist-detectable
 
-# GitLab highlights benches and specs as data as Python, whose syntax they are
-# written in (docs/bench_format.md). The format's own formatter formats them
-# (tools/format/spec_format.py); Ruff's, which rules_lint gives every *.spec as
+# Benches and specs use Python syntax (docs/bench_format.md). Their formatter
+# is tools/format/spec_format.py. Ruff's, which rules_lint gives every *.spec as
 # Python by linguist's list, leaves them to it (tools/format/ruff_format.py), as
 # it would write another style than the format's (decisions/specs.md, "There is
 # one canonical text of a bench or a spec, ...").
-*.bench gitlab-language=python
-*.spec gitlab-language=python
-*.star gitlab-language=python
+*.bench gitlab-language=python linguist-language=Python -linguist-detectable
+*.spec gitlab-language=python linguist-language=Python -linguist-detectable
 
-# GitLab highlights drawn schematics as Python, whose syntax they are written
-# in (docs/schematic_format.md). The format's own formatter formats them
-# (tools/format/schi_format.py).
-*.schi gitlab-language=python
+# Drawn schematics use Python syntax (docs/schematic_format.md) and have their
+# own formatter (tools/format/schi_format.py).
+*.schi gitlab-language=python linguist-language=Python -linguist-detectable
+
+# Linguist uses its Python grammar for Starlark scripts.
+*.star gitlab-language=python linguist-language=Starlark
 
 # Stick's fixtures are texts that don't read or aren't canonical, as
 # ledare/layout/stick/frontend:fixtures_test reads them.
