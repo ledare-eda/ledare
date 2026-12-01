@@ -46,11 +46,11 @@ no check enforces. A block's bench and spec are files in the format of benches
 and specs (`<block>.bench`, `<spec>.spec`), which the runner, in Rust, reads and
 checks, and checks the block against, each type's program answering its calls;
 Ledare has no Python bench or spec, its own fixtures' included, and the sign-off
-checks' own measurements and pool, bench.py and preparation.py, are the checks',
-no bench API for blocks. A block's stick diagram is no Python either: a `.stk`
-file, which people and agents read and write and Stick's front end, in Rust,
-types and checks. A drawn schematic's file, a diagram, a bench and a spec are
-written in Python's syntax, with none of Python's meaning.
+checks' own measurements and pools are their Rust planners', no bench API for
+blocks. A block's stick diagram is no Python either: a `.stk` file, which people
+and agents read and write and Stick's front end, in Rust, types and checks. A
+drawn schematic's file, a diagram, a bench and a spec are written in Python's
+syntax, with none of Python's meaning.
 [Details](decisions/blocks.md#all-blocks);
 [scripts](decisions/schematics.md#scripts), "A schematic in code is a script,
 ..." and "A block's code makes no generator in code, ...";

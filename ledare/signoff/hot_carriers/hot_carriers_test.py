@@ -17,7 +17,8 @@ hot_carriers_fixtures_test.rs's, of the fixtures that the build writes
 (hot_carriers_fixtures.py); a channel's squares and its current at a DC
 state, and each MOSFET's findings against the figures on both PDKs, on
 plain data, are hot_carriers_tests.rs's; the channels that the check
-reads, signoff/channels.py's, are signoff/channels_test.py's."""
+reads, of its own pool, are ledare/signoff/measure's extract_tests.rs's and
+channel_readings_test.py's."""
 
 from __future__ import annotations
 
@@ -47,12 +48,12 @@ from ledare.signoff.channel_values import Channels, ChannelsError
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.shapes import ElectromigrationError
 from ledare.signoff.electromigration.testing import LogicSpec, inverter_spec
+from ledare.signoff.flat_devices import flat_devices
 from ledare.signoff.hot_carriers import hot_carriers_fixtures, hot_carriers_program
 from ledare.signoff.hot_carriers import hot_carriers_report_pb2 as report_pb2
 from ledare.signoff.hot_carriers.channel_readings import ChannelReadings
 from ledare.signoff.hot_carriers.channel_readings_pb2 import HotCarriersReadings
 from ledare.signoff.readings_pb2 import PoolReadings
-from ledare.signoff.symmetry import operating_point
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec
 
@@ -124,7 +125,7 @@ def _made_up(
 ) -> dict[At, Channels]:
     """50 uA through each of the inverter's devices' channels at 3 V, its
     V_DS, each in its own direction, at each condition."""
-    devices = operating_point.flat_devices(spec.dut)
+    devices = flat_devices(spec.dut)
     times = np.array([0.0, 1e-9])
     amperes = {}
     volts = {}

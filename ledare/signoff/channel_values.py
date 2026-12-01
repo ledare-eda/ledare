@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """The hot carrier check's channels as values, and the error of a channel
-result that the channels' bench can't read (`ChannelsError`), apart from
-the bench (channels.py), so that the check's report, which reads them in
-its readings (hot_carriers/channel_readings.py), and raises that error
-where its readings record it, carries none of the bench."""
+result that its readings can't read (`ChannelsError`), which the check's
+Python reads in its readings (hot_carriers/channel_readings.py) and raises
+where they record it; the readings' program reads the channels in Rust
+(ledare/signoff/measure/extract.rs)."""
 
 from __future__ import annotations
 

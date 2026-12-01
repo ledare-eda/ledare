@@ -59,6 +59,7 @@ from ledare.signoff import fixture_files, hazard_fixtures, items
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Currents
 from ledare.signoff.fixture_files import Fixture, PoolFixture, Program
+from ledare.signoff.flat_devices import flat_devices
 from ledare.signoff.high_voltage_wells import high_voltage_wells_program
 from ledare.signoff.poly_currents import (
     poly_currents,
@@ -78,7 +79,6 @@ from ledare.signoff.resistor_currents import (
     preferred_resistor_currents_program,
     resistor_currents_program,
 )
-from ledare.signoff.symmetry import operating_point
 from ledare.signoff.voltages import voltages_program, voltages_report_pb2
 from ledare.spec.conditions import SUPPLY_CLASS, Condition
 
@@ -168,7 +168,7 @@ def _resistors(hazard: str) -> fixture_files.Case:
         condition = Condition(pdk=pdk, temperature_c=_CELSIUS)
         devices = [
             (flat, items.device(instances, device.name), device)
-            for flat, instances, device in operating_point.flat_devices(block)
+            for flat, instances, device in flat_devices(block)
             if device.WhichOneof("kind") == "pdk_resistor"
         ]
         rest = {flat: {"a": 0.0, "b": 0.0, "body": 0.0} for flat, _, _ in devices}
@@ -370,7 +370,7 @@ def _voltage(name: str) -> PoolFixture:
     finds them."""
     pdk = pdk_lib.load(name)
     block = _voltage_block(pdk)
-    devices = {flat: device for flat, _, device in operating_point.flat_devices(block)}
+    devices = {flat: device for flat, _, device in flat_devices(block)}
     rest = {flat: _beyond(device, "V_GS", 0.0) for flat, device in devices.items()}
     nominal = Condition(pdk=pdk, temperature_c=_CELSIUS)
     at_rest = PoolFixture(

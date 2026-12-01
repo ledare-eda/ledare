@@ -1,0 +1,68 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/signoff/readings.proto
+# proto-message: ledare.PoolReadings
+# The inverter's devices' currents at its DC state midway, at the
+# first and the last condition of its use at 125 °C, as the
+# Python's operating point gave them in process
+# (operating_point.py's `device_currents`), recorded at 39f1a5b42 on x86_64
+# before step 8 of proposals/measurement_api.md deleted it: don't edit it,
+# record it again (ledare/signoff/record_python.py).
+read: true
+currents {
+  state: "midway"
+  condition: "tt, 125 °C, vdd 2.97 V"
+  held {
+    devices {
+      name: "MN"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: -7.093076150309776e-13
+      values: 0.0001605413461866788
+      values: -0.0
+      values: -0.00016054134547737112
+    }
+    devices {
+      name: "MP"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 5.929050014903868e-11
+      values: -0.0001605413461866791
+      values: -0.0
+      values: 0.00016054128689617906
+    }
+  }
+}
+currents {
+  state: "midway"
+  condition: "sf, passives lh, 125 °C, vdd 3.63 V"
+  held {
+    devices {
+      name: "MN"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: -1.1828267322954023e-08
+      values: 0.0002835003069579084
+      values: -0.0
+      values: -0.0002834884786905854
+    }
+    devices {
+      name: "MP"
+      terminals: "b"
+      terminals: "d"
+      terminals: "g"
+      terminals: "s"
+      values: 1.5483268424384891e-12
+      values: -0.0002835003069581526
+      values: -0.0
+      values: 0.0002835003054098258
+    }
+  }
+}

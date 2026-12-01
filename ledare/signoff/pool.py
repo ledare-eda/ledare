@@ -9,16 +9,14 @@ Rust program run as a process as a sweep and a test measure with it
 (`Given`): the block's target, the circuit that the layout action drew,
 the cells that it drew, where the check reads them, and what it reads of
 the block's spec and the pools, its readings (signoff/readings.py), which
-the pool's readings action writes (signoff/pool_readings.py); the pool
-(`Simulations`), which signoff/pool_simulations.py binds to its benches,
-apart, so that a report's program carries none of them; the limits that a
-check finds a use's temperature covered by (`planned_limits`); and the
-descriptor's answers filled from Ledare's estimates (`filled_descriptor`).
-It holds no check's code (decisions/verification.md, "A report is in a file
-that only its readers load"). The electromigration check's program, which
-plans the pool, isn't one of them (decisions/verification.md, "The checks
-that read the electromigration check's pool, that check among them, share
-one pair of rules, ...")."""
+the pool's readings action writes; the limits that a check finds a use's
+temperature covered by (`planned_limits`); and the descriptor's answers
+filled from Ledare's estimates (`filled_descriptor`). It holds no check's
+code (decisions/verification.md, "A report is in a file that only its
+readers load"). The electromigration check's program, which plans the
+pool, isn't one of them (decisions/verification.md, "The checks that read
+the electromigration check's pool, that check among them, share one pair
+of rules, ...")."""
 
 from __future__ import annotations
 
@@ -33,18 +31,6 @@ from ledare.pdk import check_estimates, descriptor_answers, estimate_part_pb2, p
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff.electromigration.limits import Limits, limited
 from ledare.signoff.readings import Readings
-from ledare.spec import preparation, preparation_pb2
-
-
-@dataclass(frozen=True)
-class Simulations:
-    """The pool: the plan of the simulations of a block's DC states and
-    activities at the conditions of its use, which the electromigration
-    check plans, and their results, as a block's pool action wrote them or
-    a sweep's variant simulated them."""
-
-    planned: preparation_pb2.Preparation
-    results: preparation.Results
 
 
 @dataclass(frozen=True)
@@ -114,19 +100,3 @@ def filled_descriptor(
         return descriptor_answers.read(given.answers).filled
     estimated = check_estimates.load(given.pdk, listing, estimate_part_pb2.EstimatePart)
     return check_estimates.filled(given.pdk.descriptor.signoff, estimated)
-
-
-def simulations_of(args: argparse.Namespace) -> Simulations | None:
-    """The pool that the action names, its plan and its results; None where
-    it names none."""
-    if not args.simulation_manifest:
-        return None
-    planned = preparation_pb2.Preparation.FromString(
-        Path(args.simulation_manifest).read_bytes()
-    )
-    results = preparation.Results(
-        [Path(path) for path in args.simulation_results],
-        [Path(path) for path in args.simulation_mismatch_results],
-        planned.combined,
-    )
-    return Simulations(planned, results)

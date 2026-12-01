@@ -53,7 +53,7 @@ def threads_main(name, module, program, **kwargs):
 
     Args:
       name: The library, and its module's name in its package.
-      module: The program's module, as "ledare.signoff.hot_carriers.hot_carriers_plan".
+      module: The program's module, as "ledare.children".
       program: The program's library, which has `module`.
       **kwargs: Passed to py_library, as `visibility`.
     """

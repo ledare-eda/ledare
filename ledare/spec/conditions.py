@@ -95,14 +95,15 @@ class Condition:
     gradient: Gradient | None = None
     # The resistors' and capacitors' corner.
     passive_corner: str = TYPICAL_PASSIVE_CORNER
-    # Ledare's estimates of a mismatch that the PDK's models don't draw,
-    # which a Monte Carlo sample with mismatch deals too: those that a spec
-    # check's planning loads (ledare/pdk/mismatch_estimates.py), which
-    # `preparation.Catalog` gives the conditions of its benches, as every
-    # caller of a catalog gives them (`estimated`, which each must state),
-    # and the samples of the symmetry test's units of resistors and
-    # capacitors (ledare/signoff/symmetry/operating_point.py). Empty elsewhere: no
-    # other sample deals one, as those of its MOSFET units.
+    # Ledare's estimates of a mismatch that the PDK's models don't draw
+    # (ledare/pdk/mismatch_estimates.py), which a Monte Carlo sample with
+    # mismatch deals too, as the deck compiler's condition carries them
+    # (`condition_proto`, ledare/spec/measurements/framework/protocol.py).
+    # The spec runner's plans and the symmetry test's samples of its units
+    # of resistors and capacitors deal theirs in Rust, with no Condition
+    # (ledare/spec/runner/conditions.rs,
+    # ledare/signoff/measure/symmetry_plan.rs). Empty elsewhere: no other
+    # sample deals one, as those of its MOSFET units.
     estimated: tuple[Estimated, ...] = ()
 
     @property

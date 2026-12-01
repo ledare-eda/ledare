@@ -224,28 +224,64 @@ rust_library(
     ],
 )
 
+_LAYOUT_POOLS_TEST_DATA = {
+    "GF180MCUD_DESCRIPTOR": "//ledare/pdk:gf180mcuD_descriptor_binpb",
+    "GF180MCUD_POOL_ANSWERS": "//ledare/pdk:gf180mcuD_pool_answers",
+}
+
+_LAYOUT_POOLS_TEST_DEPS = [
+    "//ledare:parameters_rust_proto",
+    "@crates//:sha2",
+    "@rules_rust//rust/runfiles",
+]
+
 # Of gf180mcuD's descriptor and its pool's answers, a pool of the current
-# mirror planned and read by hand, its requests compiled.
+# mirror planned and read by hand, its requests compiled, none simulated;
+# the simulated case is layout_pools_physics_test's.
 rust_test(
     name = "layout_pools_rust_test",
     size = "small",
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
+    args = [
+        "--test-threads=1",
+        "--skip=physics_",
+    ],
     crate = ":layout_pools_rust",
-    data = [
-        "//ledare/pdk:gf180mcuD_descriptor_binpb",
-        "//ledare/pdk:gf180mcuD_pool_answers",
-    ],
+    data = _LAYOUT_POOLS_TEST_DATA.values(),
     env = {
-        "GF180MCUD_DESCRIPTOR": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
-        "GF180MCUD_POOL_ANSWERS": "$(rlocationpath //ledare/pdk:gf180mcuD_pool_answers)",
+        variable: "$(rlocationpath %s)" % label
+        for variable, label in _LAYOUT_POOLS_TEST_DATA.items()
     },
-    deps = [
-        "//ledare:parameters_rust_proto",
-        "@crates//:sha2",
-        "@rules_rust//rust/runfiles",
+    deps = _LAYOUT_POOLS_TEST_DEPS,
+)
+
+_LAYOUT_POOLS_PHYSICS_TEST_DATA = _LAYOUT_POOLS_TEST_DATA | {
+    "GF180MCUD_MODELS": "//ledare/pdk:gf180mcuD_models",
+    "GF180MCUD_STRESS_COEFFICIENTS": "//ledare/pdk:gf180mcuD_estimated_diffusion_stress_coefficients_binpb",
+    "KERNEL": "//ledare/sim/solver:kernel",
+}
+
+# An activity's metered transient of a nested block and its bench's own,
+# simulated by the solver's kernel on Ledare's copy of gf180mcuD's models,
+# as a pool simulates them (operating_point_test.py's `MeteredTest`): two
+# sessions of 9 ns, 0.05 s in all alone (2026-12-01).
+rust_test(
+    name = "layout_pools_physics_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = [
+        "--test-threads=1",
+        "physics_",
     ],
+    crate = ":layout_pools_rust",
+    data = _LAYOUT_POOLS_PHYSICS_TEST_DATA.values(),
+    env = {
+        variable: "$(rlocationpath %s)" % label
+        for variable, label in _LAYOUT_POOLS_PHYSICS_TEST_DATA.items()
+    },
+    deps = _LAYOUT_POOLS_TEST_DEPS,
 )
 
 # The crate `symmetry_measure` (symmetry_measure.rs): the symmetry test's

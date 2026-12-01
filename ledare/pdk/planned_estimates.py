@@ -11,7 +11,7 @@ alone, which the check holds whatever the block takes, as its test
 judges that (check_estimates.py, `filled`). The answers action of the
 pool's programs and of the electromigration check's report writes what
 this gives (answers.py), and a sweep, which fills in process, calls it
-through ledare/signoff/electromigration/simulation.py's `limits_of`
+through ledare/signoff/electromigration/limits.py's `limits_of`
 (decisions/pdks_and_tools.md, "A check's figure that the PDK leaves out
 is filled from Ledare's estimate ...")."""
 

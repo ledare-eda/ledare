@@ -7,8 +7,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
-load("//ledare:dependency_test.bzl", "no_dependency_test", "no_target_test")
-load("//ledare:threads.bzl", "threads_main")
+load("//ledare:dependency_test.bzl", "no_target_test")
 load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//LICENSES:lint.bzl", "license_check")
@@ -359,9 +358,8 @@ rust_test(
 )
 
 # A cell read flat, and where each device's terminals enter its nets
-# (shapes.py and entering.py), apart from the network and from what the
-# check simulates, so that the planner of the check's pool, which reads
-# them, carries neither, and an edit of the network reruns no plan.
+# (shapes.py and entering.py), apart from the network, so that what reads
+# them, the readings and the checks' Python, carries none of it.
 py_library(
     name = "entering",
     srcs = [
@@ -379,46 +377,47 @@ py_library(
     ],
 )
 
-# What the check simulates, its pool's benches, and what it reads of them
-# (simulation.py, with the modules that it imports), apart from the rest of
-# the check, so that the voltage check, which reads the same pool
-# (ledare/signoff), holds none of this check's code beyond it
-# and loads no ElectromigrationReport (decisions/verification.md, "A
-# report is in a file that only its readers load").
+# The conditions of a block's use at which the check's pool simulates
+# (use.py), which the readings of the checks that read the pool record, of
+# the block's spec: a library apart from the rest of the check, so that the
+# voltage check, which reads the same pool (ledare/signoff), holds none of
+# this check's code beyond it and loads no ElectromigrationReport
+# (decisions/verification.md, "A report is in a file that only its readers
+# load").
 py_library(
-    name = "simulation",
-    srcs = ["simulation.py"],
+    name = "use",
+    srcs = ["use.py"],
     deps = [
-        ":at",
-        ":entering",
-        ":simulation_py_pb2",
         "//ledare:requirements",
-        "//ledare/circuit",
-        "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cells",
-        "//ledare/layout:fingers",
-        "//ledare/layout:names",
-        "//ledare/layout:passive_shapes",
-        "//ledare/pdk",
-        "//ledare/pdk:check_estimates",
-        "//ledare/pdk:estimate_part_py_pb2",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:planned_estimates",
         "//ledare/quantity",
-        "//ledare/schematic",
         "//ledare/signoff:readings",
         "//ledare/signoff:readings_py_pb2",
-        "//ledare/signoff/symmetry:operating_point",
-        "//ledare/sim:simulator",
         "//ledare/spec",
-        "//ledare/spec:preparation",
-        "@pypi//numpy",
     ],
 )
 
-# The PDK's electromigration limits as a check holds them (limits.py),
-# apart from the benches (simulation.py), so that a report's program, which
-# reads its readings, carries none of them.
+# What a spec declares that the check reads, the conditions of its use in
+# words, and a PDK without limits (use_test.py).
+py_test(
+    name = "use_test",
+    size = "small",
+    srcs = ["use_test.py"],
+    deps = [
+        ":entering",
+        ":testing",
+        ":use",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/signoff:readings",
+    ],
+)
+
+# The PDK's electromigration limits as a check holds them (limits.py), a
+# library of its own, which a report's program, reading its readings, and a
+# check's Python read.
 py_library(
     name = "limits",
     srcs = ["limits.py"],
@@ -532,35 +531,6 @@ rust_test(
         "//ledare/signoff:fixture_reading_rust",
         "@crates//:buffa",
     ],
-)
-
-# The planner of the check's pool in Python, a program of its own apart
-# from the report's, which holds none of its measuring
-# (proposals/done/layout_in_rust.md, step 16b), which blocks'
-# `<block>_<pdk>_electromigration_simulations` ran until `plan_rust`
-# replaced it; step 8 of proposals/measurement_api.md deletes it.
-py_library(
-    name = "plan",
-    srcs = ["plan.py"],
-    deps = [
-        ":limits",
-        ":simulation",
-        "//ledare:arguments",
-        "//ledare:block_spec",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/pdk",
-        "//ledare/pdk:descriptor_answers",
-        "//ledare/spec",
-        "//ledare/spec:preparation",
-        "//ledare/spec:preparation_py_pb2",
-    ],
-)
-
-threads_main(
-    name = "plan_run",
-    module = "ledare.signoff.electromigration.plan",
-    program = ":plan",
 )
 
 # The planner of the pool, Rust's, one for every block and PDK, which
@@ -691,38 +661,57 @@ rust_test(
     deps = [":network_rust"],
 )
 
-# A DC state's and an activity's currents, simulated at every MOSFET
-# corner with every passive corner and each supply of the use through the
-# pool's benches, in process; and the conditions and the benches.
+# A DC state's and an activity's currents and voltages, simulated at every
+# MOSFET corner with every passive corner and each supply of the use by the
+# Rust programs that the pool's actions run, in process (local_pool.py),
+# with the check's report and its test of them.
 py_test(
-    name = "simulation_test",
-    # Small: 4.8 s on a quiet machine, most of it the inverter's
-    # activity's transients. The inverter has no PDK resistor or capacitor,
-    # so its five passive corners simulate as one.
+    name = "simulated_test",
+    # Small: 1.8 s on a quiet machine (2026-12-01), most of it the
+    # inverter's activity's transients. The inverter has no PDK resistor or
+    # capacitor, so its five passive corners simulate as one.
     size = "small",
-    srcs = ["simulation_test.py"],
+    srcs = ["simulated_test.py"],
     # The tests' program, which judges the activity's report as the
-    # target's test does.
-    data = ["//ledare/signoff/reading_tests:reading"],
+    # target's test does, and the Python's operating point's currents,
+    # recorded.
+    data = [
+        "testdata/simulated_midway_gf180mcuD.readings.txtpb",
+        "//ledare/signoff/reading_tests:reading",
+    ],
     deps = [
         ":at",
         ":electromigration",
+        ":entering",
+        ":testing",
+        ":use",
+        "//ledare:runfiles",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/signoff:local_pool",
+        "//ledare/signoff:readings",
+        "//ledare/signoff:readings_py_pb2",
+        "//ledare/signoff:verification_py_pb2",
+        "//third_party/python:protobuf",
+        "@pypi//numpy",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The limits filled from estimates of Ledare's own, which cover a use or
+# don't, as a block takes them (limits_test.py).
+py_test(
+    name = "limits_test",
+    size = "small",
+    srcs = ["limits_test.py"],
+    deps = [
         ":limits",
         ":testing",
-        "//ledare:runfiles",
+        ":use",
         "//ledare/layout:cells",
         "//ledare/pdk",
         "//ledare/pdk:check_estimates",
         "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:pdk_py_pb2",
         "//ledare/quantity",
-        "//ledare/signoff:pool_readings",
-        "//ledare/signoff:readings",
-        "//ledare/signoff:verification_py_pb2",
-        "//ledare/signoff/symmetry:operating_point",
-        "//ledare/spec",
-        "@pypi//numpy",
-        "@rules_python//python/runfiles",
     ],
 )
 
@@ -937,8 +926,8 @@ py_test(
         ":electromigration_report_py_pb2",
         ":entering",
         ":limits",
-        ":simulation",
         ":testing",
+        ":use",
         "//ledare:child",
         "//ledare:runfiles",
         "//ledare:units",
@@ -990,46 +979,6 @@ py_test(
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
-)
-
-# The planner carries none of the report's measuring, so that the report's
-# program could move to Rust while the planning stays Python
-# (proposals/done/layout_in_rust.md, step 16b); and the check's own test does
-# carry it, so that the test can tell. The network has no Python since
-# its binding went (step 16j): plan_crates_test holds the planner to none
-# of its crate.
-no_dependency_test(
-    name = "plan_imports_test",
-    size = "small",
-    forbidden = ["ledare/signoff/electromigration/check.py"],
-    programs = [":plan_run"],
-    why = "The electromigration check's planner is a program of its own, apart from its report's (proposals/done/layout_in_rust.md, step 16b)",
-)
-
-no_dependency_test(
-    name = "plan_imports_found_test",
-    size = "small",
-    expected = True,
-    forbidden = ["ledare/signoff/electromigration/check.py"],
-    programs = [":check_test"],
-)
-
-# The network's crate, in the report's program and not in the planner's; the poly checks' program, which meshes poly on
-# the network's crate, links it, so that the test can tell.
-no_target_test(
-    name = "plan_crates_test",
-    size = "small",
-    forbidden = [":network_rust"],
-    programs = [":plan_run"],
-    why = "The electromigration check's planner links no network, so that an edit of the network reruns no plan (proposals/done/layout_in_rust.md, step 16g)",
-)
-
-no_target_test(
-    name = "plan_crates_found_test",
-    size = "small",
-    expected = True,
-    forbidden = [":network_rust"],
-    programs = ["//ledare/signoff/poly_currents:poly_currents_report"],
 )
 
 # The programs that the pool's actions run, Rust's, its planner and the

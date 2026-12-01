@@ -7,9 +7,8 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
-load("//ledare:dependency_test.bzl", "no_dependency_test", "no_target_test")
+load("//ledare:dependency_test.bzl", "no_target_test")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
-load("//ledare:threads.bzl", "threads_main")
 load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//LICENSES:lint.bzl", "license_check")
@@ -188,36 +187,6 @@ py_library(
     ],
 )
 
-# The planner of the check's pool of channels in Python, a program of its
-# own apart from the report's, which holds none of its measuring
-# (proposals/done/layout_in_rust.md, step 16b), which blocks'
-# `<block>_<pdk>_hot_carriers_simulations` ran until `plan_rust` replaced
-# it; step 8 of proposals/measurement_api.md deletes it.
-py_library(
-    name = "hot_carriers_plan",
-    srcs = ["hot_carriers_plan.py"],
-    deps = [
-        "//ledare:arguments",
-        "//ledare:block_spec",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/pdk",
-        "//ledare/pdk:descriptor_answers",
-        "//ledare/signoff:channels",
-        "//ledare/signoff/electromigration:limits",
-        "//ledare/signoff/electromigration:simulation",
-        "//ledare/spec",
-        "//ledare/spec:preparation",
-        "//ledare/spec:preparation_py_pb2",
-    ],
-)
-
-threads_main(
-    name = "hot_carriers_plan_run",
-    module = "ledare.signoff.hot_carriers.hot_carriers_plan",
-    program = ":hot_carriers_plan",
-)
-
 # The planner of the pool of channels, Rust's, one for every block and PDK,
 # which `channel_simulations` runs (plan_rust.rs).
 rust_binary(
@@ -277,7 +246,7 @@ py_library(
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:entering",
         "//ledare/signoff/electromigration:inverters",
-        "//ledare/signoff/symmetry:operating_point",
+        "//ledare/signoff:flat_devices",
         "//ledare/spec",
         "@pypi//numpy",
     ],
@@ -438,37 +407,17 @@ py_test(
         "//ledare/schematic",
         "//ledare/signoff:channel_values",
         "//ledare/signoff:fixture_files",
+        "//ledare/signoff:flat_devices",
         "//ledare/signoff:pool_program",
         "//ledare/signoff:pool_readings",
         "//ledare/signoff:readings",
         "//ledare/signoff:readings_py_pb2",
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:testing",
-        "//ledare/signoff/symmetry:operating_point",
         "//ledare/spec",
         "//third_party/python:protobuf",
         "@pypi//numpy",
     ],
-)
-
-# The planner carries none of the report's measuring, its program's module,
-# so that the report's program can move to Rust while the planning stays
-# Python (proposals/done/layout_in_rust.md, step 16b); and the check's test does
-# carry it, so that the test can tell.
-no_dependency_test(
-    name = "plan_imports_test",
-    size = "small",
-    forbidden = ["ledare/signoff/hot_carriers/hot_carriers_program.py"],
-    programs = [":hot_carriers_plan_run"],
-    why = "The hot carrier check's planner is a program of its own, apart from its report's (proposals/done/layout_in_rust.md, step 16b)",
-)
-
-no_dependency_test(
-    name = "plan_imports_found_test",
-    size = "small",
-    expected = True,
-    forbidden = ["ledare/signoff/hot_carriers/hot_carriers_program.py"],
-    programs = [":hot_carriers_test"],
 )
 
 # The programs that the pools' actions run, Rust's, its planner of the pool
@@ -527,7 +476,8 @@ py_library(
 
 # The hot carrier check's readings: its channels through a file, a pool of
 # channels that couldn't be read, raised where the check reads its channels,
-# and the pools read once in process (channel_readings_test.py).
+# the pools read once in process, and the cycling inverter's channels
+# simulated on both PDKs (channel_readings_test.py). Small: a few seconds.
 py_test(
     name = "channel_readings_test",
     size = "small",
@@ -536,7 +486,9 @@ py_test(
         ":channel_readings",
         ":channel_readings_py_pb2",
         "//ledare/layout:cells",
+        "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:sky130A",
         "//ledare/signoff:channel_values",
         "//ledare/signoff:channels_py_pb2",
         "//ledare/signoff:fresh_processes",
@@ -547,8 +499,8 @@ py_test(
         "//ledare/signoff:readings_py_pb2",
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:entering",
-        "//ledare/signoff/electromigration:simulation",
         "//ledare/signoff/electromigration:testing",
+        "//ledare/signoff/electromigration:use",
         "//ledare/sim:rawfile",
         "//ledare/spec",
         "//third_party/python:protobuf",

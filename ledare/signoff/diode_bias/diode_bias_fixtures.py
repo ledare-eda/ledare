@@ -122,7 +122,7 @@ def _spec(
 def _terminal_nets(dut: Block) -> dict[str, dict[str, str]]:
     """Each device of `dut`, by its name in its flat netlist, with each of
     its terminals' nets by the name of `dut`'s own net that carries it, as
-    operating_point.py's `flat_devices` walks them: the blocks here place
+    flat_devices.py's `flat_devices` walks them: the blocks here place
     blocks whose nets are their ports alone."""
     modules = {module.name: module for module in dut.package.modules}
     found: dict[str, dict[str, str]] = {}

@@ -8,8 +8,10 @@ its DC states' reading's error raised where the check reads them; a pool
 of channels that couldn't be read, its manifest or a result that doesn't
 parse, or that the channels' bench can't read, as the readings record it,
 raised where the check reads its channels, of its class and in its words;
-and both pools read once for every check, by the Rust programs that a
-sweep runs in process (local_pool.py). What the readings' program writes
+both pools read once for every check, by the Rust programs that a sweep
+runs in process (local_pool.py); and the cycling inverter's channels so
+read on both PDKs, each static drain current against its terminals' of the
+same transient, and signed by its V_DS. What the readings' program writes
 of the pools, a malformation of the channels' the hot carrier check's
 alone among them, is its own tests'
 (ledare/signoff/measure/pool_readings_tests.rs)."""
@@ -26,16 +28,17 @@ import numpy as np
 from google.protobuf.message import DecodeError
 
 from ledare.layout.tech import Tech
+from ledare.pdk import pdk as pdk_lib
 from ledare.signoff import fresh_processes, local_pool, pool_readings, programs
 from ledare.signoff.channel_values import Channels, ChannelsError
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Waveforms
 from ledare.signoff.electromigration.shapes import ElectromigrationError
-from ledare.signoff.electromigration.simulation import conditions_of
 from ledare.signoff.electromigration.testing import GF180, LogicSpec, inverter_spec
+from ledare.signoff.electromigration.use import conditions_of
 from ledare.signoff.hot_carriers.channel_readings import ChannelReadings, channels_part
 from ledare.signoff.hot_carriers.channel_readings_pb2 import HotCarriersReadings
-from ledare.signoff.readings import VoltageReadings, VoltageWaveforms
+from ledare.signoff.readings import Readings, VoltageReadings, VoltageWaveforms
 from ledare.signoff.readings_pb2 import PoolReadings
 from ledare.sim.rawfile import RawFileError
 from ledare.spec.conditions import Condition
@@ -43,6 +46,7 @@ from ledare.spec.spec import Spec
 
 TARGET = "//t:inverter"
 TECH = Tech(GF180)
+SKY130 = pdk_lib.load("sky130A")
 
 # Doubles that a decimal or a float32 would round: their bits are the test.
 _AWKWARD = (0.1 + 0.2, 1e-300, -5e-324, 1.0 / 3.0, 2.0**-1074, 1e308)
@@ -175,6 +179,69 @@ class InProcessTest(unittest.TestCase):
         )
         for period in channels_read.values():
             self.assertEqual(sorted(period.amperes), ["MN", "MP"])
+
+
+class SimulatedTest(unittest.TestCase):
+    def test_the_static_drain_current_excludes_the_charges(self) -> None:
+        """The cycling inverter's channels, planned by the hot carrier
+        check's Rust planner with the channels' deck, simulated by the
+        kernel and read by the readings' program on both PDKs
+        (local_pool.py), beside its terminals' currents of the same
+        transient, the electromigration check's pool's, over the activity's
+        period at the use's first condition: where each device is off, its
+        static drain current under 1 nA, its drain's terminal carries more
+        than 1 uA at some times, its capacitances' current alone; and the
+        static current is signed by its V_DS."""
+        for pdk in (GF180, SKY130):
+            with self.subTest(pdk=pdk.name):
+                spec = inverter_spec(cls=LogicSpec, pdk=pdk, scales=(1.0,), celsius=90)
+                found = local_pool.readings_of(
+                    spec, "//t", ["hot_carriers", "electromigration"], max_conditions=1
+                )
+                (at, read), *rest = (
+                    ChannelReadings(
+                        HotCarriersReadings.FromString(found["hot_carriers"])
+                    )
+                    .channels()
+                    .items()
+                )
+                self.assertEqual(rest, [])
+                self.assertEqual(at.state, "cycling")
+                currents = Readings(
+                    PoolReadings.FromString(found["electromigration"])
+                ).currents()
+                self.assertEqual(list(currents), [at])
+                terminals = currents[at]
+                assert isinstance(terminals, Waveforms)
+                # One transient's times, the period's, read both ways.
+                np.testing.assert_array_equal(terminals.times, read.times)
+                for flat in ("MN", "MP"):
+                    static = np.abs(read.amperes[flat])
+                    drain = np.abs(terminals.currents[flat]["d"])
+                    self.assertEqual(len(static), len(drain))
+                    # The period turns each device off once: at several of
+                    # its times there, not one alone, its capacitances'
+                    # current alone. The transient's two periods, which the
+                    # in-process reading read whole, turn it off twice, at
+                    # more than 5 times; the one period read here, at more
+                    # than half of that (SKY130's PMOS at 5).
+                    charges = (static < 1e-9) & (drain > 1e-6)
+                    self.assertGreater(int(charges.sum()), 2, flat)
+                    vds = read.volts[flat]["d"] - read.volts[flat]["s"]
+                    signed = read.amperes[flat] != 0
+                    self.assertTrue(np.any(signed), flat)
+                    self.assertTrue(
+                        np.all(
+                            np.sign(read.amperes[flat][signed]) == np.sign(vds[signed])
+                        )
+                    )
+                    # A copy of the currents negated has the opposite signs,
+                    # which the comparison tells apart.
+                    self.assertFalse(
+                        np.any(
+                            np.sign(-read.amperes[flat][signed]) == np.sign(vds[signed])
+                        )
+                    )
 
 
 # A child process's code: an activity's channels read of a channel result's

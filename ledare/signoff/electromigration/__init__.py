@@ -29,18 +29,14 @@ Its parts are this package's modules, each importing only those before it:
                    an uncovered use's error: a library of its own
                    (`:limits`), apart from the benches, which the reports'
                    programs read (ledare/signoff/readings.py)
-    simulation.py  what the check simulates, and at which conditions,
-                   which the voltage check reads too: a library of its
-                   own (`:simulation`), on shapes.py, mesh.py, network.py
-                   and entering.py, another (`:network`), which the
-                   matching test's same wiring reads too
-                   (ledare/signoff/matching/matching_wiring.py)
+    use.py         the conditions of the block's use at which the check's
+                   pool simulates, which the checks that read the pool
+                   read too: a library of its own (`:use`)
     check.py       the check of a target, as its report action measures it:
                    its Rust program (electromigration_report.rs, of the
                    crate's check.rs), run as a process
     report.py      the test's verdict on a report, and what it says, a
                    library apart, which no action's program contains
-    plan.py        its pool's planner, a program of its own
 
 The test's command line is ledare/signoff/reading.py's, which reads the
 report that the action wrote and judges it with report.py.

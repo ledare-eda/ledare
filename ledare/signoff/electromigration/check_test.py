@@ -37,7 +37,6 @@ from ledare.signoff.electromigration import electromigration_report_pb2
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.check import measure_target
 from ledare.signoff.electromigration.entering import Measured
-from ledare.signoff.electromigration.simulation import conditions_of
 from ledare.signoff.electromigration.testing import (
     GF180,
     MA,
@@ -45,6 +44,7 @@ from ledare.signoff.electromigration.testing import (
     drawn_inverter,
     inverter_spec,
 )
+from ledare.signoff.electromigration.use import conditions_of
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec
 

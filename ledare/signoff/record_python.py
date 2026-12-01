@@ -13,13 +13,18 @@ outputs converted into the recordings (`convert`):
     bazel run //ledare/signoff:record_python -- instrument /tmp/record
     (cd /tmp/record && bazel test --jobs=16 --local_resources=cpu=16 \\
         //ledare/signoff:local_pool_test //ledare/spec:preparation_test \\
-        //ledare/spec/merge:copy_test)
+        //ledare/spec/merge:copy_test \\
+        //ledare/signoff/electromigration:simulation_test)
     for test in ledare/signoff/local_pool_test ledare/spec/preparation_test \\
-            ledare/spec/merge/copy_test; do
+            ledare/spec/merge/copy_test \\
+            ledare/signoff/electromigration/simulation_test; do
         mkdir -p "/tmp/dumps/$test"
-        cp -rL "/tmp/record/bazel-testlogs/$test/test.outputs/." "/tmp/dumps/$test"
+        cp -rL --no-preserve=mode "/tmp/record/bazel-testlogs/$test/test.outputs/." \\
+            "/tmp/dumps/$test"
     done
     bazel run //ledare/signoff:record_python -- convert /tmp/dumps "$PWD" "$SOURCE"
+    bazel run //:format -- $(git status --porcelain --untracked-files=all | \\
+        awk '/testdata.*txtpb$/ {print $2}')
     git worktree remove --force /tmp/record
 
 It writes, in this checkout:
@@ -37,7 +42,12 @@ It writes, in this checkout:
 - ledare/signoff/testdata/local_pool_diode_both_<check>_gf180mcuD
   .readings.binpb.gz, each check's readings of the inverter under the spec
   diode_both as the Python read them in process, compressed, whose SHA-256s
-  and sizes it prints, which local_pool_test.py pins.
+  and sizes it prints, which local_pool_test.py pins;
+- ledare/signoff/electromigration/testdata/simulated_midway_gf180mcuD
+  .readings.txtpb, the inverter's devices' currents at its DC state at the
+  first and the last condition of its use, as the Python's operating point
+  gave them in process (operating_point.py's `device_currents`), which
+  simulated_test.py holds the pool's to.
 
 Each stage holds its plan's SHA-256 and what its planner was handed, the
 merged plan of the stage before and the results so far, which a replay
@@ -56,6 +66,7 @@ from pathlib import Path
 from google.protobuf import message as message_lib
 from google.protobuf import text_format
 
+from ledare.signoff.readings_pb2 import PoolReadings
 from ledare.signoff.symmetry.symmetry_readings_pb2 import SymmetryReadings
 from ledare.sim import kernel, session_pb2
 from ledare.spec import recorded_plans_pb2
@@ -171,6 +182,37 @@ _EDITS: dict[str, list[tuple[str, str]]] = {
 
 
 class StagesTest(unittest.TestCase):
+""",
+        ),
+    ],
+    "ledare/signoff/electromigration/simulation_test.py": [
+        (
+            """            direct = operating_point.device_currents(
+                state.testbench(spec, condition), spec.dut, condition
+            )
+""",
+            """            direct = operating_point.device_currents(
+                state.testbench(spec, condition), spec.dut, condition
+            )
+            from ledare.signoff.readings import currents_part
+            from ledare.signoff.readings_pb2 import PoolReadings
+
+            (_outputs() / "dc_currents").mkdir(exist_ok=True)
+            by_name = {
+                device: {t: direct[device][t] for t in sorted(direct[device])}
+                for device in sorted(direct)
+            }
+            recorded = PoolReadings(
+                read=True,
+                currents=currents_part(
+                    {At("midway", condition.describe()): by_name}
+                ),
+            )
+            (
+                _outputs()
+                / "dc_currents"
+                / f"{conditions.index(condition)}.binpb"
+            ).write_bytes(recorded.SerializeToString(deterministic=True))
 """,
         ),
     ],
@@ -383,6 +425,23 @@ def convert(dumps: Path, checkout: Path, source: str) -> None:
                 "(ledare/signoff/record_python.py).",
             ],
         )
+    dc = dumps / "ledare/signoff/electromigration/simulation_test/dc_currents"
+    midway = PoolReadings(read=True)
+    for path in sorted(dc.iterdir(), key=lambda p: int(p.stem)):
+        midway.currents.extend(PoolReadings.FromString(path.read_bytes()).currents)
+    _write(
+        checkout / "ledare/signoff/electromigration/testdata/simulated_midway_gf180mcuD"
+        ".readings.txtpb",
+        midway,
+        [
+            "The inverter's devices' currents at its DC state midway, at the",
+            "first and the last condition of its use at 125 \u00b0C, as the",
+            "Python's operating point gave them in process",
+            f"(operating_point.py's `device_currents`), {recorded_at} before",
+            "step 8 of proposals/measurement_api.md deleted it: don't edit it,",
+            "record it again (ledare/signoff/record_python.py).",
+        ],
+    )
     for path in sorted((local / "diode_both").iterdir()):
         data = path.read_bytes()
         name = f"local_pool_diode_both_{path.stem}_gf180mcuD.readings.binpb.gz"

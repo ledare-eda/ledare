@@ -137,7 +137,7 @@ class ChannelReadings(Readings):
 
     def channels(self) -> dict[At, Channels]:
         """The channels over each activity's period at each condition, as
-        signoff/channels.py's `readings` gives them. Raises what reading the
+        the readings record them (`channels_part`). Raises what reading the
         pool of channels raised, of its class and in its words."""
         if self._channels is not None:
             return dict(self._channels())

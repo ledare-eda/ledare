@@ -5,7 +5,7 @@
 netlist and of its pool, the calibration, its readings (symmetry_readings.proto's
 `SymmetryReadings`), which it reads in place of them
 (proposals/layout_in_rust.md, step 16c): from the file that the pool's
-readings action writes (`SymmetryReadings.read`; read.py), or as a sweep or
+readings action writes (`SymmetryReadings.read`; read_rust.rs), or as a sweep or
 a test builds them in process (`in_process`), the operating point and the
 units then of their callables. What the spec says of its typical DC state
 (`typical_state`, `no_operating_point`) and why the drops go unchecked
@@ -14,8 +14,7 @@ without one (`without`); the netlist as `external_spice.parse` gives it
 operating point and the units that the check's program asks for
 (`operating`, `units`). How each part is written from the Python values is
 here too (`netlist_part`, `calibration_part`), so that a file and an
-in-process reading are one encoding, and the calibration's own reduction
-(calibration.py's `collect`) its callables. It holds no bench, which the
+in-process reading are one encoding. It holds no bench, which the
 report's program then needn't load."""
 
 from __future__ import annotations
@@ -41,7 +40,7 @@ def drops_unchecked(spec: bool, no_operating_point: str | None) -> str:
     operating point was measured, as the check's program reads it of the
     readings: the block has no spec (`spec` false), its spec refuses DC states, for
     `no_operating_point`, or it declares them and none was measured
-    (operating_point.py's `unchecked_drops`)."""
+    (calibration.rs's `drops_unchecked`, in Rust)."""
     if not spec:
         return mirror.NO_SPEC
     if no_operating_point is None:

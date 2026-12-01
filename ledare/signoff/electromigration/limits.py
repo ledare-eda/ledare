@@ -5,9 +5,8 @@
 Ledare's estimates as a block takes them (`limits_of`), or as an answers
 file gives them (`limited`), and a check's error that a use is uncovered
 with each column that the block declines named (`uncovered`). A library of
-its own, on shapes.py alone, apart from the check's benches
-(simulation.py), so that a report's program, which reads its readings in
-place of the pool (ledare/signoff/readings.py), carries none of them."""
+its own, on shapes.py alone, which a check's Python reads beside its
+readings, which hold the pool (ledare/signoff/readings.py)."""
 
 from __future__ import annotations
 
