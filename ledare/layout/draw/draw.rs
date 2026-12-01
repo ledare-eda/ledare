@@ -219,11 +219,11 @@ fn main() -> ExitCode {
                     .into_iter()
                     .map(|(step, problems)| Checked {
                         step: step.to_string(),
-                        problems: problems.into_iter().map(String::into_bytes).collect(),
+                        problems,
                         ..Default::default()
                     })
                     .collect();
-                placed.refusal = checked.refusal.unwrap_or_default().into_bytes();
+                placed.refusal = checked.refusal.unwrap_or_default();
                 placed.terminal = checked.terminal.to_string();
                 written(path, &placed.encode_to_vec())
             }

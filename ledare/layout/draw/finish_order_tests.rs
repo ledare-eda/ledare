@@ -97,23 +97,23 @@ const EVERY_FACT: [Fact; 16] = [
 #[derive(Default)]
 struct Logged {
     facts: Vec<Fact>,
-    found: Vec<(&'static str, Vec<Text>)>,
+    found: Vec<(&'static str, Vec<String>)>,
     fails: Option<&'static str>,
     log: Vec<String>,
 }
 
 impl Finish for Logged {
-    type Error = Text;
+    type Error = String;
 
-    fn holds(&mut self, fact: Fact) -> Result<bool, Text> {
+    fn holds(&mut self, fact: Fact) -> Result<bool, String> {
         self.log.push(format!("has_{}", fact.name()));
         Ok(self.facts.contains(&fact))
     }
 
-    fn run(&mut self, step: Step) -> Result<Vec<Text>, Text> {
+    fn run(&mut self, step: Step) -> Result<Vec<String>, String> {
         self.log.push(step.0.to_owned());
         if self.fails == Some(step.0) {
-            return Err(format!("{step} failed").into_bytes());
+            return Err(format!("{step} failed"));
         }
         Ok(self
             .found
@@ -123,12 +123,12 @@ impl Finish for Logged {
             .collect())
     }
 
-    fn description(&mut self) -> Result<Text, Text> {
+    fn description(&mut self) -> Result<String, String> {
         self.log.push("description".into());
-        Ok(b"rows here".to_vec())
+        Ok("rows here".to_string())
     }
 
-    fn refuse(&mut self, text: Text) -> Text {
+    fn refuse(&mut self, text: String) -> String {
         text
     }
 }
@@ -186,7 +186,7 @@ fn the_tables_hold_finishs_order() {
 #[test]
 fn with_no_facts_the_checks_that_always_run_then_the_records() {
     let mut logged = Logged::default();
-    assert_eq!(finish(b"cell", &mut logged), Ok(()));
+    assert_eq!(finish("cell", &mut logged), Ok(()));
     let always: Vec<&str> = EXPECTED_CHECKS
         .iter()
         .filter(|(_, facts)| facts.is_empty())
@@ -210,7 +210,7 @@ fn with_every_fact_every_check() {
         facts: EVERY_FACT.to_vec(),
         ..Logged::default()
     };
-    assert_eq!(finish(b"cell", &mut logged), Ok(()));
+    assert_eq!(finish("cell", &mut logged), Ok(()));
     let mut expected: Vec<String> = Vec::new();
     for (step, facts) in EXPECTED_CHECKS {
         expected.extend(facts.iter().map(|fact| format!("has_{fact}")));
@@ -229,50 +229,43 @@ fn a_conditions_facts_stop_at_the_first_that_fails() {
         facts: vec![Fact::SecondRing],
         ..Logged::default()
     };
-    assert_eq!(finish(b"cell", &mut logged), Ok(()));
+    assert_eq!(finish("cell", &mut logged), Ok(()));
     assert!(!logged.log.iter().any(|s| s == "has_draws_mark"));
     assert!(!logged.log.iter().any(|s| s == "near_taps"));
 }
 
 /// Problems in the order found, connectivity skipped after any, the
 /// description read, the refusal in `finish`'s words, and no record run;
-/// a lone surrogate's bytes in a problem, the name or the description kept
-/// as they are.
+/// a character past ASCII in a problem, the name or the description kept as
+/// it is.
 #[test]
 fn problems_refuse_the_layout_in_finishs_words() {
     let mut logged = Logged {
         found: vec![
             (
                 "fingers",
-                vec![b"M1 has 2 fingers".to_vec(), b"M2 has 1".to_vec()],
+                vec!["M1 has 2 fingers".to_string(), "M2 has 1".to_string()],
             ),
-            ("ports_pinned", vec![b"port a has no pin".to_vec()]),
+            ("ports_pinned", vec!["port a has no pin".to_string()]),
         ],
         ..Logged::default()
     };
-    let refused = finish(b"inv", &mut logged).expect_err("refused");
+    let refused = finish("inv", &mut logged).expect_err("refused");
     assert_eq!(
         refused,
-        b"inv:\n  port a has no pin\n  M1 has 2 fingers\n  M2 has 1\n\nRows:\nrows here"
+        "inv:\n  port a has no pin\n  M1 has 2 fingers\n  M2 has 1\n\nRows:\nrows here"
     );
     assert!(!logged.log.iter().any(|s| s == "connectivity"));
     assert_eq!(logged.log.last().map(String::as_str), Some("description"));
-    assert_eq!(refusal(b"inv", &[b"x".to_vec()], b""), b"inv:\n  x");
-    // U+D800 as `surrogatepass` encodes it.
-    let lone = [0xed, 0xa0, 0x80];
-    let problem = [b"pin a at m1".as_slice(), &lone].concat();
-    let name = [b"in".as_slice(), &lone].concat();
+    assert_eq!(refusal("inv", &["x".to_string()], ""), "inv:\n  x");
+    // U+D7FF, the last character before the surrogates, kept as it is. A
+    // lone surrogate, which Python's text held and its Python caller passed
+    // through as `surrogatepass` writes it, reaches no refusal now: the
+    // drawing program, the only caller, holds its text in `String`s.
+    let edge = "\u{d7ff}";
     assert_eq!(
-        refusal(&name, &[problem], &lone),
-        [
-            b"in".as_slice(),
-            &lone,
-            b":\n  pin a at m1",
-            &lone,
-            b"\n\nRows:\n",
-            &lone
-        ]
-        .concat()
+        refusal(&format!("in{edge}"), &[format!("pin a at m1{edge}")], edge),
+        format!("in{edge}:\n  pin a at m1{edge}\n\nRows:\n{edge}")
     );
 }
 
@@ -280,12 +273,12 @@ fn problems_refuse_the_layout_in_finishs_words() {
 #[test]
 fn connectivitys_problems_refuse_the_layout() {
     let mut logged = Logged {
-        found: vec![("connectivity", vec![b"a is open".to_vec()])],
+        found: vec![("connectivity", vec!["a is open".to_string()])],
         ..Logged::default()
     };
     assert_eq!(
-        finish(b"inv", &mut logged),
-        Err(b"inv:\n  a is open\n\nRows:\nrows here".to_vec())
+        finish("inv", &mut logged),
+        Err("inv:\n  a is open\n\nRows:\nrows here".to_string())
     );
 }
 
@@ -298,7 +291,7 @@ fn a_step_that_fails_stops_the_rest() {
         facts: facts.clone(),
         ..Logged::default()
     };
-    assert_eq!(finish(b"cell", &mut ran), Ok(()));
+    assert_eq!(finish("cell", &mut ran), Ok(()));
     let order: Vec<String> = steps(&ran.log).into_iter().map(str::to_owned).collect();
     // The fifteen checks that run on no fact, the two of a block's, the
     // rows' techniques, connectivity, and the records.
@@ -316,8 +309,8 @@ fn a_step_that_fails_stops_the_rest() {
             ..Logged::default()
         };
         assert_eq!(
-            finish(b"cell", &mut logged),
-            Err(format!("{failing} failed").into_bytes())
+            finish("cell", &mut logged),
+            Err(format!("{failing} failed"))
         );
         assert_eq!(steps(&logged.log), order[..=k], "{failing}");
     }

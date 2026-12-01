@@ -180,37 +180,28 @@ pub const RECORDS: &[Step] = &[
     Step("freeze"),
 ];
 
-/// Text as the caller holds it, its UTF-8 bytes, where a lone surrogate
-/// that Python's text may hold, which no `String` can, is passed through as
-/// its own three bytes, as Python's `surrogatepass` encodes it (Sol's
-/// review of !1286): a problem's words, the layout's name and the rows'
-/// description reach the refusal as Python joined them.
-pub type Text = Vec<u8>;
-
 /// `finish`'s steps, as the caller runs them.
 pub trait Finish {
     type Error;
     /// Whether `fact` holds, read now.
     fn holds(&mut self, fact: Fact) -> Result<bool, Self::Error>;
     /// Runs `step`, giving the problems that it found, in their order.
-    fn run(&mut self, step: Step) -> Result<Vec<Text>, Self::Error>;
+    fn run(&mut self, step: Step) -> Result<Vec<String>, Self::Error>;
     /// What has been drawn, for people (`Layout.describe`).
-    fn description(&mut self) -> Result<Text, Self::Error>;
+    fn description(&mut self) -> Result<String, Self::Error>;
     /// The layout refused, with `text`.
-    fn refuse(&mut self, text: Text) -> Self::Error;
+    fn refuse(&mut self, text: String) -> Self::Error;
 }
 
 /// The refusal's text of the layout `name` for `problems`, with the rows'
 /// `description` where there is one, in `finish`'s words: the name, a
 /// colon, each problem on a line of its own after two spaces, then, after a
 /// blank line, "Rows:" and the description.
-pub fn refusal(name: &[u8], problems: &[Text], description: &[u8]) -> Text {
-    let mut text = name.to_vec();
-    text.extend_from_slice(b":\n  ");
-    text.extend_from_slice(&problems.join(&b"\n  "[..]));
+pub fn refusal(name: &str, problems: &[String], description: &str) -> String {
+    let mut text = format!("{name}:\n  {}", problems.join("\n  "));
     if !description.is_empty() {
-        text.extend_from_slice(b"\n\nRows:\n");
-        text.extend_from_slice(description);
+        text.push_str("\n\nRows:\n");
+        text.push_str(description);
     }
     text
 }
@@ -219,8 +210,8 @@ pub fn refusal(name: &[u8], problems: &[Text], description: &[u8]) -> Text {
 /// each check of `CHECKS` in its order where it runs, its problems kept in
 /// their order; the refusal (`refusal`) where any was found; else each
 /// record of `RECORDS`. A fact or a step that fails stops the rest.
-pub fn finish<F: Finish>(name: &[u8], steps: &mut F) -> Result<(), F::Error> {
-    let mut problems: Vec<Text> = Vec::new();
+pub fn finish<F: Finish>(name: &str, steps: &mut F) -> Result<(), F::Error> {
+    let mut problems: Vec<String> = Vec::new();
     for &(step, when) in CHECKS {
         let runs = match when {
             When::Always => true,

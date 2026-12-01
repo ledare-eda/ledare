@@ -874,6 +874,13 @@ checks (unending churn for behavior no block build depends on).
   diagnostics as UTF-8 `String`/`&str`, refusing non-UTF-8 wire bytes on
   protobuf decode and lone surrogates in `arguments.py` with
   `UnicodeEncodeError`.
+- **`finish`'s refusal and the drawing's diagnostics**
+  (`ledare/layout/draw/finish_order.rs`, `finishing.rs`, `draw.rs` and
+  `placed.proto`; proposals/cpython_shaped_helpers.md, step 2): the problems,
+  the layout's name, the rows' description and the refusal are UTF-8 `String`s,
+  and `Placed.refusal` and `Checked.problems` are `string`, as the drawing
+  program, their one writer, holds them, rather than the `surrogatepass` bytes
+  of Python's str that `_core.finish` passed through before it went.
 - **`reading`'s command line** (`ledare/signoff/reading_tests/command.rs`; step
   19e): read by the sign-off programs' parser (`ledare/signoff/command`, the
   crate `signoff_command`, on `@crates//:lexopt`), which every sign-off program

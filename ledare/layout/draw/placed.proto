@@ -97,9 +97,9 @@ message Placed {
   // What `finish`'s checks found (`--checked`): each check that ran, in
   // their order, with its problems.
   repeated Checked checked = 31;
-  // The refusal's words, where a check found a problem, as the bytes of
-  // Python's str (`surrogatepass`), as `finish_order` reads it.
-  bytes refusal = 32;
+  // The refusal's words, where a check found a problem, as `finish_order`
+  // writes them.
+  string refusal = 32;
   // The step at which the checks stopped: the first record, where every
   // check passed; "refuse", where the checks refused the layout; or the
   // check that failed at once, or that the program doesn't draw yet.
@@ -107,11 +107,10 @@ message Placed {
 }
 
 // A check of `finish`'s that ran, by the name of `_Finishing`'s step, and
-// the problems that it found, in their order, each as the bytes of
-// Python's str (`surrogatepass`).
+// the problems that it found, in their order, each in its words.
 message Checked {
   string step = 1;
-  repeated bytes problems = 2;
+  repeated string problems = 2;
 }
 
 // An area stated fill-sensitive (`Layout.exclude_fill`): its members and its
