@@ -857,12 +857,12 @@ steps checked against their blocks.
      its cell (`name_<pdk>_choices`) and the draw report holds. Step 6 is done.
 
    6b. **The search for a better track order,** which the designer runs, never
-   part of a build (stick_format.md, "Searching for a better track order";
-   decisions/routing.md, "The search for a better track order proposes, the
-   designer accepts, ..."). A frame's tracks keep their written order strictly
-   (decisions/routing.md, "A diagram's orders narrow the lowering's choices and
-   never keep a layout legal, ..."), which costs area where another order would
-   pack better.
+   part of a build (`docs/internal/layout.md`, "Searching for a better track
+   order"; decisions/routing.md, "The search for a better track order proposes,
+   the designer accepts, ..."). A frame's tracks keep their written order
+   strictly (decisions/routing.md, "A diagram's orders narrow the lowering's
+   choices and never keep a layout legal, ..."), which costs area where another
+   order would pack better.
    `bazel run //framework_tests:stick_search -- --block=<block> --output=<dir>`
    draws the block's diagram strictly in every declared variant, frees each
    channel's tracks and then every track at the build's limits, or at those that

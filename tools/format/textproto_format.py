@@ -12,8 +12,8 @@ from collections.abc import Sequence
 
 from python.runfiles import runfiles
 
+from ledare.format.sources import files
 from tools.format.clang_format_runfile import CLANG_FORMAT_RUNFILE
-from tools.format.sources import files
 
 # Set the language explicitly: clang-format does not recognize .txtpb.
 _STYLE = "{BasedOnStyle: Google, Language: TextProto, ColumnLimit: 80}"

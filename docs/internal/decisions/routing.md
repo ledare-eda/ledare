@@ -10322,60 +10322,60 @@ other still to pass; its freed draws may run at limits that the designer raises
 (`--limits`), every strict draw, the proposal's among them, at the build's; and
 it writes the diagram only with `--apply`, of a proposal that every variant's
 strict draw passed, and only where the diagram is still the text that it read,
-with no lockfile.** stick_format.md, "Searching for a better track order", says
-how it runs. A block has one diagram, so an order chosen for one variant is
-drawn in all: a candidate from one variant's freed solve is judged in each, as
-its text would be built, and one that fails in any is refused, however much it
-gains elsewhere. Optimizing for one PDK is a mode of its own, the simpler case,
-where only that PDK's variants count and the table shows the others' changes;
-without it, the search combines the candidates better everywhere, and lists the
-trade-offs with each variant's change, a heuristic over the candidates tried,
-which the report says, not an optimum across the variants. `--allow-loss` admits
-a loss within its bound where the counted variants' changes, each in per cent of
-the variant's own strict area, gain in the mean, so that a small variant weighs
-as a large one; a combination grows only where it betters that mean against the
-diagram's draws, whose areas rank every proposal. The search draws a copy of the
-text that it read, refuses an output that holds the diagram, writes nothing
-under it through a link (each file of its work created exclusively, each output
-written whole there and renamed onto its name, each draw's report and the text
-report renamed onto theirs), and makes the text report only of a run that wrote
-its outputs, so that nothing but `--apply` writes it. The proposal is pruned of
-each edit whose removal makes no counted variant worse, so the designer reviews
-as few edits as its gain needs. The diagram's text is the only record of what
-the search found; the designer accepts it into the text, or doesn't (the user's
-decisions of 2026-11-15). A freed lowering leaves the lowering more to choose
-than a strict one, so it may meet a limit that no build's draw meets: the search
-is the tool that may raise them ("Budget the metric solve's work in CP-SAT's
-deterministic time and its conflicts, ..."), as only the designer runs it, for
-its freed draws alone, one value for all of them, the build's where `--limits`
-is left out. A freed draw only proposes; the proposal is the text, which a build
-lowers at the build's limits, so every strict draw, of the diagram, of a
-candidate, of a combination and of the proposal, is at them, and a proposal that
-lowers only at raised limits is refused as any that fails. Each draw's report
-records the limits that it was lowered at (`DrawReport.limits`), and the
-search's report those of its freed draws, so that neither is taken for a
-build's; a freed draw that meets a limit says which, a solve's work or conflict
-limit or the budget, at its value, as the lowering's record of the failure holds
-it (lowering.proto's `WorkLimit`, which the draw report copies,
-`Outcome.limit_met`), never read from its words, needing raised limits at the
-build's and higher ones at `--limits`. On the folded cascode a work limit of
-1000, with 10,000,000 conflicts and a budget of 11,000, lets its three freed
-solves that meet the build's limits finish, its two ten-track channels and every
-track, which its MR measures. *Rejected:* an order per PDK or per variant under
-`when` (two diagrams' worth of orders in one, which no designer chose); judging
-a candidate in the variant whose solve proposed it alone (the text serves every
-variant); summing areas across variants (the larger PDK's cells would outweigh
-the smaller's); strict draws at raised limits too (a proposal that lowers only
-there can't be built); limits per freed draw, a channel's and every track's
-apart (a limit is a guard, not a target: a solve that finishes within it is the
-same under any higher one, so one value that the hardest freed solve needs costs
-the others nothing, as the folded cascode's channels reached at a work limit of
-100 what they reach at 1000); raised limits by default (a search would wait on
-the freed solves' longest run where nothing needs it, as the StrongARM's freed
-solves all finish within the build's); a search that writes the diagram by
-default, or in a build (the layout would follow the lowering's choices, not a
-text that a designer read); a lockfile of the search's result
-(proposals/done/lowering.md, "Without a lockfile").
+with no lockfile.** `docs/internal/layout.md`, "Searching for a better track
+order", says how it runs. A block has one diagram, so an order chosen for one
+variant is drawn in all: a candidate from one variant's freed solve is judged in
+each, as its text would be built, and one that fails in any is refused, however
+much it gains elsewhere. Optimizing for one PDK is a mode of its own, the
+simpler case, where only that PDK's variants count and the table shows the
+others' changes; without it, the search combines the candidates better
+everywhere, and lists the trade-offs with each variant's change, a heuristic
+over the candidates tried, which the report says, not an optimum across the
+variants. `--allow-loss` admits a loss within its bound where the counted
+variants' changes, each in per cent of the variant's own strict area, gain in
+the mean, so that a small variant weighs as a large one; a combination grows
+only where it betters that mean against the diagram's draws, whose areas rank
+every proposal. The search draws a copy of the text that it read, refuses an
+output that holds the diagram, writes nothing under it through a link (each file
+of its work created exclusively, each output written whole there and renamed
+onto its name, each draw's report and the text report renamed onto theirs), and
+makes the text report only of a run that wrote its outputs, so that nothing but
+`--apply` writes it. The proposal is pruned of each edit whose removal makes no
+counted variant worse, so the designer reviews as few edits as its gain needs.
+The diagram's text is the only record of what the search found; the designer
+accepts it into the text, or doesn't (the user's decisions of 2026-11-15). A
+freed lowering leaves the lowering more to choose than a strict one, so it may
+meet a limit that no build's draw meets: the search is the tool that may raise
+them ("Budget the metric solve's work in CP-SAT's deterministic time and its
+conflicts, ..."), as only the designer runs it, for its freed draws alone, one
+value for all of them, the build's where `--limits` is left out. A freed draw
+only proposes; the proposal is the text, which a build lowers at the build's
+limits, so every strict draw, of the diagram, of a candidate, of a combination
+and of the proposal, is at them, and a proposal that lowers only at raised
+limits is refused as any that fails. Each draw's report records the limits that
+it was lowered at (`DrawReport.limits`), and the search's report those of its
+freed draws, so that neither is taken for a build's; a freed draw that meets a
+limit says which, a solve's work or conflict limit or the budget, at its value,
+as the lowering's record of the failure holds it (lowering.proto's `WorkLimit`,
+which the draw report copies, `Outcome.limit_met`), never read from its words,
+needing raised limits at the build's and higher ones at `--limits`. On the
+folded cascode a work limit of 1000, with 10,000,000 conflicts and a budget of
+11,000, lets its three freed solves that meet the build's limits finish, its two
+ten-track channels and every track, which its MR measures. *Rejected:* an order
+per PDK or per variant under `when` (two diagrams' worth of orders in one, which
+no designer chose); judging a candidate in the variant whose solve proposed it
+alone (the text serves every variant); summing areas across variants (the larger
+PDK's cells would outweigh the smaller's); strict draws at raised limits too (a
+proposal that lowers only there can't be built); limits per freed draw, a
+channel's and every track's apart (a limit is a guard, not a target: a solve
+that finishes within it is the same under any higher one, so one value that the
+hardest freed solve needs costs the others nothing, as the folded cascode's
+channels reached at a work limit of 100 what they reach at 1000); raised limits
+by default (a search would wait on the freed solves' longest run where nothing
+needs it, as the StrongARM's freed solves all finish within the build's); a
+search that writes the diagram by default, or in a build (the layout would
+follow the lowering's choices, not a text that a designer read); a lockfile of
+the search's result (proposals/done/lowering.md, "Without a lockfile").
 
 **Stick's expansion writes a variant's rows' declarations as Python's API writes
 them, each made and checked by the rows' crate's own parsers and checks, and

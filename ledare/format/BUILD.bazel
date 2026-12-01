@@ -1,0 +1,105 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@pypi//:requirements.bzl", "requirement")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("//LICENSES:lint.bzl", "license_check")
+load(":buildifier.bzl", "FIX_WARNINGS")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//visibility:public"],
+)
+
+exports_files([
+    "defs.bzl",
+    "sources.bzl",
+])
+
+py_library(
+    name = "sources",
+    srcs = ["sources.py"],
+)
+
+py_library(
+    name = "markdown_links",
+    srcs = ["markdown_links.py"],
+    deps = [requirement("markdown-it-py")],
+)
+
+py_binary(
+    name = "markdown_links_tool",
+    main_module = "ledare.format.markdown_links",
+    python_version = PYTHON_VERSION,
+    deps = [":markdown_links"],
+)
+
+# Resolved in Ledare's repository, never in the consuming BUILD package.
+genrule(
+    name = "tool_paths",
+    srcs = [
+        "//ledare/layout/stick/frontend:stick_fmt",
+        "//ledare/schematic/format:schi_fmt",
+        "//ledare/spec/format:spec_fmt",
+        "@aspect_rules_lint//format:ruff",
+        "@buildifier_prebuilt//:buildifier",
+    ],
+    outs = ["tool_paths.py"],
+    cmd = """
+        cat > "$@" <<'PY'
+TOOL_RUNFILES = {
+    "stick": "$(rlocationpath //ledare/layout/stick/frontend:stick_fmt)",
+    "schi": "$(rlocationpath //ledare/schematic/format:schi_fmt)",
+    "spec": "$(rlocationpath //ledare/spec/format:spec_fmt)",
+    "ruff": "$(rlocationpath @aspect_rules_lint//format:ruff)",
+    "buildifier": "$(rlocationpath @buildifier_prebuilt//:buildifier)",
+}
+FIX_WARNINGS = %s
+PY
+    """ % repr(",".join(FIX_WARNINGS)),
+)
+
+py_library(
+    name = "runner_library",
+    srcs = [
+        "runner.py",
+        ":tool_paths",
+    ],
+    data = [
+        "//ledare/layout/stick/frontend:stick_fmt",
+        "//ledare/schematic/format:schi_fmt",
+        "//ledare/spec/format:spec_fmt",
+        "@aspect_rules_lint//format:ruff",
+        "@buildifier_prebuilt//:buildifier",
+    ],
+    deps = [
+        ":markdown_links",
+        ":sources",
+        requirement("mdformat"),
+        requirement("mdformat-gfm"),
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_binary(
+    name = "runner",
+    main_module = "ledare.format.runner",
+    python_version = PYTHON_VERSION,
+    deps = [":runner_library"],
+)
+
+# Small: disposable source trees and native formatter invocations, no EDA runs.
+py_test(
+    name = "runner_test",
+    size = "small",
+    srcs = ["runner_test.py"],
+    data = [":runner"],
+    env = {"RUNNER_RUNFILE": "$(rlocationpath :runner)"},
+    python_version = PYTHON_VERSION,
+    deps = ["@rules_python//python/runfiles"],
+)
+
+license_check(name = "license_query")

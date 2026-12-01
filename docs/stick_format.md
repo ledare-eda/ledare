@@ -3175,11 +3175,12 @@ no image.
 
 ## Formatting
 
-One canonical text, which the formatter writes. `bazel run //:format` formats
-every `.stk` file by Stick's own `stick_fmt`, and `bazel run //:format.check`
-checks them; both take paths after `--`. The formatter reads a file's shape
-alone, without its block's parameters: a file whose shape doesn't read is left
-as it is, and its diagnostics fail both.
+One canonical text, which the formatter writes. In a Ledare checkout (or a
+project configured with `ledare_format` from `@ledare//ledare/format:defs.bzl`),
+`bazel run //:format` formats every `.stk` file by Stick's own `stick_fmt`, and
+`bazel run //:format.check` checks them; both take paths after `--`. The
+formatter reads a file's shape alone, without its block's parameters: a file
+whose shape doesn't read is left as it is, and its diagnostics fail both.
 
 - The [file comment](#file-comments) first, with its lines unwrapped.
 - Other lines are up to 100 characters. A call, list or dict stays on one line

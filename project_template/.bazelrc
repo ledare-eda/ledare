@@ -120,3 +120,7 @@ test --test_output=errors
 # A cache of action results across your checkouts and branches, the
 # sessions' among them; or a remote cache, for a team's. Choose a path.
 # build --disk_cache=~/.cache/bazel-disk
+
+# The template's lint target checks every selected source file, including those
+# with no BUILD target, without building block layouts or running simulations.
+build:lint --output_groups=rules_lint_human

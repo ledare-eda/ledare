@@ -25,7 +25,6 @@ step 8 of proposals/done/measurement_api.md deleted it:
 
 from __future__ import annotations
 
-import hashlib
 import math
 import struct
 import unittest
@@ -933,7 +932,7 @@ class DecoderParityTest(unittest.TestCase):
         them, reach the decoded series as the file holds them, to the bit of
         `_Want`'s. And `Result` makes of them what rawfile.py's reader and
         simulator.py's `Result` made of the same plot on main (`716cb8b5c`),
-        recorded here before step 8 deleted them: `real + 1j * imag`, whose
+        using its conversion, `real + 1j * imag`, whose
         real part is NaN where the imaginary part is infinite or NaN, and
         +0.0 of `(-0.0, +0.0)`; and whose imaginary part is +0.0 of -0.0."""
         bench = _rc_bench(_halves())
@@ -1011,18 +1010,15 @@ class DecoderParityTest(unittest.TestCase):
             struct.pack("<2d", -0.0, 42.0),
         )
 
-        # `Result`: main's legacy conversion, to the bits recorded on main.
+        # Apply the legacy conversion to the independent raw-file reader's
+        # vectors on this host: arithmetic NaNs can have different sign bits
+        # on ARM64 and x86-64, so their recorded hashes aren't portable.
+        vector = want.vector("frequency")
+        with np.errstate(invalid="ignore"):
+            legacy = vector.real + 1j * vector.imag
         (got,) = results_of([decoded_sim], WorkflowState()).sessions[0]
-        self.assertEqual(got.x.dtype, np.float64)
-        self.assertEqual(
-            hashlib.sha256(got.x.tobytes()).hexdigest(),
-            "981d7a3f40e5c4cd72cfac04765bb8173b2f089241f1ffefb3242b712aaebbe3",
-        )
-        self.assertEqual(got.v("out").dtype, np.complex128)
-        self.assertEqual(
-            hashlib.sha256(got.v("out").tobytes()).hexdigest(),
-            "0f543f9c3b719e1cf16849f48ece82cd3522bc4493c86580caff522fbfa2f332",
-        )
+        _assert_same_array(self, got.x, legacy.real, "legacy sweep")
+        _assert_same_array(self, got.v("out"), legacy, "legacy v(out)")
         self.assertEqual(
             got.x[neg_zero_idx : neg_zero_idx + 1].tobytes(), struct.pack("<d", 0.0)
         )

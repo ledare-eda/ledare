@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import platform
 import subprocess
 import tempfile
 import unittest
@@ -262,7 +263,12 @@ class IdealCircuitTest(unittest.TestCase):
         outputs = _executed(_compiled(_rc(), Simulation((analysis,))))
         self.assertEqual(sorted(outputs), sorted(_AC_CUTOFF))
         for name, raw in outputs.items():
-            self.assertEqual(hashlib.sha256(raw).hexdigest(), _AC_CUTOFF[name], name)
+            # The analytic response above is portable; these historical
+            # ngspice output hashes were recorded on x86.
+            if platform.machine().lower() in ("x86_64", "amd64"):
+                self.assertEqual(
+                    hashlib.sha256(raw).hexdigest(), _AC_CUTOFF[name], name
+                )
 
     def test_transient_time_constant(self) -> None:
         (result,) = _run(_rc(), Tran(_TAU / 100, 5 * _TAU, max_step_s=_TAU / 100))

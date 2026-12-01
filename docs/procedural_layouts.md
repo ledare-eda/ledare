@@ -1203,16 +1203,17 @@ block's.
 
 ## Formatting
 
-`bazel run //:format` formats a `.stk.star` file with Buildifier, as every
-`.star` file, and `bazel run //:format.check` holds it to that form and to
-Buildifier's lint at every warning, as a schematic script
-([schematic_scripts.md](schematic_scripts.md#formatting)). The lint asks a
-public function's docstring for `Args:` and `Returns:`, so a script's functions
-are private, `_drain`, each docstring opening with a summary line. `layout`,
-public by the host's name, takes and returns nothing, and its docstring, which
-the lint asks of it where it holds more than a few statements, is a summary
-line; so is a subcell's, which may be public as `layout` is, `pair`, its name
-the subcell's.
+In a Ledare checkout (or a project configured with `ledare_format` from
+`@ledare//ledare/format:defs.bzl`), `bazel run //:format` formats a `.stk.star`
+file with Buildifier, as every `.star` file, and `bazel run //:format.check`
+holds it to that form and to Buildifier's lint at every warning, as a schematic
+script ([schematic_scripts.md](schematic_scripts.md#formatting)). The lint asks
+a public function's docstring for `Args:` and `Returns:`, so a script's
+functions are private, `_drain`, each docstring opening with a summary line.
+`layout`, public by the host's name, takes and returns nothing, and its
+docstring, which the lint asks of it where it holds more than a few statements,
+is a summary line; so is a subcell's, which may be public as `layout` is,
+`pair`, its name the subcell's.
 
 ## Starlark is not Python
 

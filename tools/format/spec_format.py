@@ -13,7 +13,7 @@ from collections.abc import Sequence
 
 from python.runfiles import runfiles
 
-from tools.format.sources import files
+from ledare.format.sources import files
 from tools.format.spec_fmt_runfile import SPEC_FMT_RUNFILE
 
 # The suffixes of the format's files, which say to spec_fmt which kind each

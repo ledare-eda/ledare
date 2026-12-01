@@ -2757,31 +2757,21 @@ or its area, render the tables at the commit before the change and after it,
 into two directories, and compare them (`diff -r`).
 
 `//blocks:tables` selects the repository's example blocks and calls Ledare's
-reusable renderer, `@ledare//ledare/tables:render`. Other projects can run it
-with their own packages:
+table renderer, `//ledare/tables:render` (currently restricted to Ledare's own
+packages while external visibility is being prepared):
 
 ```sh
-bazel run @ledare//ledare/tables:render -- //analog/... --output=/tmp/tables
-```
-
-Or configure a project target:
-
-```starlark
-py_binary(
-    name = "tables",
-    main_module = "ledare.tables.render",
-    args = ["--default-pattern=//analog/..."],
-    deps = ["@ledare//ledare/tables:render"],
-)
+bazel run //ledare/tables:render -- //blocks/... --output=/tmp/tables
 ```
 
 Without a configured default or explicit patterns, the renderer selects every
 table under `//...`. A project's own table, as blocks' areas, has a writer that
 prints it or writes it to its `--output`, and a launcher that the renderer
-finds, `ledare_table` (ledare/tables/tables.bzl). Ledare's fixtures render too:
+finds, `ledare_table` (`ledare/tables/tables.bzl`). Ledare's fixtures render
+too:
 
 ```sh
-timeout -k 60 -s INT 3600 bazel run @ledare//ledare/tables:render -- @ledare//ledare/... --output=/tmp/fixtures --jobs=8
+timeout -k 60 -s INT 3600 bazel run //ledare/tables:render -- //ledare/... --output=/tmp/fixtures --jobs=8
 ```
 
 A fixture's test, `rendered_table_test` (ledare/tables/tables.bzl), holds the

@@ -347,13 +347,15 @@ The host bounds a script's work, so that a script that never ends fails:
 
 ## Formatting
 
-`bazel run //:format` formats a `.schi.star` file with Buildifier, as every
-`.star` file and as a `.bzl` file, and `bazel run //:format.check` holds it to
-that form and to Buildifier's lint at every warning. Buildifier keeps a call on
-one line as it is, at any length, and puts each argument of a call that spans
-lines on its own line, `key = value`. Its lint asks for the docstring, one on a
-function of several statements, a dict literal's keys in order (which
-`//:format` sorts), and no variable bound twice at the top level.
+In a Ledare checkout (or a project configured with `ledare_format` from
+`@ledare//ledare/format:defs.bzl`), `bazel run //:format` formats a `.schi.star`
+file with Buildifier, as every `.star` file and as a `.bzl` file, and
+`bazel run //:format.check` holds it to that form and to Buildifier's lint at
+every warning. Buildifier keeps a call on one line as it is, at any length, and
+puts each argument of a call that spans lines on its own line, `key = value`.
+Its lint asks for the docstring, one on a function of several statements, a dict
+literal's keys in order (which `//:format` sorts), and no variable bound twice
+at the top level.
 
 ## Rendering the symbol
 

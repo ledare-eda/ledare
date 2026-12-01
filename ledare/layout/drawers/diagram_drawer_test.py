@@ -274,7 +274,8 @@ class RunDrawingTest(unittest.TestCase):
         # A stand-in that starts a process of its own, as the program starts
         # the lowering's, and waits: stopped at the deadline, a
         # DrawingStopped naming it, and the process that it started with it
-        # (commit 40db0c9a9).
+        # (commit 40db0c9a9). Allow startup time under a full build before
+        # the deadline stops the process whose cleanup this case checks.
         with tempfile.TemporaryDirectory() as directory:
             started = Path(directory) / "started"
             program = Path(directory) / "draw"
@@ -283,11 +284,11 @@ class RunDrawingTest(unittest.TestCase):
             )
             program.chmod(0o755)
             with self.assertRaises(diagram_drawer.DrawingStopped) as caught:
-                diagram_drawer.run_drawing(program, ["draw"], deadline=0.5)
-            self.assertEqual(caught.exception.deadline, 0.5)
+                diagram_drawer.run_drawing(program, ["draw"], deadline=5.0)
+            self.assertEqual(caught.exception.deadline, 5.0)
             self.assertEqual(
                 str(caught.exception),
-                "the drawing program was stopped at its deadline, 0.5 s of "
+                "the drawing program was stopped at its deadline, 5 s of "
                 "wall-clock time",
             )
             child = int(started.read_text())

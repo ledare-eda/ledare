@@ -6,3 +6,15 @@ git_override(
     branch = "main",
     remote = "git@github.com:ledare-eda/ledare.git",
 )
+
+# A source view includes files that no BUILD target references, across package
+# boundaries. These exclusions belong to this project; adjust them as needed.
+project_sources = use_repo_rule("@ledare//ledare/format:sources.bzl", "project_sources")
+
+project_sources(
+    name = "project_sources",
+    exclude = [
+        "scratch",
+    ],
+    root = "//:MODULE.bazel",
+)

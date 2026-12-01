@@ -29,8 +29,7 @@ bazel_dep(name = "rules_rust", version = "0.73.0")
 bazel_dep(name = "rules_rust_prost", version = "0.73.0")
 bazel_dep(name = "rules_rust_pyo3", version = "0.73.0")
 bazel_dep(name = "rules_license", version = "1.0.0")
-
-bazel_dep(name = "aspect_rules_lint", version = "2.9.0", dev_dependency = True)
+bazel_dep(name = "aspect_rules_lint", version = "2.9.0")
 
 # clang-tidy keeps the absolute paths of a toolchain that doesn't target
 # Windows, which 2.9.0 drops as MSVC options; and ESLint's report is styled
@@ -46,7 +45,8 @@ single_version_override(
     version = "2.9.0",
 )
 
-bazel_dep(name = "buildifier_prebuilt", version = "10.1.0", dev_dependency = True)
+bazel_dep(name = "buildifier_prebuilt", version = "10.1.0")
+
 bazel_dep(name = "rules_multirun", version = "0.9.0", dev_dependency = True)
 
 # Source-only views across BUILD package boundaries: the textprotos, standalone
@@ -79,6 +79,7 @@ source_files(
 source_files(
     name = "license_sources",
     dev_dependency = True,
+    exclude = ["project_template"],
     filenames = [
         "BUILD",
         "BUILD.bazel",

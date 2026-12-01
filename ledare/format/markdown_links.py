@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-only
 
 """Validate local Markdown links against source paths and heading anchors."""
 
@@ -147,12 +147,12 @@ _INTERNAL_PREFIXES = (
     "tools",
 )
 _INTERNAL_FILES = frozenset({"AGENTS.md"})
-_GITHUB_REPO_PATH_RE = re.compile(
-    r"^/ledare-eda/ledare/(?:blob|tree|raw|edit)/[^/]+/(.+)$",
+_GITHUB_REPO_PREFIX_RE = re.compile(
+    r"^/ledare-eda/ledare/(?:blob|tree|raw|edit)/(.+)$",
     re.IGNORECASE,
 )
-_RAW_GITHUB_REPO_PATH_RE = re.compile(
-    r"^/ledare-eda/ledare/(?:refs/(?:heads|tags)/)?[^/]+/(.+)$",
+_RAW_GITHUB_REPO_PREFIX_RE = re.compile(
+    r"^/ledare-eda/ledare/(.+)$",
     re.IGNORECASE,
 )
 
@@ -176,33 +176,45 @@ def _is_internal_target(target: str) -> bool:
     )
 
 
-def _hosted_repo_target(url: SplitResult) -> str | None:
-    """Return the normalized repository path for hosted Ledare repository URLs."""
-    if url.scheme.lower() not in ("http", "https"):
+def _hosted_internal_target(url: SplitResult) -> str | None:
+    """Return the matched internal repository path for hosted Ledare repo URLs."""
+    if url.scheme.lower() not in ("", "http", "https"):
         return None
     host = (url.hostname or "").lower()
-    path = unquote(url.path)
+    path = posixpath.normpath(unquote(url.path))
     match: re.Match[str] | None = None
     if host == "github.com":
-        match = _GITHUB_REPO_PATH_RE.match(path)
+        match = _GITHUB_REPO_PREFIX_RE.match(path)
     elif host == "raw.githubusercontent.com":
-        match = _RAW_GITHUB_REPO_PATH_RE.match(path)
+        match = _RAW_GITHUB_REPO_PREFIX_RE.match(path)
     if match is None:
         return None
-    return posixpath.normpath(match.group(1).lstrip("/"))
+    segments = [seg for seg in match.group(1).split("/") if seg and seg != "."]
+    # A Git ref (branch/tag/refs/heads/...) occupies one or more leading path
+    # segments; check every suffix after at least one ref segment.
+    for index in range(1, len(segments)):
+        candidate = "/".join(segments[index:])
+        if _is_internal_target(candidate):
+            return candidate
+    return None
 
 
-def problems(documents: dict[str, Document], paths: set[str]) -> list[str]:
+def problems(
+    documents: dict[str, Document],
+    paths: set[str],
+    *,
+    enforce_ledare_public_docs: bool = False,
+) -> list[str]:
     """Check relative and repository-root links; remote URLs are never fetched."""
     errors = []
     for name, document in sorted(documents.items()):
-        public_doc = _is_public_doc(name)
+        check_public_boundary = enforce_ledare_public_docs and _is_public_doc(name)
         for link in document.links:
             url = urlsplit(link.destination)
             if url.scheme or url.netloc:
-                if public_doc:
-                    hosted = _hosted_repo_target(url)
-                    if hosted is not None and _is_internal_target(hosted):
+                if check_public_boundary:
+                    hosted = _hosted_internal_target(url)
+                    if hosted is not None:
                         errors.append(
                             f"{name}:{link.line}: {link.destination!r}: "
                             f"public doc {name!r} may not link to internal target {hosted!r}"
@@ -220,7 +232,7 @@ def problems(documents: dict[str, Document], paths: set[str]) -> list[str]:
             reason = ""
             if target not in paths:
                 reason = f"target {target!r} does not exist in the source tree"
-            elif public_doc and _is_internal_target(target):
+            elif check_public_boundary and _is_internal_target(target):
                 reason = (
                     f"public doc {name!r} may not link to internal target {target!r}"
                 )
@@ -238,6 +250,11 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--source-root", type=Path, default=Path("."))
     parser.add_argument("--path", action="append", default=[])
+    parser.add_argument(
+        "--enforce-ledare-public-docs",
+        action="store_true",
+        help="Reject links from public docs/ into Ledare's internal trees.",
+    )
     parser.add_argument("files", nargs="*", type=Path)
     args = parser.parse_args(argv)
     documents = {
@@ -246,7 +263,11 @@ def main(argv: Sequence[str]) -> int:
         )
         for path in args.files
     }
-    errors = problems(documents, set(args.path))
+    errors = problems(
+        documents,
+        set(args.path),
+        enforce_ledare_public_docs=args.enforce_ledare_public_docs,
+    )
     report = "\n".join(errors) + ("\n" if errors else "")
     args.out.write_text(report, encoding="utf-8")
     if report:

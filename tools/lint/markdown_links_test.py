@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.lint import markdown_links
+from ledare.format import markdown_links
 
 
 class MarkdownLinksTest(unittest.TestCase):
@@ -216,7 +216,11 @@ class MarkdownLinksTest(unittest.TestCase):
                 "[bad github blob](https://github.com/ledare-eda/ledare/blob/main/docs/internal/decisions.md#required-decisions)\n"
                 "[bad github tree](https://github.com/ledare-eda/ledare/tree/main/docs/proposals)\n"
                 "[bad raw agents](https://raw.githubusercontent.com/ledare-eda/ledare/main/AGENTS.md)\n"
+                "[bad scheme-relative](//github.com/ledare-eda/ledare/blob/main/docs/internal/decisions.md)\n"
+                "[bad slashed ref github](https://github.com/ledare-eda/ledare/blob/t3/split-internal-public-docs/docs/internal/decisions.md)\n"
+                "[bad slashed ref raw](https://raw.githubusercontent.com/ledare-eda/ledare/t3/split-internal-public-docs/AGENTS.md)\n"
                 "[ok github public](https://github.com/ledare-eda/ledare/blob/main/docs/other.md)\n"
+                "[ok slashed ref public](https://github.com/ledare-eda/ledare/blob/t3/split-internal-public-docs/docs/other.md)\n"
                 "[ok external](https://example.org/docs/internal/decisions.md)\n"
             ),
             "docs/guides/nested.md": (
@@ -249,8 +253,15 @@ class MarkdownLinksTest(unittest.TestCase):
             "ledare/sweep/sweep.proto",
             "tools/lint/BUILD.bazel",
         }
-        errors = markdown_links.problems(documents, paths)
-        self.assertEqual(len(errors), 15)
+        # Default (for downstream projects): Ledare-specific boundary is off.
+        self.assertEqual(markdown_links.problems(documents, paths), [])
+
+        errors = markdown_links.problems(
+            documents,
+            paths,
+            enforce_ledare_public_docs=True,
+        )
+        self.assertEqual(len(errors), 18)
         for error, expected in zip(
             errors,
             (
@@ -266,6 +277,9 @@ class MarkdownLinksTest(unittest.TestCase):
                 "docs/proposals",
                 "docs/internal/decisions.md",
                 "docs/proposals",
+                "AGENTS.md",
+                "docs/internal/decisions.md",
+                "docs/internal/decisions.md",
                 "AGENTS.md",
                 "docs/internal/decisions.md",
                 "framework_tests/README.md",

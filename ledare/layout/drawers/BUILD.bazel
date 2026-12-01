@@ -168,10 +168,10 @@ py_library(
 # program fails, the children's cells given to it, and the reference read
 # (diagram_drawer_test.py). What a drawer does around the drawing program
 # itself is draw/'s drawers_test's; the steps' own, stick/'s diagram_test's.
-# Small: its draws take about a second.
 py_test(
     name = "diagram_drawer_test",
-    size = "small",
+    # About 32 s in the full suite, including a 5 s process deadline.
+    size = "medium",
     srcs = ["diagram_drawer_test.py"],
     args = [
         "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",

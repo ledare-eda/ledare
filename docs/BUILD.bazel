@@ -45,7 +45,6 @@ sh_binary(
         ":public_docs_manifest",
     ],
     visibility = ["//visibility:public"],
-    deps = ["@bazel_tools//tools/bash/runfiles"],
 )
 
 py_test(
@@ -63,7 +62,7 @@ py_test(
     },
     python_version = PYTHON_VERSION,
     deps = [
-        "//tools/lint:markdown_links_lib",
+        "//ledare/format:markdown_links",
         "@rules_python//python/runfiles",
     ],
 )

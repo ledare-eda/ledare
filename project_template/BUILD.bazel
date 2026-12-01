@@ -1,0 +1,36 @@
+load("@ledare//ledare/format:defs.bzl", "ledare_format", "ledare_lint")
+load("@project_sources//:paths.bzl", "PATHS")
+
+ledare_format(
+    name = "format",
+    formatters = [
+        "schi",
+        "stk",
+        "spec",
+        "bench",
+        "star",
+        "py",
+        "bazel",
+        "bzl",
+        "md",
+    ],
+)
+
+ledare_lint(
+    name = "lint",
+    srcs = ["@project_sources//:files"],
+    checkers = [
+        "schi",
+        "stk",
+        "spec",
+        "bench",
+        "star",
+        "bazel",
+        "bzl",
+        "md",
+        "ruff",
+        "markdown_links",
+    ],
+    paths = PATHS,
+    python_config = "pyproject.toml",
+)

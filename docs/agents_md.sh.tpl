@@ -6,17 +6,87 @@
 
 set -euo pipefail
 
-# --- begin runfiles.bash initialization v3 ---
-# Copy-pasted from the Bazel Bash runfiles library v3.
-set -uo pipefail; set +e; f=bazel_tools/tools/bash/runfiles/runfiles.bash
-# shellcheck disable=SC1090
-source "${RUNFILES_DIR:-/dev/null}/$f" 2>/dev/null || \
-  source "$(grep -sm1 "^$f " "${RUNFILES_MANIFEST_FILE:-/dev/null}" | cut -f2- -d' ')" 2>/dev/null || \
-  source "$0.runfiles/$f" 2>/dev/null || \
-  source "$(grep -sm1 "^$f " "$0.runfiles_manifest" | cut -f2- -d' ')" 2>/dev/null || \
-  source "$(grep -sm1 "^$f " "$0.exe.runfiles_manifest" | cut -f2- -d' ')" 2>/dev/null || \
-  { echo>&2 "ERROR: cannot find $f"; exit 1; }; f=; set -e
-# --- end runfiles.bash initialization v3 ---
+runfiles_dir=""
+runfiles_manifest=""
+if [[ -n "${RUNFILES_DIR:-}" && -d "${RUNFILES_DIR}" ]]; then
+  runfiles_dir="${RUNFILES_DIR}"
+elif [[ -d "$0.runfiles" ]]; then
+  runfiles_dir="$0.runfiles"
+fi
+
+if [[ -n "${RUNFILES_MANIFEST_FILE:-}" && -f "${RUNFILES_MANIFEST_FILE}" ]]; then
+  runfiles_manifest="${RUNFILES_MANIFEST_FILE}"
+elif [[ -f "$0.runfiles_manifest" ]]; then
+  runfiles_manifest="$0.runfiles_manifest"
+elif [[ -n "$runfiles_dir" && -f "$runfiles_dir/MANIFEST" ]]; then
+  runfiles_manifest="$runfiles_dir/MANIFEST"
+fi
+
+locate_runfile() {
+  local key="$1"
+  if [[ -n "$runfiles_dir" && -e "$runfiles_dir/$key" ]]; then
+    printf '%s\n' "$runfiles_dir/$key"
+    return 0
+  fi
+  if [[ -n "$runfiles_manifest" ]]; then
+    local found
+    found="$(awk -v k="$key" '
+      function unescape_manifest(s,    out, i, n, ch, nxt) {
+        out = ""
+        n = length(s)
+        i = 1
+        while (i <= n) {
+          ch = substr(s, i, 1)
+          if (ch == "\\" && i < n) {
+            nxt = substr(s, i + 1, 1)
+            if (nxt == "s") {
+              out = out " "
+              i += 2
+              continue
+            } else if (nxt == "n") {
+              out = out "\n"
+              i += 2
+              continue
+            } else if (nxt == "b") {
+              out = out "\\"
+              i += 2
+              continue
+            }
+          }
+          out = out ch
+          i++
+        }
+        return out
+      }
+      {
+        line = $0
+        escaped = (substr(line, 1, 1) == " ")
+        if (escaped) {
+          line = substr(line, 2)
+        }
+        sp = index(line, " ")
+        if (sp == 0) {
+          next
+        }
+        entry_key = substr(line, 1, sp - 1)
+        entry_val = substr(line, sp + 1)
+        if (escaped) {
+          entry_key = unescape_manifest(entry_key)
+          entry_val = unescape_manifest(entry_val)
+        }
+        if (entry_key == k) {
+          print entry_val
+          exit
+        }
+      }
+    ' "$runfiles_manifest")"
+    if [[ -n "$found" ]]; then
+      printf '%s\n' "$found"
+      return 0
+    fi
+  fi
+  return 1
+}
 
 manifest_override=""
 while [[ $# -gt 0 ]]; do
@@ -64,7 +134,7 @@ resolve_realpath() {
 if [[ -n "$manifest_override" ]]; then
   manifest_path="$manifest_override"
 else
-  manifest_path="$(rlocation "@@MANIFEST_RLOCATION@@")"
+  manifest_path="$(locate_runfile "@@MANIFEST_RLOCATION@@" || true)"
 fi
 
 if [[ -z "$manifest_path" || ! -f "$manifest_path" ]]; then
@@ -79,7 +149,7 @@ while IFS=$'\t' read -r rel rloc; do
   if [[ -n "$manifest_override" && "$rloc" == /* ]]; then
     located="$rloc"
   else
-    located="$(rlocation "$rloc")"
+    located="$(locate_runfile "$rloc" || true)"
   fi
   if [[ -z "$located" || ! -f "$located" ]]; then
     echo >&2 "ERROR: could not locate public doc '$rel' ($rloc)"
@@ -111,10 +181,14 @@ BEGIN {
   stripping_spdx = 1
   in_spdx = 0
   map_count = 0
-  # Precompute ASCII byte -> hex table for portable URL percent-encoding.
+  # Precompute ASCII byte <-> hex tables for portable URL encoding/decoding.
   for (i = 0; i < 256; i++) {
     c = sprintf("%c", i)
-    hex[c] = sprintf("%%%02X", i)
+    upper = sprintf("%02X", i)
+    lower = sprintf("%02x", i)
+    hex[c] = "%" upper
+    unhex[upper] = c
+    unhex[lower] = c
   }
 }
 
@@ -132,7 +206,27 @@ function encode_url(path,    i, n, ch, out) {
   return out
 }
 
-function rewrite_links(line,    out, pos, open_idx, close_idx, dest, hash_idx, target, frag, replacement) {
+function decode_url(s,    i, n, ch, code, out) {
+  out = ""
+  n = length(s)
+  i = 1
+  while (i <= n) {
+    ch = substr(s, i, 1)
+    if (ch == "%" && i + 2 <= n) {
+      code = toupper(substr(s, i + 1, 2))
+      if (code in unhex) {
+        out = out unhex[code]
+        i += 3
+        continue
+      }
+    }
+    out = out ch
+    i++
+  }
+  return out
+}
+
+function rewrite_links(line,    out, pos, open_idx, close_idx, dest, raw_dest, hash_idx, target, decoded, frag, replacement, angle_end, rest) {
   out = ""
   pos = 1
   while (pos <= length(line)) {
@@ -145,13 +239,25 @@ function rewrite_links(line,    out, pos, open_idx, close_idx, dest, hash_idx, t
     out = out substr(rest, 1, open_idx + 1)
     pos = pos + open_idx + 1
     rest = substr(line, pos)
-    close_idx = index(rest, ")")
-    if (close_idx == 0) {
-      out = out rest
-      break
+    if (substr(rest, 1, 1) == "<") {
+      angle_end = index(rest, ">)")
+      if (angle_end == 0) {
+        out = out rest
+        break
+      }
+      raw_dest = substr(rest, 1, angle_end)
+      dest = substr(rest, 2, angle_end - 2)
+      close_idx = angle_end + 1
+    } else {
+      close_idx = index(rest, ")")
+      if (close_idx == 0) {
+        out = out rest
+        break
+      }
+      raw_dest = substr(rest, 1, close_idx - 1)
+      dest = raw_dest
     }
-    dest = substr(rest, 1, close_idx - 1)
-    if (index(dest, "://") == 0 && substr(dest, 1, 1) != "#" && index(dest, " ") == 0) {
+    if (index(dest, "://") == 0 && substr(dest, 1, 1) != "#") {
       hash_idx = index(dest, "#")
       if (hash_idx > 0) {
         target = substr(dest, 1, hash_idx - 1)
@@ -160,14 +266,18 @@ function rewrite_links(line,    out, pos, open_idx, close_idx, dest, hash_idx, t
         target = dest
         frag = ""
       }
-      if (target in doc_map) {
+      decoded = decode_url(target)
+      if (decoded in doc_map) {
+        replacement = encode_url(doc_map[decoded]) frag
+        out = out replacement ")"
+      } else if (target in doc_map) {
         replacement = encode_url(doc_map[target]) frag
         out = out replacement ")"
       } else {
-        out = out dest ")"
+        out = out raw_dest ")"
       }
     } else {
-      out = out dest ")"
+      out = out raw_dest ")"
     }
     pos = pos + close_idx
   }

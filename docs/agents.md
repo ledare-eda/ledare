@@ -61,8 +61,8 @@ guides that apply to your task:
   cannot be used by another block.
 - **Keep tables and temporary outputs out of the source tree.** Check reports
   are build outputs. Render sign-off and qualification tables into a temporary
-  directory using `@ledare//ledare/tables:render` rather than committing
-  generated tables.
+  directory (using `//ledare/tables:render` in a Ledare checkout) rather than
+  committing generated tables.
 
 ## Workflow and Bazel
 
@@ -88,8 +88,10 @@ guides that apply to your task:
   the written files) or `bazel run <target> -- --update` followed by formatting
   the updated file (`bazel run //:format -- <file>` where canonical formatting
   is used), and review the diff.
-- **Note on Bazel macro visibility.** `@ledare//docs:agents_md` and
+- **Note on Bazel macro visibility.** `@ledare//docs:agents_md`,
+  `@ledare//ledare/format:defs.bzl` (`ledare_format`, `ledare_lint`), and
   `@ledare//ledare/spec/measurements:measurement.bzl` are publicly visible to
   downstream Bazel modules; `ledare.bzl` (`ledare_block`, `ledare_variant`,
-  `simulation_schedule`, `spec_of_data`) is currently restricted to Ledare's own
-  checkout while external block-macro exposure is being prepared.
+  `simulation_schedule`, `spec_of_data`) and `ledare/tables:render` are
+  currently restricted to Ledare's own checkout while external block-macro
+  exposure is being prepared.

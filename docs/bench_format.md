@@ -808,11 +808,13 @@ A file has one canonical text, which the printer writes of its model
 ([stick_format.md, Formatting](stick_format.md#formatting)): a GUI that edits
 the model prints it so, and the text reads back to the model. The formatter
 reads a file's shape alone, as the reader does, without its block's parameters,
-requirements or types, and prints it: `bazel run //:format` formats every
-`.bench` and `.spec` file with `spec_fmt`, and `bazel run //:format.check`
-checks them; both take paths after `--`. A file whose shape doesn't read is left
-as it is, and its diagnostics fail both. A block's format test holds its files
-to their canonical texts, as `//blocks/ota:ota_format_test` does the OTA's.
+requirements or types, and prints it: in a Ledare checkout (or a project
+configured with `ledare_format` from `@ledare//ledare/format:defs.bzl`),
+`bazel run //:format` formats every `.bench` and `.spec` file with `spec_fmt`,
+and `bazel run //:format.check` checks them; both take paths after `--`. A file
+whose shape doesn't read is left as it is, and its diagnostics fail both. A
+block's format test holds its files to their canonical texts, as
+`//blocks/ota:ota_format_test` does the OTA's.
 
 - The [file comment](#file-comments) first, with its lines unwrapped.
 

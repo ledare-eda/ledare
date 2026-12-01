@@ -13,8 +13,8 @@ from collections.abc import Sequence
 
 from python.runfiles import runfiles
 
+from ledare.format.sources import files
 from tools.format.schi_fmt_runfile import SCHI_FMT_RUNFILE
-from tools.format.sources import files
 
 
 def main(argv: Sequence[str]) -> int:
