@@ -30,6 +30,10 @@ build --output_groups=+quantity_dimensions
 # __init__.py files, which can break PEP 420 namespace packages.
 build --incompatible_default_to_explicit_init_py
 
+# Start Python binaries via a shell wrapper so they do not depend on host
+# Python.
+build --@rules_python//python/config_settings:bootstrap_impl=script
+
 # Speed up builds and save inodes by skipping runfiles symlink trees (sandboxed
 # actions read manifests instead; `bazel run` still creates them, and binaries
 # run directly from bazel-bin can pass --build_runfile_links).
@@ -49,9 +53,3 @@ test --test_output=errors
 # Run `bazel build --config=lint //...` without building blocks, protos, or
 # running simulations.
 build:lint --output_groups=rules_lint_human,-quantity_dimensions
-
-# --- Optional settings (uncomment as needed) ---
-
-# Start Python binaries via a shell wrapper so they do not depend on host
-# Python (requires `bazel_dep(name = "rules_python", ...)`).
-# build --@rules_python//python/config_settings:bootstrap_impl=script

@@ -50,10 +50,19 @@ language_versions = aspect(
 
 def _module_language_versions_impl(ctx):
     report = ctx.actions.declare_file(ctx.label.name + ".out")
+    args = [ctx.file.module.path, PYTHON_VERSION, report.path]
+    inputs = [ctx.file.module]
+    if ctx.attr.require_default:
+        args.append("--require-default")
+    if ctx.file.match_module:
+        args.extend(["--match-module", ctx.file.match_module.path])
+        inputs.append(ctx.file.match_module)
+    for dep in ctx.attr.match_deps:
+        args.extend(["--match-dep", dep])
     ctx.actions.run(
         executable = ctx.executable._checker,
-        arguments = [ctx.file.module.path, PYTHON_VERSION, report.path],
-        inputs = [ctx.file.module],
+        arguments = args,
+        inputs = inputs,
         outputs = [report],
         mnemonic = "ModuleLanguageVersions",
         progress_message = "Checking MODULE.bazel's Python registration",
@@ -66,7 +75,10 @@ def _module_language_versions_impl(ctx):
 module_language_versions = rule(
     implementation = _module_language_versions_impl,
     attrs = {
+        "match_deps": attr.string_list(),
+        "match_module": attr.label(allow_single_file = True),
         "module": attr.label(allow_single_file = True, mandatory = True),
+        "require_default": attr.bool(default = False),
         "_checker": attr.label(
             default = "//tools/lint:module_language_versions_tool",
             executable = True,
