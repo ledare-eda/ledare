@@ -148,9 +148,6 @@ a test generates from the interpreter, and translate none of its code:
 - ledare/python_format_float.rs: a float's `repr`, the shortest digits that read
   back, as CPython's `_Py_dg_dtoa` gives them, by Rust's own conversion, laid
   out by the rules of pystrtod.c's `format_float_short`, written anew.
-- ledare/python_float.rs: CPython's `float()` grammar with ASCII digits only, by
-  the rules of `PyFloat_FromString`, written anew, its number read by Rust's own
-  exact decimal parse.
 - ledare/signoff/table/python_round.rs: Python's `round` of a float to a place,
   by the rules of floatobject.c's `float___round___impl` and `double_round`,
   written anew, its exact decimal written and its rounded one read by Rust's own

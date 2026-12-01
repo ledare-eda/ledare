@@ -9,10 +9,10 @@
 //!
 //! Uses CPython 3.12's `math.hypot` / `vector_norm` algorithm, kept for
 //! cross-platform bit-exactness on non-NaN results rather than for Python
-//! compatibility. A crate of its own at `//ledare`, beside `python_format`
-//! and `python_float`, so that layout, sign-off and spec crates share it
-//! without upward dependencies and a change to it reruns no program that
-//! doesn't link it.
+//! compatibility. A crate of its own, below every directory of Ledare's,
+//! as `python_format` is, so that layout, sign-off and spec crates share
+//! it without upward dependencies and a change to it reruns no program
+//! that doesn't link it.
 //!
 //! Derived from CPython 3.12's Modules/mathmodule.c (`math_hypot`,
 //! `vector_norm`) under the PSF License Agreement. See

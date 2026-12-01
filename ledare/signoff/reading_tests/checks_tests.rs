@@ -1100,10 +1100,7 @@ fn the_voltage_test_holds_the_report_as_its_target_takes_it() {
             &given(&["--transient-figure=gf180mcuD|core|x|0.5|w"]),
             &at
         ),
-        Err(Raised::new(
-            "ValueError",
-            "could not convert string to float: 'x'"
-        ))
+        Err(Raised::new("ValueError", "'x' isn't a number"))
     );
     // A transient of a resistor's, held by the block's figures, which has no
     // cause: `hold`'s KeyError, after its marks.

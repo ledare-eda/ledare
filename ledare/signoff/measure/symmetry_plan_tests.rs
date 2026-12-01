@@ -30,8 +30,8 @@ use spec_decode::results::Results;
 use symmetry_readings_rust_proto::ledare::SymmetryReadings;
 
 use super::{
-    Calibration, Catalog, STATE, calibration_state, identity_digest, nominal, op, plan_bytes,
-    plan_digest, session_seeds, session_size, state_bytes,
+    Calibration, Catalog, STATE, calibration_state, identity_digest, nominal, op, overrides,
+    plan_bytes, plan_digest, session_seeds, session_size, state_bytes,
 };
 use crate::symmetry_readings::{calibration_part, reduce};
 use crate::symmetry_testing::{
@@ -39,7 +39,9 @@ use crate::symmetry_testing::{
     mirror_bank, operating_point, pdk, poly, raw, runfile, terminals, unit_of_member, words,
 };
 use signoff_prepared::upb_maps::upb_order;
-use signoff_prepared::{Cells, Measurement, Next, Simulation, Stage, Start, data_of, plan_stage};
+use signoff_prepared::{
+    Cells, Measurement, Next, Simulation, Stage, Start, data_of, plan_stage, value_error,
+};
 
 /// The calibration of `package`, extracted as `spice`, on `pdk`, of the
 /// spec's `hooks`, `samples` samples a unit, Ledare's estimates `estimates`.
@@ -1162,4 +1164,42 @@ fn a_plans_maps_encode_as_upb_writes_them() {
     let mut wanted = vec![0x08, 2, 0x12, expected.len() as u8];
     wanted.extend(expected);
     assert_eq!(found, wanted);
+}
+
+/// A block's own figures, `--estimate-override=<estimate>|<value>`, each
+/// read as Rust reads a float, which listing.bzl writes of a number that it
+/// checked; a figure that isn't one, a ValueError in Ledare's words, and an
+/// estimate named twice or without its figure, refused.
+#[test]
+fn a_blocks_own_figures_are_read_as_floats() {
+    let given = |arguments: &[&str]| {
+        overrides(&arguments.iter().map(|a| a.to_string()).collect::<Vec<_>>())
+    };
+    assert_eq!(
+        given(&["e|1.5", "f|2e-05", "g|3"]),
+        Ok(BTreeMap::from([
+            ("e".to_string(), 1.5),
+            ("f".to_string(), 2e-05),
+            ("g".to_string(), 3.0),
+        ]))
+    );
+    for (argument, words) in [
+        ("e|x", "'x' isn't a number"),
+        ("e| 1.5", "' 1.5' isn't a number"),
+        ("e|1_5", "'1_5' isn't a number"),
+    ] {
+        assert_eq!(given(&[argument]), Err(value_error(words)), "{argument}");
+    }
+    assert_eq!(
+        given(&["e|1", "e|2"]),
+        Err(value_error(
+            "--estimate-override=e|2 isn't <estimate>|<value>, once"
+        ))
+    );
+    assert_eq!(
+        given(&["e"]),
+        Err(value_error(
+            "--estimate-override=e isn't <estimate>|<value>, once"
+        ))
+    );
 }

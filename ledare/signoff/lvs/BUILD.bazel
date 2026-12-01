@@ -31,7 +31,6 @@ rust_library(
     crate_root = "lvs.rs",
     deps = [
         ":lvs_report_rust_proto",
-        "//ledare:python_float_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:external_spice_rust",

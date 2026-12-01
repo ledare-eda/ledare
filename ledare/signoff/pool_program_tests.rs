@@ -279,13 +279,10 @@ fn a_declined_column_that_would_cover_the_use() {
     ] {
         assert_eq!(uncovered(error, &declining(&[150.0])).unwrap(), error);
     }
-    // A temperature that Python's float refuses, as its uncovered raised.
+    // A temperature that Rust's parse of a float refuses.
     assert_eq!(
         uncovered("no source covers x at 1.2.3 °C", &declining(&[0.0])).unwrap_err(),
-        Raised::new(
-            Class::ValueError,
-            "could not convert string to float: '1.2.3'"
-        )
+        Raised::new(Class::ValueError, "'1.2.3' isn't a number")
     );
 }
 

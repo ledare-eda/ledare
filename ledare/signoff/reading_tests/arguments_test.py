@@ -71,9 +71,7 @@ class ArgumentsTest(unittest.TestCase):
         self.assertEqual(arguments.declined([]), {})
 
     def test_a_refusal_is_listing_s(self) -> None:
-        with self.assertRaisesRegex(
-            ValueError, r"^could not convert string to float: 'x'$"
-        ):
+        with self.assertRaisesRegex(ValueError, r"^'x' isn't a number$"):
             arguments.transient_figures(["gf|io|x|1|w"])
         with self.assertRaises(ValueError):
             arguments.declined(["nobar"])

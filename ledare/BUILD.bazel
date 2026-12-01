@@ -266,7 +266,6 @@ rust_library(
     tags = ["judges"],
     deps = [
         ":exceptions_rust_proto",
-        ":python_float_rust",
         ":python_format_rust",
         "@crates//:buffa",
     ],
@@ -372,7 +371,7 @@ rust_test(
     crate = ":os_error_rust",
 )
 
-# Portable hypot, os_error and Python's formats and `float` reach nothing of a
+# Portable hypot, os_error and Python's formats reach nothing of a
 # directory that reads them, ledare/circuit's, ledare/layout's,
 # ledare/signoff's or ledare/spec's, so that each may read them.
 no_target_test(
@@ -387,34 +386,9 @@ no_target_test(
     programs = [
         ":os_error_rust",
         "//third_party/cpython:portable_hypot",
-        ":python_float_rust",
         ":python_format_rust",
     ],
-    why = "os_error, portable_hypot and Python's formats and float are low-level helpers shared by layout, sign-off and specs.",
-)
-
-# Python's `float` of a str for ASCII digits, the crate `python_float`
-# (python_float.rs), which the tests' judges read of an argument's value, and
-# LVS's program of a value that Magic writes (ledare/signoff/lvs): it judges
-# nothing, so an action's program may contain it.
-rust_library(
-    name = "python_float_rust",
-    srcs = [
-        "python_float.rs",
-        "python_float_tests.rs",
-    ],
-    crate_name = "python_float",
-    crate_root = "python_float.rs",
-    deps = [
-        ":python_format_rust",
-    ],
-)
-
-rust_test(
-    name = "python_float_rust_test",
-    size = "small",
-    args = ["--test-threads=1"],
-    crate = ":python_float_rust",
+    why = "os_error, portable_hypot and Python's formats are low-level helpers shared by layout, sign-off and specs.",
 )
 
 # The libraries that hold a test's judging code, each tagged `judges`,

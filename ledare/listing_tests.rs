@@ -182,15 +182,25 @@ fn the_estimates_taken_are_read_as_listing_py_reads_them() {
         over.get("gf").unwrap().get("e").map(String::as_str),
         Some("a|b")
     );
-    let found = figures(&["gf|e||1_000", "gf|e|peak| 2e3 "]).unwrap();
+    let found = figures(&["gf|e||1000", "gf|e|peak|2e3"]).unwrap();
     assert_eq!(
         found.get("gf").unwrap().get("e").unwrap().get(""),
         Some(&1000.0)
     );
     assert_eq!(
-        figures(&["gf|e||1.2.3"]).unwrap_err(),
-        "could not convert string to float: '1.2.3'"
+        found.get("gf").unwrap().get("e").unwrap().get("peak"),
+        Some(&2000.0)
     );
+    // A figure as Rust reads a float, which listing.bzl writes of a number
+    // that it checked: no underscore between digits, nor a space around it,
+    // which Python's `float` took.
+    for (argument, words) in [
+        ("gf|e||1.2.3", "'1.2.3' isn't a number"),
+        ("gf|e||1_000", "'1_000' isn't a number"),
+        ("gf|e|peak| 2e3 ", "' 2e3 ' isn't a number"),
+    ] {
+        assert_eq!(figures(&[argument]).unwrap_err(), words, "{argument}");
+    }
     assert_eq!(
         figures(&["gf|e||1", "gf|e||2"]).unwrap_err(),
         "--estimate-figure names e's figure on gf twice"
@@ -224,7 +234,7 @@ fn transient_figures_are_by_pdk_then_class() {
     assert_eq!(figure.why, "the pads|ring");
     assert_eq!(
         transient_figures(&["gf|io|x|1|w"]).unwrap_err(),
-        "could not convert string to float: 'x'"
+        "'x' isn't a number"
     );
     assert_eq!(
         transient_figures(&["gf|io|1|1|w", "gf|io|1|1|w"]).unwrap_err(),

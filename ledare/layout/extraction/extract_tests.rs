@@ -53,7 +53,7 @@ fn words_and_quotes_are_python_s() {
     assert_eq!(readers::round(f64::NAN).unwrap_err().class, "ValueError");
     assert_eq!(
         readers::float("x").unwrap_err(),
-        net_names::Raised::new("ValueError", "could not convert string to float: 'x'")
+        net_names::Raised::new("ValueError", "'x' isn't a number")
     );
 }
 
@@ -581,6 +581,16 @@ fn a_record_that_magic_doesn_t_write_so_is_refused() {
     // A bare rnode in a .res.ext file, and a bare scale (!1502's re-check).
     assert!(refusal(&ext("rnode"), &readers::RES_EXT_KINDS).contains("rnode record whose words"));
     assert!(refusal("scale\n", &readers::EXT_KINDS).contains("scale record whose words"));
+    // A number with an underscore, which Python's float read and Magic never
+    // writes.
+    for scale in ["scale 1_000 1 0.5\n", "scale 1000 1 0.5_0\n"] {
+        let words = refusal(scale, &readers::EXT_KINDS);
+        assert!(words.starts_with("cell.ext:1: "), "{words}");
+        assert!(
+            words.contains("scale record whose words"),
+            "{scale:?}: {words}"
+        );
+    }
     // Magic's records as it writes them pass, the scale given back.
     let written = "\
 tech gf180mcuD
@@ -851,4 +861,98 @@ fn a_resistor_is_read_as_rsubckt() {
     ] {
         assert!(read(pdk, record).is_ok(), "{pdk}: {record}");
     }
+}
+
+/// What a word of Magic's reads as: Rust's parse of a float. The cases of
+/// the crate `python_float`, which read Python's `float` grammar until
+/// proposals/cpython_shaped_helpers.md's step 1, each with its text as it
+/// had it and the answer now; every value that both read, the same bits.
+#[test]
+fn a_word_is_read_as_rust_reads_a_float() {
+    let read = |text: &str| readers::float(text).map(f64::to_bits);
+    for (text, value) in [
+        ("1", 1.0),
+        ("+.5", 0.5),
+        ("5.", 5.0),
+        ("1e400", f64::INFINITY),
+        ("-1e400", f64::NEG_INFINITY),
+        ("1e-400", 0.0),
+        ("InFiNiTy", f64::INFINITY),
+        ("-inf", f64::NEG_INFINITY),
+        ("0.1", 0.1),
+        ("2.2250738585072011e-308", 2.225_073_858_507_201e-308),
+    ] {
+        assert_eq!(read(text), Ok(value.to_bits()), "{text:?}");
+    }
+    assert!(readers::float("NaN").is_ok_and(f64::is_nan));
+    assert!(readers::float("-nan").is_ok_and(f64::is_nan));
+    // What Python's `float` took and Rust's parse refuses: the spaces around
+    // a number, Unicode's among them, and an underscore between two digits.
+    // No word of Magic's holds one: `words` splits a line at its spaces, and
+    // Magic writes no underscore in a number. `python_float` read them as
+    // 1.5, -2000.0, 1000.0, 1e50 and 3.0.
+    for text in [" 1.5 ", "\t-2e3\n", "1_000", "1e5_0", "\u{2003}3\u{3000}"] {
+        assert_eq!(
+            readers::float(text),
+            Err(net_names::Raised::new(
+                "ValueError",
+                format!("{} isn't a number", python_format::repr(text))
+            )),
+            "{text:?}"
+        );
+    }
+    // What both refuse, each a ValueError of its text, quoted.
+    for text in [
+        "", " ", ".", "e5", "1e", "1e+", "1.2.3", "_1", "1_", "1__0", "1_.5", "1._5", "0x10",
+        "1 2", "- 1", "\u{1c}1", "inf_", "nan1", "infinit", "1d", "１２", "١", "١.٥", "١٫", "١٫٥",
+    ] {
+        assert_eq!(
+            readers::float(text),
+            Err(net_names::Raised::new(
+                "ValueError",
+                format!("{} isn't a number", python_format::repr(text))
+            )),
+            "{text:?}"
+        );
+    }
+    assert_eq!(
+        readers::float("1.2.3"),
+        Err(net_names::Raised::new(
+            "ValueError",
+            "'1.2.3' isn't a number"
+        ))
+    );
+}
+
+/// Digits past an explicit exponent's bound: Rust's parse bounds the
+/// exponent that a number states at 2^16, where `python_float` folded the
+/// digits and the point's place into one exponent first and read 1.0 of the
+/// first two; no word of Magic's has more than a double's digits. Short of
+/// the bound, many digits round as their whole says, as Python's did.
+#[test]
+fn digits_past_the_exponent_s_bound_are_rusts() {
+    let read = |text: &str| readers::float(text).map(f64::to_bits);
+    // A digit and 655,360 noughts, of an exponent that undoes them.
+    let ones = format!("1{}e-655360", "0".repeat(655_360));
+    assert_eq!(read(&ones), Ok(f64::INFINITY.to_bits()));
+    // The point inside the digits, of an exponent past the bound.
+    let inside = format!("0.{}1e655360", "0".repeat(655_359));
+    assert_eq!(read(&inside), Ok(0.0f64.to_bits()));
+    let tiny = format!("0.{}1", "0".repeat(400));
+    assert_eq!(read(&tiny), Ok(0.0f64.to_bits()));
+    assert_eq!(read(&format!("-{tiny}")), Ok((-0.0f64).to_bits()));
+    assert_eq!(
+        read("1e99999999999999999999999999"),
+        Ok(f64::INFINITY.to_bits())
+    );
+    assert_eq!(read("1e-99999999999999999999999999"), Ok(0.0f64.to_bits()));
+    assert_eq!(read("-0e5"), Ok((-0.0f64).to_bits()));
+    // Many significant digits, rounded as their whole says.
+    let halfway = format!("9007199254740993{}", "0".repeat(1000));
+    assert_eq!(
+        read(&format!("{halfway}e-1000")),
+        Ok(9007199254740992.0f64.to_bits())
+    );
+    let above = format!("90071992547409930{}1e-1002", "0".repeat(1000));
+    assert_eq!(read(&above), Ok(9007199254740994.0f64.to_bits()));
 }
