@@ -9,6 +9,49 @@ git_override(
     remote = "https://github.com/ledare-eda/ledare.git",
 )
 
+# The LLVM extension accepts only root-module usages. Keep this registration
+# in sync with Ledare; its lint build checks the marked sections.
+# BEGIN pinned C/C++ toolchain
+bazel_dep(name = "toolchains_llvm", version = "1.11.1")
+
+llvm = use_extension("@toolchains_llvm//toolchain/extensions:llvm.bzl", "llvm", dev_dependency = True)
+llvm.toolchain(
+    # LLD 23.1.3 and later understand the arm64e.x1 entries in the macOS 27
+    # SDK's TAPI files (llvm/llvm-project#224185). Linux uses the same release.
+    extra_llvm_distributions = {
+        "LLVM-23.1.5-Linux-X64.tar.xz": "f72edb0b36580ece7f52e23858f00c18fad4e87395ea7ad05d7e55c39f8fc78a",
+        "LLVM-23.1.5-macOS-ARM64.tar.xz": "aba592b4a15e8f90c634c5367b51ec8418b8bcd2829865db331a17dc9418dcff",
+    },
+    llvm_versions = {
+        "": "22.1.8",
+        "darwin-aarch64": "23.1.5",
+        "linux-x86_64": "23.1.5",
+    },
+)
+
+# The C library headers, the startup files and libgcc come from this sysroot
+# rather than from the machine's own /usr. It is the Debian 11 one that Chromium
+# builds against, so what is linked here runs on glibc 2.31 and later.
+sysroot = use_repo_rule("@toolchains_llvm//toolchain:sysroot.bzl", "sysroot")
+
+sysroot(
+    name = "sysroot_linux_x86_64",
+    sha256 = "52d61d4446ffebfaa3dda2cd02da4ab4876ff237853f46d273e7f9b666652e1d",
+    urls = ["https://commondatastorage.googleapis.com/chrome-linux-sysroot/52d61d4446ffebfaa3dda2cd02da4ab4876ff237853f46d273e7f9b666652e1d"],
+)
+
+llvm.sysroot(
+    label = "@sysroot_linux_x86_64//sysroot",
+    targets = ["linux-x86_64"],
+)
+use_repo(llvm, "llvm_toolchain")
+
+register_toolchains(
+    "@llvm_toolchain//:all",
+    dev_dependency = True,
+)
+# END pinned C/C++ toolchain
+
 # A source view includes files that no BUILD target references, across package
 # boundaries. These exclusions belong to this project; adjust them as needed.
 project_sources = use_repo_rule("@ledare//ledare/format:sources.bzl", "project_sources")
