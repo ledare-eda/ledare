@@ -1,9 +1,7 @@
 # Ledare project template
 
 Use these files to get started with
-[Ledare](https://github.com/ledare-eda/ledare). Bazel fetches and builds the EDA
-toolchain and PDKs automatically (Linux x86-64 and Apple Silicon macOS), so no
-host-installed EDA tools are required.
+[Ledare](https://github.com/ledare-eda/ledare).
 
 ## Quick-start guide
 
@@ -18,8 +16,11 @@ Claude Code (`claude`) also work well.
 ### Install Bazelisk
 
 Install [Bazelisk](https://github.com/bazelbuild/bazelisk), which automatically
-downloads and runs the Bazel version pinned in `.bazelversion`. You also need
-`git` on your `PATH`.
+downloads and runs the Bazel version pinned in `.bazelversion`. Bazel fetches
+and builds the EDA toolchain and PDKs automatically (Linux x86-64 and Apple
+Silicon macOS), so no host-installed EDA tools are required. You also need `git`
+and a host C/C++ compiler (Xcode Command Line Tools on macOS; `gcc`/`g++` or
+`clang` on Linux) on your `PATH`.
 
 - **macOS:** `brew install bazelisk`
 - **Linux:** Download the Linux binary (for example `bazelisk-linux-amd64`) from
@@ -41,8 +42,10 @@ startup --max_idle_secs=1800
 ```
 
 Bazel does not automatically clean up per-worktree caches or shut down
-per-worktree servers. When a worktree is no longer used, clean up its cache
-(`bazel clean --expunge`) and shut down its Bazel server (`bazel shutdown`).
+per-worktree servers. When a worktree is no longer used, run
+`bazel clean --expunge` inside it before deleting the directory (which removes
+its cache and stops its Bazel server), or run `bazel shutdown` to stop the
+server while keeping the cache.
 
 ### Set up the project directory
 
@@ -52,7 +55,7 @@ initialize a Git repository:
 ```sh
 mkdir my-ledare-project && cd my-ledare-project
 curl -fsSL https://github.com/ledare-eda/ledare/archive/refs/heads/main.tar.gz | \
-    tar -xz --strip-components=2 ledare-main/project_template
+    tar -xzf - --strip-components=2 ledare-main/project_template
 git init
 ```
 
@@ -76,13 +79,14 @@ Claude Code with Claude Opus (or paste the same prompt into a T3 Code thread in
 your project directory):
 
 ```sh
-claude --model opus <<'EOC'
+claude --model opus "$(cat <<'EOC'
 Please build a Ledare block for a diode-loaded common-source amplifier for the
-GF180 PDK, including a schematic, spec, test bench, and layout. Target 10 dB of
-gain, as well as other reasonable specs for the block. Save the files under
+GF180MCU PDK, including a schematic, spec, test bench, and layout. Target 10 dB
+of gain, as well as other reasonable specs for the block. Save the files under
 `diode_amp/`. Once the block is complete and passes all spec and sign-off rules,
 show me the result in an HTML view.
 EOC
+)"
 ```
 
 The first Bazel build downloads and builds the EDA toolchain and PDKs, which can
