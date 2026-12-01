@@ -36,7 +36,7 @@ locate_runfile() {
   fi
   if [[ -n "$runfiles_manifest" ]]; then
     local found
-    found="$(awk -v k="$key" '
+    found="$(LC_ALL=C awk -v k="$key" '
       function unescape_manifest(s,    out, i, n, ch, nxt) {
         out = ""
         n = length(s)
@@ -181,7 +181,7 @@ sentinel="===LEDARE_AGENTS_MD_BODY_SENTINEL==="
   done
   printf '%s\n' "$sentinel"
   cat "$agents_path"
-} | awk -v sentinel="$sentinel" '
+} | LC_ALL=C awk -v sentinel="$sentinel" '
 BEGIN {
   in_body = 0
   stripping_spdx = 1

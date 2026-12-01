@@ -201,7 +201,7 @@ class AgentsMdTest(unittest.TestCase):
 
     def test_spaces_parentheses_and_nested_docs(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "dir with spaces (and parens)"
+            root = Path(tmp) / "dir with spaces (and parens) Å 設計"
             (root / "guides").mkdir(parents=True)
             (root / "other").mkdir(parents=True)
             agents_file = root / "agents.md"
@@ -236,7 +236,10 @@ class AgentsMdTest(unittest.TestCase):
                 + "\n",
                 encoding="utf-8",
             )
-            output = self._run_agents_md(args=["--manifest", str(manifest)])
+            output = self._run_agents_md(
+                args=["--manifest", str(manifest)],
+                env_overrides={"LC_ALL": "C.UTF-8"},
+            )
             body, _, file_list = output.partition("\n## Public documentation files\n")
             parsed = markdown_links.parse(body)
             self.assertEqual(len(parsed.links), 8)
