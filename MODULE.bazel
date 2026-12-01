@@ -137,7 +137,7 @@ llvm.toolchain(
         "LLVM-23.1.5-macOS-ARM64.tar.xz": "aba592b4a15e8f90c634c5367b51ec8418b8bcd2829865db331a17dc9418dcff",
     },
     llvm_versions = {
-        "": "22.1.8",
+        "": "23.1.5",
         "darwin-aarch64": "23.1.5",
         "linux-x86_64": "23.1.5",
     },

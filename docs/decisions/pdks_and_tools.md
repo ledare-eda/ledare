@@ -1853,21 +1853,21 @@ every file has an upstream author or the same licence.
 checked-in copy travels with the template and works in a project of its own. The
 lint build compares the two files so a version bump updates both pins.
 
-**Linux x86-64 and macOS ARM64 use pinned LLVM 23.1.5; other hosts keep LLVM
-22.1.8.** The macOS 27 SDK's TAPI files contain `arm64e.x1` entries, which LLVM
-22's `ld64.lld` rejects before it can link even Rust's process wrapper or
-protoc. LLVM's [upstream fix](https://github.com/llvm/llvm-project/pull/224185)
-first shipped in 23.1.3; MODULE.bazel pins both 23.1.5 archives by SHA-256. The
-shared release keeps compiler and formatter behavior aligned on these hosts. Mac
-builds target macOS 11.0, the first ARM64 release, for both targets and build
-tools, instead of rules_cc's legacy 10.11 default, which hides C++ aligned
-allocation from Abseil. Ledare registers that toolchain in its own root build.
-The LLVM extension accepts only the root module, so downstream builds select
-their own compiler. *Rejected:* the host's Apple linker (no pinned linker, and
-Linux's LLD flags would need to be removed); editing the installed SDK or
-forcing an older one (changes or constrains the host instead of fixing the
-pinned tool); keeping Linux on an older compiler (different compiler and
-formatter behavior between these hosts).
+**Linux x86-64 and macOS ARM64 use pinned LLVM 23.1.5.** The macOS 27 SDK's TAPI
+files contain `arm64e.x1` entries, which LLVM 22's `ld64.lld` rejects before it
+can link even Rust's process wrapper or protoc. LLVM's
+[upstream fix](https://github.com/llvm/llvm-project/pull/224185) first shipped
+in 23.1.3; MODULE.bazel pins both 23.1.5 archives by SHA-256. The shared release
+keeps compiler and formatter behavior aligned on these hosts. Mac builds target
+macOS 11.0, the first ARM64 release, for both targets and build tools, instead
+of rules_cc's legacy 10.11 default, which hides C++ aligned allocation from
+Abseil. Ledare registers that toolchain in its own root build. The LLVM
+extension accepts only the root module, so downstream builds select their own
+compiler. *Rejected:* the host's Apple linker (no pinned linker, and Linux's LLD
+flags would need to be removed); editing the installed SDK or forcing an older
+one (changes or constrains the host instead of fixing the pinned tool); keeping
+Linux on an older compiler (different compiler and formatter behavior between
+these hosts).
 
 **Python tooling reads available memory and native thread counts through pinned
 psutil.** The sweep's default jobs fit three quarters of its available-memory
