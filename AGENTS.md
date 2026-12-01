@@ -230,10 +230,10 @@ with `--build_runfile_links`, as `.bazelrc` builds no runfiles trees.
   and local Markdown link checks. Run just the Markdown links and anchors check
   with `bazel build //tools/lint:markdown_links`.
 - `bazel run //:format.check` checks formatting; `bazel run //:format` fixes it.
-  Append `-- path/to/file ...` to limit either to some files. JavaScript and
-  JSON are formatted by Prettier, in its default style. Stick diagrams, `.stk`
-  files, are formatted by Stick's own formatter, and checked in their blocks'
-  variants as
+  The check's last line says whether it passed, as its exit status does. Append
+  `-- path/to/file ...` to limit either to some files. JavaScript and JSON are
+  formatted by Prettier, in its default style. Stick diagrams, `.stk` files, are
+  formatted by Stick's own formatter, and checked in their blocks' variants as
   [stick_format.md, Reading and checking](docs/stick_format.md#reading-and-checking)
   says. Benches and specs as data, `.bench` and `.spec` files, are formatted by
   their format's own, `spec_fmt`, not Ruff's, and a block's format test holds
