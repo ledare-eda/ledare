@@ -436,15 +436,16 @@ pub fn limited(mut pdk: Pdk, taken: &DescriptorAnswers) -> Result<Limits, Raised
 /// block declines named, where the error is that no limits cover the use's
 /// temperature, as a Tech's error says it, and the declined column would
 /// have covered it (limits.py's `uncovered`); `error` as it is otherwise.
-/// Raises Python's ValueError of a temperature that `float` refuses.
+/// A ValueError, "<text> isn't a number", of a temperature that Rust's
+/// parse of a float refuses ("." and "1.2.3").
 pub fn uncovered(error: &str, limits: &Limits) -> Result<String, Raised> {
     let Some(number) = uncovered_celsius(error) else {
         return Ok(error.to_string());
     };
-    let celsius = python_float(number).ok_or_else(|| {
+    let celsius = number.parse::<f64>().map_err(|_| {
         Raised::new(
             Class::ValueError,
-            format!("could not convert string to float: {}", repr(number)),
+            format!("{} isn't a number", repr(number)),
         )
     })?;
     let mut names: Vec<&str> = limits
@@ -512,16 +513,6 @@ fn uncovered_celsius(error: &str) -> Option<&str> {
         }
     }
     None
-}
-
-/// `float(text)` of ASCII digits, at most one point, and an optional leading
-/// minus: None where it is not a number ("1.2.3", ".").
-fn python_float(text: &str) -> Option<f64> {
-    let digits = text.strip_prefix('-').unwrap_or(text);
-    if digits.matches('.').count() > 1 || !digits.bytes().any(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    text.parse::<f64>().ok()
 }
 
 /// The exit status of a program whose readings hold no pool's part

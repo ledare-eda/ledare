@@ -849,11 +849,24 @@ checks (unending churn for behavior no block build depends on).
   4,300-digit cap, dropping `signoff_items`'s dependency on
   `//ledare:python_digits_rust` and deleting `Digits`, `Unicode`, `Ascii`,
   `NotAnInt`, `DEFAULT_MAX_DIGITS`, `LEAST_MAX_DIGITS`, and `UNICODE_VERSION`.
-- **Float, external SPICE, and net-name digit parsing**
-  (`ledare/python_float.rs`, `ledare/circuit/external_spice.{rs,py}`,
-  `ledare/circuit/net_names.rs`, and `ledare/layout/names.py`; step 19d-5):
-  accept ASCII digits (`0`–`9`) only (`re.ASCII` in Python), deleting
-  `//ledare:python_digits_rust` and `unicode_digits.*`.
+- **External SPICE and net-name digit parsing**
+  (`ledare/circuit/external_spice.{rs,py}`, `ledare/circuit/net_names.rs`, and
+  `ledare/layout/names.py`; step 19d-5): accept ASCII digits (`0`–`9`) only
+  (`re.ASCII` in Python), deleting `//ledare:python_digits_rust` and
+  `unicode_digits.*`.
+- **A float in a tool's or an argument's text** (`ledare/listing.rs`,
+  `signoff/lvs/lvs.rs`, `layout/extraction/readers.rs`,
+  `signoff/measure/symmetry_plan.rs` and `signoff/pool_program.rs`;
+  proposals/cpython_shaped_helpers.md, step 1): read by Rust's
+  `str::parse::<f64>`, with no space around it or underscore in it, which none
+  of their inputs holds (Magic's words, split at their spaces, and listing.bzl's
+  `"%s"` of a number that it checked), and refused as "<text> isn't a number",
+  the text quoted, deleting `//ledare:python_float_rust`, CPython's `float()`
+  grammar, and pool_program.rs's copy of it. Rust's parse bounds the exponent
+  that a number states at 2^16, so it reads `1` and 655,360 noughts of
+  `e-655360` as infinity, and `0.`, 655,359 noughts and `1e655360` as 0.0, where
+  CPython read 1.0 of both; no input holds a word of a double's digits and more
+  (extract_tests.rs, `digits_past_the_exponent_s_bound_are_rusts`).
 - **Sign-off passive units and cell-check crates** (`passive_units`,
   `contact_coverage`, `guard_rings`, `matched_cuts`, `redundant_cuts`,
   `resistor_routing`, `source_taps`, `u_shaped_diffusion`, and their callers in

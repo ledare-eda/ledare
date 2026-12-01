@@ -223,8 +223,9 @@ const PREFIXES: [(&str, f64); 6] = [
 ];
 
 /// A value that Magic writes, a number with an SI prefix or none, its last
-/// character's case folded, as eda.py's `_number` reads it: CPython's `float`
-/// grammar with ASCII digits only, ValueError on refusal.
+/// character's case folded, as eda.py's `_number` read it, the number as
+/// Rust reads a float: a word's, with no space; a ValueError, "<text> isn't
+/// a number", on refusal.
 fn magic_number(value: &str) -> Result<f64, Raised> {
     let last = value
         .chars()
@@ -237,7 +238,9 @@ fn magic_number(value: &str) -> Result<f64, Raised> {
         }
         None => (value, None),
     };
-    let read = python_float::parse(body).ok_or_else(|| value_error(python_float::refusal(body)))?;
+    let read = body
+        .parse::<f64>()
+        .map_err(|_| value_error(format!("{} isn't a number", python_format::repr(body))))?;
     Ok(scale.map_or(read, |scale| read * scale))
 }
 

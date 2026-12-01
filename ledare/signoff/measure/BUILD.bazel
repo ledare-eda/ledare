@@ -313,7 +313,6 @@ rust_library(
     deps = [
         ":measure_rust",
         ":prepared_rust",
-        "//ledare:python_float_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:external_spice_rust",

@@ -310,20 +310,20 @@ fn a_pdk_whose_diodes_magic_extracts_as_they_are_leaves_the_netlist() {
 }
 
 #[test]
-fn a_diodes_value_that_isnt_a_number_is_pythons_value_error() {
+fn a_diodes_value_that_isnt_a_number_is_a_value_error() {
     let refused = |text: &str| in_netlist_units(text, &diodes());
     assert_eq!(
         refused("X a b sky130_fd_pr__diode_pw2nd_05v5 area=abc perim=1"),
         Err(Raised {
             class: "ValueError",
-            words: "could not convert string to float: 'abc'".to_string(),
+            words: "'abc' isn't a number".to_string(),
         })
     );
     assert_eq!(
         refused("X a b sky130_fd_pr__diode_pw2nd_05v5 w=u area=1 perim=1"),
         Err(Raised {
             class: "ValueError",
-            words: "could not convert string to float: ''".to_string(),
+            words: "'' isn't a number".to_string(),
         })
     );
     let mut pdk = diodes();
@@ -353,7 +353,15 @@ fn a_lines_parts_are_pythons() {
     assert_eq!(parameter("é=1"), Some(("é", "1")));
     assert_eq!(magic_number("2u"), Ok(2.0 * 1e-6));
     assert_eq!(magic_number("2M"), Ok(2.0 * 1e-3));
-    assert_eq!(magic_number("1_0"), Ok(10.0));
+    // A number as Rust reads a float, with no underscore, which Magic
+    // writes in none, where Python's `float` read 10.0.
+    assert_eq!(
+        magic_number("1_0"),
+        Err(Raised {
+            class: "ValueError",
+            words: "'1_0' isn't a number".to_string(),
+        })
+    );
 }
 
 #[test]

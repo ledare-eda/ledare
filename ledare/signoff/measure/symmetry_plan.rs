@@ -228,8 +228,9 @@ pub fn state_bytes(state: &CalibrationState) -> Vec<u8> {
 }
 
 /// A block's own figures in place of Ledare's estimates, of
-/// `--estimate-override=<estimate>|<value>` arguments, each once, each
-/// figure as Python's `float` reads it (taken.py's `estimates`).
+/// `--estimate-override=<estimate>|<value>` arguments, each once (taken.py's
+/// `estimates`), each figure as Rust reads a float, which listing.bzl writes
+/// of a number that it checked (`"%s" % value`).
 pub fn overrides(arguments: &[String]) -> Result<BTreeMap<String, f64>, Fault> {
     let mut found = BTreeMap::new();
     for argument in arguments {
@@ -241,8 +242,9 @@ pub fn overrides(arguments: &[String]) -> Result<BTreeMap<String, f64>, Fault> {
                     "--estimate-override={argument} isn't <estimate>|<value>, once"
                 ))
             })?;
-        let figure =
-            python_float::parse(value).ok_or_else(|| value_error(python_float::refusal(value)))?;
+        let figure = value
+            .parse::<f64>()
+            .map_err(|_| value_error(format!("{} isn't a number", python_format::repr(value))))?;
         found.insert(name.to_string(), figure);
     }
     Ok(found)

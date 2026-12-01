@@ -6,7 +6,7 @@
 //! (`points`), each MIM capacitor's top plate (`plate_points`), the
 //! substrate's nodes (`substrates`) and the nodes' locations (`nodes`).
 //! Words are Python's `str.split`'s, quoted nodes `re.findall(r'"([^"]*)"')`'s,
-//! numbers Python's `float`'s and `round`'s; what Python raised, it raises.
+//! numbers Rust's parse's and Python's `round`'s; what Python raised, it raises.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -125,7 +125,7 @@ impl Field {
                     && !word[1..word.len() - 1].contains('"')
             }
             Field::Whole => word.parse::<i64>().is_ok(),
-            Field::Number => python_float::parse(word).is_some_and(f64::is_finite),
+            Field::Number => word.parse::<f64>().is_ok_and(f64::is_finite),
             Field::Word => !word.is_empty() && !word.contains('"'),
             Field::Pair => word
                 .split_once(',')
@@ -292,10 +292,16 @@ pub fn check_records(
     }
 }
 
-/// `text` as CPython's `float` grammar reads it, with ASCII digits only; its
-/// ValueError else.
+/// `text`, a word of Magic's, as Rust reads a float: it has no space, as
+/// `words` splits a line at them, and Magic writes no underscore in a
+/// number; a ValueError, "<text> isn't a number", else.
 pub fn float(text: &str) -> Result<f64, Raised> {
-    python_float::parse(text).ok_or_else(|| Raised::new("ValueError", python_float::refusal(text)))
+    text.parse::<f64>().map_err(|_| {
+        Raised::new(
+            "ValueError",
+            format!("{} isn't a number", python_format::repr(text)),
+        )
+    })
 }
 
 /// `value` as Python's `round` makes an int of it: to the nearest, a half

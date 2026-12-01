@@ -328,15 +328,12 @@ pub fn overridden(arguments: &[&str]) -> Result<Dict<Dict<String>>, String> {
     Ok(found)
 }
 
-/// `float(text)` of an argument's str, reading CPython's `float` grammar with
-/// ASCII digits only; its ValueError's words where it refuses it.
+/// An argument's figure as Rust reads a float, which listing.bzl writes of
+/// a number that it checked (`"%s" % value`), with no space or underscore;
+/// "<text> isn't a number" where it refuses it.
 fn float(text: &str) -> Result<f64, String> {
-    python_float::parse(text).ok_or_else(|| {
-        format!(
-            "could not convert string to float: {}",
-            python_format::repr(text)
-        )
-    })
+    text.parse::<f64>()
+        .map_err(|_| format!("{} isn't a number", python_format::repr(text)))
 }
 
 /// The block's own figures in place of Ledare's estimates of a check's
