@@ -33,21 +33,21 @@ SCHEMATIC_KINDS = {
     ".schi": struct(
         noun = "drawn schematic",
         what = "a drawn schematic",
-        front_end = "//ledare/schematic/format:schi_declarations",
+        front_end = Label("//ledare/schematic/format:schi_declarations"),
         mnemonic = "LedareSchiDeclarations",
         progress_message = "Reading the drawn schematic of %{label}",
     ),
     ".schi.star": struct(
         noun = "script",
         what = "a script",
-        front_end = "//ledare/schematic/procedural:script_declarations",
+        front_end = Label("//ledare/schematic/procedural:script_declarations"),
         mnemonic = "LedareScriptDeclarations",
         progress_message = "Evaluating the schematic script of %{label}",
     ),
 }
 
 # The finish, which makes the circuit of either kind's declarations.
-FINISH = "//ledare/schematic/procedural:script_circuit"
+FINISH = Label("//ledare/schematic/procedural:script_circuit")
 
 def _schematic_basename(schematic):
     """The file's basename from a Bazel Label or label string, or None."""

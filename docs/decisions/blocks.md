@@ -25,6 +25,15 @@ tools, but those tools and their tests belong in Ledare and accept the caller's
 target patterns. *Rejected:* framework algorithms in an example block package,
 or a reusable tool that assumes all blocks live under `blocks`.
 
+**Block macros bind their own dependencies in Ledare's repository.** Use
+`Label(...)` in the defining `.bzl` file for framework targets and Ledare's
+external dependencies. Where an argument embeds a path expansion, use the same
+label as the dependency. A label string supplied by the caller, or naming a
+target declared beside the block, resolves in the caller's package. Bare
+framework label strings in macro calls were rejected because they resolve in the
+calling BUILD file and can select a target of the same name in another
+repository.
+
 **A block is its schematic, bench and spec, and its layout once drawn.** Its
 schematic is a file, a drawing, `<block>.schi`, or a script,
 `<block>.schi.star`, whose `<block>.py` the build writes ("A block's schematic
