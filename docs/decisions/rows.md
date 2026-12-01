@@ -11,8 +11,8 @@ shared diffusion, mirrored rows and the schematic's pairs, taps and wells, rows
 of capacitor units, and dummies. Native rows' gaps, the other passive rows, rows
 of cells and frames, and the routing on rows, are in [routing.md](routing.md).
 The automatic rows engine, which routed rows from a plan of its decisions, was
-deleted in !230; git keeps its decisions. Mentions of layout.md mean the usage
-guide, [../layout.md](../layout.md).
+deleted in commit 6e86266a7; git keeps its decisions. Mentions of layout.md mean
+the usage guide, [../layout.md](../layout.md).
 
 For a placement change, scan [Rows](#rows) for applicable entries. For a test
 change, also check [Tests](#tests).
@@ -89,8 +89,8 @@ axis, ..."). *Rejected:* filling in a row's right half from the pairs (a row is
 a drawing of the layout, to be read); allowing undeclared mirroring where it is
 no symmetry, as the first version did (nothing was compared for such rows);
 refusing a device in a passive row only where another row has an axis, as the
-check first did (!216's `capacitor_terminals_test` added a mirrored row of
-transistors to see the refusal).
+check first did (commit edfb989bf's `capacitor_terminals_test` added a mirrored
+row of transistors to see the refusal).
 
 **The rows' pairs are completed into a symmetry.** The rows draw the
 transistors, and the resistors of their passive rows, so a symmetry often needs
@@ -396,16 +396,17 @@ row, and the `m1` that the routing runs on from them gains no room for a cut, as
 the `li` below bounds them, so their stacks draw their cuts from those pads.
 *Rejected:* more cuts only where the stack put one (it would leave a long strip
 with fewer cuts than fit, against the proposal's "as many as fit", which the
-user confirmed after !303's review); redrawing every strip's cuts (it would drop
-a cut where the pad over the contacts reaches further than the strips allow: on
-sky130A a tap 2.79 um long, eight licons, whose `li` holds eight mcons, its `m1`
-10 nm past the tap's ends, and its strips seven within `m1`'s end enclosure); a
-second row of cuts (the strips are one cut tall, but where a tap's rows of
-contacts make them taller, "A tap row draws as many rows of contacts as it
-states, ...", and the stack's rows are as many as fit); a second pass that
-refills a tap's cuts after its straps take their extents (`strip_cuts`, until
-proposals/done/cleanups.md's D2: two places drew one stack's cuts, and the rows'
-sources, drains and heads didn't pass through the second).
+user confirmed after commit ff33bfa9e); redrawing every strip's cuts (it would
+drop a cut where the pad over the contacts reaches further than the strips
+allow: on sky130A a tap 2.79 um long, eight licons, whose `li` holds eight
+mcons, its `m1` 10 nm past the tap's ends, and its strips seven within `m1`'s
+end enclosure); a second row of cuts (the strips are one cut tall, but where a
+tap's rows of contacts make them taller, "A tap row draws as many rows of
+contacts as it states, ...", and the stack's rows are as many as fit); a second
+pass that refills a tap's cuts after its straps take their extents
+(`strip_cuts`, until proposals/done/cleanups.md's D2: two places drew one
+stack's cuts, and the rows' sources, drains and heads didn't pass through the
+second).
 
 **A tap row draws as many rows of contacts as it states, one by default, the tap
 as tall as holds them; where the PDK's contacts keep a larger space in an array,
@@ -454,21 +455,21 @@ without a diagram of its own for each, as the mirror bank and the low-offset OTA
 do on sky130A (blocks.md, "Where one construction draws a block on both PDKs,
 ...", is of tap rows). *Rejected:* another tap row (a band and a landing in the
 picture, and more height: the Miller OTA's 1.07 um, against about 0.94 um for a
-second row of contacts in the taps above and below, as !301 estimated); rows of
-contacts that placement derives from the region's channels (the rows don't know
-a region's channels until every row is placed, and a block's tap is a technique
-that a search explores, so the layout states it); the array's space in every tap
-of more than one row (two and three rows are no 4 x 4 array, and would hold
-fewer contacts); the neighbours at the array's space, 0.28 um (the decks still
-found the case's head among the tap's contacts); the least clearance that the
-decks don't group, 0.325 um, as a figure of Ledare's or of the descriptor (the
-deck's 0.32 um is a selector of its coding, not the PDK's rule; a field of
-pdk.proto would rerun every action that loads its Python, every block's layouts,
-plans and checks, where the pitch is the descriptor's already, for 0.175 um
-beside a tap that no block draws on gf180mcuD); the pitch beside every tap of
-more than one row (a short tap's neighbours stood 0.25 um further away for
-nothing); a tap's rows of contacts in its picture's line (the line is the rail,
-and nothing that the routing reads changes).
+second row of contacts in the taps above and below, as commit 56136bbf9
+estimated); rows of contacts that placement derives from the region's channels
+(the rows don't know a region's channels until every row is placed, and a
+block's tap is a technique that a search explores, so the layout states it); the
+array's space in every tap of more than one row (two and three rows are no 4 x 4
+array, and would hold fewer contacts); the neighbours at the array's space, 0.28
+um (the decks still found the case's head among the tap's contacts); the least
+clearance that the decks don't group, 0.325 um, as a figure of Ledare's or of
+the descriptor (the deck's 0.32 um is a selector of its coding, not the PDK's
+rule; a field of pdk.proto would rerun every action that loads its Python, every
+block's layouts, plans and checks, where the pitch is the descriptor's already,
+for 0.175 um beside a tap that no block draws on gf180mcuD); the pitch beside
+every tap of more than one row (a short tap's neighbours stood 0.25 um further
+away for nothing); a tap's rows of contacts in its picture's line (the line is
+the rail, and nothing that the routing reads changes).
 
 **A channel near a large fill-excluding marker needs a substrate tie row between
 them, which a block states as a tap row of the substrate's net and `finish`
@@ -842,23 +843,23 @@ mirrored row's axis too; a matched resistor's head holds two such vias side by
 side; a tap row's rail on a matched group's net is as tall as such a via's pad;
 no other device's cuts are drawn otherwise (decided by the user, 2026-10-30,
 proposals/done/signoff.md's decision 15 and its step 8c; the first vias' room
-since !317; the regions' lengths since proposals/done/pdk_rules.md's G22; the
-gate edges, and that a block may decline the figure, by the user, 2026-11-06,
-the statement's form following single cuts').** GF180MCU's CO.6iii asks for 0.12
-um of metal around a contact "for minimum contact resistance variation", and its
-Vn.3iii and Vn.4iii the same of a via, guidelines that the sign-off check holds
-on matched devices' cuts, their contacts and every Via1 on the Metal1 that joins
-them (verification.md, "The matched cuts hold each matched device's contacts
-..."), and the user had the rows draw them there, so that the blocks comply. The
-figure is the descriptor's (`Signoff.matched_cuts`, `Tech.matched_enclosure`;
-pdks_and_tools.md, "A PDK's matched cuts are each cut's conductors and the least
-metal around it, ..."), as the tap distance is, so that the rows and the check
-hold to one rule; a matched device is a member of any of its module's matched
-groups, or a device that carries a net that it states resistance-critical
-(`intents.enclosed_as_matched`; schematics.md, "A block states its
-resistance-critical nets, ..."), which the rows' request gives `place_rows`,
-`place_frames` and `resistors` (the crate `rows_inputs`, `mos.Group.matched`).
-In `mos_row`:
+since commit 5e67809eb; the regions' lengths since proposals/done/pdk_rules.md's
+G22; the gate edges, and that a block may decline the figure, by the user,
+2026-11-06, the statement's form following single cuts').** GF180MCU's CO.6iii
+asks for 0.12 um of metal around a contact "for minimum contact resistance
+variation", and its Vn.3iii and Vn.4iii the same of a via, guidelines that the
+sign-off check holds on matched devices' cuts, their contacts and every Via1 on
+the Metal1 that joins them (verification.md, "The matched cuts hold each matched
+device's contacts ..."), and the user had the rows draw them there, so that the
+blocks comply. The figure is the descriptor's (`Signoff.matched_cuts`,
+`Tech.matched_enclosure`; pdks_and_tools.md, "A PDK's matched cuts are each
+cut's conductors and the least metal around it, ..."), as the tap distance is,
+so that the rows and the check hold to one rule; a matched device is a member of
+any of its module's matched groups, or a device that carries a net that it
+states resistance-critical (`intents.enclosed_as_matched`; schematics.md, "A
+block states its resistance-critical nets, ..."), which the rows' request gives
+`place_rows`, `place_frames` and `resistors` (the crate `rows_inputs`,
+`mos.Group.matched`). In `mos_row`:
 
 - a matched group's straps over its contacts, up to "m1", enclose the cuts below
   and above them by the figure on every side (`strap_stack`), on gf180mcuD m1
@@ -1585,17 +1586,18 @@ drc(full) codes LU.2 and LU.3 for every diffusion, its reading of SkyWater's
 "15um between taps" where a chip marks areaid.ld: the rule rests on Magic's DRC
 passing what such a fixture draws, which the check tests among them run. A
 fixture that 6 um draws keeps the descriptor, so that it draws what sky130A
-draws; !300 lists the fixtures that 6 um refused. A fixture whose subject is the
-tap distance, the reaches of rows/taps_tests.rs, rows/native_test.py's
-`TapDistanceTest` and the conformance suite's, is held to 6 um. A layout
-generator caches a copy's cells apart from the descriptor's (layout_library.md,
-"A layout generator caches a cell by its parameters and the `Pdk` object that
-drew it, ..."), so a test may draw at both. *Rejected:* tap rows or narrower
-devices in every fixture that 6 um refuses (each would be another fixture, whose
-figures its tests pin, for a hazard that isn't their subject, and the random
-pictures would need a tap row beside every row); every fixture that 6 um refuses
-at 15 um, the reaches' too (the reach would be tested only at a figure that no
-block draws at, where it was at 6 um that the low-offset OTA needed its tap rows
-to move further apart than 5a let them, "As a lowering spreads the rows, ...");
-every fixture of Ledare's at 15 um, those that 6 um draws too (41 test files,
-which would stop drawing what sky130A draws where they can).
+draws; commit 45887d106 lists the fixtures that 6 um refused. A fixture whose
+subject is the tap distance, the reaches of rows/taps_tests.rs,
+rows/native_test.py's `TapDistanceTest` and the conformance suite's, is held to
+6 um. A layout generator caches a copy's cells apart from the descriptor's
+(layout_library.md, "A layout generator caches a cell by its parameters and the
+`Pdk` object that drew it, ..."), so a test may draw at both. *Rejected:* tap
+rows or narrower devices in every fixture that 6 um refuses (each would be
+another fixture, whose figures its tests pin, for a hazard that isn't their
+subject, and the random pictures would need a tap row beside every row); every
+fixture that 6 um refuses at 15 um, the reaches' too (the reach would be tested
+only at a figure that no block draws at, where it was at 6 um that the
+low-offset OTA needed its tap rows to move further apart than 5a let them, "As a
+lowering spreads the rows, ..."); every fixture of Ledare's at 15 um, those that
+6 um draws too (41 test files, which would stop drawing what sky130A draws where
+they can).

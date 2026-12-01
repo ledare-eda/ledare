@@ -482,7 +482,7 @@ class InProcessTest(unittest.TestCase):
         """gf180mcuD's poly resistors of each class, poly_high and poly_p,
         at rest: the program holds each one's V_AB to 5 V, Ledare's estimate
         of their voltage, as it fills the estimates in process, a figure of
-        its own that no fixture's stimulus follows (!1365's review)."""
+        its own that no fixture's stimulus follows (commit a8089ebe8)."""
         package = circuit_pb2.Package(top="top")
         module = package.modules.add(name="top")
         for name, device_class in (("R1", "poly_high"), ("R2", "poly_p")):
@@ -538,7 +538,7 @@ class FixturesTest(unittest.TestCase):
     def test_the_deferred_fixtures_tell_the_pool_part(self) -> None:
         """The voltage check's fixtures whose readings defer the pool's
         part tell each program so, so that a check that read it would be
-        refused where the fixture is written (!1365's review)."""
+        refused where the fixture is written (commit a8089ebe8)."""
         for case in ("bare", "classless", "lifeless"):
             fixture = voltages_fixtures.CASES[case]("gf180mcuD")
             assert isinstance(fixture, fixture_files.PoolFixture)

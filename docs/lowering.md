@@ -1335,8 +1335,9 @@ limit, so it waits for an MR of its own, after the drawing's port
 Meanwhile G13 keeps the drawing sound: it draws no pad that the finished cell
 has no room for, skipping it with the reason that its outcome records, as beside
 a MIM capacitor's bottom plate as its decks grow it ("the MIM plate's space",
-!1133; decisions/layout_library.md, "A finished cell draws G13's wider metal
-lines ..."), and the deck's DMF.5 rating reports the end left without its pad.
+Commit db73c5ca4; decisions/layout_library.md, "A finished cell draws G13's
+wider metal lines ..."), and the deck's DMF.5 rating reports the end left
+without its pad.
 
 A limit that a client meets: beside a row of cells the lowering offers a wire's
 side against the whole row alone, left, right, above or below it, so a wire

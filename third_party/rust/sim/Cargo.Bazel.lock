@@ -1,5 +1,5 @@
 {
-  "checksum": "ccd2334ece05bd0e533e2684886827ce2f1a22c51fa2b10b7664e2b7a6c7defa",
+  "checksum": "56feaf7277be5b09ba8cd8a92c8b47148ac5cb1c8e5e83e17c1c6390fbdbeeba",
   "crates": {
     "blake2 0.11.0": {
       "name": "blake2",

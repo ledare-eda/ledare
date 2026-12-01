@@ -340,11 +340,11 @@ or made wrongly, within the evaluation phase. On sky130A, 1.1 of the supply is
   half of it, 1.67 pJ against 0.98 pJ from the supply on gf180mcuD (1.7 times),
   and 0.50 pJ against 0.22 pJ on sky130A (2.3 times); the double tail's measured
   on its first layout, the StrongARM's after layout of its picture with its
-  dummy switches (!390; 0.92 and 0.21 pJ before them). While `fn` and `fp` fall,
-  the latch's tail already drives current through the PMOS latch into the
-  switches, which still hold the outputs low; the latch's tail is twice as wide
-  as the StrongARM's on both PDKs. Its clocks' loads take about as much as the
-  StrongARM's, since the StrongARM's dummy switches put `clkb` on it too:
+  dummy switches (commit c2361ebf9; 0.92 and 0.21 pJ before them). While `fn`
+  and `fp` fall, the latch's tail already drives current through the PMOS latch
+  into the switches, which still hold the outputs low; the latch's tail is twice
+  as wide as the StrongARM's on both PDKs. Its clocks' loads take about as much
+  as the StrongARM's, since the StrongARM's dummy switches put `clkb` on it too:
   charging them from a driver's supply takes 0.33 pJ per decision for `clk` and
   `clkb` together against 0.32 pJ for the StrongARM's on gf180mcuD (0.19 pJ its
   `clk`'s, 0.13 pJ its `clkb`'s; its `clk` alone took 0.18 pJ before its dummy
@@ -423,12 +423,12 @@ The diagram declares the picture wanted's rows, but for the quad, their gaps
 the routing needs. The pictures needed, from the top 100, 1270, 100, 100, 190
 and 100 nm on gf180mcuD (100, 1130, 100, 100, 230 and 100 nm without the dummy
 switches, and 160, 880, 160, 160, 230 and 160 nm before the first via1s of the
-matched devices were enclosed by 0.12 µm, !317, and the taps' rails on their
-nets 0.50 µm tall) and 105, 1435, 65, 65, 370 and 80 nm on sky130A (105, 955,
-65, 65, 370 and 65 nm without them; it stated 1450, 2060, 840, 1450, 840 and 840
-nm, and 1060, 1520, 600, 1060, 600 and 600 nm, before), and the authored
-construction derives its own, 100, 1110, 100, 100, 1625 and 100 nm on gf180mcuD
-and 65, 590, 65, 535, 1145 and 65 nm on sky130A:
+matched devices were enclosed by 0.12 µm, commit 5e67809eb, and the taps' rails
+on their nets 0.50 µm tall) and 105, 1435, 65, 65, 370 and 80 nm on sky130A
+(105, 955, 65, 65, 370 and 65 nm without them; it stated 1450, 2060, 840, 1450,
+840 and 840 nm, and 1060, 1520, 600, 1060, 600 and 600 nm, before), and the
+authored construction derives its own, 100, 1110, 100, 100, 1625 and 100 nm on
+gf180mcuD and 65, 590, 65, 535, 1145 and 65 nm on sky130A:
 
 ```text
 tap vdd
@@ -922,12 +922,12 @@ decisions there, not the junctions.
 Two other layouts were weighed:
 
 - `latch_p` reordered, `M9 M11 MD11 | MD11 M11 M10`, `clk` on one column on the
-  axis, which shortens the clocks' wiring: on sky130A, as extracted with !386,
-  1.2647 pJ against the 1.2625 pJ limit and the worst decision 500.8 ps, 0.8 ps
-  over its limit, at ss, -40 °C, 1.62 V and a common mode of 0.8 of it, and a
-  matching shortfall more, M9/M10's dummies, as the latch's pair then ends the
-  row; on gf180mcuD it doesn't draw, `clkb`'s riser and MD3's gate column 0.38
-  µm apart where they need 0.56 µm.
+  axis, which shortens the clocks' wiring: on sky130A, as extracted with commit
+  c52e2bd44, 1.2647 pJ against the 1.2625 pJ limit and the worst decision 500.8
+  ps, 0.8 ps over its limit, at ss, -40 °C, 1.62 V and a common mode of 0.8 of
+  it, and a matching shortfall more, M9/M10's dummies, as the latch's pair then
+  ends the row; on gf180mcuD it doesn't draw, `clkb`'s riser and MD3's gate
+  column 0.38 µm apart where they need 0.56 µm.
 - `tail2: 1/4` on sky130A, MD11 one finger each side: 1.2648 pJ and 490.8 ps,
   but `tail2`'s forward bias 0.123 V, over the figure; with the reorder it
   doesn't draw, M11's `clkb` head too near MD4's gate for two columns.
@@ -986,10 +986,10 @@ So the layout passes, and lists no electromigration shortfall in
 at the least width, which a `width` on `vdd` and `vss` would widen. On sky130A
 its contacts carry at most 0.10 of `licon`'s figure at 90 °C, 0.28 mA, Ledare's
 rough estimate of it, GF180MCU's COMP contact's at 110 °C. The test's pool
-simulates 90 transients a PDK, 12.8 s of CPU each on sky130A before !253 and
-0.44 s on gf180mcuD. The test solves every time of the six activities' periods:
-32 s on gf180mcuD and 45 s on sky130A at a load of 7 to 14, 37 and 50 s at a
-suite's load near 40, so its size is medium (BUILD.bazel).
+simulates 90 transients a PDK, 12.8 s of CPU each on sky130A before commit
+69ae9a662 and 0.44 s on gf180mcuD. The test solves every time of the six
+activities' periods: 32 s on gf180mcuD and 45 s on sky130A at a load of 7 to 14,
+37 and 50 s at a suite's load near 40, so its size is medium (BUILD.bazel).
 
 Over the same activities, the voltage test finds 30 items beyond their figures
 on gf180mcuD and 44 on sky130A, every one an overshoot past the devices' DC

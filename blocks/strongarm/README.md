@@ -541,9 +541,9 @@ outputs and its jog's channel stated, before those changed).
 Magic extracted a transistor whose drain and source are on one net differently
 in the layout's two halves, one side's node and diffusion for another's, which
 made the symmetry test fail and gave the extracted netlist a systematic offset
-of up to 7.1 mV on gf180mcuD that the layout doesn't have; !386 patches it
-(decisions/verification.md, "A transistor with its source and drain on one net
-keeps a node on each side, ..." and "... has each side's diffusion").
+of up to 7.1 mV on gf180mcuD that the layout doesn't have; commit c52e2bd44
+patches it (decisions/verification.md, "A transistor with its source and drain
+on one net keeps a node on each side, ..." and "... has each side's diffusion").
 
 ## Layout
 
@@ -735,13 +735,13 @@ bottom too, for 1 ps.
 
 Both columns of each output as pins, as before one pin per crossing net (the
 rows engine's decision "A net that crosses the axis has one pin", deleted with
-it in !230), cost the most over the cell's height: each output's second pin runs
-beside the other output's first one over the whole cell, so the outputs couple
-2.53 rather than 1.37 fF on sky130A, and the worst decision takes 504 ps, too
-slow at one of the 20 conditions (ss, -40 °C, a common mode of 0.8 of the
-supply); 788 ps on gf180mcuD. Reaching the top, the second pins add 0.06 to 0.07
-fF to each output, and 2 to 4 ps. What they buy is the resistance from each
-side's terminals to a pin: with one pin, one side reaches it through the
+it in commit 6e86266a7), cost the most over the cell's height: each output's
+second pin runs beside the other output's first one over the whole cell, so the
+outputs couple 2.53 rather than 1.37 fF on sky130A, and the worst decision takes
+504 ps, too slow at one of the 20 conditions (ss, -40 °C, a common mode of 0.8
+of the supply); 788 ps on gf180mcuD. Reaching the top, the second pins add 0.06
+to 0.07 fF to each output, and 2 to 4 ps. What they buy is the resistance from
+each side's terminals to a pin: with one pin, one side reaches it through the
 crossing, where the two outputs join their columns on different tracks, so that
 on gf180mcuD the outputs' resistances from the latch's gates to the pin differ
 by 0.78 ohms, 0.39 of the symmetry test's tolerance, and with both pins by 0.01
@@ -886,8 +886,8 @@ extracted difference and its circuit consequence must be reported separately; a
 universal "strict" or "relaxed" percentage would not rank these layouts by their
 offset. The experiment introduces no `NetSymmetry` intent and leaves the
 symmetric and mirrored part relationships unchanged. The explicit intents
-introduced in !83 now express the contract below, retaining the other
-comparisons and keeping behavioral limits in the ordinary Spec.
+introduced in commit 19655312d now express the contract below, retaining the
+other comparisons and keeping behavioral limits in the ordinary Spec.
 
 ### Electrical contract and crossing choice
 
@@ -1003,7 +1003,8 @@ steps per period with trapezoidal integration, and at 1600 with Gear. The
 characterization tool retained native output samples, without decimation, until
 the bench's port: it measures the spec's instance, whose type gives its figures,
 not its waveforms, and keeps the step and the integration. The simulator choice
-comes from !79's public API; the spec's step and integration remain unchanged.
+comes from commit 6aa08e4b0's public API; the spec's step and integration remain
+unchanged.
 
 | Selected extracted case | 400 steps: bracket (µV) | 800 / 1600 / Gear-1600: bracket (µV) |
 | -- | -- | -- |
@@ -1589,17 +1590,18 @@ The picture's limits, which the rows-engine layout didn't have:
   outermost gates. The reset switches with more fingers or a multiplier on
   sky130A, which failed as contradictory, were the solver's false infeasibility,
   and draw since the metric solve confirms an infeasible verdict without
-  presolve (!120). Since the dummy switches and gf180mcuD's two-finger reset
-  switches (see Dummy switches), gf180mcuD's PMOS row draws neither the PMOS
-  latch with more fingers nor any PMOS with twice its length (the latch's, the
-  reset switches' and the internal reset switches'): the row then reaches past
-  the pair's outermost drains so far that the internal node's column A, which
-  steps in to land on the row's internal-node track, can't stand a spacing left
-  of where it lands. Its reset switches with one more finger are too narrow for
-  their contacts, and with twice the fingers stand two in each place, whose ends
-  are on one net, which the row refuses; the internal reset switches with more
-  fingers, on either PDK, can't stand between their dummies on the internal node
-  and M7 on `vdd` either. No layout of the StrongARM draws the others now.
+  presolve (commit 587fed425). Since the dummy switches and gf180mcuD's
+  two-finger reset switches (see Dummy switches), gf180mcuD's PMOS row draws
+  neither the PMOS latch with more fingers nor any PMOS with twice its length
+  (the latch's, the reset switches' and the internal reset switches'): the row
+  then reaches past the pair's outermost drains so far that the internal node's
+  column A, which steps in to land on the row's internal-node track, can't stand
+  a spacing left of where it lands. Its reset switches with one more finger are
+  too narrow for their contacts, and with twice the fingers stand two in each
+  place, whose ends are on one net, which the row refuses; the internal reset
+  switches with more fingers, on either PDK, can't stand between their dummies
+  on the internal node and M7 on `vdd` either. No layout of the StrongARM draws
+  the others now.
 
 The four-track variants above approximated the rows engine's crossing, whose
 stubs end at nothing. A picture now draws its own: `FOUR_TRACKS` (in
@@ -1650,19 +1652,20 @@ aF on gf180mcuD, so 570 aF, and 664.3 and 753.5 aF on sky130A, so 700 aF, where
 the three levels couple 531.3 and 559.4 aF, and 630.7 and 717.7 aF, by which the
 rule gives the block's 540 and 670 aF (a scratch probe of 2026-10-31, which drew
 each with the layout's code and extracted it). Those are gf180mcuD's figures
-before !317: since its metal around the matched devices' first via1s, the four
-tracks couple 596.5 aF with the technique and 621.9 aF without, so 600 aF, 3.5
-aF (0.6 %) within it, and the three levels 562.8 and 588.2 aF, so 570 aF, 7.2 aF
-(1.3 %) within it (see The metal around the matched first vias). Before !317,
-the four tracks kept 5.0 aF (0.9 %) within their ceiling on gf180mcuD and 35.7
-aF (5.1 %) on sky130A, against the 8.7 aF (1.6 %) and 39.3 aF (5.9 %) that the
-three levels kept within the block's: a change that adds 5 aF of the clock to
-either output on gf180mcuD fails them, and on sky130A they keep 5.7 aF within
-the block's own 670 aF. Since two vias that one column joins have no order, and
-rows stand for their own layers (proposals/done/routing_pictures.md, gaps 4 and
-5), the four tracks are each a pitch of `m2` apart, the middle two too. The
-cells are now 14.86 × 19.34 and 11.16 × 14.895 µm (287.4 and 166.2 µm², the
-bounds in the variant's golden); the table's figures are from before.
+before commit 5e67809eb: since its metal around the matched devices' first
+via1s, the four tracks couple 596.5 aF with the technique and 621.9 aF without,
+so 600 aF, 3.5 aF (0.6 %) within it, and the three levels 562.8 and 588.2 aF, so
+570 aF, 7.2 aF (1.3 %) within it (see The metal around the matched first vias).
+Before commit 5e67809eb, the four tracks kept 5.0 aF (0.9 %) within their
+ceiling on gf180mcuD and 35.7 aF (5.1 %) on sky130A, against the 8.7 aF (1.6 %)
+and 39.3 aF (5.9 %) that the three levels kept within the block's: a change that
+adds 5 aF of the clock to either output on gf180mcuD fails them, and on sky130A
+they keep 5.7 aF within the block's own 670 aF. Since two vias that one column
+joins have no order, and rows stand for their own layers
+(proposals/done/routing_pictures.md, gaps 4 and 5), the four tracks are each a
+pitch of `m2` apart, the middle two too. The cells are now 14.86 × 19.34 and
+11.16 × 14.895 µm (287.4 and 166.2 µm², the bounds in the variant's golden); the
+table's figures are from before.
 
 ### Standing on the DAC
 
@@ -1778,31 +1781,32 @@ shields `ibias`, keeps its shield as the block that exercises one, though a
 spacing would buy it as little (its README, "The shield").
 
 The spec rewarded it (`test_coupling`): a ceiling on the clock's coupling into
-each output, 570 aF on gf180mcuD (540 aF before !317) and 670 aF on sky130A. The
-outputs are declared sensitive and are each other's images, and the clock is its
-own, so their difference is nothing; the spec bounds each output's alone
-(`Spec.coupling(net, difference=False)`), what the clock's swing of the supply
-at each edge kicks both by, in reset and as they regenerate. It is a regression
-ceiling that states the intent, as the double tail's are, not an allocation of a
-decision's time or energy: halfway between the layout's coupling and the
-picture's without the spacing, rounded down to 10 aF. On sky130A that is 670 aF,
-from 621.7 and 726.7 aF when it was set, and from the 630.7 and 717.7 aF of
-2026-10-31 too: the figures moved since, and the ceiling didn't. On gf180mcuD it
-was 520 aF, from 508.8 and 534.5 aF, and was re-derived after step 8c, as the
+each output, 570 aF on gf180mcuD (540 aF before commit 5e67809eb) and 670 aF on
+sky130A. The outputs are declared sensitive and are each other's images, and the
+clock is its own, so their difference is nothing; the spec bounds each output's
+alone (`Spec.coupling(net, difference=False)`), what the clock's swing of the
+supply at each edge kicks both by, in reset and as they regenerate. It is a
+regression ceiling that states the intent, as the double tail's are, not an
+allocation of a decision's time or energy: halfway between the layout's coupling
+and the picture's without the spacing, rounded down to 10 aF. On sky130A that is
+670 aF, from 621.7 and 726.7 aF when it was set, and from the 630.7 and 717.7 aF
+of 2026-10-31 too: the figures moved since, and the ceiling didn't. On gf180mcuD
+it was 520 aF, from 508.8 and 534.5 aF, and was re-derived after step 8c, as the
 user asked on 2026-10-31, as the matched rows' wider drain straps raised both:
 at the gaps stated before, the jog's channel 1200 nm and the gates' 1100 nm, the
 layout coupled 531.3 aF and the picture without the spacing 559.4 aF, each in
 14.86 × 18.25 µm, so 540 aF (see The metal around the matched contacts). The
 picture without the spacing failed the first ceilings by 14 and 57 aF, on that
 test alone of the spec, and fails gf180mcuD's by 19.4 aF. The layout as drawn
-before !317, at its derived gaps, with the tap row between the latch and the
-pair, and on gf180mcuD the gates' and the jog's channels bounded since step 8c
-(see The rows' gaps, The metal around the matched contacts and The tap row
-between the latch and the pair), couples 531.3 and 630.8 aF: it may drift by 8.7
-aF (1.6 %) on gf180mcuD and 39.2 aF (5.9 %) on sky130A before it fails, where
-before step 8c it could by 1.8 aF on gf180mcuD, and at the gaps stated before by
-11 and 48 aF. Since !317 it couples 562.8 aF on gf180mcuD, 7.2 aF (1.3 %) within
-its re-derived 570 aF (see The metal around the matched first vias).
+before commit 5e67809eb, at its derived gaps, with the tap row between the latch
+and the pair, and on gf180mcuD the gates' and the jog's channels bounded since
+step 8c (see The rows' gaps, The metal around the matched contacts and The tap
+row between the latch and the pair), couples 531.3 and 630.8 aF: it may drift by
+8.7 aF (1.6 %) on gf180mcuD and 39.2 aF (5.9 %) on sky130A before it fails,
+where before step 8c it could by 1.8 aF on gf180mcuD, and at the gaps stated
+before by 11 and 48 aF. Since commit 5e67809eb it couples 562.8 aF on gf180mcuD,
+7.2 aF (1.3 %) within its re-derived 570 aF (see The metal around the matched
+first vias).
 
 The four-track picture states the same spacing, on the same rows: at the gaps
 stated before (see The rows' gaps), it took that picture's coupling from 568 to
@@ -1949,25 +1953,26 @@ decisions/blocks.md, "The StrongARM's rows are as near as its routing lets them,
 ..."):
 
 - the gates' channel, between the PMOS row and the latch, at least 1100 nm (no
-  longer bound since !317, whose first via1s' pads widen that channel to 1410
-  nm): the latch's `outp` head, 0.46 µm wide at x -0.745, reaches 15 nm under
-  the PMOS row's `outp` gate access, whose landing stands in its contact's lane
-  at x -0.40, and with the gap `auto` it stood less than m1's spacing below that
-  landing's pad, a notch of one net 15 nm across that no fill so narrow may
-  close; at 1000 nm it remained, at 1100 nm the latch stands m1's spacing below
-  it. The landing can't move across, and the one picture edit tried, a line
-  inserted by the picture-edit tool, which keeps what the picture says, didn't
-  move it up;
+  longer bound since commit 5e67809eb, whose first via1s' pads widen that
+  channel to 1410 nm): the latch's `outp` head, 0.46 µm wide at x -0.745,
+  reaches 15 nm under the PMOS row's `outp` gate access, whose landing stands in
+  its contact's lane at x -0.40, and with the gap `auto` it stood less than m1's
+  spacing below that landing's pad, a notch of one net 15 nm across that no fill
+  so narrow may close; at 1000 nm it remained, at 1100 nm the latch stands m1's
+  spacing below it. The landing can't move across, and the one picture edit
+  tried, a line inserted by the picture-edit tool, which keeps what the picture
+  says, didn't move it up;
 - the channel of the latch's drains and the clock's jog, between the latch and
   `vss2`, at least 1200 nm, as before: the outputs' wider drain straps couple
   more into the clock's jog, so the ceiling on that coupling was re-derived, 540
   aF (see The clock and the outputs), and 1200 nm leaves 8.7 aF within it, at
   least the 1.8 aF that the block had before step 8c, 100 nm clear of the step
-  below; since !317, 570 aF and 7.2 aF (see The metal around the matched first
-  vias).
+  below; since commit 5e67809eb, 570 aF and 7.2 aF (see The metal around the
+  matched first vias).
 
 The clock's coupling into each output after layout, on gf180mcuD, with the
-gates' channel at 1100 nm, against the ceiling of 540 aF, before !317:
+gates' channel at 1100 nm, against the ceiling of 540 aF, before commit
+5e67809eb:
 
 | Latch to `vss2` | Clock to each output | Left of the ceiling | Cell |
 | -- | -- | -- | -- |
@@ -2005,16 +2010,16 @@ changes.
 
 ### The metal around the matched first vias
 
-Since !317 every first via1 on the metal of a matched device's net is enclosed
-by 0.12 µm of `m1` and `m2` on every side, GF180MCU's Vn.3iii and Vn.4iii, as
-the user decided on 2026-10-31: those on the matched straps and heads, the gate
-accesses' and the outputs' collectors', those at the escapes' ends and those on
-the rails that the routing joins to the matched sources, their pads 0.5 µm
-square ([decisions/routing.md](../../docs/decisions/routing.md)). The rows keep
-room for them beside the matched straps, and a tap row's rail on a matched net
-is 0.50 µm tall ([decisions/rows.md](../../docs/decisions/rows.md)): the PMOS
-row's two `outp` collectors on neighbouring straps, 0.69 µm apart, didn't draw
-without it.
+Since commit 5e67809eb every first via1 on the metal of a matched device's net
+is enclosed by 0.12 µm of `m1` and `m2` on every side, GF180MCU's Vn.3iii and
+Vn.4iii, as the user decided on 2026-10-31: those on the matched straps and
+heads, the gate accesses' and the outputs' collectors', those at the escapes'
+ends and those on the rails that the routing joins to the matched sources, their
+pads 0.5 µm square ([decisions/routing.md](../../docs/decisions/routing.md)).
+The rows keep room for them beside the matched straps, and a tap row's rail on a
+matched net is 0.50 µm tall ([decisions/rows.md](../../docs/decisions/rows.md)):
+the PMOS row's two `outp` collectors on neighbouring straps, 0.69 µm apart,
+didn't draw without it.
 
 The clock's columns C and D then stood 0.56 µm from the axis, over the input
 pair's gates, 9.33 % of each member's gate area under the clock's `m3`, past the
@@ -2049,11 +2054,11 @@ the first vias' pads widen to 1410 nm, needs no bound:
 | 2400 nm | 543.9 aF | 577.6 aF |
 | 3000 nm | 540.6 aF | 574.3 aF |
 
-The cell is 14.86 × 18.78 µm, 279.1 µm², 2.9 % more than before !317, within the
-321 µm² limit; the four tracks' 14.86 × 19.34 µm, 287.4 µm²; the DAC comparator,
-which places the cell, 0.60 % larger. After layout its worst decision takes
-691.2 ps, against 679.9 ps before, and its energy at most 1.505 pJ, against 1.49
-pJ (its qualification table). On sky130A nothing changes.
+The cell is 14.86 × 18.78 µm, 279.1 µm², 2.9 % more than before commit
+5e67809eb, within the 321 µm² limit; the four tracks' 14.86 × 19.34 µm, 287.4
+µm²; the DAC comparator, which places the cell, 0.60 % larger. After layout its
+worst decision takes 691.2 ps, against 679.9 ps before, and its energy at most
+1.505 pJ, against 1.49 pJ (its qualification table). On sky130A nothing changes.
 
 ### Matched cuts
 
@@ -2312,10 +2317,10 @@ sky130A, 0.29, and its `m1` source stub, 0.26.
 
 So the layout passes, and lists no electromigration shortfall in
 `strongarm_exceptions.txtpb`. The test's pool simulates 90 transients a PDK,
-12.5 s of CPU each on sky130A before !253, most of it loading the models, and
-0.43 s on gf180mcuD. The test solves every time of the six activities' periods:
-39 s on gf180mcuD and 57 s on sky130A at a load of 7 to 14, 54 and 69 s at a
-suite's load near 40, so its size is medium (BUILD.bazel).
+12.5 s of CPU each on sky130A before commit 69ae9a662, most of it loading the
+models, and 0.43 s on gf180mcuD. The test solves every time of the six
+activities' periods: 39 s on gf180mcuD and 57 s on sky130A at a load of 7 to 14,
+54 and 69 s at a suite's load near 40, so its size is medium (BUILD.bazel).
 
 Over the same activities, the voltage test finds 26 items beyond their figures
 on gf180mcuD and 50 on sky130A, every one beyond them at 1.1 of the supply
@@ -2575,17 +2580,17 @@ places, so the sweep drew the quad at eight, beside the plain pair at eight:
 
 ## Layout findings
 
-Each is something the rows engine decided when it drew this block (!230 deleted
-it), what it costs this block, and whether a different decision would be better
-for every block (engine-bug), depends on the block's target (trade-off), needs
-something the engine wasn't told (intent), or can't be said in a picture
-(picture-vocabulary). A cost is that of the part of the layout the decision
-makes, measured by cutting that part out of the layout and extracting it again,
-or by taking its capacitance or resistance out of the extracted netlist: the
-spec's sequence of four decisions at the worst condition, on sky130A ss, 125 °C
-and a common mode of 0.5 (and where it differs, at ss, -40 °C and 0.8), and on
-gf180mcuD ss, 125 °C and 0.8. Distances between columns and pins are from centre
-to centre.
+Each is something the rows engine decided when it drew this block (commit
+6e86266a7 deleted it), what it costs this block, and whether a different
+decision would be better for every block (engine-bug), depends on the block's
+target (trade-off), needs something the engine wasn't told (intent), or can't be
+said in a picture (picture-vocabulary). A cost is that of the part of the layout
+the decision makes, measured by cutting that part out of the layout and
+extracting it again, or by taking its capacitance or resistance out of the
+extracted netlist: the spec's sequence of four decisions at the worst condition,
+on sky130A ss, 125 °C and a common mode of 0.5 (and where it differs, at ss, -40
+°C and 0.8), and on gf180mcuD ss, 125 °C and 0.8. Distances between columns and
+pins are from centre to centre.
 
 01. **The outputs' crossing above the top row puts each output's column beside
     the other's pin.** On each side of the axis, one output's pin (on the left,
@@ -2629,17 +2634,17 @@ to centre.
     too. *Decision:* which columns are pins: every port's, over every row, so
     that a parent's `connect` can join it at any height (the rows engine's
     decision "A net that crosses the axis has one pin", deleted with it in
-    !230). *Classification:* trade-off: the SAR logic would join the outputs
-    above the cell and the DAC the inputs below it, but another parent may want
-    them elsewhere, and only the parent knows. Since then the schematic declares
-    where a parent joins each port, and the parameters chose pins that reach
-    only that edge, which the block adopted, as the picture's pins reach now
-    (see "Pins"): each output had 3.86 rather than 4.78 fF on sky130A, the 3.86
-    fF that cutting the stretches out gave here, and 3.57 rather than 4.26 fF on
-    gf180mcuD (3.51 fF with the outputs' pins alone reaching the top, as here);
-    each input 3.11 rather than 4.01 fF on sky130A and 2.48 rather than 3.60 fF
-    on gf180mcuD; and the worst decision took 386 ps on sky130A, as here, and
-    695 ps on gf180mcuD.
+    Commit 6e86266a7). *Classification:* trade-off: the SAR logic would join the
+    outputs above the cell and the DAC the inputs below it, but another parent
+    may want them elsewhere, and only the parent knows. Since then the schematic
+    declares where a parent joins each port, and the parameters chose pins that
+    reach only that edge, which the block adopted, as the picture's pins reach
+    now (see "Pins"): each output had 3.86 rather than 4.78 fF on sky130A, the
+    3.86 fF that cutting the stretches out gave here, and 3.57 rather than 4.26
+    fF on gf180mcuD (3.51 fF with the outputs' pins alone reaching the top, as
+    here); each input 3.11 rather than 4.01 fF on sky130A and 2.48 rather than
+    3.60 fF on gf180mcuD; and the worst decision took 386 ps on sky130A, as
+    here, and 695 ps on gf180mcuD.
 03. **Nets that cross the axis cross above the top row.** In the picture wanted,
     the quad puts the inputs and the internal nodes on both sides of the axis,
     and each pair crosses on four tracks in the channel above the top row, the

@@ -1202,7 +1202,7 @@ fn refuses_a_shape_grown_past_64_bits_in_the_pythons_words() {
     // connectivity_test.py's
     // ExactTypesTest.test_the_facing_gaps_take_shapes_and_refuse_as_the_python_did,
     // its refusal of a shape that its layer's space grows past 64 bits, in
-    // the words that the live caller gives it (!1745's review;
+    // the words that the live caller gives it (commit 5305e9dc0;
     // connectivity_tests.rs's `the_facing_gaps_refuse_as_the_python_did`
     // holds the refusal's value): the rowless wire's m1, moved onto the 5
     // nm grid to end 107 nm short of the most that 64 bits hold, which

@@ -52,7 +52,7 @@ pub fn near(first: &[Rect], second: &[Rect], reach: i128) -> Vec<Vec<usize>> {
 /// `r`'s span, normalized: the box of an inverted rectangle, as
 /// `Rect::new` allows, by which a caller gives it to the sweep, or files it
 /// in an index of its own, as the predicates that read the original join
-/// it to the rectangles that cover its span (!1211's re-check). A predicate
+/// it to the rectangles that cover its span (commit 6ccc798ba). A predicate
 /// that holds of two rectangles, overlapping or touching, holds of their
 /// spans, so that the spans meet in every pair that the predicate takes.
 pub fn spanned(r: &Rect) -> Rect {
@@ -83,7 +83,7 @@ struct Active {
     /// The places' count, a power of two at least the ys'.
     size: usize,
     /// Each node's extents, densely, so that walking a node reads only
-    /// those that are active (!1205's re-check: a hash set's walk reads its
+    /// those that are active (commit a4469038c: a hash set's walk reads its
     /// capacity, which extents long gone left), with each one's slot in it.
     nodes: Vec<Vec<usize>>,
     slots: HashMap<(usize, usize), usize>,
@@ -203,7 +203,7 @@ pub fn counted(first: &[Rect], second: &[Rect], reach: i128) -> (Vec<(usize, usi
 /// as the sweep finds it, once, in no order, none kept: the steps that the
 /// sweep took, each box's start and end and each node walked. A caller
 /// that reduces the pairs as they come, a union or a tally, never holds them
-/// all where boxes that all meet make many (!1211's re-check).
+/// all where boxes that all meet make many (commit 6ccc798ba).
 pub fn each(
     first: &[Rect],
     second: &[Rect],
@@ -302,7 +302,7 @@ pub fn each_taking(
 /// query gives them again, the work bounded by the boxes and the queries,
 /// each a few lookups of trees of them, and the boxes taken, however much
 /// they overlap: where a sweep's pairs of boxes that all meet are every
-/// pair, a query here takes them all at once (!1211's re-check). Built
+/// pair, a query here takes them all at once (commit 6ccc798ba). Built
 /// and read by loops alone. Each box's coordinates as it is given, not
 /// inverted.
 ///
@@ -339,7 +339,7 @@ struct Tree {
 /// extents meet [y0, y1] are those, among the first whose lower ends are
 /// not past y1, whose upper ends are not below y0, each found by a walk
 /// down the tree, and a box taken leaves by its slot's None, apart from
-/// every coordinate, `i64::MIN` among them (!1211's re-check).
+/// every coordinate, `i64::MIN` among them (commit 6ccc798ba).
 #[derive(Default)]
 struct Extents {
     lows: Vec<i64>,

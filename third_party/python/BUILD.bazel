@@ -13,7 +13,7 @@ exports_files(["typecheck.bzl"])
 
 # The PyPI protobuf wheel carries the upb backend; protobuf's own Bazel target
 # is the pure-Python implementation, which dominated campaign merge and report
-# time, and protobuf_python_visibility.patch hides it from mic. The wheel's
+# time, and protobuf_python_visibility.patch hides it from Ledare. The wheel's
 # version must match the protobuf module's protoc.
 alias(
     name = "protobuf",

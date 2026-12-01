@@ -364,7 +364,7 @@ fn pitches(tech: &Tech, least: LeastRows, length: i64, contact: i64) -> Result<D
         put(&mut widths, layer, width);
     }
     // A gate's length is a declaration's, which may be any: past 64 bits,
-    // refused (!1494's review: a length of i64::MIN).
+    // refused (commit 33a6db512: a length of i64::MIN).
     let mut shared = plus(contact, times(2, contact_to_gate)?)?;
     for layer in &straps {
         let reach = plus(*at(&widths, layer)?, tech.drawn_space(layer, None, least)?)?;
@@ -1126,7 +1126,7 @@ pub fn mos_row(
         let group_x0 = x;
         for finger in 0..group.fingers {
             // A gate's length is a declaration's or a recorded cell's, which
-            // may be any: past 64 bits, refused (!1481's re-check).
+            // may be any: past 64 bits, refused (commit 3824282e1).
             let gx = x;
             let gate_x1 = plus(gx, group.length)?;
             shapes.push(Shape::new(

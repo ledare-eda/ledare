@@ -2884,7 +2884,7 @@ fn decided_point(c: &mut Constraints<Native>) -> Ordered<String, i64> {
 /// side, a and b, each from 0 to 1 and the first or the second side
 /// holding x short of it; the last's a under a budget that m fills, so
 /// that it takes b, the others' two under one budget of 2 each
-/// (the review of !946's model).
+/// (commit cf0522df1's model).
 fn crossings(count: usize) -> Constraints<Native> {
     let mut c = constraints(1, &[]);
     for v in ["x", "m"] {

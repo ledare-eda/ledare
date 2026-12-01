@@ -90,7 +90,7 @@ rules {
     intent { answer: "All" }
     technique { answer: "Has: `width` and via arrays" }
     check {
-      answer: "Has: `electromigration`, the standard cells\' tech LEF\'s limits at 90 °C, SkyWater giving none (sky130A.txtpb), and Ledare\'s estimates above 90 °C and of licon (estimates.md\'s step 5, !345); poly\'s: `poly_currents`, against Ledare\'s rough estimate from GF180MCU\'s PL.10, 1 mA per µm (`estimated_poly_currents`)"
+      answer: "Has: `electromigration`, the standard cells\' tech LEF\'s limits at 90 °C, SkyWater giving none (sky130A.txtpb), and Ledare\'s estimates above 90 °C and of licon (estimates.md\'s step 5, commit 9e5cdc518); poly\'s: `poly_currents`, against Ledare\'s rough estimate from GF180MCU\'s PL.10, 1 mA per µm (`estimated_poly_currents`)"
       refs { check: "electromigration" }
       refs { check: "poly_currents" }
     }
@@ -323,33 +323,33 @@ rules {
   id: "m1.X.1"
   source: "docs/proposals/done/pdk_rules.md:1224"
   whole {
-    chip: "The chip\'s: windows of 700 µm under waffle drops, which every block\'s box carries over its own fill (G30). By its own words it excludes every block: the largest, the DAC comparator, is 10,212.5 µm² on gf180mcuD (!317) and 4,727 µm² on sky130A (its golden\'s bounding box, 76.12 × 62.1 µm)"
+    chip: "The chip\'s: windows of 700 µm under waffle drops, which every block\'s box carries over its own fill (G30). By its own words it excludes every block: the largest, the DAC comparator, is 10,212.5 µm² on gf180mcuD (commit 5e67809eb) and 4,727 µm² on sky130A (its golden\'s bounding box, 76.12 × 62.1 µm)"
   }
-  source_sha256: "00ae984da42b261378773fb2ee88dcff7bc7534137ac2bad8c97759f969befa2"
+  source_sha256: "8ba3d31d0d5afb27b3368abe7538367df10511eb5ff6ac41a4a9ac8f5847790e"
 }
 rules {
   id: "m2.X.1"
   source: "docs/proposals/done/pdk_rules.md:1224"
   whole {
-    chip: "The chip\'s: windows of 700 µm under waffle drops, which every block\'s box carries over its own fill (G30). By its own words it excludes every block: the largest, the DAC comparator, is 10,212.5 µm² on gf180mcuD (!317) and 4,727 µm² on sky130A (its golden\'s bounding box, 76.12 × 62.1 µm)"
+    chip: "The chip\'s: windows of 700 µm under waffle drops, which every block\'s box carries over its own fill (G30). By its own words it excludes every block: the largest, the DAC comparator, is 10,212.5 µm² on gf180mcuD (commit 5e67809eb) and 4,727 µm² on sky130A (its golden\'s bounding box, 76.12 × 62.1 µm)"
   }
-  source_sha256: "00ae984da42b261378773fb2ee88dcff7bc7534137ac2bad8c97759f969befa2"
+  source_sha256: "8ba3d31d0d5afb27b3368abe7538367df10511eb5ff6ac41a4a9ac8f5847790e"
 }
 rules {
   id: "m3.X.1"
   source: "docs/proposals/done/pdk_rules.md:1224"
   whole {
-    chip: "The chip\'s: windows of 700 µm under waffle drops, which every block\'s box carries over its own fill (G30). By its own words it excludes every block: the largest, the DAC comparator, is 10,212.5 µm² on gf180mcuD (!317) and 4,727 µm² on sky130A (its golden\'s bounding box, 76.12 × 62.1 µm)"
+    chip: "The chip\'s: windows of 700 µm under waffle drops, which every block\'s box carries over its own fill (G30). By its own words it excludes every block: the largest, the DAC comparator, is 10,212.5 µm² on gf180mcuD (commit 5e67809eb) and 4,727 µm² on sky130A (its golden\'s bounding box, 76.12 × 62.1 µm)"
   }
-  source_sha256: "00ae984da42b261378773fb2ee88dcff7bc7534137ac2bad8c97759f969befa2"
+  source_sha256: "8ba3d31d0d5afb27b3368abe7538367df10511eb5ff6ac41a4a9ac8f5847790e"
 }
 rules {
   id: "m4.X.1"
   source: "docs/proposals/done/pdk_rules.md:1224"
   whole {
-    chip: "The chip\'s: windows of 700 µm under waffle drops, which every block\'s box carries over its own fill (G30). By its own words it excludes every block: the largest, the DAC comparator, is 10,212.5 µm² on gf180mcuD (!317) and 4,727 µm² on sky130A (its golden\'s bounding box, 76.12 × 62.1 µm)"
+    chip: "The chip\'s: windows of 700 µm under waffle drops, which every block\'s box carries over its own fill (G30). By its own words it excludes every block: the largest, the DAC comparator, is 10,212.5 µm² on gf180mcuD (commit 5e67809eb) and 4,727 µm² on sky130A (its golden\'s bounding box, 76.12 × 62.1 µm)"
   }
-  source_sha256: "00ae984da42b261378773fb2ee88dcff7bc7534137ac2bad8c97759f969befa2"
+  source_sha256: "8ba3d31d0d5afb27b3368abe7538367df10511eb5ff6ac41a4a9ac8f5847790e"
 }
 rules {
   id: "x.18"
@@ -458,12 +458,12 @@ rules {
     intent { answer: "All" }
     technique { answer: "Has: sizes and bias" }
     check {
-      answer: "Has: `voltages`, as `MODEL_VALIDITY` (decisions 3 and 11), in `Voltages: supply`, `Voltages: gate and channel`, `Voltages: junctions` and `Voltages: passives`. \\|V_GB\\|, which the ranges don\'t give: Has, against Ledare\'s estimate (estimates.md\'s step 3, !337)"
+      answer: "Has: `voltages`, as `MODEL_VALIDITY` (decisions 3 and 11), in `Voltages: supply`, `Voltages: gate and channel`, `Voltages: junctions` and `Voltages: passives`. \\|V_GB\\|, which the ranges don\'t give: Has, against Ledare\'s estimate (estimates.md\'s step 3, commit e63b4af53)"
       refs { check: "voltages" }
     }
     outcome { answer: "Has: the DC states and activities" }
   }
-  source_sha256: "8a8e455153fff48cb714d3d13e59bc4a115f3228b8b33fad6bb1dd45bc213e59"
+  source_sha256: "41cda48561079a52791fe2831f40eaf05c6982cfb42b20f8356e2fda44a0ee39"
 }
 rules {
   id: "res_high_po, current"
@@ -608,13 +608,13 @@ rules {
     intent { answer: "All" }
     technique { answer: "Has: tap rows, as for the tap distance" }
     check {
-      answer: "Has: `well_bias` and `tap_contacts` against Ledare\'s estimates, GF180MCU\'s LU.9, LU.10 and LU.7 (estimates.md\'s step 3, !337)"
+      answer: "Has: `well_bias` and `tap_contacts` against Ledare\'s estimates, GF180MCU\'s LU.9, LU.10 and LU.7 (estimates.md\'s step 3, commit e63b4af53)"
       refs { check: "tap_contacts" }
       refs { check: "well_bias" }
     }
     outcome { answer: "No: latch-up, as the legend\'s" }
   }
-  source_sha256: "e41c778e0e0e1015adf787cb9023dee3e6940b1440ca87665e6373a642887ea1"
+  source_sha256: "3b8cee867d8a2fb685a655e85849b5e2bc3fd977ea5600bf23947c9473ebfc1b"
 }
 rules {
   id: "m1.pd.2a"
@@ -12950,9 +12950,9 @@ rules {
 # the class that the circuit names rather than by layers, so nonrectangular
 # gates too (sky130A_signoff.txtpb). The descriptor's classes today are all
 # among the seven that the package's deck checks (sections/fet_bins.drc).
-# Since !399 that deck flags 100 um and more, as ngspice refuses a 100 um
-# finger: in the HSPICE compatibility that the descriptor selects, it keeps
-# a bin of a subcircuit's own models only below its most (subckt.c, line
+# Since commit 1f3f4d285 that deck flags 100 um and more, as ngspice refuses a
+# 100 um finger: in the HSPICE compatibility that the descriptor selects, it
+# keeps a bin of a subcircuit's own models only below its most (subckt.c, line
 # 706), though its binning alone would take a size at either end
 # (inpgmod.c, line 248).
 rules {

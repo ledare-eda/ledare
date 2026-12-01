@@ -360,7 +360,7 @@ pub fn landing_layers<'t>(
 /// which a landing never reads; and each layer and net's pieces filed by
 /// their spans (the room's `Near`), so that a landing reads the pieces
 /// about its line or its cut, where it scanned every piece of its layer and
-/// net (!1211's review).
+/// net (commit 6ccc798ba).
 #[derive(Debug, Default)]
 pub struct Drawn {
     pieces: HashMap<(String, String), Filed>,

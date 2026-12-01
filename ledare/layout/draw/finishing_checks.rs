@@ -1025,7 +1025,7 @@ impl Finishing<'_, '_> {
         let shapes = spacing_shapes(&flat.shapes);
         // The n-wells' nets by rectangle, as a dict of them keeps them: by
         // the first of a rectangle's place, its last net; found by an index,
-        // not a scan (Sol's review of !1310).
+        // not a scan (commit dacb8fe9f).
         let wells: Vec<(Rect, String)> = {
             let mut found: Vec<(Rect, String)> = Vec::new();
             let mut at: HashMap<Rect, usize> = HashMap::new();

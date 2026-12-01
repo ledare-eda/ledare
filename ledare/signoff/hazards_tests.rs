@@ -132,7 +132,7 @@ fn a_hazard_s_answer_is_the_last_member_its_bytes_set() {
 
 /// Every hazard's answer in the catalogue's order, the hazards' own; and a
 /// field's place by its declaration, not its tag, of two whose tags run
-/// out of that order (!1276's review).
+/// out of that order (commit 2ff38a464).
 #[test]
 fn the_answers_and_the_places_are_in_the_catalogue_s_order() {
     let answers: Vec<String> = answered(&[])

@@ -376,7 +376,7 @@ fn a_space_past_the_exact_bound_is_refused() {
     // Gaps of 67,117,698 and 11,586 nm at a space of 67,117,699 nm, past
     // 2^26 nm: the square is the space's less 1, so they'd join exactly,
     // where glibc's pow rounded their distance to the space and kept them
-    // apart (!1405's review). And two 1 nm squares 5.96e18 nm apart, under
+    // apart (commit 6873e8e68). And two 1 nm squares 5.96e18 nm apart, under
     // a space that glibc's pow and Apple's measured them on either side of
     // (the Apple-silicon Mac's run, 2026-11-27). Both are refused, as is
     // any space of 2^26 nm or more where two areas are compared, in words.

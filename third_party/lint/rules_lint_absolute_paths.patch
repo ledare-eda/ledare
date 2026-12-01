@@ -12,7 +12,7 @@ Source: aspect-build/rules_lint v2.9.0.
  
 -def _update_flag(flag):
 +def _update_flag(flag, msvc):
-+    # Patched by mic, as rules_lint's main does: where the toolchain doesn't
++    # Patched by Ledare, as rules_lint's main does: where the toolchain doesn't
 +    # target Windows, a flag that starts with "/" is no MSVC option but an
 +    # absolute path, such as the macOS SDK's libc++ headers after -cxx-isystem.
 +    if flag.startswith("/") and not msvc:

@@ -143,6 +143,9 @@ message RuleStep {
 }
 
 message BuiltPart {
+  reserved 2;
+
   string work = 1;
-  string mr = 2;
+  // Full SHA-1 of the commit that landed this work.
+  string commit = 3;
 }

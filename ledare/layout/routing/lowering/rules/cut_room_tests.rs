@@ -263,7 +263,7 @@ fn two_wherever_fits_finds_room_for_two() {
 /// that their cuts replace and other cuts.
 type Case = (Vec<Rect>, Vec<Rect>, Rect, Vec<Rect>);
 
-/// Cases that reviews of !310 found off their mirror images. Two ranges of
+/// Cases that reviews of commit 8995a488c found off their mirror images. Two ranges of
 /// one pair of shapes that tied, a grid step apart: a head, its track and
 /// the single cut.
 fn tied_ranges() -> Case {

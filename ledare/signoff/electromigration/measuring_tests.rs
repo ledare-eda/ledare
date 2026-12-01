@@ -2351,7 +2351,7 @@ fn python_round(value: f64, places: u32) -> f64 {
 }
 
 /// Python's `round` of ties to the even, where rounding away from nought
-/// differs (!1385's review), and of the rest to the nearest.
+/// differs (commit 3ff74820d), and of the rest to the nearest.
 #[test]
 fn python_s_round() {
     assert_eq!(python_round(0.0625, 3), 0.062);
@@ -2829,7 +2829,7 @@ fn rows_of<const N: usize>(rows: &[[f64; N]]) -> Vec<Vec<f64>> {
 /// rounded to a double (`test_what_base_solved_the_lu_solves`; its chain is
 /// `an_alternating_chain_as_base_solved_it`). The exact bound alone would
 /// pass node 4's potential, of an ampere into node 4, 0.19 V off at
-/// 138282.34 V, though farther than SciPy's from both (!1385's review).
+/// 138282.34 V, though farther than SciPy's from both (commit 3ff74820d).
 #[test]
 fn what_base_solved_the_lu_solves() {
     let edges = [(0, 1), (1, 2), (2, 3), (1, 3)];
@@ -2947,7 +2947,7 @@ fn a_long_chain_s_currents_are_exact() {
     let (cuts, sections, _, _) = solved.currents(&far, &[vec![1.0]]).expect("currents");
     assert_eq!((cuts.len(), sections.len()), (0, count));
     // Each a row of one column, finite and within the bound, as NumPy's
-    // maximum, which a NaN fails, held them (!1385's review).
+    // maximum, which a NaN fails, held them (commit 3ff74820d).
     for (k, row) in sections.iter().enumerate() {
         assert_eq!(row.len(), 1, "cross-section {k}");
         assert!(

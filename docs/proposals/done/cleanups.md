@@ -9,9 +9,9 @@ Status: done. The 27 steps written on 2026-11-23 from the entries of
 [framework_feedback.md](../framework_feedback.md) that asked for no new feature
 were built by 2026-11-24, but for two: A6, moving the aggregate suites to a
 package of their own, needed a second list of the blocks, so the suites were
-tagged `manual` in `//blocks` instead (!1125); and D5, a floor under every
-device's current, could tip a net's balance near its tolerance, and every fix
-needed more than a cleanup (!1142, closed). Git keeps the steps.
+tagged `manual` in `//blocks` instead (commit 197c9ee68); and D5, a floor under
+every device's current, could tip a net's balance near its tolerance, and every
+fix needed more than a cleanup. Git keeps the steps.
 
 ## What belongs here
 

@@ -7,21 +7,26 @@ SPDX-License-Identifier: Apache-2.0
 
 Status: done, but for D8, which the user deferred. D0 to D7 and D9 to D11 are
 built for the layers and devices that Ledare draws ([Steps](#steps)): D0,
-Ledare's fixes (!350, !353, !356); D1, the package's skeleton and its own
-sky130A deck's first 13 rules (!351, !355), with the agents' guidance for
-changing the package (!375); D2, the ledgers read in full and their coverage
-documents (!352, !354, !357); D3, the rest of SKY130's (!359, !383); D4,
-GF180MCU's (!360, !384); D5, the fixtures of the rules that the PDKs' decks are
-relied on for (!362, !365, !397); D6, Magic's DRC taken over and retired on
-sky130A (!363); D7, pdk_rules.md's geometric later steps (!359, !360, !366,
-!385, !397); D9, the remaining geometric cases of what Ledare draws (!392,
-!393); D10, the antenna rules (!394, !396); and D11, the ledger's data that the
-index's exceptions rest on (!389). Beside them, !358 read GF's labelled markers,
-!364 gave the ledger's needs their schema, and the !369 to !374 chain finished
-D2, pinning the published sources with the ledgers' completeness test and
-indexing the PDKs' rules against the ledgers, finished D1, restricting Ledare's
-visibility and running Ledare's DRC through the package's decks, recorded the
-package's decisions and gave guidelines a sign-off apart from rules.
+Ledare's fixes (commit 2ce6a028c, commit 29c9802b7, commit a6e3f2544); D1, the
+package's skeleton and its own sky130A deck's first 13 rules (commit fb1238c04,
+commit b944e2ad1), with the agents' guidance for changing the package (commit
+beea6b369); D2, the ledgers read in full and their coverage documents (commit
+1231f43ac, commit 7be0b9bd0, commit f1125e651); D3, the rest of SKY130's (commit
+4b792df84, commit 9201457f6); D4, GF180MCU's (commit 459b8d310, commit
+dc0b6c0e0); D5, the fixtures of the rules that the PDKs' decks are relied on for
+(commit a7640186c, commit ce2e81023, commit 834dfd3b0); D6, Magic's DRC taken
+over and retired on sky130A (commit 585c40a3f); D7, pdk_rules.md's geometric
+later steps (commit 4b792df84, commit 459b8d310, commit 2e2e11f62, Commit
+9e7995de2, commit 834dfd3b0); D9, the remaining geometric cases of what Ledare
+draws (commit 37a190a52, Commit 00cb875c1); D10, the antenna rules (commit
+0dac9f3a6, commit 5e87b6659); and D11, the ledger's data that the index's
+exceptions rest on (commit ec4aec4a5). Beside them, commit 9ad33480f read GF's
+labelled markers, Commit 0946950ee gave the ledger's needs their schema, and the
+commit b90bf30ab to commit 1c2a367d5 chain finished D2, pinning the published
+sources with the ledgers' completeness test and indexing the PDKs' rules against
+the ledgers, finished D1, restricting Ledare's visibility and running Ledare's
+DRC through the package's decks, recorded the package's decisions and gave
+guidelines a sign-off apart from rules.
 
 D8, the decks' bugs reported upstream, is deferred by the user's decision below.
 What it would report is recorded in `third_party/drc/upstream_bugs.txtpb`, none
@@ -85,15 +90,16 @@ We read these as the proposal's scope:
 - D8 waits.
 
 The user's 2026-11-03 guideline direction ([Steps](#steps), after D11)
-superseded draft !361's DMF.5 gating-rule approach; !361 is closed. !366 built
+superseded the draft that treated DMF.5 as a gating rule. Commit 2e2e11f62 built
 separate guideline decks, labelled by purpose, with ledger kinds, purpose
-attributions and separate report totals for rules and guidelines. !374 (I5)
-separates Guidelines from Rules in Ledare's sign-off table: a guideline is on by
-default, and a block declines one by its ID, with a reason and a pin of each
-output's findings' count. !367 split merged-layer guideline categories by
-checked layer or cut and conductor pair. !368 made SKY130's 21 NC-flagged
-entries guidelines, its 41 in all; SkyWater's key says "Rule not checked by DRC.
-It should be used as a guideline only."
+attributions and separate report totals for rules and guidelines. Commit
+1c2a367d5 (I5) separates Guidelines from Rules in Ledare's sign-off table: a
+guideline is on by default, and a block declines one by its ID, with a reason
+and a pin of each output's findings' count. Commit 2fefead21 split merged-layer
+guideline categories by checked layer or cut and conductor pair. Commit
+ebbba45ac made SKY130's 21 NC-flagged entries guidelines, its 41 in all;
+SkyWater's key says "Rule not checked by DRC. It should be used as a guideline
+only."
 
 This proposal takes up [pdk_rules.md](pdk_rules.md)'s decision 3 alternative, "a
 comparison of every rule of both manuals with the open decks' code", and amends
@@ -1255,9 +1261,9 @@ D1 are the narrow slice that bears on the end-to-end goal; the rest can wait for
 it. D9 to D11, about six more, take the rows that Ledare's index had answered
 unchecked; D11 follows D3 and D4.
 
-00. **D0, fixes in Ledare that don't wait for the package** (built, !350, !353
-    and !356: three merge requests, each measuring its cost first and updating
-    the golden hashes that it changes):
+00. **D0, fixes in Ledare that don't wait for the package** (built, commit
+    2ce6a028c, commit 29c9802b7 and commit a6e3f2544: three merge requests, each
+    measuring its cost first and updating the golden hashes that it changes):
 
     - the rows' PSDM kept 0.11 µm from every gate contact, its own row's and its
       neighbours', a rule of the descriptor's that `stacking._implants` reads
@@ -1269,11 +1275,12 @@ unchecked; D11 follows D3 and D4.
       MiM's top plate's edges, by the lowering and by a block's own routes, as
       its met3 is (capm.10), and rc_lowpass's vss rerouted.
 
-01. **D1, the package's skeleton and its first rules** (built: !351 and !355,
-    with Ledare's visibility and its DRC through the package in !370 and !371,
-    and CLAUDE.md's guidance in !375): `drc/`, its report, its runner, DRC's
-    runners and the decks' settings moved from Ledare, Ledare's DRC calling it,
-    and the entries that this revises
+01. **D1, the package's skeleton and its first rules** (built: commit fb1238c04
+    and commit b944e2ad1, with Ledare's visibility and its DRC through the
+    package in commit 2433ca163 and commit ef56b36c8, and CLAUDE.md's guidance
+    in commit beea6b369): `drc/`, its report, its runner, DRC's runners and the
+    decks' settings moved from Ledare, Ledare's DRC calling it, and the entries
+    that this revises
     ([What it respects, and what it revisits](#what-it-respects-and-what-it-revisits));
     its README, its docs and its independence test, and `ledare`'s visibility
     restricted to `//ledare:users` ([What it is](#what-it-is)); and, the user's
@@ -1283,15 +1290,16 @@ unchecked; D11 follows D3 and D4.
     placement reach (licon.9, licon.2c, npc.5, poly.9, capm.10, capm.6, m1.3a,
     m2.3a, m3.3c, m4.5a, n/psd.7, n/psd.8, rpm.6), each with its two fixtures;
     the other two, capm.12 and poly.X.1, waited for a figure: poly.X.1 came in
-    D3 (!359), by the pinned models' bins
-    (third_party/drc/sky130A/sections/fet_bins.drc), and capm.12 in D9 (!393),
-    at 900 um2. With it, a bound in Ledare's capacitor class on a MiM's aspect
-    ratio, 20, which the drawing reads, so that a search can't reach what the
-    deck would fail.
+    D3 (commit 4b792df84), by the pinned models' bins
+    (third_party/drc/sky130A/sections/fet_bins.drc), and capm.12 in D9 (commit
+    00cb875c1), at 900 um2. With it, a bound in Ledare's capacitor class on a
+    MiM's aspect ratio, 20, which the drawing reads, so that a search can't
+    reach what the deck would fail.
 
 02. **D2, the ledger complete, its documents, and Ledare's coverage shown
-    complete** (built: !352, !354 and !357, with the pinned sources and the
-    ledgers' completeness test in !369, and the index's rows and test in !372):
+    complete** (built: commit 1231f43ac, commit 7be0b9bd0 and commit f1125e651,
+    with the pinned sources and the ledgers' completeness test in commit
+    b90bf30ab, and the index's rows and test in commit ef4862937):
 
     - the ledger, its test and each PDK's `coverage.md`: the parsers, the pins
       and the sweep of every source, moved from pdk_rules.md's step 1 if it has
@@ -1307,48 +1315,52 @@ unchecked; D11 follows D3 and D4.
       ledger has as neither `full` nor `not_applicable`, with the `not_yet` rows
       that D3 and D4 answer, and its test as Ledare's coverage test.
 
-03. **D3, the rest of SKY130's** (built, !359 and !383): the 33 other rules that
-    no deck checks in full and that Ledare's drawing holds today, each with its
-    fixtures, each with its index row's `not_yet` removed; poly.X.1, if the
-    models' bins give a basis, as built for rectangular gates by their layers (a
-    device's W and L by the class that its circuit names is pdk_rules.md's G27,
-    by decision 3). x.22 stays `not_coded` in the ledger, which pdk_rules.md's
-    index answers by `Layout.finish`.
+03. **D3, the rest of SKY130's** (built, commit 4b792df84 and commit 9201457f6):
+    the 33 other rules that no deck checks in full and that Ledare's drawing
+    holds today, each with its fixtures, each with its index row's `not_yet`
+    removed; poly.X.1, if the models' bins give a basis, as built for
+    rectangular gates by their layers (a device's W and L by the class that its
+    circuit names is pdk_rules.md's G27, by decision 3). x.22 stays `not_coded`
+    in the ledger, which pdk_rules.md's index answers by `Layout.finish`.
 
-04. **D4, GF180MCU's** (built, !360 and !384): its own deck and guideline
-    sections answer the remaining cases in the index, with tested geometry or a
-    named partial remainder. No D4 `not_yet` answer remains.
+04. **D4, GF180MCU's** (built, commit 459b8d310 and commit dc0b6c0e0): its own
+    deck and guideline sections answer the remaining cases in the index, with
+    tested geometry or a named partial remainder. No D4 `not_yet` answer
+    remains.
 
 05. **D5, a fixture for every rule that the ledger says a PDK's deck checks, of
-    those that apply to what Ledare draws** (built, !362, !365 and !397): the
-    drawn-layer rules have breaking and meeting fixtures. The ledger's other
-    `full` and `partial` rules get theirs when a step answers again the index's
-    rows of not applying that held them ([Decisions](#decisions), 5).
+    those that apply to what Ledare draws** (built, commit a7640186c, commit
+    ce2e81023 and commit 834dfd3b0): the drawn-layer rules have breaking and
+    meeting fixtures. The ledger's other `full` and `partial` rules get theirs
+    when a step answers again the index's rows of not applying that held them
+    ([Decisions](#decisions), 5).
 
-06. **D6, Magic's DRC taken over on sky130A** (built, !363): the 30 rules that
-    Magic alone checks in full, its share of the two that the decks check only
-    together (x.2, licon.6), and its part of the 19 of the 21 checked in part
-    that it holds a part of, coded in the package's deck, their fixtures
+06. **D6, Magic's DRC taken over on sky130A** (built, commit 585c40a3f): the 30
+    rules that Magic alone checks in full, its share of the two that the decks
+    check only together (x.2, licon.6), and its part of the 19 of the 21 checked
+    in part that it holds a part of, coded in the package's deck, their fixtures
     passing; then Magic's `drc(full)` no longer run for sign-off, and the
     entries on its mask hints and their patch retired ([Decisions](#decisions),
     8).
 
 07. **D7, pdk_rules.md's geometric later steps**, built: the checks of G1, G14,
-    G24 and G26 in the package's decks (!359, !360, !366, !385, !397); G23's
-    drawing is D0's and its check D1's, and G25's check D1's. G16's of NDMY over
-    a MIM's bottom plate, first named here, is no rule of the package's, as no
-    published requirement asks for one; G16 holds it with the stated areas. G3's
-    check and G16's read a block's statement, and are pdk_rules.md's, Ledare's
+    G24 and G26 in the package's decks (commit 4b792df84, commit 459b8d310,
+    commit 2e2e11f62, commit 9e7995de2, commit 834dfd3b0); G23's drawing is D0's
+    and its check D1's, and G25's check D1's. G16's of NDMY over a MIM's bottom
+    plate, first named here, is no rule of the package's, as no published
+    requirement asks for one; G16 holds it with the stated areas. G3's check and
+    G16's read a block's statement, and are pdk_rules.md's, Ledare's
     ([Decisions](#decisions), 4, as revised on 2026-11-04).
 
 08. **D8, the decks' bugs reported upstream**, deferred by the user on
     2026-11-04: "Also, let's defer D8 for now." ([Decisions](#decisions), 9).
 
-09. **D9, the remaining geometric cases of what Ledare draws** (built, !392 for
-    gf180mcuD and !393 for sky130A), from the rows that the index answered
-    unchecked ([The rows answered unchecked](#the-rows-answered-unchecked)),
-    each with its fixtures, each index row's `not_yet` removed as the package
-    codes its case or shows a coded rule of a stricter figure to hold it:
+09. **D9, the remaining geometric cases of what Ledare draws** (built, commit
+    37a190a52 for gf180mcuD and commit 00cb875c1 for sky130A), from the rows
+    that the index answered unchecked
+    ([The rows answered unchecked](#the-rows-answered-unchecked)), each with its
+    fixtures, each index row's `not_yet` removed as the package codes its case
+    or shows a coded rule of a stricter figure to hold it:
 
     - SKY130's criteria page (assumptions.rst), dimensions that no deck's
       predicate holds at their figures and scopes: MINPWWID (line 49), MINFWR
@@ -1375,8 +1387,8 @@ unchecked; D11 follows D3 and D4.
       owns those two answers.
 
 10. **D10, the antenna rules where the configured checks fall short** (built,
-    !394 for gf180mcuD and !396 for sky130A), in the package's own decks, as
-    GF180MCU's deck codes its antenna rules in KLayout:
+    Commit 0dac9f3a6 for gf180mcuD and commit 5e87b6659 for sky130A), in the
+    package's own decks, as GF180MCU's deck codes its antenna rules in KLayout:
 
     - SKY130 (15 cases: Table Ig's records 5 to 18,
       `docs/rules/antenna/table-Ig-antenna-rules-s8p12.csv`, and antenna.rst's
@@ -1396,7 +1408,7 @@ unchecked; D11 follows D3 and D4.
       nine declarations to the new outputs. Magic's different metal figures are
       extraction-stack heights; its Via1 3/18 is a tech-file error. Neither is
       an additional antenna rule. G15 owns a diode's reverse bias and Ledare's
-      antenna-diode technique. The SKY130 part is built in !396;
+      antenna-diode technique. The SKY130 part is built in commit 5e87b6659;
     - GF180MCU (13 cases): the deck's ratio helper credits a connected n-well's
       area where ANT.16 credits every directly connected COMP, including taps
       (ANT.2 to ANT.12 and ANT.16, `27_ANTENNA1_66.csv` and
@@ -1405,21 +1417,22 @@ unchecked; D11 follows D3 and D4.
       bottom-plate net. The own deck checks physical Via4 and Metal5 nets while
       excluding PDK-reported ratios. MIMTM.10 and MIMTM.4 make ANT.15
       unbreakable on a physical variant-D top plate. The GF part is built in
-      !394. The repository's patches of the deck (!454) have since fixed the
-      credit and the plate stages, replacing the own deck's antenna checks and
-      the unchecked cases of the PDK short's false positives. With !394 and !396
-      merged, D10 has no remaining index row.
+      Commit 0dac9f3a6. The repository's patches of the deck (commit 80aceb178)
+      have since fixed the credit and the plate stages, replacing the own deck's
+      antenna checks and the unchecked cases of the PDK short's false positives.
+      With commit 0dac9f3a6 and commit 5e87b6659 merged, D10 has no remaining
+      index row.
 
 11. **D11, the ledger's data that the index's exceptions rest on** (built,
-    !389). At the base, 59 cases and 4 rows of guidance concerned layers or
-    devices Ledare cannot draw, while the ledger's needs did not name them. The
-    index had 41 sky130A and 22 gf180mcuD `not_yet: "D11"` case rows, four
-    paired with guidance rows answered unchecked. The step corrected the ledger,
-    added case-level needs to rules.proto, and made the index answer these rows
-    absent, but for gf180mcuD's 2K and 3K HRS cases: their layers are the 1K
-    HRS's, and only the class tells them apart, so they waited for G27, whose
-    LVS part (!417) answers them by `lvs`, as it does the 1K's case. The
-    ledger's needs now name:
+    Commit ec4aec4a5). At the base, 59 cases and 4 rows of guidance concerned
+    layers or devices Ledare cannot draw, while the ledger's needs did not name
+    them. The index had 41 sky130A and 22 gf180mcuD `not_yet: "D11"` case rows,
+    four paired with guidance rows answered unchecked. The step corrected the
+    ledger, added case-level needs to rules.proto, and made the index answer
+    these rows absent, but for gf180mcuD's 2K and 3K HRS cases: their layers are
+    the 1K HRS's, and only the class tells them apart, so they waited for G27,
+    whose LVS part (commit b3a62ae11) answers them by `lvs`, as it does the 1K's
+    case. The ledger's needs now name:
 
     - a rule's layer or device class that its words or tables define and its
       needs leave out: hvi (75/20) for 16 of hv.rst's requirements, where it
@@ -1489,18 +1502,18 @@ and then:
 Option 2 makes a guideline on by default: a finding fails the block unless the
 block declines that guideline, with a reason. A declined guideline is rated Not
 OK with that reason in a Guidelines part of the sign-off table, apart from
-rules. !366 built the package's separate guideline decks, labelled by purpose;
-the reports count rule violations and guideline findings separately. DMF.5 is a
-partial guideline-deck check there, and draft !361 is closed. I5 adds Ledare's
-separate sign-off. This revisits signoff.md's decision 5, which made a guideline
-with a figure fail like a rule; I5 records the revised decision in
-verification.md. Where G13 draws DMF.5's end pads, Ledare's sign-off rates a
-DMF.5 finding on a landing that Ledare generated Not OK with the blocker that
-the end-pad pass recorded at its cut, room not allowing a pad or the pad left
-out to keep a mirrored pair alike, and doesn't fail the block for it; one at a
-cut where the pass recorded no blocker fails, as a difference between Ledare's
-reading of DMF.5 and the deck's (decisions/verification.md, "G13's check reads
-the finished cell apart from the width pass, ...").
+rules. Commit 2e2e11f62 built the package's separate guideline decks, labelled
+by purpose; the reports count rule violations and guideline findings separately.
+DMF.5 is a partial guideline-deck check there. I5 adds Ledare's separate
+sign-off. This revisits signoff.md's decision 5, which made a guideline with a
+figure fail like a rule; I5 records the revised decision in verification.md.
+Where G13 draws DMF.5's end pads, Ledare's sign-off rates a DMF.5 finding on a
+landing that Ledare generated Not OK with the blocker that the end-pad pass
+recorded at its cut, room not allowing a pad or the pad left out to keep a
+mirrored pair alike, and doesn't fail the block for it; one at a cut where the
+pass recorded no blocker fails, as a difference between Ledare's reading of
+DMF.5 and the deck's (decisions/verification.md, "G13's check reads the finished
+cell apart from the width pass, ...").
 
 ## Decisions
 
@@ -1581,15 +1594,15 @@ good." On 2026-11-04 the user revised 3, and deferred D8, which 9 describes.
     the same IDs, each with a parser of the same manuals). The built split is
     the package's complete-ID ledger and Ledare's per-case coverage index. The
     user's D7 direction was: "Your suggestions for D7 sound good, please go
-    ahead". !360 built G1's straight-gate check, G14's shape checks and G26's
-    nearest-side checks, and no G16 rule, as none asks for NDMY over a MIM; !359
-    built G24. G3, G16 and DFM.11 remained open, the first two Ledare's; G16 is
-    built since, Ledare's alone. Draft !361 treated DMF.5 as a gating rule; the
-    2026-11-03 guideline direction above replaced that approach. !366 built the
-    separate guideline decks, moved PL.3b and the SH.\* checks there, and added
-    DMF.5's geometric part as a guideline; !361 is closed. It also moved
-    SKY130's m2.3c there. I5 adds the separate Ledare sign-off for their
-    findings.
+    ahead". Commit 459b8d310 built G1's straight-gate check, G14's shape checks
+    and G26's nearest-side checks, and no G16 rule, as none asks for NDMY over a
+    MIM; commit 4b792df84 built G24. G3, G16 and DFM.11 remained open, the first
+    two Ledare's; G16 is built since, Ledare's alone. The earlier draft treated
+    DMF.5 as a gating rule; the 2026-11-03 guideline direction above replaced
+    that approach. Commit 2e2e11f62 built the separate guideline decks, moved
+    PL.3b and the SH.\* checks there, and added DMF.5's geometric part as a
+    guideline. It also moved SKY130's m2.3c there. I5 adds the separate Ledare
+    sign-off for their findings.
 05. **Its fixtures.** *Recommended:* two per rule of its own deck, written with
     gdstk in its tests, one that breaks the rule, which only its deck reports,
     and one that meets it, which every deck passes; later (D5), two per rule
@@ -1606,9 +1619,9 @@ good." On 2026-11-04 the user revised 3, and deferred D8, which 9 describes.
     refined this on 2026-11-02: "Yeah, it seems potentially a bit weak to have
     just two unit tests for every rule", then "I think it would make sense to
     use judgement per rule about how the test coverage should be designed." GF's
-    D5 fixtures landed in !362; SKY130's D5 landed in !365. The fixture count
-    follows each rule's needed cases. The fixed two-per-rule minimum proposed
-    above is superseded.
+    D5 fixtures landed in commit a7640186c; SKY130's D5 landed in commit
+    ce2e81023. The fixture count follows each rule's needed cases. The fixed
+    two-per-rule minimum proposed above is superseded.
 06. **Which rules its deck codes.** *Recommended:* every rule that applies and
     that no PDK deck checks in full, of what they miss alone, those that
     Ledare's layouts break or that a block's parameters or placement reach first
@@ -1632,10 +1645,11 @@ good." On 2026-11-04 the user revised 3, and deferred D8, which 9 describes.
     G23), and is what the PDK's generator draws for this resistor; the package's
     deck codes poly.9 by its words. *Alternative:* 0.46 µm, licon.2c and npc.5
     met, poly.9 read as Magic and the generic resistor's generator read it (0.02
-    µm a gap saved). D0 built the 0.48 µm strips in !356. The user authorised
-    D0's fixes: "I approve merging !349 and !350, please do that and then
-    proceed with D0's other fixes". !353 built capm.10 and rc_lowpass's move,
-    and capm.6 uses the bound of 20. This records that work alone.
+    µm a gap saved). D0 built the 0.48 µm strips in commit a6e3f2544. The user
+    authorised D0's fixes: "I approve merging commit ed88529ac and commit
+    2ce6a028c, please do that and then proceed with D0's other fixes". Commit
+    29c9802b7 built capm.10 and rc_lowpass's move, and capm.6 uses the bound of
+    20\. This records that work alone.
 08. **Magic's DRC on sky130A.** *Recommended:* retired from sign-off once the
     package's deck codes what Magic alone checks, the 30 rules in full, its
     share of the two that the decks check together, and its part of the 19 of
@@ -1646,11 +1660,11 @@ good." On 2026-11-04 the user revised 3, and deferred D8, which 9 describes.
     reading of the rules that costs little to run, and whose bugs and contact
     model the package's fixtures would show anyway). The user confirmed on
     2026-11-02: "I can confirm decision 8 already now. Moving away from Magic is
-    a good thing imo." D6 in !363 retired `drc(full)` from the package's SKY130
-    configuration and mapped 275 declarations, rather than only the 30 full
-    rules estimated above. Magic still performs extraction and LVS. D10
-    subsequently retired its antenna check after reproducing the pAntennaShort
-    false positive.
+    a good thing imo." D6 in commit 585c40a3f retired `drc(full)` from the
+    package's SKY130 configuration and mapped 275 declarations, rather than only
+    the 30 full rules estimated above. Magic still performs extraction and LVS.
+    D10 subsequently retired its antenna check after reproducing the
+    pAntennaShort false positive.
 09. **The decks' bugs.** *Recommended:* the package patches none of the PDK's
     decks and checks what they miss; each bug that a fixture shows is reported
     to the deck's upstream project, the fixture as its reproducer, if and when
@@ -1664,10 +1678,11 @@ good." On 2026-11-04 the user revised 3, and deferred D8, which 9 describes.
     `third_party/drc/upstream_bugs.txtpb`. Nothing has been sent upstream. The
     user deferred D8 on 2026-11-04: "Also, let's defer D8 for now." The
     package's decisions since allow a patch that fixes a reproduced bug in an
-    LVS deck's comparison (!433), or in a DRC deck's check whose right answer
-    the PDK's own sources establish (!454), the finding recording it as its
-    workaround (third_party/drc/docs/decisions.md, "The package adds no patch
-    and runs decks and tools as pinned, but for a patch ...").
+    LVS deck's comparison (commit d1d65aa7a), or in a DRC deck's check whose
+    right answer the PDK's own sources establish (commit 80aceb178), the finding
+    recording it as its workaround (third_party/drc/docs/decisions.md, "The
+    package adds no patch and runs decks and tools as pinned, but for a patch
+    ...").
 10. **sky130A's MiM rules, which SkyWater publishes as N/A.** The periphery
     rules' capm section is written for capm on met2, every figure N/A, and
     errors.csv has no capm.\* check; the decks hold sky130A's MiM on met3 at
@@ -1684,7 +1699,7 @@ good." On 2026-11-04 the user revised 3, and deferred D8, which 9 describes.
     moves either way); capm's rules left to the decks, unread further, as N/A
     (no capm.10, capm.6 or capm.12, and the decks' figures standing without a
     source). The same D0 authorisation quoted under decision 7 covers this work:
-    !353 built capm.10 and rc_lowpass, with capm.6 bounded at 20.
+    Commit 29c9802b7 built capm.10 and rc_lowpass, with capm.6 bounded at 20.
 11. **A complete ledger, and Ledare's coverage shown complete, rule by rule, in
     Ledare.** Decided: the user, on 2026-11-02, "I think it would also be good
     if the ledger in drc/ is actually complete, as in includes all of the rules
@@ -1706,10 +1721,10 @@ good." On 2026-11-04 the user revised 3, and deferred D8, which 9 describes.
     reason (fewer rows, but an exception could cover a rule that it shouldn't,
     and the rule set rarely changes); the completeness check in the package,
     with a format of a user's checks and exceptions (one logic for every user,
-    where completeness can differ between them). !364 built the ledger's strict
-    needs: all-of requirements, any-of groups, and exemption contexts outside
-    needs. Ledare's index applies those requirements to its descriptor without
-    treating exemptions as prerequisites.
+    where completeness can differ between them). Commit 0946950ee built the
+    ledger's strict needs: all-of requirements, any-of groups, and exemption
+    contexts outside needs. Ledare's index applies those requirements to its
+    descriptor without treating exemptions as prerequisites.
 
 ## What it leaves out
 

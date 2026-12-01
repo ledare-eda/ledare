@@ -698,7 +698,7 @@ fn a_side_wider_than_64_bits_is_refused_as_an_overflow() {
 /// Contacts 1,000 nm square 1,001 nm apart less, on a grid of 1 nm: of a
 /// ring whose top holds contacts in a region 1 nm wide at 2^63 - 201, the
 /// first contact's edge passes 64 bits, which the last's doesn't show; an
-/// OverflowError, where the drawing's arithmetic panicked (!1269's
+/// OverflowError, where the drawing's arithmetic panicked (commit 4eb6293ae's
 /// re-check).
 #[test]
 fn a_negative_pitchs_first_contact_past_64_bits_is_refused() {

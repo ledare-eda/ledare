@@ -15,7 +15,7 @@
 # 1.10.0 and 1.11.0 find with presolve, and all of them without.
 cases {
   why: "A tie-break of the folded cascode's first lowering with equal "
-       "coverage, at !324's head (428cc3a9): a reaching junction's pull, "
+       "coverage, at commit 74cea75a0's head (428cc3a9): a reaching junction's pull, "
        "$reach.folded_cascode.half_turn.1.end.O+4.pc3.end.X+5.pc0. HiGHS "
        "1.8.0 called its rows infeasible with presolve and without, at its "
        "own seed, though the point before it met them, and found the point "
@@ -1109,7 +1109,7 @@ cases {
 }
 cases {
   why: "A tie-break of the folded cascode's lowering with two cuts on the "
-       "final rows, at !325's head (c08a0a98), the slowest of its ten slow "
+       "final rows, at commit 725557e22's head (c08a0a98), the slowest of its ten slow "
        "ones: the y of a terminal of the NMOS cascodes' row, "
        "ncas.f1.sd.15.y. HiGHS 1.8.0's presolve called it infeasible in "
        "milliseconds, though the point before it met its rows, and so it "

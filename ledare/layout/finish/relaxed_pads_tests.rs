@@ -319,7 +319,7 @@ fn a_pad_whose_corner_meets_its_nets_metal_goes_without() {
 /// Two cuts on one rectangle but for `relaxed_strip`, which `_shape_key`
 /// ties, come in the order in which they were first decided, as Python's
 /// dict kept them, however often the rounds run, in either order given
-/// (!1203's review).
+/// (commit 3005a3253).
 #[test]
 fn ends_that_tie_come_in_the_order_decided() {
     let gf = gf();
@@ -352,7 +352,7 @@ fn ends_that_tie_come_in_the_order_decided() {
 
 /// A matched member's nets are a set: a pad's lookup among them is one,
 /// however many nets the member has, where a list of them made N pads
-/// against an N-net member quadratic (!1203's review); and the pairs of
+/// against an N-net member quadratic (commit 3005a3253); and the pairs of
 /// the proposals' shapes are each given once, none kept.
 #[test]
 fn a_matched_members_nets_are_looked_up_once_a_pad() {
@@ -398,7 +398,7 @@ fn a_matched_members_nets_are_looked_up_once_a_pad() {
 
 /// Withdrawn pads on one layer across the N nets of one matched group, a
 /// member each: the group's pads on the layer are looked up once, N
-/// lookups, where every pad visited looked them all up again, N² (!1203's
+/// lookups, where every pad visited looked them all up again, N² (commit 3005a3253's
 /// re-check), and every pad is tied.
 #[test]
 fn a_matched_groups_pads_on_a_layer_are_looked_up_once() {
@@ -474,7 +474,7 @@ impl Candidates<Infallible> for Whole {
 /// 500 via1 cuts of one net, each on an m1 shape of its own and at the end
 /// of a narrow m2 line of its own: each cut's reading inspects, in the
 /// index, the shapes about it and the components at it, a few, not the
-/// net's 1,500 at each (!1203's re-check), and at least its own; and the
+/// net's 1,500 at each (commit 3005a3253), and at least its own; and the
 /// rounds answer as they did among the whole net, under both readings.
 #[test]
 fn a_nets_separate_vias_read_their_own_metal() {
@@ -535,7 +535,7 @@ fn a_nets_separate_vias_read_their_own_metal() {
 /// its net at its place: the end pads read the components of m1 and m2,
 /// the guideline's conductors at via1, and so build those alone, never
 /// via1's, whose coincident shapes would each be compared with every
-/// other, 2,000,000 (!1211's review); the enclosures build none.
+/// other, 2,000,000 (commit 6ccc798ba); the enclosures build none.
 #[test]
 fn components_are_built_for_the_conductors_asked_alone() {
     let gf = gf();
@@ -566,7 +566,7 @@ fn components_are_built_for_the_conductors_asked_alone() {
 /// a conductor that the end pads ask for: their first reading of its
 /// components builds them of the sweep's pairs, the 500 one box to it, a
 /// few steps a shape, where adding each to the index's components compared
-/// it with every coincident one, 250,501 in all (!1211's re-check); and the
+/// it with every coincident one, 250,501 in all (commit 6ccc798ba); and the
 /// rounds answer as the whole net's reading does.
 #[test]
 fn coincident_shapes_build_their_components_in_a_few_steps_each() {
@@ -604,7 +604,7 @@ fn coincident_shapes_build_their_components_in_a_few_steps_each() {
 /// which the bridge joins to the first, as the touch predicate reads it:
 /// the end pads read the three as one component, as the whole net's
 /// reading does, and pad nothing, where a component of the line alone
-/// asked a pad (!1211's re-check).
+/// asked a pad (commit 6ccc798ba).
 #[test]
 fn an_inverted_bridge_joins_as_the_whole_net_reads() {
     let gf = gf();
@@ -642,7 +642,7 @@ fn an_inverted_bridge_joins_as_the_whole_net_reads() {
 /// A MIM capacitor's array of cuts between its plates, one net: the
 /// reading of the landings at each cut takes the net's shapes on its
 /// landing conductors by their index, not the net's thousands of cuts at
-/// each (!1207), in the rounds, their finishing and the enclosures' check
+/// each (commit 2d208e41a), in the rounds, their finishing and the enclosures' check
 /// alike: for the enclosures the m5 plate, on the one conductor of the cut
 /// that gf180mcuD gives a relaxed enclosure (capm is no metal), and for
 /// the end pads none, as it names no conductor at capm_via.
@@ -1593,7 +1593,7 @@ fn a_callers_reading_sees_and_keeps_each_drawings_shapes() {
     // them: a reading that answers only where a child's shape is among
     // them pads the cut, its pad and line keeping their drawings and
     // sources, and a pad that the child's metal covers is covered, as the
-    // old Python said (!1203's review).
+    // old Python said (commit 3005a3253).
     let gf = gf();
     let (cut, line) = via1("a", 0);
     let child = Scoped {

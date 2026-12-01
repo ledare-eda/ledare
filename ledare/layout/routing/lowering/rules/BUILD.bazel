@@ -42,7 +42,7 @@ rust_library(
 # overlapping ones, the refusals' words, bounds, and negative coordinates.
 rust_test(
     name = "cut_room_rust_test",
-    # Medium: 18.2 s in the review of !1026's run of 146 tests, and 30.4 s
+    # Medium: 18.2 s in commit f6c15779c's run of 146 tests, and 30.4 s
     # in a run of 1,155 at a load of 34 to 40 on 32 cores (2026-11-22),
     # over small's 15 s by the rule of the longest time in a run of many
     # tests (CLAUDE.md); most of it the mirror test's 21,003 cases with

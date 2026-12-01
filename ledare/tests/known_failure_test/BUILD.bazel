@@ -1355,7 +1355,7 @@ layout_action_test(
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_report.binpb"},
     target_under_test = ":mismatched_gf180mcuD_matching_report",
     # Nor the drawing program, which the check never runs, so that an edit
-    # of the program reruns no matching report (Sol's review of !1379).
+    # of the program reruns no matching report (commit d5eedcf6d).
     unread = ["ledare/layout/draw/draw"],
 )
 
@@ -2075,7 +2075,7 @@ layout_action_test(
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_matching_report.binpb"},
     target_under_test = ":mismatched_parent_gf180mcuD_matching_report",
     # Nor the drawing program, which the check never runs, so that an edit
-    # of the program reruns no matching report (Sol's review of !1379).
+    # of the program reruns no matching report (commit d5eedcf6d).
     unread = ["ledare/layout/draw/draw"],
 )
 
@@ -2084,7 +2084,7 @@ layout_action_test(
 # from the parent's schematic, which its schematic generator builds of its
 # parameters; nothing of its layout, its diagram, its descriptors or its
 # programs among its inputs, so that an edit of the layout reruns no
-# origins (Sol's review of !1408).
+# origins (commit 8410efdbe).
 layout_action_test(
     name = "mismatched_parent_matching_origins_test",
     absent = ["--layout"],

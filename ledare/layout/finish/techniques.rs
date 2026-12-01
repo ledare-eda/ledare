@@ -705,7 +705,7 @@ pub fn unmarked_sharing<E>(
 /// Each place's first finger among a row's, the counts' sums before it, and
 /// all of them last: `[sum(counts[:p]) for p in range(len(counts) + 1)]`,
 /// in one pass, a running sum, where the Python summed each prefix anew,
-/// quadratic in the places (!1202's review). The tests count its additions.
+/// quadratic in the places (commit 03c406a0d). The tests count its additions.
 fn offsets(counts: &[i128]) -> Vec<i128> {
     let mut found = Vec::with_capacity(counts.len() + 1);
     let mut sum = 0;

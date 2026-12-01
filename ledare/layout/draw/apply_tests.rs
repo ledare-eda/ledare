@@ -92,7 +92,7 @@ fn an_origin_matches_its_state_alone() {
 /// compared where they differ; the drawing only where the layout is the
 /// same; the statements that both hold, in turn, then their counts, as
 /// CPython compares tuples, so that a comparison that fails fails the
-/// whole even where their counts differ (Sol's review of !1275).
+/// whole even where their counts differ (commit fb4f864f8).
 #[test]
 fn an_origin_compares_in_pythons_order() {
     let read = origin();

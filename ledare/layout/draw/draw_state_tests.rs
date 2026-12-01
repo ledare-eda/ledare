@@ -136,7 +136,7 @@ fn a_keyed_search_compares_none() {
 /// 10,000 keyless statements, the first stated again 10,000 times: each
 /// search's first step gives the first stated, which equals it, one place
 /// a search, where gathering every keyless one before comparing gave each
-/// search all 10,000, 100,000,000 in all (!1218's re-check).
+/// search all 10,000, 100,000,000 in all (commit 2dea35ba4).
 #[test]
 fn an_early_hit_takes_one_step() {
     let n = 10_000;
@@ -263,7 +263,7 @@ fn the_rows_hold_their_messages_as_bytes_the_program_decodes() {
 
 /// Every object of the caller's that the rows hold, each field's its own,
 /// for the collector: the rows, each kind of message, the instances and
-/// the cells placed (Sol's review of !1266: a field left out of `objects`
+/// the cells placed (commit 4b4703c89: a field left out of `objects`
 /// would hide its cycles).
 #[test]
 fn the_rows_give_every_object_that_they_hold() {

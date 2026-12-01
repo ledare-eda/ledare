@@ -8,17 +8,18 @@ SPDX-License-Identifier: Apache-2.0
 Status: built, every step on main. Decided by the user on 2026-11-23
 ([The user's decisions](#the-users-decisions)), and built in its six steps: the
 limits where their writers meet them; rows of capacitor units and a script's
-word for them (!1110, !1124); the capacitor array drawn by its script, which
-replaced its Python layout (!1128), the user accepting the sign-off figures that
-it moved (decision 12); the RC low-pass drawn from its diagram; and Stick's
-cases (!1108). Written that day from a review of the ports' table of what a
-stick diagram can't say, read at 46367cda3, and from the user's answers to the
-review's questions. Probes were run for it at 121a1036f
-([the appendix](#appendix-the-probes)). It was revised three times before the
-decisions, after its review, a re-check and the Stick thread's finding of R66's
-cause: the row's bound holds the clearance, the leg's length is the PDK's, the
-array's single cuts name their vias, the tie reaches `vss` by its rail
-continued, and the host's check of a stub's order says what the order must hold.
+word for them (commit 289632ad2, commit 41121506a); the capacitor array drawn by
+its script, which replaced its Python layout (commit 8931a6743), the user
+accepting the sign-off figures that it moved (decision 12); the RC low-pass
+drawn from its diagram; and Stick's cases (commit 09c21acda). Written that day
+from a review of the ports' table of what a stick diagram can't say, read at
+46367cda3, and from the user's answers to the review's questions. Probes were
+run for it at 121a1036f ([the appendix](#appendix-the-probes)). It was revised
+three times before the decisions, after its review, a re-check and the Stick
+thread's finding of R66's cause: the row's bound holds the clearance, the leg's
+length is the PDK's, the array's single cuts name their vias, the tie reaches
+`vss` by its rail continued, and the host's check of a stub's order says what
+the order must hold.
 
 ## Why
 
@@ -696,14 +697,14 @@ after it, and replaces the Python only if:
 The Python's two files and the placement's Python test then go, and one of
 direct drawing's two block users with them.
 
-**Accepted (12):** the port (!1128) held the spec, LVS, DRC and the DAC
-comparator, and the matching and symmetry tests listed the same rules and pairs
-as today's, but some of their figures moved further from today's, and the user
-accepted them on 2026-11-23: the rows' plates 8.98 µm apart on gf180mcuD against
-8.79; the top plates' wiring spread 49.9 % and 48.3 % against 48.7 and 46.3 %;
-the bits' worst coupling spread 6.22 and 3.12 times its limit on sky130A and
-gf180mcuD against 5.97 and 3.09; sky130A's gain 0.9714 against 0.9738, a margin
-of 0.0014; CO.6iii's findings outside the matched cuts' scope 107 and 276
+**Accepted (12):** the port (commit 8931a6743) held the spec, LVS, DRC and the
+DAC comparator, and the matching and symmetry tests listed the same rules and
+pairs as today's, but some of their figures moved further from today's, and the
+user accepted them on 2026-11-23: the rows' plates 8.98 µm apart on gf180mcuD
+against 8.79; the top plates' wiring spread 49.9 % and 48.3 % against 48.7 and
+46.3 %; the bits' worst coupling spread 6.22 and 3.12 times its limit on sky130A
+and gf180mcuD against 5.97 and 3.09; sky130A's gain 0.9714 against 0.9738, a
+margin of 0.0014; CO.6iii's findings outside the matched cuts' scope 107 and 276
 against 2 and 66, from the tie's contacts; and gf180mcuD's top pin 0.28 µm in
 from the cell's edge against 0.22, the DAC comparator's seam 0.62 µm against
 0.74. The spec passes, and each shift is within a rule that already fell short
@@ -739,9 +740,9 @@ missing:
 
 - **Rows with no text:** R47, R55, R61 and R63, as the review found, and R39,
   whose entry in framework_feedback.md went with that file's trim. R55 and R63
-  are probed first, with `stick_check` on the case of !997 and a variant of
-  `tapping_upright.stk` whose child fills m3; a row that no longer fails is
-  closed as fixed, not written.
+  are probed first, with `stick_check` on the case of commit ef898cae8 and a
+  variant of `tapping_upright.stk` whose child fills m3; a row that no longer
+  fails is closed as fixed, not written.
 - **Rows whose text names no script word,** where a script says it: R16, R28,
   R38, R53, R56 and R59 each gain a clause.
 - **Triggers:** R33, R45 and R60 in their blocks' READMEs, R58 in lowering.md.

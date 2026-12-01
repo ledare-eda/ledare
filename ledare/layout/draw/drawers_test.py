@@ -913,7 +913,7 @@ class DrawerRowsTest(unittest.TestCase):
         # drawer's rows step raises the LayoutError that the Python's
         # `Layout` raised of its `Tech`'s TechError, in its words, whole; and
         # place_rows, on the same inputs, says it as it did, an input that
-        # doesn't read, exit 2 (Sol's second review of !1578).
+        # doesn't read, exit 2 (Sol's second commit 9fa4d1a6b).
         pdk = _gf180()
         descriptor = type(pdk.descriptor)()
         descriptor.CopyFrom(pdk.descriptor)
@@ -984,7 +984,7 @@ class DrawnRowsTest(unittest.TestCase):
     where its lowering placed them again, as transistor.stk's does; else to
     those that the steps placed, as at its gaps pinned where the lowering put
     them. One row's offset moved by 17 nm without its geometry, as no
-    placement places it, is refused either way (Sol's review of !1578)."""
+    placement places it, is refused either way (commit 9fa4d1a6b)."""
 
     def test_rows_that_no_placement_places_are_refused(self) -> None:
         run = diagram_drawer.run_drawing
@@ -1665,7 +1665,7 @@ def _sound(
     `before` (`_before_finish`), as stick/expansion's tests measured it
     against the placement's snapshot and what the lowering drew: none of
     `finish`'s own metal, an end pad of a net that could hold a narrow piece
-    of it wide among it (Sol's review of !1538)."""
+    of it wide among it (commit 910a9f296)."""
     routed = [shape for _, shape in drawn.lowered.shapes]
     problems = [
         *connectivity.narrow(routed, before, drawn.tech),

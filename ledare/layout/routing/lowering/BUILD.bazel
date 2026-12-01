@@ -520,6 +520,7 @@ py_library(
     data = ["//ledare/layout/routing/lowering/program:array_conformance"],
     deps = [
         ":array_conformance_py_pb2",
+        "//ledare:runfiles",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/pdk:pdk_py_pb2",

@@ -84,7 +84,7 @@ fn a_real_past_the_exponents_seven_bits_is_none() {
     assert_eq!(bytes(smallest), [0, 0x10, 0, 0, 0, 0, 0, 0]);
     assert_eq!(real(real_of(smallest).expect("a real")), smallest);
     assert_eq!(real_of(smallest * (1.0 - 1e-13)), None);
-    // A composed magnification below them, two of 1e-60's (!1490's
+    // A composed magnification below them, two of 1e-60's (commit f4e047a61's
     // re-check), and an angle past them.
     assert_eq!(
         written_transform(false, 1e-60 * 1e-60, 0.0),

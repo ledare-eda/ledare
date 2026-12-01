@@ -7,7 +7,7 @@
 //! once every check has passed; a failure stopping the rest. The order
 //! expected is written out here, apart from `CHECKS` and `RECORDS`, as
 //! `Layout.finish` ran its checks and records, so that a change of the
-//! tables' order fails these tests (Sol's review of !1286).
+//! tables' order fails these tests (commit 6e34e317f).
 
 use super::*;
 

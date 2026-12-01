@@ -80,7 +80,7 @@ class CutsTest(unittest.TestCase):
     def test_a_row_of_cuts_past_64_bits_is_refused(self) -> None:
         """A row of cuts' regions whose length passes 64 bits is refused as
         the rules refuse a length past them, where the crate panicked
-        (!1461's review)."""
+        (commit 2d39efea3)."""
         with self.assertRaises(OverflowError):
             primitives.row_regions(self.tech, "m1", "m2", 2**62, "x")
 

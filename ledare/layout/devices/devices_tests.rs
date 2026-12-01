@@ -56,7 +56,7 @@ fn division_floors_and_ceils_at_every_sign() {
 }
 
 /// The drawing's other sums past 64 bits are refused as the rules refuse a
-/// length past them, where they panicked (!1461's review's cases, and the
+/// length past them, where they panicked (commit 2d39efea3's cases, and the
 /// edges each function reads): a tap row's fit, a stack of vias' square,
 /// region and pads, a row of cuts' regions, and a pad's growth and
 /// enclosure; and the same calls a little within 64 bits answer.
@@ -144,7 +144,7 @@ fn the_drawings_sums_past_64_bits_are_refused() {
 
 /// A row's pitches and span past 64 bits, of a gate's length that a
 /// declaration may state, and a guard ring's column's sums, are refused as
-/// the rules refuse a length past them, where they panicked (!1494's
+/// the rules refuse a length past them, where they panicked (commit 33a6db512's
 /// review's cases), and the strap stack's run along a tap at the edge
 /// (`strap_stack`'s ends, which `tap_row` refuses first).
 #[test]
@@ -245,7 +245,7 @@ fn a_rows_pitches_span_and_column_past_64_bits_are_refused() {
 
 /// A row whose gate is a little shorter than 64 bits hold, so that the gate
 /// fits and the row's regions, heads and taps past it don't, refuses as the
-/// rules refuse a length past 64 bits, and never panics (!1494's re-check:
+/// rules refuse a length past 64 bits, and never panics (commit 33a6db512:
 /// on gf180mcuD a one-finger NMOS row of length i64::MAX - 500 panicked at
 /// its end region): over each length i64::MAX - k, on both PDKs, with and
 /// without a butted tap, at one end and at both. A one-finger row is swept to the last k that
@@ -302,7 +302,7 @@ fn a_row_at_the_edge_refuses_and_never_panics() {
 
 /// A row's gate whose length passes 64 bits, as a declaration or a
 /// recorded cell may state it, is refused as the rules refuse a length past
-/// them, where the gate's sums panicked (!1481's re-check: a recorded
+/// them, where the gate's sums panicked (commit 3824282e1: a recorded
 /// one-group NMOS row of gate length i64::MAX); a long gate within them is
 /// drawn.
 #[test]
@@ -336,7 +336,7 @@ fn a_gate_past_64_bits_is_refused() {
 
 /// A pitch of -1 (a space of -(size + 1)), which a descriptor may state,
 /// with a length or an extent and a space at i64::MIN: the counts' floor
-/// divides past 64 bits, and refuses, where it panicked (!1461's review).
+/// divides past 64 bits, and refuses, where it panicked (commit 2d39efea3).
 #[test]
 fn a_count_that_divides_past_64_bits_is_refused() {
     let mut pdk = descriptor("sky130A");
@@ -362,7 +362,7 @@ fn a_count_that_divides_past_64_bits_is_refused() {
 
 /// A pitch of 0 stops the columns' count, before the height is read: so a
 /// height past 64 bits is never reached, and the refusal is a division by
-/// zero, as Python's was (!1461's review's case, on gf180mcuD's via1).
+/// zero, as Python's was (commit 2d39efea3's case, on gf180mcuD's via1).
 #[test]
 fn a_pitch_of_0_stops_before_the_height_is_read() {
     let t = tech("gf180mcuD");

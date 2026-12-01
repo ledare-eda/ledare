@@ -353,7 +353,7 @@ class RowsHeldTest(unittest.TestCase):
     by a program that removes or empties them once it has drawn: refused as
     a fault of Ledare's naming the file, never the rows placed in the
     process given in their place, which the lowering placed further apart
-    here (Sol's review of !1415 and its re-check)."""
+    here (commit afcbb585b and its re-check)."""
 
     def _drawn_by(self, losing: str) -> diagram_drawer.DrawnLayout:
         """The block drawn by the program, which then runs `losing`, a

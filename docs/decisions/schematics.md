@@ -51,12 +51,12 @@ written `circuit_pb2.Intent` to tell them from the declarations' base class; the
 Python API presents them as `EffectiveIntent` records (`Block.intents`), and
 `ledare/circuit/intents.py` holds the circuit's matching properties, their
 presets and `classified_nets`. "Requirements" is left for what a use of a block
-asks of it, its conditions and limits (proposed in !154), and "constraint" for
-layout's (the router's and its solver's). *Rejected:* calling the expanded
-declarations requirements (one word would name what a schematic states and what
-a use asks of a block); calling them constraints, as the proto did (one word
-would name them and the router's constraints); aliasing the proto class to
-another name (two names for one thing).
+asks of it, its conditions and limits (proposed in commit d2ebd35f8), and
+"constraint" for layout's (the router's and its solver's). *Rejected:* calling
+the expanded declarations requirements (one word would name what a schematic
+states and what a use asks of a block); calling them constraints, as the proto
+did (one word would name them and the router's constraints); aliasing the proto
+class to another name (two names for one thing).
 
 `Symmetric` and `Mirrored` validate the physical relationship without implicit
 electrical equality. `ParasiticSymmetry` and the matching helpers' electrical
@@ -123,8 +123,8 @@ declaration only. All other selected capacitance and resistance comparisons
 remain, including those involving new nets or extraction-only substrate nodes. A
 `nets` inclusion list can further limit the scope. Another declaration requiring
 the same comparison restores it, and an independent group coupling requirement
-still runs when mirror equality no longer covers it. This preserves !83's
-additive, order-independent composition.
+still runs when mirror equality no longer covers it. This preserves commit
+19655312d's additive, order-independent composition.
 
 The circuit proto stores named net pairs, not an enumeration of all other nets.
 Canonicalization merges the scopes by property, retaining an exception only if
@@ -942,19 +942,19 @@ is a field of its entry of `devices.KINDS`, which has no defaults. A new kind is
 then a change that ty and the tests enumerate: each match that lacks its case
 fails ty, the table's entry fails until it states every fact, and a test ties
 the table to `Kind` and to the protos' fields that it names. G15's junction
-diodes (!424) had to find every site by grep, and one that is missed fails
-silently, as a chain's `else` or a set of kinds treats the new kind as another.
-A test of one kind alone, as a filter of MOSFETs, stays a comparison: a new kind
-is none of it. Logic stays where it is: the table holds facts, never a choice
-that a site makes. In Rust, a site matches `device::Kind` with an arm for each
-variant and no `_`, so that the compiler names it, and `circuit::devices::facts`
-gives the facts of `KINDS` that the Rust reads, which the circuit parity test
-holds to the table ("The circuit's library is Python's and Rust's, ...", below).
-*Rejected:* `if`/`elif` chains with a fallback and sets of kinds (a new kind
-silently takes the fallback or is left out); a wildcard case or arm (ty or the
-compiler can't name the site); each module's own dict of a kind's facts (the
-same fact in several places, each to be found); the facts as options of the
-proto (a generated table for what only Python reads).
+diodes (commit 70e853967) had to find every site by grep, and one that is missed
+fails silently, as a chain's `else` or a set of kinds treats the new kind as
+another. A test of one kind alone, as a filter of MOSFETs, stays a comparison: a
+new kind is none of it. Logic stays where it is: the table holds facts, never a
+choice that a site makes. In Rust, a site matches `device::Kind` with an arm for
+each variant and no `_`, so that the compiler names it, and
+`circuit::devices::facts` gives the facts of `KINDS` that the Rust reads, which
+the circuit parity test holds to the table ("The circuit's library is Python's
+and Rust's, ...", below). *Rejected:* `if`/`elif` chains with a fallback and
+sets of kinds (a new kind silently takes the fallback or is left out); a
+wildcard case or arm (ty or the compiler can't name the site); each module's own
+dict of a kind's facts (the same fact in several places, each to be found); the
+facts as options of the proto (a generated table for what only Python reads).
 
 **The circuit's library is Python's and Rust's: the crates `circuit` and
 `pdk_classes` copy what a script's finish, the rows' placement and the
@@ -1423,7 +1423,7 @@ Python-vs-Rust parity test) remain. Nothing refuses a `Generator` in a block's
 code: Python that a block's author may write is being narrowed as a whole, so a
 check of one spelling of it isn't worth keeping. *Rejected:* a scanner of block
 code's sources, an aspect that refused the decorator and the class by their
-imports and as the module's attributes (!776's review evaded it with a helper
+imports and as the module's attributes (commit 636bc1f1c evaded it with a helper
 module whose generator the block imported, an alias bound again in a function's
 scope, and the class re-exported by `ledare.layout.layout`; closing those is
 writing a resolver of Python's names); keeping `@generator` in a `testonly`
@@ -1626,18 +1626,18 @@ bubble fill with nothing, so a drawing may not count on a body to hide what is
 under it.** The user's request of 2026-11-26: filled with the page's colour,
 they showed as patches of it where the drawing stands on a panel of its own
 colour, as the specs view's grey. The fill hid nothing in any drawing of the
-repository when it was removed (!1356 counts them): the picture checks keep
-flags and other parts out of a part's box and wires out of it but for the way to
-a pin, the built-in artwork's stubs end at a body's edge, a bubble stands past
-its outline's tip, and what a built-in symbol draws inside its outline, its
-signs, pins' names and marks, is drawn after it. The checks don't hold that for
-every symbol: a custom symbol with a pin inside its outline has its wire drawn
-across the outline's inside, and its shapes are drawn in the order they are
-declared; hollow, such a symbol shows that wire. A body takes the pointer over
-its inside all the same (`pointer-events: all`), as a flag has no target of its
-own. *Rejected:* a fill of the panel's colour, which each host would set (one
-panel of several colours, or a grid behind the drawing, would still show
-patches).
+repository when it was removed (commit 3878b6302 counts them): the picture
+checks keep flags and other parts out of a part's box and wires out of it but
+for the way to a pin, the built-in artwork's stubs end at a body's edge, a
+bubble stands past its outline's tip, and what a built-in symbol draws inside
+its outline, its signs, pins' names and marks, is drawn after it. The checks
+don't hold that for every symbol: a custom symbol with a pin inside its outline
+has its wire drawn across the outline's inside, and its shapes are drawn in the
+order they are declared; hollow, such a symbol shows that wire. A body takes the
+pointer over its inside all the same (`pointer-events: all`), as a flag has no
+target of its own. *Rejected:* a fill of the panel's colour, which each host
+would set (one panel of several colours, or a grid behind the drawing, would
+still show patches).
 
 **A check of the picture refuses; a style note reports.** Hard geometric and
 electrical invariants (connectivity, nets' rule, valid coordinates/transforms,
@@ -1765,51 +1765,51 @@ selected by a heavier line too; an intent's dashed box goes around each part's
 symbol and the room of its name and size, so that the box crosses neither text;
 inside the box the wires and their junctions take the intent's colour too, so
 that all within the dashed line is one colour.** The user's decisions of
-2026-11-25 (!1227), 2026-11-26 and, of what is selected, 2026-11-27. Colour, not
-dimming: the drawing is lines that overlap, which show through each other at an
-opacity below 1, and the colours, the boxes and a pair's axis already say what
-is marked; a layout differs ("The layout view marks what is focused in one
-colour in every mode, ...", layout_library.md). The box: drawn around the symbol
-alone, it crossed the Miller OTA's "3/0.5 ×8" and ran over "M1", where an
-outside designer reads them. The room is the scene's `text_room`, which the
-renderer lays the texts in, so the view measures nothing and the drawing is
-unchanged. The wires: a wire that reaches a part's lead kept the drawing's
-colour inside the box, between its edge and the lead, so the box's colour
-stopped short of its line. The marks draw the drawing's wires and junctions
-again, in the intents' colour, clipped to the boxes of the intents that are
-shown (`frame-wires`, filled once by the script from the drawing itself), so
-that no geometry is computed and the colour changes exactly at the dashed line.
-One set of copies serves every intent, its clip the boxes that are shown, so
-that a wire is drawn once where two shown intents' boxes overlap, a pinned
-intent's and one pointed at. The drawing's own wires are hidden there, by a mask
-whose holes are the same boxes: a copy drawn over its wire, or over another
-copy, let a soft edge show around it, a greyer or a heavier line than the part's
-leads beside it. A net's label or a port's flag inside a box keeps its colour:
-it names the net, not the part. No drawn block's schematic runs another net's
-wire through a box (each part's text room is kept clear), so the copies are
-every wire's, not only the part's own. A net that is selected or pointed at
-keeps its own colour inside the box too, its copies hidden while it is, so that
-the whole net shows. What is selected is drawn heavier than what is pointed at,
-in the same colour, a part's outline, a net's wires and its port's flag alike,
-and a click on what is selected keeps it selected, a click on nothing or `Esc`
-letting it go (the user's decisions of 2026-11-27, applying to paneled and
-panel-less views alike through their shared selection code). One rule for all
-three: a net's wires were heavier pointed at as selected, and a flag never, so
-that a selected net showed as one pointed at. The click: it leaves the pointer
-on what it selects, so a second click that cleared the selection changed the
-weight alone, which read as a second kind of selection. *Rejected:* dimming the
-rest (above); the box pulled in to the pins' ends (the user's other option,
-declined: the box is drawn to hold the part's name and size clear of its edge,
-above); the texts moved clear of the box (the drawing would change with what is
-marked, and the style notes `TEXT_OVER_WIRE` and `TEXT_OVERFLOW` hold the texts
-where they stand); the marks under the drawing, with a halo behind the texts
-(the dashed edge would still run through them, cut by the halo); the texts'
-boxes measured in the page (a script that measures elements, which the entry
-above rejects); the copies over their wires on a ground of the page's colour
-(the frame's ground is the host's, which may be translucent, so no colour paints
-the wire out); a set of copies for each intent (two shown at once drew a wire
-twice where their boxes overlap, and a schematic of fifteen intents with boxes
-held each wire fifteen times).
+2026-11-25 (commit 2d0a4477c), 2026-11-26 and, of what is selected, 2026-11-27.
+Colour, not dimming: the drawing is lines that overlap, which show through each
+other at an opacity below 1, and the colours, the boxes and a pair's axis
+already say what is marked; a layout differs ("The layout view marks what is
+focused in one colour in every mode, ...", layout_library.md). The box: drawn
+around the symbol alone, it crossed the Miller OTA's "3/0.5 ×8" and ran over
+"M1", where an outside designer reads them. The room is the scene's `text_room`,
+which the renderer lays the texts in, so the view measures nothing and the
+drawing is unchanged. The wires: a wire that reaches a part's lead kept the
+drawing's colour inside the box, between its edge and the lead, so the box's
+colour stopped short of its line. The marks draw the drawing's wires and
+junctions again, in the intents' colour, clipped to the boxes of the intents
+that are shown (`frame-wires`, filled once by the script from the drawing
+itself), so that no geometry is computed and the colour changes exactly at the
+dashed line. One set of copies serves every intent, its clip the boxes that are
+shown, so that a wire is drawn once where two shown intents' boxes overlap, a
+pinned intent's and one pointed at. The drawing's own wires are hidden there, by
+a mask whose holes are the same boxes: a copy drawn over its wire, or over
+another copy, let a soft edge show around it, a greyer or a heavier line than
+the part's leads beside it. A net's label or a port's flag inside a box keeps
+its colour: it names the net, not the part. No drawn block's schematic runs
+another net's wire through a box (each part's text room is kept clear), so the
+copies are every wire's, not only the part's own. A net that is selected or
+pointed at keeps its own colour inside the box too, its copies hidden while it
+is, so that the whole net shows. What is selected is drawn heavier than what is
+pointed at, in the same colour, a part's outline, a net's wires and its port's
+flag alike, and a click on what is selected keeps it selected, a click on
+nothing or `Esc` letting it go (the user's decisions of 2026-11-27, applying to
+paneled and panel-less views alike through their shared selection code). One
+rule for all three: a net's wires were heavier pointed at as selected, and a
+flag never, so that a selected net showed as one pointed at. The click: it
+leaves the pointer on what it selects, so a second click that cleared the
+selection changed the weight alone, which read as a second kind of selection.
+*Rejected:* dimming the rest (above); the box pulled in to the pins' ends (the
+user's other option, declined: the box is drawn to hold the part's name and size
+clear of its edge, above); the texts moved clear of the box (the drawing would
+change with what is marked, and the style notes `TEXT_OVER_WIRE` and
+`TEXT_OVERFLOW` hold the texts where they stand); the marks under the drawing,
+with a halo behind the texts (the dashed edge would still run through them, cut
+by the halo); the texts' boxes measured in the page (a script that measures
+elements, which the entry above rejects); the copies over their wires on a
+ground of the page's colour (the frame's ground is the host's, which may be
+translucent, so no colour paints the wire out); a set of copies for each intent
+(two shown at once drew a wire twice where their boxes overlap, and a schematic
+of fifteen intents with boxes held each wire fifteen times).
 
 **A view of a scene alone, as of a bench's fixture, is the schematic view
 without its bar and panel (`render_scene`, `html::scene_fragment`): it marks,

@@ -289,7 +289,7 @@ fn a_name_of_another_numeric_character_is_refused() {
 }
 
 /// A chain of cells, each placing the next as its instance X, of blocks
-/// each placing the next likewise, `depth` deep, as !1186's review drew one
+/// each placing the next likewise, `depth` deep, as commit d8fdd8789 drew one
 /// 8,000 deep, which recursion through Python stopped at its limit and
 /// through Rust crashed: the cells entered, counted.
 struct Chain {

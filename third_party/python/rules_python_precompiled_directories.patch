@@ -23,7 +23,7 @@ index 46495e4..ec4ba39 100644
                  "**/__pycache__/*.pyc.*",
              ] + extra_files_glob_exclude,
 +        ) + native.glob(
-+            # mic: each of these entries one input, a file or a directory, so
++            # Ledare: each of these entries one input, a file or a directory, so
 +            # that a sandbox links the standard library, Tcl/Tk and the headers
 +            # once each rather than their every file. Bazel tracks what a
 +            # source directory holds. Windows's runtime has its own globs.
@@ -49,7 +49,7 @@ index fe3308a..33fc158 100644
          elif path.is_dir:
              paths.extend(path.readdir())
  
-+    # mic: the distribution precompiled, as the runtime's standard library is
++    # Ledare: the distribution precompiled, as the runtime's standard library is
 +    # (python_repository.bzl), and read-only, so that a process outside the
 +    # sandbox can't write its own: each of its packages is one input, a
 +    # directory, whose every file is in the key of a program that carries it
@@ -119,7 +119,7 @@ index a2d77da..04383fc 100644
 -            if item not in _data_exclude:
 -                _data_exclude.append(item)
 -
-+        # mic: each of the distribution's packages and modules one input, a
++        # Ledare: each of the distribution's packages and modules one input, a
 +        # directory or a file, rather than its every file, so that a sandbox
 +        # links each once; its metadata file by file, without RECORD, as
 +        # before. Bazel tracks what a source directory holds, and the
@@ -168,7 +168,7 @@ index cb0731e..cbb56ab 100644
              logger = logger,
          )
  
-+    # mic: the standard library precompiled, as a sandboxed process can't keep
++    # Ledare: the standard library precompiled, as a sandboxed process can't keep
 +    # what it compiles, and the installation is read-only below: each process
 +    # would compile every module that it imports. Unchecked hashes, as nothing
 +    # edits the sources; the sources' directory written relative and the hash
@@ -208,7 +208,7 @@ index cb0731e..cbb56ab 100644
 -        glob_include.append(
 -            "lib/**",
 -        )
-+    # mic: on other platforms, lib's entries are each one input, files or
++    # Ledare: on other platforms, lib's entries are each one input, files or
 +    # directories (hermetic_runtime_repo_setup.bzl).
  
      if "windows" in platform:

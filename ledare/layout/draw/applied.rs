@@ -609,7 +609,7 @@ fn placed(drawing: &Drawing) -> Result<Placed, Failure> {
 }
 
 /// What a pass-through reads of the rows, indexed once (Sol's re-check of
-/// !1300): each contact by its name, the first of a name's in the rows'
+/// Commit 5491a7f9a): each contact by its name, the first of a name's in the rows'
 /// order, a row's contacts then its rail, as `NativeRows.contact` finds it;
 /// and each instance of a row of cells by the prefix of its contacts'
 /// names, `<row>.<instance>.`, with its place in the rows' order, as

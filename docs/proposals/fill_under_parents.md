@@ -64,7 +64,8 @@ Out of scope:
 - **Density.** Neither PDK's density deck runs today, and this adds none.
 - **Fill at chip level.** A chip's fill still keeps off a block by its marks.
 - **The PDK's package naming its fill tool.** The proposal "a PDK is a package
-  of its own" (!1784) takes its fill tool's interface from what this builds.
+  of its own" (commit e212d2fc9) takes its fill tool's interface from what this
+  builds.
 
 ## Where the code stands
 

@@ -154,6 +154,7 @@ py_test(
     size = "small",
     srcs = ["schi_format_test.py"],
     data = [":schi_format"],
+    env = {"SCHI_FORMAT_RUNFILE": "$(rlocationpath :schi_format)"},
     deps = ["@rules_python//python/runfiles"],
 )
 
@@ -165,6 +166,10 @@ py_test(
         ":ruff_format",
         ":spec_format",
     ],
+    env = {
+        "RUFF_FORMAT_RUNFILE": "$(rlocationpath :ruff_format)",
+        "SPEC_FORMAT_RUNFILE": "$(rlocationpath :spec_format)",
+    },
     deps = ["@rules_python//python/runfiles"],
 )
 
@@ -173,6 +178,7 @@ py_test(
     size = "small",
     srcs = ["stick_format_test.py"],
     data = [":stick_format"],
+    env = {"STICK_FORMAT_RUNFILE": "$(rlocationpath :stick_format)"},
     deps = ["@rules_python//python/runfiles"],
 )
 
@@ -181,6 +187,7 @@ py_test(
     size = "small",
     srcs = ["textproto_format_test.py"],
     data = [":textproto_format"],
+    env = {"TEXTPROTO_FORMAT_RUNFILE": "$(rlocationpath :textproto_format)"},
     deps = [
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",

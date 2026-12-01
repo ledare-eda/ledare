@@ -543,7 +543,7 @@ fn the_words_say_what_there_is() {
 fn a_critical_run_is_over_past_its_width_by_more_than_the_grid() {
     // Held to a width of 1 + 1e-9 times its own, a critical run is at it,
     // not over; a float above that is over, and one below it isn't (Sol's
-    // review of !1369).
+    // Commit 9511766c8).
     let at = 1.0 + EXACT;
     for (limit, over) in [
         (at, false),

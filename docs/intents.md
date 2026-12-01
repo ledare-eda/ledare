@@ -244,12 +244,12 @@ classifications remain local to that child.
 
 Classifications select a measurement. They selected the rows engine's default
 column-placement priority too (sensitive units first, unclassified next,
-aggressors last), until it was deleted (!230); a picture states its columns'
-order. These classifications carry no numerical acceptance limit, geometric
-spacing guarantee or waiver of another intent. The Spec explicitly records any
-coupling bound and supplies swings or other weights. There is no automatic
-coverage check requiring a bound for every sensitive net. Behavioral benches
-still check the resulting kickback, offset or settling. See
+aggressors last), until it was deleted (commit 6e86266a7); a picture states its
+columns' order. These classifications carry no numerical acceptance limit,
+geometric spacing guarantee or waiver of another intent. The Spec explicitly
+records any coupling bound and supplies swings or other weights. There is no
+automatic coverage check requiring a bound for every sensitive net. Behavioral
+benches still check the resulting kickback, offset or settling. See
 [the coupling proposal](proposals/coupling.md#step-1-as-built) for the adopted
 blocks' regression ceilings and the implemented explicit shielding design.
 

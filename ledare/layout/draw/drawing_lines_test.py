@@ -95,7 +95,7 @@ class ManifestTest(unittest.TestCase):
         )
         # A child's label that holds a `|`, as a child drawn in a tool's
         # process is named, split at its last, as the programs split it
-        # (Sol's re-check of !1379).
+        # (Sol's re-check of commit d5eedcf6d).
         self.assertEqual(
             drawing_lines.mapped(
                 ["--child-cells=//ledare/c:c|two|external/ext+/data/cells.binpb"],
@@ -157,7 +157,7 @@ class ManifestTest(unittest.TestCase):
     def test_a_line_that_lacks_an_output_of_its_actions_is_stale(self) -> None:
         # The block's line without the `--gds` that its action writes, and a
         # subcell's without its `--cells`, each refused before anything runs
-        # (Sol's review of !1361, where the comparison passed on a refusal
+        # (commit 4dd779556, where the comparison passed on a refusal
         # alike, with no file compared).
         for what, broken in (
             ("block_draw_line.txt", "the block's drawing"),
@@ -181,7 +181,7 @@ class ManifestTest(unittest.TestCase):
     def test_a_plans_subcell_without_its_line_is_stale(self) -> None:
         # The manifest without the level whose lines the plan's subcells
         # need, and the level without one subcell's line: each refused, as
-        # the comparison would draw one of three (Sol's review of !1361).
+        # the comparison would draw one of three (commit 4dd779556).
         manifest = self.layout()
         manifest.write_text(
             "".join(
@@ -193,7 +193,7 @@ class ManifestTest(unittest.TestCase):
         with self.assertRaisesRegex(drawing_lines.Stale, "names no lines of the level"):
             drawing_lines.lines_of(manifest, self.found)
         # The level without one subcell's line, or without the words of its
-        # outputs beside it (the re-check of !1361, where a FileNotFoundError
+        # outputs beside it (the re-check of commit 4dd779556, where a FileNotFoundError
         # named neither).
         for file, words in (
             ("draw_line.txt", "line"),

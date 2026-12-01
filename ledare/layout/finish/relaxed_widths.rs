@@ -213,7 +213,7 @@ thread_local! {
 
 /// Counts a probe of a map by shape, as the tests read (`PROBES`): every
 /// lookup of a line by its shape in the units' setup goes through it,
-/// where a scan of the lines made that setup quadratic (!1199's review).
+/// where a scan of the lines made that setup quadratic (commit 1f33ff9c9).
 fn probe() {
     #[cfg(test)]
     PROBES.with(|probes| probes.set(probes.get() + 1));

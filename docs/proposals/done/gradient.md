@@ -156,14 +156,14 @@ but for As built's, are of `main` at e3aa89c, made by a scratch spike that the
 The StrongARM's and the double tail's specs measure their offset per unit of
 gradient (`test_gradient`) from where the regeneration starts (above), at tt, 27
 °C and the nominal supply, at the common mode at which each spec measures its
-offset (0.5 and 0.6 of the supply), as the probe of !59 did before it was built
-into their benches. Their parameters offered the quads (`input_pair`,
-`quad_crossings`), which their rows-engine layouts drew until they were removed;
-the StrongARM's can't be drawn on GF180MCU at its six multipliers, which four
-places can't split evenly. Worst over the direction, the sum of the polarities'
-worsts, before / after layout, of the plain pairs drawn and the quads crossing
-below them (between the quad's rows, the same within 2 %; above the rows, up to
-a fifth more after layout):
+offset (0.5 and 0.6 of the supply), as the probe of commit c3700bf98 did before
+it was built into their benches. Their parameters offered the quads
+(`input_pair`, `quad_crossings`), which their rows-engine layouts drew until
+they were removed; the StrongARM's can't be drawn on GF180MCU at its six
+multipliers, which four places can't split evenly. Worst over the direction, the
+sum of the polarities' worsts, before / after layout, of the plain pairs drawn
+and the quads crossing below them (between the quad's rows, the same within 2 %;
+above the rows, up to a fifth more after layout):
 
 | Block and picture | PDK | Cell | Threshold (µm) | Current factor (µV per %/mm) |
 | -- | -- | -- | -- | -- |
@@ -883,13 +883,14 @@ Step 3's conformance test departs as the current factor's netlist does (see
 [As built](#as-built)): the fingers' drains are held at one voltage while their
 gates find one current, so the gain of a diode doesn't enter, and the current
 factor is checked at the same terminal voltages, and in Monte Carlo samples at 1
-%/mm as well as at 0. Step 5's other blocks came in !62: the preamplifier's, the
-StrongARM's, the double tail's, the folded cascode's and the mirror bank's
-gradient tests, with the gradients that every spec assumes stated once
-(`blocks/process.py`) and the comparators' offset from the regeneration's start
-in their benches, which their bench tests check against the decisions on either
-side of it. Each README compares the picture drawn with the other one, the plain
-picture or the quad, and the comparators choose their plain pairs (above).
+%/mm as well as at 0. Step 5's other blocks came in commit 628bd0c09: the
+preamplifier's, the StrongARM's, the double tail's, the folded cascode's and the
+mirror bank's gradient tests, with the gradients that every spec assumes stated
+once (`blocks/process.py`) and the comparators' offset from the regeneration's
+start in their benches, which their bench tests check against the decisions on
+either side of it. Each README compares the picture drawn with the other one,
+the plain picture or the quad, and the comparators choose their plain pairs
+(above).
 
 ## Rejected
 

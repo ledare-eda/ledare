@@ -165,7 +165,7 @@ fn the_sweeps_components_are_the_scans() {
 /// corner alone, the first over the cut: the component grows one
 /// rectangle at a time. The sweep and the growth take a few dozen steps a
 /// rectangle, where the scan compared each that it added with every one
-/// left, 2,000,000 in all, which the bound would fail (!1211's review: a
+/// left, 2,000,000 in all, which the bound would fail (commit 6ccc798ba: a
 /// bar that a tooth finds first finds every other at once).
 #[test]
 fn a_chain_is_grown_in_a_few_looks_a_rectangle() {
@@ -198,7 +198,7 @@ fn steps(rects: &[Rect], cut: &Rect) -> (Vec<Vec<Rect>>, usize) {
 /// 10,000 squares of 1 nm, 2 nm apart, all over the cut and none touching
 /// another: each seeds a component of its own. The sweep takes a few dozen
 /// steps a square, where a grid's square of 2 um, which held them all, was
-/// read whole for each seed, 50,005,000 (!1211's review).
+/// read whole for each seed, 50,005,000 (commit 6ccc798ba).
 #[test]
 fn disjoint_rectangles_in_one_square_take_a_few_steps_each() {
     let rects: Vec<Rect> = (0..10_000)
@@ -219,7 +219,7 @@ fn disjoint_rectangles_in_one_square_take_a_few_steps_each() {
 /// 10,000 rails across 40 cm, 2 nm apart, each over a tall cut and none
 /// touching another: the sweep takes a few dozen steps a rail, where a
 /// grid kept such vast rectangles apart and read them all for each seed,
-/// 50,005,000 (!1211's review).
+/// 50,005,000 (commit 6ccc798ba).
 #[test]
 fn disjoint_rails_take_a_few_steps_each() {
     let rects: Vec<Rect> = (0..10_000)
@@ -236,7 +236,7 @@ fn disjoint_rails_take_a_few_steps_each() {
 
 /// Eight plates of 510 um, none over the cut: nothing seeds a component,
 /// and nothing is swept, where a grid of 524,288 squares was built for
-/// them (!1211's review).
+/// them (commit 6ccc798ba).
 #[test]
 fn no_seed_sweeps_nothing() {
     let rects: Vec<Rect> = (0..8)
@@ -250,7 +250,7 @@ fn no_seed_sweeps_nothing() {
 /// 1,000 rectangles nested from (0, 0) out to (1000 + i, 1500), all over
 /// the cut: the first rectangle's lookup takes them all, a few hundred
 /// steps a rectangle at most, where the sweep's pairs of them were every
-/// pair, 3,017,000 steps (!1211's re-check).
+/// pair, 3,017,000 steps (commit 6ccc798ba).
 #[test]
 fn nested_rectangles_are_taken_at_once() {
     let rects: Vec<Rect> = (0..1000).map(|i| Rect::new(0, 0, 1000 + i, 1500)).collect();
@@ -268,7 +268,7 @@ fn nested_rectangles_are_taken_at_once() {
 /// x = 5,001 back to 5,000: the ordinary ones are taken from the index as
 /// before, and the inverted one is read by each rectangle reached, a step
 /// each, where any inverted rectangle sent the whole to the sweep's pairs,
-/// 3,019,021 steps (!1211's re-check).
+/// 3,019,021 steps (commit 6ccc798ba).
 #[test]
 fn an_inverted_rectangle_apart_keeps_the_index() {
     let mut rects: Vec<Rect> = (0..1000).map(|i| Rect::new(0, 0, 1000 + i, 1500)).collect();
@@ -320,7 +320,7 @@ fn coincident_rectangles_are_taken_at_once() {
 /// rectangles that cover its span, as the touch predicate reads it: the
 /// line from the cut and a line above it, which don't touch. The sweep
 /// reads its span, normalized, so that it finds the second, as the scan
-/// did (!1211's review).
+/// did (commit 6ccc798ba).
 #[test]
 fn an_inverted_rectangle_joins_what_covers_it() {
     let line = Rect::new(-140, -140, 2100, 140);

@@ -2219,7 +2219,7 @@ fn an_end_pads_room_keeps_the_grown_plates_space_from_its_own_net() {
     // via's m4 pad of net b stands 1.275 um below the foot, past the
     // capacitor's 1.2 um; the room of the end pads that G13 draws at its
     // cuts reaches nearer, as G13's reading of two cuts side by side did
-    // (!1124's turned units). The proof holds the room as it holds the pad,
+    // (commit 41121506a's turned units). The proof holds the room as it holds the pad,
     // the plate's own net too: 1.14 um short of it, 1.2 um not.
     let mut scene = Physical::new("gf180mcuD");
     scene.base = vec![

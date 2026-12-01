@@ -34,7 +34,7 @@ Ledare needs. To qualify a release, check that `reproducers_test` and
 the lowering tool from a module that depends on Ledare.
 
 For a downstream smoke test, give the consumer a root BUILD file, declare
-`bazel_dep(name = "mic", repo_name = "ledare_fixture")`, and use
+`bazel_dep(name = "ledare", repo_name = "ledare_fixture")`, and use
 `local_path_override` to select the Ledare checkout under test. Register the
 consumer's C++ and Rust toolchains, with Rust edition 2024, and build
 `@ledare_fixture//ledare/layout/routing/lowering/program:lower` with
@@ -167,9 +167,9 @@ decisions/routing.md, "Budget the metric solve's work in CP-SAT's deterministic
 time and its conflicts, ..."). `lp_primal_tolerance` stays at CP-SAT's default,
 1e-7: the metric solve's parameters are one pinned configuration for every
 solve, whose work the limits were measured in and metric_expectations.txtpb
-holds to its bits (the same entry), and 1e-10 moves that work (!572) to end a
-case that no layout's solve or test's reaches, that the work limit bounds and
-whose cause is unconfirmed. The upstream issue is to be filed.
+holds to its bits (the same entry), and 1e-10 moves that work (commit 7e66f9dc4)
+to end a case that no layout's solve or test's reaches, that the work limit
+bounds and whose cause is unconfirmed. The upstream issue is to be filed.
 
 ## Presolve's dual reductions
 

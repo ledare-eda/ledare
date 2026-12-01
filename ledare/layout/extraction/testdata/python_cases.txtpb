@@ -9,7 +9,7 @@
 # strips' 3,206 calls; the crate's python_cases_tests.rs holds the Rust to
 # every case. Recorded from the Python of main edb42b9aa, the last that
 # changed extraction.py (99f20ae85) and floating.py (c1832f693), by
-# ledare/layout/record_python_cases.py of main's ef49e2b48 (!1528).
+# ledare/layout/record_python_cases.py of main's ef49e2b48 (commit c1d44890e).
 # This recording preserves the Python's answers from before the Rust port.
 #
 # - Each test's calls of `_diffusions`, `_strips`, `_shapes`,

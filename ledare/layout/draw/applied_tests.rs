@@ -304,7 +304,7 @@ fn a_neck_is_a_stretch_narrower_than_the_least_width() {
 fn a_stretch_across_every_coordinate_is_no_neck() {
     // A bar across the seam from the least x to the greatest: its length,
     // 2^64 - 1, is Python's, which wraps in no 64 bits (Sol's review of
-    // !1300); a stretch's length past 64 bits is written whole.
+    // Commit 5491a7f9a); a stretch's length past 64 bits is written whole.
     let wide = Rect::new(i64::MIN, -500, i64::MAX, 500);
     assert_eq!(necks(&[wide], 0, 280), []);
     assert_eq!(span(i64::MIN, i64::MAX), (1i128 << 64) - 1);
@@ -526,7 +526,7 @@ fn a_contacts_instance_and_its_contact_are_found_as_a_search_finds_them() {
     // Rows whose names and instances hold dots, so that two placements'
     // prefixes begin one contact's name: the first in the rows' order is
     // its instance, as the Python drawing's `_placed` met them (Sol's re-check of
-    // !1300); a contact of two rows' names the first row's.
+    // Commit 5491a7f9a); a contact of two rows' names the first row's.
     use placed_rust_proto::ledare::rows::Row;
     let contact = |name: &str, net: &str| Contact {
         name: name.to_string(),
@@ -590,7 +590,7 @@ fn a_fault_that_python_raised_of_its_class_keeps_its_class() {
     // A cell placed past the 64 bits of a coordinate, and the PDK's
     // rules' faults, each as the Python's `Layout` raised it: of its class
     // apart, which a drawer in a tool's process raises again, in the words
-    // that the program prints (Sol's second re-check of !1379).
+    // that the program prints (Sol's second re-check of commit d5eedcf6d).
     let class = |failure: &Failure| match failure {
         Failure::Raised(raised) => raised.class.clone(),
         other => panic!("of no class: {other:?}"),

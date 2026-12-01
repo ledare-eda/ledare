@@ -472,7 +472,7 @@ class RailsTest(unittest.TestCase):
         # declarations that the program drew from; and the request that
         # placed them again (`--placed-again`, which the drawer places again
         # and holds the rows drawn on to) carries the declarations as given,
-        # the tap's among them, whole (Sol's second review of !1578).
+        # the tap's among them, whole (Sol's second commit 9fa4d1a6b).
         def placing(declared: Declarations) -> None:
             declared.frames[0].gaps[0].at_least = 0
 
@@ -528,7 +528,7 @@ class RailsTest(unittest.TestCase):
         # (`--lowered-rows`) held whole to those that its request to place
         # them again places (`--placed-again`, which it writes): one row's
         # offset moved by 17 nm without its geometry is refused (Sol's review
-        # of !1578).
+        # of commit 9fa4d1a6b).
         def placing(declared: Declarations) -> None:
             declared.frames[0].gaps[0].at_least = 0
 

@@ -5,7 +5,7 @@
 # proto-message: ledare.ReportGoldens
 #
 # The reports that the diode bias's and the voltage check's Python bindings
-# wrote in process at main a61fcd3ea, before !1365 deleted them, of
+# wrote in process at main a61fcd3ea, before commit a8089ebe8 deleted them, of
 # pool_program_test.py's cases that write one: DeferredTest's refusal of
 # no words, each check's, and RecordsTest's diode bias reports, the same
 # in each of its patches but where a name gives the patch. Recorded once

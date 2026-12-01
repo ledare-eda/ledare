@@ -6,7 +6,7 @@ it (ledare/layout/drawers/diagram_drawer.py, `DiagramLayout`), its child's cells
 drawn first (ledare.layout.child_cells.drawn): a cell drawn is drawn once
 for each set of the children's cells, and every call is checked, a cell
 drawn or not, so that a warm cache neither gives the cell drawn with other
-children's cells nor draws a parent without them (the review of !928).
+children's cells nor draws a parent without them (commit 28684ea7c).
 
     parent_drawn_cache_test <rlocation of parent_drawn_drawn_golden's arguments>
 """

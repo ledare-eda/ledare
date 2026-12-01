@@ -208,7 +208,7 @@ fn pieces_need_a_net_for_each_rectangle() {
 fn near_sorts_each_rectangle_once_however_many_squares_it_shares() {
     // 350 coincident rectangles 500 um long, each in 251 squares of the
     // grid with the query's: each index sorted once, 350, where an ordered
-    // set took each of the 87,850 hits (!1185's review).
+    // set took each of the 87,850 hits (commit 917a0628a).
     let rects = vec![Rect::new(0, 0, 500_000, 100); 350];
     let index = Index::new(&rects);
     SORTED.with(|sorted| sorted.set(0));

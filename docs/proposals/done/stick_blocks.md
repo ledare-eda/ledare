@@ -13,9 +13,9 @@ the diagram's names, 6b's draw report, 6c's failures at the diagram's places,
 which each drawing writes beside its cell (`name_<pdk>_choices`) and the draw
 report holds. Step 7 is done: the comparisons of the diagrams with the pictures
 went with the last picture, and the rest, 7a to 7h
-([Step 7 in detail](#step-7-in-detail)), revised after !932's review, moved
+([Step 7 in detail](#step-7-in-detail)), revised after commit 2b3a75a9e, moved
 Ledare's cases to Stick (`ledare/layout/stick/cases/`, its replay's acceptance
-amended after !977's review,
+amended after commit e35577fbb,
 [The replay of 7d's faults](#the-replay-of-7ds-faults)), gave every test of the
 pictures its counterpart, moved the decisions that outlive them, and deleted the
 pictures' package, its tools and its guide. Step 2 is done, the harness's list
@@ -81,21 +81,22 @@ places, through the provenance.
 
 **The port** of the 14 blocks that draw pictures: buck_stage, current_dac,
 current_mirror, double_tail, folded_cascode, inverter, miller_ota, mirror_bank,
-ota, power_switch, preamp, resistor_preamp, strongarm and voltage_divider. !481
-wrote example diagrams for seven of them, which done/stick.md's steps checked
-against their blocks.
+ota, power_switch, preamp, resistor_preamp, strongarm and voltage_divider. The
+paper prototype wrote example diagrams for seven of them, which done/stick.md's
+steps checked against their blocks.
 
 **The removal** of the pictures' framework once no block draws one.
 
 ## Decided
 
 1. **Two parts, one rule.** The front end is the crate `stick_frontend` in
-   `ledare/layout/stick/frontend/`, where !582 moved it. The expansion is new
-   code in `ledare/layout/stick/expansion/`, the crate `stick_expansion`: it
-   does steps 1 and 2, a `Variant` to the rows' declarations, and a `Variant`
-   with the placed rows to the graph and the statements. Their dependency is
-   decisions/routing.md's "Stick's expansion depends on its front end, never the
-   reverse, ..." ([Stick diagrams](../../decisions/routing.md#stick-diagrams)).
+   `ledare/layout/stick/frontend/`, where commit 1312a9e95 moved it. The
+   expansion is new code in `ledare/layout/stick/expansion/`, the crate
+   `stick_expansion`: it does steps 1 and 2, a `Variant` to the rows'
+   declarations, and a `Variant` with the placed rows to the graph and the
+   statements. Their dependency is decisions/routing.md's "Stick's expansion
+   depends on its front end, never the reverse, ..."
+   ([Stick diagrams](../../decisions/routing.md#stick-diagrams)).
 2. **Step 2's bar is the drawn cell, not the pictures' graph.** Each of the
    seven example diagrams (`framework_tests/stick/*.stk`) lowers in every
    declared variant of its block but the Miller OTA's on sky130A, which the
@@ -132,12 +133,11 @@ against their blocks.
    This proposal first leaned to the front end's declarations as an action's
    output, which the layout's process read, running `stick_expand` on the rows
    that it placed, as it runs `lower`. *Rejected:* the steps in the process that
-   draws the layout, which !685 built because parents, sweeps and tests drew a
-   child in their own process: parents now place children as data
-   (decisions/layout_library.md, "A placed block's cell is the one that its own
-   layout drew, ..."), and a lowering, a CP-SAT solve, ran once per ancestor;
-   the repo owner's direction was layouts as actions that emit the layout as
-   data, Python's to follow.
+   draws the layout so that parents, sweeps and tests drew a child in their own
+   process: parents now place children as data (decisions/layout_library.md, "A
+   placed block's cell is the one that its own layout drew, ..."), and a
+   lowering, a CP-SAT solve, ran once per ancestor; the repo owner's direction
+   was layouts as actions that emit the layout as data, Python's to follow.
 6. **The expansion is a program, `stick_expand`,** protobuf in and out, as the
    lowering is and as proposed, not a PyO3 extension (decisions/routing.md,
    "Stick's front end and expansion are programs, ...").
@@ -499,15 +499,15 @@ against their blocks.
      block's package as its `layout`, its layout module and `picture_explain`
      gone, and its parameters' single cuts the diagram's `single_cuts`, the
      field reserved. It needed two things of Stick first, each an MR of its own:
-     `leave_open`, the layers that the buffer routes over it on (!833), and a
-     via shared by two rows' facing gate straps (!839). Its cells are 1.5 %
-     larger on gf180mcuD (0.055 µm wider) and 18 % and 10 % smaller on sky130A,
-     inverter_x3's and the buffer's with them; its spec and its parents' after
-     layout move by at most about 1.1 % (the inverter's energy budget on
-     sky130A, to 80.3 % of its limit), and their checks pass with the same
-     shortfalls, but `a`'s second single via2 with the well tap and, on
-     gf180mcuD, `y`'s contested end pads, which the relaxed cut enclosure (G13)
-     rates Not OK too, which !801 takes up. Its MR gives the tables.
+     `leave_open`, the layers that the buffer routes over it on (commit
+     3b85668cb), and a via shared by two rows' facing gate straps (commit
+     dc51bf855). Its cells are 1.5 % larger on gf180mcuD (0.055 µm wider) and 18
+     % and 10 % smaller on sky130A, inverter_x3's and the buffer's with them;
+     its spec and its parents' after layout move by at most about 1.1 % (the
+     inverter's energy budget on sky130A, to 80.3 % of its limit), and their
+     checks pass with the same shortfalls, but `a`'s second single via2 with the
+     well tap and, on gf180mcuD, `y`'s contested end pads, which the relaxed cut
+     enclosure (G13) rates Not OK too. Commit f52b666f5 takes up the end pads.
      `inverter_stick_test` holds the counterparts of its pictures' test, the
      buffer's layout test draws its stages from the diagram and checks that the
      buffer routes over them on m3 and m4, and `derived_gaps_test`, the sweep,
@@ -709,9 +709,9 @@ against their blocks.
      substrate tap's rail, where the picture draws it on the rail's line, which
      no diagram can say. Its rows equal the Python's but the sky130A rings'
      names. Both variants lower and pass `finish`, DRC and LVS in the harness.
-     It states !801's `no_end_pads` at the upper pair row's collectors by their
-     nets and layers, as no diagram names a join's vias yet; its port waits for
-     that form, to narrow them.
+     It states commit f52b666f5's `no_end_pads` at the upper pair row's
+     collectors by their nets and layers, as no diagram names a join's vias yet;
+     its port waits for that form, to narrow them.
 
    - Built, the low-offset OTA: `blocks/ota/ota_low_offset.stk`, moved from
      `framework_tests/stick/`, as the block's `layout`,
@@ -1946,10 +1946,10 @@ there, none of them kept: the preamplifier's diagram drawn by
 `stick_draw_report`, and by the build's four steps in a probe's process, as
 `DiagramLayout` runs diagram.py's functions, as it is, with its rows pinned too
 near, and at limits low enough to stop its decide pass. Revised the same day
-after !1022's review, the user's decision that step 6 reports and writes no pins
-([Decided](#decided), 9), and Hierarchical Stick's answer to what step 6 asks of
-its code. Step 6's remainder was three MRs, 6c to 6e, all built. Each is a
-client of what the lowering reports (proposals/done/lowering.md, step 6) and
+after commit 0311c4aac, the user's decision that step 6 reports and writes no
+pins ([Decided](#decided), 9), and Hierarchical Stick's answer to what step 6
+asks of its code. Step 6's remainder was three MRs, 6c to 6e, all built. Each is
+a client of what the lowering reports (proposals/done/lowering.md, step 6) and
 changes no lowering.
 
 ### What a designer sees today
@@ -2157,9 +2157,9 @@ loses "until the reports in the diagram's names". Done when:
 
 6c started once Hierarchical Stick's Q5 merged, which draws `DiagramLayout`
 level by level, as both edit `DiagramLayout` in diagram.py. Its provenance
-rewrites the expansion's golden (`fixtures_golden.txt`), as !1020, !1015 and
-[stick_column_places.md](stick_column_places.md)'s step 7 do, so it rebases onto
-them just before its merge train.
+rewrites the expansion's golden (`fixtures_golden.txt`), as commit 17ede70d4,
+commit 1cf5a9dc9 and [stick_column_places.md](stick_column_places.md)'s step 7
+do, so it rebases onto them just before its merge train.
 
 **Built: 6c.** As specified, with these readings of it:
 
@@ -2403,12 +2403,12 @@ change of its code:
 
 - 6c: the expansion's provenance of every object of the placed rows, by their
   rows and roles, and of each frame in its index, its declared name and its
-  definition's range (`FrameIndex`), which !1022's review asked for, an
+  definition's range (`FrameIndex`), which commit 0311c4aac asked for, an
   unlabelled frame named by its place with a `<label>` left to write, a def's
   `Expanded` the same bytes after a note's edit elsewhere; a subcell's failure
   at its def's derived source; once its Q5 has merged; and rebased just before
-  its merge train, its golden's rewrite meeting !1020's, !1015's and
-  stick_column_places.md's step 7's;
+  its merge train, its golden's rewrite meeting commit 17ede70d4's, commit
+  1cf5a9dc9's and stick_column_places.md's step 7's;
 - 6d: `StatedGap.source` in the rows' declarations (declarations.proto), which
   `stick_declarations` sets from the same place as a row's, a def's at its
   derived source's lines;
@@ -2796,7 +2796,7 @@ invariants read, and may start now; 7d to 7h wait for the lowering's steps 3 and
   nothing fails; and the MR gives, for each case, its rooms, open orders, free
   gaps and discovered candidates and clusters beside its picture's. Where a case
   has none of a kind that a test reads on its picture, the MR adds one that has.
-  *Acceptance, the last,* as amended after !977's review: of the three faults
+  *Acceptance, the last,* as amended after commit e35577fbb: of the three faults
   that these tests caught, each is replayed on both sets in a scratch worktree
   and never committed, failing at least the tests on the cases that it fails on
   the pictures, or retired with its reason
@@ -2876,18 +2876,19 @@ invariants read, and may start now; 7d to 7h wait for the lowering's steps 3 and
 
 ### The replay of 7d's faults
 
-7d's last MR (!977) replayed the faults that the invariants' tests caught, on
-the pictures' fixtures and on the cases, so that 7h may delete the pictures'
-tests knowing that the cases' catch them too.
+In step 7d, the tests replayed the faults on both the pictures' fixtures and the
+cases. That check established that the cases caught the same faults before step
+7h deleted the pictures' tests. See commit e35577fbb.
 
 1. **The sides' first repair: retired.** It carried the decide pass's sides into
    a draw pass that solved again, and chose them anew there. Since
-   lowering_objective.md's step 4 (!946, "The decision is the point"), the
-   drawing request checks and draws the decide pass's point, minimises nothing
-   and breaks no tie ("The drawing request draws the decided point"): no pass
-   after the decide pass chooses a side, so the fault has nothing left to break.
-   `derived_gaps_test`'s `test_each_drawing_draws_its_decide_passs_point` holds
-   that on every case. Its branch, `t3/lowering-sides-reproduce`, is gone.
+   lowering_objective.md's step 4 (commit cf0522df1, "The decision is the
+   point"), the drawing request checks and draws the decide pass's point,
+   minimises nothing and breaks no tie ("The drawing request draws the decided
+   point"): no pass after the decide pass chooses a side, so the fault has
+   nothing left to break. `derived_gaps_test`'s
+   `test_each_drawing_draws_its_decide_passs_point` holds that on every case.
+   Its branch, `t3/lowering-sides-reproduce`, is gone.
 
 2. **A tie broken by the order in which the layout drew its shapes: retired,**
    as a test of the cases states the property directly:
@@ -3056,7 +3057,7 @@ proposal moves to `done/` when step 6 is built too.
 
 ### After the review
 
-!932's review confirmed the inventory (1,183 targets outside the package, 245
+Commit 2b3a75a9e confirmed the inventory (1,183 targets outside the package, 245
 `py_test`s, 31 that name it), the counterparts that it sampled, the graphs kept
 as text against the format's decisions, the decisions' table and the
 coordination, and found that 7a to 7c can proceed. It found three faults in the
@@ -3321,8 +3322,8 @@ cross the axis cross on four `m2` tracks, ...").
 - **Pictures kept beside stick diagrams:** two clients, two guides and two sets
   of tests for one job.
 - **A converter from pictures to diagrams.** A diagram writes what a picture
-  holds, not everything it draws, which takes judgment; !481's readers made that
-  judgment, and there are 14 blocks to port.
+  holds, not everything it draws, which takes judgment; the paper prototype's
+  readers made that judgment, and there are 14 blocks to port.
 - **Step 2 done when its graph equals the pictures' expansion up to names:** a
   diagram binds less than a picture's drawing, and the lowering completes what
   it leaves, so the graphs differ wherever the IR's rule completes otherwise;
@@ -3333,9 +3334,9 @@ cross the axis cross on four `m2` tracks, ...").
   comparison's table, and a fault of the expansion's or the lowering's on a real
   diagram shows in the MR that makes it.
 - **The front end and the expansion run in the process that draws the layout**,
-  block code calling them (!685): a parent, a sweep and a test drew a child in
-  their own process then, which children placed as data made needless, and a
-  lowering ran once per ancestor ([Decided](#decided), 5).
+  block code calling them: a parent, a sweep and a test drew a child in their
+  own process then, which children placed as data made needless, and a lowering
+  ran once per ancestor ([Decided](#decided), 5).
 - **Every failure of the lowering's on a diagram either fixed in the lowering or
   worked around in the diagram:** some requests are beyond what any lowering can
   complete within reasonable work, and workarounds would become a diagram's

@@ -7,7 +7,7 @@ action of its own writes it of the circuit as drawn
 and the circuit that the layout's drawing wrote: the current DAC at five
 bits, whose cells report a dummy on each PDK. Ledare's shared chain reports
 none, so that a writer that dropped the dummies passed generate_test.py
-(Sol's review of !1337)."""
+(commit c72ed83ea)."""
 
 from __future__ import annotations
 

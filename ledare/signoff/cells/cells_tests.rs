@@ -818,7 +818,7 @@ const GROUP: [u8; 6] = [0xa3, 0x06, 0x08, 0x01, 0xa4, 0x06];
 
 /// A descriptor whose unknown fields hold a group, after its layout rules
 /// or before them, one within another among them, reads its rules as the
-/// passives' units read them of `tech.rules` (!1267's review); and a group
+/// passives' units read them of `tech.rules` (commit a0fb89d29); and a group
 /// that its fields don't close, or close by another's number, which no
 /// serializer writes, reads none.
 #[test]
@@ -884,7 +884,7 @@ fn matched_finger(name: &str, x: i64) -> Vec<ShapeMessage> {
     drawn
 }
 
-/// The matched cuts' ranking through `Cells` (!1267's review): M2, M10 and
+/// The matched cuts' ranking through `Cells` (commit a0fb89d29): M2, M10 and
 /// M3, matched, each with two contacts whose m1 reaches 10 nm past them
 /// against a figure of 50, M3 declined. Each item's finding is its cut from
 /// the bottom left, its lower, among the equally bad, though drawn second;

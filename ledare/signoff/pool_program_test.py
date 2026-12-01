@@ -75,8 +75,8 @@ def _recorded() -> dict[tuple[str, str], Message]:
     return found
 
 
-# Each report that its check's binding wrote at base, before !1365 deleted
-# it, which each program's report is held to whole (!1365's review).
+# Each report that its check's binding wrote at base, before commit a8089ebe8 deleted
+# it, which each program's report is held to whole (commit a8089ebe8).
 _BASE = _recorded()
 
 
@@ -380,7 +380,7 @@ class PartTest(unittest.TestCase):
                 found = program.measure(given).SerializeToString()
                 # The program run directly on the readings' file, as its
                 # action runs it, apart from the sweep's Python that the
-                # other side runs it through (!1350's review).
+                # other side runs it through (commit 77d849af8).
                 fixture = fixture_files.PoolFixture(
                     package, SKY130, _written(message, part), target="//t:b"
                 )

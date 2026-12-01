@@ -501,7 +501,7 @@ fn shape_of(
 
 #[test]
 fn a_name_that_isnt_unicode_is_refused_only_where_the_python_read_it() {
-    // !1205's review: the Python compared a shape's layer and net with the
+    // Commit a4469038c: the Python compared a shape's layer and net with the
     // names that it read, which a name that isn't valid Unicode equals
     // none of, and refused one only where it read it as text: a stated
     // net's shape's layer, which `Tech.is_cut` read, and a crossing net,
@@ -722,7 +722,7 @@ fn crosses(count: i64) -> Vec<Metal<'static>> {
 
 #[test]
 fn large_shapes_are_read_near_each_alone() {
-    // !1205's reviews: squares far larger than a grid's, each set's
+    // Commit a4469038c's reviews: squares far larger than a grid's, each set's
     // interleaved with the other's, none too near; and crosses whose arms
     // tie a tree's sorts, against squares in their diagonal quadrants. The
     // sweep reads the shapes and the pairs whose boxes meet, so that four
@@ -746,7 +746,7 @@ fn large_shapes_are_read_near_each_alone() {
 
 #[test]
 fn a_rail_of_overlapping_wide_rectangles_builds_no_pairs() {
-    // !1205's re-check: n rectangles of a rail, each overlapping every
+    // Commit a4469038c: n rectangles of a rail, each overlapping every
     // other, all as wide as the width asks, which the check passes by
     // before any sweep, as the Python passed them by before any query; and
     // of the layer that a width names, the first, a wire, read alone.
@@ -792,7 +792,7 @@ fn a_rail_of_overlapping_wide_rectangles_builds_no_pairs() {
 
 #[test]
 fn a_rectangle_past_the_first_wire_is_never_asked_of_its_cuts() {
-    // !1205's last re-check: n pads of two cuts each, then a wide wire of
+    // Commit a4469038c's last re-check: n pads of two cuts each, then a wide wire of
     // no cuts, the first wire of the layer that the width names, then n
     // wide rectangles each over every pad's cuts. A rectangle that reaches
     // the pad check asks the cuts' corners of its own alone, so the wide
@@ -800,7 +800,7 @@ fn a_rectangle_past_the_first_wire_is_never_asked_of_its_cuts() {
     // every cut for each pad. The width is 200 nm, so that the pads are as
     // wide as it and its pass reads none of them: the wide rectangles meet
     // every pad, n² pairs for a sweep of whether they cover the pads, which
-    // the Python's `covered` read lazily, a follow-up of !1205's.
+    // the Python's `covered` read lazily, a follow-up of commit a4469038c's.
     let tech = tech("sky130A");
     let cut = m1_to_m2(&tech);
     let pitch = cut.size_nm + cut.space_nm.max(cut.array_space_nm);

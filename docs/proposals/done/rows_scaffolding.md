@@ -6,29 +6,30 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: a plan format for the rows engine, with three producers and one compiler
 
 The API examples in this earlier proposal predate the explicit `Plan` and
-`Stack` migration; !230 deleted that API and the rows engine, and
+`Stack` migration; commit 6e86266a7 deleted that API and the rows engine, and
 [groups.md](../groups.md) has the composition design that it implemented.
 
 **Status: complete.** All numbered steps (1–6) are implemented, with the SKY130
-resistor-load preamplifier in !92 completing step 6 (see
+resistor-load preamplifier in commit 34828c7b3 completing step 6 (see
 [Step 6 as built](#step-6-as-built)). Partial-plan completion is also
 implemented. The remaining tooling and directions under [Later](#later) are
 deferred work outside the completed scope.
 
-Step 1 is merged: 1a, the plan format (!37); 1b, the split (!41); and 1c, which
-makes plans usable by blocks (!44), with what it changed of this design in
-[Step 1c as built](#step-1c-as-built). Steps 3 and 5, pins on both sides of a
-crossing and a block that chooses them, are !49 (branch `t3code/pins`), with a
-choice that this design didn't have, how far each port's pins reach, the intent
-it keeps and a check of both from the drawn cell: see
-[Pins as built](#pins-as-built). It follows decisions agreed on 2026-10-15, and
-the answers to four of its open questions agreed for step 1 (see
-[Open questions](#open-questions)). Implementation decisions were recorded in
-[decisions/rows.md](../../decisions/rows.md), most of which !230 deleted with
-the rows engine, and in the as-built sections below. The code it describes as
-today's is `main` before step 1a, with MR !32 (`t3code/rows-tier-rank`, which
-changes how `channels.assign_tracks` ranks tiered tracks) and the golden hashes
-(!35, `t3code/layout-golden`) merged, on which the work is based.
+Step 1 is merged: 1a, the plan format (commit a47703430); 1b, the split (commit
+d424bbe74); and 1c, which makes plans usable by blocks (commit c711b84be), with
+what it changed of this design in [Step 1c as built](#step-1c-as-built). Steps 3
+and 5, pins on both sides of a crossing and a block that chooses them, are
+commit 2a727628a (branch `t3code/pins`), with a choice that this design didn't
+have, how far each port's pins reach, the intent it keeps and a check of both
+from the drawn cell: see [Pins as built](#pins-as-built). It follows decisions
+agreed on 2026-10-15, and the answers to four of its open questions agreed for
+step 1 (see [Open questions](#open-questions)). Implementation decisions were
+recorded in [decisions/rows.md](../../decisions/rows.md), most of which commit
+6e86266a7 deleted with the rows engine, and in the as-built sections below. The
+code it describes as today's is `main` before step 1a, with commit a260efb2c
+(`t3code/rows-tier-rank`, which changes how `channels.assign_tracks` ranks
+tiered tracks) and the golden hashes (commit ca115fbd8, `t3code/layout-golden`)
+merged, on which the work is based.
 
 Step 2's `TWO_TRACKS` option is now built, with mixed-style and between-row
 cases through DRC, LVS and extraction on both PDKs, and a check of each style
@@ -37,16 +38,16 @@ its README's "Two-track crossing experiment" records the sweep and
 systematic-offset measurements. Step 4 was built: the GF180 parameter file
 adopted two tracks, while SKY130 kept four, until the StrongARM's rows-engine
 layout was removed and the parameter with it; its picture crosses on three
-levels. The block uses !83's explicit electrical intents, extended with named
-capacitance exceptions, to retain all resistance and other capacitance
-equalities while allowing unequal output-to-supply capacitances, with its
-ordinary Spec limits unchanged (see
+levels. The block uses commit 19655312d's explicit electrical intents, extended
+with named capacitance exceptions, to retain all resistance and other
+capacitance equalities while allowing unequal output-to-supply capacitances,
+with its ordinary Spec limits unchanged (see
 [Intentional asymmetry as built](#intentional-asymmetry-as-built)). Step 4's
 hierarchy scope is built too: `finish` checks one layout per module within its
 hierarchy, so independent variants can choose different layouts in one process.
 No universal symmetry levels or new schematic intent are needed: named
-capacitance exceptions extend !83's `ParasiticSymmetry`. Partial-plan
-completion, originally deferred under "Later", is also built (see
+capacitance exceptions extend commit 19655312d's `ParasiticSymmetry`.
+Partial-plan completion, originally deferred under "Later", is also built (see
 [Partial-plan completion as built](#partial-plan-completion-as-built)).
 
 ## Summary
@@ -90,26 +91,28 @@ where the columns are, instead of reading pins back out of the cell.
 Blocks choose between alternatives through their parameters, so that a sweep
 compares them after layout (size, DRC, LVS, symmetry, every spec measurement)
 without new machinery. The library's first new choices are a two-track crossing,
-each net crossing on one track as before MR !21 but placed where today's
-crossings are (not packed with the channel's other tracks as before !21;
-[The first options](#the-first-options) says why), and pins on both sides of a
-net that crosses the axis, as before MR !27. Each comes first as an option that
-nothing uses, so that nothing drawn changes, and then a block chooses it.
+each net crossing on one track as before commit 5b31c8137 but placed where
+today's crossings are (not packed with the channel's other tracks as before
+commit 5b31c8137; [The first options](#the-first-options) says why), and pins on
+both sides of a net that crosses the axis, as before commit b2553ac84. Each
+comes first as an option that nothing uses, so that nothing drawn changes, and
+then a block chooses it.
 
 The first step changes nothing that is drawn: `draw(generate(picture))`
 reproduces today's output exactly, gated by golden hashes of every block, size
-variants, the tests' pictures and random pictures (!35, branch
-`t3code/layout-golden`, merged after !32). Probes of the engine with !32 found
-what the plan needs for that, and that it is generic:
+variants, the tests' pictures and random pictures (commit ca115fbd8, branch
+`t3code/layout-golden`, merged after commit a260efb2c). Probes of the engine
+with commit a260efb2c found what the plan needs for that, and that it is
+generic:
 
 - A channel's tracks are an order from the bottom up, cut into **bands** where
-  !32's ranks change. Packed by the library (each track on the lowest index
-  above every track of the bands below and every earlier track it overlaps or
-  whose straps meet its, a mirror image or twin that doesn't overlap its mate
-  sharing its index), the order reproduces `assign_tracks` in all 10,562
-  channels the probes ordered. Without bands it misses, in 65 of the 9,734
-  channels of pictures, !32's rule that tracks of different tiers never share an
-  index.
+  Commit a260efb2c's ranks change. Packed by the library (each track on the
+  lowest index above every track of the bands below and every earlier track it
+  overlaps or whose straps meet its, a mirror image or twin that doesn't overlap
+  its mate sharing its index), the order reproduces `assign_tracks` in all
+  10,562 channels the probes ordered. Without bands it misses, in 65 of the
+  9,734 channels of pictures, commit a260efb2c's rule that tracks of different
+  tiers never share an index.
 - The plan's decisions are relations: the turning, the twins, the crossings and
   the order in which columns are placed. They were the same at every size in 75
   of 76 size variants of six blocks (the 76th has another picture), and on both
@@ -174,10 +177,10 @@ Four times this autumn a block needed a decision that the engine didn't make:
 
 | Block | What the engine decided | What it took |
 | -- | -- | -- |
-| OTA | `out`'s full-height pin column one pitch outside `inn`'s, with nothing beside `inp`'s: 5.4 times the symmetry test's tolerance (GF180MCU) | twins, in the engine (!25): a framework MR, two reviews, a new concept |
-| StrongARM | the latch's outputs crossed once, each on a track of its own: up to 16 % different capacitances to vdd and vss | the four-track crossing, in the engine (!21) |
-| Preamplifier | each crossing net on two full-height pin columns: the second was 1.45 fF of each output's 10.5 fF of wiring on GF180MCU, and 1.5 % of its bandwidth | one pin per crossing net, in the engine (!27), which changed every layout with a crossing port |
-| Pictures with twins and lost nets | lost nets' tracks beside one net of a mirrored pair only: up to 2.75 times the tolerance (`above_no_twins`, SKY130) | lost nets' tracks made their own mirror images and kept to one side by tiers (!29), then ranked (!32); a lost net's column beside one net of a pair still fails, by 24.8 times (GF180MCU) |
+| OTA | `out`'s full-height pin column one pitch outside `inn`'s, with nothing beside `inp`'s: 5.4 times the symmetry test's tolerance (GF180MCU) | twins, in the engine (commit c78f5df37): a framework MR, two reviews, a new concept |
+| StrongARM | the latch's outputs crossed once, each on a track of its own: up to 16 % different capacitances to vdd and vss | the four-track crossing, in the engine (commit 5b31c8137) |
+| Preamplifier | each crossing net on two full-height pin columns: the second was 1.45 fF of each output's 10.5 fF of wiring on GF180MCU, and 1.5 % of its bandwidth | one pin per crossing net, in the engine (commit b2553ac84), which changed every layout with a crossing port |
+| Pictures with twins and lost nets | lost nets' tracks beside one net of a mirrored pair only: up to 2.75 times the tolerance (`above_no_twins`, SKY130) | lost nets' tracks made their own mirror images and kept to one side by tiers (commit 80e4ef190), then ranked (commit a260efb2c); a lost net's column beside one net of a pair still fails, by 24.8 times (GF180MCU) |
 
 A fifth case was the SKY130 preamplifier's resistor loads, which a picture can't
 hold. The scratch prototype drew the transistors as rows and the resistors above
@@ -225,7 +228,7 @@ Non-goals:
 A decision belongs in the plan if the engine makes it by a heuristic that
 another producer might make otherwise:
 
-| Decision | Code today (with !32) | In the plan |
+| Decision | Code today (with commit a260efb2c) | In the plan |
 | -- | -- | -- |
 | rows, the order of their devices, the axis | the picture (`picture.parse`) | `rows` |
 | which way each row is turned | `planning.orientations`, and the first way that routes (`drawing._first_routed`), stored by `routing.routed` setting `MosRow.up` | `Transistors.sd` |
@@ -270,7 +273,7 @@ What the plan leaves out is as deliberate:
 The plan states relations: which way a row is turned, which nets are twins,
 which pair crosses lower, which column is placed before which. The library turns
 them into positions at each size and on each PDK. A probe ran the engine with
-!32 over six blocks' layout generators: the OTA, the StrongARM, the
+Commit a260efb2c over six blocks' layout generators: the OTA, the StrongARM, the
 preamplifier, the current mirror, the inverter and the scratch prototype of the
 SKY130 resistor-load preamplifier, at their parameters and at sweep-style
 changes (input, load, bias and tail fingers, widths, multipliers and
@@ -303,24 +306,24 @@ hold; a plan written by hand has to choose it so.
 
 ### Tracks: an order in bands
 
-!32's `assign_tracks` fills one index after another. Each takes, of the tracks
-whose straps let them go on it, those of the lowest rank (the lowest tier of the
-track and of those the straps put above it, then its own tier), from the left as
-they fit. So the tracks on one index are of one tier, and tracks of different
-tiers never share an index, even where they don't overlap. A bare order, packed
-by overlap alone, can't know that: in `rows_check_test`'s `crossed_gates` on
-GF180MCU, `inn`'s and `inp`'s tracks would go on the index of the overlapping
-twins' tracks below them, `out`'s, rather than on a third.
+Commit a260efb2c's `assign_tracks` fills one index after another. Each takes, of
+the tracks whose straps let them go on it, those of the lowest rank (the lowest
+tier of the track and of those the straps put above it, then its own tier), from
+the left as they fit. So the tracks on one index are of one tier, and tracks of
+different tiers never share an index, even where they don't overlap. A bare
+order, packed by overlap alone, can't know that: in `rows_check_test`'s
+`crossed_gates` on GF180MCU, `inn`'s and `inp`'s tracks would go on the index of
+the overlapping twins' tracks below them, `out`'s, rather than on a third.
 
-A probe (on !32's branch) recorded every channel that `assign_tracks` ordered,
-in every way of turning tried, read each back as an order (by index, then from
-the left) and packed it again:
+A probe (on commit a260efb2c's branch) recorded every channel that
+`assign_tracks` ordered, in every way of turning tried, read each back as an
+order (by index, then from the left) and packed it again:
 
 | Channels | Ordered | Packed by overlap alone | Packed in bands |
 | -- | -- | -- | -- |
 | blocks, at their parameters (9 layouts) | 94 | 94 | 94 |
 | `rows_check_test` (35 cases per PDK) | 894 | 892 | 894 |
-| the lost-net pictures that !29 and !32 were measured on (71 per PDK) | 1,268 | 1,242 | 1,268 |
+| the lost-net pictures that commit 80e4ef190 and commit a260efb2c were measured on (71 per PDK) | 1,268 | 1,242 | 1,268 |
 | the rows engine's test pictures (8, with and without ports) | 176 | 176 | 176 |
 | random pictures, `routing_test`'s kind (600 per PDK) | 7,302 | 7,265 | 7,302 |
 | random channels, `channels_test`'s kind, with random tiers (600 per PDK) | 828 | 509 | 828 |
@@ -552,8 +555,8 @@ message RowsPlan {
 ```
 
 MR 2 adds `Style.TWO_TRACKS` (see [The first options](#the-first-options)); MR 3
-(!49) added `Pins.BOTH`, and `Port`, how far each port's pins reach, in
-`RowsPlan.ports` (see [Pins as built](#pins-as-built)).
+(commit 2a727628a) added `Pins.BOTH`, and `Port`, how far each port's pins
+reach, in `RowsPlan.ports` (see [Pins as built](#pins-as-built)).
 
 ### The Python types (`plan.py`)
 
@@ -577,8 +580,8 @@ draws the same whatever the generator chooses.
 Part = Literal["", "L", "R", "X"]  # whole, left, right, across
 Sd = Literal["up", "down"]  # sources and drains up or down
 Style = Literal["four_tracks"]  # MR 2 adds "two_tracks"
-Pins = Literal["one", "both"]  # "both" from MR 3 (!49)
-Reach = Literal["full", "top", "bottom"]  # MR 3 (!49), with Port
+Pins = Literal["one", "both"]  # "both" from MR 3 (commit 2a727628a)
+Reach = Literal["full", "top", "bottom"]  # MR 3 (commit 2a727628a), with Port
 
 
 class Seg(NamedTuple):
@@ -913,7 +916,7 @@ def generate(
     twins, lost nets that the rows map only to each other; the crossings
     in name order, the first name rising, one pin each, on four tracks;
     the columns in today's placing order; and each channel's tracks in
-    !32's order, cut into bands where the ranks change."""
+    Commit a260efb2c's order, cut into bands where the ranks change."""
 
 # validating.py
 def validate(
@@ -1245,14 +1248,14 @@ none, and its entry is then skipped.
 The library accepts any two nets without an image as twins; the generator pairs
 those that the rows map only to each other. So a plan may pair two nets of a
 larger group, which the generator doesn't (the rows engine's decisions, deleted
-with it in !230: "which two pair is arbitrary"), and measure it.
+with it in commit 6e86266a7: "which two pair is arbitrary"), and measure it.
 
 ### Tests
 
-- **The golden gate** (!35, `t3code/layout-golden`): hashes of the shapes and
-  pins of every block on every PDK in its parameters, of size variants, of every
-  picture the layout tests draw and of random pictures, with their descriptions
-  and errors. Each MR of step 1 shows them unchanged.
+- **The golden gate** (commit ca115fbd8, `t3code/layout-golden`): hashes of the
+  shapes and pins of every block on every PDK in its parameters, of size
+  variants, of every picture the layout tests draw and of random pictures, with
+  their descriptions and errors. Each MR of step 1 shows them unchanged.
 - **`plan_test`**: plans with every field and enum value round-trip through the
   proto and its text format, and so do invalid ones, such as a row with an empty
   `left`; each test plan's message is pinned as text, and every field's and enum
@@ -1316,10 +1319,10 @@ with it in !230: "which two pair is arbitrary"), and measure it.
 
 ### Step 1c as built
 
-Step 1c (!44) is as above, but for these, each recorded in decisions/rows.md
-until !230 deleted them with the rows engine ("Blocks draw plans", "A plan is
-validated before anything is drawn", "Plans that the generator doesn't make are
-drawn at random in the tests"):
+Step 1c (commit c711b84be) is as above, but for these, each recorded in
+decisions/rows.md until commit 6e86266a7 deleted them with the rows engine
+("Blocks draw plans", "A plan is validated before anything is drawn", "Plans
+that the generator doesn't make are drawn at random in the tests"):
 
 - **Three more rules.** Mirror images have as many fingers per place, which
   `planning` refuses for a picture but the table above left out; a row's `sd`
@@ -1389,35 +1392,35 @@ it, that is a decision of its own, recorded in decisions/rows.md with them.
 
 **The two-track crossing.** `Style.TWO_TRACKS` (`"two_tracks"`): each net of the
 pair crosses the axis on one `m2` track of its own, from its left column to its
-right one. That is how the engine crossed before !21, but not where: then each
-net's crossing track (its `(net, "X")` segment) was packed with channel 0's
-other tracks by their left ends, so which net went lower, and what was beside
-them, followed the columns' x. `TWO_TRACKS` places them as today's crossings are
-placed, above channel 0's other tracks and the pairs one above the other, the
-rising net's track below the falling net's; the columns of the pair keep
-`Dimensions.axis` from the axis, as other mirror images' do, rather than
+right one. That is how the engine crossed before commit 5b31c8137, but not
+where: then each net's crossing track (its `(net, "X")` segment) was packed with
+channel 0's other tracks by their left ends, so which net went lower, and what
+was beside them, followed the columns' x. `TWO_TRACKS` places them as today's
+crossings are placed, above channel 0's other tracks and the pairs one above the
+other, the rising net's track below the falling net's; the columns of the pair
+keep `Dimensions.axis` from the axis, as other mirror images' do, rather than
 `Dimensions.twist`.
 
 The two tracks are at different distances from what is below, so the pair isn't
-a mirror image there: before !21, the StrongARM's outputs had up to 16 %
-different capacitances to vdd and vss. It saves two tracks per pair: the
+a mirror image there: before commit 5b31c8137, the StrongARM's outputs had up to
+16 % different capacitances to vdd and vss. It saves two tracks per pair: the
 four-track crossing costs each StrongARM output 1.0 fF (GF180MCU) and 0.7 fF
-(SKY130) more than the crossing before !21, and makes its decisions 7 to 10 %
-and 4 to 7 % slower. Those figures are of the old placement; MR 2's cases and
-step 4's sweep measure the new one. `rows_check_test` gets a latch with it, its
-symmetry recorded as `asymmetric` with the reason.
+(SKY130) more than the crossing before commit 5b31c8137, and makes its decisions
+7 to 10 % and 4 to 7 % slower. Those figures are of the old placement; MR 2's
+cases and step 4's sweep measure the new one. `rows_check_test` gets a latch
+with it, its symmetry recorded as `asymmetric` with the reason.
 
 A block can choose it within its declared electrical contract. With unrestricted
 `ParasiticSymmetry()` the StrongARM fails two output-to-supply capacitance
 comparisons, as the original sweep records. Structural `Symmetric` pairs no
-longer imply electrical equality: !83 separates those requirements. Step 4 now
-refines the StrongARM's electrical contract and records its choice below,
-leaving the ordinary symmetry test in `bazel test //...`; `known_asymmetries`
-remains for layouts to fix.
+longer imply electrical equality: commit 19655312d separates those requirements.
+Step 4 now refines the StrongARM's electrical contract and records its choice
+below, leaving the ordinary symmetry test in `bazel test //...`;
+`known_asymmetries` remains for layouts to fix.
 
-The decisions of 2026-10-15 named the crossing that the engine drew before !21.
-`TWO_TRACKS` keeps its shape, one track per net, and changes where the tracks
-go, for three reasons:
+The decisions of 2026-10-15 named the crossing that the engine drew before
+commit 5b31c8137. `TWO_TRACKS` keeps its shape, one track per net, and changes
+where the tracks go, for three reasons:
 
 - **A plan states what the old placement left to the columns' x.** Which net
   crosses lower is `rising`, and which pair is lower is the order of
@@ -1433,28 +1436,28 @@ go, for three reasons:
   take crossing tracks as well, and rules for a plan with pairs crossing in both
   places.
 
-What it gives up: before !21 a crossing net's track could share an index with
-channel 0's other tracks, where `TWO_TRACKS` always takes two indices above
-them, so channel 0 may be up to two pitches taller. If a block's measurements
-ask for the old placement, it can come as a choice of its own, written as the
-`(net, "X")` tracks in channel 0's bands.
+What it gives up: before commit 5b31c8137 a crossing net's track could share an
+index with channel 0's other tracks, where `TWO_TRACKS` always takes two indices
+above them, so channel 0 may be up to two pitches taller. If a block's
+measurements ask for the old placement, it can come as a choice of its own,
+written as the `(net, "X")` tracks in channel 0's bands.
 
 **Pins on both sides.** `Pins.BOTH` (`"both"`): both columns of each net of the
-pair span the cell's height and are pins, as before !27. Measured before !27,
-when the pairs' crossings were nested rather than one above the other: on the
-preamplifier on GF180MCU, the second pin was 1.45 fF of each output's 10.5 fF of
-wiring, and the bandwidth 398 MHz rather than 404. But a parent can reach the
-net on either side, and each side reaches a pin of its own without passing
-through the crossing, whose `m3` makes the two nets' resistances to one pin
-differ by 0.78 ohms on GF180MCU (0.46 of the tolerance in the preamplifier). MR
-3's cases and step 5's sweep measure it again with today's crossings;
-`rows_check_test` gets a quad with it.
+pair span the cell's height and are pins, as before commit b2553ac84. Measured
+before commit b2553ac84, when the pairs' crossings were nested rather than one
+above the other: on the preamplifier on GF180MCU, the second pin was 1.45 fF of
+each output's 10.5 fF of wiring, and the bandwidth 398 MHz rather than 404. But
+a parent can reach the net on either side, and each side reaches a pin of its
+own without passing through the crossing, whose `m3` makes the two nets'
+resistances to one pin differ by 0.78 ohms on GF180MCU (0.46 of the tolerance in
+the preamplifier). change 3's cases and step 5's sweep measure it again with
+today's crossings; `rows_check_test` gets a quad with it.
 
 Pins on the other side, the rising net's right column and the falling net's
 left, which "A net that crosses the axis has one pin" (the rows engine's
-decision, deleted with it in !230) measured as a near-tie (9.4 fF rather than
-9.1 on GF180MCU, 12.2 rather than 12.3 on SKY130), would be a third `Pins`
-value, when a block needs it.
+decision, deleted with it in commit 6e86266a7) measured as a near-tie (9.4 fF
+rather than 9.1 on GF180MCU, 12.2 rather than 12.3 on SKY130), would be a third
+`Pins` value, when a block needs it.
 
 In the vocabulary:
 
@@ -1525,7 +1528,7 @@ subcircuits by name in LVS.
 
 ### Intentional asymmetry as built
 
-The StrongARM uses the named capacitance exceptions added to !83's
+The StrongARM uses the named capacitance exceptions added to commit 19655312d's
 `ParasiticSymmetry`: `exclude_capacitances=(("outp", "vdd"), ("outp", "vss"))`.
 This removes exactly the outputs' two equality comparisons to `vdd` and `vss`;
 every other capacitance and resistance comparison, including coupling to new
@@ -1555,13 +1558,14 @@ tolerance relaxation or disabled symmetry test is introduced.
 
 ### Pins as built
 
-!49 is steps 3 and 5 of the table below, changed: `Pins.BOTH` as designed, and a
-second choice, how far each port's pins reach, which the stress-test blocks
-asked for (layout_coverage.md, "Pins": seven findings, among them the
-StrongARM's !33/2, the fast OTA's !38/2 and the double tail's !36/3; and the
-folded cascode's !40/4 and !40/5, which layout_coverage.md doesn't count yet),
-with the intent that it must keep. It is the first technique with all four
-things that concepts.md asks of one ("Where layout is going"):
+Commit 2a727628a is steps 3 and 5 of the table below, changed: `Pins.BOTH` as
+designed, and a second choice, how far each port's pins reach, which the
+stress-test blocks asked for (layout_coverage.md, "Pins": seven findings, among
+them the StrongARM's commit 09d0bf6fe, the fast OTA's commit 519cf51f0 and the
+double tail's commit 7d00ab13a; and the folded cascode's commit e3aa89cb5 and
+commit e3aa89cb5, which layout_coverage.md doesn't count yet), with the intent
+that it must keep. It is the first technique with all four things that
+concepts.md asks of one ("Where layout is going"):
 
 - **The statement.** `Port(net, reach=...)` in a new field of the plan,
   `RowsPlan.ports`, each port of the rows once: `"full"`, over the cell's
@@ -1609,10 +1613,10 @@ reach the top, and a chain of two inverters whose pins reach their edges, joined
 by `connect` where they overlap.
 
 The preamplifier, which step 5 named, doesn't choose yet. The StrongARM does:
-finding !33/2 measured on its outputs what a pin over the whole cell costs, and
-its README says where a SAR ADC joins its ports (the DAC its inputs below it,
-the SAR logic its outputs and clock above). The preamplifier can offer the same
-parameters when a block that places it says where it joins them.
+finding commit 09d0bf6fe measured on its outputs what a pin over the whole cell
+costs, and its README says where a SAR ADC joins its ports (the DAC its inputs
+below it, the SAR logic its outputs and clock above). The preamplifier can offer
+the same parameters when a block that places it says where it joins them.
 
 ## Steps
 
@@ -1620,15 +1624,15 @@ Each MR records any decision that it makes in decisions/.
 
 | MR | What | Changes what is drawn |
 | -- | -- | -- |
-| (merged) | !32: tiered tracks ranked | as !32 says |
-| (merged, !35) | `t3code/layout-golden`: golden hashes | no |
-| 1a (merged, !37) | `plan.proto`, `plan.py`: types, conversion (with `style_from_proto` and `pins_from_proto`), `describe` (the emitter), edits; `RowsError` moved there, `Problem`, `PlanError`; `plan_test`. Nothing uses them | no |
-| 1b (merged, !41) | the split: `generating.py`; `planning`, `routing`, `channels`, `crossing`, `wiring` and `drawing` on the plan, their stages on plain data; `channels.Channel` renamed `PackedChannel`; `validating.py` with the checks that the generator raises on a picture (bulks and taps, ports, the cycles message), with today's text; `draw(plan) -> DrawnRows`; `Layout.rows(picture)` returns `DrawnRows`, which `layout.py` re-exports, and `_vias` and `layout_test`'s bbox test read `.bbox`; `testing.py` on the stages; `assign_tracks` replaced by `order_tracks` and `pack_tracks` | no (the golden gate) |
-| 1c (merged, !44) | `validate`, every rule as `Problem`s; `Layout.plan_rows`, `Layout.rows(plan)`, with the plan's pair check; `layout.py` re-exports the plan's types and helpers for block code; layout.md's section on plans, with the library's rules as the contract; `validating_test`, `plans_test` (see [Step 1c as built](#step-1c-as-built)) | no (the golden gate) |
+| (merged) | commit a260efb2c: tiered tracks ranked | as commit a260efb2c says |
+| (merged, commit ca115fbd8) | `t3code/layout-golden`: golden hashes | no |
+| 1a (merged, commit a47703430) | `plan.proto`, `plan.py`: types, conversion (with `style_from_proto` and `pins_from_proto`), `describe` (the emitter), edits; `RowsError` moved there, `Problem`, `PlanError`; `plan_test`. Nothing uses them | no |
+| 1b (merged, commit d424bbe74) | the split: `generating.py`; `planning`, `routing`, `channels`, `crossing`, `wiring` and `drawing` on the plan, their stages on plain data; `channels.Channel` renamed `PackedChannel`; `validating.py` with the checks that the generator raises on a picture (bulks and taps, ports, the cycles message), with today's text; `draw(plan) -> DrawnRows`; `Layout.rows(picture)` returns `DrawnRows`, which `layout.py` re-exports, and `_vias` and `layout_test`'s bbox test read `.bbox`; `testing.py` on the stages; `assign_tracks` replaced by `order_tracks` and `pack_tracks` | no (the golden gate) |
+| 1c (merged, commit c711b84be) | `validate`, every rule as `Problem`s; `Layout.plan_rows`, `Layout.rows(plan)`, with the plan's pair check; `layout.py` re-exports the plan's types and helpers for block code; layout.md's section on plans, with the library's rules as the contract; `validating_test`, `plans_test` (see [Step 1c as built](#step-1c-as-built)) | no (the golden gate) |
 | Built | 2. `Style.TWO_TRACKS`, unused by parameter files; `rows_check_test` cases and a style check from the cell | no existing layout changes |
-| 3 (!49) | `Pins.BOTH`, and `Port`'s reach, unused; ports' `edge` in the schematic, which validation keeps a reach to; `pinning`'s checks in `finish`; `rows_check_test` cases (see [Pins as built](#pins-as-built)) | no (the golden gate) |
+| 3 (commit 2a727628a) | `Pins.BOTH`, and `Port`'s reach, unused; ports' `edge` in the schematic, which validation keeps a reach to; `pinning`'s checks in `finish`; `rows_check_test` cases (see [Pins as built](#pins-as-built)) | no (the golden gate) |
 | 4 (built) | The StrongARM's `outputs_crossing` parameter and sweeps; the one-layout-per-hierarchy check; explicit electrical intents accepting unequal output-to-supply capacitances while retaining other checks. GF180 adopts `TWO_TRACKS`, SKY130 keeps `FOUR_TRACKS` (see [Intentional asymmetry as built](#intentional-asymmetry-as-built)) | the StrongARM on GF180 |
-| 5 (!49) | the StrongARM, rather than the preamplifier, declares its ports' edges and chooses its pins' reach and its outputs' pins in its parameters, and a sweep compares them; its README and decisions/blocks.md record what it measured | the StrongARM, which adopts what the sweep favours |
+| 5 (commit 2a727628a) | the StrongARM, rather than the preamplifier, declares its ports' edges and chooses its pins' reach and its outputs' pins in its parameters, and a sweep compares them; its README and decisions/blocks.md record what it measured | the StrongARM, which adopts what the sweep favours |
 | 6 (built) | the SKY130 resistor-load preamplifier on `DrawnRows`, with its schematic and extracted spec checks passing (see [Step 6 as built](#step-6-as-built)) | a new block |
 
 Step 1 is 1a to 1c: plans become usable in 1c, which is why validation comes
@@ -1665,15 +1669,15 @@ tooling and directions under "Later" remain deferred.
 ## Partial-plan completion as built
 
 The original "Later" item is implemented by the groups proposal's first step
-(!50). Blocks write Python row items, with a row's turning open or stated by
-`row(..., sd="up")` or `sd="down"`. `Layout.plan_rows(*items)` returns the
-completed plan, and `Layout.rows(*items)` draws it; `generating.complete` keeps
-stated turnings and decides the remaining choices, including columns and track
-orders. This is how a block turns a row and gets routing for that turning.
+(commit 94bea01b8). Blocks write Python row items, with a row's turning open or
+stated by `row(..., sd="up")` or `sd="down"`. `Layout.plan_rows(*items)` returns
+the completed plan, and `Layout.rows(*items)` draws it; `generating.complete`
+keeps stated turnings and decides the remaining choices, including columns and
+track orders. This is how a block turns a row and gets routing for that turning.
 Editing a completed plan with `with_row` still changes only that statement: it
 does not complete the plan again. layout.md's "Completing a partial plan" and
-decisions/rows.md's "Blocks write their rows in Python" described it, until !230
-deleted them with the rows engine.
+decisions/rows.md's "Blocks write their rows in Python" described it, until
+commit 6e86266a7 deleted them with the rows engine.
 
 ## Later
 
@@ -1714,8 +1718,9 @@ renders with the statement and its `source`), so that the port stays mechanical.
   symmetry;
 - a solver that writes plans, stored as protos;
 - intent declared in the schematic, as `Symmetric` and `Mirrored` in `intents=`
-  and, from !49, the edges where a parent joins ports already are (which nets
-  must be short, which must stay apart), which doesn't depend on the engine.
+  and, from commit 2a727628a, the edges where a parent joins ports already are
+  (which nets must be short, which must stay apart), which doesn't depend on the
+  engine.
 
 **Stress-test blocks** are being built with the engine frozen: a folded-cascode
 OTA, a double-tail comparator, a mirror bank, and OTA and StrongARM variants.
@@ -1756,9 +1761,9 @@ replica; track orders with finger counts) would need whole plans chosen by code,
 and code already is the block. Block code can't read files. The proto is how a
 plan is stored, not how a block writes one.
 
-**A track order without bands.** It misses !32's rule in 65 of 9,734 channels of
-pictures. Tiers on tracks and markers only where needed reproduce as well; see
-[Tracks](#tracks-an-order-in-bands) for why bands.
+**A track order without bands.** It misses commit a260efb2c's rule in 65 of
+9,734 channels of pictures. Tiers on tracks and markers only where needed
+reproduce as well; see [Tracks](#tracks-an-order-in-bands) for why bands.
 
 **Literal track indices.** They state what the packing computes, change with
 sizes wherever the extents do, and a hand-written index can't say "above
@@ -1779,11 +1784,12 @@ over decisions: an emitter, an eject target, `--diff`, a builder. Edits as data
 and plans written in code do it with less, and the tooling waits for a block
 that needs it.
 
-**`TWO_TRACKS` placed as before !21**, its tracks packed with channel 0's others
-by their left ends. Which net crosses lower would follow the columns' x, not the
-plan; stated in channel 0's bands instead, it would be stated twice, there and
-in `rising`; and a sweep against `FOUR_TRACKS` would compare two packings of
-channel 0 as well as two crossings. See [The first options](#the-first-options).
+**`TWO_TRACKS` placed as before commit 5b31c8137**, its tracks packed with
+channel 0's others by their left ends. Which net crosses lower would follow the
+columns' x, not the plan; stated in channel 0's bands instead, it would be
+stated twice, there and in `rising`; and a sweep against `FOUR_TRACKS` would
+compare two packings of channel 0 as well as two crossings. See
+[The first options](#the-first-options).
 
 **Layers owned by a block, others live** (the first version's placement, routing
 and tracks, each owned or left to the engine). A live layer is re-solved around

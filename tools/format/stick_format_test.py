@@ -49,7 +49,7 @@ class StickFormatTest(unittest.TestCase):
         self.env["BUILD_WORKING_DIRECTORY"] = str(self.root)
         files = runfiles.Create()
         assert files is not None
-        formatter = files.Rlocation("mic/tools/format/stick_format")
+        formatter = files.Rlocation(os.environ["STICK_FORMAT_RUNFILE"])
         assert formatter is not None
         self.formatter = formatter
         subprocess.run(

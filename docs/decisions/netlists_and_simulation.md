@@ -409,7 +409,7 @@ stress copy's edit (ledare/pdk/stress_models_ngspice_test.py). A card's words
 are Ledare's own reading (`model_cards.element`), which ngspice splits in a
 later step, bounded by its refusals and by the read-back of what ngspice
 simulated of the stress copy's edit. *Rejected:* a port of ngspice's reading
-rules (ledare/sim/spice_cards.py, until 2026-11): every review of !470 found
+rules (ledare/sim/spice_cards.py, until 2026-11): every commit af2db936c found
 another place where ngspice gives a meaning to text that the port took as inert
 (continuations across comments, an include folded into a dropped card, command
 comments, `.title *ng_script`, includes in ";" lines), so that it refused each
@@ -439,7 +439,7 @@ sections that the descriptor gives every corner, its MOSFET corner, and
 then that corner's passive corner (pdks_and_tools.md, "Corners vary MOSFETs
 only; ..."). A sky130A session's loading fell from 6.6 s of CPU to 1.0 s,
 with results the same to the bit, which a conformance case checks at every
-MOSFET corner with every passive corner (!253). *Rejected:* writing a
+MOSFET corner with every passive corner (commit 69ae9a662). *Rejected:* writing a
 section's lines into the deck (GF180MCU's corners hold their models in the
 sections that they refer to, 168 kB in each of its requests, which would
 then differ between the two copies); a library of each corner's sections
@@ -721,9 +721,9 @@ Ledare's choosing ..."). GF's models draw no mismatch of its 1 kOhm a square
 poly resistor, ppolyf_u_1k, either, and GF documents none (its model document
 marks its local statistical model N, table 1.4.4), so a statistic of resistors
 alone was refused and one of MOSFETs and resistors under-reported its spread
-(!191): Ledare estimates it (pdks_and_tools.md, "Estimates"), 3.47 % µm a
-device, of the body alone, SKY130's res_high_po's and res_xhigh_po's, as the
-user decided (proposals/done/estimates.md, decision 9). The estimate's form,
+(commit 22a235d3c): Ledare estimates it (pdks_and_tools.md, "Estimates"), 3.47 %
+µm a device, of the body alone, SKY130's res_high_po's and res_xhigh_po's, as
+the user decided (proposals/done/estimates.md, decision 9). The estimate's form,
 which parameter varies over which area, is the estimate's, as it is Ledare's
 choice (`MismatchEstimate`, decision 7): for ppolyf_u_1k, `r_rsh0`, its body's
 sheet resistance, over `r_l` times `r_w`, the effective area that GF's Xyce
@@ -800,20 +800,20 @@ which the user didn't take).
 `Op`'s and a `Dc`'s under a gradient tighten further.** ngspice is built with
 KLU (see [pdks_and_tools.md](pdks_and_tools.md)), but SPARSE is still its
 default, and on SKY130's extracted netlists KLU takes a third of SPARSE's time
-or less (!231). At ngspice's default relative tolerance, `reltol=1e-3`, KLU
-gives SPARSE's transients and AC responses, but its operating points stop short
-of SPARSE's accuracy where a figure is a difference of microvolts:
-`ota_gradient_test`'s plain pair's offset per current-factor gradient doubled on
-sky130A, and the quads', the low-offset OTA's own, rose from 0.04 to 73 µV per
-%/mm. So `Op` analyses and DC sweeps run at `reltol=1e-6`, where KLU gives
-SPARSE's figures in about the time that it takes at the default, the plain
-pair's to three digits, and AC and transient analyses at the default, their own
-operating points included. Under a gradient, `Op` and `Dc` run at `reltol=1e-9`
-and `vntol=1e-12`, by the user's decision of 2026-11-23: at `reltol=1e-6` and
-ngspice's default `vntol`, 1 µV, KLU's operating points still stop up to a
-microvolt short, and a gradient's figure is the difference of two cases'
-operating points, which the quads cancel to tens of nanovolts, so that the
-quads' figures were that error, which the last bits of ngspice's arithmetic
+or less (commit 4420cf9f5). At ngspice's default relative tolerance,
+`reltol=1e-3`, KLU gives SPARSE's transients and AC responses, but its operating
+points stop short of SPARSE's accuracy where a figure is a difference of
+microvolts: `ota_gradient_test`'s plain pair's offset per current-factor
+gradient doubled on sky130A, and the quads', the low-offset OTA's own, rose from
+0.04 to 73 µV per %/mm. So `Op` analyses and DC sweeps run at `reltol=1e-6`,
+where KLU gives SPARSE's figures in about the time that it takes at the default,
+the plain pair's to three digits, and AC and transient analyses at the default,
+their own operating points included. Under a gradient, `Op` and `Dc` run at
+`reltol=1e-9` and `vntol=1e-12`, by the user's decision of 2026-11-23: at
+`reltol=1e-6` and ngspice's default `vntol`, 1 µV, KLU's operating points still
+stop up to a microvolt short, and a gradient's figure is the difference of two
+cases' operating points, which the quads cancel to tens of nanovolts, so that
+the quads' figures were that error, which the last bits of ngspice's arithmetic
 draw. From decks the same to the bit, sky130A's current-factor figure before
 layout was 0.72 µV per %/mm on macOS (arm64, whose compiler fuses multiplies and
 adds) and 0.037 on Linux, and one ulp of the input moved the Mac's to 0.57:
@@ -1028,11 +1028,11 @@ at once (churn in code that step 8 deleted).
 
 **A solver action runs the kernel alone, a Rust program, which `kernel.execute`
 runs too.** Every solver action's key holds the kernel's closure, so a change to
-any of it reruns every simulation of every block (about 28 CPU-hours at !191):
-the kernel's binary (ledare/sim/solver, `kernel`), which links the code that
-prost generates from session.proto, prost, sha2 and rules_rust's runfiles
-library, so that an edit of its Rust or of session.proto (even of a comment,
-which prost writes into its code), or an upgrade of rustc, rules_rust,
+any of it reruns every simulation of every block (about 28 CPU-hours at commit
+22a235d3c): the kernel's binary (ledare/sim/solver, `kernel`), which links the
+code that prost generates from session.proto, prost, sha2 and rules_rust's
+runfiles library, so that an edit of its Rust or of session.proto (even of a
+comment, which prost writes into its code), or an upgrade of rustc, rules_rust,
 rules_rust_prost's prost or sha2, changes its bytes; and ngspice, its launcher
 and its init file. `//ledare/sim:kernel_closure_test` pins the kernel's files
 and its runfiles' repositories (what the binary links is in its bytes, not its
@@ -1465,19 +1465,19 @@ without, a folded cascode sweep's workers took 47 to 78 threads each in numpy's
 and scipy's libraries, at a load of 62 to 68 on a shared machine (2026-10-31).
 So do the binaries of a block's checks whose programs numpy or scipy reaches at
 run time, which an agent runs by hand with `bazel run`, where one took up to 31
-threads (!271): the matching check's, those of the checks that read the
-electromigration check's pool, and the children test's; the symmetry check's are
-Rust (proposals/done/measurement_api.md, step 7). Each one's main module is its
-program's `<program>_run`, which ledare/threads.bzl's `threads_main` writes from
-one template, and a new such binary is made so; the program keeps its name in
-its usage and errors. A test that calls a program's `main` in its own process,
-as the programs' own tests in ledare do, is held by .bazelrc under `bazel test`
-alone. *Rejected:* tools' default thread counts (each would claim the whole
-machine); larger test sizes or timeouts to absorb oversubscription (they don't
-fix the accounting); the variables in a binary's `env` (they hold `bazel run`
-alone, not the binary run from `bazel-bin`); set in the program's `main` (numpy
-has loaded by then, with its threads); a hand-written main module for each
-check's program, as the sweep's (the same lines a dozen times).
+threads (commit 7a7faac7a): the matching check's, those of the checks that read
+the electromigration check's pool, and the children test's; the symmetry check's
+are Rust (proposals/done/measurement_api.md, step 7). Each one's main module is
+its program's `<program>_run`, which ledare/threads.bzl's `threads_main` writes
+from one template, and a new such binary is made so; the program keeps its name
+in its usage and errors. A test that calls a program's `main` in its own
+process, as the programs' own tests in ledare do, is held by .bazelrc under
+`bazel test` alone. *Rejected:* tools' default thread counts (each would claim
+the whole machine); larger test sizes or timeouts to absorb oversubscription
+(they don't fix the accounting); the variables in a binary's `env` (they hold
+`bazel run` alone, not the binary run from `bazel-bin`); set in the program's
+`main` (numpy has loaded by then, with its threads); a hand-written main module
+for each check's program, as the sweep's (the same lines a dozen times).
 
 **In-process worker pools share a bounded CPU budget.**
 `parallel_py_test(workers=N)` sets both `LEDARE_WORKERS=N` and the shard's CPU
@@ -1501,11 +1501,11 @@ load average of 30, about 39 over its run, beside other builds, the 110 tests of
 5 s or more that low-load runs had timed took a median 1.24 times their time at
 a low load, at the 90th percentile 3.2 times and at most 4.8 times, and those of
 20 s or more at most 4.3 times; ten timed out, whose timeouts held 1.3 to 3.3
-times that time (2026-11-01, !334). Four times holds the slowdown of all but two
-of the 110 (4.3 times, `rows_check_test_sky130A` at 22 s, and 4.8 times, the
-electromigration `check_test` at 5.5 s), and Bazel's sizes, 1, 5, 15 and 60
-minutes, leave most tests more room than that. A run of the test alone, or
-beside a few, doesn't stand for its time: it takes a half to two thirds of it
+times that time (2026-11-01, commit 6c8604292). Four times holds the slowdown of
+all but two of the 110 (4.3 times, `rows_check_test_sky130A` at 22 s, and 4.8
+times, the electromigration `check_test` at 5.5 s), and Bazel's sizes, 1, 5, 15
+and 60 minutes, leave most tests more room than that. A run of the test alone,
+or beside a few, doesn't stand for its time: it takes a half to two thirds of it
 (the current DAC's test 86 s beside nine others and 142 s in a full run). A
 comment beside each size gives the test's own figures. This doesn't take up the
 larger sizes that "Every Bazel action and test uses one CPU unless it declares

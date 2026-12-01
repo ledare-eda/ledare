@@ -151,16 +151,16 @@ corner, ss, when the limit was set, with a quarter more, as its area's is:
 % of each limit after layout (on gf180mcuD 1.25 times 68.3 ps, set on
 2026-10-25). On gf180mcuD small layout drift took the delay after layout to
 69.31 ps, and the extraction's new capacitance coefficients (Magic 8.3.703 with
-open_pdks', !657) to 71.83 ps; it was 71.84 ps, and is 72.75 ps, 15 % of the
-limit left, since the lowering's lengths are one level
+open_pdks', commit 357825159) to 71.83 ps; it was 71.84 ps, and is 72.75 ps, 15
+% of the limit left, since the lowering's lengths are one level
 ([lowering_objective.md](../../docs/proposals/done/lowering_objective.md), step
 7), which draws the cell 335 nm narrower and 70 nm taller, its energy 193.5 fJ
 of its 217.8 fJ budget, where it was 190.8. On sky130A, its NMOS 1.3 µm wide
 since (see [Switching threshold](#switching-threshold)), it was 43.65 ps before
-!657, 45.36 ps after it, and is 45.84 ps, 36 % left, its pin columns a via's pad
-wide since !902. As the buffer's first stage it drives more than 10 fF, and the
-buffer judges its delay there by this limit scaled to that load
-([buffer](../buffer#its-stages)).
+Commit 357825159, 45.36 ps after it, and is 45.84 ps, 36 % left, its pin columns
+a via's pad wide since commit 65b6f54fb. As the buffer's first stage it drives
+more than 10 fF, and the buffer judges its delay there by this limit scaled to
+that load ([buffer](../buffer#its-stages)).
 
 ## The diagram against the picture
 
@@ -203,10 +203,10 @@ block whose pins a parent lands on draws its pin columns a via's pad wide,
 ..."): the cells are 20 nm wider than at the least width.
 
 gf180mcuD's cells are as the diagram draws them since the lowering keeps the
-room of DMF.5's end pads (!801). At the port, the spec after layout moved by at
-most about 1.1 %: the energy budget on sky130A, 52.02 against 51.44 fJ, which
-takes it from 79.4 % to 80.3 % of its 64.8 fJ limit; its delay there moves 0.9
-%. Every expectation passes as before.
+room of DMF.5's end pads (commit f52b666f5). At the port, the spec after layout
+moved by at most about 1.1 %: the energy budget on sky130A, 52.02 against 51.44
+fJ, which takes it from 79.4 % to 80.3 % of its 64.8 fJ limit; its delay there
+moves 0.9 %. Every expectation passes as before.
 
 ## Switching threshold
 
@@ -342,17 +342,17 @@ straps to the supplies' rails, 0.050 mA/µm on average at ff and 1.1 of the
 supply; and 0.23 on sky130A at 125 °C, the same wires' RMS, 0.52 mA/µm at ff
 (0.086 of the 90 °C limits), its contacts 0.04 of `licon`'s figure there, 0.18
 mA, GF180MCU's COMP contact's at 125 °C. Driven by the 20 ps edges themselves,
-as until !285, they carried as much at ss, where the slow corner's edges pass
-current through both transistors the longest (0.075 on gf180mcuD, and on sky130A
-0.089 of the 90 °C limits, at which its use stood then), and its input's `m2`
-0.058 of its RMS limit at 90 °C on sky130A, 0.046 from the copies. The output's
-metal between its pin and the drains carries the load's charge both ways, and on
-gf180mcuD is held to the bidirectional limit by its average in the direction
-with the higher peak; each drain's strap and contacts carry one half of the
-period, one way, which the steady limit holds tighter. Three times as wide, on
-sky130A as the inverter was before its NMOS went to 1.3 µm, into the buffer's
-100 fF, `inverter_x3` carries six to seven times as much, at 0.55 and 0.45 of
-its limits ([buffer](../buffer#electromigration)).
+as until commit 5e7a6a6ab, they carried as much at ss, where the slow corner's
+edges pass current through both transistors the longest (0.075 on gf180mcuD, and
+on sky130A 0.089 of the 90 °C limits, at which its use stood then), and its
+input's `m2` 0.058 of its RMS limit at 90 °C on sky130A, 0.046 from the copies.
+The output's metal between its pin and the drains carries the load's charge both
+ways, and on gf180mcuD is held to the bidirectional limit by its average in the
+direction with the higher peak; each drain's strap and contacts carry one half
+of the period, one way, which the steady limit holds tighter. Three times as
+wide, on sky130A as the inverter was before its NMOS went to 1.3 µm, into the
+buffer's 100 fF, `inverter_x3` carries six to seven times as much, at 0.55 and
+0.45 of its limits ([buffer](../buffer#electromigration)).
 
 Its activity's driver is a gate because an ideal source holds the input at the
 rails, where a gate's output is kicked past them through the overlap of its own
@@ -410,7 +410,7 @@ estimate of a core PMOS's forward bias, which GF180MCU gives no figure of
 (SKY130's range). Less the transient's tolerance at those nodes, 7.4 mV, it is
 0.0994 V, within the figure, so it meets it and nothing is listed for it. The
 test's pool simulates 15 transients a PDK, 8.4 s of CPU each on sky130A before
-!253 and 0.27 s on gf180mcuD.
+Commit 69ae9a662 and 0.27 s on gf180mcuD.
 
 ## Sign-off
 
@@ -430,9 +430,9 @@ block, 8 of its 15 were at `y`'s two vias on the drains, and so were 8 of
 the room of its neighbour's, and neither took it, so that the relaxed cut
 enclosure (G13) rated them Not OK too, 8 cuts in each stage; as the picture drew
 them, a pad's fill stood over the gate. That was gf180mcuD's room for end pads,
-which the lowering keeps since !801, not the diagram's, so the diagram states
-nothing for it: G13 is OK in each. The lowering stands each via's two cuts along
-y, along the drain's strip, as its pads' line ends prefer
+which the lowering keeps since commit f52b666f5, not the diagram's, so the
+diagram states nothing for it: G13 is OK in each. The lowering stands each via's
+two cuts along y, along the drain's strip, as its pads' line ends prefer
 (decisions/routing.md), so that each cut is the end of a narrow line on `m1` and
 `m2`; the two cuts' pads then stand nearer each other than the layer's space, a
 notch that a fill of `y`'s metal would close, but the fill would stand over the

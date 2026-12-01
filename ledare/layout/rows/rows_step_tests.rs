@@ -191,7 +191,7 @@ const ONE_MESSAGE: &[u8] = &[
 fn each_childs_cells_are_read_and_decoded_in_their_turn() {
     // A truncated first child's cells and a second that doesn't read: the
     // first's, as place_rows read and decoded each in turn (Sol's second
-    // review of !1578).
+    // Commit 9fa4d1a6b).
     let given = Given {
         text: b"# proto-message: t.P\n".to_vec(),
         descriptors: ONE_MESSAGE.to_vec(),
@@ -223,7 +223,7 @@ fn the_pdks_rules_that_make_no_tech_are_said_as_before() {
     // place_rows says them as an input that doesn't read, as it did; a
     // drawer raises a TechError's words as the LayoutError that the
     // Python's `Layout` raised of its `Tech`, and an error of another class
-    // as itself (Sol's second review of !1578).
+    // as itself (Sol's second commit 9fa4d1a6b).
     let words = "gf180mcuD's descriptor's temperature of a column of electromigration limits, \
                  in °C: a quantity without its value";
     let rules = || Failure::Rules(tech::Error::Rules(words.to_string()));

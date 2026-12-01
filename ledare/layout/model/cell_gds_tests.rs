@@ -682,7 +682,7 @@ fn descriptor(name: &str) -> pdk_rust_proto::ledare::Pdk {
 fn a_tech_gives_its_descriptors_gds_layers_metals_and_grid() {
     // sky130A's descriptor through `tech::Tech`, as the drawing program and
     // `_core`'s `gds_file` ask it: m1's drawing, pin and label pairs, which
-    // differ, so that no two are given each other's (!1353's review); a
+    // differ, so that no two are given each other's (commit ce28d38c7); a
     // layer of no pin and no label; the metals by their place, a layer that
     // isn't one none; the grid's rounding down, of 5 nm; and a layer that
     // the PDK doesn't have the rules' own error.

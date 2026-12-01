@@ -156,7 +156,7 @@ thread_local! {
 
 /// The lookups of capacitors' bottom plates (`Bases::get`) made on this
 /// thread so far, which tests count to hold a check to a lookup a shape,
-/// however many plates the cell holds (!1200's review).
+/// however many plates the cell holds (commit 2646b2931).
 pub fn base_lookups() -> usize {
     LOOKUPS.with(std::cell::Cell::get)
 }
@@ -221,7 +221,7 @@ impl Room {
 /// inverted rectangle within one square is in that one; one inverted
 /// across squares is in none. What, beside a caller's own predicate,
 /// decided that an index of squares gave `b` for `a`, which a caller that
-/// finds its pairs otherwise keeps (!1211's re-check).
+/// finds its pairs otherwise keeps (commit 6ccc798ba).
 pub fn squares_meet(a: &Rect, b: &Rect) -> bool {
     let span = |low: i64, high: i64| (square(i128::from(low)), square(i128::from(high)));
     let axes = [
@@ -249,7 +249,7 @@ pub struct Near {
     extent: Option<(i64, i64, i64, i64)>,
     /// Each layer's shapes over more than `WIDE` squares, by the layer's
     /// number, with their squares, kept apart and read by every query of
-    /// the layer, so that a vast shape fills no vast grid (!1211's
+    /// the layer, so that a vast shape fills no vast grid (commit 6ccc798ba's
     /// re-check: a placed piece 40 cm square filed into 40 billion).
     wide: Vec<Vec<(usize, [i64; 4])>>,
 }
@@ -361,7 +361,7 @@ impl Near {
     /// each up; a wider one reads the layer's occupied squares in its span
     /// by a range of the rows or the columns that it spans, whichever are
     /// the fewer, so that a wide reach over far-apart shapes, or over rows
-    /// that hold none, looks up no empty square (!1210's review).
+    /// that hold none, looks up no empty square (commit 05a9f3efe).
     pub fn indices(&self, layers: &[&str], rect: &Rect, reach: impl Into<i128>) -> Vec<usize> {
         self.inspected(layers, rect, reach).0
     }

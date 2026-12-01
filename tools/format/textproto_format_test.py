@@ -27,7 +27,7 @@ class TextprotoFormatTest(unittest.TestCase):
         self.env["BUILD_WORKING_DIRECTORY"] = str(self.root)
         files = runfiles.Create()
         assert files is not None
-        formatter = files.Rlocation("mic/tools/format/textproto_format")
+        formatter = files.Rlocation(os.environ["TEXTPROTO_FORMAT_RUNFILE"])
         assert formatter is not None
         self.formatter = formatter
         self._git("init", "--quiet")

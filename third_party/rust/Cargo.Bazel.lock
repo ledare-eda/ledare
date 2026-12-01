@@ -1,5 +1,5 @@
 {
-  "checksum": "3a5cbc1d4bab7e809c837263c469af9797fe7160323e19e0d3b2a89b8cdfc345",
+  "checksum": "692d4ff1d673e2be9e04ad895f2a718c78d0a27bd827d23339e54cc7255523a6",
   "crates": {
     "aho-corasick 1.1.5": {
       "name": "aho-corasick",

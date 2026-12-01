@@ -1,5 +1,5 @@
 {
-  "checksum": "c814235ef1d4cd6b453b5c4b003535b11e7c2b64dcd86d1a147f0b6baefcda2f",
+  "checksum": "825398f3c4161c7d3054cc58acd67aec017e18367496010b8a001187f6225f2b",
   "crates": {
     "adler2 2.0.1": {
       "name": "adler2",

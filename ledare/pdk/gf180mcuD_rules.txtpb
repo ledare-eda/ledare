@@ -167,7 +167,7 @@ rules {
   source: "70_not_coded_rules_187.csv:11:Vn.3iii"
   parts {
     intent {
-      answer: "Has: groups and resistance-critical nets\' devices, every via1 on the Metal1 that joins their contacts (!317; G9). Other via1s: No, as CO.6iii\'s other nets. Via2 to Via4 on a matched device\'s nets: No, by decision: measured, their figure no longer drew 7 of 30 gf180mcuD layouts and grew the double tail by 15.6 %, for cuts that carry a device\'s current through many in parallel (decisions/verification.md, \"A matched device\'s vias above its first via1s keep ...\")"
+      answer: "Has: groups and resistance-critical nets\' devices, every via1 on the Metal1 that joins their contacts (commit 5e67809eb; G9). Other via1s: No, as CO.6iii\'s other nets. Via2 to Via4 on a matched device\'s nets: No, by decision: measured, their figure no longer drew 7 of 30 gf180mcuD layouts and grew the double tail by 15.6 %, for cuts that carry a device\'s current through many in parallel (decisions/verification.md, \"A matched device\'s vias above its first via1s keep ...\")"
     }
     technique {
       answer: "Has: the lowering draws those via1s\' pads at 0.12 µm (decisions/routing.md, \"A matched device\'s first vias, ...\"). Others: as the intent"
@@ -873,10 +873,10 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "Has: the lowering fills as many cuts as fit at a contact\'s via (!310), and a tap\'s strips (decisions/rows.md), and two cuts at every other via where its solve finds room (!325). Single cuts: on the nets and at the vias that a block states, with why (`single_cuts`, !325, !332)"
+      answer: "Has: the lowering fills as many cuts as fit at a contact\'s via (commit 8995a488c), and a tap\'s strips (decisions/rows.md), and two cuts at every other via where its solve finds room (commit 725557e22). Single cuts: on the nets and at the vias that a block states, with why (`single_cuts`, commit 725557e22, commit d360b33d6)"
     }
     check {
-      answer: "Has: `redundant_cuts`, every connection two cuts, a block\'s stated single cuts each Not OK (!325). The package guideline deck checks this guideline in part; the ledger indexes its remaining cases."
+      answer: "Has: `redundant_cuts`, every connection two cuts, a block\'s stated single cuts each Not OK (commit 725557e22). The package guideline deck checks this guideline in part; the ledger indexes its remaining cases."
       refs { check: "redundant_cuts" }
       refs { ledger_key: "drm_05_2.rst:18:prose" }
     }
@@ -884,7 +884,7 @@ rules {
       answer: "Has: the electromigration check, per cut. Opens: No, yield"
     }
   }
-  source_sha256: "3c2274a2d9738fc7eac437ade31fdf1f0573161b5440d8580c0b80fb4642f3dc"
+  source_sha256: "9d4d62589c5cc65e517decf7fb63b5716d0064abcfceb7852b88fc81ec28fdfc"
 }
 rules {
   id: "DMF.3b"
@@ -892,10 +892,10 @@ rules {
   parts {
     intent { answer: "All" }
     technique {
-      answer: "Has: the lowering fills as many cuts as fit at a contact\'s via (!310), and a tap\'s strips (decisions/rows.md), and two cuts at every other via where its solve finds room (!325). Single cuts: on the nets and at the vias that a block states, with why (`single_cuts`, !325, !332)"
+      answer: "Has: the lowering fills as many cuts as fit at a contact\'s via (commit 8995a488c), and a tap\'s strips (decisions/rows.md), and two cuts at every other via where its solve finds room (commit 725557e22). Single cuts: on the nets and at the vias that a block states, with why (`single_cuts`, commit 725557e22, commit d360b33d6)"
     }
     check {
-      answer: "Has: `redundant_cuts`, every connection two cuts, a block\'s stated single cuts each Not OK (!325). The package guideline deck checks this guideline in part; the ledger indexes its remaining cases."
+      answer: "Has: `redundant_cuts`, every connection two cuts, a block\'s stated single cuts each Not OK (commit 725557e22). The package guideline deck checks this guideline in part; the ledger indexes its remaining cases."
       refs { check: "redundant_cuts" }
       refs { ledger_key: "drm_05_2.rst:25:prose" }
     }
@@ -903,7 +903,7 @@ rules {
       answer: "Has: the electromigration check, per cut. Opens: No, yield"
     }
   }
-  source_sha256: "3c2274a2d9738fc7eac437ade31fdf1f0573161b5440d8580c0b80fb4642f3dc"
+  source_sha256: "9d4d62589c5cc65e517decf7fb63b5716d0064abcfceb7852b88fc81ec28fdfc"
 }
 rules {
   id: "DMF.4"
@@ -1230,7 +1230,7 @@ rules {
   parts {
     intent { answer: "Has: groups at precise" }
     technique {
-      answer: "Has: `clear` rows and placement, and `same_metal(..., coverage=\"none\")`, which the lowering\'s solve holds, keeping all metal off a transistor group\'s gates (!320); no row draws another net\'s poly or diffusion over or under a device, and what crosses a strip or a plate, or stands under a plate, is the block\'s placement and pictures, which the matching test holds, though the lowering keeps no via\'s pads off a matched strip (proposals/framework_feedback.md, \"The lowering keeps no via\'s pads off a matched strip\")"
+      answer: "Has: `clear` rows and placement, and `same_metal(..., coverage=\"none\")`, which the lowering\'s solve holds, keeping all metal off a transistor group\'s gates (commit 3bfb2c465); no row draws another net\'s poly or diffusion over or under a device, and what crosses a strip or a plate, or stands under a plate, is the block\'s placement and pictures, which the matching test holds, though the lowering keeps no via\'s pads off a matched strip (proposals/framework_feedback.md, \"The lowering keeps no via\'s pads off a matched strip\")"
     }
     check {
       answer: "Has: the matching test\'s \"no unrelated conductors\" (precise, G4), other nets\' metal, poly and diffusion over or under a group\'s gates, strips and plates, at most 1 % of their area, a tolerance of Ledare\'s own"
@@ -1240,7 +1240,7 @@ rules {
       answer: "Has in part: the extraction\'s coupling. Stress and passivation: No, nothing read gives a model of them"
     }
   }
-  source_sha256: "2125b52a345389c209e9eaa1561b222eacfa843c754e17f91f7a26a689d0585a"
+  source_sha256: "2dccea24aa7a17a4de1ef1cc026d554c6106c5183ec120b486db70ae981e6415"
 }
 rules {
   id: "5.4 item 4"
@@ -1251,14 +1251,14 @@ rules {
       answer: "Has: a resistor\'s width, length and strips are parameters"
     }
     check {
-      answer: "Has: a line of the sign-off table\'s Guidelines part in every block with a resistor, OK where its spec states a limit that holds it, `holds=RESISTOR_SIZE`, on the spread of Monte Carlo samples that its resistors\' mismatch gives what its use requires, which prices a resistor\'s area by its spread, as the voltage divider\'s ratio (estimates.md\'s step 2, !323), and Unchecked where it states none, or where the block declines Ledare\'s estimate of their mismatch (G28)"
+      answer: "Has: a line of the sign-off table\'s Guidelines part in every block with a resistor, OK where its spec states a limit that holds it, `holds=RESISTOR_SIZE`, on the spread of Monte Carlo samples that its resistors\' mismatch gives what its use requires, which prices a resistor\'s area by its spread, as the voltage divider\'s ratio (estimates.md\'s step 2, commit bb5bacd3c), and Unchecked where it states none, or where the block declines Ledare\'s estimate of their mismatch (G28)"
       refs { check: "postlayout" }
     }
     outcome {
-      answer: "sky130A: Has, Monte Carlo varies res_high_po. gf180mcuD: Has, Monte Carlo varies `poly_high` by Ledare\'s estimate (estimates.md\'s step 1a, !319) and `poly_p` by GF\'s own figure (its step 6, !335)"
+      answer: "sky130A: Has, Monte Carlo varies res_high_po. gf180mcuD: Has, Monte Carlo varies `poly_high` by Ledare\'s estimate (estimates.md\'s step 1a, commit a333586f9) and `poly_p` by GF\'s own figure (its step 6, commit e5cfe60b5)"
     }
   }
-  source_sha256: "c1824215df2b62bb4721d5c5afd24c6e5d187071d1bf38bddc7ccd0e63ee5382"
+  source_sha256: "80bfd10c11654a641acd043fce5418d4920242a102f77bbc053a9e848ff8703b"
 }
 rules {
   id: "5.4 item 5"
@@ -1431,7 +1431,7 @@ rules {
   parts {
     intent { answer: "Has: groups" }
     technique {
-      answer: "Has: rows and frames; the same metal by `same_metal`, which the lowering\'s solve holds, none over a group\'s gates or each member\'s share alike (!320, !324)"
+      answer: "Has: rows and frames; the same metal by `same_metal`, which the lowering\'s solve holds, none over a group\'s gates or each member\'s share alike (commit 3bfb2c465, commit 74cea75a0)"
     }
     check {
       answer: "Has: \"same diffusion lengths\" and \"same metal\" (moderate), \"same well edges\" (precise), to tolerances of Ledare\'s own. Strips and plates: \"same metal\", over them; a channel\'s diffusion lengths and well edges don\'t apply to them"
@@ -1802,7 +1802,7 @@ rules {
       answer: "Has: Latchup_MK over each stated junction\'s run of diffusion at zero overlap (IO.0 b); a guard ring of its region\'s taps around its row, `ring(...)` (IO.1 a1, IO.3 a1; G6), in a second ring of the other region\'s taps, an n-well annulus around NMOS rows, `ring(tap(...), *ring(...), tap(...), name=...)` (IO.1 a2, IO.3 a2), which the rows draw 2 µm wide (IO.2, IO.4), both of which `Layout.finish` requires; and the other polarity\'s diffusion near it within IO.1 b\'s and IO.3 b\'s tap distance, which `finish` holds and the block\'s tap rows meet (G7)"
     }
     check {
-      answer: "Has: `well_bias` keeps every body on an extreme supply; `voltages` (`Voltages: junctions`) holds each MOSFET junction\'s forward bias to Ledare\'s estimate on gf180mcuD (estimates.md\'s step 4, !341), a junction past it that the block doesn\'t state falling short, and a stated one that no condition puts past it, stale (G7); `Layout.finish` a stated junction\'s two rings, the second\'s width, contacts and space, and the tap distance near it (IO.1 to IO.4, G7)"
+      answer: "Has: `well_bias` keeps every body on an extreme supply; `voltages` (`Voltages: junctions`) holds each MOSFET junction\'s forward bias to Ledare\'s estimate on gf180mcuD (estimates.md\'s step 4, commit 180a69aa2), a junction past it that the block doesn\'t state falling short, and a stated one that no condition puts past it, stale (G7); `Layout.finish` a stated junction\'s two rings, the second\'s width, contacts and space, and the tap distance near it (IO.1 to IO.4, G7)"
       refs { check: "voltages" }
       refs { check: "well_bias" }
       refs { check: "Layout.finish" }
@@ -1811,7 +1811,7 @@ rules {
       answer: "Has: the activities\' junction voltages, which `voltages` reads"
     }
   }
-  source_sha256: "0bd987cafa73c89848fdaf16bf3072e69c58f194cebbbf55c4fde7ae177957e7"
+  source_sha256: "57b1721505f1f57daeeaf1f5be5297c6dbda2cb79ec047acdff2ffaecf397c16"
 }
 rules {
   id: "LU.3"
@@ -13251,7 +13251,7 @@ rules {
   parts {
     intent { answer: "Has: groups at precise" }
     technique {
-      answer: "Has: `clear` rows and placement, and `same_metal(..., coverage=\"none\")`, which the lowering\'s solve holds, keeping all metal off a transistor group\'s gates (!320); no row draws another net\'s poly or diffusion over or under a device, and what crosses a strip or a plate, or stands under a plate, is the block\'s placement and pictures, which the matching test holds, though the lowering keeps no via\'s pads off a matched strip (proposals/framework_feedback.md, \"The lowering keeps no via\'s pads off a matched strip\")"
+      answer: "Has: `clear` rows and placement, and `same_metal(..., coverage=\"none\")`, which the lowering\'s solve holds, keeping all metal off a transistor group\'s gates (commit 3bfb2c465); no row draws another net\'s poly or diffusion over or under a device, and what crosses a strip or a plate, or stands under a plate, is the block\'s placement and pictures, which the matching test holds, though the lowering keeps no via\'s pads off a matched strip (proposals/framework_feedback.md, \"The lowering keeps no via\'s pads off a matched strip\")"
     }
     check {
       answer: "Has: the matching test\'s \"no unrelated conductors\" (precise, G4), other nets\' metal, poly and diffusion over or under a group\'s gates, strips and plates, at most 1 % of their area, a tolerance of Ledare\'s own"
@@ -13272,11 +13272,11 @@ rules {
       answer: "Has: a resistor\'s width, length and strips are parameters"
     }
     check {
-      answer: "Has: a line of the sign-off table\'s Guidelines part in every block with a resistor, OK where its spec states a limit that holds it, `holds=RESISTOR_SIZE`, on the spread of Monte Carlo samples that its resistors\' mismatch gives what its use requires, which prices a resistor\'s area by its spread, as the voltage divider\'s ratio (estimates.md\'s step 2, !323), and Unchecked where it states none, or where the block declines Ledare\'s estimate of their mismatch (G28)"
+      answer: "Has: a line of the sign-off table\'s Guidelines part in every block with a resistor, OK where its spec states a limit that holds it, `holds=RESISTOR_SIZE`, on the spread of Monte Carlo samples that its resistors\' mismatch gives what its use requires, which prices a resistor\'s area by its spread, as the voltage divider\'s ratio (estimates.md\'s step 2, commit bb5bacd3c), and Unchecked where it states none, or where the block declines Ledare\'s estimate of their mismatch (G28)"
       refs { check: "postlayout" }
     }
     outcome {
-      answer: "sky130A: Has, Monte Carlo varies res_high_po. gf180mcuD: Has, Monte Carlo varies `poly_high` by Ledare\'s estimate (estimates.md\'s step 1a, !319) and `poly_p` by GF\'s own figure (its step 6, !335)"
+      answer: "sky130A: Has, Monte Carlo varies res_high_po. gf180mcuD: Has, Monte Carlo varies `poly_high` by Ledare\'s estimate (estimates.md\'s step 1a, commit a333586f9) and `poly_p` by GF\'s own figure (its step 6, commit e5cfe60b5)"
     }
   }
   source_sha256: "cb527b37dbf3f176dfc4c54a937f729f521affd83b0998f93070734ffc6b75a5"

@@ -434,9 +434,9 @@ fn a_landing_carries_the_drawing_that_draws_it() {
 /// far station and where its metal meets the cut, is its own piece's
 /// drawing, found among the pieces filed about it, one each, 20,000 in
 /// all, where scanning the layer and net's pieces read all 10,000 for each,
-/// 200,000,000 (!1211's review). (Pieces and queries that straddle the
+/// 200,000,000 (commit 6ccc798ba). (Pieces and queries that straddle the
 /// squares' edges on both axes read four squares each, 80,000 in all, as
-/// the first count of this test did, !1211's re-check.)
+/// the first count of this test did, commit 6ccc798ba.)
 #[test]
 fn a_landings_scope_reads_the_pieces_about_it() {
     let n: i64 = 10_000;
@@ -467,7 +467,7 @@ fn a_landings_scope_reads_the_pieces_about_it() {
 
 /// A placed piece 40 cm square under a cut: filed apart from the squares,
 /// found by the landing, where filing it in its squares filled 40 billion
-/// (!1211's re-check).
+/// (commit 6ccc798ba).
 #[test]
 fn a_vast_piece_is_found_without_its_squares() {
     let mut drawn = Drawn::new();
@@ -513,7 +513,7 @@ fn of_shapes_that_tie_a_drawn_one_comes_before_a_strip() {
 
 /// The notch checks find a capacitor's bottom plate by one lookup a shape,
 /// however many plates the cell holds, where scans of them made 1,000
-/// checks among 30,000 distant plates 50 times slower (!1200's review):
+/// checks among 30,000 distant plates 50 times slower (commit 2646b2931):
 /// each check of a pad against its net's line beside it looks two up, the
 /// two shapes' (`same_space`), and the pad's fill looks up as few, whatever
 /// the plates.
@@ -622,7 +622,7 @@ fn a_room_reads_least_rows_when_it_is_made() {
     // (`least_rows`). A room holds the least rows that it is made with
     // (`Room.least`, which the drawing program gives each room from the
     // layout's option), so a change after reaches no room made before it,
-    // and a room made after reads it (!1200's review).
+    // and a room made after reads it (commit 2646b2931).
     let gf = gf();
     let pad = s("poly", -210, -180, 210, 180, "a");
     let near = near(&[
@@ -648,7 +648,7 @@ fn a_fill_that_would_stand_too_near_diffusion_isnt_drawn() {
     // close; but diffusion 100 nm above the fill, nearer than the 110 nm at
     // which the layout draws poly from it, keeps the fill out, and the
     // words say so (the old relaxed_rules_test.py's `WordsTest` held `FILL_COMP`'s
-    // text; !1740's review).
+    // text; commit 4083ff6ed).
     let poly = |x0, y0, x1, y1| s("poly", x0, y0, x1, y1, "a");
     let shapes = [
         poly(-140, -2000, 140, 2000),

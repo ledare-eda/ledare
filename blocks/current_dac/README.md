@@ -198,14 +198,14 @@ measurements. The table gives maximum magnitudes, schematic → extracted;
 mismatch is the largest per-code three-sigma spread at nominal PVT, while the
 other electrical rows are worst over PVT. The extracted figures are of the
 routing picture's layout after step 8c of the sign-off
-(proposals/done/signoff.md), before !317's matched first via1s and !325's two
-cuts: cells of 3183 µm² on GF180MCU and 3054 µm² on SKY130. Layout compares them
-with the rows engine's, which it replaced. On today's layout, drawn from its
-stick diagram, 4407 µm² on GF180MCU and 2598 µm² on SKY130, the post-layout
-reports give the worst DNL as 0.002693 and 0.003162 LSB and the driver energy
-per update as 1.235 and 0.442 pJ (Layout, "The diagram against the picture"); on
-SKY130 the cell is 1 µm narrower and 400 nm taller, and the energy 0.449 pJ
-before, since the lowering's lengths are one level
+(proposals/done/signoff.md), before commit 5e67809eb's matched first via1s and
+commit 725557e22's two cuts: cells of 3183 µm² on GF180MCU and 3054 µm² on
+SKY130. Layout compares them with the rows engine's, which it replaced. On
+today's layout, drawn from its stick diagram, 4407 µm² on GF180MCU and 2598 µm²
+on SKY130, the post-layout reports give the worst DNL as 0.002693 and 0.003162
+LSB and the driver energy per update as 1.235 and 0.442 pJ (Layout, "The diagram
+against the picture"); on SKY130 the cell is 1 µm narrower and 400 nm taller,
+and the energy 0.449 pJ before, since the lowering's lengths are one level
 ([lowering_objective.md](../../docs/proposals/done/lowering_objective.md), step
 7).
 

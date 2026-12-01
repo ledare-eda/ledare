@@ -496,7 +496,7 @@ fn view<'a>(s: &Flat<'a>) -> Shape<'a> {
 /// The indices among the flat shapes of a cell's own, the cell at `path`,
 /// by the index of the paths that `recognised` makes in one pass: every
 /// cell's shapes are found through here, which the tests count, so that a
-/// scan of every shape for each cell, quadratic in the placements (!1198's
+/// scan of every shape for each cell, quadratic in the placements (commit 620bcf63f's
 /// review), shows there.
 fn own_of<'b>(by_path: &'b std::collections::HashMap<&str, Vec<usize>>, path: &str) -> &'b [usize] {
     let own = by_path.get(path).map_or(&[][..], Vec::as_slice);

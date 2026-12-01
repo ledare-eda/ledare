@@ -1728,40 +1728,40 @@ metric.py (the conflict rows' axes and edges, the failures as data):
   metric's exact algebra (`_certificate`, `_null_space`, `_in_the_box`,
   `_proves`), whose rows are terms and bounds; and the helpers `cornered`, with
   its recorded answers, `cut_connections` and `margins`. Status: the differences
-  (the crate `differences`, !540), cut_room (`cut_room`, !542), the array rule's
-  raster (`raster`, !545: the closing, SciPy's filters and labels, `_narrow` and
-  the cores' opening, but not `_cut_distance` or its callers, which step 2
-  changes), metric's exact algebra (`certificates`: `_certificate` with
-  `_null_space`, `_whole` and `_proves`, and `_in_the_box` with `_eliminated`,
-  taking the box's half-width from its caller, as the crate `cpsat` builds only
-  in OR-Tools' configuration), the helpers `cut_connections` and `margins`,
-  `fingers` and the statements' checks (crates of those names, beside their
-  Python in ledare/layout) are ported, and `cornered` written (Decided 11), with
-  two crates of the lowering's package, private to it, which its later crates
-  read: `exact`, Python's `//`, `%`, `math.gcd` and dicts' order, and
-  `py_random`, testonly, CPython's generator for a Python test's seeded cases.
-  The helpers read neither: they divide only by positive constants, by
-  `div_euclid`, and `cornered` as KLayout's `div_exact` rounds. Probes, not
-  kept, found cut_room's Rust giving the Python's results on each of 128,651
-  cases, seeded random ones and 42 calls recorded from native_access_test.py's
-  lowerings, and the raster's giving NumPy's and SciPy's on 20,300 seeded masks
-  and 5,060 seeded closings, of grids of 1 to 110 nm, and `cornered` giving
-  KLayout's and Python's on 3,246,176 cases and their 8,669,139 meetings,
-  distances to the bit: every two rectangles on a 0..6 grid at each width and
-  space of 1, 2, 3 and 5, every three on a 0..4 grid, seeded ones of up to 70
-  rectangles, some reflected to negative coordinates, and seeded edges
-  millimetres long within a unit of the rule, where KLayout's doubles cancel;
-  and the helpers' the Python's on 20,400 seeded cases and 4,734 calls recorded
-  from the runs of redundant_cuts_test.py, native_access_test.py and
-  supplies_test.py, and the statements' checks and `fingers` the Python's on
-  40,200 seeded cases and 113 calls recorded from the runs of
-  statements_messages_test.py and the pictures' shield and same metal tests, and
-  the algebra's the Python's on 100,414 seeded cases and 24 calls recorded from
-  the runs of 28 of the lowering's, the routing's and the pictures' test files.
-  What cut_room found that this plan didn't foresee is in Exactness (the bounds'
-  headroom, rectangles, its refusal and seeded cases) and Comparing (an
-  optimised build), and what the algebra found in Exactness (the elimination's
-  whole numbers) and the table above (the crates' versions).
+  (the crate `differences`, commit f4edafae6), cut_room (`cut_room`, commit
+  1876152de), the array rule's raster (`raster`, commit 4726b6198: the closing,
+  SciPy's filters and labels, `_narrow` and the cores' opening, but not
+  `_cut_distance` or its callers, which step 2 changes), metric's exact algebra
+  (`certificates`: `_certificate` with `_null_space`, `_whole` and `_proves`,
+  and `_in_the_box` with `_eliminated`, taking the box's half-width from its
+  caller, as the crate `cpsat` builds only in OR-Tools' configuration), the
+  helpers `cut_connections` and `margins`, `fingers` and the statements' checks
+  (crates of those names, beside their Python in ledare/layout) are ported, and
+  `cornered` written (Decided 11), with two crates of the lowering's package,
+  private to it, which its later crates read: `exact`, Python's `//`, `%`,
+  `math.gcd` and dicts' order, and `py_random`, testonly, CPython's generator
+  for a Python test's seeded cases. The helpers read neither: they divide only
+  by positive constants, by `div_euclid`, and `cornered` as KLayout's
+  `div_exact` rounds. Probes, not kept, found cut_room's Rust giving the
+  Python's results on each of 128,651 cases, seeded random ones and 42 calls
+  recorded from native_access_test.py's lowerings, and the raster's giving
+  NumPy's and SciPy's on 20,300 seeded masks and 5,060 seeded closings, of grids
+  of 1 to 110 nm, and `cornered` giving KLayout's and Python's on 3,246,176
+  cases and their 8,669,139 meetings, distances to the bit: every two rectangles
+  on a 0..6 grid at each width and space of 1, 2, 3 and 5, every three on a 0..4
+  grid, seeded ones of up to 70 rectangles, some reflected to negative
+  coordinates, and seeded edges millimetres long within a unit of the rule,
+  where KLayout's doubles cancel; and the helpers' the Python's on 20,400 seeded
+  cases and 4,734 calls recorded from the runs of redundant_cuts_test.py,
+  native_access_test.py and supplies_test.py, and the statements' checks and
+  `fingers` the Python's on 40,200 seeded cases and 113 calls recorded from the
+  runs of statements_messages_test.py and the pictures' shield and same metal
+  tests, and the algebra's the Python's on 100,414 seeded cases and 24 calls
+  recorded from the runs of 28 of the lowering's, the routing's and the
+  pictures' test files. What cut_room found that this plan didn't foresee is in
+  Exactness (the bounds' headroom, rectangles, its refusal and seeded cases) and
+  Comparing (an optimised build), and what the algebra found in Exactness (the
+  elimination's whole numbers) and the table above (the crates' versions).
 
 Not earlier: the request's and results' types are 11.5's and 11.6c's messages,
 the metric `Row`'s fields 11.2's, the statements' checks read 11.4's statements,

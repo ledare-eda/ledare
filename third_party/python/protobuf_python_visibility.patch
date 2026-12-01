@@ -10,7 +10,7 @@ Source: Protocol Buffers v33.4.
  # Python support
  ################################################################################
  
-+# Patched by mic: these are the pure-Python runtime. Python in mic uses
++# Patched by Ledare: these are the pure-Python runtime. Python in Ledare uses
 +# the PyPI protobuf wheel's upb backend through //third_party/python:protobuf.
 +
  alias(

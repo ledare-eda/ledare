@@ -2263,7 +2263,7 @@ py_test(
     ],
 )
 
-# The stick diagrams of !481's exploration
+# The stick diagrams of the paper prototype
 # (docs/proposals/done/stick.md, "Steps"), and those written since for
 # blocks that had none, as the current mirror's and the OTA's
 # (proposals/done/stick_blocks.md, step 5), in stick/ or in their blocks'

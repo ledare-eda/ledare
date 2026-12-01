@@ -105,7 +105,7 @@ pub fn report(
 /// comparison (`groups::compare_groups`), its calibration collected
 /// (`calibration::collecting`), with what the groups' comparison refuses,
 /// and no more: the symmetry intents' refusal and the pairs' comparison's,
-/// which come before it, are the report's (!1377's review), where a drain
+/// which come before it, are the report's (commit aadc0bc0f), where a drain
 /// cut from its pin is refused after the calibration that the groups ask
 /// for has been simulated. The Python planner asked them one by one, a run
 /// of the report program for each (calibration.py's `plan`), until step 8

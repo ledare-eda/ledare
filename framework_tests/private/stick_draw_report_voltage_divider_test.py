@@ -432,7 +432,7 @@ class VoltageDividerTest(unittest.TestCase):
         # and the report a CONFLICT, at the conflict's places, of no limit
         # met, in the words of that ConstraintError, which say the limit in
         # the conflict's place, all as the Python's harness gave them (Sol's
-        # review of !1517 and its re-check).
+        # Commit 40db0c9a9 and its re-check).
         path = _pinned_preamp("room_limit")
         limits = Limits(10.0, 1, 110.0)
         found = report.draw(
@@ -472,7 +472,7 @@ class VoltageDividerTest(unittest.TestCase):
         # the check test holds to its decide pass's point (`decided`, of
         # `points_unlike`); and the report of no kind, with the lowering's
         # objective, its work and its choices, and no cell, which the
-        # program writes none of (Sol's review of !1517 and its re-check).
+        # program writes none of (commit 40db0c9a9 and its re-check).
         name = (
             "blocks/voltage_divider/voltage_divider_gf180mcuD_schematic_circuit.binpb"
         )
@@ -525,7 +525,7 @@ class VoltageDividerTest(unittest.TestCase):
         # grid, which its diagram's `pins_at` hands the lowering: refused as
         # `Layout.pins_at` refused it, at the lowering, the Python's
         # LayoutError, REFUSED, in that class's name (Sol's re-check of
-        # !1517).
+        # Commit 40db0c9a9).
         name = "blocks/strongarm/strongarm_gf180mcuD_parameters.binpb"
         variant = stick_layouts.Variant(
             "strongarm", "strongarm", "gf180mcuD", "", "", "", "", "", ""

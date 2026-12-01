@@ -493,7 +493,7 @@ fn peak_of<T>(f: impl FnOnce() -> T) -> (T, usize) {
 
 #[test]
 fn an_arrays_places_are_made_as_they_are_placed() {
-    // 2,000 by 2,000 of an empty cell, as !1490's review drew it, beside a
+    // 2,000 by 2,000 of an empty cell, as commit f4e047a61 drew it, beside a
     // polygon: its 4,000,000 places, 64 MB as a list, never held.
     let cells = library(vec![
         (
@@ -548,7 +548,7 @@ fn a_tree_of_nothing_is_passed_by() {
 #[test]
 fn a_labels_magnification_past_a_reals_range_is_refused() {
     // Two named placements, each magnified by 1e-60, of a net's label:
-    // 1e-120, below what a GDS real holds (!1490's re-check).
+    // 1e-120, below what a GDS real holds (commit f4e047a61).
     let small = || {
         Some(Transform {
             flags: 0,

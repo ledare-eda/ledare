@@ -139,7 +139,7 @@ fn probes_of<T>(found: impl FnOnce() -> T) -> (usize, T) {
 fn a_net_in_many_pieces_is_one_probe_a_shape() {
     // 32,000 isolated m1 squares of one net, which took 268 ms where the
     // Python took 57 when each shape scanned its net's pieces so far
-    // (!1180's review): one probe of a set each, where that scan read
+    // (commit a4f1eeaed): one probe of a set each, where that scan read
     // 32,000 * 31,999 / 2 pieces in all, and none taps, so no well.
     let shapes: Vec<Shape> = (0..32_000)
         .map(|k| s("m1", 1000 * k, 0, 1000 * k + 100, 100, "a"))
@@ -2501,7 +2501,7 @@ fn every_routing_conductors_corners_by_the_decks_kinds() {
 fn klayout_refuses_the_corners_arguments_in_its_order_and_words() {
     // golden/cornered_answers_test.py's
     // CorneredAnswersTest.test_finish_refuses_where_klayout_did, its cases
-    // that 64 bits hold (!1745's review): each side as KLayout's `Box`
+    // that 64 bits hold (commit 5305e9dc0): each side as KLayout's `Box`
     // takes it, in 32 bits, the first out of range in their order, left,
     // bottom, right, top, and of the rectangles in theirs; then the width
     // and the space, unsigned in 32 bits, an int modulo 2^64; the sides

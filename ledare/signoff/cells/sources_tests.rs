@@ -77,7 +77,7 @@ fn a_distance_past_128_bits_rounds_once() {
 
 /// A rectangle turned over or a quarter whose edge's negation passes 64
 /// bits: refused in the words of Python's `Rect`, of the edge 2^63
-/// (OverflowError), !1271's review.
+/// (OverflowError), commit f70c56c76.
 #[test]
 fn a_turn_past_64_bits_is_refused() {
     let low = Rect::new(0, i64::MIN, 10, 0);

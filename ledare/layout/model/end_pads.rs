@@ -97,7 +97,7 @@ fn looked(_steps: usize) {
 /// rectangles, a few lookups of its trees each, however much they overlap:
 /// where a scan of every rectangle left for each one made a large net's
 /// reading cubic, a grid's squares read each rectangle in them for each
-/// (!1211's review), and the sweep's pairs of rectangles that all meet were
+/// (commit 6ccc798ba), and the sweep's pairs of rectangles that all meet were
 /// every pair (its re-check). An inverted rectangle, as `Rect::new` allows,
 /// touches what covers its span, which the index's boxes don't read: the
 /// inverted are kept apart, a list that each rectangle reached reads by the

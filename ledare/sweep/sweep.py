@@ -414,7 +414,7 @@ class Block:
     estimate_overrides: Mapping[str, Mapping[str, float]] = field(default_factory=dict)
     # Its own figures for its devices' transients, by process, then device
     # class, by which its `volts` column counts the voltages as its voltage
-    # test holds them (`--transient-figure`, decided by the user on !380);
+    # test holds them (`--transient-figure`, decided by the user on commit ca077a802);
     # what it takes of Ledare's estimates of a check's figures it gets
     # none of, so that the column counts against those estimates.
     transient_figures: Mapping[str, Figures] = field(default_factory=dict)

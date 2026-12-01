@@ -7,7 +7,7 @@ the drawing program reads them (draw_inputs.rs, `children_of`): a valid
 child's cells, of the module that its Library's top names, from its
 target's layout; a target that holds a bar cut at the last; and an
 argument of no target or no path, and cells that hold a subcell's cell,
-refused in its words (Sol's review of !1447)."""
+refused in its words (commit 6597fdc5c)."""
 
 from __future__ import annotations
 

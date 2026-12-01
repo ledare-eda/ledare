@@ -1548,7 +1548,7 @@ class DrawTest(_Expected):
         # `held` of the block's or by the drawing itself, its rows of cells
         # each case's: each refused alike, the normal command run whole by
         # the program, its lowering's program's own runs, which no build
-        # line reaches (!1358's review; 6f). A paired subcell among other cells;
+        # line reaches (commit b34991b91; 6f). A paired subcell among other cells;
         # an instance placed by the cell and by a subcell whose part owns
         # it; one placed by a subcell's own drawing whose part doesn't own
         # it; one owned and not placed; two subcells placing one instance,
@@ -1562,7 +1562,7 @@ class DrawTest(_Expected):
             ("unplaced", b"instance X1 is not placed"),
             ("flatten", b"already has an instance X1"),
             # Its refusal whole, which no other test pins (Sol's review of
-            # !1677).
+            # Commit be87e712d).
             (
                 "drawing",
                 b"\ntop/active: it places the subcell X1/leaf, which its "
@@ -1578,7 +1578,7 @@ class DrawTest(_Expected):
                 self.assertIn(words, found.stderr)
                 if kind == "flatten":
                     # The flatten's CellError, at `finish`, which the
-                    # program's record names (Sol's re-check of !1517).
+                    # program's record names (Sol's re-check of commit 40db0c9a9).
                     self.assertEqual(
                         (record.stage, record.refusal_class),
                         (DrawFailure.FINISH, "CellError"),
@@ -1952,7 +1952,7 @@ class LoweringTest(_Expected):
         # and a half turn, a statement of matched enclosures without its
         # `why`, two dummies of one kind, which join, and its scope of
         # `single` turned a quarter, whose place composes with `held`'s
-        # (Opus's review of !1334). A partial same metal of a subcell's the
+        # (commit ee14e3396). A partial same metal of a subcell's the
         # block's own checks refuse here, the block stating no group whole,
         # so finishing_tests.rs holds its scope.
         argv, cells = self.subcells_line("nested", 2)
@@ -2078,7 +2078,7 @@ class LoweringTest(_Expected):
         # nested.stk on gf180mcuD, `single`'s own drawing, its part seeded
         # without M1, which its rows draw: `finish`'s `fingers` refuses the
         # device drawn that the subcell doesn't own, alike, through `finish`
-        # and whole (!1358's review; 6f).
+        # and whole (commit b34991b91; 6f).
         argv, _ = self.subcells_line("nested", 2)
         work = self.work
         at = work / "subcells" / "level_2" / "single"
@@ -2126,7 +2126,7 @@ class LoweringTest(_Expected):
         # nested_turned.stk on gf180mcuD, `held` placed turned a quarter, its
         # cells seeded with each record at the edge of 64 bits, or of 32,
         # which its flatten refuses alike, through `finish` and whole, as
-        # no build draws them (6f; !1358's review): a turned record, a G13
+        # no build draws them (6f; commit b34991b91): a turned record, a G13
         # finding's line, a G13 outcome's line and an end pad's cut, each of
         # the whole 64-bit range, which the turn moves past it; `held`'s
         # scope of `single` at the edges, and turned by no quarter; and two
@@ -2192,7 +2192,7 @@ class LoweringTest(_Expected):
                     # scope turned otherwise, which names no class; and at
                     # `finish`, protobuf's ValueError of a dummy past its
                     # field's range, which it names (Sol's re-check of
-                    # !1517).
+                    # Commit 40db0c9a9).
                     record = _recorded_whole(self.work, argv)
                     self.assertEqual(
                         (record.kind, record.stage, record.refusal_class),
@@ -2361,7 +2361,7 @@ class LoweringTest(_Expected):
         # where the rows are placed on the diagram's statements and where
         # the lowering's step states the expansion's, ends the program in
         # the Python's class and words, where `--lowered` stops it (Sol's
-        # re-check of !1317 and review of !1329): the circuit's
+        # re-check of commit 3dfeab420 and commit 72677a735): the circuit's
         # symmetry of a part that the package lacks, a KeyError, or of a
         # device of no kind, a ValueError, which the step says after its
         # banner; a width on a PDK of no metals, an IndexError; and the
@@ -2482,7 +2482,7 @@ class LoweringTest(_Expected):
         # that the lowering's step raised as another class than LayoutError
         # itself, that class, `statement_of_message`'s and the check's
         # ValueError, not `Layout.state`'s LayoutError (Sol's review of
-        # !1517); the rows' step's of none, as the harness gives a refusal
+        # Commit 40db0c9a9); the rows' step's of none, as the harness gives a refusal
         # there no kind.
         recorded = {
             "a missing part, rows": (DrawFailure.ROWS, ""),
@@ -2643,7 +2643,7 @@ class LoweringTest(_Expected):
                 self.assertEqual(len(found.requests), 1, found)
                 # The program's record of it, each part apart, which a drawer
                 # in a tool's process raises again as lowered.py's
-                # ProgramError (Sol's re-check of !1379).
+                # ProgramError (Sol's re-check of commit d5eedcf6d).
                 record = DrawFailure.FromString(written.read_bytes())
                 self.assertEqual(record.kind, DrawFailure.RAISED)
                 self.assertEqual(record.error_class, "ProgramError")
@@ -2665,7 +2665,7 @@ class LoweringTest(_Expected):
         # request was solved at, and the room as found, none, or why it
         # couldn't be found; of a work limit met finding it as the words ask
         # for it, the conflict, as the Python's ConstraintError whose words
-        # say the limit, and that limit apart (Sol's review of !1517); of one
+        # say the limit, and that limit apart (commit 40db0c9a9); of one
         # met finding it at once, that limit, and of the conflict led by what
         # no gaps fix that conflict, each with no room, as the error that the
         # Python raised in its place holds none; and of each, the lowering's
@@ -2735,7 +2735,7 @@ class LoweringTest(_Expected):
             ),
         )
         # A limit whose words can't be said, an open pair of no items, which
-        # locating it raises an IndexError of (Sol's review of !1507): of a
+        # locating it raises an IndexError of (commit d5fa3c3a7): of a
         # room found when its words ask, the room couldn't be found, by that
         # error, after the conflict's words; at once, that error.
         unsayable = WorkLimit.of(
@@ -2988,7 +2988,7 @@ class LoweringTest(_Expected):
     def test_a_diagram_renamed_as_its_room_is_found_keeps_its_words(self) -> None:
         # conflict.stk, its room's request meeting a work limit whose words
         # can't be said, the diagram renamed while the room is found (Sol's
-        # re-check of !1507): the words, of the text read before the room is
+        # re-check of commit d5fa3c3a7): the words, of the text read before the room is
         # asked for, say that the room couldn't be found, and the record
         # says so too, of that text, which nothing reads again.
         argv = self.line("conflict", _fixture("conflict").read_text())
@@ -3035,7 +3035,7 @@ class LoweringTest(_Expected):
         # found at the tool's limits (decisions/routing.md, "Budget the
         # metric solve's work ..."); and given none, none, at a build's.
         # Each run recorded as an expectation, its requests among it (Sol's
-        # review of !1630), each given the runs that the lowering's program
+        # Commit bfb6dec16), each given the runs that the lowering's program
         # returned of the run without them, so that the limits change no
         # result that a run reads.
         argv = self.line("conflict")
@@ -3061,7 +3061,7 @@ class LoweringTest(_Expected):
         # run-cycle's, and of factors whose excess is past a float's range:
         # asked anew of no kind, it can't be written, a LayoutError where
         # `ConstraintError.of` makes it (`Unwritable`), before any room's
-        # request (Sol's review of !1362).
+        # request (commit 2e3a464f4).
         argv = self.line("conflict")
 
         def unwritable(result: lowering_pb2.Result) -> None:
@@ -3090,7 +3090,7 @@ class LoweringTest(_Expected):
         self.assertFalse(record.HasField("limits"))
         self.assertIsNone(record.WhichOneof("room_found"))
         # The lowering's step's, of its class, metric.py's `Unwritable`, a
-        # subclass of LayoutError's (Sol's review of !1517).
+        # subclass of LayoutError's (commit 40db0c9a9).
         self.assertEqual(
             (record.stage, record.refusal_class), (DrawFailure.LOWERING, "Unwritable")
         )
@@ -3102,7 +3102,7 @@ class LoweringTest(_Expected):
         # FileNotFoundError, alike, class and words; and the program's record
         # of it, its errno and its filename apart, which a drawer in a
         # tool's process raises again as that error (Sol's second re-check
-        # of !1379).
+        # of commit d5eedcf6d).
         argv = self.line("conflict", _fixture("conflict").read_text())
         gone = self.work / "conflict.stk"
         gone.unlink()
@@ -3121,7 +3121,7 @@ class LoweringTest(_Expected):
         # the first request's conflict, as its file loses its execute bit:
         # the room couldn't be found, by the PermissionError of its errno,
         # as CPython named an OSError by its errno when `subprocess` raised
-        # it (Sol's review of !1362).
+        # it (commit 2e3a464f4).
         argv = self.line("conflict")
         said, runs = self.live(argv)
         first = said.requests[0]
@@ -3143,7 +3143,7 @@ class LoweringTest(_Expected):
         # by a drawing request whose result is the pinned diagram's
         # conflict: the room's request holds the first request, as
         # lowered.py's `_failed` makes it of the request that `lower` made
-        # first, alike (Sol's review of !1362).
+        # first, alike (commit 2e3a464f4).
         pinned = self.line("conflict")
         pinned_said, pinned_runs = self.live(pinned)
         conflict = pinned_runs[pinned_said.requests[0]][1]
@@ -3172,7 +3172,7 @@ class LoweringTest(_Expected):
         # conflict.stk, its pinned gap's statement after a triple-quoted
         # string's last line, which a bracket opens, on the same line: the
         # statement's place from the line's first character, its words
-        # alike (Sol's review of !1362).
+        # alike (commit 2e3a464f4).
         text = (
             _fixture("conflict")
             .read_text()
@@ -3343,7 +3343,7 @@ class LoweringTest(_Expected):
         # a double: `round`'s OverflowError, which ended the Python before
         # it placed the rows, alike, class and words; and the program's
         # record of it, which a drawer in a tool's process raises again as
-        # the OverflowError (Sol's second re-check of !1379).
+        # the OverflowError (Sol's second re-check of commit d5eedcf6d).
         argv = self.line("transistor")
         descriptors = _runfile("STATED_DESCRIPTORS")
         written = self.work / "failure.binpb"
@@ -3453,7 +3453,7 @@ class LoweringTest(_Expected):
         # so that the room less its growth has an edge past 64 bits: the
         # Python's OverflowError, alike; and the program's record of it, of
         # its class, which a drawer in a tool's process raises again as the
-        # OverflowError (Sol's second re-check of !1379).
+        # OverflowError (Sol's second re-check of commit d5eedcf6d).
         # m1, the first of m1 to m4 whose room grows, by 15 nm (the crate
         # `tech`'s `end_room_growth`, as tech_tests.rs holds it).
         layer = "m1"
@@ -3527,7 +3527,7 @@ class LoweringTest(_Expected):
         # tool's or a test's process asks for and no build line does, it
         # writes first what its lowering chose and drew, as a drawing writes
         # them, which a drawer reads (`diagram.drawn_before_refusal`), and still
-        # no cell, its record naming `finish` (Sol's review of !1517).
+        # no cell, its record naming `finish` (commit 40db0c9a9).
         argv = self.line("transistor")
         first, runs = self.live(argv)
         request = first.requests[-1]
@@ -3653,7 +3653,7 @@ class LoweringTest(_Expected):
     def test_a_crowded_fill_exclusion_is_found_alike(self) -> None:
         # transistor.stk on gf180mcuD, two markers of the fill exclusion
         # 10 um apart: `crowded`'s finding, G13's finishing after it and the
-        # refusal, alike (Sol's review of !1310, where the program stopped
+        # refusal, alike (commit dacb8fe9f, where the program stopped
         # at G13 before 6d-2).
         found = self.checked_alike(self.line("transistor"), self.ndmy(100_000, 120_000))
         assert found.placed is not None, found
@@ -3666,7 +3666,7 @@ class LoweringTest(_Expected):
         # transistor.stk on gf180mcuD, a marker of the fill exclusion out
         # past KLayout's 32 bits: `crowded` fails at once, a TypeError, which
         # ends the program, with the state then and the step at which it
-        # stopped (Sol's review of !1310).
+        # stopped (commit dacb8fe9f).
         found = self.checked_alike(
             self.line("transistor"), self.ndmy(100_000, x1=1 << 31)
         )
@@ -3680,7 +3680,7 @@ class LoweringTest(_Expected):
         # its records, and the checks after it, alike.
         # Each drawn and compared in turn, as `line` writes the inputs of
         # each where the other's stood, the first failure ending the test
-        # (Sol's reviews of !1317).
+        # (Sol's reviews of commit 3dfeab420).
         text = _fixture("conflict").read_text()
         free = text.replace("        exact_gap(ground, m1, 0),\n", "")
         drawn = []
@@ -3712,7 +3712,7 @@ class LoweringTest(_Expected):
         # transistor.stk on gf180mcuD, a 230 nm line of net d's flanked by
         # wider bars of net g's 255 nm from it: the width pass reads them
         # as obstacles, which leave it room for no strips, and records its
-        # outcome, alike (Sol's review of !1317, where a pass that left net
+        # outcome, alike (commit 3dfeab420, where a pass that left net
         # g's m1 out of its obstacles passed every test).
         found = self.assertCheckedAlike(
             self.line("transistor"),
@@ -3737,7 +3737,7 @@ class LoweringTest(_Expected):
         # transistor.stk on gf180mcuD, its nets d and g spaced 2**63 - 1
         # times: the separation, exact, past the 64 bits that the room
         # reads, ends the program, in its words and the state then (Sol's
-        # review of !1317).
+        # Commit 3dfeab420).
         argv = self.line("transistor")
 
         def spaced(expanded: Any) -> None:
@@ -3877,7 +3877,7 @@ class LoweringTest(_Expected):
         # GDS goes, the first file, and then where the circuit goes, the last
         # that it writes: each run ends in the OSError of the file that it
         # couldn't write, in the Python's words, `IsADirectoryError: [Errno
-        # 21] Is a directory: '<path>'`, the files before it written (!1353's
+        # 21] Is a directory: '<path>'`, the files before it written (commit ce28d38c7's
         # review, where the program said it in its own words).
         argv = self.line("transistor")
         for flag in ("--gds", "--circuit"):
@@ -3906,7 +3906,7 @@ class LoweringTest(_Expected):
     def test_the_drawn_is_written_again_as_python_writes_it(self) -> None:
         # transistor.stk, its drawing's result replayed with two vias found
         # out of their order: what the lowering drew written of the values
-        # that the Python read, sorted, alike (Sol's review of !1346, where
+        # that the Python read, sorted, alike (commit 5bbb27a50, where
         # the program wrote the lowering's own bytes).
         argv = self.line("transistor")
         first, runs = self.live(argv)
@@ -3928,7 +3928,7 @@ class LoweringTest(_Expected):
         # that the step says after its banner as it writes the choices, so
         # that the program writes the files before them, and neither the
         # choices nor what the lowering drew nor its rows (Sol's review of
-        # !1346, where the program replaced the bytes and wrote all three).
+        # Commit 5bbb27a50, where the program replaced the bytes and wrote all three).
         text = _fixture("transistor").read_text().replace("g_col", "\u1c89")
         argv = self.line("transistor", written=text)
 
@@ -3949,7 +3949,7 @@ class LoweringTest(_Expected):
         # Its record names the choices' step and the strict decoding's
         # UnicodeDecodeError; and asking for it, the program writes what its
         # lowering drew first, as of a refusal of `finish`, which a drawer
-        # reads, and nothing else that it didn't write (Sol's review of !1517
+        # reads, and nothing else that it didn't write (commit 40db0c9a9
         # and its re-check).
         written = self.work / "failure.binpb"
         recorded = Path(tempfile.mkdtemp(dir=self.work)) / "recorded"
@@ -3986,7 +3986,7 @@ class LoweringTest(_Expected):
         # and the expansion's origins of the choice a byte into `Ᲊ` and of
         # the room's via a byte into `é`: the choice's place refused first,
         # its byte 0xe1, alike, as the Python evaluates the room's choice
-        # before its vias (the re-check of !1346, which no test held).
+        # before its vias (the re-check of commit 5bbb27a50, which no test held).
         _, body = _fixture("transistor").read_text().split("\n\n", 1)
         text = '"""é"""\n\n\n' + body.replace("g_col", "\u1c89")
         argv = self.line("transistor", written=text)
@@ -4082,7 +4082,7 @@ class LoweringTest(_Expected):
         # every file that each writes byte for byte: each subcell's cells
         # and Drawing, and the block's GDS, cells, Drawing, circuits, what
         # its lowering drew and the rows that it drew on (Sol's review of
-        # !1439, as 7a's comparison held a script's levels until 8a).
+        # Commit b1c0cfdee, as 7a's comparison held a script's levels until 8a).
         found = runfiles.Create()
         assert found is not None
         lines = drawing_lines.lines_of(Path(_runfile("DRAWN_NESTED_LINES")), found)
@@ -4119,7 +4119,7 @@ class LoweringTest(_Expected):
         # `finish` takes and the GDS, the first file, refuses, as poly has
         # no pin layers: a ValueError after the step's banner, so that
         # it writes no file, as it writes the GDS first, as the Python did
-        # (the re-check of !1340, where the program wrote the cells before
+        # (the re-check of commit 36ab72377, where the program wrote the cells before
         # the file that refused).
         argv = self.line("transistor")
         first, runs = self.live(argv)
@@ -4150,7 +4150,7 @@ class LoweringTest(_Expected):
     def test_the_files_are_written_where_the_comparison_puts_them(self) -> None:
         # Each file that the step writes moved into the run's own directory
         # in either of argparse's forms, `--cells=PATH` and `--cells PATH`
-        # (Sol's review of !1340, where `--cells PATH` wrote PATH). A file
+        # (commit 36ab72377, where `--cells PATH` wrote PATH). A file
         # that a successful run names but wrote nowhere is its expectation's
         # file of nothing (draw_expected.py).
         into = self.work / "into"
@@ -4172,7 +4172,7 @@ class LoweringTest(_Expected):
             ],
         )
         # A directory where a run's file goes, which it leaves as no file,
-        # `DIRECTORY` (!1353's re-check, where a directory counted as none);
+        # `DIRECTORY` (commit ce28d38c7, where a directory counted as none);
         # nothing where none stands.
         for side, made in (("empty", False), ("blocked", True)):
             place = into / side
@@ -4244,7 +4244,7 @@ class LoweringTest(_Expected):
     def test_a_meets_seam_crossed_across_every_coordinate_is_no_neck(self) -> None:
         # The DAC's first meet, its net's metal on its layer drawn across
         # the seam from the least x to the greatest: a stretch of 2^64 - 1
-        # nm, no neck, accepted alike (Sol's review of !1300: its length
+        # nm, no neck, accepted alike (commit 5491a7f9a: its length
         # wrapped in 64 bits).
         argv, pins = self.dac_line()
         expanded = expansion_pb2.Expanded.FromString(
@@ -4273,7 +4273,7 @@ class LoweringTest(_Expected):
         # strerror and its filename apart, the filename's bytes as Python's
         # `open` named it, and the words that the Python's traceback ended
         # in, `str()` of its FileNotFoundError, which its error output prints
-        # (Sol's re-check of !1379).
+        # (Sol's re-check of commit d5eedcf6d).
         argv = self.line("transistor")
         missing = os.fsencode(self.work / "a'b\\c\nd: Tag: e")
         given = [b"--rows=" + missing if w.startswith(b"--rows=") else w for w in argv]
@@ -4309,7 +4309,7 @@ class LoweringTest(_Expected):
     def test_a_childs_target_that_holds_a_bar_is_read_alike(self) -> None:
         # The DAC, its child half given under a label that holds a `|`, as a
         # child drawn in a tool's process is named by its source (Sol's
-        # review of !1379): its argument read at its last `|`, as no path
+        # Commit d5eedcf6d): its argument read at its last `|`, as no path
         # that the build gives holds one, the label named whole.
         argv, _ = self.dac_line()
         given = [
@@ -4328,11 +4328,11 @@ class LoweringTest(_Expected):
         # The DAC, half's cells holding a cell flagged a subcell's, which no
         # child's layout writes, as a child's own layout flattens its
         # subcells: its top, or a cell `leaf` that its unflagged top places
-        # (Sol's review of !1368). Each refused alike as the children's
+        # (commit 744d874cd). Each refused alike as the children's
         # cells are read, and as the normal command run whole, writing no
         # file. Before, the two handed the lowering different requests, the
         # Python taking the cell for a subcell of the layout's own and
-        # naming its nets as its placer's, `top` for `topp` (!1353's review;
+        # naming its nets as its placer's, `top` for `topp` (commit ce28d38c7;
         # the proposal's follow-ups).
         argv, _ = self.dac_line()
         cells = self.work / "half.cells"
@@ -4382,7 +4382,7 @@ class LoweringTest(_Expected):
     def test_a_meet_on_another_net_is_refused_where_it_stands(self) -> None:
         # A meet of the first request's first pin with itself on a net that
         # isn't the pin's: the drawn cell refuses it at its place, alike
-        # (Sol's review of !1300: no test missed `met` gone).
+        # (commit 5491a7f9a: no test missed `met` gone).
         argv = self.line("transistor")
         first, _ = self.live(argv)
         pin = lowering_pb2.LoweringRequest.FromString(first.requests[0]).first.pins[0]
@@ -4400,7 +4400,7 @@ class LoweringTest(_Expected):
     def test_a_choice_of_cuts_out_of_order_is_held_as_python_holds_it(self) -> None:
         # A room's via whose cuts the result gives out of order: held sorted,
         # as `_choices_message` writes the values that the Python read
-        # (Sol's review of !1300).
+        # (commit 5491a7f9a).
         def unsorted(result: lowering_pb2.Result) -> None:
             room = result.drawn.choices.rooms.add(choice="probe", way=1, mode=1)
             room.vias.add(via="probe", net="g", cuts=["z", "a"])

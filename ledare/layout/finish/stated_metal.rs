@@ -719,7 +719,7 @@ pub fn narrow_wires<E>(
             }
             // Of each layer, the net's cuts by their corners, which each
             // rectangle that reaches the pad check asks of alone, as it does
-            // (!1205's re-checks).
+            // (commit a4469038c's re-checks).
             let corners: Vec<Corners> = (cuts.iter())
                 .map(|held| Corners::new(&held.iter().map(|c| c.rect).collect::<Vec<_>>()))
                 .collect();
@@ -781,7 +781,7 @@ pub fn narrow_wires<E>(
                 // and longer than a pad, and of those the ones that the wide
                 // don't cover, each swept against the wide alone, then the
                 // cuts of those left, as the Python's conditions read them in
-                // their order (!1205's re-check: a rail of overlapping wide
+                // their order (commit a4469038c: a rail of overlapping wide
                 // rectangles builds no pairs).
                 let checked: Vec<usize> = (0..rects.len())
                     .filter(|&n| {

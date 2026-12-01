@@ -479,7 +479,7 @@ const WIDE: Rect = Rect {
 /// A grid below 0 steps as Python's `range(delta, 0, -grid)` did, away from
 /// 0: a line beside another at the least space has no grid step to take,
 /// and the pass ends, where the port grew its additions without end
-/// (!1199's review). An extreme grid's split is Python's ints' too, its
+/// (commit 1f33ff9c9). An extreme grid's split is Python's ints' too, its
 /// `//` rounding down. Each answer is the old Python's.
 #[test]
 fn a_grid_below_zero_ends_as_pythons_range_does() {
@@ -509,7 +509,7 @@ fn a_grid_below_zero_ends_as_pythons_range_does() {
 /// m3's space at i64::MAX: a clearance of it and an addition passes 64
 /// bits, which Python's ints held, and the room's reach reads the relaxed
 /// space, which overflows: the OverflowError of the old Python's
-/// `widen_lines` and `full_width_room`, where the port panicked (!1199's
+/// `widen_lines` and `full_width_room`, where the port panicked (commit 1f33ff9c9's
 /// review). In a box too small for the addition, the box's words come
 /// first, as they did.
 #[test]
@@ -544,7 +544,7 @@ fn probes_of<T>(found: impl FnOnce() -> T) -> (usize, T) {
 
 /// The units' setup finds a line's equals, its statement's other owners
 /// and its mirror image each by a probe of a map by shape, where scans of
-/// the candidates made it quadratic (!1199's review: 16,000 lines under one
+/// the candidates made it quadratic (commit 1f33ff9c9: 16,000 lines under one
 /// statement took 1.9 s). Of 16,000 lines of one net under one statement,
 /// each is probed four times: the pool's, the owners', and the two
 /// readings of whether its unit is stated. Of 16,000 lines of a net whose

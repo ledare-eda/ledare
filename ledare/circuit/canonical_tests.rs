@@ -652,7 +652,7 @@ fn a_modules_hash_is_not_of_its_own_name() {
     assert_ne!(module_hash(&wider, "parent"), Ok(hash));
 }
 
-/// The review of !790's chain: `depth` testbench modules, each with
+/// Commit 0e6f46d7f's chain: `depth` testbench modules, each with
 /// symmetric ideal resistors from `a` and `b` to `vss` and, but the last,
 /// the next on its axis; the first excludes the capacitance between `a`
 /// and `vss`, whose resolution reads the mirror of every module below it.
@@ -723,7 +723,7 @@ fn chain(depth: usize) -> Package {
 fn an_exclusion_through_blocks_however_deep_takes_no_stack_by_their_depth() {
     // A thousand blocks deep, each on the axis of the one above: through
     // the exclusion's resolution, the symmetry's first port overflowed a
-    // thread of 2 MiB at 250 (the review of !790), where the Python's
+    // thread of 2 MiB at 250 (commit 0e6f46d7f), where the Python's
     // recursion passes its limit.
     in_child(
         "canonical::tests::an_exclusion_through_blocks_however_deep_takes_no_stack_by_their_depth",

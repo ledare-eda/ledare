@@ -96,11 +96,11 @@ layout, the falling one, took 230.2 ps on sky130A and 303.1 ps on gf180mcuD,
 32.3 % and 15.8 % of its limit left, and the other 189.1 and 296.4 ps. At the
 change that widened the inverter's NMOS on sky130A, the falling edge took 217
 and 293 ps after layout, 36.1 % and 18.6 % left; the extraction's new
-capacitance coefficients (Magic 8.3.703 with open_pdks', !657) took it to 229.5
-and 302.4 ps, the cells unchanged. No use gives the buffer a delay, so its limit
-is what its cell took after layout at the worst corner, ss, when the limit was
-set, with a quarter more, as its area's is: in the earlier layout, its slower
-edge's 272 ps on sky130A and 288 ps on gf180mcuD, so 340 and 360 ps
+capacitance coefficients (Magic 8.3.703 with open_pdks', commit 357825159) took
+it to 229.5 and 302.4 ps, the cells unchanged. No use gives the buffer a delay,
+so its limit is what its cell took after layout at the worst corner, ss, when
+the limit was set, with a quarter more, as its area's is: in the earlier layout,
+its slower edge's 272 ps on sky130A and 288 ps on gf180mcuD, so 340 and 360 ps
 (`requirements/`), which left then 19 % and 20 % of the limit to the slower edge
 after layout, as the well tap between the second stage's rows on sky130A slowed
 it by 1.1 % ([Its stages](#its-stages)), and 31 % and 23 % to the other. Its
@@ -135,9 +135,9 @@ cell's when the limit was set: 8.55 × 12.59 µm (108 µm²) on SKY130 and 8.64 
 15.46 µm (134 µm²) on GF180MCU.
 
 Its port from Python's `side_by_side` and `connect` to its stick diagram
-(2026-11-21, !933) moved its figures so, worst over corners, driving 100 fF, the
-stages unchanged, from the qualification tables rendered at the commit before
-and at the port:
+(2026-11-21, commit 65826b4a0) moved its figures so, worst over corners, driving
+100 fF, the stages unchanged, from the qualification tables rendered at the
+commit before and at the port:
 
 | At the port, before → after | sky130A | gf180mcuD |
 | -- | -- | -- |
@@ -200,10 +200,10 @@ So a cycle takes 1.14 times the load's C V² after layout on SKY130 and 1.21
 times on GF180MCU, and the margins after layout are 34.5 and 19.0 % of the
 delay's limits, 42.9 and 39.5 % of the energy's and 12.1 and 12.2 % of the
 area's, in its qualification results today (`inverter_x3_qualification_table`),
-the delays after the extraction's new capacitance coefficients (!657); at the
-change that widened the inverter's NMOS on sky130A, 35.3 and 19.9 % of the
-delay's limits. When the limits were set, in the earlier layout, the cells were
-29.8 and 46.3 µm² and the delays after layout 148 and 154 ps.
+the delays after the extraction's new capacitance coefficients (commit
+357825159); at the change that widened the inverter's NMOS on sky130A, 35.3 and
+19.9 % of the delay's limits. When the limits were set, in the earlier layout,
+the cells were 29.8 and 46.3 µm² and the delays after layout 148 and 154 ps.
 
 On sky130A `inverter_x3` also sets the well tap between the inverter's rows
 (`well_tap_between_rows` in `BUILD.bazel`, which the inverter exposes as it does
@@ -215,16 +215,16 @@ draws it where the parameters ask ([inverter](../inverter#layout)). Its stage's
 cell is 2.615 × 11.93 µm on sky130A, 31.20 µm², and the buffer 5.475 × 11.93 µm,
 65.32 µm², as its Python placed the stages (5.615 µm wide, 66.99 µm², drawn from
 its diagram; see [What it costs](#what-it-costs)), since the inverter draws from
-its diagram, its pin columns a via's pad wide (!902). When the well tap was
-decided, as its picture drew it, the cell was 0.525 µm taller, 2.52 × 11.81 µm,
-29.76 µm² rather than 28.44 (4.7 %), and the buffer 5.18 × 11.81 µm, 61.18 µm²
-rather than 58.46; after layout the stage's delay is 0.6 % longer (148.8 ps
-rather than 147.9), and the buffer's edges 1.1 % and 1.0 % slower (274.5 and
-235.2 ps rather than 271.6 and 232.8) and its cycle 0.3 % costlier (426.3 fJ
-rather than 424.9). In the extraction the stage's input couples 0.93 fF to `vdd`
-rather than 0.67, its column crossing the well tap's rail, and the buffer's
-`mid` 1.51 fF to `vdd` rather than 1.24. gf180mcuD's 20 µm holds its PMOS
-without it, 7.98 µm, 0.40 of 20 µm, so there it doesn't: there the well tap
+its diagram, its pin columns a via's pad wide (commit 65b6f54fb). When the well
+tap was decided, as its picture drew it, the cell was 0.525 µm taller, 2.52 ×
+11.81 µm, 29.76 µm² rather than 28.44 (4.7 %), and the buffer 5.18 × 11.81 µm,
+61.18 µm² rather than 58.46; after layout the stage's delay is 0.6 % longer
+(148.8 ps rather than 147.9), and the buffer's edges 1.1 % and 1.0 % slower
+(274.5 and 235.2 ps rather than 271.6 and 232.8) and its cycle 0.3 % costlier
+(426.3 fJ rather than 424.9). In the extraction the stage's input couples 0.93
+fF to `vdd` rather than 0.67, its column crossing the well tap's rail, and the
+buffer's `mid` 1.51 fF to `vdd` rather than 1.24. gf180mcuD's 20 µm holds its
+PMOS without it, 7.98 µm, 0.40 of 20 µm, so there it doesn't: there the well tap
 would cost the stage and the buffer 8.9 % of their area, 1.21 µm of height
 (decisions/blocks.md, "Where one construction draws a block on both PDKs, its
 tap rows go on both, ..."). The sign-off tests hold `inverter_x3`'s sky130A cell
@@ -339,10 +339,10 @@ parent's, ..."). In the buffer, the second stage's wires carry the most, as
 alone, its input driven by the first stage rather than by copies of itself: a
 little more on gf180mcuD (0.375 against 0.370 mA/µm) and a little less RMS on
 sky130A (2.62 against 2.715 mA/µm). Driven by the 20 ps edges themselves, as
-until !285, the buffer's figures were the same within 0.001 of its limits, and
-the stage's alone 0.555 at ss and 0.449 at ff. No layer's worst wire is the
-first stage's, and `mid`, between them, carries at most 0.09 of its limit on
-gf180mcuD (a `via1`, 0.016 mA) and 0.09 on sky130A (`m2`, RMS). Over the same
+until commit 5e7a6a6ab, the buffer's figures were the same within 0.001 of its
+limits, and the stage's alone 0.555 at ss and 0.449 at ff. No layer's worst wire
+is the first stage's, and `mid`, between them, carries at most 0.09 of its limit
+on gf180mcuD (a `via1`, 0.016 mA) and 0.09 on sky130A (`m2`, RMS). Over the same
 activity the voltage test reports 16 items over their figures on gf180mcuD, at
 1.1 of the supply alone, and 17 on sky130A, 4 of them at 1.8 V too, the first
 stage's gates kicked furthest, to 3.77 V and 2.12 V, the copies' output and the

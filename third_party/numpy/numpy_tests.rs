@@ -603,7 +603,7 @@ fn x86_rule(a: u64, b: u64) -> u64 {
 /// with each other and with values, in each order, each operation gives
 /// x86's NaN (`x86_rule`), where arm64 keeps a signaling NaN before a
 /// quiet one: a quiet anode and a signaling cathode, 0x7ff8...123 less
-/// 0xfff0...abc, is 0x7ff8...123 (!1405's review).
+/// 0xfff0...abc, is 0x7ff8...123 (commit 6873e8e68).
 #[test]
 fn nan_operands_give_x86s_nan() {
     let nans = [

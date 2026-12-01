@@ -270,7 +270,7 @@ fn held_asks_in_holding_pys_order() {
 /// A ratio of a value and a limit that overflowed to infinities, as the
 /// voltage check's of readings of 1e308 V and -1e308 V against a limit of
 /// 1e308 kV, is x86's NaN on every CPU, where arm64's has the sign bit clear
-/// (!1405's review).
+/// (commit 6873e8e68).
 #[test]
 fn a_ratio_of_infinities_is_x86s_nan() {
     let value = 1e308 - -1e308;

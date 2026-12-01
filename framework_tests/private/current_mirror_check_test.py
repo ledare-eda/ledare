@@ -71,7 +71,7 @@ class MirrorCheckTest(unittest.TestCase):
         """`extract_verified` with the dummies that the cells report stated
         and the cells left out: LVS compares them, and the extraction's
         names check takes them as the layout's dummies, as the Python
-        extraction took the dummies that it was given (!1524's review)."""
+        extraction took the dummies that it was given (commit edb42b9aa)."""
         pdk = pdks.load(PDK)
         root = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp())
         # The unity-ratio mirror with a dummy at each end of its row, as the

@@ -479,7 +479,7 @@ impl Stopped {
 impl From<Stopped> for Failure {
     /// The step's failure: a refusal in its words, else its traceback, each
     /// part apart, as a caller in a tool's process raises it again (Sol's
-    /// review of !1379).
+    /// Commit d5eedcf6d).
     fn from(stopped: Stopped) -> Failure {
         match stopped {
             Stopped::Refused(words) => Failure::Refused(words),
@@ -1665,7 +1665,7 @@ fn failed(
 /// raised; else as found. Of the diagram's `text` that the words read, which
 /// they ask for the room after reading, so never read again: a diagram
 /// renamed or changed while the room is found changes neither (Sol's
-/// re-check of !1507); as found where no text is held. So the failure's
+/// re-check of commit d5fa3c3a7); as found where no text is held. So the failure's
 /// record says what its words say: the room that couldn't be found, of the
 /// conflict, not the limit.
 fn reported(

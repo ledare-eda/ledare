@@ -388,27 +388,27 @@ rule, and no client states a relation per pair of its objects, which today's
 rule, stated so, would: a number that grows as the square of a picture's
 objects. The pictures' layouts move where the IR's rule completes otherwise.
 
-A probe on !486's lowering (0a8227050) widened the pictures' completion in the
-solve, on the 55 of the 59 block layouts that lower; !485's description gives
-its tables. !486 fixed the defect that an earlier probe found: the candidates
-and the proof read a straight run of several segments as one footprint, but an
-order that the completion took along the run, named by its first segment, held
-that segment alone. It also narrowed a completed order to its items' own shapes,
-not a wire's end pads. Against today's rule, 369 order choices and 88 of
-CP-SAT's deterministic units of work in the decide passes, the most in one
-layout 45 of its budget of 110, the IR's rule alone, every relation of every
-candidate pair and none preferred, took 682 choices and 78 units, the most 41,
-and drew all 55. Ten moved, none larger: the folded cascode on gf180mcuD 1.1 %
-smaller, the others within 0.1 % of their area. On the ten, DRC, LVS and the
-matching test pass, each one's extracted capacitance moved by about 0.5 % at
-most in total, and the difference between each differential pair's halves by
-about 0.05 fF at most; their post-layout specs didn't run. Of the 1,126 pairs
-that the pictures relate, 32 stood opposite to the drawing, against 8 under
-today's rule; 29 of the 32 took the reversed relation, and the 8 are pairs drawn
-on different lines that the solve stood side by side. The probe kept the
-expansion's orders, which a picture states in the IR too, so it covers pictures,
-not a client that binds less, as a stick diagram. It also found a hole in the
-separation proof, which step 10 closes first.
+A probe on commit d4f8a1ae0's lowering (0a8227050) widened the pictures'
+completion in the solve, on the 55 of the 59 block layouts that lower; commit
+8ec576c81's description gives its tables. Commit d4f8a1ae0 fixed the defect that
+an earlier probe found: the candidates and the proof read a straight run of
+several segments as one footprint, but an order that the completion took along
+the run, named by its first segment, held that segment alone. It also narrowed a
+completed order to its items' own shapes, not a wire's end pads. Against today's
+rule, 369 order choices and 88 of CP-SAT's deterministic units of work in the
+decide passes, the most in one layout 45 of its budget of 110, the IR's rule
+alone, every relation of every candidate pair and none preferred, took 682
+choices and 78 units, the most 41, and drew all 55. Ten moved, none larger: the
+folded cascode on gf180mcuD 1.1 % smaller, the others within 0.1 % of their
+area. On the ten, DRC, LVS and the matching test pass, each one's extracted
+capacitance moved by about 0.5 % at most in total, and the difference between
+each differential pair's halves by about 0.05 fF at most; their post-layout
+specs didn't run. Of the 1,126 pairs that the pictures relate, 32 stood opposite
+to the drawing, against 8 under today's rule; 29 of the 32 took the reversed
+relation, and the 8 are pairs drawn on different lines that the solve stood side
+by side. The probe kept the expansion's orders, which a picture states in the IR
+too, so it covers pictures, not a client that binds less, as a stick diagram. It
+also found a hole in the separation proof, which step 10 closes first.
 
 The result:
 

@@ -65,7 +65,7 @@ mod _placement {
     /// its own, not by recursion, so that reading a value of any depth costs
     /// the heap alone: one that holds itself, at any depth, or that is
     /// nested more than 1,000 levels deep, is a RecursionError, the refusal
-    /// that !1202's review chose, so that no other reading of a value past
+    /// that commit 03c406a0d chose, so that no other reading of a value past
     /// it need meet it. The stack is this reading's and the writer's
     /// (`Value::written`) alone: `Value`'s derived clone, drop, comparison
     /// and debug, and the messages' and the declarations' walks of a value,

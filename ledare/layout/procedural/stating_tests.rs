@@ -266,7 +266,7 @@ fn what_the_statements_check_raises_is_said_at_its_call_as_python_names_it() {
     // the check reads the circuit's symmetry, the parameters' single cuts
     // the first, refused where they are stated in the class and words of
     // the KeyError that `Layout.state` raised (`Raising::python`; Sol's
-    // review of !1329, where the host said its Debug form).
+    // Commit 72677a735, where the host said its Debug form).
     use circuit_rust_proto::ledare::{Intent, MirroredPair, intent, module};
     let mut package = crate::testing::package();
     let top = package.top.clone();

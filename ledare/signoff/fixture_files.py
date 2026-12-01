@@ -203,7 +203,7 @@ def _written(part: str, fixture: Fixture) -> bytes:
     if part == "circuit_report":
         if fixture.bins is not None:
             # The circuit's report would hold the PDK's models' bins, not
-            # the case's (!1303's review).
+            # the case's (commit 958e7da20).
             raise ValueError(
                 "a circuit's report holds the PDK's models' bins: "
                 "a case of bins of its own has none"

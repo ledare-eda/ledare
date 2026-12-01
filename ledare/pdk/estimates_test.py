@@ -321,7 +321,9 @@ class EstimatesTest(unittest.TestCase):
         lacking = mock.Mock()
         lacking.Rlocation.return_value = None
         with (
-            mock.patch.object(stress_estimates.ledare_runfiles, "REPOSITORY", "mic+"),
+            mock.patch.object(
+                stress_estimates.ledare_runfiles, "REPOSITORY", "ledare+"
+            ),
             mock.patch.object(
                 stress_estimates.runfiles, "Create", return_value=lacking
             ),
@@ -330,7 +332,7 @@ class EstimatesTest(unittest.TestCase):
             stress_estimates.coefficient_files(pdk)
         self.assertEqual(
             str(raised.exception),
-            f"mic+/ledare/pdk/{pdk}_{name}_coefficients.binpb is not in the "
+            f"ledare+/ledare/pdk/{pdk}_{name}_coefficients.binpb is not in the "
             f"runfiles: depend on //ledare/pdk:{pdk}_{name}_coefficients",
         )
 

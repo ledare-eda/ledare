@@ -971,7 +971,7 @@ fn a_capacitor_s_plates_carry_its_current() {
 /// four entries over two conditions; and its activities in theirs, the
 /// second at a later condition: check.rs's `measure_entering` writes them,
 /// as measure.py did (measure_test.py's
-/// `test_the_states_and_activities_by_their_first_entries`, !1381's review).
+/// `test_the_states_and_activities_by_their_first_entries`, commit 696f43353).
 /// And of both kinds mixed, each kind's apart: a state `z` given before a
 /// state `a`, an activity repeated at a later condition, and a name that is
 /// both a state and an activity, in each list where its kind first gives
@@ -1050,7 +1050,7 @@ fn a_gate_s_current_enters_over_its_channel() {
     assert_eq!(gates, keys);
     // Past twice the cell's own shapes, counted from its serialized
     // geometry, a single cell, apart from the flat walk that keys the
-    // faces (!1388's review).
+    // faces (commit e273eab81).
     let shapes = signoff_fixtures::own(FIXTURES, "inverter_gf180mcuD").len() as i64;
     assert!(shapes > 0);
     for face in &found.faces {

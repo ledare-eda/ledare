@@ -356,7 +356,7 @@ fn nearer(a: &Rect, b: &Rect, space: i64) -> bool {
 /// 0.52 ulp and exact of a perfect square, where the fill exclusions drawn
 /// hold it: at it and above, a square one short of the space's is a
 /// distance that `pow` rounds to the space (gaps of 67,117,698 and 11,586
-/// nm, at a space of 67,117,699 nm; !1405's review).
+/// nm, at a space of 67,117,699 nm; commit 6873e8e68).
 pub const EXACT_SPACE: i64 = 1 << 26;
 
 /// Where a statement of blocks alone draws the PDK's fill exclusions over

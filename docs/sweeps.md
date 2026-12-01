@@ -50,45 +50,46 @@ tail6    13.5x20.1  0    ok   3 unchecked  10     -   271µm^2 / 271µm^2  13.5�
 ```
 
 Each cell is the expectation's worst value over all the spec's conditions,
-before and after layout (schematic / post-layout). `!2` means it fails at two
-conditions, also where the block lists the expectation under `postlayout`, as a
-sweep doesn't read the block's exceptions file. DRC is the number of violations,
-of every deck that DRC's action runs, an antenna's among them, listed or not;
-LVS must say `ok` for a post-layout result to appear. `sym` says whether the
-mirror images of nets have the same parasitics and the members of matched groups
-what their levels' parasitic rules ask for (`ok`, or how many parasitics differ,
-`2 off`, how many rules the groups fall short of, `1 short`, and how many the
-block leaves unchecked, `1 unchecked`, such as the drops when its spec declares
-no DC state; `-` if nothing was compared or left unchecked: the schematic has no
-symmetric or mirrored pairs, and its groups' rules compared no members, as for
-groups of instances, which aren't compared yet). A sweep doesn't read the
-block's exceptions file, so `short` counts the shortfalls that the block lists
-too, which its symmetry test accepts. Here the 3 are the drops of the
-StrongARM's input pair and latches, which a clocked comparator, with no DC state
-to declare, leaves unchecked, and which its exceptions file's `unchecked` names;
-every parasitic of a mirror image is alike. `report.txtpb` lists what differs,
-and for each group's rule the worst comparison and those over their limits, with
-their values and limits. `match` says whether the layout does what the levels of
-the schematic's matched groups ask of it (see [Checks](layout.md#checks)): `ok`,
-or how many rules the groups fall short of, counted over all groups, with those
-that its exceptions file lists (a sweep doesn't read it), and those of the
-blocks that the variant places, which their own tests' cells may fall short of
-too (a sweep doesn't know those cells); `-` if no group of transistors is
-checked; `error` if the layout's fingers aren't the schematic's, which
-`report.txtpb` explains (a variant's sizes can draw what no test has). Here the
-10 are the rules that the StrongARM's exceptions file lists on gf180mcuD, four
-of its input pair's and three of each latch's, whatever the tail. `report.txtpb`
-has each rule's value, so a sweep over layouts, chosen by a parameter, shows
-what each one buys: how far apart a pair's centroids are, how much of its gate
-area is under other nets' metal. Here a 6 µm tail decides 13 ps sooner than the
-4 µm one after layout, and a 3 µm one 18 ps later, still well within the 1.5 ns
-limit. Their 3-sigma offsets differ by less than the spec's 30 samples can tell
-apart (a standard deviation from 30 samples is within 0.80 to 1.34 times the
-estimate), and not in the same order before and after layout. The 6 µm tail pays
-for its 13 ps with 5 % more area and 6 % more energy a decision (1.6 against
-1.51 pJ), within the limits of 321 µm² and 1.89 pJ, a quarter more than the 4 µm
-tail took. A floor's cell, such as `energy`'s, is its least value, nearest its
-limit: a decision takes more than its output's load's C V² (54 fJ).
+before and after layout (schematic / post-layout). `commit 51b4c345e` means it
+fails at two conditions, also where the block lists the expectation under
+`postlayout`, as a sweep doesn't read the block's exceptions file. DRC is the
+number of violations, of every deck that DRC's action runs, an antenna's among
+them, listed or not; LVS must say `ok` for a post-layout result to appear. `sym`
+says whether the mirror images of nets have the same parasitics and the members
+of matched groups what their levels' parasitic rules ask for (`ok`, or how many
+parasitics differ, `2 off`, how many rules the groups fall short of, `1 short`,
+and how many the block leaves unchecked, `1 unchecked`, such as the drops when
+its spec declares no DC state; `-` if nothing was compared or left unchecked:
+the schematic has no symmetric or mirrored pairs, and its groups' rules compared
+no members, as for groups of instances, which aren't compared yet). A sweep
+doesn't read the block's exceptions file, so `short` counts the shortfalls that
+the block lists too, which its symmetry test accepts. Here the 3 are the drops
+of the StrongARM's input pair and latches, which a clocked comparator, with no
+DC state to declare, leaves unchecked, and which its exceptions file's
+`unchecked` names; every parasitic of a mirror image is alike. `report.txtpb`
+lists what differs, and for each group's rule the worst comparison and those
+over their limits, with their values and limits. `match` says whether the layout
+does what the levels of the schematic's matched groups ask of it (see
+[Checks](layout.md#checks)): `ok`, or how many rules the groups fall short of,
+counted over all groups, with those that its exceptions file lists (a sweep
+doesn't read it), and those of the blocks that the variant places, which their
+own tests' cells may fall short of too (a sweep doesn't know those cells); `-`
+if no group of transistors is checked; `error` if the layout's fingers aren't
+the schematic's, which `report.txtpb` explains (a variant's sizes can draw what
+no test has). Here the 10 are the rules that the StrongARM's exceptions file
+lists on gf180mcuD, four of its input pair's and three of each latch's, whatever
+the tail. `report.txtpb` has each rule's value, so a sweep over layouts, chosen
+by a parameter, shows what each one buys: how far apart a pair's centroids are,
+how much of its gate area is under other nets' metal. Here a 6 µm tail decides
+13 ps sooner than the 4 µm one after layout, and a 3 µm one 18 ps later, still
+well within the 1.5 ns limit. Their 3-sigma offsets differ by less than the
+spec's 30 samples can tell apart (a standard deviation from 30 samples is within
+0.80 to 1.34 times the estimate), and not in the same order before and after
+layout. The 6 µm tail pays for its 13 ps with 5 % more area and 6 % more energy
+a decision (1.6 against 1.51 pJ), within the limits of 321 µm² and 1.89 pJ, a
+quarter more than the 4 µm tail took. A floor's cell, such as `energy`'s, is its
+least value, nearest its limit: a decision takes more than its output's load's C
+V² (54 fJ).
 
 `em` says whether the layout's wires and cuts carry no more current than the
 PDK's electromigration limits allow, as the block's electromigration test holds
@@ -343,16 +344,17 @@ bazel run //<package>:<block>_sweep -- <sweep file> [--tests T,...] [--out DIR] 
   simulates each, for `em`, at every MOSFET corner with every passive corner and
   each supply of its use, which a circuit without the PDK's resistors and
   capacitors simulates once for its five passive corners: seconds on GF180MCU,
-  and on SKY130, before !253 when its sessions were almost all loading the
-  models, about a minute a DC state at four workers, 3.3 minutes of CPU, or five
-  times as much for a block with the PDK's resistors or capacitors. An
-  activity's transients cost more: a comparator's four activities are 60
-  sessions a variant, about 12.5 minutes of CPU on SKY130 before !253 and about
-  26 s on GF180MCU; the inverter's one, 15 sessions, about 2 minutes on SKY130
-  before !253. `volts` reads what `em` simulated, and simulates nothing more but
-  in a `schematic_only` sweep, which simulates it for `volts` alone. A corner's
-  supplies simulate in one session, and a test's DC inputs at them, so that a DC
-  state's sessions are a third of its conditions'
+  and on SKY130, before commit 69ae9a662 when its sessions were almost all
+  loading the models, about a minute a DC state at four workers, 3.3 minutes of
+  CPU, or five times as much for a block with the PDK's resistors or capacitors.
+  An activity's transients cost more: a comparator's four activities are 60
+  sessions a variant, about 12.5 minutes of CPU on SKY130 before commit
+  69ae9a662 and about 26 s on GF180MCU; the inverter's one, 15 sessions, about 2
+  minutes on SKY130 before commit 69ae9a662. `volts` reads what `em` simulated,
+  and simulates nothing more but in a `schematic_only` sweep, which simulates it
+  for `volts` alone. A corner's supplies simulate in one session, and a test's
+  DC inputs at them, so that a DC state's sessions are a third of its
+  conditions'
   ([decisions/netlists_and_simulation.md](decisions/netlists_and_simulation.md),
   "Requests that differ only in their testbenches' own sources' DC values ...");
   an activity's transients still simulate one a condition, as their pulses scale

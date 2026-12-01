@@ -125,7 +125,7 @@ layout(
             why = """
                 a hint for the solve: the lowering stands the crossing's columns beside their own
                 contacts unstated too, but without this order and its mirror's its decide passes
-                take 19.7 units of work against 10.6, drawing the same cell on both PDKs (!974)
+                take 19.7 units of work against 10.6, drawing the same cell on both PDKs
             """,
         ),
         left_of(
@@ -134,7 +134,7 @@ layout(
             why = """
                 a hint for the solve: the lowering stands the crossing's columns beside their own
                 contacts unstated too, but without this order and its mirror's its decide passes
-                take 19.7 units of work against 10.6, drawing the same cell on both PDKs (!974)
+                take 19.7 units of work against 10.6, drawing the same cell on both PDKs
             """,
         ),
         shield("ibias", by = "vss"),

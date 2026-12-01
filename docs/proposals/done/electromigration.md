@@ -5,17 +5,18 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: an electromigration check
 
-Status: decided by the user ([Decisions](#decisions)) and built: steps 1 (!233),
-2 (!238), 3 (!249), 4 (!250), 5 (!254), 6 (!256), 8 (!255), 9 (!267) and 10
-(!269), their decisions recorded in decisions.md, decisions/specs.md,
-decisions/verification.md, decisions/pdks_and_tools.md,
+Status: decided by the user ([Decisions](#decisions)) and built: steps 1 (commit
+f06fa416f), 2 (commit 2af4ac56d), 3 (commit c490339bd), 4 (commit 2d09b412b), 5
+(commit c91ee027e), 6 (commit 81ad717a1), 8 (commit 29c77bf7b), 9 (commit
+8bf00a53c) and 10 (commit a80b076b3), their decisions recorded in decisions.md,
+decisions/specs.md, decisions/verification.md, decisions/pdks_and_tools.md,
 decisions/netlists_and_simulation.md and decisions/routing.md, and step 7 for
-each block that listed shortfalls, the voltage divider (!258), the Miller OTA
-(!262, on !260's widths per layer) and the resistor-load preamplifier (!264),
-recorded in decisions/blocks.md. Two follow-ups that building it found,
-crediting a child with a shortfall that its own test finds and checking
-differential blocks in their steered states, are in
-[framework_feedback.md](../framework_feedback.md); what it leaves for a block
+each block that listed shortfalls, the voltage divider (commit 7cd391373), the
+Miller OTA (commit b542cbaf7, on commit c6f0367c9's widths per layer) and the
+resistor-load preamplifier (commit cc95d4e15), recorded in decisions/blocks.md.
+Two follow-ups that building it found, crediting a child with a shortfall that
+its own test finds and checking differential blocks in their steered states, are
+in [framework_feedback.md](../framework_feedback.md); what it leaves for a block
 that needs it, such as the current that charges a net's wiring capacitance
 ([Steps](#steps)), stays in its text. A probe in `scratch/` built the network
 that it proposes and measured what the check would find, and steps 2 to 6's and
@@ -24,13 +25,13 @@ that it proposes and measured what the check would find, and steps 2 to 6's and
 then named `ledare.Electromigration`, as it is here, has since been renamed
 `ledare.Lifetime`, and the blocks' fields of it `lifetime`;
 `ledare.Electromigration` now names the PDK's electromigration hazard
-([signoff.md](signoff.md), decision 2, !276). The opt-out and the listed
-shortfalls, `no_electromigration_check` and `known_overcurrents` as they are
-here, have since become the `electromigration` key of `unchecked` and of
+([signoff.md](signoff.md), decision 2, commit 6221dc3e5). The opt-out and the
+listed shortfalls, `no_electromigration_check` and `known_overcurrents` as they
+are here, have since become the `electromigration` key of `unchecked` and of
 `known_violations`, in which a block lists for every check
 (`unchecked = {"electromigration": "why"}`; an entry
 `"vdd: m3": {"at_most": 2.8, "why": "..."}`), as decisions 2 and 6 say
-([signoff.md](signoff.md), decision 1, !278).
+([signoff.md](signoff.md), decision 1, commit 5e1222aae).
 
 ## Summary
 
@@ -691,12 +692,12 @@ column, `em`, as `match` counts the matching test's.
 **What it costs.** A DC state at one condition is two ngspice sessions: 0.1 s on
 gf180mcuD, and on sky130A about 13 s when this was written, most of it loading
 the models, so 15 conditions cost about 3 minutes of CPU per state there, in
-parallel and cached until the block's schematic or bench changes; since !253 a
-sky130A session loads its corner's sections alone, in about 1 s (steps 3, 4 and
-8 measured what they cost, step 8 at five times the conditions). The networks
-and their solutions: under 20 s a block at the three sets of resistances (the
-folded cascode's, in the probe). A switching block's transient costs one
-simulation per corner and supply of a few periods.
+parallel and cached until the block's schematic or bench changes; since commit
+69ae9a662 a sky130A session loads its corner's sections alone, in about 1 s
+(steps 3, 4 and 8 measured what they cost, step 8 at five times the conditions).
+The networks and their solutions: under 20 s a block at the three sets of
+resistances (the folded cascode's, in the probe). A switching block's transient
+costs one simulation per corner and supply of a few periods.
 
 **Blocks that switch.** As the network is linear, each wire's current over the
 activity's period is the terminals' waveforms weighted by one solution per
@@ -805,29 +806,29 @@ currents at 125 °C, and Edwards' (metals only); a value over 1 is a shortfall.
 | -- | -- | -- |
 | Current mirror, OTA, low-offset OTA, mirror bank, current DAC | 0.16 to 0.24 | 0.03 to 0.06 [0.07 to 0.17; 0.08 to 0.28] |
 | Preamplifier | 0.94: `vss`'s one `via1`, 0.169 mA; 0.90 its `m3` strap, 0.28 µm |  |
-| Miller OTA (rows engine, before !229) | 2.78: `vdd`'s `m3` strap, 0.28 µm, 1.86 mA/µm, joined at an end; 2.32 `vdd`'s `via1`, 0.417 mA; 2.10 with every pin joined: `vss`'s `via1` and `via2` and `out`'s `via2`, 0.377 mA a cut | 0.58: `vss`'s `via1`, 0.168 mA \[1.56; 0.81, `vss`'s `m1`, 0.32 µm\] |
+| Miller OTA (rows engine, before commit 1104ded4f) | 2.78: `vdd`'s `m3` strap, 0.28 µm, 1.86 mA/µm, joined at an end; 2.32 `vdd`'s `via1`, 0.417 mA; 2.10 with every pin joined: `vss`'s `via1` and `via2` and `out`'s `via2`, 0.377 mA a cut | 0.58: `vss`'s `via1`, 0.168 mA \[1.56; 0.81, `vss`'s `m1`, 0.32 µm\] |
 | Resistor-load preamplifier (rows engine) |  | 1.44: `vdd`'s `via1`, 0.417 mA, one pin joined at an end; 0.89 with every pin joined \[3.83; 2.29, `vdd`'s `m1`, 0.14 µm, 1.49 mA/µm\] |
 | Miller OTA on its pictures, by step 2's check (tt, nominal supply) | 2.74: `vdd`'s `m3` strap, 0.28 µm, 1.83 mA/µm, joined at an end; 2.63 `vss`'s; 2.35 `vdd`'s `via1` and `via2`, 0.422 mA; 2.07 `vss`'s and `out`'s vias; 1.98 the `m2` tracks and `out`'s strap; 1.60 and 1.46 the `m1` rails | 0.60 by step 4's check: `vss`'s `via1`, 0.175 mA, at sf and 1.1 of the supply |
 | Voltage divider, by step 2's check | 1.45: the `m1` from each resistor's head, 0.23 µm, 0.974 mA/µm (0.224 mA); 1.24 `vin`'s and `vss`'s `via1` and `via2`; 1.19 their `m3` straps | 0.36 by step 4's: `vin`'s and `vss`'s `via1`, 0.104 mA, at 1.1 of the supply |
 
 Step 2's check measured today's blocks again on gf180mcuD at 125 °C, at the
 typical corner and the nominal supply only, the Miller OTA on the pictures that
-draw it since !229: the current mirror, the OTAs, the mirror bank and the
-current DAC at 0.07 to 0.23 of their limits, the power switch at 0.80, the
-folded cascode at 0.92 and the preamplifier at 0.93, as above. The Miller OTA's
-pictures fall short as the rows engine's layout did, as they draw the same wires
-at their least widths: 2.74, `vdd`'s `m3` strap, 0.28 µm, 1.83 mA/µm, joined at
-an end; 2.63 `vss`'s; 2.35 `vdd`'s `via1` and `via2` where a strap lands on the
-top rail, 0.422 mA; 2.07 `vss`'s and `out`'s vias; 1.98 the supplies' `m2`
-tracks and `out`'s strap; 1.60 and 1.46 the supplies' `m1` rails, 0.38 µm. The
-probe counted the tracks' `m2` at 0.99, as it took shapes that overlap, a strip
-over its pads, for parallel wires, which the check's mesh counts once. And the
-voltage divider, which the probe didn't measure, falls short too: across the
-supply it carries 0.224 mA at 125 °C, where its 14.7 kΩ is lowest, in `m1` from
-each resistor's head at its least width, 0.23 µm, 1.45 of its limit, and a strap
-at `m3`'s least width with one `via1` and `via2` where it lands, 1.19 and 1.24;
-its two-and-two variant, 0.168 mA, at 1.09. Both list theirs in
-`known_overcurrents` until their pictures state widths (step 7).
+draw it since commit 1104ded4f: the current mirror, the OTAs, the mirror bank
+and the current DAC at 0.07 to 0.23 of their limits, the power switch at 0.80,
+the folded cascode at 0.92 and the preamplifier at 0.93, as above. The Miller
+OTA's pictures fall short as the rows engine's layout did, as they draw the same
+wires at their least widths: 2.74, `vdd`'s `m3` strap, 0.28 µm, 1.83 mA/µm,
+joined at an end; 2.63 `vss`'s; 2.35 `vdd`'s `via1` and `via2` where a strap
+lands on the top rail, 0.422 mA; 2.07 `vss`'s and `out`'s vias; 1.98 the
+supplies' `m2` tracks and `out`'s strap; 1.60 and 1.46 the supplies' `m1` rails,
+0.38 µm. The probe counted the tracks' `m2` at 0.99, as it took shapes that
+overlap, a strip over its pads, for parallel wires, which the check's mesh
+counts once. And the voltage divider, which the probe didn't measure, falls
+short too: across the supply it carries 0.224 mA at 125 °C, where its 14.7 kΩ is
+lowest, in `m1` from each resistor's head at its least width, 0.23 µm, 1.45 of
+its limit, and a strap at `m3`'s least width with one `via1` and `via2` where it
+lands, 1.19 and 1.24; its two-and-two variant, 0.168 mA, at 1.09. Both list
+theirs in `known_overcurrents` until their pictures state widths (step 7).
 
 Step 3's check measured them again at every MOSFET corner, with resistors and
 capacitors typical, and at 0.9, 1.0 and 1.1 of the supply, at 125 °C. The
@@ -1017,16 +1018,17 @@ steps 9 and 10 whenever they're ready.
     and ledare declaring or refusing (above), the current DAC's full-scale
     states, the symmetry test's drops at the typical state; the rule quoted
     above recorded in decisions/specs.md, replacing "A spec names its block's
-    operating point", with a few lines in decisions.md. **Built** (!233): the
-    hooks are in ledare/spec/spec.py (`dc_states`, `typical_state`), the current
-    DAC's states `midcode`, `full_scale_outp` and `full_scale_outn`, and every
-    symmetry test's result is unchanged. A refusal is a keyword of the class
-    statement, not a class decorator, which `__init_subclass__` runs before;
-    step 5's `no_activity` takes the same form. Exactly one state is marked
-    typical, a lone one too. A spec derives from `Spec` directly and its hooks
-    are its own, so none is inherited: the Miller OTA's passive-corner spec,
-    which derived from its spec, is gone, its endpoint phase margins checked by
-    the spec itself, and so is the framework tests' derived inverter spec.
+    operating point", with a few lines in decisions.md. **Built** (commit
+    f06fa416f): the hooks are in ledare/spec/spec.py (`dc_states`,
+    `typical_state`), the current DAC's states `midcode`, `full_scale_outp` and
+    `full_scale_outn`, and every symmetry test's result is unchanged. A refusal
+    is a keyword of the class statement, not a class decorator, which
+    `__init_subclass__` runs before; step 5's `no_activity` takes the same form.
+    Exactly one state is marked typical, a lone one too. A spec derives from
+    `Spec` directly and its hooks are its own, so none is inherited: the Miller
+    OTA's passive-corner spec, which derived from its spec, is gone, its
+    endpoint phase margins checked by the spec itself, and so is the framework
+    tests' derived inverter spec.
 02. **The DC check on GF180MCU, at one condition**: each state at tt and the
     nominal supply, the least that finds today's shortfalls (the other corners
     and supplies add at most 4 % on the folded cascode, its tail's 256 to 265
@@ -1044,50 +1046,51 @@ steps 9 and 10 whenever they're ready.
     until step 5, the DAC comparator's until it has a spec (decision 14), and
     the CDAC's and the RC low-pass's for good (the table above); the Miller
     OTA's shortfalls listed, as the rows engine, which drew it, had no `width`,
-    until its port to a picture (!229); SKY130 reported as unchecked; the
-    decisions in verification.md and specs.md, with a few lines in decisions.md,
-    among them that a check finds its requirement by its type, beside step 1's
-    rule for hooks; and decisions/routing.md's rejection of a width derived from
-    a current, whose reason "the pinned PDKs carry none" it makes stale.
-    **Built** (!238): the check is ledare/signoff/electromigration (one module
-    then, a package of them since), the limits and resistances
-    `Pdk.electromigration`, read through `Tech.limit_column`, `current_limit`
-    and `resistance`. The Miller OTA's pictures (!229) fall short as its rows
-    engine's layout did, and list their shortfalls, which step 7 fixes with
-    `width`; the voltage divider, which the probe didn't measure, falls short
-    too and lists its own
+    until its port to a picture (commit 1104ded4f); SKY130 reported as
+    unchecked; the decisions in verification.md and specs.md, with a few lines
+    in decisions.md, among them that a check finds its requirement by its type,
+    beside step 1's rule for hooks; and decisions/routing.md's rejection of a
+    width derived from a current, whose reason "the pinned PDKs carry none" it
+    makes stale. **Built** (commit 2af4ac56d): the check is
+    ledare/signoff/electromigration (one module then, a package of them since),
+    the limits and resistances `Pdk.electromigration`, read through
+    `Tech.limit_column`, `current_limit` and `resistance`. The Miller OTA's
+    pictures (commit 1104ded4f) fall short as its rows engine's layout did, and
+    list their shortfalls, which step 7 fixes with `width`; the voltage divider,
+    which the probe didn't measure, falls short too and lists its own
     ([What it would find today](#what-it-would-find-today)). Where the design
-    left it open, or didn't work as written, the user decided on !238 (decisions
-    12 to 16): a mesh of each net's metal, held to the limits at its
-    cross-sections; poly joins nothing; a block without a spec lists the
-    opt-out; the 0.1 % to which the currents into what nothing leads out of must
-    balance is a numerical check; and sky130A's MIM plate, which its Magic tech
-    file gives no resistance, has SkyWater's RSCAPM. With the mesh's bounds
-    halved, no worst figure at 0.1 of its limit or more moves by more than 0.66
-    % (the folded cascode's rails), most by nothing; the mesh takes 1.4 to 3.7
-    times the time of the chains of resistors that it replaced, at most 1.4 s a
-    block (the folded cascode's 83,000 cells), a third of it building the mesh.
-    Two shapes that overlap only at a corner, narrowly, fail the test, as no
-    layout draws one (decision 12). A cell that places others is reported as
-    unchecked until step 6, as SKY130 was until step 4, and its target's opt-out
-    stays as strict as any other's.
+    left it open, or didn't work as written, the user decided on commit
+    2af4ac56d (decisions 12 to 16): a mesh of each net's metal, held to the
+    limits at its cross-sections; poly joins nothing; a block without a spec
+    lists the opt-out; the 0.1 % to which the currents into what nothing leads
+    out of must balance is a numerical check; and sky130A's MIM plate, which its
+    Magic tech file gives no resistance, has SkyWater's RSCAPM. With the mesh's
+    bounds halved, no worst figure at 0.1 of its limit or more moves by more
+    than 0.66 % (the folded cascode's rails), most by nothing; the mesh takes
+    1.4 to 3.7 times the time of the chains of resistors that it replaced, at
+    most 1.4 s a block (the folded cascode's 83,000 cells), a third of it
+    building the mesh. Two shapes that overlap only at a corner, narrowly, fail
+    the test, as no layout draws one (decision 12). A cell that places others is
+    reported as unchecked until step 6, as SKY130 was until step 4, and its
+    target's opt-out stays as strict as any other's.
 03. **Every corner and the use's supplies**, and the sweep's `em` column.
-    **Built** (!249): the check simulates each state at the use's temperature
-    and each of its `supply_scales`, at every MOSFET corner, with resistors and
-    capacitors typical: `corners()`, the typical first (`conditions_of` and
-    `catalog`, now in ledare/signoff/electromigration/simulation.py, a bench of
-    the pool a condition, `preparation.Catalog.for_bench` of several benches).
-    It takes, wire by wire, the worst of them all, each figure with its state,
-    condition, set of resistances and exit, the earliest in the order that it
-    takes them where several are alike within rounding: the sets of resistances,
-    the exits, the conditions, the states. A use whose supplies repeat one or
-    state one not above 0 fails. One factorization solves every state at every
-    condition for a set of resistances and an exit, and where each device's
-    current enters is found once (`Inlets`), so the test takes 1 to 4 s, as step
-    2's did. A sweep holds each variant's layout to the limits as the test does,
-    in process, and counts in `em` the nets' layers over them, without the
-    block's `known_overcurrents` or its target's opt-out (decisions/specs.md,
-    "Sweeps run the block's own spec, through layout"). It found
+    **Built** (commit c490339bd): the check simulates each state at the use's
+    temperature and each of its `supply_scales`, at every MOSFET corner, with
+    resistors and capacitors typical: `corners()`, the typical first
+    (`conditions_of` and `catalog`, now in
+    ledare/signoff/electromigration/simulation.py, a bench of the pool a
+    condition, `preparation.Catalog.for_bench` of several benches). It takes,
+    wire by wire, the worst of them all, each figure with its state, condition,
+    set of resistances and exit, the earliest in the order that it takes them
+    where several are alike within rounding: the sets of resistances, the exits,
+    the conditions, the states. A use whose supplies repeat one or state one not
+    above 0 fails. One factorization solves every state at every condition for a
+    set of resistances and an exit, and where each device's current enters is
+    found once (`Inlets`), so the test takes 1 to 4 s, as step 2's did. A sweep
+    holds each variant's layout to the limits as the test does, in process, and
+    counts in `em` the nets' layers over them, without the block's
+    `known_overcurrents` or its target's opt-out (decisions/specs.md, "Sweeps
+    run the block's own spec, through layout"). It found
     ([What it would find today](#what-it-would-find-today)) the Miller OTA's
     `out` short on `m2` and the voltage divider's two-and-two variant's vias,
     which they now list, the Miller OTA's listed figures 1.5 % higher, at ff and
@@ -1108,21 +1111,21 @@ steps 9 and 10 whenever they're ready.
     ([What it would find today](#what-it-would-find-today)). Step 8 added them.
 04. **SKY130's limits**: the LEF's, read per cut, at 90 °C; the sky130A uses at
     90 °C; and the resistor-load preamplifier measured again on its picture,
-    which draws it since !210 and can state a `width` (pictures.md), its
-    shortfall fixed with one where a width reaches the wire that falls short,
-    listed where none does until step 7. **Built** (!250): sky130A's
-    `Pdk.electromigration` has the LEF's figures in one column, 90 °C, each
-    metal's average and RMS current per µm and each cut's per cut, the MIM vias
-    via3's, and no bidirectional figure, which the LEF doesn't give (0, which
-    pdk.proto and `DescriptorTest` now allow where a source gives none); `li`,
-    its contacts and `capm` are unlimited. tech_test.py pins them, and that a
-    use at 125 °C fails, "no source covers sky130A at 125 °C". Every sky130A use
-    states 90 °C and supplies of 0.9, 1.0 and 1.1, the SAR ADC's blocks through
-    `SAR_ADC`, so every block with a layout and a DC state is checked there, at
-    every MOSFET corner, with resistors and capacitors typical, which step 8
-    then varied. Only the resistor-load preamplifier falls short, `vdd`'s `m1`
-    run from the loads to a strap and its `via1`, 1.06 and 1.44 of their limits,
-    which no `width` reaches, and lists them until step 7
+    which draws it since commit 64b0fff25 and can state a `width` (pictures.md),
+    its shortfall fixed with one where a width reaches the wire that falls
+    short, listed where none does until step 7. **Built** (commit 2d09b412b):
+    sky130A's `Pdk.electromigration` has the LEF's figures in one column, 90 °C,
+    each metal's average and RMS current per µm and each cut's per cut, the MIM
+    vias via3's, and no bidirectional figure, which the LEF doesn't give (0,
+    which pdk.proto and `DescriptorTest` now allow where a source gives none);
+    `li`, its contacts and `capm` are unlimited. tech_test.py pins them, and
+    that a use at 125 °C fails, "no source covers sky130A at 125 °C". Every
+    sky130A use states 90 °C and supplies of 0.9, 1.0 and 1.1, the SAR ADC's
+    blocks through `SAR_ADC`, so every block with a layout and a DC state is
+    checked there, at every MOSFET corner, with resistors and capacitors
+    typical, which step 8 then varied. Only the resistor-load preamplifier falls
+    short, `vdd`'s `m1` run from the loads to a strap and its `via1`, 1.06 and
+    1.44 of their limits, which no `width` reaches, and lists them until step 7
     ([What it would find today](#what-it-would-find-today)). A descriptor
     without limits now fails the check, naming the PDK, rather than leaving its
     blocks unchecked, and `DescriptorTest` requires every descriptor to give
@@ -1137,11 +1140,12 @@ steps 9 and 10 whenever they're ready.
     and about 20 s of wall time for a pool's two stages; 75 minutes of CPU for
     the 16 targets' 18 states. A sweep's variant simulates them in process: at
     its 4 workers, 54 s and 3.3 minutes of CPU for a block of one state, 2.8 and
-    10 minutes for the current DAC's three. Since !253 a deck loads a corner's
-    sections alone, and the current mirror's pool's 30 sessions take 29 s of CPU
-    rather than 196 s. Step 9 cut it to 10 sessions a state, a session for a
-    corner's supplies (!267), and step 10 a sweep's currents, simulated once for
-    its variants (!269). The test takes 1 to 4 s, the current DAC's 11 s.
+    10 minutes for the current DAC's three. Since commit 69ae9a662 a deck loads
+    a corner's sections alone, and the current mirror's pool's 30 sessions take
+    29 s of CPU rather than 196 s. Step 9 cut it to 10 sessions a state, a
+    session for a corner's supplies (commit 8bf00a53c), and step 10 a sweep's
+    currents, simulated once for its variants (commit a80b076b3). The test takes
+    1 to 4 s, the current DAC's 11 s.
 05. **Blocks that switch**: `@activity` and `no_activity="why"`, a keyword of
     the class statement as `no_operating_point` is, which every spec then
     declares or refuses, the comparators' and the logic blocks' `@activity` and
@@ -1153,59 +1157,60 @@ steps 9 and 10 whenever they're ready.
     figure, bidirectional or RMS, goes through a `Tech` accessor that raises
     where the descriptor gives none (0, as sky130A's bidirectional figures are),
     as `current_limit` does for an unlimited layer, so that a missing figure
-    can't pass silently. **Built** (!254): the hooks are in ledare/spec/spec.py
-    (`activity`, `Activity`, `activities`, `no_activity_reason`), an activity a
-    testbench, its transient and its period, the transient's last; the check
-    simulates a copy of the testbench with the block's devices placed in it,
-    each terminal through a 0 V source (`operating_point.metered`), and holds
-    each wire's current over the period, from one solution per region where
-    current enters, exact for currents linear between the transient's times
-    (`figures.over_period`). The user decided, on this step, how a current that
-    reverses is held (decision 18): on GF180MCU by the average over the
-    direction with the higher peak to the bidirectional limit, a current pulsed
-    one way by its time average to the unidirectional limit; on SKY130 each
-    direction's average to the unidirectional limit and the RMS to the RMS
-    limit; the rule is the descriptor's figures (`Tech.gives`,
-    `Tech.reversing_limit`), not a case for a PDK. Decided here, for the user to
-    confirm on !254: a current that reverses is held by its time average to the
-    unidirectional limit too, so that a little reversal doesn't loosen a one-way
-    current to the bidirectional limit, which is stricter than the manual's rule
-    read literally by up to the limits' ratio, 1.5, for a current mostly one way
-    (1.68 of a limit against 1.25 in a test's case); a device's gate and bulk
-    currents are placed, as an activity's charge currents flow through them (the
-    gate's at its poly, the bulk's at the nearest tap of its net), which a
-    latch's internal nets need to balance; the period measured is the
-    transient's last, of two, the first from the initial operating point, the
-    second periodic within 0.004 % (0.14 % for the double tail at ss and 0.9 of
-    the supply on sky130A); the comparators' four activities each, a run of one
-    decision of the smallest input of either sign at either end of their input
-    range; and the inverter's and the buffer's rate, no product here stating
-    one, the fastest clock of any block here, the SAR ADC's comparator's, 200
-    MHz on gf180mcuD and 500 MHz on sky130A, which their requirements state, the
-    buffer's and its second stage's through `_SHARED` in its BUILD.bazel, with
-    their lifetime, a copy of the clock that its comments say is one; the logic
-    blocks' figures scale with it, `inverter_x3`'s 0.55 on gf180mcuD linearly,
-    and on sky130A the RMS that binds with the input's 20 ps edges too, which no
-    use states either. Every spec answers: the blocks biased at DC, the CDAC and
-    the RC low-pass refuse, each with its reason, and Ledare's fixtures too. The
-    comparators', the inverter's and `inverter_x3`'s targets are checked on both
-    PDKs, within their limits, at 0.60 of them at worst
+    can't pass silently. **Built** (commit c91ee027e): the hooks are in
+    ledare/spec/spec.py (`activity`, `Activity`, `activities`,
+    `no_activity_reason`), an activity a testbench, its transient and its
+    period, the transient's last; the check simulates a copy of the testbench
+    with the block's devices placed in it, each terminal through a 0 V source
+    (`operating_point.metered`), and holds each wire's current over the period,
+    from one solution per region where current enters, exact for currents linear
+    between the transient's times (`figures.over_period`). The user decided, on
+    this step, how a current that reverses is held (decision 18): on GF180MCU by
+    the average over the direction with the higher peak to the bidirectional
+    limit, a current pulsed one way by its time average to the unidirectional
+    limit; on SKY130 each direction's average to the unidirectional limit and
+    the RMS to the RMS limit; the rule is the descriptor's figures
+    (`Tech.gives`, `Tech.reversing_limit`), not a case for a PDK. Decided here,
+    for the user to confirm on commit c91ee027e: a current that reverses is held
+    by its time average to the unidirectional limit too, so that a little
+    reversal doesn't loosen a one-way current to the bidirectional limit, which
+    is stricter than the manual's rule read literally by up to the limits'
+    ratio, 1.5, for a current mostly one way (1.68 of a limit against 1.25 in a
+    test's case); a device's gate and bulk currents are placed, as an activity's
+    charge currents flow through them (the gate's at its poly, the bulk's at the
+    nearest tap of its net), which a latch's internal nets need to balance; the
+    period measured is the transient's last, of two, the first from the initial
+    operating point, the second periodic within 0.004 % (0.14 % for the double
+    tail at ss and 0.9 of the supply on sky130A); the comparators' four
+    activities each, a run of one decision of the smallest input of either sign
+    at either end of their input range; and the inverter's and the buffer's
+    rate, no product here stating one, the fastest clock of any block here, the
+    SAR ADC's comparator's, 200 MHz on gf180mcuD and 500 MHz on sky130A, which
+    their requirements state, the buffer's and its second stage's through
+    `_SHARED` in its BUILD.bazel, with their lifetime, a copy of the clock that
+    its comments say is one; the logic blocks' figures scale with it,
+    `inverter_x3`'s 0.55 on gf180mcuD linearly, and on sky130A the RMS that
+    binds with the input's 20 ps edges too, which no use states either. Every
+    spec answers: the blocks biased at DC, the CDAC and the RC low-pass refuse,
+    each with its reason, and Ledare's fixtures too. The comparators', the
+    inverter's and `inverter_x3`'s targets are checked on both PDKs, within
+    their limits, at 0.60 of them at worst
     ([What it would find today](#what-it-would-find-today)); the buffer's is
-    unchecked until step 6. The transients cost, on sky130A before !253, 60
-    sessions a comparator, 12.5 and 12.8 s of CPU each, and 15 a logic target,
-    8.0 to 8.4 s each, most of it loading the models: 29.4 minutes of CPU for
-    the four targets, each pool's sessions done within 27 to 31 s of wall time
-    for a comparator and 8 to 11 s for an inverter, at a load of up to 15 on 32
-    cores; on gf180mcuD 0.27 to 0.44 s a session, 1.0 minute of CPU in all. The
-    test reads them and takes 4 to 7 s for a comparator.
+    unchecked until step 6. The transients cost, on sky130A before commit
+    69ae9a662, 60 sessions a comparator, 12.5 and 12.8 s of CPU each, and 15 a
+    logic target, 8.0 to 8.4 s each, most of it loading the models: 29.4 minutes
+    of CPU for the four targets, each pool's sessions done within 27 to 31 s of
+    wall time for a comparator and 8 to 11 s for an inverter, at a load of up to
+    15 on 32 cores; on gf180mcuD 0.27 to 0.44 s a session, 1.0 minute of CPU in
+    all. The test reads them and takes 4 to 7 s for a comparator.
 06. **Blocks of blocks**: the buffer, whose wires carry its stages' currents;
     and the children test's `cooler`, which checks each child's temperature, and
     its supplies where they join its parent's. Step 5 refuses a capacitor that
     draws current, which will stop the DAC comparator and its CDAC once it has a
     spec; the general fix is to let a capacitor's current in at its plates'
-    contacts, as a resistor's enters at its heads. **Built** (!256): the check
-    measures a cell that places others with the cells that it places, flat
-    (`Flat`, now in ledare/signoff/electromigration/shapes.py): every shape
+    contacts, as a resistor's enters at its heads. **Built** (commit 81ad717a1):
+    the check measures a cell that places others with the cells that it places,
+    flat (`Flat`, now in ledare/signoff/electromigration/shapes.py): every shape
     where it is in the cell, on its net as the cell names it (`cell.Nets`, which
     the matching test names them by too), a child's other nets by their path,
     "X1/mid", its own pins, and its devices at every level by their flat names,
@@ -1226,29 +1231,30 @@ steps 9 and 10 whenever they're ready.
     resistor or a capacitor that draws less than 1 pA draws none. A test,
     blocks/buffer:rate_test, checks that the inverter's, the buffer's and its
     second stage's `rate` is `SAR_ADC`'s comparator clock, which they copy.
-    Decided here, for the user to confirm on !256: every shortfall the parent's,
-    the strict reading of "by as much" under decision 6, as the parent's test
-    has no figure of the child's own, which waits for reports as build outputs
-    (the child's currents are its own pool's cached outputs and measuring its
-    cell takes 1 to 4 s, but its report reaches no other test); the 1 pA floor
-    for passives, as a capacitor's rounding at DC differs at each of its corners
-    and named a passive corner for the Miller OTA's `out` on sky130A; a
-    capacitor's current spread over the plates' facing area, as the CDAC's
-    units, `capacitor_unit`, reach their bottom plates with no cut, so that "its
-    plates' contacts" don't exist there; a use without a layout exempt from
-    `cooler`, a child's or a parent's, beside one that opts out; supplies joined
-    through modules of the parent's own code, a port's role `SUPPLY` and not
-    `GROUND`; and the pool planned from the circuit alone. The buffer passes on
-    both PDKs, at 0.56 and 0.44 of its limits
+    Decided here, for the user to confirm on commit 81ad717a1: every shortfall
+    the parent's, the strict reading of "by as much" under decision 6, as the
+    parent's test has no figure of the child's own, which waits for reports as
+    build outputs (the child's currents are its own pool's cached outputs and
+    measuring its cell takes 1 to 4 s, but its report reaches no other test);
+    the 1 pA floor for passives, as a capacitor's rounding at DC differs at each
+    of its corners and named a passive corner for the Miller OTA's `out` on
+    sky130A; a capacitor's current spread over the plates' facing area, as the
+    CDAC's units, `capacitor_unit`, reach their bottom plates with no cut, so
+    that "its plates' contacts" don't exist there; a use without a layout exempt
+    from `cooler`, a child's or a parent's, beside one that opts out; supplies
+    joined through modules of the parent's own code, a port's role `SUPPLY` and
+    not `GROUND`; and the pool planned from the circuit alone. The buffer passes
+    on both PDKs, at 0.56 and 0.44 of its limits
     ([What it would find today](#what-it-would-find-today)), and lists no
     shortfall; its stages state its lifetime. Its pool simulates 15 transients a
     PDK, as a circuit without the PDK's passives takes the typical passive
-    corner at all five (step 8): before !253 loaded a corner's sections alone,
-    on sky130A 7.9 s of CPU each, 7.7 to 8.2 s of wall time, and on gf180mcuD
-    0.40 s each, 2.1 minutes of CPU in all on a quiet machine; since, on sky130A
-    2.3 to 3.2 s of wall time each, 30 s of CPU for both PDKs' 30 at a load of
-    40 to 50. Its test takes 7 to 10 s at the 75 conditions. The DAC comparator,
-    which has no spec, stays unchecked by its opt-out (decision 14).
+    corner at all five (step 8): before commit 69ae9a662 loaded a corner's
+    sections alone, on sky130A 7.9 s of CPU each, 7.7 to 8.2 s of wall time, and
+    on gf180mcuD 0.40 s each, 2.1 minutes of CPU in all on a quiet machine;
+    since, on sky130A 2.3 to 3.2 s of wall time each, 30 s of CPU for both PDKs'
+    30 at a load of 40 to 50. Its test takes 7 to 10 s at the 75 conditions. The
+    DAC comparator, which has no spec, stays unchecked by its opt-out (decision
+    14).
 07. **Every shortfall fixed**: each block that lists `known_overcurrents`
     changes its layout until its wires and cuts are within their limits and the
     entry goes, with the means that its layout has, such as a `width` on its
@@ -1262,42 +1268,44 @@ steps 9 and 10 whenever they're ready.
     stays listed, its `why` citing an entry in framework_feedback.md that names
     the block, the net and layer, its worst ratio, and what Ledare would need to
     fix it. Then `known_overcurrents` lists only those (decision 17). **Built
-    for the voltage divider** (!258): on gf180mcuD each resistor head is left by
-    two landings, a cut of `via1` each, one each side of its label, and the
-    chain runs on `m2`, its wires from `m2` up 0.46 µm wide (`wire_width`); an
-    overlay joins each head's landings over its label on `m2`, and a second the
-    chain's end heads' on `m3`, which took the picture edit check's composing
-    several overlays (!257). Its units are 6 µm rather than 5, as a head's
-    contacts are one row across its strip, and a wider strip draws as much more
-    current as it holds contacts. Its worst wire or cut is 0.92 of its limit
-    (the heads' contacts), from 1.99 (the `m1` from each head), and its
-    two-and-two variant's 0.69, from 1.49; it lists none. Its cells are 48.9 and
-    61.3 µm², from 45.8 and 56.8, within the 67 µm² of its requirements, and it
-    draws 187 µA rather than 224. sky130A keeps its pictures, at 0.42 of its
-    limits. **Built for the Miller OTA** (!262): on gf180mcuD its supplies'
-    wires from `m2` up, and `out`'s on `m2` and `m3`, are 0.9 µm wide
-    (`wire_width`), and its tap rows' rails as tall (`rail_width`), so that each
-    landing is 2 x 2 cuts. `out`'s run onto CC's bottom plate is `m5` within the
-    plate's 0.44 µm window, which a whole-net width would widen past, so its
-    width names its layers, which !260 added (`width(nets, nm, layers=...)`).
-    Its worst wire is 0.86 of its limit, a `vdd` strap joined at one end, from
-    2.78; it lists none. Its cell was 2226 µm², from 1934 (2021 µm² since !268
-    aligned its frames at their bottom rails, 1977 µm² since !272 drew `out`'s
-    lane to CC on `m4`), within the 3500 µm² of its requirements, and every
-    requirement passes, the figures after layout a little nearer the
+    for the voltage divider** (commit 7cd391373): on gf180mcuD each resistor
+    head is left by two landings, a cut of `via1` each, one each side of its
+    label, and the chain runs on `m2`, its wires from `m2` up 0.46 µm wide
+    (`wire_width`); an overlay joins each head's landings over its label on
+    `m2`, and a second the chain's end heads' on `m3`, which took the picture
+    edit check's composing several overlays (commit 4e3c7ca0e). Its units are 6
+    µm rather than 5, as a head's contacts are one row across its strip, and a
+    wider strip draws as much more current as it holds contacts. Its worst wire
+    or cut is 0.92 of its limit (the heads' contacts), from 1.99 (the `m1` from
+    each head), and its two-and-two variant's 0.69, from 1.49; it lists none.
+    Its cells are 48.9 and 61.3 µm², from 45.8 and 56.8, within the 67 µm² of
+    its requirements, and it draws 187 µA rather than 224. sky130A keeps its
+    pictures, at 0.42 of its limits. **Built for the Miller OTA** (commit
+    b542cbaf7): on gf180mcuD its supplies' wires from `m2` up, and `out`'s on
+    `m2` and `m3`, are 0.9 µm wide (`wire_width`), and its tap rows' rails as
+    tall (`rail_width`), so that each landing is 2 x 2 cuts. `out`'s run onto
+    CC's bottom plate is `m5` within the plate's 0.44 µm window, which a
+    whole-net width would widen past, so its width names its layers, which
+    commit c6f0367c9 added (`width(nets, nm, layers=...)`). Its worst wire is
+    0.86 of its limit, a `vdd` strap joined at one end, from 2.78; it lists
+    none. Its cell was 2226 µm², from 1934 (2021 µm² since commit 18d176680
+    aligned its frames at their bottom rails, 1977 µm² since commit b69545f62
+    drew `out`'s lane to CC on `m4`), within the 3500 µm² of its requirements,
+    and every requirement passes, the figures after layout a little nearer the
     schematic's. sky130A is unchanged, at 0.60 of its limits. **Built for the
-    resistor-load preamplifier** (!264): its spec declares the large input held
-    either way as DC states too, which steer the whole tail through one load, as
-    a SAR holds its inputs apart while its residue is large. On sky130A each of
-    the loads' terminals is left on `m2` rather than `m1` by two cuts of `via1`,
-    one each side of its label: `vdd`'s run, 0.3 µm wide (`vdd_width`, which the
-    layout requires), through its upper terminals' landings, which an overlay
-    joins over each label, as the divider's heads; each output's two runs to its
-    column, one from each landing. Its worst wire or cut is the straps' `via2`,
-    one cut, at 0.88 of its limit, as before; `vdd`'s run is at 0.50, from 1.08
-    on `m1`, and its landings at 0.71, from the strap's one `via1` at 1.45;
-    steered, each output's runs at 0.56, from 1.04, and its landings at 0.75,
-    from 1.40. It lists none. Its cell, 625.98 µm², is unchanged.
+    resistor-load preamplifier** (commit cc95d4e15): its spec declares the large
+    input held either way as DC states too, which steer the whole tail through
+    one load, as a SAR holds its inputs apart while its residue is large. On
+    sky130A each of the loads' terminals is left on `m2` rather than `m1` by two
+    cuts of `via1`, one each side of its label: `vdd`'s run, 0.3 µm wide
+    (`vdd_width`, which the layout requires), through its upper terminals'
+    landings, which an overlay joins over each label, as the divider's heads;
+    each output's two runs to its column, one from each landing. Its worst wire
+    or cut is the straps' `via2`, one cut, at 0.88 of its limit, as before;
+    `vdd`'s run is at 0.50, from 1.08 on `m1`, and its landings at 0.71, from
+    the strap's one `via1` at 1.45; steered, each output's runs at 0.56, from
+    1.04, and its landings at 0.75, from 1.40. It lists none. Its cell, 625.98
+    µm², is unchanged.
 08. **The resistors' corners**, after step 4 and before step 7's fixes: the
     separate dimension of conditions that decisions/pdks_and_tools.md promises
     ("Corners vary MOSFETs only"), on both PDKs, from their models' own
@@ -1316,48 +1324,49 @@ steps 9 and 10 whenever they're ready.
     voltage divider at `res_ff`, its MOSFETs at tt, at 125 °C and 1.1 of the
     supply, draws 306.3 µA against 246.5 µA, its `m1` at 1.99 of its limit
     rather than 1.60, and the contacts on its resistors' heads at 1.09; at
-    `res_ss` its two-and-two variant's `m1` is still at 1.003. **Built** (!255):
-    the passive corners are a dimension of conditions, `passive_corners()` and a
-    `Condition`'s `passive_corner` (ledare/spec/conditions.py), "tt", "ll",
-    "hh", "hl" and "lh", the resistance's letter first, as SKY130's library
-    pairs them. Each descriptor gives each MOSFET corner its sections and then
-    each of its passive corners' (`Corner.passive_corners` in pdk.proto), which
-    a deck includes in that order: SKY130's own section of the two ("ff_hl"), as
-    its library has no section of either alone, and GF180MCU's MOSFET corner's
-    section with a resistors' section and a capacitors' ("res_ss" and
-    "mimcap_ff"). The open questions, decided here (decisions/pdks_and_tools.md,
-    "Corners vary MOSFETs only; ...", and decisions/specs.md, "A test names the
-    passive corners at which it measures, ..."): SKY130's coupled sections are
-    the dimension, resistors and capacitors together, as none of its files gives
-    a resistors' corner with typical capacitors; and a test names the passive
-    corners at which it measures, typical where it names none, which no spec
-    does yet. A deck at typical passives is the one that its MOSFET corner alone
-    was, byte for byte, so no spec's or check's result moved and their
-    simulations stayed cached: ten spec reports rebuilt here, before and after
-    layout, are the same, and every pool's sessions at typical passives hit the
-    cache. The check simulates every MOSFET corner with every passive corner at
-    each supply, 75 conditions at three supplies, 150 sessions a state, the full
-    product, as which corners count is the PDK's. A circuit without the PDK's
-    resistors and capacitors simulates at the typical passive corner whichever
-    its condition names, as no MOSFET's model reads their parameters, which a
-    conformance case checks on each PDK (decisions/netlists_and_simulation.md,
-    "A circuit without the PDK's resistors and capacitors ..."), so that a block
-    without them, 30 of the 37 DC states, simulates 30 sessions a state, as
-    before, and so do the switching blocks' activities (step 5), whose benches
-    load them with ideal elements: their transients at the 25 corner pairs are
-    the 300 sessions that they were at the MOSFET corners; and the check solves
-    a state at a condition whose currents into a net repeat an earlier one's
-    once, so that its test takes what it took (the current DAC's 11 s on
-    sky130A, which timed out at 60 s on a loaded machine without either). It
-    found ([What it would find today](#what-it-would-find-today)) the divider's
-    `m1` at 1.99, the contacts on its resistors' heads at 1.09 and its
-    two-and-two variant's `m3` straps at 1.22, which they now list, their bounds
-    risen where the figures passed them; the resistor-load preamplifier's `via1`
-    at 1.45, its bound 1.5; every other block where steps 3 and 4 left it; and
-    every switching block where step 5 left it, each figure at the condition
-    that named it, as its transients are the same at every passive corner. The
-    Miller OTA's compensation capacitor, whose current step 5 refuses at 1 pA,
-    draws less at every corner pair. Its pools, measured from the build's event
+    `res_ss` its two-and-two variant's `m1` is still at 1.003. **Built** (commit
+    29c77bf7b): the passive corners are a dimension of conditions,
+    `passive_corners()` and a `Condition`'s `passive_corner`
+    (ledare/spec/conditions.py), "tt", "ll", "hh", "hl" and "lh", the
+    resistance's letter first, as SKY130's library pairs them. Each descriptor
+    gives each MOSFET corner its sections and then each of its passive corners'
+    (`Corner.passive_corners` in pdk.proto), which a deck includes in that
+    order: SKY130's own section of the two ("ff_hl"), as its library has no
+    section of either alone, and GF180MCU's MOSFET corner's section with a
+    resistors' section and a capacitors' ("res_ss" and "mimcap_ff"). The open
+    questions, decided here (decisions/pdks_and_tools.md, "Corners vary MOSFETs
+    only; ...", and decisions/specs.md, "A test names the passive corners at
+    which it measures, ..."): SKY130's coupled sections are the dimension,
+    resistors and capacitors together, as none of its files gives a resistors'
+    corner with typical capacitors; and a test names the passive corners at
+    which it measures, typical where it names none, which no spec does yet. A
+    deck at typical passives is the one that its MOSFET corner alone was, byte
+    for byte, so no spec's or check's result moved and their simulations stayed
+    cached: ten spec reports rebuilt here, before and after layout, are the
+    same, and every pool's sessions at typical passives hit the cache. The check
+    simulates every MOSFET corner with every passive corner at each supply, 75
+    conditions at three supplies, 150 sessions a state, the full product, as
+    which corners count is the PDK's. A circuit without the PDK's resistors and
+    capacitors simulates at the typical passive corner whichever its condition
+    names, as no MOSFET's model reads their parameters, which a conformance case
+    checks on each PDK (decisions/netlists_and_simulation.md, "A circuit without
+    the PDK's resistors and capacitors ..."), so that a block without them, 30
+    of the 37 DC states, simulates 30 sessions a state, as before, and so do the
+    switching blocks' activities (step 5), whose benches load them with ideal
+    elements: their transients at the 25 corner pairs are the 300 sessions that
+    they were at the MOSFET corners; and the check solves a state at a condition
+    whose currents into a net repeat an earlier one's once, so that its test
+    takes what it took (the current DAC's 11 s on sky130A, which timed out at 60
+    s on a loaded machine without either). It found
+    ([What it would find today](#what-it-would-find-today)) the divider's `m1`
+    at 1.99, the contacts on its resistors' heads at 1.09 and its two-and-two
+    variant's `m3` straps at 1.22, which they now list, their bounds risen where
+    the figures passed them; the resistor-load preamplifier's `via1` at 1.45,
+    its bound 1.5; every other block where steps 3 and 4 left it; and every
+    switching block where step 5 left it, each figure at the condition that
+    named it, as its transients are the same at every passive corner. The Miller
+    OTA's compensation capacitor, whose current step 5 refuses at 1 pA, draws
+    less at every corner pair. Its pools, measured from the build's event
     protocol with each pool's actions run again, 32 at once on the 32 logical
     CPUs of a machine that others loaded too (load averages of 10 to 38), cost
     1,950 sessions rather than 1,110, 47 minutes of CPU rather than 27, where
@@ -1366,57 +1375,58 @@ steps 9 and 10 whenever they're ready.
     and merging rather than 353; on sky130A, 18 states, 1,020 sessions rather
     than 540, 2,215 s rather than 1,156, 2,349 s with planning and merging
     rather than 1,287, about 2.2 s a session on that machine where a quiet one
-    takes 1 s (!253). A state of a block with the PDK's resistors or capacitors
-    costs five times what it did, 150 sessions, 5.4 minutes on sky130A; one
-    without, what it did. sky130A's pools took 79 s of wall time rather than 42.
-    Step 9 cut their sessions to a third (!267), and step 10 a sweep's to those
-    of its first variant (!269).
+    takes 1 s (commit 69ae9a662). A state of a block with the PDK's resistors or
+    capacitors costs five times what it did, 150 sessions, 5.4 minutes on
+    sky130A; one without, what it did. sky130A's pools took 79 s of wall time
+    rather than 42. Step 9 cut their sessions to a third (commit 8bf00a53c), and
+    step 10 a sweep's to those of its first variant (commit a80b076b3).
 09. **One session for a corner's supplies**: one simulator session runs a DC
     state at every supply of one corner, reporting each, where each condition is
     a session of its own today. It is general in the pool
     (ledare/spec/simulation.bzl, preparation.py), so every sky130A pool gains,
     the spec's and the symmetry test's too, not only this check's. A sky130A
-    session is almost all loading the models: the author of step 4 (!250)
-    measured one session that ran the operating point at three supplies, which
-    took as long as one at one supply, so a state would need 10 sessions rather
-    than 30, and with step 8's passive corners, where a block has the PDK's
-    resistors or capacitors, 50 rather than 150. The trade it makes: a result is
-    cached for a corner rather than for a condition, a step away from step 3's
-    one condition a bench, and a change at one supply simulates the corner's
-    others again. Its gain is to be measured: since !253 a deck includes a
-    corner's library sections alone, rather than `.lib sky130.lib.spice tt`,
-    which read all 51 sections, and a sky130A session's loading takes about 1 s
-    of CPU rather than 6.5 s, still most of a session of operating points.
-    **Built** (!267): a deck of operating points and AC analyses alone, without
-    Monte Carlo seeds, writes its testbench's own sources at 0 and sets their
-    values by `alter` after what it saves, so that the decks of testbenches that
-    differ only in those values share every line up to there, and merging
-    simulates a stage's requests that share them in one session, from which each
-    request's result is read (decisions/netlists_and_simulation.md, "Requests
-    that differ only in their testbenches' own sources' DC values ..."). The
-    user decided, on the design: any requests that differ only in those values,
-    not a corner's supplies alone, as the current DAC's codes at a corner are
-    most of the gain; every such deck setting them by `alter`, alone or not, so
-    that no figure depends on what shares its session; and the lines that they
-    share stated by the simulator, not found in their text. On sky130A a session
-    at three supplies takes 1.14 s of CPU and one at one 1.17 s; on gf180mcuD
-    0.175 and 0.169 s; Bazel adds 0.33 s an action. A DC state simulates 10
-    sessions rather than 30, and 50 rather than 150 for a block with the PDK's
-    resistors or capacitors. Over the blocks' 192 pools, as main had them before
-    !262 and !264, 6,912 sessions of operating points and AC analyses become
-    2,152, their CPU 2,250 s rather than 7,560 (a third of them timed, at a load
-    of 12; the electromigration check's on sky130A 403 s rather than 1,282, the
-    spec checks' after layout 1,069 rather than 4,007); with Bazel's 0.33 s an
-    action, a cold suite's pools and spec reports take 6.3 hours of action time
-    rather than 8.2, the other sessions, which simulate alone, timed from a
-    sample of 4 %. Transients, DC sweeps and Monte Carlo samples simulate alone,
-    so the symmetry test, whose calibration is the nominal condition and
-    samples, gains nothing, nor the comparators' and the logic blocks'
-    activities, nor the OTA's spec, whose tests vary no supply. Of the 94 spec
-    checks' 54,644 measurements, 9,115 moved, in 32 reports, by what their
-    analyses' tolerances allow (the OTA's DC gain on gf180mcuD by 0.01 dB; the
-    low-offset OTA's offset per threshold gradient, at the solvers' noise, from
-    0.074 to 0.091 µm), none between passing and failing, and the three
+    session is almost all loading the models: the author of step 4 (commit
+    2d09b412b) measured one session that ran the operating point at three
+    supplies, which took as long as one at one supply, so a state would need 10
+    sessions rather than 30, and with step 8's passive corners, where a block
+    has the PDK's resistors or capacitors, 50 rather than 150. The trade it
+    makes: a result is cached for a corner rather than for a condition, a step
+    away from step 3's one condition a bench, and a change at one supply
+    simulates the corner's others again. Its gain is to be measured: since
+    commit 69ae9a662 a deck includes a corner's library sections alone, rather
+    than `.lib sky130.lib.spice tt`, which read all 51 sections, and a sky130A
+    session's loading takes about 1 s of CPU rather than 6.5 s, still most of a
+    session of operating points. **Built** (commit 8bf00a53c): a deck of
+    operating points and AC analyses alone, without Monte Carlo seeds, writes
+    its testbench's own sources at 0 and sets their values by `alter` after what
+    it saves, so that the decks of testbenches that differ only in those values
+    share every line up to there, and merging simulates a stage's requests that
+    share them in one session, from which each request's result is read
+    (decisions/netlists_and_simulation.md, "Requests that differ only in their
+    testbenches' own sources' DC values ..."). The user decided, on the design:
+    any requests that differ only in those values, not a corner's supplies
+    alone, as the current DAC's codes at a corner are most of the gain; every
+    such deck setting them by `alter`, alone or not, so that no figure depends
+    on what shares its session; and the lines that they share stated by the
+    simulator, not found in their text. On sky130A a session at three supplies
+    takes 1.14 s of CPU and one at one 1.17 s; on gf180mcuD 0.175 and 0.169 s;
+    Bazel adds 0.33 s an action. A DC state simulates 10 sessions rather than
+    30, and 50 rather than 150 for a block with the PDK's resistors or
+    capacitors. Over the blocks' 192 pools, as main had them before Commit
+    b542cbaf7 and commit cc95d4e15, 6,912 sessions of operating points and AC
+    analyses become 2,152, their CPU 2,250 s rather than 7,560 (a third of them
+    timed, at a load of 12; the electromigration check's on sky130A 403 s rather
+    than 1,282, the spec checks' after layout 1,069 rather than 4,007); with
+    Bazel's 0.33 s an action, a cold suite's pools and spec reports take 6.3
+    hours of action time rather than 8.2, the other sessions, which simulate
+    alone, timed from a sample of 4 %. Transients, DC sweeps and Monte Carlo
+    samples simulate alone, so the symmetry test, whose calibration is the
+    nominal condition and samples, gains nothing, nor the comparators' and the
+    logic blocks' activities, nor the OTA's spec, whose tests vary no supply. Of
+    the 94 spec checks' 54,644 measurements, 9,115 moved, in 32 reports, by what
+    their analyses' tolerances allow (the OTA's DC gain on gf180mcuD by 0.01 dB;
+    the low-offset OTA's offset per threshold gradient, at the solvers' noise,
+    from 0.074 to 0.091 µm), none between passing and failing, and the three
     qualification tables are as they were.
 10. **A sweep's DC currents simulated once**: a DC state's terminal currents
     depend on the schematic and the use, not on the layout, so a sweep can share
@@ -1428,37 +1438,38 @@ steps 9 and 10 whenever they're ready.
     the search that narrows a supply, which the check exists for. An activity's
     currents depend only on the schematic and the use too, so the same cache
     covers its transients, a comparator variant's 60, about 12.5 minutes of CPU
-    on sky130A before !253 (step 5). Its gain was to be measured, now that
-    Ledare loads a corner's sections alone (!253) and simulates a corner's
-    supplies in one session (step 9). **Built** (!269): a sweep's variants share
-    their sessions' results through a directory of the run's own in its output,
-    each under its request and its models, which `preparation.local` and
-    `_Simulator` read (ledare/sim/session_cache.py, outside the kernel's
-    closure); variants checked at once take their requests from different places
-    and read each other's; and the spec after layout simulates alone
-    (decisions/specs.md, "A sweep's variants share their sessions' results
-    within a run, ..."). Decided on its design: a cache of the sweep's own, not
-    its sessions as Bazel actions, through a nested build (the server lock would
-    serialize the variants, the requests would have to be written into the
-    workspace, and its results still wouldn't reach the suite's pools); one a
-    run, not kept across runs, its directory the run's alone, with a lock on the
-    output that refuses a second run into it; bounded and best-effort, so that
-    it never fails a run, which needs no flag to turn it off as its results are
-    the same bytes; the spec after layout left out, at its call; and turned on
-    by the sweep for each variant, never by an environment variable that could
-    reach an action. On sky130A with step 9, at four workers, against step 9
-    alone: the power switch's three wire widths, every test, 34 s rather than 43
-    at the default `--jobs` (3) and 90 s rather than 117 at `--jobs=1`; the
-    current DAC's three `vss` widths, `--tests=test_area`, 23 s rather than 37
-    and 56 s rather than 98, its DC states and its calibration's Monte Carlo
-    read; at `--jobs=1`, the StrongARM's two places of its inputs' pins,
-    `--tests=test_area`, 131 s rather than 140, its 60 transients read but its
-    networks over their periods, which a variant's layout changes, solved again;
-    each report the same bytes. Variants checked at once walked one order of
-    requests at first, which made them wait in lockstep: the DAC's sweep took 5
-    % less at `--jobs=3`, which taking them from each variant's own place made
-    38 %. Before step 9, as a prototype measured them at `--jobs=1`, the same
-    sweeps took 257, 168 and 139 s, and 189, 81 and 128 s with a shared cache.
+    on sky130A before commit 69ae9a662 (step 5). Its gain was to be measured,
+    now that Ledare loads a corner's sections alone (commit 69ae9a662) and
+    simulates a corner's supplies in one session (step 9). **Built** (commit
+    a80b076b3): a sweep's variants share their sessions' results through a
+    directory of the run's own in its output, each under its request and its
+    models, which `preparation.local` and `_Simulator` read
+    (ledare/sim/session_cache.py, outside the kernel's closure); variants
+    checked at once take their requests from different places and read each
+    other's; and the spec after layout simulates alone (decisions/specs.md, "A
+    sweep's variants share their sessions' results within a run, ..."). Decided
+    on its design: a cache of the sweep's own, not its sessions as Bazel
+    actions, through a nested build (the server lock would serialize the
+    variants, the requests would have to be written into the workspace, and its
+    results still wouldn't reach the suite's pools); one a run, not kept across
+    runs, its directory the run's alone, with a lock on the output that refuses
+    a second run into it; bounded and best-effort, so that it never fails a run,
+    which needs no flag to turn it off as its results are the same bytes; the
+    spec after layout left out, at its call; and turned on by the sweep for each
+    variant, never by an environment variable that could reach an action. On
+    sky130A with step 9, at four workers, against step 9 alone: the power
+    switch's three wire widths, every test, 34 s rather than 43 at the default
+    `--jobs` (3) and 90 s rather than 117 at `--jobs=1`; the current DAC's three
+    `vss` widths, `--tests=test_area`, 23 s rather than 37 and 56 s rather than
+    98, its DC states and its calibration's Monte Carlo read; at `--jobs=1`, the
+    StrongARM's two places of its inputs' pins, `--tests=test_area`, 131 s
+    rather than 140, its 60 transients read but its networks over their periods,
+    which a variant's layout changes, solved again; each report the same bytes.
+    Variants checked at once walked one order of requests at first, which made
+    them wait in lockstep: the DAC's sweep took 5 % less at `--jobs=3`, which
+    taking them from each variant's own place made 38 %. Before step 9, as a
+    prototype measured them at `--jobs=1`, the same sweeps took 257, 168 and 139
+    s, and 189, 81 and 128 s with a shared cache.
 
 Later, if a block needs it: the current that charges each net's wiring
 capacitance in a transient, spread over its metal by area (the schematic's
@@ -1484,8 +1495,8 @@ step is built.
     switching from `CLOCK` ports (a charge pump's `UP` and `DN` are signal
     ports); the refusal as a class decorator, `@no_operating_point("why")`
     (Python applies it after `__init_subclass__`, which then needs frame
-    inspection to see it; !233 first built it so, and the user chose the
-    keyword) ([Hooks that a spec declares](#hooks-that-a-spec-declares)).
+    inspection to see it; commit f06fa416f first built it so, and the user chose
+    the keyword) ([Hooks that a spec declares](#hooks-that-a-spec-declares)).
 02. **A target opts out of the check by naming it, with a reason, in
     BUILD.bazel**: `no_electromigration_check = "why"` on `ledare_block` and
     `ledare_variant`, a plain string, which the test requires where the spec
@@ -1496,7 +1507,7 @@ step is built.
     keyed by PDK (one string repeated, or inconsistent); the opt-out in the
     spec, `no_electromigration_check` in its class statement (the spec can't
     tell one use from another) ([The opt-out](#the-opt-out)). *Its form
-    replaced* by signoff.md's decision 1 (!278):
+    replaced* by signoff.md's decision 1 (commit 5e1222aae):
     `unchecked = {"electromigration": "why"}`, a key of the attribute in which a
     target names every check that has nothing to read; the rest stands.
 03. **SKY130's source: the standard cells' tech LEF, read per cut, at its 90 °C
@@ -1528,7 +1539,8 @@ step is built.
     and a report alone rewards no width. Step 2 lists the Miller OTA's.
     *Rejected:* a report that fails nothing; entries without a bound (a listed
     shortfall could grow unseen) ([The check](#the-check)). *Its form replaced*
-    by signoff.md's decision 1 (!278): an entry of `known_violations`,
+    by signoff.md's decision 1 (commit 5e1222aae): an entry of
+    `known_violations`,
     `{"gf180mcuD": {"electromigration": {"vdd: m3": {"at_most": 2.8, "why": "..."}}}}`,
     where it was `known_overcurrents`, by net, then layer.
 07. **The current leaves at each pin alone, at its ends and middle, and at all
@@ -1571,18 +1583,18 @@ step is built.
     temperature; checking supplies between every child and parent
     ([The check](#the-check), "A child's temperature, decided").
 12. **Each net's metal is a finite-volume mesh, and a wire is held to its limit
-    at its cross-sections** (decided on !238, step 2). The limits are average
-    current per µm of drawn width, linear in the width, so the check compares
-    the current through a whole cross-section of a net's metal on a layer, a
-    maximal span of its union along a grid line from edge to edge, over the
-    span's length: for a straight wire, I/W. The union is meshed on the metal's
-    own edges, refined within bounds of size and aspect, each cell a node,
-    neighbours joined by the sheet resistance times their distance over their
-    shared edge. A cut or a contact joins the cells that it overlaps, a contact
-    on diffusion, a tap or poly being a node of its own where the current
-    enters, and a pin the cells that hold its middle and either end, not every
-    cell under it, which would short a strap that it covers; cuts are held to
-    their limit per cut. Two shapes that overlap only at a corner, staggered
+    at its cross-sections** (decided on commit 2af4ac56d, step 2). The limits
+    are average current per µm of drawn width, linear in the width, so the check
+    compares the current through a whole cross-section of a net's metal on a
+    layer, a maximal span of its union along a grid line from edge to edge, over
+    the span's length: for a straight wire, I/W. The union is meshed on the
+    metal's own edges, refined within bounds of size and aspect, each cell a
+    node, neighbours joined by the sheet resistance times their distance over
+    their shared edge. A cut or a contact joins the cells that it overlaps, a
+    contact on diffusion, a tap or poly being a node of its own where the
+    current enters, and a pin the cells that hold its middle and either end, not
+    every cell under it, which would short a strap that it covers; cuts are held
+    to their limit per cut. Two shapes that overlap only at a corner, staggered
     along both axes, fail where the diagonal across their overlap is narrower
     than either: the metal narrows to it, between the union's two concave
     corners, and no cross-section crosses it; the check would measure the
@@ -1611,19 +1623,21 @@ step is built.
     6.8, of its device details, which its Magic tech file doesn't give, cited
     where the descriptor sets it.
 17. **A listed shortfall is fixed in its block, or recorded as a gap in Ledare**
-    (decided on !238): the block's listing holds a shortfall until step 7
-    changes the block's layout to fix it, as a wire that wears out is a design
-    error (decision 6), and keeps one only where nothing the block can state
-    fixes it, which framework_feedback.md then records. *Rejected:* an entry
-    kept for good within its bound (a block that ships a wire that wears out).
+    (decided on commit 2af4ac56d): the block's listing holds a shortfall until
+    step 7 changes the block's layout to fix it, as a wire that wears out is a
+    design error (decision 6), and keeps one only where nothing the block can
+    state fixes it, which framework_feedback.md then records. *Rejected:* an
+    entry kept for good within its bound (a block that ships a wire that wears
+    out).
 18. **A current that reverses is held as the PDK's source holds it** (decided on
-    step 5, !254): on GF180MCU, as its manual says, to the bidirectional limit
-    by the average over the direction with the higher peak, and a current pulsed
-    always in one direction to the unidirectional limit by its time average;
-    GF180MCU gives no RMS figure. On SKY130, whose LEF gives no bidirectional
-    figure, each direction's average to the steady (unidirectional) figure, and
-    the RMS to the LEF's RMS figure: there is no reversing figure, so the steady
-    one is the conservative bound, and the LEF does give an RMS figure.
-    *Rejected:* a SKY130 bidirectional figure derived from another source's
-    ratio (no source gives one); the RMS alone on SKY130 (its average limit
-    holds a current that reverses rarely) ([The quantities](#the-quantities)).
+    step 5, commit c91ee027e): on GF180MCU, as its manual says, to the
+    bidirectional limit by the average over the direction with the higher peak,
+    and a current pulsed always in one direction to the unidirectional limit by
+    its time average; GF180MCU gives no RMS figure. On SKY130, whose LEF gives
+    no bidirectional figure, each direction's average to the steady
+    (unidirectional) figure, and the RMS to the LEF's RMS figure: there is no
+    reversing figure, so the steady one is the conservative bound, and the LEF
+    does give an RMS figure. *Rejected:* a SKY130 bidirectional figure derived
+    from another source's ratio (no source gives one); the RMS alone on SKY130
+    (its average limit holds a current that reverses rarely)
+    ([The quantities](#the-quantities)).

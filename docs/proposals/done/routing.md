@@ -19,10 +19,10 @@ adapters.
 
 | Slice | Status and supported boundary |
 | -- | -- |
-| 1. Routing core (!105) | Typed constructions, graph expansion, explicit orders/transforms and metric lowering on placed terminals; physical regression fixtures on both PDKs |
-| 2. Native placement (!106) | `Layout.place_rows` shares rows-owned device/body primitives and supplies named bindings with explicit orientation and minimum gaps |
-| 3. First block (!107) | Current mirror uses authored routing, with [discrete qualification points](../../../blocks/current_mirror/qualification/README.md) |
-| 4. Optional assistance and inspection (!108) | Validated net queries, actual row declarations, pure union-based geometric reports and a complete native-row example; no block default changes |
+| 1. Routing core (commit 4a3e4feb5) | Typed constructions, graph expansion, explicit orders/transforms and metric lowering on placed terminals; physical regression fixtures on both PDKs |
+| 2. Native placement (commit 53f7c1561) | `Layout.place_rows` shares rows-owned device/body primitives and supplies named bindings with explicit orientation and minimum gaps |
+| 3. First block (commit bc55e9fe5) | Current mirror uses authored routing, with [discrete qualification points](../../../blocks/current_mirror/qualification/README.md) |
+| 4. Optional assistance and inspection (commit 1782b8eea) | Validated net queries, actual row declarations, pure union-based geometric reports and a complete native-row example; no block default changes |
 | 5. Mirror bank | Complete block-owned authored routing and public native placement; balanced crossing and surrounding collectors, now drawn from its picture, with [full-spec qualification](../../../blocks/mirror_bank/qualification/README.md) |
 | 6. Double-tail adoption | Complete block-owned plain-pair construction on both PDKs, with full-spec qualification; now drawn from its [picture](../../../blocks/double_tail/README.md#layout), the authored construction kept beside it as the example of routes that depend on the parameters, and the rows-engine layout and the other crossings removed |
 | OTA construction and adoption | The [routing picture](../../../blocks/ota/README.md#layout), its M3 trunk the output, on public native rows is the layout of `ota` and `ota_fast` after their unchanged specs, DRC, LVS, symmetry and matching on both PDKs; the rows-engine layout and the branch outputs were removed |

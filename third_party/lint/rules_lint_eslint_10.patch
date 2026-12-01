@@ -22,7 +22,7 @@ Source: aspect-build/rules_lint v2.9.0.
 +  if (error.code !== "MODULE_NOT_FOUND") {
 +    throw error;
 +  }
-+  // Patched by mic, as rules_lint's main does (aspect-build/rules_lint#1109):
++  // Patched by Ledare, as rules_lint's main does (aspect-build/rules_lint#1109):
 +  // ESLint 10 no longer depends on chalk, so use Node's built-in styles.
 +  const color =
 +    process.env.FORCE_COLOR !== "0" &&

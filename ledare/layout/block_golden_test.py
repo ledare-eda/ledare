@@ -468,7 +468,7 @@ class ParentEntriesTest(unittest.TestCase):
         """A parent's layout places its children's cells, which the test
         draws first, by the layouts of the children that its target
         declares, as a sweep does: its variants place a child at sizes
-        that no target draws. Without them, as the review of !697 found
+        that no target draws. Without them, as commit 887171fec found
         a standalone golden test of the buffer, it draws nothing."""
         params: dict[str, Message] = {
             "gf180mcuD": Parameters(stage=Stage(load=_size(1000)))
@@ -677,7 +677,7 @@ class HandedOverTest(unittest.TestCase):
 
     def test_a_sharded_update_is_refused_before_anything_is_drawn(self) -> None:
         # As golden.rs's `run` refuses it, status 2, in its words, before it
-        # draws an entry or the runner runs (Sol's review of !1651, where the
+        # draws an entry or the runner runs (commit e25604395, where the
         # shard was drawn first); unsharded, the same flags are handed over.
         def never() -> Iterator[block_golden.Entry]:
             raise AssertionError("an entry drawn")

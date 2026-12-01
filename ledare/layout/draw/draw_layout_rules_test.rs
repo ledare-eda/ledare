@@ -1680,7 +1680,7 @@ fn g13_fills_the_notch_between_two_pads_unless_declined() {
 /// (draw/finishing_relaxed.rs), as the crate's finding carries no kind:
 /// The old relaxed_rules_test.py's
 /// `EndCapTest.test_a_decline_and_the_check_of_the_finished_cell` held it
-/// (!1740's review). Unstated, the cap is lengthened, one more relaxed
+/// (commit 4083ff6ed). Unstated, the cap is lengthened, one more relaxed
 /// strip of poly, and nothing is found.
 #[test]
 fn g13_finish_records_an_end_cap_kept_at_the_least_as_an_end_cap() {

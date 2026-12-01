@@ -40,8 +40,8 @@ PACKAGE = "//ledare/layout/finish"
 
 # The main repository's prefixes, which a label may carry and which Bazel
 # takes as `//`: `@//`, `@@//`, its canonical name, `_main`, and its
-# apparent name, the module's name that MODULE.bazel declares, `mic`.
-MAIN = ("@@//", "@//", "@@_main//", "@_main//", "@@mic//", "@mic//")
+# apparent name, the module's name that MODULE.bazel declares, `ledare`.
+MAIN = ("@@//", "@//", "@@_main//", "@_main//", "@@ledare//", "@ledare//")
 
 
 def in_main(label: str) -> str | None:
@@ -215,9 +215,9 @@ class DependenciesTest(unittest.TestCase):
         self.assertEqual(in_main("@@//a:b"), "//a:b")
         self.assertEqual(in_main("@_main//a:b"), "//a:b")
         self.assertEqual(in_main("@@_main//a:b"), "//a:b")
-        self.assertEqual(in_main("@mic//a:b"), "//a:b")
-        self.assertEqual(in_main("@@mic//a:b"), "//a:b")
-        self.assertIsNone(in_main("@micx//a:b"))
+        self.assertEqual(in_main("@ledare//a:b"), "//a:b")
+        self.assertEqual(in_main("@@ledare//a:b"), "//a:b")
+        self.assertIsNone(in_main("@ledarex//a:b"))
         self.assertEqual(in_main("//a:b"), "//a:b")
         self.assertIsNone(in_main("@rules_rust//rust:defs.bzl"))
         self.assertIsNone(in_main("@@rules_rust+//util:x"))
@@ -241,8 +241,8 @@ class DependenciesTest(unittest.TestCase):
             ["@//ledare/layout/draw:x.bzl"],
         )
         self.assertEqual(
-            below(loads('load("@mic//ledare/view:bundle.bzl", "x")\n')),
-            ["@mic//ledare/view:bundle.bzl"],
+            below(loads('load("@ledare//ledare/view:bundle.bzl", "x")\n')),
+            ["@ledare//ledare/view:bundle.bzl"],
         )
 
 
