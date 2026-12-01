@@ -26,8 +26,8 @@ build:macos --host_macos_minimum_os=11.0
 build --aspects=@ledare//ledare/lint:quantity_dimensions.bzl%quantity_dimensions
 build --output_groups=+quantity_dimensions
 
-# Disable legacy auto-generation of empty __init__.py files, which can break
-# PEP 420 namespace packages (e.g. google.protobuf) and matches Ledare's build.
+# Recommended by rules_python: disable legacy auto-generation of empty
+# __init__.py files, which can break PEP 420 namespace packages.
 build --incompatible_default_to_explicit_init_py
 
 # Speed up builds and save inodes by skipping runfiles symlink trees (sandboxed
