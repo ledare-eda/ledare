@@ -7,8 +7,8 @@ SPDX-License-Identifier: Apache-2.0
 
 Ledare (Swedish for "conductor") is a library and workflow for designing analog
 integrated circuit blocks with open PDKs and a hermetic Bazel build.
-[AGENTS.md](../AGENTS.md) scopes the required reading. The sections after Start
-here describe individual areas in more detail.
+[agents.md](agents.md) gives a task-oriented reading map. The sections after
+Start here describe individual areas in more detail.
 
 ## Start here
 

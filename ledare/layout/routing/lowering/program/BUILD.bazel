@@ -18,7 +18,7 @@ package(
     default_visibility = [":users"],
 )
 
-# The lowering as a program (lower.rs; lowering.md, "Lowering a request"),
+# The lowering as a program (lower.rs; docs/internal/lowering.md, "Lowering a request"),
 # the lowering's interface for every caller, `Layout`'s own process among
 # them, which runs it on each request (routing/lowered.py): `bazel run` with
 # a LoweringRequest's file and the Result's to write. It reads a request,
@@ -56,7 +56,7 @@ native_binary(
     visibility = ["//visibility:public"],
 )
 
-# The program's command line, exit statuses and writes (lowering.md,
+# The program's command line, exit statuses and writes (docs/internal/lowering.md,
 # "Lowering a request"), a failure and no room written as results among
 # them, built in OR-Tools' configuration alone, which `lower_rust_test`
 # runs there.
@@ -263,7 +263,7 @@ native_clippy(
     crate = ":assembly_rust_unit_test",
 )
 
-# The lowering's entries (lowering.md, "Lowering a request"): a first
+# The lowering's entries (docs/internal/lowering.md, "Lowering a request"): a first
 # request, a drawing request and the rooms, each with its preamble and its
 # passes' reading, assembly, discovery, solve and drawing, whose events and
 # whose metrics' they trace, the crate `passes`.

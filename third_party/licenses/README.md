@@ -6,9 +6,9 @@ SPDX-License-Identifier: Apache-2.0
 # Licences of code that Ledare translates
 
 Some of Ledare's code translates another project's, mostly so that its figures
-and words are the ones that the Python gave, to the bit (docs/decisions.md,
-"Code that translates another project's code keeps its notice"). Each licence's
-text is here once, as its project ships it:
+and words are the ones that the Python gave, to the bit
+(docs/internal/decisions.md, "Code that translates another project's code keeps
+its notice"). Each licence's text is here once, as its project ships it:
 
 - [CPython-LICENSE.txt](CPython-LICENSE.txt): CPython 3.12.12's LICENSE,
   including the PSF License Agreement and its full notice for 2001 through 2023.
@@ -49,9 +49,9 @@ Apache-licensed and Xerox-noticed files say at their heads too.
 Lumiary-owned files under `third_party/` use Apache-2.0, including the tests,
 build files and documentation. Translations and patches use the licenses of
 their upstream sources. The
-[first-party SPDX policy](../../docs/decisions/pdks_and_tools.md) specifies the
-licenses for the rest of the repository, including GPL-3.0-only for `ledare/`
-and `framework_tests/`.
+[first-party SPDX policy](../../docs/internal/decisions/pdks_and_tools.md)
+specifies the licenses for the rest of the repository, including GPL-3.0-only
+for `ledare/` and `framework_tests/`.
 
 Patches carry the upstream and local SPDX attributions before the first diff.
 OR-Tools' patch context comes from its

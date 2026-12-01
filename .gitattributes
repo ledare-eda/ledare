@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # Generated layout snapshots keep one entry per line for review; see
-# docs/decisions/layout_library.md, "Golden hashes pin the blocks' layouts".
+# docs/internal/decisions/layout_library.md, "Golden hashes pin the blocks' layouts".
 *_golden.txtpb rules-lint-ignored
 
 # The Python extraction's recorded cases keep a case a line for review, as

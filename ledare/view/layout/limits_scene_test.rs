@@ -4,7 +4,7 @@
 //! Scene-level tests of what limits a free track up and down: the entities
 //! that the view marks as its order-only neighbours, the overlays that it
 //! draws for each limit, and where in Proportional they reach
-//! (docs/decisions/layout_library.md, "The layout view calls a free item's
+//! (docs/internal/decisions/layout_library.md, "The layout view calls a free item's
 //! nearest limit ..."), and the region drawn where it may stand ("The layout
 //! view draws where a free item may stand ...").
 

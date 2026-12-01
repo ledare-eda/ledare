@@ -66,9 +66,9 @@ which read cells, and in Ledare's words, which tests and goldens hold.
 
 The lead's decisions of 2026-12-01, on what were this proposal's open questions.
 The first two decide what Ledare's words are, which
-[layout_library.md](../decisions/layout_library.md#the-layout-library) records
-("Ledare writes floats and names as literals of its own, ...") and
-[decisions.md](../decisions.md) summarizes.
+[layout_library.md](../internal/decisions/layout_library.md#the-layout-library)
+records ("Ledare writes floats and names as literals of its own, ...") and
+[decisions.md](../internal/decisions.md) summarizes.
 
 1. **Ledare spells a float as today, in a format that is Ledare's own: the
    shortest digits that read back, with Python's switch points and exponent

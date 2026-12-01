@@ -119,7 +119,7 @@ the reason belongs beside the statement.
   outputs with their exact counts
   (`{"DFM.2": {"outputs": {"DFM.2_Metal3": 2}, "why": ...}}`, which the folded
   cascode alone has today); and `unchecked`, by check, the same on every PDK
-  ([decisions/verification.md](../../decisions/verification.md#reports-and-their-tests),
+  ([decisions/verification.md](../../internal/decisions/verification.md#reports-and-their-tests),
   "A check's accepted shortfalls are entries of `known_violations`, ...").
 - **`at_most` means two things.** Of a check that holds a PDK's figure it is the
   worst ratio that the block accepts, above 1; of `redundant_cuts` and
@@ -218,7 +218,7 @@ unchecked {
 - **`known_violation`** is a rule's shortfall that the block accepts, and
   **`guideline_decline`** a guideline's finding, as the two attributes are
   today: the two stay apart, as a reviewer must see which a Not OK is
-  ([decisions/verification.md](../../decisions/verification.md#the-sign-off-table),
+  ([decisions/verification.md](../../internal/decisions/verification.md#the-sign-off-table),
   whose entry rejects "one mixed list"). An item in the wrong one is refused, as
   today, so the author still says which; what goes is the splitting of a table
   in Starlark.
@@ -253,10 +253,10 @@ check's test, on every PDK that the entry is for.
   nothing names no file.
 - **One action a target checks the file and extracts each check's part,**
   `name_exceptions`, as a PDK's estimates are extracted
-  ([decisions/pdks_and_tools.md](../../decisions/pdks_and_tools.md), "A program
-  reads the part of a PDK's file that it needs, ..."). It writes, for each of
-  the target's processes and each check of `CHECKS`, a binary file of that
-  check's entries there, an item's name, its `at_most` and its reason, and
+  ([decisions/pdks_and_tools.md](../../internal/decisions/pdks_and_tools.md), "A
+  program reads the part of a PDK's file that it needs, ..."). It writes, for
+  each of the target's processes and each check of `CHECKS`, a binary file of
+  that check's entries there, an item's name, its `at_most` and its reason, and
   whether the target states it unchecked, and one more for a process's deck
   guidelines. So an edit of a matching reason changes the matching's file alone,
   and reruns the matching test and the tables, as an edit of the attribute does
@@ -296,10 +296,10 @@ check's test, on every PDK that the entry is for.
 - **`unsimulated`, `declined_estimates`, `estimate_overrides` and
   `transient_figures`.** They aren't a check's listing: what they say reaches
   the spec checks' planning and actions, without their reasons, so that an edit
-  of a reason reruns no action ([decisions.md](../../decisions.md), "A check's
-  reports are build outputs, ..."). They are short, about 18 lines over all the
-  blocks. They could follow, with an extraction that leaves the reasons out
-  ([Left for later](#left-for-later)).
+  of a reason reruns no action ([decisions.md](../../internal/decisions.md), "A
+  check's reports are build outputs, ..."). They are short, about 18 lines over
+  all the blocks. They could follow, with an extraction that leaves the reasons
+  out ([Left for later](#left-for-later)).
 
 ## The ratings' words
 
@@ -405,9 +405,9 @@ is last so that steps 2 to 5 are checked against unchanged tables.
 
 ## What it changes of the decisions
 
-- **[decisions.md](../../decisions.md), "A check's accepted shortfalls are
-  entries of `known_violations`, ...",** and its full entry in
-  [verification.md](../../decisions/verification.md#reports-and-their-tests):
+- **[decisions.md](../../internal/decisions.md), "A check's accepted shortfalls
+  are entries of `known_violations`, ...",** and its full entry in
+  [verification.md](../../internal/decisions/verification.md#reports-and-their-tests):
   the entries are a file's, and what loading refused the action refuses. One
   mechanism for every check, the item as the failure names it, strictness both
   ways and `CHECKS` stay. This was the user's decision 1 of
@@ -416,9 +416,10 @@ is last so that steps 2 to 5 are checked against unchanged tables.
   opts out of a check by naming it, with a reason, in its BUILD.bazel" becomes
   "in its exceptions file".
 - **verification.md, "A block that lists what a foundry or its use rejects is
-  unfinished, ...",** and [blocks.md](../../decisions/blocks.md#all-blocks),
-  "`ledare_block` states a block's loading-time facts, ...": the BUILD file
-  states `unfinished`, which the file is held to.
+  unfinished, ...",** and
+  [blocks.md](../../internal/decisions/blocks.md#all-blocks), "`ledare_block`
+  states a block's loading-time facts, ...": the BUILD file states `unfinished`,
+  which the file is held to.
 - **blocks.md, "A .bzl file of blocks' values holds data and simple composition,
   ...":** its sentence on a file of reasons that several blocks share goes, with
   those files.

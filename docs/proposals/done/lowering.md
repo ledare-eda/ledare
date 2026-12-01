@@ -17,8 +17,8 @@ lowering's code in a package of its own, its long functions broken up; and step
 9 ("The request as a value"): the lowering reads requests of plain values, apart
 from its caller's code. The concepts of "What the IR means", "The line between
 the IR and the lowering", "One solve" and "A pure function" below are decisions
-in [decisions/routing.md](../../decisions/routing.md) ("The routing IR denotes
-the set of layouts that have what it states, ...", "The IR fixes what is
+in [decisions/routing.md](../../internal/decisions/routing.md) ("The routing IR
+denotes the set of layouts that have what it states, ...", "The IR fixes what is
 discrete; ...", "The lowering decides every open choice inside one solve, ...",
 "The lowering is a pure function from data to data, ..."), and the
 [profile](#profile) orders the steps after it. Step 2 made the lowering pure, as
@@ -685,25 +685,26 @@ the loop did, and its goldens move with it.
     their rooms, the gaps that may widen and the orders that a picture leaves
     open, under the objective; and the draw pass, on the rows placed again
     there, whose proof, or the decide pass's where it draws, nothing being open,
-    is the lowering's ([decisions/routing.md](../../decisions/routing.md), "A
-    clearance proof is sought only where ..."). `draw` lowers once, and
-    `_lower_doubled`, its recovery, step 3's hold and the widening retry but for
-    frames are gone. All 59 layouts draw in 558.5 s of CPU, against main's 632
-    s, step 1's ten in 389.5 s against 396 s, the folded cascode in 55 s against
-    300 s; the decide pass's binary ties are broken in runs, which took the
-    current DAC's on gf180mcuD from 291.5 to 44.2 units. Its statements are
-    `two_cuts`, `cut_choices`, `order` and `allow_unrelated_conductors`, the
-    keep-off's waiver. The objective counts the connections by one cut from the
-    IR and the vias' rooms, the realization's cuts for nothing, then the pads'
-    line ends where the PDK asks for end pads, and the decide pass takes each
-    choice's every room, so that the rooms that the solve chose, stated alone,
-    draw the same cell by the same orders, which the derived-gaps tests hold
-    every fixture and block to: the folded cascode, its 244 rooms stated so,
-    draws in 47 s of CPU, 81 s open. The current DAC's decide pass on gf180mcuD
-    then takes 53.2 units, and the budget is 110 units. The frames' gaps and the
+    is the lowering's
+    ([decisions/routing.md](../../internal/decisions/routing.md), "A clearance
+    proof is sought only where ..."). `draw` lowers once, and `_lower_doubled`,
+    its recovery, step 3's hold and the widening retry but for frames are gone.
+    All 59 layouts draw in 558.5 s of CPU, against main's 632 s, step 1's ten in
+    389.5 s against 396 s, the folded cascode in 55 s against 300 s; the decide
+    pass's binary ties are broken in runs, which took the current DAC's on
+    gf180mcuD from 291.5 to 44.2 units. Its statements are `two_cuts`,
+    `cut_choices`, `order` and `allow_unrelated_conductors`, the keep-off's
+    waiver. The objective counts the connections by one cut from the IR and the
+    vias' rooms, the realization's cuts for nothing, then the pads' line ends
+    where the PDK asks for end pads, and the decide pass takes each choice's
+    every room, so that the rooms that the solve chose, stated alone, draw the
+    same cell by the same orders, which the derived-gaps tests hold every
+    fixture and block to: the folded cascode, its 244 rooms stated so, draws in
+    47 s of CPU, 81 s open. The current DAC's decide pass on gf180mcuD then
+    takes 53.2 units, and the budget is 110 units. The frames' gaps and the
     arrays' rule stayed outside the solve until step 5; and the realization
     draws no cut beyond a room of two
-    ([decisions/routing.md](../../decisions/routing.md) says why).
+    ([decisions/routing.md](../../internal/decisions/routing.md) says why).
 
 04. **Merged into step 3.**
 
@@ -721,13 +722,13 @@ the loop did, and its goldens move with it.
     one, in place of `_lower_clustered`'s re-solves: it has no mode, as it is no
     choice, and no re-solve for arrays occurred in the 59 layouts profiled, so
     no repeated cost was measured to remove. Status: done
-    ([decisions/routing.md](../../decisions/routing.md), "Frames side by side
-    are placed in the one solve, ...", "Where the lowering's cuts make a cluster
-    ..."). Each two shapes of two frames that the rules keep apart are a choice
-    of sides of the solve's, paired only within reach of each other across; a
-    pinned gap between frames is the larger of the stated gap and the required
-    gap that the rules give at the solve's heights, a free one at least its
-    stated least and at least the required gap; an implant's halfway edge is
+    ([decisions/routing.md](../../internal/decisions/routing.md), "Frames side
+    by side are placed in the one solve, ...", "Where the lowering's cuts make a
+    cluster ..."). Each two shapes of two frames that the rules keep apart are a
+    choice of sides of the solve's, paired only within reach of each other
+    across; a pinned gap between frames is the larger of the stated gap and the
+    required gap that the rules give at the solve's heights, a free one at least
+    its stated least and at least the required gap; an implant's halfway edge is
     read at the farther row's reach; a row's own objects are related left to
     right across frames; and the orders' candidates, the arrays' vias and a
     matched gate's crossing are found in one discovery problem that no gap

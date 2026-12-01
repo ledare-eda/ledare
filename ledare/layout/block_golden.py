@@ -58,7 +58,7 @@ spacing or a ratio, which a change made without knowing the block can't
 tell apart. A test given changes for such parameters fails, as it would
 pin nothing. Which changes framework_tests draws, and why, is in "The
 picture layouts' size variants are Ledare's tests, of three changes" in
-docs/decisions/layout_library.md.
+docs/internal/decisions/layout_library.md.
 
 A parent's layout places the cells of the blocks that it places, given as
 data (child_cells.py). The test draws them first, in its process, as a

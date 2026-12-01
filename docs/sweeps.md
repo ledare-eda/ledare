@@ -20,8 +20,8 @@ is a declared variant, `ledare_variant`, whose whole suite `bazel test` runs
 
 ## Quick start
 
-Write a sweep file, e.g. `scratch/tail.txtpb` (`scratch/` is git-ignored; see
-[AGENTS.md](../AGENTS.md)):
+Write a sweep file (for example `/tmp/tail.txtpb`, or `scratch/tail.txtpb` in a
+project with a git-ignored `scratch/` directory):
 
 ```textproto
 # proto-file: ledare/sweep/sweep.proto
@@ -32,10 +32,11 @@ variants { name: "tail3" parameters: "tail { w { um: 3 } }" }
 variants { name: "tail6" parameters: "tail { w { um: 6 } }" }
 ```
 
-and run it:
+and run the block's sweep target (for example, on the `strongarm` example block
+in a Ledare checkout):
 
 ```sh
-bazel run //blocks/strongarm:strongarm_sweep -- scratch/tail.txtpb
+bazel run //blocks/strongarm:strongarm_sweep -- /tmp/tail.txtpb
 ```
 
 It prints progress, then a table with one row per variant (this one took about
@@ -105,44 +106,43 @@ and cut on each layer, with their values against their limits and the state or
 activity, the condition and the figure at which each is worst, so a sweep of a
 supply's width shows what each width buys.
 
-`signoff` and `volts` count what the block's sign-off tests would find
-([proposals/done/signoff.md](proposals/done/signoff.md)), in two columns, as
-there are two kinds of test. `signoff` is the checks of the variant's cell and
-circuit, as `:<block>_<pdk>_signoff` holds them: the tap distance, the well
-bias, the device sizes, the tap contacts, the contact coverage, the redundant
-cuts, the matched cuts, the MOS capacitors' gate area, the speed-critical fanout
-and the routing over resistors. `volts` is the checks that read the
-electromigration check's simulations beside it, as `:<block>_<pdk>_voltages`,
-`_resistor_currents`, `_preferred_resistor_currents`, `_poly_currents`,
-`_narrow_poly`, `_hot_carriers`, `_diode_bias` and `_high_voltage_wells` hold
-them, at every condition that `em` simulates: each device's terminals against
-the PDK's voltage figures, and each well on a net above the PDK's voltage under
-its marker, at every DC state and over every activity's period, each resistor's
-current per µm of its width at the DC states, against the PDK's figure and
-against the current that it prefers, a guideline (its peak over an activity's
-period is reported, unchecked, and not counted), each run of poly's current per
-µm of its width at the DC states, against the PDK's figure, and its width where
-its DC drop is critical, against a guideline's, and each MOSFET at its class's
-least length, against hot carriers' figures, a guideline's, whose channels'
-currents over the activities the sweep simulates beside `em`'s, a transient more
-for each activity and condition, and each diode's forward bias, against its
-junction's figure, a rule's. Each is `ok`, or how many shortfalls its checks
-find, as the block's exceptions file keys them, with those that it lists (a
-sweep doesn't read it), as `em` counts its own: a hazard's item,
-`tap_distance: M3`; a node and the cause that put the voltages of devices on it
-over their figures, `y: overshoot`, as a block lists them, or an item that no
-node puts there, `core: supply`; a resistor; a net; a device and a finding,
-`M3: V_DS`; a diode, `D1`, which no block lists. `volts` holds the voltages to
-the block's own figure for a class's transients where its BUILD.bazel gives one
-(`transient_figures`), as its voltage test does, so that an item within it
-counts nothing, and to Ledare's estimates whatever the block declines or
-overrides of them. It is `-` if nothing was measured: no check ran, as the PDK
-answers each unchecked (which the sign-off table doesn't list), or, for `volts`,
-a spec that declares no DC state and no activity, which the sign-off table rates
-Unchecked; and `error` if a check couldn't measure, which `report.txtpb`
-explains (a use that states no lifetime, say). The inverter on gf180mcuD, at its
-parameters and at 1.5 times its widths, with `tests: "test_delay"` and
-`tests: "test_area"` (about 12 s at `--jobs=1`):
+`signoff` and `volts` count what the block's sign-off tests would find, in two
+columns, as there are two kinds of test. `signoff` is the checks of the
+variant's cell and circuit, as `:<block>_<pdk>_signoff` holds them: the tap
+distance, the well bias, the device sizes, the tap contacts, the contact
+coverage, the redundant cuts, the matched cuts, the MOS capacitors' gate area,
+the speed-critical fanout and the routing over resistors. `volts` is the checks
+that read the electromigration check's simulations beside it, as
+`:<block>_<pdk>_voltages`, `_resistor_currents`, `_preferred_resistor_currents`,
+`_poly_currents`, `_narrow_poly`, `_hot_carriers`, `_diode_bias` and
+`_high_voltage_wells` hold them, at every condition that `em` simulates: each
+device's terminals against the PDK's voltage figures, and each well on a net
+above the PDK's voltage under its marker, at every DC state and over every
+activity's period, each resistor's current per µm of its width at the DC states,
+against the PDK's figure and against the current that it prefers, a guideline
+(its peak over an activity's period is reported, unchecked, and not counted),
+each run of poly's current per µm of its width at the DC states, against the
+PDK's figure, and its width where its DC drop is critical, against a
+guideline's, and each MOSFET at its class's least length, against hot carriers'
+figures, a guideline's, whose channels' currents over the activities the sweep
+simulates beside `em`'s, a transient more for each activity and condition, and
+each diode's forward bias, against its junction's figure, a rule's. Each is
+`ok`, or how many shortfalls its checks find, as the block's exceptions file
+keys them, with those that it lists (a sweep doesn't read it), as `em` counts
+its own: a hazard's item, `tap_distance: M3`; a node and the cause that put the
+voltages of devices on it over their figures, `y: overshoot`, as a block lists
+them, or an item that no node puts there, `core: supply`; a resistor; a net; a
+device and a finding, `M3: V_DS`; a diode, `D1`, which no block lists. `volts`
+holds the voltages to the block's own figure for a class's transients where its
+BUILD.bazel gives one (`transient_figures`), as its voltage test does, so that
+an item within it counts nothing, and to Ledare's estimates whatever the block
+declines or overrides of them. It is `-` if nothing was measured: no check ran,
+as the PDK answers each unchecked (which the sign-off table doesn't list), or,
+for `volts`, a spec that declares no DC state and no activity, which the
+sign-off table rates Unchecked; and `error` if a check couldn't measure, which
+`report.txtpb` explains (a use that states no lifetime, say). The inverter on
+gf180mcuD, at its parameters and at 1.5 times its widths, with
+`tests: "test_delay"` and `tests: "test_area"` (about 12 s at `--jobs=1`):
 
 ```
 variant  size µm  DRC  LVS  sym  match  em  signoff  volts  area                 delay            energy         energy_budget
@@ -169,13 +169,11 @@ current; the other checks took 0.1 to 0.2 s a variant of the inverter, of about
 sign-off checks' findings, each device's quantities at their worst with the
 nodes that put them there, each resistor's current and each well's net.
 
-A spec that measures its offset under gradients across the die (`gradients`, as
-the StrongARM's and the other specs of the blocks that
-proposals/done/gradient.md's step 5 lists do) gives what a layout buys in the
-spec's own terms, the offset per unit of gradient, as columns of the table like
-any other expectation, before and after layout: `offset_per_threshold_gradient`
-in µm (µV of offset per mV/mm) and `offset_per_current_factor_gradient` in µV
-per %/mm.
+A spec that measures its offset under gradients across the die gives what a
+layout buys in the spec's own terms, the offset per unit of gradient, as columns
+of the table like any other expectation, before and after layout:
+`offset_per_threshold_gradient` in µm (µV of offset per mV/mm) and
+`offset_per_current_factor_gradient` in µV per %/mm.
 
 ## Sweep files
 
@@ -354,11 +352,8 @@ bazel run //<package>:<block>_sweep -- <sweep file> [--tests T,...] [--out DIR] 
   and simulates nothing more but in a `schematic_only` sweep, which simulates it
   for `volts` alone. A corner's supplies simulate in one session, and a test's
   DC inputs at them, so that a DC state's sessions are a third of its
-  conditions'
-  ([decisions/netlists_and_simulation.md](decisions/netlists_and_simulation.md),
-  "Requests that differ only in their testbenches' own sources' DC values ...");
-  an activity's transients still simulate one a condition, as their pulses scale
-  with the supply.
+  conditions'; an activity's transients still simulate one a condition, as their
+  pulses scale with the supply.
 - Variants share their sessions: a variant after the first reads, rather than
   simulates, what an earlier one simulated, its spec before layout, `em`'s DC
   states and activities, which `volts` reads, and `sym`'s calibration, which a
@@ -382,8 +377,7 @@ bazel run //<package>:<block>_sweep -- <sweep file> [--tests T,...] [--out DIR] 
   `report.txtpb` in turn, each with its own variants, and into variants'
   directories of the same names), and a stopped run's directory is removed as
   the next starts. A result read is the bytes that a variant would simulate, so
-  the report is the same (see "A sweep's variants share their sessions' results
-  within a run, ..." in [decisions/specs.md](decisions/specs.md#sweeps)).
+  the report is the same.
 
 ### A spec of data
 
@@ -398,9 +392,7 @@ crate, in the variant's process, each type's calls answered by its own code, and
 each session through the run's shared sessions; its `--tests` and its file's
 `tests` name the spec's tests as its reports do, `test_<name>`. A variant's
 record is what the spec check of its parameters records
-(`//blocks/ota:ota_sweep_data_test`; see "A sweep runs a spec of data's tests
-through the runner's crate in process, ..." in
-[decisions/specs.md](decisions/specs.md#the-runner)).
+(`//blocks/ota:ota_sweep_data_test`).
 
 ## Results
 
@@ -420,11 +412,11 @@ In the output directory:
   legend says in a sentence each; the record's `declined_estimates` and
   `estimate_overrides` are the sweep file's. To see why a variant fails, look
   for its measurements with `passed: false`, or render a point with
-  `//ledare/spec:datasheet -- --sweep-variant <name> report.txtpb`. A report
-  that a sweep wrote before its conditions recorded quantities (`temperature`,
-  `vdd`, `swept`) doesn't parse: render it with the revision that wrote it, or
-  sweep again. Use `--output` to write a generated table, and `--check` to check
-  it against those reports (see
+  `@ledare//ledare/spec:datasheet -- --sweep-variant <name> report.txtpb`. A
+  report that a sweep wrote before its conditions recorded quantities
+  (`temperature`, `vdd`, `swept`) doesn't parse: render it with the revision
+  that wrote it, or sweep again. Use `--output` to write a generated table, and
+  `--check` to check it against those reports (see
   [Qualification tables](writing_a_block.md#qualification-tables), which says
   how a block renders its own spec checks' table). `error` says why a variant
   couldn't be checked (e.g. invalid parameters, or an exception in the layout
@@ -462,15 +454,14 @@ so the sweep draws the cells of the blocks that a variant places itself, in its
 process, each with the layout of the child of the block's target that lays it
 out, and theirs in turn, which its arguments carry by their fields
 (`--child-layout`), and gives them to the variant's layout as data, as the build
-gives a layout action its children's cells (decisions/layout_library.md, "A
-placed block's cell is the one that its own layout drew, ..."). The sweep checks
-the variant all the same, and reports each such instance as the children test
-would name it: it builds the variant's schematic and the benches of every test
-of its spec, as that test does, and classifies their modules with the block's
-children on the process and the blocks that it depends on, which its arguments
-carry. The table then has a column, `undeclared`, of how many such modules each
-variant places, and lists them after it (this sweep took a minute and a half,
-with `--jobs=2 --workers=2`, before the sign-off checks' columns):
+gives a layout action its children's cells. The sweep checks the variant all the
+same, and reports each such instance as the children test would name it: it
+builds the variant's schematic and the benches of every test of its spec, as
+that test does, and classifies their modules with the block's children on the
+process and the blocks that it depends on, which its arguments carry. The table
+then has a column, `undeclared`, of how many such modules each variant places,
+and lists them after it (this sweep took a minute and a half, with
+`--jobs=2 --workers=2`, before the sign-off checks' columns):
 
 ```
 variant      size µm   DRC  LVS  sym  match  em  undeclared  area                 energy         energy_budget  falling_delay  rising_delay   output_high    output_low      peak_gain    switching_threshold
@@ -495,14 +486,13 @@ its rows that `inverter_x3` sets on sky130A. Without it, the first stage is
 `inverter_x3`'s circuit drawn without the tap, and the layout fails to draw: the
 well tap changes the layout but not the circuit, whose hash names the cell, so a
 cell can't place one circuit drawn both ways ("two different cells are named
-inverter_d46d8e1fde92"; decisions/blocks.md, "The inverter draws a well tap
-between its rows where its parameters ask, ..."). So does any stage at another
-stage's widths that differs from it in the tap alone. `report.txtpb` has each
-instance in the variant's `undeclared`: its path, by which the children test
-names it (in a bench, after what declares the bench), how many more instances
-its module has, the generator that made it, the nearest child, by its field and
-target, and how their parameters differ. If the benches can't be built at a
-variant's parameters, as when a bench of a test, run or not, raises there,
+inverter_d46d8e1fde92"). So does any stage at another stage's widths that
+differs from it in the tap alone. `report.txtpb` has each instance in the
+variant's `undeclared`: its path, by which the children test names it (in a
+bench, after what declares the bench), how many more instances its module has,
+the generator that made it, the nearest child, by its field and target, and how
+their parameters differ. If the benches can't be built at a variant's
+parameters, as when a bench of a test, run or not, raises there,
 `undeclared_error` says why, the column says `error`, and the variant's checks
 run all the same.
 

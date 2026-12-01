@@ -1846,25 +1846,25 @@ which drew them two cuts at the least space. The pins stand at ±0.59 µm (see
 "Standing on the DAC").
 
 The lowering keeps the room of DMF.5's end pads at its vias' cuts on `m2` and up
-([decisions](../../docs/decisions/routing.md#routing-statements), "The lowering
-keeps the room of the end pad ..."). Both pictures state `no_end_pads` for
-inp's, the tail's and inn's `m3` (`_END_PADS` in `strongarm_layout.py`): those
-three lines end between the inputs' pins, 1.18 µm apart, the clock's columns E
-and F over the pins and the tail's spine between them, and at the relaxed space
-they leave no room for an end pad, so that the lowering found no layout with the
-rooms kept; G13 found none there before either. The rooms make the cells larger
-on gf180mcuD, the main one's from 292.2 to 324.6 µm² and the four tracks' from
-301.4 to 339.4 µm², for which the requirements raise the area that the use
-allows from 321.25 to 345 µm² (`requirements/gf180mcuD.txtpb`): the layout keeps
-the guideline by default. The gap between vss2 and the pair is pinned at the
-least on gf180mcuD (`_GAPS`): `auto`, the solve derived it 30 nm wider for the
-rooms, which stood M1's and M2's sources 0.42 µm from vss2, past the 0.39 µm of
-a tap row stacked beside their row. At the least, the tail's collector has room
-for its second cuts only with the rooms of M1's and M10's drain collectors' ends
-above it released, so both pictures state `no_end_pads` on `m2` at
-`pair.M1.d.sd.collect.via0` and `via2` and `pair.M10.d.sd.collect.via0` and
-`via2`: every connection keeps two cuts and M1's and M2's sources stand within
-0.39 µm of vss2, for four padless ends.
+([decisions](../../docs/internal/decisions/routing.md#routing-statements), "The
+lowering keeps the room of the end pad ..."). Both pictures state `no_end_pads`
+for inp's, the tail's and inn's `m3` (`_END_PADS` in `strongarm_layout.py`):
+those three lines end between the inputs' pins, 1.18 µm apart, the clock's
+columns E and F over the pins and the tail's spine between them, and at the
+relaxed space they leave no room for an end pad, so that the lowering found no
+layout with the rooms kept; G13 found none there before either. The rooms make
+the cells larger on gf180mcuD, the main one's from 292.2 to 324.6 µm² and the
+four tracks' from 301.4 to 339.4 µm², for which the requirements raise the area
+that the use allows from 321.25 to 345 µm² (`requirements/gf180mcuD.txtpb`): the
+layout keeps the guideline by default. The gap between vss2 and the pair is
+pinned at the least on gf180mcuD (`_GAPS`): `auto`, the solve derived it 30 nm
+wider for the rooms, which stood M1's and M2's sources 0.42 µm from vss2, past
+the 0.39 µm of a tap row stacked beside their row. At the least, the tail's
+collector has room for its second cuts only with the rooms of M1's and M10's
+drain collectors' ends above it released, so both pictures state `no_end_pads`
+on `m2` at `pair.M1.d.sd.collect.via0` and `via2` and
+`pair.M10.d.sd.collect.via0` and `via2`: every connection keeps two cuts and
+M1's and M2's sources stand within 0.39 µm of vss2, for four padless ends.
 
 ### The rows' gaps
 
@@ -2015,11 +2015,12 @@ is enclosed by 0.12 µm of `m1` and `m2` on every side, GF180MCU's Vn.3iii and
 Vn.4iii, as the user decided on 2026-10-31: those on the matched straps and
 heads, the gate accesses' and the outputs' collectors', those at the escapes'
 ends and those on the rails that the routing joins to the matched sources, their
-pads 0.5 µm square ([decisions/routing.md](../../docs/decisions/routing.md)).
-The rows keep room for them beside the matched straps, and a tap row's rail on a
-matched net is 0.50 µm tall ([decisions/rows.md](../../docs/decisions/rows.md)):
-the PMOS row's two `outp` collectors on neighbouring straps, 0.69 µm apart,
-didn't draw without it.
+pads 0.5 µm square
+([decisions/routing.md](../../docs/internal/decisions/routing.md)). The rows
+keep room for them beside the matched straps, and a tap row's rail on a matched
+net is 0.50 µm tall
+([decisions/rows.md](../../docs/internal/decisions/rows.md)): the PMOS row's two
+`outp` collectors on neighbouring straps, 0.69 µm apart, didn't draw without it.
 
 The clock's columns C and D then stood 0.56 µm from the axis, over the input
 pair's gates, 9.33 % of each member's gate area under the clock's `m3`, past the
@@ -2351,7 +2352,7 @@ The schematic's matched groups (`intents` in `strongarm.schi`; see "Matching
 helpers and overrides" in
 [intents.md](../../docs/intents.md#matching-helpers-and-overrides) and "Blocks
 declare their groups at the levels their targets ask for" in
-[decisions/blocks.md](../../docs/decisions/blocks.md)):
+[decisions/blocks.md](../../docs/internal/decisions/blocks.md)):
 
 - the input pair M1 and M2, precise, as a comparator's input pair is: its
   mismatch is most of the offset at half the supply (four times the pair's area

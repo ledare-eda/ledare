@@ -246,7 +246,7 @@ writes the rows' declarations of one frame of no name, holding one `Resistors`
 graph.proto's `Pin`s (each `native_area` OFF), `Via`s with `at`, `Segment`s with
 `width`, `SpatialOrder`s left to right with their `layers`, and `Export`s, of a
 segment or of a pin, as the lowering takes them
-([Export a native terminal as a port without a wire](../../decisions/routing.md#routing-statements)).
+([Export a native terminal as a port without a wire](../../internal/decisions/routing.md#routing-statements)).
 The row's sources are the rows' names of its terminals, `chain.R0.a`, and of its
 tap's rail, `chain.rail`, which `place_rows` gives
 ([The rows' value](#the-rows-value)).
@@ -2221,22 +2221,22 @@ place, in the MR that changes what the entry governs (AGENTS.md, "Recording
 decisions").
 
 - Step 2a:
-  - [decisions/rows.md](../../decisions/rows.md#rows), "The rows' placement is a
-    package of its own, its stages modules of the Rust library, ...": its "What
-    stays Python's" loses inputs.py's logic, whose derivation and pairs' check
-    are `rows_inputs_rust`'s, leaving the wrappers that `Layout` calls; and its
-    rejected alternative "the pairs' check in Rust" goes, as its reason, the
-    circuit's symmetry in one language, has lapsed: the procedural schematics'
-    step 7c put it in both, held by the circuit's parity test. "Native
-    placement's problems are plain data, which `DeclarationError` renders." (the
-    Rust renders them, which `DeclarationError` calls). "A row's declaration
-    records the line of code that made it." (a passive row's too).
-  - [decisions/layout_library.md](../../decisions/layout_library.md#the-layout-library),
+  - [decisions/rows.md](../../internal/decisions/rows.md#rows), "The rows'
+    placement is a package of its own, its stages modules of the Rust library,
+    ...": its "What stays Python's" loses inputs.py's logic, whose derivation
+    and pairs' check are `rows_inputs_rust`'s, leaving the wrappers that
+    `Layout` calls; and its rejected alternative "the pairs' check in Rust"
+    goes, as its reason, the circuit's symmetry in one language, has lapsed: the
+    procedural schematics' step 7c put it in both, held by the circuit's parity
+    test. "Native placement's problems are plain data, which `DeclarationError`
+    renders." (the Rust renders them, which `DeclarationError` calls). "A row's
+    declaration records the line of code that made it." (a passive row's too).
+  - [decisions/layout_library.md](../../internal/decisions/layout_library.md#the-layout-library),
     "The layout's geometric core moves to Rust in stages, ..." (the rows' inputs
     and their problems' words are further stages, and the rows' checks' problems
     are rendered in Rust), and "A ported piece's Python holds its Rust value and
     keeps its API, ...", where it says what rows/inputs.py gathers.
-  - [decisions/schematics.md](../../decisions/schematics.md#circuits-and-drawings),
+  - [decisions/schematics.md](../../internal/decisions/schematics.md#circuits-and-drawings),
     "The circuit's library is Python's and Rust's: the crates `circuit` and
     `pdk_classes` copy what a script's finish calls of it, ...": the copies
     reach what the layout's placement calls too, `circuit::intents`'
@@ -2247,47 +2247,49 @@ decisions").
   Python holds its Rust value and keeps its API, ..." (the check reads its
   statements through `statements::Given`, Python's own answers of them, and
   every check against the others of the call reads their typed records).
-- Step 2c: [decisions/routing.md](../../decisions/routing.md#stick-diagrams), "A
+- Step 2c:
+  [decisions/routing.md](../../internal/decisions/routing.md#stick-diagrams), "A
   block's stick diagram is drawn by a chain of build actions, ...": the rows
   step runs a Rust program, and its rejected alternative's reason that "the
   rows' placement are Python's" goes.
 - Step 3: schematics.md's "The circuit's library is Python's and Rust's, ..."
   (`circuit::electrical` copies `covers` for `matched_nets`);
-  [decisions/routing.md](../../decisions/routing.md#stick-diagrams), "The
-  expansion names what it makes of the graph ..." (`Origin.callers`, 3a) and
-  "Stick's expansion depends on its front end, never the reverse, ..." (the host
-  sees the expansion's message and the text's crate, never its code, 3a).
+  [decisions/routing.md](../../internal/decisions/routing.md#stick-diagrams),
+  "The expansion names what it makes of the graph ..." (`Origin.callers`, 3a)
+  and "Stick's expansion depends on its front end, never the reverse, ..." (the
+  host sees the expansion's message and the text's crate, never its code, 3a).
 - Step 4:
-  - [decisions.md](../../decisions.md): "Python for block code, but a schematic
-    in code is a Starlark script, ..." (a layout in code is a script too);
-    "Strict scope, enforced by the build" (a script's purity is its host's);
-    "Protobuf for Ledare's own data formats" (a layout script is no protobuf);
-    "Routing is authored on placed terminals, ..." (a block's layout is a
-    diagram, a script or Python; a procedural layout complements diagrams where
-    Python did).
-  - [decisions/blocks.md](../../decisions/blocks.md#all-blocks): those four's
-    entries; "A block's layout is its stick diagram or Python, never both: ..."
-    (or its script, `layout_script`); "A block's layout code is apart from its
-    other code, ..." (a script's block has no layout code, as a diagram's); "A
-    block's default layout is a routing picture wherever pictures can draw it;
-    authored routing is a complement, kept as examples." (the complement, where
-    a diagram can't state a construction, is a procedural layout).
-  - [decisions/routing.md](../../decisions/routing.md#routing-on-placed-terminals):
+  - [decisions.md](../../internal/decisions.md): "Python for block code, but a
+    schematic in code is a Starlark script, ..." (a layout in code is a script
+    too); "Strict scope, enforced by the build" (a script's purity is its
+    host's); "Protobuf for Ledare's own data formats" (a layout script is no
+    protobuf); "Routing is authored on placed terminals, ..." (a block's layout
+    is a diagram, a script or Python; a procedural layout complements diagrams
+    where Python did).
+  - [decisions/blocks.md](../../internal/decisions/blocks.md#all-blocks): those
+    four's entries; "A block's layout is its stick diagram or Python, never
+    both: ..." (or its script, `layout_script`); "A block's layout code is apart
+    from its other code, ..." (a script's block has no layout code, as a
+    diagram's); "A block's default layout is a routing picture wherever pictures
+    can draw it; authored routing is a complement, kept as examples." (the
+    complement, where a diagram can't state a construction, is a procedural
+    layout).
+  - [decisions/routing.md](../../internal/decisions/routing.md#routing-on-placed-terminals):
     "Routing is authored on placed terminals, ..." (a script names the things
     that layout Python named); a new section, "Procedural layouts"; "A tool that
     draws a diagram block ..." and "What fails in a diagram is reported at the
     diagram's places, ..." (a script's alike, `located` rendering callers).
-  - [decisions/rows.md](../../decisions/rows.md#rows), "Blocks write their rows
-    in Python." (a script writes them with Stick's words, as a diagram does), as
-    scripts are supported from this step.
+  - [decisions/rows.md](../../internal/decisions/rows.md#rows), "Blocks write
+    their rows in Python." (a script writes them with Stick's words, as a
+    diagram does), as scripts are supported from this step.
 - Step 5a: blocks.md's "A block's default layout is a routing picture ..." (the
   divider's example is on a row of resistors, no longer "without rows") and
-  [Voltage divider](../../decisions/blocks.md#voltage-divider), "The voltage
-  divider's layout is its picture, ...; its authored construction stays beside
-  it, ..." (its construction places its units on a row, not by
+  [Voltage divider](../../internal/decisions/blocks.md#voltage-divider), "The
+  voltage divider's layout is its picture, ...; its authored construction stays
+  beside it, ..." (its construction places its units on a row, not by
   `Layout.resistors`).
 - Steps 5b and 6b: those two entries, and
-  [StrongARM and double tail](../../decisions/blocks.md#strongarm-and-double-tail),
+  [StrongARM and double tail](../../internal/decisions/blocks.md#strongarm-and-double-tail),
   "The double tail keeps its authored construction beside its picture, ...":
   each example a block of its own whose layout is a script, no longer "beside"
   its block's pictures, the default layout's entry rejecting no longer "one
@@ -2297,14 +2299,14 @@ decisions").
   5, which then neither repeat the split nor keep the construction on
   `layout_py` (the user's decision 14).
 - Step 8:
-  [decisions/routing.md](../../decisions/routing.md#routing-on-placed-terminals),
+  [decisions/routing.md](../../internal/decisions/routing.md#routing-on-placed-terminals),
   "Allow block authors to import the public routing package." (removed, with the
   allowlist's admission) and "Block code imports the pictures package as it
   imports the routing package." (the pictures alone, until they go);
-  [Routing statements](../../decisions/routing.md#routing-statements), "Export a
-  native terminal as a port without a wire." and "An authored transform frees
-  any axis that it reflects." (`export` and `image`);
-  [Adoption and assistance](../../decisions/routing.md#procedural-layouts),
+  [Routing statements](../../internal/decisions/routing.md#routing-statements),
+  "Export a native terminal as a port without a wire." and "An authored
+  transform frees any axis that it reflects." (`export` and `image`);
+  [Adoption and assistance](../../internal/decisions/routing.md#procedural-layouts),
   "Keep intent assistance optional and bound to the authoring context."
   (`matched_nets`).
 - Step 9: the file's name and its sections, AGENTS.md's table, and every link.

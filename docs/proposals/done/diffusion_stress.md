@@ -26,7 +26,7 @@ Since a patch of ngspice's BSIM4 applies SKY130's stress to the mobility too
 inverter's NMOS is wider on sky130A, the unity-ratio mirror draws a dummy at
 each end of its row there, the resistor-load preamplifier's supply current takes
 relaxed limits there, and the StrongARM's four tracks list a shortfall after
-layout there. The decisions are in [decisions/](../../decisions): "A
+layout there. The decisions are in [decisions/](../../internal/decisions): "A
 transistor's nrs and nrd are Ledare's estimate in BSIM4's geometry forms, ..."
 and "Each finger's sa and sb are ..." in verification.md, "A schematic's netlist
 gives its MOSFETs no sa or sb, ..." in netlists_and_simulation.md, and in
@@ -300,13 +300,14 @@ which the netlister writes on each finger after layout; before layout none, as
 on sky130A, and the Spec line says so: "before layout, without Ledare's rough
 estimate of the diffusion's stress; after layout, with ... and with Ledare's
 rough estimate of the diffusion's stress, from SKY130's coefficients". The
-decisions are in [decisions/](../../decisions): "gf180mcuD's diffusion's stress
-is Ledare's rough estimate, ..." in pdks_and_tools.md, "Ledare's estimate of a
-PDK's diffusion's stress is written into the PDK's MOSFET subcircuits ..." in
-netlists_and_simulation.md, the Spec line's words in verification.md's "The
-spec's line names what its results rest on ...", and in blocks.md "Every row of
-the Miller OTA has a dummy at each end, ..." and "On gf180mcuD the folded
-cascode lists seven figures after layout as shortfalls, ..."
+decisions are in [decisions/](../../internal/decisions): "gf180mcuD's
+diffusion's stress is Ledare's rough estimate, ..." in pdks_and_tools.md,
+"Ledare's estimate of a PDK's diffusion's stress is written into the PDK's
+MOSFET subcircuits ..." in netlists_and_simulation.md, the Spec line's words in
+verification.md's "The spec's line names what its results rest on ...", and in
+blocks.md "Every row of the Miller OTA has a dummy at each end, ..." and "On
+gf180mcuD the folded cascode lists seven figures after layout as shortfalls,
+..."
 
 The four questions, as the user decided them:
 
@@ -597,13 +598,13 @@ tail's collector in its picture.
   layout on sky130A; the variant was unfinished already. The three levels pass,
   8.3 % inside the guard.
 
-The decisions are in [decisions/](../../decisions): in blocks.md, "On sky130A
-the inverter's NMOS is 1.3 µm wide ...", "On sky130A the unity-ratio current
-mirror draws a dummy at each end of its row ...", "On sky130A the resistor-load
-preamplifier's supply current may stand within 12.5 % of its bias's ..." and "On
-sky130A the StrongARM's four tracks list their threshold's half-width ..."; the
-patch's in pdks_and_tools.md's stress estimate and verification.md's "Each
-finger's sa and sb are ...".
+The decisions are in [decisions/](../../internal/decisions): in blocks.md, "On
+sky130A the inverter's NMOS is 1.3 µm wide ...", "On sky130A the unity-ratio
+current mirror draws a dummy at each end of its row ...", "On sky130A the
+resistor-load preamplifier's supply current may stand within 12.5 % of its
+bias's ..." and "On sky130A the StrongARM's four tracks list their threshold's
+half-width ..."; the patch's in pdks_and_tools.md's stress estimate and
+verification.md's "Each finger's sa and sb are ...".
 
 ## Later
 

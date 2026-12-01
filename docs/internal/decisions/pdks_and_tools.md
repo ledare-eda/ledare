@@ -10,8 +10,8 @@ mean, how each answers what sign-off checks, Ledare's estimates of what they
 don't publish, how the EDA tools are built and run, and type checking of scratch
 code.
 
-[Before changing Ledare](../../AGENTS.md#before-changing-ledare) explains how to
-select entries and follow references.
+[Before changing Ledare](../../../AGENTS.md#before-changing-ledare) explains how
+to select entries and follow references.
 
 ## PDKs
 
@@ -2024,23 +2024,24 @@ availability cannot define a build's result); a Git scan inside the action
 
 **First-party source, Markdown and `.commented.txt` files carry Lumiary AB's
 SPDX notices, applied and checked by pinned HawkEye.** Files in `blocks/`,
-`docs/` and `tools/` use [Apache-2.0](../../LICENSES/Apache-2.0.txt). Files in
-`framework_tests/` and `ledare/` use
-[GPL-3.0-only](../../LICENSES/GPL-3.0-only.txt). Files under `project_template/`
-use [0BSD](../../LICENSES/0BSD.txt) and omit SPDX headers so adopting projects
-can copy them directly. The policy in
-[`tools/lint/spdx_policy.bzl`](../../tools/lint/spdx_policy.bzl) lists the file
-extensions that HawkEye checks in the configured directories, including `.h.in`
-and `.sh.tpl` templates. Plain text that accepts a leading `#` comment header
-uses `.commented.txt`. A blanket rule for `.txt` would also select files that
-must preserve literal content. A textproto's two schema lines follow its SPDX
-notice where present. Layout and sign-off report golden writers use the notices
-supplied by their Bazel declarations. Stick expansion goldens use `.stkexp`,
-which selects HawkEye's script style through the shared extension list.
-`//:format` runs HawkEye after the language formatters. `//:format.check` checks
-the notices using the same policy. Building HawkEye with Cargo would duplicate
-the binaries the upstream release already supplies for the supported hosts. A
-check for SPDX identifiers alone would miss incorrect owners and comment styles.
+`docs/` and `tools/` use [Apache-2.0](../../../LICENSES/Apache-2.0.txt). Files
+in `framework_tests/` and `ledare/` use
+[GPL-3.0-only](../../../LICENSES/GPL-3.0-only.txt). Files under
+`project_template/` use [0BSD](../../../LICENSES/0BSD.txt) and omit SPDX headers
+so adopting projects can copy them directly. The policy in
+[`tools/lint/spdx_policy.bzl`](../../../tools/lint/spdx_policy.bzl) lists the
+file extensions that HawkEye checks in the configured directories, including
+`.h.in` and `.sh.tpl` templates. Plain text that accepts a leading `#` comment
+header uses `.commented.txt`. A blanket rule for `.txt` would also select files
+that must preserve literal content. A textproto's two schema lines follow its
+SPDX notice where present. Layout and sign-off report golden writers use the
+notices supplied by their Bazel declarations. Stick expansion goldens use
+`.stkexp`, which selects HawkEye's script style through the shared extension
+list. `//:format` runs HawkEye after the language formatters. `//:format.check`
+checks the notices using the same policy. Building HawkEye with Cargo would
+duplicate the binaries the upstream release already supplies for the supported
+hosts. A check for SPDX identifiers alone would miss incorrect owners and
+comment styles.
 
 **The lint build checks each Bazel rule's effective license and the SPDX notices
 on third-party files.** The root, `blocks/`, `docs/` and `tools/` packages use
@@ -2065,7 +2066,7 @@ defaults), and keeping a separate list of audited packages (new packages could
 escape).
 
 Third-party files retain their original holders and license terms. The
-[attribution policy](../../third_party/licenses/README.md#spdx-annotations)
+[attribution policy](../../../third_party/licenses/README.md#spdx-annotations)
 defines which sources contribute to a rule's metadata and records the known
 provenance gaps.
 
@@ -2506,7 +2507,7 @@ to 5 %, and the StrongARM's decision time on GF180MCU from 1.04 to 0.93 ns.
 Upstream later retracted its sidewall normalization analysis: 8.3.703 removes an
 extra halving for micron-unit tech files. Those measured improvements do not
 establish physical calibration; the
-[8.3.703 qualification](../../third_party/magic/upgrade-8.3.703.md) separates
+[8.3.703 qualification](../../../third_party/magic/upgrade-8.3.703.md) separates
 engine/tech-file characterization from electrical qualification. *Rejected:*
 waiting for packaged releases (a dependency on someone else for every release,
 and no way to patch); linking against a binary Tcl runtime without headers or

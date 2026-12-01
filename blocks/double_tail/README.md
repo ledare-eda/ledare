@@ -785,12 +785,12 @@ unchanged spec after layout on both PDKs, before the dummy switches (the
 qualification); its block's suite reruns the nominal part of it.
 
 On gf180mcuD the lowering keeps the room of DMF.5's end pads at its vias' cuts
-([decisions](../../docs/decisions/routing.md#routing-statements), "The lowering
-keeps the room of the end pad ..."). The procedural layout's clkb drop, whose
-via stands between the ground's tap row and the input row, keeps its room on m2
-there, which stands the two rows 0.15 µm further apart than their least: the
-input pair's sources, on tail1, then stand 0.54 µm from the tap row, past the
-0.39 µm of a tap row stacked beside their row (GF180MCU 14.3.4 item 3, a
+([decisions](../../docs/internal/decisions/routing.md#routing-statements), "The
+lowering keeps the room of the end pad ..."). The procedural layout's clkb drop,
+whose via stands between the ground's tap row and the input row, keeps its room
+on m2 there, which stands the two rows 0.15 µm further apart than their least:
+the input pair's sources, on tail1, then stand 0.54 µm from the tap row, past
+the 0.39 µm of a tap row stacked beside their row (GF180MCU 14.3.4 item 3, a
 guideline). The gap pinned at the least can't hold the room, and at 150 nm, the
 least that holds it, the sources stood 0.44 µm off when they stood 0.51 µm off
 unpinned; releasing the drop's room (`no_end_pads` at its vias) would keep them
@@ -1023,7 +1023,7 @@ The schematic's matched groups (`intents` in `double_tail.schi`; see "Matching
 helpers and overrides" in
 [intents.md](../../docs/intents.md#matching-helpers-and-overrides) and "Blocks
 declare their groups at the levels their targets ask for" in
-[decisions/blocks.md](../../docs/decisions/blocks.md)):
+[decisions/blocks.md](../../docs/internal/decisions/blocks.md)):
 
 - the input pair M1 and M2, precise, as a comparator's input pair is: its
   mismatch reaches the offset undivided;

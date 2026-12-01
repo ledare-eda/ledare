@@ -9,7 +9,7 @@ of the models write into the PDK's subcircuits (ledare/sim/stress.py,
 stress_models.py): those of `ESTIMATES` in ledare/listing.bzl that fill
 `stress`, through a listing of their own (`stress_estimates_listing`,
 estimates.bzl), so that an estimate of another kind reruns none of them
-(docs/decisions/pdks_and_tools.md, "Estimates").
+(docs/internal/decisions/pdks_and_tools.md, "Estimates").
 """
 
 from __future__ import annotations

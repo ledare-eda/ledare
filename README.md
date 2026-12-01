@@ -40,9 +40,12 @@ golden snapshots keep their entry-per-line form and are excluded through
 `.gitattributes`.
 
 The lint build checks local Markdown links, images and heading anchors across
-the source tree, including documents excluded from formatting. Run just that
-check with `bazel build //tools/lint:markdown_links`. Relative paths resolve
-from the document; `/` starts at the repository root. Markdown fragments use
-GitHub-style heading IDs (including repeated headings) or explicit HTML anchors.
-Fragments on other file types belong to their viewer and are not checked.
-External URLs are skipped, so the check needs no network access.
+the source tree, including documents excluded from formatting, and verifies that
+public docs under `docs/` do not link into internal documentation or repository-
+internal trees (`docs/internal/`, `docs/proposals/`, `AGENTS.md`,
+`framework_tests/`, `tools/`). Run just that check with
+`bazel build //tools/lint:markdown_links`. Relative paths resolve from the
+document; `/` starts at the repository root. Markdown fragments use GitHub-style
+heading IDs (including repeated headings) or explicit HTML anchors. Fragments on
+other file types belong to their viewer and are not checked. External URLs are
+skipped, so the check needs no network access.

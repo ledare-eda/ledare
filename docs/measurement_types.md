@@ -9,17 +9,15 @@ A measurement type is the Python that a kind of measurement needs: what it
 simulates of a fixture, and how it reads its figures from the results. A bench
 in data is its fixtures and its instances of types, each a type, a fixture, the
 bindings of the type's roles to the fixture's nets and elements, and the type's
-parameters ([proposals/done/measurements.md](proposals/done/measurements.md)).
-Ledare's measurement API and test harness
-(`//ledare/spec/measurements:harness_library`) live in
+parameters. Ledare's measurement API and test harness
+(`@ledare//ledare/spec/measurements:harness_library`) live in
 `ledare/spec/measurements`, its library of types in
 `ledare/spec/measurements/library`, and the framework's deck compiler, decoder
 and in-process test helpers in `ledare/spec/measurements/framework`; a block's
 own types are in its `measurements/` directory, as the OTA's AmplifierSwing
 (`blocks/ota/measurements/amplifier_swing.py`) and the RC low-pass's
 InputCapacitance (`blocks/rc_lowpass/measurements/input_capacitance.py`), and
-declared in its package (below). A type follows the decisions of
-[decisions/specs.md, Measurement types](decisions/specs.md#measurement-types).
+declared in its package (below).
 
 Every block's bench is data, whose instances types measure, and the check's pool
 plans, merges and simulates what they plan ([simulations.md](simulations.md)). A
@@ -37,8 +35,7 @@ call's outcome is its request's alone, and nothing of the instance, its class or
 its module carries what a call changes, as its program answers a file of calls
 with one instance and a sweep answers each round's with a fresh one, in a
 process that checks variant after variant; a search's state crosses in its
-request (see "A measurement type holds no state between calls, ..." in
-[decisions/specs.md](decisions/specs.md#measurement-types)).
+request.
 
 ```proto
 message AmplifierOffsetParameters {
@@ -90,8 +87,7 @@ parameters' comment say which fixture it expects. A configuration of the fixture
 that changes what the type computes makes another type, not a flag: an
 OpenLoopResponse reads a fixture whose loop is open at the analysed frequencies,
 and a LoopGain one in unity feedback, whose response T it makes the loop gain T
-/ (1 - T) (see "A measurement type measures one thing of one kind of fixture;
-..." in [decisions/specs.md](decisions/specs.md#measurement-types)).
+/ (1 - T).
 
 - **Roles** are fields of the parameters whose type is `ledare.Net`, a net of
   the fixture's testbench's own module, `ledare.Source`, an independent voltage
@@ -195,16 +191,13 @@ which every instance on the fixture simulates; the type drives nothing. Its
 source is the supply, as a logic gate's over a cycle of its input, or a
 driver's, where the source stands for what drives a gate, as the power switch's
 gate's source, whose window is from sleep's rise to its fall, since falling it
-takes the charge back to ground at no cost to the driver's supply (see
-"EnergyPerCycle is the energy that a window of a fixture's transient takes from
-a supply, ..." in [decisions/specs.md](decisions/specs.md#measurement-types)).
+takes the charge back to ground at no cost to the driver's supply.
 
 SwitchedCapacitorStep, unlike EnergyPerCycle, drives its fixture: the step's
 size and its times are its parameters', `swing` and `settling_time`, and its
 reading reads at those times, so it drives the plate's source, its role
 `source`, through `drive(...)`, piecewise linear, and the fixture's value of it
-is replaced (see "SwitchedCapacitorStep is a switched-capacitor stage's step up
-and down: ..." in [decisions/specs.md](decisions/specs.md#measurement-types)).
+is replaced.
 
 The comparators' types read one kind of fixture, a clocked comparator whose
 inputs a pair of sources drives, directly or through a DAC's capacitors, and
@@ -218,11 +211,10 @@ and the supply's voltage, its source's DC value. Each reads the inputs'
 difference at the clock's edge, which is the sources' where they drive the
 inputs and what a DAC's step leaves on them otherwise, and gives both outputs'
 reset levels, `reset_high` and `reset_low`, which a spec reads as its
-comparator's reset pulls them (see "The comparators' types read one kind of
-fixture, ..." in [decisions/specs.md](decisions/specs.md#measurement-types)). A
-block's own type of such a fixture calls them too, as the StrongARM's
-DecisionThreshold (`blocks/strongarm/measurements/decision_threshold.py`) reads
-its scans' decisions.
+comparator's reset pulls them. A block's own type of such a fixture calls them
+too, as the StrongARM's DecisionThreshold
+(`blocks/strongarm/measurements/decision_threshold.py`) reads its scans'
+decisions.
 
 ## A search of several stages
 
@@ -397,21 +389,18 @@ paths, so that its labels are the package's, `//blocks/ota:amplifier_swing`. Its
 module is `blocks.ota.measurements.amplifier_swing`, a namespace package, as the
 directory needs no `__init__.py`, and its proto keeps the block's package,
 `blocks.ota`. A test that holds the block's bench as a whole stays beside the
-bench (see "A block's own measurement types live in its `measurements/`, ..." in
-[decisions/specs.md](decisions/specs.md#measurement-types)). `measurement.bzl`
-and the measurement API targets are `//visibility:public`, so any package
-(including packages outside `//ledare:users`, tested in
-`//framework_tests/public_api`) may declare a type the same way.
+bench. `measurement.bzl` and the measurement API targets are
+`//visibility:public`, so any package may declare a type the same way.
 
 ```python
-load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
+load("@ledare//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
 
 proto_library(
     name = "amplifier_swing_proto",
     srcs = ["measurements/amplifier_swing.proto"],
     deps = [
-        "//ledare/quantity:quantity_proto",
-        "//ledare/spec/measurements:roles_proto",
+        "@ledare//ledare/quantity:quantity_proto",
+        "@ledare//ledare/spec/measurements:roles_proto",
     ],
 )
 
@@ -421,7 +410,7 @@ ledare_measurement(
     parameters = ":amplifier_swing_proto",
     result = ":ota_proto",
     deps = [
-        "//ledare/quantity",
+        "@ledare//ledare/quantity",
         "@pypi//numpy",
     ],
 )
@@ -456,21 +445,9 @@ It makes:
   their `if __name__ == "__main__":`. It trusts external repositories and
   Ledare's framework, and detects mistakes rather than sandboxing a type.
 
-Two tests in `ledare/spec/measurements/BUILD.bazel` hold the API's boundary at
-analysis time: `api_allowlist_test` (`allowed_dependencies_test` in
-`ledare/dependency_test.bzl`, with its `expected = True` self-test
-`api_allowlist_found_test` asserting exact `expected_disallowed` reporting)
-holds that every main-repository target in the transitive closure of
-`:measurements`, `:analysis` and `:harness_library` is a `proto_library` or
-`py_proto_library`, in the exact packages `ledare/spec/measurements` or
-`ledare/quantity` (never a subpackage), or one of the explicitly listed
-build-tooling targets (`//tools/buffa:codegen`, `//tools/proto:binary_proto`);
-beside it, `programs_spec_test` holds that `:measurements` and Ledare's 16
-library programs carry no files owned by `//ledare/spec`,
-`//ledare/spec:conditions`, `//ledare/pdk`, `//ledare/circuit`,
-`//ledare/schematic`, `//ledare/schematic:parts` or two named simulator targets
-(`//ledare/sim:kernel_lib`, `//ledare/sim:rawfile`), nor files under
-`ledare/schematic/` or `ledare/spec/measurements/framework/`.
+The public measurement API targets (`:measurements`, `:analysis`, and
+`:harness_library`) are kept strictly decoupled from Ledare's internal spec,
+PDK, circuit, schematic, and simulator packages.
 
 ## The program
 
@@ -487,8 +464,8 @@ amplifier_swing --requests=<file> --responses=<file>
   runner with top-module nets, ground, voltage sources and resolved probes), and
   its response the simulations planned as data (`Planned.plans`), compiling
   nothing, and of a search its state. The framework's deck compiler
-  (`//ledare/spec/measurements/framework:compile_rust`, compile_main.rs, and its
-  PyO3 extension `:compile_extension` / `compile_rust.py` for sweeps and
+  (`@ledare//ledare/spec/measurements/framework:compile_rust`, compile_main.rs,
+  and its PyO3 extension `:compile_extension` / `compile_rust.py` for sweeps and
   `measured.py`, sharing `compile_protocol.rs` over the crate
   ledare/sim/compile) compiles those plans (`--plans`) against the runner's
   separate `CompileInputs` file (`--inputs`, holding the PDK, full `Fixture`s
@@ -528,7 +505,7 @@ compiled = compile_responses(compile_inputs, plans)
 ```
 
 and
-`bazel run //ledare/spec/measurements:harness -- --program=<path> --requests=<file>`
+`bazel run @ledare//ledare/spec/measurements:harness -- --program=<path> --requests=<file>`
 prints the responses to a file of requests; `framework/measured.py` measures an
 instance through its program, planned, compiled through the deck compiler's
 `compile_responses`, simulated, of a search advanced stage by stage, and
@@ -550,7 +527,4 @@ a search's through its advances. `data_run.call` picks a test's one call at a
 condition, and `data_run.measured` gives its result, as the current DAC's bench
 tests and its characterization do, and the mirror bank's bench test
 (blocks/current_dac/bench_calls.py,
-blocks/mirror_bank/mirror_bank_bench_test.py;
-[decisions/specs.md](decisions/specs.md#the-runner), "A block's test or script
-that measures beyond its spec runs its bench's instances as its spec's tests
-call them, ...").
+blocks/mirror_bank/mirror_bank_bench_test.py).

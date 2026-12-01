@@ -13,9 +13,7 @@ block's. The script declares its rows, places them once, reads the placed rows
 and the PDK's rules, and states its routing on them; the framework's drawing
 step lowers it, as it lowers a stick diagram's ([lowering.md](lowering.md) says
 what the lowering does with the IR). Its program is a function, `def layout():`,
-which the host calls. This guide says how to write one. Why scripts are as they
-are is in
-[decisions/routing.md, Procedural layouts](decisions/routing.md#procedural-layouts).
+which the host calls. This guide says how to write one.
 
 ## When a layout is a script
 
@@ -66,12 +64,12 @@ to both its actions. The build gathers the descriptor set of the protos of the
 block's code (`name_parameters_descriptors`), by which the host reads the
 parameters, so the BUILD names the script alone. A variant of the block
 (`ledare_variant`) draws with the block's script at its own parameters.
-`//ledare/tests/script_layout_test:drawn` is Ledare's own fixture: a matched
-pair over its tap, on both PDKs, with a variant, a parent drawn from its stick
-diagram that places it as a row of cells, `placing`, two parents drawn from
-their own scripts, `paired`, which places it twice as a mirrored row of cells,
-and `stacked`, which stands two of its variant that abuts, `drawn_abutting`, one
-above the other, their pins meeting, and a sweep.
+`@ledare//ledare/tests/script_layout_test:drawn` is Ledare's own fixture: a
+matched pair over its tap, on both PDKs, with a variant, a parent drawn from its
+stick diagram that places it as a row of cells, `placing`, two parents drawn
+from their own scripts, `paired`, which places it twice as a mirrored row of
+cells, and `stacked`, which stands two of its variant that abuts,
+`drawn_abutting`, one above the other, their pins meeting, and a sweep.
 `//blocks/voltage_divider:voltage_divider_procedural` is a block's: its units on
 a row of resistors, joined by a choice of the PDK's, a chain of any length.
 `//blocks/double_tail:double_tail_procedural` is another: the construction that
@@ -79,9 +77,7 @@ the double tail's pictures were drawn from, whose routes depend on the sizes.
 Each is a block of its own over another block's schematic, spec and parameters'
 message (`schematic = "double_tail.schi"`, with the double tail's code without
 its layout's in its `deps`), as a procedural layout beside a block's diagram is,
-a block's layout being one kind
-([decisions/blocks.md](decisions/blocks.md#strongarm-and-double-tail), "The
-double tail's procedural layout is a block of its own, ...").
+a block's layout being one kind.
 
 ## Its program
 
@@ -158,11 +154,7 @@ its check warns of a `/` between ints: write `float(a) / b` for a true division,
 or `a // b` for a floor. So a script can't list its circuit's devices, nor read
 which net each one's terminals are on: it names its rows' devices as its
 schematic names them, as a diagram does, and where the schematic makes the names
-by a rule, the script states the rule again:
-`//framework_tests/private:current_dac_bits`'s letters of the bits, which skip
-the dummy LSB's `d`, are the DAC's schematic's
-([proposals/done/expressivity_gaps.md](proposals/done/expressivity_gaps.md),
-R68).
+by a rule, the script states the rule again.
 
 ## The rows
 
@@ -202,7 +194,7 @@ terminal in the substrate or the n-well, `guard.rail` in `place_rows`' pins,
 which a script joins as it joins a row of resistors' body, and its other
 terminal a passive terminal, `guard.D0.c` of an N+ diode (the host's fixture
 `diodes_rows.stk.star`, on each PDK, and
-`//ledare/tests/script_layout_test:diode_row`, drawn through the build's
+`@ledare//ledare/tests/script_layout_test:diode_row`, drawn through the build's
 actions, its DRC and its LVS). A row of capacitor units is a script's alone
 ([Rows of capacitor units](#rows-of-capacitor-units)). **The rows are placed
 once:** `place_rows` places them by the rows' own placement, with the inputs
@@ -281,11 +273,11 @@ may be a list of the row's cells instead, left to right, each an instance's
 name, a subcell or a subcell's call ([Subcells](#subcells)), and `"|"` the axis
 of a row of the schematic's instances: `["XP", "|", "XN"]` writes what
 `"XP | XN"` does (`cells_list.stk.star`), as
-`//ledare/tests/script_layout_test`'s `paired_list` draws `paired`'s row. The
-block's BUILD names the blocks in `children`, and the build gives each child's
-cells to both the script's actions; an instance that the schematic lacks, or
-that a row of cells declared before places, is refused at the call. The parent
-fixture `paired` places `drawn` twice, X1 mirrored:
+`@ledare//ledare/tests/script_layout_test`'s `paired_list` draws `paired`'s row.
+The block's BUILD names the blocks in `children`, and the build gives each
+child's cells to both the script's actions; an instance that the schematic
+lacks, or that a row of cells declared before places, is refused at the call.
+The parent fixture `paired` places `drawn` twice, X1 mirrored:
 
 ```python
 place_rows([cells("pair", "X1 | X2", mirrored = ["X1"])])
@@ -312,22 +304,23 @@ own, and a second continuation from one terminal is refused at its call. Each
 piece that continues a cell's rail is a pin of its own, `export(net, piece)`, as
 a diagram's wire pins each, of a rail that a quarter turn stands upright too:
 the rail is its child's metal, which no pin of the block's covers, so `parts`
-refuses a cell's pin (`tapping_script` in //ledare/tests/stick_block_test). A
-tap row's rail, the block's own metal, and its pieces are one pin where
-`export(net, piece, parts = [end, ...])` names them, the rectangle that they
-cover (drawing/railed.stk.star). `gate` refuses a row of cells, which has no
-gate straps. A cell's pin enters the graph with the first thing that meets it,
-so one that nothing meets and no `export` passes is refused after the run, and
-one that only `export` passes is no node that an order can name: an order names
-its support, `support(pin)`, the pin's terminal as the rows place it, as Stick's
-expansion orders a column against a cell's pin ([Holds](#holds)). `export` of a
-cell's pin passes it through as the block's pin of its net's port, as a
-diagram's `pass_through` does: the drawing draws a copy of the pin's metal,
-pinned as the port, where the rows stand once the graph is lowered; of a port
-that the schematic places at an edge, only the pins that reach that edge of the
-drawn cell, where one does, as `stacked` passes `q`'s four pins and the drawing
-pins X1's two, at the top edge. `paired` lands each net's pins on m4, X2's
-routes the image of X1's, and passes each child's ground pin through:
+refuses a cell's pin (`tapping_script` in
+@ledare//ledare/tests/stick_block_test). A tap row's rail, the block's own
+metal, and its pieces are one pin where `export(net, piece, parts = [end, ...])`
+names them, the rectangle that they cover (drawing/railed.stk.star). `gate`
+refuses a row of cells, which has no gate straps. A cell's pin enters the graph
+with the first thing that meets it, so one that nothing meets and no `export`
+passes is refused after the run, and one that only `export` passes is no node
+that an order can name: an order names its support, `support(pin)`, the pin's
+terminal as the rows place it, as Stick's expansion orders a column against a
+cell's pin ([Holds](#holds)). `export` of a cell's pin passes it through as the
+block's pin of its net's port, as a diagram's `pass_through` does: the drawing
+draws a copy of the pin's metal, pinned as the port, where the rows stand once
+the graph is lowered; of a port that the schematic places at an edge, only the
+pins that reach that edge of the drawn cell, where one does, as `stacked` passes
+`q`'s four pins and the drawing pins X1's two, at the top edge. `paired` lands
+each net's pins on m4, X2's routes the image of X1's, and passes each child's
+ground pin through:
 
 ```python
 lands = [land("%s_land%d" % (net, i), pin, top = "m4") for i, pin in enumerate(left)]
@@ -376,17 +369,16 @@ place_rows([comparator, arrays], gaps = [exact_gap("comparator", "arrays", 0)])
 ```
 
 A script writes what a diagram's expansion writes of these
-(`//ledare/layout/stick:procedural_comparisons_test` holds `cells_dac` to a
-diagram of the same rows, its pins passed through, meets, fill's exclusions and
-graph), so the drawing places and draws them as a diagram's. A row of cells may
-place a part of the block's own layout instead, drawn apart: a subcell (below).
+(`@ledare//ledare/layout/stick:procedural_comparisons_test` holds `cells_dac` to
+a diagram of the same rows, its pins passed through, meets, fill's exclusions
+and graph), so the drawing places and draws them as a diagram's. A row of cells
+may place a part of the block's own layout instead, drawn apart: a subcell
+(below).
 
 ## Rows of capacitor units
 
 An array of capacitor units is drawn as rows of units, which a script computes
-and no diagram writes yet
-([decisions/routing.md, Procedural layouts](decisions/routing.md#procedural-layouts),
-"A row of capacitor units is a script's word, ..."):
+and no diagram writes yet:
 `capacitor_units(name, pattern, legs = "down", turned = {...})` draws one unit
 of the capacitor named at each place of `pattern`, `-` at an empty place, each a
 top plate on a bottom plate of its own with a leg of the bottom plate's metal on
@@ -420,8 +412,8 @@ would hold that space, metal by metal, through things that stand on the plates'
 metal: it refuses the chain, and the script orders the via, or its segment, next
 to the bound too. A via at a foot, and an access or a collector of one, are
 refused at their calls. The fixture's script,
-//ledare/tests/capacitor_units_test's `units.stk.star`, gives each piece of each
-track an order of its own, and the tracks one together, abridged:
+@ledare//ledare/tests/capacitor_units_test's `units.stk.star`, gives each piece
+of each track an order of its own, and the tracks one together, abridged:
 
 ```python
 upper = capacitor_units("upper", p().upper, legs = "down")
@@ -450,8 +442,9 @@ other cells (below). Its function draws it as `layout()` draws the block: it
 declares and places its rows, routes them and exports its pins. It has no
 schematic, module or target of its own, its devices and nets being its block's,
 and it places subcells of its own as the block does, the calls a tree whose
-levels the block's `subcell_depth` bounds. `//ledare/tests/script_layout_test`'s
-`drawn_cut.stk.star` draws the fixture's pair apart, abridged:
+levels the block's `subcell_depth` bounds.
+`@ledare//ledare/tests/script_layout_test`'s `drawn_cut.stk.star` draws the
+fixture's pair apart, abridged:
 
 ```python
 def pair():
@@ -486,9 +479,9 @@ def layout():
   binds `fn` to plain values, None, a bool, an int within a signed 64 bits, a
   finite float, a str, or a list or a tuple of those that holds no list or
   tuple, and which a row of cells places, as an array places its cells, each
-  call a cut of its own. `//ledare/tests/script_layout_test`'s `sliced.stk.star`
-  draws three transistors so, `unit(i)` each, which `slice(i)` places, three
-  calls of each, the middle slice mirrored, abridged:
+  call a cut of its own. `@ledare//ledare/tests/script_layout_test`'s
+  `sliced.stk.star` draws three transistors so, `unit(i)` each, which `slice(i)`
+  places, three calls of each, the middle slice mirrored, abridged:
 
   ```python
   def unit(i):
@@ -622,11 +615,10 @@ def layout():
   and draws no member of a pair of the schematic's: the row's centring would
   move its axis off the row's, or decide silently its place against the block's
   axis, on which the pair's symmetry rests. The plan refuses one that does at
-  its row, and the rows' placement too, as it refuses a diagram's
-  (decisions/routing.md, "A row of cells places the schematic's instances as the
-  cells that their ..."). `//ledare/tests/script_layout_test`'s
-  `sliced_row.stk.star` places `sliced`'s three slices in one row, the middle
-  one mirrored, beside X3, an instance of `drawn`:
+  its row, and the rows' placement too, as it refuses a diagram's.
+  `@ledare//ledare/tests/script_layout_test`'s `sliced_row.stk.star` places
+  `sliced`'s three slices in one row, the middle one mirrored, beside X3, an
+  instance of `drawn`:
 
   ```python
   middle = subcell(slice, 1)
@@ -655,14 +647,11 @@ def layout():
   The landing needs the via's whole pad to fit on the pin, across it and along
   it: a pin a pad wide and a pad long, as a subcell whose pins a placer lands on
   draws them, and no pin narrower, however long, as sky130A's m3 at its least
-  width, 300 nm, under a via3's pad 320 nm across.
-  `//framework_tests/private:current_dac_bits` lands on each slice's pins of the
-  outputs, the ground and ibias from m4, rises on m4, and joins each net's
-  risers by a track on m3 above the slices, ordered between the row of cells'
-  bound and its own rows'. A column on a pin's own layer, which goes on from the
-  pin, leaves the row only where the pin reaches the row's edge, the box of its
-  cells ([stick_format.md, Rows of cells](stick_format.md#rows-of-cells)), which
-  a subcell shorter than the row's tallest doesn't reach.
+  width, 300 nm, under a via3's pad 320 nm across. A column on a pin's own
+  layer, which goes on from the pin, leaves the row only where the pin reaches
+  the row's edge, the box of its cells
+  ([stick_format.md, Rows of cells](stick_format.md#rows-of-cells)), which a
+  subcell shorter than the row's tallest doesn't reach.
 
 The host draws a script with subcells in three modes (ledare/layout/procedural/
 script_layout.rs), each writing what Stick's chain writes of a diagram's, so
@@ -703,9 +692,7 @@ ledare_block(
 A placing deeper than that is refused at the `cells` call, naming the depth that
 the block needs. The build draws each variant on each process as it draws a
 diagram's subcells, the host in place of Stick's front end and of each subcell's
-rows and expansion ([layout.md, Subcells](layout.md#subcells);
-decisions/routing.md, "A diagram's subcells are drawn by chains of their own,
-..."):
+rows and expansion ([layout.md, Subcells](layout.md#subcells)):
 
 1. **the plan**, an action of its own, `script_layout --plan --parts`, which
    writes each subcell's part at its level,
@@ -733,8 +720,8 @@ script's call tree may follow from its parameters, as `drawn_nested_flat`'s
 does, which places no subcell, and whose levels draw nothing. A subcell's steps
 name it by its cut's name, `the procedural layout's subcell pair`,
 `... subcell slice(1)`. A script without subcells plans none, and its levels
-draw nothing. `//ledare/tests/script_layout_test`'s fixtures are drawn so on
-both PDKs, through DRC, LVS, sign-off and the symmetry test: `drawn_cut`,
+draw nothing. `@ledare//ledare/tests/script_layout_test`'s fixtures are drawn so
+on both PDKs, through DRC, LVS, sign-off and the symmetry test: `drawn_cut`,
 drawn's pair drawn apart and placed mirrored; `drawn_turned`, the same subcell
 turned a half, `turned = {"pair": 180}`, as a subcell that draws a pair turns a
 half or not at all; `quarter`, a transistor's subcell turned 90, as one that
@@ -755,14 +742,15 @@ the block's reference gives, and each fixture's `_goldens_alike_test` holds its
 drawing there to its build's; `subcells_test` draws `drawn_cut` and
 `drawn_nested` at `drawn`'s schematic and holds the refusal of a depth too
 small. The host's fixtures `subcells_*` hold each plan and each refusal
-(`//ledare/layout/procedural:fixtures_test`), `subcells_nested_calls` a call's
-part with its arguments, the refusals of a call those of `subcells_call_*`,
-`subcells_row` three calls in one row, and `subcells_row_*` the refusals of a
-row's list, of a subcell with an axis and of one that draws a pair's member
-among other cells; and `//ledare/layout/stick:procedural_comparisons_test` holds
-a script's subcell, `subcells_tail`, to a diagram's: the same parts, byte for
-byte, though each reads the cut by its own rule, and the subcell's rows declared
-and placed alike.
+(`@ledare//ledare/layout/procedural:fixtures_test`), `subcells_nested_calls` a
+call's part with its arguments, the refusals of a call those of
+`subcells_call_*`, `subcells_row` three calls in one row, and `subcells_row_*`
+the refusals of a row's list, of a subcell with an axis and of one that draws a
+pair's member among other cells; and
+`@ledare//ledare/layout/stick:procedural_comparisons_test` holds a script's
+subcell, `subcells_tail`, to a diagram's: the same parts, byte for byte, though
+each reads the cut by its own rule, and the subcell's rows declared and placed
+alike.
 
 A block's parameters' single cuts of nets whole are stated in every drawing, the
 block's own and each subcell's, as each holds its own cuts of those nets. One
@@ -925,22 +913,22 @@ its ties by:
 
 - **A record is a dict,** and a function that gives a few things gives a tuple.
 
-`//ledare/layout/stick:procedural_comparisons_test` holds what `correspondence`,
-`on`, `landing` and frames write to what Stick's expansion writes of its own
-fixtures, each script beside the fixture itself, naming each thing as the
-expansion names it, `~` standing for its `/`, which a script's names don't hold,
-and making it in the order in which the expansion writes it, the graph's lists
-compared in their order, but for the nodes of cells' pins, which enter a
-script's graph with what first meets them, and the statements' names, each
-format's text; and the unpaired pins and the frames: two facing gate straps on
-one via (`gates_facing.stk`), the same under a `mirror_x` that pairs that via
-and the column's with themselves (`gates_facing_mirrored.stk`), a column landed
-between two vias of a row of cells' wire (`cells_landing_straddle_wide.stk`), a
-correspondence of a part of a lone cell's pins, which lists the rest
-(`cells_layers.stk`), two frames side by side under a `mirror_y` of one
-(`frames_mirror_y.stk`), and a matched group in two frames, refused in the same
-words where the gap between them is derived and taken where it is pinned
-(`centroids_frames_derived.stk`, `centroids_frames_pinned.stk`), in
+`@ledare//ledare/layout/stick:procedural_comparisons_test` holds what
+`correspondence`, `on`, `landing` and frames write to what Stick's expansion
+writes of its own fixtures, each script beside the fixture itself, naming each
+thing as the expansion names it, `~` standing for its `/`, which a script's
+names don't hold, and making it in the order in which the expansion writes it,
+the graph's lists compared in their order, but for the nodes of cells' pins,
+which enter a script's graph with what first meets them, and the statements'
+names, each format's text; and the unpaired pins and the frames: two facing gate
+straps on one via (`gates_facing.stk`), the same under a `mirror_x` that pairs
+that via and the column's with themselves (`gates_facing_mirrored.stk`), a
+column landed between two vias of a row of cells' wire
+(`cells_landing_straddle_wide.stk`), a correspondence of a part of a lone cell's
+pins, which lists the rest (`cells_layers.stk`), two frames side by side under a
+`mirror_y` of one (`frames_mirror_y.stk`), and a matched group in two frames,
+refused in the same words where the gap between them is derived and taken where
+it is pinned (`centroids_frames_derived.stk`, `centroids_frames_pinned.stk`), in
 procedural_comparisons/fixtures/. The procedural package's script_test draws
 facing gate straps on one via, and a column landed between it and a via left of
 the rows that a self-pair holds on the axis, where it stands left of it without
@@ -1033,10 +1021,10 @@ each, as it states the graph:
   terminal at a cell's pin that nothing meets is refused after the run, saying
   so. A tap row's rail has no support, `rail_bound` standing for it.
 
-`//ledare/layout/stick:procedural_comparisons_test` holds the withins and the
-orders against supports that `holds.stk.star` and `gaps_and_pads.stk.star` write
-to those that Stick's expansion writes of a diagram of the same columns, straps
-and statement, field by field; //ledare/tests/stick_block_test's
+`@ledare//ledare/layout/stick:procedural_comparisons_test` holds the withins and
+the orders against supports that `holds.stk.star` and `gaps_and_pads.stk.star`
+write to those that Stick's expansion writes of a diagram of the same columns,
+straps and statement, field by field; @ledare//ledare/tests/stick_block_test's
 `over_precise_script` holds its columns of a and n within X1's row, and draws
 what its diagram, `over_precise`, draws.
 
@@ -1215,16 +1203,17 @@ block's.
 
 ## Formatting
 
-`bazel run //:format` formats a `.stk.star` file with Buildifier, as every
-`.star` file, and `bazel run //:format.check` holds it to that form and to
-Buildifier's lint at every warning, as a schematic script
-([schematic_scripts.md](schematic_scripts.md#formatting)). The lint asks a
-public function's docstring for `Args:` and `Returns:`, so a script's functions
-are private, `_drain`, each docstring opening with a summary line. `layout`,
-public by the host's name, takes and returns nothing, and its docstring, which
-the lint asks of it where it holds more than a few statements, is a summary
-line; so is a subcell's, which may be public as `layout` is, `pair`, its name
-the subcell's.
+In a Ledare checkout (or a project configured with `ledare_format` from
+`@ledare//ledare/format:defs.bzl`), `bazel run //:format` formats a `.stk.star`
+file with Buildifier, as every `.star` file, and `bazel run //:format.check`
+holds it to that form and to Buildifier's lint at every warning, as a schematic
+script ([schematic_scripts.md](schematic_scripts.md#formatting)). The lint asks
+a public function's docstring for `Args:` and `Returns:`, so a script's
+functions are private, `_drain`, each docstring opening with a summary line.
+`layout`, public by the host's name, takes and returns nothing, and its
+docstring, which the lint asks of it where it holds more than a few statements,
+is a summary line; so is a subcell's, which may be public as `layout` is,
+`pair`, its name the subcell's.
 
 ## Starlark is not Python
 

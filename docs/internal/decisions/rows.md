@@ -12,12 +12,12 @@ of capacitor units, and dummies. Native rows' gaps, the other passive rows, rows
 of cells and frames, and the routing on rows, are in [routing.md](routing.md).
 The automatic rows engine, which routed rows from a plan of its decisions, was
 deleted in commit 6e86266a7; git keeps its decisions. Mentions of layout.md mean
-the usage guide, [../layout.md](../layout.md).
+the usage guide, [../layout.md](../../layout.md).
 
 For a placement change, scan [Rows](#rows) for applicable entries. For a test
 change, also check [Tests](#tests).
-[Before changing Ledare](../../AGENTS.md#before-changing-ledare) explains how to
-select entries and follow references.
+[Before changing Ledare](../../../AGENTS.md#before-changing-ledare) explains how
+to select entries and follow references.
 
 ## Rows
 
@@ -1372,7 +1372,7 @@ without Python would write them again).
 comparisons in integers where they are whole nm, and the tap distance in floats
 of IEEE's correctly rounded operations, in an order that the code states.** The
 placement is ported to Rust and held to Python's answers
-([proposals/done/rows_in_rust.md](../proposals/done/rows_in_rust.md),
+([proposals/done/rows_in_rust.md](../../proposals/done/rows_in_rust.md),
 "Exactness"), so its Python uses only what Rust computes alike. A distance
 compared with a length compares squares (`Rect.squared_distance`), exact at any
 length, where the float's square root rounds to a length that it is short of

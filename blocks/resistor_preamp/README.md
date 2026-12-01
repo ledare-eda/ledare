@@ -33,7 +33,7 @@ whose `resistor_preamp` is the generator that the layout and the tests import.
 
 The plain mirror, M5 diode-connected without M6 and M7, was the parameter
 `replica_bias: false`, which the bias sweep compared with the replica
-([decisions/blocks.md](../../docs/decisions/blocks.md), "The SKY130
+([decisions/blocks.md](../../docs/internal/decisions/blocks.md), "The SKY130
 resistor-load preamplifier uses an input-pair replica to bias its tail"). The
 parameter went with the rows engine's layout, as the routing picture drew the
 replica's rows, and the stick diagram draws them (see "Layout").
@@ -695,8 +695,9 @@ or qualified, and this relaxation changes no load geometry or current listing.
 `BUILD.bazel` retains the two loads' listing for `preferred_resistor_currents`,
 at most 3.9 of it, with that reason, as the user decided
 ([proposals/done/signoff.md](../../docs/proposals/done/signoff.md), decision 17;
-[decisions/blocks.md](../../docs/decisions/blocks.md), "The resistor-load
-preamplifier lists its loads for SKY130's preferred 100 µA per µm ...").
+[decisions/blocks.md](../../docs/internal/decisions/blocks.md), "The
+resistor-load preamplifier lists its loads for SKY130's preferred 100 µA per µm
+...").
 
 ## Reproducing comparisons
 
@@ -706,7 +707,7 @@ compared it, under the rows engine's layout, with a plain mirror
 row (`tail_rows: 1`). The plain mirror lost too much of the tail's current at
 the low input common mode, particularly at sf, -40 °C and 0.9 of the supply,
 which the replica corrects
-([decisions/blocks.md](../../docs/decisions/blocks.md), "The SKY130
+([decisions/blocks.md](../../docs/internal/decisions/blocks.md), "The SKY130
 resistor-load preamplifier uses an input-pair replica to bias its tail"); the
 sweep's figures weren't kept. Those fields went with that layout, and the sweep
 now compares the selected circuit with the longer bias devices alone, 16/1 µm

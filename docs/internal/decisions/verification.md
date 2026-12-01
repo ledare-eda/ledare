@@ -18,8 +18,8 @@ the routing over resistors.
 For a new or changed layout check, also scan
 [Reports and their tests](#reports-and-their-tests) for the applicable report,
 exception and test contracts.
-[Before changing Ledare](../../AGENTS.md#before-changing-ledare) explains how to
-select entries and follow references.
+[Before changing Ledare](../../../AGENTS.md#before-changing-ledare) explains how
+to select entries and follow references.
 
 ## Reports and their tests
 
@@ -2158,7 +2158,7 @@ the mobility back to the unstressed one, so that KU0 moved nothing
 to BSIM4's form). The current mirror's mean ratio after layout on sky130A moved
 by −5.8 %, from 2.025 to 1.908, as matching.md's probe measured; what it moved
 of every block is in
-[diffusion_stress.md](../proposals/done/diffusion_stress.md). *Rejected:*
+[diffusion_stress.md](../../proposals/done/diffusion_stress.md). *Rejected:*
 fingers.py's measure in the extraction's program (it would carry the cells'
 code, "LVS's program runs Magic and netgen alone, ..."); BSIM4's form for
 several fingers, `nf` with `sd` (Magic's devices are fingers); the run stopping
@@ -2608,7 +2608,7 @@ own module, the symmetry test compares its members by the electrical properties
 that the group declares (proposals/done/matching.md, "From the extracted
 parasitics"; `moderate_match` asks for the same drops by default, and
 `precise_match` for the same coupling too;
-[intents.md](../intents.md#matching-helpers-and-overrides)), also in a block
+[intents.md](../../intents.md#matching-helpers-and-overrides)), also in a block
 without pairs, where it used to compare nothing (the current mirror). It
 compares two members on each net that they share, every member's gate or one of
 every member's source and drain. The same drops (`WIRING_DROP_MATCH`): each
@@ -7989,8 +7989,8 @@ estimates.md's decision 10 decides of a reader that Ledare lacks).
 
 - **The guidelines with a figure that the sign-off checks don't hold yet**:
   SKY130's preferred 100 µA per µm of a resistor's width.
-  [proposals/done/signoff.md](../proposals/done/signoff.md)'s step 8b-3 builds
-  it, as decided.
+  [proposals/done/signoff.md](../../proposals/done/signoff.md)'s step 8b-3
+  builds it, as decided.
 - **Extracting large hierarchies cell by cell**, for blocks of blocks too large
   to extract flat (see "Post-layout netlists of hierarchical layouts are
   extracted flat").

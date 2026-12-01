@@ -23,9 +23,9 @@ measured, and the comparators' choice of their plain pairs over their quads
 among it. Step 1, the fingers recognised in the drawn cell, is matching.md's
 step 2 (`ledare/layout/fingers.py`). It takes up the gradient model that
 [matching.md](matching.md#not-yet-at-all) leaves for later. The decisions are in
-[decisions/](../../decisions): "Gradients across a block are conditions of its
-spec, which measures what changes per unit of gradient" and the entries after it
-in specs.md; "An extracted netlist says where each transistor is" in
+[decisions/](../../internal/decisions): "Gradients across a block are conditions
+of its spec, which measures what changes per unit of gradient" and the entries
+after it in specs.md; "An extracted netlist says where each transistor is" in
 verification.md; and "A clocked comparator's offset under a gradient is found
 from where its regeneration starts" and "The comparators keep their plain input
 pairs, which their parameter files state" in blocks.md. The measurements below,

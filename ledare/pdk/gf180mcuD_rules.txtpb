@@ -1697,12 +1697,12 @@ rules {
     }
     technique { answer: "Has: as a" }
     check {
-      answer: "Has: `hot_carriers`, a stated device at the least length held as a, a finding of its own (G21; [verification.md](../decisions/verification.md#the-hot-carrier-check))"
+      answer: "Has: `hot_carriers`, a stated device at the least length held as a, a finding of its own (G21; [verification.md](../internal/decisions/verification.md#the-hot-carrier-check))"
       refs { check: "hot_carriers" }
     }
     outcome { answer: "No: as a" }
   }
-  source_sha256: "75f1e45d124d7002f9819a4ffe73858f31d8573e2abc387948f930fda5f61628"
+  source_sha256: "26e72de3d9a9b7ca2bcd5c95c70b7f07fc5a327548611409aaf009add0415e03"
 }
 rules {
   id: "14.1.4.1 c"

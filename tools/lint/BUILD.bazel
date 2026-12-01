@@ -145,6 +145,7 @@ py_binary(
 markdown_links(
     name = "markdown_links",
     srcs = ["@markdown_sources//:files"],
+    enforce_ledare_public_docs = True,
     paths = PATHS,
 )
 

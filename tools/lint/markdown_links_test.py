@@ -196,6 +196,121 @@ class MarkdownLinksTest(unittest.TestCase):
         self.assertIn("README.md:7: 'missing.png': target 'missing.png'", errors[3])
         self.assertIn("'../outside.md'", errors[4])
 
+    def test_public_docs_cannot_link_to_internal_targets(self) -> None:
+        sources = {
+            "docs/guide.md": (
+                "# Guide\n\n"
+                "[ok doc](other.md)\n"
+                "[ok block](../blocks/inverter/README.md)\n"
+                "[ok src](../ledare/sweep/sweep.proto)\n"
+                "[bad internal](internal/decisions.md)\n"
+                "[bad internal dir](internal)\n"
+                "[bad proposal](proposals/foo.md)\n"
+                "[bad agents](../AGENTS.md)\n"
+                "[bad tests](../framework_tests/README.md)\n"
+                "[bad tools](../tools/lint/BUILD.bazel)\n"
+                "[bad root internal](/docs/internal/decisions.md)\n"
+                "[bad root agents](/AGENTS.md)\n"
+                "[bad norm dir](./internal/.)\n"
+                "[bad norm parent](../docs/proposals/)\n"
+                "[bad github blob](https://github.com/ledare-eda/ledare/blob/main/docs/internal/decisions.md#required-decisions)\n"
+                "[bad github tree](https://github.com/ledare-eda/ledare/tree/main/docs/proposals)\n"
+                "[bad github blame](https://github.com/ledare-eda/ledare/blame/main/docs/internal/decisions.md)\n"
+                "[bad github commits](https://github.com/ledare-eda/ledare/commits/main/AGENTS.md)\n"
+                "[bad raw agents](https://raw.githubusercontent.com/ledare-eda/ledare/main/AGENTS.md)\n"
+                "[bad scheme-relative](//github.com/ledare-eda/ledare/blob/main/docs/internal/decisions.md)\n"
+                "[bad slashed ref github](https://github.com/ledare-eda/ledare/blob/t3/split-internal-public-docs/docs/internal/decisions.md)\n"
+                "[bad slashed ref raw](https://raw.githubusercontent.com/ledare-eda/ledare/t3/split-internal-public-docs/AGENTS.md)\n"
+                "[bad tools ref internal](https://github.com/ledare-eda/ledare/blob/feature/tools/docs/internal/decisions.md)\n"
+                "[bad sha retired tools](https://github.com/ledare-eda/ledare/blob/0123456789abcdef0123456789abcdef01234567/tools/blocks/retired.md)\n"
+                "[bad main retired tools](https://github.com/ledare-eda/ledare/blob/main/tools/blocks/retired.md)\n"
+                "[bad slashed ref retired tools](https://github.com/ledare-eda/ledare/blob/t3/split-internal-public-docs/tools/blocks/retired.md)\n"
+                "[bad short sha tools readme](https://github.com/ledare-eda/ledare/blob/27a2d9148/tools/magic/README.md)\n"
+                "[bad short sha tools existing public suffix](https://github.com/ledare-eda/ledare/blob/27a2d9148/tools/blocks/inverter/README.md)\n"
+                "[ok github public](https://github.com/ledare-eda/ledare/blob/main/docs/other.md)\n"
+                "[ok sha public nested agents](https://github.com/ledare-eda/ledare/blob/0123456789abcdef0123456789abcdef01234567/blocks/new/AGENTS.md)\n"
+                "[ok main public nested agents](https://github.com/ledare-eda/ledare/blob/main/blocks/new/AGENTS.md)\n"
+                "[ok branch public nested agents](https://github.com/ledare-eda/ledare/blob/feature/x/blocks/new/AGENTS.md)\n"
+                "[ok slashed ref public](https://github.com/ledare-eda/ledare/blob/t3/split-internal-public-docs/docs/other.md)\n"
+                "[ok tools ref public existing](https://github.com/ledare-eda/ledare/blob/feature/tools/docs/other.md)\n"
+                "[ok raw tools ref public](https://raw.githubusercontent.com/ledare-eda/ledare/refs/heads/feature/tools/docs/other.md)\n"
+                "[ok external](https://example.org/docs/internal/decisions.md)\n"
+            ),
+            "docs/guides/nested.md": (
+                "# Nested\n\n"
+                "[ok sibling](../other.md)\n"
+                "[bad nested internal](../internal/decisions.md)\n"
+                "[bad nested root](/framework_tests/README.md)\n"
+            ),
+            "docs/other.md": "# Other\n",
+            "docs/internal/decisions.md": (
+                "# Decisions\n\n"
+                "[ok public](../guide.md)\n"
+                "[ok proposal](../proposals/foo.md)\n"
+                "[ok agents](../../AGENTS.md)\n"
+                "[ok tests](../../framework_tests/README.md)\n"
+                "[ok hosted](https://github.com/ledare-eda/ledare/blob/main/docs/internal/decisions.md)\n"
+            ),
+            "docs/proposals/foo.md": (
+                "# Proposal\n\n[ok internal](../internal/decisions.md)\n"
+            ),
+            "AGENTS.md": "# Agents\n\n[ok internal](docs/internal/decisions.md)\n",
+            "blocks/inverter/README.md": "# Inverter\n",
+            "framework_tests/README.md": "# Tests\n",
+        }
+        documents = {name: markdown_links.parse(text) for name, text in sources.items()}
+        paths = {
+            *sources,
+            "README.md",
+            "docs/internal",
+            "docs/proposals",
+            "ledare/sweep/sweep.proto",
+            "tools/lint/BUILD.bazel",
+        }
+        # Default (for downstream projects): Ledare-specific boundary is off.
+        self.assertEqual(markdown_links.problems(documents, paths), [])
+
+        errors = markdown_links.problems(
+            documents,
+            paths,
+            enforce_ledare_public_docs=True,
+        )
+        self.assertEqual(len(errors), 26)
+        for error, expected in zip(
+            errors,
+            (
+                "docs/internal/decisions.md",
+                "docs/internal",
+                "docs/proposals/foo.md",
+                "AGENTS.md",
+                "framework_tests/README.md",
+                "tools/lint/BUILD.bazel",
+                "docs/internal/decisions.md",
+                "AGENTS.md",
+                "docs/internal",
+                "docs/proposals",
+                "docs/internal/decisions.md",
+                "docs/proposals",
+                "docs/internal/decisions.md",
+                "AGENTS.md",
+                "AGENTS.md",
+                "docs/internal/decisions.md",
+                "docs/internal/decisions.md",
+                "AGENTS.md",
+                "docs/internal/decisions.md",
+                "tools/blocks/retired.md",
+                "tools/blocks/retired.md",
+                "tools/blocks/retired.md",
+                "tools/magic/README.md",
+                "tools/blocks/inverter/README.md",
+                "docs/internal/decisions.md",
+                "framework_tests/README.md",
+            ),
+            strict=True,
+        ):
+            self.assertIn("may not link to internal target", error)
+            self.assertIn(expected, error)
+
     def test_report_and_action_parameter_file(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

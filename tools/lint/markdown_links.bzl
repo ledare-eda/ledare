@@ -7,6 +7,8 @@ def _markdown_links_impl(ctx):
     report = ctx.actions.declare_file(ctx.label.name + ".out")
     args = ctx.actions.args()
     args.add("--out", report)
+    if ctx.attr.enforce_ledare_public_docs:
+        args.add("--enforce-ledare-public-docs")
     if ctx.files.srcs:
         args.add("--source-root", ctx.files.srcs[0].owner.workspace_root)
     for path in ctx.attr.paths:
@@ -30,6 +32,7 @@ def _markdown_links_impl(ctx):
 markdown_links = rule(
     implementation = _markdown_links_impl,
     attrs = {
+        "enforce_ledare_public_docs": attr.bool(default = False),
         "paths": attr.string_list(mandatory = True),
         "srcs": attr.label_list(allow_files = [".md"]),
         "_checker": attr.label(

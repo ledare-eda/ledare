@@ -5,8 +5,8 @@
 `stick_search`) on a block with a diagram here, in every declared variant of the
 block that its diagram is of, with the variants' files and the draw program
 (stick_draw_report.py), which the search's crate, depending on no block,
-takes as arguments (proposals/done/stick_blocks.md, step 6b; stick_format.md,
-"Searching for a better track order").
+takes as arguments (proposals/done/stick_blocks.md, step 6b;
+docs/internal/layout.md, "Searching for a better track order").
 
     bazel run //framework_tests/private:stick_search -- --block=strongarm \\
         --output=DIR [--for=PDK] [--allow-loss=PERCENT] [--singles=none] \\

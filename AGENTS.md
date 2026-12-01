@@ -5,6 +5,21 @@ SPDX-License-Identifier: Apache-2.0
 
 # Coding agent instructions
 
+This file covers working inside the Ledare repository itself. For designing,
+simulating, laying out and verifying blocks with Ledare (the shared rules for
+all Ledare users, including block work in this repository), also read
+[docs/agents.md](docs/agents.md).
+
+## Documentation split
+
+- `docs/` (excluding `docs/internal/` and `docs/proposals/`) holds public-facing
+  documentation for people and agents *using* Ledare, exported via
+  `@ledare//docs:public_docs` and `@ledare//docs:agents_md`. Public docs must
+  not link to `docs/internal/`, `docs/proposals/`, this `AGENTS.md`,
+  `framework_tests/`, or `tools/` (enforced by `//tools/lint:markdown_links`).
+- `docs/internal/` and `docs/proposals/` hold internal documentation (design
+  decisions, internals, and proposals) for working on Ledare itself.
+
 ## Licensing
 
 Do not copy, adapt, transcribe, or otherwise incorporate external code anywhere
@@ -12,21 +27,23 @@ outside `third_party/`. Preserve upstream attribution and license terms when
 adding code there. See [Licensing](LICENSING.md) and prefer non-code formats
 that support SPDX headers per the [SPDX policy](tools/lint/spdx_policy.bzl).
 Before incorporating external code, read the
-[decision on third-party translations](docs/decisions.md#third-party-translations).
+[decision on third-party translations](docs/internal/decisions.md#third-party-translations).
 
 ## Before changing Ledare
 
 For edits to Ledare's implementation, blocks, or the docs that define their
 behavior, read [Start here](docs/concepts.md#start-here) and
-[Required decisions](docs/decisions.md#required-decisions).
+[Required decisions](docs/internal/decisions.md#required-decisions).
 
-Use [What to read for a change](docs/decisions.md#what-to-read-for-a-change) to
-find and read the relevant guide sections. Use the
-[area index](docs/decisions.md#decision-areas) for work beyond the task map.
-Scan the cross-area decision titles in `docs/decisions.md`. In each applicable
-area file, read the opening and scan the titles under the relevant topics. For a
-block change, scan both [All blocks](docs/decisions/blocks.md#all-blocks) and
-the block's own section if it has one.
+Use
+[What to read for a change](docs/internal/decisions.md#what-to-read-for-a-change)
+to find and read the relevant guide sections. Use the
+[area index](docs/internal/decisions.md#decision-areas) for work beyond the task
+map. Scan the cross-area decision titles in `docs/internal/decisions.md`. In
+each applicable area file, read the opening and scan the titles under the
+relevant topics. For a block change, scan both
+[All blocks](docs/internal/decisions/blocks.md#all-blocks) and the block's own
+section if it has one.
 
 `rg -n '^(## |\*\*)' <file>` lists topic headings and the first line of each
 decision title. Read the entries that govern your edit and follow the decisions
@@ -47,13 +64,13 @@ Ledare's use of the package follow the Ledare reading above.
 ## Recording decisions
 
 Record durable design choices in the relevant file in
-[`docs/decisions/`](docs/decisions/). Start each entry with a bold sentence that
-tells readers what the rule governs. Give its reason and rejected alternatives.
-Edit a decision when it changes. Summarize rules that govern multiple areas in
-the relevant reference section of
-[decisions.md](docs/decisions.md#language-and-formats). Reserve
-[Required decisions](docs/decisions.md#required-decisions) for rules nearly
-every Ledare edit needs.
+[`docs/internal/decisions/`](docs/internal/decisions/). Start each entry with a
+bold sentence that tells readers what the rule governs. Give its reason and
+rejected alternatives. Edit a decision when it changes. Summarize rules that
+govern multiple areas in the relevant reference section of
+[decisions.md](docs/internal/decisions.md#language-and-formats). Reserve
+[Required decisions](docs/internal/decisions.md#required-decisions) for rules
+nearly every Ledare edit needs.
 
 Record test sizes and timeouts next to their BUILD targets. Keep adoption
 status, qualification results and sweep results with the block or proposal and
@@ -74,7 +91,7 @@ reference them from a decision if needed. Keep status out of the concepts guide.
   regular test suite. Name relevant manual targets explicitly.
 - Bazel actions and tests use one CPU unless they declare more. Cap new tools
   accordingly. See
-  [Worker budgets](docs/decisions/netlists_and_simulation.md#in-process-worker-budgets).
+  [Worker budgets](docs/internal/decisions/netlists_and_simulation.md#in-process-worker-budgets).
 - Keep source inputs stable during running measurements, probes and sweeps.
   Runfiles can point to the working tree. Use the block's
   [sweep binary](docs/sweeps.md#quick-start) to explore sizes against its spec.
@@ -94,8 +111,10 @@ After a Ledare change or a block diagram edit, also run
 
 For layout changes, fix opens and shorts reported by `finish` before DRC and
 LVS, and inspect the rendered layout. See
-[Layout failures](docs/layout.md#when-a-layout-fails) and
-[Looking at a layout](docs/writing_a_block.md#looking-at-a-layout).
+[Layout failures](docs/layout.md#when-a-layout-fails),
+[Looking at a layout](docs/writing_a_block.md#looking-at-a-layout), and
+[Layout internals](docs/internal/layout.md) for profiling and internal golden
+suites.
 
 Build the requested inspection artifact when needed. The guides show the
 [schematic view](docs/schematic_format.md#the-interactive-view),

@@ -253,8 +253,8 @@ none needs a conversion.
   readers, the layout's and Stick's; the PDK's layout rules in integer
   nanometers (`min_width_nm`); and circuits, whose geometry is integer
   nanometers and whose values are SI doubles
-  ([decisions.md](../../decisions.md), "Circuits are fully elaborated, with
-  geometry in integer nanometers", and `ledare/circuit/circuit.proto`).
+  ([decisions.md](../../internal/decisions.md), "Circuits are fully elaborated,
+  with geometry in integer nanometers", and `ledare/circuit/circuit.proto`).
   Quantities are for figures computed in floating point, and specs use them
   everywhere and layout code nowhere: the framework now gives a layout's size as
   quantities, and the five requirements' widths that specs compare, which no

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Lists and compares simulation pools' merged plans and solver requests, for
-//! the solver gate (docs/simulations.md, "Measuring a pool").
+//! the solver gate (docs/internal/simulations.md, "Measuring a pool").
 //!
 //! In strict mode (`list`), for each selected pool the listing decodes every
 //! stage's merged `stage_<n>.binpb` (`ledare.spec.Preparation`), writes
