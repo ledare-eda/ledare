@@ -149,7 +149,7 @@ def rendered_table_test(name, table, lines = [], parts = [], path = None, **kwar
             for part in parts
         ],
         data = [table],
-        env = SINGLE_CPU_ENV | kwargs.pop("env", {}),
+        env = SINGLE_CPU_ENV | (kwargs.pop("env", None) or {}),
         deps = ["//ledare/tables:rendered"],
         **kwargs
     )

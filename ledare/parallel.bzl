@@ -26,8 +26,13 @@ def parallel_py_test(name, workers = 1, env = {}, tags = [], **kwargs):
     """
     if type(workers) != "int" or workers < 1:
         fail("workers must be a positive integer")
-    if "LEDARE_WORKERS" in env or "LEDARE_WORKERS" in kwargs.get("env_inherit", []):
+    env = env or {}
+    env_inherit = kwargs.get("env_inherit") or []
+    if "LEDARE_WORKERS" in env or "LEDARE_WORKERS" in env_inherit:
         fail("parallel_py_test owns LEDARE_WORKERS; set workers instead")
+    for key in SINGLE_CPU_ENV:
+        if key in env or key in env_inherit:
+            fail("parallel_py_test owns %s" % key)
     if any([tag.startswith("cpu:") or tag.startswith("resources:cpu:") for tag in tags]):
         fail("parallel_py_test owns the CPU tag; set workers instead")
     if any([key in ("cpu", "resources:cpu") for key in kwargs.get("exec_properties", {})]):

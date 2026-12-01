@@ -8349,7 +8349,7 @@ def _check_test(check, **kwargs):
     if check not in BLOCK_TEST_CHECKS:
         fail("no aggregate suite for Ledare check %s" % check)
     kwargs["tags"] = kwargs.get("tags", []) + ["ledare_check_" + check]
-    kwargs["env"] = SINGLE_CPU_ENV | kwargs.get("env", {})
+    kwargs["env"] = SINGLE_CPU_ENV | (kwargs.get("env") or {})
     py_test(python_version = PYTHON_VERSION, **kwargs)
 
 # The checks of a layout whose tests the tests' Rust programs judge, every
