@@ -3,17 +3,16 @@
 
 """Each device of a block, at every level of its hierarchy, by its name in
 its flat netlist (`flat_devices`), as the pool's readings name it: what the
-sign-off checks' fixtures and tests make up readings of, in Python. The
-readings' programs walk a block alike in Rust
-(ledare/signoff/voltages/devices.rs's `flat_devices`)."""
+sign-off checks' fixtures and tests make up readings of. The walk is the
+readings' programs' own, in Rust (ledare/signoff/voltages/devices.rs's
+`flat_devices`), which this calls through its extension,
+`ledare.signoff._flat_devices`."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
-
-from ledare.circuit import circuit_pb2, devices
-from ledare.layout import names
+from ledare.circuit import circuit_pb2
 from ledare.schematic.schematic import Block
+from ledare.signoff import _flat_devices
 
 
 def flat_devices(dut: Block) -> list[tuple[str, tuple[str, ...], circuit_pb2.Device]]:
@@ -24,31 +23,24 @@ def flat_devices(dut: Block) -> list[tuple[str, tuple[str, ...], circuit_pb2.Dev
     order, as a testbench's held and metered copies number them
     (ledare/signoff/measure/transform.rs).
 
-    As operating_point.py's walk did, and the Rust one does: raises the bare
-    StopIteration of `Block.module` where `dut`'s top names no module of it;
-    walks the last module of each name, as the map of them by name keeps it,
-    where several share it, the top's too; and raises `devices.kind`'s
-    ValueError for a device without a kind."""
-    # `Block.module`, the first module of the top's name, for its bare
-    # StopIteration where there is none.
-    _ = dut.module
-    modules = {module.name: module for module in dut.package.modules}
-    found: list[tuple[str, tuple[str, ...], circuit_pb2.Device]] = []
+    As operating_point.py's walk did: raises a bare StopIteration, as
+    `Block.module` does, where `dut`'s top names no module of it; walks the
+    last module of each name, as the map of them by name keeps it, where
+    several share it, the top's too; raises `devices.kind`'s ValueError for
+    a device without a kind, a KeyError of a module that a circuit lacks,
+    and a RecursionError of a cycle of modules.
 
-    def walk(
-        module: circuit_pb2.Module,
-        flat: Callable[[str], str],
-        instances: tuple[str, ...],
-    ) -> None:
-        for device in module.netlist.devices:
-            devices.kind(device)
-            found.append((flat(device.name), instances, device))
-        for inner in module.netlist.instances:
-            walk(
-                modules[inner.module],
-                lambda name, i=inner.name: flat(names.inside(i, name)),
-                (*instances, inner.name),
-            )
-
-    walk(modules[dut.name], lambda name: name, ())
-    return found
+    Where it parts from that walk, which returned the package's own messages
+    and recursed, as the callers, which only read the devices, don't mind:
+    each device is a copy, decoded from the walk's bytes, so that a leaf
+    placed twice gives two equal messages, not one, and an unknown field
+    comes back in its shortest encoding; a package that the readings'
+    programs don't decode, as one with a field of the wrong wire type, which
+    Python's protobuf keeps as an unknown field, raises a ValueError, as
+    they refuse it; and a hierarchy without a cycle is walked at any depth,
+    where the Python's recursion stopped at Python's limit."""
+    found = _flat_devices.flat_devices(dut.package.SerializeToString())
+    return [
+        (flat, tuple(instances), circuit_pb2.Device.FromString(device))
+        for flat, instances, device in found
+    ]

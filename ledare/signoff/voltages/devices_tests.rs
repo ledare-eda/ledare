@@ -4,7 +4,8 @@
 //! The block's devices' walk and NumPy's operations on a period, of what
 //! the checks' Python tests, which hold them through their extensions,
 //! can't reach: NumPy's broadcasting and indexing errors in its words, and
-//! the walk's refusals of a top or a module that a circuit lacks.
+//! the walk's refusals of a top or a module that a circuit lacks, of a
+//! device of no kind, and which of several modules of a name it walks.
 
 use super::*;
 use circuit_rust_proto::ledare::device;
@@ -159,4 +160,42 @@ fn a_block_without_its_top_module_is_a_bare_stop_iteration() {
         ..Default::default()
     };
     assert_eq!(flat_devices(&whole), placed(&whole));
+}
+
+#[test]
+fn the_walk_takes_the_last_module_of_a_name_and_refuses_a_device_of_no_kind() {
+    // Of several modules of a name, the top's or a placed one's, the last,
+    // as the Python's map of the modules by name kept it.
+    let named = |module: &str| -> Vec<String> {
+        let found = flat_devices(&Package {
+            top: "top".to_string(),
+            modules: vec![
+                self::module("top", &["R1"], &[]),
+                self::module("top", &["R2"], &[("X1", module)]),
+                self::module("leaf", &["RA"], &[]),
+                self::module("leaf", &["RB"], &[]),
+            ],
+            ..Default::default()
+        })
+        .expect("the devices");
+        found.into_iter().map(|placed| placed.flat).collect()
+    };
+    assert_eq!(named("leaf"), ["R2", "XX1.RB"]);
+    // A device of no kind, at any level, `devices.kind`'s ValueError.
+    let mut leaf = module("leaf", &["R1"], &[]);
+    if let Some(circuit_rust_proto::ledare::module::Body::Netlist(netlist)) = &mut leaf.body {
+        netlist.devices.push(Device {
+            name: "R9".to_string(),
+            ..Default::default()
+        });
+    }
+    let bare = Package {
+        top: "top".to_string(),
+        modules: vec![leaf, module("top", &[], &[("X1", "leaf")])],
+        ..Default::default()
+    };
+    assert_eq!(
+        flat_devices(&bare),
+        Err(Raised::new(Class::ValueError, "device 'R9' has no kind"))
+    );
 }

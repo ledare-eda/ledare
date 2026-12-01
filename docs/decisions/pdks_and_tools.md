@@ -2341,7 +2341,12 @@ a check's shards and the words in which the spec test and the tables describe a
 report, which reading.py imports, with its own copies of `quantity` and
 `python_format`, so that the runner, which writes reports, carries nothing of
 how they are read (specs.md, "The expectation core is the crate `expectations`,
-..."); and `ledare.sim.compile._subcircuits`
+..."); `ledare.signoff._flat_devices` (//ledare/signoff:flat_devices_extension),
+each device of a block at every level by its flat name, the crate
+`signoff_devices`' walk, which the readings' programs walk a block by and
+flat_devices.py wraps for the sign-off checks' fixtures and tests, an extension
+of its own, private to its package, so that they load no check's program's
+crates; and `ledare.sim.compile._subcircuits`
 (//ledare/sim/compile:subcircuits_extension), a layout's reference netlist by
 the deck compiler's writer of SPICE, which subcircuits.py wraps for
 ledare/layout/dummies.py, an extension of its own, not the measurement
