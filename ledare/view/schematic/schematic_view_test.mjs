@@ -1097,6 +1097,307 @@ test("the buttons, the keys and a pinch zoom; a resize keeps the zoom and its ce
   window.close();
 });
 
+test("Safari GestureEvent trackpad pinch zooms about the pointer without double-zooming touch or wheel", async () => {
+  const { window, root } = await mounted();
+  const zoom = layOut(window, root, 600, 300);
+  const { state } = zoom;
+  const scroller = sr(root).querySelector(".scroller");
+  const bar = sr(root).querySelector(".bar");
+  const fit = state.fitScale;
+
+  const gesture = (target, type, props = {}) => {
+    const event = new window.Event(type, {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+    });
+    for (const [key, value] of Object.entries(props)) {
+      Object.defineProperty(event, key, { value, configurable: true });
+    }
+    target.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const wheel = (init) =>
+    scroller.dispatchEvent(
+      new window.WheelEvent("wheel", {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        ...init,
+      }),
+    );
+
+  // `.pannable` (overflow: auto) is toggled before `scrollLeft` is written on
+  // the first zoom out of Fit.
+  const scrollLeftDesc = Object.getOwnPropertyDescriptor(
+    scroller,
+    "scrollLeft",
+  );
+  let pannableWhenScrolled = null;
+  Object.defineProperty(scroller, "scrollLeft", {
+    configurable: true,
+    get: scrollLeftDesc.get,
+    set(v) {
+      if (v > 0 && pannableWhenScrolled === null) {
+        pannableWhenScrolled = scroller.classList.contains("pannable");
+      }
+      scrollLeftDesc.set.call(this, v);
+    },
+  });
+
+  // Trackpad pinch on Safari: gesturestart -> cumulative gesturechange -> gestureend.
+  const before = zoom.worldAt(200, 120);
+  assert.equal(
+    gesture(scroller, "gesturestart", {
+      scale: 1,
+      clientX: 200,
+      clientY: 120,
+    }),
+    true,
+    "gesturestart prevented",
+  );
+  assert.equal(
+    gesture(scroller, "gesturechange", {
+      scale: 1.5,
+      clientX: 200,
+      clientY: 120,
+    }),
+    true,
+    "gesturechange prevented",
+  );
+  close(state.scale, fit * 1.5, "first gesture step");
+  assert.equal(
+    pannableWhenScrolled,
+    true,
+    ".pannable is set before scrollLeft is assigned",
+  );
+  assert.ok(scroller.classList.contains("pannable"));
+  let after = zoom.worldAt(200, 120);
+  close(after[0], before[0], "x under pointer");
+  close(after[1], before[1], "y under pointer");
+
+  // Incremental step within the same gesture uses ratio to previous event.scale.
+  gesture(scroller, "gesturechange", {
+    scale: 2.25,
+    clientX: 200,
+    clientY: 120,
+  });
+  close(state.scale, fit * 2.25, "second gesture step");
+  after = zoom.worldAt(200, 120);
+  close(after[0], before[0], "x stays anchored");
+  close(after[1], before[1], "y stays anchored");
+
+  // A synthetic Ctrl-wheel during an active Safari gesture does not double-zoom.
+  assert.equal(
+    wheel({ ctrlKey: true, deltaY: -100, clientX: 200, clientY: 120 }),
+    false,
+    "ctrl-wheel still prevented during gesture",
+  );
+  close(state.scale, fit * 2.25, "no double zoom from ctrl-wheel");
+
+  // Pinching in past fit clamps to fit, and reversing immediately zooms back in.
+  gesture(scroller, "gesturechange", {
+    scale: 0.4,
+    clientX: 200,
+    clientY: 120,
+  });
+  assert.ok(state.fitted, "clamped to fit");
+  gesture(scroller, "gesturechange", {
+    scale: 0.6,
+    clientX: 200,
+    clientY: 120,
+  });
+  close(state.scale, fit * 1.5, "reversing after fit has no dead zone");
+  assert.equal(gesture(scroller, "gestureend", { scale: 0.6 }), true);
+
+  // After gestureend, Ctrl-wheel works normally again.
+  const preWheel = state.scale;
+  wheel({ ctrlKey: true, deltaY: -100, clientX: 200, clientY: 120 });
+  close(state.scale, preWheel * Math.exp(0.5), "ctrl-wheel resumes");
+
+  // Switching levels mid-pinch ignores continuation events until a fresh gesturestart.
+  zoom.fit();
+  const content = scroller.querySelector(".content");
+  const svg = sr(root).querySelector("svg.schematic");
+  gesture(scroller, "gesturestart", { scale: 1, clientX: 200, clientY: 120 });
+  gesture(scroller, "gesturechange", { scale: 2, clientX: 200, clientY: 120 });
+  close(state.scale, fit * 2, "zoomed before level switch");
+  zoom.setTarget(content, svg);
+  assert.ok(state.fitted, "new level starts fitted");
+  assert.equal(
+    gesture(scroller, "gesturechange", {
+      scale: 2.1,
+      clientX: 200,
+      clientY: 120,
+    }),
+    true,
+    "stray continuation still prevented",
+  );
+  assert.ok(
+    state.fitted,
+    "continuation after setTarget does not zoom new level",
+  );
+  gesture(scroller, "gesturestart", { scale: 1, clientX: 200, clientY: 120 });
+  gesture(scroller, "gesturechange", {
+    scale: 1.5,
+    clientX: 200,
+    clientY: 120,
+  });
+  close(state.scale, fit * 1.5, "fresh gesture after level switch zooms");
+  gesture(scroller, "gestureend", { scale: 1.5 });
+
+  // Pinching on chrome outside the scroller prevents page zoom without zooming the drawing.
+  const chromeScale = state.scale;
+  assert.equal(
+    gesture(bar, "gesturestart", { scale: 1, clientX: 20, clientY: 10 }),
+    true,
+  );
+  assert.equal(
+    gesture(bar, "gesturechange", { scale: 2, clientX: 20, clientY: 10 }),
+    true,
+  );
+  assert.equal(
+    gesture(bar, "gestureend", { scale: 2, clientX: 20, clientY: 10 }),
+    true,
+  );
+  close(state.scale, chromeScale, "chrome pinch does not zoom drawing");
+
+  // Fallback focal point when GestureEvent lacks coordinates: pointer, then pageX/Y, then centre.
+  zoom.fit();
+  scroller.dispatchEvent(
+    new window.MouseEvent("pointermove", {
+      bubbles: true,
+      composed: true,
+      clientX: 150,
+      clientY: 90,
+    }),
+  );
+  const pointerWorld = zoom.worldAt(150, 90);
+  gesture(scroller, "gesturestart", { scale: 1 });
+  gesture(scroller, "gesturechange", { scale: 2 });
+  gesture(scroller, "gestureend", { scale: 2 });
+  close(state.scale, fit * 2, "fallback pointer scale");
+  const afterPointer = zoom.worldAt(150, 90);
+  close(afterPointer[0], pointerWorld[0], "fallback pointer x");
+  close(afterPointer[1], pointerWorld[1], "fallback pointer y");
+
+  // With no cached pointer, usable pageX/pageY beats a (0, 0) client pair on a scrolled page.
+  scroller.dispatchEvent(new window.MouseEvent("pointerleave"));
+  zoom.fit();
+  Object.defineProperty(window, "scrollX", { value: 40, configurable: true });
+  Object.defineProperty(window, "scrollY", { value: 100, configurable: true });
+  const pageWorld = zoom.worldAt(180, 110);
+  gesture(scroller, "gesturestart", {
+    scale: 1,
+    clientX: 0,
+    clientY: 0,
+    pageX: 220,
+    pageY: 210,
+  });
+  gesture(scroller, "gesturechange", {
+    scale: 2,
+    clientX: 0,
+    clientY: 0,
+    pageX: 220,
+    pageY: 210,
+  });
+  gesture(scroller, "gestureend", { scale: 2 });
+  close(state.scale, fit * 2, "fallback page scale");
+  const afterPage = zoom.worldAt(180, 110);
+  close(afterPage[0], pageWorld[0], "fallback page x");
+  close(afterPage[1], pageWorld[1], "fallback page y");
+  Object.defineProperty(window, "scrollX", { value: 0, configurable: true });
+  Object.defineProperty(window, "scrollY", { value: 0, configurable: true });
+
+  // With neither pointer nor coordinates, zooms about the frame centre.
+  zoom.fit();
+  const centreWorld = zoom.worldAt(300, 150);
+  gesture(scroller, "gesturestart", { scale: 1 });
+  gesture(scroller, "gesturechange", { scale: 2 });
+  gesture(scroller, "gestureend", { scale: 2 });
+  close(state.scale, fit * 2, "fallback centre scale");
+  const afterCentre = zoom.worldAt(300, 150);
+  close(afterCentre[0], centreWorld[0], "fallback centre x");
+  close(afterCentre[1], centreWorld[1], "fallback centre y");
+
+  // On iOS Safari, TouchEvents and GestureEvents fire together; touch handles the pinch once.
+  zoom.fit();
+  const touchOn = (target, type, points) => {
+    const event = new window.Event(type, {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+    });
+    Object.defineProperty(event, "touches", {
+      value: points,
+      configurable: true,
+    });
+    target.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  touchOn(scroller, "touchstart", [
+    { clientX: 200, clientY: 150 },
+    { clientX: 300, clientY: 150 },
+  ]);
+  assert.equal(gesture(scroller, "gesturestart", { scale: 1 }), true);
+  assert.equal(
+    touchOn(scroller, "touchmove", [
+      { clientX: 175, clientY: 150 },
+      { clientX: 325, clientY: 150 },
+    ]),
+    true,
+  );
+  assert.equal(
+    gesture(scroller, "gesturechange", {
+      scale: 1.5,
+      clientX: 250,
+      clientY: 150,
+    }),
+    true,
+  );
+  close(state.scale, fit * 1.5, "touch + gesture does not double-zoom");
+  touchOn(scroller, "touchend", []);
+  gesture(scroller, "gestureend", { scale: 1.5 });
+
+  // Mixed-target touch (one finger outside scroller, one inside): lifting the
+  // scroller finger first delivers the final touchend outside, and must not
+  // leave stale touch state that disables subsequent GestureEvent pinches.
+  zoom.fit();
+  touchOn(bar, "touchstart", [{ clientX: 20, clientY: 10 }]);
+  touchOn(scroller, "touchstart", [
+    { clientX: 20, clientY: 10 },
+    { clientX: 200, clientY: 150 },
+  ]);
+  touchOn(scroller, "touchend", [{ clientX: 20, clientY: 10 }]);
+  touchOn(bar, "touchend", []);
+  gesture(scroller, "gesturestart", { scale: 1, clientX: 200, clientY: 120 });
+  gesture(scroller, "gesturechange", {
+    scale: 1.5,
+    clientX: 200,
+    clientY: 120,
+  });
+  gesture(scroller, "gestureend", { scale: 1.5 });
+  close(state.scale, fit * 1.5, "gesture works after mixed-target touchend");
+
+  // Window blur mid-touch-pinch clears both touch and pinch state.
+  zoom.fit();
+  touchOn(scroller, "touchstart", [
+    { clientX: 200, clientY: 150 },
+    { clientX: 300, clientY: 150 },
+  ]);
+  window.dispatchEvent(new window.Event("blur"));
+  gesture(scroller, "gesturestart", { scale: 1, clientX: 200, clientY: 120 });
+  gesture(scroller, "gesturechange", {
+    scale: 1.5,
+    clientX: 200,
+    clientY: 120,
+  });
+  gesture(scroller, "gestureend", { scale: 1.5 });
+  close(state.scale, fit * 1.5, "gesture works after blur during touch pinch");
+
+  window.close();
+});
+
 // A scene's view as a page holds it, without Alpine: `fragment` with its
 // JSON's `outside` set to `outside` where it is given.
 function sceneView(outside, fragment = SCENE) {

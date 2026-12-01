@@ -155,6 +155,15 @@ export function zoomer(view) {
     press: null,
     dragged: false,
     pinch: null,
+    // An active Safari trackpad pinch (`GestureEvent`), tracked by its
+    // previous cumulative `event.scale`.
+    gesture: null,
+    // Active touch points on the scroller, so Safari's GestureEvents that fire
+    // alongside a two-finger touch pinch on iOS don't zoom a second time.
+    touches: 0,
+    // Last non-touch pointer position over the scroller, as a fallback focal
+    // point if a Safari GestureEvent omits client coordinates.
+    pointer: null,
   };
 
   function maxScale() {
@@ -303,8 +312,8 @@ export function zoomer(view) {
     state.scale = target;
     state.fitted = false;
     layout();
-    place(wx, wy, px, py);
     syncControls();
+    place(wx, wy, px, py);
     return true;
   }
 
@@ -324,8 +333,8 @@ export function zoomer(view) {
     state.scale = target;
     state.fitted = false;
     layout();
-    place(wx, wy, toX, toY);
     syncControls();
+    place(wx, wy, toX, toY);
     return true;
   }
 
@@ -414,6 +423,9 @@ export function zoomer(view) {
   const onWheel = (event) => {
     if (!event.ctrlKey && !event.metaKey) return;
     event.preventDefault();
+    // If Safari is already driving this pinch through GestureEvent, don't
+    // zoom a second time from a synthetic Ctrl-wheel emitted alongside it.
+    if (state.gesture && event.ctrlKey && !event.metaKey) return;
     zoom(wheelZoomFactor(event), ...framePoint(event));
   };
   addListener(cleanups, scroller, "wheel", onWheel, { passive: false });
@@ -431,6 +443,8 @@ export function zoomer(view) {
   // panel's selection. One finger scrolls natively; two pinch.
   const onPointerDown = (event) => {
     if (event.pointerType !== "mouse" || event.button !== 0) return;
+    state.gesture = null;
+    state.touches = 0;
     focusHostWithoutScroll(root, doc);
     state.press = { x: event.clientX, y: event.clientY };
     state.dragged = false;
@@ -457,6 +471,30 @@ export function zoomer(view) {
     scroller.classList.remove("dragging");
   };
   addListener(cleanups, scroller, "pointerdown", onPointerDown);
+  addListener(
+    cleanups,
+    scroller,
+    "pointermove",
+    (event) => {
+      if (
+        event.pointerType !== "touch" &&
+        Number.isFinite(event.clientX) &&
+        Number.isFinite(event.clientY)
+      ) {
+        state.pointer = { clientX: event.clientX, clientY: event.clientY };
+      }
+    },
+    { passive: true },
+  );
+  addListener(
+    cleanups,
+    scroller,
+    "pointerleave",
+    () => {
+      state.pointer = null;
+    },
+    { passive: true },
+  );
   addListener(cleanups, win, "pointermove", onPointerMove);
   addListener(cleanups, win, "pointerup", onPointerUp);
   addListener(cleanups, win, "pointercancel", onPointerUp);
@@ -471,10 +509,13 @@ export function zoomer(view) {
     };
   };
   const onTouchStart = (event) => {
+    state.touches = event.touches.length;
+    state.gesture = null;
     if (event.touches.length === 2) seedPinch(event.touches);
     else state.pinch = null;
   };
   const onTouchMove = (event) => {
+    state.touches = event.touches.length;
     if (event.touches.length > 2) {
       if (event.cancelable) event.preventDefault();
       return;
@@ -496,8 +537,21 @@ export function zoomer(view) {
     state.pinch = { dist, midX, midY };
   };
   const onTouchEnd = (event) => {
+    state.touches = event.touches.length;
     if (event.touches.length === 2) seedPinch(event.touches);
     else state.pinch = null;
+  };
+  const onTouchCancel = (event) => {
+    state.touches = event.touches ? event.touches.length : 0;
+    state.pinch = null;
+  };
+  const onWinTouchEnd = (event) => {
+    if (!root.isConnected) {
+      view.destroy();
+      return;
+    }
+    state.touches = event.touches ? event.touches.length : 0;
+    if (state.touches < 2) state.pinch = null;
   };
   addListener(cleanups, scroller, "touchstart", onTouchStart, {
     passive: true,
@@ -506,8 +560,111 @@ export function zoomer(view) {
     passive: false,
   });
   addListener(cleanups, scroller, "touchend", onTouchEnd, { passive: true });
-  addListener(cleanups, scroller, "touchcancel", () => (state.pinch = null), {
+  addListener(cleanups, scroller, "touchcancel", onTouchCancel, {
     passive: true,
+  });
+  // A touch that started outside the scroller delivers its final touchend or
+  // touchcancel there, never on the scroller; track window-level releases so
+  // `state.touches` cannot stay nonzero after a mixed-target pinch.
+  addListener(cleanups, win, "touchend", onWinTouchEnd, {
+    capture: true,
+    passive: true,
+  });
+  addListener(cleanups, win, "touchcancel", onWinTouchEnd, {
+    capture: true,
+    passive: true,
+  });
+
+  // Safari reports trackpad pinch-to-zoom through proprietary GestureEvents
+  // (`gesturestart`/`gesturechange`/`gestureend`, with cumulative `scale`)
+  // rather than synthetic `Ctrl`-wheel events. Zoom on those over the drawing
+  // when no touch contact is active (on iOS Safari both fire together, and
+  // `touchmove` already handles the pinch and pan), and prevent default across
+  // the shadow root so pinching chrome never zooms the host page.
+  const gestureScale = (event) =>
+    typeof event.scale === "number" &&
+    Number.isFinite(event.scale) &&
+    event.scale > 0
+      ? event.scale
+      : 0;
+  const gesturePoint = (event) => {
+    if (
+      Number.isFinite(event.clientX) &&
+      Number.isFinite(event.clientY) &&
+      (event.clientX !== 0 || event.clientY !== 0)
+    ) {
+      return framePoint(event);
+    }
+    if (state.pointer) return framePoint(state.pointer);
+    if (
+      Number.isFinite(event.pageX) &&
+      Number.isFinite(event.pageY) &&
+      (event.pageX !== 0 || event.pageY !== 0)
+    ) {
+      return framePoint({
+        clientX: event.pageX - (win.scrollX || 0),
+        clientY: event.pageY - (win.scrollY || 0),
+      });
+    }
+    if (Number.isFinite(event.clientX) && Number.isFinite(event.clientY)) {
+      return framePoint(event);
+    }
+    return centre();
+  };
+  const onGestureStart = (event) => {
+    if (event.cancelable) event.preventDefault();
+    if (state.pinch || state.touches > 0) {
+      state.gesture = null;
+      return;
+    }
+    state.gesture = { scale: gestureScale(event) || 1 };
+  };
+  const onGestureChange = (event) => {
+    if (event.cancelable) event.preventDefault();
+    if (state.pinch || state.touches > 0 || !state.gesture) {
+      state.gesture = null;
+      return;
+    }
+    const scale = gestureScale(event);
+    if (!(scale > 0)) return;
+    const prev = state.gesture.scale;
+    state.gesture.scale = scale;
+    zoom(scale / prev, ...gesturePoint(event));
+  };
+  const onGestureEnd = (event) => {
+    if (event && event.cancelable) event.preventDefault();
+    state.gesture = null;
+  };
+  addListener(cleanups, scroller, "gesturestart", onGestureStart, {
+    passive: false,
+  });
+  addListener(cleanups, scroller, "gesturechange", onGestureChange, {
+    passive: false,
+  });
+  addListener(cleanups, scroller, "gestureend", onGestureEnd, {
+    passive: false,
+  });
+  addListener(
+    cleanups,
+    win,
+    "gestureend",
+    () => {
+      if (!root.isConnected) {
+        view.destroy();
+        return;
+      }
+      state.gesture = null;
+    },
+    { capture: true },
+  );
+  addListener(cleanups, win, "blur", () => {
+    if (!root.isConnected) {
+      view.destroy();
+      return;
+    }
+    state.gesture = null;
+    state.pinch = null;
+    state.touches = 0;
   });
   // A copy of the layout view's: no page zoom from a pinch on the view's
   // chrome, nor from Safari's gestures.
@@ -522,10 +679,16 @@ export function zoomer(view) {
     },
     { passive: false },
   );
-  for (const type of ["gesturestart", "gesturechange"]) {
-    addListener(cleanups, sr, type, (event) => event.preventDefault(), {
-      passive: false,
-    });
+  for (const type of ["gesturestart", "gesturechange", "gestureend"]) {
+    addListener(
+      cleanups,
+      sr,
+      type,
+      (event) => {
+        if (event.cancelable) event.preventDefault();
+      },
+      { passive: false },
+    );
   }
 
   if (zoomIn) {
@@ -608,6 +771,8 @@ export function zoomer(view) {
     state.press = null;
     state.dragged = false;
     state.pinch = null;
+    state.gesture = null;
+    state.touches = 0;
     scroller.classList.remove("dragging");
     measure();
     if (!saved || saved.fitted || !(state.fitScale > 0)) {

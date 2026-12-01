@@ -1725,8 +1725,12 @@ on `window` gated by a matching `data-probe-group` (`<block>@<pdk>` from Bazel
 rules so same-named targets in different packages stay isolated, defaulting to
 `<title>@<pdk>`) so unrelated circuits on one page never select or clear each
 other. The zoom scales by exp(−deltaY × 0.005) on a Ctrl or ⌘ wheel, as the
-layout view's, about the pointer, and pans by the frame's native scroll. The
-drawing is the renderer's for a page (`schematic_svg::render_embedded`): the
+layout view's, and on Safari's `gesturestart`/`gesturechange`/`gestureend`
+trackpad pinch by the ratio of successive cumulative `scale` values (ignoring
+continuation events after cancellation until a fresh `gesturestart`, and
+suppressing GestureEvent zoom from the first active touch contact so iOS Safari
+never double-zooms), about the pointer, and pans by the frame's native scroll.
+The drawing is the renderer's for a page (`schematic_svg::render_embedded`): the
 file's drawing with its rules inside the view's Shadow Root, in the host's
 theme's CSS variables with fallbacks of the system's colours, and targets for a
 pointer; a file's output is unchanged, so the golden SVGs hold it. *Rejected:*
