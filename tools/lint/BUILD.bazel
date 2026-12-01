@@ -39,6 +39,7 @@ module_language_versions(
     match_deps = [
         "protobuf",
         "rules_python",
+        "rules_rust",
     ],
     match_module = "//:MODULE.bazel",
     module = "@project_template_files//:MODULE.bazel",

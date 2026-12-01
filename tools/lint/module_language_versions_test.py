@@ -137,7 +137,7 @@ class ModuleLanguageVersionsTest(unittest.TestCase):
                 report,
                 require_default=True,
                 match_module=Path(module),
-                match_deps=("protobuf", "rules_python"),
+                match_deps=("protobuf", "rules_python", "rules_rust"),
             )
             self.assertTrue(report.exists())
 
