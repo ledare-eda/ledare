@@ -17,6 +17,10 @@ build --enable_platform_specific_config
 build:macos --macos_minimum_os=11.0
 build:macos --host_macos_minimum_os=11.0
 
+# Fail the build if any ledare.Quantity proto field omits its dimension.
+build --aspects=@ledare//ledare/lint:quantity_dimensions.bzl%quantity_dimensions
+build --output_groups=+quantity_dimensions
+
 # Do not auto-generate __init__.py files for Python packages.
 build --incompatible_default_to_explicit_init_py
 
@@ -36,13 +40,9 @@ test --test_output=errors
 
 # Enable `bazel build --config=lint //...` without building blocks or running
 # simulations.
-build:lint --output_groups=rules_lint_human
+build:lint --output_groups=rules_lint_human,-quantity_dimensions
 
 # --- Optional settings (uncomment as needed) ---
-
-# Fail the build if any ledare.Quantity proto field omits its dimension.
-# build --aspects=@ledare//ledare/lint:quantity_dimensions.bzl%quantity_dimensions
-# build --output_groups=+quantity_dimensions
 
 # Start Python binaries via a shell wrapper instead of host Python
 # (requires `bazel_dep(name = "rules_python", ...)`).
