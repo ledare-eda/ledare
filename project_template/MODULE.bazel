@@ -3,6 +3,8 @@ module(name = "my_project")
 bazel_dep(name = "ledare")
 git_override(
     module_name = "ledare",
+    # It is strongly recommended to pin a specific `commit = "..."` instead of
+    # tracking a moving branch so builds stay reproducible.
     branch = "main",
     remote = "git@github.com:ledare-eda/ledare.git",
 )
