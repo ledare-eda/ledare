@@ -100,6 +100,15 @@ library must work with blocks in other projects. The DRC package lives in
 of its users, Ledare included. Ledare's visibility is its users' package group,
 which enforces that direction. [Details](decisions/blocks.md#all-blocks).
 
+**Ledare is a Bazel module that other projects use, so none of its tools, rules,
+macros, visibility or checks names or requires this repository's conventions
+(its `scratch/`, `//blocks/...`, `.bazelrc` or CI), which its docs may use in
+examples.** `project_template/` holds what an adopting project sets: a setting
+that Ledare's module needs to load, marked required, and any other, which Ledare
+works without, at worst without what it buys.
+[Details](decisions/blocks.md#all-blocks), "Ledare is a Bazel module that other
+projects use, ...".
+
 **Python for block code, but a schematic or a layout in code is a Starlark
 script, and a drawn schematic, a bench and a spec are data.** Measurement types
 are Python; tools that work only on protos may use another language. A block's
