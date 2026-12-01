@@ -89,7 +89,7 @@ class SessionsTest(unittest.TestCase):
         session = simulation.session
         self.assertEqual((session.seed, session.read_back), (1, "show"))
         names = [output.name for output in simulation.request.outputs]
-        self.assertEqual(readback.seeds(names), list(range(1, 9)))
+        self.assertEqual(preparation.seeds(names), list(range(1, 9)))
         self.assertIn("stress_8.show", names)
         self._simulated()
 

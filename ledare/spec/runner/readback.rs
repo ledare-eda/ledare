@@ -5,14 +5,14 @@
 //! read back from its own state after each seed's analyses, held to the
 //! estimate before any result reaches a type's advance or extraction, and
 //! before a sign-off pool's readings decode it (signoff/measure/prepared.rs
-//! calls `checked`): the one Rust implementation, ported from
-//! ledare/sim/readback.py's `checked`, in its words: each BSIM4 instance's
+//! calls `checked`), and of the sessions simulated in process, through
+//! `ledare.spec._readback` (preparation.py): the one implementation, in the
+//! words of the Python check that it replaced: each BSIM4 instance's
 //! delvto and mulu0 to `shift` of its own w, l, sa and sb at its session's
 //! scale, within `TOLERANCE` of the size of the terms that give them, of a
 //! Monte Carlo sample that deals mismatch the mean of its circuit's and its
 //! circuit's with every dealt value negated, and ngspice's counts of
-//! instances to those that the netlist wrote. The Python module stays for
-//! the sessions simulated in process; a change to one is a change to both.
+//! instances to those that the netlist wrote (ledare/sim/readback.py).
 
 use std::collections::BTreeMap;
 
@@ -23,7 +23,7 @@ use python_format::{float_repr, format_g, format_general, repr};
 pub const PARAMETERS: [&str; 7] = ["w", "l", "sa", "sb", "nf", "delvto", "mulu0"];
 
 /// How far ngspice's delvto and mulu0 may be from `shift`'s, relative to
-/// the size of the terms that give them (readback.py's `TOLERANCE`).
+/// the size of the terms that give them, some 45 times a double's rounding.
 pub const TOLERANCE: f64 = 1e-14;
 
 /// The suffix of the tag of a sample's read-back of its circuit with every
@@ -119,8 +119,8 @@ fn header(line: &str) -> Option<&str> {
     .then_some(device)
 }
 
-/// A block's row, " <name> <value> ...", spaces between, as readback.py's
-/// `_ROW` reads it: its name and its values.
+/// A block's row, " <name> <value> ...", spaces between, after at least
+/// one and before none: its name and its values.
 fn row(line: &str) -> Option<(&str, Vec<&str>)> {
     let rest = line.trim_start_matches(' ');
     if rest.len() == line.len() || rest.ends_with(' ') {
@@ -149,7 +149,7 @@ fn is_number(value: &str) -> bool {
 }
 
 /// The instances that `show m : <PARAMETERS>`, after `set show_exact`,
-/// wrote in `text`, as readback.py's `shown` reads them; or why it doesn't,
+/// wrote in `text`, in blocks of instances of one device; or why it doesn't,
 /// naming `what` and the line.
 pub fn shown(text: &str, what: &str) -> Result<Vec<Instance>, String> {
     let mut lines: Vec<&str> = text.split('\n').collect();
@@ -238,7 +238,7 @@ pub fn cell(model: &str) -> &str {
 
 /// What read-backs showed: how many BSIM4 instances they read, how many of
 /// them took a stress, the scales that their delvto shows, each once, and
-/// each problem, as readback.py's `Checked`.
+/// each problem, naming the instance and what ngspice had.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Checked {
     pub instances: usize,
@@ -255,8 +255,8 @@ impl Checked {
         }
     }
 
-    /// `other` added to it, as readback.py's `Checked.__add__` adds them:
-    /// its counts summed, its scales each once, and its problems after.
+    /// `other` added to it: its counts summed, its scales each once, as a
+    /// set of them holds them, and its problems after.
     pub fn add(&mut self, other: Checked) {
         self.instances += other.instances;
         self.fingers += other.fingers;
@@ -271,7 +271,7 @@ impl Checked {
 
 /// The seeds whose analyses a result's outputs, by their `names`, hold, each
 /// once, in increasing order: each output `<seed>_<index>.raw`
-/// (readback.py's `seeds`).
+/// (preparation.py's `seeds`).
 pub fn seeds<'a>(names: impl IntoIterator<Item = &'a String>) -> Vec<u32> {
     let mut found: Vec<u32> = names
         .into_iter()
@@ -286,8 +286,8 @@ pub fn seeds<'a>(names: impl IntoIterator<Item = &'a String>) -> Vec<u32> {
     found
 }
 
-/// Holds a session's read-backs, `read` by their tags, as readback.py's
-/// `check` holds them.
+/// Holds a session's read-backs, `read` by their tags, of each of `seeds`,
+/// to the estimate at its netlist's one scale, by `cells`' coefficients.
 pub fn check(
     read: &BTreeMap<String, Vec<Instance>>,
     seeds: &[u32],
@@ -364,7 +364,7 @@ pub fn check(
     found
 }
 
-/// Python's `repr` of a float, as readback.py's messages write one.
+/// Python's `repr` of a float, as the check's words have always written one.
 fn r(value: f64) -> String {
     float_repr(value)
 }
@@ -506,7 +506,7 @@ fn instance(
 }
 
 /// The size of the terms of the rise of a finger's Vth0 at scale 1, against
-/// which its rounding is held (readback.py's `_terms`).
+/// which its rounding is held: |KVTH0 / (1 + WKVTH0 / W)| (OD + OD_ref).
 fn terms(c: &Coefficients, i: &Instance) -> f64 {
     let od = 1.0 / (i.sa + i.l / 2.0) + 1.0 / (i.sb + i.l / 2.0);
     let reference = 2.0 / (c.reference + i.l / 2.0);
@@ -514,7 +514,7 @@ fn terms(c: &Coefficients, i: &Instance) -> f64 {
 }
 
 /// `check` of a session's result, its `outputs` by their names, which the
-/// source called `read_back` wrote, as readback.py's `checked`; or why it
+/// source called `read_back` wrote, each `stress_<tag>.show`; or why it
 /// can't be read.
 #[allow(clippy::too_many_arguments)]
 pub fn checked(
@@ -551,8 +551,8 @@ pub fn checked(
     ))
 }
 
-/// The error of `found`'s problems, of `session`, where it has any, as
-/// readback.py's `raise_problems` raises it.
+/// The error of `found`'s problems, of `session`, where it has any, which
+/// preparation.py raises as ledare/sim/readback.py's `ReadbackError`.
 pub fn problems(found: &Checked, session: &str) -> Option<String> {
     let first = found.problems.first()?;
     let more = found.problems.len() - 1;

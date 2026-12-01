@@ -184,7 +184,7 @@ fn the_coefficients_by_the_cells_that_they_shift() {
 /// the pool: one that reads nothing back passes; one that does, where no
 /// coefficients were given, fails the action; and one whose read-back
 /// doesn't read, or that ngspice simulated otherwise, is refused naming the
-/// invocation and the session, in readback.py's words.
+/// invocation and the session, in the runner's readback.rs's words.
 #[test]
 fn a_sessions_read_back_held_to_the_estimate() {
     let session = PreparedSession {
