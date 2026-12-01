@@ -8,7 +8,9 @@
 # sweep, or sky130_passive_sweep for each ll/lh/hl/hh model section. Explicit
 # overrides keep the old baseline independent of the newly selected sizes,
 # CC among them in one unit (cc_multiplier: 1), as the parameters now draw
-# sky130A's in two.
+# sky130A's in two. adopted_two_unit_cc is the adopted point, CC in two
+# units as the parameters draw it, for the overlap check (README.md,
+# "Reproducing the re-sizing").
 pdk: "sky130A"
 tests: "test_frequency_response"
 tests: "test_operating_point"
@@ -38,4 +40,8 @@ variants {
 variants {
   name: "selected_three_strip"
   parameters: "source_ratio: 9 driver { w { um: 36 } l { um: 1 } fingers: 8 } cc_width { um: 14.615 } cc_length { um: 26 } rz_length { um: 4.3 } rz_multiplier: 3 cc_multiplier: 1 compensation_gap { um: 0 }"
+}
+variants {
+  name: "adopted_two_unit_cc"
+  parameters: "source_ratio: 9 driver { w { um: 36 } l { um: 1 } fingers: 8 } cc_width { um: 16.4 } cc_length { um: 11.51 } cc_multiplier: 2 rz_length { um: 4.3 } rz_multiplier: 3 compensation_gap { um: 0 }"
 }

@@ -370,10 +370,13 @@ four passive corners and all 45 PVT conditions at 0.2, 0.5 and 0.8 VDD: 540
 operating points and 1260 passing expectations, without errors. In the quads'
 layout with CC in two units (2026-12-01) the minima are 62.26° at the midpoint,
 62.65° at the low endpoint and 61.76° at the high endpoint, all at `ll`, and the
-minimum midpoint bandwidth 73.24 MHz (`lh`); in the single-row diagram's layout
-(2026-11-26) 62.52° at the midpoint, 62.90° at the low endpoint and 62.00° at
-the high endpoint (`ll`, sf, 125 °C, 1.95 V), and the minimum midpoint bandwidth
-72.94 MHz (`lh`, ss, 125 °C, 1.62 V); in the pre-dummy picture's layout 62.53°,
+minimum midpoint bandwidth 73.24 MHz (`lh`), the candidate sweep's
+`adopted_two_unit_cc`; with CC in one 14.615 × 26 µm unit in the quads' layout,
+its `selected_three_strip`, 38.4845 fF removed, 62.42°, 62.83° and 61.92°
+(`ll`), and 73.82 MHz (`lh`); in the single-row diagram's layout (2026-11-26)
+62.52° at the midpoint, 62.90° at the low endpoint and 62.00° at the high
+endpoint (`ll`, sf, 125 °C, 1.95 V), and the minimum midpoint bandwidth 72.94
+MHz (`lh`, ss, 125 °C, 1.62 V); in the pre-dummy picture's layout 62.53°,
 62.91°, 61.96° and 71.51 MHz; in the rows engine's, on 2026-10-19 at up to 1.98
 V, 62.24°, 62.62°, 61.65° and 71.55 MHz, kept clear, and 62.26°, 62.64°, 61.67°
 and 71.41 MHz without the groups. These deliberately perturbed circuits are kept
@@ -383,12 +386,13 @@ below describe.
 ### Reproducing the re-sizing
 
 The checked-in [candidate sweep](sweeps/sky130A_1pf.txtpb) retains the original
-sizing, its RZ-only control, the short-strip and two-strip controls, and the
-selected point. It runs the block's gain, operating-point, transient and area
-tests through layout. The [passive sweep](sweeps/sky130A_passives.txtpb) checks
-only the fixed selected geometry. Run the ordinary block tests, including
-nominal-passive mismatch, with `bazel test //blocks/miller_ota:all`. For
-example:
+sizing, its RZ-only control, the short-strip and two-strip controls, the
+selected point with CC in one unit, and the adopted point,
+`adopted_two_unit_cc`, with CC in two units as the parameters draw it. It runs
+the block's gain, operating-point, transient and area tests through layout. The
+[passive sweep](sweeps/sky130A_passives.txtpb) checks only the fixed selected
+geometry. Run the ordinary block tests, including nominal-passive mismatch, with
+`bazel test //blocks/miller_ota:all`. For example:
 
 ```sh
 bazel run //blocks/miller_ota:miller_ota_sweep -- blocks/miller_ota/sweeps/sky130A_1pf.txtpb --jobs=1 --workers=8
@@ -406,7 +410,7 @@ The conservative overlap check takes a completed physical sweep report and its
 named variant. For example, after the candidate sweep:
 
 ```sh
-bazel run //blocks/miller_ota:sky130_overlap_sensitivity -- scratch/sweeps/miller_ota_sky130A_1pf/report.txtpb --variant=selected_three_strip --out=scratch/miller_overlap --workers=8
+bazel run //blocks/miller_ota:sky130_overlap_sensitivity -- scratch/sweeps/miller_ota_sky130A_1pf/report.txtpb --variant=adopted_two_unit_cc --out=scratch/miller_overlap --workers=8
 ```
 
 Use the report path printed by the sweep if its output directory differs. The
@@ -715,15 +719,19 @@ PDKs; the cells are **57.24 × 55.85 µm (3197 µm²) on gf180mcuD** and **30.42
 Of the 24 size variants that framework_tests draws, the diagram draws 13 (11
 before): the mirror's twice the fingers or the length on both PDKs now draw, and
 sky130A's pair at twice its fingers or length no longer does. Its rows then
-stand wider than the tail's row. The diagram writes `tail`'s columns within the
-tail row's ends, among its `tail` contacts, and outside the pair's rows, and no
-place is both, so the expansion refuses them. Freed of the tail row's ends, as
-on gf180mcuD, they and the inputs' columns then find no room between the pair's
-rows and the `vdd` columns within the top rail. `vdd`'s columns beyond the rails
-too, as on gf180mcuD, were tried: the pair at twice its length then drew, but at
-twice its fingers the lowering's solve reached its work limit, the mirror at
-twice its fingers stopped drawing, and the inputs' couplings to `vss` came
-0.0205 fF apart, past the symmetry test's 0.016 fF.
+stand wider than the tail's row. The pair's `tail` wire puts `tail`'s columns
+beyond the pair's `tail` contacts. The tail row's wire writes them in brackets
+with that row's `tail` contacts, which puts them within those contacts, and the
+columns stand within that row's ends too. No place meets both wires, so the
+expansion refuses the columns. Freeing them of the tail row's ends alone still
+leaves them within its contacts. With them freed and the row's wire written
+`tail_left`, its contacts, `tail_right`, both as on gf180mcuD, they and the
+inputs' columns then find no room between the pair's rows and the `vdd` columns
+within the top rail. `vdd`'s columns beyond the rails too, as on gf180mcuD, were
+tried: the pair at twice its length then drew, but at twice its fingers the
+lowering's solve reached its work limit, the mirror at twice its fingers stopped
+drawing, and the inputs' couplings to `vss` came 0.0205 fF apart, past the
+symmetry test's 0.016 fF.
 
 ### The stick diagram
 
@@ -2680,11 +2688,14 @@ the block gives the estimate a figure of its own for its core PMOS alone, 2.45
 V, the measured worst rounded up, so that a larger excursion fails
 (`estimate_overrides` in `BUILD.bazel`), and every other figure stays
 SkyWater's; its sign-off line says "against the block's own figure, in place of
-Ledare's estimate". The figure bounds only the peak V_GB of every core PMOS, at
-DC and in transients, and no duration: the 13.6 ns is evidence for the judgment,
-and nothing enforces it, so a longer excursion no higher than 2.45 V would pass,
-as would another core PMOS's V_GB up to it. An override states one figure per
-device class and polarity, which is as narrow as Ledare can hold it.
+Ledare's estimate". The figure bounds only the peak |V_GB|, less the check's
+tolerance, of each of the five core PMOS, at DC and in transients, and no
+duration. The 13.6 ns, the longest that M1's V_GB stands past Ledare's 1.95 V
+estimate beyond that tolerance in a period (at ss with passives lh, not the
+peak's corner), is evidence for the judgment, and nothing enforces it: a longer
+excursion no higher than 2.45 V would pass, as would another core PMOS's V_GB up
+to it. An override gives an estimate one figure per device class and polarity,
+which is as narrow as Ledare can hold it.
 
 Two other ways were tried and rejected in review. The estimate overridden to 3.9
 V, the V_GB that SkyWater's V_GS and V_BS ranges allow together, could never
