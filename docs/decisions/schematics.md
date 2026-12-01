@@ -8,11 +8,8 @@ SPDX-License-Identifier: Apache-2.0
 The circuit format, schematics and their intents: symmetry, matching and
 coupling declarations; schematic scripts; and drawn schematics' files.
 
-Its sections are by topic: a change reads the one for it, and any entry
-elsewhere whose title governs it (AGENTS.md, "Before changing Ledare"). Entries
-refer to others by title, in this directory or in
-[../decisions.md](../decisions.md), which holds the decisions that apply across
-Ledare. See "Recording decisions" in AGENTS.md before adding one.
+[Before changing Ledare](../../AGENTS.md#before-changing-ledare) explains how to
+select entries and follow references.
 
 ## Intents
 
@@ -1067,7 +1064,7 @@ that builds it); entries in a block's lists (an invariant takes none).
 A schematic in code, its format, its host and finish, and the Python that
 imports its generator ([../schematic_scripts.md](../schematic_scripts.md);
 [../proposals/done/procedural_schematics.md](../proposals/done/procedural_schematics.md)).
-A change to a script reads this section.
+A change to a script reads the entries that govern the part it changes.
 
 **A schematic in code is a script, `<block>.schi.star`, that a Rust host
 evaluates in a build action.** Its file is Starlark that the `starlark` crate
@@ -1444,9 +1441,9 @@ build ([../schematic_format.md](../schematic_format.md);
 [../proposals/done/schematic_geometry.md](../proposals/done/schematic_geometry.md)).
 A change to a `.schi` file, to its front end, ledare/schematic/format/, to its
 renderer, ledare/schematic/render/, or to its interactive view,
-ledare/view/schematic/, reads this section, and the entries of "Scripts" that it
-cites: the front end writes a script's declarations, and the finish, the
-generated module and the build are the scripts'.
+ledare/view/schematic/, reads the applicable entries here and in
+[Scripts](#scripts). The front end writes a script's declarations, and the
+finish, the generated module and the build are shared.
 
 **A drawn schematic is a file, `<block>.schi`, that a Rust front end reads in a
 build action; it writes the declarations that a script's host writes, plus its

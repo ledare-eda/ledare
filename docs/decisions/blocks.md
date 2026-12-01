@@ -9,12 +9,10 @@ Rules that every block's design follows ("All blocks"), then decisions that one
 block's design needed. A block's README has more of its measurements and
 alternatives.
 
-A change to a block reads "All blocks" and the block's own section; another
-block's section is read where an entry cites it or its title governs the change
-(AGENTS.md, "Before changing Ledare"). Entries refer to others by title, in this
-directory or in [../decisions.md](../decisions.md), which holds the decisions
-that apply across Ledare. See "Recording decisions" in AGENTS.md before adding
-one.
+For a block change, start with [All blocks](#all-blocks) and the block's own
+section if it has one. Read the entries that govern the edit.
+[Before changing Ledare](../../AGENTS.md#before-changing-ledare) explains how to
+select entries and follow references.
 
 ## All blocks
 
@@ -530,6 +528,8 @@ of Ledare's); the planners on `name`, as they were (each carried the routing,
 scipy and HiGHS, and an edit of its block's layout code reran every planning
 action of the block).
 
+<a id="block-layout"></a>
+
 **A block's layout is its stick diagram or its procedural layout, one of them:
 `layout = "<block>.stk"` or `layout = "<block>.stk.star"`, which the framework's
 build actions draw with no Python of the block's; a diagram or a script places
@@ -631,6 +631,8 @@ read the edited diagram, and fail at its places where the edit breaks it there.
 (`diagram_variants`, !685: a BUILD can't see the variants declared after it or
 in other packages, and each variant's files were made in the tool's process from
 its parameters library).
+
+<a id="block-schematic"></a>
 
 **A block's schematic is a file: `schematic = "<block>.schi"`, a drawn
 schematic, or `"<block>.schi.star"`, a script, with `parameters_type`; its

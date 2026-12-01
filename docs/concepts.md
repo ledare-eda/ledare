@@ -7,11 +7,12 @@ SPDX-License-Identifier: Apache-2.0
 
 Ledare (Swedish for "conductor") is a library and workflow for designing analog
 integrated circuit blocks with open PDKs and a hermetic Bazel build.
-[decisions.md](decisions.md) gives the constraints every change must respect;
-[AGENTS.md](../AGENTS.md) selects the guide and area decisions for the work at
-hand.
+[AGENTS.md](../AGENTS.md) scopes the required reading. The sections after Start
+here describe individual areas in more detail.
 
-## The theme: software engineering for IC design
+## Start here
+
+### The theme: software engineering for IC design
 
 A block is text under version control, with automated checks for its claims. The
 same specification runs on its schematic and its extracted layout. Builds,
@@ -25,7 +26,7 @@ coding agents. Specs record measurements and margins as well as pass/fail, so
 sweeps and optimizers can compare designs through the same checks that qualify
 them.
 
-## Blocks
+### Blocks
 
 A block is a circuit such as an amplifier, comparator or capacitor array. Its
 parts have separate responsibilities:
@@ -39,12 +40,13 @@ parts have separate responsibilities:
 | Spec | Check bench measurements against the requirements |
 | Layout | Draw the schematic's circuit from the same parameters, as a stick diagram or a procedural layout |
 
-Parameters describe a design; requirements judge it. A sweep varies parameters
-while keeping requirements fixed. A bench can be reused by specs or other
-benches. [Writing a block](writing_a_block.md) describes the files and their
-APIs.
+Parameters describe a design. Requirements judge it and stay fixed during a
+sweep. A bench can be reused by specs or other benches. The schematic declares
+intent, such as symmetry or matching. The layout chooses how to meet it, and
+independent checks judge the result. See [Writing a block](writing_a_block.md)
+for the files and APIs.
 
-### Blocks of blocks
+## Blocks of blocks
 
 A parent declares the targets of the blocks it uses. Each child's sizes come
 from that target, whose own suite qualifies it at those sizes and requirements.
@@ -58,7 +60,7 @@ that Ledare checks, or of its spec after layout, is unfinished, and cannot be
 used by another block. See
 [Blocks of blocks](writing_a_block.md#blocks-of-blocks).
 
-### What block code may not do
+## What block code may not do
 
 Schematics, benches, specs and layouts have no side effects. Simulation work is
 declared to the framework; a check reads prepared measurements. This separation

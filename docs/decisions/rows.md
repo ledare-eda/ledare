@@ -14,11 +14,10 @@ The automatic rows engine, which routed rows from a plan of its decisions, was
 deleted in !230; git keeps its decisions. Mentions of layout.md mean the usage
 guide, [../layout.md](../layout.md).
 
-Every change here reads "Rows"; a change to the tests reads "Tests" too, and any
-entry elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
-Entries refer to others by title, in this directory or in
-[../decisions.md](../decisions.md), which holds the decisions that apply across
-Ledare. See "Recording decisions" in AGENTS.md before adding one.
+For a placement change, scan [Rows](#rows) for applicable entries. For a test
+change, also check [Tests](#tests).
+[Before changing Ledare](../../AGENTS.md#before-changing-ledare) explains how to
+select entries and follow references.
 
 ## Rows
 

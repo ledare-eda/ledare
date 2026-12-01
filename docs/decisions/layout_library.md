@@ -10,12 +10,10 @@ golden tests. The rows' placement is in [rows.md](rows.md), the routing on
 placed terminals and its clients in [routing.md](routing.md), and DRC, LVS and
 extraction in [verification.md](verification.md).
 
-Every change here reads "The layout library"; the other sections are by topic:
-read the one for your change, and any entry elsewhere whose title governs it
-(AGENTS.md, "Before changing Ledare"). Entries refer to others by title, in this
-directory or in [../decisions.md](../decisions.md), which holds the decisions
-that apply across Ledare. See "Recording decisions" in AGENTS.md before adding
-one.
+For a layout library change, also scan [The layout library](#the-layout-library)
+for applicable entries, including when a more specific topic applies.
+[Before changing Ledare](../../AGENTS.md#before-changing-ledare) explains how to
+select entries and follow references.
 
 ## The layout library
 
