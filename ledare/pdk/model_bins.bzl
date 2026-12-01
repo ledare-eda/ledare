@@ -4,9 +4,9 @@
 """The bins of a PDK's MOSFET cells' models, which a build step extracts from
 Ledare's copy of the PDK's models (see model_bins_extraction.py)."""
 
-load("//ledare:users.bzl", "USERS")
+load("//ledare:internal.bzl", "INTERNAL")
 
-visibility(USERS)
+visibility(INTERNAL)
 
 def _pdk_model_bins_impl(ctx):
     ctx.actions.run(

@@ -10,7 +10,7 @@ load("//tools/proto:binary_proto.bzl", "binary_proto")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 exports_files(
@@ -53,9 +53,13 @@ rust_library(
     compile_data = [
         "code_view.css",
         "syntax.css",
+        "//third_party/rust/arborium:starlark_highlights.scm",
     ],
     crate_name = "code_view",
     edition = RUST_EDITION,
+    rustc_env = {
+        "STARLARK_HIGHLIGHTS_QUERY": "$(execpath //third_party/rust/arborium:starlark_highlights.scm)",
+    },
     deps = [
         ":formats_rust_proto",
         "//ledare/view/common:view_common",

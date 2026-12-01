@@ -19,7 +19,7 @@ in a header. Here they are checks against Bazel's toolchain, rendered into
 magic_config.h, which every source file includes first.
 """
 
-load("@@//third_party/magic:defs.bzl", "magic_binary", "renamed", "substituted")
+load("@ledare//third_party/magic:defs.bzl", "magic_binary", "renamed", "substituted")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
@@ -157,7 +157,7 @@ autoconf(
 autoconf_hdr(
     name = "magic_config_h",
     out = "magic_config.h",
-    template = "@@//third_party/magic:magic_config.h.in",
+    template = "@ledare//third_party/magic:magic_config.h.in",
     deps = [":autoconf"],
 )
 
@@ -581,7 +581,7 @@ cc_binary(
 cc_test(
     name = "resis_determinism_test",
     size = "small",
-    srcs = ["@@//third_party/magic:resis_determinism_test.c"],
+    srcs = ["@ledare//third_party/magic:resis_determinism_test.c"],
     copts = COPTS,
     linkstatic = True,
     deps = [

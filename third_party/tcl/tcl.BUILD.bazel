@@ -248,7 +248,7 @@ autoconf(
 autoconf_hdr(
     name = "tcl_config_h",
     out = "tcl_config.h",
-    template = "@@//third_party/tcl:tcl_config.h.in",
+    template = "@ledare//third_party/tcl:tcl_config.h.in",
     deps = [":autoconf"],
 )
 

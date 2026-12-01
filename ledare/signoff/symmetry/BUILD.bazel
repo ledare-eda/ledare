@@ -14,7 +14,7 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 py_library(
@@ -136,6 +136,7 @@ rust_binary(
     name = "symmetry_report",
     srcs = ["symmetry_report.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = [
         ":calibration_asked_rust_proto",
         ":symmetry_readings_rust_proto",
@@ -197,6 +198,7 @@ rust_binary(
     ],
     crate_root = "plan_rust.rs",
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = _CALIBRATION_PROGRAM_DEPS,
 )
 
@@ -222,6 +224,7 @@ rust_binary(
     ],
     crate_root = "read_rust.rs",
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = _CALIBRATION_PROGRAM_DEPS,
 )
 

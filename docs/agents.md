@@ -61,8 +61,8 @@ guides that apply to your task:
   cannot be used by another block.
 - **Keep tables and temporary outputs out of the source tree.** Check reports
   are build outputs. Render sign-off and qualification tables into a temporary
-  directory (using `//ledare/tables:render` in a Ledare checkout) rather than
-  committing generated tables.
+  directory (using `@ledare//ledare/tables:render`) rather than committing
+  generated tables.
 
 ## Workflow and Bazel
 
@@ -88,13 +88,23 @@ guides that apply to your task:
   the written files) or `bazel run <target> -- --update` followed by formatting
   the updated file (`bazel run //:format -- <file>` where canonical formatting
   is used), and review the diff.
-- **Note on Bazel visibility.** `@ledare//docs:agents_md`,
-  `@ledare//ledare/format:defs.bzl` (`ledare_format`, `ledare_lint`), and
-  `@ledare//ledare/spec/measurements:measurement.bzl` (with
-  `@ledare//ledare/quantity:quantity_proto`, `@ledare//ledare/quantity`, and
-  `@ledare//ledare/spec/measurements:roles_proto`) are publicly visible to
-  downstream Bazel modules; `ledare.bzl` (`ledare_block`, `ledare_variant`,
-  `simulation_schedule`, `spec_of_data`), `//ledare:parameters_proto`,
-  `//ledare/spec/measurements/library:*`, `//ledare/layout/routing:inspection`,
-  and `//ledare/tables:render` are currently restricted to Ledare's own checkout
-  while external block-macro exposure is being prepared.
+- **Public Bazel surface.** Block-authoring macros
+  (`@ledare//ledare:ledare.bzl`,
+  `@ledare//ledare/layout/stick/frontend:stick.bzl`,
+  `@ledare//ledare/spec/runner:runner.bzl`, `@ledare//ledare/tables:tables.bzl`,
+  `@ledare//ledare/layout/golden:spdx.bzl`), formatting and lint macros
+  (`@ledare//ledare/format:defs.bzl`), measurement macros and built-in library
+  (`@ledare//ledare/spec/measurements:measurement.bzl`,
+  `@ledare//ledare/spec/measurements/library:*`), block protos
+  (`@ledare//ledare:parameters_proto`, `@ledare//ledare:units_proto`,
+  `@ledare//ledare/quantity:quantity_proto`,
+  `@ledare//ledare/spec:measurement_proto`,
+  `@ledare//ledare/circuit:circuit_proto`), and user CLI tools and views
+  (`@ledare//ledare/layout:golden_update`, `@ledare//ledare/tables:render`,
+  `@ledare//ledare/spec:datasheet`, `@ledare//ledare/layout/routing:inspection`,
+  `@ledare//ledare/view/tabs:tab_view`, `@ledare//ledare/view/layout:gds_view`,
+  `@ledare//ledare/view/layout:layout_view`,
+  `@ledare//ledare/view/layout:render`,
+  `@ledare//ledare/view/layout:layout_view_png`,
+  `@ledare//ledare/view/spec:bench_view`) are publicly visible to downstream
+  Bazel modules.

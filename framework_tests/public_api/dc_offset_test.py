@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Verifies that a measurement type declared outside `//ledare:users` builds,
+"""Verifies that a measurement type declared outside `//ledare:internal` builds,
 describes itself, and runs `plan` and `extract` through the public harness."""
 
 from __future__ import annotations

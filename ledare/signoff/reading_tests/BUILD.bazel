@@ -14,7 +14,7 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 # The descriptors of the reports that the program writes as textproto, of
@@ -228,6 +228,7 @@ rust_binary(
     srcs = ["main.rs"],
     edition = RUST_EDITION,
     tags = ["judges"],
+    visibility = ["//visibility:public"],
     deps = [":reading_program_rust"],
 )
 

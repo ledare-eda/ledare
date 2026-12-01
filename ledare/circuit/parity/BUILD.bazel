@@ -22,7 +22,7 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 # "The circuit's library is Python's and Rust's, ...").
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 # For //ledare/circuit:crates_listed_test, which reads it.
@@ -55,6 +55,7 @@ rust_binary(
     testonly = True,
     srcs = ["circuit_answers.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = [
         ":parity_rust_proto",
         "//ledare/circuit:circuit_rust",
@@ -74,6 +75,7 @@ py_library(
     testonly = True,
     srcs = ["parity.py"],
     data = [":circuit_answers"],
+    visibility = ["//visibility:public"],
     deps = [
         ":parity_py_pb2",
         "//ledare/circuit",

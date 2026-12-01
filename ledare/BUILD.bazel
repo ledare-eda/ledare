@@ -14,36 +14,38 @@ load("//tools/pyo3:defs.bzl", "pyo3_module")
 load(":block_attributes_bzl_test.bzl", "block_attributes_bzl_test_suite")
 load(":dependency_test.bzl", "judging_libraries", "no_target_test")
 load(":dependency_test_bzl_test.bzl", "dependency_test_bzl_test_suite")
+load(":internal.bzl", "INTERNAL")
 load(":layout_file_bzl_test.bzl", "layout_file_bzl_test_suite")
 load(":listing_bzl_test.bzl", "listing_bzl_test_suite")
 load(":parallel.bzl", "parallel_py_test")
 load(":runfiles.bzl", "python_runfiles_repo")
 load(":threads.bzl", "threads_main")
-load(":users.bzl", "USERS")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 package_group(
-    name = "users",
-    packages = USERS,
+    name = "internal",
+    packages = INTERNAL,
 )
 
 exports_files([
     "block_attributes.bzl",
     "block_info.bzl",
-    "single_cpu.bzl",
     "layout_file.bzl",
-    "ledare.bzl",
     "listing.bzl",
     "parallel.bzl",
+    "single_cpu.bzl",
     "testdata/hypot_cpython.commented.txt",
 ])
 
 exports_files(
-    ["language_versions.bzl"],
+    [
+        "language_versions.bzl",
+        "ledare.bzl",
+    ],
     visibility = ["//visibility:public"],
 )
 
@@ -83,6 +85,7 @@ parallel_py_test(
 py_library(
     name = "units",
     srcs = ["units.py"],
+    visibility = ["//visibility:public"],
     deps = [
         "//ledare:units_py_pb2",
         "//third_party/python:protobuf",
@@ -125,10 +128,12 @@ py_test(
 proto_library(
     name = "units_proto",
     srcs = ["units.proto"],
+    visibility = ["//visibility:public"],
 )
 
 py_proto_library(
     name = "units_py_pb2",
+    visibility = ["//visibility:public"],
     deps = [":units_proto"],
 )
 
@@ -140,6 +145,7 @@ buffa_rust_library(
 proto_library(
     name = "parameters_proto",
     srcs = ["parameters.proto"],
+    visibility = ["//visibility:public"],
     deps = [
         ":units_proto",
         "//ledare/quantity:quantity_proto",
@@ -149,6 +155,7 @@ proto_library(
 
 py_proto_library(
     name = "parameters_py_pb2",
+    visibility = ["//visibility:public"],
     deps = [":parameters_proto"],
 )
 
@@ -239,6 +246,7 @@ py_test(
 py_library(
     name = "parameters_library",
     srcs = ["parameters_library.py"],
+    visibility = ["//visibility:public"],
     deps = [
         ":parameters",
         "//ledare/schematic",
@@ -428,7 +436,7 @@ rust_library(
     crate_name = "os_error",
     edition = RUST_EDITION,
     visibility = [
-        "//ledare:users",
+        "//ledare:internal",
         "//third_party/cpython:__pkg__",
     ],
     deps = ["@crates//:libc"],
@@ -629,6 +637,7 @@ threads_main(
     name = "children_run",
     module = "ledare.children",
     program = ":children",
+    visibility = ["//visibility:public"],
 )
 
 py_test(

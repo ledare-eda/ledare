@@ -1,5 +1,5 @@
 {
-  "checksum": "5cd504c26eedf2655c66aae38dda6a52dfb315bf6f1c40bafebd0dbcbeeda9ac",
+  "checksum": "831a246a87222cb631545954c75731aa2c59c2725f32382cb935ad9609679f59",
   "crates": {
     "aho-corasick 1.1.5": {
       "name": "aho-corasick",
@@ -205,13 +205,7 @@
       "repository": {
         "Http": {
           "url": "https://static.crates.io/crates/arborium-css/2.18.2/download",
-          "sha256": "d3bf02fc773bafaac2cdc27862d6eb52e86927e740c69e0d87b4123f2589b9af",
-          "patch_args": [
-            "-p1"
-          ],
-          "patches": [
-            "@@//third_party/rust/arborium:build_rs_manifest_dir.patch"
-          ]
+          "sha256": "d3bf02fc773bafaac2cdc27862d6eb52e86927e740c69e0d87b4123f2589b9af"
         }
       },
       "targets": [
@@ -304,6 +298,12 @@
               }
             ]
           }
+        },
+        "rustc_env": {
+          "common": {
+            "CARGO_MANIFEST_DIR": "."
+          },
+          "selects": {}
         }
       },
       "license": "MIT",
@@ -382,13 +382,7 @@
       "repository": {
         "Http": {
           "url": "https://static.crates.io/crates/arborium-javascript/2.18.2/download",
-          "sha256": "47b63db8c449ac227061f2bb4ed62673d85c3f567be8f01483b34f266298d061",
-          "patch_args": [
-            "-p1"
-          ],
-          "patches": [
-            "@@//third_party/rust/arborium:build_rs_manifest_dir.patch"
-          ]
+          "sha256": "47b63db8c449ac227061f2bb4ed62673d85c3f567be8f01483b34f266298d061"
         }
       },
       "targets": [
@@ -493,6 +487,12 @@
               }
             ]
           }
+        },
+        "rustc_env": {
+          "common": {
+            "CARGO_MANIFEST_DIR": "."
+          },
+          "selects": {}
         }
       },
       "license": "MIT",
@@ -508,13 +508,7 @@
       "repository": {
         "Http": {
           "url": "https://static.crates.io/crates/arborium-jsdoc/2.18.2/download",
-          "sha256": "73945c45bdbbed8c137556d3a833999463e707078ca877597756dc394689e8b5",
-          "patch_args": [
-            "-p1"
-          ],
-          "patches": [
-            "@@//third_party/rust/arborium:build_rs_manifest_dir.patch"
-          ]
+          "sha256": "73945c45bdbbed8c137556d3a833999463e707078ca877597756dc394689e8b5"
         }
       },
       "targets": [
@@ -607,6 +601,12 @@
               }
             ]
           }
+        },
+        "rustc_env": {
+          "common": {
+            "CARGO_MANIFEST_DIR": "."
+          },
+          "selects": {}
         }
       },
       "license": "MIT",
@@ -622,13 +622,7 @@
       "repository": {
         "Http": {
           "url": "https://static.crates.io/crates/arborium-python/2.18.2/download",
-          "sha256": "4da0da209e87d12f5922c5a7c005883d48d06baf0bf9b5d05bbe607b532e599f",
-          "patch_args": [
-            "-p1"
-          ],
-          "patches": [
-            "@@//third_party/rust/arborium:build_rs_manifest_dir.patch"
-          ]
+          "sha256": "4da0da209e87d12f5922c5a7c005883d48d06baf0bf9b5d05bbe607b532e599f"
         }
       },
       "targets": [
@@ -721,6 +715,12 @@
               }
             ]
           }
+        },
+        "rustc_env": {
+          "common": {
+            "CARGO_MANIFEST_DIR": "."
+          },
+          "selects": {}
         }
       },
       "license": "MIT",
@@ -736,13 +736,7 @@
       "repository": {
         "Http": {
           "url": "https://static.crates.io/crates/arborium-rust/2.18.2/download",
-          "sha256": "8471397c67c4164b93d6a23ae80fb5b7af5dcc00fa9b143015efb1ea927ca8da",
-          "patch_args": [
-            "-p1"
-          ],
-          "patches": [
-            "@@//third_party/rust/arborium:build_rs_manifest_dir.patch"
-          ]
+          "sha256": "8471397c67c4164b93d6a23ae80fb5b7af5dcc00fa9b143015efb1ea927ca8da"
         }
       },
       "targets": [
@@ -835,6 +829,12 @@
               }
             ]
           }
+        },
+        "rustc_env": {
+          "common": {
+            "CARGO_MANIFEST_DIR": "."
+          },
+          "selects": {}
         }
       },
       "license": "MIT",
@@ -850,14 +850,7 @@
       "repository": {
         "Http": {
           "url": "https://static.crates.io/crates/arborium-starlark/2.18.2/download",
-          "sha256": "0101c83d354421235ff3de1a5c593d56314cc41d47e93755404a2ac721ecb0fd",
-          "patch_args": [
-            "-p1"
-          ],
-          "patches": [
-            "@@//third_party/rust/arborium:build_rs_manifest_dir.patch",
-            "@@//third_party/rust/arborium:starlark_highlights.patch"
-          ]
+          "sha256": "0101c83d354421235ff3de1a5c593d56314cc41d47e93755404a2ac721ecb0fd"
         }
       },
       "targets": [
@@ -950,6 +943,12 @@
               }
             ]
           }
+        },
+        "rustc_env": {
+          "common": {
+            "CARGO_MANIFEST_DIR": "."
+          },
+          "selects": {}
         }
       },
       "license": "MIT",
@@ -1051,13 +1050,7 @@
       "repository": {
         "Http": {
           "url": "https://static.crates.io/crates/arborium-textproto/2.18.2/download",
-          "sha256": "8f7b98a535209bd3cf24d9ac54162390269ae52dcbd05ef8beef954aa30bf40d",
-          "patch_args": [
-            "-p1"
-          ],
-          "patches": [
-            "@@//third_party/rust/arborium:build_rs_manifest_dir.patch"
-          ]
+          "sha256": "8f7b98a535209bd3cf24d9ac54162390269ae52dcbd05ef8beef954aa30bf40d"
         }
       },
       "targets": [
@@ -1150,6 +1143,12 @@
               }
             ]
           }
+        },
+        "rustc_env": {
+          "common": {
+            "CARGO_MANIFEST_DIR": "."
+          },
+          "selects": {}
         }
       },
       "license": "ISC",

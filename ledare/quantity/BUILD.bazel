@@ -18,7 +18,7 @@ load("//tools/pyo3:defs.bzl", "pyo3_module")
 # use it.
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 # `ledare.Quantity` and the option `(ledare.dimension)`.

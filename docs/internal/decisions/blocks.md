@@ -50,14 +50,14 @@ MODULE.bazel, and this repository's `.bazelrc` carries both:
 A tool takes the caller's target patterns (above). A mechanism that Ledare needs
 of a package, as that no block may use a sweep's variants, is a property of the
 targets that the package declares, not of its path. No change adds a name of
-this repository's packages to Ledare; those that Ledare has (`USERS` in
-ledare/users.bzl, `_UNFINISHED_USERS` in ledare.bzl, and visibility lists that
-name `//scratch/...`) are for this repository's own packages, and go as Ledare
-is packaged as a module. *Rejected:* a convention required of every user, as a
-`scratch/` package that Ledare treats otherwise (a project's layout is its own,
-and a requirement that only this repository meets fails every other's build, or
-holds a check there to nothing); and a result that depends on an optional
-setting, which a project without it would get otherwise, silently.
+this repository's packages to Ledare; those that Ledare has (`INTERNAL` in
+ledare/internal.bzl, `_UNFINISHED_USERS` in ledare.bzl, and visibility lists
+that name `//scratch/...`) are for this repository's own packages, and go as
+Ledare is packaged as a module. *Rejected:* a convention required of every user,
+as a `scratch/` package that Ledare treats otherwise (a project's layout is its
+own, and a requirement that only this repository meets fails every other's
+build, or holds a check there to nothing); and a result that depends on an
+optional setting, which a project without it would get otherwise, silently.
 
 **Block macros bind their own dependencies in Ledare's repository.** Use
 `Label(...)` in the defining `.bzl` file for framework targets and Ledare's
@@ -67,6 +67,31 @@ target declared beside the block, resolves in the caller's package. Bare
 framework label strings in macro calls were rejected because they resolve in the
 calling BUILD file and can select a target of the same name in another
 repository.
+
+**Internal framework targets default to `//ledare:internal`, and Ledare's public
+surface is explicitly `//visibility:public`.** Packages under `ledare/` set
+`default_visibility = ["//ledare:internal"]` (defined in `ledare/internal.bzl`
+as `INTERNAL` for `.bzl` load `visibility()`). That keeps `third_party/drc/`
+independent of Ledare and keeps `framework_tests/public_api/` outside internal
+visibility so in-repo tests exercise the same visibility boundary as downstream
+Bazel modules. The public surface — block-authoring macros
+(`//ledare:ledare.bzl`, `//ledare/layout/stick/frontend:stick.bzl`,
+`//ledare/spec/runner:runner.bzl`, `//ledare/tables:tables.bzl`,
+`//ledare/layout/golden:spdx.bzl`), formatting and lint macros
+(`//ledare/format:defs.bzl`), measurement macros and built-in library
+(`//ledare/spec/measurements:measurement.bzl`,
+`//ledare/spec/measurements/library/...`), block protos, user CLI tools and
+views, and the targets that public legacy macros pass through public rule
+attributes — is marked `//visibility:public` (`visibility("public")` on public
+`.bzl` files). *Rejected:* making `//ledare:internal` itself
+`//visibility:public` (would expose every internal helper, test fixture and
+implementation detail, let `third_party/drc/` depend on Ledare, and remove
+`framework_tests/public_api/`'s visibility boundary); converting `ledare_block`
+and `ledare_variant` to Bazel symbolic `macro(...)` to hide macro-instantiated
+targets (they rely on Starlark `struct` arguments such as `spec_of_data` and
+`simulation_schedule`, `native.existing_rule`, `native.exports_files`,
+`native.glob`, and non-`name`-prefixed package test suites, which symbolic
+macros disallow or require breaking API changes for).
 
 **A block is its schematic, bench and spec, and its layout once drawn.** Its
 schematic is a file, a drawing, `<block>.schi`, or a script,
@@ -224,22 +249,23 @@ sweep of it. Where a fixture of Ledare's own that copies no block serves (the
 Stick cases' crossings, the routing IR's units), the test stays in Ledare.
 Standalone fixture block packages live under `ledare/tests/` to keep the
 framework's top-level directory focused on its implementation. The one narrow
-exception is `framework_tests/public_api/`, a test package that verifies
-declaring, purity-checking and running a measurement type through the public
-measurement API alone. It sits outside `//ledare:users` and `measurement.bzl`'s
-`_FRAMEWORK`. Internal visibility grants access to
-`//framework_tests/private/...` so `public_api` exercises the same visibility as
-outside callers. The dependencies run from `framework_tests/private` to `blocks`
-to `ledare`, tests included. A block's package gives its targets the visibility
-of `//blocks:users` (`//blocks/...`, `//framework_tests/private/...` and
-`//scratch/...`), and `framework_tests/private`'s are private, so the build
-refuses a dependency the other way. An unfinished target's `name_library`, which
-no other block can use, is visible here too, as these tests rely on none of a
-block's results (verification.md, "A block that lists what a foundry or its use
-rejects is unfinished, ..."). So the blocks stay examples of production blocks,
-and Ledare's tests stay independent of them. A change to a block's diagram, or
-to Ledare, can then fail a framework test that pins what the diagram means,
-which the change updates. *Rejected:* tests in Ledare that depend on blocks, as
+exception is `framework_tests/public_api/` (including
+`framework_tests/public_api/block/`), which verifies declaring, purity-checking
+and running measurement types and blocks through Ledare's public surface alone.
+It sits outside `//ledare:internal` and `measurement.bzl`'s `_FRAMEWORK`.
+Internal visibility grants access to `//framework_tests/private/...` so
+`public_api` exercises the same visibility as outside callers. The dependencies
+run from `framework_tests/private` to `blocks` to `ledare`, tests included. A
+block's package gives its targets the visibility of `//blocks:users`
+(`//blocks/...`, `//framework_tests/private/...` and `//scratch/...`), and
+`framework_tests/private`'s are private, so the build refuses a dependency the
+other way. An unfinished target's `name_library`, which no other block can use,
+is visible here too, as these tests rely on none of a block's results
+(verification.md, "A block that lists what a foundry or its use rejects is
+unfinished, ..."). So the blocks stay examples of production blocks, and
+Ledare's tests stay independent of them. A change to a block's diagram, or to
+Ledare, can then fail a framework test that pins what the diagram means, which
+the change updates. *Rejected:* tests in Ledare that depend on blocks, as
 `ledare/sweep`'s `sweep_inverter_test` did (a block's change would fail Ledare's
 tests, and Ledare would depend on what it is the framework of); framework tests
 in the blocks' packages (a block would carry tests that a production block

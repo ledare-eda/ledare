@@ -21,7 +21,7 @@ built here compile every `.cc` file in the module's directory except the ones
 excluded below.
 """
 
-load("@@//third_party/klayout:module.bzl", "COPTS", "DEFINES", "klayout_module")
+load("@ledare//third_party/klayout:module.bzl", "COPTS", "DEFINES", "klayout_module")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
@@ -118,7 +118,7 @@ klayout_module(
     deps = [
         ":gsi",
         ":tl",
-        "@@//third_party/klayout:ruby",
+        "@ledare//third_party/klayout:ruby",
     ],
 )
 

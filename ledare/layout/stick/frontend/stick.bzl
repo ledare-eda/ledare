@@ -7,9 +7,8 @@ of //tools/proto:descriptor_set.bzl, which the packages that the layout
 library's order places above stick/ load from there, as they may load
 nothing of stick/'s (proposals/done/layout_in_rust.md, "Its rules")."""
 
-load("//ledare:users.bzl", "USERS")
 load("//tools/proto:descriptor_set.bzl", _descriptor_set = "descriptor_set")
 
-visibility(USERS)
+visibility("public")
 
 descriptor_set = _descriptor_set

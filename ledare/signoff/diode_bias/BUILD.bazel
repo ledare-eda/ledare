@@ -18,7 +18,7 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 # The diode bias check's report, in a file of its own, which only the
@@ -122,6 +122,7 @@ rust_binary(
     name = "diode_bias_report",
     srcs = ["diode_bias_report.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = [
         ":diode_bias_rust",
         "//ledare/circuit:circuit_rust_proto",
@@ -150,6 +151,7 @@ py_library(
     name = "diode_bias_program",
     srcs = ["diode_bias_program.py"],
     data = [":diode_bias_report_program"],
+    visibility = ["//visibility:public"],
     deps = [
         ":diode_bias_report_py_pb2",
         "//ledare:runfiles",

@@ -14,7 +14,7 @@ load(":quantity_dimensions_analysis_test.bzl", "quantity_dimensions_reached_test
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 py_library(

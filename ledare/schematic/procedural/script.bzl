@@ -17,10 +17,10 @@ its generator (`generated_module`) (proposals/done/procedural_schematics.md,
 """
 
 load("//ledare:block_info.bzl", "LedareBlockInfo", "check_process")
+load("//ledare:internal.bzl", "INTERNAL")
 load("//ledare:runfiles.bzl", _rlocationpath = "rlocationpath")
-load("//ledare:users.bzl", "USERS")
 
-visibility(USERS)
+visibility(INTERNAL)
 
 # The kinds of a schematic of a file, by its extension: what the BUILD
 # file's errors call it (`noun`, and `what` with its article); its front end,

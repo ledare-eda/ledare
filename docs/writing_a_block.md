@@ -59,9 +59,7 @@ outside it is an error naming the field wherever the parameters are built, a
 file, a variant or a sweep's variant, rather than another circuit:
 `int32 top_units = 2 [(ledare.at_least) = 1];`, with `(ledare.at_most)` for the
 most: on integer and double fields. Import `ledare/parameters.proto`, with
-`//ledare:parameters_proto` in the block's `proto_library`'s deps (in a Ledare
-checkout; `//ledare:parameters_proto` is currently restricted alongside
-`ledare.bzl` while external block-macro exposure is being prepared).
+`@ledare//ledare:parameters_proto` in the block's `proto_library`'s deps.
 
 Use `ledare.Length` (`ledare/units.proto`), whole nanometers, for the sizes that
 the layout draws, `ledare.MosfetSize` (`ledare/parameters.proto`) for transistor
@@ -2429,12 +2427,10 @@ second test, `:inverter_sky130A_report_text_test`, holds each report to Python's
 protobuf's text of what it holds, as the expectation core writes the reports'
 text in Rust (`ledare/spec/report_text.py`).
 
-Configure simulation preparation independently of check execution (shown here
-inside a Ledare checkout; `ledare.bzl` is currently restricted to Ledare's own
-packages while external block-macro visibility is being prepared):
+Configure simulation preparation independently of check execution:
 
 ```starlark
-load("//ledare:ledare.bzl", "ledare_block", "simulation_schedule")
+load("@ledare//ledare:ledare.bzl", "ledare_block", "simulation_schedule")
 
 ledare_block(
     # Existing block definition...
@@ -2762,11 +2758,10 @@ or its area, render the tables at the commit before the change and after it,
 into two directories, and compare them (`diff -r`).
 
 `//blocks:tables` selects the repository's example blocks and calls Ledare's
-table renderer, `//ledare/tables:render` (currently restricted to Ledare's own
-packages while external visibility is being prepared):
+table renderer, `@ledare//ledare/tables:render`:
 
 ```sh
-bazel run //ledare/tables:render -- //blocks/... --output=/tmp/tables
+bazel run @ledare//ledare/tables:render -- //blocks/... --output=/tmp/tables
 ```
 
 Without a configured default or explicit patterns, the renderer selects every

@@ -16,7 +16,7 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 proto_library(
@@ -314,6 +314,7 @@ rust_binary(
     crate_root = "electromigration_report.rs",
     edition = RUST_EDITION,
     rustc_flags = ["-Coverflow-checks=on"],
+    visibility = ["//visibility:public"],
     deps = [
         ":check_rust",
         "//ledare/circuit:circuit_rust_proto",
@@ -462,6 +463,7 @@ py_library(
     srcs = ["check.py"],
     # The check's program, which `check.measure_target` runs.
     data = [":electromigration_report_program"],
+    visibility = ["//visibility:public"],
     deps = [
         ":at",
         ":electromigration_report_py_pb2",
@@ -556,6 +558,7 @@ rust_binary(
     name = "plan_rust",
     srcs = ["plan_rust.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = ["//ledare/signoff/measure:layout_pools_rust"],
 )
 

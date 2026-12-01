@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/layout/golden.proto
+# proto-message: ledare.GoldenFile
+#
+# Golden hashes of what layout code draws, an entry per line: the
+# SHA-256 of the whole drawing and its pins, shapes and other data,
+# facts about it,
+# and the SHA-256 of its rows' description; or why it can't be
+# drawn. Written by
+#   //framework_tests/public_api/block:public_block_layout_golden
+# After a change to what layout code draws, update every golden
+# file with
+#   bazel run //ledare/layout:golden_update
+# See "Changing what layout code draws" in docs/layout.md.
+
+entries { name: "gf180mcuD" drawn { sha256: "e1e1c16fd4eede41a47dc3a89cfa381f93051ea819bcf77fbab6503cb90b66e4" shapes: 93 pins: 3 cells: 1 bbox { x0: -0.92 y0: -1.13 x1: 1.69 y1: 2.45 } description_sha256: "6417adb7987f015e234dca324701ab6ed481073a9ccd94197e44de9828fb81c5" pins_sha256: "a4022fac1c2c82af80c3edb65d77e3c0671b1671982b0c1aa923aecdfe3663e5" shapes_sha256: "948b98a4f19b239d97fff69efd2e33611c32090e1506d740980a9c68365d92ad" other_sha256: "ad1cdb5bb922d1db6375fa48aa3efd857002d7f5f0b30b3afaed320d44435ee7" } }

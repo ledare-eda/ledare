@@ -739,9 +739,8 @@ writes it back.
 ## In the block's BUILD
 
 A block whose bench and spec are data names them in `ledare_block`'s `spec`,
-`spec_of_data(...)` from `ledare.bzl` (`//ledare:ledare.bzl` inside a Ledare
-checkout; `ledare.bzl` is currently restricted to Ledare's own packages while
-external block-macro visibility is being prepared), as the low-offset OTA does:
+`spec_of_data(...)` from `@ledare//ledare:ledare.bzl`, as the low-offset OTA
+does:
 
 ```starlark
 ledare_block(

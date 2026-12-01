@@ -18,7 +18,7 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 # The voltage check's report, in a file of its own, which only the check's
@@ -158,6 +158,7 @@ rust_binary(
     name = "voltages_report",
     srcs = ["voltages_report.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = [
         ":voltages_rust",
         "//ledare/circuit:circuit_rust_proto",
@@ -183,6 +184,7 @@ py_library(
     name = "voltages_program",
     srcs = ["voltages_program.py"],
     data = [":voltages_report_program"],
+    visibility = ["//visibility:public"],
     deps = [
         ":voltages_report_py_pb2",
         "//ledare:runfiles",

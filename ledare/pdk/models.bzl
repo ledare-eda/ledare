@@ -7,9 +7,9 @@ Ledare's estimate of each finger's stress where the models leave it out,
 and, for Monte Carlo samples, the cells that vary taking their mismatch
 from each instance."""
 
-load("//ledare:users.bzl", "USERS")
+load("//ledare:internal.bzl", "INTERNAL")
 
-visibility(USERS)
+visibility(INTERNAL)
 
 def _pdk_models_impl(ctx):
     output = ctx.actions.declare_directory(ctx.label.name)

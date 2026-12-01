@@ -14,9 +14,11 @@ through any attribute, as a crate that an extension links statically
 transitive closure belongs to an allowlist of rule kinds, exact packages and
 named build tools (`allowed_dependencies_test`)."""
 
-load(":users.bzl", "USERS")
+load(":internal.bzl", "INTERNAL")
 
-visibility(USERS)
+visibility(INTERNAL)
+
+_LEDARE_REPO = Label("//ledare:internal").repo_name
 
 def _name(label):
     return "//%s:%s" % (label.package, label.name) if not label.repo_name else str(label)
@@ -29,13 +31,13 @@ def _files(target):
 
     Returns:
       Its DefaultInfo's files (a library's sources, a filegroup's files, a
-      rule's outputs), and, of a target of another repository, the files of
-      its runfiles that are that repository's: a distribution's packages,
-      which its library carries as data, each a directory
-      (third_party/python/rules_python_precompiled_directories.patch).
+      rule's outputs), and, of a target of an external repository outside
+      Ledare itself, the files of its runfiles that are that repository's: a
+      distribution's packages, which its library carries as data, each a
+      directory (third_party/python/rules_python_precompiled_directories.patch).
     """
     files = target[DefaultInfo].files.to_list()
-    if target.label.repo_name:
+    if target.label.repo_name and target.label.repo_name != _LEDARE_REPO:
         files += [
             f
             for f in target[DefaultInfo].default_runfiles.files.to_list()

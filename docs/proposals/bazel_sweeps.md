@@ -769,18 +769,18 @@ variant under `--experimental_use_hermetic_linux_sandbox`:
 |  | `pool_gate`'s default query, `//blocks/...`, `//ledare/...` and `//framework_tests/...` |
 
 Ledare already names this repository's packages in places that a module that
-uses it would meet: `USERS` (ledare/users.bzl:5-15), which limits who may load
-ledare.bzl to `//ledare/...`, `//blocks/...`, `//framework_tests/private/...`,
-`//tools/format` and `//scratch/...`; `_UNFINISHED_USERS`
-(ledare/ledare.bzl:3617-3620), `//framework_tests/private` and `//scratch`; and
-visibility lists in ledare/layout's packages that name `//scratch/...`. They are
-this proposal's only where its targets need them: sweep.bzl is public, and a
-sweep's variants are guarded by their provider, not by visibility. The rest is
-[left open](#what-this-leaves-open), and until it is done no package of another
-module can load ledare.bzl: the review's downstream module, which declared
-`//sizing`, couldn't (`USERS`). So step 0 claims sweeps from any package of this
-repository, and a module's own sweeps wait on a downstream fixture module that
-builds one ([The steps](#the-steps)).
+uses it would meet: `INTERNAL` (ledare/internal.bzl:12-19), which previously
+limited who may load ledare.bzl to `//ledare/...`, `//blocks/...`,
+`//framework_tests/private/...`, `//tools/format` and `//scratch/...`;
+`_UNFINISHED_USERS` (ledare/ledare.bzl:3617-3620), `//framework_tests/private`
+and `//scratch`; and visibility lists in ledare/layout's packages that name
+`//scratch/...`. They are this proposal's only where its targets need them:
+sweep.bzl is public, and a sweep's variants are guarded by their provider, not
+by visibility. The rest is [left open](#what-this-leaves-open), and until it is
+done no package of another module can load ledare.bzl: the review's downstream
+module, which declared `//sizing`, couldn't (`INTERNAL`). So step 0 claims
+sweeps from any package of this repository, and a module's own sweeps wait on a
+downstream fixture module that builds one ([The steps](#the-steps)).
 
 ## The prototype
 
@@ -1223,7 +1223,7 @@ variant places that sweep's child variant: refused at analysis, as the sweeps'
 labels differ in their repository, as the prototype's downstream module showed.
 It depends on the packaging that this proposal leaves open
 ([What this leaves open](#what-this-leaves-open)): ledare.bzl's load visibility
-(`USERS`, which refused the review's `//sizing`), the module's C++ toolchain
+(`INTERNAL`, which refused the review's `//sizing`), the module's C++ toolchain
 (Ledare's registers LLVM as a dev dependency, MODULE.bazel:125-166), Python 3.12
 as the default interpreter, and the repository name in the template's labels.
 Until it passes, sweeps are claimed for any package of this repository. What it
@@ -1412,7 +1412,7 @@ Each in the step that makes it untrue:
   `MODULE.bazel`, and a remote cache's or executor's configuration, are the
   template's later.
 - **Ledare's packaging as a module,** which gate M needs: ledare.bzl's load
-  visibility, `USERS`, and `_UNFINISHED_USERS` and the visibility lists that
+  visibility, `INTERNAL`, and `_UNFINISHED_USERS` and the visibility lists that
   name `//scratch/...`, `//blocks/...` or `//framework_tests/...`, which a
   module that uses Ledare can't be in; what a module registers that Ledare's
   registers as a dev dependency, its LLVM toolchain; Python 3.12 as the root's

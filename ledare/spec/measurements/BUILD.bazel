@@ -12,7 +12,7 @@ load("//LICENSES:lint.bzl", "license_check")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 exports_files(
@@ -264,6 +264,7 @@ py_binary(
     name = "harness",
     srcs = ["harness.py"],
     python_version = PYTHON_VERSION,
+    visibility = ["//visibility:public"],
     deps = [":harness_library"],
 )
 

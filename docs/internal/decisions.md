@@ -98,8 +98,10 @@ decisions, including their rationale and rejected alternatives.
 contains example block implementations and their project configuration.** The
 library must work with blocks in other projects. The DRC package lives in
 `third_party/drc/` and depends on no circuit or framework package, nor names any
-of its users, Ledare included. Ledare's visibility is its users' package group,
-which enforces that direction. [Details](decisions/blocks.md#all-blocks).
+of its users, Ledare included. Internal framework targets default to
+`//ledare:internal`, while the public block-authoring, measurement, formatting,
+and tool surface is explicitly `//visibility:public`.
+[Details](decisions/blocks.md#all-blocks).
 
 **Ledare is a Bazel module that other projects use, so none of its tools, rules,
 macros, visibility or checks names or requires this repository's conventions

@@ -12,10 +12,10 @@ that the crate composes, and the data's words to its structure
 (consistency_main.rs; decisions/verification.md, "The sign-off table is
 data: ...")."""
 
+load("//ledare:internal.bzl", "INTERNAL")
 load("//ledare:runfiles.bzl", _rlocationpath = "rlocationpath")
-load("//ledare:users.bzl", "USERS")
 
-visibility(USERS)
+visibility(INTERNAL)
 
 def _quoted(text):
     return "'" + text.replace("'", "'\\''") + "'"

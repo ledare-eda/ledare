@@ -21,10 +21,9 @@ calls on its types' programs, ...").
 """
 
 load("//ledare:single_cpu.bzl", "single_cpu_action")
-load("//ledare:users.bzl", "USERS")
 load("//ledare/spec/measurements:measurement.bzl", "LedareMeasurementInfo")
 
-visibility(USERS)
+visibility("public")
 
 LedareSpecDataInfo = provider(
     doc = """A block's bench and spec as data, and what reads them, which

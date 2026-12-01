@@ -9,11 +9,11 @@ program, or a pool check's own program, writes of them (report_goldens.py)."""
 
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:dependency_test.bzl", "no_judging_test")
+load("//ledare:internal.bzl", "INTERNAL")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
-load("//ledare:users.bzl", "USERS")
 
-visibility(USERS)
+visibility(INTERNAL)
 
 _DRAWN = ("cells", "circuit", "descriptor")
 

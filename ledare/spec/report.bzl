@@ -8,11 +8,11 @@ from its pool's extractions.
 """
 
 load("//ledare:block_info.bzl", "LedareBlockInfo")
+load("//ledare:internal.bzl", "INTERNAL")
 load("//ledare:single_cpu.bzl", "single_cpu_action")
-load("//ledare:users.bzl", "USERS")
 load(":simulation.bzl", "RunnerPoolInfo", "SimulationsInfo", "runner_files", "spec_data_of")
 
-visibility(USERS)
+visibility(INTERNAL)
 
 def _runner_reports(ctx, info, data, simulations, shards):
     """A spec check of data's reports, the runner's, one a shard.

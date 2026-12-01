@@ -19,7 +19,7 @@ load("//tools/pyo3:defs.bzl", "pyo3_module")
 # dependency on `//ledare/spec`.
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 proto_library(
@@ -33,7 +33,7 @@ proto_library(
 
 # Public so external packages declaring measurement types (e.g.
 # `//framework_tests/public_api`) can inspect or construct `Simulation`/`Tran.Method`
-# messages without widening `//ledare:users`. Allowed by rule kind under
+# messages without widening `//ledare:internal`. Allowed by rule kind under
 # `//ledare/spec/measurements:api_allowlist_test`.
 py_proto_library(
     name = "compile_py_pb2",

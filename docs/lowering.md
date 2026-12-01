@@ -634,10 +634,8 @@ electrical exceptions as geometry rules.
 
 ## Geometric inspection
 
-In a Ledare checkout, analysis tools can depend on
-`//ledare/layout/routing:inspection` (currently restricted to Ledare's own
-checkout) and compare an intent-selected pair in an explicitly chosen physical
-frame:
+Analysis tools can depend on `@ledare//ledare/layout/routing:inspection` and
+compare an intent-selected pair in an explicitly chosen physical frame:
 
 ```python
 from ledare.layout.routing.inspection import Frame, describe, inspect

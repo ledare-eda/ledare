@@ -16,7 +16,7 @@ load(":draw_dependency.bzl", "draw_dependency_tests")
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
     default_testonly = True,
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 # The cases' parameters, which their diagrams and schematics read.

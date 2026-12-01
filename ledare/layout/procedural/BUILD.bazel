@@ -11,7 +11,7 @@ load("//LICENSES:lint.bzl", "license_check")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 # pdk.proto's descriptors, which the host compiles in, by which `rules()`'
@@ -140,6 +140,7 @@ rust_binary(
 py_library(
     name = "script",
     srcs = ["script_layout.py"],
+    visibility = ["//visibility:public"],
     deps = [
         "//ledare/layout:child_cells",
         "//ledare/layout:errors",

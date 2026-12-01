@@ -17,7 +17,7 @@ load(":script_bzl_test.bzl", "script_bzl_test_suite")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 _GOLDEN_SPDX = "//tools/lint:gpl_3_golden_spdx"
@@ -110,6 +110,7 @@ rust_binary(
     name = "script_declarations",
     srcs = ["script_declarations.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = [
         ":procedural_schematic",
         "//ledare/circuit:circuit_rust_proto",
@@ -174,6 +175,7 @@ rust_binary(
     name = "script_circuit",
     srcs = ["script_circuit.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = [
         ":declarations_rust_proto",
         ":procedural_finish",
@@ -196,6 +198,7 @@ py_library(
         ":script_circuit",
         ":script_declarations",
     ],
+    visibility = ["//visibility:public"],
     deps = [
         ":declarations_py_pb2",
         "//ledare:descriptor_set",
@@ -330,6 +333,7 @@ py_test(
 py_library(
     name = "generated_module_circuits",
     srcs = ["generated_module_circuits.py"],
+    visibility = ["//visibility:public"],
     deps = [
         "//ledare:child",
         "//ledare/circuit:circuit_py_pb2",

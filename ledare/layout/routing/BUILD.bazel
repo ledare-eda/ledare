@@ -13,7 +13,7 @@ load("//tools/proto:binary_proto.bzl", "binary_proto")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 # The routing IR, which pictures, diagrams and scripts write and the
@@ -326,6 +326,7 @@ py_proto_library(
 py_library(
     name = "inspection",
     srcs = ["inspection.py"],
+    visibility = ["//visibility:public"],
     deps = [
         ":assistance",
         ":inspection_py_pb2",

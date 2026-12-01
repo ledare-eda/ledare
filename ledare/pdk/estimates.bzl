@@ -13,10 +13,10 @@
   program reads (`estimate_part.py`).
 """
 
+load("//ledare:internal.bzl", "INTERNAL")
 load("//ledare:listing.bzl", "ESTIMATES", "ESTIMATE_READERS")
-load("//ledare:users.bzl", "USERS")
 
-visibility(USERS)
+visibility(INTERNAL)
 
 def _tuple(items):
     return "(" + "".join([repr(item) + ", " for item in items]).rstrip(" ") + ")"

@@ -14,7 +14,12 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 # declare a spec check's actions, and runner.bzl a block's spec of data.
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
+)
+
+exports_files(
+    ["runner.bzl"],
+    visibility = ["//visibility:public"],
 )
 
 # The runner's crates of the protos that it reads and writes, each with

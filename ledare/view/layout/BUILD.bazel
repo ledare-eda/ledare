@@ -11,7 +11,7 @@ load("//LICENSES:lint.bzl", "license_check")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 view_js_bundle(
@@ -111,6 +111,7 @@ rust_binary(
     name = "layout_view",
     srcs = ["layout_view.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = [
         ":layout_view_library",
         "//ledare/pdk:pdk_rust_proto",
@@ -128,6 +129,7 @@ rust_binary(
     name = "gds_view",
     srcs = ["gds_view.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = [
         ":layout_view_library",
         "//ledare/view/layout/gds:gds_view_library",
@@ -325,6 +327,7 @@ js_binary(
         "//:node_modules/jsdom",
     ],
     entry_point = "render_png.mjs",
+    visibility = ["//visibility:public"],
 )
 
 js_library(
@@ -513,6 +516,7 @@ py_binary(
     name = "render",
     srcs = ["render.py"],
     python_version = PYTHON_VERSION,
+    visibility = ["//visibility:public"],
     deps = [
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_klayout_layers",

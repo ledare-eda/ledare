@@ -7,10 +7,32 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::{Arc, OnceLock};
 
-use arborium::{Config, Highlighter, HtmlFormat};
+use arborium::advanced::{CompiledGrammar, GrammarConfig};
+use arborium::{Config, GrammarStore, Highlighter, HtmlFormat};
 use buffa::Message;
 use formats_rust_proto::ledare::view::code::Formats;
+
+const STARLARK_HIGHLIGHTS_QUERY: &str = include_str!(env!("STARLARK_HIGHLIGHTS_QUERY"));
+
+/// Shared grammar store with Ledare's Starlark highlights query registered over
+/// `arborium-starlark`'s default query.
+fn grammar_store() -> Arc<GrammarStore> {
+    static STORE: OnceLock<Arc<GrammarStore>> = OnceLock::new();
+    Arc::clone(STORE.get_or_init(|| {
+        let store = GrammarStore::new();
+        let grammar = CompiledGrammar::new(GrammarConfig {
+            language: arborium::lang_starlark::language().into(),
+            highlights_query: STARLARK_HIGHLIGHTS_QUERY,
+            injections_query: arborium::lang_starlark::INJECTIONS_QUERY,
+            locals_query: arborium::lang_starlark::LOCALS_QUERY,
+        })
+        .expect("Starlark highlights query must compile");
+        store.insert("starlark", Arc::new(grammar));
+        Arc::new(store)
+    }))
+}
 
 /// Resolved file format: GUI badge label paired with an optional Arborium
 /// grammar name (`None` for plain text).
@@ -189,7 +211,7 @@ impl FormatTable {
 pub fn highlight_lines(source: &str, grammar: Option<&str>) -> Result<Vec<String>, String> {
     if source.is_empty() {
         if let Some(name) = grammar {
-            let mut highlighter = Highlighter::new();
+            let mut highlighter = Highlighter::with_store(grammar_store());
             highlighter
                 .highlight(name, "")
                 .map_err(|error| format!("highlight ({name}): {error}"))?;
@@ -203,7 +225,7 @@ pub fn highlight_lines(source: &str, grammar: Option<&str>) -> Result<Vec<String
 
     if trimmed.is_empty() {
         if let Some(name) = grammar {
-            let mut highlighter = Highlighter::new();
+            let mut highlighter = Highlighter::with_store(grammar_store());
             highlighter
                 .highlight(name, "")
                 .map_err(|error| format!("highlight ({name}): {error}"))?;
@@ -218,7 +240,7 @@ pub fn highlight_lines(source: &str, grammar: Option<&str>) -> Result<Vec<String
                 html_format: HtmlFormat::CustomElements,
                 ..Config::default()
             };
-            let mut highlighter = Highlighter::with_config(config);
+            let mut highlighter = Highlighter::with_store_and_config(grammar_store(), config);
             let highlighted = highlighter
                 .highlight(name, trimmed)
                 .map_err(|error| format!("highlight ({name}): {error}"))?;

@@ -14,7 +14,12 @@ load("//tools/proto:descriptor_set.bzl", "descriptor_set")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
+)
+
+exports_files(
+    ["spdx.bzl"],
+    visibility = ["//visibility:public"],
 )
 
 # golden.proto's descriptors and those of the files that it imports, which
@@ -100,6 +105,7 @@ rust_binary(
         "block_golden_tests.rs",
     ],
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = [
         ":drawn_entries_rust_proto",
         ":golden_rust",

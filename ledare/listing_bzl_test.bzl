@@ -6,10 +6,10 @@
 `transient_figures`, and the lines that their actions, tests and tables read."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
+load(":internal.bzl", "INTERNAL")
 load(":listing.bzl", "ESTIMATES", "estimate_arguments", "estimate_figure_arguments", "estimate_problems", "estimate_reason_arguments", "planned_estimate_arguments", "sweep_estimate_arguments", "transient_figure_arguments", "transient_figure_problems", "unsimulated_arguments", "unsimulated_problems")
-load(":users.bzl", "USERS")
 
-visibility(USERS)
+visibility(INTERNAL)
 
 _WHY = "a test of the listing"
 

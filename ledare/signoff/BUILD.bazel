@@ -20,7 +20,7 @@ load(":heavy.bzl", "HEAVY", "MEASURING")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 # The symmetry test's verdict and summary and LVS's words in Rust, the crate
@@ -1399,6 +1399,7 @@ rust_binary(
     name = "pool_readings_rust",
     srcs = ["pool_readings_rust.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
     deps = ["//ledare/signoff/measure:layout_pools_rust"],
 )
 

@@ -15,7 +15,7 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//ledare:users"],
+    default_visibility = ["//ledare:internal"],
 )
 
 # Who may take stick/'s crates of stick_layout's command line and failures
@@ -53,6 +53,7 @@ package_group(
 py_library(
     name = "diagram",
     srcs = ["diagram.py"],
+    visibility = ["//visibility:public"],
     deps = [
         ":choices_py_pb2",
         ":diagram_choices",
@@ -138,6 +139,7 @@ alias(
 py_library(
     name = "edit",
     srcs = ["edit.py"],
+    visibility = ["//visibility:public"],
     deps = [
         "@rules_python//python/runfiles",
     ],

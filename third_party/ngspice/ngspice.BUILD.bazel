@@ -411,7 +411,7 @@ cc_library(
 
 cc_binary(
     name = "cards",
-    srcs = ["@@//third_party/ngspice:cards.c"],
+    srcs = ["@ledare//third_party/ngspice:cards.c"],
     copts = COPTS,
     local_defines = [
         "HAVE_CONFIG_H",

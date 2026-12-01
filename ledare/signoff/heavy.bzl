@@ -9,9 +9,9 @@ program, which links CP-SAT, into a program, those libraries, and the PDKs'
 files and Ledare's copies of their models (decisions/verification.md, "No
 action's program contains a test's judging code")."""
 
-load("//ledare:users.bzl", "USERS")
+load("//ledare:internal.bzl", "INTERNAL")
 
-visibility(USERS)
+visibility(INTERNAL)
 
 MEASURING = [
     "ledare/layout/eda.py",
