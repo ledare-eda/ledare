@@ -92,7 +92,7 @@ fn its_command_line_is_read_strictly() {
     // Three stages unless the pool allows another number.
     assert_eq!(arguments(&argv(&REQUIRED)).unwrap().stages, MAX_STAGES);
     // `--input-paths`, which simulation.bzl's `_pool` gave every planner
-    // until step 8 of proposals/measurement_api.md, is refused as any other
+    // until step 8 of proposals/done/measurement_api.md, is refused as any other
     // option that it doesn't take.
     assert_eq!(
         why(&[&REQUIRED[..], &["--input-paths"]].concat()),

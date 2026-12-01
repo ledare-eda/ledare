@@ -627,35 +627,43 @@ unnoticed. A sample's netlist gives each unit, a MOSFET's finger or one of a
 resistor's or capacitor's multiplier, a standard normal value from a hash of k
 and its identity: its device's path of instances from the testbench, its index
 and the parameter (`DUT/X1/M1#3:vth0`; BLAKE2b-64 uniform extraction, pure-Rust
-AS 241 inverse normal and Shewchuk exact sum in `ledare/sim/compile/mismatch.rs`
-for the Rust deck compiler, and `ledare/sim/mismatch.py` for standalone and
-sign-off callers until their own swap), set by each seed of a session with
-`alterparam` before `mc_source`, each written times `ledare_sign`, which each
-seed sets to 1, which changes no double, and which the read-back of what ngspice
-simulated of the stress sets to -1, to read a sample's circuit with every dealt
-value negated in one line rather than one a value: on the folded cascode's
-samples, 7 kB of deck rather than 116 kB, with the samples' results the same to
-the bit. After layout a finger's index is its rank among its device's fingers by
-where it is, y then x, as a gradient's netlist writes them, and a resistor's or
-a capacitor's its rank in the netlist, as the netlist gives no place of them
-(`Block.units`, places.py); a unit carries its schematic device's cell. A
-device's units are alike and in parallel, so their order matters to their own
-values only, not to the device's to first order. A schematic device is one
-instance, whose value is its units' sum over the square root of their number,
-which moves it as its units move its fingers, to first order, so that the same
-sample before and after layout differs by what the layout does. A module placed
-at several paths is written once per path; a dummy, no unit, takes the models'
-nominal values. Monte Carlo samples simulate in solver actions of their own,
-which depend on the copy, so that the others don't. Their sessions' plans name
-the models (`PreparedSession.mismatch_models`), not their requests: the kernel
-reads requests, and only planning, merging and readers need the models. So a
-result is named by its request's digest and its models, and a request that
-sessions simulate with both is simulated with each. Values are written to 12
-significant digits, so that a machine's last bit of libm doesn't change a
-request (and Rust's ~1e-16-accurate AS 241 inverse normal and Shewchuk exact sum
-matched Python across all 12,642 spec-pool Monte Carlo simulations byte-for-byte
-with zero changed requests when `LedareMeasurementCompile` switched to
-`:compile_rust`). Each PDK's conformance test checks that a sample doesn't
+AS 241 inverse normal and Shewchuk exact sum in
+`ledare/sim/compile/mismatch.rs`, the deck compiler's, for every caller), set by
+each seed of a session with `alterparam` before `mc_source`, each written times
+`ledare_sign`, which each seed sets to 1, which changes no double, and which the
+read-back of what ngspice simulated of the stress sets to -1, to read a sample's
+circuit with every dealt value negated in one line rather than one a value: on
+the folded cascode's samples, 7 kB of deck rather than 116 kB, with the samples'
+results the same to the bit. After layout a finger's index is its rank among its
+device's fingers by where it is, y then x, as a gradient's netlist writes them,
+and a resistor's or a capacitor's its rank in the netlist, as the netlist gives
+no place of them (`Block.units`, places.py); a unit carries its schematic
+device's cell. A device's units are alike and in parallel, so their order
+matters to their own values only, not to the device's to first order. A
+schematic device is one instance, whose value is its units' sum over the square
+root of their number, which moves it as its units move its fingers, to first
+order, so that the same sample before and after layout differs by what the
+layout does. A module placed at several paths is written once per path; a dummy,
+no unit, takes the models' nominal values. Monte Carlo samples simulate in
+solver actions of their own, which depend on the copy, so that the others don't.
+Their sessions' plans name the models (`PreparedSession.mismatch_models`), not
+their requests: the kernel reads requests, and only planning, merging and
+readers need the models. So a result is named by its request's digest and its
+models, and a request that sessions simulate with both is simulated with each.
+Values are written to 12 significant digits, so that a machine's last bit of
+libm doesn't change a request. A sample's values are held to this definition,
+not to CPython's bits: the inverse normal is written from AS 241's published
+method and the sum from Shewchuk's, neither a translation of CPython's, which
+would carry its notice (../decisions.md, "Code that translates another project's
+code keeps its notice"), and a sample whose dealt values a change moves
+simulates again rather than a quirk being kept (the lead's words: "accept
+resimulation rather than keeping weirdness"; proposals/done/measurement_api.md,
+Decided 4). None moved: Rust's values matched Python's across all 12,642
+spec-pool Monte Carlo simulations, with zero changed requests, when
+`LedareMeasurementCompile` switched to `:compile_rust`, and across every draw of
+the symmetry calibration. A deck's float spelling is Python's `repr` still, as
+another spelling would simulate every pool again (cpython_shaped_helpers.md,
+Open question 1). Each PDK's conformance test checks that a sample doesn't
 depend on ngspice's seed for any class's cell, that the copy spreads NMOS and
 PMOS pairs, a resistor of each class and a capacitor as the PDK's models do (a
 capacitor whose mismatch it adds by its coefficient, a resistor whose mismatch
@@ -682,7 +690,13 @@ extracted netlist would change); the copy for every request (every simulation
 would run again); a line of a Monte Carlo sample's deck that marks its models
 (what only planning reads, in what the solver reads, in a format that one
 function knows); a field of `SessionRequest` for them (a change to session.proto
-reruns every simulation: "A solver action runs the kernel alone, ...").
+reruns every simulation: "A solver action runs the kernel alone, ..."); a
+translation of CPython's `NormalDist.inv_cdf` (a quirk kept, under its licence's
+notice, to spare a re-simulation); the port held to the Python's `alterparam`
+text, translated only where it differs (the same quirk, kept by a test). The
+conformance tests' own copy of the dealing (`_dealt`, ledare/pdk's
+conformance_test.py) is an oracle that they hold the deck compiler to, not a
+second implementation.
 
 **A cell whose models draw no mismatch gets one from the PDK's documented
 matching, or, where it documents none, from Ledare's estimate, whose coefficient
@@ -903,23 +917,23 @@ validation).
 
 **Probes walk the circuit.** A probe is the path to a net, `DUT.X1.mid`. It used
 to be split at dots, so a net named after a terminal (`DUT.M1.d`) became
-instance M1's net `d`. `simulator.probe_vector` takes the rest of the path as a
-net if the module has a net of that name, and otherwise follows the next
-instance; in a module of SPICE text, such as an extracted layout, the rest names
-a node of its flat netlist. A probe of a net that doesn't exist is an error, not
-a missing vector later, and so is a probe of a port inside an instance
-(`DUT.y`): ngspice has no node of that name, as the port's node is the parent's
-net. For decoding measurement results and building each fixture's view
-(`FixtureView`) in Rust, `probed` (ledare/sim/compile/probed.rs, which
-`spec_decode::lookup` re-exports) implements the same walk (decode_test holds it
-to the Python walk's answers, recorded before step 8 of
-proposals/measurement_api.md deletes it, on schematic, nested, dotted, extracted
-and wrapped probes and each refusal, and
+instance M1's net `d`. The walk, `probed` (ledare/sim/compile/probed.rs, which
+`spec_decode::lookup` re-exports), takes the rest of the path as a net if the
+module has a net of that name, and otherwise follows the next instance; in a
+module of SPICE text, such as an extracted layout, the rest names a node of its
+flat netlist. A probe of a net that doesn't exist is an error, not a missing
+vector later, and so is a probe of a port inside an instance (`DUT.y`): ngspice
+has no node of that name, as the port's node is the parent's net. It is the one
+walk: the deck compiler saves a probe's node by it, the runner decodes results
+and builds each fixture's view (`FixtureView`) by it, and `spec_runner plan`
+resolves each call's bound `ledare.Probe` roles through it and refuses invalid
+probes in its words before any measurement type runs. decode_test holds it to
+the answers of the Python walk that it replaced, recorded before step 8 of
+proposals/done/measurement_api.md deleted it, on schematic, nested, dotted,
+extracted and wrapped probes and each refusal, and
 `//framework_tests/private:pool_views_test` on real blocks' fixtures, their
 pools' first-round views and dac_comparator's generated extractions, direct and
-wrapped); `spec_runner plan` resolves each call's bound `ledare.Probe` roles
-through it and refuses invalid probes in `probed`'s words before any measurement
-type runs. *Rejected:* forbidding dots in net names (the drawing parser names
+wrapped. *Rejected:* forbidding dots in net names (the drawing parser names
 unlabelled nets after a terminal, `M1.d`).
 
 **ngspice's raw plots are read for the tools and the runner by the crate
@@ -938,12 +952,12 @@ offset and assigns a complex value's parts as the file holds them:
 `//ledare/spec/measurements/framework:decode_test` holds the decoded
 `AnalysisResult` and lazy `Result` to it bit for bit across Op, Dc, Ac, Tran and
 Noise. `Result` converts a complex series as rawfile.py's reader did until step
-8 of proposals/measurement_api.md, `real + 1j * imag`, and `decode_test` holds
-that conversion of signed zeros, infinities and NaNs to the bits that rawfile.py
-gave on main before step 8. _Rejected:_ the kernel's reader made public (it
-validates and normalizes, and its crate is the kernel's); a reader in the spec
-view's crate (a second reader of the format for the next tool to copy); the
-plots read in Python (the view is Rust).
+8 of proposals/done/measurement_api.md, `real + 1j * imag`, and `decode_test`
+holds that conversion of signed zeros, infinities and NaNs to the bits that
+rawfile.py gave on main before step 8. _Rejected:_ the kernel's reader made
+public (it validates and normalizes, and its crate is the kernel's); a reader in
+the spec view's crate (a second reader of the format for the next tool to copy);
+the plots read in Python (the view is Rust).
 
 ## Running bench measurements in Bazel
 
@@ -982,6 +996,38 @@ caching); splitting seeded sessions or merging approximately similar analyses
 (can change numerical semantics; requests that differ only in their sources'
 values share a session exactly, "Requests that differ only in their testbenches'
 own sources' DC values ...").
+
+**The deck compiler is the crate `sim_compile` of ledare/sim
+(`ledare/sim/compile`), which owns the messages that it compiles, a plan's, a
+fixture's and a condition's (compile.proto, package `ledare.sim`), and depends
+on nothing of ledare/spec; the measurement protocol's envelope and its adapter
+to the compiler are ledare/spec/measurements'.** What to simulate, a fixture, a
+condition and a plan, goes in, and a request with its session's plan comes out,
+so that the spec checks' deck compiler (`compile_rust`, the extension
+`_compile`) and sign-off's Rust planners link one compiler, and a later port of
+ledare/sim starts from its files. The messages moved with the crate at step 4
+(proposals/done/measurement_api.md, Decided 6), which changed no byte on the
+wire, as protobuf's encoding holds field numbers, not packages, so no request
+and no pool's identity. The crate is apart from the solver's kernel
+(ledare/sim/solver, session.proto), so that an edit of it reruns the deck
+compilations and the planners, and no solver action unless a request changes ("A
+solver action runs the kernel alone, ..."). *Rejected:* the messages kept in
+protocol.proto (the compiler, and through it sign-off's planners, would depend
+on the measurement protocol); the messages moved before the crate's place was
+decided (two renames had it lived elsewhere).
+
+**The work that writes a session's deck from a plan is the deck compilation: its
+program the deck compiler, its verb "compile", and what is new of it named so,
+never "lowering".** The lowering is the layout's (docs/lowering.md; routing.md,
+"The lowering"), the older and the documented meaning, so the simulation's step
+takes another word, in the deck compiler's crate, programs, messages, rules and
+actions' mnemonics (`sim_compile`, `compile_rust`, compile.proto,
+`LedareMeasurementCompile`), and an entry that says "lowered" in the
+simulation's sense says "compiled" when it is next edited (the lead's words:
+"Would it be possible to not call it 'lowering'? That is overloaded with the
+layout concept"; proposals/done/measurement_api.md, Decided 9). *Rejected:*
+keeping the word (two meanings in one repository); renaming the Python's names
+at once (churn in code that step 8 deleted).
 
 **A solver action runs the kernel alone, a Rust program, which `kernel.execute`
 runs too.** Every solver action's key holds the kernel's closure, so a change to
@@ -1197,8 +1243,8 @@ and encodes these messages with prost and is held to the bytes that Python
 writes ("Merging is a Rust program, ..."), so that one crate keeps them in step
 with preparation.proto; copy_test.py holds it to the bytes that the Python
 catalog's `plan_stage` wrote after a pool's merged plans, recorded before step 8
-of proposals/measurement_api.md deleted it (testdata/copy.txtpb), in the last
-round too, and to running the planner otherwise. A change to what a planner
+of proposals/done/measurement_api.md deleted it (testdata/copy.txtpb), in the
+last round too, and to running the planner otherwise. A change to what a planner
 copies of a complete plan changes `copied` with it. *Rejected:* a thin Python
 entry that copies before it imports the block (the interpreter still starts, and
 the sandbox still links its runfiles); the previous plan's bytes copied as they
@@ -1250,19 +1296,19 @@ sweep's, a fixtures' generator's and a test's, by the Rust planners and readers
 that their actions run (ledare/signoff/local_pool.py).** So a sweep's pools are
 their blocks' pools, request for request and reading for reading, and the loop
 of planning, merging and simulating, which names a failed session's invocations
-and keeps a session's deadline, is written once (proposals/measurement_api.md,
-step 7e). The driver takes a block alone, as a sweep's pools always did: it
-gives the programs no child's declarations, so that a parent's electromigration
-readings map no instance to a child's target, and the whole spec of data where
-an action gives its hooks' bundle, so that a pool's identity may differ from its
-action's. *Rejected:* a loop of the Rust planners' own beside data_run.py's (two
-implementations of one lifecycle, whose drift would make a sweep's sign-off
-pools differ from its specs'); `preparation.local` extended to run the Rust
-programs (its planning was the Python catalog's, which step 8 deleted with the
-Python planners, and after step 7e nothing but that code and its own tests
-called it); the sign-off planners in process through an extension (each
-planner's crates linked into Python, where a sweep needs only their programs'
-files, as a pool's actions do).
+and keeps a session's deadline, is written once
+(proposals/done/measurement_api.md, step 7e). The driver takes a block alone, as
+a sweep's pools always did: it gives the programs no child's declarations, so
+that a parent's electromigration readings map no instance to a child's target,
+and the whole spec of data where an action gives its hooks' bundle, so that a
+pool's identity may differ from its action's. *Rejected:* a loop of the Rust
+planners' own beside data_run.py's (two implementations of one lifecycle, whose
+drift would make a sweep's sign-off pools differ from its specs');
+`preparation.local` extended to run the Rust programs (its planning was the
+Python catalog's, which step 8 deleted with the Python planners, and after step
+7e nothing but that code and its own tests called it); the sign-off planners in
+process through an extension (each planner's crates linked into Python, where a
+sweep needs only their programs' files, as a pool's actions do).
 
 **A simulation pool's actions and a spec check's report actions have no deadline
 of their own.** Planning, merging, solver and report actions run until they
@@ -1424,7 +1470,7 @@ So do the binaries of a block's checks whose programs numpy or scipy reaches at
 run time, which an agent runs by hand with `bazel run`, where one took up to 31
 threads (!271): the matching check's, those of the checks that read the
 electromigration check's pool, and the children test's; the symmetry check's are
-Rust (proposals/measurement_api.md, step 7). Each one's main module is its
+Rust (proposals/done/measurement_api.md, step 7). Each one's main module is its
 program's `<program>_run`, which ledare/threads.bzl's `threads_main` writes from
 one template, and a new such binary is made so; the program keeps its name in
 its usage and errors. A test that calls a program's `main` in its own process,

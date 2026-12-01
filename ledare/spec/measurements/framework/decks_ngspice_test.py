@@ -3,7 +3,7 @@
 
 """The deck compiler's decks in ngspice, through the kernel: what
 ledare/sim/simulator_test.py held of simulator.py's decks there until step
-8 of proposals/measurement_api.md deleted it, of the same circuits.
+8 of proposals/done/measurement_api.md deleted it, of the same circuits.
 
 - Ideal circuits' answers: an operating point, an AC cutoff, a transient's
   time constant, nodes named "error", several analyses in one session, and

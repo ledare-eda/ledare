@@ -8,7 +8,7 @@ inside the testbench's instances, its devices' quantities, and of a noise
 analysis each device's contribution to its totals, leaving every other
 output as it was, to the byte, on both PDKs. ledare/sim/capture_test.py
 held simulator.py's capture to the same until step 8 of
-proposals/measurement_api.md deleted it; the devices' names by which
+proposals/done/measurement_api.md deleted it; the devices' names by which
 ngspice lists them, and each case's whole outputs, are those that its
 netlister and simulator.py gave on main (`0a6b525d8`).
 

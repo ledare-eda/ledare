@@ -350,7 +350,7 @@ mod tests {
     }
 
     /// `--plan`, which symmetry_program.py's `planned` gave for the Python
-    /// symmetry planner until step 8 of proposals/measurement_api.md, is
+    /// symmetry planner until step 8 of proposals/done/measurement_api.md, is
     /// refused as any option that the program doesn't take.
     #[test]
     fn the_planners_flag_is_gone() {

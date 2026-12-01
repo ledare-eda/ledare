@@ -4,7 +4,7 @@
 """Sign-off's pools run in process, without Bazel, by the Rust programs that
 their actions run (ledare/spec/simulation.bzl, ledare/ledare.bzl), for a
 sweep's variant, a fixtures' generator and a test
-(proposals/measurement_api.md, step 7):
+(proposals/done/measurement_api.md, step 7):
 
 - `readings`, and of a fixture's spec `readings_of`: the electromigration
   check's pool, planned by its planner

@@ -3,7 +3,7 @@
 
 """Parity and lazy-runfiles tests for the Rust `_compile` PyO3 extension
 (`//ledare/spec/measurements/framework:compile_extension`) and its thin Python
-wrapper (`compile_rust.py`, `:compile_rust_library`, proposals/measurement_api.md
+wrapper (`compile_rust.py`, `:compile_rust_library`, proposals/done/measurement_api.md
 Step 4i):
 
 - Byte-for-byte equality of `_compile.compile_bytes` and

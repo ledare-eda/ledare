@@ -8,11 +8,11 @@
 //! that every check of the pool reads of them (`pool_readings`), on the
 //! crate `signoff_measure`'s testbenches, readers and hooks and the stages
 //! that every sign-off pool shares (`signoff_prepared`)
-//! (proposals/measurement_api.md, step 7c).
+//! (proposals/done/measurement_api.md, step 7c).
 //!
 //! A citation of a retired Python implementation in this crate's comments, as
 //! "(simulation.py's `_DcTerminals`)", names what the Rust replaced, which step
-//! 8 of proposals/measurement_api.md deleted; git keeps it.
+//! 8 of proposals/done/measurement_api.md deleted; git keeps it.
 
 pub mod channels_plan;
 pub mod em_plan;

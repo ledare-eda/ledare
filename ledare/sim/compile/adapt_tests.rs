@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Unit tests for `adapt.rs` (`condition_of`, `_simulator` mapping, eager
+//! Unit tests for `adapt.rs` (`condition_of`, `simulator_config`, eager
 //! reachability validation + four per-field annotation walks, `driven`, and
 //! `simulation_of`).
 
@@ -451,8 +451,8 @@ fn simulator_config_maps_params_and_monte_carlo_sessions_on_both_pdks() {
 }
 
 /// A condition's own session seeds, which whoever plans resolves (the
-/// symmetry calibration's chunks of 32, operating_point.py's
-/// `_CalibrationCondition`), are its sample's session whatever the PDK's
+/// symmetry calibration's chunks of 32, symmetry_plan.rs's
+/// `session_seeds`), are its sample's session whatever the PDK's
 /// size, in their order; unset, the PDK's chunk; and each refusal: seeds
 /// without a sample, a sample outside them, a seed twice, a seed 0.
 #[test]

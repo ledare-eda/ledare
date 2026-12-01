@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Standalone Rust deck compiler CLI (`//ledare/spec/measurements/framework:compile_rust`,
-//! proposals/measurement_api.md Step 4f-2).
+//! proposals/done/measurement_api.md Step 4f-2).
 //!
 //! Implements the `LedareMeasurementCompile` CLI flags (full flag names, each at
 //! most once, exiting 1 on any CLI error; unlike Python `argparse`, rejects

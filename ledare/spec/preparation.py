@@ -10,7 +10,7 @@ ngspice simulated of Ledare's estimate of each finger's stress held to it
 (stages.py) and a session simulated in process, a sweep's and a test's
 (ledare/spec/measurements/framework/sessions.py), take of the pool's
 Python, whose catalog, planning and reading the Rust programs replaced
-(proposals/measurement_api.md, step 8)."""
+(proposals/done/measurement_api.md, step 8)."""
 
 from __future__ import annotations
 

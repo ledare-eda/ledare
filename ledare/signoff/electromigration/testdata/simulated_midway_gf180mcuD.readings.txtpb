@@ -7,7 +7,7 @@
 # first and the last condition of its use at 125 °C, as the
 # Python's operating point gave them in process
 # (operating_point.py's `device_currents`), recorded at 39f1a5b42 on x86_64
-# before step 8 of proposals/measurement_api.md deleted it: don't edit it,
+# before step 8 of proposals/done/measurement_api.md deleted it: don't edit it,
 # record it again (ledare/signoff/record_python.py).
 read: true
 currents {

@@ -5750,7 +5750,7 @@ def _pool_inputs_impl(ctx):
 # What a block's sign-off pools are given that a program which runs them in
 # process (ledare/signoff/local_pool.py) doesn't find itself, for
 # //framework_tests/private's tests that pin those programs to what the
-# blocks' pools read (proposals/measurement_api.md, step 7e): an arguments
+# blocks' pools read (proposals/done/measurement_api.md, step 7e): an arguments
 # file, `<name>.args`, one a line, each a file by its path in the runfiles,
 # of the block's target and its process, the layout's circuit, its
 # parameters, of a block with a spec its whole spec of data (`DataSpec`), as
@@ -6543,7 +6543,7 @@ def _pool_readings_impl(ctx):
         # The program reads one session's plot at a time: its peak was 271
         # MB on the largest pools, the double tail's and the StrongARM's,
         # whose readings are up to 92 MB each, and 19 MB on the buck stage's
-        # (proposals/measurement_api.md, steps 7c and 7f).
+        # (proposals/done/measurement_api.md, steps 7c and 7f).
         memory = 512,
     )
     return [
@@ -6945,7 +6945,7 @@ def _layout_checks(name, block, pdk):
     # ledare/signoff/symmetry/mirror.py. The pool's planner, the readings'
     # program and the report's are three programs, each one for every
     # block and PDK, in Rust, which carry none of the block's code
-    # (proposals/measurement_api.md, step 7): the pool runs the planner, the
+    # (proposals/done/measurement_api.md, step 7): the pool runs the planner, the
     # readings and the report the others. The pool and the readings are
     # given the PDK's files and its estimates of a mismatch
     # (`SYMMETRY_ATTRS`).

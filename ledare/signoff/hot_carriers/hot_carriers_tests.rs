@@ -13,7 +13,7 @@
 //! the most V_DS at each current; b's of a device that a module states
 //! aging-critical, at its floor to the last double; and the inverter's
 //! channels where its terminals' currents mislead, as signoff/channels.py
-//! gives them (channels_test.py reads them). And what hot_carriers_test.py,
+//! gave them (channels_test.py read them). And what hot_carriers_test.py,
 //! which holds the check through its extension, reached only with care:
 //! squares rounded once past 2^53 and a length of 0; NumPy's `where`,
 //! `sign` and `minimum` of NaNs and zeros; NumPy's broadcasting and
@@ -1629,8 +1629,8 @@ fn inverter() -> Vec<Placed> {
 }
 
 /// The inverter's findings over a made-up transient's period, at 0, 1 and
-/// 2 ns, of its channels as signoff/channels.py reads them (`channels_of`)
-/// and gives them to the check (`channels_from`), of the transient that
+/// 2 ns, of its channels as signoff/channels.py read them (`channels_of`)
+/// and gave them to the check (`channels_from`), of the transient that
 /// channels_test.py's `ChannelsTest` reads: MN and MP alike, each at 3 V of
 /// its polarity's sign at the second time, 0 V at the others, its source at
 /// 0 V, its static drain current `static_a` there, signed by its V_DS, by

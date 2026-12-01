@@ -1976,7 +1976,7 @@ fn compiled_requests_distinguish_positive_and_negative_zero_stress_scale() {
 }
 
 /// A simulation that saves its devices' currents: its deck is the plain one
-/// that `channels.py`'s `channel_deck` edits, the option the line before the
+/// that `channels.py`'s `channel_deck` edited, the option the line before the
 /// one control section, and all else the same; one whose analyses share a
 /// session is refused (replaces channels_test.py's
 /// `test_a_channels_deck_saves_each_devices_currents`, of which the deck

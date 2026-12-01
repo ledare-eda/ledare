@@ -74,7 +74,7 @@ def _numbered(request: session_pb2.SessionRequest) -> session_pb2.SessionResult:
 
 
 # Each stage written as the Python catalog planned it of a declaration,
-# recorded before step 8 of proposals/measurement_api.md deleted the
+# recorded before step 8 of proposals/done/measurement_api.md deleted the
 # catalog (testdata/stages.txtpb, recorded_plans.py), as a pool's planner
 # writes each stage of its own: the
 # files under the pool's names, the merged sessions simulated once each with

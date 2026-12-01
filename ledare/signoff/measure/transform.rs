@@ -3,9 +3,9 @@
 
 //! The testbenches that sign-off's own measurements simulate, built of the
 //! block's circuit and its spec's testbenches as
-//! ledare/signoff/symmetry/operating_point.py builds them, each a circuit as
+//! ledare/signoff/symmetry/operating_point.py built them, each a circuit as
 //! `Netlist.build` builds one (`Testbench`), so that its request is the one
-//! that the Python's makes:
+//! that the Python's made, until step 8 deleted it:
 //!
 //! - each device of the block at every level of its hierarchy, by its name
 //!   in its flat netlist (`flat_devices`, the crate `signoff_devices`'

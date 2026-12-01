@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The crate `symmetry_measure`: the symmetry test's calibration in Rust
-//! (proposals/measurement_api.md, step 7, 7d), on the crate
+//! (proposals/done/measurement_api.md, step 7, 7d), on the crate
 //! `signoff_measure`'s testbenches, readers and hooks and the crate
 //! `signoff_prepared`'s stages, which the planner and the readings' writer
 //! of a block's symmetry pool link (//ledare/signoff/symmetry:plan_rust and
@@ -10,7 +10,7 @@
 //!
 //! - the calibration's plan and its stages, as
 //!   ledare/signoff/symmetry/calibration.py's `plan` and `_CalibrationBench`
-//!   plan them (`symmetry_plan`), a measurement of a pool's stages
+//!   planned them (`symmetry_plan`), a measurement of a pool's stages
 //!   (`signoff_prepared::Measurement`), each session held to what it read
 //!   back of Ledare's estimate of each finger's stress;
 //! - the readings that the check's report reads, the calibration reduced

@@ -4,7 +4,7 @@
 //! Input adaptation for the deck compiler (port of
 //! `ledare/spec/measurements/framework/protocol.py`'s `condition_of`,
 //! `fixture_of`, `driven`, and `simulation_of`, and `ledare/spec/conditions.py`'s
-//! `Condition._simulator` mapping, proposals/measurement_api.md Step 4f-1a).
+//! `Condition._simulator` mapping, proposals/done/measurement_api.md Step 4f-1a).
 //!
 //! Operates directly on `compile.proto`, `circuit.proto`, `pdk.proto`, and
 //! `quantity.proto` with no dependency on `//ledare/spec`.
@@ -163,11 +163,11 @@ impl Condition {
         Ok((zero_based / size, zero_based % size))
     }
 
-    /// Maps this condition on `pdk` to its [`SimulatorConfig`]
-    /// (`conditions.py`'s `Condition._simulator`): a Monte Carlo sample's
+    /// Maps this condition on `pdk` to its [`SimulatorConfig`], as
+    /// conditions.py's `Condition._simulator` did: a Monte Carlo sample's
     /// session is its `session_seeds` where the condition gives them, as
-    /// the symmetry calibration's `_CalibrationCondition` sizes its own, and
-    /// otherwise the PDK's chunk that holds the sample.
+    /// the symmetry calibration's planner gives its own (symmetry_plan.rs's
+    /// `session_seeds`), and otherwise the PDK's chunk that holds the sample.
     pub fn simulator_config(&self, pdk: &Pdk) -> Result<SimulatorConfig, String> {
         let simulation = &pdk.simulation;
         let mut params = Vec::new();
@@ -246,7 +246,7 @@ impl Condition {
     }
 
     /// The seeds of the session of the PDK's size that holds the sample
-    /// (`conditions.py`'s `Condition._simulator`).
+    /// (as conditions.py's `Condition._simulator` gave them).
     fn pdk_session_seeds(&self, pdk: &Pdk) -> Result<Vec<u32>, String> {
         let size = u64::from(Self::session_size(pdk)?);
         let (session, _) = self.monte_carlo_session(pdk)?;
@@ -842,7 +842,7 @@ pub struct Simulation {
     pub probes: Vec<String>,
     pub drives: Vec<Drive>,
     /// Whether the deck saves every BSIM4 device's currents too
-    /// (`Simulation.device_currents`, `channels.py`'s `ChannelSimulation`).
+    /// (`Simulation.device_currents`, for the hot carrier check's channels).
     pub device_currents: bool,
 }
 

@@ -34,7 +34,7 @@ use crate::results::{Results, Unread, outputs, simulation_result};
 
 /// The error that the last round gives where a measurement isn't done or a
 /// stage is planned, as the Python pools' planning gave it (preparation.py,
-/// until step 8 of proposals/measurement_api.md).
+/// until step 8 of proposals/done/measurement_api.md).
 pub const EXCEEDED: &str = "a measurement exceeded the allocated simulation stages";
 
 /// The first round's calls and compile inputs of each type, by the type's

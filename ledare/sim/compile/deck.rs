@@ -896,7 +896,7 @@ pub struct EmittedDeck {
 /// `directory` for output files and `root` for model
 /// includes. With `device_currents`, the deck saves every BSIM4
 /// device's currents too, its option the line before the control section, as
-/// `channels.py`'s `channel_deck` edits it; [`lowered`] refuses such a deck
+/// `channels.py`'s `channel_deck` edited it; [`lowered`] refuses such a deck
 /// whose analyses share a session.
 #[allow(clippy::too_many_arguments)]
 pub fn emit_deck(
@@ -1260,8 +1260,8 @@ fn contains_soacheck_ignorecase(line: &str) -> bool {
 /// Lowers `fixture` and `analyses` under `sim` into a canonical
 /// [`SessionRequest`] and its metadata,
 /// saving every BSIM4 device's currents too with `device_currents`, which
-/// refuses analyses that share a session (`channels.py`'s
-/// `ChannelSimulation.lowered`).
+/// refuses analyses that share a session (as `channels.py`'s
+/// `ChannelSimulation.lowered` did).
 #[allow(clippy::too_many_arguments)]
 pub fn lowered(
     fixture: &ExtractedFixture,
@@ -1357,8 +1357,8 @@ pub fn lowered(
         ),
         None => (Vec::new(), Vec::new()),
     };
-    // After every other refusal of the lowering, as `ChannelSimulation`
-    // refuses what its `super().lowered()` lowered.
+    // After every other refusal of the lowering, as channels.py's
+    // `ChannelSimulation` refused what its `super().lowered()` lowered.
     if device_currents && deck.shared > 0 {
         return Err("a channels' simulation shares no session".to_string());
     }

@@ -124,7 +124,7 @@ rust_test(
     ],
 )
 
-# Standalone Rust deck compiler CLI (proposals/measurement_api.md Step 4f-2),
+# Standalone Rust deck compiler CLI (proposals/done/measurement_api.md Step 4f-2),
 # serving `LedareMeasurementCompile` actions on top of `:compile_protocol`.
 rust_binary(
     name = "compile_rust",

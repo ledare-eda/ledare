@@ -480,8 +480,8 @@ it uses; a variant's forwards its block's. The programs that read the cells that
 the layout's action drew, and draw nothing, depend on it: a spec check's planner
 and its reports' program. The sign-off checks' pools' planners and readings'
 programs are Rust programs that carry no block's code, and their reports'
-programs read the readings (proposals/measurement_api.md, step 7). The matching
-check, which finds the block's schematic generator through its layout's
+programs read the readings (proposals/done/measurement_api.md, step 7). The
+matching check, which finds the block's schematic generator through its layout's
 reference, the sweep and the tests depend on `name`. A block's layout is its
 stick diagram or its procedural layout ("A block's layout is its stick diagram
 or its procedural layout, one of them: ...", below), which the drawing steps

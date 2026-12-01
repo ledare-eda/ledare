@@ -4,7 +4,7 @@
 """Sign-off's pools run in process by the Rust programs (local_pool.py),
 each held to what the Python wrote of the same block, one that places no
 child, as the driver takes no hierarchy, before step 8 of
-proposals/measurement_api.md deleted it, recorded
+proposals/done/measurement_api.md deleted it, recorded
 (ledare/signoff/record_python.py): each check's readings of the inverter's
 pool and of its channels, to those that the Python read in process
 (`pool_readings.in_process`), whole and by their digests; the symmetry
@@ -65,7 +65,7 @@ _MIRROR_35 = "ledare/signoff/testdata/local_pool_mirror_35_samples.txtpb"
 # Each check's readings of the inverter under the spec diode_both, at the
 # 25 conditions of its use at 125 °C, as the Python read them in process
 # (`pool_readings.in_process`), recorded at main 42ba7b2ea on x86_64 before
-# step 8 of proposals/measurement_api.md deleted it: each file's SHA-256
+# step 8 of proposals/done/measurement_api.md deleted it: each file's SHA-256
 # and size, as six of them are 755 kB. The checks that read the same parts
 # of the pool and the spec have the same bytes.
 _DIODE_BOTH = {

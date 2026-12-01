@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Records what the Python that step 8 of proposals/measurement_api.md
+"""Records what the Python that step 8 of proposals/done/measurement_api.md
 deletes wrote, which the tests that replaced its oracles hold the Rust
 programs and the loop of a pool's stages to: of a checkout of a commit that
 still has the Python, the source, whose tests are made to write into their
@@ -372,7 +372,7 @@ def convert(dumps: Path, checkout: Path, source: str) -> None:
             "The stages that the Python catalog planned (preparation.py's",
             "`plan_stage`) of the declarations of preparation_test.py's",
             f"StagesTest, of results that the test made up, {recorded_at}",
-            "before step 8 of proposals/measurement_api.md deleted the",
+            "before step 8 of proposals/done/measurement_api.md deleted the",
             "catalog: don't edit it, record it again",
             "(ledare/signoff/record_python.py).",
         ],
@@ -392,7 +392,7 @@ def convert(dumps: Path, checkout: Path, source: str) -> None:
             "The stages that the Python catalog planned (preparation.py's",
             "`plan_stage`) of copy_test.py's sources, of results that the",
             f"test made up, the last its round whose work is done, {recorded_at}",
-            "before step 8 of proposals/measurement_api.md deleted the",
+            "before step 8 of proposals/done/measurement_api.md deleted the",
             "catalog: don't edit it, record it again",
             "(ledare/signoff/record_python.py).",
         ],
@@ -405,7 +405,7 @@ def convert(dumps: Path, checkout: Path, source: str) -> None:
             "The stages that the Python catalog planned (calibration.py's",
             "`catalog`, `plan` of 35 samples) of local_pool_test.py's mirror,",
             f"of ngspice's results, {recorded_at} before step 8 of",
-            "proposals/measurement_api.md deleted it: don't edit it, record it",
+            "proposals/done/measurement_api.md deleted it: don't edit it, record it",
             "again (ledare/signoff/record_python.py).",
         ],
     )
@@ -420,7 +420,7 @@ def convert(dumps: Path, checkout: Path, source: str) -> None:
                 "The symmetry readings of local_pool_test.py's mirror under the",
                 f"spec {name}, as the Python wrote them (calibration.py's",
                 "`catalog`, preparation.py's `local` and symmetry/read.py),",
-                f"{recorded_at} before step 8 of proposals/measurement_api.md",
+                f"{recorded_at} before step 8 of proposals/done/measurement_api.md",
                 "deleted them: don't edit it, record it again",
                 "(ledare/signoff/record_python.py).",
             ],
@@ -438,7 +438,7 @@ def convert(dumps: Path, checkout: Path, source: str) -> None:
             "first and the last condition of its use at 125 \u00b0C, as the",
             "Python's operating point gave them in process",
             f"(operating_point.py's `device_currents`), {recorded_at} before",
-            "step 8 of proposals/measurement_api.md deleted it: don't edit it,",
+            "step 8 of proposals/done/measurement_api.md deleted it: don't edit it,",
             "record it again (ledare/signoff/record_python.py).",
         ],
     )

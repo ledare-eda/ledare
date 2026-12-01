@@ -904,7 +904,7 @@ def _symmetry_simulations_impl(ctx):
 # program for every block and PDK, which the action gives the PDK's
 # descriptor, its estimates of a mismatch and the coefficients of its
 # estimates of each finger's stress, so that it carries none of the
-# block's code (proposals/measurement_api.md, step 7).
+# block's code (proposals/done/measurement_api.md, step 7).
 symmetry_simulations = rule(
     implementation = _symmetry_simulations_impl,
     attrs = dict(POOL_ATTRS, **dict(SYMMETRY_ATTRS, **{

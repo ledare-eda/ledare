@@ -10,7 +10,7 @@
 //! rests on a mismatch of Ledare's choosing (`resting_words`), which the
 //! spec checks' words (ledare/spec/words.rs) give, and of a passive unit of
 //! the symmetry calibration (`resting_of_cell`, as operating_point.py's
-//! `resting`) (proposals/measurement_api.md, "Passive units' estimates";
+//! `resting`) (proposals/done/measurement_api.md, "Passive units' estimates";
 //! decisions/pdks_and_tools.md, "Estimates").
 //!
 //! It also holds what a Rust program reads of an estimate's part

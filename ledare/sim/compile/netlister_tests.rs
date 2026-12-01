@@ -1454,7 +1454,7 @@ fn restored_resistor_mismatch_beside_declined_estimate() {
 /// same in ngspice, which names both in lower case: an instance `mn_f0` of
 /// an empty module beside the MOSFET MN, whose first finger would be
 /// `XMN_f0`, as netlister.py wrote them on main before step 8 of
-/// proposals/measurement_api.md deleted it.
+/// proposals/done/measurement_api.md deleted it.
 #[test]
 fn a_fingers_name_skips_an_instances_of_its_module() {
     let sky = load_pdk("SKY130A_PDK");
@@ -1626,7 +1626,7 @@ fn draws(dealer: &Dealer) -> Vec<(String, Vec<String>)> {
 /// netlister_test.py's four cases that these tests held by behaviour, each
 /// on its own inputs and held to the whole text and draws that netlister.py
 /// wrote of them on main (`10ba0948a`), before step 8 of
-/// proposals/measurement_api.md deleted it: an extracted sample's units, an
+/// proposals/done/measurement_api.md deleted it: an extracted sample's units, an
 /// extracted module's scale of the stress (alone, under a gradient, and in
 /// a sample), and an estimate's coefficient (Ledare's and the block's own).
 #[test]

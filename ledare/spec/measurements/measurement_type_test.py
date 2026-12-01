@@ -222,7 +222,7 @@ class RolesTest(unittest.TestCase):
 class AnalysesTest(unittest.TestCase):
     """The API's analyses refuse what ngspice would read otherwise, or
     can't read, before anything simulates them, as ledare/sim/simulator.py's
-    did (its simulator_test.py, until step 8 of proposals/measurement_api.md
+    did (its simulator_test.py, until step 8 of proposals/done/measurement_api.md
     deleted it)."""
 
     def test_a_noise_analysis_refuses_names_and_frequencies_out_of_its_reach(

@@ -707,7 +707,7 @@ fn a_later_stage_keeps_what_the_earlier_ones_did() {
     );
 }
 
-/// What preparation.py's `plan_stage` refuses, in its words: a pool of no
+/// What preparation.py's `plan_stage` refused, in its words: a pool of no
 /// stage; a measurement of more stages than the pool has; a previous plan
 /// of another pool, or of other measurements; a measurement that would
 /// plan past its stages; and a step of no simulation, first or later. What

@@ -3,7 +3,7 @@
 
 """In-process Python interface to the Rust deck compiler (`_compile`,
 `compile_extension.rs`, built on `//ledare/sim/compile`), used by `data_run.py`,
-`measured.py`, and tests (proposals/measurement_api.md Step 4i).
+`measured.py`, and tests (proposals/done/measurement_api.md Step 4i).
 
 When `cell_devices` is omitted (`None`), this wrapper checks
 `_compile.needs_cell_devices(plans)` first and only resolves

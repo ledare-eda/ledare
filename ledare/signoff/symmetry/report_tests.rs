@@ -269,7 +269,7 @@ fn refusals_come_in_check_py_s_order() {
 
 /// The requests that the Python planner collected through the report
 /// program, a run for each (calibration.py's `plan`, until step 8 of
-/// proposals/measurement_api.md): the matched groups' comparison alone
+/// proposals/done/measurement_api.md): the matched groups' comparison alone
 /// (`compared_groups`, as the program's `--plan` ran it) asked of the
 /// answers so far until it asks for none, each request answered as `plan`
 /// answered it, and kept the first time, by the key of `plan`'s sets: a

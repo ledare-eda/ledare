@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The crate `signoff_measure`: sign-off's own measuring in Rust
-//! (proposals/measurement_api.md, step 7), which the planners of the
+//! (proposals/done/measurement_api.md, step 7), which the planners of the
 //! electromigration, channels' and symmetry pools and their readings'
 //! writers link (the proposal's Decided 5: sign-off's own measurements are
 //! no measurement types). It depends on no solver, no
@@ -13,7 +13,7 @@
 //!
 //! A citation of a retired Python implementation in this crate's comments, as
 //! "(simulation.py's `_DcTerminals`)", names what the Rust replaced, which step
-//! 8 of proposals/measurement_api.md deleted; git keeps it.
+//! 8 of proposals/done/measurement_api.md deleted; git keeps it.
 
 pub mod extract;
 pub mod hooks;

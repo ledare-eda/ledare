@@ -122,7 +122,7 @@ fn unchecked(_: &SessionResult) -> Result<(), Raised> {
 /// name starts with its prefix; a result that the results don't have, an
 /// analysis that the result lacks or whose plot isn't its prefix's, and a
 /// session whose commands and prefixes don't pair are each refused as the
-/// Python's `data_of` refuses them.
+/// Python's `data_of` refused them.
 #[test]
 fn a_sessions_analyses_are_read_from_its_result() {
     let plot = raw(
@@ -739,7 +739,7 @@ fn a_conducting_device_whose_source_charges_a_capacitance_reads_it() {
 }
 
 /// A channel whose vector the results lack is refused before its
-/// terminals' voltages are read, as channels.py looks it up first.
+/// terminals' voltages are read, as channels.py looked it up first.
 #[test]
 fn a_channel_without_its_vector_is_refused() {
     let given: Vec<(String, Vec<f64>)> = std::iter::once(("time".to_string(), vec![0.0, 1.0]))

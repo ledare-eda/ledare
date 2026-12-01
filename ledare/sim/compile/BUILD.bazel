@@ -10,7 +10,7 @@ load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 
-# The deck compiler's package (`ledare/sim/compile`, proposals/measurement_api.md,
+# The deck compiler's package (`ledare/sim/compile`, proposals/done/measurement_api.md,
 # Step 4): owns the compiler's input messages (`compile.proto`), buffa bindings
 # for `session.proto` (apart from `//ledare/sim:session_rust_proto`, which stays
 # prost for `//ledare/sim/solver:kernel`), the shared probe walk (`probed`), and

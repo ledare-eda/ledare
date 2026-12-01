@@ -7,7 +7,7 @@
 # which sets its sources' DC values inside its analyses, after the
 # operating point's `destroy all` (`Op(sources=...)`), which the deck
 # compiler never writes, as ledare/sim/simulator.py's `_Simulator(None)`
-# wrote them at af874e475 before step 8 of proposals/measurement_api.md
+# wrote them at af874e475 before step 8 of proposals/done/measurement_api.md
 # deleted it, with the length of each's shared lines and its seams in the
 # stage's plan: don't edit it.
 pools {

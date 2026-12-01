@@ -155,7 +155,7 @@ low-offset OTA's.
 ### The analysis
 
 `Noise` joins the analyses of ledare/sim/simulator.py (which step 8 of
-[the measurement API](../measurement_api.md) deleted, its deck the deck
+[the measurement API](measurement_api.md) deleted, its deck the deck
 compiler's):
 
 ```python

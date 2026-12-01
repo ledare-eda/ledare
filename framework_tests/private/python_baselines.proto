@@ -9,7 +9,7 @@ package framework_tests;
 // them, each file by its SHA-256 and its size, against which
 // python_baselines_test holds the Rust programs that plan, simulate and read
 // those pools in process (ledare/signoff/local_pool.py), so that each swap
-// and deletion of step 7 and 8 of proposals/measurement_api.md is gated by
+// and deletion of step 7 and 8 of proposals/done/measurement_api.md is gated by
 // what the Python wrote.
 message PythonBaselines {
   // How the baselines were recorded: the commit of the build whose Python

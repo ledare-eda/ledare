@@ -4,7 +4,7 @@
 """What a check reads of an `Op`'s tolerance, and of a transient's, is what
 its command's option says, read strictly, so that another option in the
 string fails rather than giving its value (ledare/sim/simulator_test.py held
-it until step 8 of proposals/measurement_api.md)."""
+it until step 8 of proposals/done/measurement_api.md)."""
 
 from __future__ import annotations
 

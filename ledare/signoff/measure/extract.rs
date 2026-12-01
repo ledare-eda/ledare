@@ -2,15 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! What sign-off's own measurements read of their simulations' results, as
-//! ledare/signoff/symmetry/operating_point.py, ledare/signoff/channels.py and
-//! ledare/signoff/electromigration/entering.py read them:
+//! ledare/signoff/symmetry/operating_point.py and ledare/signoff/channels.py,
+//! which step 8 deleted, and electromigration/entering.py read them:
 //!
 //! - an analysis's vectors, as a measurement type's `Result` reads them of
 //!   ngspice's raw plots (`Analysis`, `read_plots`), each session's
 //!   read through `spec_decode`'s `Results`, which keeps no session's result
 //!   but the last session of several whose member it read, and held by its
 //!   caller's check before it is decoded (`session_analyses`,
-//!   preparation.py's `data_of`);
+//!   prepared.rs's `data_of`);
 //! - each device's terminals' currents and voltages at a held DC state
 //!   (`read_currents`, `read_voltages`) and over a metered transient
 //!   (`metered_currents`, `metered_voltages`), by the device's name in the
@@ -437,7 +437,7 @@ pub fn read_plots(data: &[u8]) -> Result<Vec<Plot>, Raised> {
 
 /// The analyses of `session`, of its result in `results`, read uncached
 /// (`Results::result_uncached`) and held by `verify` before anything of it
-/// is decoded, as preparation.py's `data_of` holds a session's read-back of
+/// is decoded, as prepared.rs's `data_of` holds a session's read-back of
 /// the stress that ngspice simulated: each its raw plot,
 /// `<seed>_<index>.raw`, one plot whose name starts with the analysis's
 /// prefix. `verify` is given the result that is decoded, a request's own of

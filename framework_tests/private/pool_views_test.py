@@ -4,7 +4,7 @@
 """The views of real blocks' pools and the runner's probe walk
 (`decode.probed`) on their fixtures and on a real extraction, held to what
 ledare/sim/simulator.py's walk answered on main (`716cb8b5c`), recorded
-there before step 8 of proposals/measurement_api.md deleted it:
+there before step 8 of proposals/done/measurement_api.md deleted it:
 
 - each fixture's `FixtureView` in the first round's `Requests.views` of nine
   real pools, schematic and post-layout, on sky130A and gf180mcuD, whole,

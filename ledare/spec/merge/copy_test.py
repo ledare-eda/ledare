@@ -11,7 +11,7 @@ wrote it, then merged by the merge tool, with results of their sessions.
 The planner is the Python catalog's (preparation.py's `plan_stage`), whose
 plans the planners write with Python's deterministic encoding, of the
 declaration that the recording names, its stages recorded before step 8 of
-proposals/measurement_api.md deleted it (testdata/copy.txtpb,
+proposals/done/measurement_api.md deleted it (testdata/copy.txtpb,
 ledare/spec/recorded_plans.py)."""
 
 from __future__ import annotations
