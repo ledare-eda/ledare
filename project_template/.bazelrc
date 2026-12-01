@@ -2,48 +2,56 @@
 # Active settings match the accompanying MODULE.bazel (including its pinned LLVM
 # toolchain); lines marked REQUIRED are needed to load @ledare.
 
-# REQUIRED: @ledare uses isolated module extensions (`isolate = True`).
+# REQUIRED: @ledare uses isolated module extensions (`isolate = True`), which
+# Bazel refuses to load without this flag.
 common --experimental_isolated_extension_usages
 
-# Use only the LLVM toolchain registered in MODULE.bazel, without host fallback.
+# Prevent Bazel from falling back to a host compiler instead of the pinned LLVM
+# toolchain registered in MODULE.bazel.
 common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
 
-# Cap LLD linker threads to one CPU per action.
+# Cap LLD linker threads to one CPU per action; Bazel schedules parallelism
+# assuming each action uses a single CPU.
 build --linkopt=-Wl,--threads=1
 build --host_linkopt=-Wl,--threads=1
 
-# macOS 11+ baseline for C++ aligned allocation (Abseil) on Apple Silicon.
+# macOS 11+ baseline so Abseil (used by Ledare's C++ tools) can use C++ aligned
+# allocation on Apple Silicon; rules_cc's older default disables it.
 build --enable_platform_specific_config
 build:macos --macos_minimum_os=11.0
 build:macos --host_macos_minimum_os=11.0
 
-# Fail the build if any ledare.Quantity proto field omits its dimension.
+# Catch missing [(ledare.dimension) = "..."] annotations on ledare.Quantity
+# proto fields at build time.
 build --aspects=@ledare//ledare/lint:quantity_dimensions.bzl%quantity_dimensions
 build --output_groups=+quantity_dimensions
 
-# Do not auto-generate __init__.py files for Python packages.
+# Disable legacy auto-generation of empty __init__.py files, which can break
+# PEP 420 namespace packages (e.g. google.protobuf) and matches Ledare's build.
 build --incompatible_default_to_explicit_init_py
 
-# Skip runfiles symlink trees (actions read manifests; `bazel run` still builds
-# them; pass --build_runfile_links to execute directly from bazel-bin).
+# Speed up builds and save inodes by skipping runfiles symlink trees (sandboxed
+# actions read manifests instead; `bazel run` still creates them, and binaries
+# run directly from bazel-bin can pass --build_runfile_links).
 build --nobuild_runfile_links
 
-# Cap in-process thread pools to one CPU per Bazel test.
+# Cap in-process thread pools to one CPU per test; Bazel schedules parallel
+# tests assuming each uses a single CPU, and unrestricted pools oversubscribe.
 test --test_env=OMP_NUM_THREADS=1
 test --test_env=OPENBLAS_NUM_THREADS=1
 test --test_env=MKL_NUM_THREADS=1
 test --test_env=VECLIB_MAXIMUM_THREADS=1
 test --test_env=LEDARE_WORKERS=1
 
-# Show logs for failing tests.
+# Print test logs automatically on failure.
 test --test_output=errors
 
-# Enable `bazel build --config=lint //...` without building blocks or running
-# simulations.
+# Run `bazel build --config=lint //...` without building blocks, protos, or
+# running simulations.
 build:lint --output_groups=rules_lint_human,-quantity_dimensions
 
 # --- Optional settings (uncomment as needed) ---
 
-# Start Python binaries via a shell wrapper instead of host Python
-# (requires `bazel_dep(name = "rules_python", ...)`).
+# Start Python binaries via a shell wrapper so they do not depend on host
+# Python (requires `bazel_dep(name = "rules_python", ...)`).
 # build --@rules_python//python/config_settings:bootstrap_impl=script
