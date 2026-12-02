@@ -1,0 +1,221 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("//framework_tests/private/sweeps/attribution:broken.bzl", "broken")
+load("//ledare:ledare.bzl", "rules_for_tests")
+load("//LICENSES:lint.bzl", "license_check")
+
+# Sweeps of the inverter whose reports fail by stand-ins, to show how a
+# sweep's reader attributes each failure (proposals/bazel_sweeps.md, "The
+# table"), which ../check.sh builds with --keep_going and checks: no test can
+# run a build, so it is run by hand, from the workspace's top. This file is
+# its package's BUILD.bazel for check.sh's run alone, so that no wildcard
+# builds its variants, each a whole variant of the inverter. Every stand-in
+# is manual, as each fails by design; the variants are real, and build.
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//visibility:private"],
+)
+
+# Each report of a variant with a layout, as the sweep's entries are made
+# of them (`_sweep_reports` in ledare/ledare.bzl), every one of which the
+# variant `whole` stands in for.
+_CHECKS = [
+    "schematic",
+    "layout",
+    "drc",
+    "lvs",
+    "extracted",
+    "symmetry",
+    "matching",
+    "electromigration",
+    "signoff",
+    "diode_bias",
+    "high_voltage_wells",
+    "hot_carriers",
+    "narrow_poly",
+    "poly_currents",
+    "preferred_resistor_currents",
+    "resistor_currents",
+    "voltages",
+]
+
+# Ten variants of the inverter on gf180mcuD: one healthy, `ok`; one whose
+# LVS action fails, `lvs`; one whose DRC action fails, `drc`, and one whose
+# sign-off action fails, `signoff`, each a check in its own column; one
+# whose LVS report fails to analyse, `analysis`; two whose spec reports
+# before layout wait on a solver stage that they share, in another package,
+# which fails, `shared_a` and `shared_b`; one whose spec reports before and
+# after layout wait on two such stages, `two`; and one every report of which
+# waits on one of its own targets, whose analysis fails, `whole`; and one
+# whose own target's action fails, which its spec report before layout waits
+# on, while its other reports build, `partial`, as a variant's requirements'
+# merge would fail, which its layout's checks don't read.
+rules_for_tests.sweep(
+    name = "attr",
+    block = "//blocks/inverter",
+    has_layout = True,
+    own_stand_ins = {
+        "partial": ":partial_own",
+        "whole": ":whole_own",
+    },
+    pdk = "gf180mcuD",
+    simulation_stages = 0,
+    stand_ins = {
+        "analysis|lvs": ":analysis_lvs",
+        "drc|drc": ":drc_fails",
+        "lvs|lvs": ":lvs_fails",
+        "partial|schematic": ":partial_report",
+        "shared_a|schematic": ":shared_a_report",
+        "shared_b|schematic": ":shared_b_report",
+        "signoff|signoff": ":signoff_fails",
+        "two|extracted": ":two_postlayout_report",
+        "two|schematic": ":two_report",
+    } | {
+        "whole|" + check: ":whole_" + check
+        for check in _CHECKS
+    },
+    variants = {
+        "analysis": json.encode({"wn": {"um": 1.5}}),
+        "drc": json.encode({}),
+        "lvs": json.encode({"well_tap_between_rows": True}),
+        "ok": json.encode({}),
+        "partial": json.encode({"wn": {"um": 1.6}}),
+        "shared_a": json.encode({"wp": {"um": 3.0}}),
+        "shared_b": json.encode({"wp": {"um": 3.5}}),
+        "signoff": json.encode({}),
+        "two": json.encode({"wn": {"um": 2.0}}),
+        "whole": json.encode({"wp": {"um": 4.0}}),
+    },
+)
+
+# A report whose action fails, saying why on its stderr, named as the
+# sweep's table reads a report of its check (`_sweep_report_files`).
+[
+    genrule(
+        name = name,
+        testonly = True,
+        outs = [name + ".binpb"],
+        cmd = "echo '%s' >&2; exit 1" % words,
+        tags = ["manual"],
+    )
+    for name, words in [
+        ("lvs_fails", "netgen stopped: a stand-in for an LVS action that fails"),
+        ("drc_fails", "magic stopped: a stand-in for a DRC action that fails"),
+        ("signoff_fails", "signoff stopped: a stand-in for a sign-off action that fails"),
+    ]
+]
+
+broken(
+    name = "analysis_lvs",
+    reason = "a stand-in for an LVS report whose analysis fails",
+    tags = ["manual"],
+)
+
+# Spec reports that wait on a solver stage that fails, which names no
+# variant, as a stage that two variants' pools share would.
+[
+    genrule(
+        name = name,
+        testonly = True,
+        srcs = [stage],
+        outs = [name + "_0.txtpb"],
+        cmd = "cp $< $@",
+        tags = ["manual"],
+    )
+    for name, stage in [
+        ("shared_a_report", "//framework_tests/private/sweeps/attribution/shared:stage"),
+        ("shared_b_report", "//framework_tests/private/sweeps/attribution/shared:stage"),
+        ("two_report", "//framework_tests/private/sweeps/attribution/shared:stage"),
+        ("two_postlayout_report", "//framework_tests/private/sweeps/attribution/shared:post_stage"),
+    ]
+]
+
+# One of `partial`'s own targets, as its manifest lists it, whose action
+# fails, and its spec report before layout, which waits on it.
+genrule(
+    name = "partial_own",
+    testonly = True,
+    outs = ["partial_own.binpb"],
+    cmd = "echo 'merge stopped: a stand-in for an own target of the variant whose action fails' >&2; exit 1",
+    tags = ["manual"],
+)
+
+genrule(
+    name = "partial_report",
+    testonly = True,
+    srcs = [":partial_own"],
+    outs = ["partial_report_0.txtpb"],
+    cmd = "cp $< $@",
+    tags = ["manual"],
+)
+
+# One of `whole`'s own targets, as its manifest lists it, whose analysis
+# fails, and every one of its reports, which waits on it.
+broken(
+    name = "whole_own",
+    reason = "a stand-in for a variant's own target whose analysis fails",
+    tags = ["manual"],
+)
+
+[
+    genrule(
+        name = "whole_" + check,
+        testonly = True,
+        srcs = [":whole_own"],
+        outs = [
+            "whole_%s_0.txtpb" % check if check in ("schematic", "extracted") else "whole_cells.binpb" if check == "layout" else "whole_%s.binpb" % check,
+        ],
+        cmd = "cp $< $@",
+        tags = ["manual"],
+    )
+    for check in _CHECKS
+]
+
+# Two sweeps of one package, built together, the one's name a prefix of the
+# other's: `single`, and `single_other`, whose variant `bad` makes the
+# entries `single_other_bad_*`, which a reader of `single` by its name's
+# prefix would take for a variant `other_bad` of `single`. Each has entries
+# of the spec check before layout alone, as a sweep without a layout has,
+# and a variant whose one report fails, that check's failure, not the
+# variant's.
+rules_for_tests.sweep(
+    name = "single",
+    block = "//blocks/inverter",
+    checks = ["schematic"],
+    has_layout = True,
+    pdk = "gf180mcuD",
+    simulation_stages = 0,
+    stand_ins = {"bad|schematic": ":stand_in_single"},
+    variants = {
+        "bad": json.encode({"wp": {"um": 3.0}}),
+        "ok": json.encode({}),
+    },
+)
+
+rules_for_tests.sweep(
+    name = "single_other",
+    block = "//blocks/inverter",
+    checks = ["schematic"],
+    has_layout = True,
+    pdk = "gf180mcuD",
+    simulation_stages = 0,
+    stand_ins = {"bad|schematic": ":stand_in_single_other"},
+    variants = {"bad": json.encode({"wn": {"um": 1.5}})},
+)
+
+[
+    genrule(
+        name = name,
+        testonly = True,
+        outs = [name + "_0.txtpb"],
+        cmd = "echo '%s' >&2; exit 1" % words,
+        tags = ["manual"],
+    )
+    for name, words in [
+        ("stand_in_single", "ngspice stopped: a stand-in for the failing spec check of single"),
+        ("stand_in_single_other", "ngspice stopped: a stand-in for the failing spec check of single_other"),
+    ]
+]
+
+license_check(name = "license_query")

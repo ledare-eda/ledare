@@ -5696,10 +5696,18 @@ block's `known_violations` nor its target's `unchecked`, so it counts the
 block's listed shortfalls too, and a spec that declares no DC state and no
 activity reads `-`; a variant of a comparator simulates its activities' 60
 transients, about 12.5 minutes of CPU on SKY130 before commit 69ae9a662, which a
-variant after it with the same schematic reads (next entry). *Rejected:* a sweep
-with its own conditions or figures of merit, which would drift from the spec; a
-Bazel target per variant, which builds one at a time and can't be generated from
-a grid; counting the wires and cuts over their limits (a net's layer that falls
+variant after it with the same schematic reads (next entry). A sweep can be
+Bazel targets too, `ledare_sweep` (sweeps.md, "A sweep as Bazel targets";
+proposals/bazel_sweeps.md, step 0): a `ledare_variant` of the block for each
+variant, checked by the block's own targets, a target of each report, to which a
+build's event file attributes each failure, and the table of them by this
+sweep's `table`; until the proposal's later steps it sets only the fields that
+the block exposes, takes no `tests`, `clear`, estimates of its own or
+`schematic_only`, and changes no child, and this sweep stays. *Rejected:* a
+sweep with its own conditions or figures of merit, which would drift from the
+spec; a Bazel target per variant, as it built one at a time and couldn't be
+generated from a grid, which `ledare_sweep`'s targets, of `grid`, now are, built
+at once; counting the wires and cuts over their limits (a net's layer that falls
 short would count once for each, where `known_violations` lists it once); forked
 workers (the deadlock above; and what a worker inherited, a lock, a test's patch
 or a program's PDK, was nowhere stated); 4 workers a variant whatever the

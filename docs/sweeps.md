@@ -18,6 +18,11 @@ parameters. A sweep's variant is a point to compare; a size that a parent uses
 is a declared variant, `ledare_variant`, whose whole suite `bazel test` runs
 (see "Variants" in [writing_a_block.md](writing_a_block.md#variants)).
 
+A sweep can be Bazel targets too, a BUILD file of `ledare_sweep`, in any package
+of this repository's, for instance a git-ignored one: each variant is then a
+variant of the block, checked by the block's own targets, which Bazel caches and
+schedules (see [A sweep as Bazel targets](#a-sweep-as-bazel-targets)).
+
 ## Quick start
 
 Write a sweep file (for example `/tmp/tail.txtpb`, or `scratch/tail.txtpb` in a
@@ -545,6 +550,115 @@ parameters, so that the diff shows which layouts changed (see
 ```sh
 bazel run //blocks/strongarm:strongarm_layout_golden -- --update
 ```
+
+## A sweep as Bazel targets
+
+A sweep can be a BUILD file instead of a sweep file: `ledare_sweep`, which
+`ledare/sweep/sweep.bzl` gives any package of this repository's, for instance a
+git-ignored one, as its `scratch/` is. It makes a variant of the block for each
+variant, `<name>_<variant>`, with every check of the block at it, which are the
+block's own targets, so that Bazel caches each variant's checks, runs them as it
+runs a block's, one CPU each, as many at once as `--jobs` allows, and builds
+again only what an edit changes. Here `scratch/sweeps/inverter/BUILD.bazel`:
+
+```python
+load("//ledare/sweep:sweep.bzl", "grid", "ledare_sweep")
+
+# The inverter's widths on gf180mcuD: a 2 x 2 grid of NMOS and PMOS widths,
+# each variant checked through layout as the block is.
+ledare_sweep(
+    name = "widths",
+    block = "//blocks/inverter",
+    pdk = "gf180mcuD",
+    variants = grid(
+        wn = [{"um": 1.0}, {"um": 1.2}],
+        wp = [{"um": 2.5}, {"um": 3.0}],
+    ),
+)
+```
+
+`grid` makes every combination of its fields' values, each variant named by its
+fields and values, a quantity's unit with its number (`wn1p2um_wp3p0um`), so
+that `grid(wn = [{"um": 1}, {"nm": 1}])` is two variants, `wn1um` and `wn1nm`;
+two values that would still name one variant, as `True` and `"true"`, fail when
+the BUILD file loads, naming both. `variants` also takes a dict from each
+variant's name to the fields that it sets over the block's parameters on the
+PDK, as `json.encode` gives them, as no attribute of a macro holds a nested
+dict: `{"base": json.encode({}), "wide": json.encode({"wn": {"um": 1.5}})}`. A
+variant's fields merge over the block's as a variant's file does (see
+[writing_a_block.md](writing_a_block.md#build)), and, as for any variant outside
+its block's package, may set only the fields that the block exposes,
+`[(ledare.variant) = true]` on its parameters message's fields: the inverter
+exposes its widths and its well tap. Every variant keeps the block's
+requirements. `has_layout = False` sweeps a block without a layout, and
+`simulation_stages` states its block's schedule where it isn't Ledare's default,
+as a variant states each.
+
+Run it:
+
+```sh
+# Every report of every variant, each a top-level target of its own, built
+# whatever another does: `--keep_going`, as a report may fail.
+bazel build --keep_going --build_event_json_file=/tmp/widths.json \
+  //scratch/sweeps/inverter:widths
+
+# The table of what built, each failure in its variant's row, read from the
+# build's event file by the sweep's own targets.
+bazel run //scratch/sweeps/inverter:widths_table -- --events=/tmp/widths.json \
+  --table=/tmp/widths.txt --record=/tmp/widths.txtpb
+
+# Or, where every report built, the table and the record as build outputs,
+# bazel-bin/scratch/sweeps/inverter/widths_all.txt and .txtpb.
+bazel build //scratch/sweeps/inverter:widths_all
+```
+
+With a remote cache or executor, add `--nobuild_event_json_file_path_conversion`
+to the build, so that the event file names each report by its local path, which
+the reader reads, rather than by its remote URI (`bytestream://...`); the
+reports are top-level outputs, which Bazel downloads by default
+(`--remote_download_outputs=toplevel`). The reader names a report that it can't
+read, in its column, never leaving it out without a word.
+
+The table has the sweep file's columns, its legends and its lists, and the
+record is a `ledare.SweepReport`, which `//ledare/spec:datasheet` renders, as
+the binary's are, but for its variants' `parameters`, which are each variant's
+`<name>_<variant>_<pdk>_parameters` target. A check whose report failed to build
+shows `error` in its column, and its words are in the record: in its report's
+`error`, an LVS report's `result` (its column `FAIL`), the sign-off report's
+`errors`, or, for DRC, symmetry and the layout, whose cells give the variant's
+size, the record's `check_errors`, which the table lists under "Check errors". A
+spec check's report that failed to build shows `error` in its half of each
+measurement's cell, before or after layout, and its words are listed under "Spec
+errors"; where no variant's spec check built, which leaves no measurement's
+column, a `spec` column shows it. The variant's other columns stand. A failure
+of one of the variant's own targets, its `name`, its parameters or its
+requirements, is the variant's error, once, its row, where it kept every report
+of the variant from building; where some built, as a failed merge of its
+requirements leaves its layout's checks, it is the failure of each report that
+it kept. A solver stage that two variants' reports share is each one's failure.
+An entry that Bazel stopped for another reason than a failure, as `SKIPPED`,
+says so where its report didn't build. Each variant's reports and views are its
+targets, as a block's are:
+`bazel build //scratch/sweeps/inverter:widths_wn1p2um_wp3p0um_gf180mcuD_signoff_view`,
+`_parameters_view`, `_spec_view`, `_render`, `_drc_report`.
+
+A sweep's variant is for exploring, not for use: no block may name it as a
+child, no variant may be of it, and no block's code may depend on it, through an
+alias, a library, its data, a filegroup or a genrule's tools too, which the
+build refuses, naming the sweep. Its tests are tagged `manual`, so that
+`bazel test //...` runs none of them; each runs by its label. To keep a variant,
+declare it with `ledare_variant` (see "Variants" in
+[writing_a_block.md](writing_a_block.md#variants)), or adopt it
+([Adopting a variant](#adopting-a-variant)).
+
+What the binary does that a sweep of Bazel targets doesn't yet: a variant that
+sets a field that the block doesn't expose, or clears one (`clear`), or changes
+a child's; `tests`; `declined_estimates` and `estimate_overrides`; and
+`schematic_only`. A sweep's variant takes nothing of its block's exceptions
+file, as any variant: where the block declines or overrides one of Ledare's
+estimates, which a sweep file's variants take from it, a sweep's variant deals
+the estimate itself. `volts` counts the voltages against the block's own figures
+for its transients, as the binary's does.
 
 ## Things to know
 

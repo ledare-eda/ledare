@@ -1550,17 +1550,40 @@ def quantity(value: float, unit: str, of_quantity: bool = False) -> str:
     return prefixes.joined(f"{value:.3g}", unit, space="")
 
 
+# The test of a spec report's error that says that the report failed to
+# build, which a sweep of Bazel targets records (ledare/sweep/
+# sweep_table.py's `record_failure`): no test's, so its every cell is the
+# error.
+UNBUILT = "(its build)"
+
+
+def _unbuilt(report: spec_report_pb2.SpecReport) -> bool:
+    """Whether `report` is a spec check's that failed to build (`UNBUILT`)."""
+    return any(error.test == UNBUILT for error in report.errors)
+
+
 def _cell(report: spec_report_pb2.SpecReport, test: str, label: str) -> str:
     """An expectation's worst value in a spec report, with "!" and the
-    number of failing conditions if it fails."""
+    number of failing conditions if it fails; "error" where its test, or the
+    report, failed to build (`UNBUILT`)."""
     for summary in report.expectations:
         if (summary.test, summary.label) == (test, label):
             worst = summary.worst
             text = quantity(worst.value, worst.unit, worst.quantity)
             return text if summary.passed else f"{text}!{summary.failures}"
-    if any(error.test == test for error in report.errors):
+    if any(error.test in (test, UNBUILT) for error in report.errors):
         return "error"
     return "-"
+
+
+def _spec_status(variant: sweep_pb2.VariantReport) -> str:
+    """Whether a variant's spec checks built, before layout and after it,
+    as its measurements' cells show them: "error" of one that failed to
+    build, else "-"."""
+    status = "error" if _unbuilt(variant.schematic) else "-"
+    if variant.HasField("extracted"):
+        status += " / " + ("error" if _unbuilt(variant.extracted) else "-")
+    return status
 
 
 def _symmetry(report: reports_pb2.SymmetryReport) -> str:
@@ -1682,6 +1705,44 @@ def _undeclared(found: sweep_pb2.UndeclaredInstance) -> str:
     )
 
 
+# The column of each check whose report a sweep of Bazel targets records as
+# failed to build in `check_errors`, by its field of the variant's record, but
+# the checks that read the electromigration check's pool, whose column is
+# `volts`.
+_CHECK_COLUMNS = {
+    "layout": "size µm",
+    "drc": "DRC",
+    "lvs": "LVS",
+    "symmetry": "sym",
+    "matching": "match",
+    "electromigration": "em",
+    "signoff": "signoff",
+}
+
+
+def _check_column(field: str, pool_checks: Sequence[PoolCheck]) -> str:
+    """The column of the check of `field` (`_CHECK_COLUMNS`), `volts` of one
+    of `pool_checks`, else the field itself."""
+    if field in _CHECK_COLUMNS:
+        return _CHECK_COLUMNS[field]
+    if any(pooled.check == field for pooled in pool_checks):
+        return "volts"
+    return field
+
+
+def _shown(
+    variant: sweep_pb2.VariantReport, field: str, shown: Callable[[], str]
+) -> str:
+    """A check's column: "error" where its report failed to build
+    (`check_errors`), else what `shown` gives of its report, or "-" where
+    the variant has none."""
+    if field in variant.check_errors:
+        return "error"
+    if not variant.HasField(field):
+        return "-"
+    return shown()
+
+
 def table(
     report: sweep_pb2.SweepReport, pool_checks: Sequence[PoolCheck], figures: Figures
 ) -> str:
@@ -1694,7 +1755,12 @@ def table(
     on the supplies that the spec's tests state, where it lowers any, as the
     qualification table says it, once; then the errors of the variants'
     spec tests, as a label recorded in two units, which no column shows;
-    then those cells' instances, and why they couldn't be found."""
+    then the checks whose reports failed to build, which a column shows as
+    "error" (`check_errors`, of a sweep of Bazel targets), and their words;
+    then those cells' instances, and why they couldn't be found. A
+    variant's size shows where its record has one, its layout's, whether or
+    not its DRC report is there, so that a check that failed to build blanks
+    no other column."""
     expectations: list[tuple[str, str]] = []
     for variant in report.variants:
         for spec_report in (variant.schematic, variant.extracted):
@@ -1723,45 +1789,69 @@ def table(
         "volts",
     ]
     header += ["undeclared"] if listed else []
+    # Where no variant's spec check built, which leaves no expectation's
+    # column, a column of whether each built, so that the failure shows in
+    # its row (a sweep of Bazel targets).
+    statuses = not expectations and any(
+        _unbuilt(variant.schematic) or _unbuilt(variant.extracted)
+        for variant in report.variants
+    )
+    header += ["spec"] if statuses else []
     header += [label for _, label in expectations]
     rows = [header]
     for variant in report.variants:
         if variant.error:
             rows.append([variant.name, "error: " + variant.error.splitlines()[-1]])
             continue
-        has_layout = variant.HasField("drc")
+        drawn = variant.width_um or variant.height_um
+        lvs = variant.lvs
         row = [
             variant.name,
-            f"{variant.width_um:.1f}x{variant.height_um:.1f}" if has_layout else "-",
-            str(variant.drc.violations) if has_layout else "-",
-            (
-                "ok"
-                if variant.lvs.netlists_match and variant.lvs.properties_match
-                else "FAIL"
-            )
-            if has_layout
+            "error"
+            if "layout" in variant.check_errors
+            else f"{variant.width_um:.1f}x{variant.height_um:.1f}"
+            if drawn
             else "-",
-            _symmetry(variant.symmetry) if variant.HasField("symmetry") else "-",
-            _matching(variant.matching) if variant.HasField("matching") else "-",
-            _electromigration(variant.electromigration)
-            if variant.HasField("electromigration")
-            else "-",
-            _signoff(variant.signoff) if variant.HasField("signoff") else "-",
-            _volts(variant, pool_checks, figures),
+            _shown(variant, "drc", lambda: str(variant.drc.violations)),
+            _shown(
+                variant,
+                "lvs",
+                lambda: "ok" if lvs.netlists_match and lvs.properties_match else "FAIL",
+            ),
+            _shown(variant, "symmetry", lambda: _symmetry(variant.symmetry)),
+            _shown(variant, "matching", lambda: _matching(variant.matching)),
+            _shown(
+                variant,
+                "electromigration",
+                lambda: _electromigration(variant.electromigration),
+            ),
+            _shown(variant, "signoff", lambda: _signoff(variant.signoff)),
+            "error"
+            if any(pooled.check in variant.check_errors for pooled in pool_checks)
+            else _volts(variant, pool_checks, figures),
         ]
         if listed:
             count = len(variant.undeclared)
             row.append(
                 "error" if variant.undeclared_error else str(count) if count else "-"
             )
+        if statuses:
+            row.append(_spec_status(variant))
         for test, label in expectations:
             cell = _cell(variant.schematic, test, label)
             if variant.HasField("extracted"):
                 cell += " / " + _cell(variant.extracted, test, label)
             row.append(cell)
         rows.append(row)
+    # A variant's error, the last cell of a shorter row, runs on past the
+    # columns rather than widen the size's.
     widths = [
-        max(len(row[i]) for row in rows if i < len(row)) for i in range(len(header))
+        max(
+            len(row[i])
+            for row in rows
+            if i < len(row) and (len(row) == len(header) or i < len(row) - 1)
+        )
+        for i in range(len(header))
     ]
     lines = [
         "  ".join(
@@ -1817,6 +1907,17 @@ def table(
         )
     )
     errors = ["", "Spec errors:", *failed] if failed else []
+    # The checks whose reports failed to build and that have no field of
+    # their own for why, which their columns show as "error", once each, by
+    # variant and column.
+    unbuilt = [
+        f"  {variant.name}, {_check_column(field, pool_checks)}: "
+        + (variant.check_errors[field].splitlines() or [""])[-1]
+        for variant in report.variants
+        if not variant.error
+        for field in sorted(variant.check_errors)
+    ]
+    errors += ["", "Check errors:", *unbuilt] if unbuilt else []
     instances = (
         [
             "",

@@ -231,6 +231,14 @@ so that an edit of what they link, the format's crate among it, reruns no
 program that doesn't read the spec; the programs that read it depend on
 them through `_block_libraries` of ledare.bzl. None for a block without a
 spec. A variant's is its block's.""",
+        "sweep": """Of a variant that a `ledare_sweep` made, the sweep's label,
+its repository's name included, as `str` of a Label gives it, e.g.
+"@@//scratch/sweeps/inverter:widths"; "" for every other block and
+variant. Only `ledare_sweep` sets it, through a private constructor of
+ledare.bzl, and every edge that builds a block on another checks it: such a
+variant is a child only of a variant of the same sweep, no variant's block,
+and in no block's code (decisions/blocks.md, "A sweep's variant is placed
+only by its own sweep's variants, ...").""",
         "symmetry_simulations": """The symmetry test's schedule, a struct of
 `stages` as `simulations`, Ledare's own.""",
         "transient_figures_files": """Dict from process to the extracted binary

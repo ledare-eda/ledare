@@ -379,6 +379,14 @@ GENERATOR_FILE_ATTRS = {
 }
 
 def _generator_file_impl(ctx):
+    # A variant that a sweep made is a child of its own sweep's variants
+    # alone, so of no generator file of a schematic file with no block
+    # (decisions/blocks.md, "A sweep's variant is placed only by its own
+    # sweep's variants, ...").
+    for field, child in ctx.attr.children.items():
+        found = child[LedareBlockInfo]
+        if found.sweep:
+            fail("%s: its child `%s`, %s, is a variant that the sweep %s made, which only that sweep's own variants can place" % (ctx.label, field, found.block, found.sweep))
     script = ctx.file.script
     out = ctx.actions.declare_file(ctx.label.name + ".binpb")
     generator_file_action(

@@ -7,3 +7,5 @@ __pycache__/
 .ruff_cache/
 /node_modules/
 /scratch/
+# The fixture of the sweeps attribution check, its package for the run alone.
+/framework_tests/private/sweeps/attribution/fixture/BUILD.bazel

@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("//LICENSES:lint.bzl", "license_check")
+
+# How a sweep's reader attributes each failure (proposals/bazel_sweeps.md,
+# "The table"), which check.sh shows by hand on the sweeps of
+# fixture/fixture.bazel, whose reports fail by stand-ins: no test can run a
+# build. Their package is the script's for its run alone, so that no
+# wildcard builds their variants.
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//visibility:private"],
+)
+
+# What check.sh holds the readers' tables and records to.
+py_binary(
+    name = "check",
+    srcs = ["check.py"],
+    python_version = PYTHON_VERSION,
+    tags = ["manual"],
+    deps = [
+        "//ledare/spec:spec_report_py_pb2",
+        "//ledare/sweep:sweep_py_pb2",
+        "//third_party/python:protobuf",
+    ],
+)
+
+license_check(name = "license_query")

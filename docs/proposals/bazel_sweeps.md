@@ -10,7 +10,7 @@ decisions on its first draft, which proposed a driver of the build's programs
 for the in-process path ([Not chosen](#not-chosen) says why it went), and
 revised after Sol's three reviews of the rewrite. It is the later proposal that
 [measurement_api.md](done/measurement_api.md)'s "What stays open" names for the
-Python that its step 8 kept. Nothing here is built; a prototype, uncommitted,
+Python that its step 8 kept. Step 0 is built (below); a prototype, uncommitted,
 shows the parts that the design rests on ([The prototype](#the-prototype)).
 Figures were measured on 2026-12-01 at main `a150faf0e`, on this machine: 32
 CPUs, Bazel 9.3.3. The lead decided its Decisions 1 to 8 on 2026-12-02 (below).
@@ -32,6 +32,47 @@ ledare.bzl's load visibility is public, and reviews of that proposal's steps
 loaded `ledare_block` from downstream modules, so gate M waits on less than
 [What this leaves open](#what-this-leaves-open) says; and the figures and line
 numbers here are of an older main.
+
+Step 0 landed on 2026-12-02: `ledare_sweep` and `grid` (ledare/sweep/sweep.bzl),
+the private constructor, `sweep` in LedareBlockInfo checked at every edge, the
+entries, the suite, `<name>_all`, the manifest and the reader, the table program
+over `sweep.table` with `check_errors`, and its gate in
+framework_tests/private/sweeps (blocks.md, "A sweep's variant is placed only by
+its own sweep's variants, ..."). Where it departs from the step as written:
+`variants`' values are dicts as `json.encode` gives them, as `ledare_values`'
+are, as no attribute of a symbolic macro holds a nested dict, and `grid` returns
+them so; the macro takes `has_layout`, as a variant states it, to sweep a block
+without a layout (not Decision 6's `layout = False`); the manifest is a
+`ledare.SweepManifest`, `<name>_manifest.txtpb`, which the reader carries; the
+layout is an entry of its own, whose cells give the size and whose failure is
+the size's `error`; the failure of a variant's own target, its analysis or its
+action, as its values' merge of a field that the block doesn't expose, is the
+variant's error where no report of the variant built, and otherwise the failure
+of each report that it kept, as a failed merge of its requirements leaves its
+layout's checks (the review); a spec report that failed to build is `error` in
+its half of each measurement's cell, and a `spec` column where no measurement's
+is left; the reader keeps Bazel's reason for an entry that it stopped without a
+failure, as `SKIPPED`, keys each cause by its event's kind, label and
+configuration, and names a report that built but that it can't read, as a remote
+cache's `bytestream://` one; `sweep` is on a rule of its own, `_sweep_block`, as
+`rules_for_tests` gives `_block` to every package; a block's code is checked by
+an aspect of its own, `_swept`, through every attribute that forwards a
+dependency, a filegroup's `srcs` and a genrule's `tools` among them, apart from
+`_depended_on`, whose gathering stays as it was; `generator_file`'s children and
+`ledare_values`' block are checked too; the constructor inherits
+`ledare_variant`'s attributes, which `ledare_sweep` states each of; the edges
+are refused by the rules that the macros use, made manual, as a refused
+`ledare_block` would fail `bazel build //...`; and the forgeries that fail when
+a BUILD file loads and the attribution of a build's failures are held by two
+scripts run by hand, as no test can load such a file or run a build, beside unit
+tests of the reader of event files shaped as Bazel 9.3.3's: the forgeries in a
+temporary copy of the checkout, and the attribution on a fixture that is its
+package's BUILD file for the script's run alone, so that no wildcard builds its
+variants. The record's variants have no `parameters`, which each variant's
+`_parameters` target holds; `volts` counts against the swept block's figures for
+its transients, as the in-process sweep does. The case of a sweep of the same
+name in another package placing another sweep's child waits on step 1's
+`children`.
 
 The lead's decisions of 2026-12-01, which this proposal takes as given:
 

@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# Two sweeps of one label: refused when the file loads, as a package holds
+# one target of a name (check.sh).
+load("//ledare/sweep:sweep.bzl", "ledare_sweep")
+
+ledare_sweep(
+    name = "widths",
+    block = "//blocks/inverter",
+    pdk = "gf180mcuD",
+    variants = {"a": json.encode({})},
+)
+
+ledare_sweep(
+    name = "widths",
+    block = "//blocks/inverter",
+    pdk = "gf180mcuD",
+    variants = {"b": json.encode({})},
+)

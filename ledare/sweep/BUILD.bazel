@@ -3,6 +3,7 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
@@ -11,6 +12,7 @@ load("//ledare:listing.bzl", "estimates_of")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/pdk:pdks.bzl", "PDKS")
 load("//LICENSES:lint.bzl", "license_check")
+load(":sweep_bzl_test.bzl", "sweep_bzl_test_suite")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
@@ -130,6 +132,84 @@ py_library(
         "//third_party/python:protobuf",
         "@pypi//psutil",
         "@rules_python//python/runfiles",
+    ],
+)
+
+# A sweep of Bazel targets (`ledare_sweep`, which sweep.bzl gives any
+# package): what a build's event file says of its entries, by its manifest.
+py_library(
+    name = "events",
+    srcs = ["events.py"],
+    deps = [
+        ":sweep_py_pb2",
+        "//third_party/python:protobuf",
+    ],
+)
+
+# Its table: a SweepReport of its variants' reports, rendered by the sweep's
+# own `table`, which each sweep's `<name>_table`, the reader of an event
+# file, runs, and `<name>_all`'s action, through `sweep_table_program`.
+py_library(
+    name = "sweep_table",
+    srcs = ["sweep_table.py"],
+    deps = [
+        ":events",
+        ":sweep",
+        ":sweep_py_pb2",
+        "//ledare:arguments",
+        "//ledare:exceptions_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/signoff/reading_tests:arguments",
+        "//ledare/spec:reading",
+        "//ledare/spec:spec_report_py_pb2",
+        "//third_party/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_binary(
+    name = "sweep_table_program",
+    main_module = "ledare.sweep.sweep_table",
+    python_version = PYTHON_VERSION,
+    deps = [":sweep_table"],
+)
+
+# What a sweep's BUILD file loads with, `grid`'s variants and what it and
+# `ledare_sweep` refuse (sweep_bzl_test.bzl).
+sweep_bzl_test_suite(name = "sweep_bzl")
+
+# The reader's attribution of each failure, of event files that the test
+# writes as Bazel 9's are, and the table program's record and table of
+# reports of its own, each failed check in its column (events_test.py,
+# sweep_table_test.py). Small: they run no simulation.
+py_test(
+    name = "events_test",
+    size = "small",
+    srcs = ["events_test.py"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":events",
+        ":sweep_py_pb2",
+    ],
+)
+
+py_test(
+    name = "sweep_table_test",
+    size = "small",
+    srcs = ["sweep_table_test.py"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":sweep",
+        ":sweep_py_pb2",
+        ":sweep_table",
+        "//ledare:exceptions_py_pb2",
+        "//ledare/signoff:report_py_pb2",
+        "//ledare/signoff:reports_py_pb2",
+        "//ledare/signoff/lvs:lvs_report_py_pb2",
+        "//ledare/signoff/voltages:voltages_report_py_pb2",
+        "//ledare/spec:spec_report_py_pb2",
+        "//third_party/python:protobuf",
     ],
 )
 

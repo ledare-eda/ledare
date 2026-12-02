@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# The block's rule that Ledare's tests make on their own, given a sweep's
+# label: refused when the file loads, as only a sweep's variant's own rule,
+# private to ledare.bzl, has `sweep` (check.sh).
+load("//ledare:ledare.bzl", "rules_for_tests")
+
+rules_for_tests.block(
+    name = "claimed",
+    block = "//framework_tests/private/sweeps/forgeries/rules_for_tests:claimed",
+    deps = ["//blocks/inverter"],
+    exceptions = "//framework_tests/private/sweeps:own_base_exceptions_extract",
+    parameters_files = {"gf180mcuD": "//framework_tests/private/sweeps:own_base_gf180mcuD_parameters"},
+    processes = ["gf180mcuD"],
+    sweep = "@@//framework_tests/private/sweeps:own",
+)

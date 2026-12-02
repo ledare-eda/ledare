@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# A rule of the package's own that returns LedareBlockInfo with a sweep's
+# label: refused when the file loads, as block_info.bzl is loadable from
+# Ledare's packages alone (check.sh).
+load(":forge.bzl", "forged")
+
+forged(name = "claimed")

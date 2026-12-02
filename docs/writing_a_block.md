@@ -1950,7 +1950,8 @@ after layout on a PDK, it lists each expectation that falls short under
 those fall short, so its other requirements stay checked, and it isn't tagged
 manual; but the block is unfinished, so `:<block>_<pdk>_gds` and `:<block>` fail
 to build, naming its exceptions file. Every block also gets `:inverter_sweep`,
-for exploring its parameters (see [sweeps.md](sweeps.md)).
+for exploring its parameters, and can be swept by Bazel targets in a package of
+your own, `ledare_sweep` (see [sweeps.md](sweeps.md)).
 
 Each PDK's parameters, as the block's targets use them, are
 `:inverter_sky130A_parameters`: the parameter file, with a parent's children

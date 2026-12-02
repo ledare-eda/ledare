@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# The private constructor of a sweep's variant, loaded to claim a sweep's
+# label: refused when the file loads, as a name that starts with `_` is
+# private to its .bzl file (check.sh).
+load("//ledare:ledare.bzl", "_sweep_variant")
+
+_sweep_variant(
+    name = "claimed",
+    block = "//blocks/inverter",
+    processes = ["gf180mcuD"],
+    sweep = "@@//framework_tests/private/sweeps:own",
+)
