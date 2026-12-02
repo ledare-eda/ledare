@@ -83,8 +83,8 @@ def model_files(root: Path, variant: str) -> list[Path]:
 
 # The options that a PDK's model files may set, each by a card `.option` or
 # `.options` of assignments `<name>=<number>`, apart by blanks, a number of
-# digits, a point, an exponent and a SPICE scale's suffix, as ngspice reads
-# nothing else of it: `scale`, the pinned PDKs' one, `wnflag`, BSIM4's binning
+# ASCII digits and a point, then an exponent or a SPICE scale's suffix, as
+# ngspice reads it whole (it ignores a suffix after an exponent): `scale`, the pinned PDKs' one, `wnflag`, BSIM4's binning
 # by a finger's width, which some versions of SKY130 set
 # (model_bins_extraction.py), and `tnom`, the models' reference temperature,
 # each of which changes neither a transient's steps nor what ngspice stores
@@ -95,7 +95,7 @@ def model_files(root: Path, variant: str) -> list[Path]:
 # after a value's operator (`scale=1u>nostepsizelimit`). Add one where it
 # changes neither.
 _OPTIONS = frozenset({"scale", "tnom", "wnflag"})
-_NUMBER = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?(?:meg|mil|[tgkmunpfa])?"
+_NUMBER = r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:e[+-]?[0-9]+|meg|mil|[tgkmunpfa])?"
 _ASSIGNMENT = rf"([a-z_][a-z0-9_]*)[ \t]*=[ \t]*{_NUMBER}"
 _OPTION_WORDS = re.compile(rf"[ \t]*{_ASSIGNMENT}(?:[ \t]+{_ASSIGNMENT})*[ \t]*")
 _OPTION_NAME = re.compile(_ASSIGNMENT)

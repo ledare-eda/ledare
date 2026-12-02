@@ -103,6 +103,8 @@ class CopyTest(unittest.TestCase):
             (".option scale=1uinterp", "isn't a card of options"),
             (".option scale=1u,tnom=25", "isn't a card of options"),
             (".opt scale=1u", "isn't a card of options"),
+            (".option tnom=\u0662\u0665", "isn't a card of options"),
+            (".option tnom=2e3m", "isn't a card of options"),
             (".meas tran t trig v(a) val=1 rise=1 targ v(a) val=2 rise=1", "measures"),
         ):
             with self.subTest(card=card):
@@ -111,6 +113,7 @@ class CopyTest(unittest.TestCase):
                     copy(self.root, "pdk", self.output)
         (self.spice / "a.spice").write_text(
             ".option scale=1.0u\n.option scale = 1.0u\n"
+            ".option scale=1u wnflag=1 tnom=27\n.options tnom=-2.5e1 wnflag=0\n"
         )
         copy(self.root, "pdk", self.output)
 

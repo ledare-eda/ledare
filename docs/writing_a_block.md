@@ -733,16 +733,17 @@ The notes below say what each part of a spec states
   ngspice simulates the whole transient but stores it only from two greatest
   steps before the period, all that the checks read. It stores the whole
   transient instead where `max_step` is unstated and `step` isn't below a
-  fiftieth of `stop` (ngspice's default greatest step, which the deck otherwise
-  states as the step), where the two steps reach back to 0 or are within
-  rounding of the period's start, where a time is outside 1e-250 to 1e250 s, and
-  where a line of the PDK's startup file isn't `set ngbehavior=<word>`. A logic
-  input, which a use drives from a gate, is driven in the activity by gates,
-  `COPIES` copies of the gate that it drives, between the bench's ideal source
-  and the input, a fixture's element `driver(dut())`, as the inverter's
-  `cycling` places it, or of a child of the block that the input drives,
-  `driver(dut("X1"))`, as the buffer's places its first stage's; the tests'
-  benches keep their ideal edges, from which their limits are stated.
+  fiftieth of `stop` by more than rounding (ngspice's default greatest step,
+  which the deck otherwise states as the step), where the two steps reach back
+  to 0 or are within rounding of the period's start, where a time is outside
+  1e-250 to 1e250 s, and where a line of the PDK's startup file isn't
+  `set ngbehavior=<word>`. A logic input, which a use drives from a gate, is
+  driven in the activity by gates, `COPIES` copies of the gate that it drives,
+  between the bench's ideal source and the input, a fixture's element
+  `driver(dut())`, as the inverter's `cycling` places it, or of a child of the
+  block that the input drives, `driver(dut("X1"))`, as the buffer's places its
+  first stage's; the tests' benches keep their ideal edges, from which their
+  limits are stated.
 
 - A block whose schematic has a differential pair at its inputs, two input ports
   that its symmetric or mirrored pairs map to each other, on the gates of a
