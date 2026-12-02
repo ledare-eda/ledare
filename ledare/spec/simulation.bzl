@@ -16,6 +16,7 @@ load("//ledare:block_info.bzl", "LedareBlockInfo", "check_process")
 load("//ledare:internal.bzl", "INTERNAL")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
 load("//ledare/layout:layout.bzl", "LedareExtractionInfo", "LedareLayoutInfo", "extracted_netlist", "layout_process")
+load("//ledare/spec/stale_results:stale_results.bzl", "STALE_RESULTS_ATTR", "STALE_RESULTS_EXEC_GROUPS", "stale_results_removed")
 
 visibility(INTERNAL)
 
@@ -300,6 +301,7 @@ def _pool(ctx, *, runner, args, files, schedule):
     stage_manifests = []
     request_dirs = []
     mismatch_request_dirs = []
+    stale_results = []
 
     # The last planning round consumes final results and requires Done; it
     # may not create a fifth simulation in a four-stage pool.
@@ -319,6 +321,7 @@ def _pool(ctx, *, runner, args, files, schedule):
             for flag, file in files
         ]
         inputs = [file for _, file in files] + results + mismatch_results
+        inputs.extend(stale_results)
         if previous:
             planning.append("--simulation-previous=" + previous.path)
             inputs.append(previous)
@@ -351,6 +354,7 @@ def _pool(ctx, *, runner, args, files, schedule):
             mismatch_results.append(
                 solved(ctx, dealt, ctx.file.mismatch_models, "mismatch_results_%d" % stage),
             )
+            stale_results.extend(stale_results_removed(ctx, [unique, dealt], [results[-1], mismatch_results[-1]]))
     return [
         DefaultInfo(files = depset([previous] + results + mismatch_results)),
         OutputGroupInfo(gate_artifacts = depset(stage_manifests + request_dirs + mismatch_request_dirs)),
@@ -373,6 +377,7 @@ POOL_ATTRS = {
     "_kernel": attr.label(default = "//ledare/sim/solver:kernel", executable = True, cfg = "exec"),
     "_merge": attr.label(default = "//ledare/spec/merge:preparation_merge", executable = True, cfg = "exec"),
     "_plan": attr.label(default = "//ledare/spec/merge:preparation_plan", executable = True, cfg = "exec"),
+    "_stale_results": STALE_RESULTS_ATTR,
 }
 
 def _answered(ctx, found, requests, path):
@@ -606,6 +611,7 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
     stage_manifests = []
     request_dirs = []
     mismatch_request_dirs = []
+    stale_results = []
     stage_plans = []
     previous = None
     stages = info.simulations.stages
@@ -635,7 +641,7 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
                     "--requests=%s=%s" % (name, file.path)
                     for name, file in calls.items()
                 ],
-                inputs = [previous, block] + first + prev_plans + results + mismatch_results,
+                inputs = [previous, block] + first + prev_plans + results + mismatch_results + stale_results,
                 outputs = calls.values(),
                 mnemonic = "LedareRunnerAdvance",
                 progress_message = "Advancing round %d of %%{label}" % stage,
@@ -685,6 +691,7 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
             inputs.append(previous)
         if stage == stages:
             gathering.append("--simulation-final")
+        inputs.extend(stale_results)
         single_cpu_action(
             ctx,
             runner = ctx.attr._plan[DefaultInfo].files_to_run,
@@ -704,6 +711,7 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
             mismatch_results.append(
                 solved(ctx, dealt, ctx.file.mismatch_models, "mismatch_results_%d" % stage),
             )
+            stale_results.extend(stale_results_removed(ctx, [unique, dealt], [results[-1], mismatch_results[-1]]))
 
     # Each call's extraction from its last stage's results.
     extraction = {
@@ -784,6 +792,7 @@ def _spec_simulations_impl(ctx):
 # (`_runner_pool`).
 spec_simulations = rule(
     implementation = _spec_simulations_impl,
+    exec_groups = STALE_RESULTS_EXEC_GROUPS,
     attrs = dict(POOL_ATTRS, **{
         # The block's `name` (`name_library` for an unfinished
         # block, or for one without a spec), whose LedareBlockInfo
@@ -906,6 +915,7 @@ def _symmetry_simulations_impl(ctx):
 # block's code (proposals/done/measurement_api.md, step 7).
 symmetry_simulations = rule(
     implementation = _symmetry_simulations_impl,
+    exec_groups = STALE_RESULTS_EXEC_GROUPS,
     attrs = dict(POOL_ATTRS, **dict(SYMMETRY_ATTRS, **{
         # The planner: the symmetry test's, a program apart from its
         # report's, ledare/signoff/symmetry/plan_rust.rs.
@@ -992,6 +1002,7 @@ _LAYOUT_POOL_ATTRS = dict(POOL_ATTRS, **dict(SIGNOFF_PDK_ATTRS, **{
 # states no lifetime).
 electromigration_simulations = rule(
     implementation = _electromigration_simulations_impl,
+    exec_groups = STALE_RESULTS_EXEC_GROUPS,
     attrs = dict(_LAYOUT_POOL_ATTRS, **{
         # The planner, a program apart from the report's
         # (ledare/signoff/measure/em_plan.rs), which no block's code is in.
@@ -1017,6 +1028,7 @@ def _channel_simulations_impl(ctx):
 # by the check's planner as `electromigration_simulations` plans its own.
 channel_simulations = rule(
     implementation = _channel_simulations_impl,
+    exec_groups = STALE_RESULTS_EXEC_GROUPS,
     attrs = dict(_LAYOUT_POOL_ATTRS, **{
         # The planner, a program apart from the report's
         # (ledare/signoff/measure/channels_plan.rs), which no block's code

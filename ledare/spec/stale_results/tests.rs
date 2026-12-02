@@ -1,0 +1,206 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+use std::ffi::OsString;
+use std::fs;
+use std::os::unix::fs::{PermissionsExt, symlink};
+use std::path::{Path, PathBuf};
+
+use super::{Removal, remove_stale};
+
+/// The test's temporary directory, which holds every test's own, as
+/// `bazel-out` holds a results' directory.
+fn tmp_root() -> PathBuf {
+    std::env::var_os("TEST_TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from)
+}
+
+/// A new empty directory of the test's own, `name`, under the test's
+/// temporary directory.
+fn scratch(name: &str) -> PathBuf {
+    let directory = tmp_root().join(format!("stale_results_{name}"));
+    if directory.exists() {
+        let _ = fs::set_permissions(&directory, fs::Permissions::from_mode(0o755));
+        fs::remove_dir_all(&directory).expect("clear the scratch directory");
+    }
+    fs::create_dir_all(&directory).expect("make the scratch directory");
+    directory
+}
+
+fn touch(directory: &Path, name: &str) {
+    fs::write(directory.join(name), b"").expect("write a file");
+}
+
+fn names(directory: &Path) -> Vec<String> {
+    let mut found: Vec<String> = fs::read_dir(directory)
+        .expect("list the directory")
+        .map(|entry| {
+            entry
+                .expect("an entry")
+                .file_name()
+                .into_string()
+                .expect("UTF-8")
+        })
+        .collect();
+    found.sort();
+    found
+}
+
+/// Bazel's expansion of a directory of requests, a path a line.
+fn listing(requests: &[&str]) -> Vec<u8> {
+    requests
+        .iter()
+        .map(|name| format!("bazel-out/cfg/bin/pkg/pool/requests_0/{name}\n"))
+        .collect::<String>()
+        .into_bytes()
+}
+
+fn removed(names: &[&str]) -> Vec<OsString> {
+    names.iter().map(OsString::from).collect()
+}
+
+#[test]
+fn removes_what_no_current_request_names() {
+    let results = scratch("removes");
+    for name in ["a.binpb", "b.binpb", "x.binpb", "y.binpb", ".hidden"] {
+        touch(&results, name);
+    }
+    let removal = remove_stale(
+        &tmp_root(),
+        &results,
+        &listing(&["a.binpb", "b.binpb", "c.binpb"]),
+    );
+    assert_eq!(removal.removed, removed(&[".hidden", "x.binpb", "y.binpb"]));
+    assert!(removal.warnings.is_empty(), "{:?}", removal.warnings);
+    assert_eq!(names(&results), ["a.binpb", "b.binpb"]);
+}
+
+#[test]
+fn removes_everything_when_no_request_is_current() {
+    let results = scratch("empty");
+    touch(&results, "a.binpb");
+    let removal = remove_stale(&tmp_root(), &results, b"");
+    assert_eq!(removal.removed, removed(&["a.binpb"]));
+    assert!(names(&results).is_empty());
+}
+
+#[test]
+fn a_missing_directory_has_nothing_to_remove() {
+    let base = scratch("missing");
+    assert_eq!(
+        remove_stale(&tmp_root(), &base.join("results_0"), b""),
+        Removal::default()
+    );
+}
+
+#[test]
+fn leaves_a_directory_given_as_a_symlink_and_what_it_names() {
+    let base = scratch("symlinked");
+    let elsewhere = base.join("elsewhere");
+    fs::create_dir(&elsewhere).expect("make a directory");
+    touch(&elsewhere, "unrelated.binpb");
+    let results = base.join("results_0");
+    symlink(&elsewhere, &results).expect("symlink the directory");
+    let removal = remove_stale(&tmp_root(), &results, b"");
+    assert!(removal.removed.is_empty());
+    assert_eq!(removal.warnings.len(), 1, "{:?}", removal.warnings);
+    assert_eq!(names(&elsewhere), ["unrelated.binpb"]);
+}
+
+#[test]
+fn removes_a_symlink_but_not_what_it_names() {
+    let base = scratch("symlink_entry");
+    let elsewhere = base.join("elsewhere");
+    fs::create_dir(&elsewhere).expect("make a directory");
+    touch(&elsewhere, "kept.binpb");
+    let results = base.join("results_0");
+    fs::create_dir(&results).expect("make the results");
+    symlink(elsewhere.join("kept.binpb"), results.join("stale.binpb")).expect("symlink a file");
+    let removal = remove_stale(&tmp_root(), &results, b"");
+    assert_eq!(removal.removed, removed(&["stale.binpb"]));
+    assert_eq!(names(&elsewhere), ["kept.binpb"]);
+}
+
+#[test]
+fn a_name_with_a_newline_is_one_entry() {
+    let results = scratch("newline");
+    let current = "0e79b72c.binpb";
+    touch(&results, current);
+    let odd = format!("x\n{current}");
+    touch(&results, &odd);
+    let removal = remove_stale(&tmp_root(), &results, &listing(&[current]));
+    assert_eq!(removal.removed, removed(&[odd.as_str()]));
+    assert_eq!(names(&results), [current]);
+}
+
+#[test]
+fn leaves_a_name_that_differs_from_a_current_one_only_in_case() {
+    // On a case-insensitive filesystem this is the current file itself.
+    let results = scratch("case");
+    touch(&results, "0E79B72C.binpb");
+    let removal = remove_stale(&tmp_root(), &results, &listing(&["0e79b72c.binpb"]));
+    assert!(removal.removed.is_empty());
+    assert_eq!(removal.warnings.len(), 1, "{:?}", removal.warnings);
+    assert_eq!(names(&results).len(), 1);
+}
+
+#[test]
+fn leaves_a_subdirectory() {
+    let results = scratch("subdirectory");
+    fs::create_dir(results.join("nested")).expect("make a subdirectory");
+    touch(&results.join("nested"), "a.binpb");
+    let removal = remove_stale(&tmp_root(), &results, b"");
+    assert!(removal.removed.is_empty());
+    assert_eq!(removal.warnings.len(), 1, "{:?}", removal.warnings);
+    assert_eq!(names(&results.join("nested")), ["a.binpb"]);
+}
+
+#[test]
+fn says_what_it_cannot_remove_and_goes_on() {
+    let results = scratch("read_only");
+    touch(&results, "stale.binpb");
+    fs::set_permissions(&results, fs::Permissions::from_mode(0o555)).expect("make it read-only");
+    let removal = remove_stale(&tmp_root(), &results, b"");
+    fs::set_permissions(&results, fs::Permissions::from_mode(0o755)).expect("make it writable");
+    if removal.removed.is_empty() {
+        assert_eq!(removal.warnings.len(), 1, "{:?}", removal.warnings);
+        assert_eq!(names(&results), ["stale.binpb"]);
+    } else {
+        // Run as root, which writes a read-only directory.
+        assert_eq!(removal.removed, removed(&["stale.binpb"]));
+    }
+}
+
+#[test]
+fn leaves_a_directory_that_a_symlinked_ancestor_leads_outside_the_tree() {
+    let base = scratch("ancestor");
+    let tree = base.join("bazel-out");
+    fs::create_dir(&tree).expect("make the tree");
+    let elsewhere = base.join("elsewhere");
+    fs::create_dir_all(elsewhere.join("results_0")).expect("make a directory");
+    touch(&elsewhere.join("results_0"), "unrelated.binpb");
+    symlink(&elsewhere, tree.join("bin")).expect("symlink an ancestor");
+    let removal = remove_stale(&tree, &tree.join("bin/results_0"), b"");
+    assert!(removal.removed.is_empty());
+    assert_eq!(removal.warnings.len(), 1, "{:?}", removal.warnings);
+    assert_eq!(names(&elsewhere.join("results_0")), ["unrelated.binpb"]);
+}
+
+#[test]
+fn removes_through_a_symlinked_ancestor_inside_the_tree() {
+    let base = scratch("ancestor_inside");
+    let tree = base.join("bazel-out");
+    fs::create_dir_all(tree.join("real/results_0")).expect("make the tree");
+    touch(&tree.join("real/results_0"), "stale.binpb");
+    symlink(tree.join("real"), tree.join("bin")).expect("symlink an ancestor");
+    let removal = remove_stale(&tree, &tree.join("bin/results_0"), b"");
+    assert_eq!(removal.removed, removed(&["stale.binpb"]));
+}
+
+#[test]
+fn leaves_the_tree_itself() {
+    let tree = scratch("tree");
+    touch(&tree, "stale.binpb");
+    let removal = remove_stale(&tree, &tree, b"");
+    assert!(removal.removed.is_empty());
+    assert_eq!(removal.warnings.len(), 1, "{:?}", removal.warnings);
+}
