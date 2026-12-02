@@ -257,6 +257,38 @@ rust_test(
     ],
 )
 
+# The check of a PDK's cap on the top plate over one merged bottom plate of
+# MIM capacitors (`CapacitorLayout.shared_plate`, gf180mcuD's MIMTM.11), as
+# the PDK's deck measures it, which `Layout.finish` runs on every cell where
+# the descriptor states one (decisions/layout_library.md, "A layout's merged
+# bottom plates hold no more top plate than its PDK's rule allows, ...").
+rust_library(
+    name = "shared_plates_rust",
+    srcs = [
+        "shared_plates.rs",
+        "shared_plates_tests.rs",
+    ],
+    crate_name = "shared_plates",
+    edition = RUST_EDITION,
+    # Overflow checks, as the crate's neighbours': a length past 64 bits
+    # panics rather than wraps.
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = ["//ledare/layout/model:geometry_rust"],
+)
+
+# The pieces of the bottom plate's metal, joined at a corner alone as the
+# deck merges them, and the top plate over each against the limit, at it
+# and past it, on the cases that a probe of the deck ran.
+rust_test(
+    name = "shared_plates_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":shared_plates_rust",
+    edition = RUST_EDITION,
+)
+
 # The checks of the junctions that a block states forward-biased,
 # which `finish` runs on every cell that states one: the marker over
 # their runs of diffusion, the guard ring and the second ring around their

@@ -246,7 +246,7 @@ fn a_shape_over_a_blocks_own_fill_and_two_blocks_that_overlap_are_found() {
         r#"XA (a) and XB (b) overlap, each with its own fill"#,
     ];
     assert_eq!(
-        over_reserved(&shapes, &reserving, &edges, &[], &[]),
+        over_reserved(&shapes, &reserving, &edges, &[]),
         Ok(expected.map(String::from).to_vec())
     );
 }
@@ -270,7 +270,7 @@ fn reserved_over_one(bbox: Rect, over: Rect, ring: i64) -> Result<Vec<String>, O
         shapes: &flat,
         pins: &[],
     }];
-    over_reserved(&shapes, &placed, &[("m1", ring)], &[], &[])
+    over_reserved(&shapes, &placed, &[("m1", ring)], &[])
 }
 
 #[test]
@@ -298,7 +298,7 @@ fn a_box_past_64_bits_wide_is_narrower_than_twice_its_ring_by_its_height() {
         pins: &[],
     }];
     assert_eq!(
-        over_reserved(&shapes, &placed, &[("m1", 1)], &[], &[]),
+        over_reserved(&shapes, &placed, &[("m1", 1)], &[]),
         Ok(Vec::new())
     );
 }
@@ -682,7 +682,7 @@ fn over_child_crossing(shape: (&'static str, Rect), crossed: &[&str]) -> Vec<Str
         layer: shape.0,
         rect: shape.1,
     }];
-    over_reserved(&shapes, &placed, &RINGS, crossed, &[]).expect("no overflow")
+    over_reserved(&shapes, &placed, &RINGS, crossed).expect("no overflow")
 }
 
 /// The metals that blocks route on, `m1` to `m5`, which a parent crosses a
@@ -713,60 +713,35 @@ fn a_parents_metal_crosses_a_blocks_fill_on_the_metals_alone() {
 }
 
 #[test]
-fn a_mim_capacitors_bottom_plate_metal_stays_held_within_a_block_that_draws_it() {
+fn a_parents_metal_crosses_a_blocks_mim_capacitors_bottom_plate_metal_too() {
     // X1, 30 um square, draws a MIM capacitor, its top plate on capm over
     // its bottom plate on m3, 8 um square, and its pin of the plate on m3.
-    // m3 is crossed, as m1 to m5 are, but within X1, beyond the ring, a
-    // parent's m3 stands only on X1's own shapes and pins: beside the plate,
-    // where it could join it to other metal, found, in words of the plate's
-    // and its rule's; on the plate itself, taken; and m2 there, taken. A PDK
-    // whose rules cap no merged bottom plate gives no plates, and then
-    // nothing is held there, as on sky130A.
+    // m3 is crossed, as m1 to m5 are: a parent's m3 beside the plate within
+    // X1, beyond the ring, is taken, as a join of bottom plates past a PDK's
+    // cap is the `shared_plates` check's, which measures the merged plates.
     let flat = [
         ("capm", r(8_000, 8_000, 14_000, 14_000)),
         ("m3", r(7_000, 7_000, 15_000, 15_000)),
     ];
     let pins = [("m3", r(17_000, 7_000, 19_000, 9_000))];
-    let held = [Plate {
-        plate: "capm",
-        bottom: "m3",
-        rule: "MIMTM.11",
+    let placed = [Reserving {
+        block: Block {
+            name: "X1",
+            cell: "cap",
+        },
+        bbox: r(10_000, 0, 40_000, 30_000),
+        transform: t(10_000, 0, 0, false),
+        shapes: &flat,
+        pins: &pins,
     }];
-    let over_with = |plates: &[Plate<'_>], layer: &'static str, at: Rect| {
-        let placed = [Reserving {
-            block: Block {
-                name: "X1",
-                cell: "cap",
-            },
-            bbox: r(10_000, 0, 40_000, 30_000),
-            transform: t(10_000, 0, 0, false),
-            shapes: &flat,
-            pins: &pins,
-        }];
-        let shapes = [Shape { layer, rect: at }];
-        over_reserved(&shapes, &placed, &RINGS, &METALS, plates).expect("no overflow")
-    };
-    let over = |layer: &'static str, at: Rect| over_with(&held, layer, at);
-    let beside = r(27_000, 18_000, 33_000, 20_000);
-    let found = over("m3", beside);
-    assert_eq!(found.len(), 1, "{found:?}");
-    assert!(
-        found[0].starts_with(
-            "m3 at (27, 18)-(33, 20) um is over X1 (cap), whose MIM capacitor's bottom plate \
-             is on m3: within the block a parent's m3 stands only on its own shapes and pins"
-        ),
-        "{found:?}"
-    );
-    assert!(
-        found[0].contains("whose top plates' area the decks cap (MIMTM.11)"),
-        "{found:?}"
-    );
-    assert_eq!(over_with(&[], "m3", beside), Vec::<String>::new());
+    let shapes = [Shape {
+        layer: "m3",
+        rect: r(27_000, 18_000, 33_000, 20_000),
+    }];
     assert_eq!(
-        over("m3", r(18_000, 10_000, 24_000, 12_000)),
-        Vec::<String>::new()
+        over_reserved(&shapes, &placed, &RINGS, &METALS),
+        Ok(Vec::new())
     );
-    assert_eq!(over("m2", beside), Vec::<String>::new());
 }
 
 #[test]
@@ -793,7 +768,7 @@ fn two_blocks_that_overlap_are_found_though_a_parent_crosses_their_fill() {
         },
     ];
     assert_eq!(
-        over_reserved(&[], &placed, &RINGS, &METALS, &[]),
+        over_reserved(&[], &placed, &RINGS, &METALS),
         Ok(vec![
             "X1 (child) and X2 (child) overlap, each with its own fill".to_string()
         ])
@@ -995,7 +970,7 @@ fn two_blocks_each_with_its_fill_that_overlap_are_found() {
     )];
     let placed = [child("X1", 0, &PINS_1), child("X2", 29_000, &PINS_2)];
     assert_eq!(
-        over_reserved(&[], &placed, &RINGS, &[], &[]),
+        over_reserved(&[], &placed, &RINGS, &[]),
         Ok(vec![
             "X1 (child) and X2 (child) overlap, each with its own fill".to_owned()
         ])

@@ -32,6 +32,8 @@ pub enum Fact {
     Intervening,
     /// A capacitor's plate may not straddle another's.
     NoStraddle,
+    /// A rule caps the top plate over a capacitor's merged bottom plate.
+    SharedPlate,
     /// A layer's decks hold its wide plates' stubs.
     WideStubs,
     /// The layout draws a block, not a subcell's own drawing.
@@ -64,6 +66,7 @@ impl Fact {
             Fact::Relaxed => "relaxed",
             Fact::Intervening => "intervening",
             Fact::NoStraddle => "no_straddle",
+            Fact::SharedPlate => "shared_plate",
             Fact::WideStubs => "wide_stubs",
             Fact::Block => "block",
             Fact::Abutting => "abutting",
@@ -136,6 +139,9 @@ pub const CHECKS: &[(Step, When)] = &[
     (Step("blocks_fill"), When::Always),
     (Step("intervening"), When::All(&[Fact::Intervening])),
     (Step("plates"), When::All(&[Fact::NoStraddle])),
+    // The top plate over each merged bottom plate, the cell's and its
+    // placed cells' at any depth, against the PDK's cap.
+    (Step("shared_plates"), When::All(&[Fact::SharedPlate])),
     (Step("wide_stubs"), When::All(&[Fact::WideStubs])),
     (Step("unfound_names"), When::Always),
     (Step("unreached"), When::All(&[Fact::Block])),

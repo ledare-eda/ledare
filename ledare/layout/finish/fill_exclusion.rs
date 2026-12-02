@@ -47,16 +47,6 @@ pub struct Block<'a> {
     pub cell: &'a str,
 }
 
-/// A MIM capacitor whose merged bottom plate a rule caps
-/// (`CapacitorLayout.shared_plate`): its top plate's layer, its bottom
-/// plate's, and the rule's name, which a refusal names.
-#[derive(Clone, Copy, Debug)]
-pub struct Plate<'a> {
-    pub plate: &'a str,
-    pub bottom: &'a str,
-    pub rule: &'a str,
-}
-
 /// What `over_reserved` reads of a block: the block, its box in the cell,
 /// the transform that places its cell, its cell's shapes, flat, each its
 /// layer and its rectangle in its cell, and its pins where the cell that
@@ -199,56 +189,39 @@ pub fn unexcluded(
 
 /// What of a cell's own `shapes` stands over a block that it places, of
 /// `placed`, on a layer that the PDK fills, of `edges`, but those of
-/// `crossed`, where the block's own fill may be: inside its box, beyond the ring at its edge that its fill keeps
-/// clear, `edges` nm wide by layer, and beyond its own shapes and pins on
-/// that layer; and each two blocks whose boxes overlap, where the PDK fills
-/// a layer, as every block then has fill of its own (as fill_exclusion.py's
-/// `over_reserved` did). `edges` are
-/// a dict's items, a layer once each. `crossed` are the metals that blocks
-/// route on (`LayoutRules.metals`, `m1` to `m5`), over which a parent's
-/// shape stands on a block's fill, which gives way to it in the parent's
-/// layout (decisions/layout_library.md, "A placed block's fill gives way to
-/// the metal that its placers draw over it, ..."): a short with the block's
-/// own shapes there is the connection check's, and a space to them DRC's.
-/// The fill that the extraction leaves out, the dummy diffusion and poly,
-/// and sky130A's `li`, which no parent routes on, stay held. So does the
-/// bottom plate's metal of a MIM capacitor that the block draws, of
-/// `plates`, the capacitors whose merged bottom plate a rule caps
-/// (`CapacitorLayout.shared_plate`), where the block draws a shape of that
-/// top plate's: a parent's metal there within the block, but on its own
-/// shapes and pins, could join two capacitors' bottom plates into one,
-/// whose top plates' area the rule caps (gf180mcuD's MIMTM.11, 10,000 um^2),
-/// as the row's bound held it off the block until a parent routed over
-/// blocks on `m1` to `m5` (decisions/layout_library.md, "A block carries
-/// its own fill, ..."). A PDK whose rules cap no merged bottom plate, as
-/// sky130A's don't, gives no `plates`. A ring is a width, which a PDK gives of 0 or more; one less
-/// than 0 grows the box, as Python's `Rect.grown` did, which refused one
-/// past 64 bits (`Overflow`).
+/// `crossed`, where the block's own fill may be: inside its box, beyond the
+/// ring at its edge that its fill keeps clear, `edges` nm wide by layer,
+/// and beyond its own shapes and pins on that layer; and each two blocks
+/// whose boxes overlap, where the PDK fills a layer, as every block then
+/// has fill of its own (as fill_exclusion.py's `over_reserved` did).
+/// `edges` are a dict's items, a layer once each. `crossed` are the metals
+/// that blocks route on (`LayoutRules.metals`, `m1` to `m5`), over which a
+/// parent's shape stands on a block's fill, which gives way to it in the
+/// parent's layout (decisions/layout_library.md, "A placed block's fill
+/// gives way to the metal that its placers draw over it, ..."): a short
+/// with the block's own shapes there is the connection check's, a space to
+/// them DRC's, and a join of MIM capacitors' bottom plates past their PDK's
+/// cap the `shared_plates` check's. The fill that the extraction leaves
+/// out, the dummy diffusion and poly, and sky130A's `li`, which no parent
+/// routes on, stay held. A ring is a width, which a PDK gives of 0 or more;
+/// one less than 0 grows the box, as Python's `Rect.grown` did, which
+/// refused one past 64 bits (`Overflow`).
 pub fn over_reserved(
     shapes: &[Shape<'_>],
     placed: &[Reserving<'_>],
     edges: &[(&str, i64)],
     crossed: &[&str],
-    plates: &[Plate<'_>],
 ) -> Result<Vec<String>, Overflow> {
     let mut problems = Vec::new();
     for instance in placed {
         let block = &instance.block;
         let bbox = instance.bbox;
-        // The bottom plates' metals of the capacitors that the block draws,
-        // each with the rule that caps its merged plate.
-        let held: Vec<&Plate<'_>> = plates
-            .iter()
-            .filter(|p| instance.shapes.iter().any(|(layer, _)| *layer == p.plate))
-            .collect();
-        let bottoms: Vec<&str> = held.iter().map(|p| p.bottom).collect();
         // The layers where the block's fill holds a parent's shape off it:
         // those that it fills, but the metals that blocks route on, where
-        // its fill gives way to the parent's metal, other than its
-        // capacitors' bottom plates' metal.
+        // its fill gives way to the parent's metal.
         let reserved: HashMap<&str, i64> = edges
             .iter()
-            .filter(|(layer, _)| !crossed.contains(layer) || bottoms.contains(layer))
+            .filter(|(layer, _)| !crossed.contains(layer))
             .map(|(layer, edge)| (*layer, *edge))
             .collect();
         let mut own: HashMap<&str, Vec<Rect>> = HashMap::new();
@@ -286,22 +259,6 @@ pub fn over_reserved(
             }
             let inside = intersection(&shape.rect, &inner);
             if covered_by(&inside, own.get(shape.layer).into_iter().flatten()) {
-                continue;
-            }
-            if let Some(plate) = held.iter().find(|p| p.bottom == shape.layer) {
-                problems.push(format!(
-                    "{layer} at {rect} is over {name} ({cell}), whose MIM capacitor's bottom \
-                     plate is on {layer}: within the block a parent's {layer} stands only on \
-                     its own shapes and pins, as there it could join that plate to other \
-                     metal of the plate's, another capacitor's plate among it, into one, \
-                     whose top plates' area the decks cap ({rule}): land on the block's pins \
-                     from another layer, or route beside the block",
-                    layer = shape.layer,
-                    rect = shape.rect,
-                    name = block.name,
-                    cell = block.cell,
-                    rule = plate.rule,
-                ));
                 continue;
             }
             problems.push(format!(

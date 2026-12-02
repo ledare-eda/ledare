@@ -326,6 +326,7 @@ _CHECK_SCRIPTS = [
     "check_capacitor_units.stk.star",
     "check_diode.stk.star",
     "check_diode_turned.stk.star",
+    "check_plate_across.stk.star",
     "check_plate_bridge.stk.star",
     "check_plate_bridge_inner.stk.star",
     "check_plate_cap.stk.star",

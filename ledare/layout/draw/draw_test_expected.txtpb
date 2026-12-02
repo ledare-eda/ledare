@@ -13418,7 +13418,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "9af724c5dc136bc1422e58a3e7f8f8ba775fe1e63667514f14c6d76ff5bf111c"
+    sha256: "f34ab7fa413a1f173aeb7857d52c3ee58515d5051a40e695f62c355eb55aa732"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -13453,6 +13453,7 @@ cases {
     checked { name: "unexcluded" count: 2 }
     checked { name: "blocks_fill" }
     checked { name: "intervening" }
+    checked { name: "shared_plates" }
     checked { name: "wide_stubs" }
     checked { name: "unfound_names" }
     checked { name: "unreached" }
@@ -13659,7 +13660,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "c46dc8f4be5c41c9c6b9fe3280312561825f61e30c53794c6b4c023015898f84"
+    sha256: "8c295dc172141924b8fbaa98c2d10aa67013f4aa70043898ff7a6182fd911601"
     rows: "y"
     cell {
       shapes { name: "m3" count: 9 }
@@ -13681,6 +13682,7 @@ cases {
     checked { name: "unexcluded" }
     checked { name: "blocks_fill" }
     checked { name: "intervening" }
+    checked { name: "shared_plates" }
     checked { name: "wide_stubs" }
     checked { name: "unfound_names" }
     checked { name: "unreached" }
@@ -13698,7 +13700,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "c46dc8f4be5c41c9c6b9fe3280312561825f61e30c53794c6b4c023015898f84"
+    sha256: "8c295dc172141924b8fbaa98c2d10aa67013f4aa70043898ff7a6182fd911601"
     rows: "y"
     cell {
       shapes { name: "m3" count: 9 }
@@ -13720,6 +13722,7 @@ cases {
     checked { name: "unexcluded" }
     checked { name: "blocks_fill" }
     checked { name: "intervening" }
+    checked { name: "shared_plates" }
     checked { name: "wide_stubs" }
     checked { name: "unfound_names" }
     checked { name: "unreached" }
@@ -13763,7 +13766,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "af41ee95309a1f20deeaf5167e68ed36af0570cc7d1e53b329798d7c07f9eaf0"
+    sha256: "8c992f7e0f164483a397ed0da055cc43419d2bcfec1b2779bd25366be9dee9ec"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -13797,6 +13800,7 @@ cases {
     checked { name: "unexcluded" }
     checked { name: "blocks_fill" }
     checked { name: "intervening" }
+    checked { name: "shared_plates" }
     checked { name: "wide_stubs" }
     checked { name: "unfound_names" }
     checked { name: "unreached" }
@@ -14087,7 +14091,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "4f4de5f0108d9c9ae12256566bb520e4db024e3906360591f0c53b0f999c16c1"
+    sha256: "d1c01f705b5d4e5417646ce0180409554d1f58aa2bcb5d2a4703a19dfdc4a6b3"
     stated: 1
     drawn { name: "M1" count: 4 }
     drawn { name: "M2" count: 4 }
@@ -14121,6 +14125,7 @@ cases {
     checked { name: "unexcluded" }
     checked { name: "blocks_fill" }
     checked { name: "intervening" }
+    checked { name: "shared_plates" }
     checked { name: "wide_stubs" }
     checked { name: "unfound_names" }
     checked { name: "unreached" }
@@ -14261,7 +14266,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "c3ec5b04ffa97274d063682a5414e61d9d9839564555f7abb1f2610294ab16a8"
+    sha256: "4eaab480319980f7c83f79c9bed86487351e4c9e6d20a6c462f46e73505847c4"
     drawn { name: "M1" count: 4 }
     drawn { name: "M2" count: 4 }
     rows: "core"
@@ -14294,6 +14299,7 @@ cases {
     checked { name: "unexcluded" }
     checked { name: "blocks_fill" }
     checked { name: "intervening" }
+    checked { name: "shared_plates" }
     checked { name: "wide_stubs" }
     checked { name: "unfound_names" }
     checked { name: "short_of_edges" }
@@ -14415,7 +14421,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "b33dc4c88d582526858dede388defce011eb5012560d48ce8b3b06afec6494fd"
+    sha256: "efc03f80eed25b25d0a778524d577ade66cfe25cea8ee5253bd2369910a35566"
     stated: 2
     drawn { name: "M1" count: 4 }
     drawn { name: "M2" count: 4 }
@@ -14450,6 +14456,7 @@ cases {
     checked { name: "unexcluded" }
     checked { name: "blocks_fill" }
     checked { name: "intervening" }
+    checked { name: "shared_plates" }
     checked { name: "wide_stubs" }
     checked { name: "unfound_names" }
     checked { name: "short_of_edges" }
@@ -14609,7 +14616,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "7108212a893494e35b452a61bae2f9c13a1d608ae7065788d209f2091eda1843"
+    sha256: "2df42063af9ea5d1c38a796e9e6228d2d825fa3ee4c4232316e4b79d9e14e599"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -14643,6 +14650,7 @@ cases {
     checked { name: "unexcluded" }
     checked { name: "blocks_fill" }
     checked { name: "intervening" }
+    checked { name: "shared_plates" }
     checked { name: "wide_stubs" }
     checked { name: "unfound_names" }
     checked { name: "short_of_edges" }
@@ -14732,7 +14740,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "39eaa761c068462f4758fed3dc0d8f4c0da18c9972287f5caef46cef78028ede"
+    sha256: "dae2b16dd6c0061f90e46509c6f9f63dd6461f95702edb8572ce977097b05882"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -14763,6 +14771,7 @@ cases {
     checked { name: "unexcluded" }
     checked { name: "blocks_fill" }
     checked { name: "intervening" }
+    checked { name: "shared_plates" }
     checked { name: "wide_stubs" }
     checked { name: "unfound_names" }
     checked { name: "unreached" }
@@ -14806,7 +14815,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "e1979363de8a996f4b763c503e587c9abbcaa29ab95a1662448496454149ba63"
+    sha256: "a5f062e2dd50e3a0301e7fb825c0d10bc0542d854a8b2651c889b1eb0fc44f62"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -14837,6 +14846,7 @@ cases {
     checked { name: "unexcluded" }
     checked { name: "blocks_fill" }
     checked { name: "intervening" }
+    checked { name: "shared_plates" }
     checked { name: "wide_stubs" }
     checked { name: "unfound_names" }
     checked { name: "unreached" }
@@ -14880,7 +14890,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "6e34c8c4ac770b301b43d42f9729bf5fbbf58fb811c6382911aeb57e101d960b"
+    sha256: "20223474492acc71524c42392d650a8b91f5d4438477007b0eb746a9e63d567a"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -14911,6 +14921,7 @@ cases {
     checked { name: "unexcluded" }
     checked { name: "blocks_fill" }
     checked { name: "intervening" }
+    checked { name: "shared_plates" }
     checked { name: "wide_stubs" }
     checked { name: "unfound_names" }
     checked { name: "unreached" }
@@ -14954,7 +14965,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "62ee748feeaeed982ca2ed86c393bebc5167f12531443745516de67fa7d7601c"
+    sha256: "256340591031cc3a779ced601a3b7d4e6bc3d4b22293af1cee59c50a87e8d366"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -14985,6 +14996,7 @@ cases {
     checked { name: "unexcluded" }
     checked { name: "blocks_fill" }
     checked { name: "intervening" }
+    checked { name: "shared_plates" }
     checked { name: "wide_stubs" }
     checked { name: "unfound_names" }
     checked { name: "unreached" }
@@ -15028,7 +15040,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "babda72cae994960201dc36d7d0cc3c9bdf3e2cdd45fa8dd909485b466313eab"
+    sha256: "6c2e68ef4a65cc0a007dd9b676a7f855127f9c221f611f34cb02960366142ae0"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -15059,6 +15071,7 @@ cases {
     checked { name: "unexcluded" }
     checked { name: "blocks_fill" }
     checked { name: "intervening" }
+    checked { name: "shared_plates" }
     checked { name: "wide_stubs" }
     checked { name: "unfound_names" }
     checked { name: "unreached" }
@@ -15123,7 +15136,7 @@ cases {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram\'s own layout, apart from its subcells (step draw): nothing that reads the layout can be built until it can.\nValue out of range: 2147483648\n"
   }
   placed {
-    sha256: "33dc0ea8ba62a7126e5ab9efb5e4b1888db6644c033634c81564673751463ec7"
+    sha256: "c944c51227daea066ff5760613ad7cf47cb1580977fec8719c837d7e52828f7e"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -15154,6 +15167,7 @@ cases {
     checked { name: "unexcluded" }
     checked { name: "blocks_fill" }
     checked { name: "intervening" }
+    checked { name: "shared_plates" }
     checked { name: "wide_stubs" }
     checked { name: "unfound_names" }
     checked { name: "unreached" }
@@ -15695,7 +15709,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "aa54f37a2cbfc398251633b9a1d22c96154e9b89c3e091c9fa3c7163c0ee009b"
+    sha256: "fb98f879ad10559a0c737362d2d21600910bf478dfb7f0668e55e8f65d25c7e4"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -15729,6 +15743,7 @@ cases {
     checked { name: "unexcluded" }
     checked { name: "blocks_fill" }
     checked { name: "intervening" }
+    checked { name: "shared_plates" }
     checked { name: "wide_stubs" }
     checked { name: "unfound_names" }
     checked { name: "unreached" }
@@ -15748,7 +15763,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "aa54f37a2cbfc398251633b9a1d22c96154e9b89c3e091c9fa3c7163c0ee009b"
+    sha256: "fb98f879ad10559a0c737362d2d21600910bf478dfb7f0668e55e8f65d25c7e4"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -15782,6 +15797,7 @@ cases {
     checked { name: "unexcluded" }
     checked { name: "blocks_fill" }
     checked { name: "intervening" }
+    checked { name: "shared_plates" }
     checked { name: "wide_stubs" }
     checked { name: "unfound_names" }
     checked { name: "unreached" }
@@ -15801,7 +15817,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "81eea50d75cf0901563b59f9fef54b121fb9ce0dbba0f63566ca3a4791c197d8"
+    sha256: "2bb5d6cacee6a3e3608b87eaa349d599ccb07178c2ed54158feb85dc8e678a97"
     drawn { name: "M1" count: 1 }
     rows: "ground"
     rows: "m1"
@@ -15834,6 +15850,7 @@ cases {
     checked { name: "unexcluded" }
     checked { name: "blocks_fill" }
     checked { name: "intervening" }
+    checked { name: "shared_plates" }
     checked { name: "wide_stubs" }
     checked { name: "unfound_names" }
     checked { name: "unreached" }
@@ -15889,7 +15906,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "507f4c06a18e25a516bfddf3241631dcd0f454b26172c0886db737e3e7d4e827"
+    sha256: "3fe58b474b620f2278fe1ea2fddf0360c563dc614ddcfbe0a7eecc8231641ab9"
     drawn { name: "M1" count: 1 }
     rows: "y"
     cell {
@@ -15921,6 +15938,7 @@ cases {
     checked { name: "unexcluded" }
     checked { name: "blocks_fill" }
     checked { name: "intervening" }
+    checked { name: "shared_plates" }
     checked { name: "wide_stubs" }
     checked { name: "unfound_names" }
     checked { name: "unreached" }
@@ -15938,7 +15956,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "7a5100075f9a8d512411424151915e4acca308caffb2dd9e4be1a7059f41408e"
+    sha256: "2253e4d65b59e971e1fba6acdd102c35d19d327df114fa9029ad6d211efac651"
     drawn { name: "M1" count: 1 }
     rows: "y"
     cell {
@@ -15970,6 +15988,7 @@ cases {
     checked { name: "unexcluded" }
     checked { name: "blocks_fill" }
     checked { name: "intervening" }
+    checked { name: "shared_plates" }
     checked { name: "wide_stubs" }
     checked { name: "unfound_names" }
     checked { name: "unreached" }
@@ -15990,7 +16009,7 @@ cases {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram\'s own layout, apart from its subcells (step draw): nothing that reads the layout can be built until it can.\nrotation must be a multiple of 90, not 1\n"
   }
   placed {
-    sha256: "ebacf68a1b59e59b926d9ebf8a3e7f427ad932d4a52b8233cb8eeb394ca74908"
+    sha256: "15c220d3555d07b8e058ebd2e26bf12b7954777711bcf2c652fe123e04a80bb9"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -16021,6 +16040,7 @@ cases {
     checked { name: "unexcluded" }
     checked { name: "blocks_fill" }
     checked { name: "intervening" }
+    checked { name: "shared_plates" }
     checked { name: "wide_stubs" }
     checked { name: "unfound_names" }
     checked { name: "unreached" }
@@ -16601,7 +16621,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "4a0948d4736d1fb9b75cef28916b6a6a35bcf60801ea4a9a44e3227617221f12"
+    sha256: "9a037f4ed6e6c377736b660ff2ea43a92aaa8b1cf4056b4fa429c7864e6b6b30"
     stated: 2
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -16635,6 +16655,7 @@ cases {
     checked { name: "unexcluded" }
     checked { name: "blocks_fill" }
     checked { name: "intervening" }
+    checked { name: "shared_plates" }
     checked { name: "wide_stubs" }
     checked { name: "unfound_names" }
     checked { name: "unreached" }
@@ -16654,7 +16675,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "aab8ace54b6f82a167114d432b22e7ec2af6a9428c6f3c9f56f9e9168ee5184d"
+    sha256: "894d61a6348cfff8fa5795e9db536d2ee7ed2d7b1e506c94c9abb06218c45854"
     stated: 2
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -16688,6 +16709,7 @@ cases {
     checked { name: "unexcluded" }
     checked { name: "blocks_fill" }
     checked { name: "intervening" }
+    checked { name: "shared_plates" }
     checked { name: "wide_stubs" }
     checked { name: "unfound_names" }
     checked { name: "unreached" }
@@ -16707,7 +16729,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "b275994820766b74f2b5f73883236da8752aa0a4c4ed1f380860450ee658b7a9"
+    sha256: "de611d3d375149c9bf95e0676708831af2894e8f6e7e86c73bbe07416a144bfc"
     stated: 2
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -16741,6 +16763,7 @@ cases {
     checked { name: "unexcluded" }
     checked { name: "blocks_fill" }
     checked { name: "intervening" }
+    checked { name: "shared_plates" }
     checked { name: "wide_stubs" }
     checked { name: "unfound_names" }
     checked { name: "unreached" }
