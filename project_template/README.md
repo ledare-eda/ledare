@@ -33,7 +33,7 @@ build --experimental_disk_cache_gc_max_age=7d
 startup --max_idle_secs=1800
 ```
 
-Bazel does not automatically clean up per-worktree caches or shut down
+Bazel does not automatically clean up per-worktree caches or quickly shut down
 per-worktree servers. When a worktree is no longer used, run
 `bazel clean --expunge` inside it before deleting the directory (which removes
 its cache and stops its Bazel server).
