@@ -141,7 +141,7 @@ def _figures(
     found = data_spec.found_of(_SPEC)
     block = dut_lib.block_under_test(
         label="//blocks/ota:ota_low_offset",
-        reference="blocks.ota.ota:ota",
+        reference=ota.reference,
         generator=cast(Generator[Message], ota),
         parameters=params,
         requirements=OTA_LOW_OFFSET.requirements(pdk_name, OtaLowOffsetRequirements),

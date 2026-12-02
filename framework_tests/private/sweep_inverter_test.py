@@ -111,7 +111,7 @@ class SweepInverterTest(unittest.TestCase):
     def test_sweep(self) -> None:
         block = sweep.Block(
             label="//blocks/inverter:inverter",
-            generator="blocks.inverter.inverter:inverter",
+            generator=str(INVERTER.generator_file()),
             spec=_spec(),
             layout=_layout(),
             parameters_files={"gf180mcuD": INVERTER.parameters_file("gf180mcuD")},
@@ -236,7 +236,7 @@ class SweepInverterTest(unittest.TestCase):
     def test_schematic_only_measures_the_layout(self) -> None:
         block = sweep.Block(
             label="//blocks/inverter:inverter",
-            generator="blocks.inverter.inverter:inverter",
+            generator=str(INVERTER.generator_file()),
             spec=_spec(),
             layout=_layout(),
             parameters_files={"gf180mcuD": INVERTER.parameters_file("gf180mcuD")},
@@ -267,7 +267,7 @@ class SweepInverterTest(unittest.TestCase):
     def test_dead_workers_are_retried_then_reported(self) -> None:
         block = sweep.Block(
             label="//blocks/inverter:inverter",
-            generator="blocks.inverter.inverter:inverter",
+            generator=str(INVERTER.generator_file()),
             spec=_spec(),
             layout=None,
             parameters_files={"gf180mcuD": INVERTER.parameters_file("gf180mcuD")},
@@ -293,7 +293,7 @@ class SweepInverterTest(unittest.TestCase):
     def test_unknown_tests_are_errors(self) -> None:
         block = sweep.Block(
             label="//blocks/inverter:inverter",
-            generator="blocks.inverter.inverter:inverter",
+            generator=str(INVERTER.generator_file()),
             spec=_spec(),
             layout=None,
             parameters_files={"gf180mcuD": INVERTER.parameters_file("gf180mcuD")},

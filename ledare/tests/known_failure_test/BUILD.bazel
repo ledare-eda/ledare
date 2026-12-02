@@ -477,10 +477,7 @@ block_info_test(
     requirements_files = {"gf180mcuD": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_requirements.binpb"},
     script = "ledare/tests/known_failure_test/mismatched_parent.schi.star",
     simulations = json.encode(simulation_schedule()),
-    sources = [
-        "ledare/tests/known_failure_test/mismatched.py",
-        "ledare/tests/known_failure_test/mismatched_parent.py",
-    ],
+    sources = [],
     # Its spec of data's hooks.
     spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_hooks_spec.binpb"),
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
@@ -528,9 +525,7 @@ block_info_test(
     },
     script = "ledare/tests/known_failure_test/unfinished.schi.star",
     simulations = json.encode(simulation_schedule()),
-    sources = [
-        "ledare/tests/known_failure_test/unfinished.py",
-    ],
+    sources = [],
     # Its spec of data's hooks.
     spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_hooks_spec.binpb"),
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
@@ -2355,7 +2350,7 @@ layout_action_test(
         "--parameters-file": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_parameters.binpb",
     },
     mnemonic = "LedareMatchingOrigins",
-    others = ["//ledare/tests/known_failure_test:mismatched|ledare/tests/known_failure_test/mismatched_generator.binpb|ledare.tests.known_failure_test.mismatched"],
+    others = ["//ledare/tests/known_failure_test:mismatched|ledare/tests/known_failure_test/mismatched_generator.binpb|"],
     outputs = {"--origins": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_matching_origins.binpb"},
     target_under_test = ":mismatched_parent_gf180mcuD_matching_origins",
     unread = [
@@ -2707,7 +2702,7 @@ check_arguments_test(
         ("--listed-child=//ledare/tests/known_failure_test:mismatched|electromigration|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_exceptions_extract/electromigration_opt_out.binpb"),
         ("--child=mismatched|//ledare/tests/known_failure_test:mismatched|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_generator.binpb|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.binpb"),
         ("--child-use=mismatched|ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_hooks_spec.binpb|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_requirements.binpb"),
-        ("--other=//ledare/tests/known_failure_test:mismatched|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_generator.binpb|ledare.tests.known_failure_test.mismatched"),
+        ("--other=//ledare/tests/known_failure_test:mismatched|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_generator.binpb|"),
     ],
     files = [
         "--child",
@@ -2735,7 +2730,7 @@ check_arguments_test(
         ("--requirements-file=gf180mcuD=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_requirements.binpb"),
         ("--transient-figures=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_exceptions_extract/gf180mcuD/transient_figures.binpb"),
         ("--child=gf180mcuD=mismatched|//ledare/tests/known_failure_test:mismatched|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_generator.binpb|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.binpb"),
-        ("--other=//ledare/tests/known_failure_test:mismatched|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_generator.binpb|ledare.tests.known_failure_test.mismatched"),
+        ("--other=//ledare/tests/known_failure_test:mismatched|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_generator.binpb|"),
         ("--child-layout=mismatched|stick:generator=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_generator.binpb;block=//ledare/tests/known_failure_test:mismatched;diagram=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched.stk;descriptors=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parameters_descriptors.binpb;pdks=gf180mcuD;declarations=" + LEDARE_REPOSITORY + "/ledare/layout/stick/expansion/stick_declarations;expand=" + LEDARE_REPOSITORY + "/ledare/layout/stick/expansion/stick_expand;pdk_descriptors=" + LEDARE_REPOSITORY + "/ledare/layout/stick/frontend/pdk_descriptors.binpb;draw=" + LEDARE_REPOSITORY + "/ledare/layout/draw/draw;subcell_depth=1"),
         ("--layout=stick:generator=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_generator.binpb;block=//ledare/tests/known_failure_test:mismatched_parent;diagram=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent.stk;descriptors=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_parameters_descriptors.binpb;pdks=gf180mcuD;declarations=" + LEDARE_REPOSITORY + "/ledare/layout/stick/expansion/stick_declarations;expand=" + LEDARE_REPOSITORY + "/ledare/layout/stick/expansion/stick_expand;pdk_descriptors=" + LEDARE_REPOSITORY + "/ledare/layout/stick/frontend/pdk_descriptors.binpb;draw=" + LEDARE_REPOSITORY + "/ledare/layout/draw/draw;subcell_depth=1"),
         "--magic=+http_archive+magic/magic",
@@ -2802,10 +2797,7 @@ block_info_test(
     requirements_files = {"gf180mcuD": "ledare/tests/known_failure_test/mismatched_parent_kept_gf180mcuD_requirements.binpb"},
     script = "ledare/tests/known_failure_test/mismatched_parent.schi.star",
     simulations = json.encode(simulation_schedule()),
-    sources = [
-        "ledare/tests/known_failure_test/mismatched.py",
-        "ledare/tests/known_failure_test/mismatched_parent.py",
-    ],
+    sources = [],
     # The block's spec of data's hooks, which a variant takes from it.
     spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_hooks_spec.binpb"),
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
@@ -2880,7 +2872,7 @@ check_arguments_test(
         ("--listed-child=//ledare/tests/known_failure_test:mismatched|electromigration|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_exceptions_extract/electromigration_opt_out.binpb"),
         ("--child=mismatched|//ledare/tests/known_failure_test:mismatched|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_generator.binpb|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.binpb"),
         ("--child-use=mismatched|ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_hooks_spec.binpb|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_requirements.binpb"),
-        ("--other=//ledare/tests/known_failure_test:mismatched|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_generator.binpb|ledare.tests.known_failure_test.mismatched"),
+        ("--other=//ledare/tests/known_failure_test:mismatched|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_generator.binpb|"),
     ],
     files = [
         "--child",
@@ -3579,7 +3571,7 @@ block_info_test(
     },
     script = "ledare/tests/known_failure_test/unfinished.schi.star",
     simulations = json.encode(simulation_schedule()),
-    sources = ["ledare/tests/known_failure_test/unfinished.py"],
+    sources = [],
     spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_hooks_spec.binpb"),
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":unfinished_file",
@@ -3629,7 +3621,7 @@ block_info_test(
     },
     script = "ledare/tests/known_failure_test/unfinished.schi.star",
     simulations = json.encode(simulation_schedule()),
-    sources = ["ledare/tests/known_failure_test/unfinished.py"],
+    sources = [],
     spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_hooks_spec.binpb"),
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":unfinished_file_variant_library",

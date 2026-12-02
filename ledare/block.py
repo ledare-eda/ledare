@@ -160,8 +160,14 @@ class Description:
     processes: tuple[str, ...]
     parameters_message: str
     requirements_message: str
+    _generator: str
     _parameters: Mapping[str, str]
     _requirements: Mapping[str, str]
+
+    def generator_file(self) -> Path:
+        """The block's generator file, a variant's its block's, for a tool
+        that takes one, as the build's programs do."""
+        return _located(self._generator)
 
     def parameters_file(self, process: str) -> Path:
         """The file of the parameters on `process`, one of `processes`, for
@@ -237,6 +243,7 @@ def read(message: BlockDescription) -> Description:
         processes=tuple(process.name for process in message.processes),
         parameters_message=message.parameters_message,
         requirements_message=message.requirements_message,
+        _generator=message.generator,
         _parameters=MappingProxyType(
             {process.name: process.parameters for process in message.processes}
         ),

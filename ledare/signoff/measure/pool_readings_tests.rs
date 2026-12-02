@@ -288,7 +288,7 @@ fn a_childs_argument() {
         assert_eq!(
             children_arguments(&argv(&[given])),
             Err(format!(
-                "argument --child: {given:?} isn't <field>|<target>|<module:function>|<path>"
+                "argument --child: {given:?} isn't <field>|<target>|<generator file>|<path>"
             ))
         );
     }

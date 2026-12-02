@@ -3,7 +3,7 @@
 
 """The shared chain of two stages as Ledare's tests read it: what its
 build wrote on each process (`built`), its built parameters there, from
-its parameters library (`parameters`), and its diagram and its stage's,
+its description (`parameters`), and its diagram and its stage's,
 drawn in the test's process as a sweep draws a variant
 (ledare/layout/drawers/diagram_drawer.py, `DiagramLayout`), at those parameters or
 at others (`draw`).

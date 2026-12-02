@@ -73,7 +73,7 @@ def under_test(
     the check that it repeats chose it (`ledare.spec.dut.block.with_recorded_stress`)."""
     return dut_lib.block_under_test(
         label="//blocks/strongarm:strongarm",
-        reference="blocks.strongarm.strongarm:strongarm",
+        reference=strongarm.reference,
         generator=cast(Generator[Message], strongarm),
         parameters=params,
         requirements=STRONGARM.requirements(pdk.name, StrongArmRequirements),

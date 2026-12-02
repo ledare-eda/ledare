@@ -164,7 +164,7 @@ def under_test(
     without the layout, which the tests don't read."""
     return dut_lib.block_under_test(
         label="//blocks/miller_ota:sky130_overlap_sensitivity",
-        reference="blocks.miller_ota.miller_ota:miller_ota",
+        reference=miller_ota.reference,
         generator=cast(Generator[Message], miller_ota),
         parameters=params,
         requirements=requirements,

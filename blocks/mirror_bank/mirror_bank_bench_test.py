@@ -56,7 +56,7 @@ class _Bank:
         schematic = mirror_bank(params, self.pdk)
         self.block: dut_pb2.BlockUnderTest = dut_lib.block_under_test(
             label="//blocks/mirror_bank:mirror_bank",
-            reference="blocks.mirror_bank.mirror_bank:mirror_bank",
+            reference=mirror_bank.reference,
             generator=cast(Generator[Message], mirror_bank),
             parameters=params,
             requirements=MIRROR_BANK.requirements(name, MirrorBankRequirements),

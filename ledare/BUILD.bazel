@@ -286,38 +286,6 @@ py_test(
     ],
 )
 
-# What a block's parameters library (`:<name>_parameters`) runs: it reads
-# the block's built parameter and requirement files, typed by its messages.
-py_library(
-    name = "parameters_library",
-    srcs = ["parameters_library.py"],
-    visibility = ["//visibility:public"],
-    deps = [
-        ":parameters",
-        "//ledare/schematic",
-        "//ledare/spec",
-        "//third_party/python:protobuf",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-py_test(
-    name = "parameters_library_test",
-    size = "small",
-    srcs = ["parameters_library_test.py"],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":parameters",
-        ":parameters_library",
-        ":parameters_py_pb2",
-        ":units",
-        ":units_py_pb2",
-        "//ledare/pdk",
-        "//ledare/schematic",
-        "//ledare/spec",
-    ],
-)
-
 # Ledare's literals for Python, the crate `ledare_literals`'s: a name
 # quoted, and a value written as a message writes one, through the extension
 # ledare._literals, which `_core`'s held value calls too, so that the rule

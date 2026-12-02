@@ -100,8 +100,8 @@ ledare_variant(
     parameters = {pdk: {"copies": 3} for pdk in _PDKS},
 )
 
-# What their `name`s return: the script, the generated module's generator
-# and, of a parent, its children's circuits.
+# What their `name`s return: the script, its generator file, a variant's
+# its block's, and, of a parent, its children's circuits.
 _SCRIPTED_CIRCUITS = {"scripted": [
     "%s=ledare/tests/script_block_test/scripted_%s_schematic_circuit.binpb" % (pdk, pdk)
     for pdk in _PDKS
@@ -117,9 +117,7 @@ block_info_test(
     requirements_files = {pdk: "ledare/tests/script_block_test/scripted_%s_requirements.binpb" % pdk for pdk in _PDKS},
     script = "ledare/tests/script_block_test/scripted.schi.star",
     simulations = json.encode(simulation_schedule()),
-    sources = [
-        "ledare/tests/script_block_test/scripted.py",
-    ],
+    sources = [],
     # Its spec of data's hooks.
     spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/script_block_test/scripted_hooks_spec.binpb"),
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
@@ -138,10 +136,7 @@ block_info_test(
     requirements_files = {pdk: "ledare/tests/script_block_test/placing_%s_requirements.binpb" % pdk for pdk in _PDKS},
     script = "ledare/tests/script_block_test/placing.schi.star",
     simulations = json.encode(simulation_schedule()),
-    sources = [
-        "ledare/tests/script_block_test/placing.py",
-        "ledare/tests/script_block_test/scripted.py",
-    ],
+    sources = [],
     # Its spec of data's hooks, a variant's its block's.
     spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/script_block_test/placing_hooks_spec.binpb"),
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
@@ -160,9 +155,7 @@ block_info_test(
     requirements_files = {pdk: "ledare/tests/script_block_test/placing_three_%s_requirements.binpb" % pdk for pdk in _PDKS},
     script = "ledare/tests/script_block_test/placing.schi.star",
     simulations = json.encode(simulation_schedule()),
-    sources = [
-        "ledare/tests/script_block_test/placing.py",
-    ],
+    sources = [],
     # Its spec of data's hooks, a variant's its block's.
     spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/script_block_test/placing_hooks_spec.binpb"),
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),

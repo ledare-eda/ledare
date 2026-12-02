@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""A variant's parameters and requirements, as its parameters library
-gives them: per process, its block's built files first, then the variant's
+"""A variant's parameters and requirements, as its description gives
+them: per process, its block's built files first, then the variant's
 file, then its dict."""
 
 from __future__ import annotations

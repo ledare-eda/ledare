@@ -202,9 +202,7 @@ block_info_test(
     requirements_files = {"gf180mcuD": "ledare/tests/variant_test/elsewhere/sized_wide_gf180mcuD_requirements.binpb"},
     script = "ledare/tests/variant_test/sized.schi.star",
     simulations = json.encode(simulation_schedule(stages = 3)),
-    sources = [
-        "ledare/tests/variant_test/sized.py",
-    ],
+    sources = [],
     # The block's spec of data's hooks, which a variant takes from it.
     spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/sized_hooks_spec.binpb"),
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
@@ -330,7 +328,7 @@ layout_action_test(
     target_under_test = ":of_alias_parameters",
 )
 
-# A block that isn't finished keeps its parameters library to its package
+# A block that isn't finished keeps its description to its package
 # and scratch code, as its `name_library`, whatever its own visibility: one
 # that lists what marks it unfinished, and one without a spec, whose
 # `visibility` includes this package.

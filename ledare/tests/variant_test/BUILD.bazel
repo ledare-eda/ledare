@@ -184,9 +184,7 @@ block_info_test(
     requirements_files = {"gf180mcuD": "ledare/tests/variant_test/sized_long_gf180mcuD_requirements.binpb"},
     script = "ledare/tests/variant_test/sized.schi.star",
     simulations = json.encode(simulation_schedule(stages = 2)),
-    sources = [
-        "ledare/tests/variant_test/sized.py",
-    ],
+    sources = [],
     # The block's spec of data's hooks, which a variant takes from it.
     spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/sized_hooks_spec.binpb"),
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
@@ -241,8 +239,8 @@ fails_to_build_test(
 # A variant of a block without a layout, which says so, in another package
 # than the block's, with requirements of its own: its targets are those
 # before layout, as its block's are, its spec check at its requirements, its
-# children test, its parameters library (parameters_library_test) and its
-# sweep, and none of a layout.
+# children test, its description (descriptions_test) and its sweep, and
+# none of a layout.
 ledare_variant(
     name = "required_high",
     block = "//ledare/tests/requirements_files_test:required",
@@ -604,9 +602,9 @@ py_test(
 )
 
 # This private target deliberately models production code trying to depend on
-# a test-only library. parameters_user_test expects Bazel to reject that
-# dependency, so keep testonly = False. A real parent takes a block's parameters
-# through `children` instead.
+# a block's description, which is test-only. parameters_user_test expects
+# Bazel to reject that dependency, so keep testonly = False. A real parent
+# takes a block's parameters through `children` instead.
 py_library(
     name = "parameters_user",
     testonly = False,
@@ -616,7 +614,7 @@ py_library(
 
 fails_to_build_test(
     name = "parameters_user_test",
-    message = "depends on testonly target '//ledare/tests/variant_test:sized_parameters'",
+    message = "depends on testonly target '//ledare/tests/variant_test:sized_description'",
     target_under_test = ":parameters_user",
 )
 

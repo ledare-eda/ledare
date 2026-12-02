@@ -78,7 +78,7 @@ def under_test(
     the check that it repeats chose it (`ledare.spec.dut.block.with_recorded_stress`)."""
     return dut_lib.block_under_test(
         label="//blocks/double_tail:double_tail",
-        reference="blocks.double_tail.double_tail:double_tail",
+        reference=double_tail.reference,
         generator=cast(Generator[Message], double_tail),
         parameters=params,
         requirements=DOUBLE_TAIL.requirements(pdk.name, DoubleTailRequirements),

@@ -196,7 +196,7 @@ py_test(
         requirements_files = {pdk: "ledare/tests/stick_block_test/%s_%s_requirements.binpb" % (name, pdk) for pdk in processes},
         script = "ledare/tests/stick_block_test/drawn.schi.star",
         simulations = json.encode(simulation_schedule()),
-        sources = ["ledare/tests/stick_block_test/drawn.py"],
+        sources = [],
         spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/stick_block_test/drawn_hooks_spec.binpb"),
         symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
         target_under_test = ":" + name,
@@ -1225,7 +1225,7 @@ ledare_exceptions(
 # group, `minimal_match` of a symmetric pair, matched.stk, at `drawn`'s sizes,
 # under a parent's tracks: `turned_checks`' child, which it turns a quarter, so
 # that its group's gates run across where its parent reads them; and
-# ledare/layout's generate_test's group, whose parameters library it reads
+# ledare/layout's generate_test's group, whose description it reads
 # (`matched_testing`, below).
 ledare_block(
     name = "matched",

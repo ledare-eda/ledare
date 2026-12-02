@@ -84,7 +84,7 @@ block_info_test(
     requirements_files = {"gf180mcuD": "ledare/tests/scheduling_test/staged_gf180mcuD_requirements.binpb"},
     script = "ledare/tests/scheduling_test/scheduled.schi.star",
     simulations = json.encode(simulation_schedule(stages = 2)),
-    sources = ["ledare/tests/scheduling_test/scheduled.py"],
+    sources = [],
     # Its own spec of data's hooks.
     spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/scheduling_test/staged_hooks_spec.binpb"),
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
@@ -244,7 +244,7 @@ block_info_test(
     requirements_files = {"gf180mcuD": "ledare/tests/scheduling_test/nominal_gf180mcuD_requirements.binpb"},
     script = "ledare/tests/scheduling_test/scheduled.schi.star",
     simulations = json.encode(simulation_schedule()),
-    sources = ["ledare/tests/scheduling_test/scheduled.py"],
+    sources = [],
     # Its block's spec of data's hooks.
     spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/scheduling_test/scheduled_hooks_spec.binpb"),
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),

@@ -37,28 +37,26 @@ class PurityTest(unittest.TestCase):
                 self.assertTrue(check_source(source, "layout.py"))
         self.assertTrue(check_source("from pathlib import Path\n", "layout.py"))
 
-    def test_parameters_libraries(self) -> None:
-        # A block's parameters library reads files, and would let a parent
-        # take a block's parameters around its `children`.
+    def test_the_description_loader(self) -> None:
+        # The loader of a block's description reads files, and would let a
+        # parent take a block's parameters around its `children`.
         why = (
-            "(a block's parameters library, which reads files; a parent names "
-            "its children's targets (`children`), which fill in their fields)"
+            "(the loader of a block's description, which reads files; a parent "
+            "names its children's targets (`children`), which fill in their "
+            "fields)"
         )
         problems = check_source(
-            "from blocks.inverter import inverter_parameters\n"
-            "import blocks.buffer.inverter_x3_parameters\n"
-            "from blocks.ota.ota_parameters import parameters\n",
+            "from ledare import block\n"
+            "import ledare.block\n"
+            "from ledare.block import load\n",
             "b.py",
         )
         self.assertEqual(
             problems,
             [
-                f"b.py:1: block code may not import blocks.inverter."
-                f"inverter_parameters {why}",
-                f"b.py:2: block code may not import blocks.buffer."
-                f"inverter_x3_parameters {why}",
-                f"b.py:3: block code may not import blocks.ota.ota_parameters."
-                f"parameters {why}",
+                f"b.py:1: block code may not import ledare.block {why}",
+                f"b.py:2: block code may not import ledare.block {why}",
+                f"b.py:3: block code may not import ledare.block.load {why}",
             ],
         )
         # The block's messages, and Ledare's, are fine.
@@ -222,7 +220,7 @@ class PurityTest(unittest.TestCase):
     def test_measurement_mode_allows_only_the_measurement_api(self) -> None:
         """In `--measurement` mode, a measurement type may import the public
         measurement API, `//ledare/quantity`, `circuit_pb2`, the library's
-        shared helpers, `blocks` (not `*_parameters`), and its own outside-
+        shared helpers, `blocks`, and its own outside-
         `ledare` package; everything else of Ledare is refused."""
         allowed = (
             "import math\n"
@@ -264,7 +262,7 @@ class PurityTest(unittest.TestCase):
             "from ledare.spec.measurements import harness\n",
             "from ledare.spec.measurements.protocol import pack\n",
             "from ledare.layout import layout\n",
-            "from blocks.ota import ota_parameters\n",
+            "from ledare import block\n",
         )
         for source in refused:
             with self.subTest(source=source):

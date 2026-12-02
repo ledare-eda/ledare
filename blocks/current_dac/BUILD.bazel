@@ -270,7 +270,7 @@ py_test(
 # This tool's file I/O is outside the pure block sources below.
 py_binary(
     name = "current_dac_characterize",
-    # It reads the block's requirements from its parameters library.
+    # It reads the block's requirements from its description.
     testonly = True,
     srcs = ["characterize.py"],
     args = ["--spec=$(rlocationpath :current_dac_data_spec)"],

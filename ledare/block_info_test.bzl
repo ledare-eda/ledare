@@ -124,7 +124,7 @@ def _block_info_test_impl(ctx):
     # Nothing of the provider's reaches the runfiles: the generator file
     # and the parameter files of a block reach a test only from the rules
     # that write its arguments, or from its description
-    # (`name_description`) or its parameters library (`name_parameters`).
+    # (`name_description`).
     exception_files = [
         file
         for by_check in info.exceptions.values()

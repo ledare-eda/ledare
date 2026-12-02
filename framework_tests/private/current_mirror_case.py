@@ -8,7 +8,7 @@ The block's own layout, drawn from its diagram
 (blocks/current_mirror/current_mirror.stk), and a variant of the diagram
 that the block doesn't draw: its output collected on m3 rather than m2,
 the diagram changed in memory, over the block's schematic and placement,
-at the block's parameters (`params`), from its parameters library. Each is
+at the block's parameters (`params`), from its description. Each is
 drawn in the test's process as a tool draws the block
 (ledare/layout/drawers/diagram_drawer.py, `DiagramLayout`), from the files that the
 test's arguments give (`Files.parse`).

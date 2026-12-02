@@ -56,7 +56,7 @@ def under_test(
     check that it repeats chose it (`ledare.spec.dut.block.with_recorded_stress`)."""
     return dut_lib.block_under_test(
         label="//blocks/current_dac:current_dac",
-        reference="blocks.current_dac.current_dac:current_dac",
+        reference=current_dac.reference,
         generator=cast(Generator[Message], current_dac),
         parameters=params,
         requirements=CURRENT_DAC.requirements(pdk.name, CurrentDacRequirements),

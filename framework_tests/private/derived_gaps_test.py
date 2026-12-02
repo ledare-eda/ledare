@@ -10,9 +10,10 @@ draws what its gaps draw stated, and what they and its vias' cuts draw
 stated as chosen (decisions/routing.md, "A gap between native
 rows is pinned, or at least a value, ...", "The lowering makes room for a
 second cut at every via ..."). This test holds the blocks' layouts whose
-rows' gaps derive to it (`LAYOUTS`): it draws each from its parameters
-library's parameters, as the layout action does, a block that draws from
-its stick diagram from the diagram that its arguments give, and a block
+rows' gaps derive to it (`LAYOUTS`): it draws each from its built
+parameters, read through its description, as the layout action does, a
+block that draws from its stick diagram from the diagram that its arguments
+give, and a block
 that draws from its procedural layout from the script that they give, in
 the test's process as a tool draws it, by the build's steps, the drawing
 program's drawing among them (drawers/diagram_drawer.py's `DiagramLayout`,
@@ -54,7 +55,6 @@ the current DAC's cells on sky130A where no fixture's moved.
 from __future__ import annotations
 
 import argparse
-import importlib
 import sys
 import unittest
 from dataclasses import dataclass, replace
@@ -63,6 +63,7 @@ from pathlib import Path
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
+from ledare import block
 from ledare.layout.drawers import (
     diagram_drawer,
     diagram_edits,
@@ -90,53 +91,38 @@ from third_party.python import sharded_unittest
 
 @dataclass(frozen=True)
 class Target:
-    """A block's or a variant's layout on a PDK: its name, its block's
-    schematic generator (module:function) and its parameters library
-    (module), and where it draws from its stick diagram, the package whose
-    diagram the test's arguments give (`diagram`), or where it draws from
-    its procedural layout, the name of the block whose script they give
-    (`script`)."""
+    """A block's or a variant's layout on a PDK: its name, its label, whose
+    description gives its schematic generator and its parameters
+    (ledare/block.py), and where it draws from its stick diagram, the
+    package whose diagram the test's arguments give (`diagram`), or where
+    it draws from its procedural layout, the name of the block whose script
+    they give (`script`)."""
 
     name: str
     pdk: str
-    generator: str
-    parameters: str
+    label: str
     diagram: str = ""
     script: str = ""
 
 
-def _layouts(
-    package: str, generator: str, *names: str, pdks: tuple[str, ...] = ()
-) -> list[Target]:
+def _layouts(package: str, *names: str, pdks: tuple[str, ...] = ()) -> list[Target]:
     found = pdks or ("gf180mcuD", "sky130A")
     return [
-        Target(
-            name,
-            pdk,
-            f"blocks.{generator}",
-            f"blocks.{package}.{name}_parameters",
-        )
+        Target(name, pdk, f"//blocks/{package}:{name}")
         for name in names
         for pdk in found
     ]
 
 
 def _diagrams(package: str, *names: str, pdks: tuple[str, ...] = ()) -> list[Target]:
-    """`_layouts`'s, of a block that draws from its stick diagram, whose
-    schematic generator is blocks.<package>.<package>'s <package>."""
-    return [
-        replace(t, diagram=package)
-        for t in _layouts(package, f"{package}.{package}:{package}", *names, pdks=pdks)
-    ]
+    """`_layouts`'s, of a block that draws from its stick diagram, the
+    package's own."""
+    return [replace(t, diagram=package) for t in _layouts(package, *names, pdks=pdks)]
 
 
-def _scripts(package: str, *names: str, schematic: str) -> list[Target]:
-    """`_layouts`'s, of a block that draws from its procedural layout, of
-    the schematic generator blocks.<package>.<schematic>'s <schematic>."""
-    return [
-        replace(t, script=t.name)
-        for t in _layouts(package, f"{package}.{schematic}:{schematic}", *names)
-    ]
+def _scripts(package: str, *names: str) -> list[Target]:
+    """`_layouts`'s, of a block that draws from its procedural layout."""
+    return [replace(t, script=t.name) for t in _layouts(package, *names)]
 
 
 # Every block's and variant's layout whose rows' gaps derive: the blocks
@@ -162,15 +148,12 @@ LAYOUTS: dict[str, list[Target]] = {
         *_diagrams("preamp", "preamp", pdks=("gf180mcuD",)),
         *_diagrams("power_switch", "power_switch"),
         *_diagrams("inverter", "inverter"),
-        *(
-            replace(t, diagram="inverter")
-            for t in _layouts("buffer", "inverter.inverter:inverter", "inverter_x3")
-        ),
+        *(replace(t, diagram="inverter") for t in _layouts("buffer", "inverter_x3")),
     ],
     "B": [
         *(
             replace(t, diagram="ota_low_offset")
-            for t in _layouts("ota", "ota.ota:ota", "ota_low_offset")
+            for t in _layouts("ota", "ota_low_offset")
         ),
         *_diagrams("miller_ota", "miller_ota", pdks=("sky130A",)),
         *_diagrams("double_tail", "double_tail"),
@@ -185,7 +168,7 @@ LAYOUTS: dict[str, list[Target]] = {
         *_diagrams("resistor_preamp", "resistor_preamp", pdks=("sky130A",)),
         *_diagrams("mirror_bank", "mirror_bank", pdks=("gf180mcuD",)),
         *_diagrams("strongarm", "strongarm", "strongarm_four_tracks"),
-        *_scripts("double_tail", "double_tail_procedural", schematic="double_tail"),
+        *_scripts("double_tail", "double_tail_procedural"),
         *_diagrams(
             "current_mirror",
             "current_mirror",
@@ -261,15 +244,15 @@ def _drawer(target: Target) -> Drawer:
     the test's process as a tool draws it, by the drawing program. No
     block's layout is Python's since the resistor-load preamplifier's port,
     the last picture's (proposals/done/stick_blocks.md, step 5)."""
+    described = block.load(target.label)
     if target.script:
         package, file, descriptors = _Diagrams.scripts[target.script]
-        processes = importlib.import_module(target.parameters).PROCESSES
         return script_drawer.ScriptLayout(
-            diagram_drawer.schematic_generator(target.generator),
+            described.generator,
             diagram.Diagram(
                 file,
                 descriptors,
-                tuple(processes),
+                described.processes,
                 f"//blocks/{package}:{target.script}",
                 script=True,
             ),
@@ -278,13 +261,12 @@ def _drawer(target: Target) -> Drawer:
         )
     assert target.diagram, f"{target.name}: no diagram or script draws it"
     file, descriptors = _Diagrams.files[target.diagram]
-    processes = importlib.import_module(target.parameters).PROCESSES
     return diagram_drawer.DiagramLayout(
-        diagram_drawer.schematic_generator(target.generator),
+        described.generator,
         diagram.Diagram(
             file,
             descriptors,
-            tuple(processes),
+            described.processes,
             f"//blocks/{target.diagram}:{target.name}",
         ),
         _Diagrams.programs,
@@ -305,7 +287,8 @@ class DerivedGapsTest(unittest.TestCase):
     def _check(self, target: Target) -> None:
         drawer = _drawer(target)
         pdk = pdk_lib.load(target.pdk)
-        params = importlib.import_module(target.parameters).parameters(target.pdk)
+        described = block.load(target.label)
+        params = described.parameters(target.pdk, described.generator.parameters_type)
         derived = drawer.drawn(params, pdk)
         drawn = (derived.lowered,)
         # The lowering draws at its decide pass's wire length and bounded

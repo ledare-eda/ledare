@@ -43,7 +43,6 @@ from __future__ import annotations
 
 import argparse
 import functools
-import importlib
 import re
 import sys
 import tempfile
@@ -96,9 +95,10 @@ class _Files:
 
 def params(variant: str, pdk: str) -> CurrentMirrorParameters:
     """The parameters of the block's `variant` on `pdk`, from its
-    parameters library."""
-    library = importlib.import_module(f"blocks.current_mirror.{variant}_parameters")
-    return library.parameters(pdk)
+    description."""
+    return block_lib.load(f"//blocks/current_mirror:{variant}").parameters(
+        pdk, CurrentMirrorParameters
+    )
 
 
 def _cases() -> list[tuple[str, str]]:

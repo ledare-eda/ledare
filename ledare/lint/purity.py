@@ -59,7 +59,7 @@ _COMMON_ALLOWED_MODULES = (
 
 # Modules measurement types may import in `--measurement` mode: only the public
 # measurement API, `//ledare/quantity`, `circuit_pb2`, Ledare's library helpers,
-# pure stdlib, numpy/scipy, `blocks` (without `*_parameters`), plus the type's
+# pure stdlib, numpy/scipy, `blocks`, plus the type's
 # own package when declared outside `ledare` (or its package's direct generated
 # `*_pb2` schemas when declared under `ledare`).
 MEASUREMENT_ALLOWED_MODULES = _COMMON_ALLOWED_MODULES + (
@@ -317,18 +317,18 @@ def _entry_problems(tree: ast.AST, filename: str) -> list[str]:
     return problems
 
 
-# Why block code may not import a block's parameters library,
-# `<name>_parameters`, which an allowed package such as blocks holds.
-PARAMETERS_LIBRARY = (
-    "a block's parameters library, which reads files; a parent names its "
-    "children's targets (`children`), which fill in their fields"
+# The loader of a block's description and its generator file, which block
+# code may not import, and why (ledare/block.py).
+LOADER = "ledare.block"
+LOADER_REASON = (
+    "the loader of a block's description, which reads files; a parent names "
+    "its children's targets (`children`), which fill in their fields"
 )
 
 
-def _parameters_library(module: str) -> bool:
-    """Whether `module` is a block's parameters library, which
-    `ledare_block` and `ledare_variant` write as `<name>_parameters`."""
-    return module.startswith(("blocks.", "ledare.")) and module.endswith("_parameters")
+def _loader(module: str) -> bool:
+    """Whether `module` is the loader of a block's description, or of it."""
+    return module == LOADER or module.startswith(LOADER + ".")
 
 
 # Attributes forbidden on particular modules, by the module's full name.
@@ -380,6 +380,11 @@ def check_source(
                         f"{where}: import {ENTRY_MODULE}'s {ENTRY_POINT} by name, "
                         f"`from {MEASUREMENTS} import program`"
                     )
+                elif _loader(alias.name):
+                    problems.append(
+                        f"{where}: block code may not import {alias.name} "
+                        f"({LOADER_REASON})"
+                    )
                 elif not _allowed(
                     alias.name,
                     measurement=measurement,
@@ -388,11 +393,6 @@ def check_source(
                     allowed_modules=allowed_modules,
                 ):
                     problems.append(f"{where}: block code may not import {alias.name}")
-                elif _parameters_library(alias.name):
-                    problems.append(
-                        f"{where}: block code may not import {alias.name} "
-                        f"({PARAMETERS_LIBRARY})"
-                    )
         elif isinstance(node, ast.ImportFrom):
             module = node.module or ""
             if node.level:
@@ -405,6 +405,12 @@ def check_source(
                     if f"{module}.{alias.name}" == ENTRY_MODULE or (
                         module == ENTRY_MODULE and alias.name == ENTRY_POINT
                     ):
+                        continue
+                    if _loader(module) or _loader(f"{module}.{alias.name}"):
+                        problems.append(
+                            f"{where}: block code may not import "
+                            f"{module}.{alias.name} ({LOADER_REASON})"
+                        )
                         continue
                     if not (
                         _allowed(
@@ -424,13 +430,6 @@ def check_source(
                     ):
                         problems.append(
                             f"{where}: block code may not import {module}.{alias.name}"
-                        )
-                    elif _parameters_library(module) or _parameters_library(
-                        f"{module}.{alias.name}"
-                    ):
-                        problems.append(
-                            f"{where}: block code may not import {module}.{alias.name} "
-                            f"({PARAMETERS_LIBRARY})"
                         )
             for alias in node.names:
                 reason = FORBIDDEN_IMPORTS.get(

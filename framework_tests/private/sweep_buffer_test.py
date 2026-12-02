@@ -92,7 +92,7 @@ class SweepBufferTest(unittest.TestCase):
             [
                 sweep_pb2.UndeclaredInstance(
                     instance="X2",
-                    generator="blocks.inverter.inverter:inverter",
+                    generator="blocks/inverter/inverter.schi",
                     child="second",
                     target="//blocks/buffer:inverter_x3",
                     differences=["wn.um: 3.0, not 2.52", "wp.um: 7.5, not 6.3"],
@@ -149,7 +149,7 @@ class SweepBufferTest(unittest.TestCase):
         self.assertIn("undeclared", header.split())
         self.assertEqual(header.split()[7:10], ["em", "signoff", "volts"])
         self.assertIn(
-            "  second_wide: X2: made by blocks.inverter.inverter:inverter at "
+            "  second_wide: X2: made by blocks/inverter/inverter.schi at "
             "parameters that are no child's: they differ from second "
             "(//blocks/buffer:inverter_x3)'s in wn.um: 3.0, not 2.52; "
             "wp.um: 7.5, not 6.3\n",

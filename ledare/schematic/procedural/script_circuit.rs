@@ -26,7 +26,7 @@
 //!
 //! `--script` is the script whose text the declarations' places are in.
 //! `--child` comes once for each field that the block's BUILD names in
-//! `children`. `--sources` is the generated module's alone: the build's
+//! `children`. `--sources` is a generator's in Python alone: the build's
 //! action doesn't ask, so no output of it depends on the sources.
 
 use std::collections::BTreeMap;

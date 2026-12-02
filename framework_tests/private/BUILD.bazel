@@ -2278,8 +2278,8 @@ check_arguments_test(
         ("--child-use=first|ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_hooks_spec.binpb|" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_gf180mcuD_requirements.binpb"),
         ("--child=second|//blocks/buffer:inverter_x3|" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_generator.binpb|" + LEDARE_REPOSITORY + "/blocks/buffer/inverter_x3_gf180mcuD_parameters.binpb"),
         ("--child-use=second|ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_hooks_spec.binpb|" + LEDARE_REPOSITORY + "/blocks/buffer/inverter_x3_gf180mcuD_requirements.binpb"),
-        ("--other=//blocks/inverter:inverter|" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_generator.binpb|blocks.inverter.inverter"),
-        ("--other=//blocks/buffer:inverter_x3|" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_generator.binpb|blocks.inverter.inverter"),
+        ("--other=//blocks/inverter:inverter|" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_generator.binpb|"),
+        ("--other=//blocks/buffer:inverter_x3|" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_generator.binpb|"),
     ],
     files = [
         "--child",
@@ -2744,7 +2744,7 @@ _STICK_BLOCK_TARGETS = {
 
 # The block's targets that the harness imports of each diagram's block:
 # its layout generator, or its schematic generator where it draws from its
-# own diagram, and each variant's parameters library.
+# own diagram, and each variant's description.
 _STICK_BLOCK_DEPS = {
     block: [
         _STICK_BLOCK_TARGETS.get(

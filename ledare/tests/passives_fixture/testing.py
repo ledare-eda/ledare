@@ -4,7 +4,7 @@
 """Ledare's passives fixture as its tests read it: what the build wrote of
 `two_diodes` on each process (`extracted`), with the paths that Bazel gives
 the files (`built_files`, BUILD.bazel), and its parameters there, from its
-parameters library (`parameters`)."""
+description (`parameters`)."""
 
 from __future__ import annotations
 

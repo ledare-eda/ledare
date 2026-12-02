@@ -651,11 +651,10 @@ class Generator(Generic[P]):
         # The message type of the generator's parameters.
         self.parameters_type = parameters_type
         # The module that defines the generator, as `schematic_script`
-        # gives it, or the module that the build writes of a block's
-        # schematic file ("blocks.inverter.inverter"), by which a
-        # parent's children test tells the parent's own code from another
-        # block's (ledare/children.py); None for one made otherwise, as
-        # one of a block's generator file is (ledare/block.py).
+        # gives it, by which a parent's children test tells the parent's
+        # own code from another block's (ledare/children.py); None for one
+        # made otherwise, as one of a block's generator file is
+        # (ledare/block.py), which the test tells by its identity.
         self.module = module
         self._build = build
         self._cache: dict[tuple[str, bytes, str], Block] = {}

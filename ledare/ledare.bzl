@@ -16,7 +16,7 @@ load("//ledare/layout:layout.bzl", "LedareCellsInfo", "LedareDrcInfo", "LedareEx
 load("//ledare/lint:pdk_names.bzl", "BLOCK_CODE")
 load("//ledare/pdk:answers.bzl", "ANSWERS", "ANSWERS_ATTRS", "answers_action", "answers_inputs")
 load("//ledare/pdk:pdks.bzl", "PDKS", "REPOSITORIES")
-load("//ledare/schematic/procedural:script.bzl", "FINISH", "GENERATOR_FILE_ATTRS", "SCHEMATIC_KINDS", "generated_module", "generator_file_action", "legacy_generator", "schematic_kind", "schematic_problems", "schematic_stem", "script_circuit_actions", "shared_module_problems")
+load("//ledare/schematic/procedural:script.bzl", "FINISH", "GENERATOR_FILE_ATTRS", "SCHEMATIC_KINDS", "generator_file_action", "schematic_kind", "schematic_problems", "schematic_stem", "script_circuit_actions")
 load("//ledare/signoff/table:table.bzl", "signoff_table_binary", "signoff_table_consistency_test")
 load("//ledare/spec:report.bzl", "spec_report")
 load("//ledare/spec:simulation.bzl", "RunnerPoolInfo", "SIGNOFF_PDK_ATTRS", "SYMMETRY_ATTRS", "SimulationsInfo", "channel_simulations", "electromigration_simulations", "file_arguments", "pool_reading_files", "signoff_block_files", "signoff_pdk_files", "spec_simulations", "symmetry_inputs", "symmetry_simulations", _simulation_schedule = "simulation_schedule")
@@ -2400,8 +2400,8 @@ _parameters_descriptors = rule(
     implementation = _parameters_descriptors_impl,
     attrs = {
         # The block's code, `name_code`; for a block whose schematic is a
-        # file, its `deps` and children, as its `name_code` holds the
-        # generated module, which is written from this set.
+        # file, its `deps` and children, as its `name` writes its generator
+        # file from this set.
         "deps": attr.label_list(mandatory = True, aspects = [_proto_sets]),
     },
 )
@@ -2991,98 +2991,6 @@ _block_requirements = rule(
     },
 )
 
-def _parameters_text(source, library, generator, spec, parameters, requirements):
-    """The module of a parameters library, `library`, of `source`.
-
-    It makes a `Library` of the generator and the spec, or a `Parameters` of
-    the generator alone, without `spec`, from the files' paths in the
-    runfiles, and names its members (ledare/parameters_library.py). The
-    spec's class, a spec of data's, is its module's attribute of its hooks'
-    file's path, as a program imports it (ledare/spec/data_spec.py), which
-    ty types as a spec of any requirements.
-    """
-    generator_module, _, generator_function = generator.partition(":")
-    _, _, spec_class = spec.partition(":")
-    imports = ["from %s import %s as _generator" % (generator_module, generator_function)]
-    made = []
-    arguments = ["_generator"]
-    if spec:
-        imports.append("from ledare.spec import data_spec as _data_spec")
-        made = ["_Spec = getattr(_data_spec, %s)" % json.encode(spec_class), ""]
-        arguments.append("_Spec")
-    arguments.append(json.encode(source))
-    names = ["PROCESSES = _LIBRARY.processes", "parameters = _LIBRARY.parameters", "parameters_file = _LIBRARY.parameters_file"]
-    files = [("parameters", parameters)]
-    if spec:
-        files.append(("requirements", requirements))
-        names += ["requirements = _LIBRARY.requirements", "requirements_file = _LIBRARY.requirements_file"]
-    for kind, rlocations in files:
-        arguments.append("%s={\n%s    }" % (kind, "".join([
-            "        %s: %s,\n" % (json.encode(pdk), json.encode(rlocation))
-            for pdk, rlocation in rlocations.items()
-        ])))
-    return "\n".join([
-        '"""The built %s of a block, on each of its processes.' % ("parameters and requirements" if spec else "parameters"),
-        "",
-        "Of " + source + ", as its targets use them. ledare/ledare.bzl",
-        "writes this module for its parameters library,",
-        library + ", whose runfiles have the files",
-        "(see ledare/parameters_library.py).",
-        '"""',
-        "",
-    ] + imports + [
-        "from ledare import parameters_library",
-        "",
-    ] + made + [
-        "_LIBRARY = parameters_library.%s(" % ("Library" if spec else "Parameters"),
-    ] + ["    %s," % argument for argument in arguments] + [
-        ")",
-        "",
-    ] + names) + "\n"
-
-def _parameters_module_impl(ctx):
-    info = ctx.attr.block[LedareBlockInfo]
-    parameters = info.parameters_files
-    requirements = info.requirements_files
-    spec = info.spec or ""
-    out = ctx.actions.declare_file(ctx.attr.module + ".py")
-    ctx.actions.write(out, _parameters_text(
-        ctx.attr.source,
-        "//%s:%s" % (ctx.label.package, ctx.attr.module),
-        legacy_generator(info),
-        spec,
-        {pdk: _rlocationpath(ctx, file) for pdk, file in parameters.items()},
-        {pdk: _rlocationpath(ctx, file) for pdk, file in requirements.items()},
-    ))
-
-    # A spec of data's class is its hooks' file, which the module imports
-    # from the runfiles, as the block's code doesn't carry it.
-    spec_files = [info.spec_file] if info.spec_file else []
-    return [
-        DefaultInfo(
-            files = depset([out]),
-            runfiles = ctx.runfiles(files = list(parameters.values()) + list(requirements.values()) + spec_files),
-        ),
-    ]
-
-# The module of a parameters library, `<module>.py`, written from the
-# LedareBlockInfo of a block or a variant: it imports the block's generator
-# and spec, by which ty types what it reads, the block's built parameters
-# and requirements on each process (ledare/parameters_library.py). With
-# the files in its runfiles, for the library's `data`.
-_parameters_module = rule(
-    implementation = _parameters_module_impl,
-    attrs = {
-        # The block's `name` (`name_library` for one that isn't finished),
-        # or a variant's.
-        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
-        # The module's name, the library's.
-        "module": attr.string(mandatory = True),
-        # What the module's docstring and errors name the files of.
-        "source": attr.string(mandatory = True),
-    },
-)
-
 def _block_description_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     stem = ctx.label.name.removesuffix("_file")
@@ -3158,7 +3066,7 @@ def _block_libraries_impl(ctx):
 # read its spec of data, forwarded (`_forwarded`): with `which` "spec", what
 # imports it as a spec's class and the gradients' module
 # (`spec_libraries`), which the checks that read its hooks, the children
-# test, the sweep and the parameters library import; with "process", the
+# test and the sweep import; with "process", the
 # gradients' module alone (`process_library`), which a spec check's `dut`
 # program imports; with "children", what makes a class of a direct child's
 # spec of data, where one of its children has one, which its children test
@@ -3182,43 +3090,6 @@ _block_libraries = rule(
     },
 )
 
-def _parameters_library(name, block, source, visibility, spec_libraries = []):
-    """A parameters library, `name`, of `block`'s parameters.
-
-    It is testonly, as no block's code may read files: block code can't
-    depend on it (and the purity test refuses its import).
-
-    Args:
-      name: The library, `<block>_parameters` for a block's or a variant's.
-      block: The block's `name`, or `name_library`, whose code the library
-        depends on, so that its module imports the generator and the spec.
-      source: What its module names the files of: the block's label.
-      visibility: The library's: the block's, so that a block that isn't
-        finished keeps its library to those that may use its
-        `name_library` (`_UNFINISHED_USERS`).
-      spec_libraries: The block's `_block_libraries` of its spec, which its
-        module imports as the block's spec, where it has one.
-    """
-    _parameters_module(
-        name = name + "_module",
-        testonly = True,
-        block = block,
-        module = name,
-        source = source,
-        visibility = ["//visibility:private"],
-    )
-    py_library(
-        name = name,
-        testonly = True,
-        srcs = [":" + name + "_module"],
-        data = [":" + name + "_module"],
-        deps = [
-            block,
-            Label("//ledare:parameters_library"),
-        ] + spec_libraries,
-        visibility = visibility,
-    )
-
 _DependedOnInfo = provider(
     doc = "The blocks that a target depends on, by their LedareBlockInfo.",
     fields = {
@@ -3231,8 +3102,7 @@ def _modules(target):
 
     Sorted, as ledare/child.py reads them as a set: so the `--other`
     arguments that list them don't change with the order of a block's
-    `srcs`, nor with where the module that the build writes of its
-    schematic's file comes among them.
+    `srcs`.
     """
     return tuple(sorted([
         file.short_path.removesuffix(".py").replace("/", ".")
@@ -3466,7 +3336,7 @@ def _layout_reference_impl(ctx):
 # The reference of a block's layout, `--layout=<reference>`, by which a test
 # or a tool draws it in its process (`_drawer_reference`), with its files in
 # the runfiles: what a fixture's tests read of the layout's reference, as a
-# test's module that the build writes holds it.
+# module that a fixture's BUILD file writes of it holds it.
 _layout_reference = rule(
     implementation = _layout_reference_impl,
     attrs = {
@@ -3743,63 +3613,6 @@ def _children_views(children):
         label = native.package_relative_label(child)
         found.append(label.same_package_label(label.name + "_schematic_views"))
     return _distinct(found)
-
-def _label_texts(targets):
-    """`targets`, a dict from a key to a label, each label as one text.
-
-    The text is `//<package>:<name>` in the main repository, so that two
-    spellings of one label compare equal: `":inverter"` and
-    `"//blocks/buffer:inverter"` are one label in that package.
-
-    Args:
-      targets: Dict from a key to a label, as a BUILD file writes it.
-
-    Returns:
-      The dict, each label as its text.
-    """
-    texts = {}
-    for key, target in targets.items():
-        label = native.package_relative_label(target)
-        texts[key] = str(label) if label.repo_name else "//%s:%s" % (label.package, label.name)
-    return texts
-
-# The kinds of the targets of a package that the descriptor set of a
-# schematic file's module gathers from (`_module_descriptors_deps`).
-_PROTO_KINDS = [
-    "proto_library",
-    "py_proto_library",
-]
-
-def _module_descriptors_deps(deps):
-    """What the descriptor set of a schematic file's module is gathered from.
-
-    The module, `<stem>_schematic_module`, is in the code of each block of
-    the package that names the file, so a dependency that reaches such a
-    block's code would make a cycle: a block whose `deps` name the code of
-    another block of the file, declared before it, as the OTA's
-    `ota_low_offset` named `:ota_schematic` while its generator was the
-    OTA's Python. So the set is gathered from the
-    block's `deps` of other packages, and from those of its own package that
-    are proto libraries declared above it, which the parameters message is
-    in; never from a block's code, nor from its children, whose protos the
-    parameters' proto imports.
-
-    Args:
-      deps: The block's `deps`.
-
-    Returns:
-      Those of `deps` that the set is gathered from, as written.
-    """
-    found = []
-    for dep in deps:
-        label = native.package_relative_label(dep)
-        if label.repo_name != native.repo_name() or label.package != native.package_name():
-            found.append(dep)
-            continue
-        rule = native.existing_rule(label.name)
-        if rule and rule["kind"] in _PROTO_KINDS:
-            found.append(dep)
-    return found
 
 def _distinct(labels):
     """`labels` without repeats, each by its first spelling.
@@ -4095,30 +3908,24 @@ def ledare_block(
       declarations, `.schi` file and children, transitively) on each of its
       PDKs, carried in a provider of its own so that only a parent's (and
       its variants') `name_<pdk>_schematic_view` reads them.
-    * `name_parameters`: the block's parameters library, for the tests and
-      binaries that read its parameters and requirements. It is a module,
-      `name_parameters.py`, which a rule writes from the LedareBlockInfo of
-      `name` (`name_parameters_module`), with `name_<pdk>_parameters` and
-      `name_<pdk>_requirements` in its runfiles, and which imports the
-      block's generator and spec, by whose messages ty types its members
-      (see ledare/parameters_library.py): `PROCESSES`;
-      `parameters(process)` and `requirements(process)`, each a message of
-      its own, parsed from the built file on each call (the spec's
-      requirements message, `NoRequirements` for a spec that declares
-      none; a block without a spec has no `requirements`); and
-      `parameters_file(process)` and `requirements_file(process)`, the
-      files in the runfiles, for a tool that reads a file. It is testonly, as no block's code
-      may read files (the purity test refuses its import too), and its
-      visibility is `name`'s, or for a block that isn't finished,
-      `name_library`'s.
     * `name_description`: the block's description, for the tests and tools
-      that read it with ledare/block.py (`block.load("//<package>:<name>")`):
-      a testonly library of the block's code and the loader, with
-      `name_description.binpb` in its runfiles, which a rule writes from
-      the LedareBlockInfo of `name` (`name_library` for a block that isn't
-      finished), naming its generator file and its built parameters and
-      requirements on each process, which it carries too. Its visibility is
-      `name_parameters`'.
+      that read its generator and its parameters and requirements, with
+      ledare/block.py: `block.load("//<package>:<name>")`, whose
+      `generator` builds its schematic, and whose `processes`,
+      `parameters(process, <class>)` and `requirements(process, <class>)`,
+      each a message of its own, read from the built file on each call, of
+      the class that the caller names, and `parameters_file(process)` and
+      `requirements_file(process)`, the files in the runfiles, for a tool
+      that reads a file, read the block's built files (a block without a
+      spec has no requirements). It is a library of the block's code and
+      the loader, with `name_description.binpb` in its runfiles, which a
+      rule, `name_description_file`, writes from the LedareBlockInfo of
+      `name` (`name_library` for a block that isn't finished), naming its
+      generator file and its built parameters and requirements on each
+      process, which it carries too. It is testonly, as no block's code
+      may read files (the purity test refuses the loader's import too), and
+      its visibility is `name`'s, or for a block that isn't finished,
+      `name_library`'s.
     * `name_<pdk>_children`: for each PDK, a test that the block's
       schematic and the benches of its spec place other blocks' modules
       only at its children's parameters, so for a block that names no
@@ -4139,18 +3946,11 @@ def ledare_block(
       `"<block>.schi.star"`):
       `name_parameters_descriptors`, the descriptor set of the protos of
       the block's `deps` and children, which its parameters are read by;
-      `<stem>_schematic_module`, the file's target, which the first block
-      of the package that names the file makes and a later one shares,
-      the Python module of the file's generator, `<stem>.py` in the
-      package, which the block's code holds for the Python that imports a
-      generator, its layout, bench and tests
-      (ledare/schematic/procedural/generated_module.py), written from
-      `<stem>_schematic_descriptors`, the descriptor set of the first
-      block's proto libraries of the package, declared above it, and its
-      `deps` of other packages, which reaches no block's code;
       `name_generator.binpb`, which `name` writes, the block's generator
-      file, which the framework's programs and the drawers read
-      (ledare/schematic/procedural/generator_file.py); and
+      file, which the framework's programs, the drawers and its
+      description read (ledare/schematic/procedural/generator_file.py),
+      the block's own also where another block of the package names the
+      file, which the loader makes one generator of (ledare/block.py); and
       `name_generated_module_test`, a test that on each PDK the circuit
       that the block's generator builds from its parameters, both read
       through its description, is, byte for byte, the one that
@@ -4558,14 +4358,12 @@ def ledare_block(
         (docs/schematic_format.md), or a script, `<block>.schi.star`, which a
         Rust host evaluates (docs/schematic_scripts.md), in a build action
         with no Python of the block's; a bare `.star` is refused, as a script
-        names its dialect. Its basename without its extension is a module's
-        name, which no file of `srcs` has: the build writes `<stem>.py` in
-        this package, whose generator, `<stem>:<stem>`, is the block's for the
-        Python that imports one. Its `children` are what the file's `child()`
-        reads. A later block of the package that names the same file shares
-        the module, and states the first's `parameters_type` and `children`,
-        or its BUILD file fails to load (`shared_module_problems` in
-        script.bzl).
+        names its dialect. `name` writes the block's generator file of it,
+        `name_generator.binpb`, for the Python that builds its schematic,
+        which reads it with ledare/block.py (`name_description`); a block
+        of the package that names the same file has its own, of which the
+        loader makes the one generator of the two. Its `children` are what
+        the file's `child()` reads.
       parameters_type: The full name of the block's parameters message, e.g.
         "blocks.cdac.CdacParameters" (or `"ledare.NoParameters"`).
       spec: The block's bench and spec, data, `spec_of_data(...)`
@@ -4774,33 +4572,14 @@ def ledare_block(
     if problem:
         fail(problem)
 
-    # Its schematic file: its generator is the module that the build writes
-    # from it, `<stem>.py`, which holds it as `<stem>`, by the file's target,
-    # `<stem>_schematic_module`, which a later block of the package that
-    # names the file finds and shares (`shared_module_problems`).
+    # Its schematic file, of which its `name` writes its generator file
+    # (`_block`), the block's own, also where another block of the package
+    # names the file.
     schematic_label = native.package_relative_label(schematic) if schematic and type(schematic) in ("string", "Label") else None
-    problems = schematic_problems(name, schematic_label or schematic, parameters_type, srcs)
+    problems = schematic_problems(name, schematic_label or schematic, parameters_type)
     if problems:
         fail("\n".join(problems))
     package = native.package_name()
-    stem = schematic_stem(schematic_label)
-    schematic_ref = schematic_label.name if schematic_label.repo_name == "" and schematic_label.package == package else (str(schematic_label) if schematic_label.repo_name else "//%s:%s" % (schematic_label.package, schematic_label.name))
-    found = native.existing_rule(stem + "_schematic_module")
-    found_script = None
-    if found and found.get("script"):
-        found_label = native.package_relative_label(found["script"])
-        found_script = found_label.name if found_label.repo_name == "" and found_label.package == package else (str(found_label) if found_label.repo_name else "//%s:%s" % (found_label.package, found_label.name))
-    problems = shared_module_problems(name, schematic_ref, parameters_type, _label_texts(children), struct(
-        name = found["name"],
-        kind = found["kind"],
-        first = found.get("generator_name") or found["name"],
-        script = found_script,
-        parameters_type = found.get("parameters_type"),
-        children = _label_texts(found.get("children") or {}),
-    ) if found else None)
-    if problems:
-        fail("\n".join(problems))
-    shared = bool(found)
     if not spec:
         if requirements_files or requirements:
             fail("requirements_files and requirements: %s has no spec, whose requirements message they would be" % name)
@@ -4879,8 +4658,8 @@ def ledare_block(
     # them, so that no block code runs to read them. Gathered from its `deps`
     # and children (plus `//ledare:parameters_py_pb2` when `parameters_type`
     # is `ledare.NoParameters`, since `_FRAMEWORK_DEPS` brings it into
-    # `name_code` and forbids repeating it in `deps`), as its code holds the
-    # generated module, which is written from the set.
+    # `name_code` and forbids repeating it in `deps`), as its `name` writes
+    # its generator file from the set.
     no_parameters_deps = [Label("//ledare:parameters_py_pb2")] if parameters_type == "ledare.NoParameters" else []
     _parameters_descriptors(
         name = name + "_parameters_descriptors",
@@ -4889,8 +4668,8 @@ def ledare_block(
     )
 
     # Each PDK's deterministic binary parameters (`.binpb`), which every
-    # target of the block uses, and its tests and binaries read through
-    # `name_parameters`.
+    # target of the block uses, and its tests and tools read through its
+    # description (`name_description`).
     raw_parameters_files = {pdk: f for pdk, f in parameters_files.items() if f}
     code = ":" + name + "_code"
     parameters_files = _merged_parameters(
@@ -4906,37 +4685,15 @@ def ledare_block(
         library_visibility,
     )
 
-    # A schematic file's generator, for the Python that imports one: a
-    # module of the file's name that the build writes in the package, which
-    # the block's code holds in place of a generator of its own, with the
-    # generator of a schematic file and the programs that it runs, its front
-    # end's and the finish's (proposals/done/procedural_schematics.md, "The
-    # generated module", "The switch"; proposals/done/schematic_format.md, "The
-    # build"). The file's target, which the first block of the package that
-    # names the file makes and a later one depends on, with a descriptor set
-    # of its own, `<stem>_schematic_descriptors`, which reaches no block's
-    # code of the package (`_module_descriptors_deps`).
-    front_end = SCHEMATIC_KINDS[schematic_kind(schematic_label)].front_end
-    if not shared:
-        _parameters_descriptors(
-            name = stem + "_schematic_descriptors",
-            deps = _distinct(_module_descriptors_deps(deps) + no_parameters_deps),
-            visibility = ["//visibility:private"],
-        )
-        generated_module(
-            name = stem + "_schematic_module",
-            children = children,
-            descriptors = ":" + stem + "_schematic_descriptors",
-            host = front_end,
-            parameters_type = parameters_type,
-            script = schematic_label,
-            visibility = ["//visibility:private"],
-        )
-    script_srcs = [":" + stem + "_schematic_module"]
-    script_deps = [Label("//ledare/schematic/procedural:script")]
+    # The programs that the block's generator runs, its schematic file's
+    # front end's and the finish's (proposals/done/procedural_schematics.md,
+    # "The switch"; proposals/done/schematic_format.md, "The build"), whose
+    # paths in the runfiles its generator file holds: in the runfiles of its
+    # code, which every program that builds its schematic carries, with the
+    # Python modules of its protos.
     script_data = [
         FINISH,
-        front_end,
+        SCHEMATIC_KINDS[schematic_kind(schematic_label)].front_end,
     ]
 
     # The block's code, which `name` forwards, and which the binaries that
@@ -4945,9 +4702,9 @@ def ledare_block(
     # unfinished one fails the parent's `name`, with its reason.
     py_library(
         name = name + "_code",
-        srcs = sorted(srcs) + script_srcs,
+        srcs = sorted(srcs),
         data = script_data,
-        deps = _distinct(deps + list(children.values())) + _FRAMEWORK_DEPS + script_deps,
+        deps = _distinct(deps + list(children.values())) + _FRAMEWORK_DEPS,
         # A block's code may name a PDK, which the pdk_names aspect reads in
         # Ledare's other Python (ledare/lint/pdk_names.bzl).
         tags = [BLOCK_CODE],
@@ -4958,9 +4715,9 @@ def ledare_block(
     # forwards.
     py_library(
         name = name + "_schematic_code",
-        srcs = srcs + script_srcs,
+        srcs = srcs,
         data = script_data,
-        deps = _distinct(deps + [_schematic_of(child) for child in children.values()]) + _FRAMEWORK_DEPS + script_deps,
+        deps = _distinct(deps + [_schematic_of(child) for child in children.values()]) + _FRAMEWORK_DEPS,
         # Block code, as `name_code` is.
         tags = [BLOCK_CODE],
         visibility = ["//visibility:private"],
@@ -5198,7 +4955,7 @@ def ledare_variant(
     `name_<pdk>_parameters_binary`, `name_<pdk>_parameters_file_binary`,
     `name_<pdk>_schematic_circuit`, `name_<pdk>_requirements`,
     `name_<pdk>_requirements_binary`, `name_<pdk>_requirements_file_binary`,
-    `name_parameters`, `name_<pdk>_children`,
+    `name_description`, `name_<pdk>_children`,
     `name_signoff_table`, `name_<pdk>_signoff_data`, `name_<pdk>_signoff_view`,
     `name_<pdk>_info_view` and
     `name_qualification_table`, which render its tables and interactive views,
@@ -7922,12 +7679,12 @@ def _block_checks(
         drawn_schematic = False,
         raw_parameters_files = {},
         raw_requirements_files = {}):
-    """Every check of a block, its sweep and its parameters library.
+    """Every check of a block, its sweep and its description.
 
     And its parameters in binary and its circuit from its schematic alone,
     for programs outside Python, which no check reads. Each is made from
     the block's target, `block`. Rules build each check's actions, and the
-    library's module, from the block's LedareBlockInfo, and the layout's
+    description, from the block's LedareBlockInfo, and the layout's
     checks from the layout's LedareLayoutInfo, at analysis
     time, so the block's target is all that they need of it, in any
     package. What is chosen when BUILD files load is given here: the
@@ -7960,7 +7717,7 @@ def _block_checks(
       unfinished: Processes declared unfinished via `exceptions`, which
         its GDS there fails to build naming `exceptions`.
       exceptions: The target's `exceptions` file label, or None.
-      visibility: The parameters library's: the block's, or for a block
+      visibility: The description's: the block's, or for a block
         that isn't finished, `name_library`'s.
       cells_visibility: `name_cells`'s, the block's `name`'s, which the
         blocks that may name it as a child see.
@@ -8052,16 +7809,6 @@ def _block_checks(
         which = "children",
         testonly = True,
         visibility = ["//visibility:private"],
-    )
-
-    # Its parameters and requirements on each process, for the tests and
-    # binaries that read them.
-    _parameters_library(
-        name = name + "_parameters",
-        block = block,
-        source = "//%s:%s" % (native.package_name(), name),
-        visibility = visibility,
-        spec_libraries = spec_libraries,
     )
 
     # Its description, its generator file and its built parameters and

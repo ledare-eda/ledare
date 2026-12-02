@@ -88,7 +88,7 @@ def main(argv: Sequence[str]) -> int:
         raise ValueError(f"{output} already records another PDK; choose another --out")
     provenance.write_text(descriptor)
     # The block's parameters and requirements on sky130A, as the sweep
-    # takes them, from the block's parameters library, before the
+    # takes them, from the block's description, before the
     # arguments given, which may name others.
     parameters = MILLER_OTA.parameters_file("sky130A")
     requirements = MILLER_OTA.requirements_file("sky130A")

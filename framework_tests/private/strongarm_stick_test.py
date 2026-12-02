@@ -47,7 +47,6 @@ from __future__ import annotations
 
 import argparse
 import functools
-import importlib
 import re
 import sys
 import tempfile
@@ -91,9 +90,10 @@ class _Files:
 
 def params(variant: str, pdk: str) -> StrongArmParameters:
     """The parameters of the block's `variant` on `pdk`, from its
-    parameters library."""
-    library = importlib.import_module(f"blocks.strongarm.{variant}_parameters")
-    return library.parameters(pdk)
+    description."""
+    return block_lib.load(f"//blocks/strongarm:{variant}").parameters(
+        pdk, StrongArmParameters
+    )
 
 
 def _text() -> str:
