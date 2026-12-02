@@ -26,10 +26,10 @@ use crate::adapt::{
     TYPICAL_PASSIVE_CORNER, extract_fixture,
 };
 use crate::deck::{
-    MODELS_PLACEHOLDER, OUTPUT_PLACEHOLDER, SAVED_LONGEST, SAVED_PER_LINE, check_noise,
-    check_noise_resistors, compile_simulation, converged, corner_sections, emit_deck, inner_nets,
-    load_cell_devices, lowered, noise_totals, pdk_diodes, pdk_passives, request_digest, saves,
-    section_file, shares, structure,
+    MODELS_PLACEHOLDER, OUTPUT_PLACEHOLDER, SAVE_ARGUMENTS, SAVED_LONGEST, SAVED_PER_LINE,
+    analysis_saves, check_noise, check_noise_resistors, compile_simulation, converged,
+    corner_sections, emit_deck, inner_nets, load_cell_devices, lowered, noise_totals, pdk_diodes,
+    pdk_passives, request_digest, saves, section_file, shares, structure,
 };
 use crate::gradient::{Gradient, Parameter, Place, Polarity};
 use crate::readback;
@@ -1136,6 +1136,34 @@ fn noise_deck_saves_vectors_and_refuses_invalid_sources_and_resistors() {
             "onoise_total_d.xdut.d0",
         ]
     );
+}
+
+#[test]
+fn an_analysis_saves_on_one_line_what_ngspice_takes_on_one_and_splits_the_rest() {
+    let names = |count: usize| -> Vec<String> { (0..count).map(|i| format!("v(n{i})")).collect() };
+    assert_eq!(analysis_saves(&[]), vec!["save ".to_string()]);
+    // ngspice 47's `save` takes 1,000 arguments and refuses 1,001 (`LOTS`).
+    assert_eq!(SAVE_ARGUMENTS, 1000);
+    let most = names(1000);
+    assert_eq!(
+        analysis_saves(&most),
+        vec![format!("save {}", most.join(" "))]
+    );
+    // One name more than ngspice's `save` takes: lines of SAVED_PER_LINE,
+    // every name kept, in order, however long.
+    let mut more = most.clone();
+    more.push(format!("v({})", "n".repeat(SAVED_LONGEST)));
+    assert_eq!(more.len(), 1001);
+    let lines = analysis_saves(&more);
+    assert_eq!(lines.len(), (more.len()).div_ceil(SAVED_PER_LINE));
+    let mut kept = Vec::new();
+    for line in &lines {
+        let words: Vec<&str> = line.split(' ').collect();
+        assert_eq!(words[0], "save");
+        assert!(words.len() - 1 <= SAVED_PER_LINE);
+        kept.extend(words[1..].iter().map(|w| (*w).to_string()));
+    }
+    assert_eq!(kept, more);
 }
 
 #[test]

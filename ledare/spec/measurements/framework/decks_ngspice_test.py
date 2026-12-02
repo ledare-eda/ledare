@@ -293,6 +293,38 @@ class IdealCircuitTest(unittest.TestCase):
             float(np.real(result.v("error_amp"))[-1]), 1.0, delta=0.01
         )
 
+    def test_a_deck_that_saves_more_than_save_takes_saves_them_all(self) -> None:
+        """ngspice's `save` takes at most 1,000 names and refuses a longer
+        line whole ("save: too many args."), saving none of them: a ladder
+        of 1,200 nets, whose deck saves 1,201 vectors, saves every one of
+        them in its plot, and no net inside an instance."""
+        rungs = 1200
+        chain = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        chain.add("R1", parts.resistor(_R), a="a", b="mid")
+        chain.add("R2", parts.resistor(_R), a="mid", b="y")
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("VIN", parts.vsource(1.0), p="n0", n=GROUND)
+        for rung in range(1, rungs):
+            netlist.add(f"R{rung}", parts.resistor(_R), a=f"n{rung - 1}", b=f"n{rung}")
+        netlist.add(f"R{rungs}", parts.resistor(_R), a=f"n{rungs - 1}", b=GROUND)
+        netlist.add("DUT", chain.build("chain", [inp("a"), out("y")]), a="n0", y="n1")
+        planned = _compiled(
+            netlist.build("ladder", [ground(GROUND)]), Simulation((Op(),))
+        )
+        saved = [
+            line.split()[1:]
+            for line in planned.request.deck.split("\n")
+            if line.startswith("save ")
+        ]
+        self.assertLessEqual(max(map(len, saved)), 1000)
+        self.assertGreater(sum(map(len, saved)), 1000)
+        self.assertNotIn("too many args", _printed(planned.request))
+        (plot,) = raw_testing.plots(_executed(planned)["0_0.raw"])
+        self.assertEqual(
+            sorted(plot.variables),
+            sorted([*(f"v(n{rung})" for rung in range(rungs)), "i(vvin)"]),
+        )
+
     def test_several_analyses_in_one_session(self) -> None:
         op, dc = _run(_rc(), Op(), Dc("VIN", 0, 2, 0.5))
         self.assertAlmostEqual(op.scalar_v("out"), 1.0)
