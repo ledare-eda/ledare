@@ -803,34 +803,42 @@ another block's layout file, as data of a tool or a test, which none does. A
 block's `layout` refuses a label of another package (`layout_problem`,
 ledare/layout_file.bzl), but not a target of its own package that resolves to
 another's file, an `alias` or a `filegroup`, which the default admits and none
-writes. *Rejected:* a layout function that draws the diagram in its process,
-`diagram.draw(layout)`, with a file of the diagram's arguments found by the
-layout's generator in the runfiles and the parameters' descriptors written from
-Python's (a Python parent, a sweep and a test drew the child again in their own
-process, which children placed as data, layout_library.md, "A placed block's
-cell is the one that its own layout drew, ...", made needless; block code that
-ran programs needed the purity test's exceptions; and every ancestor solved the
-child's lowering again); a diagram beside a layout of Python's (two ways of one
-cell to keep in step, which no first-ported block needs); a layout of Python's
-beside the two, `layout_py` with `layout_py_srcs`, which drew in the build's
-process on `Layout` (deleted at step 1 of proposals/done/layout_in_rust.md, so
-that what a block's build runs to draw is no Python of the block's and
-`Layout`'s own drawing API need never be ported, its Decided 1 and 5); the
-block's proto target named in its BUILD (a second name of what its code's
-dependencies state); `diagram_variants`, which listed a block's variants for its
-edit tool (each variant's own build checks it, "A block on a stick diagram has
-`name_stick_edit`, ..."); the subcells listed in the BUILD, as targets of their
-own (`ledare_subcell`), or the levels found from the diagram (an editor of a
-block's layout would edit BUILD files, and the build needs no list: it learns
-the subcells at execution, and only their levels' number at analysis, which the
-diagram can't give before it is read); `subcell_depth` by variant (a variant
-draws its block's diagram, whose calls are its block's); keeping the layout file
-private by a line of each block's BUILD file,
-`exports_files(["<block>.stk"], visibility = ["//visibility:private"])` (a line
-in every block package for a boundary that no block crosses, which a new block
-must remember); a lint that refuses a target naming another package's layout
-file (a check of its own for what no block does, where the package's default
-already bounds who could).
+writes. A known limitation follows: the stick edit of a block of the main
+repository whose `layout` is such a target, of another module's diagram, is
+given the target's path in the main repository (`--source`), not its file's, and
+its `--repository` refusal, which the macro gives from the block's own
+repository when its BUILD file loads, doesn't reach it; the macro can't resolve
+the target then, and a check at analysis that resolved it would either fail the
+build of the block's `name_stick_edit`, and with it its package's `:all`, for a
+layout that this decision admits, or need a rule and a file of its own for every
+block's edit, for a layout that none states. *Rejected:* a layout function that
+draws the diagram in its process, `diagram.draw(layout)`, with a file of the
+diagram's arguments found by the layout's generator in the runfiles and the
+parameters' descriptors written from Python's (a Python parent, a sweep and a
+test drew the child again in their own process, which children placed as data,
+layout_library.md, "A placed block's cell is the one that its own layout drew,
+...", made needless; block code that ran programs needed the purity test's
+exceptions; and every ancestor solved the child's lowering again); a diagram
+beside a layout of Python's (two ways of one cell to keep in step, which no
+first-ported block needs); a layout of Python's beside the two, `layout_py` with
+`layout_py_srcs`, which drew in the build's process on `Layout` (deleted at step
+1 of proposals/done/layout_in_rust.md, so that what a block's build runs to draw
+is no Python of the block's and `Layout`'s own drawing API need never be ported,
+its Decided 1 and 5); the block's proto target named in its BUILD (a second name
+of what its code's dependencies state); `diagram_variants`, which listed a
+block's variants for its edit tool (each variant's own build checks it, "A block
+on a stick diagram has `name_stick_edit`, ..."); the subcells listed in the
+BUILD, as targets of their own (`ledare_subcell`), or the levels found from the
+diagram (an editor of a block's layout would edit BUILD files, and the build
+needs no list: it learns the subcells at execution, and only their levels'
+number at analysis, which the diagram can't give before it is read);
+`subcell_depth` by variant (a variant draws its block's diagram, whose calls are
+its block's); keeping the layout file private by a line of each block's BUILD
+file, `exports_files(["<block>.stk"], visibility = ["//visibility:private"])` (a
+line in every block package for a boundary that no block crosses, which a new
+block must remember); a lint that refuses a target naming another package's
+layout file (a check of its own for what no block does, where the package's
+default already bounds who could).
 
 **A block on a stick diagram has `name_stick_edit`, which checks a track edit
 against the block's own declaration, its parameters on each of its PDKs; each
