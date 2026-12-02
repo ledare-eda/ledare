@@ -199,23 +199,42 @@ _ESTIMATE_FLAGS = [
     "--estimate-override",
 ]
 
+# What no action of a spec check reads: an exceptions file, and the
+# extraction's files of reasons, which the tests and tables read.
+_UNREAD = [
+    "_exceptions.txtpb",
+    "_exceptions_extract/gf180mcuD/estimates_",
+]
+
+# The short paths of each target's extraction's files of a mismatch and a
+# stress on gf180mcuD, which its block under test reads.
+_TAKEN = {
+    target: [
+        "ledare/tests/estimates_test/%s_exceptions_extract/gf180mcuD/%s_estimates.binpb" % (target, kind)
+        for kind in ("mismatch", "stress")
+    ]
+    for target in ("parent", "resistor_declined", "resistor_overridden")
+}
+
 spec_runner_simulations_test(
     name = "resistor_declined_spec_simulations_test",
     absent = _ESTIMATE_FLAGS,
+    absent_inputs = _UNREAD,
     arguments = ["--block=//ledare/tests/estimates_test:resistor_declined"],
     data = _DATA,
     files = {
         "--parameters-file": "ledare/tests/estimates_test/resistor_gf180mcuD_parameters.binpb",
         "--requirements-file": "ledare/tests/estimates_test/resistor_gf180mcuD_requirements.binpb",
-        "--taken-estimates": "ledare/tests/estimates_test/resistor_declined_exceptions_extract/gf180mcuD/mismatch_estimates.binpb",
     },
     measures = True,
+    taken_estimates = _TAKEN["resistor_declined"],
     target_under_test = ":resistor_declined_gf180mcuD_simulations",
 )
 
 spec_runner_report_test(
     name = "resistor_declined_spec_report_test",
     absent = _ESTIMATE_FLAGS,
+    absent_inputs = _UNREAD,
     arguments = ["report"],
     files = ["--block=ledare/tests/estimates_test/resistor_declined_gf180mcuD_simulations/block_under_test.binpb"],
     target_under_test = ":resistor_declined_gf180mcuD_report",
@@ -224,20 +243,22 @@ spec_runner_report_test(
 spec_runner_simulations_test(
     name = "resistor_overridden_spec_simulations_test",
     absent = _ESTIMATE_FLAGS,
+    absent_inputs = _UNREAD,
     arguments = ["--block=//ledare/tests/estimates_test:resistor_overridden"],
     data = _DATA,
     files = {
         "--parameters-file": "ledare/tests/estimates_test/resistor_overridden_gf180mcuD_parameters.binpb",
         "--requirements-file": "ledare/tests/estimates_test/resistor_overridden_gf180mcuD_requirements.binpb",
-        "--taken-estimates": "ledare/tests/estimates_test/resistor_overridden_exceptions_extract/gf180mcuD/mismatch_estimates.binpb",
     },
     measures = True,
+    taken_estimates = _TAKEN["resistor_overridden"],
     target_under_test = ":resistor_overridden_gf180mcuD_simulations",
 )
 
 spec_runner_report_test(
     name = "resistor_overridden_spec_report_test",
     absent = _ESTIMATE_FLAGS,
+    absent_inputs = _UNREAD,
     arguments = ["report"],
     files = ["--block=ledare/tests/estimates_test/resistor_overridden_gf180mcuD_simulations/block_under_test.binpb"],
     target_under_test = ":resistor_overridden_gf180mcuD_report",
@@ -285,20 +306,22 @@ ledare_block(
 spec_runner_simulations_test(
     name = "parent_spec_simulations_test",
     absent = _ESTIMATE_FLAGS,
+    absent_inputs = _UNREAD,
     arguments = ["--block=//ledare/tests/estimates_test:parent"],
     data = _DATA | {"--descriptors": "ledare/tests/estimates_test/parent_descriptors.binpb"},
     files = {
         "--parameters-file": "ledare/tests/estimates_test/parent_gf180mcuD_parameters.binpb",
         "--requirements-file": "ledare/tests/estimates_test/parent_gf180mcuD_requirements.binpb",
-        "--taken-estimates": "ledare/tests/estimates_test/parent_exceptions_extract/gf180mcuD/mismatch_estimates.binpb",
     },
     measures = True,
+    taken_estimates = _TAKEN["parent"],
     target_under_test = ":parent_gf180mcuD_simulations",
 )
 
 spec_runner_report_test(
     name = "parent_spec_report_test",
     absent = _ESTIMATE_FLAGS,
+    absent_inputs = _UNREAD,
     arguments = ["report"],
     files = ["--block=ledare/tests/estimates_test/parent_gf180mcuD_simulations/block_under_test.binpb"],
     target_under_test = ":parent_gf180mcuD_report",

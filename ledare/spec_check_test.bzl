@@ -18,6 +18,17 @@ def _absent(env, target, action, flags):
         found = [argument for argument in action.argv if argument.startswith(flag + "=")]
         asserts.equals(env, [], found, "%s's %s has no %s" % (target.label, action.mnemonic, flag))
 
+def _absent_inputs(env, target, actions, words):
+    """Asserts that no input of `actions` holds any of `words`.
+
+    An input is a file of the action, its program's runfiles among them, by
+    its short path.
+    """
+    for action in actions:
+        for word in words:
+            found = [f.short_path for f in action.inputs.to_list() if word in f.short_path]
+            asserts.equals(env, [], found, "%s's %s has no input with %r" % (target.label, action.mnemonic, word))
+
 def _passed(argv, lead, path):
     """The arguments of `argv` that pass the file at `path` after `lead`.
 
@@ -120,6 +131,16 @@ def _runner_simulations_test_impl(ctx):
     for flag, path in ctx.attr.files.items():
         _reads(env, target, block, flag, path)
 
+    # What the block takes of Ledare's estimates, its extraction's files of
+    # a mismatch and of a stress, each passed once, and no other; and no
+    # action of the pool reads the exceptions file or a file of reasons.
+    if ctx.attr.taken_estimates:
+        for path in ctx.attr.taken_estimates:
+            _reads(env, target, block, "--taken-estimates", path)
+        given = [argument for argument in block.argv if argument.startswith("--taken-estimates=")]
+        asserts.equals(env, len(ctx.attr.taken_estimates), len(given), "%s's block under test takes the estimates' files alone" % target.label)
+    _absent_inputs(env, target, actions, ctx.attr.absent_inputs)
+
     # The runner plans from it, and from the bench, the spec and their
     # descriptors, `data`, in the block's schedule's stages.
     (built,) = block.outputs.to_list()
@@ -170,7 +191,10 @@ def _runner_simulations_test_impl(ctx):
 # data, the runner's (ledare/spec/simulation.bzl, `_runner_pool`), builds
 # its block under test with `arguments` and `files`, a dict from flag to
 # the short path of the file that it names, and none of the flags of
-# `absent`; plans from it and from `data`, the same of the bench, the spec,
+# `absent`, and with each of `taken_estimates`, short paths, as
+# `--taken-estimates`, and no other; no action of which has an input whose
+# short path holds any of `absent_inputs`; plans from it and from `data`,
+# the same of the bench, the spec,
 # their descriptors and the types' descriptions ("<prefix>|<short path>"
 # for one passed after a prefix), with `plan_arguments`, in `stages`;
 # advances between them where the spec `measures`; and extracts every
@@ -179,12 +203,14 @@ spec_runner_simulations_test = analysistest.make(
     _runner_simulations_test_impl,
     attrs = {
         "absent": attr.string_list(),
+        "absent_inputs": attr.string_list(),
         "arguments": attr.string_list(mandatory = True),
         "data": attr.string_dict(mandatory = True),
         "files": attr.string_dict(mandatory = True),
         "measures": attr.bool(default = False),
         "plan_arguments": attr.string_list(),
         "stages": attr.int(default = 1),
+        "taken_estimates": attr.string_list(),
     },
 )
 
@@ -212,6 +238,7 @@ def _runner_report_test_impl(ctx):
         for entry in ctx.attr.files:
             flag, _, path = entry.partition("=")
             _reads(env, target, action, flag, path)
+    _absent_inputs(env, target, actions, ctx.attr.absent_inputs)
     return analysistest.end(env)
 
 # Tests that `target_under_test`, a spec check's `<check>_report` of a spec
@@ -220,11 +247,13 @@ def _runner_report_test_impl(ctx):
 # "<flag>=<prefix>|<short path>" for one passed after a prefix, in any
 # order: its block under test, the pool's plan, results and extractions,
 # the bench, the spec, their descriptors and the types' descriptions), and
-# none of the flags of `absent`, and writing its report.
+# none of the flags of `absent`, nor an input whose short path holds any of
+# `absent_inputs`, and writing its report.
 spec_runner_report_test = analysistest.make(
     _runner_report_test_impl,
     attrs = {
         "absent": attr.string_list(),
+        "absent_inputs": attr.string_list(),
         "arguments": attr.string_list(mandatory = True),
         "files": attr.string_list(mandatory = True),
         "shards": attr.int(default = 1),

@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(default_package_metadata = ["//LICENSES:apache_2_0"])
+
+# The cache check of what a block takes of Ledare's estimates: it edits a
+# block's exceptions file a step at a time and holds what each rebuild ran
+# to what may and must run (docs/internal/simulations.md, "Checking the
+# cache of a block's estimates"). Manual: it runs Bazel in the workspace and
+# edits a block's files while it runs, so `bazel test //...` never builds it.
+py_binary(
+    name = "estimates_cache_check",
+    srcs = ["estimates_cache_check.py"],
+    python_version = PYTHON_VERSION,
+    tags = ["manual"],
+)
+
+license_check(name = "license_query")
