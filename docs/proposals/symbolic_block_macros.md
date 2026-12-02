@@ -15,7 +15,11 @@ split the block's data file into its generator and its description, made what
 `ledare_values` writes for a variant an overlay with a file's semantics, had a
 target's facts name the exceptions that it reads, said how the planned estimates
 reach the answers' compile, added the calls and the string labels that the port
-must still change, and put both macros into one last step.
+must still change, and put both macros into one last step. Revised again after a
+second review, which kept each reader's own extraction of a shared exceptions
+file, had the block's rule write its generator file, so that a block that isn't
+finished has one, gave generators the identity that the generated modules have,
+and recorded three more of the user's decisions.
 [Open questions](#open-questions) lists what was not verified.
 
 ## What
@@ -171,6 +175,17 @@ Out of scope:
   The parameters library imports it for the parameters' class, and 73
   hand-written Python files import one, all tests or `testonly` tools. No
   `ledare_block` passes a non-empty `srcs`.
+- **A generator's identity.** A generator is its module's one object. So `ota`
+  and `ota_low_offset`, on one file, share a generator, which the children
+  test's case of a parent whose generator another block declares rests on
+  (`ledare/children_test.py`), and a layout finds a child's cells by
+  `id(generator)` and the parameters' bytes (`ledare/layout/child_cells.py`). A
+  `framework_tests` specimen on another package's file has a module, and so a
+  generator, of its own. `ledare/tests/schi_test` calls `generated_module`
+  without a block.
+- **A block that isn't finished.** Its `name` is a target that fails to build,
+  and `name_library` returns its `LedareBlockInfo`, which its checks and its
+  parameters library read.
 - **The parameters library.** `name_parameters.py`, which 62 Python files import
   and about 100 BUILD labels name.
 - **Package-wide targets.** `_package_check_suites` declares 23
@@ -375,11 +390,11 @@ ledare_block(
   set, which the variant's merge applies over its block's as it applies a
   variant's file today, and which is checked as one is: outside its block's
   package, for the fields that the block exposes.
-- **A variant can no longer empty a list that its block sets.** Its dict can
-  today, and its file can't, as the file's merge visits only the fields that are
-  set. A rough search found no variant that does; step 2 checks each before it
-  moves, and one that did would need an overlay that states what it clears
-  ([Open questions](#open-questions)).
+- **A variant can no longer empty a list or a map that its block sets.** Its
+  dict can today, and its file can't, as the file's merge visits only the fields
+  that are set. A rough search found no variant that does; step 2 checks each
+  before it moves, and one that did would need an overlay that states what it
+  clears ([Open questions](#open-questions)).
 - **Its name isn't `<block>_...`,** which is the block's macro's prefix.
 - **A target's processes.** With no dict whose keys name them, a target that
   states no file on a process states `processes = [...]`: a parent whose
@@ -431,21 +446,35 @@ ledare_variant(name = "strongarm_four_tracks", exceptions = ":strongarm_shared_e
 ```
 
 - **The macro tells the two by the label's extension.**
+- **Every block and variant still extracts for itself,** as today: the entries
+  that are its own, on its processes, into its own files, of each check, of each
+  kind of estimate, and of what marks it unfinished. Two readers of one file can
+  list different shortfalls and take different estimates on one process, so no
+  output of an extraction is shared. The shared target replaces the finalizer's
+  alone: it gives each reader's extraction the file and every reader's facts.
 - **Each block and variant declares its facts,** a target without dependencies
   that holds its processes, whether it has a layout and a verification, its
   `unfinished`, and the label of the exceptions that it names, as a string.
-  `ledare_exceptions` reads the facts of its `targets`, so the validator checks
-  the file against every reader, as the finalizer lets it today, and a block
-  depends on the extraction, never the reverse.
+  `ledare_exceptions` reads the facts of its `targets`, so each extraction's
+  validator checks the file against every reader, as the finalizer lets it
+  today. A block depends on its extraction, the extraction on the shared target,
+  and that on facts alone.
 - **The readers are held both ways.** The finalizer finds who reads a file; a
   list could be wrong. So `ledare_exceptions` fails for a target of its list
-  whose facts name another exceptions or none, and a block's rule fails for an
-  exceptions target whose list lacks it.
+  whose facts name another exceptions or none, and an extraction fails for a
+  shared target whose list lacks its own target, as it fails today for a reader
+  that the finalizer didn't register.
+- **A file is read one way.** The finalizer groups readers by their file,
+  however they name it; here one target could name the file that a shared target
+  holds. The validator already holds a file's `target:` lines equal to its
+  readers where it has any, so a shared target's file must have them. Then the
+  target that names the file alone fails for the others' lines, or the shared
+  target's readers for its line.
 - **The names don't meet.** A block's own extraction is `name_exceptions` today,
   the name that a shared target would most naturally take. It becomes
-  `name_exceptions_extract`, and a block that names a shared target makes none.
-- **The file is unchanged,** `target:` lines and all, which the extraction holds
-  to `targets`.
+  `name_exceptions_extract`.
+- **The file is unchanged,** `target:` lines and all, which each extraction
+  holds to `targets`.
 
 Three attributes become entries of the file, each scoped by `target` and `pdk`
 as the others are. An override gives a number, or for an estimate of several
@@ -475,26 +504,29 @@ estimate_decline {
 }
 ```
 
-**No simulation reads the exceptions file.** The extraction writes, for each
-process and each kind of estimate (mismatch, stress, planned), a file of what
-today's command line holds and nothing else: the names declined and each
-override's name and value, sorted, without a reason. The simulation actions read
-that file. Bazel keys an action on its inputs' contents, so an edit of a reason,
-of a comment or of another entry reruns the extraction alone, as a comment in a
-parameters file reruns its first stage alone (blocks.md, "`ledare_block` states
-a block's loading-time facts, ..."), and as the extraction's file of the
-electromigration opt-out does. The tests, the tables, the sweep and the sign-off
-view's data read the entries with their reasons from files of their own.
+**No simulation reads the exceptions file.** A target's extraction writes, for
+each of its processes and each kind of estimate (mismatch, stress, planned), a
+file of what today's command line holds and nothing else: the names declined and
+each override's name and value, sorted, without a reason. The simulation actions
+read that file. Bazel keys an action on its inputs' contents, so an edit of a
+reason, of a comment or of another entry reruns the extraction alone, as a
+comment in a parameters file reruns its first stage alone (blocks.md,
+"`ledare_block` states a block's loading-time facts, ..."), and as the
+extraction's file of the electromigration opt-out does. The tests, the tables,
+the sweep and the sign-off view's data read the entries with their reasons from
+files of their own.
 
 **The planned estimates reach the pool through the answers' compile.**
 `_planned_answers` chooses at analysis today: the PDK's shared answers file
 where the block takes none of the estimates that planning reads, and else a file
 that it compiles from them. A rule can't read the extraction's file when it
-chooses. So a target with exceptions always compiles its answers, from the
+chooses. So a target with exceptions always compiles its answers, from its
 extraction's planned file for the process, and a target without exceptions keeps
-the shared file. A block that takes no planned estimate then reads a file of its
-own with the shared file's contents, which no edit of a reason changes. The path
-is new, so such a block's pools rerun once, when the step lands.
+the shared file. That is so for both answers files that it makes of them, the
+pool's programs' and the electromigration report's. A block that takes no
+planned estimate then reads files of its own with the shared files' contents,
+which no edit of a reason changes. The paths are new, so such a block's pools
+rerun once, when the step lands.
 
 `check_estimates` and `check_transient_figures` fail today when the BUILD file
 loads. Their checks move into the validator, which fails when the exceptions
@@ -502,16 +534,23 @@ target builds, as it does for every other entry.
 
 ### The block's description
 
-The build writes no Python for a block. Rules write two data files from the
-block's `LedareBlockInfo`, downstream of `name`, which depends on neither:
+The build writes no Python for a block's schematic or its parameters. Two data
+files replace the modules:
 
 - **Its generator,** `name_generator.binpb`, what the generated module holds
   today: the schematic file, the parameters message and its descriptor set, the
   children's generator files, and the paths of the front end's and the finish's
-  programs.
+  programs. The block's rule, `_block`, writes it, which has the file, the
+  descriptor set and the children already, and returns it in `LedareBlockInfo`,
+  where `generator` is a module's name today. So every rule that reads the
+  provider has the file with no new dependency, and so has a block that isn't
+  finished, whose provider is `name_library`'s. A variant's rule forwards its
+  block's.
 - **Its description,** `name_description.binpb`, for tests and tools: the
   generator file's path, and the block's built parameters and requirements on
-  each process.
+  each process. A rule writes it from the provider of the target that the checks
+  and the parameters library read today: `name`, or `name_library` for a block
+  that isn't finished.
 
 One library reads both:
 
@@ -525,23 +564,30 @@ schematic = OTA.generator(parameters, pdk)
   where it depends on `:ota_parameters`.
 - **An action reads the generator file alone.** The framework's programs, and
   the drawers through a layout's reference, take its path where they take
-  `module:function`, with the runfiles that the module brings today and no more.
-  The matching origins' action still reads the generator and one process's
-  parameters, not the description, whose requirements and other processes would
-  otherwise become its inputs.
-- **A generator is its block's, not its file's.** Two blocks on `ota.schi` each
-  have one, so nothing is shared, and `<stem>_schematic_module`,
-  `<stem>_schematic_descriptors`, `shared_module_problems` and
-  `_module_descriptors_deps` go, with the rules that a schematic's stem is a
-  Python identifier and names no file of `srcs`.
-- **A variant has its block's generator,** as today: its description names the
-  block's generator file. The loader makes one generator object a file, so the
-  comparisons of generators by identity in the children test, the matching
-  origins and the sweep hold for a block and its variants, and whose code a
-  module is follows the generator file's label, not a Python module's name.
+  `module:function`, and declare it an input, as no program's Python brings it
+  any more. The block's code keeps the protos' modules and the two programs in
+  its runfiles. The matching origins' action still reads the generator and one
+  process's parameters, not the description, whose requirements and other
+  processes would otherwise become its inputs.
+- **A generator file is its block's, not its schematic's.** Two blocks on
+  `ota.schi` each have one, so no target is shared, and
+  `<stem>_schematic_module`, `<stem>_schematic_descriptors`,
+  `shared_module_problems` and `_module_descriptors_deps` go, with the rules
+  that a schematic's stem is a Python identifier and names no file of `srcs`.
+- **A generator object has the identity that a module's has today.** A generator
+  file states it: the block's package and its schematic file, with the
+  parameters message and the children's identities, which is what one module is
+  of. The loader makes one object an identity. So `ota` and `ota_low_offset`
+  still share a generator, a block and its variants do, and a specimen in
+  another package has its own, and the comparisons by identity in the children
+  test, the matching origins, the sweep and a layout's child cells hold as they
+  do. Step 1's tests hold the shared file's case and the variant's.
 - **Each block keeps its circuit test.** `name_generated_module_test` holds the
   circuit that the generator builds from the block's parameters to the actions'
   on each process. It stays, one shared program on the block's description.
+- **A fixture writes one without a block.** `ledare/tests/schi_test` calls
+  `generated_module` itself; the action that writes a generator file is a rule
+  too, for it.
 - **The caller names the message's class.** ty infers it from the generated
   module today.
 - **The description is `testonly`,** and the purity test refuses the loader's
@@ -563,7 +609,9 @@ as one with no entries, and `--update` writes it
 ### Visibility
 
 Every target that the macros make states its visibility, so that the port
-changes none for a call from a BUILD file, which every call is today:
+changes none for a call from a BUILD file, which every call is today, but that
+`//ledare`'s own package now sees them all, as a symbolic macro's targets are
+declared there:
 
 - **A target that takes the package's default today** takes
   `native.package_default_visibility()`.
@@ -580,11 +628,10 @@ changes none for a call from a BUILD file, which every call is today:
   macros of `//ledare` those are visible, also where the block is private, as a
   fixture of `ledare/tests/variant_test` is. A symbolic variant of a legacy
   block is refused them, so the two macros change together.
-- **Under a macro that wraps them it isn't exact.**
+- **Under a macro that wraps them it exports more.**
   `native.package_default_visibility()` is the BUILD file's package's also where
-  a symbolic macro makes the call, so it would export what the wrapper leaves
-  private. What a wrapped call's targets take is [open](#open-questions), for
-  `ledare_sweep`.
+  a symbolic macro makes the call, so it exports what the wrapper leaves
+  private. The user accepts that for `ledare_sweep`, whose targets are scratch.
 
 Tightening comes after: a framework target that only the macros bind needs
 `//ledare`'s visibility alone, and a generated target that no BUILD file names
@@ -617,9 +664,10 @@ one.
 Every attribute is `configurable = False`: the macros read each to choose their
 targets. A label attribute reaches the implementation as a `Label`, so the
 helpers that take a BUILD file's string change with it, keeping what they check:
-`layout_problem`, `_schematic_of`, `_measurement_types_of`, `_label_texts`, and
-the purity test's `$(rootpaths ...)` of `srcs`. The docstrings become the
-macros' `doc` and their attributes'.
+`layout_problem`, `_schematic_of`, `_measurement_types_of`, `_label_texts`, the
+purity test's `$(rootpaths ...)` of `srcs`, `ledare_variant`'s check that
+`block` is a string, and `layout_golden_problem`'s that `layout_golden` is a
+path. The docstrings become the macros' `doc` and their attributes'.
 
 ### What goes
 
@@ -638,34 +686,37 @@ Each step is a change of its own. All but the last are legal under the legacy
 macros, and each runs `bazel test //...`, `bazel test //framework_tests/...`
 where that would omit it, the format check and the markdown links' lint.
 
-1. **The generator file, the description and their loader.** Add them, move the
-   framework's programs, the drawers' import and the hand-written tests to them,
-   keep each block's circuit test on one shared program, then delete the
-   generated schematic module and the parameters library.
+1. **The generator file, the description and their loader.** Have `_block` write
+   the generator file, add the description and the loader, and move to them the
+   framework's programs, the drawers' import, the `schi_test` fixture and the
+   hand-written tests. Keep each block's circuit test on one shared program, and
+   test a generator's identity for two blocks on one file and for a variant.
+   Then delete the generated schematic module and the parameters library.
 2. **`ledare_values` and the fixtures' helpers.** Check that no variant's dict
-   empties a list of its block's, move every inline dict, add `processes`, say
-   how the parameters view names where a value is from, then delete `parameters`
-   and `requirements`.
+   empties a list or a map of its block's, move every inline dict, add
+   `processes`, say how the parameters view names where a value is from, then
+   delete `parameters` and `requirements`.
 3. **Free the word.** Make the renames of [The word](#the-word), with their
    citations, imports and labels.
 4. **`ledare_verification`.** Replace `spec_of_data` and `simulation_schedule`,
    rename `parameters_type` and `requirements_type`, and move the labels of the
    descriptor sets that `framework_tests`' format tests name.
-5. **`ledare_exceptions`.** Add it and the facts targets, rename a block's own
-   extraction, and delete the finalizer.
+5. **`ledare_exceptions`.** Add it and the facts targets, give each extraction
+   its readers from them, rename a block's own extraction, and delete the
+   finalizer.
 6. **Transient figures into the exceptions file.** They reach no simulation: the
    voltage test, the sweep, the sign-off table and the sign-off view's data read
    them, each through a file of arguments.
 7. **Estimates into the exceptions file,** with the files that the simulations
-   read, the answers' compile from the planned file, and the test that holds
-   them.
+   read, the compile of both answers files from the planned file, the pool's
+   programs' and the electromigration report's, and the test that holds them.
 8. **Visibility, goldens, suites and what a symbolic macro refuses.** State
    every target's visibility; delete `native.exports_files`, the goldens' `glob`
    and the `native.existing_rule` of `_merged_parameters` and
    `_check_exceptions`; and declare the suites by block.
-9. **The macros,** both in one change, with the helpers that take a label as a
-   string. A symbolic variant can't name a legacy block's targets by a derived
-   label, so neither goes first.
+9. **The macros,** both in one change, with the helpers and the checks that take
+   a label as a string. A symbolic variant can't name a legacy block's targets
+   by a derived label, so neither goes first.
 
 ## Acceptance
 
@@ -676,14 +727,15 @@ where that would omit it, the format check and the markdown links' lint.
   macro's doesn't prefix.
 - A test under `framework_tests/public_api/` wraps `ledare_block` and
   `ledare_variant` in a symbolic macro of its own.
-- A test builds a block's pool, edits its exceptions, and builds again. No
-  action of the pool runs after an edit of a reason, of a comment, of an entry
-  of another process or of an estimate of another kind; one runs after an edit
-  of a value that it reads.
+- A test builds a block's spec pool and its electromigration pool, which the
+  planned estimates reach through the answers' compile, edits its exceptions,
+  and builds again. No action of either runs after an edit of a reason, of a
+  comment, of an entry of another process or of an estimate of another kind; one
+  runs after an edit of a value that it reads.
 - A variant that is private to its package, and one in another package than its
   block, build as symbolic macros.
 - No BUILD file of a block holds a nested dict of values, and no build action
-  writes a Python module for a block.
+  writes a Python module of a block's schematic or of its parameters.
 - The full suite, the lint build and the format check pass, and no layout golden
   changes.
 
@@ -736,9 +788,10 @@ where that would omit it, the format check and the markdown links' lint.
 - **Simulations rerun where they didn't.** If the files that the simulations
   read hold more than today's command lines do, an edit of a reason reruns them.
   The acceptance test holds this. Each step that changes an action's inputs or
-  command line reruns it once when it lands: steps 1 and 7 do for the pools.
-- **A variant loses a way to state a value.** One that emptied a list of its
-  block's couldn't after step 2.
+  command line reruns it once when it lands: steps 1 and 7 do for the pools. The
+  user accepts a rerun once.
+- **A variant loses a way to state a value.** One that emptied a list or a map
+  of its block's couldn't after step 2.
 - **A target becomes invisible without an error at its declaration.** A target
   that a BUILD file names and that the port leaves without visibility fails only
   where it is used. Step 8 lands before the macros change for this.
@@ -773,18 +826,15 @@ where that would omit it, the format check and the markdown links' lint.
 06. **Does the exceptions validator make cross-reader checks** that the facts
     targets don't carry?
 07. **Does an overlay need to state what it clears?** No variant found empties a
-    list of its block's. If one must, the overlay names the fields that it
-    clears, and the variant's merge clears them where it applies the file.
+    list or a map of its block's. If one must, the overlay names the fields that
+    it clears, and the variant's merge clears them where it applies the file.
 08. **How does the parameters view name where a value is from?** It tells a
     file's value from the BUILD file's dict today. `ledare_values` could hand
     the view its two sources, or the view could name the generated file.
-09. **What do a wrapped call's targets take for visibility?** The package's
-    default exports what a wrapping macro leaves private; the macro's own
-    `visibility` doesn't, but changes the 14 calls that state one.
-10. **Are there more readers of the generator** than
+09. **Are there more readers of the generator** than
     [Where the code stands](#where-the-code-stands) lists? The Python that
     imports one wasn't counted exhaustively.
-11. **The files' names.** `name_generator.binpb` and `name_description.binpb`
+10. **The files' names.** `name_generator.binpb` and `name_description.binpb`
     are placeholders; [bazel_sweeps.md](bazel_sweeps.md) uses "manifest" for
     another file.
 
@@ -834,6 +884,11 @@ where that would omit it, the format check and the markdown links' lint.
   Python module's library.
 - **`parameters_files` renamed `parameters`,** now that no dict has the name.
 - **The qualification table renamed** for the verification that it reports.
+- **A variant's changes stated one by one,** each a field's path with a value or
+  a clear, where a variant's file is merged over its block's by the fields that
+  it sets. It would let a variant empty a list, and say what a variant sets by
+  the paths. It changes the format of every variant's files, so it is a proposal
+  of its own.
 - **Visibility tightened,** as [Visibility](#visibility) says.
 - **Lazy evaluation,** when Bazel has it, and the names beside a block's that
   would impair it.
@@ -865,3 +920,9 @@ In the discussion of 2026-12-02 the user decided:
     and the calling package.
 12. What `//blocks` itself needs for the aggregate suites matters less than what
     each block's package states.
+13. A simulation that reruns once, when a step lands, is acceptable.
+14. Under a macro that wraps the block macros, exporting what the package's
+    default exports is acceptable for a sweep, whose targets are scratch.
+15. A variant's file merged over its block's by which fields it sets isn't how
+    the user would have a variant state its values, but changing that is outside
+    this proposal.
