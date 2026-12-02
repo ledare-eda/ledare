@@ -153,7 +153,7 @@ class PlacedChild:
 class PlacedDrawing:
     """An editable `ledare.draw.Placed` drawing backed by `finish_placed`:
     carries the placed rows' view (where rows were placed), accepts hand-drawn
-    shapes, pins, open-layer statements and child placements, and finishes
+    shapes, pins and child placements, and finishes
     through the Rust `finish_placed` binary."""
 
     block: Block

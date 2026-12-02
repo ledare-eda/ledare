@@ -619,8 +619,8 @@ fn pass_subcell_pins(
 }
 
 /// The drawing of the block (or intermediate subcell `part`) placing `subcell`
-/// alone in a row of cells, passing its pins and leaving `m4` open through
-/// production `draw_lowering::applied::said`.
+/// alone in a row of cells, passing its pins through production
+/// `draw_lowering::applied::said`.
 fn placing_subcell(
     pdk_env: &str,
     match_kind: MatchKind,

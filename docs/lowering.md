@@ -232,20 +232,23 @@ layer: the bound would keep nothing out, while the cells' own shapes on the
 routing's metals, objects of their layers, still keep routes their spaces
 ([layout.md, Rows of cells](layout.md#rows-of-cells)). An object's space of its
 own is by the layer of the route's shape that faces it, a metal's or a cut's: a
-row of cells' bound keeps a route's via3 the 0.4 um that a MIM top plate flush
-with its edge asks of it on sky130A, as it keeps its m3 the plate's 0.5 um, and
-the order completion makes a candidate of each route's shape that no difference
-proves that far from such an object, but one that the proof takes it as one
-conductor with, as a landing is with its pin's metal, and of each route's shape
-and a shape drawn before it on the same GDS layer where the shape's object
-stands for the route's layer, as a cell's open `capm_via` does for via3; and the
-separation proof measures both, so that where every order of such a pair is
-ruled out the lowering refuses the drawing, naming the pair, rather than draw
-it, and the drawing checks them again on its final geometry, the cuts that it
-fills after the solve among it. A cell's pin, inside the bound, refuses the cuts
-that a via there would draw too near the cell's shapes, or that the PDK refuses
-on a MIM capacitor's bottom plate, as gf180mcuD's MIMTM.10 refuses via3 on its
-m4 (`Contact.no_cuts`): the lowering refuses a via that draws one where it joins
+row of cells' bound, which stands for via3 on sky130A where its cells draw a MIM
+top plate's cuts, `capm_via`, on via3's GDS layer, keeps a route's via3 the 0.4
+um that a top plate flush with its edge asks of it, while the plate's 0.5 um of
+m3, a metal that the bound doesn't stand for, the separation proof measures
+against the plate itself (`Object.crosses`); the order completion makes a
+candidate of each route's shape that no difference proves that far from such an
+object, but one that the proof takes it as one conductor with, as a landing is
+with its pin's metal, and of each route's shape and a shape drawn before it on
+the same GDS layer where the shape's object stands for the route's layer, as the
+row's bound does for via3 over a cell's `capm_via`; and the separation proof
+measures both, so that where every order of such a pair is ruled out the
+lowering refuses the drawing, naming the pair, rather than draw it, and the
+drawing checks them again on its final geometry, the cuts that it fills after
+the solve among it. A cell's pin, inside the bound, refuses the cuts that a via
+there would draw too near the cell's shapes, or that the PDK refuses on a MIM
+capacitor's bottom plate, as gf180mcuD's MIMTM.10 refuses via3 on its m4
+(`Contact.no_cuts`): the lowering refuses a via that draws one where it joins
 the pin's metal on the pin's layer, at the pin or at the end of the routing's
 wires of that layer joined to it, whatever else of the routing it joins, before
 it solves anything, and a drawn cut on metal that the drawing joins to the

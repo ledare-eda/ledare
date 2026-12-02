@@ -10976,8 +10976,8 @@ mod cell_spaces {
 
     #[test]
     fn a_via_keeps_its_cut_a_bounds_space_of_its_own_there() {
-        // A row of cells whose cell draws a MIM top plate and its cuts and
-        // leaves the plate's metals open, as rows/instances.rs's
+        // A row of cells whose cell draws a MIM top plate and its cuts, as
+        // rows/instances.rs's
         // `the_bound_stands_for_a_layer_that_the_decks_cant_tell_from_what_its_cells_draw`
         // places it: its bound stands for the top plate, its cuts and the
         // cut on their GDS layer, which the decks can't tell from them, and

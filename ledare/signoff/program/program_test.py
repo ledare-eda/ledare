@@ -29,6 +29,7 @@ from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
+from ledare.layout import cell_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 from ledare.runfiles import own_path
@@ -457,6 +458,20 @@ class ProgramTest(unittest.TestCase):
                     self.assertEqual(
                         found, (where / f"{case}.report.binpb").read_bytes()
                     )
+
+    def test_every_fixture_s_cells_hold_only_what_cell_proto_names(self) -> None:
+        """Each conformance fixture's cells, as cell.proto reads them, hold
+        no field that it doesn't name, as a field that it reserves since,
+        the layers that a block left open (Geometry's 15), would be read
+        past unseen."""
+        for pdk in PDKS:
+            for path in sorted((TESTDATA / pdk).glob("*.cells.binpb")):
+                with self.subTest(pdk, cells=path.name):
+                    library = cell_pb2.Library.FromString(path.read_bytes())
+                    known = cell_pb2.Library()
+                    known.CopyFrom(library)
+                    known.DiscardUnknownFields()
+                    self.assertEqual(known.ByteSize(), library.ByteSize())
 
     def test_a_circuit_s_report_alone_is_base_s(self) -> None:
         """Four fixtures' circuits' reports alone on both PDKs, the same

@@ -2371,9 +2371,10 @@ layout(
   `mid`: the first inverter's `y` and the second's `a`. A wire on `m4` lands on
   each pin by a via up from its layer, whose pad the pin holds, so a block whose
   pins a parent lands on draws them a pad wide; the inverter's are `m3` columns
-  that reach its top edge, or span its height, and that leave `m3` and `m4` open
-  over it for the buffer's tracks. `to = ["left", "right"]` and `pin = True`
-  make a port's wire span the cell, its pin.
+  that reach its top edge, or span its height, under the buffer's tracks over
+  it, where its fill gives way to them in the buffer's layout.
+  `to = ["left", "right"]` and `pin = True` make a port's wire span the cell,
+  its pin.
 - The tracks keep their written order, top to bottom, which the lowering doesn't
   change, and a wire stands where every pin that it lands on reaches. A diagram
   reads no child's height, so the order is chosen from the parameters by a

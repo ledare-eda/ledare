@@ -57,7 +57,6 @@ from blocks.buffer import inverter_x3_parameters
 from blocks.inverter import inverter_parameters
 from blocks.inverter.inverter import inverter
 from blocks.inverter.inverter_pb2 import InverterParameters
-from ledare.layout import gds as gds_lib
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.fill.fill_cells import SUFFIX
 from ledare.layout.stick import diagram
@@ -124,6 +123,21 @@ def _drawn(name: str, pdk: str) -> diagram_drawer.DrawnLayout:
     return _layout().draw(_params(name, pdk), pdks.load(pdk))
 
 
+def _box_of(polygons: list[gdstk.Polygon]) -> tuple[int, int, int, int]:
+    """The box of `polygons`, read in nm, as whole nm."""
+    xs = [round(x) for p in polygons for x, _ in p.points]
+    ys = [round(y) for p in polygons for _, y in p.points]
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
+def _rectangle(polygon: gdstk.Polygon) -> tuple[int, int, int, int] | None:
+    """`polygon`'s box where it is a rectangle, else None."""
+    points = {(round(x), round(y)) for x, y in polygon.points}
+    box = _box_of([polygon])
+    corners = {(box[0], box[1]), (box[0], box[3]), (box[2], box[1]), (box[2], box[3])}
+    return box if points == corners else None
+
+
 def _variants() -> list[tuple[str, str]]:
     return [(name, pdk) for name in _VARIANTS for pdk in _PDKS]
 
@@ -172,21 +186,24 @@ class InverterRowsTest(unittest.TestCase):
     def test_its_fill_marks_its_box_on_m3_and_m4(self) -> None:
         # The buffer's wires run over it on m3 and m4, where its fill gives
         # way to them in the buffer's layout; its own GDS keeps its marks
-        # there, as on every layer that the PDK fills, which keep a chip's
-        # fill off it.
+        # there, as on every layer that the PDK fills, each one rectangle
+        # exactly over the cell's drawn box, which keep a chip's fill off it.
         for name, pdk in _variants():
             with self.subTest(variant=name, pdk=pdk):
-                library = gdstk.read_gds(str(_Files.gds[name, pdk]), unit=gds_lib.UNIT)
+                library = gdstk.read_gds(str(_Files.gds[name, pdk]), unit=1e-9)
                 (top,) = library.top_level()
                 assert isinstance(top, gdstk.Cell)
                 (holder,) = [c for c in library.cells if c.name == top.name + SUFFIX]
                 assert isinstance(holder, gdstk.Cell)
-                drawn = {(p.layer, p.datatype) for p in holder.polygons}
+                box = _box_of(top.polygons)
                 fill = pdks.load(pdk).descriptor.verification.fill
                 marks = [m for m in fill.marks if {"m3", "m4"} & set(m.keeps)]
                 self.assertEqual(len(marks), 2, [m.name for m in marks])
                 for mark in marks:
-                    self.assertIn((mark.gds.layer, mark.gds.datatype), drawn, mark.name)
+                    gds = (mark.gds.layer, mark.gds.datatype)
+                    on = [p for p in holder.polygons if (p.layer, p.datatype) == gds]
+                    self.assertEqual(len(on), 1, mark.name)
+                    self.assertEqual(_rectangle(on[0]), box, mark.name)
 
 
 # A label, `name :=`, outside the diagram's strings.

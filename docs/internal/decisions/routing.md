@@ -4710,12 +4710,12 @@ solve stood 0.78 um away, is refused, as the proof refuses (assembly.rs's
 `declared_checked`). The promise is the refusal of what will be drawn, not a
 clearance that the solve always finds. Where a child's plate is enclosed, as the
 decks hold it, a via's pads keep more from the plate's metal than its cut asks
-of the plate, and the bound's spaces between layers bind where the child leaves
-the plate's metals open. A cut of the routing takes nothing here from the cells'
-cuts of its own layer: the proof keeps the two the cut's space, and the arrays'
-rule the arrays' (gf180mcuD's V\*.2b, 0.36 um on via1 to via4, or past the
-decks' reach, 0.4), as both read a placed cell's shapes among those drawn before
-the routing (passes_tests.rs's `cell_spaces`); the seam's space of via4 against
+of the plate, and the bound's spaces between layers bind on the cuts that the
+bound stands for. A cut of the routing takes nothing here from the cells' cuts
+of its own layer: the proof keeps the two the cut's space, and the arrays' rule
+the arrays' (gf180mcuD's V\*.2b, 0.36 um on via1 to via4, or past the decks'
+reach, 0.4), as both read a placed cell's shapes among those drawn before the
+routing (passes_tests.rs's `cell_spaces`); the seam's space of via4 against
 itself on gf180mcuD, 0.5 um by the top plate's cuts on its GDS layer, would hold
 every ordinary via4 that far. A via's cut on a cell's pin, inside the bound, no
 order keeps from the cell's shapes: the pin refuses it ("A via joined to a

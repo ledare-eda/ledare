@@ -38,7 +38,6 @@ from blocks.buffer.buffer import buffer
 from blocks.buffer.buffer_pb2 import BufferParameters
 from blocks.inverter.inverter import inverter
 from ledare.layout import cell_pb2, child_cells
-from ledare.layout import gds as gds_lib
 from ledare.layout.cell import from_library
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.errors import LayoutError
@@ -114,6 +113,27 @@ def _draw(p: BufferParameters, pdk: str) -> child_cells.Drawing:
     return child_cells.draw(_Files.buffer, p, pdk_lib.load(pdk), [_Files.inverter])
 
 
+def _at(reference: gdstk.Reference) -> tuple[int, int, float, bool]:
+    """Where `reference`, read in nm, places its cell, and how turned."""
+    x, y = reference.origin
+    return (round(x), round(y), reference.rotation, reference.x_reflection)
+
+
+def _box_of(polygons: list[gdstk.Polygon]) -> tuple[int, int, int, int]:
+    """The box of `polygons`, read in nm, as whole nm."""
+    xs = [round(x) for p in polygons for x, _ in p.points]
+    ys = [round(y) for p in polygons for _, y in p.points]
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
+def _rectangle(polygon: gdstk.Polygon) -> tuple[int, int, int, int] | None:
+    """`polygon`'s box where it is a rectangle, else None."""
+    points = {(round(x), round(y)) for x, y in polygon.points}
+    box = _box_of([polygon])
+    corners = {(box[0], box[1]), (box[0], box[3]), (box[2], box[1]), (box[2], box[3])}
+    return box if points == corners else None
+
+
 class JoinTest(unittest.TestCase):
     def test_the_stages_join_over_the_stated_range(self) -> None:
         # Drawing finishes the cell, which checks that the middle node
@@ -147,12 +167,13 @@ class JoinTest(unittest.TestCase):
                 _draw(_params(pdk, k), pdk)
 
     def test_the_joins_run_over_the_stages_whose_marks_stay(self) -> None:
-        # The buffer's own wires, its diagram's tracks on m4, run over both
-        # stages, each drawn from the inverter's diagram, which states
-        # nothing for them: a stage's fill gives way to a parent's metal on
-        # m1 to m5. Its marks stay whole over its box, m3's and m4's among
-        # them, in each placement's fill cell of the buffer's filled GDS,
-        # so that a chip's fill keeps off it.
+        # The buffer's join of its stages, `mid`, its diagram's track on m4,
+        # runs over both stages, each drawn from the inverter's diagram,
+        # which states nothing for it: a stage's fill gives way to a
+        # parent's metal on m1 to m5. Each stage's marks stay whole, m3's
+        # and m4's among them, in its placement's fill cell of the buffer's
+        # filled GDS, each one rectangle exactly over the stage's box where
+        # the buffer places it, so that a chip's fill keeps off it.
         for pdk in _RANGE:
             with self.subTest(pdk=pdk):
                 cell = from_library(
@@ -160,27 +181,37 @@ class JoinTest(unittest.TestCase):
                 )
                 self.assertEqual(len(cell.instances), 2)
                 for instance in cell.instances:
-                    over = {
-                        s.layer for s in cell.shapes if s.rect.overlaps(instance.bbox)
-                    }
-                    self.assertIn("m4", over)
-                library = gdstk.read_gds(str(_Files.gds[pdk]), unit=gds_lib.UNIT)
+                    joins = [
+                        s
+                        for s in cell.shapes
+                        if s.net == "mid"
+                        and s.layer == "m4"
+                        and s.rect.overlaps(instance.bbox)
+                    ]
+                    self.assertTrue(joins, instance.name)
+                library = gdstk.read_gds(str(_Files.gds[pdk]), unit=1e-9)
                 (top,) = library.top_level()
                 assert isinstance(top, gdstk.Cell)
                 (holder,) = [c for c in library.cells if c.name == top.name + SUFFIX]
                 assert isinstance(holder, gdstk.Cell)
-                placed = [r.cell for r in holder.references]
-                self.assertEqual(len(placed), 2)
+                self.assertEqual(len(holder.references), 2)
                 fill = pdk_lib.load(pdk).descriptor.verification.fill
                 marks = [m for m in fill.marks if {"m3", "m4"} & set(m.keeps)]
                 self.assertEqual(len(marks), 2, [m.name for m in marks])
-                for stage in placed:
-                    assert isinstance(stage, gdstk.Cell)
-                    drawn = {(p.layer, p.datatype) for p in stage.polygons}
+                for placement in holder.references:
+                    # The stage that the fill cell's placement stands at.
+                    (stage,) = [
+                        r
+                        for r in top.references
+                        if r.cell is not holder and _at(r) == _at(placement)
+                    ]
+                    box = _box_of(stage.get_polygons())
                     for mark in marks:
-                        self.assertIn(
-                            (mark.gds.layer, mark.gds.datatype), drawn, mark.name
+                        on = placement.get_polygons(
+                            layer=mark.gds.layer, datatype=mark.gds.datatype
                         )
+                        self.assertEqual(len(on), 1, mark.name)
+                        self.assertEqual(_rectangle(on[0]), box, mark.name)
 
     def test_not_at_the_first_stages_widths_with_a_well_tap(self) -> None:
         # Cells are named after their schematic's module, and the well tap

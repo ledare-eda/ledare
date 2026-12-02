@@ -7,12 +7,14 @@ signed off and extracted it: in the filled GDS, flattened, each placement's
 box holds rc's whole fill, as rc's own filled GDS holds it, where the
 placement stands it, less the squares that the fill's report counts, none
 of those that it keeps within the generator's distance of the parent's
-metal: both give way to the ports' tracks on m4, and X1, which t's wire on
+metal: both give way to the ports' tracks, on m4 on sky130A and on m5 on
+gf180mcuD, whose m4 is rc's bottom plate's metal, and X1, which t's wire on
 m5 crosses to reach X1's pin of b, more on m5; the sign-off report lists
-both; and the extracted netlist holds the wire on t. And that each
-square left out has to be: on gf180mcuD, one put back beside the wire,
-nearer than DM5.3's 2 um, breaks DRC; on each process, one put back on the
-wire is refused by the extraction, which would else join it to t.
+both; and the extracted netlist holds the wire on t. And that each square
+left out has to be: on gf180mcuD, one put back beside t's wire, the metal
+of the pin labelled t, nearer than DM5.3's 2 um and no nearer the ports'
+tracks, breaks DRC; on each process, one put back on t's wire is refused by
+the extraction, which would else join it to t.
 
 Usage: crossed_test.py --pdk=<pdk> --magic=<rlocation> --gds=<rlocation>
     --block_gds=<rlocation> --fill_removed=<rlocation> --signoff=<rlocation>
@@ -334,6 +336,31 @@ class _Placed:
         assert len(references) == 1, len(references)
         self.reference = references[0]
 
+    def net(
+        self, layer: tuple[int, int], label: tuple[int, int], text: str
+    ) -> list[Box]:
+        """The top cell's own shapes on `layer`, as rectangles, joined to
+        the pin labelled `text` on `label`: t's wire, its pin and its vias'
+        pads, apart from the ports' tracks on the same metal."""
+        rectangles = self.wire(layer)
+        (at,) = [
+            tuple(round(v) for v in t.origin)
+            for t in self.top.labels
+            if (t.layer, t.texttype) == label and t.text == text
+        ]
+        found = [
+            r for r in rectangles if r[0] <= at[0] <= r[2] and r[1] <= at[1] <= r[3]
+        ]
+        assert found, (text, at)
+        grown = True
+        while grown:
+            grown = False
+            for r in rectangles:
+                if r not in found and any(_gap(r, f) == 0 for f in found):
+                    found.append(r)
+                    grown = True
+        return found
+
     def wire(self, layer: tuple[int, int]) -> list[Box]:
         """The top cell's own shapes on `layer`, as rectangles: on the
         wire's metal, t's wire and its vias' pads."""
@@ -388,6 +415,14 @@ def _drawn_layer(pdk: pdk_lib.Pdk, metal: str = _METAL) -> tuple[int, int]:
     raise AssertionError(f"{pdk.name} has no {metal}")
 
 
+def _label_layer(pdk: pdk_lib.Pdk) -> tuple[int, int]:
+    """The GDS layer and texttype of the wire's metal's pins' labels."""
+    for layer in pdk.descriptor.layout.layers:
+        if layer.name == _METAL:
+            return (layer.label.layer, layer.label.datatype)
+    raise AssertionError(f"{pdk.name} has no {_METAL}")
+
+
 def _fill_layer(pdk: pdk_lib.Pdk) -> tuple[int, int]:
     """The GDS layer and datatype of the wire's metal's fill on `pdk`."""
     for layer in pdk.descriptor.verification.fill.layers:
@@ -414,12 +449,14 @@ class CrossedTest(unittest.TestCase):
         self.assertNotEqual(first.fill_cell, second.fill_cell)
         counts = {layer.layer: layer.polygons for layer in first.removed}
         others = {layer.layer: layer.polygons for layer in second.removed}
-        # X2 gives way to the ports' tracks on m4 alone; X1 to t's wire on
-        # m5 too, which takes more of its fill on m5.
+        # X2 gives way to the ports' tracks alone, on m4 on sky130A and on
+        # m5 on gf180mcuD; X1 to t's wire on m5 too, which takes more of its
+        # fill on m5.
         self.assertGreater(counts.get(_METAL, 0), others.get(_METAL, 0), counts)
         if self.pdk.name == "gf180mcuD":
             # Each square that X1 leaves out is one that the parent's metal
-            # on m5 or m4 would stand on, or within DM.3's space of.
+            # on m5, t's wire and the ports' tracks, or on m4 would stand on,
+            # or within DM.3's space of.
             beside = self.placed.wire(self.drawn) + self.placed.wire(
                 _drawn_layer(self.pdk, "m4")
             )
@@ -525,7 +562,7 @@ class CrossedTest(unittest.TestCase):
         )
 
     def test_a_square_put_back_on_the_wire_is_refused_by_the_extraction(self) -> None:
-        wire = self.placed.wire(self.drawn)
+        wire = self.placed.net(self.drawn, _label_layer(self.pdk), "t")
         on = [
             own
             for own, placed in self.placed.left_out(self.fill).items()
@@ -544,13 +581,17 @@ class CrossedTest(unittest.TestCase):
     def test_a_square_put_back_beside_the_wire_breaks_dm5_3(self) -> None:
         if self.pdk.name != "gf180mcuD":
             self.skipTest("DM5.3 is gf180mcuD's")
-        wire = self.placed.wire(self.drawn)
+        # Beside t's crossing of X1, and no nearer the ports' tracks on m5
+        # than DM5.3 asks, so that the one break is the crossing's.
+        wire = self.placed.net(self.drawn, _label_layer(self.pdk), "t")
+        others = [w for w in self.placed.wire(self.drawn) if w not in wire]
         beside = [
             own
             for own, placed in self.placed.left_out(self.fill).items()
             if 0 < min(_gap(placed, w) for w in wire) < _DM3_NM
+            and min(_gap(placed, w) for w in others) >= _DM3_NM
         ]
-        self.assertTrue(beside, "no square that X1 leaves out is beside the wire")
+        self.assertTrue(beside, "no square that X1 leaves out is beside t's wire")
         directory = self.outputs / "beside"
         directory.mkdir(parents=True)
         gds = directory / "crossed.gds"

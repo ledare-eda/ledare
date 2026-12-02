@@ -718,14 +718,21 @@ fn a_mim_capacitors_bottom_plate_metal_stays_held_within_a_block_that_draws_it()
     // its bottom plate on m3, 8 um square, and its pin of the plate on m3.
     // m3 is crossed, as m1 to m5 are, but within X1, beyond the ring, a
     // parent's m3 stands only on X1's own shapes and pins: beside the plate,
-    // where it could join it to other metal, found, in words of the plate's;
-    // on the plate itself, taken; and m2 there, taken.
+    // where it could join it to other metal, found, in words of the plate's
+    // and its rule's; on the plate itself, taken; and m2 there, taken. A PDK
+    // whose rules cap no merged bottom plate gives no plates, and then
+    // nothing is held there, as on sky130A.
     let flat = [
         ("capm", r(8_000, 8_000, 14_000, 14_000)),
         ("m3", r(7_000, 7_000, 15_000, 15_000)),
     ];
     let pins = [("m3", r(17_000, 7_000, 19_000, 9_000))];
-    let over = |layer: &'static str, at: Rect| {
+    let held = [Plate {
+        plate: "capm",
+        bottom: "m3",
+        rule: "MIMTM.11",
+    }];
+    let over_with = |plates: &[Plate<'_>], layer: &'static str, at: Rect| {
         let placed = [Reserving {
             block: Block {
                 name: "X1",
@@ -737,8 +744,9 @@ fn a_mim_capacitors_bottom_plate_metal_stays_held_within_a_block_that_draws_it()
             pins: &pins,
         }];
         let shapes = [Shape { layer, rect: at }];
-        over_reserved(&shapes, &placed, &RINGS, &METALS, &[("capm", "m3")]).expect("no overflow")
+        over_reserved(&shapes, &placed, &RINGS, &METALS, plates).expect("no overflow")
     };
+    let over = |layer: &'static str, at: Rect| over_with(&held, layer, at);
     let beside = r(27_000, 18_000, 33_000, 20_000);
     let found = over("m3", beside);
     assert_eq!(found.len(), 1, "{found:?}");
@@ -749,6 +757,11 @@ fn a_mim_capacitors_bottom_plate_metal_stays_held_within_a_block_that_draws_it()
         ),
         "{found:?}"
     );
+    assert!(
+        found[0].contains("whose top plates' area the decks cap (MIMTM.11)"),
+        "{found:?}"
+    );
+    assert_eq!(over_with(&[], "m3", beside), Vec::<String>::new());
     assert_eq!(
         over("m3", r(18_000, 10_000, 24_000, 12_000)),
         Vec::<String>::new()

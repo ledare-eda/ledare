@@ -568,10 +568,19 @@ class PassivesCheckTest(unittest.TestCase):
         row's bound held it there before a parent routed over blocks on m1
         to m5. From pins at the blocks' edges, below them
         (check_plate_bridge.stk.star, 70 um capacitors), it draws it, and
-        the layout passes DRC and LVS."""
-        if self.pdk.name != "gf180mcuD":
-            self.skipTest("MIMTM.11 is gf180mcuD's")
-        for size, inner in ((75_000, True), (70_000, False)):
+        the layout passes DRC and LVS. On sky130A, whose rules cap no merged
+        bottom plate (its capm.12 caps each top plate alone), the descriptor
+        states no limit (`CapacitorLayout.shared_plate`), and nothing holds
+        the plates' metal, m3: the join through both blocks, of two 20 um
+        capacitors, draws and passes DRC and LVS."""
+        cases = (
+            ((75_000, True, True), (70_000, False, False))
+            if self.pdk.name == "gf180mcuD"
+            else ((20_000, True, False),)
+        )
+        shared = [c.shared_plate.rule for c in self.pdk.descriptor.layout.capacitors]
+        self.assertEqual(shared, ["MIMTM.11"] if self.pdk.name == "gf180mcuD" else [""])
+        for size, inner, refused in cases:
             with self.subTest(size=size, inner=inner):
                 ports = '[inout("b"), ground("vss")'
                 devices = f'capacitor("C", "mim", a = "b", b = "vss", w = {size}, l = {size})\n'
@@ -615,13 +624,14 @@ class PassivesCheckTest(unittest.TestCase):
                 children = child_cells.drawn(
                     bridged(NoParameters(), self.pdk), self.pdk, [child]
                 )
-                if inner:
+                if refused:
                     with self.assertRaisesRegex(
                         diagram_drawer.DrawingRefused,
                         r"m4 at \([^)]*\)-\([^)]*\) um is over X1 \(\S+\), whose MIM "
                         r"capacitor's bottom plate "
                         r"is on m4: within the block a parent's m4 stands only on its own "
-                        r"shapes and pins",
+                        r"shapes and pins, .* whose top plates' area the decks cap "
+                        r"\(MIMTM\.11\)",
                     ):
                         parent.draw(NoParameters(), self.pdk, children)
                     continue

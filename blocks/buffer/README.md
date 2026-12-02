@@ -62,10 +62,11 @@ of the inverter declared here, with the buffer's load (see
   5.1 times there, where the reach rule refused 5.15 times. A second stage at
   the first's own widths with the well tap can't be placed beside the first, as
   it is the same circuit drawn otherwise, and the cells are named after their
-  circuits. The wires run over the inverters on m4, which the inverter leaves
-  open with m3 ([inverter](../inverter#layout)): each inverter carries its own
-  fill on the other layers, and the buffer's own fill fills m3 and m4 over them
-  around its wires.
+  circuits. The wires run over the inverters on m4, where an inverter's fill
+  gives way to them in the buffer's layout, and the inverter states nothing for
+  them ([inverter](../inverter#layout)): each inverter keeps its own fill and
+  its marks on every layer, in its placement's fill cell, and the buffer's own
+  fill keeps off the inverters by those marks.
 - `buffer.bench`: the bench as data
   ([bench_format.md](../../docs/bench_format.md)): its fixtures, the input at a
   source that the transfer curve sweeps, the input's ideal edges of one cycle,

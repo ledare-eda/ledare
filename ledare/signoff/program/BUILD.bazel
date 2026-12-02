@@ -112,6 +112,7 @@ py_test(
     deps = [
         "//ledare:runfiles",
         "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:pdk_py_pb2",

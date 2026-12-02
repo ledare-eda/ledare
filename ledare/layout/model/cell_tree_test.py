@@ -197,6 +197,17 @@ def _circuit(cells: Path) -> Path | None:
 class RealFilesTest(unittest.TestCase):
     """Every cells file of testdata/, which layouts' actions wrote."""
 
+    def test_no_file_holds_a_field_that_cell_proto_doesnt_name(self) -> None:
+        # As one that it reserves since, the layers that a block left open
+        # (Geometry's 15), would be read past unseen.
+        for file in FILES:
+            with self.subTest(file=file.name):
+                library = cell_pb2.Library.FromString(file.read_bytes())
+                known = cell_pb2.Library()
+                known.CopyFrom(library)
+                known.DiscardUnknownFields()
+                self.assertEqual(known.ByteSize(), library.ByteSize())
+
     def test_every_file_is_the_same_tree(self) -> None:
         self.assertGreaterEqual(len(FILES), 18)
         shapes = placed = 0

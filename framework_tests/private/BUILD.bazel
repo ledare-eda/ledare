@@ -523,7 +523,6 @@ py_test(
         "//blocks/inverter",
         "//blocks/inverter:inverter_parameters",
         "//blocks/inverter:inverter_py_pb2",
-        "//ledare/layout:gds",
         "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/fill:fill_cells",
         "//ledare/layout/stick:diagram",

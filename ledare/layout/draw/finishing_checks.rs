@@ -926,16 +926,23 @@ impl Finishing<'_, '_> {
             .iter()
             .map(String::as_str)
             .collect();
-        // Each MIM capacitor's top plate's layer and its bottom plate's,
-        // whose metal stays held within a block that draws the capacitor.
-        let plates: Vec<(&str, &str)> = self
+        // Each MIM capacitor whose merged bottom plate a rule caps, its top
+        // plate's layer, its bottom plate's and the rule, whose bottom
+        // plate's metal stays held within a block that draws the capacitor.
+        let plates: Vec<fill_exclusion::Plate<'_>> = self
             .inputs
             .tech
             .pdk()
             .layout
             .capacitors
             .iter()
-            .map(|c| (c.plate.as_str(), c.bottom.as_str()))
+            .filter_map(|c| {
+                c.shared_plate.as_option().map(|s| fill_exclusion::Plate {
+                    plate: c.plate.as_str(),
+                    bottom: c.bottom.as_str(),
+                    rule: s.rule.as_str(),
+                })
+            })
             .collect();
         let problems = fill_exclusion::over_reserved(&cell, &reserving, rings, &crossed, &plates)
             .map_err(|o| match o {

@@ -219,8 +219,8 @@ fn pair_module(tech: &Tech, name: &str, precise: bool) -> Module {
     }
 }
 
-/// Draws `pair` (M1, M2, M3) with `matched_free.txtpb`, leaving `m4` open so a
-/// parent may route/widen over it on `m4`, and finishes it through
+/// Draws `pair` (M1, M2, M3) with `matched_free.txtpb`, which a parent may
+/// route and widen over on `m4`, and finishes it through
 /// `draw_finishing::checked`.
 fn draw_pair_cell(pdk_env: &str, name: &str, precise: bool) -> (Module, Library, Vec<u8>) {
     let tech = fixture_tech(pdk_env);
@@ -504,7 +504,7 @@ fn pass_pins(drawing: &mut Drawing, inputs: &Inputs, rows: &Rows, ports: &[&str]
 }
 
 /// Builds `outer` placing `X3` (`pair`) turned 180° in a row of cells, passing
-/// `n` and `vss` pins and leaving `m4` open through production
+/// `n` and `vss` pins through production
 /// `draw_lowering::applied::said`, connecting internal net `own` (`b` to `x`)
 /// cleanly below `X3` on `m4`, and finishing through production
 /// `draw_finishing::checked`.

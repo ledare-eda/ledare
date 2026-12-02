@@ -58,10 +58,10 @@ def _on(holder: gdstk.Cell) -> Counter[tuple[int, int]]:
 class FillTest(unittest.TestCase):
     def test_the_fill_has_squares_on_m4_and_m5_and_every_mark(self) -> None:
         on = _on(_holder(_GDS))
-        for layer in _FILL.layers:
-            if layer.layer in ("m4", "m5"):
-                with self.subTest(squares=layer.layer):
-                    self.assertGreater(on[(layer.gds.layer, layer.gds.datatype)], 0)
+        for metal in ("m4", "m5"):
+            with self.subTest(squares=metal):
+                (layer,) = [f for f in _FILL.layers if f.layer == metal]
+                self.assertGreater(on[(layer.gds.layer, layer.gds.datatype)], 0)
         # Stripped marks are taken off a placed block's cell alone, and this
         # is a top cell: every mark stands over it.
         for mark in _FILL.marks:

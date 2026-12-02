@@ -1071,6 +1071,25 @@ message CapacitorLayout {
   // mim_b.rb). The same plate bounds where MIMTM.2 asks 0.4 um of Metal4
   // around a Via4.
   int64 plate_reach_nm = 12;
+  // The most top plate that one bottom plate may hold where the bottom
+  // plates of several capacitors are one piece of `bottom`'s metal, and the
+  // rule that caps it, which the decks check on the merged metal; unset
+  // where no rule caps a merged bottom plate. GF180MCU's MIMTM.11 caps it at
+  // MIMTM.8b's 10,000 um^2 of FuseTop on one Metal4 (the PDK's mim_b.rb);
+  // SKY130 has no such rule, its capm.12 capping each top plate alone. Where
+  // it is set, a parent's metal of `bottom` within a placed block that draws
+  // the capacitor stands only on the block's own shapes and pins, which
+  // `finish` checks (layout/finish/fill_exclusion.rs, `over_reserved`).
+  SharedPlateLimit shared_plate = 13;
+}
+
+// The most top plate on one merged bottom plate (`CapacitorLayout.shared_plate`).
+message SharedPlateLimit {
+  // The rule's name, as the PDK's deck reports it: "MIMTM.11".
+  string rule = 1;
+  // The most top plate's area on one piece of bottom plate's metal, in
+  // nm^2: 10,000 um^2, 10000000000.
+  int64 top_plate_area_nm2 = 2;
 }
 
 // A strip inside a MIM capacitor's top plate, along its edge at the start

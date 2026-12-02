@@ -1086,8 +1086,8 @@ fn a_stub_of_a_wide_plate_keeps_the_plates_space_as_an_object() {
     // On gf180mcuD, wide's cell drawn again, filling every layer: an m5
     // plate 12 um square, inset 1 um from the cell's edges, which two m1
     // strips along its bottom and top set, and a 1 um stub of the plate
-    // reaching its left edge. The bound keeps no space on a metal, as every
-    // cell leaves the routing's metals open, and each shape there is an
+    // reaching its left edge. The bound keeps no space on a metal, as the
+    // row reads every cell's own shapes on the routing's metals, each an
     // object of its own: the stub, 1 um wide, of the plate's piece of
     // metal, which is wide, asks MT.2b's space for wide metal, 600 nm
     // (`stacking::own_spaces`), as the decks hold the stub of a wide plate

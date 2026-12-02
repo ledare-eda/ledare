@@ -1337,7 +1337,7 @@ fn a_nested_subcells_blocks_stand_where_the_assembled_cell_has_them_for_finish()
                 ("top.outer.b", "b"),
             ],
         );
-        // Connect the two `mid` pins through m1 (open on `unit`, zero m1 shapes inside `unit`) so
+        // Connect the two `mid` pins through m1 (no m1 shapes inside `unit`) so
         // `finish_ok` passes connectivity and runs production `flatten`.
         let m0 = rect_of(rows_pin(frows, "top.outer.mid.0").rect.as_option());
         let m1 = rect_of(rows_pin(frows, "top.outer.mid.1").rect.as_option());

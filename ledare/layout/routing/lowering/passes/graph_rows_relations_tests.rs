@@ -3075,8 +3075,8 @@ fn scoped_object_orders_take_the_larger_requested_spacing_and_refuse_empty_scope
 
 #[test]
 fn an_order_keeps_nothing_from_an_object_that_stands_for_no_layer() {
-    // A row of cells whose cells leave every layer open has a bound that
-    // stands for none (rows/instances.rs's `bound_layers`): a wire ordered
+    // An object that stands for no layer, as a row of cells' bound of no
+    // layer would (rows/instances.rs's `bound_layers`): a wire ordered
     // right of it may still cross it, where it pins the wire at x = 2100,
     // across the bound; an object of every layer keeps it the graph's
     // largest space to its right.

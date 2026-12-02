@@ -47,6 +47,16 @@ pub struct Block<'a> {
     pub cell: &'a str,
 }
 
+/// A MIM capacitor whose merged bottom plate a rule caps
+/// (`CapacitorLayout.shared_plate`): its top plate's layer, its bottom
+/// plate's, and the rule's name, which a refusal names.
+#[derive(Clone, Copy, Debug)]
+pub struct Plate<'a> {
+    pub plate: &'a str,
+    pub bottom: &'a str,
+    pub rule: &'a str,
+}
+
 /// What `over_reserved` reads of a block: the block, its box in the cell,
 /// the transform that places its cell, its cell's shapes, flat, each its
 /// layer and its rectangle in its cell, and its pins where the cell that
@@ -203,14 +213,15 @@ pub fn unexcluded(
 /// The fill that the extraction leaves out, the dummy diffusion and poly,
 /// and sky130A's `li`, which no parent routes on, stay held. So does the
 /// bottom plate's metal of a MIM capacitor that the block draws, of
-/// `plates`, each a capacitor's top plate's layer and its bottom plate's
-/// (`CapacitorLayout.plate`, `.bottom`), where the block draws a shape of
-/// that top plate's: a parent's metal there within the block, but on its
-/// own shapes and pins, could join two capacitors' bottom plates into one,
-/// which gf180mcuD's MIMTM.11 caps at 10,000 um^2 of top plate, as the
-/// row's bound held it off the block until a parent routed over blocks on
-/// `m1` to `m5` (decisions/layout_library.md, "A block carries its own
-/// fill, ..."). A ring is a width, which a PDK gives of 0 or more; one less
+/// `plates`, the capacitors whose merged bottom plate a rule caps
+/// (`CapacitorLayout.shared_plate`), where the block draws a shape of that
+/// top plate's: a parent's metal there within the block, but on its own
+/// shapes and pins, could join two capacitors' bottom plates into one,
+/// whose top plates' area the rule caps (gf180mcuD's MIMTM.11, 10,000 um^2),
+/// as the row's bound held it off the block until a parent routed over
+/// blocks on `m1` to `m5` (decisions/layout_library.md, "A block carries
+/// its own fill, ..."). A PDK whose rules cap no merged bottom plate, as
+/// sky130A's don't, gives no `plates`. A ring is a width, which a PDK gives of 0 or more; one less
 /// than 0 grows the box, as Python's `Rect.grown` did, which refused one
 /// past 64 bits (`Overflow`).
 pub fn over_reserved(
@@ -218,18 +229,19 @@ pub fn over_reserved(
     placed: &[Reserving<'_>],
     edges: &[(&str, i64)],
     crossed: &[&str],
-    plates: &[(&str, &str)],
+    plates: &[Plate<'_>],
 ) -> Result<Vec<String>, Overflow> {
     let mut problems = Vec::new();
     for instance in placed {
         let block = &instance.block;
         let bbox = instance.bbox;
-        // The bottom plates' metals of the capacitors that the block draws.
-        let bottoms: Vec<&str> = plates
+        // The bottom plates' metals of the capacitors that the block draws,
+        // each with the rule that caps its merged plate.
+        let held: Vec<&Plate<'_>> = plates
             .iter()
-            .filter(|(plate, _)| instance.shapes.iter().any(|(layer, _)| layer == plate))
-            .map(|(_, bottom)| *bottom)
+            .filter(|p| instance.shapes.iter().any(|(layer, _)| *layer == p.plate))
             .collect();
+        let bottoms: Vec<&str> = held.iter().map(|p| p.bottom).collect();
         // The layers where the block's fill holds a parent's shape off it:
         // those that it fills, but the metals that blocks route on, where
         // its fill gives way to the parent's metal, other than its
@@ -276,18 +288,19 @@ pub fn over_reserved(
             if covered_by(&inside, own.get(shape.layer).into_iter().flatten()) {
                 continue;
             }
-            if crossed.contains(&shape.layer) {
+            if let Some(plate) = held.iter().find(|p| p.bottom == shape.layer) {
                 problems.push(format!(
                     "{layer} at {rect} is over {name} ({cell}), whose MIM capacitor's bottom \
                      plate is on {layer}: within the block a parent's {layer} stands only on \
                      its own shapes and pins, as there it could join that plate to other \
-                     metal of the plate's, another capacitor's plate among it, into one, which \
-                     the decks cap (gf180mcuD's MIMTM.11): land on the block's pins from \
-                     another layer, or route beside the block",
+                     metal of the plate's, another capacitor's plate among it, into one, \
+                     whose top plates' area the decks cap ({rule}): land on the block's pins \
+                     from another layer, or route beside the block",
                     layer = shape.layer,
                     rect = shape.rect,
                     name = block.name,
                     cell = block.cell,
+                    rule = plate.rule,
                 ));
                 continue;
             }
