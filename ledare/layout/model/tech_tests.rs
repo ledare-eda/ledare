@@ -192,7 +192,8 @@ fn a_descriptor_on_which_a_via_or_a_reader_would_go_wrong_unsaid_is_refused() {
             }
         }
     };
-    assert_eq!(refused(&head(true)), None);
+    let headed = sky130_varied(&head(true)).expect("a resistor's head");
+    assert_eq!(headed.conductors(), ["li", "m1", "m2", "m3", "m4", "m5"]);
     assert!(
         refused(&head(false))
             .is_some_and(|e| e.to_string().contains("contact joins reshead from below"))
@@ -212,8 +213,25 @@ fn a_descriptor_on_which_a_via_or_a_reader_would_go_wrong_unsaid_is_refused() {
     assert_eq!(
         refused(&|pdk| cut_named(pdk, "via2").below.push("m1".into())),
         Some(Error::Rules(
-            "sky130A's cuts join m1 up to both m2 and m3: its conductors must make one chain, \
-             each joined by its cuts to the next one up alone"
+            "sky130A's cuts join m1 up to both m2 and m3: a layer's cuts must join it up to one \
+             layer alone, as a via's cuts are found from its lower layer and the conductors \
+             make one chain"
+                .into()
+        ))
+    );
+    // Nor a layer that is no conductor: a via from the plate up to m4
+    // would take via4 or capm_via by their order.
+    assert!(
+        refused(&|pdk| cut_named(pdk, "via4").below.push("capm".into()))
+            .is_some_and(|e| e.to_string().contains("cuts join capm up to both"))
+    );
+    // Metals out of the conductors' order: a via from m1 up to m3, which
+    // crosses m2, would reach m1 and m3 alone by the metals.
+    assert_eq!(
+        refused(&|pdk| pdk.layout.get_or_insert_default().metals.swap(1, 2)),
+        Some(Error::Rules(
+            "sky130A's metals, m1, m3, m2, m4, m5, aren't its conductors one after another, li, \
+             m1, m2, m3, m4, m5: the routing reads the layers between two metals from them"
                 .into()
         ))
     );
@@ -243,6 +261,22 @@ fn a_descriptor_on_which_a_via_or_a_reader_would_go_wrong_unsaid_is_refused() {
         "in one chain, each to the next one up: \
                  they loop back to m1"
     )));
+    // Two layers that cuts join up to each other alone, beside the chain
+    // from li up.
+    let apart = |pdk: &mut Pdk| {
+        for (name, below, above) in [("xy", "mx", "my"), ("yx", "my", "mx")] {
+            cuts(pdk).push(pdk_rust_proto::ledare::Cut {
+                name: name.into(),
+                below: vec![below.into()],
+                above: above.into(),
+                ..Default::default()
+            });
+        }
+    };
+    assert!(refused(&apart).is_some_and(|e| {
+        e.to_string()
+            .ends_with("my, mx stand off the chain from li up")
+    }));
     let routing = ["via1", "via2", "via3", "via4", "back"];
     assert!(
         refused(&|pdk| {
