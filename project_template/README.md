@@ -50,14 +50,12 @@ its cache and stops its Bazel server).
 
 ### Set up the project directory
 
-Create a new directory, download the project template (this directory), and
-initialize a Git repository:
+In an empty project directory of your choosing, download the project template
+(this directory):
 
 ```sh
-mkdir my-ledare-project && cd my-ledare-project
 curl -fsSL https://github.com/ledare-eda/ledare/archive/refs/heads/main.tar.gz | \
     tar -xzf - --strip-components=2 ledare-main/project_template
-git init
 ```
 
 Pin `MODULE.bazel` to the commit that Ledare's `main` branch currently points to
