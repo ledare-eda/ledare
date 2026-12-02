@@ -13,7 +13,8 @@ says what it is:
 
 - *reported*: that project's own run, at its pinned Ledare `80355afd2`. Its
   readings action is main's. Its transients stored from time 0, as main's no
-  longer do where the deck compiler can store the measured period alone
+  longer do where the deck compiler can store the measured period alone, from
+  two of its greatest steps before the period
   ([the decision](../internal/decisions/netlists_and_simulation.md)).
 - *measured*: measured on that project's machine on 2026-12-02, at the same pin.
 - *documented*: from Bazel's or arrow-rs's documentation or source, not tried.
@@ -36,9 +37,10 @@ one column for each vector, float64, uncompressed, written a range of points at
 a time and read through a memory map. A check's readings of an activity's period
 name the plot's rows and hold no waveform. Protobuf keeps everything else.
 
-- **Pools.** A pool stores one entry for the conditions that differ only in
-  their passive corner, where its bench places no PDK passive, and the entry
-  says which conditions it stands for. This needs no new format.
+- **Pools.** A pool plans, simulates and writes one entry for the conditions
+  that differ only in their passive corner, where its bench places no PDK
+  passive. Its readings still hold a reading for every condition; those of a
+  group name the one that holds the values. This needs no new format.
 - **Readings.** A check's `*_readings.binpb` keeps what the spec declares, the
   use, the block under test, the DC states' values and the errors. An activity's
   reading names rows of its result's plot, which the check's report maps.
@@ -63,17 +65,19 @@ The figures of the slice, from which the rest is calculated:
 - **The readings hold the same waveform many times.** A testbench without a PDK
   passive compiles to the same deck at every passive corner, so the slice's pool
   has 75 entries and 15 results. The readings action reads each result five
-  times and writes each period five times. Each kind's readings then go to three
-  checks' files. So one simulated period is on disk fifteen times.
+  times and writes each period five times. Each period's currents then go to
+  three checks' files, and so do its voltages. So a simulated period's currents,
+  and its voltages, are on disk fifteen times, and its channels five times.
 - **The memory followed from that.** The readings action kept every entry's
   encoded reading until it had read every pool. If the solver's steps were even,
   a period is 276,600 × 8/18, about 122,900 times. An entry's readings are a
   time and four values a MOSFET for its currents, the same for its voltages, and
   a time and three values a MOSFET for its channels: 377, 377 and 283 series.
   Over 75 entries that is 76.5 GB (*calculated*). The process was killed at 52
-  GB (*reported*), before it had read both pools. On a smaller pool of the same
-  shape the same sum gives 37.4 MB (*calculated*), and the files' distinct
-  sequences are 37.6 MB (*measured*).
+  GB (*reported*), before it had read both pools. A smaller pool of the same
+  shape, 75 entries of 10 devices and about 552 times a period, has 41, 41 and
+  31 series, which gives 37.4 MB by the same sum (*calculated*), and its files'
+  distinct sequences are 37.6 MB (*measured*).
 - **The disk would have followed.** Three files hold the currents, three the
   voltages and one the channels: 187.7 GB of readings (*calculated*), from 26.9
   GB of results in the electromigration check's pool (15 of 1.79 GB,
@@ -185,18 +189,29 @@ still reads and builds readings in process (`ledare/signoff/readings.py`,
 
 `catalog` in `ledare/signoff/measure/em_plan.rs`, and the hot carrier check's in
 `channels_plan.rs`, make one entry for each bench at each condition, named by
-its position, `bench/<n>`. The pool's identity is a hash of the files that it is
-planned of. The merge tool keeps one request for each distinct digest, and may
-make one session of several requests. Nothing in the plan or the readings says
-that two entries read the same result.
+its position, `bench/<n>`. A use's conditions are listed with the passive corner
+outside the supply (`ledare/signoff/measure/hooks.rs`), so the conditions that
+differ only in their passive corner aren't next to each other. The pool's
+identity is a hash of the files that it is planned of, and a plan is held to it
+and to the set of its entries' names (`validate` in `prepared.rs`). The merge
+tool keeps one request for each distinct digest, and may make one session of
+several requests. Nothing in the plan or the readings says that two entries read
+the same result.
 
-The deck compiler is why the slice's five passive corners give one deck: for a
-package that places no PDK passive (`pdk_passives`),
+What the readings action decides in the pool's order, as it reads
+(`pool_readings.rs`): a sequence keeps the first reading that failed and no
+other; the check that nothing is at one condition twice is made before a failed
+reading is reported, and of the pool of channels as each entry comes; and the
+checks that read the DC states alone take an activity's failure as theirs.
+
+The deck compiler is why the slice's five passive corners give one deck. It
+first finds the condition's own corner and passive corner in the PDK, and
+refuses one that the PDK lacks. Then, for a package that places no PDK passive
+(`pdk_passives`, which takes external SPICE as one that may),
 `ledare/sim/compile/deck.rs` takes the typical passive corner's sections of the
-models, whatever the condition's passive corner. It decides that of the package
-that it is given: an activity's metered copy of the testbench; and, of a DC
-state, first the testbench and then a package built of the block's devices at
-the voltages that the first stage found.
+models. It decides that of the package that it is given: an activity's metered
+copy of the testbench; and, of a DC state, first the testbench and then a
+package built of the block's devices at the voltages that the first stage found.
 
 What else of a condition a deck leaves unread doesn't make two conditions alike
 for a check. A bench whose sources are fixed gives one deck at two supplies, but
@@ -214,62 +229,80 @@ not a reading of each.
 
 ### A pool's entries
 
-A pool stores one entry for the conditions that differ only in their passive
-corner, where the passive corner changes nothing. Within a group the corner, the
+A pool keeps its entries, one for each bench at each condition of the use, in
+today's order: its *logical* entries. What changes is that the logical entries
+of a group share one *stored* entry, which alone is planned, simulated and
+written. A group is the conditions that differ only in their passive corner,
+where the passive corner changes nothing. Within a group the corner, the
 temperature and the supply are the same; nothing else of a condition is grouped
 by this step.
 
 What makes the passive corner change nothing, each stated in the code and held
 by a test:
 
-- **The decks.** Every package that the entry's stages submit places no PDK
-  passive, by the compiler's own test: an activity's metered testbench, with the
-  hot carrier pool's saves; a DC state's testbench, and its second stage's
-  package of the block's devices. Where step 1 can't show it of both stages of a
-  DC state's bench, DC states' entries stay as they are.
-- **The hooks.** What a spec's hooks read of a condition has no passive corner,
-  so a bench, its transient, its period's start and stop and its steered inputs
-  are the same across a group.
+- **The decks.** Every package that the entry's stages submit passes the
+  compiler's own test of placing no PDK passive: an activity's metered
+  testbench, with the hot carrier pool's saves; a DC state's testbench, and its
+  second stage's package of the block's devices. Every condition of the group is
+  still held to the PDK as the compiler holds it, so a passive corner that the
+  PDK lacks is refused as today. Where step 1 can't show the test of both stages
+  of a DC state's bench, DC states' entries stay as they are.
+- **The hooks.** What a spec's hooks read of a condition has no passive corner
+  (`ledare/spec/runner/scope.rs`), so a bench, its transient, its period's start
+  and stop and its steered inputs are the same across a group.
 - **The checks.** None of the nine checks that read the pool has a limit, a
-  supply or a choice of conditions that depends on the passive corner.
+  supply or a choice of conditions that depends on the passive corner: the
+  current limits are chosen by the temperature, the voltage check's by the
+  supply, the well check's conditions by the supply's scale.
 - **The reading.** The devices' placement in the bench and what a session is to
   read back of its stress are the same across a group.
 
-The catalogs keep, of each group, the first condition in the use's order, and
-give its entry the others as the conditions that it stands for.
+How the two kinds of entry are kept apart:
 
-- **The plan and the readings agree on the groups.** The planners and the
-  readings action make their entries with the same function, entries are named
-  by their position among the stored ones, and the pool's identity gains the
-  grouping's version, so that a plan of entries made the old way is refused and
-  not bound.
-- **The fixtures' `--max-conditions`** counts the use's conditions, before they
-  are grouped.
-- **`Reading` gains `stands_for`,** the descriptions of the other conditions. A
-  check's readings still hold every condition of the use (`Use.conditions`), to
-  which each check holds its own (`held_conditions`).
+- **The planners plan the stored entries.** A group's stored entry is that of
+  its first condition in the use's order. Stored entries are named by their
+  position among the stored ones.
+- **The plan is bound to the catalog that made it.** The pool's identity gains
+  the grouping's version and covers the ordered logical catalog and what the
+  groups are made of, the fixtures' `--max-conditions` among it, which counts
+  the use's conditions before they are grouped. A plan of entries made the old
+  way, or of another catalog, is refused and not bound.
+- **The readings action walks the logical entries, in today's order.** It reads
+  a stored entry's result where the walk first reaches one of its logical
+  entries, which is the stored entry's own, and gives the group's later ones the
+  same reading. What it decides in the pool's order it decides of the logical
+  entries: which reading failed first, that nothing is at one condition twice,
+  in both pools, and an activity's failure that the checks of the DC states
+  alone take. Where a failure's words name an entry, they name the logical one,
+  as today.
+- **The readings hold a reading for every logical entry, in today's order.** A
+  `Reading` whose values are an earlier one's of its field holds, in place of
+  them, that one's position (`same_as`). A check's readings still hold every
+  condition of the use (`Use.conditions`), to which each check holds its own
+  (`held_conditions`).
 - **A report sees what it sees today.** The readings' decoders
   (`ledare/signoff/readings.rs`, the channels' in `hot_carriers/channels.rs`,
-  and the Python's while it stays) give a report an entry for every condition,
-  in today's order, those of a group sharing the stored entry's values. No
-  report's code changes, so its order, its ties, its counts and which error it
-  reports first are today's, and its words and its tables are the same bytes. A
-  report still computes at every condition; computing once for a group is a
-  later change, a check at a time.
-- **Nothing is at one condition twice.** Both checks of it, `once` and the pool
-  of channels' own, count a stored entry's condition and those that it stands
-  for.
+  and the Python's while it stays) give a report every logical entry, those of a
+  group sharing the stored one's values. No report's code changes, so its order,
+  its ties, its counts and which error it reports first are today's, the hot
+  carrier check's frontier and the condition that it names among them, and its
+  words and its tables are the same bytes. A report still computes at every
+  condition; computing once for a group is a later change, a check at a time.
 - **A parent's children and the recordings** keep what they hold: which child a
-  finding is in, and each recorded reading, compared by the conditions that it
-  stands for too.
+  finding is in; and a recording is compared with the readings as the decoders
+  give them, every logical entry, exactly on x86 and within its tolerance
+  elsewhere, as today.
 - **No simulation reruns.** The requests that the merge tool writes, of every
   stage and with either models, the requests of sessions of several among them,
-  are the same bytes as before, which step 1's gate holds on every pool of the
-  repository. Every pool is planned again.
+  are the same bytes at the same paths as before. With the solver's wiring, the
+  kernel, the models and the execution's configuration unchanged, as step 1
+  leaves them, that is every solver action's key. Step 1's gate holds it on
+  every pool of the repository, and that a rebuild after it runs no
+  `LedareSimulate` action. Every pool is planned again.
 
-For the slice: 15 stored entries in each pool, not 75. In today's formats that
-alone makes its readings a fifth, 37.5 GB where they would have been 187.7 GB
-(*calculated*), and the readings action reads each result once.
+For the slice: 15 stored entries in each pool, of 75 logical ones. In today's
+formats that alone makes its readings a fifth, 37.5 GB where they would have
+been 187.7 GB (*calculated*), and the readings action reads each result once.
 
 ### The file
 
@@ -281,10 +314,10 @@ that the part of Arrow that Ledare depends on is small:
 - Buffers are aligned to 64 bytes, stated in the writer's options and not left
   to the library's default, and the reader requires the alignment.
 - **A plot's vectors are its columns, each of them, in its order.** A field's
-  metadata holds the vector's name as ngspice wrote it, its kind (`voltage`,
-  `current`, `time`, `frequency`), and, of a complex plot, which part it is. A
-  reader finds a vector by that metadata. A name that a plot repeats is its last
-  vector's, as today. The schema's metadata holds the plot's name and the
+  metadata holds the vector's name and its kind as ngspice wrote them, and, of a
+  complex plot, which part it is. A reader finds a vector by that metadata, by
+  its position, or by its name: the first of that name or the last, as each
+  reader does today. The schema's metadata holds the plot's name and the
   format's version.
 - A complex plot (an AC analysis) has two columns for each vector, its real and
   its imaginary parts. [Decision 3](#decisions-for-the-lead).
@@ -341,14 +374,19 @@ date nor its command, so nothing is left to normalize.
 - **`Results` gives a reader a session's files,** and a reader opens the plot
   that it reads. Its cache of decoded results goes: a mapped file read twice is
   read from the page cache.
-- **Every reader reads what it read.** The vectors' order, their kinds and the
-  lookup of a repeated name are today's; the operating point view's direct
-  reading, its noise totals and its mark of a failed capture are among the
-  readers that change.
+- **Every reader reads what it read.** The vectors' order and their kinds are
+  today's. A name that a plot repeats is its last vector's to the runner's
+  decoder and to sign-off, and its first's to `raw_plot`'s `real`, by which the
+  operating point reader finds a noise total and the curves their x axis; the
+  curves take the other vectors by their position. Each keeps its own, and a
+  test holds both. The operating point view's direct reading and its mark of a
+  failed capture are among the readers that change.
 - **The Python that stays carries a result's place, not its bytes.**
-  `kernel.py`'s `execute`, `sessions.py` and `decode.py` are ported. `stages.py`
-  and `session_cache.py` get the least that keeps them working until the sweeps
-  proposal deletes them.
+  `kernel.py`'s `execute` removes its session's directory as it returns today.
+  It comes to write a result where its caller says, which the caller keeps until
+  it has decoded it. `sessions.py` and `decode.py` are ported to that.
+  `stages.py` and `session_cache.py` get the least that keeps them working until
+  the sweeps proposal deletes them.
 - **The kernel gains a writer and no reader.** The decision that keeps plot
   reading out of the kernel's package holds: `waveforms`' reader is a crate
   apart from its writer, so that an edit of the reader reruns no simulation. The
@@ -359,30 +397,42 @@ date nor its command, so nothing is left to normalize.
 ### Readings
 
 A check's readings file stays a `PoolReadings`. An activity's reading names its
-result's own rows and holds no waveform: `Reading.measured` gains a third case
-beside `Held` and `Cycled`, `Stored`, which holds
+result's own rows and holds no waveform: `Reading.measured` gains a case beside
+`Held` and `Cycled`, `Stored`, which holds
 
 - **the plot,** as the readings action found it after it bound the entry and
   held its session to its read-back: which of the pool's results directories,
   the session's file, which is a session of several's where the merge made one,
   and the plot in it;
-- **the rows:** the first row after the period's start. A period is every row
-  from there to the plot's end, as today. The readings action refuses a plot
-  whose times don't increase, so that those rows are one range;
+- **the rows.** The time is the plot's first vector, as `Analysis::x` takes it
+  today. A period is the value at its start and every row whose time is after
+  its start, to the plot's end, once its stop is found within the transient by
+  today's tolerance. Where the times never decrease, which lets a time repeat,
+  those rows are one range, and `Stored` holds its first row;
 - **each series,** in today's order of devices and terminals, as a recipe over
   the plot's columns: a current or a voltage is a column; a channel's current is
   its drain current's column, a magnitude, signed at each row by its drain's
   column less its source's;
 - **the first point:** the period's start, and each series' value there,
-  interpolated of the series as the recipe gives it, as today.
+  interpolated of the series as the recipe gives it, as today, which at a time
+  that repeats is the last row's of that time.
 
-A report's reading goes through the decoders that it uses today, which give it a
-series of a `Stored` or of a `Cycled` alike. `Cycled` stays: the fixtures'
-recordings hold a period in the recording itself, so that a fixture's inputs are
-the same bytes on every CPU, and the recorder writes a `Cycled` of what a
-`Stored` names.
+A plot whose times decrease somewhere keeps today's reading: the readings action
+writes its period as a `Cycled`, chosen row by row as `period` chooses. So
+nothing that reads today is refused.
 
-- **The readings action copies no waveform,** and its spool files go.
+A report's reading goes through the paths that it uses today, which give it a
+series of a `Stored` or of a `Cycled` alike: the devices' currents and voltages
+of `ledare/signoff/readings.rs`, and the channels of `hot_carriers/channels.rs`.
+`Cycled` stays too for the fixtures' recordings, which hold a period in the
+recording itself, so that a fixture's inputs are the same bytes on every CPU.
+The recorder writes a `Cycled` of what a `Stored` names, and it and the test
+that holds the recordings are given the results that the readings name.
+
+- **The readings action copies no waveform,** and its spool files go. It still
+  finds what reading a period finds today, a vector that the plot lacks or a
+  period outside its transient, from the plot's columns and its times, and
+  records it as today, for the checks that read the DC states alone too.
 - **A report opens only the plots that its readings name,** so it reads no
   result that wasn't held to its read-back.
 - **A report's action takes whole directories of results.** Bazel gives an
@@ -394,10 +444,12 @@ the same bytes on every CPU, and the recorder writes a `Cycled` of what a
   read the DC states alone, none. Its key then holds every session, plot and
   text output in them, and it reruns when any of them changes, whether or not
   its readings name it.
-- **Mapping doesn't bound what a check keeps.** A report reads a series a batch
-  at a time and allocates no more than a series to read one. What its check
-  keeps of them is the check's: the hot carrier check gathers the points that
-  qualify across periods before it sorts them.
+- **A report borrows a series from the map.** It reads a series a batch at a
+  time, and allocates one only where it computes one, as a channel's current.
+  The hot carrier check holds today every period's times, current and voltages
+  of a device before it finds its frontier; it comes to borrow them, so that
+  what it allocates of waveforms doesn't grow with the periods. The points that
+  qualify, which it gathers and sorts, stay the check's own.
 - **Where a reading fails,** the readings record the error as today and name no
   plot.
 
@@ -424,7 +476,8 @@ that it changes ([below](#what-it-changes-of-the-decisions)).
 1. **A pool's entries.** In today's formats, with nothing of Arrow, so it can
    land while step 0 runs. Plans every pool again and reruns every pool's
    readings and reports; reruns no simulation. The Python that reads and builds
-   readings in process is carried with it while it stays.
+   readings in process, and the fixtures' generators and recordings, are carried
+   with it while they stay.
 2. **The `waveforms` crate:** writer, reader, the limits above checked on
    reading, tests against `raw_testing.py`'s oracle, and a test that holds the
    bytes of a small file, so that an upgrade that moves them is seen. Nothing
@@ -432,10 +485,11 @@ that it changes ([below](#what-it-changes-of-the-decisions)).
 3. **Results.** The kernel writes a session's protobuf and plots; every reader
    of [Its readers](#its-readers) reads them, in the same change, the readings
    action among them, which still writes each period into its readings. It
-   reruns every simulation of every block. It lands on the sweeps proposal's
-   step 2, which rewrites the same solver wiring and reruns every simulation
-   too: right after it, or on the same train, so that the reruns are paid
-   together ([Decision 6](#decisions-for-the-lead)).
+   reruns every simulation of every block. It is written on the sweeps
+   proposal's step 2, which rewrites the same solver wiring and reruns every
+   simulation too. Tested and merged together, the two share one rerun; merged
+   after it, step 3 takes one of its own, which
+   [Decision 6](#decisions-for-the-lead) allows.
 4. **Readings name a result's rows.** `Stored`; the reports take the results and
    read through the map; the readings action's spool files go. Reruns every
    pool's readings and the reports of the checks that read activities; reruns no
@@ -443,14 +497,15 @@ that it changes ([below](#what-it-changes-of-the-decisions)).
 
 ## Acceptance
 
-- **Step 1.** Every check's report and sign-off table is the same bytes as
-  before, on every block of this repository. Every pool's merged requests, of
-  every stage and with either models, are the same bytes, so no simulation
-  reruns. A fixture pool of a bench without a PDK passive, at a use with several
-  passive corners, stores one entry for them; a bench with one, and conditions
-  that differ in their supply, store an entry each. A difference in a report
-  that is no more than which of several conditions of one group a finding names
-  is accepted and stated; any other is not.
+- **Step 1.** Every check's readings as the decoders give them, every report and
+  every sign-off table are the same bytes as before, on every block of this
+  repository, and so are the words of a pool that fails to bind or to read, on
+  the fixtures that fail. Every pool's merged requests, of every stage and with
+  either models, are the same bytes at the same paths, and a rebuild runs no
+  `LedareSimulate` action. A fixture pool of a bench without a PDK passive, at a
+  use with several passive corners, stores one entry for them; a bench with one,
+  and conditions that differ in their supply, store an entry each; and a plan of
+  another catalog is refused.
 - **Step 3.** Every measurement's value, every reading and every report is the
   same bytes as before. The Arrow files hold ngspice's values bit for bit, for
   Op, Dc, Ac, Tran and Noise, signed zeros, infinities and NaNs among them, with
@@ -459,10 +514,12 @@ that it changes ([below](#what-it-changes-of-the-decisions)).
   plot of the prototype's size is within a stated bound of its memory on a small
   one, measured and recorded.
 - **Step 4.** Every check's report and sign-off table is the same bytes as
-  before, and a pool's readings hold no waveform. The readings action allocates
-  no waveform, and a report's allocations for reading don't grow with the
-  periods that it reads, measured by what each allocates, as resident memory
-  counts the pages that it maps, and recorded beside the rules' declared memory.
+  before, and a pool's readings hold no waveform but of a plot whose times
+  decrease. The readings action allocates no waveform, and what a report
+  allocates of waveforms doesn't grow with the periods that it reads, the hot
+  carrier check's among them, measured by what each allocates, as resident
+  memory counts the pages that it maps, and recorded beside the rules' declared
+  memory.
 - **Steps 2 to 4.** `kernel_closure_test` lists what entered, and the
   pinned-bytes test of step 2 passes.
 
@@ -551,10 +608,10 @@ that it changes ([below](#what-it-changes-of-the-decisions)).
    *Decided on 2026-12-02:* a rerun for this alone is to be avoided where it can
    be; a target, not a requirement. *On 2026-12-03:* step 3 may take a rerun of
    its own. The sweeps proposal's step 2 reruns every solver session and
-   rewrites the same wiring, so step 3 lands on it, right after it or on the
-   same train. Not proposed: an action after the kernel's that writes a result's
-   Arrow files from its protobuf, which reruns no simulation and holds every
-   result on disk twice.
+   rewrites the same wiring, so step 3 is written on it: merged with it, they
+   share a rerun; merged after it, step 3 takes its own. Not proposed: an action
+   after the kernel's that writes a result's Arrow files from its protobuf,
+   which reruns no simulation and holds every result on disk twice.
 7. **Whether the readings get waveform files of their own before the results are
    Arrow files.** The readings action would copy each period into three files
    that the pool's checks share, 15.3 GB for the slice (*calculated*), until
