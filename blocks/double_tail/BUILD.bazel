@@ -117,7 +117,7 @@ ledare_block(
 filegroup(
     name = "double_tail_diagram",
     srcs = ["double_tail.stk"],
-    visibility = ["//framework_tests/private:__subpackages__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 # The arguments of a test or tool that draws the diagram in its process,
@@ -140,6 +140,42 @@ _DIAGRAM_DATA = [
     "//ledare/layout/stick:stick_expand",
     "//ledare/layout/stick/frontend:pdk_descriptors",
 ]
+
+# The cells that its layout actions drew from its diagram, a pin of each
+# port on both PDKs, and its diagram drawn in the test's process: without
+# the dummy switches, at the single cuts that it states then, and the
+# dummy switches at ratios of their own (double_tail_layout_test.py). The
+# tests of Ledare on the diagram are //framework_tests/private:double_tail_stick_test.
+# Medium: it took 22.4 s in a run of 4,224 tests at 16 jobs, other builds
+# alongside (2026-11-22).
+py_test(
+    name = "double_tail_layout_test",
+    size = "medium",
+    srcs = ["double_tail_layout_test.py"],
+    args = [
+        "--cells=%s=$(rlocationpath :double_tail_%s_cells.binpb)" % (pdk, pdk)
+        for pdk in _PARAMETERS_FILES
+    ] + _DIAGRAM_ARGUMENTS + ["--draw=$(rlocationpath //ledare/layout/draw:draw)"],
+    data = [
+        ":double_tail_%s_cells.binpb" % pdk
+        for pdk in _PARAMETERS_FILES
+    ] + _DIAGRAM_DATA + ["//ledare/layout/draw"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":double_tail",
+        ":double_tail_parameters",
+        ":double_tail_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout/drawers:diagram_drawer",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "@rules_python//python/runfiles",
+    ],
+)
 
 # The nets whose connections keep one cut at the procedural layout's
 # routes, each with what a second cut would cost there, measured
@@ -244,7 +280,7 @@ ledare_block(
 filegroup(
     name = "double_tail_procedural_script",
     srcs = ["double_tail.stk.star"],
-    visibility = ["//framework_tests/private:__subpackages__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 # The arguments of a test or tool that draws the procedural layout in its
@@ -261,6 +297,72 @@ _SCRIPT_DATA = [
     ":double_tail_procedural_parameters_descriptors",
     "//ledare/layout/procedural:script_layout",
 ]
+
+# What the block's `LedareScriptLayout` action wrote on each PDK, for a test
+# that reads the build's host outputs: `--layout-script <pdk>` and the
+# files of `double_tail_procedural_<pdk>_layout_script`.
+_LAYOUT_SCRIPT_ARGUMENTS = [
+    arg
+    for pdk in _PARAMETERS_FILES
+    for arg in (
+        "--layout-script",
+        pdk,
+        "$(rlocationpaths :double_tail_procedural_%s_layout_script)" % pdk,
+    )
+]
+
+_LAYOUT_SCRIPT_DATA = [
+    ":double_tail_procedural_%s_layout_script" % pdk
+    for pdk in _PARAMETERS_FILES
+]
+
+# The cells that the procedural layout's actions drew place the rows that
+# the pictures route, as the double tail's actions drew them; the host's
+# run in the test's process writes what its actions wrote, byte for byte;
+# and the procedural layout draws mirror images but for its crossing, its
+# graph the host's: that it draws the same whatever its objects are called
+# is //framework_tests/private:double_tail_procedural_test's. Medium: it lowers the
+# script three times on each PDK in its process, through `ScriptLayout`,
+# as the authored construction's test lowered it, which took 15 to 30 s at
+# a low load and timed out at small's 60 s in a `bazel test //...` that
+# started at a load average of 30 (2026-11-01). See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
+py_test(
+    name = "double_tail_procedural_layout_test",
+    size = "medium",
+    srcs = ["double_tail_procedural_layout_test.py"],
+    args = _SCRIPT_ARGUMENTS + [
+        "--%s=%s:%s=$(rlocationpath :%s_%s_%s.binpb)" % (kind, block, pdk, block, pdk, kind)
+        for block in ("double_tail", "double_tail_procedural")
+        for pdk in _PARAMETERS_FILES
+        for kind in ("cells", "circuit")
+    ] + _LAYOUT_SCRIPT_ARGUMENTS + ["--draw=$(rlocationpath //ledare/layout/draw:draw)"],
+    data = _SCRIPT_DATA + _LAYOUT_SCRIPT_DATA + [
+        ":%s_%s_%s.binpb" % (block, pdk, kind)
+        for block in ("double_tail", "double_tail_procedural")
+        for pdk in _PARAMETERS_FILES
+        for kind in ("cells", "circuit")
+    ] + ["//ledare/layout/draw"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":double_tail",
+        ":double_tail_procedural_parameters",
+        ":double_tail_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout/drawers:script_drawer",
+        "//ledare/layout/procedural:script",
+        "//ledare/layout/routing:graph_py_pb2",
+        "//ledare/layout/routing:inspection",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "@rules_python//python/runfiles",
+    ],
+)
 
 # Keep the focused extracted-coupling regression alongside the full spec:
 # the spec of data's coupling test, run in process on the extracted block.

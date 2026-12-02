@@ -54,9 +54,9 @@ Its stick diagram states the width of `vdd`'s and `vvdd`'s wires, and the rail's
   actions draw, with no Python of the block's: the switch's fingers in two rows
   either side of the tap of their n-well, with a well tap beyond each and the
   substrate's tie above them (see [Layout](#layout)).
-  `//framework_tests/private/block_layouts:power_switch_layout_test` checks the
-  cells that its layout actions drew, their substrate tie and pins, and its
-  diagram's widths and refusals at parameters that no target declares.
+- `power_switch_layout_test.py`: the cells that its layout actions drew, their
+  substrate tie and pins, and its diagram's widths and refusals at parameters
+  that no target declares.
 - `requirements/`: what a use requires on each PDK, which the spec reads: the
   domain's current and the limits on the drop, the current while off, the gate's
   energy and the area (`PowerSwitchRequirements`), with where each comes from.

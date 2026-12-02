@@ -6,6 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:internal.bzl", "INTERNAL_BLOCKS")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/layout/rows:dependencies.bzl", "rows_dependencies")
 load("//ledare/pdk:pdks.bzl", "PDKS")
@@ -27,6 +28,8 @@ package(
 
 package_group(
     name = "users",
+    # And the blocks whose tests draw a block in their process
+    # (//ledare:internal.bzl, INTERNAL_BLOCKS).
     packages = [
         "-//ledare/layout/devices/...",
         "-//ledare/layout/gds/...",
@@ -36,7 +39,7 @@ package_group(
         "//ledare/...",
         "//scratch/...",
         "//tools/format",
-    ],
+    ] + INTERNAL_BLOCKS,
 )
 
 # The guard's test, which rows/taps/' runs too (dependencies.bzl).

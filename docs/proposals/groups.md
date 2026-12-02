@@ -980,9 +980,8 @@ cases; the API need not add a special routing or packing rule for every block.
 ### DAC requirements for steps 6 to 8
 
 The [DAC's layout findings](../../blocks/current_dac/README.md#layout-findings)
-and
-[independent channel test](../../framework_tests/private/block_layouts/current_dac_test.py)
-add these implementation and test requirements to the remaining steps:
+and [independent channel test](../../blocks/current_dac/current_dac_test.py) add
+these implementation and test requirements to the remaining steps:
 
 - **Step 6, claims from channels.** Count every member's actual channels against
   its schematic fingers times multiplier, retaining the weighted ratios; the

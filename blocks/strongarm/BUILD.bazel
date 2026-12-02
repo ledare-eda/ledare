@@ -24,6 +24,22 @@ _PARAMETERS_FILES = {
     "sky130A": "parameters/sky130A.txtpb",
 }
 
+py_test(
+    name = "strongarm_intents_test",
+    size = "small",
+    srcs = ["strongarm_intents_test.py"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":strongarm",
+        ":strongarm_parameters",
+        ":strongarm_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/signoff/symmetry:symmetry_program",
+    ],
+)
+
 proto_library(
     name = "strongarm_proto",
     srcs = ["strongarm.proto"],
@@ -380,7 +396,59 @@ py_test(
 filegroup(
     name = "strongarm_diagram",
     srcs = ["strongarm.stk"],
-    visibility = ["//framework_tests/private:__subpackages__"],
+    visibility = ["//framework_tests/private:__pkg__"],
+)
+
+# The cells that the block's and the four tracks' layout actions drew from
+# the stick diagram, on both PDKs: each port's pins, the inputs' where the
+# parameters state, the rails to the left and right edges, the two
+# crossings' cells alike in width and in their pins but the outputs'; and a
+# crossing that the diagram doesn't draw refused by its front end, drawn in
+# the test's process. The
+# tests of Ledare on the diagram are //framework_tests/private:strongarm_stick_test.
+py_test(
+    name = "strongarm_layout_test",
+    size = "small",
+    srcs = ["strongarm_layout_test.py"],
+    args = [
+        "--cells=gf180mcuD:strongarm:$(rlocationpath :strongarm_gf180mcuD_cells.binpb)",
+        "--cells=sky130A:strongarm:$(rlocationpath :strongarm_sky130A_cells.binpb)",
+        "--cells=gf180mcuD:strongarm_four_tracks:$(rlocationpath :strongarm_four_tracks_gf180mcuD_cells.binpb)",
+        "--cells=sky130A:strongarm_four_tracks:$(rlocationpath :strongarm_four_tracks_sky130A_cells.binpb)",
+        "--diagram=$(rlocationpath strongarm.stk)",
+        "--descriptors=$(rlocationpath :strongarm_parameters_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "--draw=$(rlocationpath //ledare/layout/draw:draw)",
+    ],
+    data = [
+        "strongarm.stk",
+        ":strongarm_four_tracks_gf180mcuD_cells.binpb",
+        ":strongarm_four_tracks_sky130A_cells.binpb",
+        ":strongarm_gf180mcuD_cells.binpb",
+        ":strongarm_parameters_descriptors",
+        ":strongarm_sky130A_cells.binpb",
+        "//ledare/layout/draw",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":strongarm",
+        ":strongarm_parameters",
+        ":strongarm_py_pb2",
+        "//ledare:units",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout/drawers:diagram_drawer",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 # Opposite-history reset regression, of the decisions' call of the bench's

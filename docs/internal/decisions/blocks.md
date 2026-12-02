@@ -50,14 +50,15 @@ MODULE.bazel, and this repository's `.bazelrc` carries both:
 A tool takes the caller's target patterns (above). A mechanism that Ledare needs
 of a package, as that no block may use a sweep's variants, is a property of the
 targets that the package declares, not of its path. No change adds a name of
-this repository's packages to Ledare; those that Ledare has (`INTERNAL` in
-ledare/internal.bzl, `_UNFINISHED_USERS` in ledare.bzl, and visibility lists
-that name `//scratch/...`) are for this repository's own packages, and go as
-Ledare is packaged as a module. *Rejected:* a convention required of every user,
-as a `scratch/` package that Ledare treats otherwise (a project's layout is its
-own, and a requirement that only this repository meets fails every other's
-build, or holds a check there to nothing); and a result that depends on an
-optional setting, which a project without it would get otherwise, silently.
+this repository's packages to Ledare; those that Ledare has (`INTERNAL` and
+`INTERNAL_BLOCKS` in ledare/internal.bzl, `_UNFINISHED_USERS` in ledare.bzl, and
+visibility lists that name `//scratch/...`) are for this repository's own
+packages, and go as Ledare is packaged as a module. *Rejected:* a convention
+required of every user, as a `scratch/` package that Ledare treats otherwise (a
+project's layout is its own, and a requirement that only this repository meets
+fails every other's build, or holds a check there to nothing); and a result that
+depends on an optional setting, which a project without it would get otherwise,
+silently.
 
 **Block macros bind their own dependencies in Ledare's repository.** Use
 `Label(...)` in the defining `.bzl` file for framework targets and Ledare's
@@ -235,34 +236,35 @@ uses, and change with each of them).
 **Tests of Ledare that need real blocks are in framework_tests.** A block's
 package holds what a production block would have: the tests that `ledare_block`
 makes (the spec before and after layout, DRC, LVS, matching, parasitic symmetry,
-optional golden, parameters and purity), its variants, an alternative layout's
-among them, and its custom measurement types. Tests that inspect a block's
-layout through Ledare's internal drawers, Stick front end, or sign-off APIs live
-under `framework_tests/private/block_layouts/` so `blocks/` stays outside
-`//ledare:internal`. A test that checks Ledare with a block as a realistic
-specimen is in `framework_tests`: what the lowering completes or `finish`
-reports on it, an error that Ledare raises for it, that names don't move what it
-draws, a diagram of the test's own over its schematic and placement (the current
-mirror's m3 collector, its diagram changed in memory), its layouts at sizes that
-no block declares (the golden of the stick-diagram and procedural layouts' size
-variants, and the DRC and LVS of the double tail's procedural layout at the
-variants that take its routes' other sides; layout_library.md, "The
-stick-diagram and procedural layouts' size variants are Ledare's tests, of three
-changes"), a sweep of it. Where a fixture of Ledare's own that copies no block
-serves (the Stick cases' crossings, the routing IR's units), the test stays in
-Ledare. Standalone fixture block packages live under `ledare/tests/` to keep the
-framework's top-level directory focused on its implementation. The one narrow
-exception is `framework_tests/public_api/`, which verifies declaring,
-purity-checking and running custom measurement types and accessing standalone
-public CLI tools/views through Ledare's public surface alone. It sits outside
-`//ledare:internal` and `measurement.bzl`'s `_FRAMEWORK`. Real blocks outside
-`//ledare:internal` (such as `//blocks/buck_stage`, `//blocks/buffer`,
-`//blocks/cdac`, `//blocks/current_mirror`, `//blocks/dac_comparator`,
-`//blocks/folded_cascode`, `//blocks/inverter`, `//blocks/power_switch`,
-`//blocks/preamp`, `//blocks/rc_lowpass`, `//blocks/resistor_preamp`, and
-`//blocks/voltage_divider`, as legacy block packages with internal tests/scripts
-are drained from `INTERNAL` in `ledare/internal.bzl`) directly guard Ledare's
-public block-authoring visibility. Internal visibility grants access to
+optional golden, parameters and purity), its bench's test, tests of its own
+rules (the mirror bank's refusal of other than four reference fingers) and of a
+construction that its layout draws, its variants, an alternative layout's among
+them, its custom measurement types, and its author's tools (render, sweep,
+characterize). A block's own test or tool that needs Ledare's internal targets
+stays in its package, and its block stays in `INTERNAL_BLOCKS`
+(`ledare/internal.bzl`). A test checks a block or Ledare whatever it imports, so
+it moves to `framework_tests` only if it tests Ledare. A test that checks Ledare
+with a block as a realistic specimen is in `framework_tests`: what the lowering
+completes or `finish` reports on it, an error that Ledare raises for it, that
+names don't move what it draws, a diagram of the test's own over its schematic
+and placement (the current mirror's m3 collector, its diagram changed in
+memory), its layouts at sizes that no block declares (the golden of the
+stick-diagram and procedural layouts' size variants, and the DRC and LVS of the
+double tail's procedural layout at the variants that take its routes' other
+sides; layout_library.md, "The stick-diagram and procedural layouts' size
+variants are Ledare's tests, of three changes"), a sweep of it. Where a fixture
+of Ledare's own that copies no block serves (the Stick cases' crossings, the
+routing IR's units), the test stays in Ledare. Standalone fixture block packages
+live under `ledare/tests/` to keep the framework's top-level directory focused
+on its implementation. The one narrow exception is
+`framework_tests/public_api/`, which verifies declaring, purity-checking and
+running custom measurement types and accessing standalone public CLI tools/views
+through Ledare's public surface alone. It sits outside `//ledare:internal` and
+`measurement.bzl`'s `_FRAMEWORK`. Real blocks outside `//ledare:internal`
+(`//blocks/buck_stage`, `//blocks/current_mirror`, `//blocks/dac_comparator` and
+`//blocks/rc_lowpass`, which aren't in `INTERNAL_BLOCKS` in
+`ledare/internal.bzl`, and `//blocks` itself) directly guard Ledare's public
+block-authoring visibility. Internal visibility grants access to
 `//framework_tests/private/...` so `public_api` exercises the same visibility as
 outside callers. The dependencies run from `framework_tests/private` to `blocks`
 to `ledare`, tests included. A block's package gives its targets the visibility
@@ -276,14 +278,17 @@ and Ledare's tests stay independent of them. A change to a block's diagram, or
 to Ledare, can then fail a framework test that pins what the diagram means,
 which the change updates. *Rejected:* tests in Ledare that depend on blocks, as
 `ledare/sweep`'s `sweep_inverter_test` did (a block's change would fail Ledare's
-tests, and Ledare would depend on what it is the framework of); framework tests
-in the blocks' packages (a block would carry tests that a production block
-wouldn't, and an example would read as a test of the framework); fixtures in
-Ledare that copy a block's schematic, parameters, picture or placement, as the
-current mirror's did (commit aa2864437): the copy drifts from the block, so the
-framework is tested on a specimen that no block draws; the package inside
-`blocks` (it would read as a block, and `//blocks/...` would run its tests as
-the blocks').
+tests, and Ledare would depend on what it is the framework of); a block's own
+tests in `framework_tests` because they import Ledare's internals, so that the
+block can leave `INTERNAL`, as commit 97db2ee82 did until its revert (they would
+read as tests of Ledare, and a downstream project still couldn't write them);
+framework tests in the blocks' packages (a block would carry tests that a
+production block wouldn't, and an example would read as a test of the
+framework); fixtures in Ledare that copy a block's schematic, parameters,
+picture or placement, as the current mirror's did (commit aa2864437): the copy
+drifts from the block, so the framework is tested on a specimen that no block
+draws; the package inside `blocks` (it would read as a block, and `//blocks/...`
+would run its tests as the blocks').
 
 **Standalone fixture packages under `ledare/tests/` default to `testonly`.**
 Their code and generated targets are for tests, so production targets must not

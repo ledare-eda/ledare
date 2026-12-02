@@ -9,23 +9,35 @@ Public API targets and macros meant for downstream Bazel modules declare
 
 visibility("//ledare/...")
 
-INTERNAL = [
-    "//ledare/...",
-    # Legacy block packages whose own tests still use internal targets, until
-    # public testonly facades serve them.
-    # New blocks must not be added here: blocks outside INTERNAL (such as
-    # //blocks/buck_stage, //blocks/buffer, //blocks/cdac,
-    # //blocks/current_mirror, //blocks/dac_comparator,
-    # //blocks/folded_cascode, //blocks/inverter, //blocks/power_switch,
-    # //blocks/preamp, //blocks/rc_lowpass, //blocks/resistor_preamp and
-    # //blocks/voltage_divider) guard Ledare's public block-authoring surface
-    # directly.
+# Block packages whose own tests or tools use Ledare's internal targets. Their
+# tests stay in their blocks; moving them out only to drop a block from this
+# list misplaces them (decisions/blocks.md, "Tests of Ledare that need real
+# blocks are in framework_tests"). New blocks should not be added here: blocks
+# outside it (such as //blocks/buck_stage, //blocks/current_mirror,
+# //blocks/dac_comparator and //blocks/rc_lowpass) guard Ledare's public
+# block-authoring surface directly. Ledare's internal package groups that
+# blocks' tests draw through (the layout's draw/, drawers/ and rows/) name
+# these too.
+INTERNAL_BLOCKS = [
+    "//blocks/buffer",
+    "//blocks/cdac",
     "//blocks/current_dac",
     "//blocks/double_tail",
+    "//blocks/folded_cascode",
+    "//blocks/inverter",
     "//blocks/miller_ota",
     "//blocks/mirror_bank",
     "//blocks/ota",
+    "//blocks/power_switch",
+    "//blocks/preamp",
+    "//blocks/resistor_preamp",
     "//blocks/strongarm",
+    "//blocks/voltage_divider",
+]
+
+INTERNAL = [
+    "//ledare/...",
+] + INTERNAL_BLOCKS + [
     # The public API tests in a subpackage must exercise external visibility.
     "//framework_tests/private/...",
     "//tools/format",

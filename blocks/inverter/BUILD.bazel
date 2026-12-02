@@ -3,8 +3,12 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
 load("//blocks:voltages.bzl", "LOGIC_TRANSIENT_FIGURES")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("//ledare:layout_check_test.bzl", "check_arguments_test")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
+load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -75,13 +79,81 @@ ledare_block(
     ],
 )
 
-# The diagram, which Ledare's tests in framework_tests take as a specimen:
+check_arguments_test(
+    name = "inverter_guideline_drc_arguments_test",
+    arguments = [
+        "drc",
+        ("--report=" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_gf180mcuD_drc_report.binpb"),
+        ("--files=" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_gf180mcuD_drc_files"),
+        ("--signoff-report=" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_gf180mcuD_signoff_report.binpb"),
+        ("--listed=drc|" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_exceptions/gf180mcuD/drc.binpb"),
+        ("--listed=antenna|" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_exceptions/gf180mcuD/antenna.binpb"),
+        ("--listed-guidelines=" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_exceptions/gf180mcuD/guidelines.binpb"),
+    ],
+    files = [
+        "--files",
+        "--listed",
+        "--listed-guidelines",
+        "--report",
+        "--signoff-report",
+    ],
+    target_under_test = ":inverter_gf180mcuD_drc_arguments",
+)
+
+# The well tap between the rows, which no target of the inverter's own
+# draws, on each PDK, drawn from its stick diagram in the test's process,
+# and on sky130A the diagram without it refused at inverter_x3's widths:
+# inverter_x3 sets it there alone (the buffer's BUILD.bazel), whose sign-off
+# test holds it to sky130A's 6 um.
+py_test(
+    name = "inverter_layout_test",
+    size = "small",
+    srcs = ["inverter_layout_test.py"],
+    args = [
+        "--diagram=$(rlocationpath inverter.stk)",
+        "--descriptors=$(rlocationpath :inverter_parameters_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "--draw=$(rlocationpath //ledare/layout/draw:draw)",
+    ],
+    data = [
+        "inverter.stk",
+        ":inverter_parameters_descriptors",
+        "//ledare/layout/draw",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":inverter",
+        ":inverter_parameters",
+        "//ledare/layout/drawers:diagram_drawer",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:sky130A_signoff",
+        "//ledare/signoff:estimated",
+        "//ledare/signoff:measuring",
+        "//ledare/signoff:report_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The diagram, which the buffer's layout test draws its stages from in its
+# process, and which Ledare's tests in framework_tests take as a specimen:
 # the stick harness draws it, and inverter_stick_test holds what its
 # pictures' test held on it (framework_tests/README.md).
 filegroup(
     name = "inverter_diagram",
     srcs = ["inverter.stk"],
-    visibility = ["//framework_tests/private:__subpackages__"],
+    visibility = [
+        "//blocks/buffer:__pkg__",
+        "//framework_tests/private:__pkg__",
+    ],
 )
 
 # The descriptors of the inverter's messages and the condition's.

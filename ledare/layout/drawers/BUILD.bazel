@@ -3,6 +3,7 @@
 
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:internal.bzl", "INTERNAL_BLOCKS")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -17,6 +18,8 @@ package(
 # procedural/, whose steps the drawers run, nor those that they stand on.
 package_group(
     name = "users",
+    # And the blocks whose tests draw a block in their process
+    # (//ledare:internal.bzl, INTERNAL_BLOCKS).
     packages = [
         "-//ledare/layout/devices/...",
         "-//ledare/layout/finish/...",
@@ -31,12 +34,10 @@ package_group(
         "-//ledare/layout/stick/frontend/...",
         "-//ledare/layout/stick/search/...",
         "-//ledare/layout/subcells/...",
-        # Legacy block inspection tool (being drained out of blocks/).
-        "//blocks/double_tail",
         "//framework_tests/private/...",
         "//ledare/...",
         "//scratch/...",
-    ],
+    ] + INTERNAL_BLOCKS,
 )
 
 # A block's stick diagram drawn in a tool's or a test's process

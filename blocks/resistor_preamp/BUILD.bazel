@@ -97,6 +97,66 @@ ledare_block(
     ],
 )
 
+# The cells that its layout actions drew from its diagram, each port's pin
+# at the edges that its schematic declares, the loads' landings and vdd's
+# strap, and other parameters drawn from its diagram in the test's process:
+# a diagram parent's connections to its single pins
+# (resistor_preamp_parent.stk) and a parent's written by the test to both pins of each
+# supply, vdd's width, what its `require`s refuse and other sizes
+# (resistor_preamp_layout_test.py). The tests of Ledare on the diagram
+# are //framework_tests/private:resistor_preamp_stick_test. Its eleven draws in
+# its process took 66 s at a load average of 20 (2026-11-21), and 128.1 s
+# in a run of 4,224 tests at 16 jobs, other builds alongside (2026-11-22),
+# so large.
+py_test(
+    name = "resistor_preamp_layout_test",
+    size = "large",
+    srcs = ["resistor_preamp_layout_test.py"],
+    args = [
+        "--cells=$(rlocationpath :resistor_preamp_sky130A_cells.binpb)",
+        "--diagram=$(rlocationpath resistor_preamp.stk)",
+        "--parent=$(rlocationpath resistor_preamp_parent.stk)",
+        "--supply-parent=$(rlocationpath resistor_preamp_supply_parent.stk.star)",
+        "--host=$(rlocationpath //ledare/layout/procedural:script_layout)",
+        "--descriptors=$(rlocationpath :resistor_preamp_parameters_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "--draw=$(rlocationpath //ledare/layout/draw:draw)",
+    ],
+    data = [
+        "resistor_preamp.stk",
+        "resistor_preamp_parent.stk",
+        "resistor_preamp_supply_parent.stk.star",
+        ":resistor_preamp_parameters_descriptors",
+        ":resistor_preamp_sky130A_cells.binpb",
+        "//ledare/layout/draw",
+        "//ledare/layout/procedural:script_layout",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":resistor_preamp",
+        ":resistor_preamp_parameters",
+        ":resistor_preamp_py_pb2",
+        "//ledare:units",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:child_cells",
+        "//ledare/layout/drawers:diagram_drawer",
+        "//ledare/layout/drawers:script_drawer",
+        "//ledare/layout/procedural:script",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/schematic/procedural:testing",
+        "//third_party/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 py_test(
     name = "resistor_preamp_test",
     size = "small",
@@ -129,7 +189,7 @@ descriptor_set(
 filegroup(
     name = "resistor_preamp_diagram",
     srcs = ["resistor_preamp.stk"],
-    visibility = ["//framework_tests/private:__subpackages__"],
+    visibility = ["//framework_tests/private:__pkg__"],
 )
 
 # resistor_preamp's drawing lines on sky130A, its manifest and every file that
