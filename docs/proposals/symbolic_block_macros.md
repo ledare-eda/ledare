@@ -166,7 +166,7 @@ and the paths from `layout` and `layout_golden`; the type checks that Bazel now
 makes went, `children_problem` among them. Every rule under `//...` has the
 visibility that it had, its stated list or its package's default with its own
 package, but the two companion aliases of `ledare/tests/parameters_view_test`,
-which grant `//ledare:__pkg__` theirs; each of the 32,392 rules that the macros
+which grant `//ledare:__pkg__` theirs; each of the 32,550 rules that the macros
 make is named `name` or `name_...`; each of `//blocks`' 23 aggregates selects
 the tests that it did; and every action of `//...` was a cache hit, so every
 built parameters, requirements, generator and description file is the bytes that
@@ -177,7 +177,15 @@ step. Two departures: an int attribute has no None, so a variant's
 `simulation_stages` is 0 where it states none, which takes its block's, and a
 block's `subcell_depth` is 1, whose check of a target without a diagram or a
 script refuses another; and `layout` written `":x.stk"` names the file that
-`"x.stk"` does, which the check of a string refused.
+`"x.stk"` does, which the check of a string refused. The review of the step had
+the macros' tools refuse what they would write of a block of another module's
+repository, whose sources aren't in the workspace that `bazel run` runs in: its
+stick edit and its golden test's `--update` are given its repository and refuse,
+and its import guard names its layout by its label, the file's own short path
+(`ledare/tests/other_repository_test`, on a block of a fixture repository); kept
+a golden file's name free of a glob's `*`, `?` and `[`; and had the guide say
+what a BUILD file written for the legacy macros changes: a process without a
+file in `processes`, not a file dict's `None`.
 
 ## What
 
