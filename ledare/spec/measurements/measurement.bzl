@@ -159,8 +159,11 @@ and every application's Python source that they depend on.""",
 
 # Ledare's macros' package, whose `ledare_verification` (ledare/
 # verification.bzl), a symbolic macro, names a type's `name_library` by a
-# label that it derives from the type's, which Bazel checks from there.
-_LEDARE_MACROS = "//ledare:__pkg__"
+# label that it derives from the type's, which Bazel checks from there: a
+# Label, so that it is Ledare's package in a project that uses Ledare as a
+# module, not the project's own `//ledare` (decisions/blocks.md, "Block
+# macros bind their own dependencies in Ledare's repository").
+_LEDARE_MACROS = str(Label("//ledare:__pkg__"))
 
 def _library_visibility(visibility):
     """A type's `name_library`'s visibility, with Ledare's macros' package.

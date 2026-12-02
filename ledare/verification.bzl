@@ -38,10 +38,8 @@ that read the spec depend on.""",
 
 def _verification_impl(ctx):
     data = ctx.attr.spec_data[LedareSpecDataInfo]
-    process = None
-    if ctx.attr.process:
-        found = ctx.attr.process.label
-        process = (found.package + "/" + found.name).replace("/", ".")
+    if bool(ctx.attr.process) != bool(ctx.attr.process_module):
+        fail("%s: `process` and `process_module` come together" % ctx.label)
     return [
         DefaultInfo(files = depset([data.file, ctx.file.hooks])),
         LedareVerificationInfo(
@@ -50,7 +48,7 @@ def _verification_impl(ctx):
             label = str(ctx.label),
             measurement_types = ctx.attr.measurement_types,
             parameters_message = data.parameters_message,
-            process = process,
+            process = ctx.attr.process_module or None,
             process_library = ctx.attr.process,
             requirements_message = data.requirements_message,
             spec_libraries = ctx.attr.spec_libraries,
@@ -66,6 +64,10 @@ _verification = rule(
         "hooks": attr.label(mandatory = True, allow_single_file = [".binpb"]),
         "measurement_types": attr.label(mandatory = True, providers = [PyInfo]),
         "process": attr.label(providers = [PyInfo]),
+        # The module of `process`, from its label as the BUILD file wrote
+        # it, not from the target that an alias resolves to
+        # (`_process_module`).
+        "process_module": attr.string(),
         # The spec of data, `name_data_spec`: named as the parameters view's
         # aspects follow it to the descriptors' protos (ledare.bzl,
         # `_proto_sources`).
@@ -83,6 +85,24 @@ _DATA_SPEC = Label("//ledare/spec:data_spec")
 def _library_of(measurement):
     """The label of a measurement type's `name_library`, its code."""
     return measurement.same_package_label(measurement.name + "_library")
+
+def _process_module(process):
+    """The module of the gradients' library `process`, as its label names it.
+
+    Its package's path and its name, as the BUILD file wrote the label, so
+    that an alias named for the module, `:gradients` of a library whose
+    file is `gradients.py`, names that module, where the target that it
+    resolves to would name its own.
+
+    Args:
+      process: The Label of `ledare_verification`'s `process`, or None.
+
+    Returns:
+      The module's name, as "blocks.process", or "" for none.
+    """
+    if not process:
+        return ""
+    return (process.package + "/" + process.name).replace("/", ".")
 
 def _ledare_verification_impl(name, visibility, bench, spec, measurements, parameters_message, requirements_message, process, deps, **kwargs):
     # The descriptors of the messages that the bench and the spec read, and
@@ -134,6 +154,7 @@ def _ledare_verification_impl(name, visibility, bench, spec, measurements, param
         hooks = ":" + name + "_hooks_spec",
         measurement_types = ":" + name + "_measurement_types",
         process = process,
+        process_module = _process_module(process),
         spec_libraries = ":" + name + "_spec_deps",
         visibility = visibility,
         **kwargs

@@ -770,12 +770,13 @@ read, whose descriptors, with the condition's
 `name_descriptors`; the messages are named in full, as a spec of data declares
 none, the parameters message too, which must be the block's, as the verification
 can't depend on the block that names it; and `process` is the module of the
-gradients that every spec assumes, for a spec that reads `process()`. A bench
-held to two specs is two verifications, as the OTA's and the low-offset OTA's
-are; blocks that share both name one, as the voltage divider's two do. The
-values of the requirements stay each block's and variant's, in its
-`requirements_files`. A verification stands without a block too, as the sign-off
-checks' fixtures' specs do.
+gradients that every spec assumes, for a spec that reads `process()`, whose
+module is its label's package and name as the BUILD file writes it, so that an
+alias named for the module names it. A bench held to two specs is two
+verifications, as the OTA's and the low-offset OTA's are; blocks that share both
+name one, as the voltage divider's two do. The values of the requirements stay
+each block's and variant's, in its `requirements_files`. A verification stands
+without a block too, as the sign-off checks' fixtures' specs do.
 
 The block's spec checks are then the runner's (`name_<pdk>`,
 `name_<pdk>_report`, ...), and so are its variants'. The verification's files in

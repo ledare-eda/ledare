@@ -28,7 +28,10 @@ exports_files(
         "*.bench",
         "*.spec",
     ]),
-    visibility = ["//ledare/signoff:__subpackages__"],
+    visibility = [
+        "//ledare/signoff:__subpackages__",
+        "//ledare/tests/verification_test:__pkg__",
+    ],
 )
 
 # Each spec by its file's name: its bench, and the protos and the full names

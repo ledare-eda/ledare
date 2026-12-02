@@ -234,7 +234,7 @@ file, as an optimizer writes its next population.
 | A sweep file's `variants`, and `axes`, each value a variant's part (sweep.py:141-187) | `variants`, a dict, or `grid(...)` |
 | `clear`: a field of the base cleared before a variant merges, a singular one too (sweep.py:205-217) | `ledare_variant` gains `clear`, the fields that `//ledare/params:merge_parameters` clears before it merges the variant's file and dict (step 1); its dicts can't unset a singular field (schematics.md:847-873, "no value unsets a field") |
 | `tests`, `--tests`: the tests that a variant runs, selected before planning | `tests = [...]` on the macro, which its variants' spec checks plan alone: the runner gains `--test`, which selects them before planning, as `ledare.spec._runner`'s constructor does (ledare/spec/runner_extension.rs:300-324) |
-| `--spec=`: another spec of data | `spec = "<label of a spec_of_data>"` on the macro: `ledare_variant` gains it |
+| `--spec=`: another spec of data | `verification = "<label of a ledare_verification>"` on the macro: `ledare_variant` gains it |
 | The sweep file's `declined_estimates` and `estimate_overrides`, over the block's (`taken`, sweep.py:429-474) | the macro's, given to each variant with a reason that names the sweep, over the block's own, which a variant doesn't inherit today (ledare/ledare.bzl:5028-5031): `ledare_variant` gains `inherit_estimates`, which passes the block's extraction's files of what it takes of Ledare's estimates (`name_exceptions_extract`: the names and figures that the simulations read, of each kind, and the reasons that the tests and tables read), from its LedareBlockInfo at analysis, in place of the variant's own, as the macro can't read them when BUILD files load, and a variant has an extraction of its own whose files are empty where it names no exceptions; the sweep's own declines and overrides, which the macro states, then need files of their own beside them (proposals/symbolic_block_macros.md, step 7) |
 | The block's `transient_figure` entries from its exceptions file for `volts` (extracted `transient_figures.binpb`, `--transient-figures`) | the same: `ledare_variant`'s `inherit_estimates` takes the block's extracted transient figures too, accounting for target-scoped entries in shared exceptions files |
 | A variant that changes a child's field, placing a cell that no target declares, drawn in process (`undeclared`) | the macro makes a `ledare_variant` of the child at those fields and gives the parent's variant it as that child: `ledare_variant` gains `children`; nothing is undeclared, and the record names each child variant |
@@ -637,33 +637,31 @@ waited.
 ### How many stages
 
 A pool's schedule says how many result-dependent stages it has
-(`simulation_schedule(stages = n)`, any positive number:
-ledare/spec/simulation.bzl:63-74), and today a variant that states none takes
-its block's, at analysis, from the block's LedareBlockInfo
-(ledare/ledare.bzl:2491). Today one rule declares every stage's actions, so it
-reads the number when it needs it. Here each stage is a configuration of the
-solver target, reached from a round of the pool's own, so the macro declares the
-rounds when the BUILD file loads, and a variant's BUILD file can't read its
-block's. The rewrite padded a variant's spec pools to 4, the most that any block
-declares; the review showed a base of five stages, whose variant would plan a
-fifth solve stage and a sixth round that the padding never declares.
+(`simulation_stages = n`, any positive number, on `ledare_block` and
+`ledare_variant`), and today a variant that states none takes its block's, at
+analysis, from the block's LedareBlockInfo (ledare/ledare.bzl:2491). Today one
+rule declares every stage's actions, so it reads the number when it needs it.
+Here each stage is a configuration of the solver target, reached from a round of
+the pool's own, so the macro declares the rounds when the BUILD file loads, and
+a variant's BUILD file can't read its block's. The rewrite padded a variant's
+spec pools to 4, the most that any block declares; the review showed a base of
+five stages, whose variant would plan a fifth solve stage and a sixth round that
+the padding never declares.
 
 **Decided (the lead's decision 5): the variant states the count, as it states
 `has_layout`.** A block states its schedule, as today. A variant whose block's
-isn't Ledare's default, one stage, states it too, with the `simulations` that it
-has today: `simulations = simulation_schedule(stages = 5)` for a block of five.
-The macro declares the pool's rounds and stages by the count that the variant
-states, or the default where it states none. Its `_block` rule, which reads its
-base's LedareBlockInfo, checks the count against the base's schedule and fails,
-at analysis, where they differ, naming the block, its count and what to state;
+isn't Ledare's default, one stage, states it too, with the `simulation_stages`
+that it has today: `simulation_stages = 5` for a block of five. The macro
+declares the pool's rounds and stages by the count that the variant states, or
+the default where it states none. Its `_block` rule, which reads its base's
+LedareBlockInfo, checks the count against the base's schedule and fails, at
+analysis, where they differ, naming the block, its count and what to state;
 every round of the variant's pools reads the variant's own `name`, so none is
 built past the check:
 
-> //scratch/stages:wrong_v states
-> `simulations = simulation_schedule(stages = 4)` but its block,
-> //scratch/stages:five, has 5 stages: state
-> `simulations = simulation_schedule(stages = 5)`, as a variant states
-> `has_layout`
+> //scratch/stages:wrong_v states `simulation_stages = 4` but its block,
+> //scratch/stages:five, has 5 stages: state `simulation_stages = 5`, as a
+> variant states `has_layout`
 
 and, for one that states none, "states no schedule, so its pools have Ledare's
 default, 1 stage, but its block, ..., has 5 stages: state ...". A variant of a
@@ -677,37 +675,36 @@ materializer. What a round reads that isn't the round's own, the block, the
 PDK's files, the planner and the tools, is entered in the build's configuration,
 as the solver target's tools are, so that the rounds share one analysis of each.
 
-Two changes follow for variants. Today a variant's `simulations` "replace the
-block's whole schedule" (ledare/ledare.bzl:5039-5042); under the decision they
-state the block's, which the check holds them to, so a variant can no longer
-schedule its pools otherwise than its block, which none of the repository's 38
-variants does. And a variant of a block whose schedule isn't the default states
-it: in this repository one, `//blocks/strongarm:strongarm_four_tracks`, of the
-StrongARM's four stages, which step 2 adds. Adding a stage to a block then
-breaks each variant of it in every package until it says so, as adding a layout
-does.
+Two changes follow for variants. Today a variant's `simulation_stages` replace
+its block's; under the decision they state the block's, which the check holds
+them to, so a variant can no longer schedule its pools otherwise than its block,
+which none of the repository's 38 variants does. And a variant of a block whose
+schedule isn't the default states it: in this repository one,
+`//blocks/strongarm:strongarm_four_tracks`, of the StrongARM's four stages,
+which step 2 adds. Adding a stage to a block then breaks each variant of it in
+every package until it says so, as adding a layout does.
 
 **A sweep states the counts for the variants that it makes.**
-`ledare_sweep(..., simulations = simulation_schedule(stages = 5))` states the
-swept block's count, which the macro gives each variant that it makes of the
-block as its `simulations`. Where a variant changes a child's fields, the macro
-makes a variant of the child (step 1), whose block the sweep names by the
-parent's field, `children = {"load": "//blocks/inverter"}`, as no macro can read
-a block's children when BUILD files load; the child's count is
-`child_simulations = {"load": simulation_schedule(stages = 3)}`, by the same
-field, which the macro gives each variant of that child. A count that is missing
-or wrong fails each such variant's analysis as any variant's does, naming the
-sweep and the argument to state:
+`ledare_sweep(..., simulation_stages = 5)` states the swept block's count, which
+the macro gives each variant that it makes of the block as its
+`simulation_stages`. Where a variant changes a child's fields, the macro makes a
+variant of the child (step 1), whose block the sweep names by the parent's
+field, `children = {"load": "//blocks/inverter"}`, as no macro can read a
+block's children when BUILD files load; the child's count is
+`child_simulation_stages = {"load": 3}`, by the same field, which the macro
+gives each variant of that child. A count that is missing or wrong fails each
+such variant's analysis as any variant's does, naming the sweep and the argument
+to state:
 
 > //scratch/stages:deep_child_none_b_load states no schedule, so its pools have
 > Ledare's default, 1 stage, but its block, //scratch/stages:three, has 3
-> stages: state `child_simulations = {"load": simulation_schedule(stages = 3)}`,
-> on the sweep @@//scratch/stages:deep_child_none
+> stages: state `child_simulation_stages = {"load": 3}`, on the sweep
+> @@//scratch/stages:deep_child_none
 
-`simulations` is the macro's from step 0, which forwards it, and
-`child_simulations` with `children` at step 1; until step 2 the pools read a
-schedule at analysis as today, so the arguments change nothing, and from step 2
-they declare the stages.
+`simulation_stages` is the macro's from step 0, which forwards it, and
+`child_simulation_stages` with `children` at step 1; until step 2 the pools read
+a schedule at analysis as today, so the arguments change nothing, and from step
+2 they declare the stages.
 
 **What the prototype showed** (`scratch/stages`, toy planning rounds and the
 solver template of `scratch/ca`, with path mapping): a block of five solve
@@ -1133,16 +1130,16 @@ oracle, with a negative check on a modified copy of its input.
    docs/sweeps.md gains the macro beside the binaries, its packages "any of this
    repository's, for instance a git-ignored one", until gate M.
 
-1. **The variant's options for sweeps.** `ledare_variant`'s `spec`, `children`,
-   `clear` and `inherit_estimates`, and a sweep's variant's any field (Decision
-   4); `ledare_sweep`'s `children`, the child block of each field whose child a
-   variant changes, of which it makes a child variant, and `child_simulations`,
-   which it forwards to each; the runner's `--test`, which lands with step 2.
-   The tests of each, and their negative checks: a variant that no sweep made,
-   outside its block's package, setting an unexposed field, refused. And the
-   edges that a variant's `children` opens, each refused one by
-   `fails_to_build_test`, naming the sweep: a sweep's parent variant placing its
-   own child variant, built; another sweep's variant placing it; a
+1. **The variant's options for sweeps.** `ledare_variant`'s `verification`,
+   `children`, `clear` and `inherit_estimates`, and a sweep's variant's any
+   field (Decision 4); `ledare_sweep`'s `children`, the child block of each
+   field whose child a variant changes, of which it makes a child variant, and
+   `child_simulation_stages`, which it forwards to each; the runner's `--test`,
+   which lands with step 2. The tests of each, and their negative checks: a
+   variant that no sweep made, outside its block's package, setting an unexposed
+   field, refused. And the edges that a variant's `children` opens, each refused
+   one by `fails_to_build_test`, naming the sweep: a sweep's parent variant
+   placing its own child variant, built; another sweep's variant placing it; a
    `ledare_sweep` of the same name in another package placing it; and one of the
    same package path and name in another module, a fixture module of gate M's,
    placing it, which the label's repository refuses. And a sweep without layout
@@ -1157,8 +1154,8 @@ oracle, with a negative check on a modified copy of its input.
    currents) has no place in it. Its gate, two fixtures of the inverter, a block
    with a layout:
 
-   - a `layout = False` sweep whose `spec` (step 1's override) is a spec of the
-     inverter's tests that read no cells: its execution log has no
+   - a `layout = False` sweep whose `verification` (step 1's override) is a spec
+     of the inverter's tests that read no cells: its execution log has no
      `LedareLayout`, `LedareScriptLayout` or Stick front end action; its spec
      reports before layout build and hold each selected test's measurements and
      no error; its circuit-only sign-off reports build, the eligible pool
@@ -1196,11 +1193,12 @@ oracle, with a negative check on a modified copy of its input.
    whose pool, whose variant's that states 5 and whose variant of that variant's
    that states 5 each plan six rounds and solve five stages, and whose variants
    that state 4 and none are refused at analysis, by `fails_to_build_test`,
-   naming the block's 5 and what to state; and a sweep of it whose `simulations`
-   states 5, whose variants each plan six rounds and solve five stages, and the
-   variant that it makes of a three-stage child, by `child_simulations`, four
-   and three, beside a sweep that states no count, and one that states none for
-   the child, each refused at analysis, naming the sweep and its argument.
+   naming the block's 5 and what to state; and a sweep of it whose
+   `simulation_stages` states 5, whose variants each plan six rounds and solve
+   five stages, and the variant that it makes of a three-stage child, by
+   `child_simulation_stages`, four and three, beside a sweep that states no
+   count, and one that states none for the child, each refused at analysis,
+   naming the sweep and its argument.
 
 3. **The in-process sweep deleted.** sweep.py's variant checking, its runner,
    workers and its use of the run's shared sessions, the binaries and their
