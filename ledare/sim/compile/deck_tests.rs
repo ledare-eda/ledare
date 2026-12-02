@@ -1142,7 +1142,9 @@ fn noise_deck_saves_vectors_and_refuses_invalid_sources_and_resistors() {
 fn an_analysis_saves_on_one_line_what_ngspice_takes_on_one_and_splits_the_rest() {
     let names = |count: usize| -> Vec<String> { (0..count).map(|i| format!("v(n{i})")).collect() };
     assert_eq!(analysis_saves(&[]), vec!["save ".to_string()]);
-    let most = names(SAVE_ARGUMENTS);
+    // ngspice 47's `save` takes 1,000 arguments and refuses 1,001 (`LOTS`).
+    assert_eq!(SAVE_ARGUMENTS, 1000);
+    let most = names(1000);
     assert_eq!(
         analysis_saves(&most),
         vec![format!("save {}", most.join(" "))]
@@ -1151,7 +1153,7 @@ fn an_analysis_saves_on_one_line_what_ngspice_takes_on_one_and_splits_the_rest()
     // every name kept, in order, however long.
     let mut more = most.clone();
     more.push(format!("v({})", "n".repeat(SAVED_LONGEST)));
-    assert_eq!(more.len(), SAVE_ARGUMENTS + 1);
+    assert_eq!(more.len(), 1001);
     let lines = analysis_saves(&more);
     assert_eq!(lines.len(), (more.len()).div_ceil(SAVED_PER_LINE));
     let mut kept = Vec::new();
