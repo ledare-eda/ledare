@@ -25,7 +25,9 @@ reaches a generator's children's files and the other blocks', the specs that
 two sets of Python stay apart. A fourth said what a generator file embeds, and
 kept the exposed fields' rule to parameters. A fifth gave `ledare_values` a
 variant's kind, every stated visibility the calling package, and a hand-written
-alias of a block's companion a grant to Ledare.
+alias of a block's companion a grant to Ledare. A sixth gave every target an
+extraction and an answers' compile, so that no path depends on whether a block
+has exceptions, and had step 2 hold every built file equal.
 [Open questions](#open-questions) lists what was not verified.
 
 ## What
@@ -425,11 +427,19 @@ ledare_block(
   block's package may set only the fields that the block exposes; requirements
   may set any, in any package, as `sized_wide` loosens its block's from another
   package today.
-- **A variant can no longer empty a list or a map that its block sets.** Its
-  dict can today, and its file can't, as the file's merge visits only the fields
-  that are set. A rough search found no variant that does; step 2 checks each
-  before it moves, and one that did would need an overlay that states what it
-  clears ([Open questions](#open-questions)).
+- **One overlay can't say what two steps undo.** Today the merge applies a
+  variant's file and then its dict, and a step can remove what the one before it
+  left: a dict empties a list or a map that the block sets, which a file can't,
+  as the file's merge visits only the fields that are set; and a dict that sets
+  a `oneof` back to a member that the file switched away from finds that member
+  empty, where one overlay merged over the block's finds the block's fields in
+  it. A rough search found no variant that empties a list or a map; the `oneof`
+  case wasn't searched for.
+- **So step 2 holds every built file equal.** It changes no value: each target's
+  `name_<pdk>_parameters.binpb` and `name_<pdk>_requirements.binpb` is byte for
+  byte what it was. A variant whose file differs needs an overlay that states
+  what it clears, or its two steps kept apart
+  ([Open questions](#open-questions)).
 - **Its name isn't `<block>_...`,** which is the block's macro's prefix.
 - **A target's processes.** With no dict whose keys name them, a target that
   states no file on a process states `processes = [...]`: a parent whose
@@ -549,22 +559,29 @@ reason, of a comment or of another entry reruns the extraction alone, as a
 comment in a parameters file reruns its first stage alone (blocks.md,
 "`ledare_block` states a block's loading-time facts, ..."), and as the
 extraction's file of the electromigration opt-out does. The tests, the sign-off
-table, the qualification table's binary and its launcher, the sweep and the
-sign-off view's data read the entries with their reasons from files of their
-own. The qualification table's two get the reasons when the macro expands today,
-so they become a rule's.
+table, the qualification table's binary and its launcher and the sign-off view's
+data read the entries with their reasons from files of their own; the sweep
+reads the estimates' names and values, as it does today, and the transient
+figures with their reasons. The qualification table's two get the reasons when
+the macro expands today, so they become a rule's.
+
+**The paths of what a simulation reads don't depend on the exceptions.** Every
+block and variant has an extraction, of no file where it names none, whose files
+of estimates are then empty. So a block's first exceptions file, for a shortfall
+that no simulation reads, changes neither a path nor a byte of a pool's inputs.
 
 **The planned estimates reach the pool through the answers' compile.**
 `_planned_answers` chooses at analysis today: the PDK's shared answers file
 where the block takes none of the estimates that planning reads, and else a file
 that it compiles from them. A rule can't read the extraction's file when it
-chooses. So a target with exceptions always compiles its answers, from its
-extraction's planned file for the process, and a target without exceptions keeps
-the shared file. That is so for both answers files that it makes of them, the
-pool's programs' and the electromigration report's. A block that takes no
-planned estimate then reads files of its own with the shared files' contents,
-which no edit of a reason changes. The paths are new, so such a block's pools
-rerun once, when the step lands.
+chooses, and choosing by whether the block has exceptions would rerun its pools
+when it gained its first. So every target compiles its answers, from its
+extraction's planned file for the process, at a path of its own. That is so for
+both answers files that it makes of them, the pool's programs' and the
+electromigration report's. A block that takes no planned estimate then reads
+files of its own with the shared files' contents, which no edit of a reason
+changes. The paths are new, so every block's pools rerun once, when the step
+lands.
 
 `check_estimates` and `check_transient_figures` fail today when the BUILD file
 loads. Their checks move into the validator, which fails when the exceptions
@@ -756,10 +773,11 @@ renames, with what it changes.
    shared program, and test a generator's identity for two blocks on one file
    and for a variant. Then delete the generated schematic module and the
    parameters library.
-2. **`ledare_values` and the fixtures' helpers.** Check that no variant's dict
-   empties a list or a map of its block's, move every inline dict, add
-   `processes`, say how the parameters view names where a value is from, then
-   delete `parameters` and `requirements`.
+2. **`ledare_values` and the fixtures' helpers.** Move every inline dict,
+   holding each target's built parameters and requirements byte for byte to what
+   they were, which finds a variant whose dict undid what its file or its block
+   left. Add `processes`, say how the parameters view names where a value is
+   from, then delete `parameters` and `requirements`.
 3. **Free the word.** Make the renames of [The word](#the-word), with their
    citations, imports and labels.
 4. **`ledare_verification`.** Replace `spec_of_data` and `simulation_schedule`,
@@ -773,10 +791,11 @@ renames, with what it changes.
 6. **Transient figures into the exceptions file.** They reach no simulation: the
    voltage test, the sweep, the sign-off table and the sign-off view's data read
    them, each through a file of arguments.
-7. **Estimates into the exceptions file,** with the files that the simulations
-   read, the compile of both answers files from the planned file, the pool's
-   programs' and the electromigration report's, the qualification table's binary
-   and launcher on the reasons' file, and the test that holds them.
+7. **Estimates into the exceptions file,** with an extraction for every target,
+   the files that the simulations read, every target's compile of both answers
+   files from the planned file, the pool's programs' and the electromigration
+   report's, the qualification table's binary and launcher on the reasons' file,
+   and the test that holds them.
 8. **Visibility, goldens, suites and what a symbolic macro refuses.** State
    every target's visibility, with the calling package in each; delete
    `native.exports_files`, the goldens' `glob` and the `native.existing_rule` of
@@ -800,11 +819,14 @@ renames, with what it changes.
   estimates or a compiled answers file, edits the block's exceptions, and builds
   again: its spec pool, which reads its mismatch and its stress estimates; its
   symmetry pool and readings, which read its mismatch estimates; and its
-  electromigration pool, its readings and its report, and its hot carrier
-  check's pool of channels, which the planned estimates reach through the
-  answers' compiles. None of their actions runs after an edit of a reason, of a
-  comment, of an entry of another process or of an estimate that the action
-  doesn't read; each runs after an edit of a value that it reads.
+  electromigration pool and its readings, its hot carrier check's pool of
+  channels, and every report that reads a compiled answers file, which the
+  planned estimates reach through the answers' compiles. None of their actions
+  runs after an edit of a reason, of a comment, of an entry of another process
+  or of an estimate that the action doesn't read, nor after a block's first
+  exceptions file, for a shortfall that none of them reads, is added or removed;
+  each runs after an edit of a value that it reads.
+- Step 2 changes no byte of any target's built parameters or requirements.
 - A variant that is private to its package, and one in another package than its
   block, build as symbolic macros.
 - No BUILD file of a block holds a nested dict of values, and no build action
@@ -863,8 +885,9 @@ renames, with what it changes.
   The acceptance test holds this. Each step that changes an action's inputs or
   command line reruns it once when it lands: steps 1 and 7 do for the pools. The
   user accepts a rerun once.
-- **A variant loses a way to state a value.** One that emptied a list or a map
-  of its block's couldn't after step 2.
+- **A variant loses a way to state a value.** One whose dict emptied a list or a
+  map of its block's, or set a `oneof` back, couldn't after step 2, which finds
+  it by its built file.
 - **A target becomes invisible without an error at its declaration.** A target
   that a BUILD file names and that the port leaves without visibility fails only
   where it is used. Step 8 lands before the macros change for this.
@@ -899,8 +922,9 @@ renames, with what it changes.
 06. **Does the exceptions validator make cross-reader checks** that the facts
     targets don't carry?
 07. **Does an overlay need to state what it clears?** No variant found empties a
-    list or a map of its block's. If one must, the overlay names the fields that
-    it clears, and the variant's merge clears them where it applies the file.
+    list or a map of its block's, and step 2's comparison finds any that undoes
+    something. If one must, the overlay names the fields that it clears, and the
+    variant's merge clears them where it applies the file.
 08. **How does the parameters view name where a value is from?** It tells a
     file's value from the BUILD file's dict today. `ledare_values` could hand
     the view its two sources, or the view could name the generated file.
