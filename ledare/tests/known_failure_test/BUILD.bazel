@@ -3478,10 +3478,9 @@ rendered_table_test(
     table = ":mismatched_parent_signoff_table_launcher",
 )
 
-# A forward-declared alias to a same-package exceptions file misses load-time
-# `native.existing_rule`, so `_exceptions_extract` rejects it at analysis time
-# by comparing the resolved source file's name against the name that the
-# target's facts give.
+# An alias to a same-package exceptions file is no source file, which
+# `_exceptions_extract` rejects at analysis time by comparing the resolved
+# source file's name against the name that the target's facts give.
 rules_for_tests.facts(
     name = "forward_alias_target_facts",
     exceptions = "@@//ledare/tests/known_failure_test:forward_exceptions_alias.txtpb",

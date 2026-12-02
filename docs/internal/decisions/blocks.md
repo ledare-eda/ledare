@@ -86,16 +86,38 @@ views, what a project's table writer uses (`//ledare/tables:table_file`, and
 `//ledare/layout:golden_py_pb2` to read its blocks' layout goldens), and the
 targets that public legacy macros pass through public rule attributes — is
 marked `//visibility:public` (`visibility("public")` on public `.bzl` files).
-*Rejected:* making `//ledare:internal` itself `//visibility:public` (would
-expose every internal helper, test fixture and implementation detail, let
-`third_party/drc/` depend on Ledare, and remove `framework_tests/public_api/`'s
-visibility boundary); converting `ledare_block` and `ledare_variant` to Bazel
-symbolic `macro(...)` to hide macro-instantiated targets (they rely on Starlark
-`struct` arguments, which `spec_of_data` and `simulation_schedule` were until
-`ledare_verification` and `simulation_stages` replaced them,
-`native.existing_rule`, `native.exports_files`, `native.glob`, and
-non-`name`-prefixed package test suites, which symbolic macros disallow or
-require breaking API changes for).
+
+Every target that `ledare_block` and `ledare_variant` make states its
+visibility, those that their helpers and other `.bzl` files' rules make for them
+too, with the calling package in it (proposals/symbolic_block_macros.md, step
+8): one that took its package's default takes
+`native.package_default_visibility()`, the macros' `visibility` where the BUILD
+file gives none among them, and every other takes what it stated with the
+calling package, `native.package_relative_label(":__pkg__")`, so that a
+`//visibility:private` target is the calling package's, and a stated list (an
+unfinished target's `name_library`'s `_UNFINISHED_USERS`, the grants to
+`//framework_tests/private` and the facts' to `//ledare`) gains it (`_private`,
+`_package_default` and `_stated` in ledare.bzl). A legacy macro's target is
+visible to its own package whatever it states, and a symbolic macro's only to
+what it states, so the conversion keeps each target's visibility exactly (the
+user's decision of 2026-12-02), and the step showed it: every rule of the two
+macros' has the visibility that it had, its stated list or its package's
+default, with its own package. The macros export no source file
+(`native.exports_files` of the layout went), so a layout file takes its
+package's default, as the block's other files do. *Rejected:* making
+`//ledare:internal` itself `//visibility:public` (would expose every internal
+helper, test fixture and implementation detail, let `third_party/drc/` depend on
+Ledare, and remove `framework_tests/public_api/`'s visibility boundary);
+converting `ledare_block` and `ledare_variant` to Bazel symbolic `macro(...)` to
+hide macro-instantiated targets (they relied on Starlark `struct` arguments,
+which `spec_of_data` and `simulation_schedule` were until `ledare_verification`
+and `simulation_stages` replaced them, `native.existing_rule`,
+`native.exports_files`, `native.glob`, and non-`name`-prefixed package test
+suites, which symbolic macros disallow; step 8 of
+proposals/symbolic_block_macros.md removed the last of them, and its step 9
+converts the macros); tightening the macros' targets as it states them (a target
+that a BUILD file names would become invisible only where it is used, which is
+the conversion's risk; it comes after, as the proposal's "Visibility" says).
 
 **A block is its schematic, bench and spec, and its layout once drawn.** Its
 schematic is a file, a drawing, `<block>.schi`, or a script,
@@ -341,19 +363,30 @@ too (a program of the tests' own in every tool's process, for one fixture that
 no sweep explores).
 
 **Generated checks have a tag per check and aggregate suites over the real
-blocks and their variants.** `//blocks:<check>_tests`, such as `signoff_tests`
-or `postlayout_tests`, expands each block package's implicit tagged suite. The
-macros declare that suite once; Bazel collects matching tests after the package
-loads, including later variants. The aggregate discovers block packages, so
-adding a block or variant needs no second list. It selects tests without
-analyzing an unfinished block's unusable `name`. The aggregates are `manual`:
-named, each still expands; but `bazel test //blocks:all`, and `//blocks/...`'s
-root package, run only that package's own tests, as `//...` and `//blocks/...`
-reach each block's tests through its own package. *Rejected:* lists of variants
-or PDKs maintained beside their declarations, or a `cquery` of every package's
-`:all` that fails on those unusable targets; the aggregates in a package of
-their own (it would need a second list of the blocks, as a package's
-`subpackages` finds only its own).
+blocks and their variants.** Each block and variant declares
+`<name>_<check>_tests`, a `test_suite` with the check's tag
+(`ledare_check_<check>`) and no `tests`, which Bazel fills after the package
+loads with every test of the package with the tag, its other blocks' and
+variants' too, later ones included (`_check_suites` in ledare.bzl).
+`//blocks:<check>_tests`, such as `signoff_tests` or `postlayout_tests`, names
+the suite of the block that each package under `blocks/` is named after, which
+each has. The aggregate discovers block packages, so adding a block or variant
+needs no second list. It selects tests without analyzing an unfinished block's
+unusable `name`. The aggregates are `manual`: named, each still expands; but
+`bazel test //blocks:all`, and `//blocks/...`'s root package, run only that
+package's own tests, as `//...` and `//blocks/...` reach each block's tests
+through its own package. *Rejected:* lists of variants or PDKs maintained beside
+their declarations, or a `cquery` of every package's `:all` that fails on those
+unusable targets; the aggregates in a package of their own (it would need a
+second list of the blocks, as a package's `subpackages` finds only its own); one
+suite of a package, `ledare_<check>_tests`, which the macros declared until
+proposals/symbolic_block_macros.md's step 8, its first block's call finding with
+`native.existing_rule` whether another had (a symbolic macro can neither look
+the package over nor declare a target that its name doesn't prefix, and two of
+its instances can't both declare one name); a block package's suite stated in
+its BUILD file (a line in every package for what the macros can declare, and
+what `//blocks` needs matters less than what each block's package states, the
+user's decision of 2026-12-02).
 
 **A test or a tool reads a block's parameters, requirements and generator from
 its description, `:<name>_description`, with one loader, ledare/block.py

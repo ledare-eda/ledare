@@ -1043,7 +1043,7 @@ ledare/spec/conditions.py resolves them").
 | -- | -- | -- |
 | 0, the macro, its targets and the reader | none: new targets; `sweep` on the variants that `ledare_sweep` makes, set through the private constructor, not on the public `ledare_variant`, which changes no action of a target that no sweep made; the refusal of a sweep's variant as a base in `_variant_block` and `_block`, which reads what they read already; and `_depended_on` on `_block`'s `deps`, whose applications the children and matching tests make already, which declares no action | the macro's |
 | 1, the variant's options for sweeps | `merge_parameters`' `clear` changes its binary, which reruns every parameters' merge once, with the same outputs, so nothing after them; the runner's `--test` changes the runner's binary, which reruns every spec pool's runner actions, so it lands with step 2, which reruns them anyway; the spec pool's attribute that plans without cells (Decision 6) reruns nothing of a pool that doesn't set it; the rest are new attributes and targets | those of the variants' rules |
-| 2, sessions keyed by content | every solver session, about 9,392 distinct now, 7.23 h of execution as they ran; a copy of each stage's requests; every planning round after the first, advance, extraction, readings and report action of every pool; with the `.bazelrc` lines, a cache lookup for each of some 3,670 Rust, autoconf and Clippy actions; `strongarm_four_tracks`' new `simulations` line, which changes none of its actions, as its schedule is its block's already; no layout, DRC, LVS or extraction, and no setting required of an adopting project | all that read reports |
+| 2, sessions keyed by content | every solver session, about 9,392 distinct now, 7.23 h of execution as they ran; a copy of each stage's requests; every planning round after the first, advance, extraction, readings and report action of every pool; with the `.bazelrc` lines, a cache lookup for each of some 3,670 Rust, autoconf and Clippy actions; `strongarm_four_tracks`' new `simulation_stages` line, which changes none of its actions, as its schedule is its block's already; no layout, DRC, LVS or extraction, and no setting required of an adopting project | all that read reports |
 | 3, the in-process sweep deleted | none | 15 sweep tests become the macro's; the baselines' 8 in-process tests and their unit test go |
 | 4, the in-process path trimmed | the five sign-off fixtures' generators, if they carry what changes, their outputs unchanged | those that carry session_cache.py, preparation.py or data_run.py, within the 115 |
 | R, RBE qualified | none in the build; the solver's sessions run on the worker image | none |
@@ -1077,13 +1077,13 @@ oracle, with a negative check on a modified copy of its input.
 
 0. **The macro, its targets and the reader.** `ledare_sweep` and `grid`, which
    ledare/sweep/sweep.bzl re-exports from ledare.bzl and whose load visibility
-   is public; `ledare_sweep`'s `simulations`, which it forwards to each variant;
-   the entries, `<name>` the suite of them, `<name>_all`, `<name>_manifest`, and
-   `<name>_table`, the reader of an event file, which the manifest's path is an
-   argument of; the table program over `sweep.table`, with the layout's size,
-   the `volts` column and the estimates' legend; the private constructor
-   `_variant`, which `ledare_variant` and `ledare_sweep` call, its `sweep`
-   assigned by `ledare_sweep` alone, its own whole label, which tags the
+   is public; `ledare_sweep`'s `simulation_stages`, which it forwards to each
+   variant; the entries, `<name>` the suite of them, `<name>_all`,
+   `<name>_manifest`, and `<name>_table`, the reader of an event file, which the
+   manifest's path is an argument of; the table program over `sweep.table`, with
+   the layout's size, the `volts` column and the estimates' legend; the private
+   constructor `_variant`, which `ledare_variant` and `ledare_sweep` call, its
+   `sweep` assigned by `ledare_sweep` alone, its own whole label, which tags the
    variant's tests `manual` and marks its LedareBlockInfo; and the check of each
    edge that consumes a block: the children's rules, a variant's base in
    `_block` and in `_variant_block`, and `_block`'s `deps` through
@@ -1175,30 +1175,30 @@ oracle, with a negative check on a modified copy of its input.
    pools' rounds and stages declared by the count that a block or a variant
    states, and the variant's check of it against its block's (the lead's
    decision 5), the stage-independent directories, the optional `.bazelrc` lines
-   in this repository's, and `strongarm_four_tracks`' `simulations`; the pool
-   gate's listing of the moved results. ledare.bzl's docstring of a variant's
-   `simulations`, docs/writing_a_block.md and docs/simulations.md say that a
-   variant states its block's schedule. Gate: every request and every plan the
-   same bytes but the plans' results' paths; every report and readings file the
-   same bytes; `LedareSimulate` once for each distinct session; a second build
-   of everything with no `LedareSimulate`; the analysis of every pool's target,
-   measured in a new server, under a bound that the MR states with what it
-   measured (time and retained heap); the `.bazelrc` lines' own delta, measured
-   apart on the base commit, every changed action's output the same bytes; the
-   rollout's makespan, measured as above; the distinct sessions counted by their
-   actions' digests, against the estimate; a test in `bazel test //...` that two
-   pools, at stage 0 and at stage 1, share a session, with a negative check of
-   two requests that differ by a byte, and one built without the path-mapping
-   lines that shares none and passes; a fixture block of five solve stages,
-   whose pool, whose variant's that states 5 and whose variant of that variant's
-   that states 5 each plan six rounds and solve five stages, and whose variants
-   that state 4 and none are refused at analysis, by `fails_to_build_test`,
-   naming the block's 5 and what to state; and a sweep of it whose
-   `simulation_stages` states 5, whose variants each plan six rounds and solve
-   five stages, and the variant that it makes of a three-stage child, by
-   `child_simulation_stages`, four and three, beside a sweep that states no
-   count, and one that states none for the child, each refused at analysis,
-   naming the sweep and its argument.
+   in this repository's, and `strongarm_four_tracks`' `simulation_stages`; the
+   pool gate's listing of the moved results. ledare.bzl's docstring of a
+   variant's `simulation_stages`, docs/writing_a_block.md and
+   docs/simulations.md say that a variant states its block's schedule. Gate:
+   every request and every plan the same bytes but the plans' results' paths;
+   every report and readings file the same bytes; `LedareSimulate` once for each
+   distinct session; a second build of everything with no `LedareSimulate`; the
+   analysis of every pool's target, measured in a new server, under a bound that
+   the MR states with what it measured (time and retained heap); the `.bazelrc`
+   lines' own delta, measured apart on the base commit, every changed action's
+   output the same bytes; the rollout's makespan, measured as above; the
+   distinct sessions counted by their actions' digests, against the estimate; a
+   test in `bazel test //...` that two pools, at stage 0 and at stage 1, share a
+   session, with a negative check of two requests that differ by a byte, and one
+   built without the path-mapping lines that shares none and passes; a fixture
+   block of five solve stages, whose pool, whose variant's that states 5 and
+   whose variant of that variant's that states 5 each plan six rounds and solve
+   five stages, and whose variants that state 4 and none are refused at
+   analysis, by `fails_to_build_test`, naming the block's 5 and what to state;
+   and a sweep of it whose `simulation_stages` states 5, whose variants each
+   plan six rounds and solve five stages, and the variant that it makes of a
+   three-stage child, by `child_simulation_stages`, four and three, beside a
+   sweep that states no count, and one that states none for the child, each
+   refused at analysis, naming the sweep and its argument.
 
 3. **The in-process sweep deleted.** sweep.py's variant checking, its runner,
    workers and its use of the run's shared sessions, the binaries and their

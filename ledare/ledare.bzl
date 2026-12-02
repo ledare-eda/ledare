@@ -2413,6 +2413,7 @@ def _view_attributes(name, block, pdk, kind):
         summary = prefix + "_" + kind + "_summary.txt",
         tags = ["manual"],
         testonly = True,
+        visibility = _package_default(),
     )
 
 def _bench_scenes_test_impl(ctx):
@@ -3462,6 +3463,7 @@ def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extract
         postlayout = bool(extracted),
         reports = report,
         tags = ["manual"],
+        visibility = _package_default(),
     )
     data = ":" + name + "_arguments"
     _check_test(
@@ -3472,6 +3474,7 @@ def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extract
         args = ["@$(rlocationpath " + data + ")"],
         data = [data],
         deps = [Label("//ledare/spec:reading")],
+        visibility = _package_default(),
     )
     return report
 
@@ -3538,6 +3541,7 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
             for estimate in estimates_of(pdk, "mismatch") + estimates_of(pdk, "stress")
         ] + process_libraries,
         tags = ["manual"],
+        visibility = _package_default(),
     )
     pool = name + "_simulations"
     spec_simulations(
@@ -3553,6 +3557,7 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
         mismatch_models = Label("//ledare/pdk:" + pdk + "_mismatch_models"),
         cell_devices = Label("//ledare/pdk:" + pdk + "_cell_devices_binpb"),
         tags = ["manual"],
+        visibility = _package_default(),
     )
     report = name + "_report"
     spec_report(
@@ -3562,6 +3567,7 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
         simulations = ":" + pool,
         shards = shard_count,
         tags = ["manual"],
+        visibility = _package_default(),
     )
     _check_test(
         "postlayout" if extracted else "spec",
@@ -3571,6 +3577,7 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
         args = ["$(rlocationpaths :" + report + ")"],
         data = [":" + report],
         deps = [Label("//ledare/spec:report_text")],
+        visibility = _package_default(),
     )
     return ":" + report
 
@@ -3720,11 +3727,6 @@ def _check_exceptions(name, processes, exceptions, unfinished):
     if label.repo_name != native.repo_name() or label.package != native.package_name():
         fail("exceptions: %s's exceptions (%r) must be a file or a ledare_exceptions target in this package (//%s)" % (name, exceptions, native.package_name()))
 
-    # A file that it alone reads is a `.txtpb` file; any other label is a
-    # `ledare_exceptions` target, which its extraction's rule checks.
-    if label.name.endswith(".txtpb") and native.existing_rule(label.name):
-        fail("exceptions: %s's exceptions (%r) must be a direct source .txtpb file in this package, not a rule target" % (name, exceptions))
-
 def _facts_and_extraction(name, processes, has_layout, has_spec, unfinished, exceptions):
     """Declare a block's or a variant's facts, and its exceptions' extraction.
 
@@ -3754,13 +3756,13 @@ def _facts_and_extraction(name, processes, has_layout, has_spec, unfinished, exc
         exceptions = str(native.package_relative_label(exceptions)) if exceptions != None else "",
         # A `ledare_exceptions` target, a symbolic macro of //ledare, names
         # it by a label that it derives, which is checked from //ledare.
-        visibility = [Label("//ledare:__pkg__")],
+        visibility = [Label("//ledare:__pkg__")] + _private(),
     )
     _exceptions_extract(
         name = name + "_exceptions_extract",
         exceptions = exceptions,
         facts = ":" + name + "_facts",
-        visibility = ["//visibility:private"],
+        visibility = _private(),
     )
     return ":" + name + "_exceptions_extract"
 
@@ -3773,6 +3775,49 @@ _UNFINISHED_USERS = [
     Label("//framework_tests/private:__subpackages__"),
     Label("//scratch:__subpackages__"),
 ]
+
+# Every target that the macros make states its visibility, with the calling
+# package in it, as a symbolic macro's target is visible to what it states
+# alone, where a legacy macro's is visible to its own package whatever it
+# states (proposals/symbolic_block_macros.md, "Visibility"; decisions/
+# blocks.md, "Internal framework targets default to `//ledare:internal`,
+# ..."). These give it.
+
+def _private():
+    """The visibility of a target that only its own package uses.
+
+    The calling package, which a `//visibility:private` target's own
+    package is under a legacy macro.
+    """
+    return [native.package_relative_label(":__pkg__")]
+
+def _package_default():
+    """The visibility of a target that takes its package's default.
+
+    `native.package_default_visibility()`, which in a symbolic macro holds
+    the calling package too.
+    """
+    return native.package_default_visibility()
+
+def _stated(visibility):
+    """The visibility that a block's or a variant's caller gives, as stated.
+
+    Args:
+      visibility: The macro's `visibility`, or None where its caller gives
+        none.
+
+    Returns:
+      The package's default where it is None, as a symbolic macro's
+      `visibility` is, and else what it lists, with the calling package.
+    """
+    if visibility == None:
+        return _package_default()
+    stated = []
+    for entry in visibility:
+        label = native.package_relative_label(entry)
+        if (label.package, label.name) != ("visibility", "private"):
+            stated.append(entry)
+    return stated + _private()
 
 def _library(name, package, visibility, spec = True, unsimulated = {}, unfinished = [], exceptions = None):
     """The target that returns the LedareBlockInfo of a block or a variant.
@@ -3834,7 +3879,7 @@ def _library(name, package, visibility, spec = True, unsimulated = {}, unfinishe
         tags = ["manual"],
         visibility = visibility,
     )
-    return library, _UNFINISHED_USERS
+    return library, _UNFINISHED_USERS + _private()
 
 def ledare_block(
         name,
@@ -4400,6 +4445,16 @@ def ledare_block(
       from the LedareBlockInfo of `name` and the layouts'
       LedareLayoutInfo. See `layout_golden_test`, and "Changing what
       layout code draws" in docs/layout.md.
+    * `name_<check>_tests`, for each check of `BLOCK_TEST_CHECKS`: a
+      `test_suite` of every test of the package with the check's tag
+      (`ledare_check_<check>`), its blocks' and variants', which
+      `//blocks:<check>_tests` names of the block that each of its
+      packages is named after.
+
+    Every target states its visibility, with the package in it: the
+    package's default where it takes `visibility` and the BUILD file gives
+    none, and else what it states, as `//visibility:private` is the
+    package (proposals/symbolic_block_macros.md, "Visibility").
 
     Args:
       name: Name of the block.
@@ -4586,11 +4641,15 @@ def ledare_block(
         simulation stages, a positive int, 1 by default, each stage planned
         in one action. Solver sessions are deduplicated before check
         sharding; every solve uses one CPU.
-      visibility: Visibility of `name`, the block.
+      visibility: Visibility of `name`, the block, and of what other
+        packages may name of it beside it; the package's default where
+        None.
       layout_golden: Optional golden file path within the package (e.g.
         `name_layout_golden.txtpb`, or in a subdirectory) to pin layout
-        hashes with `name_layout_golden`. Omit (`None`) to skip generating
-        a layout golden test. Only with a `layout`.
+        hashes with `name_layout_golden`, a file that exists: `touch` a new
+        one, and `bazel run :name_layout_golden -- --update` writes it.
+        Omit (`None`) to skip generating a layout golden test. Only with a
+        `layout`.
       golden_spdx: Optional label of a `golden_spdx_header` target whose
         notice is written into the layout golden. Only with `layout_golden`.
       subcell_depth: The levels of subcells that the block's stick diagram
@@ -4668,6 +4727,8 @@ def ledare_block(
             ", ".join(required),
         ))
 
+    # What it states of its visibility, as its targets state it (`_stated`).
+    visibility = _stated(visibility)
     library, library_visibility = _library(
         name,
         package,
@@ -4691,7 +4752,7 @@ def ledare_block(
     _parameters_descriptors(
         name = name + "_parameters_descriptors",
         deps = _distinct(deps + list(children.values()) + no_parameters_deps),
-        visibility = ["//visibility:private"],
+        visibility = _private(),
     )
 
     # Each PDK's deterministic binary parameters (`.binpb`), which every
@@ -4734,7 +4795,7 @@ def ledare_block(
         # A block's code may name a PDK, which the pdk_names aspect reads in
         # Ledare's other Python (ledare/lint/pdk_names.bzl).
         tags = [BLOCK_CODE],
-        visibility = ["//visibility:private"],
+        visibility = _private(),
     )
 
     # And with its children's `name_schematic`, which `name_schematic`
@@ -4746,14 +4807,8 @@ def ledare_block(
         deps = _distinct(deps + [_schematic_of(child) for child in children.values()]) + _FRAMEWORK_DEPS,
         # Block code, as `name_code` is.
         tags = [BLOCK_CODE],
-        visibility = ["//visibility:private"],
+        visibility = _private(),
     )
-
-    # Other packages use the block's code through `name`, not its files.
-    # Schematic files keep Bazel's normal visibility (private unless the owning
-    # package explicitly calls `exports_files`, and compatible with generated
-    # `.schi`/`.schi.star` targets).
-    native.exports_files(srcs + ([layout] if layout else []), visibility = ["//visibility:private"])
 
     requirement_targets = _requirements(
         name,
@@ -4856,6 +4911,7 @@ def ledare_block(
             ":" + name + "_description",
             Label("//ledare/schematic/procedural:generator_circuits"),
         ] + [Label("//ledare/pdk:" + pdk + "_descriptor") for pdk in processes],
+        visibility = _package_default(),
     )
 
     # The block's own sources have no side effects.
@@ -4867,6 +4923,7 @@ def ledare_block(
         args = ["$(rootpaths " + src + ")" for src in srcs],
         data = srcs,
         deps = [Label("//ledare/lint:purity")],
+        visibility = _package_default(),
     )
 
     # A track edit on its stick diagram, checked against the block's own
@@ -4912,6 +4969,7 @@ def ledare_block(
                 for f in (found.parameters, found.circuit, found.images, found.descriptor)
             ],
             deps = [Label("//ledare/layout/stick:edit")],
+            visibility = _package_default(),
         )
 
 def ledare_variant(
@@ -5034,11 +5092,15 @@ def ledare_variant(
         `ledare_block`'s `shard_count` says.
       simulation_stages: The spec checks' pools' most result-dependent
         simulation stages, as `ledare_block`'s, or None for the block's.
-      visibility: Visibility of `name`, the variant.
+      visibility: Visibility of `name`, the variant, and of what other
+        packages may name of it beside it; the package's default where
+        None.
       layout_golden: Optional golden file path within the package (e.g.
         `name_layout_golden.txtpb`, or in a subdirectory) to pin layout
-        hashes with `name_layout_golden`. Omit (`None`) to skip generating
-        a layout golden test. Not with `has_layout = False`.
+        hashes with `name_layout_golden`, a file that exists: `touch` a new
+        one, and `bazel run :name_layout_golden -- --update` writes it.
+        Omit (`None`) to skip generating a layout golden test. Not with
+        `has_layout = False`.
       golden_spdx: Optional label of a `golden_spdx_header` target whose
         notice is written into this variant's layout golden. Only with
         `layout_golden`.
@@ -5072,6 +5134,9 @@ def ledare_variant(
     if golden_problem:
         fail(golden_problem)
     package = native.package_name()
+
+    # What it states of its visibility, as its targets state it (`_stated`).
+    visibility = _stated(visibility)
     library, library_visibility = _library(
         name,
         package,
@@ -5116,6 +5181,7 @@ def ledare_variant(
             file_binary = param_file_bin,
             layoutless = not has_layout,
             source = source,
+            visibility = _package_default(),
         )
         built["parameters"][pdk] = ":" + target
 
@@ -5145,6 +5211,7 @@ def ledare_variant(
             file_binary = req_file_bin,
             layoutless = not has_layout,
             source = source,
+            visibility = _package_default(),
         )
         built["requirements"][pdk] = ":" + target
 
@@ -5232,6 +5299,7 @@ def _requirements(name, package, processes, requirements_files, verification, fi
             pdk = pdk,
             source = "//%s:%s on %s" % (package, name, pdk),
             verification = verification,
+            visibility = _package_default(),
         )
         built[pdk] = ":" + target
     return built
@@ -5249,8 +5317,6 @@ def _merged_parameters(name, package, processes, parameters_files, parameters_me
     built = {}
     for pdk in processes:
         target = name + "_" + pdk + "_parameters"
-        if native.existing_rule(target):
-            fail("%s: the package already has a rule %s, which is the name of the block's parameters on %s" % (name, target, pdk))
         file = parameters_files.get(pdk)
         file_bin = None
         if file:
@@ -5277,6 +5343,7 @@ def _merged_parameters(name, package, processes, parameters_files, parameters_me
             children = children,
             layoutless = not layout,
             pdk = pdk,
+            visibility = _package_default(),
         )
         built[pdk] = ":" + target
     return built
@@ -5409,7 +5476,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
     # The layout's targets are private to the package: elsewhere, a layout is
     # only used through name_<pdk>_gds, which fails to build, printing the
     # entries, if the block is unfinished there.
-    private = ["//visibility:private"]
+    private = _private()
     _layout_reference(
         name = name + "_layout_reference",
         testonly = True,
@@ -5461,6 +5528,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         name = name + "_choices",
         srcs = [layout],
         output_group = "choices",
+        visibility = _package_default(),
     )
 
     # The command lines of the layout's own drawings, the block's and each
@@ -5510,7 +5578,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         testonly = True,
         srcs = [layout],
         output_group = "gds",
-        visibility = [Label("//framework_tests/private:__pkg__")],
+        visibility = [Label("//framework_tests/private:__pkg__")] + _private(),
     )
 
     # LVS runs at the same time as extraction, and the LVS test and the spec
@@ -5573,7 +5641,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         pdk_descriptor = Label("//ledare/pdk:%s_descriptor_binpb" % pdk),
         summary = name + "_view_summary.txt",
         tags = ["manual"],
-        visibility = [Label("//framework_tests/private:__pkg__")],
+        visibility = [Label("//framework_tests/private:__pkg__")] + _private(),
     )
     layout_gds(
         name = name + "_gds",
@@ -5584,6 +5652,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         without_spec = not spec,
         # Not built by `bazel build //...`, only by what needs it.
         tags = ["manual"] if unfinished_exceptions or unsimulated or not spec else [],
+        visibility = _package_default(),
     )
 
     # DRC runs whichever of Magic and KLayout the PDK's descriptor names,
@@ -5621,6 +5690,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
             Label("//ledare/pdk:" + pdk + "_descriptor_binpb"),
             Label("//ledare/pdk:" + pdk + "_signoff_binpb"),
         ],
+        visibility = _package_default(),
     )
     _lvs_arguments(
         name = name + "_lvs_arguments",
@@ -5635,6 +5705,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         size = "small",
         args = ["@$(rlocationpath :" + name + "_lvs_arguments)"],
         data = [":" + name + "_lvs_arguments"],
+        visibility = _package_default(),
     )
 
 def _symmetry_readings_impl(ctx):
@@ -6035,7 +6106,7 @@ def _matching_check(name, block, pdk, drawn):
       drawn: The block's `name_<pdk>_layout`, whose cells and circuit the
         check reads.
     """
-    private = ["//visibility:private"]
+    private = _private()
     descriptor = Label("//ledare/pdk:" + pdk + "_descriptor")
 
     # The origins' program, which imports the block's code, by whose layout
@@ -6094,6 +6165,7 @@ def _matching_check(name, block, pdk, drawn):
         size = "small",
         args = ["@$(rlocationpath :" + name + "_arguments)"],
         data = [":" + name + "_arguments"],
+        visibility = _package_default(),
     )
 
 # The checks that read the electromigration check's pool, that check's own
@@ -6673,7 +6745,7 @@ def _block_answers(name, block, pdk, answers):
         estimates = inputs.estimates,
         planned = inputs.planned,
         tags = ["manual"],
-        visibility = ["//visibility:private"],
+        visibility = _private(),
     )
 
 def _pool_check_answers(prefix, pdk, check):
@@ -6724,7 +6796,7 @@ def _pool_check(name, check, block, layout, runner, readings, answers = None, po
       signoff: The PDK's compiled sign-off file, of such a check that loads
         it, or None.
     """
-    private = ["//visibility:private"]
+    private = _private()
     _pool_report(
         name = name + "_report",
         testonly = True,
@@ -6756,6 +6828,7 @@ def _pool_check(name, check, block, layout, runner, readings, answers = None, po
         size = "small",
         args = ["@$(rlocationpath :" + name + "_arguments)"],
         data = [":" + name + "_arguments"],
+        visibility = _package_default(),
     )
 
 # The checks that the sign-off checks' action runs, which the sign-off test
@@ -6894,7 +6967,7 @@ def _layout_checks(name, block, pdk):
     """
 
     # Private to the package, as the layout's targets are (`_layout_targets`).
-    private = ["//visibility:private"]
+    private = _private()
     layout = ":" + name + "_layout"
     extraction = ":" + name + "_extraction"
 
@@ -6934,6 +7007,7 @@ def _layout_checks(name, block, pdk):
             Label("//ledare/pdk:" + pdk + "_descriptor_binpb"),
             Label("//ledare/pdk:" + pdk + "_signoff_binpb"),
         ],
+        visibility = _package_default(),
     )
 
     # The PDK's files that sign-off's Rust programs, the symmetry check's and
@@ -6991,7 +7065,7 @@ def _layout_checks(name, block, pdk):
         testonly = True,
         actual = ":" + symmetry + "_readings",
         tags = ["manual"],
-        visibility = [Label("//framework_tests/private:__pkg__")],
+        visibility = [Label("//framework_tests/private:__pkg__")] + _private(),
     )
     _symmetry_report(
         name = symmetry + "_report",
@@ -7018,6 +7092,7 @@ def _layout_checks(name, block, pdk):
         size = "small",
         args = ["@$(rlocationpath :" + symmetry + "_arguments)"],
         data = [":" + symmetry + "_arguments"],
+        visibility = _package_default(),
     )
 
     # How well the matched groups match, measured from the cells that the
@@ -7138,7 +7213,7 @@ def _layout_checks(name, block, pdk):
                 testonly = True,
                 actual = ":" + readings,
                 tags = ["manual"],
-                visibility = [Label("//framework_tests/private:__pkg__")],
+                visibility = [Label("//framework_tests/private:__pkg__")] + _private(),
             )
 
             # What the pools are given, for the framework's tests that pin
@@ -7151,7 +7226,7 @@ def _layout_checks(name, block, pdk):
                 layout = layout,
                 pool_answers = ":%s_pool_answers" % name,
                 tags = ["manual"],
-                visibility = [Label("//framework_tests/private:__pkg__")],
+                visibility = [Label("//framework_tests/private:__pkg__")] + _private(),
             )
         if getattr(traits, "channels", False):
             # Its own pool of channels, which the pool's readings read
@@ -7276,7 +7351,9 @@ _golden_arguments = rule(
         # unfinished block, or for one without a spec).
         "block": attr.label(mandatory = True),
         "changes": attr.string_list(),
-        # The golden file, if it exists yet.
+        # The golden file, which `--update` writes: a source file of the
+        # package, empty where it is new. Every test's macro gives it; a
+        # test of the rule's own may give none.
         "golden": attr.label(allow_single_file = True),
         "golden_spdx": attr.label(allow_single_file = True),
         # The block's layouts, its `name_<pdk>_layout` on each of
@@ -7331,8 +7408,9 @@ def layout_golden_test(
         draws the block's parameters, in this order; the test depends on
         their PDKs' descriptors.
       golden: the golden file's path in this package (default
-        name.txtpb); may include a subdirectory. It may not exist yet:
-        the test then says how to write it.
+        name.txtpb); may include a subdirectory. The file must exist, as
+        the test names it: create a new one empty (`touch`), and
+        `--update` writes it.
       changes: the changes to the sizes whose variants the test draws in
         place of the parameters, names in CHANGES in block_golden.py (e.g.
         "fingers+1"); by default none, and the test draws the parameters.
@@ -7344,14 +7422,13 @@ def layout_golden_test(
     """
     package = native.package_name()
     golden_file = golden or name + ".txtpb"
-    found = native.glob([golden_file], allow_empty = True)
     arguments = name + "_arguments"
     _golden_arguments(
         name = arguments,
         testonly = True,
         block = block,
         processes = processes,
-        golden = found[0] if found else None,
+        golden = golden_file,
         golden_spdx = golden_spdx,
         source = (package + "/" if package else "") + golden_file,
         target = "//" + package + ":" + name,
@@ -7400,12 +7477,12 @@ def _block_golden_test(name, block, prefix, processes, golden, golden_spdx, size
         LedareBlockInfo.
       prefix: The prefix of the layouts' targets, the block's name.
       processes: The block's processes, in the order of its entries.
-      golden: The golden file's path in the package.
+      golden: The golden file's path in the package, a file that exists,
+        empty where it is new, which `--update` writes.
       golden_spdx: The optional label of its SPDX notice.
       size: The test's size.
     """
     package = native.package_name()
-    found = native.glob([golden], allow_empty = True)
     arguments = name + "_arguments"
     _golden_arguments(
         name = arguments,
@@ -7413,12 +7490,12 @@ def _block_golden_test(name, block, prefix, processes, golden, golden_spdx, size
         block = block,
         processes = processes,
         layouts = [":%s_%s_layout" % (prefix, pdk) for pdk in processes],
-        golden = found[0] if found else None,
+        golden = golden,
         golden_spdx = golden_spdx,
         source = (package + "/" if package else "") + golden,
         target = "//" + package + ":" + name,
         tags = ["manual"],
-        visibility = ["//visibility:private"],
+        visibility = _private(),
     )
     _reading_test(
         name = name,
@@ -7427,6 +7504,7 @@ def _block_golden_test(name, block, prefix, processes, golden, golden_spdx, size
         args = ["@$(rlocationpath :" + arguments + ")"],
         data = [":" + arguments],
         tags = ["layout_golden", "ledare_check_layout_golden"],
+        visibility = _package_default(),
     )
 
 def _sweep_arguments_impl(ctx):
@@ -7653,7 +7731,7 @@ def _children_test(name, block, pdk, spec_libraries = []):
         block = block,
         pdk = pdk,
         tags = ["manual"],
-        visibility = ["//visibility:private"],
+        visibility = _private(),
     )
     _check_test(
         "children",
@@ -7667,6 +7745,7 @@ def _children_test(name, block, pdk, spec_libraries = []):
             Label("//ledare:children_run"),
             Label("//ledare/pdk:" + pdk + "_descriptor"),
         ] + spec_libraries,
+        visibility = _package_default(),
     )
 
 def _block_checks(
@@ -7756,7 +7835,7 @@ def _block_checks(
         `<name>_<pdk>_requirements_file_binary` for `_parameters_view`.
     """
 
-    _package_check_suites()
+    _check_suites(name)
 
     # Its cells on each process, for the blocks that place it. Manual: the
     # GDS of a block that no other may use fails to build, and only a
@@ -7797,13 +7876,13 @@ def _block_checks(
             name = name + "_spec_libraries",
             block = block,
             which = "spec",
-            visibility = ["//visibility:private"],
+            visibility = _private(),
         )
         _block_libraries(
             name = name + "_process_library",
             block = block,
             which = "process",
-            visibility = ["//visibility:private"],
+            visibility = _private(),
         )
         spec_libraries = [":" + name + "_spec_libraries"]
         process_libraries = [":" + name + "_process_library"]
@@ -7815,7 +7894,7 @@ def _block_checks(
         block = block,
         which = "children",
         testonly = True,
-        visibility = ["//visibility:private"],
+        visibility = _private(),
     )
 
     # Its description, its generator file and its built parameters and
@@ -7827,7 +7906,7 @@ def _block_checks(
         name = name + "_description_file",
         testonly = True,
         block = block,
-        visibility = ["//visibility:private"],
+        visibility = _private(),
     )
     py_library(
         name = name + "_description",
@@ -7929,6 +8008,7 @@ def _block_checks(
             name = name + "_bench_scenes_test",
             size = "small",
             scenes = [":%s_%s_bench_scenes" % (name, pdk) for pdk in processes],
+            visibility = _package_default(),
         )
 
     # That the circuit's library in Rust answers its circuit from its
@@ -7955,6 +8035,7 @@ def _block_checks(
             for pdk in processes
         ] + circuit_descriptors.values(),
         deps = [Label("//ledare/circuit/parity")],
+        visibility = _package_default(),
     )
 
     # The spec checks' reports, before and after layout on each process,
@@ -8018,6 +8099,7 @@ def _block_checks(
                     actual = ":%s_%s_prelayout_spec_view" % (name, pdk),
                     tags = ["manual"],
                     testonly = True,
+                    visibility = _package_default(),
                 )
             programs.append(":%s_%s_block_under_test" % (name, pdk))
             planners.append(":%s_%s_block_under_test" % (name, pdk))
@@ -8117,6 +8199,7 @@ def _block_checks(
             programs = programs,
             forbidden = [signoff_pb2],
             why = "The programs of its checks that don't load a sign-off file may not depend on //ledare/pdk:signoff_py_pb2, so that a new hazard reruns none of them (decisions/pdks_and_tools.md, \"A sign-off answer is in a file that only its readers load, ...\")",
+            visibility = _package_default(),
         )
 
     # That the programs of its checks, which draw nothing, carry no file of
@@ -8156,6 +8239,7 @@ def _block_checks(
             forbidden = layout_files,
             forbidden_targets = pdk_files + drawing,
             why = "The programs of its checks, which read what its layout's action drew and draw nothing, depend on its code without its layout's (name_schematic) and on its PDK's descriptor, no PDK file nor copy of the models (decisions/blocks.md, \"A block's layout code is apart from its other code, ...\"; decisions/pdks_and_tools.md, \"DRC, LVS and extraction depend on the PDK's files that their tools read, ...\")",
+            visibility = _package_default(),
         )
 
     if planners:
@@ -8166,6 +8250,7 @@ def _block_checks(
             programs = planners,
             forbidden_targets = [Label("@pypi//scipy")],
             why = "A spec check's program that builds the block under test carries no scipy, as the runner plans and reports, and the expectation core holds the quantiles that bound a Monte Carlo statistic, scipy's, compiled in (ledare/spec/quantiles.rs; decisions/netlists_and_simulation.md, \"A spec check's simulations and reports are rules ...\")",
+            visibility = _package_default(),
         )
 
     # That no program of its actions, its layout's, its checks' reports',
@@ -8191,6 +8276,7 @@ def _block_checks(
             for pdk in processes
             for target in ["schematic_circuit", "parameters_binary", "parameters_view"] + (["render", "gds_view", "view"] if layout else []) + (["requirements_binary", "bench_render"] if spec else [])
         ],
+        visibility = _package_default(),
     )
 
     # Golden hashes of what the layout draws from the parameters on every
@@ -8244,7 +8330,7 @@ def _block_checks(
         name = name + "_sweep_arguments",
         block = block,
         tags = ["manual"],
-        visibility = ["//visibility:private"],
+        visibility = _private(),
         **(_SWEEP_TOOLS if layout else {})
     )
     py_binary(
@@ -8277,6 +8363,7 @@ def _block_checks(
             traits.program: None
             for traits in _SWEPT_POOL_CHECKS.values()
         }) if layout else []),
+        visibility = _package_default(),
     )
 
 def _qualification_arguments_impl(ctx):
@@ -8333,7 +8420,7 @@ def _qualification_table(name, block, reports):
         testonly = True,
         block = block,
         tags = ["manual"],
-        visibility = ["//visibility:private"],
+        visibility = _private(),
     )
     target = "--target=//%s:%s" % (package, binary)
     reasons = "@$(rlocationpath :%s)" % arguments
@@ -8345,6 +8432,7 @@ def _qualification_table(name, block, reports):
         args = [target, reasons] + ["$(rlocationpaths %s)" % report for report in reports],
         data = [":" + arguments] + reports,
         deps = [Label("//ledare/spec:qualification")],
+        visibility = _package_default(),
     )
     ledare_table(
         name = binary + "_launcher",
@@ -8353,7 +8441,7 @@ def _qualification_table(name, block, reports):
         path = name + "_qualification.md",
         writer_args = [target, reasons] + ["$(rlocationpaths %s)" % report for report in reports],
         data = [":" + arguments] + reports,
-        visibility = ["//visibility:private"],
+        visibility = _private(),
     )
 
 # The checks of a layout whose reports the sign-off table reads, each
@@ -8463,17 +8551,29 @@ def _layout_check_test(check, **kwargs):
         kwargs["program"] = Label("//ledare/signoff/answers_tests:answers_reading")
     _reading_test(**kwargs)
 
-def _package_check_suites():
-    # With tests omitted, Bazel collects all matching tests in this package
-    # after loading it, including later block and variant declarations.
-    # One suite per package suffices however many blocks it declares.
+def _check_suites(name):
+    """A block's or a variant's suite of each check, `name_<check>_tests`.
+
+    With no `tests`, a suite has every test of its package with its tag,
+    collected after the package loads: the tests of every block and variant
+    of the package, also those declared after it. So each of a package's
+    suites of a check selects the same tests, and `//blocks:<check>_tests`
+    names the one of the block that each package is named after
+    (decisions/blocks.md, "Generated checks have a tag per check and
+    aggregate suites over the real blocks and their variants"). Each target
+    declares its own, under its name, as a symbolic macro may declare no
+    target that its name doesn't prefix, nor look the package over for one
+    that another declared.
+
+    Args:
+      name: The block's or the variant's name.
+    """
     for check in BLOCK_TEST_CHECKS:
-        name = "ledare_" + check + "_tests"
-        if not native.existing_rule(name):
-            native.test_suite(
-                name = name,
-                tags = ["ledare_check_" + check],
-            )
+        native.test_suite(
+            name = name + "_" + check + "_tests",
+            tags = ["ledare_check_" + check],
+            visibility = _package_default(),
+        )
 
 def _draws_diagram(info):
     """Whether a block, or one that it places at any depth, has a diagram.
@@ -8731,20 +8831,21 @@ def _signoff_table(name, block, processes, reports):
         answers = {pdk: Label("//ledare/pdk:%s_table_answers" % pdk) for pdk in processes},
         descriptors = {pdk: Label("//ledare/pdk:%s_descriptor_binpb" % pdk) for pdk in processes},
         tags = ["manual"],
-        visibility = ["//visibility:private"],
+        visibility = _private(),
     )
     signoff_table_binary(
         name = binary,
         testonly = True,
         arguments = ":" + binary + "_arguments",
         target = target,
+        visibility = _package_default(),
     )
     ledare_table(
         name = binary + "_launcher",
         testonly = True,
         writer = ":" + binary,
         path = name + "_signoff.md",
-        visibility = ["//visibility:private"],
+        visibility = _private(),
     )
     signoff_table_consistency_test(
         name = binary + "_consistency_test",
@@ -8752,6 +8853,7 @@ def _signoff_table(name, block, processes, reports):
         arguments = ":" + binary + "_arguments",
         table = ":" + binary,
         target = target,
+        visibility = _package_default(),
     )
 
 def _signoff_data_impl(ctx):
@@ -8889,7 +8991,7 @@ def _signoff_data_targets(name, block, processes, reports, layout = False):
             processes = [pdk],
             reports = pdk_reports,
             tags = ["manual"],
-            visibility = ["//visibility:private"],
+            visibility = _private(),
         )
         _signoff_data(
             name = stem,
@@ -8899,7 +9001,7 @@ def _signoff_data_targets(name, block, processes, reports, layout = False):
             pdk = pdk,
             tags = ["manual"],
             target = target,
-            visibility = ["//visibility:private"],
+            visibility = _private(),
         )
         view_stem = "%s_%s_signoff_view" % (name, pdk)
         _signoff_view(
@@ -8911,6 +9013,7 @@ def _signoff_data_targets(name, block, processes, reports, layout = False):
             pdk = pdk,
             probe_group = "//%s:%s@%s" % (package, name, pdk),
             tags = ["manual"],
+            visibility = _package_default(),
         )
 
 def _info_view_impl(ctx):
@@ -9032,6 +9135,7 @@ def _info_view_targets(name, block, processes, drawn_schematic, layout, spec):
             signoff_view = ":%s_%s_signoff_view" % (name, pdk),
             spec_view = ":%s_%s_spec_view" % (name, pdk) if spec else None,
             tags = ["manual"],
+            visibility = _package_default(),
         )
 
 # The rules that write the arguments of a golden test, a sweep, the

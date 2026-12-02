@@ -133,7 +133,23 @@ verification names it by a label that it derives; the fixtures' `fixture_block`
 takes `requirements_message` with `requirements`, as a BUILD file can't read the
 verification's message; and the programs' flags and the Rust and Python names of
 the messages keep "type", where renaming them would rerun every action of the
-spec checks' and the parameters view's for a word.
+spec checks' and the parameters view's for a word. Step 8, "Visibility, goldens,
+suites and what a symbolic macro refuses", landed on 2026-12-02, with its
+decisions in blocks.md ("Internal framework targets default to
+`//ledare:internal`, ...", which records every target's stated visibility and
+still rejects the conversion until step 9, and "Generated checks have a tag per
+check and aggregate suites ...") and layout_library.md ("A block's golden test
+is opt-in via `layout_golden`, ..." and "One tool updates every golden file,
+..."). Every rule that the two macros make states its visibility, and has the
+one that it had, its stated list or its package's default, with its own package:
+a query of every rule under `//...` before and after found none whose visibility
+differs. Each block and variant declares `name_<check>_tests`, and each of
+`//blocks`' 23 aggregates selects the tests that it did. `layout_golden` names a
+file that exists, as each of the 163 that the tests name does; the goldens'
+`glob`, `native.exports_files` and the `native.existing_rule` of the package
+suites, `_merged_parameters` and `_check_exceptions` are gone. One visibility
+moves: a block's layout file, which the macro exported private, takes its
+package's default, as its other files do (21 under `blocks/`).
 
 ## What
 

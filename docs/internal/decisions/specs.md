@@ -3593,7 +3593,7 @@ what it reads of a block (`ledare/spec/dut`), a spec of data's class
 reads the entries governing the stages it changes. A block's verification,
 `ledare_verification` (ledare/ verification.bzl), is its bench and the spec that
 its measurements are held to; "spec" keeps its narrow meaning, the `.spec` file,
-a spec check and the `ledare_spec_tests` suites.
+a spec check and the `<block>_spec_tests` suites.
 
 **A block's bench and spec are a target of their own, its verification,
 `ledare_verification`, which the block names in `verification`: the bench, the

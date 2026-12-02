@@ -1878,9 +1878,10 @@ the block's own parameters only, as a size that no target declares needn't draw.
 It draws nothing itself: it reads what the layout action,
 `:inverter_<pdk>_layout`, drew. It also recognises the transistors' fingers in
 each layout it reads, from the shapes (`ledare/signoff/cells/tree_fingers.rs`),
-and fails if they aren't the schematic's devices'. Write or refresh that file
-with `bazel run //blocks/inverter:inverter_layout_golden -- --update` (creating
-its parent directory when needed; see
+and fails if they aren't the schematic's devices'. The file must exist: create a
+new one empty (`touch blocks/inverter/inverter_layout_golden.txtpb`, with its
+parent directory when needed), then write or refresh it with
+`bazel run //blocks/inverter:inverter_layout_golden -- --update` (see
 [Changing what layout code draws](layout.md#changing-what-layout-code-draws)).
 Another layout that the block keeps is a variant's, which opts into its own
 golden when desired (see [Keeping another layout](#keeping-another-layout)).
