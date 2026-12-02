@@ -850,10 +850,10 @@ Goals:
 
 Non-goals:
 
-- **Substrate coupling.** Guard rings are groups proposal's step 9, gated on a
-  measure of substrate coupling that nothing has: Magic's substrate is no model
-  of it (commit e50b94e83). Wells only as wide as their rows are its steps 3 and
-  4\. This proposal is about capacitance between wires.
+- **Substrate coupling.** This proposal covers capacitance between wires. Stick
+  diagrams support guard rings around rows. Measuring how much those rings
+  isolate substrate noise remains open.
+  [Guard rings](../layout_coverage.md#isolation)
 - **Coupling inside the transistors.** The drain's strap beside its own gate is
   the device's wiring and the picture's (fingers), not a routing rule's.
 - **A pair's own nets coupling to each other** (commit 7d00ab13a: 3.7 fF between
