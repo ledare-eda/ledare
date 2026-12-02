@@ -294,9 +294,10 @@ schematic(
 )
 ```
 
-The build reads the file in a build action and writes the block's generator from
-it, `inverter.py`, which the tests and other blocks' code import
-([schematic_format.md, The Python that imports its generator](schematic_format.md#the-python-that-imports-its-generator)).
+The build reads the file in a build action and writes the block's generator file
+from it, `inverter_generator.binpb`, which the tests read through the block's
+description
+([schematic_format.md, The Python that builds its schematic](schematic_format.md#the-python-that-builds-its-schematic)).
 
 - The format's syntax is in [schematic_format.md](schematic_format.md) and its
   grid and block-symbol conventions are in
@@ -324,7 +325,7 @@ it, `inverter.py`, which the tests and other blocks' code import
   [blocks/voltage_divider](../blocks/voltage_divider) does, and
   [blocks/cdac](../blocks/cdac), whose ports follow from its bits. A block's
   code builds no schematic in Python otherwise, with a `Generator` of its own,
-  which is Ledare's, for generated schematic modules and its tests.
+  which is Ledare's, for blocks' generator files and its tests.
 - A net that is no port is on two pins at least, and a port on one: the build
   refuses a net on one pin, naming the module's nearest net, as a mistyped name
   is a second net. A script leaves a pin open on purpose with `no_connect()` in
@@ -1865,50 +1866,62 @@ for exploring its parameters (see [sweeps.md](sweeps.md)).
 Each PDK's parameters, as the block's targets use them, are
 `:inverter_sky130A_parameters`: the parameter file, with what `ledare_block`
 merges over it (`parameters`, below), and its requirements are
-`:inverter_sky130A_requirements`. A test or binary that reads them reads them
-from the block's parameters library, `:inverter_parameters`, never from a
-runfiles path that it builds to `parameters/<pdk>.txtpb`, which would read the
-file rather than the parameters that the block's targets check. `ledare_block`
-makes the library, and `ledare_variant` a variant's
-(`//blocks/buffer:inverter_x3_parameters`), with the files in its runfiles, so a
-test of the inverter's depends on it, and BUILD passes it no parameter file:
+`:inverter_sky130A_requirements`. A test or tool that reads them, or builds the
+block's schematic, reads them from the block's description,
+`:inverter_description`, never from a runfiles path that it builds to
+`parameters/<pdk>.txtpb`, which would read the file rather than the parameters
+that the block's targets check. `ledare_block` makes the description, and
+`ledare_variant` a variant's (`//blocks/buffer:inverter_x3_description`), with
+the block's code and the files in its runfiles, so a test of the inverter's
+depends on it, and BUILD passes it no parameter file:
 
 ```starlark
 py_test(
     name = "inverter_layout_test",
     srcs = ["inverter_layout_test.py"],
     deps = [
-        ":inverter",
-        ":inverter_parameters",
+        ":inverter_description",
+        ":inverter_py_pb2",
         ...
     ],
 )
 ```
 
-Its module, `inverter_parameters`, has, typed by the block's generator and spec,
-which ty checks callers against:
+`ledare.block` reads it, by the block's label,
+`block.load("//blocks/inverter")`, which gives:
 
-- `PROCESSES`, the block's processes, `("gf180mcuD", "sky130A")`;
-- `parameters(process)`, an `InverterParameters` of its own, read afresh on each
-  call, so that a test may change it;
-- `requirements(process)`, the spec's requirements message, an
-  `InverterRequirements` (`NoRequirements` for a spec that declares none; a
-  block without a spec has no `requirements`);
+- `processes`, the block's processes, `("gf180mcuD", "sky130A")`;
+- `generator`, the block's schematic generator, of the generator file that the
+  build writes of its schematic, which builds the schematic of parameters on a
+  PDK, `generator(parameters, pdk)`;
+- `parameters(process, InverterParameters)`, the parameters as a message of the
+  class that you name, of its own, read afresh on each call, so that a test may
+  change it;
+- `requirements(process, InverterRequirements)`, the spec's requirements message
+  (`NoRequirements` for a spec that declares none; a block without a spec has
+  none);
 - `parameters_file(process)` and `requirements_file(process)`, the files, for a
   tool that reads a file.
 
 ```python
-from blocks.inverter import inverter_parameters
+from blocks.inverter.inverter_pb2 import InverterParameters
+from ledare import block
+from ledare.pdk import pdk as pdk_lib
 
-p = inverter_parameters.parameters("sky130A")
+INVERTER = block.load("//blocks/inverter")
+p = INVERTER.parameters("sky130A", InverterParameters)
+schematic = INVERTER.generator(p, pdk_lib.load("sky130A"))
 ```
 
-The library is testonly: block code reads no files, and a parent takes a child's
+A class of another message than the block's is refused, naming both. The
+description is testonly: block code reads no files, and a parent takes a child's
 parameters through `children` (below), so a binary that reads them is testonly
 too, which `bazel run` runs alike. A binary run by hand at other parameters
 takes an optional flag for them (`double_tail_inspection`'s
 `--parameters-file`). Tests and tools outside the block package read a block's
-parameters alike, from `//<pkg>:<block>_parameters`.
+description alike, from `//<pkg>:<block>_description`. Two blocks of one
+schematic file, as the OTA and the low-offset OTA, and a block and its variants,
+give one generator, the same object.
 
 A block states its parameters and requirements per process in four attributes of
 `ledare_block`, each keyed by the PDK's name: `parameters_files` and

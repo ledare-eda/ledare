@@ -122,8 +122,9 @@ in a build action, and a drawn schematic a file, `<block>.schi`, which a Rust
 front end reads in one; a layout in code is a procedural layout, a script,
 `<block>.stk.star`, which a Rust host evaluates in a build action, writing the
 layout's IR, which the drawing step lowers as it lowers a stick diagram's;
-Python that imports a schematic's generator imports a module that the build
-writes; a block's code makes no generator in Python, which the guides teach and
+Python that builds a block's schematic reads the generator file that the block's
+rule writes, through one loader, and the build writes no Python module of a
+block; a block's code makes no generator in Python, which the guides teach and
 no check enforces. A block's bench and spec are files in the format of benches
 and specs (`<block>.bench`, `<spec>.spec`), which the runner, in Rust, reads and
 checks, and checks the block against, each type's program answering its calls;
@@ -135,7 +136,8 @@ drawn schematic's file, a diagram, a bench and a spec are written in Python's
 syntax, with none of Python's meaning.
 [Details](decisions/blocks.md#all-blocks);
 [scripts](decisions/schematics.md#scripts), "A schematic in code is a script,
-..." and "A block's code makes no generator in code, ...";
+...", "Python reads a block's generator from its generator file, ..." and "A
+block's code makes no generator in code, ...";
 [drawn schematics' files](decisions/schematics.md#drawn-schematics-files);
 [benches and specs](decisions/specs.md#the-format-of-benches-and-specs), "A
 block's bench and spec are data, ...";
@@ -212,9 +214,12 @@ doesn't read reruns the extraction alone, whose output stays the same. A PDK's
 estimates are extracted so. [Details](decisions/pdks_and_tools.md#estimates), "A
 program reads the part of a PDK's file that it needs, ...".
 
-**Tests and tools read built parameters and requirements.** Use the block's
-typed parameters library, so merged target values are respected.
-[Details](decisions/blocks.md#all-blocks).
+**Tests and tools read built parameters and requirements, and a block's
+generator, through the block's description.** Depend on `:<name>_description`
+and read it with ledare/block.py, `block.load("//<package>:<name>")`, naming the
+messages' classes, so merged target values are respected.
+[Details](decisions/blocks.md#all-blocks), "A test or a tool reads a block's
+parameters, requirements and generator from its description, ...".
 
 ## Schematics and circuits
 

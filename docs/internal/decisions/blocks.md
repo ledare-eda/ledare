@@ -98,16 +98,16 @@ require breaking API changes for).
 
 **A block is its schematic, bench and spec, and its layout once drawn.** Its
 schematic is a file, a drawing, `<block>.schi`, or a script,
-`<block>.schi.star`, whose `<block>.py` the build writes ("A block's schematic
-is a file: ..."); its bench and spec are `<block>.bench` and `<spec>.spec`, data
-(specs.md, "A bench file is `<block>.bench` and a spec file `<spec>.spec`,
-..."), as every block's are since its port, where they were `<block>_bench.py`
-and `<block>_spec.py`; and its layout is `<block>.stk`, its stick diagram, or
-`<block>.stk.star`, its procedural layout; with their tests, beside the proto of
-its parameters and requirements and their files (`parameters/`,
-`requirements/`). A second block of a package that lays out the first's
-schematic another way, as `double_tail_procedural` lays out the double tail's,
-names its layout for the schematic: `double_tail.stk.star`, beside
+`<block>.schi.star`, of which the block's rule writes its generator file ("A
+block's schematic is a file: ..."); its bench and spec are `<block>.bench` and
+`<spec>.spec`, data (specs.md, "A bench file is `<block>.bench` and a spec file
+`<spec>.spec`, ..."), as every block's are since its port, where they were
+`<block>_bench.py` and `<block>_spec.py`; and its layout is `<block>.stk`, its
+stick diagram, or `<block>.stk.star`, its procedural layout; with their tests,
+beside the proto of its parameters and requirements and their files
+(`parameters/`, `requirements/`). A second block of a package that lays out the
+first's schematic another way, as `double_tail_procedural` lays out the double
+tail's, names its layout for the schematic: `double_tail.stk.star`, beside
 `double_tail.stk`, since the extension tells the layouts apart (the user's
 decision of 2026-11-20; rejected: the file named for its block,
 `double_tail_procedural.stk.star`, whose suffix says again what `.star` says).
@@ -354,19 +354,35 @@ or PDKs maintained beside their declarations, or a `cquery` of every package's
 their own (it would need a second list of the blocks, as a package's
 `subpackages` finds only its own).
 
-**A test or binary reads a block's parameters and requirements from its
-parameters library, `:<name>_parameters`.** `ledare_block` and `ledare_variant`
-make it: a testonly library of one module, with the block's built
-`:<name>_<pdk>_parameters` and `_requirements`, which every target of the block
-uses, in its runfiles, and functions typed by the block's generator and spec, so
-that ty checks their callers. A test or binary depends on it, and BUILD passes
-it nothing. So a BUILD file states a test without stringing files and arguments
-to it, and the test reads what the block's targets check, also where values
-merge over the files. The files reach only the tests and binaries that depend on
-the library, not what depends on the block, and a binary run by hand at other
-parameters keeps an optional flag for them. Block code may read no files, and a
-parent takes a child's parameters through `children`, so the library is testonly
-and the purity test refuses its import. *Rejected:* each file as an argument,
+**A test or a tool reads a block's parameters, requirements and generator from
+its description, `:<name>_description`, with one loader, ledare/block.py
+(proposals/symbolic_block_macros.md, step 1).** `ledare_block` and
+`ledare_variant` make it, from the LedareBlockInfo of the target that the checks
+read, `name`, or `name_library` for a block that isn't finished: a rule writes
+`name_description.binpb`, the label, the path of the generator file (a variant's
+its block's), the messages' full names, and the built `:<name>_<pdk>_parameters`
+and `_requirements` on each process, which every target of the block uses, by
+their paths in the runfiles, and carries them all; and `:<name>_description` is
+a testonly library of it, the block's code, whose protos' modules and programs
+the generator needs, and the loader. A test or a tool depends on it, and BUILD
+passes it nothing: `block.load("//blocks/ota:ota")` finds the description by the
+label in the runfiles and gives the generator, the processes,
+`parameters(process, OtaParameters)` and
+`requirements(process, OtaRequirements)`, each a message of its own, read from
+the built file on each call and refused for a class of another message, and the
+files' paths. So a BUILD file states a test without stringing files and
+arguments to it, and the test reads what the block's targets check, also where
+values merge over the files. The files reach only the tests and tools that
+depend on the description, not what depends on the block, and a tool run by hand
+at other parameters keeps an optional flag for them. Block code may read no
+files, and a parent takes a child's parameters through `children`, so the
+description is testonly and the purity test refuses the loader's import. The
+caller names the messages' classes, which ty inferred from the generated module
+that the parameters library imported, until both went. *Rejected:* the
+parameters library, `:<name>_parameters`, a module that the build wrote of each
+target, which imported the generated schematic module for the generator's class,
+and so a Python module that the build writes of a block (the user's decision of
+2026-12-02: the build writes none); each file as an argument,
 `--parameters-file=<pdk>=$(rlocationpath ...)` with the target in `data`, taken
 out of `sys.argv` (boilerplate in every BUILD file, and a library that a test
 used had to get the files from the test); parsing the arguments in each test's
@@ -374,9 +390,8 @@ used had to get the files from the test); parsing the arguments in each test's
 repeat it, setting globals that the module's own code reads as empty until
 `main` runs); runfiles paths that the code builds, to `parameters/<pdk>.txtpb`
 (the checked-in file, not what the block's targets use) or to the built file
-(the code would depend on BUILD's naming); a module that imports the messages by
-name, written by a binary that imports the block's code (a binary per block, for
-the types that ty infers from the generator and the spec).
+(the code would depend on BUILD's naming); the description's values embedded in
+it, the parameters' bytes (a tool that reads a file would need one written).
 
 **A block's or variant's parameters and requirements view is a manual target per
 process (`<name>_<pdk>_parameters_view`) built in two stages from view-only
@@ -714,15 +729,15 @@ its parameters library).
 
 **A block's schematic is a file: `schematic = "<block>.schi"`, a drawn
 schematic, or `"<block>.schi.star"`, a script, with `parameters_type`; its
-circuit is written by two actions of its own, and its generator by a module that
-the build writes, the file's, which two blocks of a package that name the file
-share (proposals/done/procedural_schematics.md, step 4;
-proposals/done/schematic_format.md, "The build").** Every `ledare_block`'s
-schematic is a file (proposals/done/schematic_format.md, steps 5 and 7;
-schematics.md, "A block's code makes no generator in code, ..."), including
-Ledare's fixture blocks and `framework_tests` specimens; `ledare_block` has no
-`generator` attribute and no `name_circuit_writer`. The attribute tells the two
-kinds of file by their extension, `SCHEMATIC_KINDS` in
+circuit is written by two actions of its own, and its generator file by its
+rule, the block's own (proposals/done/procedural_schematics.md, step 4;
+proposals/done/schematic_format.md, "The build";
+proposals/symbolic_block_macros.md, step 1).** Every `ledare_block`'s schematic
+is a file (proposals/done/schematic_format.md, steps 5 and 7; schematics.md, "A
+block's code makes no generator in code, ..."), including Ledare's fixture
+blocks and `framework_tests` specimens; `ledare_block` has no `generator`
+attribute and no `name_circuit_writer`. The attribute tells the two kinds of
+file by their extension, `SCHEMATIC_KINDS` in
 ledare/schematic/procedural/script.bzl, which gives each its front end, the
 program that writes a variant's declarations of it: a drawn schematic's
 `schi_declarations` (schematics.md, "A drawn schematic is a file,
@@ -731,13 +746,11 @@ alike. `ledare_block` fails when its BUILD file loads (`schematic_problems`) on
 a missing `schematic`, a `schematic` whose resolved Bazel label is neither kind
 of file (a later format of schematic is another extension of the same attribute;
 a schematic file may live in the block's package or another package's exported
-file, as `framework_tests` specimens reference blocks' schematics), a file whose
-basename without its extension is no module's name, or is a keyword of Python's
-or a name that the generated module imports, a missing `parameters_type`, and a
-file of `srcs` of the generated module's name, `<stem>.py`. `parameters_type` is
-the parameters message's full name, as the runner's rule takes
-`requirements_type` for a spec of data, since a file names no class.
-LedareBlockInfo's `script` holds the file, the descriptor set and
+file, as `framework_tests` specimens reference blocks' schematics), and a
+missing `parameters_type`; a file's name needn't name a module, as the build
+writes none. `parameters_type` is the parameters message's full name, as the
+runner's rule takes `requirements_type` for a spec of data, since a file names
+no class. LedareBlockInfo's `script` holds the file, the descriptor set and
 `parameters_type`, and a variant's is its block's, so a variant has its block's
 file at its own parameters. `name_<pdk>_schematic_circuit` always makes the
 front end's action, its extension's, which writes
@@ -746,49 +759,39 @@ the net images, from `name_<pdk>_parameters_binary` and the PDK's descriptor. A
 parent takes its children's circuits through their `name_schematic_circuits`,
 which every block and variant has beside `name_cells` (schematics.md, "A parent
 names its children's targets; ..."). Its `name_parameters_descriptors` is
-gathered from its `deps` and children, as `name_code` holds the generated
-module, which is written from it. `<stem>_schematic_module`, the file's target,
-writes the file's generator as `<stem>.py`, which `name_code` and
-`name_schematic_code` hold, with `//ledare/schematic/procedural:script` and the
-front end's and the finish's programs, so that the block's code imports it as it
-imported a generator, and `generator` is its module's (schematics.md, "Python
-imports the generator of a schematic file from a module that the build writes");
-`name_generated_module_test` holds the circuit that it builds from the block's
-parameters to the actions' on each process. The first `ledare_block` of a
-package that names a file makes the target, and a later one finds it
-(`native.existing_rule`) and depends on it, as two targets that both wrote
-`<stem>.py` would be refused, which the OTA's two blocks of one schematic, `ota`
-and `ota_low_offset`, meet; the module imports one class of parameters and the
-generator of each child, so the BUILD file fails to load, saying so, where the
-later block's `parameters_type` or `children` differ from the first's
-(`shared_module_problems`). The module is written from a descriptor set of its
-own, `<stem>_schematic_descriptors`, gathered from the first block's `deps` of
-other packages and its proto libraries of its package, declared above it, never
-from a block's code of the package, which holds the module: a block declared
-before the one whose code its `deps` name, as `ota_low_offset` named
-`:ota_schematic` while its generator was the OTA's Python, would close a cycle
-through that code; the parameters' proto imports its children's, so the set
-needs no child. *Rejected:* `procedural_schematic` as an attribute of its own (a
+gathered from its `deps` and children. The block's rule, `_block`, writes its
+generator file, `name_generator.binpb` (`name_library_generator.binpb` where
+that rule is `name_library`, as for a block that isn't finished), from the file,
+the descriptor set and its children's generator files, which it has already, and
+LedareBlockInfo's `generator` is that File, a variant's its block's
+(schematics.md, "Python reads a block's generator from its generator file,
+..."); `name_code` and `name_schematic_code` carry the front end's and the
+finish's programs, which the generator runs, in their runfiles. Two blocks of a
+package that name one file, as the OTA's `ota` and `ota_low_offset`, each write
+their own, of which the loader makes one generator, so no target is the file's;
+they may differ in `parameters_type` or `children`, which makes two generators.
+`name_generated_module_test` holds the circuit that the generator builds from
+the block's parameters, both read through its description, to the actions' on
+each process. *Rejected:* `procedural_schematic` as an attribute of its own (a
 block has one schematic, and two attributes need a check that one is set, as
 `layout` and `layout_py` did), nor one for a drawn schematic's file (the same);
 the children's circuits by their targets' labels, which the parent's macro would
 write (a variant of the parent has only its block's provider, and a child
 without the process would be a missing target rather than an error that says
-why); the descriptor set through `name_code`, as a diagram's is (a cycle); the
-module written from the first block's `name_parameters_descriptors`, its `deps`
-and children (a cycle where the first block's `deps` name a later block's code,
-as the step's review found with the blocks declared the other way round); a test
-of the generated module in each variant (a variant runs the same programs on the
-same file, which the block's test holds); the module's target a block's,
-`name_generated_module`, as it was for a script (two blocks of one file would
-both write `<stem>.py`); the later block naming the first's generator,
-`generator = "ota:ota"`, as the low-offset OTA did of the OTA's Python (its
-circuit would be the circuit writer's, its Python in the path from its
-parameters to its circuit again); a module of each block, under the block's name
-(two generators of one file, and the module no longer the file's name, which a
-layout imports); a call in the BUILD file that makes the module, beside the
-blocks (a target that the author states for one case of one kind of file, where
-the macros can find it).
+why); the descriptor set through `name_code`, as a diagram's is (a cycle); a
+test of the generator in each variant (a variant runs the same programs on the
+same file, which the block's test holds); the module that the build wrote of the
+file, `<stem>.py`, the file's target's, `<stem>_schematic_module`, which the
+first block of a package that named the file made and a later one found
+(`native.existing_rule`, which a symbolic macro can't call, and a Python module
+that the build writes, which the user decided against on 2026-12-02; it also
+needed a descriptor set of its own, `<stem>_schematic_descriptors`, which a
+cycle through a block's code ruled out of the block's `deps`, and a file's name
+that names a module); a target of the schematic's that owns the generator (the
+user's decision of 2026-12-02: a schematic gets no target of its own); the later
+block naming the first's generator, `generator = "ota:ota"`, as the low-offset
+OTA did of the OTA's Python (its circuit would be the circuit writer's, its
+Python in the path from its parameters to its circuit again).
 
 **A block's parameters and requirements are compiled to deterministic binary
 protos by a two-stage native pipeline, and its circuit from its schematic alone

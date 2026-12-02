@@ -1069,25 +1069,25 @@ valid UTF-8 text holds, as the callers that read a KeyError's key back with
 error, and layout/drawers/diagram_drawer.py's `_raised`, of the drawing
 program's); a str with a lone surrogate is no such text, which Rust's strings
 can't hold and whose encoding raises Python's `UnicodeEncodeError`. The formats
-that are read back (benches and specs, the reports' text, the generated modules)
-have writers of their own. The crate `ledare_literals` (ledare/literals.rs)
-writes them, `float` and `quoted` (proposals/cpython_shaped_helpers.md, Decided
-1 and 2, steps 4a and 4b), and its extension, `ledare._literals`, gives the
-Python whose words a Rust copy is held to (the statements' text, the circuit
-library's words) the same quoting and `spelled`, a value as a message writes it,
-which `_core`'s held value calls too (ledare/literals.py), so that each rule is
-written once. A new message or refusal of Ledare's that writes a float or quotes
-a name uses them, as does a file that writes them through the shared format,
-never Rust's `{:?}` or `{}` of a float or a name, nor Python's `repr` of a str
-where Rust writes the same words. *Rejected:* for the float, Rust's `{:?}` or
-`{}` with a point kept (its output isn't promised across Rust's versions, and a
-switch would change once every word, golden, textproto and deck whose float it
-spells differently, as `1e-05` and `100.0`), and `{:e}` (the same, and `1e-5`
-for `1e-05`); for the name, Python's `repr` kept (it pins Unicode 15.0.0's
-printable table, which breaks when either Python or Unicode upgrades), Rust's
-`{:?}` (its tables change with Rust's versions, and it quotes in double quotes),
-and quotes with nothing escaped (a newline in a name would split a message's
-line, and a quote in it would end the name early).
+that are read back (benches and specs, the reports' text) have writers of their
+own. The crate `ledare_literals` (ledare/literals.rs) writes them, `float` and
+`quoted` (proposals/cpython_shaped_helpers.md, Decided 1 and 2, steps 4a and
+4b), and its extension, `ledare._literals`, gives the Python whose words a Rust
+copy is held to (the statements' text, the circuit library's words) the same
+quoting and `spelled`, a value as a message writes it, which `_core`'s held
+value calls too (ledare/literals.py), so that each rule is written once. A new
+message or refusal of Ledare's that writes a float or quotes a name uses them,
+as does a file that writes them through the shared format, never Rust's `{:?}`
+or `{}` of a float or a name, nor Python's `repr` of a str where Rust writes the
+same words. *Rejected:* for the float, Rust's `{:?}` or `{}` with a point kept
+(its output isn't promised across Rust's versions, and a switch would change
+once every word, golden, textproto and deck whose float it spells differently,
+as `1e-05` and `100.0`), and `{:e}` (the same, and `1e-5` for `1e-05`); for the
+name, Python's `repr` kept (it pins Unicode 15.0.0's printable table, which
+breaks when either Python or Unicode upgrades), Rust's `{:?}` (its tables change
+with Rust's versions, and it quotes in double quotes), and quotes with nothing
+escaped (a newline in a name would split a message's line, and a quote in it
+would end the name early).
 
 **Ledare draws layouts itself, and layouts are data.** A layout is a cell of
 rectangles on named layers, each with the net it belongs to, in integer
