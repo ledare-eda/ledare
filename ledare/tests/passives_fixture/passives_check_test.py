@@ -571,15 +571,27 @@ class PassivesCheckTest(unittest.TestCase):
         the layout passes DRC and LVS. On sky130A, whose rules cap no merged
         bottom plate (its capm.12 caps each top plate alone), the descriptor
         states no limit (`CapacitorLayout.shared_plate`), and nothing holds
-        the plates' metal, m3: the join through both blocks, of two 20 um
-        capacitors, draws and passes DRC and LVS."""
+        the plates' metal, m3: the join through both blocks, of two 25 um
+        capacitors, 1,250 um^2 of top plate on one bottom plate, past the
+        900 um^2 that capm.12 allows one top plate, draws and passes DRC and
+        LVS."""
         cases = (
             ((75_000, True, True), (70_000, False, False))
             if self.pdk.name == "gf180mcuD"
-            else ((20_000, True, False),)
+            else ((25_000, True, False),)
         )
-        shared = [c.shared_plate.rule for c in self.pdk.descriptor.layout.capacitors]
-        self.assertEqual(shared, ["MIMTM.11"] if self.pdk.name == "gf180mcuD" else [""])
+        (capacitor,) = self.pdk.descriptor.layout.capacitors
+        if self.pdk.name == "gf180mcuD":
+            self.assertTrue(capacitor.HasField("shared_plate"))
+            self.assertEqual(
+                (
+                    capacitor.shared_plate.rule,
+                    capacitor.shared_plate.top_plate_area_nm2,
+                ),
+                ("MIMTM.11", 10_000_000_000),
+            )
+        else:
+            self.assertFalse(capacitor.HasField("shared_plate"))
         for size, inner, refused in cases:
             with self.subTest(size=size, inner=inner):
                 ports = '[inout("b"), ground("vss")'

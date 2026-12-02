@@ -1077,9 +1077,13 @@ message CapacitorLayout {
   // where no rule caps a merged bottom plate. GF180MCU's MIMTM.11 caps it at
   // MIMTM.8b's 10,000 um^2 of FuseTop on one Metal4 (the PDK's mim_b.rb);
   // SKY130 has no such rule, its capm.12 capping each top plate alone. Where
-  // it is set, a parent's metal of `bottom` within a placed block that draws
-  // the capacitor stands only on the block's own shapes and pins, which
-  // `finish` checks (layout/finish/fill_exclusion.rs, `over_reserved`).
+  // it is set, a parent's metal of `bottom` over a placed block that draws
+  // the capacitor, inside the block's box beyond the ring at its edge that
+  // its fill keeps clear (on GF180MCU's Metal4, 6 um), stands only on the
+  // block's own shapes and pins, which `finish` checks
+  // (layout/finish/fill_exclusion.rs, `over_reserved`). A parent's shape
+  // within that ring isn't held, so a join of two bottom plates there, as
+  // through pins at the block's edge, is the decks' to find.
   SharedPlateLimit shared_plate = 13;
 }
 

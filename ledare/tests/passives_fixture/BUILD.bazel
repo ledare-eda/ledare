@@ -209,14 +209,14 @@ ledare_block(
     for pdk in _PDKS
 ]
 
-# That crossed's placements hold different fill where they stand, in its
-# filled GDS flattened against rc's own (rc_<pdk>.gds): each rc's whole fill
-# less the squares by the parent's metal, X2's by the ports' tracks on m4 and
-# X1's by t's wire too, which its sign-off lists and its extraction keeps on
-# t; and
-# that a square put back is refused: on gf180mcuD, one beside the wire by
-# DRC (DM5.3), and on each process, one on it by the extraction
-# (crossed_test.py). Medium: a DRC run and two extractions on gf180mcuD.
+# That crossed's placements hold different fill where they stand, in its filled
+# GDS flattened against rc's own (rc_<pdk>.gds): each rc's whole fill less the
+# squares by the parent's metal, X2's by the ports' tracks (on m5 on gf180mcuD,
+# on m4 on sky130A) and X1's by t's wire too, which its sign-off lists and its
+# extraction keeps on t; and that a square put back is refused: on gf180mcuD,
+# one beside the wire by DRC (DM5.3), and on each process, one on it by the
+# extraction (crossed_test.py). Medium: a DRC run and two extractions on
+# gf180mcuD.
 [
     py_test(
         name = "crossed_test_" + pdk,

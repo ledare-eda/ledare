@@ -1681,14 +1681,16 @@ its first RC (`ledare/tests/passives_fixture/crossed.stk`). Only the fill that
 extraction reads as metal gives way; where the generator would place other dummy
 diffusion, or on GF180MCU other dummy poly2, under a parent's metal, the fill
 action fails, naming the block and the layer. The block's own GDS keeps its
-whole fill, and its marks stay whole in every placement. The fill action writes
-how many squares it left out of each placement, by fill layer, beside the GDS
-(`<block>_<pdk>_fill_removed.binpb`, the `fill_removed` output group of
-`<block>_<pdk>_layout`). The parent's sign-off table lists them in its line
-"Fill under the parent's metal", each placement whose fill gave way by its path
-and its block's cell, with its squares by layer; a parent whose blocks' fill
-gave nothing up has no such line. Extraction fails a layout where a fill square
-touches the metal that extraction reads it as.
+whole fill, and its marks stay whole in every placement, but for those that the
+PDK strips once a parent's fill has kept out, which no foundry should see
+(GF180MCU's `COMP_BLK` and `Poly2_BLK`): only the top cell keeps them. The fill
+action writes how many squares it left out of each placement, by fill layer,
+beside the GDS (`<block>_<pdk>_fill_removed.binpb`, the `fill_removed` output
+group of `<block>_<pdk>_layout`). The parent's sign-off table lists them in its
+line "Fill under the parent's metal", each placement whose fill gave way by its
+path and its block's cell, with its squares by layer; a parent whose blocks'
+fill gave nothing up has no such line. Extraction fails a layout where a fill
+square touches the metal that extraction reads it as.
 
 #### Fill exclusion
 

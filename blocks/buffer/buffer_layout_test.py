@@ -37,8 +37,8 @@ from blocks.buffer import buffer_parameters
 from blocks.buffer.buffer import buffer
 from blocks.buffer.buffer_pb2 import BufferParameters
 from blocks.inverter.inverter import inverter
-from ledare.layout import cell_pb2, child_cells
-from ledare.layout.cell import from_library
+from ledare.layout import cell_pb2, child_cells, geometry
+from ledare.layout.cell import Cell, from_library
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.errors import LayoutError
 from ledare.layout.fill.fill_cells import SUFFIX
@@ -127,11 +127,33 @@ def _box_of(polygons: list[gdstk.Polygon]) -> tuple[int, int, int, int]:
 
 
 def _rectangle(polygon: gdstk.Polygon) -> tuple[int, int, int, int] | None:
-    """`polygon`'s box where it is a rectangle, else None."""
-    points = {(round(x), round(y)) for x, y in polygon.points}
+    """`polygon`'s box where it is an axis-aligned rectangle, else None:
+    four corners, in order, each edge horizontal or vertical, by turns, so
+    that a polygon of the same corners that crosses itself isn't one."""
+    points = [(round(x), round(y)) for x, y in polygon.points]
+    if len(points) != 4:
+        return None
+    edges = list(zip(points, points[1:] + points[:1]))
+    across = [a[1] == b[1] and a[0] != b[0] for a, b in edges]
+    up = [a[0] == b[0] and a[1] != b[1] for a, b in edges]
+    if not all(h != v for h, v in zip(across, up)):
+        return None
+    if not all(across[i] != across[i - 1] for i in range(4)):
+        return None
     box = _box_of([polygon])
     corners = {(box[0], box[1]), (box[0], box[3]), (box[2], box[1]), (box[2], box[3])}
-    return box if points == corners else None
+    return box if set(points) == corners else None
+
+
+def _joining(cell: Cell) -> bool:
+    """Whether one piece of `mid`'s metal on m4, its shapes there joined by
+    touch, reaches over both of the cell's stages: a pad over each, apart,
+    doesn't join them."""
+    rects = [s.rect for s in cell.shapes if s.net == "mid" and s.layer == "m4"]
+    return any(
+        all(any(rects[i].overlaps(x.bbox) for i in piece) for x in cell.instances)
+        for piece in geometry.regions(rects)
+    )
 
 
 class JoinTest(unittest.TestCase):
@@ -168,27 +190,19 @@ class JoinTest(unittest.TestCase):
 
     def test_the_joins_run_over_the_stages_whose_marks_stay(self) -> None:
         # The buffer's join of its stages, `mid`, its diagram's track on m4,
-        # runs over both stages, each drawn from the inverter's diagram,
-        # which states nothing for it: a stage's fill gives way to a
-        # parent's metal on m1 to m5. Each stage's marks stay whole, m3's
-        # and m4's among them, in its placement's fill cell of the buffer's
-        # filled GDS, each one rectangle exactly over the stage's box where
-        # the buffer places it, so that a chip's fill keeps off it.
+        # runs over both stages in one piece of metal, each stage drawn from
+        # the inverter's diagram, which states nothing for it: a stage's
+        # fill gives way to a parent's metal on m1 to m5. Each stage's marks
+        # on m3 and m4 stay whole in its placement's fill cell of the
+        # buffer's filled GDS, each one rectangle exactly over the stage's
+        # box where the buffer places it, so that a chip's fill keeps off it.
         for pdk in _RANGE:
             with self.subTest(pdk=pdk):
                 cell = from_library(
                     cell_pb2.Library.FromString(_Files.cells[pdk].read_bytes())
                 )
                 self.assertEqual(len(cell.instances), 2)
-                for instance in cell.instances:
-                    joins = [
-                        s
-                        for s in cell.shapes
-                        if s.net == "mid"
-                        and s.layer == "m4"
-                        and s.rect.overlaps(instance.bbox)
-                    ]
-                    self.assertTrue(joins, instance.name)
+                self.assertTrue(_joining(cell))
                 library = gdstk.read_gds(str(_Files.gds[pdk]), unit=1e-9)
                 (top,) = library.top_level()
                 assert isinstance(top, gdstk.Cell)

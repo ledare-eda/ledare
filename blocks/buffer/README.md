@@ -65,8 +65,11 @@ of the inverter declared here, with the buffer's load (see
   circuits. The wires run over the inverters on m4, where an inverter's fill
   gives way to them in the buffer's layout, and the inverter states nothing for
   them ([inverter](../inverter#layout)): each inverter keeps its own fill and
-  its marks on every layer, in its placement's fill cell, and the buffer's own
-  fill keeps off the inverters by those marks.
+  its marks on every layer that the PDK fills, in its placement's fill cell, and
+  the buffer's own fill keeps off the inverters by those marks. On gf180mcuD,
+  the marks that no foundry should see, `COMP_BLK` and `Poly2_BLK`, are stripped
+  from the inverters' fill cells once the buffer's fill has kept out, and only
+  the buffer's top keeps them.
 - `buffer.bench`: the bench as data
   ([bench_format.md](../../docs/bench_format.md)): its fixtures, the input at a
   source that the transfer curve sweeps, the input's ideal edges of one cycle,

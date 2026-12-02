@@ -131,11 +131,22 @@ def _box_of(polygons: list[gdstk.Polygon]) -> tuple[int, int, int, int]:
 
 
 def _rectangle(polygon: gdstk.Polygon) -> tuple[int, int, int, int] | None:
-    """`polygon`'s box where it is a rectangle, else None."""
-    points = {(round(x), round(y)) for x, y in polygon.points}
+    """`polygon`'s box where it is an axis-aligned rectangle, else None:
+    four corners, in order, each edge horizontal or vertical, by turns, so
+    that a polygon of the same corners that crosses itself isn't one."""
+    points = [(round(x), round(y)) for x, y in polygon.points]
+    if len(points) != 4:
+        return None
+    edges = list(zip(points, points[1:] + points[:1]))
+    across = [a[1] == b[1] and a[0] != b[0] for a, b in edges]
+    up = [a[0] == b[0] and a[1] != b[1] for a, b in edges]
+    if not all(h != v for h, v in zip(across, up)):
+        return None
+    if not all(across[i] != across[i - 1] for i in range(4)):
+        return None
     box = _box_of([polygon])
     corners = {(box[0], box[1]), (box[0], box[3]), (box[2], box[1]), (box[2], box[3])}
-    return box if points == corners else None
+    return box if set(points) == corners else None
 
 
 def _variants() -> list[tuple[str, str]]:
