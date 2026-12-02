@@ -108,7 +108,8 @@ def layout_golden_problem(name, has_layout, layout_golden, golden_spdx, here, va
     """What is wrong with a target's `layout_golden` and `golden_spdx`.
 
     A block or variant pins a layout golden only when it sets `layout_golden`
-    to the golden file, a file of its package. Leaving it unset (`None`)
+    to the golden file, a file of its package whose name has none of a
+    glob's `*`, `?` and `[`. Leaving it unset (`None`)
     omits `:<name>_layout_golden`. `golden_spdx` applies only when
     `layout_golden` is set.
 
@@ -127,6 +128,12 @@ def layout_golden_problem(name, has_layout, layout_golden, golden_spdx, here, va
     if layout_golden != None:
         if not in_package(layout_golden, here):
             return "layout_golden: %s's layout_golden is %r, not a golden file of its package (e.g. \"%s_layout_golden.txtpb\"), which `--update` writes" % (name, written(layout_golden, here), name)
+
+        # A name that a glob would read as a pattern, as the goldens' tools
+        # and a reader may: one file's name, which `--update` writes.
+        wild = [character for character in ("*", "?", "[") if character in layout_golden.name]
+        if wild:
+            return "layout_golden: %s's layout_golden is %r, whose name has %s, which a glob reads as a pattern: name its golden file plainly (e.g. \"%s_layout_golden.txtpb\")" % (name, written(layout_golden, here), " and ".join(["`%s`" % character for character in wild]), name)
         if not has_layout:
             if variant:
                 return "layout_golden: %s states has_layout = False, so it has no layout, whose layout_golden this would be" % name

@@ -197,6 +197,19 @@ def _layout_golden_impl(ctx):
                 "layout_golden: x's layout_golden is %r, not a golden file of its package (e.g. \"x_layout_golden.txtpb\"), which `--update` writes" % text,
                 layout_golden_problem("x", True, bad, None, _HERE, variant = variant),
             )
+
+        # A name with a glob's characters, which Bazel takes as a label's.
+        for bad, wild in [
+            ("x[*?].txtpb", "`*` and `?` and `[`"),
+            ("golden/*.txtpb", "`*`"),
+            ("golden/x_?.txtpb", "`?`"),
+            ("golden/[ab].txtpb", "`[`"),
+        ]:
+            asserts.equals(
+                env,
+                "layout_golden: x's layout_golden is %r, whose name has %s, which a glob reads as a pattern: name its golden file plainly (e.g. \"x_layout_golden.txtpb\")" % (bad, wild),
+                layout_golden_problem("x", True, _HERE.same_package_label(bad), None, _HERE, variant = variant),
+            )
         asserts.equals(
             env,
             "golden_spdx: x has no layout golden to write a notice into",
