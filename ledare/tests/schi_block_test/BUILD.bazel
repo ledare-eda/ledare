@@ -221,6 +221,9 @@ ledare_block(
         name = "%s_block_info_test" % block,
         block = "//ledare/tests/schi_block_test:" + block,
         generator = "ledare/tests/schi_block_test/%s_generator.binpb" % ("stage" if block == "stage_long" else block),
+        # One for the two blocks of the file, as the pool's readings compare
+        # them, though their generator files differ, and the variant's.
+        generator_identity = "//ledare/tests/schi_block_test:ledare/tests/schi_block_test/stage.schi(ledare.tests.schi_block_test.StageParameters){}",
         parameters_files = {pdk: "ledare/tests/schi_block_test/%s_%s_parameters.binpb" % (block, pdk) for pdk in _PDKS},
         parameters_type = "ledare.tests.schi_block_test.StageParameters",
         processes = _PDKS,
@@ -271,6 +274,8 @@ block_info_test(
         for pdk in _PDKS
     ]},
     generator = "ledare/tests/schi_block_test/chain_generator.binpb",
+    # Its child's identity within its own.
+    generator_identity = "//ledare/tests/schi_block_test:ledare/tests/schi_block_test/chain.schi(ledare.tests.schi_block_test.ChainParameters){stage=//ledare/tests/schi_block_test:ledare/tests/schi_block_test/stage.schi(ledare.tests.schi_block_test.StageParameters){}}",
     parameters_files = {pdk: "ledare/tests/schi_block_test/chain_%s_parameters.binpb" % pdk for pdk in _PDKS},
     parameters_type = "ledare.tests.schi_block_test.ChainParameters",
     processes = _PDKS,
@@ -338,11 +343,11 @@ py_test(
 py_test(
     name = "stage_long_circuit_test",
     size = "small",
-    args = ["--block=//ledare/tests/schi_block_test:stage_long"] + [
+    args = ["--description=$(rlocationpath :stage_long_description_file)"] + [
         "--circuit=%s=$(rlocationpath :stage_long_%s_schematic_circuit.binpb)" % (pdk, pdk)
         for pdk in _PDKS
     ],
-    data = [":stage_long_%s_schematic_circuit.binpb" % pdk for pdk in _PDKS],
+    data = [":stage_long_description_file"] + [":stage_long_%s_schematic_circuit.binpb" % pdk for pdk in _PDKS],
     main_module = "ledare.schematic.procedural.generator_circuits",
     python_version = PYTHON_VERSION,
     deps = [

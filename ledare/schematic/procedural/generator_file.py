@@ -8,16 +8,19 @@ Python that builds the block's schematic: the framework's programs, the
 drawers and the tests, which read it with ledare/block.py
 (docs/proposals/symbolic_block_macros.md, "The block's description").
 
-The file holds the schematic file's text, with its path for a problem's
-place; the Python module and class of the parameters message, which the
-writer finds in the descriptor set of the block's protos; the generators of
-the block's children, whole, each read from the child's own generator file;
-the package of the block whose rule writes it, by which a generator's
-identity tells two blocks' of one file apart where their packages differ;
-and the paths in the runfiles of the file's front end's program, the
-scripts' host or `schi_declarations`, and of the finish's. So it names no
+The file is a flat table of generators, the block's first: of each, the
+schematic file's text, with its path for a problem's place; the Python
+module and class of the parameters message, which the writer finds in the
+descriptor set of the block's protos; its children's, by their indices in
+the table; the package of the block whose rule wrote it, by which a
+generator's identity tells two blocks' of one file apart where their
+packages differ; and the paths in the runfiles of the file's front end's
+program, the scripts' host or `schi_declarations`, and of the finish's. The
+block's children's records, and theirs, come from the children's own
+generator files, each record once however many places name it, so that no
+depth of a hierarchy nests the message deeper (`generator`). So it names no
 file, and a program that reads it needs neither the schematic file nor the
-descriptor set.
+descriptor set, nor its children's files.
 
 Usage (see `generator_file_action` in script.bzl):
 
@@ -90,6 +93,27 @@ def _held(outer: Any, name: str, message: str) -> str | None:
     return None
 
 
+# A record's content with its children by the keys of their records'
+# contents (`_keys`): equal for two records that are one generator, which
+# the table holds once.
+_Key = tuple[str, str, str, str, str, str, str, tuple[tuple[str, int], ...]]
+
+
+def _content(
+    record: SchematicGenerator.Generator, children: tuple[tuple[str, int], ...]
+) -> _Key:
+    return (
+        record.package,
+        record.script,
+        record.text,
+        record.parameters_module,
+        record.parameters_class,
+        record.host,
+        record.finish,
+        children,
+    )
+
+
 def generator(
     *,
     package: str,
@@ -100,30 +124,97 @@ def generator(
     host: str,
     finish: str,
 ) -> SchematicGenerator:
-    """The generator of the schematic file `script`, whose text is `text`,
-    of a block of `package`: its parameters' module and class,
-    `parameters`, its children's generators by their fields, and the paths
-    in the runfiles of its front end's program, `host`, and the finish's,
-    `finish`."""
+    """The generator file of the schematic file `script`, whose text is
+    `text`, of a block of `package`: its parameters' module and class,
+    `parameters`, its children's generator files by their fields, whose
+    records it takes, and the paths in the runfiles of its front end's
+    program, `host`, and the finish's, `finish`.
+
+    Its table holds each distinct record once, the block's first and every
+    record before its children's: each record's content is keyed by its
+    children's keys, which number the distinct contents from the files'
+    last records up, with no recursion, and the table is the keys' reverse
+    post-order from the block's, its children taken by field."""
     if not PurePosixPath(script).name.endswith(_EXTENSIONS):
         raise GeneratorError(
             f"{script} is no schematic file: a drawn schematic, <name>.schi, or "
             "a script, <name>.schi.star"
         )
     module, name = parameters
-    return SchematicGenerator(
+    # Each distinct content's key, its record and its children's keys.
+    keys: dict[_Key, int] = {}
+    records: list[SchematicGenerator.Generator] = []
+    edges: list[tuple[tuple[str, int], ...]] = []
+
+    def key(
+        record: SchematicGenerator.Generator, children: tuple[tuple[str, int], ...]
+    ) -> int:
+        content = _content(record, children)
+        found = keys.get(content)
+        if found is None:
+            found = keys[content] = len(records)
+            records.append(record)
+            edges.append(children)
+        return found
+
+    roots: dict[str, int] = {}
+    for field, file in sorted(children.items()):
+        table = file.generators
+        if not table:
+            raise GeneratorError(f"the child {field}'s generator file has no generator")
+        local: list[int] = [0] * len(table)
+        for index in reversed(range(len(table))):
+            record = table[index]
+            for child in record.children:
+                if not index < child.generator < len(table):
+                    raise GeneratorError(
+                        f"the child {field}'s generator file names its record "
+                        f"{child.generator} as {record.script}'s child {child.field}, "
+                        "which isn't after it in its table"
+                    )
+            local[index] = key(
+                record,
+                tuple(
+                    (child.field, local[child.generator]) for child in record.children
+                ),
+            )
+        roots[field] = local[0]
+    own = SchematicGenerator.Generator(
         package=package,
         script=script,
         text=text,
         parameters_module=module,
         parameters_class=name,
-        children=[
-            SchematicGenerator.Child(field=field, generator=children[field])
-            for field in sorted(children)
-        ],
         host=host,
         finish=finish,
     )
+    root = key(own, tuple(sorted(roots.items())))
+    # The keys' reverse post-order from the block's, with no recursion.
+    post: list[int] = []
+    seen = {root}
+    stack: list[tuple[int, int]] = [(root, 0)]
+    while stack:
+        found, next_child = stack[-1]
+        below = edges[found]
+        if next_child < len(below):
+            stack[-1] = (found, next_child + 1)
+            child = below[next_child][1]
+            if child not in seen:
+                seen.add(child)
+                stack.append((child, 0))
+        else:
+            stack.pop()
+            post.append(found)
+    order = list(reversed(post))
+    index_of = {found: index for index, found in enumerate(order)}
+    written = SchematicGenerator()
+    for found in order:
+        record = written.generators.add()
+        record.CopyFrom(records[found])
+        del record.children[:]
+        for field, child in edges[found]:
+            record.children.add(field=field, generator=index_of[child])
+    return written
 
 
 def _child(argument: str) -> tuple[str, Path]:

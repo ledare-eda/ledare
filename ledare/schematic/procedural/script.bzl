@@ -282,18 +282,50 @@ def generator_package(label):
         return "@@%s//%s" % (label.repo_name, label.package)
     return "//" + label.package
 
+def generator_identity(label, script, parameters_type, children):
+    """What a block's generator is one of, as text, which a program compares.
+
+    A program that compares generators and reads none takes it. The identity that ledare/block.py makes one object of (`identity`):
+    the package of the block whose rule writes the generator file
+    (`generator_package`), its schematic file, its parameters message and
+    its children's identities by their fields,
+    `<package>:<script>(<message>){<field>=<identity>,...}`. Two blocks of
+    a package on one file, of one message and children, as `ota` and
+    `ota_low_offset`, have one, and a variant its block's, as their files'
+    paths differ; the pool's readings name a child's generator by it
+    (`_child_arguments` in ledare/ledare.bzl), which no edit of a
+    schematic's text changes.
+
+    Args:
+      label: The Label of the target whose rule writes the generator file.
+      script: The File of its schematic file.
+      parameters_type: The full name of its parameters message.
+      children: Dict from a field of the parameters to the identity of the
+        child's generator that fills it in.
+
+    Returns:
+      The identity's text, which holds no `|`.
+    """
+    return "%s:%s(%s){%s}" % (
+        generator_package(label),
+        script.short_path,
+        parameters_type,
+        ",".join(["%s=%s" % (field, children[field]) for field in sorted(children)]),
+    )
+
 def generator_file_action(ctx, out, script, descriptors, parameters_type, children, front_end, finish, writer):
     """The action that writes a generator file, `out`.
 
     A binary `ledare.SchematicGenerator` (ledare/block.proto), written by
-    ledare/schematic/procedural/generator_file.py: the schematic file's
-    text, its parameters' module and class, which the writer finds in the
-    descriptor set, each child's generator, whole, read from its generator
-    file, the package of `ctx`'s target, and the paths in the runfiles of
-    the file's front end's program and the finish's. So it names no file,
+    ledare/schematic/procedural/generator_file.py: a flat table of the
+    generator's record, the schematic file's text, its parameters' module
+    and class, which the writer finds in the descriptor set, the package of
+    `ctx`'s target and the paths in the runfiles of the file's front end's
+    program and the finish's, and of its children's records, taken from
+    their generator files, each once, at any depth. So it names no file,
     and the Python that reads it needs neither the schematic nor the
-    descriptor set (docs/proposals/symbolic_block_macros.md, "The block's
-    description").
+    descriptor set, nor the children's files
+    (docs/proposals/symbolic_block_macros.md, "The block's description").
 
     Args:
       ctx: The context of the rule that writes it, whose package the file
@@ -374,7 +406,7 @@ generator_file = rule(
     implementation = _generator_file_impl,
     attrs = dict(GENERATOR_FILE_ATTRS, **{
         # Dict from a field of the parameters to its child's target, a
-        # block's `name`, whose generator file the file holds whole.
+        # block's `name`, whose generator file's records the file holds.
         "children": attr.string_keyed_label_dict(providers = [LedareBlockInfo]),
         # The descriptor set of the protos of the parameters.
         "descriptors": attr.label(mandatory = True, allow_single_file = [".binpb"]),

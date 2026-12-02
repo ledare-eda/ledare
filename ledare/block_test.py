@@ -8,12 +8,16 @@ fixture, whose first stage is a variant of its second
 
 from __future__ import annotations
 
+import threading
 import unittest
+from typing import Any
 
 from ledare import block
 from ledare.block_pb2 import SchematicGenerator
 from ledare.parameters_pb2 import NoRequirements
 from ledare.pdk import pdk as pdk_lib
+from ledare.schematic.procedural.script import ScriptGenerator
+from ledare.schematic.schematic import Generator
 from ledare.tests.chain_fixture.chain_fixture_pb2 import (
     ChainParameters,
     StageParameters,
@@ -23,11 +27,11 @@ _CHAIN = "//ledare/tests/chain_fixture:chain"
 _STAGE = "//ledare/tests/chain_fixture:stage"
 
 
-def _stage_generator(**given: str) -> SchematicGenerator:
-    """A generator file's message of the chain fixture's stage, of a
-    package of no block's, whose identity no description's shares, as
-    `given` changes it."""
-    found = SchematicGenerator(
+def _record(**given: str) -> SchematicGenerator.Generator:
+    """A generator's record of the chain fixture's stage, of a package of no
+    block's, whose identity no description's shares, as `given` changes
+    it."""
+    found = SchematicGenerator.Generator(
         package="//identities",
         script="ledare/tests/chain_fixture/stage.schi.star",
         text="ports([])\n",
@@ -39,6 +43,23 @@ def _stage_generator(**given: str) -> SchematicGenerator:
     for name, value in given.items():
         setattr(found, name, value)
     return found
+
+
+def _stage_generator(**given: str) -> SchematicGenerator:
+    """A generator file of the stage alone (`_record`)."""
+    return SchematicGenerator(generators=[_record(**given)])
+
+
+def _chain_of(depth: int, package: str) -> SchematicGenerator:
+    """A generator file of a chain `depth` stages deep, each placing the
+    next, in one flat table, as the writer writes it."""
+    table = SchematicGenerator()
+    for level in range(depth):
+        record = table.generators.add()
+        record.CopyFrom(_record(package=package, script=f"x/stage_{level}.schi.star"))
+        if level + 1 < depth:
+            record.children.add(field="below", generator=level + 1)
+    return table
 
 
 class DescriptionPathTest(unittest.TestCase):
@@ -54,6 +75,23 @@ class DescriptionPathTest(unittest.TestCase):
         self.assertEqual(
             "other/pkg/name_description.binpb",
             block.description_path("@other//pkg:name"),
+        )
+        self.assertEqual(
+            "ledare+/pkg/name_description.binpb",
+            block.description_path("@@ledare+//pkg:name"),
+        )
+
+    def test_a_labels_root_is_its_writers_repository(self) -> None:
+        """`//` is the repository of the code that writes the label: a test
+        of Ledare's, run from a project that uses Ledare, finds its blocks'
+        under Ledare's canonical name, not the project's."""
+        self.assertEqual(
+            "ledare+/blocks/ota/ota_description.binpb",
+            block.description_path("//blocks/ota", "ledare+"),
+        )
+        self.assertEqual(
+            "other/pkg/name_description.binpb",
+            block.description_path("@other//pkg:name", "ledare+"),
         )
 
     def test_a_label_from_no_root_is_refused(self) -> None:
@@ -137,6 +175,50 @@ class IdentityTest(unittest.TestCase):
         block.generator(_stage_generator(package="//texts"))
         with self.assertRaisesRegex(ValueError, "different texts of the file"):
             block.generator(_stage_generator(package="//texts", text="ports([])\n#\n"))
+
+    def test_a_deep_chain_is_read_at_its_depth(self) -> None:
+        """A chain deeper than protobuf's nesting allows a message of
+        messages, read from its flat table, each stage's child the next's
+        generator, the deepest a leaf."""
+        made: Generator[Any] = block.generator(_chain_of(200, "//deep"))
+        depth = 1
+        while isinstance(made, ScriptGenerator) and made.children:
+            made = made.children["below"]
+            depth += 1
+        self.assertEqual(200, depth)
+        assert isinstance(made, ScriptGenerator)
+        self.assertEqual("x/stage_199.schi.star", made.script)
+
+    def test_a_table_out_of_order_is_refused(self) -> None:
+        table = _chain_of(2, "//disordered")
+        table.generators[0].children[0].generator = 0
+        with self.assertRaisesRegex(ValueError, "isn't after it in its table"):
+            block.generator(table)
+
+    def test_two_threads_that_load_one_identity_get_one_object(self) -> None:
+        """The cache's read and its write are one step: threads that load a
+        new identity at once, each its own copy of the file, get the one
+        object that the first to publish made, its children's alike."""
+        threads = 8
+        start = threading.Barrier(threads)
+        found: list[object] = [None] * threads
+
+        def load(index: int) -> None:
+            table = _chain_of(20, "//threads")
+            start.wait()
+            found[index] = block.generator(table)
+
+        running = [
+            threading.Thread(target=load, args=(index,)) for index in range(threads)
+        ]
+        for thread in running:
+            thread.start()
+        for thread in running:
+            thread.join()
+        self.assertEqual(1, len({id(made) for made in found}))
+        first = found[0]
+        assert isinstance(first, ScriptGenerator)
+        self.assertIs(first, block.generator(_chain_of(20, "//threads")))
 
     def test_a_generator_is_named_by_its_file(self) -> None:
         made = block.generator(_stage_generator(package="//named"))

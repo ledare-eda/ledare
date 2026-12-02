@@ -11,40 +11,53 @@ syntax = "proto3";
 
 package ledare;
 
-// A block's schematic generator, `<name>_generator.binpb`, which the
-// block's rule writes (`_block` in ledare/ledare.bzl) and a variant takes
-// from its block: what ledare/block.py makes a `ScriptGenerator` of. It
-// names no file, so a program that reads it needs neither the schematic
-// file nor the descriptor set of the block's protos.
+// A block's generator file, `<name>_generator.binpb`, which the block's
+// rule writes (`_block` in ledare/ledare.bzl) and a variant takes from its
+// block: what ledare/block.py makes a `ScriptGenerator` of, with its
+// children's, at any depth. It names no file, so a program that reads it
+// needs neither the schematic file nor the descriptor set of the block's
+// protos, nor its children's files.
 message SchematicGenerator {
-  // The package of the block whose rule wrote it, as its label writes it:
-  // "//blocks/ota", or "@@<repository>//<package>" in another repository.
-  string package = 1;
-  // The schematic file's path from its repository's root, as the file's
-  // places name it: "blocks/ota/ota.schi", a drawn schematic, or
-  // "blocks/cdac/cdac.schi.star", a script.
-  string script = 2;
-  // The schematic file's text.
-  string text = 3;
-  // The Python module and class of the parameters message, protoc's
-  // module of the file that defines it and the message's name:
-  // "blocks.ota.ota_pb2" and "OtaParameters".
-  string parameters_module = 4;
-  string parameters_class = 5;
-
-  // A child's generator, by the field of the parameters that it fills in.
-  message Child {
-    string field = 1;
-    SchematicGenerator generator = 2;
+  // A schematic file's generator, a record of the file's table.
+  message Generator {
+    // The package of the block whose rule wrote it, as its label writes
+    // it: "//blocks/ota", or "@@<repository>//<package>" in another
+    // repository.
+    string package = 1;
+    // The schematic file's path from its repository's root, as the file's
+    // places name it: "blocks/ota/ota.schi", a drawn schematic, or
+    // "blocks/cdac/cdac.schi.star", a script.
+    string script = 2;
+    // The schematic file's text.
+    string text = 3;
+    // The Python module and class of the parameters message, protoc's
+    // module of the file that defines it and the message's name:
+    // "blocks.ota.ota_pb2" and "OtaParameters".
+    string parameters_module = 4;
+    string parameters_class = 5;
+    // Its children's generators, sorted by field.
+    repeated Child children = 6;
+    // The paths in the runfiles of the file's front end's program,
+    // `schi_declarations` or `script_declarations`, and of the finish's,
+    // `script_circuit`, which the generator runs.
+    string host = 7;
+    string finish = 8;
   }
 
-  // The children's generators, whole, sorted by field.
-  repeated Child children = 6;
-  // The paths in the runfiles of the file's front end's program,
-  // `schi_declarations` or `script_declarations`, and of the finish's,
-  // `script_circuit`, which the generator runs.
-  string host = 7;
-  string finish = 8;
+  // A child's generator, by the field of the parameters that it fills in,
+  // and the index in `generators` of its record.
+  message Child {
+    string field = 1;
+    uint32 generator = 2;
+  }
+
+  // The block's generator first, then each that it places, at any depth,
+  // once each, which every record that places it names by its index: a
+  // flat table, so that no depth of a block's hierarchy nests the message
+  // deeper, and a generator that two places share is one record. Each
+  // record's children come after it, so that a reader that builds them
+  // from the last to the first has each child's before its parent's.
+  repeated Generator generators = 1;
 }
 
 // A block's or a variant's description, `<name>_description.binpb`, for

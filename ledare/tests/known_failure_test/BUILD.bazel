@@ -2270,15 +2270,14 @@ layout_action_test(
 # The parent's readings, whose action, a Rust program that builds no block,
 # reads its children and its schematic's declarations, by which the
 # electromigration check's readings name the child that each instance
-# places, and gives each check its file; a child's generator file it names,
-# to compare, but doesn't read.
+# places, and gives each check its file; a child's generator it names by its
+# identity, to compare, and reads no generator file.
 pool_actions_test(
     name = "mismatched_parent_readings_test",
     absent = ["--generator="],
     absent_inputs = ["_generator.binpb"],
     containing = [
-        "--child=mismatched|//ledare/tests/known_failure_test:mismatched|",
-        "/ledare/tests/known_failure_test/mismatched_generator.binpb|",
+        "--child=mismatched|//ledare/tests/known_failure_test:mismatched|//ledare/tests/known_failure_test:ledare/tests/known_failure_test/mismatched.schi.star(ledare.tests.MinLengthParameters){}|",
         "--declarations=",
         "mismatched_parent_gf180mcuD_declarations.binpb",
         "--descriptor=",

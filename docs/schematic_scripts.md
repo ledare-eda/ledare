@@ -388,10 +388,10 @@ as a drawn block's generator is read
 it runs the host's program and the finish's, from the runfiles, as the build's
 actions run them, and its block describes its intents as a drawing's does, each
 with its source, `(from precise_match)`. Two blocks of one package that name one
-script give one generator, and so do a block and its variants. The block's
-`name_generated_module_test` holds the circuit that the generator builds from
-the block's parameters to the one that its actions wrote, byte for byte, on each
-PDK.
+script, of one `parameters_type` and the same `children`, give one generator,
+and so do a block and its variants. The block's `name_generated_module_test`
+holds the circuit that the generator builds from the block's parameters to the
+one that its actions wrote, byte for byte, on each PDK.
 
 A name that a test, a tool or a bench needs from the schematic, as a capacitor
 array's bottom plates, is read from the circuit, its ports or devices, not

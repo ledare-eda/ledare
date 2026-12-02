@@ -288,7 +288,7 @@ fn a_childs_argument() {
         assert_eq!(
             children_arguments(&argv(&[given])),
             Err(format!(
-                "argument --child: {given:?} isn't <field>|<target>|<generator file>|<path>"
+                "argument --child: {given:?} isn't <field>|<target>|<generator>|<path>"
             ))
         );
     }
@@ -1541,7 +1541,7 @@ fn the_programs_files_and_what_fails_them() {
     assert_eq!(
         usage.run().0,
         Err("argument --child: \"amplifier=//t:amplifier\" isn't \
-             <field>|<target>|<generator file>|<path>"
+             <field>|<target>|<generator>|<path>"
             .to_string())
     );
 }

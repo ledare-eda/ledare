@@ -857,19 +857,20 @@ class and its children's generators, as of a script
 which a test or a tool reads through the block's description:
 `block.load("//blocks/inverter").generator`. Building a block with it runs
 `schi_declarations` and the finish from the runfiles, as the build's actions do.
-Two blocks of one package that name one file give one generator. Each block's
-`name_generated_module_test` holds the circuit that the generator builds from
-its parameters to the one that its actions wrote, byte for byte, on each PDK. A
-name that a layout or a bench needs of the schematic is read from the circuit,
-not stated again beside the file.
+Two blocks of one package that name one file, of one `parameters_type` and the
+same `children`, give one generator. Each block's `name_generated_module_test`
+holds the circuit that the generator builds from its parameters to the one that
+its actions wrote, byte for byte, on each PDK. A name that a layout or a bench
+needs of the schematic is read from the circuit, not stated again beside the
+file.
 
 ## What a new file changes
 
 A new drawn block, or a block whose schematic moves to a file, changes its own
 package alone: the file; its BUILD, which names the file and `parameters_type`
 ([The BUILD](#the-build)); and its README, which says that the schematic is
-drawn in the file, linking this guide, and that the build writes the module of
-its generator from it. Nothing of Ledare's or of another block's changes.
+drawn in the file, linking this guide, and that the build writes its generator
+file from it. Nothing of Ledare's or of another block's changes.
 
 A change meant to keep the circuit, as a file rewritten to read better or a
 schematic moved to a file, keeps the bytes of the circuit and of the nets'

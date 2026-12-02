@@ -1919,9 +1919,10 @@ parameters through `children` (below), so a binary that reads them is testonly
 too, which `bazel run` runs alike. A binary run by hand at other parameters
 takes an optional flag for them (`double_tail_inspection`'s
 `--parameters-file`). Tests and tools outside the block package read a block's
-description alike, from `//<pkg>:<block>_description`. Two blocks of one
-schematic file, as the OTA and the low-offset OTA, and a block and its variants,
-give one generator, the same object.
+description alike, from `//<pkg>:<block>_description`. Two blocks of one package
+that name one schematic file, of one `parameters_type` and the same `children`,
+as the OTA and the low-offset OTA, and a block and its variants, give one
+generator, the same object.
 
 A block states its parameters and requirements per process in four attributes of
 `ledare_block`, each keyed by the PDK's name: `parameters_files` and

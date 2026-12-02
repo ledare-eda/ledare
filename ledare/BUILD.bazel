@@ -280,6 +280,8 @@ py_test(
         ":parameters_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/schematic",
+        "//ledare/schematic/procedural:script",
         "//ledare/tests/chain_fixture:chain_description",
         "//ledare/tests/chain_fixture:chain_fixture_py_pb2",
         "//ledare/tests/chain_fixture:stage_description",

@@ -16,8 +16,11 @@ the same.
 
 Usage (see `name_generated_module_test` in ledare/ledare.bzl):
 
-    generator_circuits --block=<the block's label>
+    generator_circuits --description=<the description's path in the runfiles>
         --circuit=<pdk>=<the circuit's path in the runfiles> ...
+
+The description is named by its path in the runfiles, as the build gives it,
+`$(rlocationpath)`, so that a block of any repository finds its own.
 """
 
 from __future__ import annotations
@@ -75,10 +78,10 @@ def _difference(built: bytes, written: bytes) -> str:
 
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--block", required=True)
+    parser.add_argument("--description", required=True)
     parser.add_argument("--circuit", action="append", required=True, type=_circuit)
     args = parser.parse_args(argv)
-    described = block_lib.load(args.block)
+    described = block_lib.load_description(args.description)
     generator = described.generator
     failures = 0
     for pdk, path in args.circuit:
@@ -91,7 +94,7 @@ def main(argv: Sequence[str]) -> int:
             continue
         failures += 1
         print(
-            f"{pdk}: the generator of {args.block}, {generator.script}'s, builds "
+            f"{pdk}: the generator of {described.block}, {generator.script}'s, builds "
             f"another circuit than the actions wrote, {path}:\n"
             + _difference(built, written)
         )

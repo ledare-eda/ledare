@@ -96,18 +96,22 @@ class GeneratorTest(unittest.TestCase):
     def test_a_leafs_generator(self) -> None:
         self.assertEqual(
             SchematicGenerator(
-                package="//blocks/cdac",
-                script="blocks/cdac/cdac.schi.star",
-                text=_TEXT,
-                parameters_module="blocks.cdac.cdac_pb2",
-                parameters_class="CdacParameters",
-                host=_HOST,
-                finish=_FINISH,
+                generators=[
+                    SchematicGenerator.Generator(
+                        package="//blocks/cdac",
+                        script="blocks/cdac/cdac.schi.star",
+                        text=_TEXT,
+                        parameters_module="blocks.cdac.cdac_pb2",
+                        parameters_class="CdacParameters",
+                        host=_HOST,
+                        finish=_FINISH,
+                    )
+                ]
             ),
             _generator(),
         )
 
-    def test_a_parents_holds_its_childrens_whole_by_field(self) -> None:
+    def test_a_parents_table_holds_its_childrens_by_field(self) -> None:
         dac = _generator()
         comparator = _generator(
             package="//blocks/strongarm",
@@ -119,10 +123,76 @@ class GeneratorTest(unittest.TestCase):
             script="blocks/dac_comparator/dac_comparator.schi.star",
             children={"dac": dac, "comparator": comparator},
         )
-        self.assertEqual(
-            [("comparator", comparator), ("dac", dac)],
-            [(child.field, child.generator) for child in parent.children],
+        (own, *others) = parent.generators
+        self.assertEqual("blocks/dac_comparator/dac_comparator.schi.star", own.script)
+        found = {
+            child.field: parent.generators[child.generator] for child in own.children
+        }
+        self.assertEqual(["comparator", "dac"], [c.field for c in own.children])
+        self.assertEqual(comparator.generators[0], found["comparator"])
+        self.assertEqual(dac.generators[0], found["dac"])
+        self.assertEqual(2, len(others))
+
+    def test_a_generator_that_two_places_share_is_one_record(self) -> None:
+        """Two fields of one generator, and a grandchild that two children
+        place, each hold one record, which every place names."""
+        leaf = _generator(script="blocks/x/leaf.schi.star")
+        left = _generator(script="blocks/x/left.schi.star", children={"leaf": leaf})
+        right = _generator(script="blocks/x/right.schi.star", children={"leaf": leaf})
+        parent = _generator(
+            script="blocks/x/parent.schi.star",
+            children={"a": left, "b": left, "c": right},
         )
+        scripts = [record.script for record in parent.generators]
+        self.assertEqual(4, len(scripts))
+        self.assertEqual(1, scripts.count("blocks/x/leaf.schi.star"))
+        own = parent.generators[0]
+        a, b, c = (child.generator for child in own.children)
+        self.assertEqual(a, b)
+        leaves = {parent.generators[index].children[0].generator for index in (a, c)}
+        self.assertEqual(1, len(leaves))
+
+    def test_every_records_children_come_after_it(self) -> None:
+        leaf = _generator(script="blocks/x/leaf.schi.star")
+        left = _generator(script="blocks/x/left.schi.star", children={"leaf": leaf})
+        parent = _generator(
+            script="blocks/x/parent.schi.star",
+            children={"a": leaf, "b": left},
+        )
+        for index, record in enumerate(parent.generators):
+            for child in record.children:
+                self.assertGreater(child.generator, index, record.script)
+
+    def test_a_deep_chain_is_one_flat_table(self) -> None:
+        """A chain deeper than protobuf's nesting allows a message of
+        messages, each block placing the one below it, written as the build
+        writes them, each from its child's file, reads back at its depth."""
+        depth = 150
+        below = _generator(script="blocks/x/stage_0.schi.star")
+        for level in range(1, depth):
+            data = below.SerializeToString(deterministic=True)
+            below = _generator(
+                script=f"blocks/x/stage_{level}.schi.star",
+                children={"below": SchematicGenerator.FromString(data)},
+            )
+        read = SchematicGenerator.FromString(
+            below.SerializeToString(deterministic=True)
+        )
+        self.assertEqual(depth, len(read.generators))
+        index = 0
+        for level in reversed(range(depth)):
+            record = read.generators[index]
+            self.assertEqual(f"blocks/x/stage_{level}.schi.star", record.script)
+            index = record.children[0].generator if record.children else -1
+        self.assertEqual(-1, index)
+
+    def test_a_childs_table_out_of_order_is_refused(self) -> None:
+        child = _generator(
+            script="blocks/x/child.schi.star", children={"leaf": _generator()}
+        )
+        child.generators[0].children[0].generator = 0
+        with self.assertRaisesRegex(GeneratorError, "isn't after it in its table"):
+            _generator(children={"child": child})
 
     def test_a_file_of_no_schematics_kind_is_refused(self) -> None:
         for script in (

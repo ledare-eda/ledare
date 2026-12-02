@@ -2110,7 +2110,13 @@ def block_of(args: argparse.Namespace) -> Block:
 
     return Block(
         label=args.block,
-        generator=str(_runfile(args.generator)),
+        # A generator file by its path in the runfiles, as the build gives
+        # it, or "module:function" of one that Python makes, as is.
+        generator=(
+            str(_runfile(args.generator))
+            if child_lib.is_file(args.generator)
+            else args.generator
+        ),
         spec=args.spec,
         layout=args.layout,
         parameters_files={

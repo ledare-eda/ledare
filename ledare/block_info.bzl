@@ -106,12 +106,21 @@ runfiles of what depends on the block.""",
         "generator": """The File of the block's generator file,
 `name_generator.binpb` (`name_library_generator.binpb` for a block that
 isn't finished), a binary `ledare.SchematicGenerator` (ledare/block.proto)
-that the block's rule writes from its schematic file (`script`), with its
-children's generators whole: what the framework's programs that build the
+that the block's rule writes from its schematic file (`script`), a flat
+table of its generator's record and its children's, at any depth: what
+the framework's programs that build the
 block's schematic take by its path (`--generator`, a child's in `--child`
 and another block's in `--other`), each action declaring the files that it
 names as inputs, and the drawers through a layout's reference
 (ledare/block.py, `load_generator`). A variant's is its block's.""",
+        "generator_identity": """What the block's generator is one of, as
+text (`generator_identity` in ledare/schematic/procedural/script.bzl): the
+package of the block whose rule wrote its generator file, its schematic
+file, its parameters message and its children's identities, which
+ledare/block.py makes one object of. Two blocks of one package on one
+file, of one message and children, have one, as their generator files'
+paths differ; the pool's readings compare children by it. A variant's is
+its block's.""",
         "guideline_files": """Dict from process to the extracted binary
 `GuidelineDeclines` File (`name_exceptions_extract`), for a target with an
 `exceptions` file; empty otherwise. None of its files reach the runfiles
