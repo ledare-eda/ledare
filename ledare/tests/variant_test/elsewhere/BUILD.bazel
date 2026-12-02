@@ -6,7 +6,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "layout_action_test")
-load("//ledare:ledare.bzl", "ledare_variant", "rules_for_tests", "simulation_schedule")
+load("//ledare:ledare.bzl", "ledare_exceptions", "ledare_variant", "rules_for_tests", "simulation_schedule")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
@@ -21,12 +21,21 @@ package(
 # block's, where they may set only the fields that it exposes,
 # `(ledare.variant)`, and any of its requirements.
 
+ledare_exceptions(
+    name = "sized_shared_exceptions",
+    src = "sized_exceptions.txtpb",
+    targets = [
+        ":sized_unfinished",
+        ":sized_wide",
+    ],
+)
+
 # Its parameters merge in order, the block's, the file's and the dict's,
 # and so do its requirements, which it loosens (sized_wide_test).
 ledare_variant(
     name = "sized_wide",
     block = "//ledare/tests/variant_test:sized",
-    exceptions = "sized_exceptions.txtpb",
+    exceptions = ":sized_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout_golden = "sized_wide_layout_golden.txtpb",
     parameters = {"gf180mcuD": {"w": {"um": 3}}},
@@ -178,14 +187,14 @@ block_info_test(
     name = "sized_wide_block_info_test",
     block = "//ledare/tests/variant_test/elsewhere:sized_wide",
     diagram = "ledare/tests/variant_test/sized.stk",
-    electromigration_opt_out = "ledare/tests/variant_test/elsewhere/sized_wide_exceptions/electromigration_opt_out.binpb",
+    electromigration_opt_out = "ledare/tests/variant_test/elsewhere/sized_wide_exceptions_extract/electromigration_opt_out.binpb",
     exceptions = {"gf180mcuD": [
-        "butted_taps=ledare/tests/variant_test/elsewhere/sized_wide_exceptions/gf180mcuD/butted_taps.binpb",
-        "electromigration=ledare/tests/variant_test/elsewhere/sized_wide_exceptions/gf180mcuD/electromigration.binpb",
-        "redundant_cuts=ledare/tests/variant_test/elsewhere/sized_wide_exceptions/gf180mcuD/redundant_cuts.binpb",
+        "butted_taps=ledare/tests/variant_test/elsewhere/sized_wide_exceptions_extract/gf180mcuD/butted_taps.binpb",
+        "electromigration=ledare/tests/variant_test/elsewhere/sized_wide_exceptions_extract/gf180mcuD/electromigration.binpb",
+        "redundant_cuts=ledare/tests/variant_test/elsewhere/sized_wide_exceptions_extract/gf180mcuD/redundant_cuts.binpb",
     ]},
     generator = "ledare.tests.variant_test.sized:sized",
-    guideline_files = {"gf180mcuD": "ledare/tests/variant_test/elsewhere/sized_wide_exceptions/gf180mcuD/guidelines.binpb"},
+    guideline_files = {"gf180mcuD": "ledare/tests/variant_test/elsewhere/sized_wide_exceptions_extract/gf180mcuD/guidelines.binpb"},
     layout = "ledare/tests/variant_test/sized.stk",
     parameters_files = {"gf180mcuD": "ledare/tests/variant_test/elsewhere/sized_wide_gf180mcuD_parameters.binpb"},
     parameters_type = "ledare.tests.variant_test.SizedParameters",
@@ -201,8 +210,8 @@ block_info_test(
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":sized_wide",
     validations = [
-        "ledare/tests/variant_test/sized_exceptions/electromigration_opt_out.binpb",
-        "ledare/tests/variant_test/elsewhere/sized_wide_exceptions/electromigration_opt_out.binpb",
+        "ledare/tests/variant_test/sized_exceptions_extract/electromigration_opt_out.binpb",
+        "ledare/tests/variant_test/elsewhere/sized_wide_exceptions_extract/electromigration_opt_out.binpb",
     ],
 )
 
@@ -214,7 +223,7 @@ block_info_test(
 ledare_variant(
     name = "sized_unfinished",
     block = "//ledare/tests/variant_test:sized",
-    exceptions = "sized_exceptions.txtpb",
+    exceptions = ":sized_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout_golden = "sized_unfinished_layout_golden.txtpb",
     parameters = {"gf180mcuD": {}},
@@ -234,13 +243,13 @@ py_library(
 
 fails_to_build_test(
     name = "user_test",
-    message = "//ledare/tests/variant_test/elsewhere:sized_unfinished is unfinished on gf180mcuD: its exceptions file, sized_exceptions.txtpb, lists what a foundry or its use rejects, so no other block can use it",
+    message = "//ledare/tests/variant_test/elsewhere:sized_unfinished is unfinished on gf180mcuD: its exceptions file, :sized_shared_exceptions, lists what a foundry or its use rejects, so no other block can use it",
     target_under_test = ":user",
 )
 
 fails_to_build_test(
     name = "sized_unfinished_gds_test",
-    message = "//ledare/tests/variant_test/elsewhere:sized_unfinished is unfinished on gf180mcuD: its exceptions file, sized_exceptions.txtpb, lists what a foundry or its use rejects, so its layout can't be used",
+    message = "//ledare/tests/variant_test/elsewhere:sized_unfinished is unfinished on gf180mcuD: its exceptions file, :sized_shared_exceptions, lists what a foundry or its use rejects, so its layout can't be used",
     target_under_test = ":sized_unfinished_gf180mcuD_gds",
 )
 
@@ -248,7 +257,7 @@ check_arguments_test(
     name = "sized_unfinished_postlayout_arguments_test",
     arguments = [
         (LEDARE_REPOSITORY + "/ledare/tests/variant_test/elsewhere/sized_unfinished_gf180mcuD_postlayout_report_0.txtpb"),
-        ("--listed=postlayout|" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/elsewhere/sized_unfinished_exceptions/gf180mcuD/postlayout.binpb"),
+        ("--listed=postlayout|" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/elsewhere/sized_unfinished_exceptions_extract/gf180mcuD/postlayout.binpb"),
     ],
     files = ["--listed"],
     target_under_test = ":sized_unfinished_gf180mcuD_postlayout_arguments",

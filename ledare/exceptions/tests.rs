@@ -2355,6 +2355,54 @@ fn top_level_target_rules() {
     assert!(both[1].contains("target 't' is not listed in top-level targets"));
 }
 
+// A file that target `a` names directly, as a `.txtpb` file, while `b` and
+// `c` name it through a `ledare_exceptions` target: `a`'s extraction has
+// `a` alone as its reader, theirs `b` and `c`. Whatever the file's
+// `target:` lines say, one of the extractions fails, so a file is read one
+// way (decisions/signoff.md, "A check's accepted shortfalls and
+// opt-outs live in the target's exceptions file; ...").
+#[test]
+fn file_named_directly_and_through_a_shared_target_fails() {
+    let direct = || BTreeMap::from([("a".to_string(), TargetSpec::new(KNOWN_PDKS))]);
+    let shared = || {
+        BTreeMap::from([
+            ("b".to_string(), TargetSpec::new(KNOWN_PDKS)),
+            ("c".to_string(), TargetSpec::new(KNOWN_PDKS)),
+        ])
+    };
+    let of = |text: &str, target: &str, readers: BTreeMap<String, TargetSpec>| {
+        problems_with(
+            text,
+            TestOpts {
+                target,
+                readers: Some(readers),
+                ..Default::default()
+            },
+        )
+    };
+    let every = "target: \"a\"\ntarget: \"b\"\ntarget: \"c\"\n";
+    let a = of(every, "a", direct());
+    assert_eq!(a.len(), 2, "{a:?}");
+    assert!(a[0].contains("top-level target 'b' does not read this exceptions file"));
+    assert!(a[1].contains("top-level target 'c' does not read this exceptions file"));
+    for target in ["b", "c"] {
+        assert_one(
+            &of(every, target, shared()),
+            &["top-level target 'a' does not read this exceptions file"],
+        );
+    }
+    let shared_lines = "target: \"b\"\ntarget: \"c\"\n";
+    assert_eq!(of(shared_lines, "b", shared()), Vec::<String>::new());
+    let a = of(shared_lines, "a", direct());
+    assert_eq!(a.len(), 3, "{a:?}");
+    assert!(a[2].contains("target 'a' is not listed in top-level targets (b, c)"));
+    let direct_line = "target: \"a\"\n";
+    assert_eq!(of(direct_line, "a", direct()), Vec::<String>::new());
+    let b = of(direct_line, "b", shared());
+    assert_eq!(b.len(), 3, "{b:?}");
+    assert!(b[0].contains("top-level target 'a' does not read this exceptions file"));
+}
+
 #[test]
 fn entry_and_item_target_narrowing_and_dead_targets() {
     let text = r#"target: "a"

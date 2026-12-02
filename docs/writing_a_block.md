@@ -1618,8 +1618,8 @@ textproto exceptions file beside its other files (`ledare.Exceptions`,
 
 ```starlark
 ledare_block(
-    name = "strongarm",
-    exceptions = "strongarm_exceptions.txtpb",
+    name = "inverter",
+    exceptions = "inverter_exceptions.txtpb",
     ...
 )
 ```
@@ -1628,7 +1628,7 @@ ledare_block(
 # proto-file: ledare/exceptions.proto
 # proto-message: ledare.Exceptions
 
-target: "strongarm"
+target: "inverter"
 
 known_violation {
   check: "electromigration"
@@ -1641,7 +1641,7 @@ guideline_decline {
   check: "redundant_cuts"
   pdk: "gf180mcuD"
   why: "..."
-  item { name: "outn: via1" at_most: 6 }
+  item { name: "out: via1" at_most: 6 }
 }
 
 unchecked {
@@ -1650,14 +1650,41 @@ unchecked {
 }
 ```
 
-A block and its variants in one package may share a file (listing each in
-`target:` at the top, and scoping entries or items with `target:` where they
-differ), or each target may have its own file; a target that lists nothing names
-no file. `pdk` scopes an entry to specific processes (omitted means every
-process of the target); `unchecked` takes no `pdk`, as opt-outs hold on every
-PDK. Rules go in `known_violation` and guidelines in `guideline_decline` (either
-a Ledare check, or a package deck's `guideline` ID with `output` counts); an
-item in the wrong one is refused.
+A block and its variants in one package may share a file, listing each in
+`target:` at the top and scoping entries or items with `target:` where they
+differ, or each target may have its own file; a target that lists nothing names
+no file. A shared file is a target of its own, `ledare_exceptions`, which names
+the targets that read it, and each of them names it in place of the file:
+
+```starlark
+ledare_exceptions(
+    name = "strongarm_shared_exceptions",
+    src = "strongarm_exceptions.txtpb",
+    targets = [
+        ":strongarm",
+        ":strongarm_four_tracks",
+    ],
+)
+
+ledare_block(
+    name = "strongarm",
+    exceptions = ":strongarm_shared_exceptions",
+    ...
+)
+```
+
+The macros tell the two forms apart by the extension: a `.txtpb` label is a file
+that the target alone reads. The readers are held both ways: the shared target
+fails to build for a target in its `targets` that names other exceptions or
+none, and a target's check of the file fails where `targets` lacks it. A file is
+named one way, as a file by its one reader or through one `ledare_exceptions`,
+since its `target:` lines must equal its readers. Each target still checks and
+extracts the file for itself, its own entries on its own processes. `pdk` scopes
+an entry to specific processes (omitted means every process of the target);
+`unchecked` takes no `pdk`, as opt-outs hold on every PDK. Rules go in
+`known_violation` and guidelines in `guideline_decline` (either a Ledare check,
+or a package deck's `guideline` ID with `output` counts); an item in the wrong
+one is refused.
 
 A check is named by its key, and an item as the check's failure names it, so
 copy it from the failure; an item carries `at_most` where the check holds a
@@ -1707,7 +1734,7 @@ placed block's by its path, `X1/clk`, that drives the gates of more devices than
 the figure, the last three of which the sign-off test reads, which hold a
 figure; of which `electromigration` and `drops` can be unchecked, and the checks
 that read the electromigration test's simulations follow its entry
-(`opt_out_follows`). One build action per target (`:<name>_exceptions`)
+(`opt_out_follows`). One build action per target (`:<name>_exceptions_extract`)
 validates the file — failing with the file's line on an unknown check, target or
 PDK, an item out of its form, an entry without `why`, `at_most` where the check
 takes none or its absence where it does, a rule in `guideline_decline` or a
@@ -1730,14 +1757,14 @@ rejects, and one of `device_sizes` a device outside its models' bins, for which
 ngspice selects no model, or one that the PDK's published rules refuse, or its
 generator where they give no figure. A target that lists any of those on a PDK
 also declares that PDK in `unfinished = ["<pdk>"]` in `BUILD.bazel`, which
-`:<name>_exceptions` holds equal to the file both ways. Listing one keeps
-`bazel test //...` green, and the block's other checks running, but `:<block>`
-and `:<block>_<pdk>_gds` on that PDK fail to build, naming the exceptions file,
-so that no other block and no chip uses it until it is fixed; the library is
-then `:<block>_library`, which only the block's package can use. Say in a DRC
-violation's `why` whose it is: a rule that Ledare missed, a framework
-limitation, or the geometry that the block chose. A listed shortfall of another
-check is a trade-off that a finished block accepts, with why.
+`:<name>_exceptions_extract` holds equal to the file both ways. Listing one
+keeps `bazel test //...` green, and the block's other checks running, but
+`:<block>` and `:<block>_<pdk>_gds` on that PDK fail to build, naming the
+exceptions file, so that no other block and no chip uses it until it is fixed;
+the library is then `:<block>_library`, which only the block's package can use.
+Say in a DRC violation's `why` whose it is: a rule that Ledare missed, a
+framework limitation, or the geometry that the block chose. A listed shortfall
+of another check is a trade-off that a finished block accepts, with why.
 
 Ledare's estimates stand in for figures and model data that a PDK doesn't
 publish, in `ledare/pdk/<pdk>_estimates.txtpb`: gf180mcuD's `poly_high`
@@ -2010,7 +2037,7 @@ ledare_variant(
         "gf180mcuD": {"ratio": 1},
         "sky130A": {"ratio": 1},
     },
-    exceptions = "current_mirror_exceptions.txtpb",  # shared with the block
+    exceptions = ":current_mirror_shared_exceptions",  # shared with the block
     layout_golden = "golden/current_mirror_ratio1_layout_golden.txtpb",
 )
 ```
@@ -2096,11 +2123,12 @@ test, as it has no sources.
 - **Its own facts.** A variant states its own `layout_golden`, `golden_spdx`,
   `size`, `shard_count`, `exceptions`, `unfinished`, `unsimulated`,
   `declined_estimates`, `estimate_overrides` and `transient_figures`, with
-  Ledare's defaults (it may name its block's `exceptions` file when that file
-  names both targets): no entry is inherited from the block, as each reason is a
-  claim about sizes, or a use, that may not hold at the variant's. `unfinished`
-  makes its `name` fail to build, as a block's. Its simulations' schedule is its
-  block's, unless it states `simulations`, which then replaces it.
+  Ledare's defaults (it may share its block's exceptions file through a
+  `ledare_exceptions` target that names both, whose file names both): no entry
+  is inherited from the block, as each reason is a claim about sizes, or a use,
+  that may not hold at the variant's. `unfinished` makes its `name` fail to
+  build, as a block's. Its simulations' schedule is its block's, unless it
+  states `simulations`, which then replaces it.
 
 - **Its block has a spec.** A variant's checks are those of a block with a spec,
   so a variant of one without fails to build, saying so.
@@ -2167,7 +2195,7 @@ ledare_variant(
         pdk: {"output_crossing": "FOUR_TRACKS"}
         for pdk in _PARAMETERS_FILES
     },
-    exceptions = "strongarm_exceptions.txtpb",  # names both targets
+    exceptions = ":strongarm_shared_exceptions",  # names both targets
     # What the block's own tests measure of the rows that both place;
     # it marks the variant unfinished.
     unsimulated = {"gradients": _KEPT, "monte_carlo": _KEPT},

@@ -7,7 +7,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:layout_check_test.bzl", "layout_action_test")
-load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "rules_for_tests", "spec_of_data")
+load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_exceptions", "rules_for_tests", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
@@ -68,10 +68,23 @@ _MIN_LENGTH = pdk_parameters_files(
     ],
 )
 
+ledare_exceptions(
+    name = "cut_shared_exceptions",
+    src = "cut_exceptions.txtpb",
+    targets = [
+        ":cut",
+        ":cut_nested",
+        ":cut_paired",
+        ":cut_paired_nested",
+        ":cut_turned",
+        ":cut_upright",
+    ],
+)
+
 ledare_block(
     name = "cut",
     children = {"drawn": "//ledare/tests/stick_block_test:drawn_opened"},
-    exceptions = "cut_exceptions.txtpb",
+    exceptions = ":cut_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "cut.stk",
     layout_golden = "cut_layout_golden.txtpb",
@@ -109,7 +122,7 @@ ledare_block(
 # holds none of the subcells' pins.
 ledare_block(
     name = "cut_paired",
-    exceptions = "cut_exceptions.txtpb",
+    exceptions = ":cut_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "cut_paired.stk",
     layout_golden = "cut_paired_layout_golden.txtpb",
@@ -144,7 +157,7 @@ ledare_block(
 # M2's gates across, beside M3's.
 ledare_block(
     name = "cut_turned",
-    exceptions = "cut_exceptions.txtpb",
+    exceptions = ":cut_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "cut_turned.stk",
     layout_golden = "cut_turned_layout_golden.txtpb",
@@ -180,7 +193,7 @@ ledare_block(
 # width at which it continues the rail.
 ledare_block(
     name = "cut_upright",
-    exceptions = "cut_exceptions.txtpb",
+    exceptions = ":cut_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "cut_upright.stk",
     layout_golden = "cut_upright_layout_golden.txtpb",
@@ -713,7 +726,7 @@ py_test(
 ledare_block(
     name = "cut_nested",
     children = {"drawn": "//ledare/tests/stick_block_test:drawn_opened"},
-    exceptions = "cut_exceptions.txtpb",
+    exceptions = ":cut_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "cut_nested.stk",
     layout_golden = "cut_nested_layout_golden.txtpb",
@@ -748,7 +761,7 @@ ledare_block(
 # (cut_paired_nested_test).
 ledare_block(
     name = "cut_paired_nested",
-    exceptions = "cut_exceptions.txtpb",
+    exceptions = ":cut_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "cut_paired_nested.stk",
     layout_golden = "cut_paired_nested_layout_golden.txtpb",

@@ -76,62 +76,197 @@ _unusable = rule(
     attrs = {"reason": attr.string(mandatory = True)},
 )
 
-_ExceptionsReadersInfo = provider(
-    doc = "Package-wide exceptions-file reader metadata grouped by normalized file key.",
+_FactsInfo = provider(
+    doc = """What a block or a variant is, as its BUILD file states it when it
+loads, for the extraction of its exceptions file and a shared file's
+`ledare_exceptions`: its `name_facts`, which depends on nothing, so that a
+shared file's target can read every reader's facts while each reader's
+extraction depends on the shared target (decisions/signoff.md, "A
+check's accepted shortfalls and opt-outs live in the target's exceptions
+file; ...").""",
     fields = {
-        "by_file": "Dict from '<package>:<name>' to sorted list of '<target>|<pdks>|<layout:0|1>|<spec:0|1>'.",
+        "exceptions": "The label of the exceptions that it names, a `.txtpb` file or a `ledare_exceptions` target, as a canonical string, or \"\" where it names none.",
+        "has_layout": "Whether it has a layout.",
+        "has_spec": "Whether it has a spec.",
+        "label": "The target's label, beside its facts' (`<target>_facts`), which a `ledare_exceptions` compares with the label that it lists, so that an alias in the facts' place names no other target.",
+        "processes": "The target's processes, a list of PDK names.",
+        "target": "The target's name in its package, as a file's `target:` lines name it.",
+        "unfinished": "The processes on which it is declared unfinished.",
     },
 )
 
-def _exceptions_readers_impl(ctx):
-    return [_ExceptionsReadersInfo(by_file = ctx.attr.by_file)]
+def _facts_impl(ctx):
+    return [_FactsInfo(
+        label = ctx.label.same_package_label(ctx.attr.target),
+        target = ctx.attr.target,
+        processes = ctx.attr.processes,
+        has_layout = ctx.attr.has_layout,
+        has_spec = ctx.attr.has_spec,
+        unfinished = ctx.attr.unfinished,
+        exceptions = ctx.attr.exceptions,
+    )]
 
-_exceptions_readers = rule(
-    implementation = _exceptions_readers_impl,
+# A block's or a variant's facts (`_FactsInfo`), `name_facts`, which every
+# block and variant declares, whether it names exceptions or not, so that a
+# `ledare_exceptions` that lists it can tell that it names none.
+_facts = rule(
+    implementation = _facts_impl,
     attrs = {
-        "by_file": attr.string_list_dict(mandatory = True),
+        "exceptions": attr.string(),
+        "has_layout": attr.bool(mandatory = True),
+        "has_spec": attr.bool(mandatory = True),
+        "processes": attr.string_list(mandatory = True),
+        "target": attr.string(mandatory = True),
+        "unfinished": attr.string_list(),
     },
 )
 
-def _ledare_exceptions_readers_macro_impl(name, visibility):
-    by_file = {}
-    for rule_info in native.existing_rules().values():
-        if rule_info.get("kind") != "_exceptions_extract":
-            continue
-        file_label = native.package_relative_label(rule_info["file"])
-        key = "%s:%s" % (file_label.package, file_label.name)
-        entry = "%s|%s|%d|%d" % (
-            rule_info["target"],
-            ",".join(rule_info["processes"]),
-            1 if rule_info["has_layout"] else 0,
-            1 if rule_info["has_spec"] else 0,
-        )
-        by_file.setdefault(key, []).append(entry)
-    _exceptions_readers(
-        name = name,
-        by_file = {key: sorted(entries) for key, entries in by_file.items()},
-        visibility = visibility,
+def _reader(facts):
+    """A reader's spec for the extraction's `--reader`, from its facts."""
+    return "%s|%s|%d|%d" % (
+        facts.target,
+        ",".join(facts.processes),
+        1 if facts.has_layout else 0,
+        1 if facts.has_spec else 0,
     )
 
-_ledare_exceptions_readers_macro = macro(
-    implementation = _ledare_exceptions_readers_macro_impl,
-    finalizer = True,
-    attrs = {},
+_SharedExceptionsInfo = provider(
+    doc = "An exceptions file that several targets read, from `ledare_exceptions`.",
+    fields = {
+        "file": "The exceptions file, a source `.txtpb` File.",
+        "readers": "Dict from each reader's name to its spec for `--reader` (`_reader`).",
+    },
 )
 
-def _register_exceptions_readers():
-    """Register the package-wide exceptions reader finalizer once per package."""
-    if not native.existing_rule("_ledare_exceptions_readers_sentinel"):
-        native.filegroup(
-            name = "_ledare_exceptions_readers_sentinel",
-            srcs = [],
-            tags = ["manual"],
-            visibility = ["//visibility:private"],
-        )
-        _ledare_exceptions_readers_macro(
-            name = "_ledare_exceptions_readers",
-            visibility = ["//visibility:private"],
-        )
+def _shared_exceptions_impl(ctx):
+    # A shared target is a target, not a file: a `.txtpb` label is a file that
+    # one target reads, which the macros tell apart by the extension.
+    if ctx.label.name.endswith(".txtpb"):
+        fail("%s: a ledare_exceptions target's name mustn't end with .txtpb, which names a file that one target reads: name it after its file, as `<stem>_shared_exceptions`" % ctx.label)
+
+    # Its file is a source file of the package, named as itself, not through
+    # a filegroup or an alias. The label as the macro was given it, as
+    # `ctx.attr.src.label` is an alias's actual's.
+    src = ctx.file.src
+    declared_src = Label(ctx.attr.declared_src)
+    if (
+        not src.is_source or
+        src.owner != declared_src or
+        src.owner.repo_name != ctx.label.repo_name or
+        src.owner.package != ctx.label.package
+    ):
+        fail("%s: src (%s) must be a source .txtpb file of //%s, named as itself, not %s" % (
+            ctx.label,
+            declared_src,
+            ctx.label.package,
+            src.owner,
+        ))
+    if len(ctx.attr.targets) != len(ctx.attr.facts):
+        fail("%s: has %d targets and %d facts" % (ctx.label, len(ctx.attr.targets), len(ctx.attr.facts)))
+    readers = {}
+    for declared, target in zip(ctx.attr.targets, ctx.attr.facts):
+        facts = target[_FactsInfo]
+        label = Label(declared)
+        if label.repo_name != ctx.label.repo_name or label.package != ctx.label.package:
+            fail("%s: targets lists %s, which isn't of //%s: a shared exceptions file's readers are of its package" % (
+                ctx.label,
+                label,
+                ctx.label.package,
+            ))
+
+        # The facts that its derived label resolves to must be the listed
+        # target's own, so that an alias in the facts' place can't list
+        # another target under its name.
+        if facts.label != label:
+            fail("%s: targets lists :%s, whose facts, :%s_facts, are those of %s: a target's facts are its own `<target>_facts`" % (
+                ctx.label,
+                label.name,
+                label.name,
+                facts.label,
+            ))
+        if facts.target in readers:
+            fail("%s: targets lists :%s twice" % (ctx.label, facts.target))
+        if facts.exceptions != str(ctx.label):
+            fail("%s: targets lists :%s, which names %s: give it `exceptions = \":%s\"`, or take it out of targets" % (
+                ctx.label,
+                facts.target,
+                "%s as its exceptions" % facts.exceptions if facts.exceptions else "no exceptions",
+                ctx.label.name,
+            ))
+        readers[facts.target] = _reader(facts)
+    return [
+        DefaultInfo(files = depset([src])),
+        _SharedExceptionsInfo(file = src, readers = readers),
+    ]
+
+_shared_exceptions = rule(
+    implementation = _shared_exceptions_impl,
+    attrs = {
+        # The canonical label of `src` as `ledare_exceptions` was given it,
+        # which the file's own label must be.
+        "declared_src": attr.string(mandatory = True),
+        # The facts of the targets that read the file, `<target>_facts`, in
+        # the order of `targets`.
+        "facts": attr.label_list(mandatory = True, allow_empty = False, providers = [_FactsInfo]),
+        "src": attr.label(allow_single_file = [".txtpb"], mandatory = True),
+        # The canonical labels of the targets that read the file, as
+        # `ledare_exceptions` lists them, which their facts must name.
+        "targets": attr.string_list(mandatory = True),
+    },
+)
+
+def _ledare_exceptions_impl(name, visibility, src, targets, **kwargs):
+    _shared_exceptions(
+        name = name,
+        src = src,
+        declared_src = str(src),
+        facts = [target.same_package_label(target.name + "_facts") for target in targets],
+        targets = [str(target) for target in targets],
+        visibility = visibility,
+        **kwargs
+    )
+
+ledare_exceptions = macro(
+    doc = """An exceptions file that several blocks and variants read, which
+names them. A file that one target reads is named by the target as a file,
+`exceptions = "inverter_exceptions.txtpb"`; one that several read is this
+target, which each of them names, `exceptions = ":strongarm_shared_exceptions"`:
+
+```python
+ledare_exceptions(
+    name = "strongarm_shared_exceptions",
+    src = "strongarm_exceptions.txtpb",
+    targets = [
+        ":strongarm",
+        ":strongarm_four_tracks",
+    ],
+)
+```
+
+The readers are held both ways: it fails to build for a target of `targets`
+that names other exceptions or none, and each reader's extraction,
+`<target>_exceptions_extract`, fails for this target where `targets` lacks the
+reader. Each reader still extracts the file for itself, its own entries on its
+own processes, validated against every reader of `targets`, whose names the
+file's `target:` lines are held equal to (decisions/signoff.md, "A
+check's accepted shortfalls and opt-outs live in the target's exceptions file;
+...").""",
+    implementation = _ledare_exceptions_impl,
+    inherit_attrs = "common",
+    attrs = {
+        "src": attr.label(
+            doc = "The exceptions file, a `.txtpb` source file of the package (`ledare.Exceptions`, ledare/exceptions.proto).",
+            mandatory = True,
+            allow_single_file = [".txtpb"],
+            configurable = False,
+        ),
+        "targets": attr.label_list(
+            doc = "The blocks and variants of the package that read the file, each of which names this target as its `exceptions`.",
+            mandatory = True,
+            configurable = False,
+        ),
+    },
+)
 
 _ExceptionsInfo = provider(
     doc = "Extracted binary exception files for one target.",
@@ -144,53 +279,52 @@ _ExceptionsInfo = provider(
 )
 
 def _exceptions_extract_impl(ctx):
-    source_file = ctx.file.file
-    file_label = source_file.owner
-    if (
-        not source_file.is_source or
-        file_label.repo_name != ctx.label.repo_name or
-        file_label.package != ctx.label.package or
-        file_label.name != ctx.attr.expected_name
-    ):
-        fail(
-            "%s: exceptions (%s) must be a direct source .txtpb file in //%s, not %s" % (
-                ctx.attr.target,
-                ctx.attr.expected_name,
-                ctx.label.package,
-                file_label,
-            ),
-        )
-    file_key = "%s:%s" % (file_label.package, file_label.name)
-    by_file = ctx.attr.readers[_ExceptionsReadersInfo].by_file
-    if file_key not in by_file:
-        fail(
-            "%s: exceptions file %s (%s) was not registered in package readers" % (
-                ctx.attr.target,
-                source_file.short_path,
-                file_key,
-            ),
-        )
-    readers = by_file[file_key]
-    if not any([reader.startswith(ctx.attr.target + "|") for reader in readers]):
-        fail(
-            "%s: target was not registered as a reader of exceptions file %s (%s)" % (
-                ctx.attr.target,
-                source_file.short_path,
-                file_key,
-            ),
-        )
+    facts = ctx.attr.facts[_FactsInfo]
+    if _SharedExceptionsInfo in ctx.attr.exceptions:
+        # A file that several targets read: its readers are those that its
+        # `ledare_exceptions` lists, each of which names it (which the
+        # shared target checks), and this target must be one.
+        shared = ctx.attr.exceptions[_SharedExceptionsInfo]
+        if facts.target not in shared.readers:
+            fail("%s: names %s as its exceptions, whose targets don't list it: add \":%s\" to its targets" % (
+                facts.target,
+                ctx.attr.exceptions.label,
+                facts.target,
+            ))
+        source_file = shared.file
+        readers = [shared.readers[reader] for reader in sorted(shared.readers)]
+    else:
+        # A file that this target alone reads, named as a source file of
+        # the package, not an alias or a rule's output in its place.
+        source_file = ctx.file.exceptions
+        named = Label(facts.exceptions)
+        if (
+            not source_file.is_source or
+            source_file.owner.repo_name != ctx.label.repo_name or
+            source_file.owner.package != ctx.label.package or
+            source_file.owner.name != named.name
+        ):
+            fail(
+                "%s: exceptions (%s) must be a direct source .txtpb file in //%s, not %s" % (
+                    facts.target,
+                    named.name,
+                    ctx.label.package,
+                    source_file.owner,
+                ),
+            )
+        readers = [_reader(facts)]
     checks_out = {}
     guidelines_out = {}
     outputs = []
     raw_args = [
-        "--file=" + ctx.file.file.path,
-        "--target=" + ctx.attr.target,
+        "--file=" + source_file.path,
+        "--target=" + facts.target,
     ]
     for reader in readers:
         raw_args.append("--reader=" + reader)
     for pdk in PDKS:
         raw_args.append("--known-pdk=" + pdk)
-    for pdk in ctx.attr.unfinished:
+    for pdk in facts.unfinished:
         raw_args.append("--unfinished=" + pdk)
     for check_name, spec in sorted(CHECKS.items()):
         raw_args.append("--check=%s|%d|%d|%d|%d|%d|%s" % (
@@ -208,7 +342,7 @@ def _exceptions_extract_impl(ctx):
     for pdk, rule_names in sorted(GUIDELINE_MATCHING_RULES.items()):
         for rule_name in sorted(rule_names):
             raw_args.append("--guideline-matching-rule=%s|%s" % (pdk, rule_name))
-    for pdk in ctx.attr.processes:
+    for pdk in facts.processes:
         by_check = {}
         for check_name in sorted(CHECKS):
             out = ctx.actions.declare_file("%s/%s/%s.binpb" % (ctx.label.name, pdk, check_name))
@@ -231,7 +365,7 @@ def _exceptions_extract_impl(ctx):
         ctx,
         runner = ctx.attr._extract[DefaultInfo].files_to_run,
         args = [action_args],
-        inputs = [ctx.file.file],
+        inputs = [source_file],
         outputs = outputs,
         mnemonic = "LedareExceptions",
         progress_message = "Extracting exceptions for %{label}",
@@ -248,17 +382,17 @@ def _exceptions_extract_impl(ctx):
         OutputGroupInfo(_validation = validation),
     ]
 
+# A target's extraction of its exceptions file, `name_exceptions_extract`,
+# which validates the file against every target that reads it and writes this
+# target's entries, per process and check.
 _exceptions_extract = rule(
     implementation = _exceptions_extract_impl,
     attrs = {
-        "expected_name": attr.string(mandatory = True),
-        "file": attr.label(allow_single_file = [".txtpb"], mandatory = True),
-        "has_layout": attr.bool(mandatory = True),
-        "has_spec": attr.bool(mandatory = True),
-        "processes": attr.string_list(mandatory = True),
-        "readers": attr.label(mandatory = True, providers = [_ExceptionsReadersInfo]),
-        "target": attr.string(mandatory = True),
-        "unfinished": attr.string_list(),
+        # The exceptions that the target names: a `.txtpb` source file, which
+        # it alone reads, or a `ledare_exceptions` target.
+        "exceptions": attr.label(allow_single_file = [".txtpb"], mandatory = True),
+        # The target's own facts, `name_facts`.
+        "facts": attr.label(mandatory = True, providers = [_FactsInfo]),
         "_extract": attr.label(default = "//ledare/exceptions:exceptions_extract", executable = True, cfg = "exec"),
     },
 )
@@ -2593,7 +2727,7 @@ _block = rule(
         # Dict from process to `estimate_overrides` there, as json.encode
         # gives it (a block's or a variant's own, never its block's).
         "estimate_overrides": attr.string_dict(),
-        # The target's `name_exceptions` target when it uses an exceptions file.
+        # The target's `name_exceptions_extract` when it names exceptions.
         "exceptions": attr.label(providers = [_ExceptionsInfo]),
         # The entry points and binaries of a block's code, which a variant
         # takes from its block.
@@ -3602,14 +3736,55 @@ def _check_exceptions(name, processes, exceptions, unfinished):
             fail("unfinished: %s sets unfinished without exceptions: set exceptions" % name)
         return
     if type(exceptions) != "string" or not exceptions:
-        fail("exceptions: %s's exceptions must be a non-empty string naming a .txtpb file in this package" % name)
+        fail("exceptions: %s's exceptions must be a non-empty string naming a .txtpb file or a ledare_exceptions target in this package" % name)
     label = native.package_relative_label(exceptions)
     if label.repo_name != native.repo_name() or label.package != native.package_name():
-        fail("exceptions: %s's exceptions (%r) must be a file in this package (//%s)" % (name, exceptions, native.package_name()))
-    if not label.name.endswith(".txtpb"):
-        fail("exceptions: %s's exceptions (%r) must end with .txtpb" % (name, exceptions))
-    if native.existing_rule(label.name):
+        fail("exceptions: %s's exceptions (%r) must be a file or a ledare_exceptions target in this package (//%s)" % (name, exceptions, native.package_name()))
+
+    # A file that it alone reads is a `.txtpb` file; any other label is a
+    # `ledare_exceptions` target, which its extraction's rule checks.
+    if label.name.endswith(".txtpb") and native.existing_rule(label.name):
         fail("exceptions: %s's exceptions (%r) must be a direct source .txtpb file in this package, not a rule target" % (name, exceptions))
+
+def _facts_and_extraction(name, processes, has_layout, has_spec, unfinished, exceptions):
+    """Declare a block's or a variant's facts, and its exceptions' extraction.
+
+    Every target has `name_facts`, which a `ledare_exceptions` that lists it
+    reads; one that names exceptions, a file or a `ledare_exceptions`
+    target, has `name_exceptions_extract` too.
+
+    Args:
+      name: The block's or the variant's name.
+      processes: Its processes.
+      has_layout: Whether it has a layout.
+      has_spec: Whether it has a spec.
+      unfinished: The processes on which it is declared unfinished.
+      exceptions: The exceptions that it names, or None.
+
+    Returns:
+      The label of its extraction, or None where it names no exceptions.
+    """
+    _facts(
+        name = name + "_facts",
+        target = name,
+        processes = processes,
+        has_layout = has_layout,
+        has_spec = has_spec,
+        unfinished = unfinished,
+        exceptions = str(native.package_relative_label(exceptions)) if exceptions != None else "",
+        # A `ledare_exceptions` target, a symbolic macro of //ledare, names
+        # it by a label that it derives, which is checked from //ledare.
+        visibility = [Label("//ledare:__pkg__")],
+    )
+    if exceptions == None:
+        return None
+    _exceptions_extract(
+        name = name + "_exceptions_extract",
+        exceptions = exceptions,
+        facts = ":" + name + "_facts",
+        visibility = ["//visibility:private"],
+    )
+    return ":" + name + "_exceptions_extract"
 
 # What may use an unfinished target's library, `name_library`, beside its
 # own package: scratch code, and Ledare's tests on real blocks, which take
@@ -4334,16 +4509,21 @@ def ledare_block(
         a layout, refuse it, naming its layout's targets, as they would
         draw another layout.
       exceptions: Label of the target's exceptions textproto file in the
-        package (e.g. `"strongarm_exceptions.txtpb"`), a `ledare.Exceptions`
+        package (e.g. `"inverter_exceptions.txtpb"`), a `ledare.Exceptions`
         message (`ledare/exceptions.proto`) holding its `known_violation`,
-        `guideline_decline`, and `unchecked` entries; checked and extracted
-        per check by `name_exceptions` (`//ledare/exceptions:exceptions_extract`).
-        See `CHECKS` in `ledare/listing.bzl` and `ledare/exceptions/`.
+        `guideline_decline`, and `unchecked` entries, where the target alone
+        reads it; or, where several targets read one file, the label of the
+        `ledare_exceptions` target that names them (e.g.
+        `":strongarm_shared_exceptions"`), told apart by the extension.
+        Checked and extracted per check by `name_exceptions_extract`
+        (`//ledare/exceptions:exceptions_extract`). See `CHECKS` in
+        `ledare/listing.bzl` and `ledare/exceptions/`.
       unfinished: Processes on which the target's `exceptions` file lists a
         shortfall that a foundry or its use rejects (`drc`, a hazard that a
         deck answers, `tap_distance`, `device_sizes` or `postlayout`),
         marking the target unfinished there so `name` and `name_<pdk>_gds`
-        fail to build; held equal to the file's entries by `name_exceptions`.
+        fail to build; held equal to the file's entries by
+        `name_exceptions_extract`.
         Only with `exceptions`.
       unsimulated: Dict from a kind of simulation that the block's spec
         checks leave out, `monte_carlo` or `gradients` (`UNSIMULATED` in
@@ -4612,20 +4792,7 @@ def ledare_block(
         unfinished = unfinished,
         exceptions = exceptions,
     )
-    if exceptions != None:
-        _register_exceptions_readers()
-        _exceptions_extract(
-            name = name + "_exceptions",
-            expected_name = native.package_relative_label(exceptions).name,
-            file = exceptions,
-            target = name,
-            processes = processes,
-            has_layout = has_layout,
-            has_spec = bool(spec),
-            unfinished = unfinished,
-            readers = ":_ledare_exceptions_readers",
-            visibility = ["//visibility:private"],
-        )
+    exceptions_extract = _facts_and_extraction(name, processes, has_layout, bool(spec), unfinished, exceptions)
 
     # The descriptor set of the protos of the block's code, its parameters
     # message's among them, which types its stick diagram's formulas and
@@ -4780,7 +4947,7 @@ def ledare_block(
         requirements_files = requirement_targets,
         raw_parameters_values = {pdk: json.encode(vals) for pdk, vals in parameters.items()},
         raw_requirements_values = {pdk: json.encode(vals) for pdk, vals in requirements.items()},
-        exceptions = ":" + name + "_exceptions" if exceptions != None else None,
+        exceptions = exceptions_extract,
         unsimulated = unsimulated,
         declined_estimates = declined_estimates,
         estimate_overrides = {pdk: json.encode(overrides) for pdk, overrides in estimate_overrides.items()},
@@ -5054,7 +5221,8 @@ def ledare_variant(
         notice is written into this variant's layout golden. Only with
         `layout_golden`.
       exceptions: As `ledare_block`'s, for the variant; where it shares its
-        block's file, the file names both targets.
+        block's file, a `ledare_exceptions` target that names both, and the
+        file names both targets.
       unfinished: As `ledare_block`'s, for the variant: processes on which
         its `exceptions` file lists what marks it unfinished. Only with
         `exceptions`.
@@ -5088,20 +5256,7 @@ def ledare_variant(
         unfinished = unfinished,
         exceptions = exceptions,
     )
-    if exceptions != None:
-        _register_exceptions_readers()
-        _exceptions_extract(
-            name = name + "_exceptions",
-            expected_name = native.package_relative_label(exceptions).name,
-            file = exceptions,
-            target = name,
-            processes = processes,
-            has_layout = has_layout,
-            has_spec = True,
-            unfinished = unfinished,
-            readers = ":_ledare_exceptions_readers",
-            visibility = ["//visibility:private"],
-        )
+    exceptions_extract = _facts_and_extraction(name, processes, has_layout, True, unfinished, exceptions)
 
     # Its parameters and requirements on each process, over its block's,
     # which its checks read, and its tests and binaries through
@@ -5182,7 +5337,7 @@ def ledare_variant(
         requirements_files = built["requirements"],
         raw_parameters_values = {pdk: json.encode(vals) for pdk, vals in parameters.items()},
         raw_requirements_values = {pdk: json.encode(vals) for pdk, vals in requirements.items()},
-        exceptions = ":" + name + "_exceptions" if exceptions != None else None,
+        exceptions = exceptions_extract,
         unsimulated = unsimulated,
         declined_estimates = declined_estimates,
         estimate_overrides = {pdk: json.encode(overrides) for pdk, overrides in estimate_overrides.items()},
@@ -9006,6 +9161,7 @@ rules_for_tests = struct(
     block = _block,
     layout_edit = _layout_edit,
     exceptions_extract = _exceptions_extract,
+    facts = _facts,
     parameters_descriptors = _parameters_descriptors,
     spec_check_report = _spec_check_report,
     block_parameters = _block_parameters,

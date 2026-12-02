@@ -33,7 +33,15 @@ which finished after, had `ledare_values` check what a variant states. Step 3,
 which frees the word, landed on 2026-12-02: `decisions/verification.md` is
 `decisions/signoff.md`, `ledare/signoff/verification.proto` is `reports.proto`,
 and the PDKs' tools' libraries are `//ledare/pdk:<pdk>_physical_verification`.
-[Open questions](#open-questions) lists what was not verified.
+[Open questions](#open-questions) lists what was not verified. Step 5,
+`ledare_exceptions`, landed on 2026-12-02, with its decision in signoff.md ("A
+check's accepted shortfalls and opt-outs live in the target's exceptions file;
+..."), summarized in decisions.md, and blocks.md's "A variant is made from its
+block's target: ..." changed for it. It settled
+[Open questions](#open-questions), 6: the validator reads of the other readers
+only their processes and whether they have a layout and a spec, which the facts
+carry. `ledare_exceptions` is a symbolic macro, so each facts target is visible
+to `//ledare`, which names it by a label that it derives.
 
 ## What
 

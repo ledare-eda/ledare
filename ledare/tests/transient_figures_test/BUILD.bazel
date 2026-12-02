@@ -103,7 +103,7 @@ check_arguments_test(
         "voltages",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_sky130A_voltages_report.binpb"),
         "--block=//ledare/tests/transient_figures_test:kicked",
-        ("--listed=voltages|" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_exceptions/sky130A/voltages.binpb"),
+        ("--listed=voltages|" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_exceptions_extract/sky130A/voltages.binpb"),
         "--transient-figure=sky130A|core|1.1|0.3|" + _WHY,
     ],
     files = [
