@@ -91,7 +91,7 @@ guides that apply to your task:
   the updated file (`bazel run //:format -- <file>` where canonical formatting
   is used), and review the diff.
 - **Public Bazel surface.** Block-authoring macros
-  (`@ledare//ledare:ledare.bzl`,
+  (`@ledare//ledare:ledare.bzl`, `@ledare//ledare:values.bzl`,
   `@ledare//ledare/layout/stick/frontend:stick.bzl`,
   `@ledare//ledare/spec/runner:runner.bzl`, `@ledare//ledare/tables:tables.bzl`,
   `@ledare//ledare/layout/golden:spdx.bzl`), formatting and lint macros

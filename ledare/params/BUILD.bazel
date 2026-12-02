@@ -9,7 +9,7 @@ load("//tools/proto:descriptor_set.bzl", "descriptor_set")
 
 # Descriptor-driven parameter and requirement validation, merging, clearing,
 # variant/child assembly, lifetime extraction, and deterministic binary
-# serialization. Rust only (zero Python files, avoiding collision with
+# serialization, and the values that `ledare_values` writes. Rust only (zero Python files, avoiding collision with
 # `ledare/parameters.py`).
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
@@ -40,6 +40,19 @@ rust_library(
     ],
 )
 
+# What the two binaries share: reading a flag's value and a file, and
+# writing the output so that a failed run leaves none. A crate of its own,
+# so that the params crate, which the sign-off planners and the Python
+# extension link, is unchanged by what only the binaries use.
+rust_library(
+    name = "cli_rust",
+    srcs = ["cli.rs"],
+    crate_name = "ledare_params_cli",
+    crate_root = "cli.rs",
+    edition = RUST_EDITION,
+    deps = [":params_rust"],
+)
+
 rust_binary(
     name = "merge_parameters",
     srcs = [
@@ -48,8 +61,35 @@ rust_binary(
     ],
     edition = RUST_EDITION,
     deps = [
+        ":cli_rust",
         ":params_rust",
     ],
+)
+
+# Writes a block's or a variant's values on one process from its file and
+# its dict, as `ledare_values` states them (ledare/values.bzl).
+rust_binary(
+    name = "write_values",
+    srcs = [
+        "write_values.rs",
+        "write_values_tests.rs",
+    ],
+    edition = RUST_EDITION,
+    deps = [
+        ":cli_rust",
+        ":params_rust",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+    ],
+)
+
+# Fields of implicit presence, whose default a variant's overlay can't state
+# (write_values_tests.rs).
+proto_library(
+    name = "write_values_test_proto",
+    testonly = True,
+    srcs = ["write_values_test.proto"],
+    visibility = ["//visibility:private"],
 )
 
 proto_library(
@@ -70,6 +110,7 @@ descriptor_set(
     visibility = ["//visibility:private"],
     deps = [
         ":messageset_test_proto",
+        ":write_values_test_proto",
         "//ledare:parameters_proto",
         "//ledare:parameters_test_proto",
         "//ledare:requirements_test_proto",
@@ -116,6 +157,29 @@ rust_test(
         "BINARY_PROTO": "$(rlocationpath //tools/proto:binary_proto)",
         "MERGE_PARAMETERS": "$(rlocationpath :merge_parameters)",
         "TEST_DESCRIPTORS": "$(rlocationpath :test_descriptors)",
+    },
+    deps = [
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+rust_test(
+    name = "write_values_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":write_values",
+    data = [
+        ":test_descriptors",
+        ":write_values",
+        "//tools/proto:binary_proto",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "BINARY_PROTO": "$(rlocationpath //tools/proto:binary_proto)",
+        "TEST_DESCRIPTORS": "$(rlocationpath :test_descriptors)",
+        "WRITE_VALUES": "$(rlocationpath :write_values)",
     },
     deps = [
         "@rules_rust//rust/runfiles",

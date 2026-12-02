@@ -77,7 +77,9 @@ wp { um: 2.1 }
 l { um: 0.15 }
 ```
 
-BUILD can state values inline, which merge over the file (see [BUILD](#build)).
+Values that several blocks share, or that BUILD composes from a `.bzl` file's
+constants, reach a block as a file too, which `ledare_values` writes from a dict
+over the block's own file (see [BUILD](#build)).
 
 ## Requirements
 
@@ -157,26 +159,42 @@ max_area { value: 30.5e-12 unit: "m^2" }
   limit that the requirement states. A count that configures a block, as a
   converter's bits, stays an integer.
 
-- BUILD can state requirements inline too, in `ledare_block`'s `requirements`, a
-  dict per PDK that merges over the file, as `parameters` does over the
-  parameters (see [BUILD](#build)), such as a budget that several blocks share.
-
 - A budget that one use gives several blocks is a constant of a `.bzl` file,
-  which each block's BUILD file loads into its `requirements`, so that each
-  number is written once: the SAR ADC's column width and stage load are
-  `SAR_ADC` (`blocks/cdac/requirements/sar_adc.bzl`), and the StrongARM's
-  `max_width` is its column width on each of its processes, so that a process
-  that the budget lacks is a KeyError naming it:
+  which each block's BUILD file loads, so that each number is written once: the
+  SAR ADC's column width and stage load are `SAR_ADC`
+  (`blocks/cdac/requirements/sar_adc.bzl`), and the StrongARM's `max_width` is
+  its column width on each of its processes, so that a process that the budget
+  lacks is a KeyError naming it. The values reach the block as a file on each
+  process, which `ledare_values` (`@ledare//ledare:values.bzl`) writes: a dict
+  per process, `json.encode`d, as no attribute holds a nested dict, merged over
+  the block's own requirement file by the message's descriptor (see
+  [BUILD](#build)):
 
   ```starlark
   load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
+  load("//ledare:values.bzl", "ledare_values")
+
+  ledare_values(
+      name = "values_strongarm_requirements",
+      files = {
+          "gf180mcuD": "requirements/gf180mcuD.txtpb",
+          "sky130A": "requirements/sky130A.txtpb",
+      },
+      kind = "requirements",
+      message = "blocks.strongarm.StrongArmRequirements",
+      values = {
+          process: json.encode({"max_width": SAR_ADC[process]["column_width"]})
+          for process in _PARAMETERS_FILES
+      },
+      deps = [":strongarm_proto"],
+  )
 
   ledare_block(
       name = "strongarm",
       ...
       parameters_files = _PARAMETERS_FILES,
-      requirements = {
-          process: {"max_width": SAR_ADC[process]["column_width"]}
+      requirements_files = {
+          process: ":values_strongarm_requirements_" + process
           for process in _PARAMETERS_FILES
       },
   )
@@ -184,9 +202,10 @@ max_area { value: 30.5e-12 unit: "m^2" }
 
   Such a file holds data and simple composition, never sizing logic.
 
-- Make every field required: if the file and the dict together leave one out,
-  the build fails, where a limit of 0 would pass or fail without a word. So does
-  a quantity without its value or its unit, `max_area {}`.
+- Make every field required: if the file, and the dict that `ledare_values`
+  merges over it, leave one out, the build fails, where a limit of 0 would pass
+  or fail without a word. So does a quantity without its value or its unit,
+  `max_area {}`.
 
 - A sweep varies the parameters only: every variant has the block's
   requirements.
@@ -1864,16 +1883,16 @@ to build, naming its exceptions file. Every block also gets `:inverter_sweep`,
 for exploring its parameters (see [sweeps.md](sweeps.md)).
 
 Each PDK's parameters, as the block's targets use them, are
-`:inverter_sky130A_parameters`: the parameter file, with what `ledare_block`
-merges over it (`parameters`, below), and its requirements are
-`:inverter_sky130A_requirements`. A test or tool that reads them, or builds the
-block's schematic, reads them from the block's description,
-`:inverter_description`, never from a runfiles path that it builds to
-`parameters/<pdk>.txtpb`, which would read the file rather than the parameters
-that the block's targets check. `ledare_block` makes the description, and
-`ledare_variant` a variant's (`//blocks/buffer:inverter_x3_description`), with
-the block's code and the files in its runfiles, so a test of the inverter's
-depends on it, and BUILD passes it no parameter file:
+`:inverter_sky130A_parameters`: the parameter file, with a parent's children
+filled in (below), and its requirements are `:inverter_sky130A_requirements`. A
+test or tool that reads them, or builds the block's schematic, reads them from
+the block's description, `:inverter_description`, never from a runfiles path
+that it builds to `parameters/<pdk>.txtpb`, which would read the file rather
+than the parameters that the block's targets check. `ledare_block` makes the
+description, and `ledare_variant` a variant's
+(`//blocks/buffer:inverter_x3_description`), with the block's code and the files
+in its runfiles, so a test of the inverter's depends on it, and BUILD passes it
+no parameter file:
 
 ```starlark
 py_test(
@@ -1924,47 +1943,55 @@ that name one schematic file, of one `parameters_type` and the same `children`,
 as the OTA and the low-offset OTA, and a block and its variants, give one
 generator, the same object.
 
-A block states its parameters and requirements per process in four attributes of
-`ledare_block`, each keyed by the PDK's name: `parameters_files` and
-`requirements_files`, textproto files, and `parameters` and `requirements`,
-dicts of values. Per process, the file comes first and the dict is merged over
-it; a process without a file has the dict's values alone. The block's processes
-are the keys that its parameters name, and its requirements name the same ones,
-or none for a spec of `NoRequirements`. Each key is a PDK of
-`ledare/pdk/pdks.bzl`, or the BUILD file fails to load, naming the attribute, so
-that a misspelled one can't leave the PDK meant with its file's values. There is
-no shorthand for all processes: each has its own dict. The files hold most
-values, with comments that say where each comes from; a dict states a field or
-two where a copy of a file would differ from it only there.
+A block states its parameters and requirements per process in files, in two
+attributes of `ledare_block`, each keyed by the PDK's name: `parameters_files`
+and `requirements_files`, textproto files or files that a rule writes. A block
+whose parameters are all its children's has no parameters file, and names its
+processes in `processes` (below). The block's processes are the keys of
+`parameters_files` and `processes`, and its requirements name the same ones, or
+none for a spec of `NoRequirements`. Each key is a PDK of `ledare/pdk/pdks.bzl`,
+or the BUILD file fails to load, naming the attribute, so that a misspelled one
+can't leave the PDK meant with its file's values. There is no shorthand for all
+processes: each has its own file. The files hold the values, with comments that
+say where each comes from.
 
-The message's descriptor maps a dict: a key is a field's name, a dict sets a
-message (`{"um": 3.6}` is a `Length`), a list a repeated field's values, and a
-string an enum's value by its name (`"PLAIN"`); an integer, a number, a string
-or `True` sets a scalar of that kind. A key replaces the file's value: a
-scalar's, a list's, so `[]` empties a repeated field, and a map's, so a map's
-`{}` empties the map. A dict for a message is merged field by field, so a
-message's `{}` changes nothing: `{"l": {"nm": 300}}` replaces only `l`. A
-quantity merges whole: its dict states its value and its unit,
-`{"unit": "degC", "value": 125.0}`, and one without either is refused. A sweep's
-variant merges alike, but for `[]`: its `pins: []` sets no values and leaves the
-base's. No value unsets a field (`None` is refused), so a block that needs one
-unset has files of its own. `:<name>_<pdk>_parameters` builds the merged
-parameters as a deterministic binary proto (`<name>_<pdk>_parameters.binpb`),
-and `:<name>_<pdk>_requirements` the requirements
-(`<name>_<pdk>_requirements.binpb`), in a two-stage native pipeline
-(`tools/proto/binary_proto.bzl` compiles any raw `.txtpb` input to
+Where values are shared, or composed from a `.bzl` file's constants, as a budget
+that several blocks take, `ledare_values` (`@ledare//ledare:values.bzl`) writes
+the file on each process from a dict, merged over a file where one is given:
+`message` and `deps` name the message and its protos, `files` the block's own
+files, and `values` the dicts, each `json.encode`d, as no attribute holds a
+nested dict; its target on each process is `<name>_<pdk>`, which the block names
+in its files' attributes (see [Requirements](#requirements)). Name it
+`values_<block>_...`, as a block's own names begin with the block's. The
+message's descriptor maps a dict: a key is a field's name, a dict sets a message
+(`{"um": 3.6}` is a `Length`), a list a repeated field's values, and a string an
+enum's value by its name (`"PLAIN"`); an integer, a number, a string or `True`
+sets a scalar of that kind. A key replaces the file's value: a scalar's, a
+list's, so `[]` empties a repeated field, and a map's, so a map's `{}` empties
+the map. A dict for a message is merged field by field, so a message's `{}`
+changes nothing: `{"l": {"nm": 300}}` replaces only `l`. A quantity merges
+whole: its dict states its value and its unit,
+`{"unit": "degC", "value": 125.0}`, and one without either is refused. No value
+unsets a field (`None` is refused), so a block that needs one unset has files of
+its own. `@ledare//ledare/params:write_values` writes it (`<name>_<pdk>.binpb`),
+and fails, naming the target, the process and the field's path, on a misspelled
+or ill-typed field. A dict reaches it as `json.encode` on its command line, an
+action's argument, not a file format, so the rule against JSON files stands.
+
+`:<name>_<pdk>_parameters` builds the block's parameters as a deterministic
+binary proto (`<name>_<pdk>_parameters.binpb`), and `:<name>_<pdk>_requirements`
+the requirements (`<name>_<pdk>_requirements.binpb`), in a two-stage native
+pipeline (`tools/proto/binary_proto.bzl` compiles any raw `.txtpb` input to
 `:<name>_<pdk>_parameters_file_binary` /
 `:<name>_<pdk>_requirements_file_binary` with `allow_partial = True` and
-`allow_extensions = True`, and `@ledare//ledare/params:merge_parameters` merges
-and checks them against the message), so that a misspelled or ill-typed field
-fails the build, naming the block, the process and the field's path; every
-target of the block uses them. A dict reaches that step as `json.encode` on its
-command line, an action's argument, not a file format, so the rule against JSON
-files stands. `:<name>_<pdk>_parameters_binary` and
-`:<name>_<pdk>_requirements_binary` alias `:<name>_<pdk>_parameters` and
-`:<name>_<pdk>_requirements`, and `:<name>_<pdk>_schematic_circuit` builds the
-circuit from the schematic without drawing the layout
-(`<name>_<pdk>_schematic_circuit.binpb`); no check reads it.
+`allow_extensions = True`, and `@ledare//ledare/params:merge_parameters` fills
+in a parent's children and checks them against the message), so that a
+misspelled or ill-typed field fails the build, naming the block, the process and
+the field's path; every target of the block uses them.
+`:<name>_<pdk>_parameters_binary` and `:<name>_<pdk>_requirements_binary` alias
+`:<name>_<pdk>_parameters` and `:<name>_<pdk>_requirements`, and
+`:<name>_<pdk>_schematic_circuit` builds the circuit from the schematic without
+drawing the layout (`<name>_<pdk>_schematic_circuit.binpb`); no check reads it.
 
 The same block at other sizes, or for a use with other requirements, is a
 variant of it, declared with `ledare_variant` (see [Variants](#variants)); a
@@ -2048,12 +2075,19 @@ five sizes beside the block, which keep its requirements
 (`blocks/current_mirror/BUILD.bazel`):
 
 ```python
+ledare_values(
+    name = "values_current_mirror_ratio1_parameters",
+    block = ":current_mirror",
+    kind = "parameters",
+    values = {pdk: json.encode({"ratio": 1}) for pdk in _PARAMETERS_FILES},
+)
+
 ledare_variant(
     name = "current_mirror_ratio1",
     block = ":current_mirror",
-    parameters = {
-        "gf180mcuD": {"ratio": 1},
-        "sky130A": {"ratio": 1},
+    parameters_files = {
+        pdk: ":values_current_mirror_ratio1_parameters_" + pdk
+        for pdk in _PARAMETERS_FILES
     },
     exceptions = ":current_mirror_shared_exceptions",  # shared with the block
     layout_golden = "golden/current_mirror_ratio1_layout_golden.txtpb",
@@ -2067,24 +2101,32 @@ PDK, its layout and DRC, LVS, symmetry, matching and children tests, its GDS,
 its sweep, and (when `layout_golden` is set) its golden test, but no purity
 test, as it has no sources.
 
-- **Merge order.** It takes the same four attributes as `ledare_block`, keyed by
-  process. Per process, the block's built parameters come first, then the
-  variant's file of `parameters_files`, merged as a sweep's variant merges (a
-  scalar or a repeated field that it sets replaces the block's, and a message
-  merges field by field, but a quantity, which it sets whole, its value with its
-  unit; it sets each field once), then its dict of `parameters`; its
-  requirements alike. In the file, `pins: []` sets nothing and leaves the
-  block's values, as in a sweep; to empty a repeated field, write `{"pins": []}`
-  in the dict. The variant's processes are the keys of its four dicts, each one
-  of the block's, and `{}` keeps a process as the block has it.
+- **Merge order.** It takes files, as `ledare_block` does, keyed by process. Per
+  process, the block's built parameters come first, then the variant's file of
+  `parameters_files`, merged as a sweep's variant merges (a scalar or a repeated
+  field that it sets replaces the block's, and a message merges field by field,
+  but a quantity, which it sets whole, its value with its unit; it sets each
+  field once); its requirements alike. A dict reaches a variant as a file that
+  `ledare_values` writes, given the variant's `block` and the `kind` of values,
+  `"parameters"` or `"requirements"`, in place of a message: an overlay of what
+  the dict and its own file there set, which merges as any variant's file. So
+  `pins: []` sets nothing and leaves the block's values, in a file as in a dict,
+  as in a sweep: no variant empties a repeated field of its block's. Nor does it
+  set a field of implicit presence to its default, which isn't written:
+  `ledare_values` refuses such a key of a variant's dict, as the block's value
+  would stay; give the field explicit presence, Ledare's default. The variant's
+  processes are the keys of its two files' attributes and `processes`, each one
+  of the block's: `processes` names those that it keeps as the block has them.
 
 - **What it may set.** In the package of the block whose parameters message it
   is, a variant may set any parameter, also as a variant of a variant. Elsewhere
   it may set only the fields of the block's parameters message that the block
   exposes, each whole, which the build checks, naming the field and those that
-  the block exposes. No variant may set a field that the block's children fill
-  in: they are filled in again from the children's targets. A block exposes a
-  field with an option that `ledare/parameters.proto` defines:
+  the block exposes: of its file, and of what `ledare_values` states, each field
+  of its own file and each key of its dict, before it joins them. No variant may
+  set a field that the block's children fill in: they are filled in again from
+  the children's targets. A block exposes a field with an option that
+  `ledare/parameters.proto` defines:
 
   ```proto
   import "ledare/parameters.proto";
@@ -2123,17 +2165,13 @@ test, as it has no sources.
   ledare_variant(
       name = "inverter_x3",
       block = "//blocks/inverter",
-      parameters = {
-          "gf180mcuD": {"wn": {"um": 3.0}, "wp": {"um": 7.5}},
-          "sky130A": {
-              "well_tap_between_rows": True,
-              "wn": {"um": 2.52},
-              "wp": {"um": 6.3},
-          },
+      parameters_files = {
+          "gf180mcuD": "parameters/inverter_x3/gf180mcuD.txtpb",
+          "sky130A": "parameters/inverter_x3/sky130A.txtpb",
       },
       requirements_files = {
-          "gf180mcuD": "requirements/inverter_x3/gf180mcuD.txtpb",
-          "sky130A": "requirements/inverter_x3/sky130A.txtpb",
+          pdk: ":values_inverter_x3_requirements_" + pdk
+          for pdk in _PDKS
       },
   )
   ```
@@ -2206,11 +2244,21 @@ four_tracks = p().output_crossing == "four_tracks"
 ```
 
 ```python
+ledare_values(
+    name = "values_strongarm_four_tracks_parameters",
+    block = ":strongarm",
+    kind = "parameters",
+    values = {
+        pdk: json.encode({"output_crossing": "FOUR_TRACKS"})
+        for pdk in _PARAMETERS_FILES
+    },
+)
+
 ledare_variant(
     name = "strongarm_four_tracks",
     block = ":strongarm",
-    parameters = {
-        pdk: {"output_crossing": "FOUR_TRACKS"}
+    parameters_files = {
+        pdk: ":values_strongarm_four_tracks_parameters_" + pdk
         for pdk in _PARAMETERS_FILES
     },
     exceptions = ":strongarm_shared_exceptions",  # names both targets
@@ -2260,14 +2308,15 @@ BUILD names the target in `children`, and the build fills the field in from that
 target's built parameters on each PDK, so that the cell placed is the one that
 the target's own tests check, and the parent's files don't state it; the build
 fails if they do. The buffer's stages are the inverter and its variant
-`inverter_x3`, so it names them so, and states no parameters of its own:
+`inverter_x3`, so it names them so, and states no parameters of its own, with no
+file, naming its processes in `processes`:
 
 ```python
 ledare_block(
     name = "buffer",
     ...
     children = {"first": "//blocks/inverter", "second": ":inverter_x3"},
-    parameters = {pdk: {} for pdk in _PDKS},
+    processes = _PDKS,
 )
 ```
 

@@ -6,6 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
+load("//ledare:values.bzl", "ledare_values")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
 load("//LICENSES:lint.bzl", "license_check")
@@ -96,6 +97,27 @@ _SPEC_OF_DATA = spec_of_data(
     types = [":capacitor_weights"],
 )
 
+# The budget that the SAR ADC gives the array (requirements/sar_adc.bzl):
+# the column that it gives the blocks on its top edge, and the stage's
+# load.
+ledare_values(
+    name = "values_cdac_requirements",
+    files = {
+        "gf180mcuD": "requirements/gf180mcuD.txtpb",
+        "sky130A": "requirements/sky130A.txtpb",
+    },
+    kind = "requirements",
+    message = "blocks.cdac.CdacRequirements",
+    values = {
+        process: json.encode({
+            "min_width": SAR_ADC[process]["column_width"],
+            "stage_load": SAR_ADC[process]["stage_load"],
+        })
+        for process in _PARAMETERS_FILES
+    },
+    deps = [":cdac_proto"],
+)
+
 ledare_block(
     name = "cdac",
     srcs = [],
@@ -105,19 +127,9 @@ ledare_block(
     layout_golden = "cdac_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.cdac.CdacParameters",
-    # The budget that the SAR ADC gives the array (requirements/sar_adc.bzl):
-    # the column that it gives the blocks on its top edge, and the stage's
-    # load.
-    requirements = {
-        process: {
-            "min_width": SAR_ADC[process]["column_width"],
-            "stage_load": SAR_ADC[process]["stage_load"],
-        }
-        for process in _PARAMETERS_FILES
-    },
     requirements_files = {
-        "gf180mcuD": "requirements/gf180mcuD.txtpb",
-        "sky130A": "requirements/sky130A.txtpb",
+        process: ":values_cdac_requirements_" + process
+        for process in _PARAMETERS_FILES
     },
     schematic = "cdac.schi.star",
     spec = _SPEC_OF_DATA,

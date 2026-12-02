@@ -15,16 +15,24 @@ one block alone fills the role, so that the blocks of a role can't drift
 apart. What a block chooses itself, such as its costs and its regression
 guards, is in its own requirement files.
 
-Each block's BUILD file loads `SAR_ADC` and puts the values that its spec
-checks into its `requirements` (ledare_block) on each of its processes,
-so that every spec that a statement concerns reads the same number, and
-one can't change while another keeps the old one. A process that the
-budget lacks is a KeyError naming it:
+Each block's BUILD file loads `SAR_ADC` and gives the values that its spec
+checks to its requirements on each of its processes, through a
+`ledare_values` (ledare/values.bzl) over its requirement files, so that
+every spec that a statement concerns reads the same number, and one can't
+change while another keeps the old one. A process that the budget lacks is
+a KeyError naming it:
 
-    requirements = {
-        process: {"max_width": SAR_ADC[process]["column_width"]}
-        for process in _PARAMETERS_FILES
-    },
+    ledare_values(
+        name = "values_strongarm_requirements",
+        files = _REQUIREMENTS_FILES,
+        kind = "requirements",
+        message = "blocks.strongarm.StrongArmRequirements",
+        values = {
+            process: json.encode({"max_width": SAR_ADC[process]["column_width"]})
+            for process in _PARAMETERS_FILES
+        },
+        deps = [":strongarm_proto"],
+    )
 
 It holds data only, as a .bzl file of blocks' values does: no sizing
 logic (decisions/blocks.md, "A .bzl file of blocks' values holds data

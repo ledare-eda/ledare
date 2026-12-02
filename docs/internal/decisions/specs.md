@@ -357,10 +357,12 @@ and to its field's dimension, and refuses a Quantity field without
 `check_override(changes, source)` holds an override, parsed as a message of its
 type as a sweep's snippet is, to set each quantity whole, so that
 `{"value": 100}` over `40 dB` is refused rather than read as 100 dB, and
-`check_values` holds a BUILD file's dict so, reading the dict itself, as
-`with_values` does, rather than through json_format, which reads `None` as unset
-and `"1"` as 1: each quantity a dict of a number and a str, which needs no call
-of parameters.py's. *Rejected:* `LEGACY_REQUIRED` halves (a message without one
+`check_values` holds a BUILD file's dict so, which reaches a block through
+`ledare_values` (blocks.md, "A block's parameters and requirements are compiled
+to deterministic binary protos ..."), reading the dict itself, as `with_values`
+does, rather than through json_format, which reads `None` as unset and `"1"` as
+1: each quantity a dict of a number and a str, which needs no call of
+parameters.py's. *Rejected:* `LEGACY_REQUIRED` halves (a message without one
 can't be serialized, and an override's snippet is a message that sets part of
 another); proto3 (the framework's own protos are, but a file that people write
 is of edition 2023, as blocks.md's "Block parameters and requirements use
@@ -370,7 +372,8 @@ protobuf editions, ..." says).
 requirements are read or merged, so that a quantity is refused where it is read,
 naming the file or the source and the field, before anything is built from it.**
 Every reader goes through the same Rust validation core: the build's merge
-actions (`//ledare/params:merge_parameters`), the descriptions' loader
+actions (`//ledare/params:merge_parameters`), the actions that write a dict's
+values (`//ledare/params:write_values`), the descriptions' loader
 (ledare/block.py), the sweep, and every check that reads a built `.binpb` file
 (`parameters.py`, `requirements.py`). `parse` checks a file's quantities as it
 parses them, before a dict merges over them, so that a dict's whole quantity
@@ -5299,52 +5302,53 @@ figures against. What defines how a test measures, and the physical checks of
 the circuit, stay in the spec's code: the conditions over which it measures
 (corners, temperatures, supplies), the output levels at 0.95 of the supply, the
 switching threshold's window. `ledare_block` builds `:<name>_<pdk>_requirements`
-for each process, from the file of `requirements_files` with the dict of
-`requirements` merged over it (keyed by process as `parameters_files` and
-`parameters` are, naming the same processes), or from none for a block without
-either, and checks it against the message that the spec declares: a misspelled
-or ill-typed field, a missing one, a quantity without its value or its unit
-(`min_phase_margin {}`, which would read as 0), or of another dimension than its
-field's ("parameters.py calls the loader's checks ...", above), fails the build,
-naming the block and the process, and so does a spec whose message has required
-fields and no file. The spec tests before and after layout, the symmetry test,
-their simulation pools and the sweep read the built file from the block's
-LedareBlockInfo (netlists_and_simulation.md, "A spec check's simulations and
-arguments are rules that read the block's LedareBlockInfo, ...", and signoff.md,
-"The symmetry and matching tests' simulations and arguments are rules ..."). The
-block names both types, in `spec_of_data`, `parameters_type` and
-`requirements_type`, and the spec's expressions read the requirements as `r()`,
-which its checker types field by field; a bench reads them where it builds a
-fixture, so that a measurement that takes a value of the requirements states it
-there, as the inverter's load, `capacitor(r().load)`. A limit that depends on
-what the spec varies stays derived: the file holds the energy per load C V², and
-the spec multiplies it by the load and the supply's square at each condition. A
-limit that is a constant per process is one value, with its provenance in its
-comment: the inverter's area on sky130A is
+for each process, from the file of `requirements_files` (keyed by process as
+`parameters_files` is, naming the same processes), which may be one that
+`ledare_values` writes from a dict over the block's own file, or from none for a
+block without one, and checks it against the message that the spec declares: a
+misspelled or ill-typed field, a missing one, a quantity without its value or
+its unit (`min_phase_margin {}`, which would read as 0), or of another dimension
+than its field's ("parameters.py calls the loader's checks ...", above), fails
+the build, naming the block and the process, and so does a spec whose message
+has required fields and no file. The spec tests before and after layout, the
+symmetry test, their simulation pools and the sweep read the built file from the
+block's LedareBlockInfo (netlists_and_simulation.md, "A spec check's simulations
+and arguments are rules that read the block's LedareBlockInfo, ...", and
+signoff.md, "The symmetry and matching tests' simulations and arguments are
+rules ..."). The block names both types, in `spec_of_data`, `parameters_type`
+and `requirements_type`, and the spec's expressions read the requirements as
+`r()`, which its checker types field by field; a bench reads them where it
+builds a fixture, so that a measurement that takes a value of the requirements
+states it there, as the inverter's load, `capacitor(r().load)`. A limit that
+depends on what the spec varies stays derived: the file holds the energy per
+load C V², and the spec multiplies it by the load and the supply's square at
+each condition. A limit that is a constant per process is one value, with its
+provenance in its comment: the inverter's area on sky130A is
 `max_area { value: 30.5e-12 unit: "m^2" }`, "1.25 times the 24.4 µm² that its
 cell took when the limit was set". A budget that one use gives several blocks is
-a constant of a `.bzl` file, which each block's BUILD file loads into its
-`requirements`, so that each number is written once and a spec gets it only
-through its requirements: `SAR_ADC` in `blocks/cdac/requirements/sar_adc.bzl`,
-what the SAR ADC states about the blocks around its capacitor array. It holds
-the budgets that one block gives another: the column width, the comparators' and
-the preamplifiers' `max_width` and the array's `min_width`; the stage load, the
-array's `stage_load` and the stage's amplifiers' `load`; and the supply current
-that the analog domain's blocks may draw, the stage's amplifier's and the
-preamplifier's (`max_supply_current`), whose sum is the power switch's
-`load_current`. And it holds what the converter states about each role that two
-or more blocks fill, on every process, also where one block alone fills it
-there: the comparator (the StrongARM, the double tail), the preamplifier (one
-block per PDK) and the stage's amplifier (the folded cascode, the Miller OTA),
-such as the comparator's clock and smallest input, which the preamplifiers read
-too, and the stage's settling time and full scale. So the blocks of a role read
-one number and can't drift apart. What a block chooses itself, its costs and its
-regression guards, is in its own files. Such a file holds data and simple
-composition, never sizing logic (blocks.md, "A .bzl file of blocks' values holds
-data and simple composition, never sizing logic"). The requirements are part of
-what a spec's prepared measurements are for (the catalog's identity), as its
-parameters are. A sweep varies parameters only, and checks every variant with
-the block's requirements on the sweep's process.
+a constant of a `.bzl` file, which each block's BUILD file loads and gives its
+requirements through `ledare_values`, so that each number is written once and a
+spec gets it only through its requirements: `SAR_ADC` in
+`blocks/cdac/requirements/sar_adc.bzl`, what the SAR ADC states about the blocks
+around its capacitor array. It holds the budgets that one block gives another:
+the column width, the comparators' and the preamplifiers' `max_width` and the
+array's `min_width`; the stage load, the array's `stage_load` and the stage's
+amplifiers' `load`; and the supply current that the analog domain's blocks may
+draw, the stage's amplifier's and the preamplifier's (`max_supply_current`),
+whose sum is the power switch's `load_current`. And it holds what the converter
+states about each role that two or more blocks fill, on every process, also
+where one block alone fills it there: the comparator (the StrongARM, the double
+tail), the preamplifier (one block per PDK) and the stage's amplifier (the
+folded cascode, the Miller OTA), such as the comparator's clock and smallest
+input, which the preamplifiers read too, and the stage's settling time and full
+scale. So the blocks of a role read one number and can't drift apart. What a
+block chooses itself, its costs and its regression guards, is in its own files.
+Such a file holds data and simple composition, never sizing logic (blocks.md, "A
+.bzl file of blocks' values holds data and simple composition, never sizing
+logic"). The requirements are part of what a spec's prepared measurements are
+for (the catalog's identity), as its parameters are. A sweep varies parameters
+only, and checks every variant with the block's requirements on the sweep's
+process.
 
 Every block with a spec declares a message of its own, possibly empty (a block
 may have none: "A block without a spec", above), and keeps its use's conditions

@@ -8,6 +8,7 @@ load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "layout_action_test")
 load("//ledare:ledare.bzl", "ledare_exceptions", "ledare_variant", "rules_for_tests", "simulation_schedule")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
+load("//ledare:values.bzl", "ledare_values")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//LICENSES:lint.bzl", "license_check")
@@ -30,21 +31,41 @@ ledare_exceptions(
     ],
 )
 
-# Its parameters merge in order, the block's, the file's and the dict's,
-# and so do its requirements, which it loosens (sized_wide_test).
+# Its values: a dict over a file of its own, of each of its block's
+# messages, which `ledare_values` writes to one overlay each, the fields
+# that the dict and the file set. Outside the block's package, its
+# parameters may set only what the block exposes, which `ledare_values`
+# checks of the file's fields and the dict's keys.
+ledare_values(
+    name = "values_sized_wide_parameters",
+    block = "//ledare/tests/variant_test:sized",
+    files = {"gf180mcuD": "wide.txtpb"},
+    kind = "parameters",
+    values = {"gf180mcuD": json.encode({"w": {"um": 3}})},
+)
+
+ledare_values(
+    name = "values_sized_wide_requirements",
+    block = "//ledare/tests/variant_test:sized",
+    files = {"gf180mcuD": "wide_requirements.txtpb"},
+    kind = "requirements",
+    values = {"gf180mcuD": json.encode({"max_area": {
+        "unit": "m^2",
+        "value": 50e-12,
+    }})},
+)
+
+# Its parameters merge in order, the block's, then the overlay, the file's
+# and the dict's, and so do its requirements, which it loosens
+# (sized_wide_test).
 ledare_variant(
     name = "sized_wide",
     block = "//ledare/tests/variant_test:sized",
     exceptions = ":sized_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout_golden = "sized_wide_layout_golden.txtpb",
-    parameters = {"gf180mcuD": {"w": {"um": 3}}},
-    parameters_files = {"gf180mcuD": "wide.txtpb"},
-    requirements = {"gf180mcuD": {"max_area": {
-        "unit": "m^2",
-        "value": 50e-12,
-    }}},
-    requirements_files = {"gf180mcuD": "wide_requirements.txtpb"},
+    parameters_files = {"gf180mcuD": ":values_sized_wide_parameters_gf180mcuD"},
+    requirements_files = {"gf180mcuD": ":values_sized_wide_requirements_gf180mcuD"},
 )
 
 py_test(
@@ -55,6 +76,8 @@ py_test(
         ":sized_wide_gf180mcuD_parameters_file_binary",
         ":sized_wide_gf180mcuD_requirements_binary",
         ":sized_wide_gf180mcuD_requirements_file_binary",
+        ":values_sized_wide_parameters_gf180mcuD",
+        ":values_sized_wide_requirements_gf180mcuD",
     ],
     python_version = PYTHON_VERSION,
     deps = [
@@ -65,22 +88,104 @@ py_test(
     ],
 )
 
+# Its values are written by `write_values` from its file, compiled, and its
+# dict, which outside the block's package may set only what the block
+# exposes (`--exposed-by`), which it checks of what they state, before it
+# joins them.
+layout_action_test(
+    name = "values_sized_wide_parameters_test",
+    absent = ["--child"],
+    arguments = [
+        "--kind=parameters",
+        "--message=ledare.tests.variant_test.SizedParameters",
+        "--variant-of=//ledare/tests/variant_test:sized",
+        "--source=//ledare/tests/variant_test/elsewhere:values_sized_wide_parameters on gf180mcuD",
+        "--values={\"w\":{\"um\":3}}",
+        "--exposed-by=//ledare/tests/variant_test:sized",
+        "--file-path=ledare/tests/variant_test/elsewhere/wide.txtpb",
+    ],
+    environment = {},
+    executable = "ledare/params/write_values",
+    inputs = {
+        "--descriptor-set": "ledare/tests/variant_test/sized_parameters_descriptors.binpb",
+        "--file-binpb": "ledare/tests/variant_test/elsewhere/values_sized_wide_parameters_gf180mcuD_file.binpb",
+    },
+    mnemonic = "LedareValues",
+    outputs = {"--out-binpb": "ledare/tests/variant_test/elsewhere/values_sized_wide_parameters_gf180mcuD.binpb"},
+    target_under_test = ":values_sized_wide_parameters_gf180mcuD",
+)
+
+# Its requirements' values, which may change any of the block's
+# requirements, from any package.
+layout_action_test(
+    name = "values_sized_wide_requirements_test",
+    absent = [
+        "--child",
+        "--exposed-by",
+    ],
+    arguments = [
+        "--kind=requirements",
+        "--message=ledare.tests.variant_test.SizedRequirements",
+        "--variant-of=//ledare/tests/variant_test:sized",
+        "--source=//ledare/tests/variant_test/elsewhere:values_sized_wide_requirements on gf180mcuD",
+        "--values={\"max_area\":{\"unit\":\"m^2\",\"value\":5e-11}}",
+        "--file-path=ledare/tests/variant_test/elsewhere/wide_requirements.txtpb",
+    ],
+    environment = {},
+    executable = "ledare/params/write_values",
+    inputs = {
+        "--descriptor-set": "ledare/tests/variant_test/sized_descriptors.binpb",
+        "--file-binpb": "ledare/tests/variant_test/elsewhere/values_sized_wide_requirements_gf180mcuD_file.binpb",
+    },
+    mnemonic = "LedareValues",
+    outputs = {"--out-binpb": "ledare/tests/variant_test/elsewhere/values_sized_wide_requirements_gf180mcuD.binpb"},
+    target_under_test = ":values_sized_wide_requirements_gf180mcuD",
+)
+
+# A key that the block doesn't expose, its length, which only a variant in
+# its package may set: `write_values` refuses it, naming the block that
+# doesn't expose it, as write_values_test holds, also for a key that would
+# leave nothing in the overlay, as an empty list's. Manual: its file fails
+# to build.
+ledare_values(
+    name = "values_refused_parameters",
+    block = "//ledare/tests/variant_test:sized",
+    kind = "parameters",
+    tags = ["manual"],
+    values = {"gf180mcuD": json.encode({"l": {"um": 1}})},
+)
+
+layout_action_test(
+    name = "values_refused_parameters_test",
+    arguments = [
+        "--kind=parameters",
+        "--variant-of=//ledare/tests/variant_test:sized",
+        "--values={\"l\":{\"um\":1}}",
+        "--exposed-by=//ledare/tests/variant_test:sized",
+    ],
+    environment = {},
+    executable = "ledare/params/write_values",
+    inputs = {"--descriptor-set": "ledare/tests/variant_test/sized_parameters_descriptors.binpb"},
+    mnemonic = "LedareValues",
+    outputs = {"--out-binpb": "ledare/tests/variant_test/elsewhere/values_refused_parameters_gf180mcuD.binpb"},
+    target_under_test = ":values_refused_parameters_gf180mcuD",
+)
+
 # Its parameters are built by `merge_parameters` from the block's built
-# binary parameters, Stage-1 compiled variant file and inline values, which
-# outside the block's package may set only what the block exposes; its
-# requirements by `merge_parameters --kind=requirements`, which lets it
-# change any.
+# binary parameters and the overlay, compiled in Stage 1, which outside the
+# block's package may set only what the block exposes; its requirements by
+# `merge_parameters --kind=requirements`, which lets it change any.
 layout_action_test(
     name = "sized_wide_parameters_test",
+    absent = ["--values"],
     arguments = [
         "--kind=parameters",
         "--message=ledare.tests.variant_test.SizedParameters",
         "--variant-of=//ledare/tests/variant_test:sized",
         "--source=//ledare/tests/variant_test/elsewhere:sized_wide on gf180mcuD",
-        "--values={\"w\":{\"um\":3}}",
         "--exposed-by=//ledare/tests/variant_test:sized",
         "--base-path=ledare/tests/variant_test/sized_gf180mcuD_parameters.binpb",
-        "--file-path=ledare/tests/variant_test/elsewhere/wide.txtpb",
+        "--file-path=ledare/tests/variant_test/elsewhere/values_sized_wide_parameters_gf180mcuD.binpb",
     ],
     environment = {},
     executable = "ledare/params/merge_parameters",
@@ -157,15 +262,17 @@ layout_action_test(
 
 layout_action_test(
     name = "sized_wide_requirements_test",
-    absent = ["--exposed-by"],
+    absent = [
+        "--exposed-by",
+        "--values",
+    ],
     arguments = [
         "--kind=requirements",
         "--message=ledare.tests.variant_test.SizedRequirements",
         "--variant-of=//ledare/tests/variant_test:sized",
         "--source=//ledare/tests/variant_test/elsewhere:sized_wide on gf180mcuD",
-        "--values={\"max_area\":{\"unit\":\"m^2\",\"value\":5e-11}}",
         "--base-path=ledare/tests/variant_test/sized_gf180mcuD_requirements.binpb",
-        "--file-path=ledare/tests/variant_test/elsewhere/wide_requirements.txtpb",
+        "--file-path=ledare/tests/variant_test/elsewhere/values_sized_wide_requirements_gf180mcuD.binpb",
     ],
     environment = {},
     executable = "ledare/params/merge_parameters",
@@ -219,17 +326,23 @@ block_info_test(
 # entry, not its block's, as its post-layout test reads it
 # (sized_unfinished_postlayout_arguments_test); its `name` and its GDS fail
 # to build, naming its exceptions file.
+ledare_values(
+    name = "values_sized_unfinished_requirements",
+    block = "//ledare/tests/variant_test:sized",
+    kind = "requirements",
+    values = {"gf180mcuD": json.encode({"max_gate_coupling": {
+        "unit": "F",
+        "value": 0,
+    }})},
+)
+
 ledare_variant(
     name = "sized_unfinished",
     block = "//ledare/tests/variant_test:sized",
     exceptions = ":sized_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout_golden = "sized_unfinished_layout_golden.txtpb",
-    parameters = {"gf180mcuD": {}},
-    requirements = {"gf180mcuD": {"max_gate_coupling": {
-        "unit": "F",
-        "value": 0,
-    }}},
+    requirements_files = {"gf180mcuD": ":values_sized_unfinished_requirements_gf180mcuD"},
     unfinished = ["gf180mcuD"],
 )
 

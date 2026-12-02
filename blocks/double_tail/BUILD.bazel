@@ -10,6 +10,7 @@ load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "simulation_schedule", "spec_of_data")
 load("//ledare:parallel.bzl", "parallel_py_test")
+load("//ledare:values.bzl", "ledare_values")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -71,26 +72,37 @@ descriptor_set(
 # (blocks/cdac/requirements/sar_adc.bzl), as for the StrongARM: the
 # capacitor array's column, the clock, the load, the DAC that the inputs
 # are, the smallest input, the time to decide it, and the offset; and
-# where its chip runs for its lifetime. The double tail's use, which its
-# procedural layout's block, double_tail_procedural, states too.
-_REQUIREMENTS = {
-    process: {
-        "clock_period": SAR_ADC[process]["comparator_clock_period"],
-        "dac_capacitance": SAR_ADC[process]["comparator_dac_capacitance"],
-        "lifetime": SAR_ADC[process]["lifetime"],
-        "load": SAR_ADC[process]["comparator_load"],
-        "max_decision_time": SAR_ADC[process]["comparator_decision_time"],
-        "max_mean_offset": SAR_ADC[process]["comparator_mean_offset"],
-        "max_offset_3sigma": SAR_ADC[process]["comparator_offset_3sigma"],
-        "max_width": SAR_ADC[process]["column_width"],
-        "smallest_input": SAR_ADC[process]["comparator_smallest_input"],
-    }
-    for process in _PARAMETERS_FILES
-}
+# where its chip runs for its lifetime, over its own files. The double
+# tail's use, which its procedural layout's block, double_tail_procedural,
+# states too.
+ledare_values(
+    name = "values_double_tail_requirements",
+    files = {
+        "gf180mcuD": "requirements/gf180mcuD.txtpb",
+        "sky130A": "requirements/sky130A.txtpb",
+    },
+    kind = "requirements",
+    message = "blocks.double_tail.DoubleTailRequirements",
+    values = {
+        process: json.encode({
+            "clock_period": SAR_ADC[process]["comparator_clock_period"],
+            "dac_capacitance": SAR_ADC[process]["comparator_dac_capacitance"],
+            "lifetime": SAR_ADC[process]["lifetime"],
+            "load": SAR_ADC[process]["comparator_load"],
+            "max_decision_time": SAR_ADC[process]["comparator_decision_time"],
+            "max_mean_offset": SAR_ADC[process]["comparator_mean_offset"],
+            "max_offset_3sigma": SAR_ADC[process]["comparator_offset_3sigma"],
+            "max_width": SAR_ADC[process]["column_width"],
+            "smallest_input": SAR_ADC[process]["comparator_smallest_input"],
+        })
+        for process in _PARAMETERS_FILES
+    },
+    deps = [":double_tail_proto"],
+)
 
 _REQUIREMENTS_FILES = {
-    "gf180mcuD": "requirements/gf180mcuD.txtpb",
-    "sky130A": "requirements/sky130A.txtpb",
+    process: ":values_double_tail_requirements_" + process
+    for process in _PARAMETERS_FILES
 }
 
 ledare_exceptions(
@@ -111,7 +123,6 @@ ledare_block(
     layout_golden = "golden/double_tail_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.double_tail.DoubleTailParameters",
-    requirements = _REQUIREMENTS,
     requirements_files = _REQUIREMENTS_FILES,
     schematic = "double_tail.schi",
     simulations = simulation_schedule(stages = 4),
@@ -230,6 +241,19 @@ _PROCEDURAL_SINGLE_CUTS = {
     ],
 }
 
+# Its parameters: the double tail's files, with its own single cuts.
+ledare_values(
+    name = "values_double_tail_procedural_parameters",
+    files = _PARAMETERS_FILES,
+    kind = "parameters",
+    message = "blocks.double_tail.DoubleTailParameters",
+    values = {
+        pdk: json.encode({"single_cuts": _PROCEDURAL_SINGLE_CUTS[pdk]})
+        for pdk in _PARAMETERS_FILES
+    },
+    deps = [":double_tail_proto"],
+)
+
 # Why its spec checks leave out the Monte Carlo and gradients' tests, which
 # take 54 of the 176 solver actions of each of the double tail's spec
 # checks (its execution log on 2026-10-31, against the 122 of the authored
@@ -258,14 +282,12 @@ ledare_block(
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "double_tail.stk.star",
     layout_golden = "golden/double_tail_procedural_layout_golden.txtpb",
-    parameters = {
-        pdk: {"single_cuts": _PROCEDURAL_SINGLE_CUTS[pdk]}
+    parameters_files = {
+        pdk: ":values_double_tail_procedural_parameters_" + pdk
         for pdk in _PARAMETERS_FILES
     },
-    parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.double_tail.DoubleTailParameters",
     # The double tail's use.
-    requirements = _REQUIREMENTS,
     requirements_files = _REQUIREMENTS_FILES,
     # The double tail's schematic, whose module the double tail makes, and
     # this block shares (docs/schematic_format.md, "The BUILD").

@@ -1370,10 +1370,12 @@ them refuses them rather than ignoring them. A block's parameter files state the
 places that the parent it is drawn for needs, as the StrongARM's do for the SAR
 ADC's DAC under it
 ([blocks/strongarm](../blocks/strongarm/README.md#standing-on-the-dac)); an
-arrangement for another consumer is a variant of the block, which may state what
-differs from its block's parameters in `parameters` (see
-[writing_a_block.md](writing_a_block.md#build)), where `"pins": []` leaves its
-pins to the lowering though its base's files state them.
+arrangement for another consumer is a variant of the block, which states what
+differs from its block's parameters in its files (see
+[writing_a_block.md](writing_a_block.md#variants)). A variant's file merges over
+its block's by the fields that it sets, so it can't empty the pins that its
+base's files state; an arrangement that leaves its pins to the lowering is a
+block with files of its own.
 
 ## Blocks of blocks
 

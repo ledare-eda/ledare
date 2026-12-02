@@ -59,7 +59,6 @@ ledare_block(
 # what its `name` returns says so (staged_block_info_test).
 ledare_block(
     name = "staged",
-    parameters = {"gf180mcuD": {}},
     parameters_files = {"gf180mcuD": "parameters.txtpb"},
     parameters_type = "ledare.NoParameters",
     schematic = "scheduled.schi.star",
@@ -230,7 +229,7 @@ ledare_variant(
     name = "nominal",
     block = ":scheduled",
     has_layout = False,
-    parameters = {"gf180mcuD": {}},
+    processes = ["gf180mcuD"],
     unsimulated = {"monte_carlo": _LEFT_OUT},
 )
 

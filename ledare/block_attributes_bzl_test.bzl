@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Unit tests of block_attributes.bzl: what a block's or a variant's BUILD
-file fails to load with, of its attributes keyed by process and of a
+file fails to load with, of its attributes that name processes and of a
 parent's `children`. A BUILD file that fails to load can't be a test's
 target, so they call the functions, as layout_file_bzl_test.bzl calls
 layout_file.bzl's."""
@@ -17,12 +17,11 @@ visibility(["//ledare/..."])
 _FIRST = PDKS[0]
 _SECOND = PDKS[1]
 
-def _attributes(parameters_files = {}, parameters = {}, requirements_files = {}, requirements = {}):
-    """A target's attributes keyed by process, as the macros pass them."""
+def _attributes(parameters_files = {}, requirements_files = {}, processes = []):
+    """A target's attributes that name processes, as the macros pass them."""
     return {
-        "parameters": parameters,
         "parameters_files": parameters_files,
-        "requirements": requirements,
+        "processes": processes,
         "requirements_files": requirements_files,
     }
 
@@ -35,38 +34,38 @@ def _refused(env, attributes, problem, variant = False):
 def _block_processes_impl(ctx):
     """A block's processes, from its parameters alone.
 
-    The keys of `parameters_files`, then of `parameters`, each once; its
+    The keys of `parameters_files`, then `processes`, each once; its
     requirements' add none.
     """
     env = unittest.begin(ctx)
     for attributes, processes in [
         (_attributes(parameters_files = {_FIRST: "x.txtpb"}), [_FIRST]),
-        (_attributes(parameters = {_SECOND: {}}), [_SECOND]),
-        (_attributes(parameters_files = {_SECOND: "x.txtpb"}, parameters = {_FIRST: {}, _SECOND: {"a": 1}}), [_SECOND, _FIRST]),
-        (_attributes(parameters_files = {_SECOND: "x.txtpb"}, parameters = {_FIRST: {}}), [_SECOND, _FIRST]),
-        (_attributes(parameters_files = {_FIRST: "x.txtpb"}, requirements_files = {_SECOND: "r.txtpb"}, requirements = {_SECOND: {}}), [_FIRST]),
+        (_attributes(processes = [_SECOND]), [_SECOND]),
+        (_attributes(parameters_files = {_SECOND: "x.txtpb"}, processes = [_FIRST]), [_SECOND, _FIRST]),
+        (_attributes(parameters_files = {_FIRST: "x.txtpb"}, requirements_files = {_SECOND: "r.txtpb"}), [_FIRST]),
+        # A process with requirements and no parameters file.
+        (_attributes(requirements_files = {_FIRST: "r.txtpb"}, processes = [_FIRST]), [_FIRST]),
     ]:
         found = processes_of("x", attributes)
         asserts.equals(env, None, found.problem, "%r is well formed" % (attributes,))
         asserts.equals(env, processes, found.processes, "the processes of %r" % (attributes,))
-    _refused(env, _attributes(), "x has no parameters on any PDK: parameters_files and parameters are empty")
-    _refused(env, _attributes(requirements = {_FIRST: {}}), "x has no parameters on any PDK: parameters_files and parameters are empty")
+    _refused(env, _attributes(), "x has no parameters on any PDK: parameters_files and processes are empty")
+    _refused(env, _attributes(requirements_files = {_FIRST: "r.txtpb"}), "x has no parameters on any PDK: parameters_files and processes are empty")
     return unittest.end(env)
 
 _block_processes_test = unittest.make(_block_processes_impl)
 
 def _variant_processes_impl(ctx):
-    """A variant's processes: the keys of all four, in their order, each once."""
+    """A variant's processes: the keys of its files and `processes`, in their order, each once."""
     env = unittest.begin(ctx)
     for attributes, processes in [
-        (_attributes(requirements = {_SECOND: {}}), [_SECOND]),
-        (_attributes(requirements_files = {_SECOND: "r.txtpb"}, parameters = {_FIRST: {}}), [_FIRST, _SECOND]),
-        (_attributes(parameters_files = {_SECOND: "x.txtpb"}, requirements = {_FIRST: {}, _SECOND: {}}), [_SECOND, _FIRST]),
+        (_attributes(processes = [_SECOND]), [_SECOND]),
+        (_attributes(requirements_files = {_SECOND: "r.txtpb"}, processes = [_FIRST]), [_SECOND, _FIRST]),
+        (_attributes(parameters_files = {_SECOND: "x.txtpb"}, requirements_files = {_FIRST: "r.txtpb", _SECOND: "r.txtpb"}), [_SECOND, _FIRST]),
         # Each attribute before the next, so that each pair's PDKs come in
         # the order of the attributes, not of the pair swapped.
-        (_attributes(parameters_files = {_SECOND: "x.txtpb"}, parameters = {_FIRST: {}}), [_SECOND, _FIRST]),
-        (_attributes(parameters = {_SECOND: {}}, requirements_files = {_FIRST: "r.txtpb"}), [_SECOND, _FIRST]),
-        (_attributes(requirements_files = {_SECOND: "r.txtpb"}, requirements = {_FIRST: {}}), [_SECOND, _FIRST]),
+        (_attributes(parameters_files = {_SECOND: "x.txtpb"}, processes = [_FIRST]), [_SECOND, _FIRST]),
+        (_attributes(parameters_files = {_SECOND: "x.txtpb"}, requirements_files = {_FIRST: "r.txtpb"}), [_SECOND, _FIRST]),
     ]:
         found = processes_of("x", attributes, variant = True)
         asserts.equals(env, None, found.problem, "%r is well formed" % (attributes,))
@@ -74,64 +73,58 @@ def _variant_processes_impl(ctx):
     _refused(
         env,
         _attributes(),
-        "x names no process: a variant's processes are the keys of its parameters_files, parameters, requirements_files and requirements, where {} keeps a process as its block has it",
+        "x names no process: a variant's processes are the keys of its parameters_files and requirements_files, and its processes, on which it keeps its block's as they are",
         variant = True,
     )
     return unittest.end(env)
 
 _variant_processes_test = unittest.make(_variant_processes_impl)
 
-def _values_impl(ctx):
-    """`parameters` and `requirements` are dicts from a PDK to a dict."""
+def _stated_impl(ctx):
+    """`processes` is a list of the PDKs on which the target states no file, each once."""
     env = unittest.begin(ctx)
     for variant in (False, True):
         _refused(
             env,
-            _attributes(parameters_files = {_FIRST: "x.txtpb"}, parameters = [_FIRST]),
-            "parameters: x's parameters is a list, not a dict from PDK name to a dict of values",
+            _attributes(processes = {_FIRST: {}}),
+            "processes: x's processes is a dict, not a list of PDK names",
             variant = variant,
         )
         _refused(
             env,
-            _attributes(parameters_files = {_FIRST: "x.txtpb"}, requirements = "r"),
-            "requirements: x's requirements is a string, not a dict from PDK name to a dict of values",
+            _attributes(processes = [_FIRST, _FIRST]),
+            "processes: x names %s twice" % _FIRST,
             variant = variant,
         )
         _refused(
             env,
-            _attributes(parameters = {_FIRST: [("a", 1)]}),
-            "parameters: x's parameters on %s is a list, not a dict of values" % _FIRST,
-            variant = variant,
-        )
-        _refused(
-            env,
-            _attributes(parameters = {_FIRST: {}}, requirements = {_FIRST: None}),
-            "requirements: x's requirements on %s is a NoneType, not a dict of values" % _FIRST,
+            _attributes(parameters_files = {_FIRST: "x.txtpb"}, processes = [_FIRST]),
+            "processes: x names %s, which its parameters_files names: `processes` names the processes on which it states no file" % _FIRST,
             variant = variant,
         )
 
-    # The parameters are checked before the requirements, and the first
-    # problem is the one given, as the macro fails with it.
+    # A variant's requirements file is a file on its process; a block's
+    # isn't one of its parameters.
     _refused(
         env,
-        _attributes(parameters = {_FIRST: 1}, requirements = []),
-        "parameters: x's parameters on %s is a int, not a dict of values" % _FIRST,
+        _attributes(requirements_files = {_FIRST: "r.txtpb"}, processes = [_FIRST]),
+        "processes: x names %s, which its requirements_files names: `processes` names the processes on which it states no file" % _FIRST,
+        variant = True,
     )
     return unittest.end(env)
 
-_values_test = unittest.make(_values_impl)
+_stated_test = unittest.make(_stated_impl)
 
 def _pdks_impl(ctx):
-    """Every key of the four is a PDK of Ledare's.
+    """Every key of the files and every one of `processes` is a PDK of Ledare's.
 
     So a misspelled one isn't a process of its own.
     """
     env = unittest.begin(ctx)
     pdks = ", ".join(PDKS)
-    for attribute in ("parameters_files", "parameters", "requirements_files", "requirements"):
-        value = {} if attribute in ("parameters", "requirements") else "x.txtpb"
+    for attribute in ("parameters_files", "requirements_files", "processes"):
         attributes = _attributes(parameters_files = {_FIRST: "x.txtpb"})
-        attributes[attribute] = {"nonesuch": value}
+        attributes[attribute] = ["nonesuch"] if attribute == "processes" else {"nonesuch": "x.txtpb"}
         for variant in (False, True):
             _refused(
                 env,
@@ -146,8 +139,8 @@ def _pdks_impl(ctx):
     for variant in (False, True):
         _refused(
             env,
-            _attributes(parameters = {"nonesuch_a": {}}, parameters_files = {"nonesuch_b": "x.txtpb"}),
-            "parameters: x names nonesuch_a, which isn't a PDK of Ledare's (%s; ledare/pdk/pdks.bzl)" % pdks,
+            _attributes(processes = ["nonesuch_a"], parameters_files = {"nonesuch_b": "x.txtpb"}),
+            "parameters_files: x names nonesuch_b, which isn't a PDK of Ledare's (%s; ledare/pdk/pdks.bzl)" % pdks,
             variant = variant,
         )
         _refused(
@@ -158,8 +151,8 @@ def _pdks_impl(ctx):
         )
         _refused(
             env,
-            _attributes(parameters_files = {_FIRST: "x.txtpb"}, requirements = {"nonesuch_a": {}, "nonesuch_c": {}}, requirements_files = {"nonesuch_b": "r.txtpb"}),
-            "requirements: x names nonesuch_a, which isn't a PDK of Ledare's (%s; ledare/pdk/pdks.bzl)" % pdks,
+            _attributes(parameters_files = {_FIRST: "x.txtpb"}, processes = ["nonesuch_a", "nonesuch_c"], requirements_files = {"nonesuch_b": "r.txtpb"}),
+            "requirements_files: x names nonesuch_b, which isn't a PDK of Ledare's (%s; ledare/pdk/pdks.bzl)" % pdks,
             variant = variant,
         )
     return unittest.end(env)
@@ -271,7 +264,7 @@ def block_attributes_bzl_test_suite(name):
         "children": _children_test,
         "layout_golden": _layout_golden_test,
         "pdks": _pdks_test,
-        "values": _values_test,
+        "stated": _stated_test,
         "variant_processes": _variant_processes_test,
     }
     for case, test in tests.items():

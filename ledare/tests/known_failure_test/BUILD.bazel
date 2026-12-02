@@ -15,10 +15,12 @@ load("//ledare:listing.bzl", "CHECKS", "ESTIMATES", "ESTIMATE_READERS")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare:spec_check_test.bzl", "spec_runner_report_test", "spec_runner_simulations_test", "spec_simulations_test")
+load("//ledare:values.bzl", "ledare_values")
 load("//ledare/layout:layout.bzl", "block_layout", "layout_gds")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/spec:simulation.bzl", "spec_simulations", "symmetry_simulations")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
+load("//ledare/tests:fixtures.bzl", "fixture_block", "fixture_variant")
 load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
 load("//ledare/tests/estimates_test:pool_estimates.bzl", "pool_actions_test")
 load("//LICENSES:lint.bzl", "license_check")
@@ -53,7 +55,7 @@ py_proto_library(
 # gf180mcuD holds to 0 F: its transistor's drain is a port of its own, `d`,
 # apart from its ground, as that coupling needs an aggressor and no intent
 # may name a ground (ledare/circuit/validate.py).
-ledare_block(
+fixture_block(
     name = "unfinished",
     exceptions = "unfinished_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
@@ -421,9 +423,9 @@ ledare_block(
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "mismatched_parent.stk",
     layout_golden = "mismatched_parent_layout_golden.txtpb",
-    # None of its own: its child's are all its parameters.
-    parameters = {"gf180mcuD": {}},
     parameters_type = "ledare.tests.known_failure_test.MismatchedParentParameters",
+    # None of its own: its child's are all its parameters.
+    processes = ["gf180mcuD"],
     schematic = "mismatched_parent.schi.star",
     spec = spec_of_data(
         bench = "mismatched_parent.bench",
@@ -2664,10 +2666,13 @@ fails_to_build_test(
 # names with its field, its label and its parameters message type.
 layout_action_test(
     name = "mismatched_parent_parameters_test",
+    absent = [
+        "--file-binpb",
+        "--values",
+    ],
     arguments = [
         "--kind=parameters",
         "--message=ledare.tests.known_failure_test.MismatchedParentParameters",
-        "--values={}",
         "--source=//ledare/tests/known_failure_test:mismatched_parent on gf180mcuD",
     ],
     environment = {},
@@ -2773,7 +2778,38 @@ ledare_variant(
     exceptions = ":mismatched_parent_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout_golden = "mismatched_parent_kept_layout_golden.txtpb",
-    parameters = {"gf180mcuD": {}},
+    processes = ["gf180mcuD"],
+)
+
+# What a variant of a parent states is checked against its block's
+# children, whose fields the build fills in: `write_values` is given each
+# field and its child, from the block's LedareBlockInfo, and refuses a key
+# or a file's field that names one, as write_values_test holds. Manual: its
+# file fails to build.
+ledare_values(
+    name = "values_refused_child_parameters",
+    block = ":mismatched_parent",
+    kind = "parameters",
+    tags = ["manual"],
+    values = {"gf180mcuD": json.encode({"mismatched": {}})},
+)
+
+layout_action_test(
+    name = "values_refused_child_parameters_test",
+    absent = ["--exposed-by"],
+    arguments = [
+        "--kind=parameters",
+        "--message=ledare.tests.known_failure_test.MismatchedParentParameters",
+        "--variant-of=//ledare/tests/known_failure_test:mismatched_parent",
+        "--child=mismatched|//ledare/tests/known_failure_test:mismatched",
+        "--values={\"mismatched\":{}}",
+    ],
+    environment = {},
+    executable = "ledare/params/write_values",
+    inputs = {"--descriptor-set": "ledare/tests/known_failure_test/mismatched_parent_parameters_descriptors.binpb"},
+    mnemonic = "LedareValues",
+    outputs = {"--out-binpb": "ledare/tests/known_failure_test/values_refused_child_parameters_gf180mcuD.binpb"},
+    target_under_test = ":values_refused_child_parameters_gf180mcuD",
 )
 
 # What the variant's `name` returns of its block's stick diagram, a row of
@@ -2839,11 +2875,14 @@ check_arguments_test(
 
 layout_action_test(
     name = "mismatched_parent_kept_parameters_test",
-    absent = ["--exposed-by"],
+    absent = [
+        "--exposed-by",
+        "--file-binpb",
+        "--values",
+    ],
     arguments = [
         "--kind=parameters",
         "--message=ledare.tests.known_failure_test.MismatchedParentParameters",
-        "--values={}",
         "--source=//ledare/tests/known_failure_test:mismatched_parent_kept on gf180mcuD",
         "--variant-of=//ledare/tests/known_failure_test:mismatched_parent",
         "--base-path=ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_parameters.binpb",
@@ -3466,7 +3505,7 @@ ledare_exceptions(
     ],
 )
 
-ledare_block(
+fixture_block(
     name = "unfinished_file",
     exceptions = ":unfinished_file_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
@@ -3511,7 +3550,7 @@ ledare_block(
     ],
 )
 
-ledare_variant(
+fixture_variant(
     name = "unfinished_file_variant",
     block = ":unfinished_file",
     exceptions = ":unfinished_file_shared_exceptions",

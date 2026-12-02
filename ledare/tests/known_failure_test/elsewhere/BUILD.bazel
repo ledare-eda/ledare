@@ -22,7 +22,7 @@ ledare_variant(
     exceptions = "mismatched_parent_elsewhere_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout_golden = "mismatched_parent_elsewhere_layout_golden.txtpb",
-    parameters = {"gf180mcuD": {}},
+    processes = ["gf180mcuD"],
 )
 
 # What its `name` returns: its block's diagram and child,

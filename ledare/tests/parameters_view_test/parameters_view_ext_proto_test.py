@@ -42,6 +42,13 @@ class ParametersViewExtProtoTest(unittest.TestCase):
         by_name = {f.name: f for f in data.parameters.fields}
         self.assertIn("Pull-down transistor width", by_name["wn"].doc)
 
+        # A value of a dict that the BUILD file states, which reaches the
+        # block as the file that `ledare_values` wrote of it, is the BUILD
+        # file's, as the view tells it from a file's.
+        self.assertEqual(by_name["wn"].origin.kind, pv_pb2.ORIGIN_BUILD)
+        self.assertEqual(by_name["wn"].origin.badge, "BUILD")
+        self.assertEqual(by_name["wn"].origin.location, "BUILD.bazel")
+
         ext_field = by_name["ext"]
         self.assertIn("Unprefixed generated external config", ext_field.doc)
         ext_sub = ext_field.nested_message.message
@@ -129,6 +136,15 @@ class ParametersViewExtProtoTest(unittest.TestCase):
         self.assertIn("aliased_leaf_wide.txtpb", pins.origin.location)
         self.assertTrue(pins.HasField("diff"))
         self.assertEqual(pins.edge_pins.pins[0].at_nm, -400)
+
+        # The block's own values, a dict that `ledare_values` wrote, are its
+        # BUILD file's, by way of the block.
+        block_input = by_name["input"]
+        self.assertEqual(block_input.origin.kind, pv_pb2.ORIGIN_BUILD)
+        self.assertEqual(
+            block_input.origin.location,
+            "BUILD.bazel (via //ledare/tests/parameters_view_test:aliased_leaf)",
+        )
 
         ext = by_name["[ledare.tests.parameters_view_test.layout_variant_tag]"]
         self.assertEqual(ext.origin.kind, pv_pb2.ORIGIN_VARIANT_FILE)

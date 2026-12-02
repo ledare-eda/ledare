@@ -11,6 +11,7 @@ load("//ledare:spec_check_test.bzl", "spec_runner_report_test", "spec_runner_sim
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/pdk:pdks.bzl", "PDKS", "REPOSITORIES")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
+load("//ledare/tests:fixtures.bzl", "fixture_block")
 load("//LICENSES:lint.bzl", "license_check")
 load(":pool_estimates.bzl", "pool_estimates_tests")
 
@@ -86,7 +87,7 @@ ledare_variant(
         "why": _OWN_FIGURE,
     }}},
     has_layout = False,
-    parameters = {"gf180mcuD": {}},
+    processes = ["gf180mcuD"],
 )
 
 py_test(
@@ -244,9 +245,9 @@ py_proto_library(
 ledare_block(
     name = "parent",
     children = {"resistor": ":resistor_overridden"},
-    # None of its own: its child's are all its parameters.
-    parameters = {"gf180mcuD": {}},
     parameters_type = "ledare.tests.estimates_test.ParentParameters",
+    # None of its own: its child's are all its parameters.
+    processes = ["gf180mcuD"],
     schematic = "parent.schi.star",
     spec = spec_of_data(
         bench = "resistor.bench",
@@ -316,7 +317,7 @@ py_proto_library(
 # measured them against the estimate's, and its table names as the block's
 # (proposals/done/estimates.md, "The sign-off table"). Neither reaches an
 # action.
-ledare_block(
+fixture_block(
     name = "transistor",
     declined_estimates = {
         "estimated_well_bias": "a test of a decline of a check's figure, with $ and | in its reason",

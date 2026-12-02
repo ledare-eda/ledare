@@ -68,7 +68,29 @@ process by `ledare/exceptions/`, `transient_figures` is gone from
 may hold its devices' transients to a figure of its own, ...", "A check's
 accepted shortfalls and opt-outs live in the target's exceptions file; ...", "A
 switching block lists each node...", "The Voltages: transients row..."),
-`decisions.md`, `blocks.md` and `specs.md` were updated for it.
+`decisions.md`, `blocks.md` and `specs.md` were updated for it. Step 2,
+`ledare_values` and the fixtures' helpers, landed on 2026-12-02, with its
+decisions in blocks.md ("A block's parameters and requirements are compiled to
+deterministic binary protos by a two-stage native pipeline, from files, ..." and
+the parameters view's) and schematics.md ("A variant states its parameters as
+what differs from its block's, in files, ..."). Every target's built parameters
+and requirements are the bytes that they were, all 553 that build, so no
+variant's dict undid what its file or its block left, and no simulation reran.
+It settled [Open questions](#open-questions), 1, 2, 3, 7 and 8: the merge
+separates, the block's second stage filling in the children and checking the
+whole; `ledare_values` writes a `.binpb`, which the view reads with the file and
+the dict that it came from; `processes` names the processes on which a target
+states no file, and none that a file names; no overlay states what it clears, as
+none needed to; and the view names a value of the dict as the BUILD file's and
+one of the file by its path, from `LedareValuesInfo`, so that its pages are the
+bytes that they were. It departed from the design in three ways: the check of
+what a variant states is `write_values`', on the params crate's public API, with
+a test that holds it equal to the merge's own, because the sign-off planners and
+the Python extension link that crate, and a change of it would rerun every
+planning and readings action; a block's `ledare_values` may state `kind` too,
+which its errors name; and the literal dicts under `blocks/`, the buffer's
+second stage's and the divider's even chain's, became files, as no `.bzl`
+constant composes them.
 
 ## What
 
@@ -480,7 +502,11 @@ ledare_block(
   a `oneof` back to a member that the file switched away from finds that member
   empty, where one overlay merged over the block's finds the block's fields in
   it. A rough search found no variant that empties a list or a map; the `oneof`
-  case wasn't searched for.
+  case wasn't searched for. Nor can an overlay set a field of implicit presence
+  to its default, which isn't written, so the block's value would stay where
+  today's dict replaces it; `write_values` refuses such a key of a variant's
+  dict, naming the target, the process and the field's path, as no block's
+  message has one.
 - **So step 2 holds every built file equal.** It changes no value: each target's
   `name_<pdk>_parameters.binpb` and `name_<pdk>_requirements.binpb` is byte for
   byte what it was. A variant whose file differs needs an overlay that states

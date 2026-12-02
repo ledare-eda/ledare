@@ -9,11 +9,12 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:layout_check_test.bzl", "layout_action_test")
-load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_exceptions", "ledare_variant", "simulation_schedule", "spec_of_data")
+load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_exceptions", "simulation_schedule", "spec_of_data")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/schematic/procedural:script.bzl", "generator_file")
+load("//ledare/tests:fixtures.bzl", "fixture_block", "fixture_variant")
 load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -124,7 +125,7 @@ generator_file(
 # A declared variant of the block, which its diagram draws at the variant's
 # own parameters, a wider transistor, in the variant's own actions: its
 # source and drain wide enough for two contacts, which the rows draw.
-ledare_variant(
+fixture_variant(
     name = "drawn_variant",
     block = ":drawn",
     exceptions = ":drawn_shared_exceptions",
@@ -138,7 +139,7 @@ ledare_variant(
 # of 16 um, a cell of about 25 by 21 um, which the test reads as the build
 # drew and filled it: its fill has squares and marks on m4 and m5, as on
 # every layer that the PDK fills (drawn_wide_test.py).
-ledare_variant(
+fixture_variant(
     name = "drawn_wide",
     block = ":drawn",
     exceptions = ":drawn_shared_exceptions",
@@ -228,7 +229,7 @@ py_test(
 # land on its pins, where its fill gives way to them in the parent's layout
 # (decisions/layout_library.md, "A block carries its own fill, ..."); and
 # the child that ledare/tests/subcell_test's `cut` places in a subcell.
-ledare_variant(
+fixture_variant(
     name = "drawn_opened",
     block = ":drawn",
     exceptions = ":drawn_shared_exceptions",
@@ -277,12 +278,12 @@ ledare_block(
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "parent_drawn.stk",
     layout_golden = "parent_drawn_layout_golden.txtpb",
-    # None of its own: its child's are all its parameters.
-    parameters = {
-        "gf180mcuD": {},
-        "sky130A": {},
-    },
     parameters_type = "ledare.tests.stick_block_test.PlacingParameters",
+    # None of its own: its child's are all its parameters.
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
     schematic = "parent_drawn.schi.star",
     spec = spec_of_data(
         bench = "parent_drawn.bench",
@@ -356,12 +357,12 @@ ledare_block(
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "grandparent_drawn.stk",
     layout_golden = "grandparent_drawn_layout_golden.txtpb",
-    # None of its own: its child's are all its parameters.
-    parameters = {
-        "gf180mcuD": {},
-        "sky130A": {},
-    },
     parameters_type = "ledare.tests.stick_block_test.GrandparentDrawnParameters",
+    # None of its own: its child's are all its parameters.
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
     schematic = "grandparent_drawn.schi.star",
     spec = spec_of_data(
         bench = "grandparent_drawn.bench",
@@ -555,7 +556,7 @@ layout_action_test(
 # cell's left edge to its right, under its rail (`rail`), a rail as a parent's
 # rows read it: `placing`'s child, whose rail pins its wires continue on m2 and
 # whose other pins its tracks over it on m4 land on.
-ledare_variant(
+fixture_variant(
     name = "drawn_railed",
     block = ":drawn",
     exceptions = ":drawn_shared_exceptions",
@@ -586,12 +587,12 @@ ledare_block(
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "placing.stk",
     layout_golden = "placing_layout_golden.txtpb",
-    # None of its own: its child's are all its parameters.
-    parameters = {
-        "gf180mcuD": {},
-        "sky130A": {},
-    },
     parameters_type = "ledare.tests.stick_block_test.PlacingParameters",
+    # None of its own: its child's are all its parameters.
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
     schematic = "placing.schi.star",
     spec = spec_of_data(
         bench = "placing.bench",
@@ -608,7 +609,7 @@ ledare_block(
 # to both edges (`tap_pin`), one pin from the cell's left edge to its right at
 # the rail's height, a rail as a parent's rows read it: `tapping`'s child, whose
 # rail pins its wire continues on m1 at their width.
-ledare_variant(
+fixture_variant(
     name = "drawn_tapped",
     block = ":drawn",
     exceptions = ":drawn_shared_exceptions",
@@ -635,12 +636,12 @@ ledare_block(
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "tapping.stk",
     layout_golden = "tapping_layout_golden.txtpb",
-    # None of its own: its child's are all its parameters.
-    parameters = {
-        "gf180mcuD": {},
-        "sky130A": {},
-    },
     parameters_type = "ledare.tests.stick_block_test.PlacingParameters",
+    # None of its own: its child's are all its parameters.
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
     schematic = "tapping.schi.star",
     spec = spec_of_data(
         bench = "tapping.bench",
@@ -713,7 +714,7 @@ _TAPPING_SCRIPT_CUTS = "its ports' tracks land on its children's pins by one cut
 # width with no statement; each outer piece is a pin of its own. Its layout's checks, DRC and LVS among them, and
 # golden read it as any block's, and tapping_script_test.py the width at
 # which it continues the rails and the pins that it makes of them.
-ledare_block(
+fixture_block(
     name = "tapping_script",
     children = {"drawn": ":drawn_tapped"},
     exceptions = ":parents_shared_exceptions",
@@ -783,12 +784,12 @@ ledare_block(
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "tapping_upright.stk",
     layout_golden = "tapping_upright_layout_golden.txtpb",
-    # None of its own: its child's are all its parameters.
-    parameters = {
-        "gf180mcuD": {},
-        "sky130A": {},
-    },
     parameters_type = "ledare.tests.stick_block_test.PlacingParameters",
+    # None of its own: its child's are all its parameters.
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
     schematic = "tapping_upright.schi.star",
     spec = spec_of_data(
         bench = "tapping_upright.bench",
@@ -1194,12 +1195,12 @@ ledare_block(
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "quartered.stk",
     layout_golden = "quartered_layout_golden.txtpb",
-    # None of its own: its children's are all its parameters.
-    parameters = {
-        "gf180mcuD": {},
-        "sky130A": {},
-    },
     parameters_type = "ledare.tests.stick_block_test.QuarteredParameters",
+    # None of its own: its children's are all its parameters.
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
     schematic = "quartered.schi.star",
     spec = spec_of_data(
         bench = "quartered.bench",
@@ -1314,7 +1315,7 @@ ledare_exceptions(
 # apart, and a rail below it that ties the substrate to s, among passive rows
 # alone (decisions/rows.md, "Taps are rows."): `capped`'s child, which it
 # turns a quarter.
-ledare_block(
+fixture_block(
     name = "mim",
     exceptions = ":mim_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
@@ -1373,12 +1374,12 @@ ledare_block(
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "capped.stk",
     layout_golden = "capped_layout_golden.txtpb",
-    # None of its own: its child's are all its parameters.
-    parameters = {
-        "gf180mcuD": {},
-        "sky130A": {},
-    },
     parameters_type = "ledare.tests.stick_block_test.CappedParameters",
+    # None of its own: its child's are all its parameters.
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
     schematic = "capped.schi.star",
     spec = spec_of_data(
         bench = "capped.bench",
@@ -1425,7 +1426,7 @@ descriptor_set(
 # measures; `drawn_opened` turned 90; and M6 in a guard ring right below that
 # child, whose room the guard rings' check reads among the child's shapes
 # (turned_checks_test.py).
-ledare_block(
+fixture_block(
     name = "turned_checks",
     children = {
         "drawn": ":drawn_opened",
@@ -1681,12 +1682,12 @@ ledare_block(
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "over_precise.stk",
     layout_golden = "over_precise_layout_golden.txtpb",
-    # None of its own: its children's are all its parameters.
-    parameters = {
-        "gf180mcuD": {},
-        "sky130A": {},
-    },
     parameters_type = "ledare.tests.stick_block_test.OverPreciseParameters",
+    # None of its own: its children's are all its parameters.
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
     schematic = "over_precise.schi.star",
     spec = spec_of_data(
         bench = "over_precise.bench",
@@ -1702,7 +1703,7 @@ ledare_block(
 # The block waiving X1's group's keep-off by its members' paths
 # (`allow_unrelated_conductors`), its column of n over M1's gate, which the
 # matching test names at the block's own drawing with the waiver's reason.
-ledare_variant(
+fixture_variant(
     name = "over_precise_waived",
     block = ":over_precise",
     exceptions = ":over_precise_shared_exceptions",
@@ -1719,7 +1720,7 @@ ledare_variant(
 # the end of M1's gate on gf180mcuD, the lowering refuses the statement
 # with a conflict that no solve can hold, as no routing can move X1's own
 # metal off, which over_precise_none_test.py holds.
-ledare_block(
+fixture_block(
     name = "over_precise_none",
     children = {"precise": ":precise_kept"},
     exceptions = ":over_precise_shared_exceptions",
@@ -1746,7 +1747,7 @@ ledare_block(
 # unrelated conductors, lets it cross either gate, and it stands where its
 # solve puts it, over one member's gate alone, which falls short of the same
 # metal that the pair asks for, as `over_precise_equal` doesn't.
-ledare_variant(
+fixture_variant(
     name = "over_precise_unequal",
     block = ":over_precise",
     exceptions = ":over_precise_shared_exceptions",
@@ -1759,7 +1760,7 @@ ledare_variant(
 # at equal coverage (`same_metal(..., coverage = "equal")`), its column of g
 # crossing the pair as `over_precise_unequal`'s does, which the lowering
 # then places so that each member's share under it is the same.
-ledare_variant(
+fixture_variant(
     name = "over_precise_equal",
     block = ":over_precise",
     exceptions = ":over_precise_shared_exceptions",
@@ -1779,12 +1780,12 @@ ledare_block(
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "over_precise_def.stk",
     layout_golden = "over_precise_def_layout_golden.txtpb",
-    # None of its own: its child's are all its parameters.
-    parameters = {
-        "gf180mcuD": {},
-        "sky130A": {},
-    },
     parameters_type = "ledare.tests.stick_block_test.OverPreciseParameters",
+    # None of its own: its child's are all its parameters.
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
     schematic = "over_precise.schi.star",
     spec = spec_of_data(
         bench = "over_precise.bench",
@@ -1816,12 +1817,12 @@ ledare_block(
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "over_precise.stk.star",
     layout_golden = "over_precise_script_layout_golden.txtpb",
-    # None of its own: its children's are all its parameters.
-    parameters = {
-        "gf180mcuD": {},
-        "sky130A": {},
-    },
     parameters_type = "ledare.tests.stick_block_test.OverPreciseParameters",
+    # None of its own: its children's are all its parameters.
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
     schematic = "over_precise.schi.star",
     spec = spec_of_data(
         bench = "over_precise.bench",
@@ -1839,7 +1840,7 @@ ledare_block(
 # falls short of differs from the diagram's twin's on sky130A, where the
 # script's columns stand otherwise: there a stands over M1's gate and n over
 # M2's; on gf180mcuD n over M1's alone, as in the diagram's.
-ledare_variant(
+fixture_variant(
     name = "over_precise_script_waived",
     block = ":over_precise_script",
     exceptions = ":over_precise_shared_exceptions",
@@ -1851,7 +1852,7 @@ ledare_variant(
 # The script's block stating the same metal over X1's gates by its members'
 # paths, none of any drawing's metal over them, over `precise_kept`, as
 # `over_precise_none` does.
-ledare_block(
+fixture_block(
     name = "over_precise_script_none",
     children = {"precise": ":precise_kept"},
     exceptions = ":over_precise_shared_exceptions",
@@ -1875,7 +1876,7 @@ ledare_block(
 # The script's block stating the same metal over X1's gates by its members'
 # paths at equal coverage, its wide column of g crossing the pair, as
 # `over_precise_equal` does.
-ledare_variant(
+fixture_variant(
     name = "over_precise_script_equal",
     block = ":over_precise_script",
     exceptions = ":over_precise_shared_exceptions",
@@ -1888,7 +1889,7 @@ ledare_variant(
 # `over_precise_script_equal` does, but stating nothing, as
 # `over_precise_unequal` does: the control of the same metal at equal
 # coverage, without which g's column stands over M2's gate alone.
-ledare_variant(
+fixture_variant(
     name = "over_precise_script_unequal",
     block = ":over_precise_script",
     exceptions = ":over_precise_shared_exceptions",
@@ -1928,7 +1929,7 @@ descriptor_set(
 # otherwise keeps off, as `over_precise_outer_equal` holds; the matching test
 # measures it against the 1 % limit, as the strip and the waiver are both
 # the block's own drawing's.
-ledare_block(
+fixture_block(
     name = "over_precise_outer",
     children = {"over_precise": ":over_precise_script"},
     exceptions = ":over_precise_shared_exceptions",
@@ -1951,7 +1952,7 @@ ledare_block(
 
 # The block stating the same metal over the pair two levels down at equal
 # coverage, "X3/X1/M1".
-ledare_variant(
+fixture_variant(
     name = "over_precise_outer_equal",
     block = ":over_precise_outer",
     exceptions = ":over_precise_shared_exceptions",

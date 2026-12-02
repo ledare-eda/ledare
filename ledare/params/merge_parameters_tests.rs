@@ -63,14 +63,14 @@ fn run_cli(args: &[String]) -> Output {
 }
 
 #[test]
-fn cli_parameters_with_values_and_child() {
+fn cli_parameters_with_file_and_child() {
     let dir = temp_dir("params_child");
     let fds = runfile("TEST_DESCRIPTORS");
     let parent_bin = compile_txtpb(
         &dir,
         "parent",
         "ledare.parameters_test.Parameters",
-        r#"tail { w { um: 1 } }"#,
+        r#"tail { w { um: 1 } } input_pair: QUAD gains { key: "b" value: 2 } gains { key: "a" value: 1 }"#,
     );
     let child_bin = compile_txtpb(
         &dir,
@@ -87,7 +87,6 @@ fn cli_parameters_with_values_and_child() {
         "--source=//p:parent on pdk".to_owned(),
         format!("--file-binpb={}", parent_bin.display()),
         "--file-path=p/parent.txtpb".to_owned(),
-        r#"--values={"input_pair": "QUAD", "gains": {"b": 2, "a": 1}}"#.to_owned(),
         format!(
             "--child=input|//c:input|ledare.parameters_test.Size|{}",
             child_bin.display()
@@ -198,6 +197,12 @@ fn cli_requirements_basic_variant_and_errors() {
         "ledare.requirements_test.Requirements",
         r#"load { value: 1 unit: "pF" } max_area { value: 10 unit: "um^2" }"#,
     );
+    let overlay_bin = compile_txtpb(
+        &dir,
+        "overlay",
+        "ledare.requirements_test.Requirements",
+        r#"load { value: 2 unit: "pF" } factor: 4"#,
+    );
     let out_bin = dir.join("reqs.binpb");
 
     let ok = run_cli(&[
@@ -205,7 +210,7 @@ fn cli_requirements_basic_variant_and_errors() {
         format!("--descriptor-set={}", fds.display()),
         "--message=ledare.requirements_test.Requirements".to_owned(),
         "--source=//r:var on pdk".to_owned(),
-        r#"--values={"load": {"value": 2, "unit": "pF"}, "factor": 4}"#.to_owned(),
+        format!("--file-binpb={}", overlay_bin.display()),
         format!("--base-binpb={}", base_bin.display()),
         "--base-path=r/base.txtpb".to_owned(),
         "--variant-of=//r:block".to_owned(),
@@ -262,49 +267,26 @@ fn cli_requirements_basic_variant_and_errors() {
 }
 
 #[test]
-fn cli_exact_float_roundtrip_and_large_integer_rejection() {
-    let dir = temp_dir("exact_json");
-    let fds = runfile("TEST_DESCRIPTORS");
-    let out_ok = dir.join("exact_ok.binpb");
-    let out_bad = dir.join("bigint_bad.binpb");
-
-    let ok = run_cli(&[
-        "--kind=parameters".to_owned(),
-        format!("--descriptor-set={}", fds.display()),
-        "--message=ledare.params_test.ReviewCases".to_owned(),
-        "--source=//r:exact on pdk".to_owned(),
-        r#"--values={"exact_bound": 0.20609823213950174}"#.to_owned(),
-        format!("--out-binpb={}", out_ok.display()),
-    ]);
-    assert!(
-        ok.status.success(),
-        "exact float right on at_most should pass: {}",
-        String::from_utf8_lossy(&ok.stderr)
-    );
-    let expected = compile_txtpb(
-        &dir,
-        "exact_expected",
-        "ledare.params_test.ReviewCases",
-        "exact_bound: 0.20609823213950174",
-    );
-    assert_eq!(fs::read(&out_ok).unwrap(), fs::read(&expected).unwrap());
-
+fn cli_takes_values_as_a_file_alone() {
+    // A dict of values is merged over its file by `write_values`, which
+    // `ledare_values` runs; the merge reads the file that it wrote.
+    let dir = temp_dir("no_values");
+    let out = dir.join("out.binpb");
     let fail = run_cli(&[
         "--kind=parameters".to_owned(),
-        format!("--descriptor-set={}", fds.display()),
+        format!("--descriptor-set={}", runfile("TEST_DESCRIPTORS").display()),
         "--message=ledare.params_test.ReviewCases".to_owned(),
-        "--source=//r:bigint on pdk".to_owned(),
-        r#"--values={"big_u": 18446744073709551616}"#.to_owned(),
-        format!("--out-binpb={}", out_bad.display()),
+        "--source=//r:exact on pdk".to_owned(),
+        r#"--values={"exact_bound": 0.2}"#.to_owned(),
+        format!("--out-binpb={}", out.display()),
     ]);
     assert_eq!(fail.status.code(), Some(1));
     assert!(
-        String::from_utf8_lossy(&fail.stderr).contains("out of range for uint64"),
+        String::from_utf8_lossy(&fail.stderr).contains("unknown argument \"--values\""),
         "stderr: {}",
         String::from_utf8_lossy(&fail.stderr)
     );
-    assert!(!out_bad.exists());
-
+    assert!(!out.exists());
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -313,7 +295,7 @@ fn cli_child_errors_unexposed_extension_and_partial_quantity_overrides() {
     let dir = temp_dir("edge_cases");
     let fds = runfile("TEST_DESCRIPTORS");
 
-    // 1. Parent setting a child's field in its file or --values fails cleanly.
+    // 1. Parent setting a child's field in its file fails cleanly.
     let parent_sets_input = compile_txtpb(
         &dir,
         "parent_sets_input",
@@ -409,12 +391,18 @@ fn cli_child_errors_unexposed_extension_and_partial_quantity_overrides() {
         "ledare.parameters_test.Parameters",
         r#"input { w { um: 2 } } tail { w { um: 1 } }"#,
     );
+    let sets_tail = compile_txtpb(
+        &dir,
+        "sets_tail",
+        "ledare.parameters_test.Parameters",
+        r#"tail { fingers: 2 }"#,
+    );
     let fail = run_cli(&[
         "--kind=parameters".to_owned(),
         format!("--descriptor-set={}", fds.display()),
         "--message=ledare.parameters_test.Parameters".to_owned(),
         "--source=//b:v on sky130A".to_owned(),
-        r#"--values={"tail": {"fingers": 2}}"#.to_owned(),
+        format!("--file-binpb={}", sets_tail.display()),
         format!("--base-binpb={}", base_bin.display()),
         "--base-path=a/base.binpb".to_owned(),
         "--variant-of=//a:block".to_owned(),

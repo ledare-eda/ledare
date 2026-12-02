@@ -7,6 +7,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "spec_of_data")
+load("//ledare:values.bzl", "ledare_values")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -94,7 +95,8 @@ _LIFETIME = {
     },
 }
 
-# What the buffer and its second stage both take, by process.
+# What the buffer and its second stage both take, by process, which
+# `ledare_values` merges over each one's requirement files.
 _SHARED = {
     pdk: {
         "lifetime": _LIFETIME[pdk],
@@ -119,43 +121,44 @@ py_proto_library(
     deps = [":buffer_proto"],
 )
 
+# The second stage's requirements: the buffer's load, rate and lifetime,
+# _SHARED, over the limits of its files (requirements/inverter_x3/, whose
+# comments say why each is what it is): the delay and the energy at that
+# load, and the area.
+ledare_values(
+    name = "values_inverter_x3_requirements",
+    block = "//blocks/inverter",
+    files = {
+        "gf180mcuD": "requirements/inverter_x3/gf180mcuD.txtpb",
+        "sky130A": "requirements/inverter_x3/sky130A.txtpb",
+    },
+    kind = "requirements",
+    values = {pdk: json.encode(_SHARED[pdk]) for pdk in _PDKS},
+)
+
 # The second stage: the inverter three times as wide, with the buffer's
-# load, rate and lifetime, _SHARED, and the limits of its files
-# (requirements/inverter_x3/, whose comments say why each is what it is):
-# the delay and the energy at that load, and the area. It sets the widths,
-# which the inverter exposes to a variant in another package; the length
-# stays the inverter's. On sky130A it sets the well tap between the rows
-# too, which the inverter exposes as well: its PMOS, 6.3 um wide, is
-# 6.575 um from its one tap row at its furthest, beyond sky130A's 6 um
-# (docs/proposals/done/signoff.md, decision 4), and 3.715 um with a
-# tap on each side. gf180mcuD's 15 um holds it at 7.98 um without
-# (decisions/blocks.md, "The inverter draws a well tap between its rows
-# where its parameters ask, ...").
+# load, rate and lifetime, and limits of its own (above). It sets the
+# widths (parameters/inverter_x3/), which the inverter exposes to a
+# variant in another package; the length stays the inverter's. On sky130A
+# it sets the well tap between the rows too, which the inverter exposes as
+# well: its PMOS, 6.3 um wide, is 6.575 um from its one tap row at its
+# furthest, beyond sky130A's 6 um (docs/proposals/done/signoff.md,
+# decision 4), and 3.715 um with a tap on each side. gf180mcuD's 15 um
+# holds it at 7.98 um without (decisions/blocks.md, "The inverter draws a
+# well tap between its rows where its parameters ask, ...").
 ledare_variant(
     name = "inverter_x3",
     block = "//blocks/inverter",
     exceptions = "inverter_x3_exceptions.txtpb",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout_golden = "inverter_x3_layout_golden.txtpb",
-    parameters = {
-        "gf180mcuD": {
-            "wn": {"um": 3.0},
-            "wp": {"um": 7.5},
-        },
-        "sky130A": {
-            # Its single cuts at these sizes, with the well tap, a's and
-            # vdd's, are the inverter's stick diagram's (`single_cuts`,
-            # blocks/inverter/inverter.stk), and their reasons
-            # `inverter_x3_exceptions.txtpb`'s.
-            "well_tap_between_rows": True,
-            "wn": {"um": 2.52},
-            "wp": {"um": 6.3},
-        },
+    parameters_files = {
+        "gf180mcuD": "parameters/inverter_x3/gf180mcuD.txtpb",
+        "sky130A": "parameters/inverter_x3/sky130A.txtpb",
     },
-    requirements = _SHARED,
     requirements_files = {
-        "gf180mcuD": "requirements/inverter_x3/gf180mcuD.txtpb",
-        "sky130A": "requirements/inverter_x3/sky130A.txtpb",
+        pdk: ":values_inverter_x3_requirements_" + pdk
+        for pdk in _PDKS
     },
 )
 
@@ -175,6 +178,24 @@ _SPEC_OF_DATA = spec_of_data(
         "//ledare/spec/measurements/library:logic_transfer",
         "//ledare/spec/measurements/library:propagation_delay",
     ],
+)
+
+# The buffer's requirements: its load, rate and lifetime, which its second
+# stage shares, over its files' delay, energy and area. Its
+# electromigration test measures its cell with its stages' cells, flat,
+# its wires and theirs carrying its activity's currents (README.md,
+# "Electromigration"); its children test checks that the stages' lifetimes
+# are no cooler than its own.
+ledare_values(
+    name = "values_buffer_requirements",
+    files = {
+        "gf180mcuD": "requirements/gf180mcuD.txtpb",
+        "sky130A": "requirements/sky130A.txtpb",
+    },
+    kind = "requirements",
+    message = "blocks.buffer.BufferRequirements",
+    values = {pdk: json.encode(_SHARED[pdk]) for pdk in _PDKS},
+    deps = [":buffer_proto"],
 )
 
 ledare_block(
@@ -202,18 +223,12 @@ ledare_block(
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "buffer.stk",
     layout_golden = "buffer_layout_golden.txtpb",
-    # No values of its own: its stages' are all its parameters.
-    parameters = {pdk: {} for pdk in _PDKS},
     parameters_type = "blocks.buffer.BufferParameters",
-    # Its load, rate and lifetime, which its second stage shares, over its
-    # files' delay, energy and area. Its electromigration test measures its
-    # cell with its stages' cells, flat, its wires and theirs carrying its
-    # activity's currents (README.md, "Electromigration"); its children
-    # test checks that the stages' lifetimes are no cooler than its own.
-    requirements = _SHARED,
+    # No parameters file: its stages' are all its parameters.
+    processes = _PDKS,
     requirements_files = {
-        "gf180mcuD": "requirements/gf180mcuD.txtpb",
-        "sky130A": "requirements/sky130A.txtpb",
+        pdk: ":values_buffer_requirements_" + pdk
+        for pdk in _PDKS
     },
     schematic = "buffer.schi",
     spec = _SPEC_OF_DATA,
