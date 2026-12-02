@@ -3089,8 +3089,8 @@ impl<'a> Checker<'a> {
                             self.fail(
                                 range,
                                 format!(
-                                    "{} is excluded from the fill twice: name each row of cells \
-                                     once, in one `exclude_fill`",
+                                    "{} is excluded from the fill twice: name each row once, in \
+                                     one `exclude_fill`",
                                     self.name(row)
                                 ),
                             );

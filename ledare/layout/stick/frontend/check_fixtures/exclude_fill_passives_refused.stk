@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(chain, body, cap),
+                right_end(chain, body, cap),
+            ],
+            rows = [
+                chain := resistors("R1 R2", body := rail("vss")),
+                cap := capacitors("C1", contacts = "left"),
+            ],
+        ),
+    ],
+    statements = [
+        exclude_fill(cap, cap, why = "named twice in one statement"),
+        exclude_fill(chain, why = "first statement"),
+        exclude_fill(chain, why = "second statement"),
+    ],
+)

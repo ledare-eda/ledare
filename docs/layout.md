@@ -146,8 +146,8 @@ its own for each of its subcells ([Subcells](#subcells))
 3. **expand**: Stick's expansion, `stick_expand`, on the rows: the routing IR's
    graph, its statements, the cell's abutting edges and its pins' places; and of
    its rows of cells, the cells' pins that a `pass_through` passes, each
-   `meet`'s two sets of pins and each `exclude_fill`'s instances
-   (`Expanded.passed`, `meets`, `fill_exclusions`);
+   `meet`'s two sets of pins and each `exclude_fill`'s instances and passive
+   devices (`Expanded.passed`, `meets`, `fill_exclusions`);
 4. **draw**: the drawing program (`@ledare//ledare/layout/draw:draw`) places the
    rows again, placing a row of cells' cells as instances of its cell, checks
    them against step 2's rows, states the expansion's abutting edges, pin
@@ -1716,8 +1716,9 @@ exclude_fill(
 placed = place_rows([upper, lower, rail("tie", "vss")])
 ```
 
-In a stick diagram, `exclude_fill` takes only rows of cells, by their row labels
-(`exclude_fill(arrays, why = "...")`;
+In a stick diagram, `exclude_fill` takes rows of cells, of resistors and of a
+capacitor, by their row labels (`exclude_fill(arrays, why = "...")`,
+`exclude_fill(c1, c2, why = "...")`;
 [stick_format.md, Rows of cells](stick_format.md#rows-of-cells)).
 
 A member is a resistor or capacitor of the schematic, with every device that the
@@ -1732,14 +1733,17 @@ none anything else, so a marker placed outside a bottom plate or stated area
 fails. Nothing is stated by default: GF180MCU asks for the exclusions "only if
 necessary" (DE.1).
 
-A block that a parent places states its own areas. A parent names blocks in a
-statement where the PDK asks areas nearer each other than its exclusion's space
-to merge (GF180MCU's DE.4, 20 µm): the statement draws the bounding box of each
-cluster of the blocks' own areas, an area or a cluster joining another whose box
-stands nearer than that, over the gaps between them and the strips between their
-areas and their edges, where their fill doesn't stand, and nothing where no two
-of them are that near, as on SKY130. `finish` refuses one that reaches further
-into a block or that names a block that states no area, as a block drawn
+A block that a parent places states its own areas. A statement naming placed
+blocks alone merges their areas where the PDK asks areas nearer each other than
+its exclusion's space to merge (GF180MCU's DE.4, 20 µm): it draws the bounding
+box of each cluster of the blocks' own areas, an area or a cluster joining
+another whose box stands nearer than that, over the gaps between them and the
+strips between their areas and their edges, where their fill doesn't stand, and
+nothing where no two of them are that near, as on SKY130. A statement naming
+placed blocks together with passive devices of the cell's own draws one bounding
+box over all of the blocks' stated areas and the passive rows' drawn bounds (not
+clustered by distance). `finish` refuses any statement's box that reaches
+further into a block or that names a block that states no area, as a block drawn
 elsewhere, and holds the fill exclusion that the cell and its blocks draw,
 merged, the blocks', the boxes and its own devices', to the space, notches
 within one piece included: a box near the cell's own MIM's NDMY is refused, and

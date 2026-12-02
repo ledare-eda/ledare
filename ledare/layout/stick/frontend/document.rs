@@ -934,11 +934,11 @@ pub enum StatementKind {
         /// The rows of cells.
         rows: Vec<Ref<kinds::Cells>>,
     },
-    /// `exclude_fill(row, ..., why = ...)`: these rows of cells' cells
-    /// stated as `Layout.exclude_fill` states placed blocks.
+    /// `exclude_fill(row, ..., why = ...)`: these rows of cells' cells and
+    /// passive rows' devices stated as `Layout.exclude_fill` states them.
     ExcludeFill {
-        /// The rows of cells.
-        rows: Vec<Ref<kinds::Cells>>,
+        /// The rows of cells, resistors or capacitors.
+        rows: Vec<Ref<kinds::Excluded>>,
     },
 }
 
@@ -1040,6 +1040,9 @@ pub mod kinds {
     ref_kind!(
         /// A row of cells.
         Cells, "Cells", [Cells]);
+    ref_kind!(
+        /// What `exclude_fill` names.
+        Excluded, "Cells | Resistors | Capacitors", [Cells, Resistors, Capacitors]);
     ref_kind!(
         /// A column.
         Column, "Column", [Column]);

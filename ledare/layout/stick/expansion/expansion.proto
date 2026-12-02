@@ -152,8 +152,9 @@ message Meeting {
 
 // An `exclude_fill` of the diagram.
 message FillExclusion {
-  // The instances of its rows of cells, row by row, in the order of their
-  // patterns, which `Layout.exclude_fill` takes as its members.
+  // The instances of its rows of cells and the devices of its passive rows,
+  // row by row, in the order of their patterns, which `Layout.exclude_fill`
+  // takes as its members.
   repeated string members = 1;
   // Its reason.
   string why = 2;

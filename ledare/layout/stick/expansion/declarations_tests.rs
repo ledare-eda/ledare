@@ -844,3 +844,209 @@ fn a_bodys_tap_options_are_refused_rather_than_dropped() {
         ])
     );
 }
+
+#[test]
+fn exclude_fill_of_passive_rows_and_cells_writes_their_fill_groups() {
+    let body = frame(
+        "",
+        "arrays, chain, body, cap",
+        "                arrays := cells(\"XP | XN\", mirrored = [\"XP\"]),
+                chain := resistors(\"R1 R2\", body := rail(\"vss\")),
+                cap := capacitors(\"C1\", contacts = \"left\"),
+",
+        "",
+    );
+    let plain = expanded(&layout(std::slice::from_ref(&body), "")).unwrap();
+    assert!(plain.fill_groups.is_empty());
+
+    let passives_only = expanded(&layout(
+        std::slice::from_ref(&body),
+        "    statements = [
+        exclude_fill(chain, cap, why = \"passive rows alone\"),
+    ],
+",
+    ))
+    .unwrap();
+    let groups: Vec<Vec<&str>> = passives_only
+        .fill_groups
+        .iter()
+        .map(|g| g.instances.iter().map(String::as_str).collect())
+        .collect();
+    assert_eq!(groups, [vec!["R1", "R2", "C1"]]);
+
+    let mixed = expanded(&layout(
+        &[body],
+        "    statements = [
+        exclude_fill(arrays, chain, cap, why = \"cells and passives together\"),
+    ],
+",
+    ))
+    .unwrap();
+    let groups: Vec<Vec<&str>> = mixed
+        .fill_groups
+        .iter()
+        .map(|g| g.instances.iter().map(String::as_str).collect())
+        .collect();
+    assert_eq!(groups, [vec!["XP", "XN", "R1", "R2", "C1"]]);
+    let mut ungrouped = mixed.clone();
+    ungrouped.fill_groups.clear();
+    assert_eq!(plain, ungrouped);
+}
+
+#[test]
+fn a_subcells_row_in_exclude_fill_keeps_mains_members() {
+    // A cells-only `exclude_fill` naming a subcell's row beside a row of
+    // instances writes only the instances row's members, matching pre-existing
+    // behaviour where a subcell's row has an empty pattern.
+    let stage = |a, y| {
+        device(
+            DeviceKind::Instance,
+            &[("a", a), ("y", y), ("vdd", "vdd"), ("vss", "vss")],
+        )
+    };
+    let array = |top| device(DeviceKind::Instance, &[("top", top), ("vss", "vss")]);
+    let devices: BTreeMap<String, Device> = [
+        ("X1", stage("bias", "mid")),
+        ("XP", array("outp")),
+        ("XN", array("outn")),
+    ]
+    .map(|(n, d)| (n.to_string(), d))
+    .into();
+    let nets: BTreeSet<String> = devices
+        .values()
+        .flat_map(|d| d.terminals.values().cloned())
+        .collect();
+    let port = |role| Port { role, edge: None };
+    let ports: BTreeMap<String, Port> = [
+        ("bias", port(Role::Bias)),
+        ("mid", port(Role::Signal)),
+        ("outp", port(Role::Signal)),
+        ("outn", port(Role::Signal)),
+        ("vdd", port(Role::Supply)),
+        ("vss", port(Role::Ground)),
+    ]
+    .map(|(n, p)| (n.to_string(), p))
+    .into();
+    let mut pdk_layers = PdkLayers::default();
+    pdk_layers.metals = ["m1", "m2", "m3", "m4", "m5"].map(String::from).to_vec();
+    pdk_layers.layers = pdk_layers.metals.iter().cloned().collect();
+    let subcell_facts = Facts {
+        nets,
+        devices,
+        ports,
+        groups: Vec::new(),
+        placed: Vec::new(),
+        pairs: Vec::new(),
+        images: BTreeMap::new(),
+        pdk: pdk_layers,
+        cut: false,
+        diode_bodies: BTreeMap::new(),
+    };
+
+    let diagram = |statement: &str| {
+        format!(
+            "def child():
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(one),
+                    right_end(one),
+                ],
+                rows = [
+                    one := cells(\"X1\"),
+                ],
+            ),
+        ],
+        statements = [
+            pass_through(one),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(f, arrays),
+                right_end(f, arrays),
+            ],
+            rows = [
+                f := cells(child()),
+                arrays := cells(\"XP | XN\", mirrored = [\"XP\"]),
+            ],
+        ),
+    ],
+    statements = [
+        {statement},
+    ],
+)
+"
+        )
+    };
+    let resolve_subcell = |text: &str| -> Variant {
+        let pool = pool();
+        let pdk = Pdk::new("gf180mcuD");
+        let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).unwrap();
+        let document = read(text, &schema).unwrap();
+        let parameters = DynamicMessage::new_by_name(pool, MESSAGE).unwrap();
+        let values = evaluate(&document, &parameters, pdk.clone()).unwrap();
+        let switches = switches(&document, &parameters, pdk);
+        resolve(&document, &switches, &values, &subcell_facts).unwrap()
+    };
+
+    let both_text = diagram("exclude_fill(f, arrays, why = \"subcell and instances\")");
+    let both_variant = resolve_subcell(&both_text);
+    let both_decls = declarations(&both_variant, "test.stk", &both_text).unwrap();
+    let groups: Vec<Vec<&str>> = both_decls
+        .fill_groups
+        .iter()
+        .map(|g| g.instances.iter().map(String::as_str).collect())
+        .collect();
+    assert_eq!(groups, [vec!["XP", "XN"]]);
+
+    let subcell_only_text = diagram("exclude_fill(f, why = \"subcell alone\")");
+    let subcell_only_variant = resolve_subcell(&subcell_only_text);
+    let subcell_only_decls =
+        declarations(&subcell_only_variant, "test.stk", &subcell_only_text).unwrap();
+    let groups: Vec<Vec<&str>> = subcell_only_decls
+        .fill_groups
+        .iter()
+        .map(|g| g.instances.iter().map(String::as_str).collect())
+        .collect();
+    assert_eq!(groups, [Vec::<&str>::new()]);
+}
+
+#[test]
+fn an_unexpected_row_kind_in_exclude_fill_is_refused() {
+    let text = layout(
+        &[frame(
+            "",
+            "cap, ground",
+            "                cap := capacitors(\"C1\", contacts = \"left\"),
+                ground := rail(\"vss\"),
+",
+            "",
+        )],
+        "    statements = [
+        exclude_fill(cap, why = \"capacitor\"),
+    ],
+",
+    );
+    let mut variant = resolved(&text).unwrap();
+    let ground = stick_frontend::Id(labelled(&variant, "ground") as u32);
+    let stick_frontend::variant::StatementKind::ExcludeFill { rows } =
+        &mut variant.statements[0].kind
+    else {
+        panic!("expected ExcludeFill");
+    };
+    rows.push(ground);
+    assert_eq!(
+        declarations(&variant, "test.stk", &text).map_err(messages),
+        Err(vec![
+            "`exclude_fill` names `ground`, a `rail`: the statement takes rows of cells, \
+             resistors or capacitors alone, a fault of Ledare's"
+                .to_string()
+        ])
+    );
+}

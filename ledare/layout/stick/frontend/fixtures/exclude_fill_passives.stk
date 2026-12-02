@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(arrays, chain, chain_body, cap, other),
+                right_end(arrays, chain, chain_body, cap, other),
+            ],
+            rows = [
+                arrays := cells("XP | XN", mirrored = ["XP"]),
+                chain := resistors("R1 R2", chain_body := rail("vss")),
+                cap := capacitors("C1", contacts = "left"),
+                other := capacitors("C2", contacts = "right"),
+            ],
+        ),
+    ],
+    statements = [
+        exclude_fill(chain, cap, why = "passive rows alone"),
+        exclude_fill(arrays, other, why = "cells and a passive row together"),
+    ],
+)

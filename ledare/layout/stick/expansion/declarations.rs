@@ -56,9 +56,10 @@
 //!   moves `b`'s row, or its half with its image, under `a`'s pins.
 //! - Each `exclude_fill(rows, why)` is a `FillGroup` of the layout's
 //!   (`Declarations.fill_groups`), in the order written: the instances of
-//!   its rows of cells, which the rows' placement keeps no fill marker's
-//!   space between, as the drawing merges their fill exclusions over the
-//!   gaps between them (`Expanded.fill_exclusions`).
+//!   its rows of cells and the devices of its passive rows, which the rows'
+//!   placement keeps no fill marker's space between, as the drawing merges
+//!   their fill exclusions over the gaps between them
+//!   (`Expanded.fill_exclusions`).
 //!
 //! Each declaration is made by the rows' crate's own parsers and checked
 //! by its own checks (rows/declarations.rs), as Python's constructors make
@@ -524,28 +525,24 @@ impl Expansion<'_> {
 
     /// Each `exclude_fill`, in the order written, as declarations.proto's
     /// `FillGroup` (`Declarations.fill_groups`): the instances of its rows
-    /// of cells, row by row, as the drawing's `Expanded.fill_exclusions`
-    /// names them (written.rs).
-    fn fill_groups(&self) -> Vec<message::FillGroup> {
+    /// of cells and the devices of its passive rows, row by row, as the
+    /// drawing's `Expanded.fill_exclusions` names them (written.rs).
+    fn fill_groups(&mut self) -> Vec<message::FillGroup> {
         let variant = self.variant;
-        variant
-            .statements
-            .iter()
-            .filter_map(|statement| match &statement.kind {
-                StatementKind::ExcludeFill { rows } => Some(message::FillGroup {
-                    instances: rows
-                        .iter()
-                        .filter_map(|&row| match &variant.thing(row).def {
-                            Def::Cells(cells) => Some(cells.pattern.devices().cloned()),
-                            _ => None,
-                        })
-                        .flatten()
-                        .collect(),
-                    ..Default::default()
-                }),
-                _ => None,
-            })
-            .collect()
+        let mut groups = Vec::new();
+        for statement in &variant.statements {
+            let StatementKind::ExcludeFill { rows } = &statement.kind else {
+                continue;
+            };
+            let instances = fill_members(variant, rows, |message| {
+                self.fail(statement.range, message);
+            });
+            groups.push(message::FillGroup {
+                instances,
+                ..Default::default()
+            });
+        }
+        groups
     }
 
     /// Each frame's gaps between its rows, and the gaps between the
@@ -695,6 +692,47 @@ impl Expansion<'_> {
         }
         Value::None
     }
+}
+
+/// The members of `rows`, an `exclude_fill` statement's rows, row by row, in
+/// their patterns' order, each once: a row of cells' instances, and a passive
+/// row's devices (a row of resistors' or of a capacitor's). A row of cells
+/// that places a subcell has an empty pattern and contributes nothing, keeping
+/// existing diagrams' behaviour unchanged. Calls `fail` if a row of a kind the
+/// statement does not take reaches the expansion.
+pub(crate) fn fill_members(
+    variant: &Variant,
+    rows: &[Id],
+    mut fail: impl FnMut(String),
+) -> Vec<String> {
+    let mut members = Vec::new();
+    let mut push = |name: &String| {
+        if !members.contains(name) {
+            members.push(name.clone());
+        }
+    };
+    for &row in rows {
+        let thing = variant.thing(row);
+        match &thing.def {
+            Def::Cells(cells) => cells.pattern.devices().for_each(&mut push),
+            Def::Resistors(resistors) => resistors.pattern.devices().for_each(&mut push),
+            Def::Capacitors(capacitors) => capacitors.pattern.devices().for_each(&mut push),
+            Def::Frame(_)
+            | Def::Column(_)
+            | Def::Row(_)
+            | Def::Diodes(_)
+            | Def::Rail(_)
+            | Def::Track(_)
+            | Def::Wire(_)
+            | Def::Via(_) => fail(format!(
+                "`exclude_fill` names {}, a `{}`: the statement takes rows of cells, resistors or \
+                 capacitors alone, a fault of Ledare's",
+                variant.name(row),
+                thing.def.word(),
+            )),
+        }
+    }
+    members
 }
 
 /// The band that `id` stands for among `frames`' bands: a row of resistors

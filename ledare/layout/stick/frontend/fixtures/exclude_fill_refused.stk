@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground, guard, guard_body),
+                right_end(pair, ground, guard, guard_body),
+            ],
+            rows = [
+                pair := row("M1 | M2", sd = "up"),
+                t := track(wire("outn", contacts(left(pair), "outn"))),
+                ground := rail("vss"),
+                guard := diodes("D1", guard_body := rail("vss")),
+            ],
+        ),
+    ],
+    statements = [
+        exclude_fill(why = "no row"),
+        exclude_fill(pair, why = "a row of transistors"),
+        exclude_fill(ground, why = "a rail"),
+        exclude_fill(t, why = "a track"),
+        exclude_fill(guard, why = "a row of a diode"),
+    ],
+)
