@@ -69,13 +69,13 @@ class SweptRecordsTest(unittest.TestCase):
         self.assertEqual(variant.name, "own")
         self.assertEqual(
             dict(variant.children),
-            {"resistor": f"{_LABEL}:parent_swept_own_child_resistor"},
+            {"resistor": f"{_LABEL}:parent_swept_own_child_resistor-"},
         )
         table = (_PACKAGE / "parent_swept_all.txt").read_text()
         self.assertIn(
             "Child variants: the variants of the block's children that the sweep "
             "made, which each variant places in place of the block's child:\n"
-            f"  own: resistor: {_LABEL}:parent_swept_own_child_resistor\n",
+            f"  own: resistor: {_LABEL}:parent_swept_own_child_resistor-\n",
             table,
         )
 

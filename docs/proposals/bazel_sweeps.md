@@ -84,8 +84,8 @@ package's BUILD file for the script's run alone, so that no wildcard builds its
 variants. The record's variants have no `parameters`, which each variant's
 `_parameters` target holds; `volts` counts against the swept block's figures for
 its transients, as the in-process sweep does. The case of a sweep of the same
-name in another package placing another sweep's child waits on step 1's
-`children`.
+name in another package placing another sweep's child came with step 1's
+`children` (ledare/tests/estimates_test/elsewhere).
 
 Step 1's first part landed on 2026-12-02: `ledare_variant`'s `verification`,
 `children`, `clear` (`//ledare/params:merge_parameters --clear`) and
@@ -105,11 +105,12 @@ as a block's are stated since symbolic_block_macros.md's step 7, which the sweep
 extracts as a target's and merges over its block's extraction's files
 (`<name>_estimates`), rather than the macro's dicts; its `clear` is a dict by
 variant, as a sweep file's is a variant's; a child variant is
-`<name>_<variant>_child_<field>`, its values
-`<name>_values_<variant>_child_<field>`, so that no child's field names one of
-its parent's targets, and is checked as of the code of the block's child that it
-replaces, by its generator file, as the block's generator file holds the
-child's; it states its own block's `has_layout`, a layout where
+`<name>_<variant>_child_<field>-`, its values
+`<name>_values_<variant>_child_<field>-`, so that no child's field names one of
+its parent's targets, nor one child's targets another's (the field ends with
+`-`, which no field's name holds), and is checked as of the code of the block's
+child that it replaces, by its generator file, as the block's generator file
+holds the child's; it states its own block's `has_layout`, a layout where
 `children_without_layout` names not its field, whatever its parent's, as a
 parent without a layout may place a child with one; a variant with
 `inherit_estimates` names no exceptions file of its own; a required field can't
@@ -122,7 +123,9 @@ framework_tests/private/sweeps/children whose variant places its child variant.
 The sweep's merge of its estimates is a Rust binary of the exceptions crate
 (ledare/exceptions/sweep_estimates.rs), and its reader reads them by the build's
 events, as an entry of the sweep's suite, so that it runs where their extraction
-failed.
+failed; a sweep declines and overrides the estimates that its simulations and
+the pool's planning read alone, and refuses one of a check's figure, which no
+column of its would follow.
 
 The lead's decisions of 2026-12-01, which this proposal takes as given:
 

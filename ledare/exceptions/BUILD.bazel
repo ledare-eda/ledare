@@ -81,8 +81,11 @@ no_dependency_test(
     size = "small",
     forbidden = MEASURING,
     forbidden_targets = HEAVY,
-    programs = [":exceptions_extract"],
-    why = "The exceptions extraction program validates and splits exceptions files alone, and may not carry any check's measuring code or heavy libraries.",
+    programs = [
+        ":exceptions_extract",
+        ":sweep_estimates",
+    ],
+    why = "The exceptions extraction program validates and splits exceptions files alone, and a sweep's merge of its estimates merges what extractions wrote alone: neither may carry any check's measuring code or heavy libraries.",
 )
 
 rust_test(

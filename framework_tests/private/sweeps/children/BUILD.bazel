@@ -15,7 +15,7 @@ package(
 
 # The buffer's second stage's NMOS widened, a field of its child: the sweep
 # makes a variant of the child there, inverter_x3, at that width,
-# `stages_wide_second_child_second`, which the buffer's variant places, so
+# `stages_wide_second_child_second-`, which the buffer's variant places, so
 # that its layout draws the child variant's own cell and no cell of it is
 # undeclared, which its children test holds, as `stages_children` runs it
 # under a wildcard.
@@ -40,7 +40,7 @@ py_test(
     srcs = ["stages_test.py"],
     data = [
         ":stages_all",
-        ":stages_wide_second_child_second_gf180mcuD_parameters",
+        ":stages_wide_second_child_second-_gf180mcuD_parameters",
         ":stages_wide_second_gf180mcuD_parameters",
     ],
     python_version = PYTHON_VERSION,

@@ -615,28 +615,37 @@ A sweep takes, as a sweep file does:
   overrides and its figures for its transients, as its tests do, with the
   sweep's over them, whose reasons name the sweep; the table's legend says which
   are the sweep's (`The sweep's file declines it.`), and the record's
-  `declined_estimates` and `estimate_overrides` list them. Any other entry is
-  refused, as a sweep's variant lists no shortfalls of its own. The reader reads
-  them by the build's event file, as an entry of the sweep's own,
-  `<name>_estimates_entry`, so that it runs where the file's extraction failed,
-  as an estimate that no PDK has fails it: the variants' checks that read the
-  estimates, their spec checks', then show its failure, every other check
-  stands, and the table says under it that the sweep's estimates failed to
-  build, with why (the record's `estimates_error`).
+  `declined_estimates` and `estimate_overrides` list them. A sweep declines or
+  overrides the estimates that its variants' simulations and the pool's planning
+  read alone: a mismatch, which the Monte Carlo tests' samples deal, a finger's
+  stress, which the extracted fingers take, and a column of the electromigration
+  limits above the PDK's hottest, which the pool's planning reads. An estimate
+  of a check's figure, as the hot carriers' high V_DS or the well bias, its
+  checks hold as the block's actions do, against the estimate, whatever the file
+  states, so that no column would follow it: the sweep refuses one, naming
+  itself, as it refuses any entry but an estimate's, as a sweep's variant lists
+  no shortfalls of its own. The reader reads its own by the build's event file,
+  as an entry of the sweep's, `<name>_estimates_entry`, so that it runs where
+  the file's extraction or the sweep's refusal failed them, as an estimate that
+  no PDK has fails it: the variants' checks that read the estimates, their spec
+  checks', then show its failure, every other check stands, and the table says
+  under it that the sweep's estimates failed to build, with why (the record's
+  `estimates_error`).
 - `children`: a dict from a field of the block's children to the child whose
   fields a variant changes there, as no macro can read a block's children when
   its BUILD file loads: the block's child, to keep its other fields and its
   use's requirements, or another block or variant of its code. A variant's dict
   that sets that field, a dict of the child's fields, and a path of `clear` that
   begins with it, are the child's: the sweep makes a variant of the child at
-  them, `<name>_<variant>_child_<field>`, which the variant places in that
-  field, so that its layout draws the child variant's own cell and its children
-  test finds no cell undeclared. The table lists each variant's child variants
-  under it, and the record's `children` names them. `child_simulation_stages`
-  states a child's schedule, `{"load": "3"}`, a count as a string, as no
-  attribute holds a dict of ints, which each of its variants states. A child's
-  variant has a layout, as its block has, whatever the swept block has, as a
-  block without a layout may place a child with one: list in
+  them, `<name>_<variant>_child_<field>-`, its field ending with `-`, which no
+  field's name holds, so that no child's targets are another's, which the
+  variant places in that field, so that its layout draws the child variant's own
+  cell and its children test finds no cell undeclared. The table lists each
+  variant's child variants under it, and the record's `children` names them.
+  `child_simulation_stages` states a child's schedule, `{"load": "3"}`, a count
+  as a string, as no attribute holds a dict of ints, which each of its variants
+  states. A child's variant has a layout, as its block has, whatever the swept
+  block has, as a block without a layout may place a child with one: list in
   `children_without_layout` each field whose child has none, which its variant
   then states (`has_layout = False`). In a sweep with `layout = False`, no
   variant draws a layout, its child's neither.

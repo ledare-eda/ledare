@@ -20,14 +20,14 @@ from blocks.inverter.inverter_pb2 import InverterParameters
 from ledare.sweep import sweep_pb2
 
 _PACKAGE = Path("framework_tests/private/sweeps/children")
-_CHILD = "@@//framework_tests/private/sweeps/children:stages_wide_second_child_second"
+_CHILD = "@@//framework_tests/private/sweeps/children:stages_wide_second_child_second-"
 
 
 class StagesTest(unittest.TestCase):
     def test_parameters(self) -> None:
         child = InverterParameters.FromString(
             (
-                _PACKAGE / "stages_wide_second_child_second_gf180mcuD_parameters.binpb"
+                _PACKAGE / "stages_wide_second_child_second-_gf180mcuD_parameters.binpb"
             ).read_bytes()
         )
         # The width over inverter_x3's, which keeps its PMOS's 7.5 um.

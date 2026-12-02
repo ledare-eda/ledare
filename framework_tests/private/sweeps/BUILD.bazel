@@ -513,6 +513,62 @@ py_library(
     ]
 ]
 
+# A verification whose libraries depend on the variant: its gradients'
+# module, which its programs import, as a block's code may not depend on it
+# (the review of step 1's first part). Refused, of any sweep, by the rule of
+# a variant's `name` that takes it as its own (`verification`), and by that of
+# the measurement types that it forwards.
+py_library(
+    name = "gradients_of_variant",
+    tags = ["manual"],
+    deps = [":own_base"],
+)
+
+ledare_verification(
+    name = "verification_of_variant",
+    bench = "//blocks/inverter:inverter.bench",
+    measurements = [
+        "//ledare/spec/measurements/library:energy_per_cycle",
+        "//ledare/spec/measurements/library:logic_transfer",
+        "//ledare/spec/measurements/library:propagation_delay",
+    ],
+    parameters_message = "blocks.inverter.InverterParameters",
+    process = ":gradients_of_variant",
+    requirements_message = "blocks.inverter.InverterRequirements",
+    spec = "inverter_no_area.spec",
+    tags = ["manual"],
+    deps = ["//blocks/inverter:inverter_proto"],
+)
+
+rules_for_tests.block(
+    name = "no_verification",
+    block = "//framework_tests/private/sweeps:no_verification",
+    exceptions = _EXCEPTIONS,
+    parameters_files = _PARAMETERS,
+    processes = ["gf180mcuD"],
+    tags = ["manual"],
+    verification = ":verification_of_variant",
+    deps = ["//blocks/inverter"],
+)
+
+rules_for_tests.verification_measurement_types(
+    name = "no_verification_measurement_types",
+    tags = ["manual"],
+    verification = ":verification_of_variant",
+)
+
+[
+    fails_to_build_test(
+        name = name + "_test",
+        message = "%s: its verification, @@//framework_tests/private/sweeps:verification_of_variant, depends on %s, a variant that the sweep %s made, which no verification can use" % (target, _VARIANT, _SWEEP),
+        target_under_test = ":" + name,
+    )
+    for name, target in [
+        ("no_verification", "//framework_tests/private/sweeps:no_verification"),
+        ("no_verification_measurement_types", "@@//framework_tests/private/sweeps:no_verification_measurement_types"),
+    ]
+]
+
 # A variant's values (`ledare_values`), of the variant's block, which no
 # sweep's variant is, manual as the values that the build refuses.
 ledare_values(

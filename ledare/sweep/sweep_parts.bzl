@@ -9,14 +9,37 @@ no API of Ledare's."""
 
 visibility(["//ledare/..."])
 
+def sweep_child(name, variant, field):
+    """The names of the variant that a sweep makes of a child, and its values.
+
+    `<name>_<variant>_child_<field>-` and
+    `<name>_values_<variant>_child_<field>-`: the field ends with `-`, which
+    no protobuf field's name holds and a target's name may, so that no
+    child's names, or those of its targets, `<child>_...`, are another
+    child's of a field that begins with its field, as a field `stage` and a
+    field `stage_facts` would be.
+
+    Args:
+      name: The sweep's name.
+      variant: The variant's name.
+      field: The field of the block's children.
+
+    Returns:
+      A struct of `target`, the child variant's name, and `values`, its
+      values' name.
+    """
+    return struct(
+        target = "%s_%s_child_%s-" % (name, variant, field),
+        values = "%s_values_%s_child_%s-" % (name, variant, field),
+    )
+
 def sweep_parts(name, variants, children = {}, clear = {}):
     """What each of a sweep's variants sets of the block's and its children's.
 
     Or why its arguments can't say. A field of `children`, which a
     variant's dict sets as a message, or a path of `clear` that begins with
-    it, is the child's, of which the sweep makes a variant,
-    `<name>_<variant>_child_<field>`, its values
-    `<name>_values_<variant>_child_<field>`, for the parent's variant to
+    it, is the child's, of which the sweep makes a variant, its values and
+    its name as `sweep_child` gives them, for the parent's variant to
     place; the rest are the block's own. A function of its arguments alone,
     which `ledare_sweep` and `sweep_problem` call, so that a test holds what
     it splits and refuses (ledare/sweep/sweep_bzl_test.bzl).

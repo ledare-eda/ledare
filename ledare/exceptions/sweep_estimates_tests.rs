@@ -15,7 +15,7 @@ use exceptions_rust_proto::ledare::{
     TakenEstimate, TakenEstimates,
 };
 
-use super::{file_problem, reasons, run, taken};
+use super::{file_problem, own, reasons, run, taken, unapplied};
 
 const SWEEP: &str = "@@//scratch/sweeps:pair";
 
@@ -155,9 +155,12 @@ fn it_writes_each_file() {
     .unwrap();
     let out = dir.join("out.binpb");
     let out_reasons = dir.join("out_reasons.binpb");
+    let out_own = dir.join("own.binpb");
     run(&[
         format!("--sweep={SWEEP}"),
+        "--pdk=gf180mcuD".to_owned(),
         format!("--exceptions={}", exceptions.display()),
+        format!("--own={}", out_own.display()),
         format!(
             "--estimates=stress|{}|{}|{}",
             block.display(),
@@ -186,6 +189,89 @@ fn it_writes_each_file() {
             .collect::<Vec<_>>(),
         vec![&*format!("the sweep {SWEEP}: what it moves")]
     );
+
+    // The sweep's own, apart from the block's, which its record names.
+    let mine = TakenEstimates::decode_from_slice(&fs::read(&out_own).unwrap()).unwrap();
+    assert_eq!(mine.declined, vec!["estimated_diffusion_stress"]);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_sweeps_own_of_every_kind() {
+    let found = own(&[
+        TakenEstimates {
+            declined: vec!["b".to_owned()],
+            overridden: vec![taken_estimate("d", 4.0)],
+            ..Default::default()
+        },
+        TakenEstimates {
+            declined: vec!["a".to_owned()],
+            overridden: vec![taken_estimate("c", 3.0)],
+            ..Default::default()
+        },
+    ]);
+    assert_eq!(found.declined, vec!["a", "b"]);
+    assert_eq!(
+        found
+            .overridden
+            .iter()
+            .map(|found| found.estimate.as_str())
+            .collect::<Vec<_>>(),
+        vec!["c", "d"]
+    );
+}
+
+#[test]
+fn a_checks_figure_is_refused() {
+    // The estimates of a check's figure, which no `TakenEstimates` holds, on
+    // the sweep's process; not one of another process's.
+    let text = "target: \"pair\"\n\
+                estimate_decline { estimate: \"estimated_resistor_mismatch\" why: \"a\" }\n\
+                estimate_decline { estimate: \"estimated_hot_carriers\" why: \"b\" }\n\
+                estimate_override { pdk: \"gf180mcuD\" estimate: \"estimated_tap_contacts\" value: 5 why: \"c\" }\n\
+                estimate_override { pdk: \"sky130A\" estimate: \"estimated_well_bias\" value: 1 why: \"d\" }\n";
+    let applied = ["estimated_resistor_mismatch".to_owned()]
+        .into_iter()
+        .collect();
+    assert_eq!(
+        unapplied(text, "gf180mcuD", &applied),
+        vec!["estimated_hot_carriers", "estimated_tap_contacts"]
+    );
+
+    // And the merge refuses the file, naming the sweep, writing nothing.
+    let dir = directory("figure");
+    let exceptions = dir.join("pair_exceptions.txtpb");
+    fs::write(
+        &exceptions,
+        "target: \"pair\"\nestimate_decline { estimate: \"estimated_hot_carriers\" why: \"b\" }\n",
+    )
+    .unwrap();
+    let empty = dir.join("empty.binpb");
+    fs::write(&empty, b"").unwrap();
+    let out = dir.join("out.binpb");
+    let out_own = dir.join("own.binpb");
+    let refused = run(&[
+        format!("--sweep={SWEEP}"),
+        "--pdk=gf180mcuD".to_owned(),
+        format!("--exceptions={}", exceptions.display()),
+        format!("--own={}", out_own.display()),
+        format!(
+            "--estimates=mismatch|{}|{}|{}",
+            empty.display(),
+            empty.display(),
+            out.display()
+        ),
+    ])
+    .expect_err("refused");
+    assert!(
+        refused.starts_with(&format!(
+            "{SWEEP}: its exceptions file, {}, declines or overrides estimated_hot_carriers on \
+             gf180mcuD, Ledare's estimates of a check's figure",
+            exceptions.display()
+        )),
+        "{refused}"
+    );
+    assert!(!out.exists() && !out_own.exists());
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -230,7 +316,9 @@ fn a_sweeps_file_states_estimates_alone() {
     let out = dir.join("out.binpb");
     let refused = run(&[
         format!("--sweep={SWEEP}"),
+        "--pdk=gf180mcuD".to_owned(),
         format!("--exceptions={}", exceptions.display()),
+        format!("--own={}", dir.join("own.binpb").display()),
         format!(
             "--estimates=stress||{}|{}",
             exceptions.display(),

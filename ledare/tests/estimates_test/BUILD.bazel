@@ -9,6 +9,7 @@ load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_variant", "ledare_verification", "rules_for_tests")
+load("//ledare:refused_action_test.bzl", "refused_action_test")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:spec_check_test.bzl", "spec_runner_report_test", "spec_runner_simulations_test")
 load("//ledare/pdk:pdks.bzl", "PDKS", "REPOSITORIES")
@@ -728,6 +729,44 @@ py_test(
     deps = ["//ledare/spec:reading"],
 )
 
+# A sweep's exceptions file that declines Ledare's estimate of a check's
+# figure, which its variants' checks hold as the block's actions do, so that
+# no column of its table would follow it: its merge refuses it, naming the
+# sweep, as the merge's rule runs it, given the file's extraction as a
+# sweep's, by its facts, with a layout, as a check's figure asks.
+rules_for_tests.facts(
+    name = "hot_sweep_facts",
+    exceptions = "@@//ledare/tests/estimates_test:hot_sweep_exceptions.txtpb",
+    has_layout = True,
+    has_spec = True,
+    processes = ["gf180mcuD"],
+    target = "hot_sweep",
+)
+
+rules_for_tests.exceptions_extract(
+    name = "hot_sweep_exceptions_extract",
+    exceptions = "hot_sweep_exceptions.txtpb",
+    facts = ":hot_sweep_facts",
+)
+
+rules_for_tests.sweep_estimates(
+    name = "hot_sweep_estimates",
+    block = ":resistor",
+    exceptions = "hot_sweep_exceptions.txtpb",
+    extract = ":hot_sweep_exceptions_extract",
+    pdk = "gf180mcuD",
+    sweep = "@@//ledare/tests/estimates_test:hot_sweep",
+    tags = ["manual"],
+)
+
+refused_action_test(
+    name = "hot_sweep_estimates_test",
+    size = "small",
+    mnemonic = "LedareSweepEstimates",
+    target = ":hot_sweep_estimates",
+    words = "@@//ledare/tests/estimates_test:hot_sweep: its exceptions file, ledare/tests/estimates_test/hot_sweep_exceptions.txtpb, declines or overrides estimated_hot_carriers on gf180mcuD, Ledare's estimates of a check's figure",
+)
+
 # A variant that runs a verification of its own in place of its block's
 # (`verification`), of the block's messages, and a sweep whose variants run
 # it so: their reports hold its test alone.
@@ -835,7 +874,7 @@ fails_to_build_test(
 )
 
 # A sweep whose variant changes its child's fields (`children`): the sweep
-# makes a variant of the child, `parent_swept_own_child_resistor`, which the
+# makes a variant of the child, `parent_swept_own_child_resistor-`, which the
 # variant places, as only the sweep's own variants may, and which its
 # record and its table name (swept_records_test). Visible to elsewhere/,
 # whose sweep of the same name may not place it.
@@ -855,7 +894,7 @@ ledare_sweep(
 block_info_test(
     name = "parent_swept_own_block_info_test",
     block = "//ledare/tests/estimates_test:parent_swept_own",
-    children = {"resistor": ":parent_swept_own_child_resistor"},
+    children = {"resistor": ":parent_swept_own_child_resistor-"},
     estimates_extraction = "ledare/tests/estimates_test/parent_exceptions_extract",
     generator = "ledare/tests/estimates_test/parent_generator.binpb",
     parameters_files = {"gf180mcuD": "ledare/tests/estimates_test/parent_swept_own_gf180mcuD_parameters.binpb"},
@@ -898,7 +937,7 @@ rules_for_tests.sweep(
     has_layout = False,
     pdk = "gf180mcuD",
     placements = {
-        "foreign|resistor": ":parent_swept_own_child_resistor",
+        "foreign|resistor": ":parent_swept_own_child_resistor-",
         "plain|resistor": ":resistor",
     },
     variants = {"base": json.encode({})},
@@ -907,7 +946,7 @@ rules_for_tests.sweep(
 [
     fails_to_build_test(
         name = target + "_test",
-        message = "//ledare/tests/estimates_test:%s: its child `resistor`, //ledare/tests/estimates_test:parent_swept_own_child_resistor, is a variant that the sweep @@//ledare/tests/estimates_test:parent_swept made, which only that sweep's own variants can place" % target,
+        message = "//ledare/tests/estimates_test:%s: its child `resistor`, //ledare/tests/estimates_test:parent_swept_own_child_resistor-, is a variant that the sweep @@//ledare/tests/estimates_test:parent_swept made, which only that sweep's own variants can place" % target,
         target_under_test = ":" + target,
     )
     for target in [
@@ -1003,7 +1042,7 @@ build_test(
     name = "transistor_parent_swept_layout_test",
     targets = [
         ":transistor_parent_swept_wide",
-        ":transistor_parent_swept_wide_child_transistor_sky130A_gds",
+        ":transistor_parent_swept_wide_child_transistor-_sky130A_gds",
     ],
 )
 

@@ -12,7 +12,7 @@ ledare/block_attributes_bzl_test.bzl calls block_attributes.bzl's."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
 load("//ledare:ledare.bzl", "grid_variants", "sweep_problem")
-load(":sweep_parts.bzl", "sweep_parts")
+load(":sweep_parts.bzl", "sweep_child", "sweep_parts")
 
 visibility(["//ledare/..."])
 
@@ -192,12 +192,26 @@ def _children_impl(ctx):
             "s: its `clear` names \"b\", which is none of its variants (a)",
         ),
         (
-            {"a": json.encode({"second": {}}), "a_child_second": "{}"},
+            {"a": json.encode({"second": {}}), "a_child_second-": "{}"},
             {},
-            "s: its variant `a_child_second` would name its targets `s_a_child_second_...`, as the sweep's own `s_a_child_second` is named: name the variant otherwise",
+            "s: its variant `a_child_second-` would name its targets `s_a_child_second-_...`, as the sweep's own `s_a_child_second-` is named: name the variant otherwise",
         ),
     ]:
         asserts.equals(env, problem, sweep_problem("s", variants, children, clear))
+
+    # A child variant's names end its field with `-`, which no field's name
+    # holds: the targets of a child of `stage`, `<child>_...`, are none of a
+    # child of `stage_facts`, nor is a variant named as a child but by it.
+    stage = sweep_child("s", "a", "stage")
+    stage_facts = sweep_child("s", "a", "stage_facts")
+    asserts.equals(env, "s_a_child_stage-", stage.target)
+    asserts.equals(env, "s_values_a_child_stage-", stage.values)
+    asserts.equals(env, "s_a_child_stage_facts-", stage_facts.target)
+    for name in (stage_facts.target, stage_facts.values):
+        asserts.false(env, name.startswith(stage.target + "_") or name.startswith(stage.values + "_"), name)
+    siblings = {"stage": "//p:stage", "stage_facts": "//p:stage"}
+    asserts.equals(env, None, sweep_problem("s", {"a": json.encode({"stage": {}, "stage_facts": {}})}, siblings))
+    asserts.equals(env, None, sweep_problem("s", {"a": json.encode({"second": {}}), "a_child_second": "{}"}, children))
 
     # The names of the targets that a sweep declares of its own exceptions
     # file, which a variant may have where it names none.
