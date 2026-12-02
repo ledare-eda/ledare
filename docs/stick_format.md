@@ -1363,12 +1363,15 @@ exclude_fill(*rows: Ref<Cells | Resistors | Capacitors>, why: Text) -> Statement
   nearer than the PDK's fill-exclusion space (drawing nothing where no two stand
   that near); a statement naming passive rows — alone or mixed with rows of
   cells — draws one bounding box over all of its passive rows' drawn bounds and
-  any named cells' stated areas (not clustered by distance). The rows' placement
-  keeps no fill marker's space between two cells that it groups, where their
-  stated areas cover the markers, nor between the fill exclusions of two
-  neighbouring passive rows that it groups (`Declarations.fill_groups`), as the
-  merged markers keep none. Each row is named once. A row of a diode, a row of
-  transistors, a rail and a track are refused.
+  any named cells' stated areas (not clustered by distance). A row of a subcell,
+  `cells(child())`, names no instance and so adds no member: in
+  `exclude_fill(sub, cap, why = "...")` the box is `cap`'s alone, whatever areas
+  the subcell states. The rows' placement keeps no fill marker's space between
+  two cells that it groups, where their stated areas cover the markers, nor
+  between the fill exclusions of two neighbouring passive rows that it groups
+  (`Declarations.fill_groups`), as the merged markers keep none. Each row is
+  named once. A row of a diode, a row of transistors, a rail and a track are
+  refused.
 
 | Written | Says |
 | -- | -- |

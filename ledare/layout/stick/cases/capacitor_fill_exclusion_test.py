@@ -334,9 +334,11 @@ class CapacitorFillExclusionTest(unittest.TestCase):
     def test_with_rail_between_spaced_with_exclude_fill(self) -> None:
         # With explicit `least_gap` around the rail keeping the two MIM bottom
         # plates at least 1.2 um apart (still well within 20 um), `[c1, tie, c2]`
-        # under `exclude_fill(c1, c2)` draws with the stated exclusion covering
-        # both rows and the rail and passes DRC (0 violations) and LVS on both
-        # PDKs.
+        # under `exclude_fill(c1, c2)` draws with the stated exclusion spanning
+        # both rows and the rail between them top to bottom, and passes DRC (0
+        # violations) and LVS on both PDKs. The box is the two capacitors'
+        # bounding box, so across it ends where they do: the rail reaches left
+        # of it, by 0.46 um on gf180mcuD and 0.55 um on sky130A.
         pdk, block, drawn = _draw(
             "rail_spaced_excluded", with_rail=True, exclude=True, rail_gap_nm=500
         )
@@ -376,12 +378,14 @@ class CapacitorFillExclusionTest(unittest.TestCase):
 
     def test_crowded_fill_exclusion_is_refused_and_merged_passes(self) -> None:
         # A resistor row directly under a MIM capacitor row: during row
-        # placement the resistor carries no NDMY, so the two rows stand at the
-        # resistor's clearance (~0.8 um between `rz` and `cc`'s bottom plate)
-        # by construction. On gf180mcuD, excluding `rz` alone places its stated
-        # NDMY within 20 um of `cc`'s bottom plate's NDMY and `finish` refuses
-        # it; naming both `cc` and `rz` together merges their exclusion into
-        # one box and passes DRC and LVS on both PDKs.
+        # placement the resistor carries no NDMY, so the stacking keeps no fill
+        # space between the two rows and places them 0.420 um apart on
+        # gf180mcuD, `rz` to `cc`'s bottom plate, which the lowering widens to
+        # 0.835 um: far under 20 um either way, by construction. On gf180mcuD,
+        # excluding `rz` alone places its stated NDMY within 20 um of `cc`'s
+        # bottom plate's NDMY and `finish` refuses it; naming both `cc` and `rz`
+        # together merges their exclusion into one box and passes DRC and LVS
+        # on both PDKs.
         pdk = pdks.load(PDK)
         rules = pdk.descriptor.layout
         if rules.fill_exclusion:
