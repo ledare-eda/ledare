@@ -1939,3 +1939,48 @@ fn a_mirrored_blocks_placer_shape_is_imaged_by_its_region_not_its_pieces() {
     assert!(holds(&band, (-2000, 9250)), "{band:?}");
     assert!(!holds(&band, (4000, 9250)), "{band:?}");
 }
+
+/// The box of the runner that the generator read in the run `run` of the
+/// fill in the directory `name`.
+fn runner_box(name: &str, run: &str) -> Option<BoxNm> {
+    let at = std::env::var_os("TEST_TMPDIR")
+        .map_or_else(std::env::temp_dir, PathBuf::from)
+        .join(name)
+        .join("work")
+        .join(run);
+    let input = gds::read(&std::fs::read(at.join("cell.gds")).unwrap()).unwrap();
+    bounding_box(&input, "ledare_fill_run").unwrap()
+}
+
+#[test]
+fn a_pruning_run_fills_the_frame_of_the_blocks_own_run() {
+    // The review's specimen, at a tenth: c mirrored, 40 um left of its axis
+    // and 10 right, drawn at its corners, under a parent's m1 arm left of
+    // the axis that a bar across the axis joins. The part is imaged whole,
+    // the arm's image reaching 30 um right of the axis, past c's own shapes
+    // and their images; each run of the pruning reads the frame of c's own
+    // run, the arm's image in view within it.
+    let corners: Vec<Element> = [(-40_000, 0), (-40_000, 9000), (9000, 0), (9000, 9000)]
+        .into_iter()
+        .map(|(x, y)| square(1, 0, x, y, x + 1000, y + 1000))
+        .collect();
+    let drawn = library(vec![
+        structure(
+            "t",
+            vec![
+                square(34, 0, -30_000, 5000, -50, 5200),
+                square(34, 0, -50, 5000, 100, 5200),
+                named("c", "X1", 0, 0, None),
+            ],
+        ),
+        structure("c", corners),
+    ]);
+    pruned_mirroring("framed", &drawn, &[], &["c"]).expect("filled");
+    for run in ["band", "beyond"] {
+        let own = runner_box("framed", &format!("0/{run}"));
+        assert!(own.is_some(), "{run}");
+        assert_eq!(runner_box("framed", &format!("0-0/{run}")), own, "{run}");
+    }
+    let band = m1_given("framed", "0-0/band");
+    assert!(holds(&band, (20_000, 5100)), "the arm's image: {band:?}");
+}

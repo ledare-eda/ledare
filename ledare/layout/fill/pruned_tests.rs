@@ -417,19 +417,23 @@ fn a_shape_with_an_edge_aslant_is_its_box_within_the_blocks() {
     let expected = view(&[rectangle(5, 6, 10, 12)], box_nm);
     assert_eq!(view(&[quadrilateral], box_nm), expected);
     assert_eq!(view(&[reversed], box_nm), expected);
-    // The review's comb, of 197 vertices and 65 teeth, over a box of 1 nm:
-    // one rectangle, the box.
-    let mut comb: Vec<(i64, i64)> = vec![(0, 0)];
+    // The review's sheared comb, of 197 vertices and 65 teeth, over a box of
+    // 1 nm, whose contour clipped and rounded outward held 260 vertices, past
+    // what a boundary holds: one rectangle, the box.
+    let mut comb: Vec<(i64, i64)> = vec![(-300, -1)];
     for k in 0..65 {
-        comb.extend([(3 * k, 10), (3 * k + 1, 100), (3 * k + 2, 10)]);
+        comb.extend([(-300 + 3 * k, 0), (301 + 3 * k, 1), (-298 + 3 * k, 0)]);
     }
-    comb.push((194, 0));
+    comb.push((-106, -1));
     assert_eq!(comb.len(), 197);
-    let tiny = (97, 50, 98, 51);
-    assert_eq!(
-        view(&[comb], tiny),
-        view(&[rectangle(97, 50, 98, 51)], tiny)
-    );
+    let tiny = (0, 0, 1, 1);
+    assert_eq!(view(&[comb], tiny), view(&[rectangle(0, 0, 1, 1)], tiny));
+    // The review's 2,000 wires, each starting 5 nm above the one before: a
+    // rectangle each in view.
+    let wires: Vec<Vec<(i64, i64)>> = (0..2000)
+        .map(|i| rectangle(1000 * i, 5 * i, 1000 * i + 400, 40_000))
+        .collect();
+    assert_eq!(view(&wires, (0, 0, 2_000_000, 40_000)).len(), 2000);
     // A shape whose box only touches the block's gives nothing.
     assert_eq!(
         view(&[vec![(0, 0), (5, 0), (0, 3)]], box_nm),

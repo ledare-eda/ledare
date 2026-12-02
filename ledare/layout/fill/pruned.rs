@@ -36,7 +36,8 @@ use gds::{Element, ElementKind, Library, Point, Reference, Transform};
 use pdk_rust_proto::ledare::{Fill, Pdk};
 use sha2::{Digest, Sha256};
 
-use crate::mirrored::{Rect, Region, rectangles_of};
+use crate::mirrored::Rect;
+use crate::region_rects::{union, within_box};
 use crate::{
     BoxNm, FillError, Key, Placed, Polygon, SUFFIX, Turn, coordinate, failed, gds_layer,
     gdstk_real_of, open_points, placements,
@@ -192,10 +193,11 @@ impl Way {
     /// what the placer at that level and every placer below it draw within
     /// the block's box, `box_nm`, on the metals, of `drawn`'s polygons, each
     /// structure's own, in the block's frame: of each metal, the union of
-    /// the polygons' rectangles within the box (`within_box`), as its
-    /// maximal horizontal strips (`Region::strips`), which depend on what the
-    /// union covers alone, not on how the placers drew it or which way their
-    /// polygons turn; each a key, sorted.
+    /// the polygons' rectangles within the box (`region_rects::within_box`),
+    /// as its runs carried up while they stay the same
+    /// (`region_rects::union`), which depend on what the union covers alone,
+    /// not on how the placers drew it or which way their polygons turn; each
+    /// a key, sorted.
     pub(crate) fn over(&self, drawn: &[Vec<Polygon>], box_nm: BoxNm) -> Vec<Vec<Key>> {
         let mut levels: Vec<Vec<Key>> = vec![Vec::new(); self.steps.len()];
         let mut below: BTreeMap<(u16, u16), Vec<Rect>> = BTreeMap::new();
@@ -354,46 +356,16 @@ pub(crate) fn conductors(spec: &Fill) -> Result<BTreeSet<(u16, u16)>, FillError>
         .collect()
 }
 
-/// The keys of `below`'s rectangles, by their layers: of each layer, the
-/// maximal horizontal strips of their union (`Region::strips`), sorted.
+/// The keys of `below`'s rectangles, by their layers: of each layer, its
+/// union's runs carried up while they stay the same (`region_rects::union`),
+/// sorted.
 fn in_view(below: &BTreeMap<(u16, u16), Vec<Rect>>) -> Vec<Key> {
     let mut keys: Vec<Key> = Vec::new();
     for (&(layer, datatype), rects) in below {
-        keys.extend(
-            (Region::of(rects.clone()).strips().into_iter()).map(|r| (layer, datatype, r.points())),
-        );
+        keys.extend((union(rects).into_iter()).map(|r| (layer, datatype, r.points())));
     }
     keys.sort();
     keys
-}
-
-/// The rectangles of `points`, a polygon's in the block's frame, within the
-/// block's box `box_nm`: of a rectilinear polygon, the cells of its grid that
-/// it covers (`rectangles_of`), each cut to the box, exactly; of one with an
-/// edge aslant, its own box cut to the block's, which covers more than it, so
-/// that the generator keeps its squares no nearer it. None of no area.
-fn within_box(points: &[(i64, i64)], box_nm: BoxNm) -> Vec<Rect> {
-    let n = points.len();
-    let rectilinear = n >= 4
-        && (0..n).all(|i| {
-            let (a, b) = (points[i], points[(i + 1) % n]);
-            a.0 == b.0 || a.1 == b.1
-        });
-    let cells = if rectilinear {
-        rectangles_of(&[points], "", (0, 0)).expect("a rectilinear polygon's cells")
-    } else {
-        vec![Rect::around(points)]
-    };
-    let (x0, y0, x1, y1) = box_nm;
-    (cells.into_iter())
-        .map(|r| Rect {
-            x0: r.x0.max(x0),
-            y0: r.y0.max(y0),
-            x1: r.x1.min(x1),
-            y1: r.y1.min(y1),
-        })
-        .filter(|r| r.x0 < r.x1 && r.y0 < r.y1)
-        .collect()
 }
 
 /// What a fill cell of `cell` that holds a pruned fill, `kept`, is called:

@@ -977,3 +977,43 @@ fn a_parents_rectilinear_shape_gives_the_fill_that_it_gives_as_one_polygon() {
     assert_eq!(placed, expected);
     assert!(placed.len() < own.len(), "the U takes no square");
 }
+
+#[test]
+fn a_mirrored_blocks_frame_stays_under_a_placers_imaged_arm() {
+    // The review's specimen: a mirrored block 400 um left of its axis and
+    // 100 right, under a parent's m3 bar across the axis and an arm left of
+    // it, joined to the bar or 1 um apart. Joined, the part is imaged whole,
+    // the arm's image reaching 300 um right of the axis, past what the
+    // block's own run fills; the pruning run keeps that run's frame, so
+    // gf180mcuD's scripts, which fill to the frame, give the block's own
+    // dummy diffusion, and the layout is filled, not refused.
+    let pdk = descriptor();
+    let plan = Plan {
+        mirrored: true,
+        ..Plan::default()
+    };
+    for gap in [1.0, 0.0] {
+        let blk = block(&pdk, "blk", (-400.0, 0.0, 100.0, 100.0));
+        let m3 = fill_testing::gds_layer(&pdk, "m3");
+        let parent = Drawn {
+            name: "p".to_string(),
+            rects: vec![
+                rect(m3, nm_box((-0.5, 50.0, 1.0, 52.0))),
+                rect(m3, nm_box((-300.0, 50.0, -0.5 - gap, 52.0))),
+            ],
+            placed: vec![("blk".to_string(), 0, 0)],
+            ..Drawn::default()
+        };
+        let (_, removed) = fill_testing::filled_with(
+            &[parent, blk],
+            "p",
+            &plans(&[("blk", plan.clone()), ("p", Plan::default())]),
+        )
+        .unwrap_or_else(|words| panic!("gap {gap}: refused: {words}"));
+        let lost: BTreeMap<&str, u64> = (removed.placements[0].removed.iter())
+            .map(|count| (count.layer.as_str(), count.polygons))
+            .collect();
+        assert!(lost.contains_key("m3"), "gap {gap}: {lost:?}");
+        assert!(!lost.contains_key("diff") && !lost.contains_key("poly"));
+    }
+}

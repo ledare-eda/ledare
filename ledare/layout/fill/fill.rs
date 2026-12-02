@@ -73,6 +73,7 @@ use pdk_rust_proto::ledare::{
 
 mod mirrored;
 mod pruned;
+mod region_rects;
 
 #[cfg(test)]
 #[path = "fill_tests.rs"]
@@ -1407,7 +1408,7 @@ impl Run<'_> {
         let (x0, y0, x1, y1) = self.box_nm;
         if !self.plan.mirrored {
             let whole = |f: &FillLayer| self.within(f, (x0, y0, x1, y1));
-            return self.generated(library, workdir, &whole, self.over, None);
+            return self.generated(library, workdir, &whole, &[], self.over, None);
         }
         mirrored::filled(self, library, workdir)
     }
@@ -1432,15 +1433,21 @@ impl Run<'_> {
     }
 
     /// The squares that the PDK's generator draws over the cell with
-    /// `extra` standing beside it, each fill layer only within
-    /// `allowed(layer)` and outside `exclude`, and none on a layer that the
-    /// plan leaves open.
+    /// `extra` standing beside it, and the rectangles of `view`, the metal
+    /// that the block's placers draw over it with its images, each fill
+    /// layer only within `allowed(layer)` and outside `exclude`, and none on
+    /// a layer that the plan leaves open. The frame that the generator fills
+    /// is the cell's and `extra`'s alone, as of the block's own run, which
+    /// `view` never widens: it is cut to the frame, which reaches `MARGIN_NM`
+    /// past the cell's box and `extra`, so that what it loses stands farther
+    /// from every square than any distance that a generator keeps.
     fn generated(
         &self,
         library: &Library,
         workdir: &Path,
         allowed: &dyn Fn(&FillLayer) -> Result<BoxNm, FillError>,
         extra: &[Polygon],
+        view: &[Polygon],
         exclude: Option<BoxNm>,
     ) -> Result<BTreeSet<Key>, Failure> {
         std::fs::create_dir_all(workdir)
@@ -1505,6 +1512,16 @@ impl Run<'_> {
         };
         for polygon in extra {
             runner.elements.push(boundary(polygon)?);
+        }
+        let (fx0, fy0, fx1, fy1) = frame;
+        for (layer, datatype, points) in view {
+            let (x0, y0, x1, y1) = crate::extent(points.iter().copied()).expect("a rectangle");
+            let (x0, y0, x1, y1) = (x0.max(fx0), y0.max(fy0), x1.min(fx1), y1.min(fy1));
+            if x0 < x1 && y0 < y1 {
+                runner
+                    .elements
+                    .push(boundary(&(*layer, *datatype, rectangle(x0, y0, x1, y1)))?);
+            }
         }
         for ((layer, datatype), boxes) in &blocked {
             for &(bx0, by0, bx1, by1) in boxes {

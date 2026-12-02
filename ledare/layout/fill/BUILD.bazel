@@ -40,6 +40,8 @@ rust_library(
         "mirrored_tests.rs",
         "pruned.rs",
         "pruned_tests.rs",
+        "region_rects.rs",
+        "region_rects_tests.rs",
     ],
     crate_name = "fill",
     crate_root = "fill.rs",
