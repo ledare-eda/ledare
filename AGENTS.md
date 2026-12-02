@@ -138,7 +138,7 @@ Use `bazel run //:format.check -- <paths>` to check formatting and
 `bazel build //tools/lint:markdown_links`. The full lint build is
 `bazel build --config=lint //...`. See the format-specific checks for
 [stick diagrams](docs/stick_format.md#reading-and-checking) and
-[benches and specs](docs/bench_format.md#formatting), and
+[benches and specs](docs/bench_format.md#formatting). See
 [Commands](docs/internal/commands.md) for the repository's build, lint,
 formatting and dependency-locking commands.
 

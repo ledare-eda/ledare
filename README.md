@@ -55,12 +55,13 @@ intent alongside its rationale.*
 
 Manually drawing raw GDS polygons is painful for both engineers and agents
 because dozens of implicit design tradeoffs are baked into every coordinate.
-Ledare instead expresses layouts in a stick-diagram language—either as a plain
-[stick diagram](docs/stick_format.md) (`.stk`), suited to most blocks, or as a
-[procedural layout](docs/procedural_layouts.md) (`.stk.star`) for parameterized
-structures like arrays—that captures logical topology and relative constraints:
-device rows, interdigitation and common-centroid patterns, column and track
-ordering, wire widths, and layout techniques. A constraint solver compiles that
+Ledare instead expresses layouts at a higher level—either as a plain
+[stick diagram](docs/stick_format.md) (`.stk`), suited to most blocks, that
+states device rows, interdigitation and common-centroid patterns, column and
+track ordering, wire widths, and layout techniques, or as a
+[procedural layout](docs/procedural_layouts.md) (`.stk.star`) that generates the
+same underlying placement and routing constraints programmatically for
+parameterized structures like arrays. A constraint solver compiles that
 representation into PDK-legal mask geometry.
 
 | Logical stick diagram | Compiled physical mask |
@@ -77,9 +78,9 @@ Once a block is declared in this form, Ledare runs an end-to-end verification
 loop automatically:
 
 - **Physical and electrical sign-off:** DRC, LVS, opens/shorts/dangling metal,
-  electromigration, hot-carrier/aging checks, and independent checks that the
-  drawn layout actually honors the schematic's declared symmetry and matching
-  intent (passing simulation never waives a matching requirement).
+  electromigration, hot-carrier checks, and independent checks that the drawn
+  layout actually honors the schematic's declared symmetry and matching intent
+  (passing simulation never waives a matching requirement).
 - **Pre- and post-layout specs:** PVT corners, Monte Carlo mismatch with
   statistical confidence bounds, and cross-die gradients—checked against the
   same requirements before and after parasitic extraction, plus automated
@@ -120,8 +121,9 @@ goal.
 - [`ledare/`](ledare) — the reusable framework, rules, solver, checkers, and
   viewers (consumed as a Bazel module).
 - [`blocks/`](blocks/README.md) — example analog blocks on SKY130 and GF180MCU,
-  including OTAs, StrongARM and double-tail comparators, capacitor and
-  current-steering DACs, folded-cascode and Miller OTAs, and a buck power stage.
+  including five-transistor, folded-cascode, and Miller OTAs, StrongARM and
+  double-tail comparators, capacitor and current-steering DACs, and a buck power
+  stage.
 - [`docs/concepts.md`](docs/concepts.md) — deeper overview of Ledare's design
   model, intents, PDKs, and verification rules.
 - [`docs/agents.md`](docs/agents.md) — task-oriented reading map of all user
