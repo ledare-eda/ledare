@@ -83,13 +83,37 @@ class OwnRecordTest(unittest.TestCase):
                     text_format.MessageToString(_measured(_report(paths))),
                 )
 
-    def test_its_row_has_every_column(self) -> None:
+    def test_its_row(self) -> None:
+        """Its row's checks' columns, as the block's own checks find them on
+        gf180mcuD: a cell of 3.5 by 7.5 um, the box of the cells that its
+        layout drew (the inverter's golden pins its drawing); DRC's 0 rule
+        violations and LVS's match; the electromigration check's nothing
+        over its limits; and the two items of `signoff` and of `volts` that
+        the inverter's exceptions file lists there, the butted taps' MN and
+        MP and the hot carrier check's MN and MP, as a sweep counts what a
+        block lists."""
         header, row = self.table.splitlines()[:2]
-        self.assertTrue(header.startswith("variant  size µm  DRC  LVS"), header)
-        cells = row.split()
-        self.assertEqual(cells[0], "base")
-        self.assertRegex(cells[1], r"^\d+\.\dx\d+\.\d$")
-        self.assertEqual(cells[3], "ok")
+        self.assertEqual(
+            header.split()[:10],
+            [
+                "variant",
+                "size",
+                "µm",
+                "DRC",
+                "LVS",
+                "sym",
+                "match",
+                "em",
+                "signoff",
+                "volts",
+            ],
+        )
+        self.assertEqual(
+            row.split()[:9], ["base", "3.5x7.5", "0", "ok", "-", "-", "ok", "2", "2"]
+        )
+        (variant,) = self.record.variants
+        self.assertAlmostEqual(variant.width_um, 3.5, delta=0.05)
+        self.assertAlmostEqual(variant.height_um, 7.5, delta=0.05)
         self.assertNotIn("error", row)
         self.assertNotIn("Check errors:", self.table)
 

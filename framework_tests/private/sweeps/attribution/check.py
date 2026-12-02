@@ -26,6 +26,9 @@ _ANALYSIS = "a stand-in for an LVS report whose analysis fails"
 _STAGE = "ngspice stopped: a stand-in for a solver stage that two variants share"
 _POST_STAGE = "ngspice stopped: a stand-in for a solver stage after layout"
 _OWN = "a stand-in for a variant's own target whose analysis fails"
+_PARTIAL = (
+    "merge stopped: a stand-in for an own target of the variant whose action fails"
+)
 
 
 class Checks:
@@ -72,13 +75,14 @@ def check_attr(checks: Checks, directory: Path) -> None:
             "drc",
             "lvs",
             "ok",
+            "partial",
             "shared_a",
             "shared_b",
             "signoff",
             "two",
             "whole",
         ],
-        "attr has its nine variants, in its order",
+        "attr has its ten variants, in its order",
     )
     for name, variant in variants.items():
         if name != "whole":
@@ -158,6 +162,26 @@ def check_attr(checks: Checks, directory: Path) -> None:
     checks.that(
         _POST_STAGE in _errors(two.extracted) and _STAGE not in _errors(two.extracted),
         "two's spec report after layout has its own stage's words alone",
+    )
+
+    # Its own target's action failed, which one report waited on, while its
+    # other reports built: that report's failure, not the variant's.
+    partial = variants["partial"]
+    checks.that(
+        _PARTIAL in _errors(partial.schematic),
+        "partial's own target's failure is its spec report's, which waited on it",
+    )
+    checks.that(
+        partial.width_um > 0
+        and partial.HasField("drc")
+        and partial.lvs.netlists_match
+        and bool(partial.extracted.expectations),
+        "partial's size, DRC, LVS and spec report after layout stand",
+    )
+    row = next(line for line in table.splitlines() if line.startswith("partial "))
+    checks.that(
+        not row.split()[1].startswith("error") and "error" in row.split()[9:],
+        f"partial's row stands, its measurements' failed half `error`: {row}",
     )
 
     whole = variants["whole"]

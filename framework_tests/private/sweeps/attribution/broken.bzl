@@ -4,7 +4,7 @@
 """A target whose analysis fails, saying why: what stands in for a sweep's
 report, or a variant's own target, whose analysis fails."""
 
-visibility("private")
+visibility(["//framework_tests/private/sweeps/attribution/..."])
 
 def _broken_impl(ctx):
     fail(ctx.attr.reason)

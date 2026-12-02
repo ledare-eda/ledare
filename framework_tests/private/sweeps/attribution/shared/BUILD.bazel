@@ -6,7 +6,7 @@ load("//LICENSES:lint.bzl", "license_check")
 package(default_package_metadata = ["//LICENSES:gpl_3_0_only"])
 
 # Stand-ins for solver stages that fail, in a package of no variant's, whose
-# labels name none, which the sweeps' reports in the package above wait on:
+# labels name none, which the sweeps' reports of ../fixture wait on:
 # `stage`, which two variants' spec reports before layout share, and
 # `post_stage`, which a spec report after layout waits on, beside one before
 # layout that waits on `stage`.
@@ -17,7 +17,7 @@ package(default_package_metadata = ["//LICENSES:gpl_3_0_only"])
         outs = [name + ".txtpb"],
         cmd = "echo '%s' >&2; exit 1" % words,
         tags = ["manual"],
-        visibility = ["//framework_tests/private/sweeps/attribution:__pkg__"],
+        visibility = ["//framework_tests/private/sweeps/attribution:__subpackages__"],
     )
     for name, words in [
         ("stage", "ngspice stopped: a stand-in for a solver stage that two variants share"),
