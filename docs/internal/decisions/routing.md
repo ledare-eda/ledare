@@ -1999,6 +1999,62 @@ terminal of the diode's, which a diagram must join, as a resistor row's body
 is); `turned` (the drawing's tap stands below its diffusion, which every row's
 stacking reads, and no fixture turns a diode).
 
+**A passive row keeps what it keeps from a neighbour from every row below and
+above it where no row of cells stands between them, so that a thin row between
+two rows leaves them no nearer than the rules between their own shapes; two
+passive rows of one `exclude_fill`, neighbours or not, keep no fill exclusion's
+space.** The stacking placed a passive row by its neighbours alone
+(`stacking::passive_gap`: the rules between their shapes, a MIM capacitor's top
+plates off the layers that they must not straddle, and each drawing's
+clearance), so a row that shares no layer and no rule with the rows either side
+of it left them as near each other as its height: a stick diagram's frame of two
+rows of a capacitor about a substrate tie on its axis, `c1`, `tie`, `c2`, as
+proposals/capacitor_pairs.md draws a pair, stood their bottom plates 0.38 µm
+apart on gf180mcuD and 0.32 µm on sky130A, under the 1.2 µm that MIMTM.1, and
+sky130A's capm.2a, capm.2b and m3.3cd, ask between bottom plates; on gf180mcuD
+their NDMY stood as near, which `finish` refused (DE.4's 20 µm) unless one
+`exclude_fill` named both. Only gaps stated around the tie,
+`least_gap(c1, tie, 500)` and `least_gap(tie, c2, 500)`, drew it, which no
+author should need to know. So a row keeps `passive_gap` from each row below its
+neighbour where it or that row is a passive row and no row of cells stands from
+one to the other (`stacking::beyond_passives`), as a row keeps a row of cells'
+rules from every row below from which one may leave it nearer than its neighbour
+(`faced`; "A row of cells stacks by the rules between its cells' shapes ..."):
+the fill exclusion's space waived where one `exclude_fill` names both rows, by
+each row's group (native.rs's `fill_groups`), which the stacking compares by
+pair, where it compared two neighbours across their gap before. The latch-up's
+measure of the rows with every gap at its least places them so too, the groups
+with it (native.rs's `least_measured`), which stood two neighbouring capacitor
+rows of one group 20 µm apart before, where the placement stands them as near as
+the plates' space allows. The bare `c1`, `tie`, `c2` draws through DRC and LVS
+on both PDKs, its NDMY 20 µm apart on gf180mcuD, and under one `exclude_fill`
+its bottom plates 1.2 µm apart on both, no gap stated
+(stick/cases/capacitor_fill_exclusion_test.py; rows/stacking_tests.rs and
+rows/units_tests.rs hold rows of a capacitor, of units and of resistors across a
+tie). Two rows of transistors or taps across a passive row keep their
+neighbours' rules alone, as before: the passive row's own gaps hold them apart.
+A row of resistors keeps its clearance from every shape of the row beside it, so
+another passive row beyond that row stands further from it than the clearance,
+and the bound raises nothing there. Of the repository's layouts, the bound
+raised a row in one alone, draw/finishing_intervening_rows_test.rs's stated
+area, two capacitors 82 by 41 µm across a tie, a test of the tie that `finish`
+asks for, which drew their bottom plates 0.38 µm apart, against MIMTM.1, which
+that test doesn't check; its statement reaches `finish` alone, not the rows'
+groups, so they now stand NDMY's 20 µm apart, as its two capacitors as
+neighbours do. Every block's and other fixture's layout stands as before, its
+golden and its lowering's input with it ("Where a row keeps the rules from a row
+beyond its neighbour, ..."). *Rejected:* the fill exclusion's space alone
+between rows that aren't neighbours (the 0.38 µm broke the plates' own rules, on
+sky130A too, which draws no NDMY); a row of cells' rule beyond a passive row's
+neighbour (`cells_gap`, by the shapes that face: the passive row's neighbours
+stack by each layer's highest and lowest edges whatever their place across, and
+two rules would place it otherwise across a thin row than beside one); every two
+rows across a passive row, two rows of transistors among them (the passive row's
+gaps hold them as far apart as their own rules ask in every layout drawn, and
+none asked for it); leaving it to `finish` and DRC (`finish` reads gf180mcuD's
+NDMY alone, and sky130A drew the plates 0.32 µm apart, which only DRC found);
+the author's stated gaps (above).
+
 **A row of cells places the schematic's instances as the cells that their
 blocks' own layouts drew, or a subcell of the layout's stick diagram as the cell
 that its own drawing drew, transparent, each mirrored and turned as the row
@@ -2859,26 +2915,40 @@ cells that don't abut do).
 **Where a row keeps the rules from a row beyond its neighbour, each gap's least
 is the gap as placed.** A bound between two rows that aren't neighbours, which a
 row of cells among three rows or more keeps ("A row of cells stacks by the rules
-between its cells' shapes and the other rows' where they face, ..."), bounds a
-sum of gaps, which no least of one gap holds. So `Rows.least`, which the
-lowering keeps of each gap in its discovery and in every pass after it, the
-single-cut pass, which frees the statements, among them (row_places.rs's
-`gap_rows`), is then each gap as the placement put it (`stacking::least_apart`),
-where every bound held: a lowering that widens the gaps and never narrows one
-below its least keeps every sum at least as placed, more than the rules ask
-where the rows could trade one gap for another, never less. Elsewhere it is as
-placement places the rows with no gap stated, as before, and no golden moves.
-*Rejected:* the bound folded into the least of the gap below the upper row,
-where the stacking, placing each row as low as it can, widens it (three
-gf180mcuD rows of cells 440 nm tall, m5 in one place in the first and the third,
-the middle stated 160 nm above the first and the third on it, its gap pinned at
-0 by a meet: the folded least asked 160 nm of the pinned gap, which the
-discovery held against the pin, though the rows as placed stood legal, and with
-no statement each gap held at its least can trade with the others where only
-their sum held the bound: the re-check of commit f7532956b); the bound itself as
-one of the lowering's between the two rows' places (exact, and the gaps could
-trade, but a field of its own through placed.proto, Python's rows and the
-lowering, for what each gap as placed holds, more than asked, never less).
+between its cells' shapes and the other rows' where they face, ..."), or a
+passive row where a row between leaves it nearer than its neighbour's gap holds
+it ("A passive row keeps what it keeps from a neighbour from every row below and
+above it ..."), bounds a sum of gaps, which no least of one gap holds. So
+`Rows.least`, which the lowering keeps of each gap in its discovery and in every
+pass after it, the single-cut pass, which frees the statements, among them
+(row_places.rs's `gap_rows`), is then each gap as the placement put it
+(`stacking::least_apart`), where every bound held: a lowering that widens the
+gaps and never narrows one below its least keeps every sum at least as placed,
+more than the rules ask where the rows could trade one gap for another, never
+less. Elsewhere it is as placement places the rows with no gap stated, as
+before, and no golden moves. A passive row's bound counts so only where it
+raises a row as the rows stand with no gap stated (`stacking::least_apart` reads
+the stacking's word for it): where it raises none, the sum of the least gaps
+between its two rows reaches it, at every lowering that keeps each gap at its
+least, and each least stays as it was, so that the layouts whose passive rows
+stand among three rows or more, the resistor-load preamplifier's loads among
+them, give the lowering the same rows. *Rejected:* for a passive row, each gap
+as placed wherever one stands among three rows or more, as for a row of cells
+(`beyond_neighbours`: the least of every such layout would change where no bound
+binds, and with it what the lowering draws, and a row of cells' bounds are read
+by the shapes that face, which the arrays' reach moves again, where a passive
+row's are its neighbours' rules); the bound folded into the least of the gap
+below the upper row, where the stacking, placing each row as low as it can,
+widens it (three gf180mcuD rows of cells 440 nm tall, m5 in one place in the
+first and the third, the middle stated 160 nm above the first and the third on
+it, its gap pinned at 0 by a meet: the folded least asked 160 nm of the pinned
+gap, which the discovery held against the pin, though the rows as placed stood
+legal, and with no statement each gap held at its least can trade with the
+others where only their sum held the bound: the re-check of commit f7532956b);
+the bound itself as one of the lowering's between the two rows' places (exact,
+and the gaps could trade, but a field of its own through placed.proto, Python's
+rows and the lowering, for what each gap as placed holds, more than asked, never
+less).
 
 **Frames of rows stand side by side, each placed as one frame's rows, aligned at
 their top or bottom rows or at named rows' rails, each as near the frames before
@@ -7015,17 +7085,17 @@ of contacts (`meets`) and each `exclude_fill`'s instances and passive devices
 (`fill_exclusions`), which the rows' declarations carry too
 (`Declarations.fill_groups`), so that the rows' placement keeps no fill marker's
 space between two cells of one, each within its cell's stated areas ("At a seam
-between two cells, ..."), nor between the fill exclusions of two neighbouring
-passive rows of one; the contacts by their names in the rows, which it doesn't
-take apart; and the drawing step, once the graph is lowered, where the rows
-stand then, placed again, draws a copy of each passed contact's metal on its
-port's net and pins it, as it pins a placed block's pin, checks that each pin of
-a meet's set touches one of the other's on its layer, on the meet's net, refused
-at the meet's place where it doesn't, and states each exclusion, which `finish`
-holds. A `pass_through` passes each port that no wire's, column's or rail's
-`pin` pins and that a cell of its rows joins, which `resolve` lists in the
-`Variant` for the expansion; a port that the diagram pins keeps its own pin, as
-the DAC comparator's `vdd` and `vss` do while the statement passes everything
+between two cells, ..."), nor between the fill exclusions of two passive rows of
+one, neighbours or not; the contacts by their names in the rows, which it
+doesn't take apart; and the drawing step, once the graph is lowered, where the
+rows stand then, placed again, draws a copy of each passed contact's metal on
+its port's net and pins it, as it pins a placed block's pin, checks that each
+pin of a meet's set touches one of the other's on its layer, on the meet's net,
+refused at the meet's place where it doesn't, and states each exclusion, which
+`finish` holds. A `pass_through` passes each port that no wire's, column's or
+rail's `pin` pins and that a cell of its rows joins, which `resolve` lists in
+the `Variant` for the expansion; a port that the diagram pins keeps its own pin,
+as the DAC comparator's `vdd` and `vss` do while the statement passes everything
 else of its comparator and arrays, the bottom plates whatever their number. Of a
 port that the schematic places at an edge, where a parent joins it, the drawing
 step pins the passed pins that reach that edge of the cell drawn so far, where
@@ -10850,7 +10920,7 @@ fill's exclusion a passive row's devices, each capacitor once however many of
 its rows hold its units; `place_rows` refuses one that names a row of a
 capacitor's units and not every other row taken that holds one, as the capacitor
 is one member, whole. The rows' placement keeps no fill exclusion's space
-between two neighbouring passive rows of one `exclude_fill` (stacking.rs's
+between two passive rows of one `exclude_fill`, neighbours or not (stacking.rs's
 `passive_gap`, by the statement's group of their devices,
 `Declarations.fill_groups`), as it keeps none between two cells of one: without
 it, gf180mcuD's NDMY held two rows of units 20 um apart, where the statement

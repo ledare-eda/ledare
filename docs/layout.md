@@ -811,12 +811,14 @@ placed = place_rows([
 - It stacks among the other rows, its gaps `auto` unless stated, by the rules
   between their shapes and its drawing's clearance (the largest space that its
   markers ask): every other row's shapes, its implant and its well among them,
-  keep that from the drawing's box. It draws its own implants and markers, so
-  the other rows' implants and wells end at it, reaching past their diffusion by
-  their own enclosures there. Outside wells, as an NMOS row is, it ends a well
-  for the rows' rules about wells and taps too: a PMOS row either side of it
-  needs a well tap row on its own side, in its well, within the latch-up
-  distance.
+  keep that from the drawing's box, a row beyond its neighbour's too, so that a
+  thin row between leaves no row nearer to it than those rules allow (see
+  [Gaps between rows](#gaps-between-rows)). It draws its own implants and
+  markers, so the other rows' implants and wells end at it, reaching past their
+  diffusion by their own enclosures there. Outside wells, as an NMOS row is, it
+  ends a well for the rows' rules about wells and taps too: a PMOS row either
+  side of it needs a well tap row on its own side, in its well, within the
+  latch-up distance.
 - It moves with the rows when a lowering places them again, wider.
   `NativeRows.strips` (and `Placed.strips`) gives each resistor's strips, which
   `finish` counts.
@@ -864,9 +866,12 @@ placed = place_rows([
   other rows' metal of the bottom plate's layer alone, as its bound keeps it
   (below); their shapes on the layers that its top plates mustn't straddle stand
   off the plates, and their other layers keep the rules alone, so that a row of
-  transistors or a tap stands nearer than 1.2 µm. It draws no well, so it ends a
-  well as a row of resistors does, the rows' wells and implants reaching past
-  their diffusion by their own enclosures, which may stand within its box.
+  transistors or a tap stands nearer than 1.2 µm. It keeps them from the rows
+  beyond its neighbours too: two rows of a capacitor about a substrate tie stand
+  their bottom plates at least 1.2 µm apart, however thin the tie. It draws no
+  well, so it ends a well as a row of resistors does, the rows' wells and
+  implants reaching past their diffusion by their own enclosures, which may
+  stand within its box.
 - Its bound, `row.<name>`, the box of its conductors and cuts, keeps other metal
   of the bottom plate's layer that space: `native.object_spaces` gives it, and
   an order against the bound keeps it on that layer (its record's `spaces`,
@@ -950,9 +955,10 @@ foot = placed.pins["lower.C1.b.0"]  # the leg's foot
   it swapped.
 - On gf180mcuD each unit's bottom plate keeps its own fill exclusion, which
   `finish` refuses within 20 µm of another unmerged (DE.4): the rows merge none
-  unasked. A script's `exclude_fill` of the rows merges them, and the rows'
-  placement keeps no fill exclusion's space between two neighbouring passive
-  rows of one `exclude_fill`
+  unasked, and keep the exclusion's space between them, across the rows between
+  them too. A script's `exclude_fill` of the rows merges them, and the rows'
+  placement keeps no fill exclusion's space between two passive rows of one
+  `exclude_fill`, neighbours or not
   ([procedural_layouts.md, Rows of capacitor units](procedural_layouts.md#rows-of-capacitor-units)).
 - A script leaves each foot by a stub to a via that an order holds beyond the
   row's bound; the host refuses a via on a foot, and a stub that no such order
@@ -1136,30 +1142,37 @@ placed = place_rows(
 
 The placer increases each gap for PDK device, implant and well clearances and
 snaps upward to the grid; it also checks tap reach and maximum body-contact
-distance. Tap rails span the native diffusion width. Native rows keep their
-usual horizontal origin and the bottom row its primitive vertical origin. The
-lowering decides the gaps that the layout lets widen in its one solve, in three
-passes: its single-cut pass finds the vias whose connections a cut makes alone,
-every gap free, and proves nothing of what it would draw; its decide pass solves
-their rooms, the gaps and the orders that a layout leaves open under the
-objective ("The lowering's objective is lexicographic: ..."), each transistor
-row within the latch-up distance of the tap rows that hold it with every gap at
-its least, the one that holds it alone, or the two either side that hold it
-together, at a step of its limit that the solve chooses where the space to an
-n-well raises it, and each row as low as it can be among the optima, from the
-bottom up; and its draw pass draws once, every choice as decided, on the rows
-placed again there, every row's order and x kept, the routing's pins and objects
-of a row moved with it, and proves what it draws, as the decide pass does where
-it draws, nothing being open. Those two passes are two requests: where the
-decide pass moves the rows, the first returns its decision, the drawing program
-(`draw/lowering.rs`) places the rows again on its snapshot (`Snapshot`), and the
-drawing request draws on them. Applying its result places them so in the cell.
-So a layout with derived gaps draws what the same gaps, stated, draw. `draw`
-writes the finished cell and its GDS after `finish` succeeds. On refusal, a
-caller can request diagnostic records; the error describes the rows as given,
-each gap's "placed" and the obstacles' coordinates. The rows are placed again,
-with their implants and wells, so tools read the final rows from
-`DrawnLayout.lowered_rows`, filled from `--lowered-rows`, or use
+distance. A passive row, and a row of cells, keeps those rules from every row
+above and below it, not its neighbours' alone, so that a thin row between two
+rows leaves them no nearer than the rules between their own shapes allow: two
+rows of a capacitor about a substrate tie, `c1`, `tie`, `c2`, stand their bottom
+plates the capacitor rules' 1.2 µm apart, and on GF180MCU, whose fill exclusion
+covers each bottom plate, 20 µm apart unless one `exclude_fill` names both (see
+[Fill exclusion](#fill-exclusion)). A lowering that widens the gaps keeps every
+such pair at least that far apart. Tap rails span the native diffusion width.
+Native rows keep their usual horizontal origin and the bottom row its primitive
+vertical origin. The lowering decides the gaps that the layout lets widen in its
+one solve, in three passes: its single-cut pass finds the vias whose connections
+a cut makes alone, every gap free, and proves nothing of what it would draw; its
+decide pass solves their rooms, the gaps and the orders that a layout leaves
+open under the objective ("The lowering's objective is lexicographic: ..."),
+each transistor row within the latch-up distance of the tap rows that hold it
+with every gap at its least, the one that holds it alone, or the two either side
+that hold it together, at a step of its limit that the solve chooses where the
+space to an n-well raises it, and each row as low as it can be among the optima,
+from the bottom up; and its draw pass draws once, every choice as decided, on
+the rows placed again there, every row's order and x kept, the routing's pins
+and objects of a row moved with it, and proves what it draws, as the decide pass
+does where it draws, nothing being open. Those two passes are two requests:
+where the decide pass moves the rows, the first returns its decision, the
+drawing program (`draw/lowering.rs`) places the rows again on its snapshot
+(`Snapshot`), and the drawing request draws on them. Applying its result places
+them so in the cell. So a layout with derived gaps draws what the same gaps,
+stated, draw. `draw` writes the finished cell and its GDS after `finish`
+succeeds. On refusal, a caller can request diagnostic records; the error
+describes the rows as given, each gap's "placed" and the obstacles' coordinates.
+The rows are placed again, with their implants and wells, so tools read the
+final rows from `DrawnLayout.lowered_rows`, filled from `--lowered-rows`, or use
 `DrawnLayout.rows` for the converted records, and nothing else is drawn before
 the routing. Where no gaps fit, or only gaps that the layout pins, the error
 says what can't hold whatever the gaps, or which pinned gap needs more room, the

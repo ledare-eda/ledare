@@ -1444,10 +1444,12 @@ fn units_counted(given: &Given<'_>, rows: &[&CapacitorUnits], what: &str) -> Pla
     Ok(())
 }
 
-/// For each gap between `rows`, bottom up, whether the two rows beside it
-/// are passive rows that one `exclude_fill` names (`Given::fill_groups`,
-/// by their devices), whose fill exclusions the layout merges over it.
-fn fills_merged(given: &Given<'_>, rows: &[Native]) -> Vec<bool> {
+/// For each of `rows`, bottom up, the `exclude_fill` that names it, where
+/// it is a passive row that one names (`Given::fill_groups`, by its
+/// devices): two rows of one, neighbours or not, keep no space between
+/// their fill exclusions, which the layout merges over what stands between
+/// them (`stacking::native_offsets_abutting`).
+fn fill_groups(given: &Given<'_>, rows: &[Native]) -> Vec<Option<usize>> {
     let group = |row: &Native| -> Option<usize> {
         let devices = row.passives()?;
         given
@@ -1455,11 +1457,7 @@ fn fills_merged(given: &Given<'_>, rows: &[Native]) -> Vec<bool> {
             .iter()
             .position(|g| devices.iter().any(|d| g.contains(d)))
     };
-    let groups: Vec<Option<usize>> = rows.iter().rev().map(group).collect();
-    groups
-        .windows(2)
-        .map(|w| matches!((w[0], w[1]), (Some(a), Some(b)) if a == b))
-        .collect()
+    rows.iter().rev().map(group).collect()
 }
 
 /// What a frame's placement builds beside its rows' records: the pins, the
@@ -2018,6 +2016,7 @@ fn least_limits(
     index: usize,
     planned: &[planning::Row],
     built: &[Stacked],
+    groups: &[Option<usize>],
     rising: &BTreeSet<usize>,
     names: &[String],
     offsets: &[i64],
@@ -2034,7 +2033,7 @@ fn least_limits(
     }
     #[cfg(test)]
     MEASURES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let found = least_measured(given, planned, built, rising, names, offsets, held)?;
+    let found = least_measured(given, planned, built, groups, rising, names, offsets, held)?;
     let mut kept = measured();
     if !kept.iter().any(|(k, _)| *k == key) {
         if kept.len() >= KEPT {
@@ -2046,13 +2045,17 @@ fn least_limits(
 }
 
 /// The latch-up reaches of the rows `built` (bottom up, `names` theirs)
-/// and their limits' steps, measured with every gap at its least
-/// (native.py's `_least_measured`); where the rows stand at their least
-/// already (`offsets`), `held`'s measures are lent.
+/// and their limits' steps, measured with every gap at its least, as the
+/// placement places them with no gap stated, two passive rows of one
+/// `exclude_fill` (`groups`, each row's, bottom up) with no space between
+/// their fill exclusions (native.py's `_least_measured`); where the rows
+/// stand at their least already (`offsets`), `held`'s measures are lent.
+#[allow(clippy::too_many_arguments)]
 fn least_measured(
     given: &Given<'_>,
     planned: &[planning::Row],
     built: &[Stacked],
+    groups: &[Option<usize>],
     rising: &BTreeSet<usize>,
     names: &[String],
     offsets: &[i64],
@@ -2060,7 +2063,7 @@ fn least_measured(
 ) -> Result<Measures> {
     let tech = given.tech;
     let zeros = vec![0; built.len().saturating_sub(1)];
-    let least = stacking::native_offsets(tech, given.least, built, &zeros)?;
+    let least = stacking::native_offsets_abutting(tech, given.least, built, &zeros, &[], groups)?.0;
     let placed: Vec<Stacked> = built
         .iter()
         .zip(&least)
@@ -2750,11 +2753,11 @@ fn place_frame(
     // Two rows of cells abut, edge to edge, only across a gap that a
     // statement pins at 0, which no lowering widens.
     let pinned: Vec<bool> = stated.iter().rev().map(|g| *g == Gap::Pinned(0)).collect();
-    // Two passive rows of one `exclude_fill`, neighbours, whose fill
-    // exclusions the layout merges, bottom up.
-    let merged = fills_merged(given, rows);
+    // Each passive row's `exclude_fill`, bottom up: two of one, whose fill
+    // exclusions the layout merges, keep no space between them.
+    let groups = fill_groups(given, rows);
     let (offsets, abutted) =
-        stacking::native_offsets_abutting(tech, given.least, &built, &reversed, &pinned, &merged)?;
+        stacking::native_offsets_abutting(tech, given.least, &built, &reversed, &pinned, &groups)?;
     let placed: Vec<Stacked> = built
         .iter()
         .zip(&offsets)
@@ -2779,6 +2782,7 @@ fn place_frame(
         index,
         &planned,
         &built,
+        &groups,
         &rising,
         &cell_names,
         &offsets,
@@ -3115,7 +3119,7 @@ fn place_frame(
             ),
         );
     }
-    let least = stacking::least_apart(tech, given.least, &built, &offsets, &abutted, &merged)?;
+    let least = stacking::least_apart(tech, given.least, &built, &offsets, &abutted, &groups)?;
     let mut object_spaces: ByName<Vec<(String, i64)>> = ByName::default();
     for (n, by) in spaces {
         object_spaces.insert(&format!("row.{n}"), by);

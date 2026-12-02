@@ -43,9 +43,13 @@
 //! metal of its layer, which the other row's shapes on that layer keep from
 //! it, as the lowering keeps it from the row's bound, its top plates kept
 //! from the layers that they must not straddle. Two passive rows keep each
-//! one's clearance so. It ends the runs of rows of one implant and of rows
-//! in a well, as a row of another implant does, so that the rows' implants
-//! and wells reach past their diffusion only by their own enclosures there.
+//! one's clearance so. It keeps all of that from every row below it and
+//! every row above it, not its neighbours' alone, where no row of cells
+//! stands between them ([`beyond_passives`]), as a thin row between two
+//! rows leaves them as near each other as its height. It ends the runs of
+//! rows of one implant and of rows in a well, as a row of another implant
+//! does, so that the rows' implants and wells reach past their diffusion
+//! only by their own enclosures there.
 //!
 //! A row of cells ([`Cells`], rows/instances.rs) ends those runs alike, and
 //! stacks by the rules between its cells' shapes and the other rows' where
@@ -819,6 +823,17 @@ pub fn native_offsets(
     Ok(native_offsets_abutting(tech, least_rows, built, gaps, &[], &[])?.0)
 }
 
+/// Whether rows `j` and `i` of `built` keep no space between their fill
+/// exclusions: passive rows of one `exclude_fill` (`groups`, each row's
+/// group by index, bottom up; none where it holds no more), whose
+/// exclusions the layout merges over whatever stands between them.
+fn merged(groups: &[Option<usize>], j: usize, i: usize) -> bool {
+    matches!(
+        (groups.get(j).copied().flatten(), groups.get(i).copied().flatten()),
+        (Some(a), Some(b)) if a == b
+    )
+}
+
 /// The rows' offsets as [`native_offsets`] places them, but two rows of
 /// cells edge to edge, across a gap that a statement pins at 0 (`pinned`,
 /// by gap, bottom up; none where it holds no more), where they abut
@@ -833,19 +848,41 @@ pub fn native_offsets(
 /// metal exported there; across a gap that a lowering may widen, they
 /// would stand apart by less than the rules ask, which that promise
 /// doesn't hold, so they keep the rules between their shapes there, as
-/// they do anywhere else. Two passive rows across a gap that `merged`
-/// marks (by gap, bottom up; none where it holds no more), of one
-/// `exclude_fill`, keep no space between their fill exclusions, which the
-/// layout merges over the gap between them, as cells of one keep none
-/// (`Cells::fills`).
+/// they do anywhere else. Two passive rows of one `exclude_fill` (`groups`,
+/// each row's group by index, bottom up; none where it holds no more),
+/// neighbours or not, keep no space between their fill exclusions, which
+/// the layout merges over what stands between them, as cells of one keep
+/// none (`Cells::fills`).
 pub fn native_offsets_abutting(
     tech: &Tech,
     least_rows: LeastRows,
     built: &[Stacked],
     gaps: &[i64],
     pinned: &[bool],
-    merged: &[bool],
+    groups: &[Option<usize>],
 ) -> Result<(Vec<i64>, Vec<bool>)> {
+    let found = stacked(tech, least_rows, built, gaps, pinned, groups)?;
+    Ok((found.offsets, found.abutted))
+}
+
+/// The rows as [`native_offsets_abutting`] stacks them: their offsets,
+/// which gaps abut, and whether a bound beyond a row's neighbour that a
+/// passive row keeps ([`beyond_passives`]) raised a row above where its
+/// neighbour's gap and the rest would put it.
+struct Stacking {
+    offsets: Vec<i64>,
+    abutted: Vec<bool>,
+    beyond: bool,
+}
+
+fn stacked(
+    tech: &Tech,
+    least_rows: LeastRows,
+    built: &[Stacked],
+    gaps: &[i64],
+    pinned: &[bool],
+    groups: &[Option<usize>],
+) -> Result<Stacking> {
     if gaps.len() as i128 != built.len() as i128 - 1 {
         return Err(Error::value(
             "one gap is required between each pair of native rows",
@@ -864,6 +901,7 @@ pub fn native_offsets_abutting(
         None
     };
     let mut abutted = Vec::with_capacity(gaps.len());
+    let mut beyond = false;
     for i in 1..built.len() {
         let (a, b) = (&built[i - 1], &built[i]);
         let wide = i128::from;
@@ -931,7 +969,7 @@ pub fn native_offsets_abutting(
                 gap = gap.max(cells).max(tap_array_gap(tech, of(a), of(b))?);
             }
             _ => {
-                let fills = merged.get(i - 1).copied().unwrap_or(false);
+                let fills = merged(groups, i - 1, i);
                 let passive = passive_gap(tech, of(a), of(b), fills)?;
                 gap = gap.max(passive).max(tap_array_gap(tech, of(a), of(b))?);
             }
@@ -949,6 +987,12 @@ pub fn native_offsets_abutting(
             let bottom = top + tech.space("nwell", None)? + well_reach(tech, b)?;
             offset = offset.max(bottom - b.active.y0);
         }
+        if let Some(least) = beyond_passives(tech, built, &offsets, groups)?
+            && least > offset
+        {
+            offset = least;
+            beyond = true;
+        }
         let mut offset = tech.snap_up(offset)?;
         if built[..=i].iter().any(|r| matches!(r, Stacked::Cells(_))) {
             offset = faced(
@@ -964,7 +1008,51 @@ pub fn native_offsets_abutting(
         reached(wide(offset) + wide(top(of(b))?), "a row's top")?;
         offsets.push(offset);
     }
-    Ok((offsets, abutted))
+    Ok(Stacking {
+        offsets,
+        abutted,
+        beyond,
+    })
+}
+
+/// The least offset of row `i` of `built` (bottom up, `offsets` those of
+/// the rows below it) that each row below its neighbour holds it to where
+/// one of the two is a passive row and no row of cells stands from one to
+/// the other ([`faced`] keeps those): as near as a passive row stands to
+/// its neighbour ([`passive_gap`]: the rules between their shapes, but the
+/// fill exclusions' space where one `exclude_fill` names both, `groups`; a
+/// MIM capacitor's top plates off the layers that they must not straddle;
+/// and each drawing's clearance), as a thin row between them, a tap row
+/// that shares no layer and no rule with either, leaves them as near each
+/// other as its height: two gf180mcuD MIM capacitors across a substrate
+/// tie, 0.38 um apart, under MIMTM.1's 1.2 um and DE.4's 20 um between
+/// their NDMY; none where no such row stands below. The lowering keeps it
+/// as [`least_apart`] says.
+fn beyond_passives(
+    tech: &Tech,
+    built: &[Stacked],
+    offsets: &[i64],
+    groups: &[Option<usize>],
+) -> Result<Option<i64>> {
+    let i = offsets.len();
+    let passive = |r: &Stacked| matches!(r, Stacked::Drawing(_));
+    let cells = |r: &Stacked| matches!(r, Stacked::Cells(_));
+    let b = of(&built[i]);
+    let wide = i128::from;
+    let mut found: Option<i64> = None;
+    for j in 0..i.saturating_sub(1) {
+        if !(passive(&built[j]) || passive(&built[i])) || built[j..=i].iter().any(cells) {
+            continue;
+        }
+        let a = of(&built[j]);
+        let gap = passive_gap(tech, a, b, merged(groups, j, i))?;
+        let least = reached(
+            wide(offsets[j]) + wide(top(a)?) + wide(gap) - wide(bottom(b)?),
+            "a row",
+        )?;
+        found = Some(found.map_or(least, |f| f.max(least)));
+    }
+    Ok(found)
 }
 
 /// Whether rows of cells `lower` and `upper` above it, edge to edge,
@@ -1143,42 +1231,57 @@ fn raised_shapes(shapes: &[Shape], dy: i64) -> Vec<Shape> {
 /// stands at least, which the lowering keeps of each gap as it widens them
 /// (placed.proto's `Rows.least`): as [`native_offsets`] places them with
 /// no gap asked for; but where a row keeps the rules from a row beyond its
-/// neighbour ([`beyond_neighbours`]), or two rows of cells abut, edge to
-/// edge (`abutted`, by gap, bottom up, as [`native_offsets_abutting`]
-/// gives it), each gap as placed (`placed`, the rows' offsets where they
-/// stand, bottom up): an abutting gap is pinned at 0, which the rules
-/// between the two rows' shapes, kept with no gap asked for, would charge. A bound between two rows
-/// that aren't neighbours bounds a sum of gaps, which no least of one gap
-/// holds: the stacking, placing each row as low as it can, folds it into
-/// the gap below the upper row, which a meet may pin at 0 where a gap
+/// neighbour, a row of cells among three rows or more
+/// ([`beyond_neighbours`]) or a passive row's bound beyond its neighbour
+/// that raises a row where the rows stand with no gap asked for
+/// ([`beyond_passives`]), or where two rows of cells abut, edge to edge
+/// (`abutted`, by gap, bottom up, as [`native_offsets_abutting`] gives it),
+/// each gap as placed (`placed`, the rows' offsets where they stand, bottom
+/// up): an abutting gap is pinned at 0, which the rules between the two
+/// rows' shapes, kept with no gap asked for, would charge. A bound between
+/// two rows that aren't neighbours bounds a sum of gaps, which no least of
+/// one gap holds: the stacking, placing each row as low as it can, folds it
+/// into the gap below the upper row, which a meet may pin at 0 where a gap
 /// further down holds it, as a gap stated wider below the middle of three
 /// rows does; and a least of each gap with no gap asked for lets the gaps
 /// trade, one narrowed as another widens, where only their sum held the
 /// bound. As placed, every bound held, and a lowering that never narrows a
 /// gap below these keeps every sum at least as placed: more than the rules
-/// ask where the rows could trade gaps, never less.
+/// ask where the rows could trade gaps, never less. A passive row's bound
+/// that raises no row with no gap asked for holds wherever each gap is at
+/// least its least, as the sum of the leasts between its two rows reaches
+/// it: then each least is as it was before passive rows kept any bound
+/// beyond their neighbours, so that a lowering of rows whose neighbours
+/// held every such bound reads the same rows. `groups` are the rows'
+/// `exclude_fill` groups, as [`native_offsets_abutting`] takes them.
 pub fn least_apart(
     tech: &Tech,
     least_rows: LeastRows,
     built: &[Stacked],
     placed: &[i64],
     abutted: &[bool],
-    merged: &[bool],
+    groups: &[Option<usize>],
 ) -> Result<Vec<i64>> {
+    let as_placed = || placed.windows(2).map(|w| w[1] - w[0]).collect();
     if beyond_neighbours(built) || abutted.contains(&true) {
-        return Ok(placed.windows(2).map(|w| w[1] - w[0]).collect());
+        return Ok(as_placed());
     }
     // As Python's `(0,) * (len(built) - 1)`: no gap for no rows, which
     // native_offsets refuses.
     let gaps = vec![0; built.len().saturating_sub(1)];
-    let offsets = native_offsets_abutting(tech, least_rows, built, &gaps, &[], merged)?.0;
-    Ok(offsets.windows(2).map(|w| w[1] - w[0]).collect())
+    let found = stacked(tech, least_rows, built, &gaps, &[], groups)?;
+    if found.beyond {
+        return Ok(as_placed());
+    }
+    Ok(found.offsets.windows(2).map(|w| w[1] - w[0]).collect())
 }
 
 /// Whether a row of `built` keeps the rules from a row beyond its
-/// neighbour ([`faced`]): a row of cells among three rows or more, as a
-/// row keeps them from every row below from which a row of cells may leave
-/// it nearer than its neighbour.
+/// neighbour ([`faced`]) whatever their places: a row of cells among three
+/// rows or more, as a row keeps them from every row below from which a row
+/// of cells may leave it nearer than its neighbour. A passive row's bounds
+/// beyond its neighbour ([`beyond_passives`]) are kept by the gaps as
+/// placed only where one raises a row ([`least_apart`]).
 pub fn beyond_neighbours(built: &[Stacked]) -> bool {
     built.len() >= 3 && built.iter().any(|r| matches!(r, Stacked::Cells(_)))
 }

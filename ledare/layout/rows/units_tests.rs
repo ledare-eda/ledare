@@ -686,3 +686,110 @@ fn rows_of_one_exclude_fill_keep_no_space_between_their_fill_exclusions() {
         [merged.rows[0].offset - merged.rows[1].offset]
     );
 }
+
+/// A row of a capacitor, `name`, of the schematic's `capacitor`, its
+/// bottom plate's cuts on the right.
+fn capacitor_row(name: &str, capacitor: &str) -> Native {
+    Native::Capacitors(Capacitors {
+        names: vec![capacitor.into()],
+        name: Value::from(name),
+        contacts: Value::from("right"),
+        turned: Vec::new(),
+        source: Some("pair.stk:3".into()),
+    })
+}
+
+/// The space between `found`'s rects on `layer` that stand below its row
+/// `between`'s envelope and those above it, nearest each other.
+fn across(found: &Placement, layer: &str, between: usize) -> i64 {
+    let middle = found.rows[between].envelope;
+    let on = || {
+        found
+            .shapes
+            .iter()
+            .filter(|s| s.layer == layer)
+            .map(|s| s.rect)
+    };
+    let below = on().filter(|r| r.y1 <= middle.y1).map(|r| r.y1).max();
+    let above = on().filter(|r| r.y0 >= middle.y0).map(|r| r.y0).min();
+    above.expect("a shape above") - below.expect("a shape below")
+}
+
+/// The gaps between `found`'s rows' offsets, top down, as its `least`
+/// lists them.
+fn as_placed(found: &Placement) -> Vec<i64> {
+    found
+        .rows
+        .windows(2)
+        .map(|w| w[0].offset - w[1].offset)
+        .collect()
+}
+
+#[test]
+fn rows_of_a_capacitor_across_a_tie_keep_their_rules_from_each_other() {
+    // Two rows of a capacitor about a substrate tie, as
+    // proposals/capacitor_pairs.md draws a pair about the rail on its
+    // frame's axis: the tie shares no layer and no rule with them, and its
+    // neighbours' gaps alone left the capacitors as near each other as its
+    // height, 0.38 um on gf180mcuD and 0.32 um on sky130A, under the
+    // plates' 1.2 um (MIMTM.1; capm.2a, capm.2b, m3.3cd) and, on gf180mcuD,
+    // DE.4's 20 um between their NDMY, which `finish` refused. The upper
+    // keeps from the lower what it keeps from a neighbour: the plates'
+    // space, and the fill exclusion's but where one `exclude_fill` names
+    // both; and the lowering keeps each gap at least as placed.
+    let group = vec!["C1".to_string(), "C2".to_string()];
+    for pdk in PDKS {
+        let tech = tech(pdk);
+        let rules = tech.pdk().layout.capacitors[0].clone();
+        let fill = tech.pdk().layout.fill_exclusion.clone();
+        let rows = [
+            capacitor_row("c1", "C1"),
+            tap("tie", "vss"),
+            capacitor_row("c2", "C2"),
+        ];
+        let alone = placed_grouped(pdk, &rows, &[]).expect("placed");
+        let merged = placed_grouped(pdk, &rows, std::slice::from_ref(&group)).expect("placed");
+        assert_eq!(across(&merged, &rules.bottom, 1), rules.space_nm, "{pdk}");
+        if fill.is_empty() {
+            assert_eq!(across(&alone, &rules.bottom, 1), rules.space_nm, "{pdk}");
+        } else {
+            let space = tech.space(&fill, None).expect("the exclusion's space");
+            assert_eq!(across(&alone, &fill, 1), space, "{pdk}");
+        }
+        for found in [&alone, &merged] {
+            assert_eq!(found.least, as_placed(found), "{pdk}");
+        }
+    }
+}
+
+#[test]
+fn rows_of_units_across_a_tie_keep_their_rules_from_each_other() {
+    // Two rows of units across a tie, alike: on gf180mcuD each unit's NDMY
+    // stands 20 um from the other row's, unless one `exclude_fill` names
+    // both rows' capacitors, and then their boxes, the upper's legs among
+    // them, stand the plates' space apart, as on sky130A.
+    let group = vec!["C1".to_string(), "C2".to_string()];
+    for pdk in PDKS {
+        let tech = tech(pdk);
+        let rules = tech.pdk().layout.capacitors[0].clone();
+        let fill = tech.pdk().layout.fill_exclusion.clone();
+        let rows = [
+            Native::CapacitorUnits(units("upper", "C1 C1", "down", &[])),
+            tap("tie", "vss"),
+            Native::CapacitorUnits(units("lower", "C2 C2", "down", &[])),
+        ];
+        let apart = |found: &Placement| found.rows[0].envelope.y0 - found.rows[2].envelope.y1;
+        let alone = placed_grouped(pdk, &rows, &[]).expect("placed");
+        let merged = placed_grouped(pdk, &rows, std::slice::from_ref(&group)).expect("placed");
+        assert_eq!(apart(&merged), rules.space_nm, "{pdk}");
+        if fill.is_empty() {
+            assert_eq!(apart(&alone), rules.space_nm, "{pdk}");
+        } else {
+            let space = tech.space(&fill, None).expect("the exclusion's space");
+            assert_eq!(across(&alone, &fill, 1), space, "{pdk}");
+        }
+        for found in [&alone, &merged] {
+            assert_eq!(found.least, as_placed(found), "{pdk}");
+        }
+    }
+}

@@ -1949,6 +1949,261 @@ fn bounds_beyond_neighbours_hold_where_the_lowering_moves_the_rows() {
     );
 }
 
+/// A MIM capacitor's drawing on `tech`, as the device library draws one
+/// but for its cuts: its bottom plate 3.2 um square from y = 0, which is
+/// its box, under the PDK's fill exclusion where it draws one (gf180mcuD's
+/// NDMY, as over every bottom plate), and a top plate 2 um square 0.6 um
+/// inside it; its clearance the plate's space from other metal of its
+/// layer.
+fn mim(tech: &Tech) -> Stacked {
+    let rules = &tech.pdk().layout.capacitors[0];
+    let bottom = r(-1600, 0, 1600, 3200);
+    let mut shapes = vec![
+        Shape::new(&rules.bottom, bottom, "b"),
+        Shape::new(&rules.plate, r(-1000, 600, 1000, 2600), "a"),
+    ];
+    let fill = &tech.pdk().layout.fill_exclusion;
+    if !fill.is_empty() {
+        shapes.push(Shape::new(fill, bottom, ""));
+    }
+    Stacked::Drawing(Drawing {
+        shapes,
+        terminals: Vec::new(),
+        turnable: true,
+        clearance: rules.space_nm,
+    })
+}
+
+/// A resistor's drawing, of poly 0.4 um tall alone, which every shape of
+/// another row keeps its clearance, 0.7 um, from.
+fn thin_resistor() -> Stacked {
+    Stacked::Drawing(Drawing {
+        shapes: vec![Shape::new("poly", r(-1600, 0, 1600, 400), "")],
+        terminals: Vec::new(),
+        turnable: true,
+        clearance: 700,
+    })
+}
+
+/// A substrate tie `height` nm tall, its diffusion's: a row of taps of no
+/// shape of its own, its p+ implant reaching past it, which shares no layer
+/// and no rule with a MIM capacitor's.
+fn tie(height: i64) -> Stacked {
+    Stacked::Row(bare("ptap", r(-2000, 0, 2000, height)))
+}
+
+/// How far apart two of [`mim`]'s bottom plates stand on `tech`, one above
+/// the other: the plate's space from other metal of its layer, and where
+/// the PDK draws a fill exclusion over each and no `exclude_fill` names
+/// both (`merged`), the exclusion's space (gf180mcuD's DE.4, 20 um).
+fn plates_apart(tech: &Tech, merged: bool) -> i64 {
+    let rules = &tech.pdk().layout.capacitors[0];
+    let fill = &tech.pdk().layout.fill_exclusion;
+    if merged || fill.is_empty() {
+        return rules.space_nm;
+    }
+    rules
+        .space_nm
+        .max(tech.space(fill, None).expect("the fill exclusion's space"))
+}
+
+/// `built` placed bottom up with `gaps`, each row's `exclude_fill` group
+/// `groups`.
+fn grouped(tech: &Tech, built: &[Stacked], gaps: &[i64], groups: &[Option<usize>]) -> Vec<i64> {
+    native_offsets_abutting(tech, LeastRows::default(), built, gaps, &[], groups)
+        .expect("placed")
+        .0
+}
+
+/// The gaps between `offsets`, bottom up.
+fn apart(offsets: &[i64]) -> Vec<i64> {
+    offsets.windows(2).map(|w| w[1] - w[0]).collect()
+}
+
+/// The gaps between the envelopes of `built`'s rows where each stands
+/// `least` above the one below it, as a lowering takes them, bottom up.
+fn gaps_at(built: &[Stacked], least: &[i64]) -> Vec<i64> {
+    least
+        .iter()
+        .enumerate()
+        .map(|(k, l)| {
+            l - top(of(&built[k])).expect("a top") + bottom(of(&built[k + 1])).expect("a bottom")
+        })
+        .collect()
+}
+
+#[test]
+fn two_capacitors_keep_their_rules_across_a_thin_row_between_them() {
+    // Two MIM capacitors one above the other, a substrate tie 0.3 um tall
+    // between them, which shares no layer and no rule with them, as
+    // capacitor_pairs.md's pair stands about a rail on its frame's axis:
+    // its neighbours' gaps alone left them as near each other as its height
+    // (0.38 um on gf180mcuD, 0.32 um on sky130A, as Stick draws them), under
+    // the plates' 1.2 um (MIMTM.1; capm.2a, capm.2b and m3.3cd) and, on
+    // gf180mcuD, the 20 um between their NDMY (DE.4). The upper keeps from
+    // the lower what it keeps from a neighbour: the plates' space, and the
+    // fill exclusion's but where one `exclude_fill` names both.
+    for pdk in PDKS {
+        let tech = tech(pdk);
+        let built = [mim(&tech), tie(300), mim(&tech)];
+        let near = |groups: &[Option<usize>]| {
+            let found = grouped(&tech, &built, &[0, 0], groups);
+            // The tie stands on the lower capacitor as it does alone.
+            assert_eq!(
+                found[1],
+                grouped(&tech, &built[..2], &[0], &groups[..2])[1],
+                "{pdk}"
+            );
+            // Its neighbour's gap alone would leave the upper nearer.
+            let neighbour = found[1] + grouped(&tech, &built[1..], &[0], &groups[1..])[1];
+            assert!(neighbour - 3200 < 1000, "{pdk}: {neighbour}");
+            found[2] - 3200
+        };
+        assert_eq!(
+            near(&[None, None, None]),
+            plates_apart(&tech, false),
+            "{pdk}"
+        );
+        // Of one `exclude_fill`, merged, the plates' space alone.
+        assert_eq!(
+            near(&[Some(0), None, Some(0)]),
+            plates_apart(&tech, true),
+            "{pdk}"
+        );
+        // Of two, apart.
+        assert_eq!(
+            near(&[Some(0), None, Some(1)]),
+            plates_apart(&tech, false),
+            "{pdk}"
+        );
+    }
+}
+
+#[test]
+fn a_bound_beyond_a_passive_rows_neighbour_holds_where_the_lowering_moves_the_rows() {
+    // The two capacitors across the tie above, of one `exclude_fill` where
+    // the PDK draws a fill exclusion. The bound between them, which no
+    // neighbour's gap holds, bounds the sum of the two gaps: with no gap
+    // asked for it is folded into the upper gap; with the lower gap stated
+    // 2 um wide the upper stands on the tie, which holds it. Each least is
+    // as placed, so that the stated gap's lowering may not narrow the upper
+    // gap to the folded one's charge, and every sum holds the bound.
+    for pdk in PDKS {
+        let tech = tech(pdk);
+        let least_rows = LeastRows::default();
+        let built = [mim(&tech), tie(300), mim(&tech)];
+        let groups = [Some(0), None, Some(0)];
+        assert!(!beyond_neighbours(&built));
+        let folded = grouped(&tech, &built, &[0, 0], &groups);
+        let placed = grouped(&tech, &built, &[2000, 0], &groups);
+        // The upper on the tie, as it stands on it alone.
+        assert_eq!(
+            placed[2] - placed[1],
+            grouped(&tech, &built[1..], &[0], &groups[1..])[1],
+            "{pdk}"
+        );
+        let least =
+            least_apart(&tech, least_rows, &built, &placed, &[], &groups).expect("the least");
+        assert_eq!(least, apart(&placed), "{pdk}");
+        assert!(least[1] < apart(&folded)[1], "{pdk}: {least:?} {folded:?}");
+        assert!(
+            least[0] + least[1] - 3200 >= plates_apart(&tech, true),
+            "{pdk}"
+        );
+        // Placed again at the least, the rows stand where those gaps put
+        // them; and with no gap asked for, the least is the gaps as folded.
+        assert_eq!(
+            grouped(&tech, &built, &gaps_at(&built, &least), &groups),
+            placed,
+            "{pdk}"
+        );
+        assert_eq!(
+            least_apart(&tech, least_rows, &built, &folded, &[], &groups),
+            Ok(apart(&folded)),
+            "{pdk}"
+        );
+        // A tie taller than the plates' space holds the bound by the
+        // neighbours' gaps alone, wherever the gaps widen: each least is
+        // then as with no gap asked for, as before, not as placed.
+        let tall = [mim(&tech), tie(3000), mim(&tech)];
+        let least_alone = apart(&grouped(&tech, &tall, &[0, 0], &groups));
+        let placed = grouped(&tech, &tall, &[500, 0], &groups);
+        assert_ne!(apart(&placed), least_alone, "{pdk}");
+        assert_eq!(
+            least_apart(&tech, least_rows, &tall, &placed, &[], &groups),
+            Ok(least_alone),
+            "{pdk}"
+        );
+    }
+}
+
+#[test]
+fn a_resistor_keeps_its_clearance_from_a_capacitor_across_a_tie_by_the_tie_alone() {
+    // A row of resistors keeps its clearance from every shape of the tie
+    // beside it, so a capacitor beyond the tie, either way round, stands
+    // further from it than the resistor's clearance and the rules between
+    // the two ask: the bound beyond the neighbour holds by the neighbours'
+    // gaps, raises nothing, and each least is as with no gap asked for.
+    for pdk in PDKS {
+        let tech = tech(pdk);
+        for built in [
+            [thin_resistor(), tie(300), mim(&tech)],
+            [mim(&tech), tie(300), thin_resistor()],
+        ] {
+            let found = grouped(&tech, &built, &[0, 0], &[]);
+            assert_eq!(
+                found[2] - found[1],
+                grouped(&tech, &built[1..], &[0], &[])[1],
+                "{pdk}"
+            );
+            let placed = grouped(&tech, &built, &[1000, 0], &[]);
+            assert_ne!(apart(&placed), apart(&found), "{pdk}");
+            assert_eq!(
+                least_apart(&tech, LeastRows::default(), &built, &placed, &[], &[]),
+                Ok(apart(&found)),
+                "{pdk}"
+            );
+        }
+    }
+}
+
+#[test]
+fn three_passive_rows_keep_a_fill_exclusions_space_across_the_middle() {
+    // Two capacitors with a thin row of resistors between them: the
+    // resistor's clearance holds them 1.8 um apart, more than their plates'
+    // space, but on gf180mcuD less than the 20 um between their NDMY, which
+    // they keep unless one `exclude_fill` names both, as across a tie.
+    for pdk in PDKS {
+        let tech = tech(pdk);
+        let built = [mim(&tech), thin_resistor(), mim(&tech)];
+        let neighbours = |groups: &[Option<usize>]| {
+            let lower = grouped(&tech, &built[..2], &[0], &groups[..2])[1];
+            lower + grouped(&tech, &built[1..], &[0], &groups[1..])[1]
+        };
+        for (groups, merged) in [
+            ([None, None, None], false),
+            ([Some(0), None, Some(0)], true),
+        ] {
+            let found = grouped(&tech, &built, &[0, 0], &groups);
+            let held = neighbours(&groups);
+            assert_eq!(held - 3200, 400 + 2 * 700, "{pdk}");
+            // The lower gap stated 1 um wide, more than the resistor's
+            // clearance asks: each least as placed where the bound raised
+            // the upper capacitor, else as with no gap asked for.
+            let placed = grouped(&tech, &built, &[1000, 0], &groups);
+            assert_ne!(apart(&placed), apart(&found), "{pdk}");
+            let least = least_apart(&tech, LeastRows::default(), &built, &placed, &[], &groups);
+            if plates_apart(&tech, merged) > held - 3200 {
+                assert_eq!(found[2] - 3200, plates_apart(&tech, merged), "{pdk}");
+                assert_eq!(least, Ok(apart(&placed)), "{pdk}");
+            } else {
+                assert_eq!(found[2], held, "{pdk}");
+                assert_eq!(least, Ok(apart(&found)), "{pdk}");
+            }
+        }
+    }
+}
+
 #[test]
 fn a_row_of_cells_keeps_the_rules_from_the_wells_and_implants_as_drawn() {
     // A narrow PMOS row ends a run of a wider one, and a row of cells above
