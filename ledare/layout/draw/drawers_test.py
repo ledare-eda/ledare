@@ -528,7 +528,7 @@ class DiagramDrawerTest(unittest.TestCase):
 
     def test_a_variant_that_drops_a_nested_call_draws_no_level_of_it(self) -> None:
         """A variant whose `when` drops its one call of level 2, `held`'s of
-        `single`, the closed block's (`p().open` unset), with `held` drawing
+        `single`, the block's of one finger (`p().fingers` unset), with `held` drawing
         M1 itself: drawn by the program at a depth of 2, the front end
         writes no level 2, neither its directory nor a marker in `held`'s,
         and evaluates nothing of `single`, whose `require` fails there, and
