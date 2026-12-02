@@ -20,6 +20,11 @@ and Apple Silicon macOS.
 > breaking API changes. It is not recommended for tape-out without independent
 > verification.
 
+## Getting started
+
+To start using Ledare in your own project, follow the quick-start guide in
+[project_template/README.md](project_template/README.md).
+
 ## Architecture: the Block
 
 The atomic unit of Ledare is the **block**—an amplifier, comparator, current
@@ -29,35 +34,38 @@ separation of responsibilities:
 
 | Part | Format | Responsibility |
 | -- | -- | -- |
-| **Schematic** | `.schi` or `.schi.star` | Circuit topology, parameterized sizing formulas, and explicit design intent (symmetry, matching, coupling, aging) |
-| **Parameters & requirements** | `.txtpb` (per PDK) | Design choices (sizes, finger counts) kept separate from fixed pass/fail requirements and operating conditions |
-| **Test bench & spec** | `.bench`, `.spec` | Declared SPICE simulations and assertions with measured margins, run identically pre- and post-layout |
-| **Layout** | `.stk` or `.stk.star` | Device rows, matching structure, and relative routing constraints, lowered to PDK-legal GDS |
+| **Schematic** | [Drawn schematic](docs/schematic_format.md) or [procedural script](docs/schematic_scripts.md) | Circuit topology, parameterized sizing formulas, and explicit [design intent](docs/intents.md) (symmetry, matching, coupling, aging) |
+| **Parameters & requirements** | [Protobuf text](docs/writing_a_block.md#parameters) (per PDK) | Parameterize a block like a PCell (device sizes, finger counts) separately from the fixed requirements and operating conditions that judge it |
+| **Test bench & spec** | [Bench and spec data](docs/bench_format.md) | Test benches define how to measure circuit behavior in SPICE (gain, bandwidth, settling, offset); specs check those measurements against the block's requirements, both before and after layout |
+| **Layout** | [Stick diagram](docs/stick_format.md) or [procedural layout](docs/procedural_layouts.md) | Device rows, matching structure, and relative routing constraints, compiled into PDK-legal GDS |
 
 Because every part is declarative, pure, and version-controlled, a single Bazel
-command builds the circuit, lowers its layout, extracts parasitics, and verifies
-every claim—producing diffs you can review and cached results you can reproduce
-across machines.
+command builds the circuit, compiles its layout, extracts parasitics, and
+verifies every claim—producing diffs you can review and cached results you can
+reproduce across machines.
 
-![Interactive schematic and intent view of miller_ota on sky130A](docs/images/miller_ota_schematic.png)
+<img src="docs/images/miller_ota_schematic.png" alt="Interactive schematic and intent view of miller_ota on sky130A" width="728">
 
 *Interactive HTML schematic view of [`blocks/miller_ota`](blocks/miller_ota) on
-`sky130A`, inspecting a declared `precise_match(["M1", "M2"])` intent alongside
-its rationale.*
+`sky130A`, inspecting a declared
+[`precise_match(["M1", "M2"])`](docs/intents.md#matching-helpers-and-overrides)
+intent alongside its rationale.*
 
 ## Layouts as constrained stick diagrams
 
 Manually drawing raw GDS polygons is painful for both engineers and agents
 because dozens of implicit design tradeoffs are baked into every coordinate.
-Ledare instead expresses layouts in a stick-diagram language (`.stk`, or
-procedural Starlark `.stk.star`) that captures logical topology and relative
-constraints—device rows, interdigitation and common-centroid patterns, column
-and track ordering, wire widths, and layout techniques. A constraint solver
-lowers that representation into PDK-legal mask geometry.
+Ledare instead expresses layouts in a stick-diagram language—either as a plain
+[stick diagram](docs/stick_format.md) (`.stk`), suited to most blocks, or as a
+[procedural layout](docs/procedural_layouts.md) (`.stk.star`) for parameterized
+structures like arrays—that captures logical topology and relative constraints:
+device rows, interdigitation and common-centroid patterns, column and track
+ordering, wire widths, and layout techniques. A constraint solver compiles that
+representation into PDK-legal mask geometry.
 
-| Logical stick diagram | Lowered physical mask |
+| Logical stick diagram | Compiled physical mask |
 | -- | -- |
-| ![Logical stick-diagram layout of miller_ota on sky130A](docs/images/miller_ota_layout_logical.png) | ![Lowered physical mask layout of miller_ota on sky130A](docs/images/miller_ota_layout_mask.png) |
+| ![Logical stick-diagram layout of miller_ota on sky130A](docs/images/miller_ota_layout_logical.png) | ![Compiled physical mask layout of miller_ota on sky130A](docs/images/miller_ota_layout_mask.png) |
 
 *The same `miller_ota` layout shown in Ledare's HTML viewer: logical topology
 and constraints on the left, solver-generated `sky130A` mask geometry on the
@@ -80,20 +88,24 @@ loop automatically:
   rather than silently ignored, and unfinished blocks cannot be composed into
   parent blocks.
 
-![Post-layout specification and Monte Carlo view of miller_ota on sky130A](docs/images/miller_ota_spec.png)
+| Qualification (spec) view | Sign-off view |
+| -- | -- |
+| ![Post-layout specification and Monte Carlo view of miller_ota on sky130A](docs/images/miller_ota_spec.png) | ![Sign-off view of miller_ota on sky130A](docs/images/miller_ota_signoff.png) |
 
-*Qualification view of `miller_ota` comparing pre- and post-layout margins
-across PVT conditions, with the Monte Carlo offset distribution expanded.*
-
-<!-- Sign-off HTML view screenshot to be added once regenerated. -->
+*Qualification view of `miller_ota` on `sky130A` (left, comparing pre- and
+post-layout margins across PVT conditions with the Monte Carlo offset
+distribution expanded) alongside its sign-off view (right, summarizing physical,
+electrical, and intent-verification checks).*
 
 ## Engineers and coding agents
 
-Ledare is intended for engineers designing real analog circuits *with* coding
-agents—not analog "vibe-coding." Explicit specs, declared intents, and
-reproducible end-to-end verification give agents an objective score to iterate
-against rather than guessing in the dark, while engineers set requirements,
-review diffs, and inspect results.
+Ledare is intended for engineers designing real analog circuits with the help of
+coding agents. Explicit specs, declared intents, and reproducible end-to-end
+verification give agents an objective score to iterate against, while engineers
+set requirements, review diffs, and inspect results. Together, this makes
+non-trivial iterations fast—it becomes practical to explore topology variations
+and take them all the way through layout, extraction, and sign-off in a tight
+loop.
 
 Today Ledare is code-first. Editing rich layout constraint files by hand is
 tedious for humans, while coding agents reason well about this logical topology,
@@ -102,11 +114,6 @@ Ledare's interactive HTML viewers (schematic, logical and mask layout,
 parameters, spec, and sign-off) make those designs easy for humans to inspect
 and review; a dedicated GUI IDE for interactive human editing is a long-term
 goal.
-
-## Getting started
-
-To start using Ledare in your own project, follow the quick-start guide in
-[project_template/README.md](project_template/README.md).
 
 ## Exploring this repository
 
