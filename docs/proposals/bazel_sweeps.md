@@ -257,19 +257,24 @@ file, as an optimizer writes its next population.
 
 For each variant, a variant of the block, as `ledare_values` and
 `ledare_variant` make one:
-`ledare_values(name = "values_<sweep>_<variant>", block, kind = "parameters", values = {pdk: json.encode(...)})`
+`ledare_values(name = "values_<sweep>_<variant>", block = block, kind = "parameters", values = {pdk: json.encode(...)})`
 writes the variant's values to a file, which
-`ledare_variant(name = "<sweep>_<variant>", block, parameters_files = {pdk: ":values_<sweep>_<variant>_" + pdk}, ...)`
+`ledare_variant(name = "<sweep>_<variant>", block = block, parameters_files = {pdk: ":values_<sweep>_<variant>_" + pdk}, ...)`
 names (proposals/symbolic_block_macros.md, step 2, which took the dicts from the
-block macros), and which makes the variant's parameters and requirements on the
-PDK, its block forwarded with them, and every check of the block at it
-(`_block_checks` in ledare/ledare.bzl): the schematic's circuit, the layout,
-fill, DRC, LVS, extraction, the spec checks' pools and reports before and after
-layout, every sign-off pool and report, the tables' and views' targets. In the
-prototype, one variant of the inverter declares about 155 targets, 27 of them
-tests; a table of 200 variants configures about 37 a variant. A child variant,
-where a variant changes a child, is another variant of the child, in the same
-package.
+block macros). The public `ledare_values` checks what a variant states as a
+variant's merge does, so that outside the block's package it refuses a field
+that the block doesn't expose (ledare/values.bzl), before the variant's merge
+could let a sweep's variant set it ([Running it](#running-it)): the sweep's own,
+private, construction carries the sweep's authorized exposure into the values'
+writer, as it does into the merge, rather than calling it as shown. The variant
+makes its parameters and requirements on the PDK, its block forwarded with them,
+and every check of the block at it (`_block_checks` in ledare/ledare.bzl): the
+schematic's circuit, the layout, fill, DRC, LVS, extraction, the spec checks'
+pools and reports before and after layout, every sign-off pool and report, the
+tables' and views' targets. In the prototype, one variant of the inverter
+declares about 155 targets, 27 of them tests; a table of 200 variants configures
+about 37 a variant. A child variant, where a variant changes a child, is another
+variant of the child, in the same package.
 
 A sweep's variant is a sweep's by its `sweep`, the label of the `ledare_sweep`
 that made it, which does three things, wherever the package is:
