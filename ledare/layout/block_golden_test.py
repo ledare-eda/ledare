@@ -754,6 +754,62 @@ class HandedOverTest(unittest.TestCase):
             ],
         )
 
+    def test_a_later_repository_cant_undo_the_macros(self) -> None:
+        # Given empty, it would name the main repository; given twice, a
+        # later one would override the one that the macro gave, as
+        # golden/block_golden.rs refuses either.
+        for more, words in [
+            (["--repository="], "--repository is empty"),
+            (["--repository=other+", "--repository="], "--repository is given twice"),
+            (
+                ["--repository=other+", "--repository=elsewhere+"],
+                "--repository is given twice",
+            ),
+        ]:
+            with (
+                contextlib.redirect_stderr(io.StringIO()) as printed,
+                self.assertRaises(SystemExit) as stopped,
+            ):
+                block_golden.parser().parse_args(
+                    ["--source=s", "--target=//p:t", "--update", *more]
+                )
+            self.assertEqual(stopped.exception.code, 2, more)
+            self.assertIn(f"error: {words}", printed.getvalue(), more)
+
+    def test_the_drawing_main_refuses_before_it_resolves_the_layout(self) -> None:
+        # The standalone golden test, which draws in its process: refused
+        # before its layout is resolved, its parameters read or anything is
+        # drawn.
+        with (
+            mock.patch.object(
+                block_golden.references,
+                "resolve",
+                side_effect=AssertionError("the layout resolved"),
+            ),
+            mock.patch.object(
+                block_golden, "_runfile", side_effect=AssertionError("a file read")
+            ),
+            contextlib.redirect_stdout(io.StringIO()) as printed,
+            self.assertRaises(SystemExit) as stopped,
+        ):
+            block_golden.main(
+                [
+                    "--source=cell/t.txtpb",
+                    "--target=@@other+//cell:t",
+                    "--repository=other+",
+                    "--layout=stick:cell",
+                    "--parameters-file=gf180mcuD=other+/cell/p.binpb",
+                    "--update",
+                ]
+            )
+        self.assertEqual(stopped.exception.code, 2)
+        self.assertEqual(
+            printed.getvalue(),
+            "--update writes cell/t.txtpb into the workspace that bazel run runs in, "
+            "but @@other+//cell:t is of another module, @@other+, whose sources "
+            "aren't there: update its golden file in that module's own workspace\n",
+        )
+
 
 if __name__ == "__main__":
     rest = fixture_goldens.configured(sys.argv[1:])

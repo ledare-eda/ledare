@@ -831,6 +831,17 @@ fn an_update_of_another_modules_golden_writes_nothing() {
     let content = text(&[golden(&made[0])], &update.target);
     update.update = false;
     assert_eq!(ran(&update, &made, Some(&content), &place).0, 0);
+    // A failing test says where its golden file is updated: in that
+    // module's own workspace, as --update refuses it in this one.
+    let (status, out) = ran(&update, &made, None, &place);
+    assert_eq!(status, 1);
+    assert!(
+        out.ends_with(
+            "in the workspace of @@other+, another module's, whose golden file --update \
+             refuses to write here\n"
+        ),
+        "{out}"
+    );
 }
 
 #[test]

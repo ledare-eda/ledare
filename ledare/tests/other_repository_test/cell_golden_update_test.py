@@ -5,7 +5,8 @@
 `@ledare_other_repository_fixture//cell:cell_layout_golden`, run with
 `--update` as `bazel run` runs it, in a workspace that holds a file at its
 golden file's path: it refuses, status 2, as that file isn't the block's,
-and writes nothing (ledare/layout/golden/golden.rs, `run`)."""
+and writes nothing, also where a later `--repository`, empty or another,
+would undo the macro's (ledare/layout/golden/block_golden.rs)."""
 
 from __future__ import annotations
 
@@ -41,13 +42,27 @@ class CellGoldenUpdateTest(unittest.TestCase):
             own = Path(workspace) / "cell" / "cell_layout_golden.txtpb"
             own.parent.mkdir()
             own.write_text("the root module's own\n")
-            ran = subprocess.run(
-                [program, "@" + arguments, "--update"],
-                env={**os.environ, "BUILD_WORKSPACE_DIRECTORY": workspace},
-                capture_output=True,
-                text=True,
-                check=False,
-            )
+
+            def ran_with(*more: str) -> subprocess.CompletedProcess[str]:
+                return subprocess.run(
+                    [program, "@" + arguments, "--update", *more],
+                    env={**os.environ, "BUILD_WORKSPACE_DIRECTORY": workspace},
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+
+            # A later `--repository`, empty or another, as `bazel run`'s own
+            # arguments after the macro's, can't undo the macro's: refused,
+            # and nothing written.
+            for more in ("--repository=", "--repository=elsewhere+"):
+                refused = ran_with(more)
+                self.assertEqual(refused.returncode, 2, refused.stdout + refused.stderr)
+                self.assertIn(
+                    "block_golden: error: --repository is given twice", refused.stderr
+                )
+                self.assertEqual(own.read_text(), "the root module's own\n")
+            ran = ran_with()
             self.assertEqual(ran.returncode, 2, ran.stdout + ran.stderr)
             self.assertEqual(
                 ran.stdout,

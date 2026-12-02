@@ -60,6 +60,42 @@ class OtherRepositoryTest(unittest.TestCase):
             )
             self.assertEqual(other.read_text(), "the root module's own\n")
 
+    def test_a_later_repository_cant_undo_the_macros(self) -> None:
+        # The macro gives `--repository` before the edit's own words: one
+        # among them, empty or another, is refused, rather than override
+        # it and edit the workspace's file at the block's path.
+        given = [
+            "--source=cell/cell.stk",
+            "--stick-edit=_main/stick_edit",
+            "--descriptors=_main/descriptors.binpb",
+            "--message=ledare.NoParameters",
+            "--pdks=gf180mcuD",
+            "--pdk-descriptors=_main/pdk_descriptors.binpb",
+        ]
+        for macro, more, words in [
+            ([], ["--repository="], "--repository is empty"),
+            (["--repository=other+"], ["--repository="], "--repository is given twice"),
+            (
+                ["--repository=other+"],
+                ["--repository=elsewhere+"],
+                "--repository is given twice",
+            ),
+        ]:
+            with (
+                tempfile.TemporaryDirectory(
+                    dir=os.environ.get("TEST_TMPDIR")
+                ) as workspace,
+                mock.patch.dict(os.environ, {"BUILD_WORKSPACE_DIRECTORY": workspace}),
+                mock.patch.object(edit, "_runfile", side_effect=AssertionError("read")),
+                contextlib.redirect_stderr(io.StringIO()) as printed,
+                self.assertRaises(SystemExit) as stopped,
+            ):
+                edit.main(
+                    [*given, *macro, "--in-place", "move", "t_d", "--above=t_g", *more]
+                )
+            self.assertEqual(stopped.exception.code, 2, more)
+            self.assertIn(f"error: {words}", printed.getvalue(), more)
+
 
 if __name__ == "__main__":
     unittest.main()

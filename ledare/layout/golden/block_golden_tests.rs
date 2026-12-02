@@ -53,6 +53,22 @@ fn the_arguments_are_read_strictly_as_flag_equals_value_and_update() {
     ]))
     .unwrap();
     assert_eq!(options.args.repository, "other+");
+    // Given empty, it would name no repository, as the main one's; given
+    // twice, a later one would override the macro's.
+    assert_eq!(
+        usage(&["--source=s", "--target=t", "--repository="]),
+        "--repository is empty: it names the repository of another module's block, which \
+         --update refuses"
+    );
+    assert_eq!(
+        usage(&[
+            "--source=s",
+            "--target=t",
+            "--repository=a+",
+            "--repository=a+"
+        ]),
+        "--repository is given twice"
+    );
     // Values starting with `-`, holding spaces, or empty work when attached with `=`.
     let options = parsed(strings(&[
         "--source=-1",
@@ -503,6 +519,70 @@ fn fingers_that_arent_the_circuits_fail_the_test_but_not_its_update() {
     assert_eq!(report(0, &problems, true, &mut out), 0);
     assert!(out.ends_with("The test fails until they are.\n"));
     assert_eq!(report(1, &[], false, &mut String::new()), 1);
+}
+
+#[test]
+fn another_modules_update_is_refused_before_anything_but_its_arguments_is_read() {
+    // Of another module's block, the macro gives `--repository` once, and
+    // `--update` is refused with nothing read but the file of arguments:
+    // not the SPDX notice, the golden file or the layout action's files,
+    // which the runfiles here refuse, nor written into the workspace.
+    let at = directory("other_repository");
+    let workspace = directory("other_repository_workspace");
+    std::fs::write(
+        at.join("args"),
+        "--source=cell/t.txtpb\n--target=@@other+//cell:t\n--repository=other+\n\
+         --golden=golden.txtpb\n--spdx-header=header.txt\n\
+         --drawing=gf180mcuD=d.binpb\n--cells=gf180mcuD=c.binpb\n--circuit=gf180mcuD=k.binpb\n",
+    )
+    .unwrap();
+    let read = std::cell::RefCell::new(Vec::<String>::new());
+    let only_arguments = |rlocation: &str| {
+        read.borrow_mut().push(rlocation.to_string());
+        if rlocation == "args" {
+            Ok(at.join("args"))
+        } else {
+            Err(raised("FileNotFoundError", format!("{rlocation} read")))
+        }
+    };
+    let place =
+        |name: &str| (name == "BUILD_WORKSPACE_DIRECTORY").then(|| workspace.display().to_string());
+    let mut out = String::new();
+    assert_eq!(
+        test(
+            &strings(&["@args", "--update"]),
+            &place,
+            &only_arguments,
+            &mut out
+        ),
+        Ok(2)
+    );
+    assert_eq!(
+        out,
+        "--update writes cell/t.txtpb into the workspace that bazel run runs in, but \
+         @@other+//cell:t is of another module, @@other+, whose sources aren't there: update \
+         its golden file in that module's own workspace\n"
+    );
+    assert_eq!(*read.borrow(), ["args"]);
+    assert_eq!(std::fs::read_dir(&workspace).unwrap().count(), 0);
+
+    // A later `--repository`, empty or another, can't undo the macro's.
+    for (more, words) in [
+        ("--repository=", "--repository is given twice"),
+        ("--repository=elsewhere+", "--repository is given twice"),
+    ] {
+        assert_eq!(
+            test(
+                &strings(&["@args", "--update", more]),
+                &place,
+                &only_arguments,
+                &mut String::new()
+            ),
+            Err(Stop::Usage(words.into())),
+            "{more}"
+        );
+    }
+    assert_eq!(std::fs::read_dir(&workspace).unwrap().count(), 0);
 }
 
 #[test]

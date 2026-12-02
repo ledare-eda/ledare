@@ -48,6 +48,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 from python.runfiles import runfiles
 
@@ -58,6 +59,28 @@ def _runfile(rlocation: str) -> Path:
     if located is None or not Path(located).exists():
         raise FileNotFoundError(f"{rlocation} is not in the runfiles")
     return Path(located)
+
+
+class _Repository(argparse.Action):
+    """`--repository`, of another module's block: given once, as the macro
+    gives it, and not empty, so that a later one, as an edit's argument,
+    can't name none and let the edit read and write the workspace's file."""
+
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: str | Sequence[Any] | None,
+        option_string: str | None = None,
+    ) -> None:
+        if getattr(namespace, self.dest):
+            parser.error("--repository is given twice")
+        if not values:
+            parser.error(
+                "--repository is empty: it names the repository of another "
+                "module's block, whose diagram the edit refuses"
+            )
+        setattr(namespace, self.dest, values)
 
 
 def main(argv: Sequence[str]) -> int:
@@ -72,7 +95,7 @@ def main(argv: Sequence[str]) -> int:
     ):
         parser.add_argument(flag, required=True)
     parser.add_argument("--variant", action="append", default=[])
-    parser.add_argument("--repository", default="")
+    parser.add_argument("--repository", action=_Repository, default="")
     args, edit = parser.parse_known_args(argv)
     if args.repository:
         print(

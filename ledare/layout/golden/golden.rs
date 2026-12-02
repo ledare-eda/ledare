@@ -1895,5 +1895,15 @@ pub fn run(
     }
     let _ = writeln!(out, "  {UPDATE_ALL}");
     let _ = writeln!(out, "or this one with\n  {command} -- --update");
+    // Another module's golden file is written in that module's workspace,
+    // as `--update` refuses it in this one (`other_repository`).
+    if !args.repository.is_empty() {
+        let _ = writeln!(
+            out,
+            "in the workspace of @@{}, another module's, whose golden file --update \
+             refuses to write here",
+            args.repository
+        );
+    }
     Ok(1)
 }
