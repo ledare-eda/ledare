@@ -1124,7 +1124,11 @@ def _block_layout_impl(ctx):
     if info.layout_edit:
         _edit_action(ctx, info, pdk, parameters_file, made, edited)
     _reference_netlist(ctx, drawn_circuit)
-    _fill(ctx, pdk, drawn)
+
+    # What the fill left out of each placement of a block's fill, beside the
+    # filled GDS (ledare/layout/fill/fill_removed.proto).
+    fill_removed = ctx.actions.declare_file(ctx.outputs.gds.basename.removesuffix(".gds") + "_fill_removed.binpb")
+    _fill(ctx, pdk, drawn, fill_removed)
     return [
         # In the runfiles of what has it in its `data`, as a genrule's
         # outputs are.
@@ -1136,11 +1140,14 @@ def _block_layout_impl(ctx):
         # `drawing_lines`: the manifest of the drawings' command lines, which
         # a test of a drawer's lines reads (`_drawing_lines`), and
         # `drawing_lines_files` every file of the lines.
+        # `fill_removed`: what the fill left out of each placement of a
+        # block's fill (ledare/layout/fill/fill_removed.proto), in binary.
         OutputGroupInfo(
             choices = depset(choices),
             drawing_lines = depset([lines.manifest]),
             drawing_lines_files = depset(lines.files),
             edit = depset([made.gds, made.cells, made.drawing] if info.layout_edit else []),
+            fill_removed = depset([fill_removed]),
             gds = depset([drawn, ctx.outputs.gds]),
             stick = depset(stick),
             layout_script = depset(script),
@@ -1216,8 +1223,13 @@ def _reference_netlist(ctx, drawn_circuit):
         progress_message = "Writing the netlist that LVS compares the layout of %{label} with",
     )
 
-def _fill(ctx, pdk, drawn):
-    """The action that fills the drawn layout with the PDK's fill."""
+def _fill(ctx, pdk, drawn, fill_removed):
+    """The action that fills the drawn layout with the PDK's fill.
+
+    It writes the filled GDS and, beside it, `fill_removed`: what the fill
+    left out of each placement of a block's fill under the metal that its
+    placers draw over it (ledare/layout/fill/fill_removed.proto).
+    """
     klayout = ctx.attr._klayout[DefaultInfo].files_to_run
     magic = ctx.attr._magic[DefaultInfo].files_to_run
     ctx.actions.run(
@@ -1231,9 +1243,10 @@ def _fill(ctx, pdk, drawn):
             "--klayout=" + klayout.executable.path,
             "--magic=" + magic.executable.path,
             "--gds=" + ctx.outputs.gds.path,
+            "--removed=" + fill_removed.path,
         ],
         inputs = [drawn, ctx.outputs.cells, ctx.outputs.circuit],
-        outputs = [ctx.outputs.gds],
+        outputs = [ctx.outputs.gds, fill_removed],
         use_default_shell_env = True,
         mnemonic = "LedareFill",
         progress_message = "Filling the layout of %{label} with its PDK's fill",

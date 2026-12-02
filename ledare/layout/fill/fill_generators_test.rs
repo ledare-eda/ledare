@@ -9,8 +9,15 @@
 //! its own image top to bottom; a mirrored fill keeps each boundary that it
 //! measures from either side (`FillLayer.boundaries`) where the boundary's
 //! image would hide it, and fills as before where the drawing is its own
-//! image, in two shapes or one; and a parent's fill keeps out of the blocks
-//! that it places, whose stripped marks are gone.
+//! image, in two shapes or one; a parent's fill keeps out of the blocks
+//! that it places, whose stripped marks are gone; and a placed block's fill
+//! gives way to the metal that its placers draw over it (pruned.rs): a
+//! square that a middle level removes doesn't return at the top, gf180mcuD's
+//! dummy COMP and poly2 stay whole under a parent's metal, or the fill
+//! refuses, an off-centre mirrored block gives way in pairs in its band and
+//! singly beyond, a cell whose every placement is pruned is written pruned
+//! alone, in a GDS of one top cell, and a layer that a block leaves open
+//! stays without squares and marks, its wire taking squares beside it.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -61,6 +68,7 @@ fn block(pdk: &Pdk, name: &str, box_um: (f64, f64, f64, f64)) -> Drawn {
         name: name.to_string(),
         rects,
         placed: Vec::new(),
+        polygons: Vec::new(),
     }
 }
 
@@ -442,6 +450,7 @@ fn a_parent() {
             ("blk".to_string(), -45000, 0),
             ("blk".to_string(), 45000, 0),
         ],
+        polygons: Vec::new(),
     };
     let library = filled(
         &[top, blk],
@@ -471,4 +480,633 @@ fn a_parent() {
     let parents: BTreeSet<(u16, u16)> = parent.iter().map(|r| (r.layer, r.datatype)).collect();
     assert!(child.is_disjoint(&stripped));
     assert!(stripped.is_subset(&parents));
+}
+
+/// The fill squares of the cell `name` of `library`.
+fn fill_of(pdk: &Pdk, library: &gds::Library, name: &str) -> BTreeSet<Key> {
+    squares(pdk, &polygons(fill_testing::cell(library, name)))
+}
+
+/// The fill cell that `library`'s top fill cell places at `(x, y)`,
+/// unturned, of the cell `cell`: its name.
+fn placed_fill(library: &gds::Library, top: &str, cell: &str, (x, y): (i64, i64)) -> String {
+    let found: Vec<String> = (holder(library, top).elements.iter())
+        .filter_map(|e| match &e.kind {
+            gds::ElementKind::Reference(r)
+                if r.transform.is_none()
+                    && (i64::from(r.origin.x), i64::from(r.origin.y)) == (x, y)
+                    && r.structure.starts_with(cell) =>
+            {
+                Some(r.structure.clone())
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(found.len(), 1, "{cell} at ({x}, {y}): {found:?}");
+    found[0].clone()
+}
+
+/// A wire, of the PDK's layer `layer`, across `box_um` from x0 to x1 at
+/// y0 to y1 in µm, standing out of it by 5 µm.
+fn across(pdk: &Pdk, layer: &str, (x0, y0, x1, y1): (f64, f64, f64, f64)) -> Rect {
+    rect(
+        fill_testing::gds_layer(pdk, layer),
+        nm_box((x0 - 5.0, y0, x1 + 5.0, y1)),
+    )
+}
+
+/// A wire, of the PDK's layer `layer`, down `box_um` from y0 to y1 at
+/// x0 to x1 in µm, standing out of it by 5 µm.
+fn down(pdk: &Pdk, layer: &str, (x0, y0, x1, y1): (f64, f64, f64, f64)) -> Rect {
+    rect(
+        fill_testing::gds_layer(pdk, layer),
+        nm_box((x0, y0 - 5.0, x1, y1 + 5.0)),
+    )
+}
+
+/// The squares of `squares` on the fill layer of the drawn layer `name`.
+fn on_layer(pdk: &Pdk, squares: &BTreeSet<Key>, name: &str) -> BTreeSet<Key> {
+    let gds: BTreeSet<(u16, u16)> = (pdk.verification.fill.layers.iter())
+        .filter(|f| f.layer == name)
+        .map(|f| (f.gds.layer as u16, f.gds.datatype as u16))
+        .collect();
+    (squares.iter())
+        .filter(|(l, d, _)| gds.contains(&(*l, *d)))
+        .copied()
+        .collect()
+}
+
+/// The box of the nested fixtures, in µm: BOX's.
+const NESTED: (f64, f64, f64, f64) = BOX;
+
+/// How far the PDK's generator keeps its metal fill from a shape on the
+/// same metal, in nm: on gf180mcuD 2 µm (DM.3), on sky130A 3 µm, as Ledare
+/// keeps the style's coarser passes (the descriptor's `MagicFill`).
+fn reach() -> i64 {
+    if fill_testing::pdk_name() == "gf180mcuD" {
+        2000
+    } else {
+        3000
+    }
+}
+
+#[test]
+fn a_square_that_the_middle_level_removes_doesnt_return_at_the_top() {
+    // Three levels: t places m, which places c, BOX's, whose fill
+    // is c's own; m draws an m3 wire across c, and t an m3 wire across it
+    // too, through m, nearer the top. c's fill where t places it holds no
+    // square that its fill in m's own layout doesn't, and each level takes
+    // some out.
+    let pdk = descriptor();
+    let c = block(&pdk, "c", NESTED);
+    let low = across(&pdk, "m3", (-40.0, 24.0, 40.0, 25.0));
+    let high = across(&pdk, "m3", (-40.0, 38.0, 40.0, 39.0));
+    let m = Drawn {
+        name: "m".to_string(),
+        rects: vec![low],
+        placed: vec![("c".to_string(), 0, 0)],
+        polygons: Vec::new(),
+    };
+    let t = Drawn {
+        name: "t".to_string(),
+        rects: vec![high],
+        placed: vec![("m".to_string(), 0, 0)],
+        polygons: Vec::new(),
+    };
+    let every = plans(&[
+        ("c", Plan::default()),
+        ("m", Plan::default()),
+        ("t", Plan::default()),
+    ]);
+    let (alone, _) = fill_testing::filled_with(
+        std::slice::from_ref(&c),
+        "c",
+        &plans(&[("c", Plan::default())]),
+    )
+    .expect("c filled");
+    let own = fill_of(&pdk, &alone, "c_fill");
+    let (middle, middles) = fill_testing::filled_with(
+        &[m.clone(), c.clone()],
+        "m",
+        &plans(&[("c", Plan::default()), ("m", Plan::default())]),
+    )
+    .expect("m filled");
+    let (top, tops) = fill_testing::filled_with(&[t, m, c.clone()], "t", &every).expect("t filled");
+    let in_middle = fill_of(&pdk, &middle, &middles.placements[0].fill_cell);
+    let of_c: Vec<_> = (tops.placements.iter()).filter(|p| p.cell == "c").collect();
+    assert_eq!(of_c.len(), 1);
+    let names: Vec<&str> = of_c[0].path.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["X0", "X0"]);
+    assert!(of_c[0].path.iter().all(|s| s.member.as_option().is_none()));
+    let in_top = fill_of(&pdk, &top, &of_c[0].fill_cell);
+    assert!(in_middle.is_subset(&own));
+    assert!(
+        in_top.is_subset(&in_middle),
+        "{:?}",
+        in_top.difference(&in_middle)
+    );
+    assert!(
+        in_middle.len() < own.len(),
+        "m's wire takes some of c's squares"
+    );
+    assert!(in_top.len() < in_middle.len(), "t's wire takes more");
+    // The generator alone with wires in view: c drawn with them.
+    let generated = |wires: &[Rect]| {
+        let mut wired = c.clone();
+        wired.rects.extend(wires.iter().map(|r| {
+            let (x0, y0, x1, y1) = r.corners;
+            let (bx0, _, bx1, _) = nm_box(NESTED);
+            rect((r.layer, r.datatype), (x0.max(bx0), y0, x1.min(bx1), y1))
+        }));
+        let library =
+            fill_testing::filled(&[wired], "c", &plans(&[("c", Plan::default())])).expect("filled");
+        fill_of(&pdk, &library, "c_fill")
+    };
+    // With t's wire alone in view, the generator keeps squares of c's own
+    // that m's wire took out: t's layout of c holds none of them, as each
+    // level sees the metal of the levels below it and keeps no square that
+    // the level below left out. No real generator gives back, with more
+    // metal in view, a square of the block's own that it left out with less
+    // (none in 1,266 pairs of a middle and a top wire tried over a block,
+    // plain and mirrored, on either PDK), so a real fixture can't hold a
+    // square that only the intersection at m's level keeps out;
+    // fill_tests.rs's fake generator, which does give one back, holds that
+    // intersection (`a_square_that_one_level_leaves_out_doesnt_return_at_the_next`).
+    let above = generated(&[high]);
+    let below: BTreeSet<Key> = (own.intersection(&above))
+        .filter(|k| !in_middle.contains(k))
+        .copied()
+        .collect();
+    assert!(!below.is_empty(), "t's wire alone takes what m's took");
+    assert!(
+        below.is_disjoint(&in_top),
+        "{:?}",
+        below.intersection(&in_top)
+    );
+    // With both in view, on sky130A, the generator places squares that m's
+    // layout of c doesn't hold, which t's doesn't either.
+    let more: BTreeSet<Key> = generated(&[low, high])
+        .difference(&in_middle)
+        .copied()
+        .collect();
+    if fill_testing::pdk_name() == "sky130A" {
+        assert!(
+            !more.is_empty(),
+            "the generator places no square that m's layout hasn't"
+        );
+    }
+    assert!(more.is_disjoint(&in_top));
+}
+
+#[test]
+fn dummy_comp_and_poly2_stay_whole_under_a_parents_metal() {
+    // gf180mcuD: a block large enough for dummy poly2 inside its 29.7 um
+    // ring, under a parent's m3 and m4 wires: its metal fill near the wires
+    // gives way, on their metals and the metals beside them, and its dummy
+    // COMP and poly2, in pairs, stay as its own. A parent's m1 across it,
+    // which the generator keeps dummy poly2 2 um from (DPF.12), is refused,
+    // by the layer.
+    let pdk = descriptor();
+    if fill_testing::pdk_name() != "gf180mcuD" {
+        return;
+    }
+    let box_um = (0.0, 0.0, 160.0, 140.0);
+    let d = block(&pdk, "d", box_um);
+    let parent = |rects: Vec<Rect>| Drawn {
+        name: "p".to_string(),
+        rects,
+        placed: vec![("d".to_string(), 0, 0)],
+        polygons: Vec::new(),
+    };
+    let planned = plans(&[("d", Plan::default()), ("p", Plan::default())]);
+    let wires = vec![
+        across(&pdk, "m3", (0.0, 70.0, 160.0, 71.0)),
+        down(&pdk, "m4", (90.0, 0.0, 91.0, 140.0)),
+    ];
+    let (library, removed) =
+        fill_testing::filled_with(&[parent(wires), d.clone()], "p", &planned).expect("filled");
+    let (alone, _) = fill_testing::filled_with(
+        std::slice::from_ref(&d),
+        "d",
+        &plans(&[("d", Plan::default())]),
+    )
+    .expect("d filled");
+    let own = fill_of(&pdk, &alone, "d_fill");
+    let placed = fill_of(&pdk, &library, &removed.placements[0].fill_cell);
+    for layer in ["diff", "poly"] {
+        let mine = on_layer(&pdk, &own, layer);
+        assert!(!mine.is_empty(), "{layer}");
+        assert_eq!(on_layer(&pdk, &placed, layer), mine, "{layer}");
+    }
+    let lost: BTreeMap<&str, u64> = (removed.placements[0].removed.iter())
+        .map(|count| (count.layer.as_str(), count.polygons))
+        .collect();
+    for layer in ["m2", "m3", "m4", "m5"] {
+        assert!(lost.get(layer).is_some_and(|&n| n > 0), "{layer}: {lost:?}");
+    }
+    assert!(
+        !lost.contains_key("diff") && !lost.contains_key("poly"),
+        "{lost:?}"
+    );
+    let refused = fill_testing::filled(
+        &[
+            parent(vec![across(&pdk, "m1", (0.0, 70.0, 160.0, 71.0))]),
+            d,
+        ],
+        "p",
+        &planned,
+    )
+    .expect_err("refused");
+    assert!(
+        refused.contains("d's poly fill, which the extraction doesn't read as a conductor"),
+        "{refused}"
+    );
+}
+
+#[test]
+fn an_off_centre_mirrored_blocks_fill_gives_way_in_pairs_in_the_band_and_singly_beyond() {
+    // A mirrored block off its centre, 40 um left of its axis and 120 right,
+    // under a parent's m1 wire within the band that both halves share and
+    // another beyond it, on a metal that the block draws on: in the band its
+    // fill stays its own image, so the wire takes fill from both halves;
+    // beyond it, only the squares near the wire go.
+    let pdk = descriptor();
+    let box_um = (-40.0, 0.0, 120.0, 60.0);
+    let blk = block(&pdk, "blk", box_um);
+    let plan = Plan {
+        mirrored: true,
+        ..Plan::default()
+    };
+    let in_band = down(&pdk, "m1", (20.0, 0.0, 21.0, 60.0));
+    let beyond = down(&pdk, "m1", (80.0, 0.0, 81.0, 60.0));
+    let parent = Drawn {
+        name: "p".to_string(),
+        rects: vec![in_band, beyond],
+        placed: vec![("blk".to_string(), 0, 0)],
+        polygons: Vec::new(),
+    };
+    let (alone, _) = fill_testing::filled_with(
+        std::slice::from_ref(&blk),
+        "blk",
+        &plans(&[("blk", plan.clone())]),
+    )
+    .expect("blk filled");
+    let own = fill_of(&pdk, &alone, "blk_fill");
+    let (library, removed) = fill_testing::filled_with(
+        &[parent, blk],
+        "p",
+        &plans(&[("blk", plan), ("p", Plan::default())]),
+    )
+    .expect("filled");
+    let placed = fill_of(&pdk, &library, &removed.placements[0].fill_cell);
+    assert!(placed.is_subset(&own));
+    let (half, _, _, _) = nm_box((40.0, 0.0, 0.0, 0.0));
+    let band = |squares: &BTreeSet<Key>| -> BTreeSet<Key> {
+        (squares.iter())
+            .filter(|(_, _, (x0, _, x1, _))| -half <= *x0 && *x1 <= half)
+            .copied()
+            .collect()
+    };
+    let banded = band(&placed);
+    let imaged: BTreeSet<Key> = banded.iter().map(|&k| image(k, true, false)).collect();
+    assert_eq!(imaged, banded, "the band's fill is its own image");
+    // The wire in the band and its image take squares on m1; so does the
+    // one beyond.
+    let m1 = |squares: &BTreeSet<Key>| on_layer(&pdk, squares, "m1");
+    let near = |squares: &BTreeSet<Key>, (x0, x1): (i64, i64)| -> usize {
+        (m1(squares).iter())
+            .filter(|(_, _, (sx0, _, sx1, _))| *sx1 > x0 - reach() && *sx0 < x1 + reach())
+            .count()
+    };
+    for (what, span) in [
+        ("the wire in the band", (20_000, 21_000)),
+        ("its image", (-21_000, -20_000)),
+        ("the wire beyond", (80_000, 81_000)),
+    ] {
+        assert!(near(&own, span) > 0, "{what}: no square near it to take");
+        assert_eq!(near(&placed, span), 0, "{what}: squares kept near it");
+    }
+    // Beyond the band, the squares far from the wire there stay.
+    let far: BTreeSet<Key> = (own.iter())
+        .filter(|(_, _, (x0, _, x1, _))| *x0 > half + 10_000 && (*x1 < 70_000 || *x0 > 91_000))
+        .copied()
+        .collect();
+    assert!(!far.is_empty());
+    assert!(far.is_subset(&placed), "{:?}", far.difference(&placed));
+}
+
+#[test]
+fn a_cell_whose_every_placement_is_pruned_is_one_top_cells() {
+    // A block placed twice under a parent's m3 wire, at the same place in
+    // its frame, and once more under another: none takes its whole fill,
+    // so its `_fill` isn't written; the two first share one pruned fill
+    // cell; no drawn cell but the top's places a fill cell; and the GDS
+    // has one top cell.
+    let pdk = descriptor();
+    let blk = block(&pdk, "blk", NESTED);
+    let parent = Drawn {
+        name: "p".to_string(),
+        rects: vec![
+            across(&pdk, "m3", (-40.0, 30.0, 140.0, 31.0)),
+            across(&pdk, "m3", (160.0, 45.0, 240.0, 46.0)),
+        ],
+        placed: vec![
+            ("blk".to_string(), 0, 0),
+            ("blk".to_string(), 100_000, 0),
+            ("blk".to_string(), 200_000, 0),
+        ],
+        polygons: Vec::new(),
+    };
+    let (library, removed) = fill_testing::filled_with(
+        &[parent, blk],
+        "p",
+        &plans(&[("blk", Plan::default()), ("p", Plan::default())]),
+    )
+    .expect("filled");
+    let tops = library.tops();
+    assert_eq!(tops.len(), 1);
+    assert_eq!(tops[0].name, "p");
+    let names: Vec<&str> = library.structures.iter().map(|s| s.name.as_str()).collect();
+    assert!(!names.contains(&"blk_fill"), "{names:?}");
+    let cells: Vec<&str> = (removed.placements.iter())
+        .map(|p| p.fill_cell.as_str())
+        .collect();
+    assert_eq!(cells[0], cells[1]);
+    assert_ne!(cells[0], cells[2]);
+    for cell in &cells {
+        assert!(
+            cell.starts_with("blk_pruned_") && cell.ends_with("_fill"),
+            "{cell}"
+        );
+        assert!(names.contains(cell));
+    }
+    assert_eq!(placed_fill(&library, "p", "blk", (100_000, 0)), cells[1]);
+    for structure in &library.structures {
+        let fills: Vec<&str> = (structure.elements.iter())
+            .filter_map(|e| match &e.kind {
+                gds::ElementKind::Reference(r) if r.structure.ends_with("_fill") => {
+                    Some(r.structure.as_str())
+                }
+                _ => None,
+            })
+            .collect();
+        match structure.name.as_str() {
+            "p" => assert_eq!(fills, ["p_fill"]),
+            "p_fill" => assert_eq!(fills, cells),
+            _ => assert!(fills.is_empty(), "{}: {fills:?}", structure.name),
+        }
+    }
+}
+
+#[test]
+fn a_wire_on_a_layer_left_open_takes_the_squares_beside_it() {
+    // A block that leaves m3 open under a parent's m3 wire, as the inverter
+    // leaves it under the buffer's tracks: no square of m3 in the
+    // placement's fill cell, as in the block's own, the same marks, none of
+    // m3, and the wire takes squares of the metals beside it, m2 and m4.
+    let pdk = descriptor();
+    let open = Plan {
+        open: BTreeSet::from(["m3".to_string()]),
+        ..Plan::default()
+    };
+    let blk = block(&pdk, "blk", NESTED);
+    let parent = Drawn {
+        name: "p".to_string(),
+        rects: vec![across(&pdk, "m3", (-40.0, 30.0, 40.0, 31.0))],
+        placed: vec![("blk".to_string(), 0, 0)],
+        polygons: Vec::new(),
+    };
+    let (alone, _) = fill_testing::filled_with(
+        std::slice::from_ref(&blk),
+        "blk",
+        &plans(&[("blk", open.clone())]),
+    )
+    .expect("blk filled");
+    let (library, removed) = fill_testing::filled_with(
+        &[parent, blk],
+        "p",
+        &plans(&[("blk", open), ("p", Plan::default())]),
+    )
+    .expect("filled");
+    let fill_cell = &removed.placements[0].fill_cell;
+    assert_ne!(fill_cell, "blk_fill");
+    let own = fill_of(&pdk, &alone, "blk_fill");
+    let placed = fill_of(&pdk, &library, fill_cell);
+    assert!(on_layer(&pdk, &own, "m3").is_empty());
+    assert!(on_layer(&pdk, &placed, "m3").is_empty());
+    assert!(placed.is_subset(&own));
+    // The marks, but those stripped off every fill cell but the top's,
+    // which the block's own layout, of which it is the top, keeps.
+    let marks = |structure: &gds::Structure| -> BTreeSet<(u16, u16)> {
+        let squares: BTreeSet<(u16, u16)> = (pdk.verification.fill.layers.iter())
+            .map(|f| (f.gds.layer as u16, f.gds.datatype as u16))
+            .chain(
+                (pdk.verification.fill.marks.iter())
+                    .filter(|m| m.stripped)
+                    .map(|m| (m.gds.layer as u16, m.gds.datatype as u16)),
+            )
+            .collect();
+        (polygons(structure).iter())
+            .map(|r| (r.layer, r.datatype))
+            .filter(|on| !squares.contains(on))
+            .collect()
+    };
+    assert_eq!(
+        marks(fill_testing::cell(&library, fill_cell)),
+        marks(holder(&alone, "blk"))
+    );
+    let lost: BTreeMap<&str, u64> = (removed.placements[0].removed.iter())
+        .map(|count| (count.layer.as_str(), count.polygons))
+        .collect();
+    for layer in ["m2", "m4"] {
+        assert!(lost.get(layer).is_some_and(|&n| n > 0), "{layer}: {lost:?}");
+    }
+    assert!(!lost.contains_key("m3"), "{lost:?}");
+}
+
+#[test]
+fn a_parents_rectilinear_shape_gives_the_fill_that_it_gives_as_one_polygon() {
+    // A parent's U of m3 over a block, one polygon, which the fill gives the
+    // generator as the strips of its region: the placement's fill is the
+    // block's own less what the generator leaves out of it with the U itself
+    // drawn in the block, as one polygon, as the generator merges what
+    // touches on a layer; and the U takes some squares.
+    let pdk = descriptor();
+    let blk = block(&pdk, "blk", NESTED);
+    let u = [
+        (-20.0, 10.0),
+        (20.0, 10.0),
+        (20.0, 50.0),
+        (10.0, 50.0),
+        (10.0, 20.0),
+        (-10.0, 20.0),
+        (-10.0, 50.0),
+        (-20.0, 50.0),
+    ]
+    .map(|(x, y)| (nm(x), nm(y)));
+    let m3 = fill_testing::gds_layer(&pdk, "m3");
+    let parent = Drawn {
+        name: "p".to_string(),
+        polygons: vec![(m3, u.to_vec())],
+        placed: vec![("blk".to_string(), 0, 0)],
+        ..Drawn::default()
+    };
+    let (alone, _) = fill_testing::filled_with(
+        std::slice::from_ref(&blk),
+        "blk",
+        &plans(&[("blk", Plan::default())]),
+    )
+    .expect("blk filled");
+    let own = fill_of(&pdk, &alone, "blk_fill");
+    let (library, removed) = fill_testing::filled_with(
+        &[parent, blk.clone()],
+        "p",
+        &plans(&[("blk", Plan::default()), ("p", Plan::default())]),
+    )
+    .expect("filled");
+    let placed = fill_of(&pdk, &library, &removed.placements[0].fill_cell);
+    let mut drawn_in = blk;
+    drawn_in.polygons.push((m3, u.to_vec()));
+    let with_u = fill_of(
+        &pdk,
+        &fill_testing::filled(&[drawn_in], "blk", &plans(&[("blk", Plan::default())]))
+            .expect("filled"),
+        "blk_fill",
+    );
+    let expected: BTreeSet<Key> = own.intersection(&with_u).copied().collect();
+    assert_eq!(placed, expected);
+    assert!(placed.len() < own.len(), "the U takes no square");
+}
+
+#[test]
+fn a_mirrored_blocks_frame_stays_under_a_placers_imaged_arm() {
+    // The review's specimen: a mirrored block 400 um left of its axis and
+    // 100 right, under a parent's m3 bar across the axis and an arm left of
+    // it, joined to the bar or 1 um apart. Joined, the part is imaged whole,
+    // the arm's image reaching 300 um right of the axis, past what the
+    // block's own run fills; the pruning run keeps that run's frame, so
+    // gf180mcuD's scripts, which fill to the frame, give the block's own
+    // dummy diffusion, and the layout is filled, not refused.
+    let pdk = descriptor();
+    let plan = Plan {
+        mirrored: true,
+        ..Plan::default()
+    };
+    for gap in [1.0, 0.0] {
+        let blk = block(&pdk, "blk", (-400.0, 0.0, 100.0, 100.0));
+        let m3 = fill_testing::gds_layer(&pdk, "m3");
+        let parent = Drawn {
+            name: "p".to_string(),
+            rects: vec![
+                rect(m3, nm_box((-0.5, 50.0, 1.0, 52.0))),
+                rect(m3, nm_box((-300.0, 50.0, -0.5 - gap, 52.0))),
+            ],
+            placed: vec![("blk".to_string(), 0, 0)],
+            ..Drawn::default()
+        };
+        let (_, removed) = fill_testing::filled_with(
+            &[parent, blk],
+            "p",
+            &plans(&[("blk", plan.clone()), ("p", Plan::default())]),
+        )
+        .unwrap_or_else(|words| panic!("gap {gap}: refused: {words}"));
+        let lost: BTreeMap<&str, u64> = (removed.placements[0].removed.iter())
+            .map(|count| (count.layer.as_str(), count.polygons))
+            .collect();
+        assert!(lost.contains_key("m3"), "gap {gap}: {lost:?}");
+        assert!(!lost.contains_key("diff") && !lost.contains_key("poly"));
+    }
+}
+
+#[test]
+fn a_boundary_traced_twice_is_metal_that_the_fill_gives_way_to() {
+    // A parent's m3 rectangle over a block, its boundary traced twice, as
+    // KLayout and Magic read it: solid metal, so no square of m3 of the
+    // placement stands on it, and some gave way.
+    let pdk = descriptor();
+    let blk = block(&pdk, "blk", NESTED);
+    let once =
+        [(-30.0, 25.0), (30.0, 25.0), (30.0, 31.0), (-30.0, 31.0)].map(|(x, y)| (nm(x), nm(y)));
+    let twice: Vec<(i64, i64)> = once.iter().chain(&once).copied().collect();
+    let m3 = fill_testing::gds_layer(&pdk, "m3");
+    let parent = Drawn {
+        name: "p".to_string(),
+        polygons: vec![(m3, twice)],
+        placed: vec![("blk".to_string(), 0, 0)],
+        ..Drawn::default()
+    };
+    let (library, removed) = fill_testing::filled_with(
+        &[parent, blk],
+        "p",
+        &plans(&[("blk", Plan::default()), ("p", Plan::default())]),
+    )
+    .expect("filled");
+    let placed = fill_of(&pdk, &library, &removed.placements[0].fill_cell);
+    let (x0, y0, x1, y1) = nm_box((-30.0, 25.0, 30.0, 31.0));
+    let over: Vec<Key> = (on_layer(&pdk, &placed, "m3").into_iter())
+        .filter(|(_, _, (sx0, sy0, sx1, sy1))| *sx0 < x1 && x0 < *sx1 && *sy0 < y1 && y0 < *sy1)
+        .collect();
+    assert_eq!(over, []);
+    let lost: BTreeMap<&str, u64> = (removed.placements[0].removed.iter())
+        .map(|count| (count.layer.as_str(), count.polygons))
+        .collect();
+    assert!(lost.get("m3").is_some_and(|&n| n > 0), "{lost:?}");
+}
+
+#[test]
+fn a_boundary_wound_both_ways_cancels_no_other_shapes_metal() {
+    // A parent's m3 boundary of two squares wound against each other, joined
+    // by a bridge traced there and back, and a square of its own over the
+    // one wound clockwise, either way round: both squares are metal, as
+    // KLayout and Magic read them, so no square of m3 of the placement
+    // stands on either, and some gave way.
+    let pdk = descriptor();
+    let m3 = fill_testing::gds_layer(&pdk, "m3");
+    // In units of 1.5 um, from (-10, 25) um.
+    let at = |(x, y): (i64, i64)| (-10_000 + 1500 * x, 25_000 + 1500 * y);
+    let lobes = [
+        (4, 0),
+        (4, 4),
+        (0, 4),
+        (0, 0),
+        (4, 0),
+        (8, 0),
+        (8, 4),
+        (12, 4),
+        (12, 0),
+        (8, 0),
+    ]
+    .map(at);
+    let right = [(8, 0), (12, 0), (12, 4), (8, 4)].map(at);
+    for reversed in [false, true] {
+        let mut boundary = lobes.to_vec();
+        if reversed {
+            boundary.reverse();
+        }
+        let parent = Drawn {
+            name: "p".to_string(),
+            polygons: vec![(m3, boundary), (m3, right.to_vec())],
+            placed: vec![("blk".to_string(), 0, 0)],
+            ..Drawn::default()
+        };
+        let (library, removed) = fill_testing::filled_with(
+            &[parent, block(&pdk, "blk", NESTED)],
+            "p",
+            &plans(&[("blk", Plan::default()), ("p", Plan::default())]),
+        )
+        .expect("filled");
+        let placed = fill_of(&pdk, &library, &removed.placements[0].fill_cell);
+        for (x0, y0, x1, y1) in [at((0, 0)), at((8, 0))].map(|(x, y)| (x, y, x + 6000, y + 6000)) {
+            let over: Vec<Key> = (on_layer(&pdk, &placed, "m3").into_iter())
+                .filter(|(_, _, (sx0, sy0, sx1, sy1))| {
+                    *sx0 < x1 && x0 < *sx1 && *sy0 < y1 && y0 < *sy1
+                })
+                .collect();
+            assert_eq!(over, [], "reversed {reversed}, the square at ({x0}, {y0})");
+        }
+        let lost: BTreeMap<&str, u64> = (removed.placements[0].removed.iter())
+            .map(|count| (count.layer.as_str(), count.polygons))
+            .collect();
+        assert!(lost.get("m3").is_some_and(|&n| n > 0), "{lost:?}");
+    }
 }

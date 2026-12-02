@@ -7,7 +7,12 @@
 //!
 //!     fill_program --drawn=<path> --cells=<path> --circuit=<path>
 //!         (--pdk=gf180mcuD | --descriptor=<path>) --klayout=<strmrun>
-//!         --magic=<path> --gds=<out.gds> [--workdir=<path>]
+//!         --magic=<path> --gds=<out.gds> [--removed=<out.binpb>]
+//!         [--workdir=<path>]
+//!
+//! `--removed` is where it writes what each placement of a block's fill left
+//! out (fill_removed.proto), in binary, as the action gives it; a sweep,
+//! which reads none, gives none.
 //!
 //! The PDK's descriptor is the file `--descriptor`, as a sweep gives the
 //! one that it holds, or `--pdk`'s in the runfiles,
@@ -40,12 +45,12 @@ const OWN: &str = "ledare/layout/fill/fill_program";
 /// The arguments of `given`, the program's but its own path, by name, each
 /// given once as `--name=value`, each value as the system gave it: the PDK
 /// by its name or its descriptor's file, one of them, and a working
-/// directory where one is given.
+/// directory and the file of what the fill removed where they are given.
 fn arguments(
     given: impl IntoIterator<Item = OsString>,
 ) -> Result<BTreeMap<String, OsString>, String> {
     let names = ["drawn", "cells", "circuit", "klayout", "magic", "gds"];
-    let optional = ["pdk", "descriptor", "workdir"];
+    let optional = ["pdk", "descriptor", "workdir", "removed"];
     let mut found = BTreeMap::new();
     for argument in given {
         let bytes = argument.as_bytes();
@@ -187,12 +192,16 @@ fn run() -> Result<(), Stop> {
         &planned,
         &places,
     );
+    let write = |given: &OsStr, bytes: &[u8]| {
+        let out = eda::absolute(Path::new(given));
+        std::fs::write(&out, bytes)
+            .map_err(|error| Stop::Other(format!("{}: {error}", out.display())))
+    };
     let outcome = match filled {
-        Ok(bytes) => {
-            let out = eda::absolute(Path::new(&given["gds"]));
-            std::fs::write(&out, bytes)
-                .map_err(|error| Stop::Other(format!("{}: {error}", out.display())))
-        }
+        Ok(done) => write(&given["gds"], &done.gds).and_then(|()| match given.get("removed") {
+            Some(path) => write(path, &done.removed.encode_to_vec()),
+            None => Ok(()),
+        }),
         Err(Failure::Fill(error)) => {
             for log in logs(&workdir).into_iter().filter(|_| !kept) {
                 let text =
@@ -265,5 +274,13 @@ mod tests {
         let mut both = refs.clone();
         both.push(b"--descriptor=d.binpb");
         assert_eq!(given(&both), refused);
+        // Where the action writes what the fill removed, as given.
+        let mut removed = refs.clone();
+        removed.push(b"--removed=r.binpb");
+        assert_eq!(
+            given(&removed).expect("read")["removed"].as_bytes(),
+            b"r.binpb"
+        );
+        assert!(!found.contains_key("removed"));
     }
 }

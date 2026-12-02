@@ -47,6 +47,7 @@ use std::path::Path;
 use gds::{ElementKind, Library, Reference};
 use pdk_rust_proto::ledare::{Fill, FillBoundary, FillLayer};
 
+use crate::region_rects::{parts, union};
 use crate::{
     BoxNm, Failure, FillError, Key, Placed, Polygon, Run, canonical, corners, failed, gds_layer,
     gdstk_real, holds_a_path, open_points, placements,
@@ -614,6 +615,42 @@ pub(crate) fn filled(
         plan.across_middle,
     )?;
     images.extend(hidden);
+    // The metal that a placer draws over the block, where its fill gives way
+    // to it (pruned.rs), given as the block's own shapes are, beside the part
+    // that the generator fills, as it isn't the cell's: of each metal's
+    // union, each part, what its rectangles join into along their edges
+    // (`region_rects::parts`), imaged as a whole where its box reaches right
+    // of the axis, and above the middle row where the block mirrors across
+    // it, by the tests that image the block's own shapes and a boundary's
+    // parts (`right_of_axis`, `above_row`), so that how the union is cut into
+    // rectangles changes nothing; the union and its images given to the
+    // generator as their union's rectangles (`region_rects::union`), apart
+    // from `images`, so that they never widen the frame that the block's own
+    // run fills (`Run::generated`).
+    let mut over: std::collections::BTreeMap<(u16, u16), Vec<Rect>> = Default::default();
+    for (layer, datatype, points) in run.over {
+        over.entry((*layer, *datatype))
+            .or_default()
+            .push(Rect::around(points));
+    }
+    let mut view: Vec<Polygon> = Vec::new();
+    for ((layer, datatype), rects) in over {
+        let region = union(&rects);
+        let mut all = region.clone();
+        for part in parts(&region) {
+            let (px1, py1) =
+                (part.iter()).fold((i64::MIN, i64::MIN), |(x, y), r| (x.max(r.x1), y.max(r.y1)));
+            let right = right_of_axis(INVSCALING * px1 as f64);
+            let above = plan.across_middle && above_row(INVSCALING * py1 as f64, middle);
+            for (x, y) in [(true, false), (false, true), (true, true)] {
+                if (x && !right) || (y && !above) {
+                    continue;
+                }
+                all.extend(part.iter().map(|r| r.flipped(middle, x, y)));
+            }
+        }
+        view.extend((union(&all).into_iter()).map(|r| (layer, datatype, r.points())));
+    }
     let rows: &[bool] = if plan.across_middle {
         &[false, true]
     } else {
@@ -638,7 +675,7 @@ pub(crate) fn filled(
     };
     let mut band: BTreeSet<Key> = BTreeSet::new();
     if half > 0 {
-        let part = run.generated(library, &workdir.join("band"), &left, &images, None)?;
+        let part = run.generated(library, &workdir.join("band"), &left, &images, &view, None)?;
         for key in &part {
             for x in [false, true] {
                 for &y in rows {
@@ -655,7 +692,14 @@ pub(crate) fn filled(
     let mut extra: Vec<Polygon> = band.iter().cloned().collect();
     extra.extend(images);
     let exclude: Option<BoxNm> = (half > 0).then_some((-half, y0, half, y1));
-    let beyond = run.generated(library, &workdir.join("beyond"), &lower, &extra, exclude)?;
+    let beyond = run.generated(
+        library,
+        &workdir.join("beyond"),
+        &lower,
+        &extra,
+        &view,
+        exclude,
+    )?;
     let mut found = band;
     for key in &beyond {
         for &y in rows {
@@ -875,15 +919,24 @@ fn ring(region: &Region, boundary: &FillBoundary) -> Option<Region> {
 
 /// A rectangle in nanometres, from (x0, y0) to (x1, y1), of some area.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-struct Rect {
-    x0: i64,
-    y0: i64,
-    x1: i64,
-    y1: i64,
+pub(crate) struct Rect {
+    pub(crate) x0: i64,
+    pub(crate) y0: i64,
+    pub(crate) x1: i64,
+    pub(crate) y1: i64,
 }
 
 impl Rect {
-    fn flipped(self, middle: i64, x: bool, y: bool) -> Rect {
+    /// The box of `points`.
+    pub(crate) fn around(points: &[(i64, i64)]) -> Rect {
+        let (x0, y0, x1, y1) = (points.iter()).fold(
+            (i64::MAX, i64::MAX, i64::MIN, i64::MIN),
+            |(x0, y0, x1, y1), &(x, y)| (x0.min(x), y0.min(y), x1.max(x), y1.max(y)),
+        );
+        Rect { x0, y0, x1, y1 }
+    }
+
+    pub(crate) fn flipped(self, middle: i64, x: bool, y: bool) -> Rect {
         let (ax, bx) = if x {
             (-self.x1, -self.x0)
         } else {
@@ -902,7 +955,9 @@ impl Rect {
         }
     }
 
-    fn points(self) -> Vec<(i64, i64)> {
+    /// Its corners from its lower left, anticlockwise, as a key's points
+    /// are (`canonical`).
+    pub(crate) fn points(self) -> Vec<(i64, i64)> {
         vec![
             (self.x0, self.y0),
             (self.x1, self.y0),

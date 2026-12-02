@@ -456,6 +456,7 @@ fn the_flat_copies_are_pythons_bytes() {
                 .map(|m| (layer(&m.from), layer(&m.to)))
                 .collect(),
             marks: case.fill_marks.iter().map(layer).collect(),
+            ..Default::default()
         };
         let gds = match case.generated.as_str() {
             "" => case.gds.clone(),

@@ -13,6 +13,11 @@
 //! The program, the PDK's generators and its descriptor are runfiles that
 //! the test's environment names: `FILL_PROGRAM`, `KLAYOUT`, `MAGIC` and
 //! `DESCRIPTOR`, and `PDK` the PDK's name.
+//!
+//! Each placement of a drawn cell names its instance `X<k>`, `k` its index
+//! among its placer's placements, as Ledare's GDS writer names an instance
+//! (property 61), so that what the fill removed names each placement by its
+//! path (`filled_with`).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -21,7 +26,8 @@ use std::process::Command;
 use buffa::Message;
 use cell_rust_proto::ledare::{Geometry, Library as Cells, OpenLayers, Placement, cell};
 use circuit_rust_proto::ledare::{Intent, Module, Netlist, Package, SymmetryPair, intent, module};
-use gds::{Boundary, Element, ElementKind, Library, Point, Reference, Structure};
+use fill_removed_rust_proto::ledare::fill::FillRemoved;
+use gds::{Boundary, Element, ElementKind, Library, Point, Property, Reference, Structure};
 use pdk_rust_proto::ledare::Pdk;
 
 /// A rectangle, x0, y0, x1, y1, in nm.
@@ -35,12 +41,16 @@ pub struct Rect {
     pub corners: Box4,
 }
 
-/// A drawn cell: its rectangles, and the cells that it places, each at its
-/// origin in nm, unturned.
+/// A polygon drawn on a GDS layer and datatype: its points in nm.
+pub type Drawing = ((u16, u16), Vec<(i64, i64)>);
+
+/// A drawn cell: its rectangles, its polygons, and the cells that it
+/// places, each at its origin in nm, unturned.
 #[derive(Debug, Clone, Default)]
 pub struct Drawn {
     pub name: String,
     pub rects: Vec<Rect>,
+    pub polygons: Vec<Drawing>,
     pub placed: Vec<(String, i64, i64)>,
 }
 
@@ -146,8 +156,22 @@ pub fn drawn_gds(drawn: &[Drawn], top: &str) -> Vec<u8> {
                     }))
                 })
                 .collect();
-            elements.extend(d.placed.iter().map(|(child, x, y)| {
-                element(ElementKind::Reference(Reference {
+            elements.extend(d.polygons.iter().map(|((layer, datatype), points)| {
+                let closed = (points.iter())
+                    .chain(points.first())
+                    .map(|&(x, y)| Point {
+                        x: i32::try_from(x).expect("a coordinate"),
+                        y: i32::try_from(y).expect("a coordinate"),
+                    })
+                    .collect();
+                element(ElementKind::Boundary(Boundary {
+                    layer: *layer,
+                    datatype: *datatype,
+                    points: closed,
+                }))
+            }));
+            elements.extend(d.placed.iter().enumerate().map(|(k, (child, x, y))| {
+                let mut placed = element(ElementKind::Reference(Reference {
                     structure: child.clone(),
                     transform: None,
                     origin: Point {
@@ -155,7 +179,12 @@ pub fn drawn_gds(drawn: &[Drawn], top: &str) -> Vec<u8> {
                         y: i32::try_from(*y).expect("a coordinate"),
                     },
                     array: None,
-                }))
+                }));
+                placed.properties = vec![Property {
+                    attribute: 61,
+                    value: format!("X{k}"),
+                }];
+                placed
             }));
             Structure {
                 name: d.name.clone(),
@@ -268,6 +297,21 @@ pub fn filled(
     top: &str,
     planned: &BTreeMap<String, Plan>,
 ) -> Result<Library, String> {
+    filled_with(drawn, top, planned).map(|(library, _)| library)
+}
+
+/// `drawn` filled as `filled` fills it, with what the fill removed of each
+/// placement of a block's fill (fill_removed.proto), which the program
+/// writes beside the GDS.
+///
+/// # Errors
+///
+/// What the program wrote to stderr where it failed.
+pub fn filled_with(
+    drawn: &[Drawn],
+    top: &str,
+    planned: &BTreeMap<String, Plan>,
+) -> Result<(Library, FillRemoved), String> {
     let at = directory();
     let (cells, package) = stated(drawn, top, planned);
     std::fs::write(at.join("drawn.gds"), drawn_gds(drawn, top)).expect("the drawn GDS");
@@ -281,6 +325,7 @@ pub fn filled(
         .arg(format!("--klayout={}", runfile("KLAYOUT").display()))
         .arg(format!("--magic={}", runfile("MAGIC").display()))
         .arg(format!("--gds={}", at.join("out.gds").display()))
+        .arg(format!("--removed={}", at.join("removed.binpb").display()))
         .output()
         .expect("the fill's program runs");
     if !done.status.success() {
@@ -293,7 +338,11 @@ pub fn filled(
         1e-9,
         "the filled GDS is of 1 nm"
     );
-    Ok(library)
+    let removed = FillRemoved::decode_from_slice(
+        &std::fs::read(at.join("removed.binpb")).expect("what the fill removed"),
+    )
+    .expect("what the fill removed decodes");
+    Ok((library, removed))
 }
 
 /// The cell of `library` named `name` exactly, the one of that name.

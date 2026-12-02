@@ -4,7 +4,7 @@
 //! The extraction's steps held to extraction.py's, floating.py's and
 //! eda.py's on texts of Magic's files, each answer worked from the Python.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use external_spice::{Card as Parsed, Item, Spice, Vocabulary};
 use pdk_rust_proto::ledare::{CapacitorClass, DiodeClass, DiodeSpice, Pdk, SpiceGeometry};
@@ -955,4 +955,55 @@ fn digits_past_the_exponent_s_bound_are_rusts() {
     );
     let above = format!("90071992547409930{}1e-1002", "0".repeat(1000));
     assert_eq!(read(&above), Ok(9007199254740994.0f64.to_bits()));
+}
+
+#[test]
+fn a_fill_square_that_touches_its_conductor_is_refused_on_either_pdk() {
+    // On each PDK, of its descriptor's fill alone, no figure of its own: a
+    // square of each fill layer that the extraction reads as a conductor,
+    // across a drawn shape of that conductor, is refused by the
+    // conductor's name; one beside it is kept.
+    for name in ["gf180mcuD", "sky130A"] {
+        let pdk = descriptor(name);
+        let fill = crate::flat::fill_layers(&pdk).expect("the fill's layers");
+        assert!(fill.apart, "{name}");
+        let drawn: HashMap<&str, (u16, u16)> = (pdk.layout.layers.iter())
+            .map(|l| (l.name.as_str(), (l.gds.layer as u16, l.gds.datatype as u16)))
+            .collect();
+        let layers: Vec<_> = (pdk.verification.fill.layers.iter())
+            .filter(|f| !f.extracted_as.is_empty())
+            .collect();
+        assert!(!layers.is_empty(), "{name}");
+        for layer in layers {
+            let on = (layer.gds.layer as u16, layer.gds.datatype as u16);
+            let conductor = drawn[layer.extracted_as.as_str()];
+            let rect = |(l, d): (u16, u16), x0: i32, x1: i32| {
+                element(gds::ElementKind::Boundary(gds::Boundary {
+                    layer: l,
+                    datatype: d,
+                    points: [(x0, 0), (x1, 0), (x1, 1000), (x0, 1000), (x0, 0)]
+                        .into_iter()
+                        .map(|(x, y)| gds::Point { x, y })
+                        .collect(),
+                }))
+            };
+            let flat = |wire: i32| {
+                let cells = crate::flat_tests::library(vec![(
+                    "top",
+                    vec![rect(on, 0, 1000), rect(conductor, wire, wire + 500)],
+                )]);
+                let bytes = cells.write().expect("a GDS's bytes");
+                crate::flat::flat(&bytes, "top.gds", false, &HashSet::new(), &fill)
+            };
+            match flat(800) {
+                Err(crate::flat::Failure::Touching(words)) => assert!(
+                    words.contains(&format!("touches a drawn shape of {},", layer.extracted_as)),
+                    "{name} {}: {words}",
+                    layer.layer
+                ),
+                other => panic!("{name} {}: {other:?}", layer.layer),
+            }
+            flat(1001).unwrap_or_else(|failure| panic!("{name} {}: {failure}", layer.layer));
+        }
+    }
 }

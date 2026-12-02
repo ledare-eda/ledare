@@ -8,7 +8,10 @@
 use super::*;
 use cell_rust_proto::ledare::{OpenLayers, Placement};
 use circuit_rust_proto::ledare::{Intent, Module, Netlist, SymmetryPair, intent};
-use pdk_rust_proto::ledare::{FillMark, GdsLayer, KlayoutFill, MagicKeepOut, Param};
+use fill_removed_rust_proto::ledare::fill::{ArrayMember, PathStep};
+use pdk_rust_proto::ledare::{
+    FillMark, GdsLayer, KlayoutFill, Layer, LayoutRules, MagicKeepOut, Param,
+};
 use std::os::unix::fs::PermissionsExt;
 
 /// A new directory of the test's own, in Bazel's TEST_TMPDIR.
@@ -494,7 +497,7 @@ fn a_fill_holds_the_generators_squares_and_the_marks_after_the_drawn_cells() {
         pdk_root: at.clone(),
         runfiles: Vec::new(),
     };
-    let bytes = fill(
+    let filled = fill(
         &drawn.write().unwrap(),
         "t.gds",
         &pdk,
@@ -503,23 +506,46 @@ fn a_fill_holds_the_generators_squares_and_the_marks_after_the_drawn_cells() {
         &places,
     )
     .unwrap();
+    let bytes = filled.gds;
     let written = gds::read(&bytes).unwrap();
     let names: Vec<&str> = written.structures.iter().map(|s| s.name.as_str()).collect();
     assert_eq!(names, ["child", "t", "child_fill", "t_fill"]);
-    // Each block's cell places its fill last.
-    for (cell, fill) in [("child", "child_fill"), ("t", "t_fill")] {
-        let last = written
+    // The top's cell places its fill last, and the child's none; the top's
+    // fill places the child's where the top places the child.
+    let references = |name: &str| -> Vec<(String, Point)> {
+        (written
             .structures
             .iter()
-            .find(|s| s.name == cell)
+            .find(|s| s.name == name)
             .unwrap()
             .elements
-            .last();
-        assert!(
-            matches!(last.map(|e| &e.kind), Some(ElementKind::Reference(r)) if r.structure == fill),
-            "{cell}"
-        );
-    }
+            .iter())
+        .filter_map(|e| match &e.kind {
+            ElementKind::Reference(r) => Some((r.structure.clone(), r.origin)),
+            _ => None,
+        })
+        .collect()
+    };
+    let origin = Point { x: 0, y: 0 };
+    assert_eq!(references("child"), []);
+    assert_eq!(
+        references("t"),
+        [
+            ("child".to_string(), origin),
+            ("t_fill".to_string(), origin)
+        ]
+    );
+    assert_eq!(references("t_fill"), [("child_fill".to_string(), origin)]);
+    // A placement that names no instance by its cell, its fill whole.
+    assert_eq!(
+        filled.removed.placements,
+        [PlacedFill {
+            path: vec![step("child", None)],
+            cell: "child".to_string(),
+            fill_cell: "child_fill".to_string(),
+            ..Default::default()
+        }]
+    );
     let layers = |name: &str| -> Vec<(u16, u16, Vec<Point>)> {
         (written
             .structures
@@ -677,7 +703,7 @@ fn filled_in(at: &Path, drawn: &[u8], tool: PathBuf, edge_nm: i64) -> Result<Vec
         pdk_root: at.to_path_buf(),
         runfiles: Vec::new(),
     };
-    fill(drawn, "t.gds", &pdk, &tools, &planned, &places)
+    fill(drawn, "t.gds", &pdk, &tools, &planned, &places).map(|filled| filled.gds)
 }
 
 #[test]
@@ -1259,4 +1285,702 @@ fn a_transform_is_written_back_as_gdstk_wrote_it() {
         panic!("a reference");
     };
     assert_eq!(reference.transform, None);
+}
+
+/// A fake KLayout that writes, as each run's output, the library
+/// `runs/<run>.gds` in `at`, `<run>` the name of the run's working
+/// directory, or an empty runner where there is none; the libraries
+/// `outputs`, by their runs.
+fn fake_klayout_by_run(at: &Path, outputs: &[(&str, Library)]) -> PathBuf {
+    let runs = at.join("runs");
+    std::fs::create_dir_all(&runs).unwrap();
+    std::fs::write(runs.join("none.gds"), nothing().write().unwrap()).unwrap();
+    for (run, library) in outputs {
+        std::fs::write(runs.join(format!("{run}.gds")), library.write().unwrap()).unwrap();
+    }
+    let tool = at.join("klayout");
+    std::fs::write(
+        &tool,
+        format!(
+            "#!/bin/sh\nfor a in \"$@\"; do case \"$a\" in output=*) out=\"${{a#output=}}\"; \
+             dir=\"${{out%/*}}\"; run=\"${{dir##*/}}\"; if [ -f {runs}/$run.gds ]; then cp \
+             {runs}/$run.gds \"$out\"; else cp {runs}/none.gds \"$out\"; fi;; esac; done\n",
+            runs = runs.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+    tool
+}
+
+/// A placement of `structure` that names its instance `name`.
+fn named(
+    structure: &str,
+    name: &str,
+    x: i32,
+    y: i32,
+    transform: Option<gds::Transform>,
+) -> Element {
+    let mut found = placed(structure, x, y, transform);
+    found.properties = vec![gds::Property {
+        attribute: 61,
+        value: name.to_string(),
+    }];
+    found
+}
+
+/// A PDK of the tests' fill whose blocks route on m1, drawn on 34/0: its m1
+/// fill, 34/4, which the extraction reads as m1, and a diffusion fill,
+/// 22/4, which it doesn't; its marks a kept one of m1 and a stripped one.
+fn pruning_pdk() -> Pdk {
+    let mut fill_spec = spec(vec![
+        mark("Metal1_BLK", 34, &["m1"], false),
+        mark("COMP_BLK", 22, &[], true),
+    ]);
+    fill_spec.layers[0].extracted_as = "m1".to_string();
+    fill_spec.layers.insert(
+        0,
+        FillLayer {
+            gds: GdsLayer {
+                layer: 22,
+                datatype: 4,
+                ..Default::default()
+            }
+            .into(),
+            layer: "diff".to_string(),
+            block: GdsLayer {
+                layer: 22,
+                datatype: 6,
+                ..Default::default()
+            }
+            .into(),
+            edge_nm: 100,
+            ..Default::default()
+        },
+    );
+    Pdk {
+        name: "gf180mcuD".to_string(),
+        verification: pdk_rust_proto::ledare::Verification {
+            fill: fill_spec.into(),
+            ..Default::default()
+        }
+        .into(),
+        layout: LayoutRules {
+            metals: vec!["m1".to_string()],
+            layers: vec![Layer {
+                name: "m1".to_string(),
+                gds: GdsLayer {
+                    layer: 34,
+                    datatype: 0,
+                    ..Default::default()
+                }
+                .into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+        .into(),
+        ..Default::default()
+    }
+}
+
+/// `drawn` filled on `pruning_pdk` by `fake_klayout_by_run` of `outputs`,
+/// every structure a block, in a new directory `name`.
+fn pruned_by(name: &str, drawn: &Library, outputs: &[(&str, Library)]) -> Result<Filled, Failure> {
+    pruned_mirroring(name, drawn, outputs, &[])
+}
+
+/// `drawn` filled as `pruned_by` fills it, the blocks `mirrored` mirrored.
+fn pruned_mirroring(
+    name: &str,
+    drawn: &Library,
+    outputs: &[(&str, Library)],
+    mirrored: &[&str],
+) -> Result<Filled, Failure> {
+    let at = directory(name);
+    let tool = fake_klayout_by_run(&at, outputs);
+    let planned: BTreeMap<String, Plan> = (drawn.structures.iter())
+        .map(|s| {
+            let plan = Plan {
+                mirrored: mirrored.contains(&s.name.as_str()),
+                ..Plan::default()
+            };
+            (s.name.clone(), plan)
+        })
+        .collect();
+    let places = Places {
+        workdir: at.join("work"),
+        pdk_root: at.clone(),
+        runfiles: Vec::new(),
+    };
+    let tools = Tools {
+        klayout: tool,
+        magic: PathBuf::from("/no/magic"),
+    };
+    let top = drawn.tops()[0].name.clone();
+    fill(
+        &drawn.write().unwrap(),
+        &format!("{top}.gds"),
+        &pruning_pdk(),
+        &tools,
+        &planned,
+        &places,
+    )
+}
+
+/// What a generator writes of a run: its runner, holding `squares`.
+fn generated(squares: &[(u16, u16, i32, i32, i32, i32)]) -> Library {
+    library(vec![structure(
+        "ledare_fill_run",
+        (squares.iter())
+            .map(|&(l, d, x0, y0, x1, y1)| square(l, d, x0, y0, x1, y1))
+            .collect(),
+    )])
+}
+
+/// The block c, 10 by 10 um, which draws no metal; and its squares: A and B
+/// of m1, D of diffusion, and E of m1, which its own fill hasn't.
+fn block_c() -> Structure {
+    structure("c", vec![square(1, 0, 0, 0, 10_000, 10_000)])
+}
+const A: (u16, u16, i32, i32, i32, i32) = (34, 4, 500, 4000, 1500, 5000);
+const B: (u16, u16, i32, i32, i32, i32) = (34, 4, 6000, 6000, 7000, 7000);
+const D: (u16, u16, i32, i32, i32, i32) = (22, 4, 7000, 1000, 8000, 2000);
+const E: (u16, u16, i32, i32, i32, i32) = (34, 4, 8000, 8000, 9000, 9000);
+
+/// A quarter turn, as Ledare writes one.
+fn quarter() -> gds::Transform {
+    gds::Transform {
+        flags: 0,
+        magnification: None,
+        angle: Some(gds::Real::from_f64(90.0).unwrap()),
+    }
+}
+
+/// The structure `name` of `library`.
+fn written<'l>(library: &'l Library, name: &str) -> &'l Structure {
+    (library.structures.iter())
+        .find(|s| s.name == name)
+        .unwrap_or_else(|| panic!("no {name}"))
+}
+
+/// The references of a structure: what each places, where, and how turned.
+fn placed_by(structure: &Structure) -> Vec<(String, (i32, i32), Option<gds::Transform>)> {
+    (structure.elements.iter())
+        .filter_map(|e| match &e.kind {
+            ElementKind::Reference(r) => {
+                Some((r.structure.clone(), (r.origin.x, r.origin.y), r.transform))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// The squares and marks of a structure: each its layer, its datatype and
+/// its lower-left and upper-right corners.
+fn shapes_of(structure: &Structure) -> Vec<(u16, u16, i32, i32, i32, i32)> {
+    (structure.elements.iter())
+        .filter_map(|e| match &e.kind {
+            ElementKind::Boundary(b) => Some((
+                b.layer,
+                b.datatype,
+                b.points[0].x,
+                b.points[0].y,
+                b.points[2].x,
+                b.points[2].y,
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_placement_under_its_placers_metal_takes_a_pruned_fill_of_its_own() {
+    // t places c three times: under an m1 wire at X1, under nothing at X2,
+    // and turned a quarter under a wire at X3 that stands where X1's does
+    // in c's frame. The generator, with the wire in view, leaves out A and
+    // adds E, which isn't c's: X1 and X3 take c's fill less A, in one cell,
+    // and X2 c's whole fill.
+    let drawn = library(vec![
+        structure(
+            "t",
+            vec![
+                square(34, 0, 2000, -1000, 3000, 11_000),
+                square(34, 0, 30_000, 2000, 41_000, 3000),
+                named("c", "X1", 0, 0, None),
+                named("c", "X2", 20_000, 0, None),
+                named("c", "X3", 40_000, 0, Some(quarter())),
+            ],
+        ),
+        block_c(),
+    ]);
+    let filled = pruned_by(
+        "pruned",
+        &drawn,
+        &[("0", generated(&[A, B, D])), ("0-0", generated(&[B, D, E]))],
+    )
+    .expect("filled");
+    let library = gds::read(&filled.gds).unwrap();
+    let cut = pruned::pruned_name(
+        "c",
+        &[D, B]
+            .iter()
+            .map(|&(l, d, x0, y0, x1, y1)| {
+                let (x0, y0, x1, y1) = (i64::from(x0), i64::from(y0), i64::from(x1), i64::from(y1));
+                (l, d, vec![(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
+            })
+            .collect(),
+    );
+    let names: Vec<&str> = library.structures.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["t", "c", "c_fill", cut.as_str(), "t_fill"]);
+    assert_eq!(
+        library
+            .tops()
+            .iter()
+            .map(|s| s.name.as_str())
+            .collect::<Vec<_>>(),
+        ["t"]
+    );
+    // No drawn cell but the top's places a fill cell; the top's fill places
+    // each placement's where the top places it.
+    assert!(placed_by(written(&library, "c")).is_empty());
+    assert_eq!(
+        placed_by(written(&library, "t"))
+            .last()
+            .map(|p| p.0.as_str()),
+        Some("t_fill")
+    );
+    let turned = pruned::reference(
+        &cut,
+        (
+            Turn {
+                reflected: false,
+                quarters: 1,
+            },
+            (40_000, 0),
+        ),
+    )
+    .unwrap();
+    let ElementKind::Reference(turned) = turned.kind else {
+        panic!("a reference");
+    };
+    assert_eq!(
+        placed_by(written(&library, "t_fill")),
+        [
+            (cut.clone(), (0, 0), None),
+            ("c_fill".to_string(), (20_000, 0), None),
+            (cut.clone(), (40_000, 0), turned.transform),
+        ]
+    );
+    // The fill cells: their squares, then the kept mark, the stripped one
+    // taken off; the top's both marks over its box.
+    let metal1 = (34, 5, 0, 0, 10_000, 10_000);
+    assert_eq!(shapes_of(written(&library, "c_fill")), [D, A, B, metal1]);
+    assert_eq!(shapes_of(written(&library, &cut)), [D, B, metal1]);
+    let top_box = (0, -1000, 41_000, 11_000);
+    assert_eq!(
+        shapes_of(written(&library, "t_fill")),
+        [
+            (34, 5, top_box.0, top_box.1, top_box.2, top_box.3),
+            (22, 5, top_box.0, top_box.1, top_box.2, top_box.3)
+        ]
+    );
+    let lost = |count: u64| LayerCount {
+        layer: "m1".to_string(),
+        polygons: count,
+        ..Default::default()
+    };
+    let placement = |name: &str, fill_cell: &str, removed: Vec<LayerCount>| PlacedFill {
+        path: vec![step(name, None)],
+        cell: "c".to_string(),
+        fill_cell: fill_cell.to_string(),
+        removed,
+        ..Default::default()
+    };
+    assert_eq!(
+        filled.removed.placements,
+        [
+            placement("X1", &cut, vec![lost(1)]),
+            placement("X2", "c_fill", vec![]),
+            placement("X3", &cut, vec![lost(1)]),
+        ]
+    );
+    // The generator ran once with the wire in view, beside c, clipped to its
+    // box, in its frame.
+    let at = std::env::var_os("TEST_TMPDIR")
+        .map_or_else(std::env::temp_dir, PathBuf::from)
+        .join("pruned/work");
+    let input = gds::read(&std::fs::read(at.join("0-0/cell.gds")).unwrap()).unwrap();
+    assert!(
+        shapes_of(written(&input, "ledare_fill_run")).contains(&(34, 0, 2000, 0, 3000, 10_000))
+    );
+    assert!(!at.join("0-1").exists());
+}
+
+#[test]
+fn a_square_that_one_level_leaves_out_doesnt_return_at_the_next() {
+    // t places m, which places c under an m1 wire; t draws another wire
+    // over c. With m's wire in view, the generator leaves out A; with both,
+    // it leaves out B and gives A again. c's fill in t is c's own less both.
+    let drawn = library(vec![
+        structure(
+            "t",
+            vec![
+                square(34, 0, 5000, -1000, 5500, 11_000),
+                named("m", "M", 0, 0, None),
+            ],
+        ),
+        structure(
+            "m",
+            vec![
+                square(34, 0, 2000, -1000, 3000, 11_000),
+                named("c", "C", 0, 0, None),
+            ],
+        ),
+        block_c(),
+    ]);
+    let filled = pruned_by(
+        "nested",
+        &drawn,
+        &[
+            ("0", generated(&[A, B, D])),
+            ("0-0", generated(&[A, D])),
+            ("0-1", generated(&[B, D])),
+        ],
+    )
+    .expect("filled");
+    let library = gds::read(&filled.gds).unwrap();
+    let kept: Vec<&PlacedFill> = (filled.removed.placements.iter())
+        .filter(|p| p.cell == "c")
+        .collect();
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].path, [step("M", None), step("C", None)]);
+    assert_eq!(kept[0].removed[0].polygons, 2);
+    assert_eq!(shapes_of(written(&library, &kept[0].fill_cell))[..1], [D]);
+    assert_eq!(shapes_of(written(&library, &kept[0].fill_cell)).len(), 2);
+    // m's own layout: c's fill less A alone, which holds every square of
+    // c's that t's does.
+    let alone = library_of_m(&drawn);
+    let mine = pruned_by(
+        "nested_middle",
+        &alone,
+        &[("0", generated(&[A, B, D])), ("0-0", generated(&[B, D]))],
+    )
+    .expect("filled");
+    let middle = gds::read(&mine.gds).unwrap();
+    let fill_cell = &mine.removed.placements[0].fill_cell;
+    let middles: BTreeSet<_> = shapes_of(written(&middle, fill_cell)).into_iter().collect();
+    let tops: BTreeSet<_> = shapes_of(written(&library, &kept[0].fill_cell))
+        .into_iter()
+        .collect();
+    assert!(tops.is_subset(&middles), "{tops:?} of {middles:?}");
+    assert!(middles.contains(&B) && !tops.contains(&B));
+}
+
+/// The library of `drawn`'s m and what it places, m its top.
+fn library_of_m(drawn: &Library) -> Library {
+    library(
+        (drawn.structures.iter())
+            .filter(|s| s.name != "t")
+            .cloned()
+            .collect(),
+    )
+}
+
+#[test]
+fn a_cell_whose_every_placement_is_pruned_is_written_pruned_alone() {
+    let drawn = library(vec![
+        structure(
+            "t",
+            vec![
+                square(34, 0, 2000, -1000, 3000, 11_000),
+                square(34, 0, 22_000, -1000, 23_000, 11_000),
+                named("c", "X1", 0, 0, None),
+                named("c", "X2", 20_000, 0, None),
+            ],
+        ),
+        block_c(),
+    ]);
+    let filled = pruned_by(
+        "every",
+        &drawn,
+        &[("0", generated(&[A, B, D])), ("0-0", generated(&[B, D]))],
+    )
+    .expect("filled");
+    let library = gds::read(&filled.gds).unwrap();
+    let names: Vec<&str> = library.structures.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names.len(), 4, "{names:?}");
+    assert!(!names.contains(&"c_fill"));
+    assert!(names[2].starts_with("c_pruned_") && names[2].ends_with(SUFFIX));
+    assert_eq!(
+        library
+            .tops()
+            .iter()
+            .map(|s| s.name.as_str())
+            .collect::<Vec<_>>(),
+        ["t"]
+    );
+}
+
+#[test]
+fn a_pruning_that_changes_fill_that_is_kept_whole_is_refused() {
+    let drawn = library(vec![
+        structure(
+            "t",
+            vec![
+                square(34, 0, 2000, -1000, 3000, 11_000),
+                named("c", "X1", 0, 0, None),
+            ],
+        ),
+        block_c(),
+    ]);
+    let moved = (22, 4, 7000, 3000, 8000, 4000);
+    assert_eq!(
+        pruned_by(
+            "whole",
+            &drawn,
+            &[
+                ("0", generated(&[A, B, D])),
+                ("0-0", generated(&[B, moved]))
+            ],
+        ),
+        Err(Failure::Fill(FillError(
+            "c's diff fill, which the extraction doesn't read as a conductor and which the fill \
+             keeps whole, is other where the metal that its placers draw over it at X1 stands in \
+             view: the generator leaves out 1 of its squares there and adds 1, and the fill \
+             takes no part of such fill"
+                .to_string()
+        )))
+    );
+}
+
+/// A step of a placement's path, as what the fill removed names it: its
+/// name, and of a placement of an array its column and row.
+fn step(name: &str, member: Option<(u32, u32)>) -> PathStep {
+    PathStep {
+        name: name.to_string(),
+        member: member
+            .map(|(column, row)| ArrayMember {
+                column,
+                row,
+                ..Default::default()
+            })
+            .into(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn each_member_of_an_array_is_its_own_placement() {
+    // t places c as a named array of two columns, XBANK, and draws an m1
+    // wire over the second alone: the second takes a pruned fill and the
+    // first the whole, each named by its column and row.
+    let mut bank = named("c", "XBANK", 0, 0, None);
+    if let ElementKind::Reference(r) = &mut bank.kind {
+        r.array = Some(gds::Array {
+            columns: 2,
+            rows: 1,
+            columns_end: Point { x: 40_000, y: 0 },
+            rows_end: Point { x: 0, y: 20_000 },
+        });
+    }
+    let drawn = library(vec![
+        structure(
+            "t",
+            vec![square(34, 0, 22_000, -1000, 23_000, 11_000), bank],
+        ),
+        block_c(),
+    ]);
+    let filled = pruned_by(
+        "array",
+        &drawn,
+        &[("0", generated(&[A, B, D])), ("0-0", generated(&[B, D]))],
+    )
+    .expect("filled");
+    let placements: Vec<(Vec<PathStep>, bool)> = (filled.removed.placements.iter())
+        .map(|p| (p.path.clone(), p.fill_cell == "c_fill"))
+        .collect();
+    assert_eq!(
+        placements,
+        [
+            (vec![step("XBANK", Some((0, 0)))], true),
+            (vec![step("XBANK", Some((1, 0)))], false),
+        ]
+    );
+    let library = gds::read(&filled.gds).unwrap();
+    let pruned = &filled.removed.placements[1].fill_cell;
+    assert_eq!(
+        placed_by(written(&library, "t_fill")),
+        [
+            ("c_fill".to_string(), (0, 0), None),
+            (pruned.clone(), (20_000, 0), None),
+        ]
+    );
+}
+
+/// A boundary on m1, 34/0, of `points`.
+fn on_m1(points: &[(i32, i32)]) -> Element {
+    let mut closed: Vec<Point> = points.iter().map(|&(x, y)| Point { x, y }).collect();
+    closed.push(closed[0]);
+    element(ElementKind::Boundary(Boundary {
+        layer: 34,
+        datatype: 0,
+        points: closed,
+    }))
+}
+
+/// A boundary of 199 vertices, all on a circle of 4 um about (5, 5) um
+/// moved `dx` nm but one, at (10.01, 5) um moved so.
+fn spiked(dx: i32) -> Vec<(i32, i32)> {
+    let mut points: Vec<(i32, i32)> = (0..199)
+        .map(|k| {
+            let angle = 2.0 * std::f64::consts::PI * f64::from(k) / 199.0;
+            (
+                (5000.0 + 4000.0 * angle.cos()).round() as i32 + dx,
+                (5000.0 + 4000.0 * angle.sin()).round() as i32,
+            )
+        })
+        .collect();
+    points[0] = (10_010 + dx, 5000);
+    points
+}
+
+/// The rectangles on m1 of the runner that the generator read in the run
+/// `run` of the fill in the directory `name`.
+fn m1_given(name: &str, run: &str) -> Vec<(i32, i32, i32, i32)> {
+    let at = std::env::var_os("TEST_TMPDIR")
+        .map_or_else(std::env::temp_dir, PathBuf::from)
+        .join(name)
+        .join("work")
+        .join(run);
+    let input = gds::read(&std::fs::read(at.join("cell.gds")).unwrap()).unwrap();
+    (written(&input, "ledare_fill_run").elements.iter())
+        .filter_map(|e| match &e.kind {
+            ElementKind::Boundary(b) if (b.layer, b.datatype) == (34, 0) => {
+                assert_eq!(b.points.len(), 5, "a rectangle");
+                Some((b.points[0].x, b.points[0].y, b.points[2].x, b.points[2].y))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Whether a rectangle of `given` holds `(x, y)` inside it.
+fn holds(given: &[(i32, i32, i32, i32)], (x, y): (i32, i32)) -> bool {
+    (given.iter()).any(|&(x0, y0, x1, y1)| x0 < x && x < x1 && y0 < y && y < y1)
+}
+
+#[test]
+fn a_parents_shape_with_an_edge_aslant_is_given_as_its_box_within_the_blocks() {
+    // The review's boundary of 199 vertices over c, one beyond its right
+    // side: not clipped polygon by polygon, which took it past the 199
+    // vertices that a boundary holds, but given as its box within c's, one
+    // rectangle, which covers more than it.
+    let points = spiked(0);
+    let drawn = library(vec![
+        structure("t", vec![on_m1(&points), named("c", "X1", 0, 0, None)]),
+        block_c(),
+    ]);
+    let filled = pruned_by(
+        "many",
+        &drawn,
+        &[("0", generated(&[A, B, D])), ("0-0", generated(&[B, D]))],
+    )
+    .expect("filled, not refused");
+    assert_eq!(
+        filled.removed.placements[0].removed[0].polygons, 1,
+        "the shape in view"
+    );
+    let xs = points.iter().map(|p| p.0);
+    let ys = points.iter().map(|p| p.1);
+    let around = (
+        xs.clone().min().unwrap(),
+        ys.clone().min().unwrap(),
+        xs.max().unwrap().min(10_000),
+        ys.max().unwrap(),
+    );
+    assert_eq!(m1_given("many", "0-0"), [around]);
+}
+
+#[test]
+fn a_mirrored_blocks_placer_shape_is_imaged_by_its_region_not_its_pieces() {
+    // The review's specimen: the boundary of 199 vertices and c's box moved
+    // 5.5 um left, c mirrored, its axis through both. The shape reaches right
+    // of the axis, so its image stands beside the part that the generator
+    // fills, near (0.5, 8.99) um as near (-0.5, 8.99).
+    let points = spiked(-5500);
+    let drawn = library(vec![
+        structure("t", vec![on_m1(&points), named("c", "X1", 0, 0, None)]),
+        structure("c", vec![square(1, 0, -5500, 0, 4500, 10_000)]),
+    ]);
+    pruned_mirroring("moved", &drawn, &[], &["c"]).expect("filled");
+    let band = m1_given("moved", "0-0/band");
+    for point in [(500, 8990), (-500, 8990)] {
+        assert!(holds(&band, point), "{point:?}: {band:?}");
+    }
+    // A part of a metal's region that reaches right of the axis is imaged
+    // as a whole, its rectangles that keep left of it too: an arm left of
+    // the axis, which touches a bar across it along an edge, stands imaged
+    // right of the axis, where nothing else is.
+    let drawn = library(vec![
+        structure(
+            "t",
+            vec![
+                square(34, 0, -500, 1000, 1000, 9000),
+                square(34, 0, -3000, 8500, -500, 9500),
+                named("c", "X1", 0, 0, None),
+            ],
+        ),
+        structure("c", vec![square(1, 0, -5000, 0, 5000, 10_000)]),
+    ]);
+    pruned_mirroring("arm", &drawn, &[], &["c"]).expect("filled");
+    let band = m1_given("arm", "0-0/band");
+    assert!(holds(&band, (2000, 9250)), "{band:?}");
+    assert!(holds(&band, (-2000, 9250)), "{band:?}");
+    assert!(!holds(&band, (4000, 9250)), "{band:?}");
+}
+
+/// The box of the runner that the generator read in the run `run` of the
+/// fill in the directory `name`.
+fn runner_box(name: &str, run: &str) -> Option<BoxNm> {
+    let at = std::env::var_os("TEST_TMPDIR")
+        .map_or_else(std::env::temp_dir, PathBuf::from)
+        .join(name)
+        .join("work")
+        .join(run);
+    let input = gds::read(&std::fs::read(at.join("cell.gds")).unwrap()).unwrap();
+    bounding_box(&input, "ledare_fill_run").unwrap()
+}
+
+#[test]
+fn a_pruning_run_fills_the_frame_of_the_blocks_own_run() {
+    // The review's specimen, at a tenth: c mirrored, 40 um left of its axis
+    // and 10 right, drawn at its corners, under a parent's m1 arm left of
+    // the axis that a bar across the axis joins. The part is imaged whole,
+    // the arm's image reaching 30 um right of the axis, past c's own shapes
+    // and their images; each run of the pruning reads the frame of c's own
+    // run, the arm's image in view within it.
+    let corners: Vec<Element> = [(-40_000, 0), (-40_000, 9000), (9000, 0), (9000, 9000)]
+        .into_iter()
+        .map(|(x, y)| square(1, 0, x, y, x + 1000, y + 1000))
+        .collect();
+    let drawn = library(vec![
+        structure(
+            "t",
+            vec![
+                square(34, 0, -30_000, 5000, -50, 5200),
+                square(34, 0, -50, 5000, 100, 5200),
+                named("c", "X1", 0, 0, None),
+            ],
+        ),
+        structure("c", corners),
+    ]);
+    pruned_mirroring("framed", &drawn, &[], &["c"]).expect("filled");
+    for run in ["band", "beyond"] {
+        let own = runner_box("framed", &format!("0/{run}"));
+        assert!(own.is_some(), "{run}");
+        assert_eq!(runner_box("framed", &format!("0-0/{run}")), own, "{run}");
+    }
+    let band = m1_given("framed", "0-0/band");
+    assert!(holds(&band, (20_000, 5100)), "the arm's image: {band:?}");
 }

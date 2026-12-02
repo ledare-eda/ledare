@@ -472,9 +472,12 @@ post-layout spec includes it. Marks over the box keep a parent's fill and a
 chip's off it. A parent's shape over a block on a layer that the block fills
 fails `finish`, which names both; the lowering holds the routing that it draws
 off a row of cells' cells so, where their fill may reach, but on their pins, and
-refuses what it can't keep off.
-[Details](decisions/layout_library.md#composition);
-[the lowering's](decisions/routing.md#the-lowering).
+refuses what it can't keep off. A placed block's fill gives way to the metal
+that its placers draw over it, in a fill cell of the placement's own, which the
+top's fill cell places, and the extraction refuses a fill square that touches
+its conductor. [Details](decisions/layout_library.md#composition);
+[the lowering's](decisions/routing.md#the-lowering);
+[the extraction's](decisions/verification.md#extraction).
 
 **Routing is authored on placed terminals, and automatic routing is to be
 rebuilt on top of it.** Stick diagrams, texts of a block's rows and routing, a
