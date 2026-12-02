@@ -1,0 +1,394 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
+# Proposal: waveforms in Arrow files, from the solver to the checks
+
+Status: proposed on 2026-12-02, from a downstream project's bug report: the
+readings action of one bit slice of a SAR ADC's logic took 52 GB and ran a 48 GB
+machine out of memory twice. Nothing is built and nothing was prototyped. The
+code was read at main `2be2942d7`. What is marked *reported* is that project's
+own run. What is marked *measured* was measured on that project's machine on
+2026-12-02, at its pinned Ledare `80355afd2`, whose read path is the same as
+main's. What is marked *documented* is from Bazel's and arrow-rs's
+documentation, not tried. Every other figure is arithmetic from those.
+
+A separate change, in progress on 2026-12-02, makes the readings action write
+its readings through spool files so that its memory no longer grows with the
+pool. It keeps every file format. This proposal is about the formats.
+
+## What
+
+Waveforms leave protobuf. A simulated plot and a check's readings of an
+activity's period become
+[Arrow IPC files](https://arrow.apache.org/docs/format/Columnar.html#ipc-file-format):
+one column for each vector, float64, uncompressed, written a range of points at
+a time and read through a memory map. Protobuf keeps everything else, and names
+the waveforms it goes with.
+
+- **Readings.** A check's `*_readings.binpb` keeps what the spec declares, the
+  use, the block under test, the DC states' values and the errors. An activity's
+  reading names a range of rows in a waveform file that the pool's checks share,
+  one for each kind: currents, voltages, channels. Entries that read the same
+  simulation name the same rows.
+- **Results.** A solver action's result becomes a directory: a small protobuf
+  with the request's digest and the text outputs, and one Arrow file for each
+  plot. The kernel writes a plot a range of points at a time and never holds a
+  whole one.
+
+```text
+bit_gf180mcuD_electromigration_simulations/results_0/<digest>/
+    session.binpb        the digest, the text outputs
+    7_0.arrow            the transient: time, v(...), i(...), a column each
+
+bit_gf180mcuD_electromigration_readings.binpb     small: 75 entries, each a row range
+bit_gf180mcuD_currents.arrow                      15 waveforms, one table
+bit_gf180mcuD_voltages.arrow
+bit_gf180mcuD_channels.arrow
+```
+
+## Why
+
+- **The readings hold the same waveform many times.** The slice's use has 75
+  conditions: 5 corners, 5 passive corners, 3 supplies. A testbench without a
+  PDK passive compiles to the same deck at every passive corner, so its pool has
+  75 entries and 15 results (*measured*, for both of its pools). The readings
+  action reads each result five times and writes each period five times. Each
+  kind's readings then go to three checks' files. So one simulated period is on
+  disk fifteen times.
+- **The memory followed from that.** With the transient's greatest step at 5 ps,
+  one result was 1.79 GB: 810 vectors at 276,600 times (*reported*). The
+  readings action keeps every entry's encoded reading until it has read every
+  pool, about 76 GB for this slice, and the process was killed at 52 GB
+  (*reported*). On a smaller pool of the same shape, 75 entries over 15 results,
+  the retained readings were predicted at 37.4 MB and the files' distinct
+  sequences are 37.6 MB (*measured*). The readings on disk would have been about
+  188 GB, from 27 GB of results.
+- **Every reader of a result decodes all of it.** A result is a protobuf whose
+  fields are ngspice's raw plots. A reader reads the file, decodes it, which
+  copies each plot, and parses the plot, which copies it again. The same kill
+  report had a measurement runner at 4.8 GB and each of two ngspice processes at
+  10.5 GB (*reported*). ngspice's plot holds every vector's value at one time
+  together, so reading one vector touches the whole plot.
+- **The kernel holds each plot twice.** It reads ngspice's file whole, copies it
+  without two header lines (`normalize_raw`), and encodes the result into one
+  buffer before it writes it (`ledare/sim/solver`).
+- **The parent block can't be checked.** Twelve slices and the control logic
+  would have needed several hundred gigabytes at the same rate (*reported*).
+
+## Scope
+
+In: the solver kernel's output, its readers (the runner's decoder, the spec
+views, sign-off's planners and readings, the operating point reader), the
+readings of the checks that read the electromigration check's pool, and the
+check reports that read them.
+
+Out: what ngspice itself holds while it simulates; the memory that Bazel is told
+an action takes; which vectors a deck saves and over what span, which
+[the measured period's decision](../internal/decisions/netlists_and_simulation.md)
+already narrowed; the symmetry calibration's readings, which are reduced before
+they are written; every other protobuf of Ledare.
+
+## Where the code stands
+
+### A result
+
+`ledare/sim/session.proto`'s `SessionResult` is the request's digest and a list
+of named byte strings: each plot as ngspice wrote it, with its date and command
+removed, and each text output. A solver action writes one,
+`results_<stage>/<digest>.binpb`, declared by `_solve` in
+`ledare/spec/simulation.bzl` as one file for each request of a `map_directory`
+template.
+
+The kernel's closure is in every solver action's key
+(`//ledare/sim:kernel_closure_test`): it links prost, sha2 and the code
+generated from session.proto. A change to any of it reruns every simulation of
+every block.
+
+A session that the merge tool made of several requests names each member's
+outputs `m<position>_<name>`, and `member_result` in
+`ledare/spec/runner/results.rs` copies a member's plots out of it.
+
+### Its readers
+
+| Reader | Where | What it does with a plot |
+| -- | -- | -- |
+| The runner's decoder | `ledare/spec/runner/results.rs`, `spec_decode` | decodes each analysis's plot for advances, extractions and `Show` |
+| The spec views | `ledare/view/spec/curves.rs`, `figure_requests.rs` | reads the curves that a view shows |
+| Sign-off's planners and readings | `ledare/signoff/measure/extract.rs`, `prepared.rs` | reads a session's analyses, held to its read-back first |
+| The operating point reader | `ledare/sim/op_point.rs` | reads an operating point's values |
+| In-process callers | `ledare/sim/kernel.py`, `session_cache.py`, `ledare/spec/stages.py`, `measurements/framework/sessions.py`, `decode.py` | pass a result's bytes between the kernel's binary and the Rust decoder |
+
+All of them read plots with the crate `raw_plot`, which
+[a decision](../internal/decisions/netlists_and_simulation.md) keeps out of the
+kernel's package so that an edit of the reader reruns no simulation.
+
+The in-process callers are Python that [the sweeps proposal](bazel_sweeps.md) is
+removing: its steps 3 and 4 delete the in-process sweep, `stages.py` and
+`local_pool.py`.
+
+### The readings
+
+`ledare/signoff/readings.proto`'s `PoolReadings` holds, for each entry of the
+pool, a `Reading`: a DC state's values (`Held`), or an activity's period
+(`Cycled`: the times, and each terminal's value at each time, as packed
+doubles). `ledare/signoff/measure/pool_readings.rs` writes nine files, one for
+each check of `READERS`. Three hold the activities' currents, three their
+voltages, and the hot carrier check's holds its channels.
+
+Bazel keys each check's report on its readings' bytes, so that an edit that
+leaves a check's readings the same reruns nothing of that check
+([the sign-off decisions](../internal/decisions/signoff.md)). The reports are
+Rust programs that decode the whole file (`ledare/signoff/readings.rs`).
+
+### What the pool's entries are
+
+`catalog` in `ledare/signoff/measure/em_plan.rs` makes one entry for each
+activity at each condition. The merge tool keeps one request for each distinct
+digest, and each entry's plan names its session by its digest. Nothing in the
+plan or the readings says that two entries read the same result.
+
+## The design
+
+### The file
+
+An Arrow IPC file, as arrow-rs's `arrow-ipc` writes it, with these limits, so
+that the part of Arrow that Ledare depends on is small:
+
+- Every column is float64 and holds no nulls.
+- No compression and no dictionaries.
+- Buffers are aligned to 64 bytes, stated in the writer's options and not left
+  to the library's default.
+- A column's name is the vector's, in lower case as ngspice writes it, and its
+  field's metadata holds its kind (`voltage`, `current`, `time`). The schema's
+  metadata holds the plot's name and the format's version.
+- A complex plot (an AC analysis) has two columns for each vector, its real and
+  its imaginary parts. [Decision 3](#decisions-for-the-lead).
+- A record batch is a range of consecutive points. Every batch but the last has
+  the same number of rows, chosen so that a batch is a fixed number of bytes
+  whatever the number of columns. Step 0 measures what that number should be.
+
+One crate, `waveforms` in `ledare/sim`, holds the writer and the reader, and no
+other code names an Arrow type. The writer takes rows and writes batches. The
+reader maps the file and gives a column as its batches' slices, or copied into
+one vector where a caller wants that. A single vector copied is small; the cost
+today is every vector at once.
+
+arrow-rs reads a mapped file without copying through its `FileDecoder`, with
+`memmap2` and `bytes` (*documented*: the crate's `zero_copy_ipc` example, at
+arrow-ipc 60.2.0). `arrow-ipc` depends on `arrow-array`, `arrow-buffer`,
+`arrow-data`, `arrow-schema`, `arrow-select` and `flatbuffers`, and has no
+default features (*documented*).
+
+### Readings
+
+A check's readings file stays a `PoolReadings`. `Reading.measured` gains a third
+case beside `Held` and `Cycled`:
+
+```proto
+// An activity's period, in the pool's waveform file of the field's kind:
+// `rows` rows from `first_row`, the column `time` and a column for each
+// terminal of each device.
+message Stored {
+  uint64 first_row = 1;
+  uint64 rows = 2;
+}
+```
+
+The pool's readings action writes three more files, `<prefix>_currents.arrow`,
+`<prefix>_voltages.arrow` and `<prefix>_channels.arrow`. Each is one table: the
+periods one after another, a column `time` and a column for each terminal of
+each device, whose field's metadata names the device and the terminal. All
+periods of a pool have the same columns, as they are of the same block.
+
+- **Entries that read the same simulation name the same rows.** The reader
+  writes a period once for each distinct key: the sessions' digests and their
+  models, the period's start and stop, and the placement of the devices in the
+  bench. A later entry with the same key gets the same `Stored`. It still binds
+  each entry and holds each to its read-back, as today, so what a pool raises
+  and in what order doesn't change.
+- **A report takes the files that it reads.** `_POOL_CHECKS` says which: the
+  electromigration and the resistor checks the currents, the voltage, diode bias
+  and high-voltage well checks the voltages, the hot carrier check the channels,
+  the poly checks none. A check's key then holds its small file and the one
+  waveform file of its kind.
+- **The readings copy the period out of the result.** They don't refer to the
+  result's file: a report's key would then hold every vector that the deck
+  saved, and the first point of a period is interpolated, which no row of the
+  result holds. [Decision 4](#decisions-for-the-lead).
+- **Where a sequence fails, its file is written empty,** and the readings record
+  the error as today.
+
+For the slice at 5 ps, by the arithmetic of [Why](#why): the three waveform
+files are about 15 GB together, where the nine readings files would have been
+about 188 GB. The readings action holds one period at a time.
+
+### Results
+
+A solver action's output is a directory, `results_<stage>/<digest>/`, declared
+by `template_ctx.declare_subdirectory` (*documented* at Bazel 9; not tried):
+
+- `session.binpb`: the request's digest and the text outputs, as `SessionResult`
+  holds them today, without the plots.
+- `<name>.arrow` for each plot, named as the request's output without `.raw`.
+
+The kernel reads ngspice's plot as it does now, checks its header as
+`normalize_raw` does, and then reads its points a batch at a time, turns each
+batch from points to columns, and writes it. It holds two batches, not two
+plots. The file has neither ngspice's date nor its command, so nothing is left
+to normalize.
+
+- **A member of a merged session is a set of files,** those named
+  `m<position>_...`, and the session's shared outputs. `member_result` names
+  them and copies nothing.
+- **`Results` gives a reader a session's directory,** and a reader opens the
+  plot that it reads. Its cache of decoded results goes: a mapped file read
+  twice is read from the page cache.
+- **The kernel gains a writer and no reader.** The decision that keeps plot
+  reading out of the kernel's package holds: `waveforms`' reader is a crate
+  apart from its writer, so that an edit of the reader reruns no simulation. The
+  kernel's closure gains the Arrow crates above.
+- **`raw_plot` stays for the tests.** `raw_testing.py` reads ngspice's own
+  plots, and the tests hold the Arrow files to it value for value, bit for bit.
+
+## Steps
+
+Each step lands by itself and leaves every test passing.
+
+0. **Prototype, in `scratch/`.** The Arrow crates in the crate universe. A
+   writer and a mapped reader of a synthetic plot of 810 columns and 276,600
+   rows. Measured: the writer's and the reader's peak memory and time; the
+   file's size against the raw plot's; that two runs write the same bytes; that
+   a column read touches only its own pages. A `map_directory` template that
+   declares a subdirectory for each input and a consumer that reads it. The list
+   of what the kernel's closure would gain. This step decides
+   [Decision 1](#decisions-for-the-lead) and the batch size, and can end the
+   proposal.
+1. **The `waveforms` crate:** writer, reader, the limits above checked on
+   reading, tests against `raw_testing.py`'s oracle, and a test that holds the
+   bytes of a small file, so that an upgrade that moves them is seen. Nothing
+   uses it yet.
+2. **Readings.** `Stored`, the three waveform files, the reader's keys, the
+   reports reading through the map. Reruns every pool's readings and the reports
+   of the checks that read activities; reruns no simulation. Acceptance below.
+3. **Results.** The kernel writes the directory; every reader of
+   [Its readers](#its-readers) reads it, in the same change. Reruns every
+   simulation of every block, once.
+4. **Cleanup.** `Cycled` and the spool files of the readings action go, as
+   nothing writes them; `Results`' cache goes; the decisions are revised
+   ([below](#what-it-changes-of-the-decisions)).
+
+Step 3 waits for the sweeps proposal's steps 3 and 4, so that the in-process
+Python that carries a result's bytes isn't ported first and deleted after. Step
+2 waits for whatever of that Python builds or reads a `Cycled` in process; which
+files those are is for step 2's own reading to establish.
+
+## Acceptance
+
+- **Step 2.** Every check's report and sign-off table is the same bytes as
+  before, on every block of this repository. On a fixture pool whose entries
+  share results as the slice's do, each period is in its waveform file once, and
+  the readings action's peak memory is the same with one condition as with all
+  of them, measured and recorded beside the rule's declared memory.
+- **Step 3.** Every measurement's value, every reading and every report is the
+  same bytes as before. The Arrow files hold ngspice's values bit for bit, for
+  Op, Dc, Ac, Tran and Noise, signed zeros, infinities and NaNs among them. The
+  kernel's peak memory on a plot of the prototype's size is within a stated
+  bound of its memory on a small one, measured and recorded.
+- **Both.** `kernel_closure_test` lists what entered, and the pinned-bytes test
+  of step 1 passes.
+
+## What it changes of the decisions
+
+- [Protobuf for Ledare's own data formats](../internal/decisions.md): a series
+  of numbers that a program reads a part of is an Arrow file, named `.arrow`,
+  which a protobuf names; why, and that nothing else is.
+- [ngspice's raw plots are read by `raw_plot`, never by the kernel](../internal/decisions/netlists_and_simulation.md):
+  the kernel writes plots as Arrow files; the reader stays out of its package;
+  `raw_plot` reads ngspice's own files for the tests.
+- [The readings decisions](../internal/decisions/signoff.md): a check's key is
+  its readings file and the waveform file of its kind; entries that read one
+  simulation share its period.
+- `session.proto`'s and `kernel_closure_test`'s accounts of what the kernel
+  holds.
+
+## Risks
+
+- **An Arrow upgrade reruns every simulation,** as a prost upgrade does today,
+  and can move the readings' bytes, which reruns every report once. The crates
+  are pinned, so it happens when someone chooses to upgrade. The pinned-bytes
+  test shows it before it merges.
+- **arrow-rs's mapped reading is its lower-level interface.** If it copies, or
+  validates by reading every value, the reader gains nothing. Step 0 measures
+  it. The fallback is [Decision 1](#decisions-for-the-lead)'s other choice.
+- **`declare_subdirectory` is not tried.** If a template can't declare a
+  directory for each request, or a consumer can't read one, a result is one file
+  that holds its plots one after another with an index, which standard tools
+  then can't open directly.
+- **A reader of many columns reads many batches.** A column is as many slices as
+  the plot has batches. Readers that want one slice copy the column. Step 0
+  measures what the batch size costs each way.
+- **A mapped file that is cut short faults the process.** Bazel's outputs don't
+  change once written; the reader checks the footer and the file's length before
+  it reads a batch.
+
+## Decisions for the lead
+
+1. **Arrow, or a file of Ledare's own.** A file of Ledare's own (an index and
+   raw little-endian float64 columns) is about a hundred lines, adds nothing to
+   the kernel's closure, and its bytes can't move. Arrow adds a library to the
+   closure and gives a format that pyarrow, polars and DuckDB open. *Proposed:*
+   Arrow, if step 0 shows that the mapped reader copies nothing and the closure
+   is the six crates and what they need.
+2. **Readings before results, or results first.** Readings first reruns no
+   simulation, removes the 188 GB that the bug report's block would still write
+   after the spooling fix, and proves the crate before the change that reruns
+   everything. Results first settles the format where it is hardest to change.
+   *Proposed:* readings first; step 0 covers the kernel's constraints.
+3. **A complex value as two columns, or as one column of pairs.** Two columns
+   keep every column float64. A column of pairs (a fixed-size list of two) keeps
+   ngspice's layout and reads as a complex array. *Proposed:* two columns, for
+   the smaller subset of Arrow.
+4. **Readings copy a period, or name the result's rows.** Naming them would
+   halve the disk again and key every report on every saved vector. *Proposed:*
+   copy.
+5. **Entries that share a simulation: in the readings, or in the pool's plan.**
+   The plan could make one entry for each distinct deck with the conditions it
+   stands for, which also saves the binding and the read-back of the others, and
+   changes what an entry is for every planner and reader. *Proposed:* in the
+   readings, as above; the plan is left for later.
+6. **Whether another change to the kernel should land with step 3,** so that one
+   rerun of every simulation pays for both.
+
+## Not chosen
+
+- **One table for every result, a row for each vector** (the vector's name, its
+  plot, and a list of its values). Every result would have one schema and one
+  file. A batch could then not be a range of points, so the kernel could not
+  write a plot a part at a time with the library's writer, and a table of lists
+  is less direct to plot.
+- **Parquet.** Its pages are encoded and compressed, so a reader decodes them
+  into memory; it is for storage smaller than the data, not for mapping.
+- **Compression.** A compressed buffer is decoded into memory, and simulated
+  waveforms of doubles compress little.
+- **Keeping protobuf and mapping it.** A reader can map a `SessionResult` and
+  find a plot's bytes without decoding the message, and ngspice's plot can be
+  read in place. That fixes the readers' copies and neither the plot's layout by
+  points nor the kernel's memory, and the readings would still repeat.
+- **Reading each result once inside the readings action, with the formats
+  kept.** It saves the action's time and nothing on disk, and this proposal's
+  step 2 replaces it.
+
+## Left for later
+
+- **ngspice's own memory.** It held 10.5 GB for a 1.79 GB plot (*reported*).
+  Whether it can write a plot as it simulates, within a session that a script
+  drives, is not looked into.
+- **The memory that Bazel is told.** The solver and the readings actions state
+  512 MB whatever they read. Once both are bounded by a batch and not by a plot,
+  the stated figure can be a measured one.
+- **Stale results.** A stage's results directory kept the results of the
+  requests of an earlier build (*reported*), which no reader reads and the disk
+  holds.
+- **Entries in the pool's plan,** as [Decision 5](#decisions-for-the-lead) says.
