@@ -6,7 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:ledare.bzl", "ledare_exceptions", "spec_of_data")
+load("//ledare:ledare.bzl", "ledare_exceptions", "ledare_verification")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/tests:fixtures.bzl", "fixture_block")
 load("//LICENSES:lint.bzl", "license_check")
@@ -53,6 +53,18 @@ ledare_exceptions(
     ],
 )
 
+ledare_verification(
+    name = "rc_verification",
+    bench = "fixture.bench",
+    parameters_message = "ledare.tests.passives_fixture.RcParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "rc.spec",
+    deps = [
+        ":passives_fixture_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
 # The leaves, each drawn from its stick diagram.
 fixture_block(
     name = "rc",
@@ -61,16 +73,9 @@ fixture_block(
     layout = "rc.stk",
     layout_golden = "rc_layout_golden.txtpb",
     parameters = {pdk: {"size": {"um": 20}} for pdk in _PDKS},
-    parameters_type = "ledare.tests.passives_fixture.RcParameters",
+    parameters_message = "ledare.tests.passives_fixture.RcParameters",
     schematic = "rc.schi.star",
-    spec = spec_of_data(
-        bench = "fixture.bench",
-        descriptors = ":fixture_descriptors",
-        parameters_type = "ledare.tests.passives_fixture.RcParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "rc.spec",
-        types = [],
-    ),
+    verification = ":rc_verification",
     deps = [":passives_fixture_py_pb2"],
 )
 
@@ -83,6 +88,18 @@ ledare_exceptions(
     ],
 )
 
+ledare_verification(
+    name = "diode_verification",
+    bench = "fixture.bench",
+    parameters_message = "ledare.tests.passives_fixture.DiodeParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "diode.spec",
+    deps = [
+        ":passives_fixture_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
 fixture_block(
     name = "diode",
     exceptions = ":diode_shared_exceptions",
@@ -90,18 +107,30 @@ fixture_block(
     layout = "diode.stk",
     layout_golden = "diode_layout_golden.txtpb",
     parameters = {pdk: {"size": {"um": 1}} for pdk in _PDKS},
-    parameters_type = "ledare.tests.passives_fixture.DiodeParameters",
+    parameters_message = "ledare.tests.passives_fixture.DiodeParameters",
     schematic = "diode.schi.star",
-    spec = spec_of_data(
-        bench = "fixture.bench",
-        descriptors = ":fixture_descriptors",
-        parameters_type = "ledare.tests.passives_fixture.DiodeParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "diode.spec",
-        types = [],
-    ),
+    verification = ":diode_verification",
     deps = [":passives_fixture_py_pb2"],
 )
+
+[
+    ledare_verification(
+        name = name + "_verification",
+        bench = "fixture.bench",
+        parameters_message = "ledare.tests.passives_fixture." + message,
+        requirements_message = "ledare.NoRequirements",
+        spec = name + ".spec",
+        deps = [
+            ":passives_fixture_proto",
+            "//ledare:parameters_proto",
+        ],
+    )
+    for name, message in (
+        ("two_rc", "TwoRcParameters"),
+        ("rc_and_r", "RcAndRParameters"),
+        ("two_diodes", "TwoDiodesParameters"),
+    )
+]
 
 # The parents, each a stick diagram, which their own DRC and LVS check: a
 # parent's tracks over blocks with capacitors, keeping the space that the
@@ -119,16 +148,9 @@ fixture_block(
         layout = name + ".stk",
         layout_golden = name + "_layout_golden.txtpb",
         parameters = {pdk: {} for pdk in _PDKS},
-        parameters_type = "ledare.tests.passives_fixture." + message,
+        parameters_message = "ledare.tests.passives_fixture." + message,
         schematic = name + ".schi.star",
-        spec = spec_of_data(
-            bench = "fixture.bench",
-            descriptors = ":fixture_descriptors",
-            parameters_type = "ledare.tests.passives_fixture." + message,
-            requirements_type = "ledare.NoRequirements",
-            spec = name + ".spec",
-            types = [],
-        ),
+        verification = ":%s_verification" % name,
         visibility = ["//ledare:__subpackages__"],
         deps = [":passives_fixture_py_pb2"],
     )
@@ -160,6 +182,18 @@ fixture_block(
     )
 ]
 
+ledare_verification(
+    name = "crossed_verification",
+    bench = "fixture.bench",
+    parameters_message = "ledare.tests.passives_fixture.CrossedParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "crossed.spec",
+    deps = [
+        ":passives_fixture_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
 # A parent's wire through a placed block's interior: two RCs, X1 mirrored,
 # and t's wire on m5 from the parent's left edge across X1 to X1's b, at the
 # height where rc's fill holds squares on m5 (rc frame 26 to 33.5 um on
@@ -186,16 +220,9 @@ fixture_block(
             ("sky130A", 36000),
         )
     },
-    parameters_type = "ledare.tests.passives_fixture.CrossedParameters",
+    parameters_message = "ledare.tests.passives_fixture.CrossedParameters",
     schematic = "crossed.schi.star",
-    spec = spec_of_data(
-        bench = "fixture.bench",
-        descriptors = ":fixture_descriptors",
-        parameters_type = "ledare.tests.passives_fixture.CrossedParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "crossed.spec",
-        types = [],
-    ),
+    verification = ":crossed_verification",
     deps = [":passives_fixture_py_pb2"],
 )
 

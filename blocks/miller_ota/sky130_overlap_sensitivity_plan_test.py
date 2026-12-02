@@ -32,7 +32,7 @@ miller_ota = MILLER_OTA.generator
 
 # The block's spec of data and its extraction on sky130A, with its LVS
 # report, by their paths in the runfiles.
-_SPEC = own_path("blocks/miller_ota/miller_ota_data_spec.binpb")
+_SPEC = own_path("blocks/miller_ota/miller_ota_verification_data_spec.binpb")
 _EXTRACTED = own_path("blocks/miller_ota/miller_ota_sky130A_extracted.spice")
 _LVS = own_path("blocks/miller_ota/miller_ota_sky130A_lvs_report.binpb")
 

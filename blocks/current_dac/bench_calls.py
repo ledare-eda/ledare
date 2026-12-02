@@ -36,7 +36,7 @@ current_dac = CURRENT_DAC.generator
 
 # The DAC's spec of data, by its path in the runfiles, which a test reads;
 # a script is given it (`--spec`).
-SPEC = own_path("blocks/current_dac/current_dac_data_spec.binpb")
+SPEC = own_path("blocks/current_dac/current_dac_verification_data_spec.binpb")
 
 
 def under_test(

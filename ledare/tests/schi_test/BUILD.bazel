@@ -45,7 +45,7 @@ generator_file(
     name = "alike_generator",
     descriptors = ":alike_descriptors",
     host = "//ledare/schematic/format:schi_declarations",
-    parameters_type = "ledare.tests.schi_test.AlikeParameters",
+    parameters_message = "ledare.tests.schi_test.AlikeParameters",
     script = "alike.schi",
 )
 

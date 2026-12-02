@@ -39,12 +39,12 @@ def _values_impl(ctx):
         # states, from the block's provider and this target's own package.
         info = ctx.attr.block[LedareBlockInfo]
         if kind == "parameters":
-            message = info.script.parameters_type
+            message = info.script.parameters_message
             descriptor_sets = [info.script.descriptors]
         else:
             if not info.spec_data:
                 fail("%s: %s has no spec, so it has no requirements message, which a variant's requirements would be of" % (ctx.label, info.block))
-            message = info.spec_data.requirements_type
+            message = info.spec_data.requirements_message
             descriptor_sets = [info.spec_data.descriptors]
         variant.append("--variant-of=" + info.block)
         if kind == "parameters":
@@ -258,7 +258,7 @@ Name it `values_<target>...`: a block's macro's names begin with its own.""",
             configurable = False,
         ),
         "message": attr.string(
-            doc = "For a block's values: the full name of the message, as `ledare_block`'s `parameters_type`, or its spec's requirements message.",
+            doc = "For a block's values: the full name of the message, as `ledare_block`'s `parameters_message`, or its spec's requirements message.",
             configurable = False,
         ),
         "values": attr.string_dict(

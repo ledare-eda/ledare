@@ -7,8 +7,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:layout_check_test.bzl", "layout_action_test")
-load("//ledare:ledare.bzl", "layout_golden_test", "ledare_exceptions", "rules_for_tests", "spec_of_data")
-load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare:ledare.bzl", "layout_golden_test", "ledare_exceptions", "ledare_verification", "rules_for_tests")
 load("//ledare/tests:fixtures.bzl", "fixture_block")
 load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
@@ -38,17 +37,6 @@ proto_library(
 py_proto_library(
     name = "cut_py_pb2",
     deps = [":cut_proto"],
-)
-
-# The descriptors of cut's messages and the condition's, which its spec of
-# data is checked against (docs/bench_format.md).
-descriptor_set(
-    name = "cut_descriptors",
-    deps = [
-        ":cut_proto",
-        "//ledare:parameters_proto",
-        "//ledare/spec:measurement_proto",
-    ],
 )
 
 # Ledare's fixture of subcells (stick_format.md, "Subcells"): a block drawn
@@ -82,6 +70,18 @@ ledare_exceptions(
     ],
 )
 
+ledare_verification(
+    name = "cut_verification",
+    bench = "cut.bench",
+    parameters_message = "ledare.tests.subcell_test.CutParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "cut.spec",
+    deps = [
+        ":cut_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
 fixture_block(
     name = "cut",
     children = {"drawn": "//ledare/tests/stick_block_test:drawn_opened"},
@@ -97,17 +97,22 @@ fixture_block(
         "sky130A": {"w": {"nm": 840}},
     },
     parameters_files = _MIN_LENGTH,
-    parameters_type = "ledare.tests.subcell_test.CutParameters",
+    parameters_message = "ledare.tests.subcell_test.CutParameters",
     schematic = "cut.schi.star",
-    spec = spec_of_data(
-        bench = "cut.bench",
-        descriptors = ":cut_descriptors",
-        parameters_type = "ledare.tests.subcell_test.CutParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "cut.spec",
-        types = [],
-    ),
+    verification = ":cut_verification",
     deps = [":cut_py_pb2"],
+)
+
+ledare_verification(
+    name = "cut_paired_verification",
+    bench = "cut_paired.bench",
+    parameters_message = "ledare.tests.subcell_test.CutPairedParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "cut_paired.spec",
+    deps = [
+        ":cut_proto",
+        "//ledare:parameters_proto",
+    ],
 )
 
 # Ledare's fixture of symmetry across a cut (stick_format.md, "Subcells";
@@ -133,17 +138,22 @@ fixture_block(
         "sky130A": {"w": {"nm": 1680}},
     },
     parameters_files = _MIN_LENGTH,
-    parameters_type = "ledare.tests.subcell_test.CutPairedParameters",
+    parameters_message = "ledare.tests.subcell_test.CutPairedParameters",
     schematic = "cut_paired.schi.star",
-    spec = spec_of_data(
-        bench = "cut_paired.bench",
-        descriptors = ":cut_descriptors",
-        parameters_type = "ledare.tests.subcell_test.CutPairedParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "cut_paired.spec",
-        types = [],
-    ),
+    verification = ":cut_paired_verification",
     deps = [":cut_py_pb2"],
+)
+
+ledare_verification(
+    name = "cut_turned_verification",
+    bench = "cut_turned.bench",
+    parameters_message = "ledare.tests.subcell_test.CutTurnedParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "cut_turned.spec",
+    deps = [
+        ":cut_proto",
+        "//ledare:parameters_proto",
+    ],
 )
 
 # Ledare's fixture of subcells turned a quarter (stick_format.md,
@@ -168,17 +178,22 @@ fixture_block(
         "sky130A": {"w": {"nm": 840}},
     },
     parameters_files = _MIN_LENGTH,
-    parameters_type = "ledare.tests.subcell_test.CutTurnedParameters",
+    parameters_message = "ledare.tests.subcell_test.CutTurnedParameters",
     schematic = "cut_turned.schi.star",
-    spec = spec_of_data(
-        bench = "cut_turned.bench",
-        descriptors = ":cut_descriptors",
-        parameters_type = "ledare.tests.subcell_test.CutTurnedParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "cut_turned.spec",
-        types = [],
-    ),
+    verification = ":cut_turned_verification",
     deps = [":cut_py_pb2"],
+)
+
+ledare_verification(
+    name = "cut_upright_verification",
+    bench = "cut_upright.bench",
+    parameters_message = "ledare.tests.subcell_test.CutTurnedParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "cut_upright.spec",
+    deps = [
+        ":cut_proto",
+        "//ledare:parameters_proto",
+    ],
 )
 
 # Ledare's fixture of a subcell's rail that a quarter turn stands upright
@@ -204,16 +219,9 @@ fixture_block(
         "sky130A": {"w": {"nm": 840}},
     },
     parameters_files = _MIN_LENGTH,
-    parameters_type = "ledare.tests.subcell_test.CutTurnedParameters",
+    parameters_message = "ledare.tests.subcell_test.CutTurnedParameters",
     schematic = "cut_upright.schi.star",
-    spec = spec_of_data(
-        bench = "cut_upright.bench",
-        descriptors = ":cut_descriptors",
-        parameters_type = "ledare.tests.subcell_test.CutTurnedParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "cut_upright.spec",
-        types = [],
-    ),
+    verification = ":cut_upright_verification",
     deps = [":cut_py_pb2"],
 )
 
@@ -715,6 +723,18 @@ py_test(
     for block in ("cut", "cut_nested")
 ]
 
+ledare_verification(
+    name = "cut_nested_verification",
+    bench = "cut.bench",
+    parameters_message = "ledare.tests.subcell_test.CutParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "cut_nested.spec",
+    deps = [
+        ":cut_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
 # Ledare's fixture of a subcell inside a subcell (stick_format.md,
 # "Subcells", "Its depth"): cut's circuit drawn from cut_nested.stk, whose
 # own layout places `both`, cut's own layout as a subcell, which places
@@ -737,18 +757,23 @@ fixture_block(
         "sky130A": {"w": {"nm": 840}},
     },
     parameters_files = _MIN_LENGTH,
-    parameters_type = "ledare.tests.subcell_test.CutParameters",
+    parameters_message = "ledare.tests.subcell_test.CutParameters",
     schematic = "cut_nested.schi.star",
-    spec = spec_of_data(
-        bench = "cut.bench",
-        descriptors = ":cut_descriptors",
-        parameters_type = "ledare.tests.subcell_test.CutParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "cut_nested.spec",
-        types = [],
-    ),
     subcell_depth = 2,
+    verification = ":cut_nested_verification",
     deps = [":cut_py_pb2"],
+)
+
+ledare_verification(
+    name = "cut_paired_nested_verification",
+    bench = "cut_paired.bench",
+    parameters_message = "ledare.tests.subcell_test.CutPairedParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "cut_paired_nested.spec",
+    deps = [
+        ":cut_proto",
+        "//ledare:parameters_proto",
+    ],
 )
 
 # Ledare's fixture of a pair's axis across two levels of cuts
@@ -772,17 +797,10 @@ fixture_block(
         "sky130A": {"w": {"nm": 1680}},
     },
     parameters_files = _MIN_LENGTH,
-    parameters_type = "ledare.tests.subcell_test.CutPairedParameters",
+    parameters_message = "ledare.tests.subcell_test.CutPairedParameters",
     schematic = "cut_paired_nested.schi.star",
-    spec = spec_of_data(
-        bench = "cut_paired.bench",
-        descriptors = ":cut_descriptors",
-        parameters_type = "ledare.tests.subcell_test.CutPairedParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "cut_paired_nested.spec",
-        types = [],
-    ),
     subcell_depth = 2,
+    verification = ":cut_paired_nested_verification",
     deps = [":cut_py_pb2"],
 )
 
@@ -898,6 +916,18 @@ fails_to_build_test(
     target_under_test = ":no_levels",
 )
 
+ledare_verification(
+    name = "cut_turned_passives_verification",
+    bench = "cut_turned_passives.bench",
+    parameters_message = "ledare.tests.subcell_test.CutTurnedPassivesParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "cut_turned_passives.spec",
+    deps = [
+        ":cut_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
 # Ledare's fixture of passives in subcells turned a quarter (stick_format.md,
 # "Subcells"), drawn from cut_turned_passives.stk at `subcell_depth = 2`:
 # `upper`, turned 90, draws R1 and C1 upright in its own frame, so that both
@@ -918,17 +948,10 @@ fixture_block(
         "c_width": {"um": 5},
         "r_length": {"um": 4},
     } for pdk in ("gf180mcuD", "sky130A")},
-    parameters_type = "ledare.tests.subcell_test.CutTurnedPassivesParameters",
+    parameters_message = "ledare.tests.subcell_test.CutTurnedPassivesParameters",
     schematic = "cut_turned_passives.schi.star",
-    spec = spec_of_data(
-        bench = "cut_turned_passives.bench",
-        descriptors = ":cut_descriptors",
-        parameters_type = "ledare.tests.subcell_test.CutTurnedPassivesParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "cut_turned_passives.spec",
-        types = [],
-    ),
     subcell_depth = 2,
+    verification = ":cut_turned_passives_verification",
     deps = [":cut_py_pb2"],
 )
 

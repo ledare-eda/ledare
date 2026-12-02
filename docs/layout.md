@@ -44,7 +44,7 @@ names it as the block's layout, and the block has no layout code:
 ledare_block(
     name = "mirror_bank",
     srcs = [...],
-    parameters_type = "blocks.mirror_bank.MirrorBankParameters",
+    parameters_message = "blocks.mirror_bank.MirrorBankParameters",
     schematic = "mirror_bank.schi",
     layout = "mirror_bank.stk",
     exceptions = "mirror_bank_exceptions.txtpb",

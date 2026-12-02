@@ -8,7 +8,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:layout_check_test.bzl", "layout_action_test")
-load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_exceptions", "rules_for_tests", "simulation_schedule", "spec_of_data")
+load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_exceptions", "ledare_verification", "rules_for_tests")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
@@ -88,6 +88,18 @@ ledare_exceptions(
     ],
 )
 
+ledare_verification(
+    name = "drawn_verification",
+    bench = "drawn.bench",
+    parameters_message = "ledare.tests.script_layout_test.DrawnParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "drawn.spec",
+    deps = [
+        ":drawn_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
 ledare_block(
     name = "drawn",
     exceptions = ":shared_exceptions",
@@ -95,16 +107,9 @@ ledare_block(
     layout = "drawn.stk.star",
     layout_golden = "drawn_layout_golden.txtpb",
     parameters_files = _DRAWN_PARAMETERS,
-    parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
+    parameters_message = "ledare.tests.script_layout_test.DrawnParameters",
     schematic = "drawn.schi.star",
-    spec = spec_of_data(
-        bench = "drawn.bench",
-        descriptors = ":drawn_descriptors",
-        parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "drawn.spec",
-        types = [],
-    ),
+    verification = ":drawn_verification",
     visibility = ["//framework_tests/private:__pkg__"],
     deps = [":drawn_py_pb2"],
 )
@@ -129,7 +134,7 @@ generator_file(
     name = "drawn_generator_alone",
     descriptors = ":drawn_parameters_descriptors",
     host = "//ledare/schematic/procedural:script_declarations",
-    parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
+    parameters_message = "ledare.tests.script_layout_test.DrawnParameters",
     script = "drawn.schi.star",
     visibility = ["//ledare/layout/drawers:__pkg__"],
 )
@@ -205,7 +210,7 @@ fixture_variant(
             pdk: "ledare/tests/script_layout_test/%s_%s_parameters.binpb" % (name, pdk)
             for pdk in ("gf180mcuD", "sky130A")
         },
-        parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
+        parameters_message = "ledare.tests.script_layout_test.DrawnParameters",
         processes = [
             "gf180mcuD",
             "sky130A",
@@ -215,10 +220,10 @@ fixture_variant(
             for pdk in ("gf180mcuD", "sky130A")
         },
         script = "ledare/tests/script_layout_test/drawn.schi.star",
-        simulations = json.encode(simulation_schedule()),
+        simulation_stages = 1,
         sources = [],
-        spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/script_layout_test/drawn_hooks_spec.binpb"),
-        symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
+        spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/script_layout_test/drawn_verification_hooks_spec.binpb"),
+        symmetry_stages = 3,
         target_under_test = ":" + name,
         transient_figures_files = {
             pdk: "ledare/tests/script_layout_test/%s_exceptions_extract/%s/transient_figures.binpb" % (name, pdk)
@@ -360,6 +365,18 @@ py_proto_library(
 # pins of `in` and `out`, four each, and of the ground, one each.
 _PAIRED_CUTS = "a via lands on each of the children's pin columns, a via's pad wide"
 
+ledare_verification(
+    name = "paired_verification",
+    bench = "paired.bench",
+    parameters_message = "ledare.tests.script_layout_test.PairedParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "paired.spec",
+    deps = [
+        ":paired_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
 # A block drawn from its procedural layout, paired.stk.star, that places the
 # block drawn from its script twice, as a mirrored row of cells, X1
 # mirrored: a script parent of a script child, whose layout actions are
@@ -385,16 +402,9 @@ fixture_block(
         }]}
         for pdk in ("gf180mcuD", "sky130A")
     },
-    parameters_type = "ledare.tests.script_layout_test.PairedParameters",
+    parameters_message = "ledare.tests.script_layout_test.PairedParameters",
     schematic = "paired.schi.star",
-    spec = spec_of_data(
-        bench = "paired.bench",
-        descriptors = ":paired_descriptors",
-        parameters_type = "ledare.tests.script_layout_test.PairedParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "paired.spec",
-        types = [],
-    ),
+    verification = ":paired_verification",
     deps = [":paired_py_pb2"],
 )
 
@@ -509,6 +519,18 @@ py_proto_library(
 # the four pins of `q` that the routes take.
 _STACKED_CUTS = "the child's pin columns are m3's least width, a via's pad, which its escapes take"
 
+ledare_verification(
+    name = "stacked_verification",
+    bench = "stacked.bench",
+    parameters_message = "ledare.tests.script_layout_test.StackedParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "stacked.spec",
+    deps = [
+        ":stacked_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
 # A block drawn from its procedural layout, stacked.stk.star, that places the
 # block drawn from its script twice, one above the other, in two rows of
 # cells that abut and meet: X1, flipped top to bottom, touches X2 with its
@@ -531,16 +553,9 @@ fixture_block(
             "why": _STACKED_CUTS,
         }]},
     },
-    parameters_type = "ledare.tests.script_layout_test.StackedParameters",
+    parameters_message = "ledare.tests.script_layout_test.StackedParameters",
     schematic = "stacked.schi.star",
-    spec = spec_of_data(
-        bench = "stacked.bench",
-        descriptors = ":stacked_descriptors",
-        parameters_type = "ledare.tests.script_layout_test.StackedParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "stacked.spec",
-        types = [],
-    ),
+    verification = ":stacked_verification",
     deps = [":stacked_py_pb2"],
 )
 
@@ -564,6 +579,18 @@ py_proto_library(
     deps = [":placing_proto"],
 )
 
+ledare_verification(
+    name = "placing_verification",
+    bench = "placing.bench",
+    parameters_message = "ledare.tests.script_layout_test.PlacingParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "placing.spec",
+    deps = [
+        ":placing_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
 # A block drawn from its stick diagram, placing.stk, that places the block
 # drawn from its script, as a row of cells, whose layout action places the
 # cells that the child's own actions drew, given to it as data
@@ -577,21 +604,14 @@ ledare_block(
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "placing.stk",
     layout_golden = "placing_layout_golden.txtpb",
-    parameters_type = "ledare.tests.script_layout_test.PlacingParameters",
+    parameters_message = "ledare.tests.script_layout_test.PlacingParameters",
     # None of its own: its child's are all its parameters.
     processes = [
         "gf180mcuD",
         "sky130A",
     ],
     schematic = "placing.schi.star",
-    spec = spec_of_data(
-        bench = "placing.bench",
-        descriptors = ":placing_descriptors",
-        parameters_type = "ledare.tests.script_layout_test.PlacingParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "placing.spec",
-        types = [],
-    ),
+    verification = ":placing_verification",
     deps = [":placing_py_pb2"],
 )
 
@@ -694,6 +714,18 @@ py_test(
     ],
 )
 
+ledare_verification(
+    name = "drawn_cut_verification",
+    bench = "drawn.bench",
+    parameters_message = "ledare.tests.script_layout_test.DrawnParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "drawn.spec",
+    deps = [
+        ":drawn_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
 # Ledare's fixture of a script's subcells (procedural_layouts.md,
 # "Subcells"): drawn's circuit drawn from drawn_cut.stk.star, whose own
 # layout places the subcell `pair`, drawn's construction drawn apart,
@@ -712,17 +744,22 @@ ledare_block(
     layout = "drawn_cut.stk.star",
     layout_golden = "drawn_cut_layout_golden.txtpb",
     parameters_files = _DRAWN_PARAMETERS,
-    parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
+    parameters_message = "ledare.tests.script_layout_test.DrawnParameters",
     schematic = "drawn_cut.schi.star",
-    spec = spec_of_data(
-        bench = "drawn.bench",
-        descriptors = ":drawn_descriptors",
-        parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "drawn.spec",
-        types = [],
-    ),
+    verification = ":drawn_cut_verification",
     deps = [":drawn_py_pb2"],
+)
+
+ledare_verification(
+    name = "drawn_turned_verification",
+    bench = "drawn.bench",
+    parameters_message = "ledare.tests.script_layout_test.DrawnParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "drawn.spec",
+    deps = [
+        ":drawn_proto",
+        "//ledare:parameters_proto",
+    ],
 )
 
 # drawn_cut's subcell turned a half (drawn_turned.stk.star), its gates' pins
@@ -736,17 +773,22 @@ ledare_block(
     layout = "drawn_turned.stk.star",
     layout_golden = "drawn_turned_layout_golden.txtpb",
     parameters_files = _DRAWN_PARAMETERS,
-    parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
+    parameters_message = "ledare.tests.script_layout_test.DrawnParameters",
     schematic = "drawn_turned.schi.star",
-    spec = spec_of_data(
-        bench = "drawn.bench",
-        descriptors = ":drawn_descriptors",
-        parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "drawn.spec",
-        types = [],
-    ),
+    verification = ":drawn_turned_verification",
     deps = [":drawn_py_pb2"],
+)
+
+ledare_verification(
+    name = "drawn_nested_verification",
+    bench = "drawn.bench",
+    parameters_message = "ledare.tests.script_layout_test.DrawnParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "drawn.spec",
+    deps = [
+        ":drawn_proto",
+        "//ledare:parameters_proto",
+    ],
 )
 
 # Ledare's fixture of a script's subcells two levels deep: drawn's circuit
@@ -762,18 +804,23 @@ ledare_block(
     layout = "drawn_nested.stk.star",
     layout_golden = "drawn_nested_layout_golden.txtpb",
     parameters_files = _DRAWN_PARAMETERS,
-    parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
+    parameters_message = "ledare.tests.script_layout_test.DrawnParameters",
     schematic = "drawn_nested.schi.star",
-    spec = spec_of_data(
-        bench = "drawn.bench",
-        descriptors = ":drawn_descriptors",
-        parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "drawn.spec",
-        types = [],
-    ),
     subcell_depth = 2,
+    verification = ":drawn_nested_verification",
     deps = [":drawn_py_pb2"],
+)
+
+ledare_verification(
+    name = "cut_across_verification",
+    bench = "drawn.bench",
+    parameters_message = "ledare.tests.script_layout_test.DrawnParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "cut_across.spec",
+    deps = [
+        ":drawn_proto",
+        "//ledare:parameters_proto",
+    ],
 )
 
 # Ledare's fixture of symmetry across a script's cut (procedural_layouts.md,
@@ -808,16 +855,9 @@ fixture_block(
         )
     },
     parameters_files = _MIN_LENGTH,
-    parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
+    parameters_message = "ledare.tests.script_layout_test.DrawnParameters",
     schematic = "cut_across.schi.star",
-    spec = spec_of_data(
-        bench = "drawn.bench",
-        descriptors = ":drawn_descriptors",
-        parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "cut_across.spec",
-        types = [],
-    ),
+    verification = ":cut_across_verification",
     deps = [":drawn_py_pb2"],
 )
 
@@ -870,6 +910,18 @@ fixture_variant(
     },
 )
 
+ledare_verification(
+    name = "quarter_verification",
+    bench = "drawn.bench",
+    parameters_message = "ledare.tests.script_layout_test.DrawnParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "quarter.spec",
+    deps = [
+        ":drawn_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
 # Ledare's fixture of a script's subcell turned a quarter (quarter.stk.star):
 # a transistor over its tap, drawn apart as the subcell `one`, which the
 # block's own layout places turned 90, its pins lying across at the block's
@@ -881,17 +933,22 @@ ledare_block(
     layout = "quarter.stk.star",
     layout_golden = "quarter_layout_golden.txtpb",
     parameters_files = _DRAWN_PARAMETERS,
-    parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
+    parameters_message = "ledare.tests.script_layout_test.DrawnParameters",
     schematic = "quarter.schi.star",
-    spec = spec_of_data(
-        bench = "drawn.bench",
-        descriptors = ":drawn_descriptors",
-        parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "quarter.spec",
-        types = [],
-    ),
+    verification = ":quarter_verification",
     deps = [":drawn_py_pb2"],
+)
+
+ledare_verification(
+    name = "diode_row_verification",
+    bench = "drawn.bench",
+    parameters_message = "ledare.tests.script_layout_test.DrawnParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "diode_row.spec",
+    deps = [
+        ":drawn_proto",
+        "//ledare:parameters_proto",
+    ],
 )
 
 # Ledare's fixture of a script's row of a diode (diode_row.stk.star;
@@ -908,16 +965,9 @@ ledare_block(
     layout = "diode_row.stk.star",
     layout_golden = "diode_row_layout_golden.txtpb",
     parameters_files = _DRAWN_PARAMETERS,
-    parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
+    parameters_message = "ledare.tests.script_layout_test.DrawnParameters",
     schematic = "diode_row.schi.star",
-    spec = spec_of_data(
-        bench = "drawn.bench",
-        descriptors = ":drawn_descriptors",
-        parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "diode_row.spec",
-        types = [],
-    ),
+    verification = ":diode_row_verification",
     deps = [":drawn_py_pb2"],
 )
 
@@ -978,6 +1028,18 @@ py_test(
     ],
 )
 
+ledare_verification(
+    name = "sliced_verification",
+    bench = "drawn.bench",
+    parameters_message = "ledare.tests.script_layout_test.DrawnParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "sliced.spec",
+    deps = [
+        ":drawn_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
 # Ledare's fixture of a script's subcells that are calls of functions with
 # arguments (sliced.stk.star; procedural_layouts.md, "Subcells"): three
 # transistors, each drawn by `unit(i)`, Mi over its tap, placed by
@@ -994,18 +1056,23 @@ ledare_block(
     layout = "sliced.stk.star",
     layout_golden = "sliced_layout_golden.txtpb",
     parameters_files = _DRAWN_PARAMETERS,
-    parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
+    parameters_message = "ledare.tests.script_layout_test.DrawnParameters",
     schematic = "sliced.schi.star",
-    spec = spec_of_data(
-        bench = "drawn.bench",
-        descriptors = ":drawn_descriptors",
-        parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "sliced.spec",
-        types = [],
-    ),
     subcell_depth = 2,
+    verification = ":sliced_verification",
     deps = [":drawn_py_pb2"],
+)
+
+ledare_verification(
+    name = "paired_list_verification",
+    bench = "paired.bench",
+    parameters_message = "ledare.tests.script_layout_test.PairedParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "paired.spec",
+    deps = [
+        ":paired_proto",
+        "//ledare:parameters_proto",
+    ],
 )
 
 # paired, its row of cells written as a list of its cells, `"|"` its axis
@@ -1031,17 +1098,22 @@ fixture_block(
         }]}
         for pdk in ("gf180mcuD", "sky130A")
     },
-    parameters_type = "ledare.tests.script_layout_test.PairedParameters",
+    parameters_message = "ledare.tests.script_layout_test.PairedParameters",
     schematic = "paired_list.schi.star",
-    spec = spec_of_data(
-        bench = "paired.bench",
-        descriptors = ":paired_descriptors",
-        parameters_type = "ledare.tests.script_layout_test.PairedParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "paired.spec",
-        types = [],
-    ),
+    verification = ":paired_list_verification",
     deps = [":paired_py_pb2"],
+)
+
+ledare_verification(
+    name = "sliced_row_verification",
+    bench = "paired.bench",
+    parameters_message = "ledare.tests.script_layout_test.PairedParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "sliced_row.spec",
+    deps = [
+        ":paired_proto",
+        "//ledare:parameters_proto",
+    ],
 )
 
 # Ledare's fixture of a script's subcells side by side in one row of cells,
@@ -1062,17 +1134,10 @@ fixture_block(
         pdk: {}
         for pdk in ("gf180mcuD", "sky130A")
     },
-    parameters_type = "ledare.tests.script_layout_test.PairedParameters",
+    parameters_message = "ledare.tests.script_layout_test.PairedParameters",
     schematic = "sliced_row.schi.star",
-    spec = spec_of_data(
-        bench = "paired.bench",
-        descriptors = ":paired_descriptors",
-        parameters_type = "ledare.tests.script_layout_test.PairedParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "sliced_row.spec",
-        types = [],
-    ),
     subcell_depth = 2,
+    verification = ":sliced_row_verification",
     deps = [":paired_py_pb2"],
 )
 
@@ -1140,7 +1205,7 @@ block_info_test(
         pdk: "ledare/tests/script_layout_test/drawn_nested_%s_parameters.binpb" % pdk
         for pdk in ("gf180mcuD", "sky130A")
     },
-    parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
+    parameters_message = "ledare.tests.script_layout_test.DrawnParameters",
     processes = [
         "gf180mcuD",
         "sky130A",
@@ -1150,11 +1215,11 @@ block_info_test(
         for pdk in ("gf180mcuD", "sky130A")
     },
     script = "ledare/tests/script_layout_test/drawn_nested.schi.star",
-    simulations = json.encode(simulation_schedule()),
+    simulation_stages = 1,
     sources = [],
-    spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/script_layout_test/drawn_nested_hooks_spec.binpb"),
+    spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/script_layout_test/drawn_nested_verification_hooks_spec.binpb"),
     subcell_depth = 2,
-    symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
+    symmetry_stages = 3,
     target_under_test = ":drawn_nested",
     transient_figures_files = {
         pdk: "ledare/tests/script_layout_test/drawn_nested_exceptions_extract/%s/transient_figures.binpb" % pdk
@@ -1332,39 +1397,6 @@ descriptor_set(
     name = "drawn_descriptors",
     deps = [
         ":drawn_proto",
-        "//ledare:parameters_proto",
-        "//ledare/spec:measurement_proto",
-    ],
-)
-
-# The descriptors of paired's messages and the condition's, which its spec
-# of data is checked against (docs/bench_format.md).
-descriptor_set(
-    name = "paired_descriptors",
-    deps = [
-        ":paired_proto",
-        "//ledare:parameters_proto",
-        "//ledare/spec:measurement_proto",
-    ],
-)
-
-# The descriptors of stacked's messages and the condition's, which its spec
-# of data is checked against (docs/bench_format.md).
-descriptor_set(
-    name = "stacked_descriptors",
-    deps = [
-        ":stacked_proto",
-        "//ledare:parameters_proto",
-        "//ledare/spec:measurement_proto",
-    ],
-)
-
-# The descriptors of placing's messages and the condition's, which its
-# spec of data is checked against (docs/bench_format.md).
-descriptor_set(
-    name = "placing_descriptors",
-    deps = [
-        ":placing_proto",
         "//ledare:parameters_proto",
         "//ledare/spec:measurement_proto",
     ],

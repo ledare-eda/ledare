@@ -26,8 +26,10 @@ from ledare.sweep import sweep, sweep_pb2
 
 # Each block's spec of data, by its path in the runfiles.
 _DATA_SPECS = {
-    "ota": own_path("blocks/ota/ota_data_spec.binpb"),
-    "ota_low_offset": own_path("blocks/ota/ota_low_offset_data_spec.binpb"),
+    "ota": own_path("blocks/ota/ota_verification_data_spec.binpb"),
+    "ota_low_offset": own_path(
+        "blocks/ota/ota_low_offset_verification_data_spec.binpb"
+    ),
 }
 
 

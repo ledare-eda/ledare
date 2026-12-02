@@ -5,8 +5,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
-load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_verification")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -39,17 +38,18 @@ _PARAMETERS_FILES = {
 # the supply, a PropagationDelay and an EnergyPerCycle of one cycle of its
 # input's ideal edges, which plan one request, and its activity, its input
 # driven by copies of itself (`driver(dut())`).
-_SPEC_OF_DATA = spec_of_data(
+ledare_verification(
+    name = "inverter_verification",
     bench = "inverter.bench",
-    descriptors = ":inverter_format_descriptors",
-    parameters_type = "blocks.inverter.InverterParameters",
-    requirements_type = "blocks.inverter.InverterRequirements",
-    spec = "inverter.spec",
-    types = [
+    measurements = [
         "//ledare/spec/measurements/library:energy_per_cycle",
         "//ledare/spec/measurements/library:logic_transfer",
         "//ledare/spec/measurements/library:propagation_delay",
     ],
+    parameters_message = "blocks.inverter.InverterParameters",
+    requirements_message = "blocks.inverter.InverterRequirements",
+    spec = "inverter.spec",
+    deps = [":inverter_proto"],
 )
 
 ledare_block(
@@ -60,13 +60,13 @@ ledare_block(
     layout = "inverter.stk",
     layout_golden = "inverter_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
-    parameters_type = "blocks.inverter.InverterParameters",
+    parameters_message = "blocks.inverter.InverterParameters",
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
     },
     schematic = "inverter.schi",
-    spec = _SPEC_OF_DATA,
+    verification = ":inverter_verification",
     deps = [
         ":inverter_py_pb2",
         "//ledare/quantity",
@@ -139,15 +139,5 @@ filegroup(
     )
     for pdk in ("gf180mcuD", "sky130A")
 ]
-
-# The descriptors of the inverter's messages and the condition's.
-descriptor_set(
-    name = "inverter_format_descriptors",
-    visibility = ["//framework_tests/private:__subpackages__"],
-    deps = [
-        ":inverter_proto",
-        "//ledare/spec:measurement_proto",
-    ],
-)
 
 license_check(name = "license_query")

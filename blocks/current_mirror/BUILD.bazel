@@ -3,9 +3,8 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_variant", "spec_of_data")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_variant", "ledare_verification")
 load("//ledare:values.bzl", "ledare_values")
-load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -39,13 +38,14 @@ _PARAMETERS_FILES = {
 # sweeps, an axis of the block's own, `condition()["iin"]`, and 20 and
 # 10 uA, of which the spec takes the ratio, a ratio of currents in A/A, and
 # its spread.
-_SPEC_OF_DATA = spec_of_data(
+ledare_verification(
+    name = "current_mirror_verification",
     bench = "current_mirror.bench",
-    descriptors = ":current_mirror_format_descriptors",
-    parameters_type = "blocks.current_mirror.CurrentMirrorParameters",
-    requirements_type = "blocks.current_mirror.CurrentMirrorRequirements",
+    measurements = ["//ledare/spec/measurements/library:operating_point"],
+    parameters_message = "blocks.current_mirror.CurrentMirrorParameters",
+    requirements_message = "blocks.current_mirror.CurrentMirrorRequirements",
     spec = "current_mirror.spec",
-    types = ["//ledare/spec/measurements/library:operating_point"],
+    deps = [":current_mirror_proto"],
 )
 
 ledare_exceptions(
@@ -68,13 +68,13 @@ ledare_block(
     layout = "current_mirror.stk",
     layout_golden = "golden/current_mirror_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
-    parameters_type = "blocks.current_mirror.CurrentMirrorParameters",
+    parameters_message = "blocks.current_mirror.CurrentMirrorParameters",
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
     },
     schematic = "current_mirror.schi",
-    spec = _SPEC_OF_DATA,
+    verification = ":current_mirror_verification",
     deps = [
         ":current_mirror_py_pb2",
         "//ledare/quantity",
@@ -140,16 +140,6 @@ _VARIANT_REQUIREMENTS = ["ratio1"]
     )
     for variant, values in _VARIANTS.items()
 ]
-
-# The descriptors of the mirror's messages and the condition's.
-descriptor_set(
-    name = "current_mirror_format_descriptors",
-    visibility = ["//framework_tests/private:__subpackages__"],
-    deps = [
-        ":current_mirror_proto",
-        "//ledare/spec:measurement_proto",
-    ],
-)
 
 # The diagram, which Ledare's tests in framework_tests take as a specimen:
 # the stick harness draws it, and current_mirror_stick_test holds what the

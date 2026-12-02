@@ -684,7 +684,7 @@ def _stick_actions(ctx, info, pdk, made):
     subcells = ctx.actions.declare_directory(prefix + "subcells")
     parts = ctx.actions.declare_directory(prefix + "parts")
     parameters_text = ctx.actions.declare_file(prefix + "parameters_message.txtpb")
-    ctx.actions.write(parameters_text, "# proto-message: %s\n" % info.script.parameters_type)
+    ctx.actions.write(parameters_text, "# proto-message: %s\n" % info.script.parameters_message)
     parameters = ctx.file.parameters_binary
     circuit = _single(ctx.attr.schematic_circuit, "_schematic_circuit.binpb")
     images = _single(ctx.attr.schematic_circuit, "_net_images.binpb")
@@ -907,7 +907,7 @@ def _script_actions(ctx, info, pdk, made):
     subcells = ctx.actions.declare_directory(prefix + "subcells")
     parts = ctx.actions.declare_directory(prefix + "parts")
     parameters_text = ctx.actions.declare_file(prefix + "parameters_message.txtpb")
-    ctx.actions.write(parameters_text, "# proto-message: %s\n" % info.script.parameters_type)
+    ctx.actions.write(parameters_text, "# proto-message: %s\n" % info.script.parameters_message)
     parameters = ctx.file.parameters_binary
     circuit = _single(ctx.attr.schematic_circuit, "_schematic_circuit.binpb")
     descriptor = ctx.file.pdk_descriptor

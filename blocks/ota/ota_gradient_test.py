@@ -57,7 +57,7 @@ OTA_LOW_OFFSET = block_lib.load("//blocks/ota:ota_low_offset")
 ota = block_lib.load("//blocks/ota:ota").generator
 
 # The low-offset OTA's spec of data, by its path in the runfiles.
-_SPEC = own_path("blocks/ota/ota_low_offset_data_spec.binpb")
+_SPEC = own_path("blocks/ota/ota_low_offset_verification_data_spec.binpb")
 
 # The least that the plain pair's figures are, by label: 5 um (uV of
 # offset per mV/mm) and 5 uV per %/mm, under half of what it gives on

@@ -12,8 +12,8 @@ load(":script.bzl", "schematic_problems")
 
 visibility(INTERNAL)
 
-def _problems(schematic = None, parameters_type = None):
-    return schematic_problems("cdac", schematic, parameters_type)
+def _problems(schematic = None, parameters_message = None):
+    return schematic_problems("cdac", schematic, parameters_message)
 
 def _one(env, problems, *parts):
     """Asserts that `problems` is one, holding each of `parts`."""
@@ -30,10 +30,10 @@ def _well_formed_impl(ctx):
     for extension in (".schi.star", ".schi"):
         asserts.equals(env, [], _problems(
             schematic = "cdac" + extension,
-            parameters_type = "blocks.cdac.CdacParameters",
+            parameters_message = "blocks.cdac.CdacParameters",
         ))
         for stem in ("3a", "c-dac", "class", "ScriptGenerator", "CdacParameters"):
-            asserts.equals(env, [], _problems(schematic = stem + extension, parameters_type = "blocks.cdac.CdacParameters"))
+            asserts.equals(env, [], _problems(schematic = stem + extension, parameters_message = "blocks.cdac.CdacParameters"))
         for schematic in (
             ":cdac" + extension,
             "sub/cdac" + extension,
@@ -45,7 +45,7 @@ def _well_formed_impl(ctx):
             Label("@cdac" + extension),
             "Cdac_2" + extension,
         ):
-            asserts.equals(env, [], _problems(schematic = schematic, parameters_type = "x.P"))
+            asserts.equals(env, [], _problems(schematic = schematic, parameters_message = "x.P"))
     return unittest.end(env)
 
 _well_formed_test = unittest.make(_well_formed_impl)
@@ -76,7 +76,7 @@ def _script_impl(ctx):
     ):
         _one(
             env,
-            _problems(schematic = schematic, parameters_type = "x.P"),
+            _problems(schematic = schematic, parameters_message = "x.P"),
             "schematic: cdac's schematic is %r" % (schematic,),
             "a drawn schematic, `<name>.schi`, or a script, `<name>.schi.star`",
         )
@@ -85,27 +85,27 @@ def _script_impl(ctx):
     # procedural layout's name is a layout's.
     _one(
         env,
-        _problems(schematic = "cdac.star", parameters_type = "x.P"),
+        _problems(schematic = "cdac.star", parameters_message = "x.P"),
         "schematic: cdac's schematic is \"cdac.star\", but a script names its dialect, so that a reader knows which host runs it: a schematic script is `<name>.schi.star`, as `schematic = \"cdac.schi.star\"`",
     )
     _one(
         env,
-        _problems(schematic = "sub/cdac.star", parameters_type = "x.P"),
+        _problems(schematic = "sub/cdac.star", parameters_message = "x.P"),
         "schematic: cdac's schematic is \"sub/cdac.star\", but a script names its dialect, so that a reader knows which host runs it: a schematic script is `<name>.schi.star`, as `schematic = \"sub/cdac.schi.star\"`",
     )
     _one(
         env,
-        _problems(schematic = "//blocks/cdac:cdac.star", parameters_type = "x.P"),
+        _problems(schematic = "//blocks/cdac:cdac.star", parameters_message = "x.P"),
         "schematic: cdac's schematic is \"//blocks/cdac:cdac.star\", but a script names its dialect, so that a reader knows which host runs it: a schematic script is `<name>.schi.star`, as `schematic = \"//blocks/cdac:cdac.schi.star\"`",
     )
     _one(
         env,
-        _problems(schematic = "cdac.stk.star", parameters_type = "x.P"),
+        _problems(schematic = "cdac.stk.star", parameters_message = "x.P"),
         "schematic: cdac's schematic is \"cdac.stk.star\", a procedural layout by its name, `.stk.star`, which is a block's `layout`",
     )
     _one(
         env,
-        _problems(schematic = "//blocks/cdac:cdac.stk.star", parameters_type = "x.P"),
+        _problems(schematic = "//blocks/cdac:cdac.stk.star", parameters_message = "x.P"),
         "schematic: cdac's schematic is \"//blocks/cdac:cdac.stk.star\", a procedural layout by its name, `.stk.star`, which is a block's `layout`",
     )
 
@@ -113,22 +113,22 @@ def _script_impl(ctx):
 
 _script_test = unittest.make(_script_impl)
 
-def _parameters_type_impl(ctx):
+def _parameters_message_impl(ctx):
     env = unittest.begin(ctx)
     _one(
         env,
         _problems(schematic = "cdac.schi.star"),
-        "parameters_type: cdac's schematic is a script, \"cdac.schi.star\", which names no class of its parameters",
+        "parameters_message: cdac's schematic is a script, \"cdac.schi.star\", which names no class of its parameters",
     )
     _one(
         env,
         _problems(schematic = "cdac.schi"),
-        "parameters_type: cdac's schematic is a drawn schematic, \"cdac.schi\", which names no class of its parameters",
+        "parameters_message: cdac's schematic is a drawn schematic, \"cdac.schi\", which names no class of its parameters",
     )
-    _one(env, _problems(schematic = "cdac.schi.star", parameters_type = ["x.P"]), "parameters_type: cdac's parameters_type is a list")
+    _one(env, _problems(schematic = "cdac.schi.star", parameters_message = ["x.P"]), "parameters_message: cdac's parameters_message is a list")
     return unittest.end(env)
 
-_parameters_type_test = unittest.make(_parameters_type_impl)
+_parameters_message_test = unittest.make(_parameters_message_impl)
 
 def script_bzl_test_suite(name):
     """The tests of script.bzl, `<name>_<case>` each, and `name`, a suite.
@@ -138,7 +138,7 @@ def script_bzl_test_suite(name):
     """
     tests = {
         "missing_schematic": _missing_schematic_test,
-        "parameters_type": _parameters_type_test,
+        "parameters_message": _parameters_message_test,
         "script": _script_test,
         "well_formed": _well_formed_test,
     }

@@ -3,15 +3,27 @@
 
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_verification")
 load("//ledare:spec_check_test.bzl", "spec_measures_nothing_report_test", "spec_measures_nothing_test")
-load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
     default_testonly = True,
+)
+
+ledare_verification(
+    name = "measured_verification",
+    bench = "measured.bench",
+    parameters_message = "ledare.tests.MinLengthParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "measured.spec",
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare/spec:measurement_proto",
+        "//ledare/tests:pdk_parameters_proto",
+    ],
 )
 
 # A block whose spec measures its layout, for testing that `ledare_block`
@@ -31,30 +43,12 @@ ledare_block(
         fields = {"l": "device.core.min_length"},
         pdks = ["gf180mcuD"],
     ),
-    parameters_type = "ledare.tests.MinLengthParameters",
+    parameters_message = "ledare.tests.MinLengthParameters",
     schematic = "measured.schi.star",
-    spec = spec_of_data(
-        bench = "measured.bench",
-        descriptors = ":measured_descriptors",
-        parameters_type = "ledare.tests.MinLengthParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "measured.spec",
-        types = [],
-    ),
+    verification = ":measured_verification",
     deps = [
         "//ledare/quantity",
         "//ledare/tests:pdk_parameters_py_pb2",
-    ],
-)
-
-# The descriptors of its messages and the condition's, which its spec of
-# data is checked against (docs/bench_format.md).
-descriptor_set(
-    name = "measured_descriptors",
-    deps = [
-        "//ledare:parameters_proto",
-        "//ledare/spec:measurement_proto",
-        "//ledare/tests:pdk_parameters_proto",
     ],
 )
 

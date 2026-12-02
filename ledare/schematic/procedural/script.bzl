@@ -4,7 +4,7 @@
 """The build of a block whose schematic is a file: a script,
 `<block>.schi.star`, or a drawn schematic, `<block>.schi`.
 
-`ledare_block(schematic = "<block>.schi.star", parameters_type = ...)`, or
+`ledare_block(schematic = "<block>.schi.star", parameters_message = ...)`, or
 `"<block>.schi"`, states it (ledare/ledare.bzl), the file's kind told by its
 extension (`SCHEMATIC_KINDS`). This file holds what is the file's own: the
 checks of the attributes that its BUILD file fails to load with
@@ -119,11 +119,11 @@ def schematic_stem(schematic):
         fail("schematic_stem: %r is no schematic file" % (schematic,))
     return basename.removesuffix(extension)
 
-def schematic_problems(name, schematic, parameters_type):
+def schematic_problems(name, schematic, parameters_message):
     """What is wrong with how a block's BUILD states its schematic.
 
     A block's schematic is a file label with its parameters message's full
-    name, `parameters_type`: a drawn schematic, `schematic = "<name>.schi"`,
+    name, `parameters_message`: a drawn schematic, `schematic = "<name>.schi"`,
     or a script, `schematic = "<name>.schi.star"`, of which the block's rule
     writes its generator file, which names the parameters' class by the
     message.
@@ -131,7 +131,7 @@ def schematic_problems(name, schematic, parameters_type):
     Args:
       name: The block's name.
       schematic: Its `schematic`, or None.
-      parameters_type: Its `parameters_type`, or None.
+      parameters_message: Its `parameters_message`, or None.
 
     Returns:
       Each problem, a sentence that names the attribute; none where the
@@ -152,10 +152,10 @@ def schematic_problems(name, schematic, parameters_type):
         return ["schematic: %s's schematic is %r, but a schematic of a file is a drawn schematic, `<name>.schi`, or a script, `<name>.schi.star`, as `schematic = \"%s.schi\"`" % (name, schematic, name)]
     problems = []
     kind = SCHEMATIC_KINDS[extension]
-    if not parameters_type:
-        problems.append("parameters_type: %s's schematic is %s, %r, which names no class of its parameters: state their message's full name, as `parameters_type = \"<proto package>.<message>\"`" % (name, kind.what, schematic))
-    elif type(parameters_type) != "string":
-        problems.append("parameters_type: %s's parameters_type is a %s, not its parameters message's full name" % (name, type(parameters_type)))
+    if not parameters_message:
+        problems.append("parameters_message: %s's schematic is %s, %r, which names no class of its parameters: state their message's full name, as `parameters_message = \"<proto package>.<message>\"`" % (name, kind.what, schematic))
+    elif type(parameters_message) != "string":
+        problems.append("parameters_message: %s's parameters_message is a %s, not its parameters message's full name" % (name, type(parameters_message)))
     return problems
 
 def script_circuit_actions(ctx, info, pdk, parameters, pdk_descriptor, front_ends, finish, circuit, images):
@@ -225,7 +225,7 @@ def script_circuit_actions(ctx, info, pdk, parameters, pdk_descriptor, front_end
             "--script=" + script.file.path,
             "--name=" + script.file.short_path,
             "--descriptors=" + script.descriptors.path,
-            "--message=" + script.parameters_type,
+            "--message=" + script.parameters_message,
             "--parameters=" + parameters.path,
         ] + child_args + ["--output=" + declarations.path] + front_end_extra_args,
         inputs = [script.file, script.descriptors, parameters] + child_files + child_symbol_files,
@@ -282,7 +282,7 @@ def generator_package(label):
         return "@@%s//%s" % (label.repo_name, label.package)
     return "//" + label.package
 
-def generator_file_action(ctx, out, script, descriptors, parameters_type, children, front_end, finish, writer):
+def generator_file_action(ctx, out, script, descriptors, parameters_message, children, front_end, finish, writer):
     """The action that writes a generator file, `out`.
 
     A binary `ledare.SchematicGenerator` (ledare/block.proto), written by
@@ -303,7 +303,7 @@ def generator_file_action(ctx, out, script, descriptors, parameters_type, childr
       script: The File of the schematic file, of a kind of
         `SCHEMATIC_KINDS`.
       descriptors: The File of the descriptor set of the block's protos.
-      parameters_type: The full name of the parameters message.
+      parameters_message: The full name of the parameters message.
       children: Dict from a field of the parameters to the File of the
         generator of the child that fills it in.
       front_end: The File of the schematic file's front end's program, its
@@ -317,7 +317,7 @@ def generator_file_action(ctx, out, script, descriptors, parameters_type, childr
     args.add("--name=" + script.short_path)
     args.add("--package=" + generator_package(ctx.label))
     args.add("--descriptors=" + descriptors.path)
-    args.add("--message=" + parameters_type)
+    args.add("--message=" + parameters_message)
     for field, file in sorted(children.items()):
         args.add("--child=%s=%s" % (field, file.path))
     args.add("--host=" + _rlocationpath(ctx, front_end))
@@ -394,7 +394,7 @@ def _generator_file_impl(ctx):
         out = out,
         script = script,
         descriptors = ctx.file.descriptors,
-        parameters_type = ctx.attr.parameters_type,
+        parameters_message = ctx.attr.parameters_message,
         children = {field: target[LedareBlockInfo].generator for field, target in ctx.attr.children.items()},
         front_end = ctx.executable.host,
         finish = ctx.executable._finish,
@@ -425,7 +425,7 @@ generator_file = rule(
             cfg = "target",
         ),
         # The full name of the parameters message.
-        "parameters_type": attr.string(mandatory = True),
+        "parameters_message": attr.string(mandatory = True),
         # The schematic file, a script or a drawn schematic.
         "script": attr.label(mandatory = True, allow_single_file = list(SCHEMATIC_KINDS)),
     }),

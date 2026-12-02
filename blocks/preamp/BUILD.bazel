@@ -6,9 +6,8 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_verification")
 load("//ledare:values.bzl", "ledare_values")
-load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -39,19 +38,20 @@ py_proto_library(
 # DifferentialLowPassResponse, a SweptOffset and an InputRecovery of its
 # inputs held apart or equal about half the supply, each its own
 # simulation.
-_SPEC_OF_DATA = spec_of_data(
+ledare_verification(
+    name = "preamp_verification",
     bench = "preamp.bench",
-    descriptors = ":preamp_format_descriptors",
-    parameters_type = "blocks.preamp.PreampParameters",
-    process = "//blocks:process",
-    requirements_type = "blocks.preamp.PreampRequirements",
-    spec = "preamp.spec",
-    types = [
+    measurements = [
         "//ledare/spec/measurements/library:differential_low_pass_response",
         "//ledare/spec/measurements/library:input_recovery",
         "//ledare/spec/measurements/library:operating_point",
         "//ledare/spec/measurements/library:swept_offset",
     ],
+    parameters_message = "blocks.preamp.PreampParameters",
+    process = "//blocks:process",
+    requirements_message = "blocks.preamp.PreampRequirements",
+    spec = "preamp.spec",
+    deps = [":preamp_proto"],
 )
 
 # What the SAR ADC states about the preamplifier in front of its
@@ -95,13 +95,13 @@ ledare_block(
     layout = "preamp.stk",
     layout_golden = "preamp_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
-    parameters_type = "blocks.preamp.PreampParameters",
+    parameters_message = "blocks.preamp.PreampParameters",
     requirements_files = {
         process: ":values_preamp_requirements_" + process
         for process in _PARAMETERS_FILES
     },
     schematic = "preamp.schi",
-    spec = _SPEC_OF_DATA,
+    verification = ":preamp_verification",
     deps = [
         ":preamp_py_pb2",
         "//ledare/quantity",
@@ -148,16 +148,6 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "@rules_python//python/runfiles",
-    ],
-)
-
-# The descriptors of the preamplifier's messages and the condition's.
-descriptor_set(
-    name = "preamp_format_descriptors",
-    visibility = ["//framework_tests/private:__subpackages__"],
-    deps = [
-        ":preamp_proto",
-        "//ledare/spec:measurement_proto",
     ],
 )
 

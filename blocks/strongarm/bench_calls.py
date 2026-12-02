@@ -51,7 +51,7 @@ strongarm = STRONGARM.generator
 
 # The comparator's spec of data, by its path in the runfiles, which a test
 # reads; a script is given it (`--spec`).
-SPEC = own_path("blocks/strongarm/strongarm_data_spec.binpb")
+SPEC = own_path("blocks/strongarm/strongarm_verification_data_spec.binpb")
 
 
 def under_test(

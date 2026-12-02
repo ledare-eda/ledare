@@ -19,8 +19,7 @@ load("//ledare/pdk:pdks.bzl", "PDKS", "REPOSITORIES")
 load("//ledare/schematic/procedural:script.bzl", "FINISH", "GENERATOR_FILE_ATTRS", "SCHEMATIC_KINDS", "generator_file_action", "generator_identity_action", "schematic_kind", "schematic_problems", "schematic_stem", "script_circuit_actions")
 load("//ledare/signoff/table:table.bzl", "signoff_table_binary", "signoff_table_consistency_test")
 load("//ledare/spec:report.bzl", "spec_report")
-load("//ledare/spec:simulation.bzl", "RunnerPoolInfo", "SIGNOFF_PDK_ATTRS", "SYMMETRY_ATTRS", "SimulationsInfo", "channel_simulations", "electromigration_simulations", "file_arguments", "pool_reading_files", "signoff_block_files", "signoff_pdk_files", "spec_simulations", "symmetry_inputs", "symmetry_simulations", _simulation_schedule = "simulation_schedule")
-load("//ledare/spec/runner:runner.bzl", "LedareSpecDataInfo", "hooks_spec", "spec_data", _spec_of_data = "spec_of_data")
+load("//ledare/spec:simulation.bzl", "RunnerPoolInfo", "SIGNOFF_PDK_ATTRS", "SYMMETRY_ATTRS", "SimulationsInfo", "channel_simulations", "electromigration_simulations", "file_arguments", "pool_reading_files", "signoff_block_files", "signoff_pdk_files", "simulation_schedule", "spec_simulations", "symmetry_inputs", "symmetry_simulations")
 load("//ledare/tables:tables.bzl", "ledare_table")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
 load(":block_attributes.bzl", "children_problem", "layout_golden_problem", "processes_of")
@@ -31,14 +30,13 @@ load(":listing.bzl", "CHECKS", "ESTIMATES", "ESTIMATE_KINDS", "ESTIMATE_READERS"
 load(":proto_sets.bzl", "ProtoSetsInfo", "proto_sets")
 load(":single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
 load(":values.bzl", "LedareValuesInfo")
+load(":verification.bzl", "LedareVerificationInfo", _ledare_verification = "ledare_verification")
 
 visibility("public")
 
-simulation_schedule = _simulation_schedule
-
-# A block's spec as data, its bench and spec files, for `ledare_block`'s
-# `spec` (ledare/spec/runner/runner.bzl).
-spec_of_data = _spec_of_data
+# A block's bench and the spec that its measurements are held to, a target
+# that its `verification` names (ledare/verification.bzl).
+ledare_verification = _ledare_verification
 
 # The module of a spec of data's class, whose reference names its file
 # (ledare/spec/data_spec.py, `MODULE`).
@@ -838,7 +836,7 @@ def _origins(src, compiled, short_path):
 def _merge_child_arguments(children, pdk):
     """The `--child` arguments, input files and descriptor sets for `merge_parameters`.
 
-    Each child is passed as `<field>|<target>|<child_parameters_type>|<child.binpb>`.
+    Each child is passed as `<field>|<target>|<child_parameters_message>|<child.binpb>`.
     """
     args = []
     files = []
@@ -847,7 +845,7 @@ def _merge_child_arguments(children, pdk):
         child = found.info
         check_process(child, pdk)
         file = child.parameters_files[pdk]
-        args.append("--child=%s|%s|%s|%s" % (field, child.block, child.script.parameters_type, file.path))
+        args.append("--child=%s|%s|%s|%s" % (field, child.block, child.script.parameters_message, file.path))
         files.append(file)
         descriptors.append(child.script.descriptors)
     return struct(args = args, files = files, descriptors = descriptors)
@@ -888,7 +886,7 @@ def _block_parameters_impl(ctx):
             fail("%s: a variant's parameters take the message, descriptors and children from its block's LedareBlockInfo" % ctx.label)
         info = _variant_block(ctx, pdk)
         children = info.children
-        message = info.script.parameters_type
+        message = info.script.parameters_message
         own_descriptors = info.script.descriptors
         base = info.parameters_files[pdk]
         inputs.append(base)
@@ -1020,19 +1018,19 @@ def _block_proto_binary_impl(ctx):
     if ctx.attr.block:
         info = _variant_block(ctx, ctx.attr.pdk)
         if ctx.attr.kind == "parameters":
-            message = info.script.parameters_type
+            message = info.script.parameters_message
             descriptors = info.script.descriptors
         else:
             if not info.spec_data:
-                fail("%s: %s has no spec_data, so it has no requirements message" % (ctx.label, info.block))
-            message = info.spec_data.requirements_type
+                fail("%s: %s has no verification, so it has no requirements message" % (ctx.label, info.block))
+            message = info.spec_data.requirements_message
             descriptors = info.spec_data.descriptors
     elif ctx.attr.kind == "parameters":
         message = ctx.attr.message
         descriptors = ctx.file.descriptors
     else:
-        data = ctx.attr.spec_data[LedareSpecDataInfo]
-        message = data.requirements_type
+        data = ctx.attr.verification[LedareVerificationInfo].data
+        message = data.requirements_message
         descriptors = data.descriptors
 
     src = ctx.file.src
@@ -1083,8 +1081,10 @@ _block_proto_binary = rule(
         "out": attr.output(mandatory = True),
         "pdk": attr.string(),
         "source": attr.string(),
-        "spec_data": attr.label(providers = [LedareSpecDataInfo]),
         "src": attr.label(mandatory = True, allow_single_file = [".txtpb", ".binpb"]),
+        # For a block's requirements: its `verification`, whose
+        # requirements message and descriptors read them.
+        "verification": attr.label(providers = [LedareVerificationInfo]),
         "_binary_proto_compiler": BINARY_PROTO_COMPILER,
     },
 )
@@ -1397,8 +1397,8 @@ _BlockParametersViewInfo = provider(
         "children": "Dict from parameter field name to child's `_BlockParametersViewInfo`.",
         "id": "Repository-qualified canonical Bazel label (`str(ctx.label)`) used as the unique manifest node key.",
         "name": "Short target name, e.g. `strongarm_four_tracks`.",
-        "parameters_type": "Full proto message name of the block's parameters, or empty string if undeclared.",
-        "requirements_type": "Full proto message name of the block's requirements, or empty string if the block has no spec.",
+        "parameters_message": "Full proto message name of the block's parameters, or empty string if undeclared.",
+        "requirements_message": "Full proto message name of the block's requirements, or empty string if the block has no verification.",
         "variant_of": "The base block or variant's `_BlockParametersViewInfo` for a `ledare_variant`, else None.",
     },
 )
@@ -1463,8 +1463,8 @@ _parameters_view_binaries = aspect(
 _ProtoSourcesInfo = provider(
     doc = "Per-schema protobuf closures gathered for `_parameters_view`, keeping parameter and requirement schemas separate.",
     fields = {
-        "param_schemas": "Depset of immutable schema structs from `deps` and `children` (never `spec_data`).",
-        "req_schemas": "Depset of immutable schema structs from `spec_data`, `descriptors`, and `deps` (never `children`).",
+        "param_schemas": "Depset of immutable schema structs from `deps` and `children` (never `verification`).",
+        "req_schemas": "Depset of immutable schema structs from `verification`, `spec_data`, `descriptors`, and `deps` (never `children`).",
     },
 )
 
@@ -1495,7 +1495,7 @@ def _proto_sources_impl(target, ctx):
         for dep in _attr_targets(ctx.rule.attr, attr_name):
             if _ProtoSourcesInfo in dep:
                 param_schemas.append(dep[_ProtoSourcesInfo].param_schemas)
-    for attr_name in ("deps", "spec_data", "descriptors"):
+    for attr_name in ("deps", "verification", "spec_data", "descriptors"):
         for dep in _attr_targets(ctx.rule.attr, attr_name):
             if _ProtoSourcesInfo in dep:
                 req_schemas.append(dep[_ProtoSourcesInfo].req_schemas)
@@ -1506,13 +1506,14 @@ def _proto_sources_impl(target, ctx):
 
 # View-only aspect collecting per-`proto_library` schema closures (descriptor
 # sets, canonical import roots, and `.proto` sources), kept separated between
-# parameters (`deps` + `children`) and requirements (`spec_data` + `deps`) so
+# parameters (`deps` + `children`) and requirements (`verification`'s
+# `spec_data` + `deps`) so
 # independent schemas sharing an import path (e.g. a child's spec-only proto)
 # never shadow each other, without altering any non-view action's inputs or
 # cache keys.
 _proto_sources = aspect(
     implementation = _proto_sources_impl,
-    attr_aspects = ["deps", "spec_data", "descriptors", "children"],
+    attr_aspects = ["deps", "verification", "spec_data", "descriptors", "children"],
 )
 
 def _canonical_proto_source(src):
@@ -1658,8 +1659,8 @@ def _parameters_view_impl(ctx):
     # repositories never collide, and gather all compiled binary proto inputs.
     # Requirements belong only to `root` and its `variant_of` chain; children do
     # not pull their requirements into a parent's `parameters_view`.
-    if not root.parameters_type:
-        fail("%s: %s has no declared parameters_type" % (ctx.label, root.block))
+    if not root.parameters_message:
+        fail("%s: %s has no declared parameters_message" % (ctx.label, root.block))
     root_chain = {}
     cur = root
     for _ in range(100):
@@ -1717,12 +1718,15 @@ def _parameters_view_impl(ctx):
                 "name": node.name,
                 "parameters_binary": p_bin.path,
             }
-            if node.parameters_type:
-                node_fields["parameters_type"] = node.parameters_type
+
+            # The manifest's fields keep their names
+            # (ledare/view/parameters/collect_manifest.proto).
+            if node.parameters_message:
+                node_fields["parameters_type"] = node.parameters_message
             if r_bin != None:
                 node_fields["requirements_binary"] = r_bin.path
-            if include_reqs and node.requirements_type:
-                node_fields["requirements_type"] = node.requirements_type
+            if include_reqs and node.requirements_message:
+                node_fields["requirements_type"] = node.requirements_message
             if raw_p_bin != None:
                 node_fields["raw_parameters_binary"] = raw_p_bin.path
                 node_fields["raw_parameters_short"] = raw_p_short or raw_p_bin.short_path
@@ -1930,7 +1934,7 @@ def _bench_scenes_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     circ = ctx.attr.circuit[_SchematicCircuitInfo]
     if not info.spec_data:
-        fail("%s: %s has no spec_data, so it has no bench scenes" % (ctx.label, info.block))
+        fail("%s: %s has no verification, so it has no bench scenes" % (ctx.label, info.block))
     out_dir = ctx.actions.declare_directory(ctx.label.name)
     args = [
         "--bench=" + info.spec_data.bench.path,
@@ -2030,8 +2034,8 @@ def _bench_view_impl(ctx):
         "--bench-name=" + data.bench.short_path,
         "--spec-name=" + data.spec.short_path,
         "--descriptors=" + data.descriptors.path,
-        "--parameters-type=" + data.parameters_type,
-        "--requirements-type=" + data.requirements_type,
+        "--parameters-type=" + data.parameters_message,
+        "--requirements-type=" + data.requirements_message,
     ] + ["--type=%s=%s" % (found.name, found.description.path) for found in data.types] + [
         "--circuit=" + circ.circuit.path,
         "--parameters=" + ctx.file.parameters_binary.path,
@@ -2639,7 +2643,7 @@ def _block_impl(ctx):
         shared = base
         view_children = code[_BlockViewChildrenInfo].children if _BlockViewChildrenInfo in code else {}
     else:
-        for attribute in ("parameters_type", "script", "script_descriptors", "stages"):
+        for attribute in ("parameters_message", "script", "script_descriptors", "stages"):
             if not getattr(ctx.attr, attribute):
                 fail("%s: a block's `name` states its %s, which only a variant's takes from its block" % (ctx.label, attribute))
 
@@ -2654,7 +2658,7 @@ def _block_impl(ctx):
             out = generator,
             script = ctx.file.script,
             descriptors = ctx.file.script_descriptors,
-            parameters_type = ctx.attr.parameters_type,
+            parameters_message = ctx.attr.parameters_message,
             children = {field: target[LedareBlockInfo].generator for field, target in ctx.attr.children.items()},
             front_end = ctx.executable._schi_declarations if schematic_kind(ctx.file.script.basename) == ".schi" else ctx.executable._script_declarations,
             finish = ctx.executable._finish,
@@ -2688,11 +2692,20 @@ def _block_impl(ctx):
         script = struct(
             file = ctx.file.script,
             descriptors = ctx.file.script_descriptors,
-            parameters_type = ctx.attr.parameters_type,
+            parameters_message = ctx.attr.parameters_message,
         )
-        data = ctx.attr.spec_data[LedareSpecDataInfo] if ctx.attr.spec_data else None
-        if bool(data) != bool(ctx.file.spec_hooks):
-            fail("%s: a spec of data's block states its file, `spec_data`, and its hooks', `spec_hooks`, together" % ctx.label)
+
+        # Its verification, which can't depend on the block, so states the
+        # parameters message itself, which must be the block's own.
+        verification = ctx.attr.verification[LedareVerificationInfo] if ctx.attr.verification else None
+        if verification and verification.parameters_message != ctx.attr.parameters_message:
+            fail("%s: its verification, %s, states the parameters message %s, but the block's is %s: a verification states the message of the block that it verifies" % (
+                ctx.attr.block,
+                verification.label,
+                verification.parameters_message,
+                ctx.attr.parameters_message,
+            ))
+        data = verification.data if verification else None
         views_by_block = {found.block: found for found in [target[_BlockSchematicViewsInfo] for target in ctx.attr.children_views]}
         view_children = {
             field: views_by_block[target[LedareBlockInfo].block]
@@ -2707,16 +2720,16 @@ def _block_impl(ctx):
             layout = (diagram or layout_script).file.short_path if diagram or layout_script else None,
             layout_edit = ctx.attr.layout_edit[LedareLayoutEditInfo].program if ctx.attr.layout_edit else None,
             layout_script = layout_script,
-            process = ctx.attr.process or None,
+            process = verification.process if verification else None,
             script = script,
             # A spec of data's class is named by its hooks' file, as a
             # program imports it (ledare/spec/data_spec.py) from its
             # runfiles.
-            spec = _DATA_SPEC_MODULE + ":" + _rlocationpath(ctx, ctx.file.spec_hooks) if data else None,
+            spec = _DATA_SPEC_MODULE + ":" + _rlocationpath(ctx, verification.hooks) if verification else None,
             spec_data = data,
-            spec_file = ctx.file.spec_hooks,
-            spec_libraries = ctx.attr.spec_libraries,
-            process_library = ctx.attr.process_library,
+            spec_file = verification.hooks if verification else None,
+            spec_libraries = verification.spec_libraries if verification else None,
+            process_library = verification.process_library if verification else None,
         )
 
     # A variant takes its block's schedule unless it states its own.
@@ -2772,8 +2785,8 @@ def _block_impl(ctx):
         name = ctx.attr.block.rpartition(":")[2] or ctx.attr.block,
         variant_of = params_view_variant_of,
         children = params_view_children,
-        parameters_type = shared.script.parameters_type,
-        requirements_type = params_view_variant_of.requirements_type if params_view_variant_of else (shared.spec_data.requirements_type if shared.spec_data else ""),
+        parameters_message = shared.script.parameters_message,
+        requirements_message = params_view_variant_of.requirements_message if params_view_variant_of else (shared.spec_data.requirements_message if shared.spec_data else ""),
     ))
     return providers
 
@@ -2831,16 +2844,8 @@ _block = rule(
         "layout_script": attr.label(allow_single_file = [".stk.star"]),
         "parameters_files": attr.string_keyed_label_dict(allow_files = [".binpb"], mandatory = True),
         # For a block whose schematic is a file, `ledare_block`'s
-        # `parameters_type`; a variant takes it from its block.
-        "parameters_type": attr.string(),
-        # The module of the gradients across the die that a spec of data's
-        # checks are given (`spec_of_data`'s `process`), which a variant
-        # takes from its block.
-        "process": attr.string(),
-        # Of a spec of data, the libraries that import it as a spec's
-        # class (`name_spec_deps`), and of those the gradients' module
-        # alone, which its LedareBlockInfo names.
-        "process_library": attr.label(providers = [PyInfo]),
+        # `parameters_message`; a variant takes it from its block.
+        "parameters_message": attr.string(),
         "processes": attr.string_list(mandatory = True),
         # Without a spec, none: a block may lack one, and then has no
         # requirements.
@@ -2851,11 +2856,6 @@ _block = rule(
         # variant takes both from its block.
         "script": attr.label(allow_single_file = list(SCHEMATIC_KINDS)),
         "script_descriptors": attr.label(allow_single_file = [".binpb"]),
-        # The spec: a spec of data's file (`name_data_spec`) and its hooks'
-        # (`name_hooks_spec`), which a variant takes from its block.
-        "spec_data": attr.label(providers = [LedareSpecDataInfo]),
-        "spec_hooks": attr.label(allow_single_file = [".binpb"]),
-        "spec_libraries": attr.label(providers = [PyInfo]),
         # The schedule, which a variant that states none takes from its
         # block: 0 for none.
         "stages": attr.int(),
@@ -2867,6 +2867,11 @@ _block = rule(
         # why (`unsimulated`; a block's or a variant's own, never its
         # block's).
         "unsimulated": attr.string_dict(),
+        # The block's verification, `ledare_block`'s `verification`: its
+        # spec of data, its hooks, the gradients' module that its checks are
+        # given and the libraries that read it (LedareVerificationInfo),
+        # which a variant takes from its block.
+        "verification": attr.label(providers = [LedareVerificationInfo]),
         # The drawing program, which a tool that draws a diagram's or a
         # script's block in its process runs (LedareBlockInfo's `diagram`
         # and `layout_script`), as the build's drawing actions do, in the
@@ -2956,24 +2961,26 @@ def _measurement_types_of(label):
         label = label + ":" + label.rsplit("/", 1)[-1]
     return label + "_measurement_types"
 
-def _library_of(measurement):
-    """The label of a measurement type's `name_library`, its code.
+def _verification_measurement_types_impl(ctx):
+    return _forwarded(ctx.attr.verification[LedareVerificationInfo].measurement_types)
 
-    Args:
-      measurement: A `ledare_measurement`'s `name`, as a label.
-
-    Returns:
-      Its `name_library`'s label.
-    """
-    found = native.package_relative_label(measurement)
-    return str(found.same_package_label(found.name + "_library"))
+# A block's `name_measurement_types`: its verification's
+# (`ledare_verification`'s `name_measurement_types`), forwarded, which its
+# sweep runs in its process, and a variant names by a label that it derives
+# from its block's.
+_verification_measurement_types = rule(
+    implementation = _verification_measurement_types_impl,
+    attrs = {
+        "verification": attr.label(mandatory = True, providers = [LedareVerificationInfo]),
+    },
+)
 
 def _block_requirements_impl(ctx):
     pdk = ctx.attr.pdk
     out = ctx.outputs.out or ctx.actions.declare_file(ctx.label.name + ".binpb")
     if ctx.attr.block:
-        if ctx.attr.spec_data:
-            fail("%s: a variant's requirements take `spec_data` from its block's LedareBlockInfo" % ctx.label)
+        if ctx.attr.verification:
+            fail("%s: a variant's requirements take their verification from its block's LedareBlockInfo" % ctx.label)
         info = _variant_block(ctx, pdk)
         data = info.spec_data
         base = info.requirements_files[pdk]
@@ -2984,17 +2991,17 @@ def _block_requirements_impl(ctx):
         ]
         inputs = [data.descriptors, base]
     else:
-        if not ctx.attr.spec_data:
-            fail("%s needs `spec_data` (or `block` for a variant)" % ctx.label)
-        data = ctx.attr.spec_data[LedareSpecDataInfo]
+        if not ctx.attr.verification:
+            fail("%s needs `verification` (or `block` for a variant)" % ctx.label)
+        data = ctx.attr.verification[LedareVerificationInfo].data
         variant = []
         inputs = [data.descriptors]
 
-    raw_file, raw_short, origins = _stage1_input(ctx, data.requirements_type, [data.descriptors])
+    raw_file, raw_short, origins = _stage1_input(ctx, data.requirements_message, [data.descriptors])
     arguments = [
         "--kind=requirements",
         "--descriptor-set=" + data.descriptors.path,
-        "--message=" + data.requirements_type,
+        "--message=" + data.requirements_message,
         "--source=" + ctx.attr.source,
         "--out-binpb=" + out.path,
     ] + variant
@@ -3041,8 +3048,8 @@ _block_requirements = rule(
         "pdk": attr.string(mandatory = True),
         # What errors name: the block/variant and the process.
         "source": attr.string(mandatory = True),
-        # For a base block: its `name_data_spec` target.
-        "spec_data": attr.label(providers = [LedareSpecDataInfo]),
+        # For a block: its `verification`.
+        "verification": attr.label(providers = [LedareVerificationInfo]),
         "_binary_proto_compiler": BINARY_PROTO_COMPILER,
         "_merge_parameters": _MERGE_PARAMETERS,
     },
@@ -3061,8 +3068,8 @@ def _block_description_impl(ctx):
         proto.encode_text(struct(
             block = info.block,
             generator = rlocation(info.generator),
-            parameters_message = info.script.parameters_type,
-            requirements_message = info.spec_data.requirements_type if info.spec_data else "",
+            parameters_message = info.script.parameters_message,
+            requirements_message = info.spec_data.requirements_message if info.spec_data else "",
             processes = [
                 struct(
                     name = pdk,
@@ -3799,7 +3806,7 @@ def _library(name, package, visibility, spec = True, unsimulated = {}, unfinishe
             exceptions,
         ))
     if not spec:
-        reasons.append("has no spec, so nothing can judge it, and no other block can use it until it has one; see spec in its BUILD.bazel")
+        reasons.append("has no spec, so nothing can judge it, and no other block can use it until it has one; see verification in its BUILD.bazel")
     if unsimulated:
         reasons.append("leaves its spec's %s unsimulated, so nothing has judged its statistics, and no other block can use it until they run; see unsimulated in its BUILD.bazel" % unsimulated_words(unsimulated))
     if not reasons:
@@ -3833,8 +3840,8 @@ def ledare_block(
         name,
         srcs = [],
         schematic = None,
-        parameters_type = None,
-        spec = None,
+        parameters_message = None,
+        verification = None,
         parameters_files = {},
         requirements_files = {},
         processes = [],
@@ -3847,7 +3854,7 @@ def ledare_block(
         deps = [],
         size = "small",
         shard_count = 1,
-        simulations = None,
+        simulation_stages = 1,
         visibility = None,
         layout_golden = None,
         subcell_depth = None,
@@ -3874,31 +3881,19 @@ def ledare_block(
       nothing depend; `name_library_schematic` where `name` is
       `name_library`, as `name_schematic` then fails to build too.
     * `name_code`: the py_library of the block's code, private to the
-      package, which `name` forwards. Of a spec of data, neither `name_code`
-      nor `name_schematic_code` carries its files nor the libraries that
-      import them as a spec's class, which reach only the actions that read
-      them (decisions/specs.md, "A spec of data reaches only the actions that
-      read it, ...").
-    * `name_spec_deps`: of a spec of data, those libraries, the module that
-      imports its files as a spec's class (ledare/spec/data_spec.py) and the
-      gradients' module that `spec_of_data` names, which its LedareBlockInfo
-      names and the programs that read the spec depend on, through
-      `name_spec_libraries` (`_block_libraries`); a spec check's `dut`
-      program depends on the gradients' module alone,
-      `name_process_library`.
-    * `name_data_spec`: of a spec of data, its files in one,
-      `name_data_spec.binpb` (ledare/spec/runner/runner.bzl,
-      `spec_data`), which the sweep imports as a spec's class by the
-      reference `ledare.spec.data_spec:<its path in the runfiles>`, and
-      the runner's actions read as its files.
-    * `name_hooks_spec`: of a spec of data, its hooks,
-      `name_hooks_spec.binpb` (`hooks_spec`), what its class reads alone,
-      which every other program that imports the class imports by the
-      block's LedareBlockInfo's `spec`, as an input of its own
-      (`spec_file`).
-    * `name_measurement_types`: the measurement types' libraries, which
-      the block's sweep runs in its process (ledare/spec/data_run.py): of
-      a spec of data, those that the bench instantiates; else none.
+      package, which `name` forwards. Neither `name_code` nor
+      `name_schematic_code` carries its verification's files nor the
+      libraries that import them as a spec's class, which reach only the
+      actions that read them (decisions/specs.md, "A spec of data reaches
+      only the actions that read it, ..."): its verification's
+      `name_spec_deps`, which its LedareBlockInfo names and the programs
+      that read the spec depend on, through `name_spec_libraries`
+      (`_block_libraries`); a spec check's `dut` program depends on the
+      gradients' module alone, `name_process_library`.
+    * `name_measurement_types`: with a verification, its measurement
+      types' libraries, which the block's sweep runs in its process
+      (ledare/spec/data_run.py), the verification's
+      `name_measurement_types`, forwarded.
     * `name_<pdk>`: for each of the block's PDKs, the keys of
       `parameters_files` and `processes`, unless the block has no spec, a
       test that the block meets its spec on that PDK, with its
@@ -3935,7 +3930,7 @@ def ledare_block(
     * `name_<pdk>_parameters_file_binary` and
       `name_<pdk>_requirements_file_binary`: for each PDK that provides a
       raw `parameters_files` or `requirements_files` `.txtpb` input (and a
-      declared `parameters_type` or `spec`), Stage 1 compiling that raw
+      declared `parameters_message` or `verification`), Stage 1 compiling that raw
       `.txtpb` input to deterministic binary (`name_<pdk>_parameters_file.binpb`,
       `name_<pdk>_requirements_file.binpb`) via `tools/proto/binary_proto.bzl`
       with `allow_partial = True` and `allow_extensions = True` (or passing
@@ -4423,20 +4418,20 @@ def ledare_block(
         of the package that names the same file has its own, of which the
         loader makes the one generator of the two. Its `children` are what
         the file's `child()` reads.
-      parameters_type: The full name of the block's parameters message, e.g.
-        "blocks.cdac.CdacParameters" (or `"ledare.NoParameters"`).
-      spec: The block's bench and spec, data, `spec_of_data(...)`
-        (docs/bench_format.md), whose checks the runner plans and reports
-        (ledare/spec/runner), and which every program that reads the spec
-        imports as a spec's class (`name_data_spec` and
-        `name_hooks_spec`); a Python spec's class, "module:Class", is
-        refused, as benches and specs are data only (decisions/specs.md,
-        "A block's bench and spec are data, ..."); or None for a block
-        without one, as
-        work before a spec: it then has the checks that need no spec, not
-        the spec checks, before or after layout, requirements or a sweep;
-        and `name` fails to build, saying so, so that nothing uses a block
-        that nothing can judge, as for an unfinished block.
+      parameters_message: The full name of the block's parameters message,
+        e.g. "blocks.cdac.CdacParameters" (or `"ledare.NoParameters"`).
+      verification: The label of the block's verification, a
+        `ledare_verification`, its bench and the spec that its measurements
+        are held to (docs/bench_format.md), whose checks the runner plans
+        and reports (ledare/spec/runner), and which every program that reads
+        the spec imports as a spec's class (its `name_data_spec` and
+        `name_hooks_spec`); its `parameters_message` must be the block's,
+        or `name` fails to build. Blocks that share a bench and a spec name
+        one. None for a block without one, as work before a spec: it then
+        has the checks that need no spec, not the spec checks, before or
+        after layout, requirements or a sweep; and `name` fails to build,
+        saying so, so that nothing uses a block that nothing can judge, as
+        for an unfinished block.
       layout: The block's stick diagram, `<block>.stk` in this package, or
         its procedural layout, a Starlark script, `<block>.stk.star` in
         this package, told apart by the extension (a bare `.star` is
@@ -4587,10 +4582,10 @@ def ledare_block(
         "A simulation pool's actions and a spec check's report actions have
         no deadline of their own"), among
         which the methods at their conditions are dealt.
-      simulations: simulation_schedule(...) options for the shared pool:
-        maximum stage depth, each stage planned in one action. Solver
-        sessions are deduplicated before check sharding; every solve uses
-        one CPU.
+      simulation_stages: The spec checks' pools' most result-dependent
+        simulation stages, a positive int, 1 by default, each stage planned
+        in one action. Solver sessions are deduplicated before check
+        sharding; every solve uses one CPU.
       visibility: Visibility of `name`, the block.
       layout_golden: Optional golden file path within the package (e.g.
         `name_layout_golden.txtpb`, or in a subdirectory) to pin layout
@@ -4626,35 +4621,18 @@ def ledare_block(
     # (`_block`), the block's own, also where another block of the package
     # names the file.
     schematic_label = native.package_relative_label(schematic) if schematic and type(schematic) in ("string", "Label") else None
-    problems = schematic_problems(name, schematic_label or schematic, parameters_type)
+    problems = schematic_problems(name, schematic_label or schematic, parameters_message)
     if problems:
         fail("\n".join(problems))
     package = native.package_name()
-    if not spec:
+    if verification != None and type(verification) not in ("string", "Label"):
+        fail("verification: %s's verification is a %s, not the label of a `ledare_verification`, its bench and spec (docs/bench_format.md)" % (name, type(verification)))
+    if not verification:
         if requirements_files:
-            fail("requirements_files: %s has no spec, whose requirements message they would be" % name)
-
-    # A spec of data, bundled in one file, which the runner's actions and
-    # the sweep read, and its hooks, which every other program that imports
-    # the spec's class imports by its reference: each an input of what reads
-    # it alone, never of the block's code; and so the module that imports
-    # them as a class and the gradients' that its checks are given
-    # (`spec_of_data`), `name_spec_deps`, which the block's LedareBlockInfo
-    # names for the programs that read the spec (`name_spec_libraries`).
-    # A Python spec's class is refused.
-    data = spec if type(spec) == "struct" else None
-    spec_deps = []
-    process = None
-    if data:
-        spec_data(name = name + "_data_spec", data = data, visibility = ["//visibility:private"])
-        hooks_spec(name = name + "_hooks_spec", data = ":" + name + "_data_spec", visibility = ["//visibility:private"])
-        spec_deps = [Label("//ledare/spec:data_spec")]
-        if data.process:
-            found = native.package_relative_label(data.process)
-            process = (found.package + "/" + found.name).replace("/", ".")
-            spec_deps.append(data.process)
-    elif spec:
-        fail("%s: spec = %s names a Python spec's class, but a block's bench and spec are data: give them as spec_of_data(bench = \"<block>.bench\", spec = \"<block>.spec\", ...) (docs/bench_format.md)" % (name, json.encode(spec)))
+            fail("requirements_files: %s has no verification, whose requirements message they would be" % name)
+    if type(simulation_stages) != "int" or simulation_stages < 1:
+        fail("simulation_stages: %s's simulation_stages is %s, not a positive int" % (name, json.encode(simulation_stages)))
+    spec = bool(verification)
 
     # Its layout, a stick diagram or a procedural layout (`layout`), told
     # apart by its extension. Its BUILD file fails to load
@@ -4671,7 +4649,7 @@ def ledare_block(
         fail("%s: layout_edit = %s edits what its stick diagram drew, but its layout is no diagram: give it `layout = \"<block>.stk\"`" % (name, json.encode(layout_edit)))
 
     _check_exceptions(name, processes, exceptions, unfinished)
-    check_unsimulated(name, unsimulated, spec = bool(spec))
+    check_unsimulated(name, unsimulated, spec = spec)
     golden_problem = layout_golden_problem(name, has_layout, layout_golden, golden_spdx)
     if golden_problem:
         fail(golden_problem)
@@ -4694,22 +4672,22 @@ def ledare_block(
         name,
         package,
         visibility,
-        spec = bool(spec),
+        spec = spec,
         unsimulated = unsimulated,
         unfinished = unfinished,
         exceptions = exceptions,
     )
-    exceptions_extract = _facts_and_extraction(name, processes, has_layout, bool(spec), unfinished, exceptions)
+    exceptions_extract = _facts_and_extraction(name, processes, has_layout, spec, unfinished, exceptions)
 
     # The descriptor set of the protos of the block's code, its parameters
     # message's among them, which types its stick diagram's formulas and
     # its schematic file's reading of its parameters, as the build compiled
     # them, so that no block code runs to read them. Gathered from its `deps`
-    # and children (plus `//ledare:parameters_py_pb2` when `parameters_type`
+    # and children (plus `//ledare:parameters_py_pb2` when `parameters_message`
     # is `ledare.NoParameters`, since `_FRAMEWORK_DEPS` brings it into
     # `name_code` and forbids repeating it in `deps`), as its `name` writes
     # its generator file from the set.
-    no_parameters_deps = [Label("//ledare:parameters_py_pb2")] if parameters_type == "ledare.NoParameters" else []
+    no_parameters_deps = [Label("//ledare:parameters_py_pb2")] if parameters_message == "ledare.NoParameters" else []
     _parameters_descriptors(
         name = name + "_parameters_descriptors",
         deps = _distinct(deps + list(children.values()) + no_parameters_deps),
@@ -4726,7 +4704,7 @@ def ledare_block(
         package,
         processes,
         parameters_files,
-        parameters_type,
+        parameters_message,
         ":" + name + "_parameters_descriptors",
         children,
         has_layout,
@@ -4777,28 +4755,14 @@ def ledare_block(
     # `.schi`/`.schi.star` targets).
     native.exports_files(srcs + ([layout] if layout else []), visibility = ["//visibility:private"])
 
-    # Of a spec of data, what imports it as a spec's class, apart from the
-    # block's code, so that an edit of the format's crate, which the class's
-    # extension links, reruns only the programs that read the spec
-    # (decisions/specs.md, "A spec of data reaches only the actions that
-    # read it, ..."): the block's LedareBlockInfo names it, and each check
-    # that reads the spec depends on it (`name_spec_libraries`).
-    if data:
-        py_library(
-            name = name + "_spec_deps",
-            deps = spec_deps,
-            visibility = ["//visibility:private"],
-        )
-
     requirement_targets = _requirements(
         name,
         package,
         processes,
         requirements_files,
-        ":" + name + "_data_spec",
+        verification,
         library_visibility,
     ) if spec else {}
-    schedule = simulations or simulation_schedule()
 
     raw_requirements_files = {pdk: f for pdk, f in requirements_files.items() if f}
 
@@ -4811,11 +4775,7 @@ def ledare_block(
         children_cells = _children_cells(children) if has_layout else [],
         children_circuits = _children_circuits(children),
         children_views = _children_views(children) if schematic_kind(schematic_label) == ".schi" else [],
-        spec_data = ":" + name + "_data_spec" if data else None,
-        spec_hooks = ":" + name + "_hooks_spec" if data else None,
-        spec_libraries = ":" + name + "_spec_deps" if data else None,
-        process_library = data.process if data and data.process else None,
-        process = process or "",
+        verification = verification,
         layout_edit = layout_edit,
         diagram = diagram,
         subcell_depth = subcell_depth if subcell_depth != None else 1,
@@ -4823,13 +4783,13 @@ def ledare_block(
         diagram_descriptors = ":" + name + "_parameters_descriptors" if layout else None,
         script = schematic_label,
         script_descriptors = ":" + name + "_parameters_descriptors",
-        parameters_type = parameters_type,
+        parameters_message = parameters_message,
         processes = processes,
         parameters_files = parameters_files,
         requirements_files = requirement_targets,
         exceptions = exceptions_extract,
         unsimulated = unsimulated,
-        stages = schedule.stages,
+        stages = simulation_stages,
         visibility = library_visibility,
     )
     _schematic(
@@ -4839,13 +4799,14 @@ def ledare_block(
         visibility = library_visibility,
     )
 
-    # The libraries of its spec of data's measurement types, which its
+    # The libraries of its verification's measurement types, which its
     # sweep and its variants' run in their process, and none of its other
-    # programs carries; a variant's are its block's.
+    # programs carries, forwarded, as a variant names its block's by its
+    # name; a variant's are its block's.
     if spec:
-        py_library(
+        _verification_measurement_types(
             name = name + "_measurement_types",
-            deps = [_library_of(found) for found in data.types] if data else [],
+            verification = verification,
             visibility = visibility,
         )
 
@@ -4859,7 +4820,7 @@ def ledare_block(
         processes = processes,
         layout = has_layout,
         layout_files = ["%s/%s" % (package, layout)] if layout else [],
-        spec = bool(spec),
+        spec = spec,
         measurement_types = ":" + name + "_measurement_types" if spec else None,
         golden = layout_golden,
         golden_spdx = golden_spdx,
@@ -4931,7 +4892,7 @@ def ledare_block(
                 "--source=%s/%s" % (package, layout),
                 "--stick-edit=$(rlocationpath %s)" % stick_edit,
                 "--descriptors=$(rlocationpath :%s_parameters_descriptors)" % name,
-                "--message=" + parameters_type,
+                "--message=" + parameters_message,
                 "--pdks=" + ",".join(processes),
                 "--pdk-descriptors=$(rlocationpath %s)" % pdk_descriptors,
             ] + [
@@ -4965,7 +4926,7 @@ def ledare_variant(
         unsimulated = {},
         size = "small",
         shard_count = 1,
-        simulations = None,
+        simulation_stages = None,
         visibility = None,
         layout_golden = None,
         golden_spdx = None):
@@ -5071,10 +5032,8 @@ def ledare_variant(
         states it too.
       shard_count: Shards of each spec check (default 1), as
         `ledare_block`'s `shard_count` says.
-      simulations: simulation_schedule(...) options for the spec checks'
-        pools, or None for the block's. Stated, they replace the block's
-        whole schedule: what they leave out is Ledare's default, not the
-        block's.
+      simulation_stages: The spec checks' pools' most result-dependent
+        simulation stages, as `ledare_block`'s, or None for the block's.
       visibility: Visibility of `name`, the variant.
       layout_golden: Optional golden file path within the package (e.g.
         `name_layout_golden.txtpb`, or in a subdirectory) to pin layout
@@ -5097,6 +5056,8 @@ def ledare_variant(
         fail("block: %s's block is a %s, not the label of a block's target" % (name, type(block)))
     if type(has_layout) != "bool":
         fail("has_layout: %s's has_layout is a %s, not whether its block has a layout, True or False" % (name, type(has_layout)))
+    if simulation_stages != None and (type(simulation_stages) != "int" or simulation_stages < 1):
+        fail("simulation_stages: %s's simulation_stages is %s, not a positive int, or None for its block's" % (name, json.encode(simulation_stages)))
     of_processes = processes_of(name, {
         "parameters_files": parameters_files,
         "processes": processes,
@@ -5186,7 +5147,6 @@ def ledare_variant(
             source = source,
         )
         built["requirements"][pdk] = ":" + target
-    schedule = simulations or struct(stages = 0)
 
     # The variant: its block's code, and what its checks are built from.
     _block(
@@ -5198,7 +5158,7 @@ def ledare_variant(
         requirements_files = built["requirements"],
         exceptions = exceptions_extract,
         unsimulated = unsimulated,
-        stages = schedule.stages,
+        stages = simulation_stages or 0,
         visibility = library_visibility,
     )
     _schematic(
@@ -5236,7 +5196,7 @@ def ledare_variant(
         raw_requirements_files = raw_requirements_files,
     )
 
-def _requirements(name, package, processes, requirements_files, spec_data_target, file_binary_visibility):
+def _requirements(name, package, processes, requirements_files, verification, file_binary_visibility):
     """Builds the deterministic binary requirement files (`.binpb`) by PDK.
 
     Stage 1 compiles each PDK's raw file of `requirements_files` (if any) via
@@ -5259,8 +5219,8 @@ def _requirements(name, package, processes, requirements_files, spec_data_target
                 allow_partial = True,
                 kind = "requirements",
                 out = name + "_" + pdk + "_requirements_file.binpb",
-                spec_data = spec_data_target,
                 src = file,
+                verification = verification,
                 visibility = file_binary_visibility,
             )
             file_bin = ":" + file_bin
@@ -5271,12 +5231,12 @@ def _requirements(name, package, processes, requirements_files, spec_data_target
             file_binary = file_bin,
             pdk = pdk,
             source = "//%s:%s on %s" % (package, name, pdk),
-            spec_data = spec_data_target,
+            verification = verification,
         )
         built[pdk] = ":" + target
     return built
 
-def _merged_parameters(name, package, processes, parameters_files, parameters_type, descriptors, children, layout, file_binary_visibility):
+def _merged_parameters(name, package, processes, parameters_files, parameters_message, descriptors, children, layout, file_binary_visibility):
     """Builds the deterministic binary parameter files (`.binpb`) by PDK.
 
     Stage 1 compiles each PDK's raw file of `parameters_files` (if any) via
@@ -5301,7 +5261,7 @@ def _merged_parameters(name, package, processes, parameters_files, parameters_ty
                 allow_partial = True,
                 descriptors = descriptors,
                 kind = "parameters",
-                message = parameters_type,
+                message = parameters_message,
                 out = name + "_" + pdk + "_parameters_file.binpb",
                 src = file,
                 visibility = file_binary_visibility,
@@ -5311,7 +5271,7 @@ def _merged_parameters(name, package, processes, parameters_files, parameters_ty
             name = target,
             out = target + ".binpb",
             descriptors = descriptors,
-            message = parameters_type,
+            message = parameters_message,
             source = "//%s:%s on %s" % (package, name, pdk),
             file_binary = file_bin,
             children = children,

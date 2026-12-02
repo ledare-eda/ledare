@@ -38,7 +38,7 @@ message:
 ledare_block(
     name = "cdac",
     srcs = [],
-    parameters_type = "blocks.cdac.CdacParameters",
+    parameters_message = "blocks.cdac.CdacParameters",
     schematic = "cdac.schi.star",
     ...
     deps = [":cdac_py_pb2"],
@@ -49,7 +49,7 @@ The message is in a proto of the block's own, whose `py_proto_library` stays in
 `deps`, as the layout imports it: the build finds the message in the descriptors
 that it gathers from `deps`, and fails, saying that it has no such message,
 where it isn't there. For a block with no parameters of its own,
-`parameters_type = "ledare.NoParameters"` needs no proto in `deps`: the build
+`parameters_message = "ledare.NoParameters"` needs no proto in `deps`: the build
 includes `@ledare//ledare:parameters_py_pb2` in its descriptor sets
 automatically. The block's generator file
 ([The Python that builds its schematic](#the-python-that-builds-its-schematic))
@@ -61,7 +61,7 @@ A block's schematic is a Bazel file label for a script or a drawn schematic's
 another package's exported schematic — and its BUILD file fails to load, saying
 why, where it names no `schematic`, a `schematic` whose target name is neither
 `.schi.star` nor `.schi` (a bare `.star`, or a procedural layout's `.stk.star`,
-among them), or a missing `parameters_type`
+among them), or a missing `parameters_message`
 ([The Python that builds its schematic](#the-python-that-builds-its-schematic)).
 
 A parent names its children in `children`, as any parent does: the field of its
@@ -388,7 +388,7 @@ as a drawn block's generator is read
 it runs the host's program and the finish's, from the runfiles, as the build's
 actions run them, and its block describes its intents as a drawing's does, each
 with its source, `(from precise_match)`. Two blocks of one package that name one
-script, of one `parameters_type` and the same `children`, give one generator,
+script, of one `parameters_message` and the same `children`, give one generator,
 and so do a block and its variants. The block's `name_generated_module_test`
 holds the circuit that the generator builds from the block's parameters to the
 one that its actions wrote, byte for byte, on each PDK.

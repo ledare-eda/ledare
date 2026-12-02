@@ -22,9 +22,9 @@ _PACKAGE = ledare_runfiles.own_path("ledare/signoff/fixture_specs")
 
 
 def hooks_path(name: str) -> str:
-    """The path in the runfiles of the hooks of the spec `name`, which
-    `hooks_spec` writes of its files (BUILD.bazel)."""
-    return f"{_PACKAGE}/{name}_hooks.binpb"
+    """The path in the runfiles of the hooks of the spec `name`, which its
+    verification, `<name>_verification`, writes of its files (BUILD.bazel)."""
+    return f"{_PACKAGE}/{name}_verification_hooks_spec.binpb"
 
 
 def reference(name: str) -> str:

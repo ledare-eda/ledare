@@ -8,10 +8,9 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_variant", "simulation_schedule", "spec_of_data")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_variant", "ledare_verification")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare:values.bzl", "ledare_values")
-load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -62,29 +61,20 @@ py_proto_library(
 # ComparatorCycles of the smallest input alternately positive and
 # negative, with clkb on time and late, ComparatorOffset and
 # RegenerationOffset at half the supply, and its own DecisionThreshold.
-_SPEC_OF_DATA = spec_of_data(
+ledare_verification(
+    name = "strongarm_verification",
     bench = "strongarm.bench",
-    descriptors = ":strongarm_format_descriptors",
-    parameters_type = "blocks.strongarm.StrongArmParameters",
-    process = "//blocks:process",
-    requirements_type = "blocks.strongarm.StrongArmRequirements",
-    spec = "strongarm.spec",
-    types = [
+    measurements = [
         ":decision_threshold",
         "//ledare/spec/measurements/library:comparator_cycles",
         "//ledare/spec/measurements/library:comparator_offset",
         "//ledare/spec/measurements/library:regeneration_offset",
     ],
-)
-
-# The descriptors of the comparator's messages and the condition's.
-descriptor_set(
-    name = "strongarm_format_descriptors",
-    visibility = ["//framework_tests/private:__subpackages__"],
-    deps = [
-        ":strongarm_proto",
-        "//ledare/spec:measurement_proto",
-    ],
+    parameters_message = "blocks.strongarm.StrongArmParameters",
+    process = "//blocks:process",
+    requirements_message = "blocks.strongarm.StrongArmRequirements",
+    spec = "strongarm.spec",
+    deps = [":strongarm_proto"],
 )
 
 ledare_exceptions(
@@ -132,14 +122,14 @@ ledare_block(
     layout = "strongarm.stk",
     layout_golden = "golden/strongarm_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
-    parameters_type = "blocks.strongarm.StrongArmParameters",
+    parameters_message = "blocks.strongarm.StrongArmParameters",
     requirements_files = {
         process: ":values_strongarm_requirements_" + process
         for process in _PARAMETERS_FILES
     },
     schematic = "strongarm.schi",
-    simulations = simulation_schedule(stages = 4),
-    spec = _SPEC_OF_DATA,
+    simulation_stages = 4,
+    verification = ":strongarm_verification",
     deps = [":strongarm_py_pb2"],
 )
 
@@ -279,7 +269,7 @@ py_library(
     name = "bench_calls",
     testonly = True,
     srcs = ["bench_calls.py"],
-    data = [":strongarm_data_spec"],
+    data = [":strongarm_verification_data_spec"],
     deps = [
         ":strongarm",
         ":strongarm_description",
@@ -321,8 +311,8 @@ py_binary(
     name = "strongarm_characterize",
     testonly = True,
     srcs = ["characterize.py"],
-    args = ["--spec=$(rlocationpath :strongarm_data_spec)"],
-    data = [":strongarm_data_spec"],
+    args = ["--spec=$(rlocationpath :strongarm_verification_data_spec)"],
+    data = [":strongarm_verification_data_spec"],
     main = "characterize.py",
     python_version = PYTHON_VERSION,
     deps = [

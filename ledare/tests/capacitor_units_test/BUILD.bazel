@@ -5,8 +5,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:ledare.bzl", "spec_of_data")
-load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare:ledare.bzl", "ledare_verification")
 load("//ledare/tests:fixtures.bzl", "fixture_block")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -35,14 +34,15 @@ py_proto_library(
     deps = [":units_proto"],
 )
 
-# The descriptors of the fixtures' messages and the condition's, which their
-# spec of data is checked against (docs/bench_format.md).
-descriptor_set(
-    name = "units_descriptors",
+ledare_verification(
+    name = "two_bit_verification",
+    bench = "units.bench",
+    parameters_message = "ledare.tests.capacitor_units_test.UnitsParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "units.spec",
     deps = [
         ":units_proto",
         "//ledare:parameters_proto",
-        "//ledare/spec:measurement_proto",
     ],
 )
 
@@ -72,17 +72,22 @@ fixture_block(
             "upper": "C1 CD",
         },
     },
-    parameters_type = "ledare.tests.capacitor_units_test.UnitsParameters",
+    parameters_message = "ledare.tests.capacitor_units_test.UnitsParameters",
     schematic = "two_bit.schi.star",
-    spec = spec_of_data(
-        bench = "units.bench",
-        descriptors = ":units_descriptors",
-        parameters_type = "ledare.tests.capacitor_units_test.UnitsParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "units.spec",
-        types = [],
-    ),
+    verification = ":two_bit_verification",
     deps = [":units_py_pb2"],
+)
+
+ledare_verification(
+    name = "turned_verification",
+    bench = "units.bench",
+    parameters_message = "ledare.tests.capacitor_units_test.UnitsParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "units.spec",
+    deps = [
+        ":units_proto",
+        "//ledare:parameters_proto",
+    ],
 )
 
 # CA and CB, two units each, 5 um wide and 8 um long, every unit turned 90:
@@ -102,16 +107,9 @@ fixture_block(
         "upper": "CA CB",
         "upper_turn": 90,
     } for pdk in ("gf180mcuD", "sky130A")},
-    parameters_type = "ledare.tests.capacitor_units_test.UnitsParameters",
+    parameters_message = "ledare.tests.capacitor_units_test.UnitsParameters",
     schematic = "turned.schi.star",
-    spec = spec_of_data(
-        bench = "units.bench",
-        descriptors = ":units_descriptors",
-        parameters_type = "ledare.tests.capacitor_units_test.UnitsParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "units.spec",
-        types = [],
-    ),
+    verification = ":turned_verification",
     deps = [":units_py_pb2"],
 )
 

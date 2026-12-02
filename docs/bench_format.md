@@ -14,8 +14,9 @@ spec's DC states and activities read a spec of data's through a spec's class
 that `ledare/spec/data_spec.py` makes of it; a sweep runs its tests for each
 variant as its check does
 ([sweeps.md, A spec of data](sweeps.md#a-spec-of-data)). A block names its files
-in `ledare_block`'s `spec`, `spec_of_data(...)` (below). Every block's bench and
-spec are data. The OTA's are the example, with the divider's
+through its verification, a `ledare_verification` that its `verification` names
+(below). Every block's bench and spec are data. The OTA's are the example, with
+the divider's
 ([voltage_divider.bench](../blocks/voltage_divider/voltage_divider.bench),
 [voltage_divider.spec](../blocks/voltage_divider/voltage_divider.spec)), which
 reads the PDK's descriptor and holds a guideline, the current mirror's
@@ -738,39 +739,56 @@ writes it back.
 
 ## In the block's BUILD
 
-A block whose bench and spec are data names them in `ledare_block`'s `spec`,
-`spec_of_data(...)` from `@ledare//ledare:ledare.bzl`, as the low-offset OTA
-does:
+A block's bench and the spec that its measurements are held to are its
+verification, a target of its own, `ledare_verification` from
+`@ledare//ledare:ledare.bzl`, which the block names in its `verification`, as
+the low-offset OTA does:
 
 ```starlark
+ledare_verification(
+    name = "ota_low_offset_verification",
+    bench = "ota.bench",
+    spec = "ota_low_offset.spec",
+    measurements = _TYPES,
+    parameters_message = "blocks.ota.OtaParameters",
+    requirements_message = "blocks.ota.OtaLowOffsetRequirements",
+    process = "//blocks:process",
+    deps = [":ota_proto"],
+)
+
 ledare_block(
     name = "ota_low_offset",
     ...
-    spec = spec_of_data(
-        bench = "ota.bench",
-        spec = "ota_low_offset.spec",
-        types = _TYPES,
-        descriptors = ":ota_format_descriptors",
-        parameters_type = "blocks.ota.OtaParameters",
-        requirements_type = "blocks.ota.OtaLowOffsetRequirements",
-        process = "//blocks:process",
-    ),
+    verification = ":ota_low_offset_verification",
 )
 ```
 
-`types` are the `ledare_measurement`s that the bench instantiates; `descriptors`
-is the descriptor set of the block's messages and the condition's
-(`descriptor_set` of `@ledare//ledare/layout/stick/frontend:stick.bzl`, of the
-block's proto and `@ledare//ledare/spec:measurement_proto`); the messages are
-named in full, as a spec of data declares none; and `process` is the module of
-the gradients that every spec assumes, for a spec that reads `process()`. The
-block's spec checks are then the runner's (`name_<pdk>`, `name_<pdk>_report`,
-...), and so are its variants'; and its files in one, `name_data_spec`, are the
-spec's class that its sweep imports (`ledare.spec.data_spec:<file>`), and their
-hooks alone, `name_hooks_spec`, the class that the checks that read its DC
-states and activities, the requirements' tool and the children test import, each
-file an input of what reads it alone, so that an edit of a test or a `doc`
-reruns no layout and no check of a hook.
+`measurements` are the `ledare_measurement`s that the bench instantiates; `deps`
+are the `proto_library` targets of the messages that the bench and the spec
+read, whose descriptors, with the condition's
+(`@ledare//ledare/spec:measurement_proto`), the verification gathers in
+`name_descriptors`; the messages are named in full, as a spec of data declares
+none, the parameters message too, which must be the block's, as the verification
+can't depend on the block that names it; and `process` is the module of the
+gradients that every spec assumes, for a spec that reads `process()`, whose
+module is its label's package and name as the BUILD file writes it, so that an
+alias named for the module names it. A bench held to two specs is two
+verifications, as the OTA's and the low-offset OTA's are; blocks that share both
+name one, as the voltage divider's two do. The values of the requirements stay
+each block's and variant's, in its `requirements_files`. A verification stands
+without a block too, as the sign-off checks' fixtures' specs do.
+
+The block's spec checks are then the runner's (`name_<pdk>`,
+`name_<pdk>_report`, ...), and so are its variants'. The verification's files in
+one, `name_data_spec`, are the spec's class that the block's sweep imports
+(`ledare.spec.data_spec:<file>`), and their hooks alone, `name_hooks_spec`, the
+class that the checks that read its DC states and activities, the requirements'
+tool and the children test import, each file an input of what reads it alone, so
+that an edit of a test or a `doc` reruns no layout and no check of a hook. Of
+its Python, what imports the spec as a class, with `process` (`name_spec_deps`),
+reaches the programs that read the spec, and the measurement types' libraries
+(`name_measurement_types`) the sweep and a variant's alone, which the block's
+`name_measurement_types` forwards.
 
 ## Checking
 

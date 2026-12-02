@@ -54,7 +54,7 @@ double_tail = DOUBLE_TAIL.generator
 
 # The comparator's spec of data, by its path in the runfiles, which a test
 # reads; a script is given it (`--spec`).
-SPEC = own_path("blocks/double_tail/double_tail_data_spec.binpb")
+SPEC = own_path("blocks/double_tail/double_tail_verification_data_spec.binpb")
 
 
 def under_test(

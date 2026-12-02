@@ -611,8 +611,8 @@ The notes below say what each part of a spec states
 
 - A spec reads the block's parameters, `p()`, and what its use requires on the
   PDK, `r()`, from its requirement file, by their fields, typed by the messages
-  that its BUILD names (`spec_of_data`'s `parameters_type` and
-  `requirements_type`), so the checker refuses a field that they lack; and
+  that its verification names (`ledare_verification`'s `parameters_message` and
+  `requirements_message`), so the checker refuses a field that they lack; and
   `layout()`, the size of its layout (see
   [What the block costs](#what-the-block-costs)) and its wiring's coupling,
   `pdk()`, the PDK's descriptor, and `schematic()`, its source schematic
@@ -1343,17 +1343,18 @@ In a Ledare checkout (where `ledare.bzl` and the built-in measurement library
 targets are currently visible):
 
 ```python
-_SPEC_OF_DATA = spec_of_data(
+ledare_verification(
+    name = "inverter_verification",
     bench = "inverter.bench",
-    descriptors = ":inverter_format_descriptors",
-    parameters_type = "blocks.inverter.InverterParameters",
-    requirements_type = "blocks.inverter.InverterRequirements",
     spec = "inverter.spec",
-    types = [
+    measurements = [
         "//ledare/spec/measurements/library:energy_per_cycle",
         "//ledare/spec/measurements/library:logic_transfer",
         "//ledare/spec/measurements/library:propagation_delay",
     ],
+    parameters_message = "blocks.inverter.InverterParameters",
+    requirements_message = "blocks.inverter.InverterRequirements",
+    deps = [":inverter_proto"],
 )
 
 ledare_block(
@@ -1361,8 +1362,8 @@ ledare_block(
     srcs = [],
     layout = "inverter.stk",
     schematic = "inverter.schi",
-    parameters_type = "blocks.inverter.InverterParameters",
-    spec = _SPEC_OF_DATA,
+    parameters_message = "blocks.inverter.InverterParameters",
+    verification = ":inverter_verification",
     parameters_files = {
         "gf180mcuD": "parameters/gf180mcuD.txtpb",
         "sky130A": "parameters/sky130A.txtpb",
@@ -1375,10 +1376,14 @@ ledare_block(
 )
 ```
 
-`spec` names its spec of data, its bench's and its spec's files, the types that
-its bench instantiates and the descriptors of its messages, `spec_of_data(...)`
-([bench_format.md](bench_format.md)); `srcs` are the block's other Python, none
-for the inverter.
+`verification` names the block's verification, a `ledare_verification`: its
+bench and the spec that its measurements are held to, the measurement types that
+the bench instantiates, the full names of the messages that they read and the
+protos of those messages
+([bench_format.md](bench_format.md#in-the-blocks-build)). It states the
+parameters message too, as it can't depend on the block, and the block fails to
+build where it isn't the block's own. Blocks that share a bench and a spec name
+one verification. `srcs` are the block's other Python, none for the inverter.
 
 `layout` names the block's stick diagram, or its procedural layout,
 `<block>.stk.star`
@@ -1434,7 +1439,7 @@ lists (DRC's test prints it instead), as textproto to its outputs,
 change to what the block lists reruns only its tests, and a check runs once for
 its test and whatever else reads its report.
 
-A block's spec is optional, as work before its spec: leave out `spec`
+A block's spec is optional, as work before its spec: leave out `verification`
 (`blocks/dac_comparator`, which has no spec yet of what the DAC and the
 comparator do together, as a comment in its BUILD file says). It then has no
 spec tests, before or after layout, no requirements and no sweep, but every
@@ -1946,9 +1951,9 @@ too, which `bazel run` runs alike. A binary run by hand at other parameters
 takes an optional flag for them (`double_tail_inspection`'s
 `--parameters-file`). Tests and tools outside the block package read a block's
 description alike, from `//<pkg>:<block>_description`. Two blocks of one package
-that name one schematic file, of one `parameters_type` and the same `children`,
-as the OTA and the low-offset OTA, and a block and its variants, give one
-generator, the same object.
+that name one schematic file, of one `parameters_message` and the same
+`children`, as the OTA and the low-offset OTA, and a block and its variants,
+give one generator, the same object.
 
 A block states its parameters and requirements per process in files, in two
 attributes of `ledare_block`, each keyed by the PDK's name: `parameters_files`
@@ -2190,8 +2195,8 @@ test, as it has no sources.
   that names both, whose file names both): no entry is inherited from the block,
   as each reason is a claim about sizes, or a use, that may not hold at the
   variant's. `unfinished` makes its `name` fail to build, as a block's. Its
-  simulations' schedule is its block's, unless it states `simulations`, which
-  then replaces it.
+  simulations' stages are its block's, unless it states `simulation_stages`,
+  which then replace them.
 
 - **Its block has a spec.** A variant's checks are those of a block with a spec,
   so a variant of one without fails to build, saying so.
@@ -2535,22 +2540,24 @@ text in Rust (`ledare/spec/report_text.py`).
 Configure simulation preparation independently of check execution:
 
 ```starlark
-load("@ledare//ledare:ledare.bzl", "ledare_block", "simulation_schedule")
+load("@ledare//ledare:ledare.bzl", "ledare_block")
 
 ledare_block(
     # Existing block definition...
     name = "amplifier",
-    simulations = simulation_schedule(stages = 2),
+    simulation_stages = 2,
 )
 ```
 
 Simulation requests from every check share one pool before sharding. Distinct
 complete sessions run as independent single-CPU Bazel actions, with no deadline
-of their own. Increase `stages` for a bench whose types search; each stage plans
-in one action. Sample counts, seeds and gradient cases belong to the spec's
-measures and do not depend on scheduling. The [simulation guide](simulations.md)
-covers how a spec's and a check's simulations are declared and planned, their
-populations and searches, request/result artifacts and cache behavior.
+of their own. Increase `simulation_stages` for a bench whose types search, on
+the block or on a variant, which takes its block's where it states none; each
+stage plans in one action. Sample counts, seeds and gradient cases belong to the
+spec's measures and do not depend on scheduling. The
+[simulation guide](simulations.md) covers how a spec's and a check's simulations
+are declared and planned, their populations and searches, request/result
+artifacts and cache behavior.
 
 To judge one test, select it in the test rather than in BUILD:
 

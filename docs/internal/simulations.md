@@ -7,7 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 
 Internal reference for Ledare's sign-off planners, deck compilation, pool
 merging, profiling, and `pool_gate`. User-facing simulation concepts and
-`simulation_schedule` usage are in [simulations.md](../simulations.md).
+`simulation_stages` are in [simulations.md](../simulations.md).
 
 ## A check's own measurements
 

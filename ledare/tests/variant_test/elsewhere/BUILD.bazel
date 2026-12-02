@@ -6,7 +6,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "layout_action_test")
-load("//ledare:ledare.bzl", "ledare_exceptions", "ledare_variant", "rules_for_tests", "simulation_schedule")
+load("//ledare:ledare.bzl", "ledare_exceptions", "ledare_variant", "rules_for_tests")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:values.bzl", "ledare_values")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
@@ -134,7 +134,7 @@ layout_action_test(
     environment = {},
     executable = "ledare/params/write_values",
     inputs = {
-        "--descriptor-set": "ledare/tests/variant_test/sized_descriptors.binpb",
+        "--descriptor-set": "ledare/tests/variant_test/sized_verification_descriptors.binpb",
         "--file-binpb": "ledare/tests/variant_test/elsewhere/values_sized_wide_requirements_gf180mcuD_file.binpb",
     },
     mnemonic = "LedareValues",
@@ -278,7 +278,7 @@ layout_action_test(
     executable = "ledare/params/merge_parameters",
     inputs = {
         "--base-binpb": "ledare/tests/variant_test/sized_gf180mcuD_requirements.binpb",
-        "--descriptor-set": "ledare/tests/variant_test/sized_descriptors.binpb",
+        "--descriptor-set": "ledare/tests/variant_test/sized_verification_descriptors.binpb",
         "--file-binpb": "ledare/tests/variant_test/elsewhere/sized_wide_gf180mcuD_requirements_file.binpb",
     },
     mnemonic = "LedareRequirements",
@@ -304,15 +304,15 @@ block_info_test(
     guideline_files = {"gf180mcuD": "ledare/tests/variant_test/elsewhere/sized_wide_exceptions_extract/gf180mcuD/guidelines.binpb"},
     layout = "ledare/tests/variant_test/sized.stk",
     parameters_files = {"gf180mcuD": "ledare/tests/variant_test/elsewhere/sized_wide_gf180mcuD_parameters.binpb"},
-    parameters_type = "ledare.tests.variant_test.SizedParameters",
+    parameters_message = "ledare.tests.variant_test.SizedParameters",
     processes = ["gf180mcuD"],
     requirements_files = {"gf180mcuD": "ledare/tests/variant_test/elsewhere/sized_wide_gf180mcuD_requirements.binpb"},
     script = "ledare/tests/variant_test/sized.schi.star",
-    simulations = json.encode(simulation_schedule(stages = 3)),
+    simulation_stages = 3,
     sources = [],
     # The block's spec of data's hooks, which a variant takes from it.
-    spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/sized_hooks_spec.binpb"),
-    symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
+    spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/sized_verification_hooks_spec.binpb"),
+    symmetry_stages = 3,
     target_under_test = ":sized_wide",
     transient_figures_files = {"gf180mcuD": "ledare/tests/variant_test/elsewhere/sized_wide_exceptions_extract/gf180mcuD/transient_figures.binpb"},
     validations = [

@@ -6,9 +6,8 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_verification")
 load("//ledare:values.bzl", "ledare_values")
-load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -48,19 +47,20 @@ py_proto_library(
 # supply and an OpenLoopResponse where it idles and at its range's ends; and
 # a SwitchedCapacitorStep of the switched-capacitor stage, whose plate the
 # type steps.
-_SPEC_OF_DATA = spec_of_data(
+ledare_verification(
+    name = "folded_cascode_verification",
     bench = "folded_cascode.bench",
-    descriptors = ":folded_cascode_format_descriptors",
-    parameters_type = "blocks.folded_cascode.FoldedCascodeParameters",
-    process = "//blocks:process",
-    requirements_type = "blocks.folded_cascode.FoldedCascodeRequirements",
-    spec = "folded_cascode.spec",
-    types = [
+    measurements = [
         "//ledare/spec/measurements/library:amplifier_offset",
         "//ledare/spec/measurements/library:open_loop_response",
         "//ledare/spec/measurements/library:operating_point",
         "//ledare/spec/measurements/library:switched_capacitor_step",
     ],
+    parameters_message = "blocks.folded_cascode.FoldedCascodeParameters",
+    process = "//blocks:process",
+    requirements_message = "blocks.folded_cascode.FoldedCascodeRequirements",
+    spec = "folded_cascode.spec",
+    deps = [":folded_cascode_proto"],
 )
 
 # What the SAR ADC states about the switched-capacitor stage in front
@@ -102,14 +102,14 @@ ledare_block(
     layout = "folded_cascode.stk",
     layout_golden = "folded_cascode_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
-    parameters_type = "blocks.folded_cascode.FoldedCascodeParameters",
+    parameters_message = "blocks.folded_cascode.FoldedCascodeParameters",
     requirements_files = {
         process: ":values_folded_cascode_requirements_" + process
         for process in _PARAMETERS_FILES
     },
     schematic = "folded_cascode.schi",
-    spec = _SPEC_OF_DATA,
     unfinished = ["gf180mcuD"],
+    verification = ":folded_cascode_verification",
     deps = [
         ":folded_cascode_py_pb2",
         "//ledare/quantity",
@@ -167,16 +167,6 @@ filegroup(
     name = "folded_cascode_diagram",
     srcs = ["folded_cascode.stk"],
     visibility = ["//framework_tests/private:__pkg__"],
-)
-
-# The descriptors of the amplifier's messages and the condition's.
-descriptor_set(
-    name = "folded_cascode_format_descriptors",
-    visibility = ["//framework_tests/private:__subpackages__"],
-    deps = [
-        ":folded_cascode_proto",
-        "//ledare/spec:measurement_proto",
-    ],
 )
 
 license_check(name = "license_query")

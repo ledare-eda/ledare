@@ -1,0 +1,57 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# A verification without a block, whose `process` is an alias named for the
+# gradients' module, `:gradients`, of a library named otherwise: its checks
+# are given the module that the alias names, `gradients`, not the library's
+# name, which names no module (decisions/specs.md, "A block's bench and spec
+# are a target of their own, ...").
+
+load("@rules_python//python:py_library.bzl", "py_library")
+load("//ledare:ledare.bzl", "ledare_verification")
+load("//ledare:verification_test.bzl", "verification_info_test")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+)
+
+py_library(
+    name = "packaged_gradients",
+    srcs = ["gradients.py"],
+)
+
+alias(
+    name = "gradients",
+    actual = ":packaged_gradients",
+)
+
+# Manual: its spec of data isn't built, as the mirror's bench instantiates
+# no type; the test reads what its `name` returns when the build is
+# analysed.
+ledare_verification(
+    name = "aliased_verification",
+    bench = "//ledare/signoff/fixture_specs:mirror.bench",
+    measurements = ["//ledare/spec/measurements/library:operating_point"],
+    parameters_message = "ledare.NoParameters",
+    process = ":gradients",
+    requirements_message = "ledare.NoRequirements",
+    spec = "//ledare/signoff/fixture_specs:mirror.spec",
+    tags = ["manual"],
+    deps = ["//ledare:parameters_proto"],
+)
+
+verification_info_test(
+    name = "aliased_verification_test",
+    measurement_sources = ["ledare/spec/measurements/library/operating_point.py"],
+    process_library = "@@//ledare/tests/verification_test:packaged_gradients",
+    process_module = "ledare.tests.verification_test.gradients",
+    spec_sources = [
+        "ledare/spec/data_spec.py",
+        "ledare/tests/verification_test/gradients.py",
+    ],
+    target_under_test = ":aliased_verification",
+)
+
+license_check(name = "license_query")

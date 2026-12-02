@@ -6,8 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:ledare.bzl", "ledare_exceptions", "spec_of_data")
-load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare:ledare.bzl", "ledare_exceptions", "ledare_verification")
 load("//ledare/tests:fixtures.bzl", "fixture_block", "fixture_variant")
 load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
 load("//LICENSES:lint.bzl", "license_check")
@@ -34,15 +33,6 @@ py_proto_library(
     deps = [":chain_fixture_proto"],
 )
 
-descriptor_set(
-    name = "fixture_descriptors",
-    deps = [
-        ":chain_fixture_proto",
-        "//ledare:parameters_proto",
-        "//ledare/spec:measurement_proto",
-    ],
-)
-
 ledare_exceptions(
     name = "shared_exceptions",
     src = "exceptions.txtpb",
@@ -51,6 +41,18 @@ ledare_exceptions(
         ":stage",
         ":stage_x2",
         ":vias",
+    ],
+)
+
+ledare_verification(
+    name = "stage_verification",
+    bench = "fixture.bench",
+    parameters_message = "ledare.tests.chain_fixture.StageParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "stage.spec",
+    deps = [
+        ":chain_fixture_proto",
+        "//ledare:parameters_proto",
     ],
 )
 
@@ -66,16 +68,9 @@ fixture_block(
         fields = {"l": "device.core.min_length"},
         pdks = _PDKS,
     ),
-    parameters_type = "ledare.tests.chain_fixture.StageParameters",
+    parameters_message = "ledare.tests.chain_fixture.StageParameters",
     schematic = "stage.schi.star",
-    spec = spec_of_data(
-        bench = "fixture.bench",
-        descriptors = ":fixture_descriptors",
-        parameters_type = "ledare.tests.chain_fixture.StageParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "stage.spec",
-        types = [],
-    ),
+    verification = ":stage_verification",
     visibility = ["//ledare:__subpackages__"],
     deps = [":chain_fixture_py_pb2"],
 )
@@ -87,6 +82,18 @@ fixture_variant(
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout_golden = "stage_x2_layout_golden.txtpb",
     parameters = {pdk: {"w": {"um": 2}} for pdk in _PDKS},
+)
+
+ledare_verification(
+    name = "chain_verification",
+    bench = "fixture.bench",
+    parameters_message = "ledare.tests.chain_fixture.ChainParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "chain.spec",
+    deps = [
+        ":chain_fixture_proto",
+        "//ledare:parameters_proto",
+    ],
 )
 
 fixture_block(
@@ -103,18 +110,23 @@ fixture_block(
     layout = "chain.stk",
     layout_golden = "chain_layout_golden.txtpb",
     parameters = {pdk: {} for pdk in _PDKS},
-    parameters_type = "ledare.tests.chain_fixture.ChainParameters",
+    parameters_message = "ledare.tests.chain_fixture.ChainParameters",
     schematic = "chain.schi.star",
-    spec = spec_of_data(
-        bench = "fixture.bench",
-        descriptors = ":fixture_descriptors",
-        parameters_type = "ledare.tests.chain_fixture.ChainParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "chain.spec",
-        types = [],
-    ),
+    verification = ":chain_verification",
     visibility = ["//ledare:__subpackages__"],
     deps = [":chain_fixture_py_pb2"],
+)
+
+ledare_verification(
+    name = "vias_verification",
+    bench = "fixture.bench",
+    parameters_message = "ledare.tests.chain_fixture.ViasParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "vias.spec",
+    deps = [
+        ":chain_fixture_proto",
+        "//ledare:parameters_proto",
+    ],
 )
 
 # The stage under a parent's via stacks up to m5, from its ground rail's
@@ -129,16 +141,9 @@ fixture_block(
     layout = "vias.stk",
     layout_golden = "vias_layout_golden.txtpb",
     parameters = {pdk: {} for pdk in _PDKS},
-    parameters_type = "ledare.tests.chain_fixture.ViasParameters",
+    parameters_message = "ledare.tests.chain_fixture.ViasParameters",
     schematic = "vias.schi.star",
-    spec = spec_of_data(
-        bench = "fixture.bench",
-        descriptors = ":fixture_descriptors",
-        parameters_type = "ledare.tests.chain_fixture.ViasParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "vias.spec",
-        types = [],
-    ),
+    verification = ":vias_verification",
     deps = [":chain_fixture_py_pb2"],
 )
 

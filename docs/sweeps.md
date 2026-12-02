@@ -383,9 +383,12 @@ bazel run //<package>:<block>_sweep -- <sweep file> [--tests T,...] [--out DIR] 
 
 A block's spec is data ([bench_format.md](bench_format.md)), which its sweep
 runs, `bazel run //blocks/ota:ota_sweep -- scratch/<sweep>.txtpb`: its sweep's
-spec is `ledare.spec.data_spec:<file>`, its spec of data's file, and `--process`
-names the module of the gradients that every spec assumes, which its expressions
-read (`process().threshold_gradient`), both from its target.
+spec is `ledare.spec.data_spec:<file>`, its verification's spec of data
+(`ledare_verification`'s `name_data_spec`), and `--process` names the module of
+the gradients that every spec assumes, which its expressions read
+(`process().threshold_gradient`), both from its target; it runs the measurement
+types' libraries that the verification gathers, which the block's
+`name_measurement_types` forwards.
 
 Each variant's spec runs as its check runs it: the runner's steps, through its
 crate, in the variant's process, each type's calls answered by its own code, and

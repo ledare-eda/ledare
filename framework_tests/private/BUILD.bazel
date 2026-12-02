@@ -1282,7 +1282,7 @@ ledare_block(
     layout = "folded_cascode_cut.stk",
     layout_golden = "golden/folded_cascode_cut_layout_golden.txtpb",
     parameters_files = {"gf180mcuD": "//blocks/folded_cascode:folded_cascode_gf180mcuD_parameters"},
-    parameters_type = "blocks.folded_cascode.FoldedCascodeParameters",
+    parameters_message = "blocks.folded_cascode.FoldedCascodeParameters",
     schematic = "//blocks/folded_cascode:folded_cascode.schi",
     deps = [
         "//blocks/folded_cascode:folded_cascode_py_pb2",
@@ -1356,7 +1356,7 @@ fixture_block(
         pdk: "//blocks/current_dac:current_dac_%s_parameters" % pdk
         for pdk in ("gf180mcuD", "sky130A")
     },
-    parameters_type = "blocks.current_dac.CurrentDacParameters",
+    parameters_message = "blocks.current_dac.CurrentDacParameters",
     schematic = "//blocks/current_dac:current_dac.schi.star",
     deps = [
         "//blocks/current_dac:current_dac_py_pb2",
@@ -2270,15 +2270,15 @@ check_arguments_test(
         ("--generator=" + LEDARE_REPOSITORY + "/blocks/buffer/buffer_generator.binpb"),
         "--pdk=gf180mcuD",
         ("--parameters-file=" + LEDARE_REPOSITORY + "/blocks/buffer/buffer_gf180mcuD_parameters.binpb"),
-        ("--spec=ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/blocks/buffer/buffer_hooks_spec.binpb"),
+        ("--spec=ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/blocks/buffer/buffer_verification_hooks_spec.binpb"),
         ("--requirements-file=" + LEDARE_REPOSITORY + "/blocks/buffer/buffer_gf180mcuD_requirements.binpb"),
         ("--listed=electromigration|" + LEDARE_REPOSITORY + "/blocks/buffer/buffer_exceptions_extract/electromigration_opt_out.binpb"),
         ("--listed-child=//blocks/inverter:inverter|electromigration|" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_exceptions_extract/electromigration_opt_out.binpb"),
         ("--listed-child=//blocks/buffer:inverter_x3|electromigration|" + LEDARE_REPOSITORY + "/blocks/buffer/inverter_x3_exceptions_extract/electromigration_opt_out.binpb"),
         ("--child=first|//blocks/inverter:inverter|" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_generator.binpb|" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_gf180mcuD_parameters.binpb"),
-        ("--child-use=first|ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_hooks_spec.binpb|" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_gf180mcuD_requirements.binpb"),
+        ("--child-use=first|ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_verification_hooks_spec.binpb|" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_gf180mcuD_requirements.binpb"),
         ("--child=second|//blocks/buffer:inverter_x3|" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_generator.binpb|" + LEDARE_REPOSITORY + "/blocks/buffer/inverter_x3_gf180mcuD_parameters.binpb"),
-        ("--child-use=second|ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_hooks_spec.binpb|" + LEDARE_REPOSITORY + "/blocks/buffer/inverter_x3_gf180mcuD_requirements.binpb"),
+        ("--child-use=second|ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_verification_hooks_spec.binpb|" + LEDARE_REPOSITORY + "/blocks/buffer/inverter_x3_gf180mcuD_requirements.binpb"),
         ("--other=//blocks/inverter:inverter|" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_generator.binpb|"),
         ("--other=//blocks/buffer:inverter_x3|" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_generator.binpb|"),
     ],

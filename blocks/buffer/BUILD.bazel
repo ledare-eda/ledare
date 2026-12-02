@@ -6,9 +6,8 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "spec_of_data")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "ledare_verification")
 load("//ledare:values.bzl", "ledare_values")
-load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -167,17 +166,18 @@ ledare_variant(
 # the supply, a PropagationDelay and an EnergyPerCycle of one cycle of its
 # input's ideal edges, which plan one request, and its activity, its input
 # driven by copies of its first stage (`driver(dut("X1"))`).
-_SPEC_OF_DATA = spec_of_data(
+ledare_verification(
+    name = "buffer_verification",
     bench = "buffer.bench",
-    descriptors = ":buffer_format_descriptors",
-    parameters_type = "blocks.buffer.BufferParameters",
-    requirements_type = "blocks.buffer.BufferRequirements",
-    spec = "buffer.spec",
-    types = [
+    measurements = [
         "//ledare/spec/measurements/library:energy_per_cycle",
         "//ledare/spec/measurements/library:logic_transfer",
         "//ledare/spec/measurements/library:propagation_delay",
     ],
+    parameters_message = "blocks.buffer.BufferParameters",
+    requirements_message = "blocks.buffer.BufferRequirements",
+    spec = "buffer.spec",
+    deps = [":buffer_proto"],
 )
 
 # The buffer's requirements: its load, rate and lifetime, which its second
@@ -223,7 +223,7 @@ ledare_block(
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "buffer.stk",
     layout_golden = "buffer_layout_golden.txtpb",
-    parameters_type = "blocks.buffer.BufferParameters",
+    parameters_message = "blocks.buffer.BufferParameters",
     # No parameters file: its stages' are all its parameters.
     processes = _PDKS,
     requirements_files = {
@@ -231,7 +231,7 @@ ledare_block(
         for pdk in _PDKS
     },
     schematic = "buffer.schi",
-    spec = _SPEC_OF_DATA,
+    verification = ":buffer_verification",
     deps = [
         ":buffer_py_pb2",
         "//ledare/quantity",
@@ -343,16 +343,6 @@ py_test(
         ":inverter_x3_description",
         "//blocks/inverter:inverter_description",
         "//ledare/quantity",
-    ],
-)
-
-# The descriptors of the buffer's messages and the condition's.
-descriptor_set(
-    name = "buffer_format_descriptors",
-    visibility = ["//framework_tests/private:__subpackages__"],
-    deps = [
-        ":buffer_proto",
-        "//ledare/spec:measurement_proto",
     ],
 )
 

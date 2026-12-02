@@ -50,7 +50,7 @@ extension:
 ledare_block(
     name = "drawn",
     layout = "drawn.stk.star",
-    parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
+    parameters_message = "ledare.tests.script_layout_test.DrawnParameters",
     schematic = "drawn.schi.star",
     ...
     deps = [":drawn_py_pb2"],

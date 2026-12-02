@@ -6,9 +6,8 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "rules_for_tests", "spec_of_data")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "ledare_verification", "rules_for_tests")
 load("//ledare:spec_check_test.bzl", "spec_runner_report_test", "spec_runner_simulations_test")
-load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/pdk:pdks.bzl", "PDKS", "REPOSITORIES")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
 load("//ledare/tests:fixtures.bzl", "fixture_block")
@@ -41,6 +40,16 @@ _REPORT_TEST_DEPS = [
     "//ledare/spec:sampling_error",
 ]
 
+ledare_verification(
+    name = "resistor_verification",
+    bench = "resistor.bench",
+    measurements = ["//ledare/spec/measurements/library:operating_point"],
+    parameters_message = "ledare.NoParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "resistor.spec",
+    deps = ["//ledare:parameters_proto"],
+)
+
 # A statistic of resistors alone on gf180mcuD, whose models draw no
 # mismatch of `poly_high`: its Monte Carlo samples vary the resistor by
 # Ledare's estimate (ledare/pdk/gf180mcuD_estimates.txtpb), as a spec
@@ -53,16 +62,9 @@ _REPORT_TEST_DEPS = [
 ledare_block(
     name = "resistor",
     parameters_files = {"gf180mcuD": "parameters.txtpb"},
-    parameters_type = "ledare.NoParameters",
+    parameters_message = "ledare.NoParameters",
     schematic = "resistor.schi.star",
-    spec = spec_of_data(
-        bench = "resistor.bench",
-        descriptors = ":resistor_descriptors",
-        parameters_type = "ledare.NoParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "resistor.spec",
-        types = ["//ledare/spec/measurements/library:operating_point"],
-    ),
+    verification = ":resistor_verification",
 )
 
 # Its report, as its check's action wrote it: the statistic measured, within
@@ -190,7 +192,7 @@ py_test(
 # bench and spec, which each check plans from.
 _DATA = {
     "--bench": "ledare/tests/estimates_test/resistor.bench",
-    "--descriptors": "ledare/tests/estimates_test/resistor_descriptors.binpb",
+    "--descriptors": "ledare/tests/estimates_test/resistor_verification_descriptors.binpb",
     "--spec": "ledare/tests/estimates_test/resistor.spec",
 }
 
@@ -275,6 +277,19 @@ py_proto_library(
     deps = [":parent_proto"],
 )
 
+ledare_verification(
+    name = "parent_verification",
+    bench = "resistor.bench",
+    measurements = ["//ledare/spec/measurements/library:operating_point"],
+    parameters_message = "ledare.tests.estimates_test.ParentParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "resistor.spec",
+    deps = [
+        ":parent_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
 # A block that places the resistor that gives its own figure: its own
 # samples deal the resistor's units by Ledare's estimate, as it declines and
 # overrides nothing itself, and its report names Ledare's estimate
@@ -282,19 +297,11 @@ py_proto_library(
 ledare_block(
     name = "parent",
     children = {"resistor": ":resistor_overridden"},
-    parameters_type = "ledare.tests.estimates_test.ParentParameters",
+    parameters_message = "ledare.tests.estimates_test.ParentParameters",
     # None of its own: its child's are all its parameters.
     processes = ["gf180mcuD"],
     schematic = "parent.schi.star",
-    spec = spec_of_data(
-        bench = "resistor.bench",
-        descriptors = ":parent_descriptors",
-        parameters_type = "ledare.tests.estimates_test.ParentParameters",
-        requirements_type = "ledare.NoRequirements",
-        # The resistor's spec, which it measures as the resistor's own does.
-        spec = "resistor.spec",
-        types = ["//ledare/spec/measurements/library:operating_point"],
-    ),
+    verification = ":parent_verification",
     deps = [":parent_py_pb2"],
 )
 
@@ -307,7 +314,7 @@ spec_runner_simulations_test(
     absent = _ESTIMATE_FLAGS,
     absent_inputs = _UNREAD,
     arguments = ["--block=//ledare/tests/estimates_test:parent"],
-    data = _DATA | {"--descriptors": "ledare/tests/estimates_test/parent_descriptors.binpb"},
+    data = _DATA | {"--descriptors": "ledare/tests/estimates_test/parent_verification_descriptors.binpb"},
     files = {
         "--parameters-file": "ledare/tests/estimates_test/parent_gf180mcuD_parameters.binpb",
         "--requirements-file": "ledare/tests/estimates_test/parent_gf180mcuD_requirements.binpb",
@@ -349,6 +356,18 @@ py_proto_library(
     deps = [":transistor_proto"],
 )
 
+ledare_verification(
+    name = "transistor_verification",
+    bench = "transistor.bench",
+    parameters_message = "ledare.tests.estimates_test.TransistorParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "transistor.spec",
+    deps = [
+        ":transistor_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
 # A transistor on sky130A whose sign-off checks hold Ledare's estimates of
 # what SkyWater doesn't publish (ledare/pdk/sky130A_estimates.txtpb): its
 # exceptions file declines the well bias's, which its body is on all the
@@ -368,16 +387,9 @@ fixture_block(
         "l": {"um": 0.15},
         "w": {"um": 0.42},
     }},
-    parameters_type = "ledare.tests.estimates_test.TransistorParameters",
+    parameters_message = "ledare.tests.estimates_test.TransistorParameters",
     schematic = "transistor.schi.star",
-    spec = spec_of_data(
-        bench = "transistor.bench",
-        descriptors = ":transistor_descriptors",
-        parameters_type = "ledare.tests.estimates_test.TransistorParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "transistor.spec",
-        types = [],
-    ),
+    verification = ":transistor_verification",
     deps = [":transistor_py_pb2"],
 )
 
@@ -496,38 +508,6 @@ rendered_table_test(
     ],
     path = "ledare/tests/estimates_test/transistor_signoff.md",
     table = ":transistor_signoff_table_launcher",
-)
-
-# The descriptors of transistor's messages and the condition's, which its
-# spec of data is checked against (docs/bench_format.md).
-descriptor_set(
-    name = "transistor_descriptors",
-    deps = [
-        ":transistor_proto",
-        "//ledare:parameters_proto",
-        "//ledare/spec:measurement_proto",
-    ],
-)
-
-# The descriptors of resistor's messages and the condition's, which its
-# spec of data is checked against (docs/bench_format.md).
-descriptor_set(
-    name = "resistor_descriptors",
-    deps = [
-        "//ledare:parameters_proto",
-        "//ledare/spec:measurement_proto",
-    ],
-)
-
-# The descriptors of parent's messages and the condition's, which its
-# spec of data is checked against (docs/bench_format.md).
-descriptor_set(
-    name = "parent_descriptors",
-    deps = [
-        ":parent_proto",
-        "//ledare:parameters_proto",
-        "//ledare/spec:measurement_proto",
-    ],
 )
 
 license_check(name = "license_query")

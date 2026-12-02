@@ -112,8 +112,9 @@ def fixture_block(
         requirements = {},
         parameters_files = {},
         requirements_files = {},
-        parameters_type = None,
-        spec = None,
+        parameters_message = None,
+        verification = None,
+        requirements_message = None,
         deps = [],
         **kwargs):
     """A `ledare_block` that takes dicts of values beside its files.
@@ -127,9 +128,11 @@ def fixture_block(
         there, merged over its file of `requirements_files`.
       parameters_files: As `ledare_block`'s.
       requirements_files: As `ledare_block`'s.
-      parameters_type: As `ledare_block`'s, the message of `parameters`.
-      spec: As `ledare_block`'s, whose requirements message is that of
-        `requirements`.
+      parameters_message: As `ledare_block`'s, the message of `parameters`.
+      verification: As `ledare_block`'s.
+      requirements_message: The message of `requirements`, its
+        verification's requirements message, which a BUILD file can't read
+        of the verification's target; only with `requirements`.
       deps: As `ledare_block`'s, which hold the protos of both messages.
       **kwargs: The rest of `ledare_block`'s.
     """
@@ -141,22 +144,24 @@ def fixture_block(
     if list(plan.files) + plan.processes != order:
         plan = _block_plan(name, parameters, parameters_files, True)
     written, files, processes = plan.written, plan.files, plan.processes
-    _write(name, "parameters", parameters, parameters_files, written, message = parameters_type, deps = deps)
-    if requirements and not spec:
-        fail("%s: requirements of a block without a spec, whose message they would be" % name)
+    _write(name, "parameters", parameters, parameters_files, written, message = parameters_message, deps = deps)
+    if requirements and not verification:
+        fail("%s: requirements of a block without a verification, whose message they would be" % name)
+    if bool(requirements) != bool(requirements_message):
+        fail("%s: `requirements_message` is the message of `requirements`, so the two come together" % name)
 
     # Every process of `requirements` has a file, as the block's processes
     # are those of its requirements where it has any.
     required = _stated(requirements, True)
     if required:
-        _write(name, "requirements", requirements, requirements_files, required, message = spec.requirements_type, deps = deps)
+        _write(name, "requirements", requirements, requirements_files, required, message = requirements_message, deps = deps)
     ledare_block(
         name = name,
         parameters_files = files,
         requirements_files = _files(name, "requirements", requirements, requirements_files, required),
         processes = processes,
-        parameters_type = parameters_type,
-        spec = spec,
+        parameters_message = parameters_message,
+        verification = verification,
         deps = deps,
         **kwargs
     )

@@ -91,7 +91,8 @@ expose every internal helper, test fixture and implementation detail, let
 `third_party/drc/` depend on Ledare, and remove `framework_tests/public_api/`'s
 visibility boundary); converting `ledare_block` and `ledare_variant` to Bazel
 symbolic `macro(...)` to hide macro-instantiated targets (they rely on Starlark
-`struct` arguments such as `spec_of_data` and `simulation_schedule`,
+`struct` arguments, which `spec_of_data` and `simulation_schedule` were until
+`ledare_verification` and `simulation_stages` replaced them,
 `native.existing_rule`, `native.exports_files`, `native.glob`, and
 non-`name`-prefixed package test suites, which symbolic macros disallow or
 require breaking API changes for).
@@ -132,36 +133,36 @@ procedural layout is a block of its own, ..."). Its layout is one file, its
 diagram or its script, which holds each technique that its parameters choose. A
 variant may leave its spec's Monte Carlo and gradients unsimulated, which marks
 it unfinished (specs.md, "A target may leave its spec's tests of Monte Carlo
-samples ..."), and state its own schedule (`simulations`). The tests are a file
-per layout file, the alternative's beside the default's where they are written
-against them, as the StrongARM's are. A variant of its parameters that the block
-qualifies is a `ledare_variant` with parameters of its own that runs the whole
-spec, as the current mirror's are, and a sweep explores the rest. Another module
-needs a reason that these files can't meet. A layout that a better one replaces
-goes, with its comparisons: git keeps them. The blocks are examples of the API
-as well as its tests, and a new block copies their shape. *Rejected:* a picture
-module beside the layout, which splits one layout over two files and belongs to
-no layout; layout cases and check tests of a block's own, which a variant with
-the spec replaces; another layout that a block keeps checked by tests of its
-own, `layout_golden_test` given its generator, `layout_matching_test`, DRC and
-LVS tests in the block's package and in the original `layout_signoff_test`, as
-it was (each check was added one at a time, so the sign-off checks' was missing
-until the original sign-off test, each drew the layout again, four times, and
-the checks that a variant gets, the electromigration test and the spec after
-layout among them, found what those didn't: the divider's construction over
-GF180MCU's limits, the four tracks over the block's ceiling on the clock's
-coupling; the user, 2026-10-31: "I see those alternative layouts as legit blocks
-still, it's strange to introduce alternative APIs for them"); a `ledare_block`
-of its own for each (a layout generator of its own, the use's requirements
-written again, and a technique that no sweep of the block can choose), of a
-layout that the block's layout draws; a layout generator per alternative, named
-by a variant (a variant draws its block's layout, which is what keeps it the
-block's); keeping a replaced layout to compare against; requiring a layout, as
-commit 93dec1937 did of a variant's block (work before layout is useful); a
-parent with a layout that draws a child without one itself, or leaves the error
-to its matching test (the cell would be one that no test of the child's draws,
-and the matching test's "place it as a child's target draws it" points at
-another fix).
+samples ..."), and state its own schedule (`simulation_stages`). The tests are a
+file per layout file, the alternative's beside the default's where they are
+written against them, as the StrongARM's are. A variant of its parameters that
+the block qualifies is a `ledare_variant` with parameters of its own that runs
+the whole spec, as the current mirror's are, and a sweep explores the rest.
+Another module needs a reason that these files can't meet. A layout that a
+better one replaces goes, with its comparisons: git keeps them. The blocks are
+examples of the API as well as its tests, and a new block copies their shape.
+*Rejected:* a picture module beside the layout, which splits one layout over two
+files and belongs to no layout; layout cases and check tests of a block's own,
+which a variant with the spec replaces; another layout that a block keeps
+checked by tests of its own, `layout_golden_test` given its generator,
+`layout_matching_test`, DRC and LVS tests in the block's package and in the
+original `layout_signoff_test`, as it was (each check was added one at a time,
+so the sign-off checks' was missing until the original sign-off test, each drew
+the layout again, four times, and the checks that a variant gets, the
+electromigration test and the spec after layout among them, found what those
+didn't: the divider's construction over GF180MCU's limits, the four tracks over
+the block's ceiling on the clock's coupling; the user, 2026-10-31: "I see those
+alternative layouts as legit blocks still, it's strange to introduce alternative
+APIs for them"); a `ledare_block` of its own for each (a layout generator of its
+own, the use's requirements written again, and a technique that no sweep of the
+block can choose), of a layout that the block's layout draws; a layout generator
+per alternative, named by a variant (a variant draws its block's layout, which
+is what keeps it the block's); keeping a replaced layout to compare against;
+requiring a layout, as commit 93dec1937 did of a variant's block (work before
+layout is useful); a parent with a layout that draws a child without one itself,
+or leaves the error to its matching test (the cell would be one that no test of
+the child's draws, and the matching test's "place it as a child's target draws
+it" points at another fix).
 
 **A block's default layout is a stick diagram wherever a diagram can state it,
 and a procedural layout the complement where a diagram can't state a
@@ -703,7 +704,7 @@ parameters, in its own actions. The descriptor set is
 `name_parameters_descriptors`, every proto that the block's code depends on,
 which an aspect gathers through its `py_proto_library`s, as the build compiled
 them (gathered from its `deps` and children: "A block's schematic is a file:
-...", below); the parameters message's full name is `parameters_type` in the
+...", below); the parameters message's full name is `parameters_message` in the
 block's `LedareBlockInfo`, which the layout actions write as a
 `# proto-message:` header file (`parameters_message.txtpb`) for the steps that
 expect `--parameters-text` and pass directly as `--message` to
@@ -748,7 +749,7 @@ its parameters library).
 <a id="block-schematic"></a>
 
 **A block's schematic is a file: `schematic = "<block>.schi"`, a drawn
-schematic, or `"<block>.schi.star"`, a script, with `parameters_type`; its
+schematic, or `"<block>.schi.star"`, a script, with `parameters_message`; its
 circuit is written by two actions of its own, and its generator file by its
 rule, the block's own (proposals/done/procedural_schematics.md, step 4;
 proposals/done/schematic_format.md, "The build";
@@ -767,13 +768,13 @@ a missing `schematic`, a `schematic` whose resolved Bazel label is neither kind
 of file (a later format of schematic is another extension of the same attribute;
 a schematic file may live in the block's package or another package's exported
 file, as `framework_tests` specimens reference blocks' schematics), and a
-missing `parameters_type`; a file's name needn't name a module, as the build
-writes none. `parameters_type` is the parameters message's full name, as the
-runner's rule takes `requirements_type` for a spec of data, since a file names
-no class. LedareBlockInfo's `script` holds the file, the descriptor set and
-`parameters_type`, and a variant's is its block's, so a variant has its block's
-file at its own parameters. `name_<pdk>_schematic_circuit` always makes the
-front end's action, its extension's, which writes
+missing `parameters_message`; a file's name needn't name a module, as the build
+writes none. `parameters_message` is the parameters message's full name, as the
+runner's rule takes `requirements_message` for a spec of data, since a file
+names no class. LedareBlockInfo's `script` holds the file, the descriptor set
+and `parameters_message`, and a variant's is its block's, so a variant has its
+block's file at its own parameters. `name_<pdk>_schematic_circuit` always makes
+the front end's action, its extension's, which writes
 `name_<pdk>_declarations.binpb`, and the finish's, which writes the circuit and
 the net images, from `name_<pdk>_parameters_binary` and the PDK's descriptor. A
 parent takes its children's circuits through their `name_schematic_circuits`,
@@ -789,17 +790,17 @@ LedareBlockInfo's `generator` is that File, a variant's its block's
 finish's programs, which the generator runs, in their runfiles. Two blocks of a
 package that name one file, as the OTA's `ota` and `ota_low_offset`, each write
 their own, of which the loader makes one generator, so no target is the file's;
-they may differ in `parameters_type` or `children`, which makes two generators.
-`name_generated_module_test` holds the circuit that the generator builds from
-the block's parameters, both read through its description, to the actions' on
-each process. *Rejected:* `procedural_schematic` as an attribute of its own (a
-block has one schematic, and two attributes need a check that one is set, as
-`layout` and `layout_py` did), nor one for a drawn schematic's file (the same);
-the children's circuits by their targets' labels, which the parent's macro would
-write (a variant of the parent has only its block's provider, and a child
-without the process would be a missing target rather than an error that says
-why); the descriptor set through `name_code`, as a diagram's is (a cycle); a
-test of the generator in each variant (a variant runs the same programs on the
+they may differ in `parameters_message` or `children`, which makes two
+generators. `name_generated_module_test` holds the circuit that the generator
+builds from the block's parameters, both read through its description, to the
+actions' on each process. *Rejected:* `procedural_schematic` as an attribute of
+its own (a block has one schematic, and two attributes need a check that one is
+set, as `layout` and `layout_py` did), nor one for a drawn schematic's file (the
+same); the children's circuits by their targets' labels, which the parent's
+macro would write (a variant of the parent has only its block's provider, and a
+child without the process would be a missing target rather than an error that
+says why); the descriptor set through `name_code`, as a diagram's is (a cycle);
+a test of the generator in each variant (a variant runs the same programs on the
 same file, which the block's test holds); the module that the build wrote of the
 file, `<stem>.py`, the file's target's, `<stem>_schematic_module`, which the
 first block of a package that named the file made and a later one found

@@ -55,7 +55,7 @@ current_dac = CURRENT_DAC.generator
 _PDKS = CURRENT_DAC.processes
 _BLOCK = "//blocks/current_dac:current_dac"
 # The DAC's spec of data, by its path in the runfiles.
-_SPEC = own_path("blocks/current_dac/current_dac_data_spec.binpb")
+_SPEC = own_path("blocks/current_dac/current_dac_verification_data_spec.binpb")
 
 
 def _runfile(rlocation: str) -> Path:

@@ -21,9 +21,9 @@ to select entries and follow references.
 ## A block without a spec
 
 **A block may lack a spec; then nothing may use it, as nothing can judge it.** A
-block's spec is optional (`ledare_block`'s `spec`), so that a block can be
-written, drawn and checked before it has one. A block without one has the checks
-that need no spec: its children, layout, DRC, LVS, extraction, symmetry,
+block's spec is optional (`ledare_block`'s `verification`), so that a block can
+be written, drawn and checked before it has one. A block without one has the
+checks that need no spec: its children, layout, DRC, LVS, extraction, symmetry,
 matching and golden tests, and its purity test; it has no spec checks, before or
 after layout, no requirements and no sweep. Nothing may use it: its `name` fails
 to build, saying that it has no spec, as for an unfinished block, and so does
@@ -38,9 +38,9 @@ spec class for such a block (a spec that claims nothing, and that a runner would
 have to accept for every block); `work_in_progress = "<why>"`, as it was (a
 status where the fact decides, and its case with a spec, which no block used, is
 what a listed shortfall of `postlayout` covers); `has_spec = False` (the same
-fact twice in one call); a required `spec` argument, written `spec = None` where
-there is none (the restriction already surfaces an accidental omission, at the
-first use).
+fact twice in one call); a required `verification` argument, written
+`verification = None` where there is none (the restriction already surfaces an
+accidental omission, at the first use).
 
 ## Simulations that a target leaves out
 
@@ -2247,8 +2247,9 @@ reader, checker or printer, read the entries governing the part you change.
 
 **A block's bench and spec are data, `<block>.bench` and `<spec>.spec`, which
 the runner checks, and so are Ledare's fixtures', but for a unit test's spec
-that the format can't state; `ledare_block`'s `spec` takes `spec_of_data(...)`
-alone. The sign-off checks' own measurements and their pools are their
+that the format can't state; a block names them in its verification,
+`ledare_verification` ("A block's bench and spec are a target of their own,
+..."), alone. The sign-off checks' own measurements and their pools are their
 planners', no bench API for blocks: Rust programs, the electromigration, hot
 carrier and symmetry checks', which read a spec of data's hooks through the
 runner's crate `spec_fixtures` ("The checks read a spec of data's DC states and
@@ -3586,23 +3587,38 @@ checks a block whose spec is data, the OTA's since step 5: its planning, its
 pool, its extractions, its report, the hooks that the checks read and a sweep's
 tests of a spec of data. A change to the runner, its actions (`spec_simulations`
 and `spec_report` in ledare/spec/simulation.bzl and report.bzl), a block's spec
-of data (`spec_of_data` and `spec_data` of runner.bzl), what it reads of a block
-(`ledare/spec/dut`), a spec of data's class (ledare/spec/data_spec.py) or how a
-sweep runs one (ledare/spec/data_run.py) reads the entries governing the stages
-it changes.
+of data (`ledare_verification`, and `spec_data` and `hooks_spec` of runner.bzl),
+what it reads of a block (`ledare/spec/dut`), a spec of data's class
+(ledare/spec/data_spec.py) or how a sweep runs one (ledare/spec/data_run.py)
+reads the entries governing the stages it changes. A block's verification,
+`ledare_verification` (ledare/ verification.bzl), is its bench and the spec that
+its measurements are held to; "spec" keeps its narrow meaning, the `.spec` file,
+a spec check and the `ledare_spec_tests` suites.
 
-**A block whose spec is data names its files in `ledare_block`'s `spec`,
-`spec_of_data(...)`: the bench, the spec, the measurement types, the descriptors
-of its messages, its parameters' and requirements' messages by name and the
-module of the gradients that every spec assumes; and its spec checks are the
-rules `spec_simulations` and `spec_report`, which read its spec of data of the
-block's LedareBlockInfo when the build is analysed and run the runner's
-actions.** A variant's macro can't know its block's spec when BUILD files load,
-as a variant is in any package (`//blocks/buffer:inverter_x3` of the inverter),
-so the rules read it, under the names that the Python check's rules had, which
-chose between the runner's actions and the Python's until no block had a Python
-spec. The block bundles its files in one, `name_data_spec` (`spec_data`, a
-`DataSpec`), and writes of it its hooks, `name_hooks_spec`; its
+**A block's bench and spec are a target of their own, its verification,
+`ledare_verification`, which the block names in `verification`: the bench, the
+spec, the measurement types (`measurements`), the protos of its messages
+(`deps`), of which with the condition's it makes the descriptors, its
+parameters' and requirements' messages by name and the module of the gradients
+that every spec assumes; and the block's spec checks are the rules
+`spec_simulations` and `spec_report`, which read its spec of data of the block's
+LedareBlockInfo when the build is analysed and run the runner's actions.** A
+variant's macro can't know its block's spec when BUILD files load, as a variant
+is in any package (`//blocks/buffer:inverter_x3` of the inverter), so the rules
+read it, under the names that the Python check's rules had, which chose between
+the runner's actions and the Python's until no block had a Python spec. The
+verification can't depend on the block that names it, so it states the
+parameters message itself, and the block's `name` fails to build where it isn't
+the block's own. A bench held to two specs is two verifications, as the OTA's
+and the low-offset OTA's are; blocks that share both name one, as the voltage
+divider's two and the double tail's two do; and one stands without a block, as
+the sign-off fixtures' specs do (ledare/signoff/fixture_specs). The values of
+the requirements stay each block's and variant's, in its files. The verification
+bundles its files in one, `name_data_spec` (`spec_data`, a `DataSpec`), and
+writes of it its hooks, `name_hooks_spec`, and the descriptor set of `deps` and
+the condition's, `name_descriptors`, which `framework_tests`' format tests read;
+its `name` returns them, with its two sets of Python apart, in
+LedareVerificationInfo, which the block's `name` reads; the block's
 LedareBlockInfo's `spec` is the hooks' reference,
 `ledare.spec.data_spec:<its runfile>`, its `spec_file` the hooks' file and its
 `spec_data` the files, which the runner's actions read, each an input of what
@@ -3611,15 +3627,24 @@ its code, `name_code` and `name_schematic_code`, carries neither
 `//ledare/spec:data_spec` nor the gradients' module, which the programs that
 read the spec depend on through its LedareBlockInfo, so that every program that
 imports a spec by its reference imports it unchanged; and the types' libraries
-are apart, `name_measurement_types`, which the sweep alone carries, as a check
-calls each type's program. *Rejected:* the runner's rules beside the block's, of
-their own names, as (b) to (d) had them (a variant in another package couldn't
-choose them, and their solver actions' keys weren't the Python pool's); the
-types' libraries in the block's code (an edit of a type would rerun every
-program that imports the block's code, its layout's generator among them); a
-spec of data's class naming its messages by the block's code having imported
-them (the requirements' tool imports the spec alone, so the class imports each
-message's generated module, which the descriptors name).
+are apart, the verification's `name_measurement_types`, which the block's
+`name_measurement_types` forwards and the sweep alone carries, as a check calls
+each type's program. *Rejected:* `spec_of_data(...)`, a struct that the block's
+`spec` took (a struct that a function returns into an attribute, which a
+symbolic macro can't take, and the pair called what one of its halves is called,
+proposals/symbolic_block_macros.md); the bench and the spec as attributes of the
+block (the pair would have no name of its own, and the blocks that share it
+would repeat four attributes); a verification that reads the block's parameters
+message from the block (the block depends on it); the descriptor set declared by
+hand, `<block>_format_descriptors` (the verification's `deps` give every block's
+and fixture's); the runner's rules beside the block's, of their own names, as
+(b) to (d) had them (a variant in another package couldn't choose them, and
+their solver actions' keys weren't the Python pool's); the types' libraries in
+the block's code (an edit of a type would rerun every program that imports the
+block's code, its layout's generator among them); a spec of data's class naming
+its messages by the block's code having imported them (the requirements' tool
+imports the spec alone, so the class imports each message's generated module,
+which the descriptors name).
 
 **A spec of data reaches only the actions that read it, each as an input of its
 own, and so do the libraries that import it as a spec's class, never through the
@@ -3634,7 +3659,15 @@ the block's LedareBlockInfo names (`spec_libraries`), of which a spec check's
 `dut` program takes the gradients' module alone (`process_library`), and a
 children test, whatever its block's spec, what makes a class of a child's spec
 of data, where the Rust programs of the electromigration check's pool, which
-build its hooks with the runner's crate, take none.** The hooks' file
+build its hooks with the runner's crate, take none.** The verification
+(`ledare_verification`) makes the two sets of Python as two targets,
+`name_spec_deps`, what imports the spec as a class with the gradients' module,
+and `name_measurement_types`, the types' libraries, which its `name` gives the
+block apart in LedareVerificationInfo, so that a program that reads the spec
+gets no measurement's code; a block's `name_measurement_types` forwards the
+second, as a variant names its block's by a label that it derives and BUILD
+files name it (*rejected:* one library of both, or one provider that merged
+them, which every program that reads the spec would carry). The hooks' file
 (ledare/spec/runner/hooks_spec.rs) holds the spec's DC states and activities
 without their docs, its reasons, `no_dc_state`, `no_activity` and `no_steering`,
 which reach the checks' reports, the bench's fixtures that the hooks use without
@@ -3770,19 +3803,19 @@ writes the record that the runner's report holds (`record_chosen`), but the
 device class and the tests, which the runner adds; `//ledare/spec/dut:dut_test`
 holds it to the records that the Python check made, written down when it went. A
 spec of data declares no requirements' message, as a Python spec's class does,
-so the block names it (`spec_of_data`'s `requirements_type`), and the module of
-the gradients too (`process`, which blocks/process.py is), as the framework
-doesn't read blocks. *Rejected:* the extraction's reader and the places ported
-to Rust now (much of the layout's Python, for what no type needs but as a
-testbench's block); requirements read by the runner from their text (buffa's
-reflection reads no text format); the PDK's descriptor from //ledare/pdk
-(private to its package, and the program loads the PDK anyway); the helpers left
-in runner.py while the Python check lived, which the block under test's program
-would carry with its planning, its pool and its reports' code, for a dozen
-functions of its own (an edit of the Python check reran every block under test's
-action until they moved); the gradients in the PDK's descriptor (as "Every spec
-assumes the gradients that `blocks/process.py` states, ..." rejects) or in the
-runner (the framework's, which doesn't make the assumption).
+so its verification names it (`ledare_verification`'s `requirements_message`),
+and the module of the gradients too (`process`, which blocks/process.py is), as
+the framework doesn't read blocks. *Rejected:* the extraction's reader and the
+places ported to Rust now (much of the layout's Python, for what no type needs
+but as a testbench's block); requirements read by the runner from their text
+(buffa's reflection reads no text format); the PDK's descriptor from
+//ledare/pdk (private to its package, and the program loads the PDK anyway); the
+helpers left in runner.py while the Python check lived, which the block under
+test's program would carry with its planning, its pool and its reports' code,
+for a dozen functions of its own (an edit of the Python check reran every block
+under test's action until they moved); the gradients in the PDK's descriptor (as
+"Every spec assumes the gradients that `blocks/process.py` states, ..." rejects)
+or in the runner (the framework's, which doesn't make the assumption).
 
 **A fixture's testbench is built as `Netlist.build` builds a drawn testbench, so
 that its request is the Python bench's: a module of kind TESTBENCH whose one
@@ -5315,15 +5348,15 @@ symmetry test, their simulation pools and the sweep read the built file from the
 block's LedareBlockInfo (netlists_and_simulation.md, "A spec check's simulations
 and arguments are rules that read the block's LedareBlockInfo, ...", and
 signoff.md, "The symmetry and matching tests' simulations and arguments are
-rules ..."). The block names both types, in `spec_of_data`, `parameters_type`
-and `requirements_type`, and the spec's expressions read the requirements as
-`r()`, which its checker types field by field; a bench reads them where it
-builds a fixture, so that a measurement that takes a value of the requirements
-states it there, as the inverter's load, `capacitor(r().load)`. A limit that
-depends on what the spec varies stays derived: the file holds the energy per
-load C V², and the spec multiplies it by the load and the supply's square at
-each condition. A limit that is a constant per process is one value, with its
-provenance in its comment: the inverter's area on sky130A is
+rules ..."). The block names both types, in its verification's
+`parameters_message` and `requirements_message`, and the spec's expressions read
+the requirements as `r()`, which its checker types field by field; a bench reads
+them where it builds a fixture, so that a measurement that takes a value of the
+requirements states it there, as the inverter's load, `capacitor(r().load)`. A
+limit that depends on what the spec varies stays derived: the file holds the
+energy per load C V², and the spec multiplies it by the load and the supply's
+square at each condition. A limit that is a constant per process is one value,
+with its provenance in its comment: the inverter's area on sky130A is
 `max_area { value: 30.5e-12 unit: "m^2" }`, "1.25 times the 24.4 µm² that its
 cell took when the limit was set". A budget that one use gives several blocks is
 a constant of a `.bzl` file, which each block's BUILD file loads and gives its

@@ -470,8 +470,8 @@ def runner_files(data):
             "--bench=" + data.bench.path,
             "--spec=" + data.spec.path,
             "--descriptors=" + data.descriptors.path,
-            "--parameters-type=" + data.parameters_type,
-            "--requirements-type=" + data.requirements_type,
+            "--parameters-type=" + data.parameters_message,
+            "--requirements-type=" + data.requirements_message,
         ],
         inputs = [data.bench, data.spec, data.descriptors] + [found.description for found in data.types],
     )
@@ -542,7 +542,7 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
             "--block=" + info.block,
             "--parameters-file=" + parameters_file.path,
             "--requirements-file=" + requirements_file.path,
-            "--requirements-type=" + data.requirements_type,
+            "--requirements-type=" + data.requirements_message,
             "--descriptors=" + data.descriptors.path,
         ] + [flag + "=" + file.path for flag, file in files] + [
             "--taken-estimates=" + found.path

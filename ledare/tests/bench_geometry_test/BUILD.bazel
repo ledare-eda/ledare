@@ -5,7 +5,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:ledare.bzl", "spec_of_data")
+load("//ledare:ledare.bzl", "ledare_verification")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/tests:fixtures.bzl", "fixture_block")
 load("//LICENSES:lint.bzl", "license_check")
@@ -52,35 +52,47 @@ descriptor_set(
     ],
 )
 
+ledare_verification(
+    name = "inv_geom_verification",
+    bench = "inv_geom.bench",
+    measurements = ["//ledare/spec/measurements/library:operating_point"],
+    parameters_message = "ledare.tests.bench_geometry_test.InvParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "inv.spec",
+    deps = [
+        ":inv_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
 fixture_block(
     name = "inv_geom",
     parameters = _PARAMS,
-    parameters_type = "ledare.tests.bench_geometry_test.InvParameters",
+    parameters_message = "ledare.tests.bench_geometry_test.InvParameters",
     schematic = "inv.schi",
-    spec = spec_of_data(
-        bench = "inv_geom.bench",
-        descriptors = ":inv_descriptors",
-        parameters_type = "ledare.tests.bench_geometry_test.InvParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "inv.spec",
-        types = ["//ledare/spec/measurements/library:operating_point"],
-    ),
+    verification = ":inv_geom_verification",
     deps = [":inv_py_pb2"],
+)
+
+ledare_verification(
+    name = "plain_geom_verification",
+    bench = "plain_geom.bench",
+    measurements = ["//ledare/spec/measurements/library:operating_point"],
+    parameters_message = "ledare.tests.bench_geometry_test.InvParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "plain.spec",
+    deps = [
+        ":inv_proto",
+        "//ledare:parameters_proto",
+    ],
 )
 
 fixture_block(
     name = "plain_geom",
     parameters = _PARAMS,
-    parameters_type = "ledare.tests.bench_geometry_test.InvParameters",
+    parameters_message = "ledare.tests.bench_geometry_test.InvParameters",
     schematic = "plain_inv.schi",
-    spec = spec_of_data(
-        bench = "plain_geom.bench",
-        descriptors = ":inv_descriptors",
-        parameters_type = "ledare.tests.bench_geometry_test.InvParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "plain.spec",
-        types = ["//ledare/spec/measurements/library:operating_point"],
-    ),
+    verification = ":plain_geom_verification",
     deps = [":inv_py_pb2"],
 )
 
@@ -119,8 +131,8 @@ py_test(
         "--symbol=$(rlocationpath :inv_geom_sky130A_symbol)",
         "--block-under-test=$(rlocationpath :inv_block_under_test)",
         "--geom-manifest=$(rlocationpath :inv_geom_manifest)",
-        "--geom-data-spec=$(rlocationpath :inv_geom_data_spec)",
-        "--geom-hooks-spec=$(rlocationpath :inv_geom_hooks_spec)",
+        "--geom-data-spec=$(rlocationpath :inv_geom_verification_data_spec)",
+        "--geom-hooks-spec=$(rlocationpath :inv_geom_verification_hooks_spec)",
         "--operating-point-desc=$(rlocationpath //ledare/spec/measurements/library:operating_point_description)",
         "--spec-runner=$(rlocationpath //ledare/spec/runner:spec_runner)",
         "--hooks-spec=$(rlocationpath //ledare/spec/runner:hooks_spec)",
@@ -143,12 +155,12 @@ py_test(
         "inv_geom.bench",
         ":inv_block_under_test",
         ":inv_descriptors",
-        ":inv_geom_data_spec",
-        ":inv_geom_hooks_spec",
         ":inv_geom_manifest",
         ":inv_geom_sky130A_bench_render",
         ":inv_geom_sky130A_schematic_circuit.binpb",
         ":inv_geom_sky130A_symbol",
+        ":inv_geom_verification_data_spec",
+        ":inv_geom_verification_hooks_spec",
         ":plain_geom_sky130A_bench_render",
         "//ledare/spec/format:bench_places",
         "//ledare/spec/format:bench_render",

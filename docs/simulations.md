@@ -215,16 +215,17 @@ populations require one stage by default. A bench whose types search needs
 enough BUILD capacity:
 
 ```starlark
-load("@ledare//ledare:ledare.bzl", "ledare_block", "simulation_schedule")
+load("@ledare//ledare:ledare.bzl", "ledare_block")
 
 ledare_block(
-    # Existing generator, spec, parameters, sources and dependencies...
+    # Existing schematic, verification, parameters and dependencies...
     name = "strongarm",
-    simulations = simulation_schedule(stages = 4),
+    simulation_stages = 4,
 )
 ```
 
-`stages` bounds solver depth; a type's `max_stages` describes its search. An
+`simulation_stages` bounds solver depth, on a block or a variant, which takes
+its block's where it states none; a type's `max_stages` describes its search. An
 insufficient BUILD capacity fails before any solve. The final planning round
 requires all workflows to be complete. Every solve uses one CPU, with no
 deadline of its own: a command's outer timeout bounds one that hangs. Stage
@@ -253,7 +254,7 @@ from
 and what a sweep or optimizer can read as data. `ledare_block.shard_count` deals
 a check's test and condition cases to that many report actions, each on one CPU,
 when its result processing warrants it. It doesn't control simulation execution;
-`simulations` owns that scheduling.
+`simulation_stages` owns that scheduling.
 
 Judge a single test without adding BUILD targets:
 

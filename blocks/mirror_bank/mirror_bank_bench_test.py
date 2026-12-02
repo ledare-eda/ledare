@@ -39,7 +39,7 @@ MIRROR_BANK = block_lib.load("//blocks/mirror_bank:mirror_bank")
 mirror_bank = MIRROR_BANK.generator
 
 # The bank's spec of data, by its path in the runfiles.
-_SPEC = own_path("blocks/mirror_bank/mirror_bank_data_spec.binpb")
+_SPEC = own_path("blocks/mirror_bank/mirror_bank_verification_data_spec.binpb")
 
 # Each output's error at 20 ns, the spec's, and at the window's end; and
 # its recovery within 1 % and 0.2 %, the spec's.

@@ -8,10 +8,9 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "simulation_schedule", "spec_of_data")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_verification")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare:values.bzl", "ledare_values")
-load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -44,28 +43,19 @@ py_proto_library(
 # plates of the DAC's capacitors, the library's ComparatorCycles of the
 # smallest input of either sign, with clkb on time and late, and of
 # ComparatorOffset and RegenerationOffset.
-_SPEC_OF_DATA = spec_of_data(
+ledare_verification(
+    name = "double_tail_verification",
     bench = "double_tail.bench",
-    descriptors = ":double_tail_format_descriptors",
-    parameters_type = "blocks.double_tail.DoubleTailParameters",
-    process = "//blocks:process",
-    requirements_type = "blocks.double_tail.DoubleTailRequirements",
-    spec = "double_tail.spec",
-    types = [
+    measurements = [
         "//ledare/spec/measurements/library:comparator_cycles",
         "//ledare/spec/measurements/library:comparator_offset",
         "//ledare/spec/measurements/library:regeneration_offset",
     ],
-)
-
-# The descriptors of the comparator's messages and the condition's.
-descriptor_set(
-    name = "double_tail_format_descriptors",
-    visibility = ["//framework_tests/private:__subpackages__"],
-    deps = [
-        ":double_tail_proto",
-        "//ledare/spec:measurement_proto",
-    ],
+    parameters_message = "blocks.double_tail.DoubleTailParameters",
+    process = "//blocks:process",
+    requirements_message = "blocks.double_tail.DoubleTailRequirements",
+    spec = "double_tail.spec",
+    deps = [":double_tail_proto"],
 )
 
 # What the SAR ADC states about its comparator
@@ -122,11 +112,11 @@ ledare_block(
     layout = "double_tail.stk",
     layout_golden = "golden/double_tail_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
-    parameters_type = "blocks.double_tail.DoubleTailParameters",
+    parameters_message = "blocks.double_tail.DoubleTailParameters",
     requirements_files = _REQUIREMENTS_FILES,
     schematic = "double_tail.schi",
-    simulations = simulation_schedule(stages = 4),
-    spec = _SPEC_OF_DATA,
+    simulation_stages = 4,
+    verification = ":double_tail_verification",
     deps = [":double_tail_py_pb2"],
 )
 
@@ -286,19 +276,19 @@ ledare_block(
         pdk: ":values_double_tail_procedural_parameters_" + pdk
         for pdk in _PARAMETERS_FILES
     },
-    parameters_type = "blocks.double_tail.DoubleTailParameters",
+    parameters_message = "blocks.double_tail.DoubleTailParameters",
     # The double tail's use.
     requirements_files = _REQUIREMENTS_FILES,
     # The double tail's schematic, whose module the double tail makes, and
     # this block shares (docs/schematic_format.md, "The BUILD").
     schematic = "double_tail.schi",
-    simulations = simulation_schedule(stages = 4),
-    # The double tail's spec of data.
-    spec = _SPEC_OF_DATA,
+    simulation_stages = 4,
     unsimulated = {
         "gradients": _KEPT,
         "monte_carlo": _KEPT,
     },
+    # The double tail's spec of data.
+    verification = ":double_tail_verification",
     deps = [
         ":double_tail_py_pb2",
         ":double_tail_schematic",
@@ -480,7 +470,7 @@ py_library(
     name = "bench_calls",
     testonly = True,
     srcs = ["bench_calls.py"],
-    data = [":double_tail_data_spec"],
+    data = [":double_tail_verification_data_spec"],
     deps = [
         ":double_tail",
         ":double_tail_description",
