@@ -1149,8 +1149,9 @@ fn an_analysis_saves_on_one_line_what_ngspice_takes_on_one_and_splits_the_rest()
     );
     // One name more than ngspice's `save` takes: lines of SAVED_PER_LINE,
     // every name kept, in order, however long.
-    let mut more = names(SAVE_ARGUMENTS + 1);
+    let mut more = most.clone();
     more.push(format!("v({})", "n".repeat(SAVED_LONGEST)));
+    assert_eq!(more.len(), SAVE_ARGUMENTS + 1);
     let lines = analysis_saves(&more);
     assert_eq!(lines.len(), (more.len()).div_ceil(SAVED_PER_LINE));
     let mut kept = Vec::new();

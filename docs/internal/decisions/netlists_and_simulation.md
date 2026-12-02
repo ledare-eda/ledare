@@ -500,8 +500,8 @@ line while it holds 1,000 names or fewer, and otherwise splits it into lines of
 40, as the capture's (`analysis_saves` in ledare/sim/compile/deck.rs;
 ledare/spec/measurements/framework/decks_ngspice_test.py simulates a list of
 1,201). *Rejected:* lines of 40 for every list (would change the bytes, and
-rerun the simulations, of every deck that saves more than 40 vectors, which
-ngspice already took). What a deck keeps of the rest of the circuit is its
+rerun the simulations, of every deck whose analyses save 41 to 1,000 vectors,
+which ngspice already took on one line). What a deck keeps of the rest of the circuit is its
 operating point, once (next entry).
 
 **Every simulation keeps an operating point once a request and seed, after the

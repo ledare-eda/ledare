@@ -381,8 +381,9 @@ fn required_series(
 /// - For `Op`, `Dc`, `Ac` and `Tran`, decodes `sweep`, every net in
 ///   `lookup.nets`, every voltage source in `lookup.sources`, and every probe
 ///   in `lookup.probes`, setting `ground = lookup.ground`. The deck compiler
-///   (ledare/sim/compile/deck.rs) writes `saved` straight onto its main
-///   `save` line with no 500-character filter (`saves` filters only the extra
+///   (ledare/sim/compile/deck.rs) writes `saved` onto the analyses' `save`
+///   lines (`analysis_saves`, one line, or lines of 40 past ngspice's 1,000
+///   arguments) with no 500-character filter (`saves` filters only the extra
 ///   noise-total and operating-point capture vectors, which are not decoded
 ///   here), so every vector in `lookup` is required regardless of length and
 ///   refused if missing, while any extra vectors in the plot are omitted.
