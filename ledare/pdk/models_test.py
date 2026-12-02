@@ -87,16 +87,22 @@ class CopyTest(unittest.TestCase):
         """An option that can change what ngspice stores of a transient
         stored from a later time, in any spelling by which ngspice reads its
         name, an option in a form that Ledare doesn't read, and a
-        measurement are errors; the pinned PDKs' scale, as they write it, and
-        wnflag are copied."""
+        measurement are errors, as is an option of a value but a number, after
+        which ngspice can read another; the pinned PDKs' scale, as they write
+        it, wnflag and tnom are copied."""
         for card, refusal in (
-            (".option interp", "sets interp"),
-            (".OPTIONS NoStepSizeLimit", "sets nostepsizelimit"),
-            (".option scale=1u autostop", "sets autostop"),
+            (".option interp=1", "sets interp"),
+            (".OPTIONS NoStepSizeLimit=1", "sets nostepsizelimit"),
+            (".option scale=1u autostop=1", "sets autostop"),
             (".option trtol=7", "sets trtol"),
-            (".option nostep\\sizelimit", "isn't a card of options"),
-            (".opt interp=1", "isn't a card of options"),
-            (".option scale=1u, interp", "isn't a card of options"),
+            (".option interp", "isn't a card of options"),
+            (".option scale=1u autostop", "isn't a card of options"),
+            (".option nostep\\sizelimit=1", "isn't a card of options"),
+            (".option scale=1u>nostepsizelimit", "isn't a card of options"),
+            (".option scale=1u&interp", "isn't a card of options"),
+            (".option scale=1uinterp", "isn't a card of options"),
+            (".option scale=1u,tnom=25", "isn't a card of options"),
+            (".opt scale=1u", "isn't a card of options"),
             (".meas tran t trig v(a) val=1 rise=1 targ v(a) val=2 rise=1", "measures"),
         ):
             with self.subTest(card=card):

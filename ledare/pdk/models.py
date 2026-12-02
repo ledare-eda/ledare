@@ -82,20 +82,23 @@ def model_files(root: Path, variant: str) -> list[Path]:
 
 
 # The options that a PDK's model files may set, each by a card `.option` or
-# `.options` of words `<name>` or `<name>=<value>`, a name of letters, digits
-# and underscores and a plain value: `scale`, the pinned PDKs' one, and
-# `wnflag`, BSIM4's binning by a finger's width, which some versions of SKY130
-# set (model_bins_extraction.py), each of which changes neither a transient's
-# steps nor what ngspice stores of one stored from a later time
-# (ledare/sim/compile/stored.rs). Others can, as `interp`, `nostepsizelimit`
-# and `autostop` do, which the deck compiler, which reads a session's startup
-# lines alone, couldn't tell; and ngspice reads a name through escapes
-# (`nostep\sizelimit`). Add one where it changes neither.
-_OPTIONS = frozenset({"scale", "wnflag"})
-_OPTION_WORDS = re.compile(
-    r"(?:\s*[a-z_][a-z0-9_]*(?:\s*=\s*[^\s'\"{}()=,$\\:;]+)?)+\s*"
-)
-_OPTION_NAME = re.compile(r"([a-z_][a-z0-9_]*)(?:\s*=\s*[^\s=]+)?")
+# `.options` of assignments `<name>=<number>`, apart by blanks, a number of
+# digits, a point, an exponent and a SPICE scale's suffix, as ngspice reads
+# nothing else of it: `scale`, the pinned PDKs' one, `wnflag`, BSIM4's binning
+# by a finger's width, which some versions of SKY130 set
+# (model_bins_extraction.py), and `tnom`, the models' reference temperature,
+# each of which changes neither a transient's steps nor what ngspice stores
+# of one stored from a later time (ledare/sim/compile/stored.rs). Others can,
+# as `interp`, `nostepsizelimit` and `autostop` do, which the deck compiler,
+# which reads a session's startup lines alone, couldn't tell; and ngspice
+# reads a name through escapes (`nostep\sizelimit`), and another option
+# after a value's operator (`scale=1u>nostepsizelimit`). Add one where it
+# changes neither.
+_OPTIONS = frozenset({"scale", "tnom", "wnflag"})
+_NUMBER = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?(?:meg|mil|[tgkmunpfa])?"
+_ASSIGNMENT = rf"([a-z_][a-z0-9_]*)[ \t]*=[ \t]*{_NUMBER}"
+_OPTION_WORDS = re.compile(rf"[ \t]*{_ASSIGNMENT}(?:[ \t]+{_ASSIGNMENT})*[ \t]*")
+_OPTION_NAME = re.compile(_ASSIGNMENT)
 
 
 def _refuse_options(reading: model_cards.Reading, name: str) -> None:
@@ -116,7 +119,7 @@ def _refuse_options(reading: model_cards.Reading, name: str) -> None:
             raise ModelsError(
                 f"{name}: {card.text.strip()} isn't a card of options that Ledare reads"
             )
-        for found in _OPTION_NAME.findall(re.sub(r"\s*=\s*", "=", words)):
+        for found in _OPTION_NAME.findall(words):
             if found not in _OPTIONS:
                 raise ModelsError(
                     f"{name}: {card.text.strip()} sets {found}, which may change "

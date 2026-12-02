@@ -951,37 +951,40 @@ may set one is held to what Ledare knows to change neither the steps nor what is
 stored, rather than refused by name: a transient is stored from a later time
 only where every startup line is `set ngbehavior=<word>`, as the pinned PDKs'
 are, and Ledare's copy of a PDK's models refuses an option card but of `scale`,
-the pinned PDKs' one option, and `wnflag`, BSIM4's binning by a finger's width,
-in plain words, and a measurement (ledare/pdk/models.py), as the compiler sees
-the startup lines alone. Otherwise the transient is stored whole too, its line
-as before: where the default may be the fiftieth, which ngspice computes of its
-reading of the stop and which no written number is sure in general to read back
-as, where the margin reaches 0, where a stated greatest step isn't above 0, or
-where a number is outside the range. The stored part before the period was never
-read (every reader of an activity's results reads its period alone), and it was
-most of a result: a downstream block of 94 MOSFETs stored 1.67 GB a run, 8 of 18
-periods read, and the buck stage's pools on gf180mcuD, of 12 periods, stored a
-tenth after the change (6.1 MB to 0.59 MB of electromigration's, 11.8 MB to 1.1
-MB of the hot carrier check's), their readings the same bytes. The measurement
-API's `Tran` has no such field, so no spec pool's request changes. A decks test
-(decks_ngspice_test.py, `StoredFromTest`) holds the stored rows to the whole
-transient's tail, bit for bit, and a planner's test
-(`physics_a_stored_transient_reads_as_the_whole`, em_plan_tests.rs) holds the
-readers' periods and channels of the planned transient to the whole one's, where
-the stored span's own default greatest step would differ. *Rejected:* refusing
-the variables that change what is stored by name (ngspice reads names through
-escapes, and a third, `autostop`, came to light after two); the planner deciding
-tstart and the greatest step (it doesn't see the startup lines, and a whole
-transient that it had given the step as its greatest step would differ from the
-one that it was under `nostepsizelimit`); storing from the period's start (the
-first stored point falls after it, which the readers refuse); one greatest step
-of margin (exact but for the rounding of ngspice's reading); a reader that takes
-the stored points as they come (the interpolation at the start then reads other
-points); thinning, resampling, ngspice's `interp` or single precision (each
-changes the readings); writing ngspice's default greatest step of a fiftieth as
-a number (it may read back other than ngspice computes it); the field on the
-measurement API's `Tran` (a spec's readers read whole transients, and every spec
-pool's requests would be open to change).
+the pinned PDKs' one option, `wnflag`, BSIM4's binning by a finger's width, and
+`tnom`, the models' reference temperature, each set to a number apart by blanks
+(after a value's operator ngspice reads another option,
+`scale=1u>nostepsizelimit`), and a measurement (ledare/pdk/models.py), as the
+compiler sees the startup lines alone. Otherwise the transient is stored whole
+too, its line as before: where the default may be the fiftieth, which ngspice
+computes of its reading of the stop and which no written number is sure in
+general to read back as, where the margin reaches 0, where a stated greatest
+step isn't above 0, or where a number is outside the range. The stored part
+before the period was never read (every reader of an activity's results reads
+its period alone), and it was most of a result: a downstream block of 94 MOSFETs
+stored 1.67 GB a run, 8 of 18 periods read, and the buck stage's pools on
+gf180mcuD, of 12 periods, stored a tenth after the change (6.1 MB to 0.59 MB of
+electromigration's, 11.8 MB to 1.1 MB of the hot carrier check's), their
+readings the same bytes. The measurement API's `Tran` has no such field, so no
+spec pool's request changes. A decks test (decks_ngspice_test.py,
+`StoredFromTest`) holds the stored rows to the whole transient's tail, bit for
+bit, and a planner's test (`physics_a_stored_transient_reads_as_the_whole`,
+em_plan_tests.rs) holds the readers' periods and channels of the planned
+transient to the whole one's, where the stored span's own default greatest step
+would differ. *Rejected:* refusing the variables that change what is stored by
+name (ngspice reads names through escapes, and a third, `autostop`, came to
+light after two); the planner deciding tstart and the greatest step (it doesn't
+see the startup lines, and a whole transient that it had given the step as its
+greatest step would differ from the one that it was under `nostepsizelimit`);
+storing from the period's start (the first stored point falls after it, which
+the readers refuse); one greatest step of margin (exact but for the rounding of
+ngspice's reading); a reader that takes the stored points as they come (the
+interpolation at the start then reads other points); thinning, resampling,
+ngspice's `interp` or single precision (each changes the readings); writing
+ngspice's default greatest step of a fiftieth as a number (it may read back
+other than ngspice computes it); the field on the measurement API's `Tran` (a
+spec's readers read whole transients, and every spec pool's requests would be
+open to change).
 
 **Probes walk the circuit.** A probe is the path to a net, `DUT.X1.mid`. It used
 to be split at dots, so a net named after a terminal (`DUT.M1.d`) became
