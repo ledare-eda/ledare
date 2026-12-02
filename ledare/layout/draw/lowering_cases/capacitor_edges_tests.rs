@@ -286,12 +286,8 @@ fn finish_checks_placed_child_shapes_under_a_parent_plate() {
     assert_eq!(
         words,
         format!(
-            "edge_parent_9744d679af42:\n  port top, bottom, wire has no pin\n  m4 at (-4.765, \
-             0.235)-(4.765, 9.765) um is over X (edge_pin_a07d04732523), whose own fill is on \
-             m4: route over a block on a layer that it leaves open (Layout.leave_open)\n  m3 \
-             at (-5.14, -0.14)-(5.69, 10.14) um is over X (edge_pin_a07d04732523), whose own \
-             fill is on m3: route over a block on a layer that it leaves open \
-             (Layout.leave_open)\n  {}\n\nRows:\nNative rows (top to bottom):\n\
+            "edge_parent_9744d679af42:\n  port top, bottom, wire has no pin\n  {}\n\nRows:\n\
+             Native rows (top to bottom):\n\
              capacitors('C', name='cap', contacts='right'): active y = -0.14 to 10.14 um\n\
              minimum gaps (nm): ()",
             under_plate("m1", "(-0.14, 0)-(0, 12)", "wire", PLATE)

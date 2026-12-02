@@ -749,12 +749,10 @@ fn unproven_message(u: &Unproven) -> lowering::Unproven {
                 By::BottomPlate => unseparated::By::BOTTOM_PLATE,
                 By::Spacing => unseparated::By::SPACING,
                 By::Array => unseparated::By::ARRAY,
-                By::Reserved => unseparated::By::RESERVED,
             }),
             gap: x.gap,
             statement: x.statement.clone(),
             one_net: x.one_net,
-            cell: x.cell.clone(),
             ..Default::default()
         })),
     };

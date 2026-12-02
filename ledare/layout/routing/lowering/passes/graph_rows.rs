@@ -2380,10 +2380,11 @@ fn order_gap(
     Ok(Some(most.expect("a pair of layers")))
 }
 
-/// The space of its own (`Object.spaces`, by layer) that an object among
-/// `first` and `second` keeps from the other, a shape, on the shape's
-/// layer, where an order of `order`'s layers keeps them apart there; and
-/// what keeps it, for a reason: 0 where neither does.
+/// The space of its own (`Object::space_from`, by layer, the less that its
+/// own net keeps where it gives one) that an object among `first` and
+/// `second` keeps from the other, a shape, on the shape's layer, where an
+/// order of `order`'s layers keeps them apart there; and what keeps it, for
+/// a reason: 0 where neither does.
 fn own_space(
     objects: &Ordered<String, Object>,
     order: &[String],
@@ -2399,10 +2400,10 @@ fn own_space(
         }
         if let Some(own) = objects
             .get(other.owner.as_str())
-            .and_then(|o| o.spaces.get(shape.layer.as_str()))
+            .and_then(|o| o.space_from(&shape.layer, &shape.net))
         {
             return (
-                *own,
+                own,
                 format!("{} by {}'s own space", shape.layer, other.owner),
             );
         }

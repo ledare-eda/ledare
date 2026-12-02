@@ -8558,13 +8558,9 @@ mod cell_rails {
         // 2000, where a via centred in y would stand and its wire couldn't
         // reach t. Its two cuts, 150 nm square on sky130A, stand on the
         // rail's middle line, one above the other, and its m1 pad within
-        // the rail. Its m2 pad and its wire stand over X2 on m2, which the
-        // cells fill, and which a cell holds the routing off
-        // (`reserved_cells`): the bound gives no cells here, as what this
-        // tests is the rail's window.
+        // the rail. Its m2 pad and its wire stand over X2 on m2.
         let mut m = bare(&["vss", "a"]);
         with_cells(&mut m);
-        let mut m = super::reserved_cells::without_cells(m);
         m.pins.push(request_pin(
             "t",
             shape("m2", "vss", rect(6000, 3000, 6400, 3400)),
@@ -11876,15 +11872,15 @@ mod cell_spaces {
     }
 }
 
-/// A row of cells' cells hold the routing's metal off the layers that they
-/// fill, but on the row's pins (`proofs::reserved`, decisions/routing.md, "A
-/// row of cells' cells hold the routing's metal off the layers that they
-/// fill, ..."): on testdata/cells.txtpb's row on sky130A, whose fill keeps a
-/// ring 5 nm wide clear at a cell's edge, its bound standing for m1, m2 and
-/// via1, its cells' boxes X1's, -5000 to -1000 across, and X2's, 1000 to
-/// 5000, both 0 to 4000 up, the seam between them no cell's.
-mod reserved_cells {
-    use super::withins::{bare, box_of, drawn, first_of, objects};
+/// The routing over a row of cells (decisions/routing.md, "A row of cells
+/// places the schematic's instances ..."): on testdata/cells.txtpb's row on
+/// sky130A, its cells' boxes X1's, -5000 to -1000 across, and X2's, 1000 to
+/// 5000, both 0 to 4000 up. The lowering holds no metal of the routing's off
+/// a cell's box: a parent routes over a block on `m1` to `m5`, where its
+/// fill gives way, and its own shapes there are objects of their own
+/// (proposals/fill_under_parents.md, step 2).
+mod over_cells {
+    use super::withins::{bare, box_of, drawn, first_of};
     use super::*;
     use request_testing::graph::boundary::Side;
     use request_testing::graph::pin::NativeArea;
@@ -11914,15 +11910,6 @@ mod reserved_cells {
         m
     }
 
-    /// `m` with its row of cells' bound giving no cells, as a bound did
-    /// before the cells' boxes reached the lowering.
-    pub(super) fn without_cells(mut m: lowering::Request) -> lowering::Request {
-        for o in &mut m.objects.get_or_insert_default().objects {
-            o.cells.clear();
-        }
-        m
-    }
-
     /// The refusal that `found` is, as its text in full.
     fn refusal(found: Result<Lowered, Stopped>) -> String {
         let Err(Stopped::Failed(failure)) = &found else {
@@ -11932,9 +11919,9 @@ mod reserved_cells {
     }
 
     /// `m` with a placed block's matched group in X1, X1:M1/M2, which asks
-    /// for no unrelated conductors: M1's gate under X1's pin a, within what
-    /// of X1 its fill reaches on m2, which it fills; M2's elsewhere in X1;
-    /// their nets in the layout's names, of which a is none.
+    /// for no unrelated conductors: M1's gate under X1's pin a; M2's
+    /// elsewhere in X1; their nets in the layout's names, of which a is
+    /// none.
     fn with_x1_group(m: &mut lowering::Request) {
         let member = |name: &str, at: cell_rust_proto::ledare::Rect| placed::MatchedMember {
             member: name.into(),
@@ -12006,290 +11993,45 @@ mod reserved_cells {
     }
 
     #[test]
-    fn another_nets_wire_on_a_pin_over_a_filled_gate_is_still_refused_as_a_short() {
-        // A wire of n on m2 between two pins of n within X1's pin a, over
-        // X1/M1's gate, 0.2 um square under the pin's middle: the keep-off needs no choice of it, as X1 fills m2
-        // and the gate lies within what its fill reaches, and the
-        // reservation takes it on the pin, as `on_pin` reads the geometry
-        // alone; the separation proof still holds it apart from a's pin,
-        // another net's, and refuses it, naming both, as the drawing's
-        // check of the group would.
-        let mut m = bare(&["n", "vss", "a"]);
-        with_cells(&mut m);
-        with_x1_group(&mut m);
-        // X1's pin a widened to 1.2 um square, so that the wire's run meets
-        // m2's minimum area within it.
-        let wide = rect(-3600, 1600, -2400, 2800);
-        for p in &mut m.pins {
-            if p.name == "cells.X1.a" {
-                p.shape.get_or_insert_default().rect = buffa::MessageField::some(wide.clone());
-            }
-        }
-        let rows = m
-            .placed
-            .get_or_insert_default()
-            .native_rows
-            .get_or_insert_default();
-        for p in &mut rows.pins {
-            if p.name == "cells.X1.a" {
-                p.shape.get_or_insert_default().rect = buffa::MessageField::some(wide.clone());
-            }
-        }
-        for o in &mut rows.objects {
-            if o.name == "native.cells.X1.a" {
-                o.rect = buffa::MessageField::some(wide.clone());
-            }
-        }
-        for row in &mut rows.rows {
-            for c in &mut row.contacts {
-                if c.name == "cells.X1.a" {
-                    c.shape.get_or_insert_default().rect = buffa::MessageField::some(wide.clone());
-                    c.region = buffa::MessageField::some(wide.clone());
-                }
-            }
-        }
-        for o in &mut m.objects.get_or_insert_default().objects {
-            if o.name == "native.cells.X1.a" {
-                o.rect = buffa::MessageField::some(wide.clone());
-            }
-        }
-        for (name, x0) in [("p", -3500), ("q", -2650)] {
-            m.pins.push(request_pin(
-                name,
-                shape("m2", "n", rect(x0, 2100, x0 + 150, 2300)),
-            ));
-        }
-        let g = graph(&mut m);
-        g.nodes.extend([
-            pin("p", "p", NativeArea::OFF),
-            pin("q", "q", NativeArea::OFF),
-        ]);
-        g.segments
-            .push(segment("s", "m2", "p", "q", RIGHT, 0, false));
-        // Without the pin's metal among the shapes drawn before the
-        // routing, the drawing's check of the held group measures the wire
-        // over the gate, another net's.
-        let text = refusal(first_of(&m));
-        assert!(
-            text.contains("no unrelated conductors over X1:M1/M2: other nets' conductors cover")
-                && text.contains("X1/M1's"),
-            "{text}"
-        );
-        // With it, as the cell draws it, the proof refuses the wire first.
-        m.placed
-            .get_or_insert_default()
-            .shapes
-            .push(shape("m2", "a", wide));
-        let text = refusal(first_of(&m));
-        assert!(
-            text.contains("first: \"s\", first_layer: \"m2\"")
-                && text.contains("native.cells.X1.a")
-                && !text.contains("by: Reserved")
-                && !text.contains("no unrelated conductors"),
-            "{text}"
-        );
-    }
-
-    #[test]
-    fn a_column_that_its_pins_hold_across_a_cell_is_refused_naming_it_and_the_row() {
+    fn a_column_that_its_pins_hold_across_a_cell_lowers_over_it() {
         // The column of n on m2, its pins' windows from -4200 to -3800,
         // within X1's box, crosses X1 from below the row to above it, where
-        // no shape of the cell's contests it, on m2, which the cells fill.
-        // Every relation of it and the row's bound contradicts its pins'
-        // windows, so the completion leaves the pair unordered, and the
-        // proof refuses it, naming the column and the row by its reserved
-        // metal, each relation's rows with it.
-        let text = refusal(first_of(&column("m2", -4200, -3800)));
-        assert!(
-            text.contains("first: \"c\", first_layer: \"m2\"")
-                && text.contains("second: \"row.cells\", second_layer: \"m2\"")
-                && text.contains("by: Reserved")
-                && text.contains("cell: \"X1\"")
-                && text.contains("ruled_out: Some"),
-            "{text}"
-        );
-        // On m3, which the cells leave open, it crosses them, from -3600
-        // on, as X1's m3 metal, to -4200, keeps 0.3 um of its own.
-        drawn(&column("m3", -3600, -2400));
+        // no shape of the cell's contests it: the lowering draws it there,
+        // as a parent's metal over a block, whose fill gives way to it.
+        let (x0, _, x1, _) = box_of(&drawn(&column("m2", -4200, -3800)), "c", "m2");
+        assert!(-4200 <= x0 && x1 <= -3800, "{x0} {x1}");
     }
 
     #[test]
-    fn a_column_that_can_stand_beside_the_cells_stands_there() {
+    fn a_column_that_could_stand_beside_the_cells_stands_where_the_tie_break_puts_it() {
         // The column of n on m2, its pins' windows from -4200 to 6000: its
         // place across is the tie-break's, the least that its windows let
-        // it stand at, over X1, where a bound of no cells leaves it. The
-        // completion keeps it off the row's bound, the one relation left
-        // that its windows don't contradict, so it stands right of the row,
-        // beside X2, m2's 0.14 um from the bound.
-        let (x0, _, _, _) = box_of(&drawn(&without_cells(column("m2", -4200, 6000))), "c", "m2");
-        assert_eq!(x0, -4200);
+        // it stand at, over X1, as no order keeps it off the row of cells.
         let (x0, _, _, _) = box_of(&drawn(&column("m2", -4200, 6000)), "c", "m2");
-        assert_eq!(x0, 5140);
+        assert_eq!(x0, -4200);
     }
 
     #[test]
-    fn a_column_between_two_cells_stands_in_the_seam() {
-        // The column of n on m2, its pins' windows from -900 to 900, in the
-        // seam between X1 and X2: the differences prove it clear of both
-        // cells, so no relation of it and the bound is offered, and it
-        // stands over the row's bound, on no cell.
-        let (x0, _, x1, _) = box_of(&drawn(&column("m2", -900, 900)), "c", "m2");
-        assert!(-1000 <= x0 && x1 <= 1000, "{x0} {x1}");
-    }
-
-    #[test]
-    fn a_via_at_a_pin_from_a_layer_that_the_cells_leave_open_lowers() {
+    fn a_via_up_from_a_cells_pin_lowers_with_its_pads_over_the_cell() {
         // X1's pin a on m2, -3200 to -2800 by 2000 to 2400: a via at it up
-        // to m3, which the cells leave open, its m2 pad within the pin, its
-        // via2 cut on no layer that a fill reaches, and a column on m3 from
-        // it up to the cell's top edge, over X1.
-        let mut m = bare(&["vss", "a"]);
-        with_cells(&mut m);
-        let g = graph(&mut m);
-        g.nodes.extend([
-            pin("pa", "cells.X1.a", NativeArea::OFF),
-            via("v", "m2", "m3", Some("pa"), None),
-            boundary("top", "m3", Side::TOP),
-        ]);
-        g.segments
-            .push(segment("up", "m3", "v", "top", UP, 0, false));
-        let d = drawn(&m);
-        let (x0, y0, x1, y1) = box_of(&d, "v", "m2");
-        assert!(-3200 <= x0 && x1 <= -2800 && 2000 <= y0 && y1 <= 2400);
-        // From X1's vss rail on m1 up to m3, its m2 pad stands over X1 on
-        // m2, which the cell fills and holds no pin of its on: refused,
-        // naming the via and the row.
-        let mut m = bare(&["vss", "a"]);
-        with_cells(&mut m);
-        let g = graph(&mut m);
-        g.nodes.extend([
-            pin("r1", "cells.X1.vss", NativeArea::OFF),
-            via("v", "m1", "m3", Some("r1"), None),
-            boundary("top", "m3", Side::TOP),
-        ]);
-        g.segments
-            .push(segment("up", "m3", "v", "top", UP, 0, false));
-        let text = refusal(first_of(&m));
-        assert!(
-            text.contains("first: \"v\", first_layer: \"m2\"")
-                && text.contains("second: \"row.cells\"")
-                && text.contains("by: Reserved"),
-            "{text}"
-        );
-    }
-
-    /// `m` with each cell of its row of cells' bound given `layers`, by
-    /// its instance, as the layers that it doesn't leave open.
-    fn filling(mut m: lowering::Request, layers: &[(&str, &[&str])]) -> lowering::Request {
-        for o in &mut m.objects.get_or_insert_default().objects {
-            for c in &mut o.cells {
-                if let Some((_, given)) = layers.iter().find(|(i, _)| *i == c.instance) {
-                    c.layers = given.iter().map(|l| l.to_string()).collect();
-                }
-            }
+        // to m3, its m2 pad within the pin, and a column on m3 from it up
+        // to the cell's top edge, over X1. And from X1's vss rail on m1 up
+        // to m3, its m2 pad over X1, beside no pin of its on m2.
+        for (from, bottom) in [("cells.X1.a", "m2"), ("cells.X1.vss", "m1")] {
+            let mut m = bare(&["vss", "a"]);
+            with_cells(&mut m);
+            let g = graph(&mut m);
+            g.nodes.extend([
+                pin("pa", from, NativeArea::OFF),
+                via("v", bottom, "m3", Some("pa"), None),
+                boundary("top", "m3", Side::TOP),
+            ]);
+            g.segments
+                .push(segment("up", "m3", "v", "top", UP, 0, false));
+            let d = drawn(&m);
+            let (x0, _, x1, _) = box_of(&d, "v", "m2");
+            assert!(-5000 <= x0 && x1 <= -1000, "{from}: {x0} {x1}");
         }
-        m
-    }
-
-    #[test]
-    fn each_cell_holds_the_routing_off_the_layers_that_it_fills_alone() {
-        // X1 leaving m2 open and X2 filling it, the row's bound standing for
-        // m2 all the same: the column of n on m2, its pins holding it across
-        // X1, lowers there, as X1's fill reaches no m2, and across X2, from
-        // 2600 to 3000, clear of X2's pin a, is refused, naming X2.
-        let mixed = |m| filling(m, &[("X1", &["m1"]), ("X2", &["m1", "m2"])]);
-        drawn(&mixed(column("m2", -4200, -3800)));
-        let text = refusal(first_of(&mixed(column("m2", 3400, 3800))));
-        assert!(
-            text.contains("first: \"c\"")
-                && text.contains("by: Reserved")
-                && text.contains("cell: \"X2\""),
-            "{text}"
-        );
-    }
-
-    #[test]
-    fn a_choice_via_is_kept_off_a_cell_whatever_its_cuts() {
-        // sky130A: a cell filling m2, 0 to 10000 square, and a via v of m1
-        // to m3 held by its point within 10180 to 11000 across, its m3 pad
-        // between two objects of m3 above and below: its pad at one cut
-        // clears the cell's region, but two cuts along x widen its m2 pad
-        // to 9795, over the cell. The completion takes the via's pads at
-        // every way of its cuts, so it keeps the via off the row's bound on
-        // m2, its m2 pad m2's 0.14 um from it, and it draws; at one cut
-        // alone it offered no relation, the solve took two cuts along x,
-        // and the proof refused the drawing.
-        use request_testing::graph::boundary::Side::TOP;
-        use request_testing::graph::spatial_order::Direction::TOP_TO_BOTTOM;
-        use request_testing::graph::within::End;
-        let mut m = bare(&["n"]);
-        m.pins.push(request_pin(
-            "p",
-            shape("m1", "n", rect(-2000, 1800, -1400, 2400)),
-        ));
-        let rows = m
-            .placed
-            .get_or_insert_default()
-            .native_rows
-            .get_or_insert_default();
-        rows.rows.push(placed::Row {
-            name: "cells".into(),
-            envelope: buffa::MessageField::some(rect(0, 0, 10000, 10000)),
-            ..Default::default()
-        });
-        let object = |name: &str, at: (i64, i64, i64, i64), layers: &[&str]| placed::Object {
-            name: name.into(),
-            rect: buffa::MessageField::some(rect(at.0, at.1, at.2, at.3)),
-            layers: layers.iter().map(|l| l.to_string()).collect(),
-            ..Default::default()
-        };
-        let bound = placed::Object {
-            row: "cells".into(),
-            role: placed::object::Role::BOUND.into(),
-            cells: vec![placed::RowCell {
-                instance: "X1".into(),
-                rect: buffa::MessageField::some(rect(0, 0, 10000, 10000)),
-                layers: vec!["m2".into()],
-                ..Default::default()
-            }],
-            ..object("row.cells", (0, 0, 10000, 10000), &["m2"])
-        };
-        let place = placed::Object {
-            no_layers: true,
-            ..object("place", (10180, 2000, 11000, 2005), &[])
-        };
-        objects(&mut m).extend([
-            bound,
-            place,
-            object("top", (10000, 2500, 12000, 2800), &["m3"]),
-            object("bottom", (10000, 1000, 12000, 1300), &["m3"]),
-        ]);
-        let g = graph(&mut m);
-        g.nodes.extend([
-            pin("p", "p", NativeArea::OFF),
-            via("v", "m1", "m3", None, None),
-            boundary("t", "m3", TOP),
-        ]);
-        g.segments.extend([
-            segment("w", "m1", "p", "v", RIGHT, 0, false),
-            segment("s", "m3", "v", "t", UP, 0, false),
-        ]);
-        g.orders.push(request_testing::graph::SpatialOrder {
-            direction: TOP_TO_BOTTOM.into(),
-            items: vec!["top".into(), "v".into(), "bottom".into()],
-            layers: vec!["m3".into()],
-            ..Default::default()
-        });
-        g.withins.push(request_testing::graph::Within {
-            name: "hold".into(),
-            item: "v".into(),
-            object: "place".into(),
-            end: End::NEITHER.into(),
-            points: true,
-            ..Default::default()
-        });
-        let (x0, _, _, _) = box_of(&drawn(&m), "v", "m2");
-        assert_eq!(x0, 10140);
     }
 
     /// `m`'s X2 drawn as X1 is, its vss rail pin along its bottom, 1000 to

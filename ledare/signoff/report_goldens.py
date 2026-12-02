@@ -173,6 +173,7 @@ RECORDS = frozenset(
         "stated_gaps_alike",
         "unstated_least_widths",
         "end_pad_landings",
+        "removed_fill",
     }
 )
 

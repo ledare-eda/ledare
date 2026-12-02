@@ -6595,6 +6595,30 @@ widths (the line would check nothing that the solve didn't say); a part of the
 Symmetry line (the symmetry check reads the extracted netlist's parasitics, not
 the rows' places); a Guidelines line (no PDK asks for it).
 
+**A parent's sign-off lists each placement of a block whose fill gave way to its
+metal, in a line of Rules after "Gaps held equal", "Fill under the parent's
+metal": OK where any did, and Unlisted where none did.** The fill action counts
+what it left out of each placement by fill layer (layout_library.md, "A layout's
+fill action writes what it removed of each placement's fill, ..."), and the
+sign-off's report action copies each placement that gave something up into the
+report (`SignoffReport.removed_fill`): its path from the top, its block's cell
+and its count on each layer. The line says how many placements gave way and
+lists each as "X1 (rc), 6 squares on m5", an item of each layer with the
+placement's path as its place, the count its value and, in its detail, the count
+and the block's cell, which the sign-off view shows of an item that nothing
+holds in place of its value, so that a reader of a parent sees which of its
+placements hold less than their block's fill, whose results the block's own
+sign-off gives with its whole fill. It is OK because the fill gives way by its
+rule (proposals/fill_under_parents.md), and DRC and the extraction check what
+the layout holds after it. A block's own netlist header and its Spec line still
+name the layers that it leaves open until `leave_open` goes (step 3 of the
+proposal). *Rejected:* no line (two placements of one block would differ in fill
+with nothing saying so); a line rated Not OK or Not followed (a parent's metal
+over a block is the rule's case, not a fault); the counts in the Spec line (the
+fill isn't the spec's); the counts by layout alone (a reader can't tell which
+placement holds less); a line in every table (a layout that places no block, or
+whose blocks' fill gave nothing up, would carry a line that says nothing).
+
 ## The tap distance
 
 **The tap distance is the furthest point's: each point of a transistor's

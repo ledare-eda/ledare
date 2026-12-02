@@ -1142,54 +1142,39 @@ fn a_subcell_inside_a_subcell_is_held_and_flattened_level_by_level() {
 }
 
 #[test]
-fn a_nested_subcells_row_reserves_its_blocks_where_the_assembled_cell_has_them() {
+fn a_nested_subcells_blocks_stand_where_the_assembled_cell_has_them_for_finish() {
+    // `finish` reads the blocks of a quarter-turned subcell where the cell
+    // assembled with it has them: probes of diffusion, whose fill a
+    // parent's shape may not stand over, at the corners of each block's
+    // fill region are found over it, and probes just outside it aren't. A
+    // parent's metal stands over a block's fill, which gives way to it
+    // (proposals/fill_under_parents.md, step 2), so the probes are of the
+    // fill that the extraction leaves out.
     struct NestedCase {
         pdk_env: &'static str,
-        m3_edge_nm: i64,
+        diff_edge_nm: i64,
         x1_box: Rect,
         x2_box: Rect,
-        probe_problems: &'static [&'static str],
     }
     let cases = [
         NestedCase {
             pdk_env: "GF180MCUD",
-            m3_edge_nm: 6_000,
+            diff_edge_nm: 4_000,
             x1_box: Rect::new(-16_000, 2_000, 2_000, 16_000),
             x2_box: Rect::new(2_000, 0, 16_000, 18_000),
-            probe_problems: &[
-                "m3 at (8, 6)-(8.005, 6.005) um is over X2 (unit), whose own fill is on m3: route \
-                 over a block on a layer that it leaves open (Layout.leave_open)",
-                "m3 at (9.995, 11.995)-(10, 12) um is over X2 (unit), whose own fill is on m3: \
-                 route over a block on a layer that it leaves open (Layout.leave_open)",
-                "m3 at (-10, 8)-(-9.995, 8.005) um is over X1 (unit), whose own fill is on m3: \
-                 route over a block on a layer that it leaves open (Layout.leave_open)",
-                "m3 at (-4.005, 9.995)-(-4, 10) um is over X1 (unit), whose own fill is on m3: \
-                 route over a block on a layer that it leaves open (Layout.leave_open)",
-            ],
         },
         NestedCase {
             pdk_env: "SKY130A",
-            m3_edge_nm: 5,
+            diff_edge_nm: 5,
             x1_box: Rect::new(-16_000, 2_000, 2_000, 16_000),
             x2_box: Rect::new(2_000, 0, 16_000, 18_000),
-            probe_problems: &[
-                "m3 at (2.005, 0.005)-(2.01, 0.01) um is over X2 (unit), whose own fill is on m3: \
-                 route over a block on a layer that it leaves open (Layout.leave_open)",
-                "m3 at (15.99, 17.99)-(15.995, 17.995) um is over X2 (unit), whose own fill is on \
-                 m3: route over a block on a layer that it leaves open (Layout.leave_open)",
-                "m3 at (-15.995, 2.005)-(-15.99, 2.01) um is over X1 (unit), whose own fill is on \
-                 m3: route over a block on a layer that it leaves open (Layout.leave_open)",
-                "m3 at (1.99, 15.99)-(1.995, 15.995) um is over X1 (unit), whose own fill is on \
-                 m3: route over a block on a layer that it leaves open (Layout.leave_open)",
-            ],
         },
     ];
     for NestedCase {
         pdk_env,
-        m3_edge_nm,
+        diff_edge_nm,
         x1_box: expected_x1,
         x2_box: expected_x2,
-        probe_problems,
     } in cases
     {
         let mut cfg = ChainConfig::new(pdk_env);
@@ -1204,16 +1189,16 @@ fn a_nested_subcells_row_reserves_its_blocks_where_the_assembled_cell_has_them()
         let chain = ChainFixture::new(&cfg);
         let asym_unit_box = Rect::new(200, 200, 18_200, 14_200);
         assert_eq!(library_bbox(&chain.unit_lib), asym_unit_box);
-        let actual_m3_edge = chain
+        let actual_diff_edge = chain
             .tech
             .pdk()
             .verification
             .as_option()
             .and_then(|v| v.fill.as_option())
-            .and_then(|f| f.layers.iter().find(|l| l.layer == "m3"))
-            .expect("m3 fill layer")
+            .and_then(|f| f.layers.iter().find(|l| l.layer == "diff"))
+            .expect("diff fill layer")
             .edge_nm;
-        assert_eq!(actual_m3_edge, m3_edge_nm, "{pdk_env}");
+        assert_eq!(actual_diff_edge, diff_edge_nm, "{pdk_env}");
 
         // X1 turned 90 in `first`.
         let first_part = part_msg("first", &[], &["X1"], &[], &["a", "mid"]);
@@ -1298,29 +1283,42 @@ fn a_nested_subcells_row_reserves_its_blocks_where_the_assembled_cell_has_them()
             .iter()
             .find(|o| o.name == "row.top")
             .expect("row.top object");
-        let boxes: BTreeMap<&str, Rect> = row_top
-            .cells
-            .iter()
-            .map(|c| (c.instance.as_str(), rect_of(c.rect.as_option())))
-            .collect();
-        for (&name, r) in &boxes {
-            let mut sides = [r.width(), r.height()];
-            sides.sort_unstable();
-            assert_eq!(sides, [14_000, 18_000], "{pdk_env}: {name} {r}");
+        // The row's bound gives the subcell's cell, whose box holds both
+        // blocks.
+        let [outer] = row_top.cells.as_slice() else {
+            panic!("{pdk_env}: {:?}", row_top.cells);
+        };
+        assert_eq!(outer.instance, "outer", "{pdk_env}");
+        let outer_box = rect_of(outer.rect.as_option());
+        for b in [expected_x1, expected_x2] {
+            assert!(outer_box.contains(&b), "{pdk_env}: {outer_box} {b}");
         }
-
-        assert_eq!(
-            boxes,
-            BTreeMap::from([("X1", expected_x1), ("X2", expected_x2)]),
-            "{pdk_env}"
-        );
 
         // Probe production `Finishing::assembled()` via `blocks_fill`: 2 inside-corner probes and
         // 4 outside-edge probes (5 nm each) around each literal inner box (`expected.grown(-ring)`)
         // pin all 4 edges of X1 and X2 as assembled by finishing (catching opaque quarter-turned
         // subcells and wrong transforms).
+        let mut probe_problems: Vec<String> = Vec::new();
+        for (b, name) in [(expected_x2, "X2"), (expected_x1, "X1")] {
+            let inner = b
+                .grown(-diff_edge_nm, -diff_edge_nm)
+                .expect("inner fill box");
+            for probe in [
+                Rect::new(inner.x0, inner.y0, inner.x0 + 5, inner.y0 + 5),
+                Rect::new(inner.x1 - 5, inner.y1 - 5, inner.x1, inner.y1),
+            ] {
+                probe_problems.push(format!(
+                    "diff at {probe} is over {name} (unit), whose own fill is on diff, which \
+                     gives way to a parent's metal only on the metals that blocks route on: \
+                     route over a block on those, or on a layer that it leaves open \
+                     (Layout.leave_open)"
+                ));
+            }
+        }
         for b in [expected_x1, expected_x2] {
-            let inner = b.grown(-m3_edge_nm, -m3_edge_nm).expect("inner fill box");
+            let inner = b
+                .grown(-diff_edge_nm, -diff_edge_nm)
+                .expect("inner fill box");
             let (cx, cy) = (inner.cx(), inner.cy());
             for probe in [
                 Rect::new(inner.x0, inner.y0, inner.x0 + 5, inner.y0 + 5),
@@ -1330,7 +1328,7 @@ fn a_nested_subcells_row_reserves_its_blocks_where_the_assembled_cell_has_them()
                 Rect::new(cx, inner.y0 - 5, cx + 5, inner.y0),
                 Rect::new(cx, inner.y1, cx + 5, inner.y1 + 5),
             ] {
-                add_block_shape(&mut probe_drawing, "m3", probe, "a");
+                add_block_shape(&mut probe_drawing, "diff", probe, "a");
             }
         }
         let (probe_res, probe_failure) = checked(&mut probe_drawing, &mut probe_inputs);
@@ -2996,8 +2994,11 @@ fn the_fill_checks_see_a_block_inside_a_subcell() {
     let sub_box = library_bbox(sub.cells.as_option().expect("subcell cells"));
     let x1 = transform_of(placement_of(&drawing, "first")).rect(&sub_box);
     assert_eq!(x1, Rect::new(-800, 1_880, 800, 3_480));
+    // A shape of the parent's over X1's fill: of diffusion, whose fill
+    // gives way to no parent's shape, as a parent's metal stands over a
+    // block's fill on m1 to m5 (proposals/fill_under_parents.md, step 2).
     let over = Rect::new(x1.x0 + 600, x1.y0 + 600, x1.x0 + 1_400, x1.y1 - 600);
-    add_block_shape(&mut drawing, "m3", over, "a");
+    add_block_shape(&mut drawing, "diff", over, "a");
 
     let (res, failure) = checked(&mut drawing, &mut inputs);
     assert!(failure.is_none(), "unexpected failure: {failure:?}");
@@ -3005,8 +3006,9 @@ fn the_fill_checks_see_a_block_inside_a_subcell() {
     assert_eq!(
         step_problems(&res, "blocks_fill"),
         &[
-            "m3 at (-0.2, 2.48)-(0.6, 2.88) um is over X1 (unit), whose own fill is on m3: route \
-             over a block on a layer that it leaves open (Layout.leave_open)",
+            "diff at (-0.2, 2.48)-(0.6, 2.88) um is over X1 (unit), whose own fill is on diff, \
+             which gives way to a parent's metal only on the metals that blocks route on: route \
+             over a block on those, or on a layer that it leaves open (Layout.leave_open)",
             "it leaves m3 open, but X1 (unit) has its own fill on m3, which what places this cell \
              could route over: leave it open in X1 too (Layout.leave_open), or not here",
             "it leaves m3 open, but X2 (unit) has its own fill on m3, which what places this cell \

@@ -7,6 +7,7 @@
 target: "rc"
 target: "two_rc"
 target: "rc_and_r"
+target: "crossed"
 
 unchecked {
   check: "electromigration"

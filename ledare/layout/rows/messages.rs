@@ -1051,16 +1051,28 @@ fn placed_message(p: &Placement) -> message::Placed {
                                 .collect()
                         })
                         .unwrap_or_default(),
+                    net_spaces: p
+                        .object_net_spaces
+                        .get(name)
+                        .map(|by| {
+                            by.iter()
+                                .map(|(layer, nm)| view::Space {
+                                    layer: layer.clone(),
+                                    nm: *nm,
+                                    ..Default::default()
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default(),
                     cells: p
                         .object_cells
                         .get(name)
                         .map(|cells| {
                             cells
                                 .iter()
-                                .map(|(instance, r, layers)| view::RowCell {
+                                .map(|(instance, r)| view::RowCell {
                                     instance: instance.clone(),
                                     rect: rect_message(r),
-                                    layers: layers.clone(),
                                     ..Default::default()
                                 })
                                 .collect()

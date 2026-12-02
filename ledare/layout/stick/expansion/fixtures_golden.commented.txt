@@ -415,6 +415,11 @@ provenance:
   native.strips.XV.h: cells_flush.stk:13:17: the support of one of `strips`'s pins of "mid", as the rows place it
   native.strips.XV.d: cells_flush.stk:13:17: the support of one of `strips`'s pins of "tail", as the rows place it
   row.strips: cells_flush.stk:13:17: the bound of `strips`, as the rows place it
+  metal.strips.XV.0: cells_flush.stk:13:17: the metal on "vss" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.1: cells_flush.stk:13:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.2: cells_flush.stk:13:17: the metal on "tail" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.3: cells_flush.stk:13:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.4: cells_flush.stk:13:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
 
 == cells_flush_below.stk
 nodes:
@@ -436,6 +441,11 @@ provenance:
   native.strips.XV.h: cells_flush_below.stk:13:17: the support of one of `strips`'s pins of "mid", as the rows place it
   native.strips.XV.d: cells_flush_below.stk:13:17: the support of one of `strips`'s pins of "tail", as the rows place it
   row.strips: cells_flush_below.stk:13:17: the bound of `strips`, as the rows place it
+  metal.strips.XV.0: cells_flush_below.stk:13:17: the metal on "vss" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.1: cells_flush_below.stk:13:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.2: cells_flush_below.stk:13:17: the metal on "tail" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.3: cells_flush_below.stk:13:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.4: cells_flush_below.stk:13:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
 
 == cells_flush_both.stk
 nodes:
@@ -463,6 +473,11 @@ provenance:
   native.strips.XV.h: cells_flush_both.stk:14:17: the support of one of `strips`'s pins of "mid", as the rows place it
   native.strips.XV.d: cells_flush_both.stk:14:17: the support of one of `strips`'s pins of "tail", as the rows place it
   row.strips: cells_flush_both.stk:14:17: the bound of `strips`, as the rows place it
+  metal.strips.XV.0: cells_flush_both.stk:14:17: the metal on "vss" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.1: cells_flush_both.stk:14:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.2: cells_flush_both.stk:14:17: the metal on "tail" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.3: cells_flush_both.stk:14:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.4: cells_flush_both.stk:14:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
 
 == cells_flush_both_open.stk
 nodes:
@@ -493,7 +508,9 @@ provenance:
   row.lone: cells_flush_both_open.stk:14:17: the bound of `lone`, as the rows place it
   metal.lone.X7.0: cells_flush_both_open.stk:14:17: the metal on "outp" of `lone`'s cells on a layer that they leave open, as the rows place it
   metal.lone.X7.1: cells_flush_both_open.stk:14:17: the metal on "outn" of `lone`'s cells on a layer that they leave open, as the rows place it
-  metal.lone.X7.2: cells_flush_both_open.stk:14:17: the metal on "inn" of `lone`'s cells on a layer that they leave open, as the rows place it
+  metal.lone.X7.2: cells_flush_both_open.stk:14:17: the metal on "inp" of `lone`'s cells on a layer that they leave open, as the rows place it
+  metal.lone.X7.3: cells_flush_both_open.stk:14:17: the metal on "inn" of `lone`'s cells on a layer that they leave open, as the rows place it
+  metal.lone.X7.4: cells_flush_both_open.stk:14:17: the metal on "inp" of `lone`'s cells on a layer that they leave open, as the rows place it
 
 == cells_flush_both_via.stk
 refused: cells_flush_both_via.stk:22:60: `down` stands over strips.XV.h, one of `strips`'s pins of "mid", as `up` does, but a via at a contact rises to one column alone, and only on the pin's own layer, m3, does each of two stand on the pin: join it to `up`, or put both on m3
@@ -501,9 +518,28 @@ refused: cells_flush_both_via.stk:22:60: `down` stands over strips.XV.h, one of 
                                                            ^^^^
 
 == cells_flush_bottom.stk
-refused: cells_flush_bottom.stk:9:17: `down` stands on one of `strips`'s pins of "tail", strips.XV.d, on its own metal, m3, which a cell of `strips` fills, and goes on from it down to its bottom edge, where the pin doesn't reach: over a cell, a parent's metal on a layer that the cell fills stands on the cell's own metal alone, as `finish` checks, so stand it on a pin that reaches the row's edge where the column goes on, or land on the pin from a layer that the cells leave open
-                down := column("tail", over = contact_set(strips, "tail"), to = "bottom"),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+nodes:
+  boundary down.bottom on m3 side BOTTOM
+  pin down@strap.tail.strips-down source strips.XV.d native_area off
+segments:
+  down/bottom-strips on m3: down.bottom up to down@strap.tail.strips-down
+accesses:
+withins:
+  left_end(strips), down, right_end(strips)/down/bottom-strips: down/bottom-strips within row.strips, by its points, labelled left_end(strips), down, right_end(strips)
+provenance:
+  down.bottom: cells_flush_bottom.stk:9:17: the end of `down` at the cell's bottom edge
+  down@strap.tail.strips-down: cells_flush_bottom.stk:16:32: the pin of `down` on one of `strips`'s pins of "tail", which it stands on on its own metal, m3
+  down/bottom-strips: cells_flush_bottom.stk:9:17: a piece of `down`
+  left_end(strips), down, right_end(strips)/down/bottom-strips: cells_flush_bottom.stk:9:17: the hold of `down` within the width of `strips`, as `columns` writes it between the band's ends
+  native.strips.XV.s: cells_flush_bottom.stk:13:17: the support of one of `strips`'s pins of "vss", as the rows place it
+  native.strips.XV.h: cells_flush_bottom.stk:13:17: the support of one of `strips`'s pins of "mid", as the rows place it
+  native.strips.XV.d: cells_flush_bottom.stk:13:17: the support of one of `strips`'s pins of "tail", as the rows place it
+  row.strips: cells_flush_bottom.stk:13:17: the bound of `strips`, as the rows place it
+  metal.strips.XV.0: cells_flush_bottom.stk:13:17: the metal on "vss" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.1: cells_flush_bottom.stk:13:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.2: cells_flush_bottom.stk:13:17: the metal on "tail" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.3: cells_flush_bottom.stk:13:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.4: cells_flush_bottom.stk:13:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
 
 == cells_flush_open.stk
 nodes:
@@ -526,7 +562,9 @@ provenance:
   row.lone: cells_flush_open.stk:13:17: the bound of `lone`, as the rows place it
   metal.lone.X7.0: cells_flush_open.stk:13:17: the metal on "outp" of `lone`'s cells on a layer that they leave open, as the rows place it
   metal.lone.X7.1: cells_flush_open.stk:13:17: the metal on "outn" of `lone`'s cells on a layer that they leave open, as the rows place it
-  metal.lone.X7.2: cells_flush_open.stk:13:17: the metal on "inn" of `lone`'s cells on a layer that they leave open, as the rows place it
+  metal.lone.X7.2: cells_flush_open.stk:13:17: the metal on "inp" of `lone`'s cells on a layer that they leave open, as the rows place it
+  metal.lone.X7.3: cells_flush_open.stk:13:17: the metal on "inn" of `lone`'s cells on a layer that they leave open, as the rows place it
+  metal.lone.X7.4: cells_flush_open.stk:13:17: the metal on "inp" of `lone`'s cells on a layer that they leave open, as the rows place it
 
 == cells_flush_pair.stk
 nodes:
@@ -564,11 +602,40 @@ provenance:
   native.strips.XU.h: cells_flush_pair.stk:14:17: the support of one of `strips`'s pins of "mid", as the rows place it
   native.strips.XU.d: cells_flush_pair.stk:14:17: the support of one of `strips`'s pins of "tail", as the rows place it
   row.strips: cells_flush_pair.stk:14:17: the bound of `strips`, as the rows place it
+  metal.strips.XS.0: cells_flush_pair.stk:14:17: the metal on "vss" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XS.1: cells_flush_pair.stk:14:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XS.2: cells_flush_pair.stk:14:17: the metal on "tail" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XS.3: cells_flush_pair.stk:14:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XS.4: cells_flush_pair.stk:14:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XU.0: cells_flush_pair.stk:14:17: the metal on "vss" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XU.1: cells_flush_pair.stk:14:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XU.2: cells_flush_pair.stk:14:17: the metal on "tail" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XU.3: cells_flush_pair.stk:14:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XU.4: cells_flush_pair.stk:14:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
 
 == cells_flush_short.stk
-refused: cells_flush_short.stk:9:17: `up` stands on one of `strips`'s pins of "mid", strips.XV.h, on its own metal, m3, which a cell of `strips` fills, and goes on from it up to its top edge, where the pin doesn't reach: over a cell, a parent's metal on a layer that the cell fills stands on the cell's own metal alone, as `finish` checks, so stand it on a pin that reaches the row's edge where the column goes on, or land on the pin from a layer that the cells leave open
-                up := column("mid", over = contact_set(strips, "mid"), to = "top"),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+nodes:
+  boundary up.top on m3 side TOP
+  pin up@strap.mid.strips-up source strips.XV.h native_area off
+segments:
+  up/strips-top on m3: up@strap.mid.strips-up up to up.top
+accesses:
+withins:
+  left_end(strips), up, right_end(strips)/up/strips-top: up/strips-top within row.strips, by its points, labelled left_end(strips), up, right_end(strips)
+provenance:
+  up.top: cells_flush_short.stk:9:17: the end of `up` at the cell's top edge
+  up@strap.mid.strips-up: cells_flush_short.stk:16:31: the pin of `up` on one of `strips`'s pins of "mid", which it stands on on its own metal, m3
+  up/strips-top: cells_flush_short.stk:9:17: a piece of `up`
+  left_end(strips), up, right_end(strips)/up/strips-top: cells_flush_short.stk:9:17: the hold of `up` within the width of `strips`, as `columns` writes it between the band's ends
+  native.strips.XV.s: cells_flush_short.stk:13:17: the support of one of `strips`'s pins of "vss", as the rows place it
+  native.strips.XV.h: cells_flush_short.stk:13:17: the support of one of `strips`'s pins of "mid", as the rows place it
+  native.strips.XV.d: cells_flush_short.stk:13:17: the support of one of `strips`'s pins of "tail", as the rows place it
+  row.strips: cells_flush_short.stk:13:17: the bound of `strips`, as the rows place it
+  metal.strips.XV.0: cells_flush_short.stk:13:17: the metal on "vss" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.1: cells_flush_short.stk:13:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.2: cells_flush_short.stk:13:17: the metal on "tail" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.3: cells_flush_short.stk:13:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.4: cells_flush_short.stk:13:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
 
 == cells_flush_top.stk
 nodes:
@@ -588,6 +655,11 @@ provenance:
   native.strips.XV.h: cells_flush_top.stk:13:17: the support of one of `strips`'s pins of "mid", as the rows place it
   native.strips.XV.d: cells_flush_top.stk:13:17: the support of one of `strips`'s pins of "tail", as the rows place it
   row.strips: cells_flush_top.stk:13:17: the bound of `strips`, as the rows place it
+  metal.strips.XV.0: cells_flush_top.stk:13:17: the metal on "vss" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.1: cells_flush_top.stk:13:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.2: cells_flush_top.stk:13:17: the metal on "tail" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.3: cells_flush_top.stk:13:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.4: cells_flush_top.stk:13:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
 
 == cells_flush_track.stk
 nodes:
@@ -604,6 +676,11 @@ provenance:
   native.strips.XV.h: cells_flush_track.stk:13:17: the support of one of `strips`'s pins of "mid", as the rows place it
   native.strips.XV.d: cells_flush_track.stk:13:17: the support of one of `strips`'s pins of "tail", as the rows place it
   row.strips: cells_flush_track.stk:13:17: the bound of `strips`, as the rows place it
+  metal.strips.XV.0: cells_flush_track.stk:13:17: the metal on "vss" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.1: cells_flush_track.stk:13:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.2: cells_flush_track.stk:13:17: the metal on "tail" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.3: cells_flush_track.stk:13:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.4: cells_flush_track.stk:13:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
 
 == cells_flush_two.stk
 refused: cells_flush_two.stk:16:56: `up` is on m3, the layer of the strap strap.vss.strips-up, so it stands on one of the pins in its brackets, on its metal, but they are 2 as placed: name the one that it stands on by a part of its set in `over`
@@ -625,6 +702,11 @@ provenance:
   native.strips.XV.h: cells_flush_unordered.stk:18:17: the support of one of `strips`'s pins of "mid", as the rows place it
   native.strips.XV.d: cells_flush_unordered.stk:18:17: the support of one of `strips`'s pins of "tail", as the rows place it
   row.strips: cells_flush_unordered.stk:18:17: the bound of `strips`, as the rows place it
+  metal.strips.XV.0: cells_flush_unordered.stk:18:17: the metal on "vss" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.1: cells_flush_unordered.stk:18:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.2: cells_flush_unordered.stk:18:17: the metal on "tail" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.3: cells_flush_unordered.stk:18:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.4: cells_flush_unordered.stk:18:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
 
 == cells_flush_wide.stk
 nodes:
@@ -644,6 +726,11 @@ provenance:
   native.strips.XV.h: cells_flush_wide.stk:13:17: the support of one of `strips`'s pins of "mid", as the rows place it
   native.strips.XV.d: cells_flush_wide.stk:13:17: the support of one of `strips`'s pins of "tail", as the rows place it
   row.strips: cells_flush_wide.stk:13:17: the bound of `strips`, as the rows place it
+  metal.strips.XV.0: cells_flush_wide.stk:13:17: the metal on "vss" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.1: cells_flush_wide.stk:13:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.2: cells_flush_wide.stk:13:17: the metal on "tail" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.3: cells_flush_wide.stk:13:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.4: cells_flush_wide.stk:13:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
 
 == cells_flush_within.stk
 nodes:
@@ -663,6 +750,11 @@ provenance:
   native.strips.XV.h: cells_flush_within.stk:13:17: the support of one of `strips`'s pins of "mid", as the rows place it
   native.strips.XV.d: cells_flush_within.stk:13:17: the support of one of `strips`'s pins of "tail", as the rows place it
   row.strips: cells_flush_within.stk:13:17: the bound of `strips`, as the rows place it
+  metal.strips.XV.0: cells_flush_within.stk:13:17: the metal on "vss" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.1: cells_flush_within.stk:13:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.2: cells_flush_within.stk:13:17: the metal on "tail" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.3: cells_flush_within.stk:13:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.4: cells_flush_within.stk:13:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
 
 == cells_half_turn_layers.stk
 refused: cells_half_turn_layers.stk:17:28: `c_up` and `c_down` are images under this half_turn, whose centre its `about` gives, but the contacts that their `over` names don't stand at each other's mirror places as the rows place them
@@ -712,10 +804,20 @@ provenance:
   native.upper.XV.h: cells_half_turn_unordered.stk:14:17: the support of one of `upper`'s pins of "mid", as the rows place it
   native.upper.XV.d: cells_half_turn_unordered.stk:14:17: the support of one of `upper`'s pins of "tail", as the rows place it
   row.upper: cells_half_turn_unordered.stk:14:17: the bound of `upper`, as the rows place it
+  metal.upper.XV.0: cells_half_turn_unordered.stk:14:17: the metal on "vss" of `upper`'s cells on a layer that they leave open, as the rows place it
+  metal.upper.XV.1: cells_half_turn_unordered.stk:14:17: the metal on "mid" of `upper`'s cells on a layer that they leave open, as the rows place it
+  metal.upper.XV.2: cells_half_turn_unordered.stk:14:17: the metal on "tail" of `upper`'s cells on a layer that they leave open, as the rows place it
+  metal.upper.XV.3: cells_half_turn_unordered.stk:14:17: the metal on "bias" of `upper`'s cells on a layer that they leave open, as the rows place it
+  metal.upper.XV.4: cells_half_turn_unordered.stk:14:17: the metal on "bias" of `upper`'s cells on a layer that they leave open, as the rows place it
   native.lower.XW.s: cells_half_turn_unordered.stk:18:17: the support of one of `lower`'s pins of "vss", as the rows place it
   native.lower.XW.h: cells_half_turn_unordered.stk:18:17: the support of one of `lower`'s pins of "mid", as the rows place it
   native.lower.XW.d: cells_half_turn_unordered.stk:18:17: the support of one of `lower`'s pins of "tail", as the rows place it
   row.lower: cells_half_turn_unordered.stk:18:17: the bound of `lower`, as the rows place it
+  metal.lower.XW.0: cells_half_turn_unordered.stk:18:17: the metal on "vss" of `lower`'s cells on a layer that they leave open, as the rows place it
+  metal.lower.XW.1: cells_half_turn_unordered.stk:18:17: the metal on "mid" of `lower`'s cells on a layer that they leave open, as the rows place it
+  metal.lower.XW.2: cells_half_turn_unordered.stk:18:17: the metal on "tail" of `lower`'s cells on a layer that they leave open, as the rows place it
+  metal.lower.XW.3: cells_half_turn_unordered.stk:18:17: the metal on "bias" of `lower`'s cells on a layer that they leave open, as the rows place it
+  metal.lower.XW.4: cells_half_turn_unordered.stk:18:17: the metal on "bias" of `lower`'s cells on a layer that they leave open, as the rows place it
 
 == cells_half_turn_unordered_refused.stk
 doesn't resolve: cells_half_turn_unordered_refused.stk:10:17: `a` is unordered against `upper`, but under half_turn `b` isn't unordered against `lower`, the band's image: a column and its image are unordered against each other's bands' images, as the correspondence carries one's order to the other
@@ -773,6 +875,11 @@ provenance:
   native.top.X5.p.0: cells_landing_straddle_wide.stk:13:17: the support of one of `top`'s pins of "bias", as the rows place it
   native.top.X5.p.1: cells_landing_straddle_wide.stk:13:17: the support of one of `top`'s pins of "bias", as the rows place it
   row.top: cells_landing_straddle_wide.stk:13:17: the bound of `top`, as the rows place it
+  metal.top.X4.0: cells_landing_straddle_wide.stk:13:17: the metal on "vss" of `top`'s cells on a layer that they leave open, as the rows place it
+  metal.top.X4.1: cells_landing_straddle_wide.stk:13:17: the metal on "vss" of `top`'s cells on a layer that they leave open, as the rows place it
+  metal.top.X5.0: cells_landing_straddle_wide.stk:13:17: the metal on "bias" of `top`'s cells on a layer that they leave open, as the rows place it
+  metal.top.X5.1: cells_landing_straddle_wide.stk:13:17: the metal on "bias" of `top`'s cells on a layer that they leave open, as the rows place it
+  metal.top.X5.2: cells_landing_straddle_wide.stk:13:17: the metal on "bias" of `top`'s cells on a layer that they leave open, as the rows place it
   native.stages.X1.vss: cells_landing_straddle_wide.stk:14:17: the support of one of `stages`'s pins of "vss", as the rows place it
   native.stages.X1.vdd: cells_landing_straddle_wide.stk:14:17: the support of one of `stages`'s pins of "vdd", as the rows place it
   native.stages.X1.a: cells_landing_straddle_wide.stk:14:17: the support of one of `stages`'s pins of "bias", as the rows place it
@@ -785,12 +892,20 @@ provenance:
   native.stages.X2.y.0: cells_landing_straddle_wide.stk:14:17: the support of one of `stages`'s pins of "tail", as the rows place it
   native.stages.X2.y.1: cells_landing_straddle_wide.stk:14:17: the support of one of `stages`'s pins of "tail", as the rows place it
   row.stages: cells_landing_straddle_wide.stk:14:17: the bound of `stages`, as the rows place it
-  metal.stages.X1.0: cells_landing_straddle_wide.stk:14:17: the metal on "bias" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X1.1: cells_landing_straddle_wide.stk:14:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X1.2: cells_landing_straddle_wide.stk:14:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X2.0: cells_landing_straddle_wide.stk:14:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X2.1: cells_landing_straddle_wide.stk:14:17: the metal on "tail" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X2.2: cells_landing_straddle_wide.stk:14:17: the metal on "tail" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.0: cells_landing_straddle_wide.stk:14:17: the metal on "vss" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.1: cells_landing_straddle_wide.stk:14:17: the metal on "vdd" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.2: cells_landing_straddle_wide.stk:14:17: the metal on "X1/n" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.3: cells_landing_straddle_wide.stk:14:17: the metal on "bias" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.4: cells_landing_straddle_wide.stk:14:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.5: cells_landing_straddle_wide.stk:14:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X6.0: cells_landing_straddle_wide.stk:14:17: the metal on "vss" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X6.1: cells_landing_straddle_wide.stk:14:17: the metal on "vss" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.0: cells_landing_straddle_wide.stk:14:17: the metal on "vss" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.1: cells_landing_straddle_wide.stk:14:17: the metal on "vdd" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.2: cells_landing_straddle_wide.stk:14:17: the metal on "X2/n" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.3: cells_landing_straddle_wide.stk:14:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.4: cells_landing_straddle_wide.stk:14:17: the metal on "tail" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.5: cells_landing_straddle_wide.stk:14:17: the metal on "tail" of `stages`'s cells on a layer that they leave open, as the rows place it
 
 == cells_layers.stk
 nodes:
@@ -894,7 +1009,9 @@ provenance:
   row.lone: cells_layers.stk:16:17: the bound of `lone`, as the rows place it
   metal.lone.X7.0: cells_layers.stk:16:17: the metal on "outp" of `lone`'s cells on a layer that they leave open, as the rows place it
   metal.lone.X7.1: cells_layers.stk:16:17: the metal on "outn" of `lone`'s cells on a layer that they leave open, as the rows place it
-  metal.lone.X7.2: cells_layers.stk:16:17: the metal on "inn" of `lone`'s cells on a layer that they leave open, as the rows place it
+  metal.lone.X7.2: cells_layers.stk:16:17: the metal on "inp" of `lone`'s cells on a layer that they leave open, as the rows place it
+  metal.lone.X7.3: cells_layers.stk:16:17: the metal on "inn" of `lone`'s cells on a layer that they leave open, as the rows place it
+  metal.lone.X7.4: cells_layers.stk:16:17: the metal on "inp" of `lone`'s cells on a layer that they leave open, as the rows place it
 
 == cells_lone_centre.stk
 nodes:
@@ -915,7 +1032,6 @@ segments:
 accesses:
 orders:
   left_of(cl, cr)/cl/t_b-top/cr/t_b-top: cl/t_b-top left of cr/t_b-top on m3, own, labelled left_of(cl, cr)
-  above(t_b, lone)/t_b.bias/cl-cr/row.lone: t_b.bias/cl-cr above row.lone on m2, own, labelled above(t_b, lone)
 correspondences:
   mirror_x(nets = {"outp": "outn"}, columns = {cl: cr}): mirror_x about lone.X7.r, lone.X7.l
     cl@t_b ~ cr@t_b
@@ -934,7 +1050,6 @@ provenance:
   t.outp/left-lone.X7.l: cells_lone_centre.stk:18:29: a piece of the wire of "outp" on `t`
   t_b.bias/cl-cr: cells_lone_centre.stk:21:38: a piece of the wire of "bias" on `t_b`
   left_of(cl, cr)/cl/t_b-top/cr/t_b-top: cells_lone_centre.stk:10:17: the order of `cl` left of `cr`, as `columns` writes them and their metal on m3 overlaps in height
-  above(t_b, lone)/t_b.bias/cl-cr/row.lone: cells_lone_centre.stk:21:25: the order of `t_b` above its own row `lone` on m2, which a cell of the row fills
   mirror_x(nets = {"outp": "outn"}, columns = {cl: cr}): cells_lone_centre.stk:26:17: the correspondence of a mirror_x
   native.lone.X7.l: cells_lone_centre.stk:14:17: the support of one of `lone`'s pins of "outp", as the rows place it
   native.lone.X7.r: cells_lone_centre.stk:14:17: the support of one of `lone`'s pins of "outn", as the rows place it
@@ -943,7 +1058,9 @@ provenance:
   row.lone: cells_lone_centre.stk:14:17: the bound of `lone`, as the rows place it
   metal.lone.X7.0: cells_lone_centre.stk:14:17: the metal on "outp" of `lone`'s cells on a layer that they leave open, as the rows place it
   metal.lone.X7.1: cells_lone_centre.stk:14:17: the metal on "outn" of `lone`'s cells on a layer that they leave open, as the rows place it
-  metal.lone.X7.2: cells_lone_centre.stk:14:17: the metal on "inn" of `lone`'s cells on a layer that they leave open, as the rows place it
+  metal.lone.X7.2: cells_lone_centre.stk:14:17: the metal on "inp" of `lone`'s cells on a layer that they leave open, as the rows place it
+  metal.lone.X7.3: cells_lone_centre.stk:14:17: the metal on "inn" of `lone`'s cells on a layer that they leave open, as the rows place it
+  metal.lone.X7.4: cells_lone_centre.stk:14:17: the metal on "inp" of `lone`'s cells on a layer that they leave open, as the rows place it
 
 == cells_lowered.stk
 nodes:
@@ -1039,12 +1156,18 @@ provenance:
   native.stages.X2.y.0: cells_lowered.stk:12:17: the support of one of `stages`'s pins of "tail", as the rows place it
   native.stages.X2.y.1: cells_lowered.stk:12:17: the support of one of `stages`'s pins of "tail", as the rows place it
   row.stages: cells_lowered.stk:12:17: the bound of `stages`, as the rows place it
-  metal.stages.X1.0: cells_lowered.stk:12:17: the metal on "bias" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X1.1: cells_lowered.stk:12:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X1.2: cells_lowered.stk:12:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X2.0: cells_lowered.stk:12:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X2.1: cells_lowered.stk:12:17: the metal on "tail" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X2.2: cells_lowered.stk:12:17: the metal on "tail" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.0: cells_lowered.stk:12:17: the metal on "vss" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.1: cells_lowered.stk:12:17: the metal on "vdd" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.2: cells_lowered.stk:12:17: the metal on "X1/n" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.3: cells_lowered.stk:12:17: the metal on "bias" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.4: cells_lowered.stk:12:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.5: cells_lowered.stk:12:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.0: cells_lowered.stk:12:17: the metal on "vss" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.1: cells_lowered.stk:12:17: the metal on "vdd" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.2: cells_lowered.stk:12:17: the metal on "X2/n" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.3: cells_lowered.stk:12:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.4: cells_lowered.stk:12:17: the metal on "tail" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.5: cells_lowered.stk:12:17: the metal on "tail" of `stages`'s cells on a layer that they leave open, as the rows place it
 
 == cells_mirror.stk
 nodes:
@@ -1121,12 +1244,18 @@ provenance:
   native.pair.XN.y.0: cells_mirror.stk:12:17: the support of one of `pair`'s pins of "outn", as the rows place it
   native.pair.XN.y.1: cells_mirror.stk:12:17: the support of one of `pair`'s pins of "outn", as the rows place it
   row.pair: cells_mirror.stk:12:17: the bound of `pair`, as the rows place it
-  metal.pair.XP.0: cells_mirror.stk:12:17: the metal on "inp" of `pair`'s cells on a layer that they leave open, as the rows place it
-  metal.pair.XP.1: cells_mirror.stk:12:17: the metal on "outp" of `pair`'s cells on a layer that they leave open, as the rows place it
-  metal.pair.XP.2: cells_mirror.stk:12:17: the metal on "outp" of `pair`'s cells on a layer that they leave open, as the rows place it
-  metal.pair.XN.0: cells_mirror.stk:12:17: the metal on "inn" of `pair`'s cells on a layer that they leave open, as the rows place it
-  metal.pair.XN.1: cells_mirror.stk:12:17: the metal on "outn" of `pair`'s cells on a layer that they leave open, as the rows place it
-  metal.pair.XN.2: cells_mirror.stk:12:17: the metal on "outn" of `pair`'s cells on a layer that they leave open, as the rows place it
+  metal.pair.XP.0: cells_mirror.stk:12:17: the metal on "vss" of `pair`'s cells on a layer that they leave open, as the rows place it
+  metal.pair.XP.1: cells_mirror.stk:12:17: the metal on "vdd" of `pair`'s cells on a layer that they leave open, as the rows place it
+  metal.pair.XP.2: cells_mirror.stk:12:17: the metal on "XP/n" of `pair`'s cells on a layer that they leave open, as the rows place it
+  metal.pair.XP.3: cells_mirror.stk:12:17: the metal on "inp" of `pair`'s cells on a layer that they leave open, as the rows place it
+  metal.pair.XP.4: cells_mirror.stk:12:17: the metal on "outp" of `pair`'s cells on a layer that they leave open, as the rows place it
+  metal.pair.XP.5: cells_mirror.stk:12:17: the metal on "outp" of `pair`'s cells on a layer that they leave open, as the rows place it
+  metal.pair.XN.0: cells_mirror.stk:12:17: the metal on "vss" of `pair`'s cells on a layer that they leave open, as the rows place it
+  metal.pair.XN.1: cells_mirror.stk:12:17: the metal on "vdd" of `pair`'s cells on a layer that they leave open, as the rows place it
+  metal.pair.XN.2: cells_mirror.stk:12:17: the metal on "XN/n" of `pair`'s cells on a layer that they leave open, as the rows place it
+  metal.pair.XN.3: cells_mirror.stk:12:17: the metal on "inn" of `pair`'s cells on a layer that they leave open, as the rows place it
+  metal.pair.XN.4: cells_mirror.stk:12:17: the metal on "outn" of `pair`'s cells on a layer that they leave open, as the rows place it
+  metal.pair.XN.5: cells_mirror.stk:12:17: the metal on "outn" of `pair`'s cells on a layer that they leave open, as the rows place it
 
 == cells_mixed_layers.stk
 nodes:
@@ -1154,6 +1283,12 @@ provenance:
   native.mixed.XV.d: cells_mixed_layers.stk:20:17: the support of one of `mixed`'s pins of "tail", as the rows place it
   row.mixed: cells_mixed_layers.stk:20:17: the bound of `mixed`, as the rows place it
   metal.mixed.XK.0: cells_mixed_layers.stk:20:17: the metal on "bias" of `mixed`'s cells on a layer that they leave open, as the rows place it
+  metal.mixed.XK.1: cells_mixed_layers.stk:20:17: the metal on "bias" of `mixed`'s cells on a layer that they leave open, as the rows place it
+  metal.mixed.XV.0: cells_mixed_layers.stk:20:17: the metal on "vss" of `mixed`'s cells on a layer that they leave open, as the rows place it
+  metal.mixed.XV.1: cells_mixed_layers.stk:20:17: the metal on "mid" of `mixed`'s cells on a layer that they leave open, as the rows place it
+  metal.mixed.XV.2: cells_mixed_layers.stk:20:17: the metal on "tail" of `mixed`'s cells on a layer that they leave open, as the rows place it
+  metal.mixed.XV.3: cells_mixed_layers.stk:20:17: the metal on "bias" of `mixed`'s cells on a layer that they leave open, as the rows place it
+  metal.mixed.XV.4: cells_mixed_layers.stk:20:17: the metal on "bias" of `mixed`'s cells on a layer that they leave open, as the rows place it
 
 == cells_most_gap_pin.stk
 nodes:
@@ -1184,9 +1319,12 @@ provenance:
   native.strips.X1.y.0: cells_most_gap_pin.stk:19:17: the support of one of `strips`'s pins of "mid", as the rows place it
   native.strips.X1.y.1: cells_most_gap_pin.stk:19:17: the support of one of `strips`'s pins of "mid", as the rows place it
   row.strips: cells_most_gap_pin.stk:19:17: the bound of `strips`, as the rows place it
-  metal.strips.X1.0: cells_most_gap_pin.stk:19:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
-  metal.strips.X1.1: cells_most_gap_pin.stk:19:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
-  metal.strips.X1.2: cells_most_gap_pin.stk:19:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.0: cells_most_gap_pin.stk:19:17: the metal on "vss" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.1: cells_most_gap_pin.stk:19:17: the metal on "vdd" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.2: cells_most_gap_pin.stk:19:17: the metal on "X1/n" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.3: cells_most_gap_pin.stk:19:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.4: cells_most_gap_pin.stk:19:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.5: cells_most_gap_pin.stk:19:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
 
 == cells_most_gap_pin_tight.stk
 nodes:
@@ -1217,9 +1355,12 @@ provenance:
   native.strips.X1.y.0: cells_most_gap_pin_tight.stk:19:17: the support of one of `strips`'s pins of "mid", as the rows place it
   native.strips.X1.y.1: cells_most_gap_pin_tight.stk:19:17: the support of one of `strips`'s pins of "mid", as the rows place it
   row.strips: cells_most_gap_pin_tight.stk:19:17: the bound of `strips`, as the rows place it
-  metal.strips.X1.0: cells_most_gap_pin_tight.stk:19:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
-  metal.strips.X1.1: cells_most_gap_pin_tight.stk:19:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
-  metal.strips.X1.2: cells_most_gap_pin_tight.stk:19:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.0: cells_most_gap_pin_tight.stk:19:17: the metal on "vss" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.1: cells_most_gap_pin_tight.stk:19:17: the metal on "vdd" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.2: cells_most_gap_pin_tight.stk:19:17: the metal on "X1/n" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.3: cells_most_gap_pin_tight.stk:19:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.4: cells_most_gap_pin_tight.stk:19:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.5: cells_most_gap_pin_tight.stk:19:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
 
 == cells_order_pin.stk
 nodes:
@@ -1247,9 +1388,12 @@ provenance:
   native.strips.X1.y.0: cells_order_pin.stk:20:17: the support of one of `strips`'s pins of "mid", as the rows place it
   native.strips.X1.y.1: cells_order_pin.stk:20:17: the support of one of `strips`'s pins of "mid", as the rows place it
   row.strips: cells_order_pin.stk:20:17: the bound of `strips`, as the rows place it
-  metal.strips.X1.0: cells_order_pin.stk:20:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
-  metal.strips.X1.1: cells_order_pin.stk:20:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
-  metal.strips.X1.2: cells_order_pin.stk:20:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.0: cells_order_pin.stk:20:17: the metal on "vss" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.1: cells_order_pin.stk:20:17: the metal on "vdd" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.2: cells_order_pin.stk:20:17: the metal on "X1/n" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.3: cells_order_pin.stk:20:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.4: cells_order_pin.stk:20:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.5: cells_order_pin.stk:20:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
 
 == cells_order_pin_shared.stk
 nodes:
@@ -1288,9 +1432,12 @@ provenance:
   native.strips.X1.y.0: cells_order_pin_shared.stk:21:17: the support of one of `strips`'s pins of "mid", as the rows place it
   native.strips.X1.y.1: cells_order_pin_shared.stk:21:17: the support of one of `strips`'s pins of "mid", as the rows place it
   row.strips: cells_order_pin_shared.stk:21:17: the bound of `strips`, as the rows place it
-  metal.strips.X1.0: cells_order_pin_shared.stk:21:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
-  metal.strips.X1.1: cells_order_pin_shared.stk:21:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
-  metal.strips.X1.2: cells_order_pin_shared.stk:21:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.0: cells_order_pin_shared.stk:21:17: the metal on "vss" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.1: cells_order_pin_shared.stk:21:17: the metal on "vdd" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.2: cells_order_pin_shared.stk:21:17: the metal on "X1/n" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.3: cells_order_pin_shared.stk:21:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.4: cells_order_pin_shared.stk:21:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.5: cells_order_pin_shared.stk:21:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
 
 == cells_order_pin_shared_reversed.stk
 nodes:
@@ -1340,6 +1487,7 @@ provenance:
   native.strips.XK.p: cells_order_pin_shared_reversed.stk:22:17: the support of one of `strips`'s pins of "bias", as the rows place it
   row.strips: cells_order_pin_shared_reversed.stk:22:17: the bound of `strips`, as the rows place it
   metal.strips.XK.0: cells_order_pin_shared_reversed.stk:22:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XK.1: cells_order_pin_shared_reversed.stk:22:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
 
 == cells_order_pin_via.stk
 nodes:
@@ -1365,9 +1513,12 @@ provenance:
   native.strips.X1.y.0: cells_order_pin_via.stk:19:17: the support of one of `strips`'s pins of "mid", as the rows place it
   native.strips.X1.y.1: cells_order_pin_via.stk:19:17: the support of one of `strips`'s pins of "mid", as the rows place it
   row.strips: cells_order_pin_via.stk:19:17: the bound of `strips`, as the rows place it
-  metal.strips.X1.0: cells_order_pin_via.stk:19:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
-  metal.strips.X1.1: cells_order_pin_via.stk:19:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
-  metal.strips.X1.2: cells_order_pin_via.stk:19:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.0: cells_order_pin_via.stk:19:17: the metal on "vss" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.1: cells_order_pin_via.stk:19:17: the metal on "vdd" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.2: cells_order_pin_via.stk:19:17: the metal on "X1/n" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.3: cells_order_pin_via.stk:19:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.4: cells_order_pin_via.stk:19:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.5: cells_order_pin_via.stk:19:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
 
 == cells_outside_ends.stk
 nodes:
@@ -1433,18 +1584,24 @@ provenance:
   native.upper.X1.y.0: cells_outside_ends.stk:14:17: the support of one of `upper`'s pins of "mid", as the rows place it
   native.upper.X1.y.1: cells_outside_ends.stk:14:17: the support of one of `upper`'s pins of "mid", as the rows place it
   row.upper: cells_outside_ends.stk:14:17: the bound of `upper`, as the rows place it
-  metal.upper.X1.0: cells_outside_ends.stk:14:17: the metal on "bias" of `upper`'s cells on a layer that they leave open, as the rows place it
-  metal.upper.X1.1: cells_outside_ends.stk:14:17: the metal on "mid" of `upper`'s cells on a layer that they leave open, as the rows place it
-  metal.upper.X1.2: cells_outside_ends.stk:14:17: the metal on "mid" of `upper`'s cells on a layer that they leave open, as the rows place it
+  metal.upper.X1.0: cells_outside_ends.stk:14:17: the metal on "vss" of `upper`'s cells on a layer that they leave open, as the rows place it
+  metal.upper.X1.1: cells_outside_ends.stk:14:17: the metal on "vdd" of `upper`'s cells on a layer that they leave open, as the rows place it
+  metal.upper.X1.2: cells_outside_ends.stk:14:17: the metal on "X1/n" of `upper`'s cells on a layer that they leave open, as the rows place it
+  metal.upper.X1.3: cells_outside_ends.stk:14:17: the metal on "bias" of `upper`'s cells on a layer that they leave open, as the rows place it
+  metal.upper.X1.4: cells_outside_ends.stk:14:17: the metal on "mid" of `upper`'s cells on a layer that they leave open, as the rows place it
+  metal.upper.X1.5: cells_outside_ends.stk:14:17: the metal on "mid" of `upper`'s cells on a layer that they leave open, as the rows place it
   native.lower.X2.vss: cells_outside_ends.stk:22:17: the support of one of `lower`'s pins of "vss", as the rows place it
   native.lower.X2.vdd: cells_outside_ends.stk:22:17: the support of one of `lower`'s pins of "vdd", as the rows place it
   native.lower.X2.a: cells_outside_ends.stk:22:17: the support of one of `lower`'s pins of "mid", as the rows place it
   native.lower.X2.y.0: cells_outside_ends.stk:22:17: the support of one of `lower`'s pins of "tail", as the rows place it
   native.lower.X2.y.1: cells_outside_ends.stk:22:17: the support of one of `lower`'s pins of "tail", as the rows place it
   row.lower: cells_outside_ends.stk:22:17: the bound of `lower`, as the rows place it
-  metal.lower.X2.0: cells_outside_ends.stk:22:17: the metal on "mid" of `lower`'s cells on a layer that they leave open, as the rows place it
-  metal.lower.X2.1: cells_outside_ends.stk:22:17: the metal on "tail" of `lower`'s cells on a layer that they leave open, as the rows place it
-  metal.lower.X2.2: cells_outside_ends.stk:22:17: the metal on "tail" of `lower`'s cells on a layer that they leave open, as the rows place it
+  metal.lower.X2.0: cells_outside_ends.stk:22:17: the metal on "vss" of `lower`'s cells on a layer that they leave open, as the rows place it
+  metal.lower.X2.1: cells_outside_ends.stk:22:17: the metal on "vdd" of `lower`'s cells on a layer that they leave open, as the rows place it
+  metal.lower.X2.2: cells_outside_ends.stk:22:17: the metal on "X2/n" of `lower`'s cells on a layer that they leave open, as the rows place it
+  metal.lower.X2.3: cells_outside_ends.stk:22:17: the metal on "mid" of `lower`'s cells on a layer that they leave open, as the rows place it
+  metal.lower.X2.4: cells_outside_ends.stk:22:17: the metal on "tail" of `lower`'s cells on a layer that they leave open, as the rows place it
+  metal.lower.X2.5: cells_outside_ends.stk:22:17: the metal on "tail" of `lower`'s cells on a layer that they leave open, as the rows place it
 
 == cells_over_lone.stk
 nodes:
@@ -1461,6 +1618,8 @@ provenance:
   up/bottom-t_vss: cells_over_lone.stk:9:17: a piece of `up`
   native.stages.X3.vss: cells_over_lone.stk:13:17: the support of one of `stages`'s pins of "vss", as the rows place it
   row.stages: cells_over_lone.stk:13:17: the bound of `stages`, as the rows place it
+  metal.stages.X3.0: cells_over_lone.stk:13:17: the metal on "vss" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X3.1: cells_over_lone.stk:13:17: the metal on "vss" of `stages`'s cells on a layer that they leave open, as the rows place it
 
 == cells_over_terminal.stk
 nodes:
@@ -1481,6 +1640,8 @@ provenance:
   t_vss.vss/stages.X3.vss-right: cells_over_terminal.stk:17:29: a piece of the wire of "vss" on `t_vss`
   native.stages.X3.vss: cells_over_terminal.stk:13:17: the support of one of `stages`'s pins of "vss", as the rows place it
   row.stages: cells_over_terminal.stk:13:17: the bound of `stages`, as the rows place it
+  metal.stages.X3.0: cells_over_terminal.stk:13:17: the metal on "vss" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X3.1: cells_over_terminal.stk:13:17: the metal on "vss" of `stages`'s cells on a layer that they leave open, as the rows place it
 
 == cells_passed.stk
 nodes:
@@ -1510,7 +1671,9 @@ provenance:
   row.lone: cells_passed.stk:12:17: the bound of `lone`, as the rows place it
   metal.lone.X7.0: cells_passed.stk:12:17: the metal on "outp" of `lone`'s cells on a layer that they leave open, as the rows place it
   metal.lone.X7.1: cells_passed.stk:12:17: the metal on "outn" of `lone`'s cells on a layer that they leave open, as the rows place it
-  metal.lone.X7.2: cells_passed.stk:12:17: the metal on "inn" of `lone`'s cells on a layer that they leave open, as the rows place it
+  metal.lone.X7.2: cells_passed.stk:12:17: the metal on "inp" of `lone`'s cells on a layer that they leave open, as the rows place it
+  metal.lone.X7.3: cells_passed.stk:12:17: the metal on "inn" of `lone`'s cells on a layer that they leave open, as the rows place it
+  metal.lone.X7.4: cells_passed.stk:12:17: the metal on "inp" of `lone`'s cells on a layer that they leave open, as the rows place it
   native.other.X9.l: cells_passed.stk:13:17: the support of one of `other`'s pins of "outp", as the rows place it
   native.other.X9.r: cells_passed.stk:13:17: the support of one of `other`'s pins of "outn", as the rows place it
   native.other.X9.p: cells_passed.stk:13:17: the support of one of `other`'s pins of "inp", as the rows place it
@@ -1518,10 +1681,13 @@ provenance:
   row.other: cells_passed.stk:13:17: the bound of `other`, as the rows place it
   metal.other.X9.0: cells_passed.stk:13:17: the metal on "outp" of `other`'s cells on a layer that they leave open, as the rows place it
   metal.other.X9.1: cells_passed.stk:13:17: the metal on "outn" of `other`'s cells on a layer that they leave open, as the rows place it
-  metal.other.X9.2: cells_passed.stk:13:17: the metal on "inn" of `other`'s cells on a layer that they leave open, as the rows place it
+  metal.other.X9.2: cells_passed.stk:13:17: the metal on "inp" of `other`'s cells on a layer that they leave open, as the rows place it
+  metal.other.X9.3: cells_passed.stk:13:17: the metal on "inn" of `other`'s cells on a layer that they leave open, as the rows place it
+  metal.other.X9.4: cells_passed.stk:13:17: the metal on "inp" of `other`'s cells on a layer that they leave open, as the rows place it
   native.axis.XT.c: cells_passed.stk:14:17: the support of one of `axis`'s pins of "bias", as the rows place it
   row.axis: cells_passed.stk:14:17: the bound of `axis`, as the rows place it
   metal.axis.XT.0: cells_passed.stk:14:17: the metal on "bias" of `axis`'s cells on a layer that they leave open, as the rows place it
+  metal.axis.XT.1: cells_passed.stk:14:17: the metal on "bias" of `axis`'s cells on a layer that they leave open, as the rows place it
 
 == cells_passed_within.stk
 nodes:
@@ -1550,7 +1716,9 @@ provenance:
   row.lone: cells_passed_within.stk:18:17: the bound of `lone`, as the rows place it
   metal.lone.X7.0: cells_passed_within.stk:18:17: the metal on "outp" of `lone`'s cells on a layer that they leave open, as the rows place it
   metal.lone.X7.1: cells_passed_within.stk:18:17: the metal on "outn" of `lone`'s cells on a layer that they leave open, as the rows place it
-  metal.lone.X7.2: cells_passed_within.stk:18:17: the metal on "inn" of `lone`'s cells on a layer that they leave open, as the rows place it
+  metal.lone.X7.2: cells_passed_within.stk:18:17: the metal on "inp" of `lone`'s cells on a layer that they leave open, as the rows place it
+  metal.lone.X7.3: cells_passed_within.stk:18:17: the metal on "inn" of `lone`'s cells on a layer that they leave open, as the rows place it
+  metal.lone.X7.4: cells_passed_within.stk:18:17: the metal on "inp" of `lone`'s cells on a layer that they leave open, as the rows place it
   native.other.X9.l: cells_passed_within.stk:19:17: the support of one of `other`'s pins of "outp", as the rows place it
   native.other.X9.r: cells_passed_within.stk:19:17: the support of one of `other`'s pins of "outn", as the rows place it
   native.other.X9.p: cells_passed_within.stk:19:17: the support of one of `other`'s pins of "inp", as the rows place it
@@ -1558,10 +1726,13 @@ provenance:
   row.other: cells_passed_within.stk:19:17: the bound of `other`, as the rows place it
   metal.other.X9.0: cells_passed_within.stk:19:17: the metal on "outp" of `other`'s cells on a layer that they leave open, as the rows place it
   metal.other.X9.1: cells_passed_within.stk:19:17: the metal on "outn" of `other`'s cells on a layer that they leave open, as the rows place it
-  metal.other.X9.2: cells_passed_within.stk:19:17: the metal on "inn" of `other`'s cells on a layer that they leave open, as the rows place it
+  metal.other.X9.2: cells_passed_within.stk:19:17: the metal on "inp" of `other`'s cells on a layer that they leave open, as the rows place it
+  metal.other.X9.3: cells_passed_within.stk:19:17: the metal on "inn" of `other`'s cells on a layer that they leave open, as the rows place it
+  metal.other.X9.4: cells_passed_within.stk:19:17: the metal on "inp" of `other`'s cells on a layer that they leave open, as the rows place it
   native.axis.XT.c: cells_passed_within.stk:20:17: the support of one of `axis`'s pins of "bias", as the rows place it
   row.axis: cells_passed_within.stk:20:17: the bound of `axis`, as the rows place it
   metal.axis.XT.0: cells_passed_within.stk:20:17: the metal on "bias" of `axis`'s cells on a layer that they leave open, as the rows place it
+  metal.axis.XT.1: cells_passed_within.stk:20:17: the metal on "bias" of `axis`'s cells on a layer that they leave open, as the rows place it
 
 == cells_pin_terminal.stk
 nodes:
@@ -1605,6 +1776,7 @@ provenance:
   native.strips.XK.p: cells_pin_terminal.stk:22:17: the support of one of `strips`'s pins of "bias", as the rows place it
   row.strips: cells_pin_terminal.stk:22:17: the bound of `strips`, as the rows place it
   metal.strips.XK.0: cells_pin_terminal.stk:22:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XK.1: cells_pin_terminal.stk:22:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
 
 == cells_pin_wide.stk
 nodes:
@@ -1646,9 +1818,12 @@ provenance:
   native.strips.X1.y.0: cells_pin_wide.stk:21:17: the support of one of `strips`'s pins of "mid", as the rows place it
   native.strips.X1.y.1: cells_pin_wide.stk:21:17: the support of one of `strips`'s pins of "mid", as the rows place it
   row.strips: cells_pin_wide.stk:21:17: the bound of `strips`, as the rows place it
-  metal.strips.X1.0: cells_pin_wide.stk:21:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
-  metal.strips.X1.1: cells_pin_wide.stk:21:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
-  metal.strips.X1.2: cells_pin_wide.stk:21:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.0: cells_pin_wide.stk:21:17: the metal on "vss" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.1: cells_pin_wide.stk:21:17: the metal on "vdd" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.2: cells_pin_wide.stk:21:17: the metal on "X1/n" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.3: cells_pin_wide.stk:21:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.4: cells_pin_wide.stk:21:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.5: cells_pin_wide.stk:21:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
 
 == cells_pin_wide_gap.stk
 nodes:
@@ -1693,9 +1868,12 @@ provenance:
   native.strips.X1.y.0: cells_pin_wide_gap.stk:20:17: the support of one of `strips`'s pins of "mid", as the rows place it
   native.strips.X1.y.1: cells_pin_wide_gap.stk:20:17: the support of one of `strips`'s pins of "mid", as the rows place it
   row.strips: cells_pin_wide_gap.stk:20:17: the bound of `strips`, as the rows place it
-  metal.strips.X1.0: cells_pin_wide_gap.stk:20:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
-  metal.strips.X1.1: cells_pin_wide_gap.stk:20:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
-  metal.strips.X1.2: cells_pin_wide_gap.stk:20:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.0: cells_pin_wide_gap.stk:20:17: the metal on "vss" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.1: cells_pin_wide_gap.stk:20:17: the metal on "vdd" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.2: cells_pin_wide_gap.stk:20:17: the metal on "X1/n" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.3: cells_pin_wide_gap.stk:20:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.4: cells_pin_wide_gap.stk:20:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X1.5: cells_pin_wide_gap.stk:20:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
 
 == cells_rail_alone.stk
 refused: cells_rail_alone.stk:14:57: the wire of "vss" on `t_vss` takes one of `stages`'s pins of "vss", a cell's rail pin, alone, on its own metal, m1, so it continues the rail nowhere: a wire that continues a rail runs on from it to a column or to an edge in its `to`
@@ -1766,12 +1944,18 @@ provenance:
   native.stages.X2.y.0: cells_rail_pin_columns.stk:15:17: the support of one of `stages`'s pins of "tail", as the rows place it
   native.stages.X2.y.1: cells_rail_pin_columns.stk:15:17: the support of one of `stages`'s pins of "tail", as the rows place it
   row.stages: cells_rail_pin_columns.stk:15:17: the bound of `stages`, as the rows place it
-  metal.stages.X1.0: cells_rail_pin_columns.stk:15:17: the metal on "bias" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X1.1: cells_rail_pin_columns.stk:15:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X1.2: cells_rail_pin_columns.stk:15:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X2.0: cells_rail_pin_columns.stk:15:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X2.1: cells_rail_pin_columns.stk:15:17: the metal on "tail" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X2.2: cells_rail_pin_columns.stk:15:17: the metal on "tail" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.0: cells_rail_pin_columns.stk:15:17: the metal on "vss" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.1: cells_rail_pin_columns.stk:15:17: the metal on "vdd" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.2: cells_rail_pin_columns.stk:15:17: the metal on "X1/n" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.3: cells_rail_pin_columns.stk:15:17: the metal on "bias" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.4: cells_rail_pin_columns.stk:15:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.5: cells_rail_pin_columns.stk:15:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.0: cells_rail_pin_columns.stk:15:17: the metal on "vss" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.1: cells_rail_pin_columns.stk:15:17: the metal on "vdd" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.2: cells_rail_pin_columns.stk:15:17: the metal on "X2/n" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.3: cells_rail_pin_columns.stk:15:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.4: cells_rail_pin_columns.stk:15:17: the metal on "tail" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.5: cells_rail_pin_columns.stk:15:17: the metal on "tail" of `stages`'s cells on a layer that they leave open, as the rows place it
 
 == cells_rails.stk
 nodes:
@@ -1853,12 +2037,18 @@ provenance:
   native.stages.X2.y.0: cells_rails.stk:13:17: the support of one of `stages`'s pins of "tail", as the rows place it
   native.stages.X2.y.1: cells_rails.stk:13:17: the support of one of `stages`'s pins of "tail", as the rows place it
   row.stages: cells_rails.stk:13:17: the bound of `stages`, as the rows place it
-  metal.stages.X1.0: cells_rails.stk:13:17: the metal on "bias" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X1.1: cells_rails.stk:13:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X1.2: cells_rails.stk:13:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X2.0: cells_rails.stk:13:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X2.1: cells_rails.stk:13:17: the metal on "tail" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X2.2: cells_rails.stk:13:17: the metal on "tail" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.0: cells_rails.stk:13:17: the metal on "vss" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.1: cells_rails.stk:13:17: the metal on "vdd" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.2: cells_rails.stk:13:17: the metal on "X1/n" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.3: cells_rails.stk:13:17: the metal on "bias" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.4: cells_rails.stk:13:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.5: cells_rails.stk:13:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.0: cells_rails.stk:13:17: the metal on "vss" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.1: cells_rails.stk:13:17: the metal on "vdd" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.2: cells_rails.stk:13:17: the metal on "X2/n" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.3: cells_rails.stk:13:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.4: cells_rails.stk:13:17: the metal on "tail" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.5: cells_rails.stk:13:17: the metal on "tail" of `stages`'s cells on a layer that they leave open, as the rows place it
 
 == cells_reserved.stk
 nodes:
@@ -1869,18 +2059,18 @@ nodes:
 segments:
   t_bias.bias/wide.X5.p.0-wide.X5.p.1 on m3: t_bias.bias/wide.X5.p.0.via right to t_bias.bias/wide.X5.p.1.via
 accesses:
-orders:
-  above(t_bias, wide)/t_bias.bias/wide.X5.p.0-wide.X5.p.1/row.wide: t_bias.bias/wide.X5.p.0-wide.X5.p.1 above row.wide on m3, own, labelled above(t_bias, wide)
 provenance:
   wide.X5.p.0: cells_reserved.stk:14:59: one of `wide`'s pins of "bias"
   t_bias.bias/wide.X5.p.0.via: cells_reserved.stk:14:59: the via of the wire of "bias" on `t_bias` on one of `wide`'s pins of "bias"
   wide.X5.p.1: cells_reserved.stk:14:59: one of `wide`'s pins of "bias"
   t_bias.bias/wide.X5.p.1.via: cells_reserved.stk:14:59: the via of the wire of "bias" on `t_bias` on one of `wide`'s pins of "bias"
   t_bias.bias/wide.X5.p.0-wide.X5.p.1: cells_reserved.stk:14:46: a piece of the wire of "bias" on `t_bias`
-  above(t_bias, wide)/t_bias.bias/wide.X5.p.0-wide.X5.p.1/row.wide: cells_reserved.stk:14:30: the order of `t_bias` above its own row `wide` on m3, which a cell of the row fills
   native.wide.X5.p.0: cells_reserved.stk:12:17: the support of one of `wide`'s pins of "bias", as the rows place it
   native.wide.X5.p.1: cells_reserved.stk:12:17: the support of one of `wide`'s pins of "bias", as the rows place it
   row.wide: cells_reserved.stk:12:17: the bound of `wide`, as the rows place it
+  metal.wide.X5.0: cells_reserved.stk:12:17: the metal on "bias" of `wide`'s cells on a layer that they leave open, as the rows place it
+  metal.wide.X5.1: cells_reserved.stk:12:17: the metal on "bias" of `wide`'s cells on a layer that they leave open, as the rows place it
+  metal.wide.X5.2: cells_reserved.stk:12:17: the metal on "bias" of `wide`'s cells on a layer that they leave open, as the rows place it
 
 == cells_statements.stk
 nodes:
@@ -1905,7 +2095,6 @@ exports:
   vdd at t_vdd.vdd/left-stages.X1.vdd, its whole straight run
   vss at ground/left_end-left, with ground.left_end, ground/right_end-right
 orders:
-  above(t_vdd, stages)/t_vdd.vdd/left-stages.X1.vdd/row.stages: t_vdd.vdd/left-stages.X1.vdd above row.stages on m2, own, labelled above(t_vdd, stages)
   above(t_vdd, ground)/t_vdd.vdd/left-stages.X1.vdd/row.ground: t_vdd.vdd/left-stages.X1.vdd above row.ground, own, labelled above(t_vdd, ground)
 passes through:
   bias: stages.X1.a
@@ -1928,7 +2117,6 @@ provenance:
   t_vdd.vdd/stages.X2.vdd-right: cells_statements.stk:16:29: a piece of the wire of "vdd" on `t_vdd`
   ground/left_end-left: cells_statements.stk:25:17: `ground`'s metal taken on beyond its left end
   ground/right_end-right: cells_statements.stk:25:17: `ground`'s metal taken on beyond its right end
-  above(t_vdd, stages)/t_vdd.vdd/left-stages.X1.vdd/row.stages: cells_statements.stk:15:25: the order of `t_vdd` above its own row `stages` on m2, which a cell of the row fills
   above(t_vdd, ground)/t_vdd.vdd/left-stages.X1.vdd/row.ground: cells_statements.stk:15:25: the order of `t_vdd` above `ground`, the nearest band below its row `stages`
   native.stages.X1.vss: cells_statements.stk:12:17: the support of one of `stages`'s pins of "vss", as the rows place it
   native.stages.X1.vdd: cells_statements.stk:12:17: the support of one of `stages`'s pins of "vdd", as the rows place it
@@ -1941,12 +2129,18 @@ provenance:
   native.stages.X2.y.0: cells_statements.stk:12:17: the support of one of `stages`'s pins of "tail", as the rows place it
   native.stages.X2.y.1: cells_statements.stk:12:17: the support of one of `stages`'s pins of "tail", as the rows place it
   row.stages: cells_statements.stk:12:17: the bound of `stages`, as the rows place it
-  metal.stages.X1.0: cells_statements.stk:12:17: the metal on "bias" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X1.1: cells_statements.stk:12:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X1.2: cells_statements.stk:12:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X2.0: cells_statements.stk:12:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X2.1: cells_statements.stk:12:17: the metal on "tail" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X2.2: cells_statements.stk:12:17: the metal on "tail" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.0: cells_statements.stk:12:17: the metal on "vss" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.1: cells_statements.stk:12:17: the metal on "vdd" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.2: cells_statements.stk:12:17: the metal on "X1/n" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.3: cells_statements.stk:12:17: the metal on "bias" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.4: cells_statements.stk:12:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.5: cells_statements.stk:12:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.0: cells_statements.stk:12:17: the metal on "vss" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.1: cells_statements.stk:12:17: the metal on "vdd" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.2: cells_statements.stk:12:17: the metal on "X2/n" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.3: cells_statements.stk:12:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.4: cells_statements.stk:12:17: the metal on "tail" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.5: cells_statements.stk:12:17: the metal on "tail" of `stages`'s cells on a layer that they leave open, as the rows place it
   native.ground.rail: cells_statements.stk:25:17: the rail of `ground`, as the rows place it
   row.ground: cells_statements.stk:25:17: the bound of `ground`, as the rows place it
   metal.ground.vss: cells_statements.stk:25:17: the metal on "vss" of `ground`, as the rows place it
@@ -1988,9 +2182,14 @@ provenance:
   native.stages.X1.y.1: cells_through.stk:12:17: the support of one of `stages`'s pins of "mid", as the rows place it
   native.stages.X3.vss: cells_through.stk:12:17: the support of one of `stages`'s pins of "vss", as the rows place it
   row.stages: cells_through.stk:12:17: the bound of `stages`, as the rows place it
-  metal.stages.X1.0: cells_through.stk:12:17: the metal on "bias" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X1.1: cells_through.stk:12:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X1.2: cells_through.stk:12:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.0: cells_through.stk:12:17: the metal on "vss" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.1: cells_through.stk:12:17: the metal on "vdd" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.2: cells_through.stk:12:17: the metal on "X1/n" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.3: cells_through.stk:12:17: the metal on "bias" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.4: cells_through.stk:12:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.5: cells_through.stk:12:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X3.0: cells_through.stk:12:17: the metal on "vss" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X3.1: cells_through.stk:12:17: the metal on "vss" of `stages`'s cells on a layer that they leave open, as the rows place it
 
 == cells_tracks.stk
 nodes:
@@ -2028,7 +2227,6 @@ exports:
 orders:
   above(t_mid, t_tail)/t_mid.mid/stages.X1.y.0-stages.X1.y.1/t_tail.tail/stages.X2.y.0-stages.X2.y.1: t_mid.mid/stages.X1.y.0-stages.X1.y.1 above t_tail.tail/stages.X2.y.0-stages.X2.y.1 on m4, own, labelled above(t_mid, t_tail)
   left_of(pair, mid_col)/row.pair/mid_col/t_mid-top: row.pair left of mid_col/t_mid-top, own, labelled left_of(pair, mid_col)
-  above(t_vdd, stages)/t_vdd.vdd/left-stages.X1.vdd/row.stages: t_vdd.vdd/left-stages.X1.vdd above row.stages on m2, own, labelled above(t_vdd, stages)
   above(pair, t_vdd)/row.pair/t_vdd.vdd/left-stages.X1.vdd: row.pair above t_vdd.vdd/left-stages.X1.vdd, own, labelled above(pair, t_vdd)
   above(t_vdd, ground)/t_vdd.vdd/left-stages.X1.vdd/row.ground: t_vdd.vdd/left-stages.X1.vdd above row.ground, own, labelled above(t_vdd, ground)
   above(pair, t_mid)/row.pair/t_mid.mid/stages.X1.y.0-stages.X1.y.1: row.pair above t_mid.mid/stages.X1.y.0-stages.X1.y.1, own, labelled above(pair, t_mid)
@@ -2064,7 +2262,6 @@ provenance:
   t_tail.tail/stages.X2.y.1-right: cells_tracks.stk:22:29: a piece of the wire of "tail" on `t_tail`
   above(t_mid, t_tail)/t_mid.mid/stages.X1.y.0-stages.X1.y.1/t_tail.tail/stages.X2.y.0-stages.X2.y.1: cells_tracks.stk:21:25: the order of `t_mid` above `t_tail`, as the frame's lines write them and both have wires on m4
   left_of(pair, mid_col)/row.pair/mid_col/t_mid-top: cells_tracks.stk:10:17: the order of `mid_col` right of the right end of `pair`, as `columns` writes them
-  above(t_vdd, stages)/t_vdd.vdd/left-stages.X1.vdd/row.stages: cells_tracks.stk:17:25: the order of `t_vdd` above its own row `stages` on m2, which a cell of the row fills
   above(pair, t_vdd)/row.pair/t_vdd.vdd/left-stages.X1.vdd: cells_tracks.stk:17:25: the order of `t_vdd` below `pair`, the nearest band above its row `stages`
   above(t_vdd, ground)/t_vdd.vdd/left-stages.X1.vdd/row.ground: cells_tracks.stk:17:25: the order of `t_vdd` above `ground`, the nearest band below its row `stages`
   above(pair, t_mid)/row.pair/t_mid.mid/stages.X1.y.0-stages.X1.y.1: cells_tracks.stk:18:25: the order of `t_mid` below `pair`, the nearest band above its row `stages`
@@ -2095,12 +2292,18 @@ provenance:
   native.stages.X2.y.0: cells_tracks.stk:14:17: the support of one of `stages`'s pins of "tail", as the rows place it
   native.stages.X2.y.1: cells_tracks.stk:14:17: the support of one of `stages`'s pins of "tail", as the rows place it
   row.stages: cells_tracks.stk:14:17: the bound of `stages`, as the rows place it
-  metal.stages.X1.0: cells_tracks.stk:14:17: the metal on "bias" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X1.1: cells_tracks.stk:14:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X1.2: cells_tracks.stk:14:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X2.0: cells_tracks.stk:14:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X2.1: cells_tracks.stk:14:17: the metal on "tail" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X2.2: cells_tracks.stk:14:17: the metal on "tail" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.0: cells_tracks.stk:14:17: the metal on "vss" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.1: cells_tracks.stk:14:17: the metal on "vdd" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.2: cells_tracks.stk:14:17: the metal on "X1/n" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.3: cells_tracks.stk:14:17: the metal on "bias" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.4: cells_tracks.stk:14:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X1.5: cells_tracks.stk:14:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.0: cells_tracks.stk:14:17: the metal on "vss" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.1: cells_tracks.stk:14:17: the metal on "vdd" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.2: cells_tracks.stk:14:17: the metal on "X2/n" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.3: cells_tracks.stk:14:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.4: cells_tracks.stk:14:17: the metal on "tail" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.5: cells_tracks.stk:14:17: the metal on "tail" of `stages`'s cells on a layer that they leave open, as the rows place it
   native.ground.rail: cells_tracks.stk:32:17: the rail of `ground`, as the rows place it
   row.ground: cells_tracks.stk:32:17: the bound of `ground`, as the rows place it
   metal.ground.vss: cells_tracks.stk:32:17: the metal on "vss" of `ground`, as the rows place it
@@ -2134,6 +2337,7 @@ provenance:
   row.lone: cells_turned.stk:12:17: the bound of `lone`, as the rows place it
   metal.lone.X8.0: cells_turned.stk:12:17: the metal on "inp" of `lone`'s cells on a layer that they leave open, as the rows place it
   metal.lone.X8.1: cells_turned.stk:12:17: the metal on "inn" of `lone`'s cells on a layer that they leave open, as the rows place it
+  metal.lone.X8.2: cells_turned.stk:12:17: the metal on "inp" of `lone`'s cells on a layer that they leave open, as the rows place it
 
 == cells_turned_centre.stk
 refused: cells_turned_centre.stk:27:17: this mirror_x pairs points but has no centre, which two contacts that stand at each other's mirror places give, of sets that are each other's images, where the graph takes both: its points hold none, nor its frame's rows' halves
@@ -2187,7 +2391,9 @@ provenance:
   row.strips: cells_twin_columns.stk:21:17: the bound of `strips`, as the rows place it
   metal.strips.X7.0: cells_twin_columns.stk:21:17: the metal on "outp" of `strips`'s cells on a layer that they leave open, as the rows place it
   metal.strips.X7.1: cells_twin_columns.stk:21:17: the metal on "outn" of `strips`'s cells on a layer that they leave open, as the rows place it
-  metal.strips.X7.2: cells_twin_columns.stk:21:17: the metal on "inn" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X7.2: cells_twin_columns.stk:21:17: the metal on "inp" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X7.3: cells_twin_columns.stk:21:17: the metal on "inn" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X7.4: cells_twin_columns.stk:21:17: the metal on "inp" of `strips`'s cells on a layer that they leave open, as the rows place it
 
 == cells_twin_columns_mirrored.stk
 refused: cells_twin_columns_mirrored.stk:16:17: `col_l` is written left of `col_r` in `columns`, but each stands on a pin of a cell alone, whose terminals the cell places the other way: `col_l`'s right of `col_r`'s, across x; write the two in the order that the cell places them
@@ -2246,7 +2452,9 @@ provenance:
   row.strips: cells_twin_columns_turned.stk:21:17: the bound of `strips`, as the rows place it
   metal.strips.X7.0: cells_twin_columns_turned.stk:21:17: the metal on "outp" of `strips`'s cells on a layer that they leave open, as the rows place it
   metal.strips.X7.1: cells_twin_columns_turned.stk:21:17: the metal on "outn" of `strips`'s cells on a layer that they leave open, as the rows place it
-  metal.strips.X7.2: cells_twin_columns_turned.stk:21:17: the metal on "inn" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X7.2: cells_twin_columns_turned.stk:21:17: the metal on "inp" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X7.3: cells_twin_columns_turned.stk:21:17: the metal on "inn" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X7.4: cells_twin_columns_turned.stk:21:17: the metal on "inp" of `strips`'s cells on a layer that they leave open, as the rows place it
 
 == cells_twin_mixed.stk
 nodes:
@@ -2302,7 +2510,9 @@ provenance:
   row.strips: cells_twin_mixed.stk:22:17: the bound of `strips`, as the rows place it
   metal.strips.X7.0: cells_twin_mixed.stk:22:17: the metal on "outp" of `strips`'s cells on a layer that they leave open, as the rows place it
   metal.strips.X7.1: cells_twin_mixed.stk:22:17: the metal on "outn" of `strips`'s cells on a layer that they leave open, as the rows place it
-  metal.strips.X7.2: cells_twin_mixed.stk:22:17: the metal on "inn" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X7.2: cells_twin_mixed.stk:22:17: the metal on "inp" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X7.3: cells_twin_mixed.stk:22:17: the metal on "inn" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.X7.4: cells_twin_mixed.stk:22:17: the metal on "inp" of `strips`'s cells on a layer that they leave open, as the rows place it
 
 == cells_unordered_across.stk
 nodes:
@@ -2321,9 +2531,13 @@ provenance:
   native.planks.XK.p: cells_unordered_across.stk:25:17: the support of one of `planks`'s pins of "bias", as the rows place it
   row.planks: cells_unordered_across.stk:25:17: the bound of `planks`, as the rows place it
   metal.planks.XK.0: cells_unordered_across.stk:25:17: the metal on "bias" of `planks`'s cells on a layer that they leave open, as the rows place it
+  metal.planks.XK.1: cells_unordered_across.stk:25:17: the metal on "bias" of `planks`'s cells on a layer that they leave open, as the rows place it
   native.wide.X5.p.0: cells_unordered_across.stk:26:17: the support of one of `wide`'s pins of "bias", as the rows place it
   native.wide.X5.p.1: cells_unordered_across.stk:26:17: the support of one of `wide`'s pins of "bias", as the rows place it
   row.wide: cells_unordered_across.stk:26:17: the bound of `wide`, as the rows place it
+  metal.wide.X5.0: cells_unordered_across.stk:26:17: the metal on "bias" of `wide`'s cells on a layer that they leave open, as the rows place it
+  metal.wide.X5.1: cells_unordered_across.stk:26:17: the metal on "bias" of `wide`'s cells on a layer that they leave open, as the rows place it
+  metal.wide.X5.2: cells_unordered_across.stk:26:17: the metal on "bias" of `wide`'s cells on a layer that they leave open, as the rows place it
 
 == cells_unordered_beside.stk
 nodes:
@@ -2350,9 +2564,13 @@ provenance:
   native.planks.XK.p: cells_unordered_beside.stk:20:17: the support of one of `planks`'s pins of "bias", as the rows place it
   row.planks: cells_unordered_beside.stk:20:17: the bound of `planks`, as the rows place it
   metal.planks.XK.0: cells_unordered_beside.stk:20:17: the metal on "bias" of `planks`'s cells on a layer that they leave open, as the rows place it
+  metal.planks.XK.1: cells_unordered_beside.stk:20:17: the metal on "bias" of `planks`'s cells on a layer that they leave open, as the rows place it
   native.wide.X5.p.0: cells_unordered_beside.stk:24:17: the support of one of `wide`'s pins of "bias", as the rows place it
   native.wide.X5.p.1: cells_unordered_beside.stk:24:17: the support of one of `wide`'s pins of "bias", as the rows place it
   row.wide: cells_unordered_beside.stk:24:17: the bound of `wide`, as the rows place it
+  metal.wide.X5.0: cells_unordered_beside.stk:24:17: the metal on "bias" of `wide`'s cells on a layer that they leave open, as the rows place it
+  metal.wide.X5.1: cells_unordered_beside.stk:24:17: the metal on "bias" of `wide`'s cells on a layer that they leave open, as the rows place it
+  metal.wide.X5.2: cells_unordered_beside.stk:24:17: the metal on "bias" of `wide`'s cells on a layer that they leave open, as the rows place it
 
 == cells_unordered_filled.stk
 nodes:
@@ -2370,6 +2588,9 @@ provenance:
   native.wide.X5.p.0: cells_unordered_filled.stk:13:17: the support of one of `wide`'s pins of "bias", as the rows place it
   native.wide.X5.p.1: cells_unordered_filled.stk:13:17: the support of one of `wide`'s pins of "bias", as the rows place it
   row.wide: cells_unordered_filled.stk:13:17: the bound of `wide`, as the rows place it
+  metal.wide.X5.0: cells_unordered_filled.stk:13:17: the metal on "bias" of `wide`'s cells on a layer that they leave open, as the rows place it
+  metal.wide.X5.1: cells_unordered_filled.stk:13:17: the metal on "bias" of `wide`'s cells on a layer that they leave open, as the rows place it
+  metal.wide.X5.2: cells_unordered_filled.stk:13:17: the metal on "bias" of `wide`'s cells on a layer that they leave open, as the rows place it
 
 == cells_unordered_open.stk
 nodes:
@@ -2392,6 +2613,8 @@ provenance:
   t_vss.vss/vss_left-plugs.X3.vss: cells_unordered_open.stk:16:40: a piece of the wire of "vss" on `t_vss`
   native.plugs.X3.vss: cells_unordered_open.stk:13:17: the support of one of `plugs`'s pins of "vss", as the rows place it
   row.plugs: cells_unordered_open.stk:13:17: the bound of `plugs`, as the rows place it
+  metal.plugs.X3.0: cells_unordered_open.stk:13:17: the metal on "vss" of `plugs`'s cells on a layer that they leave open, as the rows place it
+  metal.plugs.X3.1: cells_unordered_open.stk:13:17: the metal on "vss" of `plugs`'s cells on a layer that they leave open, as the rows place it
 
 == cells_unordered_over.stk
 nodes:
@@ -2457,11 +2680,30 @@ provenance:
   native.wide.X5.p.0: cells_unordered_over.stk:21:17: the support of one of `wide`'s pins of "bias", as the rows place it
   native.wide.X5.p.1: cells_unordered_over.stk:21:17: the support of one of `wide`'s pins of "bias", as the rows place it
   row.wide: cells_unordered_over.stk:21:17: the bound of `wide`, as the rows place it
+  metal.wide.X5.0: cells_unordered_over.stk:21:17: the metal on "bias" of `wide`'s cells on a layer that they leave open, as the rows place it
+  metal.wide.X5.1: cells_unordered_over.stk:21:17: the metal on "bias" of `wide`'s cells on a layer that they leave open, as the rows place it
+  metal.wide.X5.2: cells_unordered_over.stk:21:17: the metal on "bias" of `wide`'s cells on a layer that they leave open, as the rows place it
 
 == cells_unordered_short.stk
-refused: cells_unordered_short.stk:9:17: `up` stands on one of `strips`'s pins of "mid", strips.XV.h, on its own metal, m3, which a cell of `strips` fills, and goes on from it up to its top edge, where the pin doesn't reach: over a cell, a parent's metal on a layer that the cell fills stands on the cell's own metal alone, as `finish` checks, so stand it on a pin that reaches the row's edge where the column goes on, or land on the pin from a layer that the cells leave open
-                up := column(
-                ^^^^^^^^^^^^^
+nodes:
+  boundary up.top on m3 side TOP
+  pin up@strap.mid.strips-up source strips.XV.h native_area off
+segments:
+  up/strips-top on m3: up@strap.mid.strips-up up to up.top
+accesses:
+provenance:
+  up.top: cells_unordered_short.stk:9:17: the end of `up` at the cell's top edge
+  up@strap.mid.strips-up: cells_unordered_short.stk:21:31: the pin of `up` on one of `strips`'s pins of "mid", which it stands on on its own metal, m3
+  up/strips-top: cells_unordered_short.stk:9:17: a piece of `up`
+  native.strips.XV.s: cells_unordered_short.stk:18:17: the support of one of `strips`'s pins of "vss", as the rows place it
+  native.strips.XV.h: cells_unordered_short.stk:18:17: the support of one of `strips`'s pins of "mid", as the rows place it
+  native.strips.XV.d: cells_unordered_short.stk:18:17: the support of one of `strips`'s pins of "tail", as the rows place it
+  row.strips: cells_unordered_short.stk:18:17: the bound of `strips`, as the rows place it
+  metal.strips.XV.0: cells_unordered_short.stk:18:17: the metal on "vss" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.1: cells_unordered_short.stk:18:17: the metal on "mid" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.2: cells_unordered_short.stk:18:17: the metal on "tail" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.3: cells_unordered_short.stk:18:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
+  metal.strips.XV.4: cells_unordered_short.stk:18:17: the metal on "bias" of `strips`'s cells on a layer that they leave open, as the rows place it
 
 == cells_upright.stk
 nodes:
@@ -2494,9 +2736,12 @@ provenance:
   native.stages.X2.y.0: cells_upright.stk:13:17: the support of one of `stages`'s pins of "tail", as the rows place it
   native.stages.X2.y.1: cells_upright.stk:13:17: the support of one of `stages`'s pins of "tail", as the rows place it
   row.stages: cells_upright.stk:13:17: the bound of `stages`, as the rows place it
-  metal.stages.X2.0: cells_upright.stk:13:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X2.1: cells_upright.stk:13:17: the metal on "tail" of `stages`'s cells on a layer that they leave open, as the rows place it
-  metal.stages.X2.2: cells_upright.stk:13:17: the metal on "tail" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.0: cells_upright.stk:13:17: the metal on "vss" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.1: cells_upright.stk:13:17: the metal on "vdd" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.2: cells_upright.stk:13:17: the metal on "X2/n" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.3: cells_upright.stk:13:17: the metal on "mid" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.4: cells_upright.stk:13:17: the metal on "tail" of `stages`'s cells on a layer that they leave open, as the rows place it
+  metal.stages.X2.5: cells_upright.stk:13:17: the metal on "tail" of `stages`'s cells on a layer that they leave open, as the rows place it
 
 == cells_upright_alone.stk
 refused: cells_upright_alone.stk:9:17: `up` stands on one of `stages`'s pins of "vss", a cell's rail pin that stands upright, alone, on its own metal, m1, so it continues the rail nowhere: a column that continues a rail runs on from it to a line above or below it or to an edge in its `to`
@@ -2545,18 +2790,24 @@ provenance:
   native.upper.X1.y.0: cells_upright_between.stk:13:17: the support of one of `upper`'s pins of "mid", as the rows place it
   native.upper.X1.y.1: cells_upright_between.stk:13:17: the support of one of `upper`'s pins of "mid", as the rows place it
   row.upper: cells_upright_between.stk:13:17: the bound of `upper`, as the rows place it
-  metal.upper.X1.0: cells_upright_between.stk:13:17: the metal on "bias" of `upper`'s cells on a layer that they leave open, as the rows place it
-  metal.upper.X1.1: cells_upright_between.stk:13:17: the metal on "mid" of `upper`'s cells on a layer that they leave open, as the rows place it
-  metal.upper.X1.2: cells_upright_between.stk:13:17: the metal on "mid" of `upper`'s cells on a layer that they leave open, as the rows place it
+  metal.upper.X1.0: cells_upright_between.stk:13:17: the metal on "vss" of `upper`'s cells on a layer that they leave open, as the rows place it
+  metal.upper.X1.1: cells_upright_between.stk:13:17: the metal on "vdd" of `upper`'s cells on a layer that they leave open, as the rows place it
+  metal.upper.X1.2: cells_upright_between.stk:13:17: the metal on "X1/n" of `upper`'s cells on a layer that they leave open, as the rows place it
+  metal.upper.X1.3: cells_upright_between.stk:13:17: the metal on "bias" of `upper`'s cells on a layer that they leave open, as the rows place it
+  metal.upper.X1.4: cells_upright_between.stk:13:17: the metal on "mid" of `upper`'s cells on a layer that they leave open, as the rows place it
+  metal.upper.X1.5: cells_upright_between.stk:13:17: the metal on "mid" of `upper`'s cells on a layer that they leave open, as the rows place it
   native.lower.X2.vss: cells_upright_between.stk:14:17: the support of one of `lower`'s pins of "vss", as the rows place it
   native.lower.X2.vdd: cells_upright_between.stk:14:17: the support of one of `lower`'s pins of "vdd", as the rows place it
   native.lower.X2.a: cells_upright_between.stk:14:17: the support of one of `lower`'s pins of "mid", as the rows place it
   native.lower.X2.y.0: cells_upright_between.stk:14:17: the support of one of `lower`'s pins of "tail", as the rows place it
   native.lower.X2.y.1: cells_upright_between.stk:14:17: the support of one of `lower`'s pins of "tail", as the rows place it
   row.lower: cells_upright_between.stk:14:17: the bound of `lower`, as the rows place it
-  metal.lower.X2.0: cells_upright_between.stk:14:17: the metal on "mid" of `lower`'s cells on a layer that they leave open, as the rows place it
-  metal.lower.X2.1: cells_upright_between.stk:14:17: the metal on "tail" of `lower`'s cells on a layer that they leave open, as the rows place it
-  metal.lower.X2.2: cells_upright_between.stk:14:17: the metal on "tail" of `lower`'s cells on a layer that they leave open, as the rows place it
+  metal.lower.X2.0: cells_upright_between.stk:14:17: the metal on "vss" of `lower`'s cells on a layer that they leave open, as the rows place it
+  metal.lower.X2.1: cells_upright_between.stk:14:17: the metal on "vdd" of `lower`'s cells on a layer that they leave open, as the rows place it
+  metal.lower.X2.2: cells_upright_between.stk:14:17: the metal on "X2/n" of `lower`'s cells on a layer that they leave open, as the rows place it
+  metal.lower.X2.3: cells_upright_between.stk:14:17: the metal on "mid" of `lower`'s cells on a layer that they leave open, as the rows place it
+  metal.lower.X2.4: cells_upright_between.stk:14:17: the metal on "tail" of `lower`'s cells on a layer that they leave open, as the rows place it
+  metal.lower.X2.5: cells_upright_between.stk:14:17: the metal on "tail" of `lower`'s cells on a layer that they leave open, as the rows place it
 
 == cells_upright_blocked.stk
 nodes:
@@ -2605,18 +2856,24 @@ provenance:
   native.upper.X1.y.0: cells_upright_blocked.stk:13:17: the support of one of `upper`'s pins of "mid", as the rows place it
   native.upper.X1.y.1: cells_upright_blocked.stk:13:17: the support of one of `upper`'s pins of "mid", as the rows place it
   row.upper: cells_upright_blocked.stk:13:17: the bound of `upper`, as the rows place it
-  metal.upper.X1.0: cells_upright_blocked.stk:13:17: the metal on "bias" of `upper`'s cells on a layer that they leave open, as the rows place it
-  metal.upper.X1.1: cells_upright_blocked.stk:13:17: the metal on "mid" of `upper`'s cells on a layer that they leave open, as the rows place it
-  metal.upper.X1.2: cells_upright_blocked.stk:13:17: the metal on "mid" of `upper`'s cells on a layer that they leave open, as the rows place it
+  metal.upper.X1.0: cells_upright_blocked.stk:13:17: the metal on "vss" of `upper`'s cells on a layer that they leave open, as the rows place it
+  metal.upper.X1.1: cells_upright_blocked.stk:13:17: the metal on "vdd" of `upper`'s cells on a layer that they leave open, as the rows place it
+  metal.upper.X1.2: cells_upright_blocked.stk:13:17: the metal on "X1/n" of `upper`'s cells on a layer that they leave open, as the rows place it
+  metal.upper.X1.3: cells_upright_blocked.stk:13:17: the metal on "bias" of `upper`'s cells on a layer that they leave open, as the rows place it
+  metal.upper.X1.4: cells_upright_blocked.stk:13:17: the metal on "mid" of `upper`'s cells on a layer that they leave open, as the rows place it
+  metal.upper.X1.5: cells_upright_blocked.stk:13:17: the metal on "mid" of `upper`'s cells on a layer that they leave open, as the rows place it
   native.lower.X2.vss: cells_upright_blocked.stk:14:17: the support of one of `lower`'s pins of "vss", as the rows place it
   native.lower.X2.vdd: cells_upright_blocked.stk:14:17: the support of one of `lower`'s pins of "vdd", as the rows place it
   native.lower.X2.a: cells_upright_blocked.stk:14:17: the support of one of `lower`'s pins of "mid", as the rows place it
   native.lower.X2.y.0: cells_upright_blocked.stk:14:17: the support of one of `lower`'s pins of "tail", as the rows place it
   native.lower.X2.y.1: cells_upright_blocked.stk:14:17: the support of one of `lower`'s pins of "tail", as the rows place it
   row.lower: cells_upright_blocked.stk:14:17: the bound of `lower`, as the rows place it
-  metal.lower.X2.0: cells_upright_blocked.stk:14:17: the metal on "mid" of `lower`'s cells on a layer that they leave open, as the rows place it
-  metal.lower.X2.1: cells_upright_blocked.stk:14:17: the metal on "tail" of `lower`'s cells on a layer that they leave open, as the rows place it
-  metal.lower.X2.2: cells_upright_blocked.stk:14:17: the metal on "tail" of `lower`'s cells on a layer that they leave open, as the rows place it
+  metal.lower.X2.0: cells_upright_blocked.stk:14:17: the metal on "vss" of `lower`'s cells on a layer that they leave open, as the rows place it
+  metal.lower.X2.1: cells_upright_blocked.stk:14:17: the metal on "vdd" of `lower`'s cells on a layer that they leave open, as the rows place it
+  metal.lower.X2.2: cells_upright_blocked.stk:14:17: the metal on "X2/n" of `lower`'s cells on a layer that they leave open, as the rows place it
+  metal.lower.X2.3: cells_upright_blocked.stk:14:17: the metal on "mid" of `lower`'s cells on a layer that they leave open, as the rows place it
+  metal.lower.X2.4: cells_upright_blocked.stk:14:17: the metal on "tail" of `lower`'s cells on a layer that they leave open, as the rows place it
+  metal.lower.X2.5: cells_upright_blocked.stk:14:17: the metal on "tail" of `lower`'s cells on a layer that they leave open, as the rows place it
 
 == cells_upright_most_gap.stk
 refused: cells_upright_most_gap.stk:23:9: `up` continues a cell's rail pin that stands upright, which parts it into runs that each stand at their rail's middle, so it has no one centre line that `most_gap` could hold: bound a column that runs straight
@@ -2685,7 +2942,9 @@ provenance:
   row.top: cells_vertical.stk:12:17: the bound of `top`, as the rows place it
   metal.top.X7.0: cells_vertical.stk:12:17: the metal on "outp" of `top`'s cells on a layer that they leave open, as the rows place it
   metal.top.X7.1: cells_vertical.stk:12:17: the metal on "outn" of `top`'s cells on a layer that they leave open, as the rows place it
-  metal.top.X7.2: cells_vertical.stk:12:17: the metal on "inn" of `top`'s cells on a layer that they leave open, as the rows place it
+  metal.top.X7.2: cells_vertical.stk:12:17: the metal on "inp" of `top`'s cells on a layer that they leave open, as the rows place it
+  metal.top.X7.3: cells_vertical.stk:12:17: the metal on "inn" of `top`'s cells on a layer that they leave open, as the rows place it
+  metal.top.X7.4: cells_vertical.stk:12:17: the metal on "inp" of `top`'s cells on a layer that they leave open, as the rows place it
   native.bottom.X9.l: cells_vertical.stk:13:17: the support of one of `bottom`'s pins of "outp", as the rows place it
   native.bottom.X9.r: cells_vertical.stk:13:17: the support of one of `bottom`'s pins of "outn", as the rows place it
   native.bottom.X9.p: cells_vertical.stk:13:17: the support of one of `bottom`'s pins of "inp", as the rows place it
@@ -2693,7 +2952,9 @@ provenance:
   row.bottom: cells_vertical.stk:13:17: the bound of `bottom`, as the rows place it
   metal.bottom.X9.0: cells_vertical.stk:13:17: the metal on "outp" of `bottom`'s cells on a layer that they leave open, as the rows place it
   metal.bottom.X9.1: cells_vertical.stk:13:17: the metal on "outn" of `bottom`'s cells on a layer that they leave open, as the rows place it
-  metal.bottom.X9.2: cells_vertical.stk:13:17: the metal on "inn" of `bottom`'s cells on a layer that they leave open, as the rows place it
+  metal.bottom.X9.2: cells_vertical.stk:13:17: the metal on "inp" of `bottom`'s cells on a layer that they leave open, as the rows place it
+  metal.bottom.X9.3: cells_vertical.stk:13:17: the metal on "inn" of `bottom`'s cells on a layer that they leave open, as the rows place it
+  metal.bottom.X9.4: cells_vertical.stk:13:17: the metal on "inp" of `bottom`'s cells on a layer that they leave open, as the rows place it
 
 == cells_vertical_layers.stk
 nodes:
@@ -2752,7 +3013,9 @@ provenance:
   row.top: cells_vertical_layers.stk:12:17: the bound of `top`, as the rows place it
   metal.top.X7.0: cells_vertical_layers.stk:12:17: the metal on "outp" of `top`'s cells on a layer that they leave open, as the rows place it
   metal.top.X7.1: cells_vertical_layers.stk:12:17: the metal on "outn" of `top`'s cells on a layer that they leave open, as the rows place it
-  metal.top.X7.2: cells_vertical_layers.stk:12:17: the metal on "inn" of `top`'s cells on a layer that they leave open, as the rows place it
+  metal.top.X7.2: cells_vertical_layers.stk:12:17: the metal on "inp" of `top`'s cells on a layer that they leave open, as the rows place it
+  metal.top.X7.3: cells_vertical_layers.stk:12:17: the metal on "inn" of `top`'s cells on a layer that they leave open, as the rows place it
+  metal.top.X7.4: cells_vertical_layers.stk:12:17: the metal on "inp" of `top`'s cells on a layer that they leave open, as the rows place it
   native.bottom.X9.l: cells_vertical_layers.stk:13:17: the support of one of `bottom`'s pins of "outp", as the rows place it
   native.bottom.X9.r: cells_vertical_layers.stk:13:17: the support of one of `bottom`'s pins of "outn", as the rows place it
   native.bottom.X9.p: cells_vertical_layers.stk:13:17: the support of one of `bottom`'s pins of "inp", as the rows place it
@@ -2760,7 +3023,9 @@ provenance:
   row.bottom: cells_vertical_layers.stk:13:17: the bound of `bottom`, as the rows place it
   metal.bottom.X9.0: cells_vertical_layers.stk:13:17: the metal on "outp" of `bottom`'s cells on a layer that they leave open, as the rows place it
   metal.bottom.X9.1: cells_vertical_layers.stk:13:17: the metal on "outn" of `bottom`'s cells on a layer that they leave open, as the rows place it
-  metal.bottom.X9.2: cells_vertical_layers.stk:13:17: the metal on "inn" of `bottom`'s cells on a layer that they leave open, as the rows place it
+  metal.bottom.X9.2: cells_vertical_layers.stk:13:17: the metal on "inp" of `bottom`'s cells on a layer that they leave open, as the rows place it
+  metal.bottom.X9.3: cells_vertical_layers.stk:13:17: the metal on "inn" of `bottom`'s cells on a layer that they leave open, as the rows place it
+  metal.bottom.X9.4: cells_vertical_layers.stk:13:17: the metal on "inp" of `bottom`'s cells on a layer that they leave open, as the rows place it
 
 == centroids_common.stk
 refused: centroids_common.stk:12:17: MA/MB stand in rows `upper` to `lower` in unequal shares, and the lowering derives the gap upper to lower, which could move the members' centroids apart, as no symmetry statement pairs each with an image that moves them back: state that gap (`exact_gap`), or place each member alike in each row and its image and state `mirror_y` (or `half_turn`) within [upper, lower] over points drawn alike, which keeps the gaps that it derives each other's images

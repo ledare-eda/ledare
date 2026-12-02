@@ -413,32 +413,33 @@ mod rows_of_cells {
                     Some("stages")
                 );
             }
-            // Its bound is its cells' box, standing for what they fill.
+            // Its bound is its cells' box, standing for what they don't
+            // leave open, none of the routing's metals.
             assert_eq!(found.objects.get("row.stages"), Some(&row.envelope));
             assert_eq!(row.active, row.envelope);
             let layers = found.object_layers.get("row.stages").expect("its layers");
-            assert!(layers.iter().any(|l| l == "m2"), "{pdk}");
-            assert!(!layers.iter().any(|l| l == "m3" || l == "m4"), "{pdk}");
-            // Its cells' shapes on m3, which they leave open, are objects of
-            // the layout's nets, or of a cell's own net's path.
-            let metal: Vec<(&str, &str)> = row
+            assert!(
+                !layers.iter().any(|l| l.starts_with('m') && l.len() == 2),
+                "{pdk}: {layers:?}"
+            );
+            // Its cells' shapes on the routing's metals, which every cell
+            // leaves open, are objects of the layout's nets, or of a cell's
+            // own net's path, each of its cell, its m3's as before.
+            let on_m3: Vec<(&str, &str)> = row
                 .metal
                 .iter()
-                .map(|(o, n)| (o.as_str(), n.as_str()))
+                .filter(|(o, _)| found.object_layers.get(o) == Some(&vec!["m3".to_string()]))
+                .map(|(o, n)| (o.split('.').nth(2).expect("its cell"), n.as_str()))
                 .collect();
             assert_eq!(
-                metal,
-                [
-                    ("metal.stages.X1.0", "X1/n"),
-                    ("metal.stages.X1.1", "mid"),
-                    ("metal.stages.X2.0", "X2/n"),
-                    ("metal.stages.X2.1", "out"),
-                ]
+                on_m3,
+                [("X1", "X1/n"), ("X1", "mid"), ("X2", "X2/n"), ("X2", "out")]
             );
             for (object, _) in &row.metal {
-                assert_eq!(
-                    found.object_layers.get(object),
-                    Some(&vec!["m3".to_string()])
+                let on = found.object_layers.get(object).expect("its layers");
+                assert!(
+                    ["m1", "m2", "m3"].contains(&on[0].as_str()),
+                    "{pdk}: {object} {on:?}"
                 );
                 assert!(
                     row.envelope
@@ -624,6 +625,12 @@ mod rows_of_cells {
                 ),
                 (
                     "metal.stages.X4.3",
+                    "in",
+                    on("m2"),
+                    space("m2", sky.layer("m2").expect("m2").min_space_nm)
+                ),
+                (
+                    "metal.stages.X4.4",
                     "in",
                     on("m3"),
                     space("m3", m3.min_space_nm)

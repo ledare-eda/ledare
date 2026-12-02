@@ -569,16 +569,18 @@ pub struct Placement {
     /// Each diode drawn, once.
     pub diodes: ByName<i64>,
     pub object_spaces: ByName<Vec<(String, i64)>>,
+    /// A row of cells' cell's shape's space from the routing's shapes of its
+    /// own net, by layer, where less than its own (`object_spaces`):
+    /// without Ledare's relaxed space (`instances::Open::net_space`).
+    pub object_net_spaces: ByName<Vec<(String, i64)>>,
     /// A row of cells' bound's spaces between a layer that its cells draw
     /// and a layer of the routing, `(layer, other, nm)`, where the seam asks
     /// more than the rules between them (`instances::Drawn::crosses`).
     pub object_crosses: ByName<Vec<(String, String, i64)>>,
-    /// A row of cells' bound's cells, left to right, each its instance, its
-    /// box and the layers that it doesn't leave open, over which the
-    /// lowering holds the routing's metal off those layers where the PDK
-    /// fills them, but on the row's pins; of a subcell, the blocks that it
-    /// places, at any depth, where the row stands them (`Object.cells`).
-    pub object_cells: ByName<Vec<(String, Rect, Vec<String>)>>,
+    /// A row of cells' bound's cells, left to right, each its instance and
+    /// its box where the row stands it, a subcell's too, which the layout
+    /// view draws (`Object.cells`).
+    pub object_cells: ByName<Vec<(String, Rect)>>,
     /// The objects that stand for no layer, their `object_layers` empty: a
     /// row of cells' bound where every cell of it leaves every layer open,
     /// which keeps nothing from the routing.
@@ -1471,11 +1473,14 @@ struct Records {
     owners: ByShape<String>,
     /// A row of cells' objects' spaces of their own, by layer.
     object_spaces: ByName<Vec<(String, i64)>>,
+    /// A row of cells' cells' shapes' spaces from their own nets
+    /// (`Placement::object_net_spaces`).
+    object_net_spaces: ByName<Vec<(String, i64)>>,
     /// A row of cells' bound's spaces between layers
     /// (`Placement::object_crosses`).
     object_crosses: ByName<Vec<(String, String, i64)>>,
     /// A row of cells' bound's cells (`Placement::object_cells`).
-    object_cells: ByName<Vec<(String, Rect, Vec<String>)>>,
+    object_cells: ByName<Vec<(String, Rect)>>,
     /// The objects that stand for no layer (`Placement::no_layers`).
     no_layers: BTreeSet<String>,
     /// The rows of cells' blocks' matched groups and channels
@@ -1613,27 +1618,22 @@ fn passive_row(
 /// cell of it doesn't leave open and those that the decks can't tell from
 /// what its cells draw there (`instances::Drawn::layers`), and for none
 /// where every cell leaves every layer open (`Placement::no_layers`); and
-/// each cell's shapes on the layers that it leaves open, cuts between two
-/// of them among them (`instances::open_layers`), objects of their nets
-/// and their layers, `metal.<row>.<instance>.<k>` (k from 0 in the cell's
-/// order of those), a metal's with the space that other shapes on its
-/// layer keep from it as its own (`object_spaces`), as the wide-metal rule
-/// asks more of a wide shape, each standing too for the routing's layers
-/// that the decks can't tell from its own or ask more of than the rules,
-/// with their spaces (`instances::Open::also`). Its nets are its instances' connections'.
-/// Its bound gives its cells too, each with the layers that it doesn't leave
-/// open (`Placement::object_cells`); of each cell of `subcells`, whose box is
-/// no block's, the blocks that it places instead, at any depth, each where
-/// it stands, with the layers that its own cell doesn't leave open
-/// (`instances::Inner`), so that the lowering keeps the routing off the
-/// regions that `finish` reserves over the cell assembled with the subcell,
-/// but on the row's pins, the subcell's, which is stricter than `finish`,
-/// which takes the block's own metal under a shape too. And it records its
+/// each cell's shapes on the layers that it leaves open, `m1` to `m5` and
+/// the cuts between them in every cell (`instances::open_layers`), objects
+/// of their nets and their layers, `metal.<row>.<instance>.<k>` (k from 0
+/// in the cell's order of those), a metal's with the space that other
+/// shapes on its layer keep from it as its own (`object_spaces`), as the
+/// wide-metal rule asks more of a wide shape, and with the less that shapes
+/// of its own net keep, where less (`object_net_spaces`), each standing too
+/// for the routing's layers that the decks can't tell from its own or ask
+/// more of than the rules, with their spaces (`instances::Open::also`). Its
+/// nets are its instances' connections'. Its bound gives its cells too,
+/// each its instance and its box, a subcell's as any other's, which the
+/// layout view draws (`Placement::object_cells`). And it records its
 /// cells' blocks' matched groups and channels where the row stands them,
 /// each named by the row (`Placement::matched_groups`,
 /// `Placement::placed_channels`), each member's channels and each cell's
 /// from the bottom left.
-#[allow(clippy::too_many_arguments)]
 fn instance_row(
     tech: &Tech,
     declaration: &Native,
@@ -1642,7 +1642,6 @@ fn instance_row(
     records: &mut Records,
     frame: &str,
     nets: BTreeSet<String>,
-    subcells: &BTreeMap<String, cells::Subcell>,
 ) -> Result<Row> {
     let name = declaration.name();
     let mut contacts = Vec::new();
@@ -1699,21 +1698,12 @@ fn instance_row(
             .object_crosses
             .insert(&bound_name, drawn.crosses.clone());
     }
-    // Each cell that is a block's, with the layers that it reserves; a
-    // subcell's box is no block's, and gives the blocks inside it instead,
-    // each with its own.
-    let mut cells = Vec::new();
-    for c in &drawn.cells {
-        if subcells.contains_key(&c.instance) {
-            for block in &c.blocks {
-                let layers = cells::reserved_layers(tech, &block.opened);
-                cells.push((block.instance.clone(), block.bbox, layers));
-            }
-        } else {
-            let layers = cells::bound_layers(tech, std::slice::from_ref(c));
-            cells.push((c.instance.clone(), c.bbox, layers));
-        }
-    }
+    // Each cell with its box, which the layout view draws.
+    let cells = drawn
+        .cells
+        .iter()
+        .map(|c| (c.instance.clone(), c.bbox))
+        .collect();
     records.object_cells.insert(&bound_name, cells);
     // Each cell's records, where the row stands it, its row named.
     for c in &drawn.cells {
@@ -1756,6 +1746,14 @@ fn instance_row(
             spaces.extend(open.also.iter().cloned());
             if !spaces.is_empty() {
                 records.object_spaces.insert(&lot, spaces);
+            }
+            // Of its own net, the space that the decks ask whatever the
+            // nets, where it is less than its own, as gf180mcuD's relaxed
+            // space is more than the least.
+            if tech.is_metal(&s.layer) && open.net_space < open.space {
+                records
+                    .object_net_spaces
+                    .insert(&lot, vec![(s.layer.clone(), open.net_space)]);
             }
             metal.push((lot, s.net.clone()));
         }
@@ -2822,7 +2820,6 @@ fn place_frame(
                 &mut records,
                 frame,
                 instance_nets(given, declared),
-                given.children.subcells,
             )?);
             continue;
         }
@@ -3146,6 +3143,7 @@ fn place_frame(
         plates,
         diodes,
         object_spaces,
+        object_net_spaces: records.object_net_spaces,
         object_crosses: records.object_crosses,
         object_cells: records.object_cells,
         no_layers: records.no_layers,
@@ -4104,9 +4102,9 @@ fn shifted(native: &Placement, dx: i64, dy: i64) -> Placement {
     }
     let mut object_cells = ByName::default();
     for (n, cells) in &native.object_cells.entries {
-        let moved_cells: Vec<(String, Rect, Vec<String>)> = cells
+        let moved_cells: Vec<(String, Rect)> = cells
             .iter()
-            .map(|(instance, r, layers)| (instance.clone(), r.moved(dx, dy), layers.clone()))
+            .map(|(instance, r)| (instance.clone(), r.moved(dx, dy)))
             .collect();
         object_cells.insert(n, moved_cells);
     }
@@ -4147,6 +4145,7 @@ fn merged(
     let mut plates = ByName::default();
     let mut diodes = ByName::default();
     let mut object_spaces = ByName::default();
+    let mut object_net_spaces = ByName::default();
     let mut object_crosses = ByName::default();
     let mut object_cells = ByName::default();
     let mut no_layers = BTreeSet::new();
@@ -4171,6 +4170,7 @@ fn merged(
         plates.update(&native.plates);
         diodes.update(&native.diodes);
         object_spaces.update(&native.object_spaces);
+        object_net_spaces.update(&native.object_net_spaces);
         object_crosses.update(&native.object_crosses);
         object_cells.update(&native.object_cells);
         edges.update(&native.edges);
@@ -4252,6 +4252,7 @@ fn merged(
         plates,
         diodes,
         object_spaces,
+        object_net_spaces,
         object_crosses,
         object_cells,
         no_layers,

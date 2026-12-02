@@ -671,17 +671,15 @@ mod rows_of_cells {
         // and three quarters.
         assert_eq!(found, [("X1", "unit", 0, false), ("X2", "unit", 270, true)]);
         assert!(placed.rows.as_option().expect("rows").shapes.is_empty());
-        // Its cells' shapes on m3 are metal objects of their layer.
+        // Its cells' shapes on the routing's metals are metal objects of
+        // their layer: X1's y column on m3 among them.
         let rows = placed.rows.as_option().expect("rows");
         let metal = rows
             .objects
             .iter()
-            .find(|o| o.name == "metal.stages.X1.1")
+            .find(|o| o.name.starts_with("metal.stages.X1.") && o.net == "mid")
             .expect("X1's y column");
-        assert_eq!(
-            (metal.layers.as_slice(), metal.net.as_str()),
-            (&["m3".to_string()][..], "mid")
-        );
+        assert_eq!(metal.layers.as_slice(), &["m3".to_string()][..]);
         let rail = rows.rows[0]
             .contacts
             .iter()
@@ -1003,48 +1001,33 @@ mod subcells {
     }
 
     #[test]
-    fn a_placed_subcell_carries_its_blocks_where_they_stand_and_no_block_carries_any() {
-        // chain, its units X1 at its origin and X2 2500 nm right of it, each
-        // 2000 by 2400 nm and leaving m3 and m4 open: placed upright,
-        // mirrored, turned 180 and turned a quarter either way, its cell
-        // carries X1 and X2, each its
-        // unit's box at its placement composed with the row's, and its
-        // unit's open layers, from which its row gives the blocks' entries
-        // (`native::instance_row`); X4, a block's cell, carries none.
+    fn a_placed_subcell_and_a_block_leave_every_routing_metal_open() {
+        // chain, a subcell whose units leave m3 and m4 open, and X4, a
+        // block's cell, which leaves nothing open: each, placed, leaves m1 to
+        // m5 open and the cuts between them, as a parent routes over a block
+        // on those and its fill gives way (`instances::open_layers`), but
+        // not li or mcon, and each of its shapes there of a net is an object
+        // of its own (`Placed::open`).
         let pdk = "sky130A";
-        let unit = Rect::new(0, 0, 2000, 2400);
-        for (mirrored, turned) in [
-            (&[][..], &[][..]),
-            (&["chain"][..], &[][..]),
-            (&[][..], &[("chain", 180)][..]),
-            (&[][..], &[("chain", 90)][..]),
-            (&["chain"][..], &[("chain", 270)][..]),
-        ] {
-            let found = among(
-                pdk,
-                "top",
-                &[chain(pdk)],
-                &cells_row(&["chain"], mirrored, turned),
-            )
-            .expect("placed");
+        let routed = ["m1", "m2", "m3", "m4", "m5", "via1", "via2", "via3", "via4"];
+        for (cells, names) in [(vec![chain(pdk)], ["chain"]), (Vec::new(), ["X4"])] {
+            let found = among(pdk, "top", &cells, &cells_row(&names, &[], &[])).expect("placed");
             let placed = &found.cells[0];
-            let t = placed.transform;
-            let boxes: Vec<(&str, Rect)> = placed
-                .blocks
-                .iter()
-                .map(|b| (b.instance.as_str(), b.bbox))
-                .collect();
-            assert_eq!(
-                boxes,
-                [("X1", t.rect(&unit)), ("X2", t.rect(&unit.moved(2500, 0)))],
-                "{mirrored:?} {turned:?}"
-            );
-            for block in &placed.blocks {
-                assert!(block.opened.contains("m3") && !block.opened.contains("m2"));
+            for layer in routed {
+                assert!(placed.opened.contains(layer), "{names:?}: {layer}");
             }
+            for layer in ["li", "mcon"] {
+                assert!(!placed.opened.contains(layer), "{names:?}: {layer}");
+            }
+            let objects: Vec<&devices::Shape> = placed.open.iter().map(|o| &o.shape).collect();
+            let expected: Vec<&devices::Shape> = placed
+                .shapes
+                .iter()
+                .filter(|s| routed.contains(&s.layer.as_str()) && !s.net.is_empty())
+                .collect();
+            assert!(!expected.is_empty(), "{names:?}");
+            assert_eq!(objects, expected, "{names:?}");
         }
-        let wide = among(pdk, "top", &[], &cells_row(&["X4"], &[], &[])).expect("placed");
-        assert!(wide.cells[0].blocks.is_empty());
     }
 
     #[test]

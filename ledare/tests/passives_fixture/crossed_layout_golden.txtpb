@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/layout/golden.proto
+# proto-message: ledare.GoldenFile
+#
+# Golden hashes of what layout code draws, an entry per line: the
+# SHA-256 of the whole drawing and its pins, shapes and other data,
+# facts about it,
+# and the SHA-256 of its rows' description; or why it can't be
+# drawn. Written by
+#   //ledare/tests/passives_fixture:crossed_layout_golden
+# After a change to what layout code draws, update every golden
+# file with
+#   bazel run //ledare/layout:golden_update
+# See "Changing what layout code draws" in docs/layout.md.
+
+entries { name: "gf180mcuD" drawn { sha256: "5892def44672c93cc49b3823c543472b347172ed3c55a5a54a4dab4b7920bc12" shapes: 1032 pins: 8 cells: 2 bbox { x0: -39.02 y0: 0.0 x1: 39.02 y1: 43.275 } description_sha256: "86d7d82950a8cf02034531951bd8fd9dabd63fcffc36a54e1e3ebea6973e9db3" pins_sha256: "72e5eb1abaa4254e719451d054113cec969a6725c06924d8cc3249d02c3a4ce1" shapes_sha256: "573070b30387b931c7cb97c449d0c6074525880685c6ad277a315a6093644c23" other_sha256: "c54258b5b1b35277b0b4abe9cc9bca5705b82b73bde9d00a0302f5eb7e08bfe8" } }
+entries { name: "sky130A" drawn { sha256: "ba36fbdcf0d745f0bef2d2661eef9a46d1837d56e48c2a93a1b5c8451b22d1cf" shapes: 2577 pins: 8 cells: 2 bbox { x0: -27.885 y0: 0.0 x1: 27.885 y1: 45.53 } description_sha256: "b7aa1599a23c3468da780ab4022bf2fa26018763a2ae410fac13c130267bfeeb" pins_sha256: "0619c7a6ac206f36fd0c4f7677aa109922d39cb953925aff4b1e502cc8b5b485" shapes_sha256: "8ba4af96a374615e0929b69c724dac3330dbe0e847e518690ad0362033212aae" other_sha256: "ca81984d7cc57d891a5aa8e7465b4ef4dca6aff1c83dc498e0561af66673852c" } }

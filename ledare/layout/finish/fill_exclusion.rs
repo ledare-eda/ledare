@@ -32,13 +32,11 @@ pub struct Area<'a> {
     pub rect: Rect,
 }
 
-/// A shape of the cell's own: its layer, its rectangle, and whether it is
-/// a strip by which G13 widens a line (`Shape.relaxed_strip`).
+/// A shape of the cell's own: its layer and its rectangle.
 #[derive(Clone, Copy, Debug)]
 pub struct Shape<'a> {
     pub layer: &'a str,
     pub rect: Rect,
-    pub relaxed_strip: bool,
 }
 
 /// A block that the cell places: its instance's name, its cell's name and
@@ -206,27 +204,57 @@ pub fn unexcluded(
 }
 
 /// What of a cell's own `shapes` stands over a block that it places, of
-/// `placed`, on a layer that the PDK fills, of `edges`, and the block
-/// doesn't leave open, where the block's own fill may be: inside its box,
-/// beyond the ring at its edge that its fill keeps clear, `edges` nm wide
-/// by layer, and beyond its own shapes and pins on that layer; and each two
-/// blocks whose boxes overlap, of which either has fill of its own
-/// (as fill_exclusion.py's `over_reserved` did). `edges` are a dict's items, a
-/// layer once each. A ring is a width, which a PDK gives of 0 or more; one
-/// less than 0 grows the box, as Python's `Rect.grown` did, which refused
-/// one past 64 bits (`Overflow`).
+/// `placed`, on a layer that the PDK fills, of `edges`, but those of
+/// `crossed`, and the block doesn't leave open, where the block's own fill
+/// may be: inside its box, beyond the ring at its edge that its fill keeps
+/// clear, `edges` nm wide by layer, and beyond its own shapes and pins on
+/// that layer; and each two blocks whose boxes overlap, of which either has
+/// fill of its own (as fill_exclusion.py's `over_reserved` did). `edges` are
+/// a dict's items, a layer once each. `crossed` are the metals that blocks
+/// route on (`LayoutRules.metals`, `m1` to `m5`), over which a parent's
+/// shape stands on a block's fill, which gives way to it in the parent's
+/// layout (decisions/layout_library.md, "A placed block's fill gives way to
+/// the metal that its placers draw over it, ..."): a short with the block's
+/// own shapes there is the connection check's, and a space to them DRC's.
+/// The fill that the extraction leaves out, the dummy diffusion and poly,
+/// and sky130A's `li`, which no parent routes on, stay held. So does the
+/// bottom plate's metal of a MIM capacitor that the block draws, of
+/// `plates`, each a capacitor's top plate's layer and its bottom plate's
+/// (`CapacitorLayout.plate`, `.bottom`), where the block draws a shape of
+/// that top plate's: a parent's metal there within the block, but on its
+/// own shapes and pins, could join two capacitors' bottom plates into one,
+/// which gf180mcuD's MIMTM.11 caps at 10,000 um^2 of top plate, as the
+/// row's bound held it off the block until a parent routed over blocks on
+/// `m1` to `m5` (decisions/layout_library.md, "A block carries its own
+/// fill, ..."). A ring is a width, which a PDK gives of 0 or more; one less
+/// than 0 grows the box, as Python's `Rect.grown` did, which refused one
+/// past 64 bits (`Overflow`).
 pub fn over_reserved(
     shapes: &[Shape<'_>],
     placed: &[Reserving<'_>],
     edges: &[(&str, i64)],
+    crossed: &[&str],
+    plates: &[(&str, &str)],
 ) -> Result<Vec<String>, Overflow> {
     let mut problems = Vec::new();
     for instance in placed {
         let block = &instance.block;
         let bbox = instance.bbox;
+        // The bottom plates' metals of the capacitors that the block draws.
+        let bottoms: Vec<&str> = plates
+            .iter()
+            .filter(|(plate, _)| instance.shapes.iter().any(|(layer, _)| layer == plate))
+            .map(|(_, bottom)| *bottom)
+            .collect();
+        // The layers where the block's fill holds a parent's shape off it:
+        // those that it fills, but the metals that blocks route on, where
+        // its fill gives way to the parent's metal, other than its
+        // capacitors' bottom plates' metal.
         let reserved: HashMap<&str, i64> = edges
             .iter()
-            .filter(|(layer, _)| !block.leaves_open(layer))
+            .filter(|(layer, _)| {
+                !block.leaves_open(layer) && (!crossed.contains(layer) || bottoms.contains(layer))
+            })
             .map(|(layer, edge)| (*layer, *edge))
             .collect();
         let mut own: HashMap<&str, Vec<Rect>> = HashMap::new();
@@ -245,12 +273,6 @@ pub fn over_reserved(
                 continue;
             };
             if !shape.rect.overlaps(&bbox) {
-                continue;
-            }
-            // A strip by which G13 widens the cell's line over the block's
-            // pin, tens of nm, keeps nearly the generator's space from the
-            // block's fill, as the pin does; DRC holds what it takes of it.
-            if shape.relaxed_strip {
                 continue;
             }
             // A block narrower than twice the ring has no fill on the layer:
@@ -272,9 +294,26 @@ pub fn over_reserved(
             if covered_by(&inside, own.get(shape.layer).into_iter().flatten()) {
                 continue;
             }
+            if crossed.contains(&shape.layer) {
+                problems.push(format!(
+                    "{layer} at {rect} is over {name} ({cell}), whose MIM capacitor's bottom \
+                     plate is on {layer}: within the block a parent's {layer} stands only on \
+                     its own shapes and pins, as it would join that plate to other metal of \
+                     the plate's, another capacitor's plate among it, into one, which the \
+                     decks cap (gf180mcuD's MIMTM.11): land on the block's pins from another \
+                     layer, or route beside the block",
+                    layer = shape.layer,
+                    rect = shape.rect,
+                    name = block.name,
+                    cell = block.cell,
+                ));
+                continue;
+            }
             problems.push(format!(
-                "{layer} at {rect} is over {name} ({cell}), whose own fill is on {layer}: \
-                 route over a block on a layer that it leaves open (Layout.leave_open)",
+                "{layer} at {rect} is over {name} ({cell}), whose own fill is on {layer}, \
+                 which gives way to a parent's metal only on the metals that blocks route \
+                 on: route over a block on those, or on a layer that it leaves open \
+                 (Layout.leave_open)",
                 layer = shape.layer,
                 rect = shape.rect,
                 name = block.name,

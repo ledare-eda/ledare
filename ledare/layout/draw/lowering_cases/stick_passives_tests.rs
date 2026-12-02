@@ -63,12 +63,16 @@ fn without_its_space_the_proof_refuses_unrelated_metal() {
              between the relevant segments, junctions or placed objects, or change the explicit \
              path. No detour was chosen. (4 more pairs lack one too)",
         ),
+        // On sky130A, whose decks measure the plate as drawn and hold it
+        // from every m3 that doesn't touch it (capm.2b_a), its own net's
+        // column too, which the routing doesn't join to it on m3.
         (
             "sky130A",
-            "x_pin/rz-top (m3, x) and row.cc (m3, out) lack a proven separation of 1.2 um from a \
-             MIM capacitor's bottom plate on another net; add a spatial order between the \
-             relevant segments, junctions or placed objects, or change the explicit path. No \
-             detour was chosen. (1 more pair lacks one too)",
+            "out_pin/cc-top (m3, out) and row.cc (m3, out) lack a proven separation of 1.2 um \
+             from a MIM capacitor's bottom plate whatever the net, as shapes of one net that the \
+             routing doesn't join on m3; add a spatial order between the relevant segments, \
+             junctions or placed objects, or change the explicit path. No detour was chosen. (3 \
+             more pairs lack one too)",
         ),
     ];
     for (pdk, want) in expected {

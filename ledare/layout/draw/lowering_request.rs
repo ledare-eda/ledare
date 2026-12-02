@@ -302,10 +302,12 @@ fn contact(c: &Contact, pins: &Ordered<String, Shape>) -> Contact {
 
 /// The objects of the placement's result `placed` as the lowering's
 /// records (lowered.py's `objects_of`), by name, as `NativeRows` read them:
-/// each its rect, the layers that it stands for, its spaces, its anchor,
-/// and its role and net as the rows say them, a row's bound, its rail, its
-/// contacts' supports and its boxes of one net's metal, a later saying
-/// replacing one before.
+/// each its rect, the layers that it stands for, its spaces, those from its
+/// own net, its anchor, and its role and net as the rows say them, a row's
+/// bound, its rail, its contacts' supports and its boxes of one net's
+/// metal, a later saying replacing one before. A row of cells' cells
+/// (`Object.cells`), which the layout view draws and the lowering doesn't
+/// read, it leaves out.
 pub fn objects_of(placed: &Placed) -> Vec<Object> {
     let none = Rows::default();
     let rows = placed.rows.as_option().unwrap_or(&none);
@@ -340,7 +342,7 @@ pub fn objects_of(placed: &Placed) -> Vec<Object> {
     let mut layers: Ordered<String, Vec<String>> = Ordered::default();
     let mut spaces: Ordered<String, Ordered<String, i64>> = Ordered::default();
     let mut crosses: Ordered<String, Vec<_>> = Ordered::default();
-    let mut cells: Ordered<String, Vec<_>> = Ordered::default();
+    let mut net_spaces: Ordered<String, Vec<_>> = Ordered::default();
     let mut anchors: Ordered<String, String> = Ordered::default();
     let mut no_layers = std::collections::HashSet::new();
     for anchor in &rows.anchors {
@@ -364,8 +366,8 @@ pub fn objects_of(placed: &Placed) -> Vec<Object> {
         if !o.crosses.is_empty() {
             crosses.set(o.name.clone(), o.crosses.clone());
         }
-        if !o.cells.is_empty() {
-            cells.set(o.name.clone(), o.cells.clone());
+        if !o.net_spaces.is_empty() {
+            net_spaces.set(o.name.clone(), o.net_spaces.clone());
         }
     }
     rects
@@ -398,7 +400,7 @@ pub fn objects_of(placed: &Placed) -> Vec<Object> {
                 net,
                 no_layers: no_layers.contains(name),
                 crosses: crosses.get(name).cloned().unwrap_or_default(),
-                cells: cells.get(name).cloned().unwrap_or_default(),
+                net_spaces: net_spaces.get(name).cloned().unwrap_or_default(),
                 ..Default::default()
             }
         })

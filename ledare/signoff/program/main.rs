@@ -6,12 +6,15 @@
 //! Rust (proposals/done/layout_in_rust.md, step 15g6):
 //!
 //!     signoff report --cells=<path> --circuit=<path> --pdk=gf180mcuD
-//!         --answers=<path> --report=<path>
+//!         --answers=<path> --report=<path> [--fill_removed=<path>]
 //!     signoff circuit --circuit=<path> --pdk=gf180mcuD --answers=<path>
 //!         --report=<path>
 //!
 //! `report` writes the SignoffReport of a layout's cells and circuit,
-//! binary, as main.py wrote it; `circuit` that of a circuit alone, for a
+//! binary, as main.py wrote it, with, where `--fill_removed` names the
+//! layout's fill's record of what it left out of its blocks' fill
+//! (ledare/layout/fill/fill_removed.proto), each placement that gave some
+//! up (`SignoffReport.removed_fill`); `circuit` that of a circuit alone, for a
 //! sweep that draws no layout, as main.py's `measure_circuit` gave it. The
 //! PDK's descriptor and its models' bins are the program's runfiles, every
 //! PDK's, as main.py found them by rules_python's runfiles library: the
@@ -91,6 +94,9 @@ fn options(command: &str) -> Vec<Option_> {
         path("--report", true),
         path("--bins", false),
     ]);
+    if command == "report" {
+        found.push(path("--fill_removed", false));
+    }
     found
 }
 
@@ -127,6 +133,7 @@ fn run(args: &[OsString]) -> Result<Result<(), Raised>, Refused> {
         path("--report"),
     );
     let (descriptor, bins) = (option("--descriptor"), option("--bins"));
+    let removed = option("--fill_removed");
     let files = Files {
         cells: &|| files::read(&cells),
         circuit: &|| files::read(&circuit),
@@ -164,8 +171,11 @@ fn run(args: &[OsString]) -> Result<Result<(), Raised>, Refused> {
         // The cells read and refused alone, with no report.
         _ => return Ok(signoff_program::read_cells(&files)),
     };
-    Ok(found.and_then(|found| {
+    Ok(found.and_then(|mut found| {
         use buffa::Message;
+        if let Some(removed) = &removed {
+            signoff_program::with_removed_fill(&mut found, &files::read(removed)?)?;
+        }
         files::write(&report, &found.encode_to_vec())
     }))
 }

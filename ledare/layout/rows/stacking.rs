@@ -253,6 +253,43 @@ pub(crate) fn own_spaces(tech: &Tech, least_rows: LeastRows, shapes: &[Shape]) -
     )
 }
 
+/// Of `shapes`, a cell's, the space that the routing's shapes of each one's
+/// own net keep from it, which no turn changes
+/// ([`crate::instances::Open::net_space`]): what the decks ask between two
+/// shapes of its layer whatever their nets, its layer's least space
+/// (`spacing::layer_space`), and more from wide metal, by the rectangle's
+/// own width as `spacing::obstacles_of` sizes it and by its piece
+/// ([`wide_metal`]), as gf180mcuD's M*.2a and M*.2b check them; and a MIM
+/// capacitor's bottom plate's space, of every shape of the plate's piece,
+/// as [`bottom_plates`] gives it, as both PDKs' decks hold the plate from
+/// every shape of its metal that doesn't touch it, its own net's included:
+/// sky130A's capm.2b_a, `(m3.not_interacting(m3_bot_plate)).separation(
+/// m3_bot_plate, 1.2)`, of the drawn plate, and gf180mcuD's MIMTM.1, of the
+/// plate as the decks grow it (`CapacitorLayout.plate_reach_nm`), more than
+/// which the drawn plate's space asks, never less. A shape of the plate's
+/// own net that touches the plate's piece is of the plate to the decks, and
+/// the proof takes it as one conductor with it. Not Ledare's relaxed space
+/// (`Tech::drawn_space`), which the layout keeps between two nets' metal
+/// alone, as the lowering keeps two of its own shapes of one net
+/// (`proofs::check_separation`).
+pub(crate) fn own_net_spaces(tech: &Tech, shapes: &[Shape]) -> Result<Vec<i64>> {
+    let wide = wide_metal(tech, shapes)?;
+    let plates = bottom_plates(tech, shapes);
+    let mut found = Vec::with_capacity(shapes.len());
+    for ((s, wide), plate) in shapes.iter().zip(wide).zip(plates) {
+        let mut space = spacing::layer_space(tech, &s.layer, &s.layer)?;
+        if !tech.is_cut(&s.layer) {
+            // One past 64 bits is past every wide metal's width, as
+            // `spacing::obstacles_of` reads it.
+            let side = |found: Option<i64>| found.unwrap_or(i64::MAX);
+            let narrow = side(s.rect.checked_width()).min(side(s.rect.checked_height()));
+            space = space.max(tech.wide_space(&s.layer, narrow)?);
+        }
+        found.push(space.max(wide).max(plate));
+    }
+    Ok(found)
+}
+
 /// Of `shapes`, a cell's or several cells' where they stand, the space
 /// that a MIM capacitor's bottom plate keeps from other metal of its layer
 /// for each shape of the plate, 0 for any other: a piece of the shapes on a

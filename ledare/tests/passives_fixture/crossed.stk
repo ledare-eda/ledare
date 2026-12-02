@@ -1,0 +1,67 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A parent's wire through a block's interior: two RCs side by side, X1 mirrored, so that its
+    resistor stands at its right edge and its pins of b and a left of it, and the ports' tracks over
+    them on m4, which they leave open. t's wire on m5 runs from the parent's left edge, at the
+    height that its parameters state for t's pin, where rc's fill holds squares on m5, across X1's
+    column of vss and its capacitor to X1's pin of b, on which it lands by vias, crossing no
+    resistor. X1's fill gives way to it in the parent's layout, X2's stays whole, and the parent
+    states nothing of it.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stages),
+                right_end(stages),
+            ],
+            rows = [
+                stages := cells(
+                    "X1 X2",
+                    mirrored = ["X1"],
+                    above = [
+                        t_t := track(
+                            wire("t", contacts(stages, "t"), layer = "m5", to = "left", pin = True),
+                        ),
+                        t_a := track(
+                            wire("a", contacts(stages, "a"), layer = "m4", to = "left", pin = True),
+                        ),
+                        t_n := track(
+                            wire(
+                                "n",
+                                contacts(stages, "n"),
+                                layer = "m4",
+                                to = "right",
+                                pin = True,
+                            ),
+                        ),
+                        t_y := track(
+                            wire(
+                                "y",
+                                contacts(stages, "y"),
+                                layer = "m4",
+                                to = "right",
+                                pin = True,
+                            ),
+                        ),
+                        t_vss := track(
+                            wire(
+                                "vss",
+                                contacts(stages, "vss"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                    ],
+                ),
+            ],
+        ),
+    ],
+    statements = [
+        pins_at(p().pins),
+    ],
+)

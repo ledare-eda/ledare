@@ -1771,13 +1771,11 @@ fn unproven_of(message: &lowering::Unproven, field: &str) -> Result<Unproven, St
                 unseparated::By::TOP_PLATE => By::TopPlate,
                 unseparated::By::BOTTOM_PLATE => By::BottomPlate,
                 unseparated::By::SPACING => By::Spacing,
-                unseparated::By::RESERVED => By::Reserved,
                 _ => By::Array,
             },
             gap: x.gap,
             statement: x.statement.clone(),
             one_net: x.one_net,
-            cell: x.cell.clone(),
         }),
         None => {
             return Err(format!(

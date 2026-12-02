@@ -177,21 +177,25 @@ pub struct Pin {
     pub scope: String,
 }
 
-/// A placed cell's shape on a layer that it leaves open, where the row puts
-/// it, on the layout's net, and the space that other shapes on its layer
-/// keep from it (`spacing::obstacles_of`): its layer's drawn space, a wide
-/// metal's at its width, or a MIM capacitor's bottom plate's; a wide
-/// metal's where it is of a piece of wide metal ([`stacking::wide_metal`]), as a stub
-/// of a wide plate is, or of one exactly as wide as sky130A's rule; and a
-/// bottom plate's on the bottom plate's metal of a cell that draws a top
-/// plate, a strip beside the plate's too; and the other layers of the
-/// routing that its object stands for, each with its space of its own
-/// there (`also`, [`open_also`]), which the row gives where its cells stand
-/// ([`bounded`]).
+/// A placed cell's shape on a layer that it leaves open ([`open_layers`]:
+/// `m1` to `m5` among them, in every cell), where the row puts it, on the
+/// layout's net, and the space that other shapes on its layer keep from it
+/// (`spacing::obstacles_of`): its layer's drawn space, a wide metal's at
+/// its width, or a MIM capacitor's bottom plate's; a wide metal's where it
+/// is of a piece of wide metal ([`stacking::wide_metal`]), as a stub of a
+/// wide plate is, or of one exactly as wide as sky130A's rule; and a bottom
+/// plate's on the bottom plate's metal of a cell that draws a top plate, a
+/// strip beside the plate's too; the space that the routing's shapes of
+/// its own net keep from it, which the decks ask whatever the nets, a
+/// bottom plate's among them, without Ledare's relaxed space (`net_space`,
+/// [`stacking::own_net_spaces`]); and the other layers of the routing that
+/// its object stands for, each with its space of its own there (`also`,
+/// [`open_also`]), which the row gives where its cells stand ([`bounded`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Open {
     pub shape: Shape,
     pub space: i64,
+    pub net_space: i64,
     pub also: Vec<(String, i64)>,
 }
 
@@ -254,13 +258,11 @@ impl Side {
 /// own edges where its placement puts them), at which a neighbour that
 /// abuts it too stands edge to edge with it; and the `exclude_fill` group
 /// of its instance, by its index among the layout's (`fill_groups`), whose
-/// cells' fill markers the layout merges over the gaps between them; and,
-/// of a subcell's cell, the blocks that it places ([`Inner`]), where they
-/// stand, none of a block's; and the records of the blocks that it holds,
-/// at any depth, where they stand ([`crate::matched`]): their matched
-/// groups that a lowering holds, each member's row unnamed until the row
-/// names it, and their channels by provenance, by the cell that holds
-/// them, unsorted.
+/// cells' fill markers the layout merges over the gaps between them; and
+/// the records of the blocks that it holds, at any depth, where they stand
+/// ([`crate::matched`]): their matched groups that a lowering holds, each
+/// member's row unnamed until the row names it, and their channels by
+/// provenance, by the cell that holds them, unsorted.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Placed {
     pub instance: String,
@@ -273,25 +275,8 @@ pub struct Placed {
     pub opened: BTreeSet<String>,
     pub abutting: BTreeSet<Side>,
     pub fill: Option<usize>,
-    pub blocks: Vec<Inner>,
     pub matched: Vec<MatchedGroup>,
     pub channels: Vec<PlacedChannels>,
-}
-
-/// A block that a subcell's cell places (stick_format.md, "Subcells"), at
-/// any depth, as the subcell's own drawing flattened those of its callees
-/// into its cell, each a placement of the cell at its own path: its
-/// instance, its box where it stands, at its placement's transform composed
-/// with each that stands it, and the layers that it leaves open, as its own
-/// cell states them, cuts between two of them among them ([`open_layers`]).
-/// The fill that a parent's metal may not stand over is the block's, not
-/// the subcell's, whose box reserves nothing of its own
-/// (`native::instance_row`, placed.proto's `Object.cells`).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Inner {
-    pub instance: String,
-    pub bbox: Rect,
-    pub opened: BTreeSet<String>,
 }
 
 impl Placed {
@@ -315,14 +300,6 @@ impl Placed {
                 .map(|o| Open {
                     shape: moved(&o.shape, dx, dy),
                     ..o.clone()
-                })
-                .collect(),
-            blocks: self
-                .blocks
-                .iter()
-                .map(|b| Inner {
-                    bbox: b.bbox.moved(dx, dy),
-                    ..b.clone()
                 })
                 .collect(),
             matched: matched_moved(&self.matched, &|r: &Rect| r.moved(dx, dy)),
@@ -806,16 +783,23 @@ fn spacing_shapes(shapes: &[Shape]) -> Vec<spacing::Shape<'_>> {
         .collect()
 }
 
-/// The layers that a cell leaves open, of those that it states, `stated`
-/// (`Layout.leave_open`): those, and each cut of the PDK that joins only
-/// layers among them; the one set by which a row of cells' bound stands for
-/// what its cells fill ([`bound_layers`]) and its cells' shapes on what they
-/// leave open are objects, a cut's among them.
+/// The layers on which a row of cells reads a cell's own shapes, each an
+/// object of its layer and net, rather than its bound: the metals that
+/// blocks route on (`LayoutRules.metals`, `m1` to `m5` on both PDKs), over
+/// which a parent routes on any block, its fill giving way under the
+/// parent's metal (decisions/layout_library.md, "A placed block's fill
+/// gives way to the metal that its placers draw over it, ..."); the layers
+/// that it states open, `stated` (`Layout.leave_open`); and each cut of the
+/// PDK that joins only layers among them. The one set by which a row of
+/// cells' bound stands for the rest ([`bound_layers`]) and its cells'
+/// shapes on these are objects, a cut's among them.
 pub fn open_layers(tech: &Tech, stated: &BTreeSet<String>) -> BTreeSet<String> {
     let mut found = stated.clone();
+    found.extend(tech.pdk().layout.metals.iter().cloned());
+    let open = found.clone();
     for cut in &tech.pdk().layout.cuts {
         let mut joined = cut.below.iter().chain(std::iter::once(&cut.above));
-        if joined.all(|layer| stated.contains(layer)) {
+        if joined.all(|layer| open.contains(layer)) {
             found.insert(cut.name.clone());
         }
     }
@@ -859,9 +843,8 @@ pub fn oriented(mirrored: bool, turn: i64) -> Transform {
 /// A cell of the row in its own coordinates, its module's name, its shapes
 /// at every depth on the layout's nets, its pins with their ports and the
 /// drawings that drew them (cell.proto's `Pin.scope`), its box
-/// and the layers that it leaves open, as it states them; of a subcell's
-/// cell, the blocks that it places, in its coordinates; and the records of
-/// the blocks that it holds ([`crate::matched`]), in its coordinates.
+/// and the layers that it leaves open, as it states them; and the records
+/// of the blocks that it holds ([`crate::matched`]), in its coordinates.
 struct Own {
     cell: String,
     shapes: Vec<Shape>,
@@ -869,7 +852,6 @@ struct Own {
     bbox: Rect,
     opened: BTreeSet<String>,
     abutting: BTreeSet<Side>,
-    blocks: Vec<Inner>,
     matched: Vec<MatchedGroup>,
     channels: Vec<PlacedChannels>,
 }
@@ -1275,11 +1257,9 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
         .iter()
         .filter_map(|e| e.as_known().and_then(Side::of))
         .collect();
-    let blocks = if subcell.is_some() {
-        inner_blocks(tech, children, library, module, geometry)?
-    } else {
-        Vec::new()
-    };
+    if subcell.is_some() {
+        drawn_blocks(children, library, module, geometry)?;
+    }
     let records = found.records.unwrap_or_default();
     Ok(Own {
         cell: module.clone(),
@@ -1288,36 +1268,23 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
         bbox,
         opened,
         abutting,
-        blocks,
         channels: records.placed_channels(),
         matched: records.groups,
     })
 }
 
-/// The blocks that the subcell's cell `module`, of `library`, whose
-/// geometry is `geometry`, places, in its coordinates ([`Inner`]): each
-/// placement of its cell, a block's, as its own drawing's flatten leaves
-/// none of a subcell's, at its own path; its box where the placement stands
-/// it, the rectangles of its cell's shapes and pins at every depth, as
-/// [`own`] takes a block's; and the layers that its cell leaves open, as
-/// that cell states them. Or what is wrong with them.
-fn inner_blocks(
-    tech: &Tech,
+/// Whether each block that the subcell's cell `module`, of `library`, whose
+/// geometry is `geometry`, places draws something, the rectangles of its
+/// cell's shapes and pins at every depth, as [`own`] takes a block's; or
+/// the first that draws nothing, by its instance and its cell, which the
+/// subcell's own box can't say.
+fn drawn_blocks(
     children: &Children<'_>,
     library: &Library,
     module: &str,
     geometry: &cell_rust_proto::ledare::Geometry,
-) -> std::result::Result<Vec<Inner>, String> {
-    let mut found = Vec::with_capacity(geometry.placements.len());
+) -> std::result::Result<(), String> {
     for p in &geometry.placements {
-        let inner = Transform {
-            x: p.x,
-            y: p.y,
-            rotation: turn_of(p.rotation, &format!("{module}'s {}", p.name))?,
-            mirror: p.mirror,
-        };
-        // Its box alone: `own`'s flattening of the subcell's cell records
-        // it.
         let mut flattened = Flattening {
             library,
             modules: children.modules,
@@ -1329,37 +1296,19 @@ fn inner_blocks(
         flat(
             &mut flattened,
             &p.cell,
-            &|r: &Rect| inner.rect(r),
+            &|r: &Rect| *r,
             &|n: &str| n.to_string(),
             None,
         )?;
-        let Some(bbox) = Rect::bounding(flattened.rects.iter().copied()) else {
+        if flattened.rects.is_empty() {
             return Err(format!(
                 "its cell places {}, whose cell, {}, draws nothing",
                 quoted(&p.name),
                 quoted(&p.cell)
             ));
-        };
-        let stated: BTreeSet<String> = library
-            .cells
-            .iter()
-            .find_map(|c| match (&c.body, c.name == p.cell) {
-                (Some(cell::Body::Geometry(g)), true) => Some(
-                    g.open_layers
-                        .iter()
-                        .flat_map(|o| o.layers.iter().cloned())
-                        .collect(),
-                ),
-                _ => None,
-            })
-            .unwrap_or_default();
-        found.push(Inner {
-            instance: p.name.clone(),
-            bbox,
-            opened: open_layers(tech, &stated),
-        });
+        }
     }
-    Ok(found)
+    Ok(())
 }
 
 /// Whether `module` declares pairs, symmetric or mirrored: a block whose
@@ -1399,13 +1348,15 @@ pub fn declared_pairs(module: &Module) -> Vec<(String, String)> {
 /// A cell of a row as it is to stand, before the row places it: its
 /// instance, its cell in its own coordinates, the layers that it leaves
 /// open ([`open_layers`]), the space that other shapes keep from each of its
-/// shapes (`spacing::obstacles_of`), whether the row mirrors it and how far
-/// it turns it, that orientation at the origin, and its instance's
+/// shapes (`spacing::obstacles_of`) and the space that shapes of its own
+/// net keep ([`stacking::own_net_spaces`]), whether the row mirrors it and
+/// how far it turns it, that orientation at the origin, and its instance's
 /// `exclude_fill` group (`Placed::fill`).
 struct Standing {
     name: String,
     own: Own,
     spaces: Vec<i64>,
+    net_spaces: Vec<i64>,
     mirrored: bool,
     turn: i64,
     orientation: Transform,
@@ -1423,11 +1374,12 @@ impl Standing {
             .collect();
         let open = shapes
             .iter()
-            .zip(&self.spaces)
+            .zip(self.spaces.iter().zip(&self.net_spaces))
             .filter(|(s, _)| own.opened.contains(&s.layer) && !s.net.is_empty())
-            .map(|(s, &space)| Open {
+            .map(|(s, (&space, &net_space))| Open {
                 shape: s.clone(),
                 space,
+                net_space,
                 also: Vec::new(),
             })
             .collect();
@@ -1460,14 +1412,6 @@ impl Standing {
             opened: own.opened.clone(),
             abutting: own.abutting.iter().map(|s| s.placed(&transform)).collect(),
             fill: self.fill,
-            blocks: own
-                .blocks
-                .iter()
-                .map(|b| Inner {
-                    bbox: transform.rect(&b.bbox),
-                    ..b.clone()
-                })
-                .collect(),
             matched: matched_moved(&own.matched, &|r: &Rect| transform.rect(r)),
             channels: channels_moved(&own.channels, &|r: &Rect| transform.rect(r)),
         }
@@ -2144,16 +2088,19 @@ pub fn drawn_in(
                 "the subcell {name} is turned {turn}, {PAIRED_TURN}"
             )));
         }
-        // The layers that it leaves open, cuts between two of them among
-        // them, and the space that other shapes keep from each of its
-        // shapes, which no turn changes ([`own_spaces`]).
+        // The layers that it leaves open, the metals and cuts between two
+        // of them among them, and the space that other shapes keep from
+        // each of its shapes, and shapes of its own net, which no turn
+        // changes ([`own_spaces`], [`stacking::own_net_spaces`]).
         let mut own = own;
         own.opened = open_layers(tech, &own.opened);
         let spaces = own_spaces(tech, least, &own.shapes)?;
+        let net_spaces = stacking::own_net_spaces(tech, &own.shapes)?;
         standing.push(Standing {
             name: name.clone(),
             own,
             spaces,
+            net_spaces,
             mirrored,
             turn,
             orientation: oriented(mirrored, turn),
@@ -2211,52 +2158,37 @@ fn route_layers(tech: &Tech) -> Result<Vec<&str>> {
 }
 
 /// The spaces that a row of cells' bound, `bbox`, keeps from the routing's
-/// shapes, by the routing's layer, sorted (`bound_spaces`): on each metal
-/// and each cut of the routing ([`route_layers`]) that the bound stands for
-/// (`stands`, [`bound_stands`]), the largest, over the layers that the
-/// cells fill (`filled`, their shapes on those, each with its space as a
-/// MIM capacitor's bottom plate metal, `stacking::bottom_plates`), of the
+/// shapes, by the routing's layer, sorted (`bound_spaces`): on each cut of
+/// the routing ([`route_layers`]) that the bound stands for (`stands`,
+/// [`bound_stands`]), as a sky130A cell's top plate's cut, `capm_via`, on
+/// via3's GDS layer, makes it stand for via3, the largest, over the layers
+/// that the cells don't leave open (`filled`, their shapes on those), of the
 /// seam's space between that layer and the routing's ([`seams::space`]),
 /// the largest that any rule asks between them, whatever widths, nets or
 /// merging, with `drawn` the layers that the row's cells draw, less how far
-/// within the bound the cells' shapes on that layer come nearest an edge;
-/// but on the routing's own metal, what each of the cells' shapes there
-/// asks by its piece of metal ([`stacking::own_spaces`]: its drawn space, a
-/// wide piece's wide space, a stub of a wide plate too, and a bottom
-/// plate's space), less how far within the bound that shape comes nearest
-/// an edge, and what the seam's table holds of the layer beyond what a
-/// shape's piece decides ([`seams::beyond_pieces`]), less how far within
-/// the bound the layer's shapes come: so that a route outside the bound
-/// keeps from each of the cells' shapes what any rule may ask between
-/// their layers, as a cell beside the row would, a MIM top plate's 0.5 um
-/// from m3 on sky130A (capm.11) and its 0.4 um from via4 on gf180mcuD among
-/// them, and a wide metal's space only from wide metal, as the stacking
-/// holds it; and none on a layer where that is no more than the least that
-/// an order keeps a shape of the layer from a bound that stands for it, the
-/// layer's space against itself (`spacing::layer_space`, its least space,
-/// not its drawn space, as no relaxed space holds against a bound, which
-/// has no layer of its own). A cut of the routing takes nothing of the
-/// cells' cuts of its own layer here, which the proof holds by the cut's
-/// space and the arrays' rule by the arrays', as both read the cells'
-/// shapes among those drawn before the routing; the seam's space would
-/// hold an ordinary via4 on gf180mcuD the 0.5 um that a top plate's cuts,
-/// on its GDS layer, ask.
+/// within the bound the cells' shapes on that layer come nearest an edge:
+/// so that a route outside the bound keeps from each of the cells' shapes
+/// what any rule may ask between their layers, as a cell beside the row
+/// would, a MIM top plate's 0.4 um from via4 on gf180mcuD among them; and
+/// none on a layer where that is no more than the least that an order keeps
+/// a shape of the layer from a bound that stands for it, the layer's space
+/// against itself (`spacing::layer_space`). The bound stands for no metal
+/// of the routing, as every cell leaves `m1` to `m5` open ([`open_layers`]),
+/// and its cells' shapes there are objects of their own, each with its
+/// space ([`Open`]). A cut of the routing takes nothing of the cells' cuts
+/// of its own layer here, which the proof holds by the cut's space and the
+/// arrays' rule by the arrays', as both read the cells' shapes among those
+/// drawn before the routing.
 fn bound_spaces(
     tech: &Tech,
     least: LeastRows,
-    filled: &[(Shape, i64)],
+    filled: &[Shape],
     drawn: &BTreeSet<&str>,
     bbox: &Rect,
     stands: &[String],
 ) -> Result<Vec<(String, i64)>> {
-    let shapes: Vec<Shape> = filled.iter().map(|(s, _)| s.clone()).collect();
-    let own = own_spaces(tech, least, &shapes)?;
     let mut nearest: BTreeMap<&str, i64> = BTreeMap::new();
-    // On each layer, the most that its shapes ask of other metal of the
-    // layer past the bound's edge, each by its own piece: a wide piece's
-    // space, a bottom plate's, or the layer's drawn space.
-    let mut pieces: BTreeMap<&str, i64> = BTreeMap::new();
-    for ((s, plate), own) in filled.iter().zip(own) {
+    for s in filled {
         let r = &s.rect;
         let within = (r.x0 - bbox.x0)
             .min(bbox.x1 - r.x1)
@@ -2265,8 +2197,6 @@ fn bound_spaces(
             .max(0);
         let at = nearest.entry(s.layer.as_str()).or_insert(within);
         *at = (*at).min(within);
-        let asked = pieces.entry(s.layer.as_str()).or_insert(0);
-        *asked = (*asked).max(own.max(*plate).saturating_sub(within));
     }
     let mut found: BTreeMap<&str, i64> = BTreeMap::new();
     for route in route_layers(tech)? {
@@ -2276,13 +2206,6 @@ fn bound_spaces(
         let mut asked = 0;
         for (&layer, &within) in &nearest {
             if layer == route {
-                if tech.is_cut(route) {
-                    continue;
-                }
-                let beyond = seams::beyond_pieces(tech, least, layer, drawn)?;
-                asked = asked
-                    .max(beyond.saturating_sub(within))
-                    .max(pieces.get(layer).copied().unwrap_or(0));
                 continue;
             }
             let space = seams::space(tech, least, layer, route, drawn)?;
@@ -2532,20 +2455,17 @@ fn open_also(
 /// again (`met`).
 fn bounded(tech: &Tech, least: LeastRows, mut cells: Vec<Placed>) -> Result<Drawn> {
     let shapes: Vec<Shape> = cells.iter().flat_map(|c| c.shapes.clone()).collect();
-    // Each shape on a layer that its cell fills, with its space as a MIM
-    // capacitor's bottom plate metal, of every shape of the row's cells.
-    let plates = stacking::bottom_plates(tech, &shapes);
+    // Each shape on a layer that its cell doesn't leave open, of every shape
+    // of the row's cells.
     let opened = cells
         .iter()
         .flat_map(|c| std::iter::repeat_n(&c.opened, c.shapes.len()));
-    let with_plates: Vec<(Shape, i64)> = shapes
+    let filled: Vec<Shape> = shapes
         .iter()
-        .zip(plates)
         .zip(opened)
-        .filter(|((s, _), opened)| !opened.contains(&s.layer))
-        .map(|((s, plate), _)| (s.clone(), plate))
+        .filter(|(s, opened)| !opened.contains(&s.layer))
+        .map(|(s, _)| s.clone())
         .collect();
-    let filled: Vec<Shape> = with_plates.iter().map(|(s, _)| s.clone()).collect();
     let owners: Vec<String> = cells
         .iter()
         .flat_map(|c| std::iter::repeat_n(c.instance.clone(), c.shapes.len()))
@@ -2554,7 +2474,7 @@ fn bounded(tech: &Tech, least: LeastRows, mut cells: Vec<Placed>) -> Result<Draw
     let drawn: BTreeSet<&str> = shapes.iter().map(|s| s.layer.as_str()).collect();
     let bbox = devices::bounding(cells.iter().map(|c| c.bbox))?;
     let layers = bound_stands(tech, &cells, &filled);
-    let bound_spaces = bound_spaces(tech, least, &with_plates, &drawn, &bbox, &layers)?;
+    let bound_spaces = bound_spaces(tech, least, &filled, &drawn, &bbox, &layers)?;
     let asks = cut_asks(tech, least, &drawn)?;
     let crosses = crosses(tech, least, &drawn)?;
     for cell in &mut cells {
@@ -3000,26 +2920,15 @@ pub fn met_no_cuts(
     Ok(())
 }
 
-/// The layers that a cell that leaves `opened` open reserves, sorted: each
-/// conductor and cut of the PDK's but those, as [`bound_layers`] takes a
-/// cell's, which a block that a subcell places gives too ([`Inner`]).
-pub fn reserved_layers(tech: &Tech, opened: &BTreeSet<String>) -> Vec<String> {
-    let cuts = tech.pdk().layout.cuts.iter().map(|c| c.name.as_str());
-    let found: BTreeSet<&str> = tech
-        .conducting()
-        .chain(cuts)
-        .filter(|layer| !opened.contains(*layer))
-        .collect();
-    found.into_iter().map(str::to_string).collect()
-}
-
 /// The layers that a row of cells' bound stands for (`row.<name>`) by
 /// what its cells leave open, sorted: each conductor and each cut of the
 /// PDK that a cell of the row doesn't leave open ([`Placed::opened`], by
 /// [`open_layers`]), so that a layout's wire passes over the row on a layer
-/// that every cell of it leaves open, and nowhere else. None where every
-/// cell leaves every one open. [`Drawn::layers`] adds the layers that the
-/// decks can't tell from what the cells draw there.
+/// that every cell of it leaves open, the routing's metals and the cuts
+/// between them among them, where the cells' own shapes are objects of
+/// their own, and nowhere else. None where every cell leaves every one
+/// open. [`Drawn::layers`] adds the layers that the decks can't tell from
+/// what the cells draw there.
 pub fn bound_layers(tech: &Tech, cells: &[Placed]) -> Vec<String> {
     let cuts = tech.pdk().layout.cuts.iter().map(|c| c.name.as_str());
     let found: BTreeSet<&str> = tech

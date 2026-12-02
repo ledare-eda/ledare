@@ -639,19 +639,20 @@ def layout():
 
 - **A placer joins its subcells' pins through a channel of its own.** A
   subcell's solve sizes its gaps for its own routing alone, by design, so its
-  pins are as long as that makes them, and a placer's tracks run within the
-  row's height, on the pins, find no room there that the subcells kept for them.
-  The placer lands on each pin by a via up from it to a layer that the subcells
-  leave open, within the subcell, rises on that layer out of the row, and runs
-  its tracks in its own channel beside the row, whose gap its own solve sizes.
-  The landing needs the via's whole pad to fit on the pin, across it and along
-  it: a pin a pad wide and a pad long, as a subcell whose pins a placer lands on
-  draws them, and no pin narrower, however long, as sky130A's m3 at its least
-  width, 300 nm, under a via3's pad 320 nm across. A column on a pin's own
-  layer, which goes on from the pin, leaves the row only where the pin reaches
-  the row's edge, the box of its cells
-  ([stick_format.md, Rows of cells](stick_format.md#rows-of-cells)), which a
-  subcell shorter than the row's tallest doesn't reach.
+  pins are as long as that makes them, and a placer's tracks, were they to run
+  within the row's height on the pins, would find no room there that the
+  subcells kept for them. The placer lands on each pin, by a via up from it or
+  on its own layer, rises out of the row, and runs its tracks in its own channel
+  beside the row, whose gap its own solve sizes. Over the subcell it may run on
+  `m1` to `m5`, where the fill of the blocks inside gives way to its metal, kept
+  the space of the subcell's own shapes there
+  ([layout.md, Fill](layout.md#fill)). The landing needs the via's whole pad to
+  fit on the pin, across it and along it: a pin a pad wide and a pad long, as a
+  subcell whose pins a placer lands on draws them, and no pin narrower, however
+  long, as sky130A's m3 at its least width, 300 nm, under a via3's pad 320 nm
+  across. A column on a pin's own layer may go on from the pin over the cell, to
+  the row's edge or beyond, kept its space from the cell's own shapes there
+  ([stick_format.md, Rows of cells](stick_format.md#rows-of-cells)).
 
 The host draws a script with subcells in three modes (ledare/layout/procedural/
 script_layout.rs), each writing what Stick's chain writes of a diagram's, so
@@ -1081,21 +1082,23 @@ where a diagram's `"""` block is prose, whose lines its front end joins, a
 script's triple-quoted string keeps its newlines and indent, so a long reason is
 written as strings joined by `+`.
 
-**A parent routes over a block only on the layers that the block leaves open,**
-as a block carries its own fill on every layer that its PDK fills, m3 and m4
-among them on sky130A. A script leaves them open with Stick's word,
+**A parent routes over a block on any of `m1` to `m5`,** where the block's fill
+gives way to its metal in the parent's layout
+([layout.md, Fill](layout.md#fill)), and states nothing for it. Until
+`leave_open` goes, a block may also leave a layer open with Stick's word,
 `leave_open(layer, ..., why = ...)`, a layer or more that the PDK draws, each
 left open once over the script's calls, and the reason, which the drawing
 records on the cell (`leave_open`): the block's own fill draws no squares and no
 mark over its box on them, and a parent's `finish` refuses its shapes over the
-block on any other layer that the block fills. The fixture's script leaves m3
-and m4 open on both PDKs, where its parent's stick diagram lays its tracks on m4
-over the cell and lands them on its pins by vias: on sky130A the cell would
-carry its own fill there; on gf180mcuD, whose fill keeps a ring 6 um wide inside
-a block's box clear, a cell that small has no dummy squares, but the fill marks
-its box closed on each layer that it doesn't leave open with that layer's
-blockage, `Metal3_BLK` and `Metal4_BLK` there, which leaving them open takes
-off, so that a parent's fill reaches over it:
+block on a layer that the block fills other than `m1` to `m5`, its diffusion,
+its poly or sky130A's li. The fixture's script leaves m3 and m4 open on both
+PDKs, where its parent's stick diagram lays its tracks on m4 over the cell and
+lands them on its pins by vias: on sky130A the cell would carry its own fill
+there; on gf180mcuD, whose fill keeps a ring 6 um wide inside a block's box
+clear, a cell that small has no dummy squares, but the fill marks its box closed
+on each layer that it doesn't leave open with that layer's blockage,
+`Metal3_BLK` and `Metal4_BLK` there, which leaving them open takes off, so that
+a parent's fill reaches over it:
 
 ```python
 leave_open("m3", "m4", why = "its parent joins its pins from m4, over it")

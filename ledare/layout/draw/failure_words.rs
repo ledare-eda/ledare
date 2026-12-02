@@ -658,11 +658,6 @@ fn said(lacking: &Lacking, first: &str, second: &str) -> String {
                 ),
                 By::Spacing => format!(" of {} um, by {}", um(u.gap), u.statement),
                 By::Array => format!(" of {} um, as cuts of an array", um(u.gap)),
-                By::Reserved => format!(
-                    ", as the first stands over {}, a cell of {second} that fills {}, where the \
-                     routing stands only on a pin of the row's",
-                    u.cell, u.first_layer
-                ),
             };
             if u.one_net {
                 by.push_str(&format!(

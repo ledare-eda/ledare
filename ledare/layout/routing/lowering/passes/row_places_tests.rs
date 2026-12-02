@@ -1278,23 +1278,12 @@ fn a_row_and_a_frame_of_one_name_are_each_held_to_its_own_offset() {
         "p".to_string(),
         Shape::new("m1", Rect::new(1000, 0, 1100, 100), "right"),
     );
-    // And an object on the row that gives cells, as a row of cells' bound
-    // does, whose boxes move with it.
-    let cell = |instance: &str, rect: Rect| lowered_rows::RowCell {
-        instance: instance.into(),
-        rect,
-        layers: vec!["m2".into()],
-    };
+    // And an object on the row, as a row of cells' bound, which moves with
+    // it.
     let mut objects = Ordered::new();
     objects.insert(
         "row.cells".to_string(),
-        Object {
-            cells: vec![
-                cell("X1", Rect::new(1000, 0, 1040, 100)),
-                cell("X2", Rect::new(1060, 0, 1100, 100)),
-            ],
-            ..Object::of(Rect::new(1000, 0, 1100, 100))
-        },
+        Object::of(Rect::new(1000, 0, 1100, 100)),
     );
     let (moved, moved_objects) =
         moved_again(&given, &again, (&rows, &frames), &pins, &objects, "probe")
@@ -1304,16 +1293,7 @@ fn a_row_and_a_frame_of_one_name_are_each_held_to_its_own_offset() {
     let o = moved_objects
         .get(&"row.cells".to_string())
         .expect("the object");
-    assert_eq!(
-        (o.rect, o.cells.clone()),
-        (
-            Rect::new(1200, 0, 1300, 100),
-            vec![
-                cell("X1", Rect::new(1200, 0, 1240, 100)),
-                cell("X2", Rect::new(1260, 0, 1300, 100))
-            ]
-        )
-    );
+    assert_eq!(o.rect, Rect::new(1200, 0, 1300, 100));
     // The row's offset read by its name: where the decision puts the row 1
     // nm up, at 1, and the frame where it stands, the row standing at 0 is
     // a stray, and the frame isn't. A reading that took the rows' offsets

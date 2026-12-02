@@ -318,9 +318,7 @@ class _Seeded:
             )
         by = cast(
             By,
-            rng.choice(
-                ["", "top_plate", "bottom_plate", "spacing", "array", "reserved"]
-            ),
+            rng.choice(["", "top_plate", "bottom_plate", "spacing", "array"]),
         )
         return Unseparated(
             first,
@@ -333,7 +331,6 @@ class _Seeded:
             rng.randrange(0, 400),
             rng.choice(["", "spacing(...)"]),
             rng.random() < 0.3,
-            "XC1" if by == "reserved" else "",
         )
 
     def unproven(self) -> Unproven:

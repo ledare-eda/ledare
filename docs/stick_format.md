@@ -1136,10 +1136,11 @@ cell's several pins of a net is named only as a part of a half's, so not in a
 row without an axis, a lone cell's: a script takes it from
 `contacts(row, net)`'s list (see [Halves](#halves)).
 
-A track over a row of cells is held against the row, above or below it, or lands
-on its pins, and none takes a child's gates or other inside shapes as where it
-stands: nothing holds it at a height over them, though the lowering keeps it off
-a child's matched gates and a `same_metal` measures it there
+A track over a row of cells, the row's own or one that lands on its pins, may
+stand over the row on `m1` to `m5`, kept its space from the cells' own shapes
+there, and none takes a child's gates or other inside shapes as where it stands:
+nothing holds it at a height over them, though the lowering keeps it off a
+child's matched gates and a `same_metal` measures it there
 ([lowering.md](lowering.md#the-lowerings-choices-and-their-statements)).
 Ledare's fixture that needs a wire there, `mismatched_parent`
 (ledare/tests/known_failure_test), waives its child's keep-off, and its wire of
@@ -1180,25 +1181,19 @@ vss_left := column("vss", over = contact_set(left(arrays), "vss"), layer = "m2")
 
 with `strap("vss", [contacts(left(arrays), "vss"), vss_left], layer = "m2")` on
 the arrays' line, which draws nothing of its own: its one pin is the column's
-station. Where a cell fills the column's layer, a parent's metal over the cell
-stands on the cell's own metal alone, which `finish` checks: the lowering holds
-the column's end within the pin, and so the column across, as it holds a via's
-pad there, and refuses a column wider than the pin, naming the pin's window and
-both widths; and the column leaves the row only where the pin reaches the row's
-edge, toward each side where it goes on from the pin, which the expansion
-checks, refusing the column otherwise. The row's edge is its bound's, the box of
-its cells, not the pin's own cell's: a pin that reaches a shorter cell's edge in
-a row of taller cells is refused too. A pin short of the edge is landed on from
-a layer that the cells leave open, by a via up from it. On a layer that every
-cell leaves open, the column passes over the row as anything does there. With
-two pins or more in its brackets and no part to choose one, it is refused, as no
-metal of the run's joins it between two. Two columns may stand on one pin on its
-layer, each on the pin's metal, which joins them, and so need no order between
-them where they meet there, one going up and the other down; over a pin below
-their layer, a via at the pin rises to one column alone, and a second is
-refused. A piece of a column between two of its stations on one pin, as where
-two tracks over the row take the pin, stands on the pin, both its ends held
-within it, and needs no edge.
+station. The lowering holds the column's end within the pin, and so the column
+across, as it holds a via's pad there, and refuses a column wider than the pin,
+naming the pin's window and both widths. From the pin the column may go on over
+the cell, to the row's edge or beyond, as a parent's metal may stand over a
+block on any of `m1` to `m5`, where the block's fill gives way to it, kept its
+space from the cell's own shapes there. With two pins or more in its brackets
+and no part to choose one, it is refused, as no metal of the run's joins it
+between two. Two columns may stand on one pin on its layer, each on the pin's
+metal, which joins them, and so need no order between them where they meet
+there, one going up and the other down; over a pin below their layer, a via at
+the pin rises to one column alone, and a second is refused. A piece of a column
+between two of its stations on one pin, as where two tracks over the row take
+the pin, stands on the pin, both its ends held within it, and needs no edge.
 
 A via's pad on the pin's layer stands within the pin, across it and along it
 both: a pin narrower or shorter than the pad can't take the via. The front end
@@ -1286,72 +1281,39 @@ column stands at its own rail's middle, so an order takes each run, and a
 
 A row of cells has tracks of its own, which a passive row hasn't: `above` and
 `below` are the tracks that may lie over the row, as a row of transistors' do,
-where its cells leave a layer open or a pin stands under them, as in the buffer,
-whose tracks of `vdd`, `y`, `mid`, `a` and `vss` all lie over its two stages. A
-wire names a row of cells' pins as it names a row of transistors' contacts (see
-[Wires and joins](#wires-and-joins)), and a `clear` keeps none. Such a track is
-held against the bands beyond the row, as a row of transistors' own track is
-(see [What the order binds](#what-the-order-binds)), and against the row itself
-on each layer that a cell of the row fills, above it from `above` and below it
-from `below`, as a child's metal reserves the layers that it fills, over which
-`finish` refuses a parent's: on a layer that every cell leaves open it passes
-over the row, kept its space from the cells' shapes there as from the parent's
-own metal, and on one that a cell fills it stands over the row only where it
-lands on one of the row's pins of that layer, on the pin itself or by a via at
-it, as a rail continued on its own metal does. That exemption is of a whole
-straight run: a run that lands on a pin at a cell's edge, on a layer that the
-cell fills, and goes on over the cell's inside isn't kept off it by the order,
-as the order against the whole row can't spare the pin's part of the row alone,
-and the lowering refuses it; land on such a pin from a layer that the cell
-leaves open instead, by a via up from it. Such tracks stand in their written
-order, as every track does, and no formula reads a child's size or its pins'
-places, so the buffer chooses its tracks' order by `when` on its second stage's
-widths (its README); an order that follows the children's sizes waits for a
-second parent that needs one.
+as in the buffer, whose tracks of `vdd`, `y`, `mid`, `a` and `vss` all lie over
+its two stages. A wire names a row of cells' pins as it names a row of
+transistors' contacts (see [Wires and joins](#wires-and-joins)), and a `clear`
+keeps none. Such a track is held against the bands beyond the row, as a row of
+transistors' own track is (see [What the order binds](#what-the-order-binds)),
+and not against the row itself: it may stand over the row, or complete beside
+it, as the lowering's solve chooses, kept its space from the cells' own shapes
+on its layer, which are objects of their own, as from the parent's own metal. A
+parent's metal may stand over a block on any of `m1` to `m5`, the metals that
+blocks route on, where the block's fill gives way to it in the parent's layout,
+so nothing in the text states that a track crosses a cell. A run that lands on
+one of the row's pins joins it, on the pin itself or by a via at it. Such tracks
+stand in their written order, as every track does, and no formula reads a
+child's size or its pins' places, so the buffer chooses its tracks' order by
+`when` on its second stage's widths (its README); an order that follows the
+children's sizes waits for a second parent that needs one.
 
-Whatever the text orders, the lowering keeps every wire off each cell of a row
-of cells on each layer that that cell fills, where its fill may reach, the
-cell's box within the ring that the PDK's fill keeps clear at its edge (5 nm on
-sky130A, 6 um on gf180mcuD, where a cell under 12 um across has no fill on a
-metal): there, a parent's metal stands within one of the row's pins on that
-layer, as a column on a pin, a via's pad at a pin and a continued rail do, or
-not at all. A cell that leaves the layer open reserves nothing there, though its
-neighbour fills it, and a subcell's box reserves nothing of its own: the blocks
-inside it are what fill, each reserving what of its own box its fill may reach,
-on the layers that it fills, where the subcell stands it, at any depth, so that
-a wire may cross the subcell between its blocks, or over one that leaves the
-layer open, and is refused over another, naming that block. Between two cells of
-the row, beside their boxes, a wire may stand only where what else the diagram
-states already holds it there, as a continued rail's piece between two rail
-pins, or a column whose joins stand it in the seam: the lowering offers a wire's
-side against the whole row alone, left of it, right of it, above or below, and a
-side in a seam or beside a short cell, within the row's height, waits for a
-parent that needs one ([lowering.md](lowering.md#lowering-boundary-and-limits)).
-A wire that nothing in the text keeps off the cells, and that the lowering can
-stand beside the row, it does, on a side that its solve chooses; one that its
-joins hold over a cell, as a column that `over` stands on a contact above the
-row and runs across a cell, it refuses, naming the wire, the row and the cell;
-and a via that rises from a pin through a layer that the cell fills stands its
-pad over the cell, which it refuses too.
+The lowering keeps a wire its space from each of a row of cells' cells' own
+shapes on `m1` to `m5`, each an object of its layer and its net: the space that
+the shape asks of other metal, Ledare's relaxed space among it on gf180mcuD, of
+another net's wire, and the decks' space alone, the layer's least and the wide
+metal's, of a wire of its own net that it doesn't join, as the decks check two
+shapes of one net. Between two cells of the row, beside their boxes, a wire may
+stand only where what else the diagram states already holds it there, as a
+continued rail's piece between two rail pins, or a column whose joins stand it
+in the seam; elsewhere a wire stands over a cell or beside the row, as the
+lowering's solve chooses.
 
 A column written outside a row of cells' ends is ordered against its bound, as
 against a row of transistors' (see [Row ends](#row-ends)). One that is unordered
-against a row of cells reads by its layer, as the row's bound stands for the
-layers that a cell of the row doesn't leave open:
-
-- **On a layer that every cell leaves open,** the bound is no obstacle: the
-  column may stand over the cells, as a track does there, kept its space from
-  the cells' own shapes on that layer.
-- **On a layer that a cell fills,** its metal stays off the cells that fill it,
-  beside the row on a side that the lowering's solve chooses, as the lowering
-  keeps every wire off them there (above). One whose joins fix it over such a
-  cell, as an `over` that stands it on a contact above the row, the lowering
-  refuses, naming the column, the row and the cell: write its side of the row,
-  or stand it where it can pass.
-- **On a pin of the row, on the pin's own layer,** the pin holds the column, as
-  above, whatever is unordered, and the expansion refuses it where the pin
-  doesn't reach the row's edge and the column goes on from it, as it refuses an
-  ordered one.
+against a row of cells may stand over the cells, as a track does, kept its space
+from the cells' own shapes on its layer; on a pin of the row, on the pin's own
+layer, the pin holds it, as above.
 
 Three statements of the layout's `statements` speak of rows of cells alone (see
 [Other statements](#other-statements)):
@@ -1865,9 +1827,6 @@ Top to bottom, the lowering keeps the written order between
   beyond its row whose pins it lands on, on its own layer, as on its own row
   (see [Rows of cells](#rows-of-cells)), though it keeps its order against the
   straps on that row's line;
-- a track in a row of cells' `above` or `below` and that row, above it or below
-  it, on each layer that a cell of the row fills, but where the track lands on
-  one of the row's pins of that layer (see [Rows of cells](#rows-of-cells));
 - a track and a strap between things side by side on a band's line, which stands
   at the band's height (see [Straps](#straps)), as the track and the band.
 
@@ -2378,7 +2337,7 @@ exclude_fill(*rows: Ref<Cells>, why: Text) -> Statement
 | `allow_unrelated_conductors(devices, why = "...")` | The layout's technique of that name: the lowering doesn't keep this drawing's other nets' routing off the gates of the matched group that asks for no unrelated conductors, named by all its members, the schematic's own, or a placed block's by their paths (`["X1/M1", "X1/M2"]`); one statement for each group. |
 | `abut(edge, ...)` | The layout's `abut`: the cell abuts its neighbours on those edges. |
 | `pins_at(p().pins)` | The layout's `pins_at`: the parameters say where each pin stands along its edge. |
-| `leave_open("m3", "m4", why = "...")` | The layout's `leave_open`: the block leaves those layers open for what places it, so that a parent may route and fill over it there. Its own fill draws no squares and no mark over its box on them, and a layer whose fill a PDK's mark keeps out with another's opens with it (SKY130's li1 with m1). |
+| `leave_open("m3", "m4", why = "...")` | The layout's `leave_open`: the block leaves those layers open for what places it, so that a parent's fill may stand over it there; a parent routes over a block on `m1` to `m5` whether or not it leaves them open. Its own fill draws no squares and no mark over its box on them, and a layer whose fill a PDK's mark keeps out with another's opens with it (SKY130's li1 with m1). |
 | `require(formula, why = "...")` | The diagram is for parameters that make the formula true. For others the front end refuses, with `why` and the values of the parameters that the formula reads, and reports every `require` that fails. |
 | `meet(contact_set(upper, net), contact_set(lower, net))` | Two whole sets of pins of one net, of rows of cells that abut, `upper` right above `lower` with `exact_gap(upper, lower, 0)` written, stand at one place across and are joined by touching (see [Rows of cells](#rows-of-cells)). |
 | `pass_through(row, ...)` | Each port that nothing in the diagram pins takes the pins of its net of those rows of cells' cells, where they stand. |
@@ -2717,7 +2676,8 @@ rows or the drawn cell, as below.
   cell (`leave_open`), after the lowering, before `finish`, which then holds
   every block that the cell places to leave them open too. The fill: none of the
   cell's own squares and marks on them. A parent's `finish`: none of its shapes
-  over the block on a layer that the block doesn't leave open.
+  over the block on its diffusion, its poly or sky130A's li where the block
+  doesn't leave them open; on `m1` to `m5` the block's fill gives way.
 - **`require(test, why = ...)`.** `resolve` alone.
 - **`meet(a, b)`.** Reading: whole sets. `resolve`: each set of a row of cells
   or a half of one, and each exists; `b` a half of a row with an axis; one net;
@@ -3032,22 +2992,20 @@ schematic; a row of cells that calls a subcell places no instance, and its
   cell's rail pin alone on its own layer, which continues it nowhere, a column
   in brackets with sets whose first and last contacts a continued rail pin
   stands between, and a column on its run's own layer with two pins or more in
-  its brackets and no part of its `over` to choose one, a column that stands on
-  a pin of its own layer, which a cell of the row fills, that doesn't reach the
-  row's edge where the column goes on from it, a second column over a contact
-  below their layer, as a via at the contact rises to one alone, and a column
-  `over` a transistor's contacts that a strap takes where they are odd in number
-  as placed, as it would rise from a via on the middle one, which its window
-  can't hold; over an even number, it rises from a via of the strap between the
-  middle two. And of the parts of sets, a part that takes more contacts than its
-  set has as placed, or with `n` negative as many, and two columns that a
-  `half_turn` with `about` pairs, one of them over a part, whose `over`s don't
-  name contacts at each other's mirror places; a part's join that takes more
-  contacts or gate straps than its set has as placed, or with `n` negative as
-  many; and an `over` of a part that names contacts that the joins in the
-  column's brackets don't take as placed. Two of these a script writes: a column
-  that rises from a contact on its run's own layer, which a diagram draws a
-  layer higher, at two vias more, is a `segment` on that layer from the
+  its brackets and no part of its `over` to choose one, a second column over a
+  contact below their layer, as a via at the contact rises to one alone, and a
+  column `over` a transistor's contacts that a strap takes where they are odd in
+  number as placed, as it would rise from a via on the middle one, which its
+  window can't hold; over an even number, it rises from a via of the strap
+  between the middle two. And of the parts of sets, a part that takes more
+  contacts than its set has as placed, or with `n` negative as many, and two
+  columns that a `half_turn` with `about` pairs, one of them over a part, whose
+  `over`s don't name contacts at each other's mirror places; a part's join that
+  takes more contacts or gate straps than its set has as placed, or with `n`
+  negative as many; and an `over` of a part that names contacts that the joins
+  in the column's brackets don't take as placed. Two of these a script writes: a
+  column that rises from a contact on its run's own layer, which a diagram draws
+  a layer higher, at two vias more, is a `segment` on that layer from the
   contact's `access` landing; and a strap of columns alone is a `segment`
   between two junctions on them, at a height that an order holds
   ([procedural_layouts.md](procedural_layouts.md#the-routing)).

@@ -204,7 +204,6 @@ fn an_unproven_pair_ruled_out_and_none_are_told_apart() {
         gap: 0,
         statement: String::new(),
         one_net: false,
-        cell: String::new(),
     };
     for ruled_out in [Some(ruled), None] {
         let failure = Failure::Unproven(failures::Unproven {

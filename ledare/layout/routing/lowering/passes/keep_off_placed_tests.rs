@@ -9,21 +9,21 @@
 //! default and waived whole by its members' paths; its share before the
 //! routing by MP.10's layers, in the layout's names, of what moves with
 //! its gates; no budget for a group that falls short before the routing;
-//! no keep-off within a filled cell's fill, on that layer alone; the pin's
-//! double count on a layer that the cell leaves open; the same metal by
+//! a placed block's gates held on every metal, as a leaf's; the pin's
+//! double count; the same metal by
 //! paths; overlaps with what is drawn before the routing, invariant and
 //! movable; and the drawing's check of each held member against MP.10's
 //! 1 % or its inherited union.
 //!
 //! The fixture: a layout of no MOSFETs of its own, whose row of cells
-//! `cells` places XC, its box 0 to 4 um across and 0 to 3 um up, filling
-//! li, m1 and m2 and leaving the rest open, on sky130A, whose fill keeps a
-//! 5 nm ring at a block's edge. XC's group XC:M1/M2 asks for no unrelated
+//! `cells` places XC, its box 0 to 4 um across and 0 to 3 um up, on
+//! sky130A, over which the routing may stand on `m1` to `m5`, XC's fill
+//! giving way to it. XC's group XC:M1/M2 asks for no unrelated
 //! conductors and the same metal; M1's gate is 1 to 1.5 um across, M2's
 //! 2.5 to 3 um, both 1 to 2 um up, each 500,000 nm², so that MP.10's 1 %
 //! of each is 5,000 nm², 5 nm across a gate's height.
 
-use lowered_rows::{Contact, Kind, Object, Role, Row as PlacedRow, RowCell};
+use lowered_rows::{Contact, Kind, Object, Role, Row as PlacedRow};
 use placed::{MatchedGroup, MatchedMember, PlacedChannels};
 
 use super::*;
@@ -46,7 +46,6 @@ const BOX: Rect = Rect {
     x1: 4000,
     y1: 3000,
 };
-const FILLED: [&str; 3] = ["li", "m1", "m2"];
 
 /// XC's group's record: M1 and M2 at `channels`, their nets in the
 /// layout's names (XC's drains its own, by their paths; its gate, source
@@ -141,12 +140,10 @@ fn cell_rows(pins: &[Shape], groups: Vec<MatchedGroup>, channels: Vec<Rect>) -> 
 }
 
 /// The fixture's request on `pdk`: the row of cells `cells` placing XC,
-/// its bound `row.cells` giving XC's box with the layers `filled`, the
-/// records `groups`, the pins `pins`, and XC's fingers and `extra` drawn
-/// before the routing.
+/// its bound `row.cells` at XC's box, the records `groups`, the pins
+/// `pins`, and XC's fingers and `extra` drawn before the routing.
 fn placed_request(
     pdk: &str,
-    filled: &[&str],
     groups: Vec<MatchedGroup>,
     pins: &[Shape],
     extra: &[Shape],
@@ -175,11 +172,7 @@ fn placed_request(
             net: String::new(),
             no_layers: false,
             crosses: Vec::new(),
-            cells: vec![RowCell {
-                instance: "XC".into(),
-                rect: BOX,
-                layers: filled.iter().map(|l| l.to_string()).collect(),
-            }],
+            net_spaces: Ordered::new(),
         },
     );
     req.objects = Some(objects);
@@ -305,7 +298,7 @@ fn the_layouts_own_gates_are_recognised_less_the_placed_channels() {
     // The layout's own pair MA/MB, beside XC, and XC's M1, whose gate,
     // source and drain the layout joins to MA's g, s and a: by its nets
     // alone it is a finger of MA's.
-    let mut req = placed_request("sky130A", &FILLED, vec![record(true, true)], &[], &[]);
+    let mut req = placed_request("sky130A", vec![record(true, true)], &[], &[]);
     req.circuit.module = Module {
         body: Some(module::Body::Netlist(Box::new(Netlist {
             devices: vec![
@@ -373,7 +366,7 @@ fn the_layouts_own_gates_are_recognised_less_the_placed_channels() {
 
 #[test]
 fn a_placed_group_is_held_by_default_and_waived_whole_by_its_members_paths() {
-    let req = placed_request("sky130A", &FILLED, vec![record(true, false)], &[], &[]);
+    let req = placed_request("sky130A", vec![record(true, false)], &[], &[]);
     let IntentGroups {
         groups,
         own,
@@ -397,7 +390,7 @@ fn a_placed_group_is_held_by_default_and_waived_whole_by_its_members_paths() {
     assert_eq!(placed.len(), 1);
     // A group that asks for no unrelated conductors only where its record
     // says so.
-    let unasked = placed_request("sky130A", &FILLED, vec![record(false, true)], &[], &[]);
+    let unasked = placed_request("sky130A", vec![record(false, true)], &[], &[]);
     assert!(intent_groups(&unasked).groups.is_empty());
     // Waived by its members' paths, whole, in any order.
     let mut waived = req.clone();
@@ -424,7 +417,7 @@ fn a_waiver_by_paths_that_isnt_a_whole_recorded_group_is_refused() {
             "names M2 by their names and XC/M1 by their paths",
         ),
     ] {
-        let mut req = placed_request("sky130A", &FILLED, vec![record(asks, true)], &[], &[]);
+        let mut req = placed_request("sky130A", vec![record(asks, true)], &[], &[]);
         req.stated.push(waiver(members));
         let mut c = pinned();
         let text = refused_text(kept_placed(&req, &mut c, &[], &[]));
@@ -446,7 +439,7 @@ fn the_share_before_the_routing_counts_mp10s_layers_of_other_nets_in_the_layouts
         // Over M2: M1's drain, unrelated to M2.
         Shape::new("m2", Rect::new(2500, 1000, 2510, 1100), "XC/d1"),
     ];
-    let req = placed_request("sky130A", &FILLED, vec![record(true, false)], &[], &extra);
+    let req = placed_request("sky130A", vec![record(true, false)], &[], &extra);
     let mut c = pinned();
     let kept = kept_placed(&req, &mut c, &[], &[]).unwrap();
     let fixed: Vec<(String, BigInt)> = kept
@@ -475,7 +468,7 @@ fn a_placed_group_short_before_the_routing_gets_no_budget_for_any_member() {
             "XC/x",
         )];
         let extra: &[Shape] = if m2_share == 0 { &[] } else { &extra };
-        let req = placed_request("sky130A", &FILLED, vec![record(true, false)], &[], extra);
+        let req = placed_request("sky130A", vec![record(true, false)], &[], extra);
         let mut c = pinned();
         between(&mut c, "p.x", 905, 905);
         let kept = kept_placed(&req, &mut c, &[column("m3", "x")], &[]).unwrap();
@@ -498,18 +491,24 @@ fn a_placed_group_short_before_the_routing_gets_no_budget_for_any_member() {
 }
 
 #[test]
-fn a_gate_within_a_filled_cells_fill_needs_no_keep_off_on_that_layer_alone() {
-    // A column fixed over M1's gate, on m2, which XC fills, and on m3,
-    // which it leaves open: only the open layer's keeps off. Of a via's
-    // two pads there, the m3 pad alone.
-    for (layer, held) in [("m2", false), ("m1", false), ("m3", true), ("m4", true)] {
-        let req = placed_request("sky130A", &FILLED, vec![record(true, true)], &[], &[]);
-        let mut c = pinned();
-        between(&mut c, "p.x", 1250, 1250);
-        let kept = kept_placed(&req, &mut c, &[column(layer, "x")], &[]).unwrap();
-        assert_eq!(!holds_all(&kept, &mut c), held, "{layer}");
+fn a_placed_blocks_gate_is_held_on_every_metal_as_a_leafs() {
+    // A column fixed over M1's gate, on each metal, on both PDKs: the
+    // routing may stand over XC on m1 to m5, whose fill gives way to it, so
+    // the keep-off holds the gate there as a leaf's, on every layer
+    // (decisions/routing.md, "The lowering keeps other nets' routing off a
+    // placed block's matched gates, ..."). Of a via's two pads over it, on
+    // m2 and m3, the first is a conflict, where the m3 pad alone was while
+    // the block's fill held the routing off m2.
+    for pdk in ["sky130A", "gf180mcuD"] {
+        for layer in ["m1", "m2", "m3", "m4"] {
+            let req = placed_request(pdk, vec![record(true, true)], &[], &[]);
+            let mut c = pinned();
+            between(&mut c, "p.x", 1250, 1250);
+            let kept = kept_placed(&req, &mut c, &[column(layer, "x")], &[]).unwrap();
+            assert!(!holds_all(&kept, &mut c), "{pdk} {layer}");
+        }
     }
-    let req = placed_request("sky130A", &FILLED, vec![record(true, true)], &[], &[]);
+    let req = placed_request("sky130A", vec![record(true, true)], &[], &[]);
     let pad = Rect::new(1200, 1400, 1300, 1600);
     let mut c = pinned();
     let kept = kept_placed(
@@ -522,56 +521,26 @@ fn a_gate_within_a_filled_cells_fill_needs_no_keep_off_on_that_layer_alone() {
         &[],
     )
     .unwrap();
-    let conflict = kept.ruled_out.expect("the m3 pad over M1's gate");
+    let conflict = kept.ruled_out.expect("the pads over M1's gate");
     assert!(
         conflict
             .rows
             .iter()
-            .any(|r| r.reason.contains("via.v (m3, x)"))
-    );
-    assert!(
-        !conflict
-            .rows
-            .iter()
-            .any(|r| r.reason.contains("via.v (m2, x)"))
+            .any(|r| r.reason.contains("via.v (m2, x)")),
+        "{:?}",
+        conflict.rows
     );
 }
 
 #[test]
-fn a_gate_in_the_margin_that_the_fill_doesnt_reach_stays_held() {
-    // M1's gate from XC's left edge, within sky130A's 5 nm ring there; on
-    // gf180mcuD, whose metals' fill keeps 6 um at a block's edge, XC is no
-    // wider than twice the ring and has no fill on m2 at all, though it
-    // leaves no layer open.
-    let edge = Rect::new(0, 1000, 500, 2000);
-    for (pdk, channels, x) in [("sky130A", [edge, M2], 250), ("gf180mcuD", [M1, M2], 1250)] {
-        let req = placed_request(
-            pdk,
-            &["m1", "m2", "m3", "m4", "m5"],
-            vec![record_at(channels, true, true)],
-            &[],
-            &[],
-        );
-        let mut c = pinned();
-        between(&mut c, "p.x", x, x);
-        let kept = kept_placed(&req, &mut c, &[column("m2", "x")], &[]).unwrap();
-        let m1 = kept.held.iter().find(|h| h.member == "XC/M1").unwrap();
-        assert!(m1.gates.iter().all(|g| g.filled.is_empty()), "{pdk}");
-        assert!(!holds_all(&kept, &mut c), "{pdk}");
-    }
-}
-
-#[test]
-fn a_pin_on_a_layer_that_the_cell_leaves_open_counts_twice_over_a_held_gate() {
-    // XC's pin on m3, which it leaves open, of a net unrelated to M1,
-    // covers 5,000 nm² of M1's gate, its 1 %: the share before the routing.
-    // A pad of the pin's net on it covers the same, a crossing that the
-    // keep-off counts as well, though the union is still 1 %, which MP.10
-    // passes: conservative.
+fn a_pin_counts_twice_over_a_held_gate() {
+    // XC's pin on m3, of a net unrelated to M1, covers 5,000 nm² of M1's
+    // gate, its 1 %: the share before the routing. A pad of the pin's net
+    // on it covers the same, a crossing that the keep-off counts as well,
+    // though the union is still 1 %, which MP.10 passes: conservative.
     let pin = Shape::new("m3", Rect::new(995, 500, 1005, 2500), "XC/p");
     let req = placed_request(
         "sky130A",
-        &FILLED,
         vec![record(true, false)],
         std::slice::from_ref(&pin),
         &[],
@@ -623,7 +592,6 @@ fn only_overlaps_that_move_with_the_gates_count_before_the_routing() {
     for (row, fixed) in [("cells", 2000), ("upper", 0)] {
         let req = placed_request(
             "sky130A",
-            &FILLED,
             vec![record(true, true)],
             &[],
             std::slice::from_ref(&over),
@@ -637,7 +605,7 @@ fn only_overlaps_that_move_with_the_gates_count_before_the_routing() {
 #[test]
 fn same_metal_by_paths_holds_a_recorded_groups_gates_whole() {
     // Its gates are the record's, for a column over them on m3.
-    let mut req = placed_request("sky130A", &FILLED, vec![record(false, true)], &[], &[]);
+    let mut req = placed_request("sky130A", vec![record(false, true)], &[], &[]);
     req.graph
         .same_metals
         .push(same_metal(&["XC/M1", "XC/M2"], Coverage::NONE));
@@ -681,7 +649,7 @@ fn same_metal_by_paths_holds_a_recorded_groups_gates_whole() {
             "by their names and XC/M1 by their paths",
         ),
     ] {
-        let mut req = placed_request("sky130A", &FILLED, vec![record(true, asks)], &[], &[]);
+        let mut req = placed_request("sky130A", vec![record(true, asks)], &[], &[]);
         req.graph
             .same_metals
             .push(same_metal(members, Coverage::NONE));
@@ -703,7 +671,6 @@ fn same_metal_none_refuses_an_invariant_overlap_at_once_and_leaves_a_movable_one
     };
     let mut req = placed_request(
         "sky130A",
-        &FILLED,
         vec![record(false, true)],
         &[],
         std::slice::from_ref(&over),
@@ -766,7 +733,6 @@ fn an_equal_statements_conflict_by_paths_names_the_row_of_cells_and_the_statemen
     let over = Shape::new("m1", Rect::new(1000, 1000, 1050, 2000), "XC/d1");
     let mut req = placed_request(
         "sky130A",
-        &FILLED,
         vec![record(false, true)],
         &[],
         std::slice::from_ref(&over),
@@ -797,7 +763,6 @@ fn an_equal_statements_conflict_by_paths_names_the_row_of_cells_and_the_statemen
     let half = Shape::new("m3", Rect::new(2500, 1000, 2750, 2000), "XC/d2");
     let mut req = placed_request(
         "sky130A",
-        &FILLED,
         vec![record(false, true)],
         &[],
         std::slice::from_ref(&half),
@@ -918,7 +883,6 @@ fn equal_coverage_by_paths_counts_the_childs_own_metal_as_fixed() {
     for (row, equal) in [("cells", false), ("upper", true)] {
         let mut req = placed_request(
             "sky130A",
-            &FILLED,
             vec![record(false, true)],
             &[],
             std::slice::from_ref(&over),
@@ -937,7 +901,7 @@ fn the_drawing_holds_an_unchanged_shortfall_and_refuses_a_worsened_one() {
     // XC's own metal over 2 % of M1's gate, none of M2's: the group falls
     // short before the routing, and the parent may add nothing.
     let short = Shape::new("m1", Rect::new(1000, 1000, 1010, 2000), "XC/x");
-    let req = placed_request("sky130A", &FILLED, vec![record(true, false)], &[], &[short]);
+    let req = placed_request("sky130A", vec![record(true, false)], &[], &[short]);
     let mut c = pinned();
     let kept = kept_placed(&req, &mut c, &[], &[]).unwrap();
     // Unchanged, 2 % and 0 %: passes, where MP.10's absolute 1 % would
@@ -975,7 +939,6 @@ fn the_drawing_holds_a_passing_group_to_one_percent_with_what_moved_over_it() {
     let over = Shape::new("m1", Rect::new(1000, 1000, 1006, 2000), "x");
     let req = placed_request(
         "sky130A",
-        &FILLED,
         vec![record(true, false)],
         &[],
         std::slice::from_ref(&over),

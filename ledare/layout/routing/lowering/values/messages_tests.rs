@@ -3229,7 +3229,6 @@ fn unseparated_message() -> lowering::Unseparated {
         gap: 300,
         statement: "spaced(h, g)".into(),
         one_net: true,
-        cell: "X5".into(),
         ..Default::default()
     }
 }
@@ -3848,7 +3847,6 @@ fn each_other_failure_gives_its_every_value() {
                 gap: 300,
                 statement: "spaced(h, g)".into(),
                 one_net: true,
-                cell: "X5".into(),
             }),
             lacks: vec![Lack {
                 first: "h".into(),
@@ -5085,7 +5083,6 @@ fn every_unseparated_reason_preserves_the_pair_gap_and_statement() {
         (B::BOTTOM_PLATE, By::BottomPlate, "a capacitor bottom plate"),
         (B::SPACING, By::Spacing, "a spacing statement"),
         (B::ARRAY, By::Array, "a cut-array clearance"),
-        (B::RESERVED, By::Reserved, "a row of cells' reserved metal"),
     ] {
         let mut lacking = unseparated_message();
         lacking.by = EnumValue::from(wire);
@@ -5114,7 +5111,6 @@ fn every_unseparated_reason_preserves_the_pair_gap_and_statement() {
                 gap: 300,
                 statement: "spaced(h, g)".into(),
                 one_net: true,
-                cell: "X5".into(),
             }),
             "{cause}"
         );

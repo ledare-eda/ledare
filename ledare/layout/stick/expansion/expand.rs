@@ -274,7 +274,6 @@ pub fn expand_freeing(
         }
     }
     let upright = expander.upright_stands();
-    expander.check_flush();
     expander.continue_upright(upright);
     if !expander.diagnostics.is_empty() {
         return Err(expander.diagnostics);
@@ -436,8 +435,8 @@ pub(crate) struct Expander<'a> {
     /// a cell's pin on its own metal ([`Expander::station_pin`]), which the
     /// centre's search names (`Correspondence.about`).
     pin_nodes: BTreeMap<String, String>,
-    /// The columns that stand on a cell's pin on their own metal, which
-    /// [`Expander::check_flush`] checks once every column is made.
+    /// The columns that stand on a cell's pin on their own metal, of which
+    /// [`Expander::upright_stands`] reads those on an upright rail pin.
     flush: Vec<run::Flush>,
     /// Each station that is a cell's pin, by the pin's contact.
     flush_stations: BTreeMap<String, String>,

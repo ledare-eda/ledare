@@ -340,8 +340,7 @@ type Areas = (Ordered<String, BigInt>, Ordered<String, BigInt>);
 fn own_intent(req: &Request, shapes: &[Shape]) -> Result<Areas, Error> {
     let intent = intent_groups(req);
     let before = fixed_before(shapes);
-    let tech = Tech::new(req.rules.clone()).expect("the rules");
-    let placing = GatePlaces::of(req, &before, &tech);
+    let placing = GatePlaces::of(req, &before);
     let found = intent_gates(
         &intent,
         shapes,

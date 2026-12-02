@@ -48,6 +48,8 @@ rust_library(
         "electromigration_tests.rs",
         "estimates.rs",
         "estimates_tests.rs",
+        "fill.rs",
+        "fill_tests.rs",
         "gate.rs",
         "gate_tests.rs",
         "heading.rs",

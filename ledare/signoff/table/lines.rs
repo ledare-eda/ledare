@@ -3,7 +3,8 @@
 
 //! The table's lines on a process, in table.py's order (`lines`): DRC, LVS,
 //! matching and its guidance, symmetry, the drops and the gaps held equal,
-//! of a block with a layout, or a line that it has none; each hazard of the
+//! the blocks' fill that gave way under its metal, of a block with a layout, or
+//! a line that it has none; each hazard of the
 //! catalogue in its order, the voltages' five rows in the voltages' place;
 //! the spec, or a line that the block has none; then, of a block with a
 //! layout, the guideline deck's outputs, G13's lines, the rows' and the
@@ -36,6 +37,7 @@ use crate::deck_guidelines::{intent_scope, package_guidelines, package_of, scope
 use crate::diode_bias::diode_bias_line;
 use crate::drc::{deck_line, drc_line, drc_verdict};
 use crate::electromigration::electromigration_line;
+use crate::fill::fill_removed_line;
 use crate::heading::marked;
 use crate::high_voltage_wells::high_voltage_wells_line;
 use crate::hot_carriers::hot_carriers_line;
@@ -374,6 +376,7 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
         found.push(Slot::line(drops));
         if let Some(signoff) = &reports.signoff {
             found.push(Slot::line(gaps_alike_line(signoff)));
+            found.push(Slot::line(fill_removed_line(signoff)));
         }
     } else {
         found.push(Slot::line(layout_line()));

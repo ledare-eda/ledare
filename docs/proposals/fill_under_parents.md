@@ -21,7 +21,15 @@ extraction refuses a fill square that touches or overlaps a drawn shape of the
 conductor that it reads the square as"). It settled
 [Open questions](#open-questions), 3. No existing layout's flat polygons
 changed: no parent draws metal near a square of its blocks today, so step 1
-removed no square. Steps 2 and 3 aren't built.
+removed no square. Step 2, the rules relax, was built on 2026-12-02, with its
+decisions in layout_library.md ("A block carries its own fill, and a parent
+routes over a block on `m1` to `m5`, ..."), routing.md ("A row of cells' cells'
+own shapes on `m1` to `m5` are objects of their layer and their net, ..." and "A
+cell's shape keeps from the routing of its own net what the decks ask whatever
+the nets, ...") and verification.md ("A parent's sign-off lists each placement
+of a block whose fill gave way to its metal, ..."). It settled
+[Open questions](#open-questions), 1 and 2; its fixture is
+`ledare/tests/passives_fixture/crossed.stk`. Step 3 isn't built.
 
 ## What
 
@@ -477,7 +485,14 @@ Each step is an MR that leaves the tree working, and records its decisions in
    layers that constrain those through an alias or a space across layers
    (`open_also`), the bound standing for the others as today. The second is
    known before the lowering runs and keeps the objects few, and is the fallback
-   if the first costs too much.
+   if the first costs too much. Settled in step 2: every shape, on `m1` to `m5`,
+   in every cell. Measured on the DAC comparator, the largest parent that places
+   rows of cells, the lowering took 0.66 s where it took 0.19 s, with 3,938
+   objects, 3,911 of them the cells' metal, on gf180mcuD, and 0.24 s where it
+   took 0.16 s on sky130A; the second reading gave 819 objects and 0.28 s on
+   gf180mcuD. Neither is slow enough to want the second reading, which would
+   keep two readings of a cell. Its drawn layout and the buffer's stayed the
+   same, byte for byte.
 2. **Whether a row's own `above` and `below` tracks keep their side of the
    row.** Read as on an open layer, they may complete over the row. That is how
    the buffer's tracks run over its stages today, and it routes over a block
@@ -486,7 +501,21 @@ Each step is an MR that leaves the tree working, and records its decisions in
    diagram say which wire crosses, as a column's `over` does today. That is a
    statement by the parent, which the user decided against when the reason given
    was that nothing would move ([The user's decisions](#the-users-decisions)).
-   Step 2's measurement says how much moves, and the user decides.
+   Step 2's measurement says how much moves, and the user decides. Settled in
+   step 2, by the user: a row's own `above` and `below` tracks take no order
+   against the row's bound and may complete over the row, and the bound no
+   longer stands for `m1` to `m5`. In the measurement, no block's drawn layout
+   moved, and 13 of the 107 stick-diagram layouts of Ledare's own fixtures did.
+   As built, no block's drawn layout moved either, and 21 drawings of the
+   fixtures did, each passing DRC and LVS: the probe's 13; `placing` on
+   gf180mcuD, which the probe refused for want of a space of one net's; the two
+   fixtures that place the moved subcells, `cut_nested` and `cut_paired_nested`;
+   `rc_and_r` on gf180mcuD; and the procedural `current_dac_bits`. Columns, via
+   stacks and stacked rows close up on a row of cells, by 5 to 20 nm on sky130A
+   and 60 to 570 nm on gf180mcuD, as the bound's spaces go, and `vias`' track on
+   `m5` comes 1.6 um down on sky130A. The MR lists each shape. `placing`'s track
+   between its two rows of cells no longer widens their gap on sky130A, where
+   the cells' own `m2` leaves it room.
 3. **What a pruned fill cell is called,** so that it is stable across builds and
    the extraction and the tests that tell fill by `_fill` still do. Settled in
    step 1: `<cell>_pruned_<12 hex digits>_fill`, the digits of the SHA-256 of
@@ -552,3 +581,9 @@ The review of this proposal found the reason given for 3 too wide: it holds of
 parent's layout. The decision stands as agreed, and
 [Open questions](#open-questions), 2, is the user's to settle with step 2's
 measurement.
+
+After that measurement (2026-12-02), the user settled both open questions of
+step 2: the lowering reads every cell's shapes on `m1` to `m5`, falling back to
+the narrower reading only if a real block's lowering became unacceptably slow,
+and a row's own tracks take no order against its bound, the moves of Ledare's
+own fixtures accepted where the MR lists them with their reasons.

@@ -194,8 +194,15 @@ fn a_cell_s_pins_stand_on_the_layout_s_nets_its_rails_from_edge_to_edge() {
             ("y", "m3", "mid", r(500, 1800, 800, 2100), false),
         ]
     );
-    // The layers that it states open, and via3, which joins only those.
-    assert_eq!(cell.opened, ["m3", "m4", "via3"].map(String::from).into());
+    // The routing's metals, which every cell leaves open, the layers that
+    // it states open, m3 and m4 among them, and the cuts that join only
+    // those.
+    assert_eq!(
+        cell.opened,
+        ["m1", "m2", "m3", "m4", "m5", "via1", "via2", "via3", "via4"]
+            .map(String::from)
+            .into()
+    );
 }
 
 #[test]
@@ -259,17 +266,37 @@ fn a_cell_s_shapes_on_its_open_layers_are_of_the_layout_s_nets_at_every_depth() 
             .map(|(a, b)| (a.to_string(), b.to_string()))
             .collect()
     };
-    // X1's own net n is its path; its y is the layout's mid. Its m2 isn't
-    // among them, as it fills m2.
-    assert_eq!(open(0), pairs(&[("m3", "X1/n"), ("m3", "mid")]));
+    // X1's own net n is its path; its y is the layout's mid. Its rails on
+    // m1 and its m2 are among them, as every cell leaves the routing's
+    // metals open.
+    assert_eq!(
+        open(0),
+        pairs(&[
+            ("m1", "vss"),
+            ("m1", "vdd"),
+            ("m2", "in"),
+            ("m2", "X1/n"),
+            ("m3", "X1/n"),
+            ("m3", "mid")
+        ])
+    );
     // X3's own m4 is its y, the layout's out; U1's y is X3's own m, and
-    // U2's the layout's out; each unit's own n is its path through X3.
+    // U2's the layout's out; each unit's own n is its path through X3; its
+    // units' rails and pins on m1 and m2 too.
     assert_eq!(
         open(1),
         pairs(&[
             ("m4", "out"),
+            ("m1", "vss"),
+            ("m1", "vdd"),
+            ("m2", "in"),
+            ("m2", "X3/U1/n"),
             ("m3", "X3/U1/n"),
             ("m3", "X3/m"),
+            ("m1", "vss"),
+            ("m1", "vdd"),
+            ("m2", "X3/m"),
+            ("m2", "X3/U2/n"),
             ("m3", "X3/U2/n"),
             ("m3", "out"),
         ])
@@ -293,11 +320,12 @@ fn the_bound_stands_for_every_layer_but_those_that_each_cell_leaves_open() {
     let tech = tech("sky130A");
     let found = placed("sky130A", &row(&["X1", "X2"], &[], &[])).expect("placed");
     let layers = bound_layers(&tech, &found.cells);
-    for layer in ["m1", "m2", "m5", "poly", "via2", "via4"] {
+    for layer in ["li", "mcon", "poly", "diff"] {
         assert!(layers.iter().any(|l| l == layer), "{layer}: {layers:?}");
     }
-    // m3 and m4, and via3, which joins only them.
-    for layer in ["m3", "m4", "via3"] {
+    // The routing's metals and the cuts between them, which every cell
+    // leaves open.
+    for layer in ["m1", "m2", "m3", "m4", "m5", "via1", "via2", "via3", "via4"] {
         assert!(!layers.iter().any(|l| l == layer), "{layer}: {layers:?}");
     }
     // A cell that fills m3 makes the row's bound stand for it.
@@ -1036,32 +1064,28 @@ fn a_cell_s_shapes_on_what_it_leaves_open_keep_their_own_space() {
             ("m3", "out", m3.wide_space_nm),
             ("via3", "out", via3.space_nm),
             ("m4", "out", m4.min_space_nm),
+            ("m2", "in", sky.layer("m2").expect("m2").min_space_nm),
             ("m3", "in", m3.min_space_nm),
         ]
     );
     let layers = bound_layers(&sky, &found.cells);
     assert!(!layers.iter().any(|l| l == "via3"), "{layers:?}");
-    // A cell that leaves m4 open alone fills via3.
-    let stated: BTreeSet<String> = ["m4"].map(String::from).into();
-    assert!(!open_layers(&sky, &stated).contains("via3"));
+    // A cell that states nothing open leaves via3 open all the same, with
+    // the routing's metals; mcon, which joins li, which it fills, it
+    // doesn't.
+    let opened = open_layers(&sky, &BTreeSet::new());
+    assert!(opened.contains("via3") && !opened.contains("mcon"));
 }
 
 #[test]
-fn the_bound_keeps_what_each_shape_asks_by_its_piece_of_a_layer_that_its_cells_fill_at_its_edge() {
-    // The bound keeps, on each metal that its cells fill, what each of the
-    // cells' shapes there asks of other metal of its layer by its piece
-    // (`stacking::own_spaces`), less how far within the bound the shape
-    // comes nearest an edge: a wide metal's space only of wide metal.
-    // wide's cell on sky130A: its m2 pad of `a`, 600 by 200 nm, flush with
-    // the cell's left and top edges, is narrow, and asks m2's drawn space,
-    // 140 nm, the least that an order keeps a shape from the bound anyway,
-    // not m2's wide metal's 280 (as the decks hold it, m2.3b, of metal
-    // wider than 3 um alone). As drawn, wide leaves m3 and m4 open, so the
-    // bound asks nothing of them. Filled, as where the cell states no open
-    // layers, its m3 plate, 4 um wide and flush with the left and bottom
-    // edges, is wide, and asks m3's wide metal's 400 nm, the row drawing no
-    // MIM top plate; its m4 pad, 900 nm within the bottom and left edges,
-    // asks m4's drawn space less 900, nothing.
+fn a_cells_metal_keeps_its_own_space_as_an_object_whatever_the_cell_states() {
+    // wide's cell on sky130A, as drawn, leaving m3 and m4 open, and with
+    // no open layers stated: either way its bound keeps no space on the
+    // routing's metals, which every cell leaves open, and each of its
+    // shapes there is an object with the space that it asks of other metal
+    // of its layer by its piece (`stacking::own_spaces`): its m2 pad of
+    // `a`, 600 by 200 nm, narrow, m2's drawn space, 140 nm; its m3 plate, 4
+    // um wide, m3's wide metal's 400 nm; turned a half, the same.
     let sky = tech("sky130A");
     let m2 = sky.layer("m2").expect("m2");
     let m3 = sky.layer("m3").expect("m3");
@@ -1084,46 +1108,48 @@ fn the_bound_keeps_what_each_shape_asks_by_its_piece_of_a_layer_that_its_cells_f
         )
         .expect("placed")
     };
-    assert!(m2.wide_space_nm > m2.min_space_nm && m3.wide_space_nm > m3.min_space_nm);
-    assert_eq!(
-        sky.drawn_space("m2", None, LeastRows::default())
-            .expect("m2's"),
-        m2.min_space_nm
-    );
-    assert!(place(&cells, &[]).bound_spaces.is_empty());
+    let spaces = |found: &Drawn| -> Vec<(String, i64)> {
+        found.cells[0]
+            .open
+            .iter()
+            .filter(|o| o.shape.layer == "m2" || o.shape.layer == "m3")
+            .map(|o| (o.shape.layer.clone(), o.space))
+            .collect()
+    };
+    let expected: Vec<(String, i64)> = vec![
+        ("m3".into(), m3.wide_space_nm),
+        ("m2".into(), m2.min_space_nm),
+        ("m3".into(), m3.min_space_nm),
+    ];
+    let found = place(&cells, &[]);
+    assert!(found.bound_spaces.is_empty(), "{:?}", found.bound_spaces);
+    assert_eq!(spaces(&found), expected);
     let wide = cells.get_mut("wide").expect("wide");
     let Some(cell::Body::Geometry(geometry)) = &mut wide.cells[0].body else {
         panic!("wide's geometry");
     };
     geometry.open_layers.clear();
-    let found = place(&cells, &[]);
-    assert_eq!(found.bound_spaces, [("m3".to_string(), m3.wide_space_nm)]);
-    // Turned a half, the plate and the pad stand flush with the other
-    // edges, and ask the same.
-    assert_eq!(
-        place(&cells, &[("X4", 180)]).bound_spaces,
-        found.bound_spaces
-    );
+    for turned in [&[][..], &[("X4", 180)][..]] {
+        let found = place(&cells, turned);
+        assert!(found.bound_spaces.is_empty(), "{:?}", found.bound_spaces);
+        assert_eq!(spaces(&found), expected, "{turned:?}");
+    }
 }
 
 #[test]
-fn the_bound_keeps_a_wide_plates_space_where_only_its_stub_reaches_the_edge() {
+fn a_stub_of_a_wide_plate_keeps_the_plates_space_as_an_object() {
     // On gf180mcuD, wide's cell drawn again, filling every layer: an m5
     // plate 12 um square, inset 1 um from the cell's edges, which two m1
     // strips along its bottom and top set, and a 1 um stub of the plate
-    // reaching its left edge. The stub is 1 um wide, but it is of the
-    // plate's piece of metal, which is wide, and asks MT.2b's space for
-    // wide metal, 600 nm (`stacking::own_spaces`), as the decks hold the
-    // stub of a wide plate wide: so the bound keeps 600 on m5, from the
-    // stub at its edge. Without the stub the plate, 1 um within, asks
-    // 600 - 1000 there, nothing. A plate 13.8 um square inset 100 nm asks
-    // 600 - 100, 500 nm: less than m5's drawn space, 510, but more than the
-    // least that an order keeps a narrow m5 wire from the bound, m5's least
-    // space, 460 (`spacing::layer_space`), so the bound keeps it; at 460
-    // the wire would stand 560 nm from the plate, under MT.2b's 600. The m1
-    // strips, 100 nm wide and flush with the bottom and top, are narrow,
-    // and ask m1's drawn space, 255 nm, past its least space, 230, but not
-    // its wide metal's, 300.
+    // reaching its left edge. The bound keeps no space on a metal, as every
+    // cell leaves the routing's metals open, and each shape there is an
+    // object of its own: the stub, 1 um wide, of the plate's piece of
+    // metal, which is wide, asks MT.2b's space for wide metal, 600 nm
+    // (`stacking::own_spaces`), as the decks hold the stub of a wide plate
+    // wide, of every net, its own too (`stacking::own_net_spaces`); the m1
+    // strips, 100 nm wide, ask m1's drawn space, 255 nm, of other nets, and
+    // its least space, 230, of their own, as the decks check two shapes of
+    // one net at the least (M1.2a) and Ledare's relaxed space is two nets'.
     use cell_rust_proto::ledare::{Rect as Box_, Shape as Drawn_};
     let gf = tech("gf180mcuD");
     let m1 = gf.layer("m1").expect("m1");
@@ -1187,17 +1213,21 @@ fn the_bound_keeps_a_wide_plates_space_where_only_its_stub_reaches_the_edge() {
         (600, 460, 510)
     );
     let plate = (1000, 1000, 13000, 13000);
+    let found = drawn_with(plate, true);
+    assert!(found.bound_spaces.is_empty(), "{:?}", found.bound_spaces);
+    let open: Vec<(&str, i64, i64)> = found.cells[0]
+        .open
+        .iter()
+        .map(|o| (o.shape.layer.as_str(), o.space, o.net_space))
+        .collect();
     assert_eq!(
-        drawn_with(plate, true).bound_spaces,
-        [("m1".to_string(), m1_drawn), ("m5".to_string(), 600)]
-    );
-    assert_eq!(
-        drawn_with(plate, false).bound_spaces,
-        [("m1".to_string(), m1_drawn)]
-    );
-    assert_eq!(
-        drawn_with((100, 100, 13900, 13900), false).bound_spaces,
-        [("m1".to_string(), m1_drawn), ("m5".to_string(), 500)]
+        open,
+        [
+            ("m1", m1_drawn, m1.min_space_nm),
+            ("m1", m1_drawn, m1.min_space_nm),
+            ("m5", m5.wide_space_nm, m5.wide_space_nm),
+            ("m5", m5.wide_space_nm, m5.wide_space_nm),
+        ]
     );
 }
 
@@ -3528,18 +3558,21 @@ fn a_pin_on_a_mim_bottom_plate_refuses_a_via3_on_gf180mcu() {
 }
 
 #[test]
-fn the_bound_keeps_what_any_rule_asks_between_a_cells_layer_and_the_routings() {
-    // A bound keeps, on each metal and cut of the routing that it stands
-    // for, the largest seam's space between a layer that its cells fill and
-    // the routing's (`seams::space`), less how far within the bound the
-    // cells' shapes on that layer come nearest an edge. A top plate flush
+fn the_bound_keeps_what_any_rule_asks_of_a_cut_that_it_stands_for_and_measures_the_rest() {
+    // A bound keeps, on each cut of the routing that it stands for, the
+    // largest seam's space between a layer that its cells don't leave open
+    // and the routing's (`seams::space`), less how far within the bound the
+    // cells' shapes on that layer come nearest an edge; it stands for no
+    // metal of the routing, which every cell leaves open. A top plate flush
     // with the cell's left edge, as no DRC-clean cell draws it, so that its
-    // spaces from other layers show: on sky130A, m3 deep inside, 0.9 um
-    // in, keeps the capacitor's bottom plate's 1.2 um less that, 0.3, m3's
-    // least space; the plate asks 0.5 um of m3 (capm.11) and 0.4
-    // of via3 (its space to its plate's cuts, which share via3's GDS layer),
-    // past their least spaces, 0.3 and 0.2, and 0.14 of via2 (capm.8),
-    // under via2's 0.2, which an order keeps from the bound anyway.
+    // spaces from other layers show: on sky130A the bound stands for no
+    // layer of the routing, and the plate's 0.5 um of m3 (capm.11), its 0.4
+    // of via3 (its space to its plate's cuts, which share via3's GDS layer)
+    // and its 0.14 of via2 (capm.8) are the seam's spaces by which the proof
+    // measures the routing against the cell's shapes (`Drawn::crosses`), as
+    // on a layer that a cell leaves open; the m3 within it, of the plate's
+    // piece, is an object that keeps the bottom plate's 1.2 um from every
+    // net.
     let sky = tech("sky130A");
     let plate = drawing(
         "sky130A",
@@ -3549,19 +3582,32 @@ fn the_bound_keeps_what_any_rule_asks_between_a_cells_layer_and_the_routings() {
             ("m3", r(900, 900, 1100, 1100)),
         ],
     );
-    assert_eq!(
-        alone(&sky, plate).bound_spaces,
-        [("m3".to_string(), 500), ("via3".to_string(), 400)]
-    );
-    // On gf180mcuD, the plate's cuts 0.1 um in: the seam's table holds
-    // via4 0.4 um from the plate and 0.5 from its cuts, on via4's GDS layer
-    // (MIMTM.5 and MIMTM.9, conservatively, whatever the via4), less
-    // 0.1, past via4's 0.26; and its m5, flush and 5 um across, under
-    // MT.2b's wide metal, past 10 um, so m5's drawn space, 0.51, past m5's
-    // least, 0.46 (`stacking::own_spaces`). A cell's via4 of its own, flush with an edge,
-    // asks no more of the routing's via4 than its space, though the seam
-    // reads it with the top plate's cuts: the proof keeps the two the cut's
-    // space, and the arrays' rule the arrays' (`array_rule`).
+    let found = alone(&sky, plate);
+    assert!(found.bound_spaces.is_empty(), "{:?}", found.bound_spaces);
+    for (other, nm) in [("m3", 500), ("via3", 400), ("via2", 140)] {
+        assert!(
+            found
+                .crosses
+                .iter()
+                .any(|(l, o, n)| l == "capm" && o == other && *n == nm),
+            "{other}: {:?}",
+            found.crosses
+        );
+    }
+    let open: Vec<(&str, i64, i64)> = found.cells[0]
+        .open
+        .iter()
+        .map(|o| (o.shape.layer.as_str(), o.space, o.net_space))
+        .collect();
+    assert_eq!(open, [("m3", 1200, 1200)]);
+    // On gf180mcuD, the plate's cuts 0.1 um in: the bound stands for via4,
+    // on whose GDS layer they are, and the seam's table holds via4 0.4 um
+    // from the plate and 0.5 from its cuts (MIMTM.5 and MIMTM.9,
+    // conservatively, whatever the via4), less 0.1, past via4's 0.26; its
+    // m5, flush and 5 um across, is an object of its own. A cell's via4 of
+    // its own, flush with an edge, asks no more of the routing's via4 than
+    // its space: the proof keeps the two the cut's space, and the arrays'
+    // rule the arrays' (`array_rule`).
     let gf = tech("gf180mcuD");
     let plate = drawing(
         "gf180mcuD",
@@ -3572,10 +3618,7 @@ fn the_bound_keeps_what_any_rule_asks_between_a_cells_layer_and_the_routings() {
             ("m5", r(0, 0, 5000, 5000)),
         ],
     );
-    assert_eq!(
-        alone(&gf, plate).bound_spaces,
-        [("m5".to_string(), 510), ("via4".to_string(), 400)]
-    );
+    assert_eq!(alone(&gf, plate).bound_spaces, [("via4".to_string(), 400)]);
     let cuts = drawing(
         "gf180mcuD",
         "cuts",
@@ -3595,30 +3638,14 @@ fn the_bound_keeps_what_any_rule_asks_between_a_cells_layer_and_the_routings() {
 }
 
 #[test]
-fn the_bound_keeps_a_bottom_plates_space_of_the_plates_own_metal_alone() {
-    // sky130A: a MIM capacitor's bottom plate keeps 1.2 um from other m3
-    // (capm.2b_a), which a bound keeps of the plate's metal, a piece that
-    // holds a shape under the top plate, less how far within the bound it
-    // comes (`stacking::bottom_plates`). The plate at the cell's edges: 1.2.
+fn a_bottom_plates_metal_keeps_its_space_as_an_object_of_every_net() {
+    // sky130A: a MIM capacitor's bottom plate keeps 1.2 um from every m3
+    // polygon that doesn't touch it, whatever its net (capm.2b_a), which
+    // each shape of the plate's metal, a piece that holds a shape under the
+    // top plate, keeps as an object (`stacking::bottom_plates`), of its own
+    // net too. Two m3 strips of the cell's, which join no plate, keep m3's
+    // drawn space, 0.3 um, not the plate's.
     let sky = tech("sky130A");
-    let plate = drawing(
-        "sky130A",
-        "plate",
-        &[
-            ("capm", r(140, 140, 1860, 1860)),
-            ("m3", r(0, 0, 2000, 2000)),
-        ],
-    );
-    assert_eq!(
-        alone(&sky, plate).bound_spaces,
-        [("m3".to_string(), 1200), ("via3".to_string(), 260)]
-    );
-    // The plate 2 um within the edges, and two m3 strips of the cell's at
-    // its edges, which join no plate: the strips, 0.3 um wide, keep m3's
-    // drawn space, 0.3 um, the least that an order keeps anyway, not its
-    // wide metal's 0.4, the plate its 1.2 less 2, none, as a cell's metal
-    // of a layer that it draws a capacitor on keeps no bottom plate's space
-    // where it isn't one.
     let apart = drawing(
         "sky130A",
         "apart",
@@ -3629,7 +3656,43 @@ fn the_bound_keeps_a_bottom_plates_space_of_the_plates_own_metal_alone() {
             ("m3", r(5700, 0, 6000, 6000)),
         ],
     );
-    assert!(alone(&sky, apart).bound_spaces.is_empty());
+    let found = alone(&sky, apart);
+    assert!(found.bound_spaces.is_empty(), "{:?}", found.bound_spaces);
+    let open: Vec<(i64, i64)> = found.cells[0]
+        .open
+        .iter()
+        .map(|o| (o.space, o.net_space))
+        .collect();
+    assert_eq!(open, [(1200, 1200), (300, 300), (300, 300)]);
+    // gf180mcuD, whose decks grow the plate by its reach and hold it from
+    // every shape of its metal, its own net's too (MIMTM.1,
+    // `Capacitor.plate_reach_nm`): the plate's metal keeps the capacitor's
+    // space of its own net as well, from the plate as drawn, which holds the
+    // grown plate within it.
+    let gf = tech("gf180mcuD");
+    let space = gf
+        .pdk()
+        .layout
+        .capacitors
+        .iter()
+        .find(|c| c.plate_reach_nm > 0)
+        .expect("a capacitor with a reach")
+        .space_nm;
+    let plate = drawing(
+        "gf180mcuD",
+        "plate",
+        &[
+            ("capm", r(2600, 2600, 7400, 7400)),
+            ("m4", r(2000, 2000, 8000, 8000)),
+        ],
+    );
+    let found = alone(&gf, plate);
+    let open: Vec<(i64, i64)> = found.cells[0]
+        .open
+        .iter()
+        .map(|o| (o.space, o.net_space))
+        .collect();
+    assert_eq!(open, [(space, space)]);
 }
 
 #[test]

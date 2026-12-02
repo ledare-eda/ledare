@@ -21,13 +21,21 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 
 from python.runfiles import runfiles
 
 from ledare import units
-from ledare.layout import extracted_marks, extraction_check, gds, magic_testing, names
+from ledare.layout import (
+    child_cells,
+    extracted_marks,
+    extraction_check,
+    gds,
+    magic_testing,
+    names,
+)
 from ledare.layout.cell import Cell
-from ledare.layout.drawers import script_drawer
+from ledare.layout.drawers import diagram_drawer, script_drawer
 from ledare.layout.geometry import Rect
 from ledare.layout.stick import diagram
 from ledare.layout.tech import Tech
@@ -41,6 +49,7 @@ from ledare.signoff.drc import drc_check
 from ledare.signoff.lvs import lvs_check
 from ledare.sim.compile.subcircuits import subcircuits
 from ledare.tests.passives_fixture import testing as passives
+from ledare.tests.passives_fixture.passives_fixture_pb2 import PlatedParameters
 from ledare.tests.passives_fixture.two_diodes import two_diodes
 
 _BLOCK = "//ledare/tests/passives_fixture:passives_check"
@@ -442,6 +451,199 @@ class PassivesCheckTest(unittest.TestCase):
         self.assertIsNone(extracted_marks.naming_error(spice))
         cell = self.pdk.diode_class("ndiode").descriptor.cell.lower()
         self._assert_diode_sizes(block, cell, spice, 2)
+
+    def test_a_wire_keeps_a_placed_bottom_plates_space_of_its_own_net(self) -> None:
+        """A parent's wire of a placed MIM capacitor's bottom plate's net, on
+        the plate's metal, apart from the plate and joined to it through the
+        metal above (check_plate_wire.stk.star, the review's specimen of
+        proposals/fill_under_parents.md's step 2), which sky130A's capm.2b_a
+        holds 1.2 um from the plate whatever its net. Where vss's pin puts the
+        wire 0.77 um from the plate, which the lowering drew and capm.2b_a
+        broke while only the plate's other nets kept its space, the lowering
+        refuses it, naming the plate's space of its own net, as it did while
+        the row's bound held every net off the cell; 0.5 um further, it draws
+        it at the pin's height, and the layout passes DRC and LVS."""
+        if self.pdk.name != "sky130A":
+            self.skipTest("capm.2b_a is sky130A's; gf180mcuD's bottom plate is on m4")
+        cap = schematic_script(
+            "plate_cap",
+            'ports([inout("b"), ground("vss")])\n'
+            'capacitor("C", "mim", a = "b", b = "vss", w = 20000, l = 20000)\n',
+            module=__name__,
+        )
+        wired = schematic_script(
+            "plate_wire",
+            'ports([inout("b"), ground("vss", edge = "left")])\n'
+            'instance("X1", child("cap"), b = "b", vss = "vss")\n',
+            parameters=PlatedParameters,
+            children={"cap": cap},
+            module=__name__,
+        )
+        child = self._script_layout(cap, "check_plate_cap.stk.star")
+        parent = self._script_layout(wired, "check_plate_wire.stk.star")
+        for at, refused in ((21_200, True), (21_700, False)):
+            with self.subTest(at=at):
+                parameters = PlatedParameters()
+                parameters.pins.add(port="vss", at=units.nm(at))
+                children = child_cells.drawn(
+                    wired(parameters, self.pdk), self.pdk, [child]
+                )
+                if refused:
+                    with self.assertRaisesRegex(
+                        diagram_drawer.DrawingRefused,
+                        r"incoming \S+ \(m3, vss\) and metal\.child\.X1\.\d+ \S+ \(m3, vss\) "
+                        r"lack a proven separation of 1\.2 um from a MIM capacitor's "
+                        r"bottom plate whatever the net",
+                    ):
+                        parent.draw(parameters, self.pdk, children)
+                    continue
+                drawn = parent.draw(parameters, self.pdk, children)
+                wires = [
+                    s.rect
+                    for s in drawn.cell.shapes
+                    if s.layer == "m3" and s.net == "vss" and s.rect.x0 < 0
+                ]
+                self.assertEqual(
+                    [(r.y0 + r.y1) // 2 for r in wires], [at], drawn.cell.shapes
+                )
+                self._verify(f"plate_wire_{at}", drawn.schematic, drawn.cell)
+
+    def test_a_wire_doesnt_straddle_a_placed_top_plate(self) -> None:
+        """A parent's wire on m2 across a placed MIM capacitor's top plate
+        (check_plate_straddle.stk.star), which sky130A's capm.10 refuses to
+        straddle any m2, whatever its net, now that a parent routes over a
+        block on m1 to m5 and the row's bound no longer keeps its m2 off the
+        cell: the lowering refuses it, the proof holding the wire to the
+        plate's projection onto m2, a shape of the cell's drawn before the
+        routing that the wire may only enclose (`spacing::plate_obstacles`);
+        beside the capacitor, below it, it draws it, and the layout passes
+        DRC and LVS."""
+        if self.pdk.name != "sky130A":
+            self.skipTest("capm.10's no-straddle is sky130A's")
+        cap = schematic_script(
+            "plate_cap",
+            'ports([inout("b"), ground("vss")])\n'
+            'capacitor("C", "mim", a = "b", b = "vss", w = 20000, l = 20000)\n',
+            module=__name__,
+        )
+        across = schematic_script(
+            "plate_straddle",
+            'ports([inout("b"), inout("n", edge = "left", no_connect = True), ground("vss")])\n'
+            'instance("X1", child("cap"), b = "b", vss = "vss")\n',
+            parameters=PlatedParameters,
+            children={"cap": cap},
+            module=__name__,
+        )
+        child = self._script_layout(cap, "check_plate_cap.stk.star")
+        parent = self._script_layout(across, "check_plate_straddle.stk.star")
+        for at, refused in ((10_000, True), (-3_000, False)):
+            with self.subTest(at=at):
+                parameters = PlatedParameters()
+                parameters.pins.add(port="n", at=units.nm(at))
+                children = child_cells.drawn(
+                    across(parameters, self.pdk), self.pdk, [child]
+                )
+                if refused:
+                    with self.assertRaisesRegex(
+                        diagram_drawer.DrawingRefused,
+                        r"across \S+ \(m2, n\) and existing geometry \(m2, b\) lack a "
+                        r"proven separation from a MIM top plate",
+                    ):
+                        parent.draw(parameters, self.pdk, children)
+                    continue
+                drawn = parent.draw(parameters, self.pdk, children)
+                self._verify(f"plate_straddle_{at}", drawn.schematic, drawn.cell)
+
+    def test_a_parents_metal_joins_no_placed_bottom_plates_within_their_blocks(
+        self,
+    ) -> None:
+        """Two placed MIM capacitors' blocks whose pins of their bottom
+        plates' net, vss, a parent joins on the plates' metal, m4 on
+        gf180mcuD, where MIMTM.11 holds the top plate's area on one merged
+        Metal4 to 10,000 um^2. Through both blocks, from pins inside them
+        (check_plate_bridge_inner.stk.star, the review's specimen of step 2,
+        two 75 um capacitors, 11,250 um^2 on one plate), the drawing refuses
+        it: within a block that draws a capacitor, a parent's metal on its
+        bottom plate's stands only on the block's own shapes and pins, as the
+        row's bound held it there before a parent routed over blocks on m1
+        to m5. From pins at the blocks' edges, below them
+        (check_plate_bridge.stk.star, 70 um capacitors), it draws it, and
+        the layout passes DRC and LVS."""
+        if self.pdk.name != "gf180mcuD":
+            self.skipTest("MIMTM.11 is gf180mcuD's")
+        for size, inner in ((75_000, True), (70_000, False)):
+            with self.subTest(size=size, inner=inner):
+                ports = '[inout("b"), ground("vss")'
+                devices = f'capacitor("C", "mim", a = "b", b = "vss", w = {size}, l = {size})\n'
+                joined = 'b = "b{k}", vss = "vss"'
+                if inner:
+                    ports += ', inout("p"), inout("n")'
+                    devices += (
+                        'capacitor("D", "mim", a = "p", b = "n", w = 6000, l = 6000)\n'
+                    )
+                    joined += ', p = "p{k}", n = "n{k}"'
+                cap = schematic_script(
+                    "plate_cap", f"ports({ports}])\n" + devices, module=__name__
+                )
+                parent_ports = '[inout("b1"), inout("b2"), ground("vss")'
+                if inner:
+                    parent_ports += (
+                        ', inout("p1"), inout("p2"), inout("n1"), inout("n2")'
+                    )
+                bridged = schematic_script(
+                    "plate_bridge",
+                    f"ports({parent_ports}])\n"
+                    + "".join(
+                        f'instance("X{k}", child("cap"), {joined.format(k=k)})\n'
+                        for k in (1, 2)
+                    ),
+                    children={"cap": cap},
+                    module=__name__,
+                )
+                child = self._script_layout(
+                    cap,
+                    "check_plate_inner.stk.star"
+                    if inner
+                    else "check_plate_legs.stk.star",
+                )
+                parent = self._script_layout(
+                    bridged,
+                    "check_plate_bridge_inner.stk.star"
+                    if inner
+                    else "check_plate_bridge.stk.star",
+                )
+                children = child_cells.drawn(
+                    bridged(NoParameters(), self.pdk), self.pdk, [child]
+                )
+                if inner:
+                    with self.assertRaisesRegex(
+                        diagram_drawer.DrawingRefused,
+                        r"m4 at \([^)]*\)-\([^)]*\) um is over X1 \(\S+\), whose MIM "
+                        r"capacitor's bottom plate "
+                        r"is on m4: within the block a parent's m4 stands only on its own "
+                        r"shapes and pins",
+                    ):
+                        parent.draw(NoParameters(), self.pdk, children)
+                    continue
+                drawn = parent.draw(NoParameters(), self.pdk, children)
+                self._verify(f"plate_bridge_{size}", drawn.schematic, drawn.cell)
+
+    def _script_layout(
+        self, schematic: Generator[Any], script: str
+    ) -> script_drawer.ScriptLayout:
+        """`schematic`'s layout drawn from the check's `script` on its PDK."""
+        return script_drawer.ScriptLayout(
+            schematic,
+            diagram.Diagram(
+                _Files.scripts[script],
+                _Files.descriptors,
+                (self.pdk.name,),
+                _BLOCK,
+                script=True,
+            ),
+            _Files.host,
+            draw_program=_Files.draw,
+        )
 
     def test_nets_between_resistors_get_networks(self) -> None:
         """Extraction gives the nets between resistors resistor networks,

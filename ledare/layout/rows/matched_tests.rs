@@ -199,23 +199,18 @@ fn host() -> Vec<(&'static str, Vec<Native>)> {
 /// cell's shapes stand in the layout.
 type Placing<'a> = (&'a str, &'a str, &'a str, Box<dyn Fn(&Rect) -> Rect>);
 
-/// That each record of `rows` is held by a cell of its own row's bound
-/// (`Object.cells`), the reservation's owner, every channel of it within
-/// that cell's box.
+/// That each record of `rows` is held within its own row's bound, every
+/// channel of it within the bound's box, of a cell of the row's or of a
+/// block inside a subcell of it.
 fn held_by_their_rows_cells(rows: &view::Rows) {
-    let cell = |row: &str, instance: &str| -> Rect {
+    let cell = |row: &str, _instance: &str| -> Rect {
         let name = format!("row.{row}");
         let bound = rows
             .objects
             .iter()
             .find(|o| o.name == name)
             .unwrap_or_else(|| panic!("{name} is an object"));
-        let found = bound
-            .cells
-            .iter()
-            .find(|c| c.instance == instance)
-            .unwrap_or_else(|| panic!("{instance} is a cell of {name}: {:?}", bound.cells));
-        rect(found.rect.as_option().expect("a cell's box"))
+        rect(bound.rect.as_option().expect("a bound's box"))
     };
     let within = |r: &Rect, b: &Rect| b.x0 <= r.x0 && r.x1 <= b.x1 && b.y0 <= r.y0 && r.y1 <= b.y1;
     let held = rows
@@ -232,7 +227,7 @@ fn held_by_their_rows_cells(rows: &view::Rows) {
         for r in rects(channels) {
             assert!(
                 within(&r, &b),
-                "{what}: {r:?} outside {instance}'s box {b:?}"
+                "{what}: {r:?} outside {instance}'s row's box {b:?}"
             );
         }
     }
