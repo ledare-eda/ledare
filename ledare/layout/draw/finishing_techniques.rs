@@ -1145,7 +1145,7 @@ impl Finishing<'_, '_> {
         let shapes: Vec<spacing::Shape<'_>> = assembled
             .shapes
             .iter()
-            .map(|(layer, rect, net, _)| spacing::Shape {
+            .map(|(layer, rect, net)| spacing::Shape {
                 layer,
                 rect: *rect,
                 net,

@@ -641,17 +641,18 @@ def layout():
   subcell's solve sizes its gaps for its own routing alone, by design, so its
   pins are as long as that makes them, and a placer's tracks run within the
   row's height, on the pins, find no room there that the subcells kept for them.
-  The placer lands on each pin by a via up from it to a layer that the subcells
-  leave open, within the subcell, rises on that layer out of the row, and runs
-  its tracks in its own channel beside the row, whose gap its own solve sizes.
-  The landing needs the via's whole pad to fit on the pin, across it and along
-  it: a pin a pad wide and a pad long, as a subcell whose pins a placer lands on
-  draws them, and no pin narrower, however long, as sky130A's m3 at its least
-  width, 300 nm, under a via3's pad 320 nm across. A column on a pin's own
-  layer, which goes on from the pin, leaves the row only where the pin reaches
-  the row's edge, the box of its cells
-  ([stick_format.md, Rows of cells](stick_format.md#rows-of-cells)), which a
-  subcell shorter than the row's tallest doesn't reach.
+  The placer lands on each pin, by a via up from it or on its own layer, rises
+  out of the row, and runs its tracks in its own channel beside the row, whose
+  gap its own solve sizes. Over the subcell it may run on `m1` to `m5`, where
+  the fill of the blocks inside gives way to its metal, kept the space of the
+  subcell's own shapes there ([layout.md, Fill](layout.md#fill)). The landing
+  needs the via's whole pad to fit on the pin, across it and along it: a pin a
+  pad wide and a pad long, as a subcell whose pins a placer lands on draws them,
+  and no pin narrower, however long, as sky130A's m3 at its least width, 300 nm,
+  under a via3's pad 320 nm across. A column on a pin's own layer may go on from
+  the pin over the cell, to the row's edge or beyond, kept its space from the
+  cell's own shapes there
+  ([stick_format.md, Rows of cells](stick_format.md#rows-of-cells)).
 
 The host draws a script with subcells in three modes (ledare/layout/procedural/
 script_layout.rs), each writing what Stick's chain writes of a diagram's, so

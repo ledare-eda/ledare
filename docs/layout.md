@@ -1095,7 +1095,8 @@ shapes are theirs where they then stand; as with every row, nothing else may be
 drawn before the routing that widens a gap. `finish` checks them as it checks
 any placed cell: each instance placed, a pin on its net's own metal (a cell's
 pin is the instance's, so a parent draws its own metal to pin a port there), and
-a parent's shapes kept off the layers that a cell fills.
+a parent's shapes kept off a cell's fill on its diffusion, its poly and
+sky130A's li; on `m1` to `m5` the cell's fill gives way ([Fill](#fill)).
 
 ### Tap rails
 

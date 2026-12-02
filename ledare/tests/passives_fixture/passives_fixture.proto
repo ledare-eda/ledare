@@ -44,3 +44,9 @@ message CrossedParameters {
   // holds squares, so that the parent's wire from it crosses them.
   repeated ledare.EdgePin pins = 3;
 }
+
+// Where vss's pin stands on the left edge of passives_check_test's parent
+// of a placed capacitor (check_plate_wire.stk.star).
+message PlatedParameters {
+  repeated ledare.EdgePin pins = 1;
+}

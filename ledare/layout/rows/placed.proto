@@ -318,8 +318,9 @@ message Object {
   // routing's shapes of its own net, by layer, where it is less than its own
   // (`spaces`): what the decks ask between two shapes of its layer whatever
   // their nets, its layer's least space and the wide metal's, and a MIM
-  // capacitor's bottom plate's where the decks hold the grown plate from
-  // every net's metal (gf180mcuD's MIMTM.1), without Ledare's relaxed space,
+  // capacitor's bottom plate's, which the decks hold from every shape of
+  // its metal that doesn't touch the plate (sky130A's capm.2b_a, gf180mcuD's
+  // MIMTM.1, of the plate as they grow it), without Ledare's relaxed space,
   // which the layout keeps between two nets' metal alone, as gf180mcuD's
   // 0.31 um on m2 over its least 0.28 (rows/stacking.rs, `own_net_spaces`).
   repeated Space net_spaces = 11;

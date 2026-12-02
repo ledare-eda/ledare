@@ -2259,7 +2259,7 @@ fn an_end_pads_room_keeps_the_grown_plates_space_from_its_own_net() {
 }
 
 #[test]
-fn plate_obstacles_require_enclosure_and_reserve_extra_space_only_for_other_nets() {
+fn plate_obstacles_require_enclosure_and_a_bottom_plate_keeps_its_space_from_every_net() {
     let mut scene = Physical::new("sky130A");
     scene.base = vec![Shape::new("capm", Rect::new(0, 0, 2000, 2000), "c")];
     for (layer, r, legal) in [
@@ -2280,26 +2280,26 @@ fn plate_obstacles_require_enclosure_and_reserve_extra_space_only_for_other_nets
         }
     }
     // The bottom plate's m3, 2.99 um square, under sky130A's HugeM (3 um,
-    // inclusive), so that its own net keeps the ordinary space from it.
+    // inclusive), so that no wide metal's space asks more than the plate's.
     scene
         .base
         .push(Shape::new("m3", Rect::new(-495, -495, 2495, 2495), "n"));
-    for (net, required) in [
-        ("n", scene.tech.space("m3", None).unwrap()),
-        ("other", 1200),
-    ] {
-        for gap in [required - scene.tech.grid(), required] {
+    for net in ["n", "other"] {
+        for gap in [1200 - scene.tech.grid(), 1200] {
             let f = fixed_box("route", "m3", net, (2495 + gap, 0, 2995 + gap, 500), &[]);
             let found = scene.proof(&[f], &[]);
-            // A bottom plate's 1200 nm exclusion applies to other nets;
-            // a disconnected piece of its own net keeps ordinary m3 space.
+            // A bottom plate's 1200 nm holds every net's m3 that doesn't
+            // touch it, its own net's too, as sky130A's capm.2b_a holds
+            // every met3 polygon that doesn't interact with the plate.
             assert_eq!(
                 names(&found),
-                optional_lack(gap != required, named_lack("route", "m3", UNHELD))
+                optional_lack(gap != 1200, named_lack("route", "m3", UNHELD)),
+                "{net} at {gap}"
             );
-            if gap < required {
+            if gap < 1200 {
                 assert!(matches!(&found[0].1, Lacking::Unseparated(u)
-                if u.by == if net == "n" { By::None } else { By::BottomPlate }));
+                if u.by == By::BottomPlate
+                    && u.statement == if net == "n" { "whatever the net" } else { "" }));
             }
         }
     }

@@ -1873,6 +1873,15 @@ pub fn lacks<S: Solver + Clone>(
         .into_iter()
         .map(|o| Shape::new(o.layer, o.rect, &base_shapes[o.of].net))
         .collect();
+    // Whether the decks measure a capacitor's bottom plate on `layer` as
+    // drawn, of every net, as they don't grow it.
+    let drawn_plate = |layer: &str| {
+        tech.pdk()
+            .layout
+            .capacitors
+            .iter()
+            .any(|c| c.bottom == layer && c.plate_reach_nm == 0)
+    };
     let mut base: Vec<Footprint> = Vec::new();
     let mut plates: HashMap<usize, i64> = HashMap::new();
     for (i, shape) in base_shapes.iter().chain(&projected).enumerate() {
@@ -1902,8 +1911,14 @@ pub fn lacks<S: Solver + Clone>(
             lacks.extend(found);
             continue;
         }
-        // A MIM capacitor's bottom plate keeps its space from other nets.
-        let plate = if a.layer == b.layer && a.net != b.net {
+        // A MIM capacitor's bottom plate keeps its space from other nets,
+        // and, where the decks measure the plate as drawn, from its own net
+        // too, but for what the proof takes as one conductor with it, above:
+        // sky130A's capm.2b_a holds every met3 polygon that doesn't touch the
+        // plate 1.2 um from it, whatever its net. Where the decks grow the
+        // plate (`CapacitorLayout.plate_reach_nm`, gf180mcuD's MIMTM.1),
+        // `deck_plates_lacked` holds the grown plate from every shape.
+        let plate = if a.layer == b.layer && (a.net != b.net || drawn_plate(&b.layer)) {
             plates.get(&j).copied().unwrap_or(0)
         } else {
             0
@@ -2722,7 +2737,8 @@ fn lacked(a: &Footprint, b: &Footprint, lacking: Lacking) -> Vec<Lacked> {
 
 /// What `check_separation` reads beyond its two shapes: the spacings that
 /// the statements ask (`spaced`), none for none; the space that a MIM
-/// capacitor's bottom plate keeps from another net (`plate`); whether the
+/// capacitor's bottom plate keeps from the first, of another net, or of
+/// its own where the decks measure the plate as drawn (`plate`); whether the
 /// second is a top plate's projection, which the first may only enclose
 /// (`edge`); the arrays' rule (`clustered`); and whether the second is
 /// drawn before the routing (`drawn_before`).
@@ -2740,7 +2756,7 @@ pub struct Separation<'a> {
 /// for two vias' cuts that the arrays' rule holds apart, by its gap, or a
 /// via's cut and a cut drawn before the routing the gap that it gives
 /// them, or, where `b` is a MIM capacitor's bottom plate, by the plate's
-/// space from another net; or by enclosure of a top plate where `b` is its
+/// space (`Separation.plate`); or by enclosure of a top plate where `b` is its
 /// projection; else what it lacks, with what it says of them. The proof is
 /// sought only on the sides on which the two are that far apart where the
 /// solve put them (`at`, `separated`), as decisions/routing.md,
@@ -2812,6 +2828,11 @@ pub fn check_separation<S: Solver + Clone>(
     if given.plate > gap {
         gap = given.plate;
         (by, shown) = (By::BottomPlate, given.plate);
+        // Of the plate's own net, the plate as the decks measure it drawn,
+        // which they hold from every net's metal that doesn't touch it.
+        if a.net == b.net {
+            statement = "whatever the net".to_string();
+        }
     }
     let least = if edge {
         None

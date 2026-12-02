@@ -166,22 +166,17 @@ type Placing = (
 /// shapes and a pin of its own; XB, open on every layer, over XA's corner;
 /// XC, narrower than twice the ring; XD, turned 90 and mirrored.
 fn reserving_cell() -> (Vec<Shape<'static>>, Vec<Placing>) {
-    let shape = |layer: &'static str, rect: Rect, relaxed_strip: bool| Shape {
-        layer,
-        rect,
-        relaxed_strip,
-    };
+    let shape = |layer: &'static str, rect: Rect| Shape { layer, rect };
     let shapes = vec![
-        shape("m1", r(40000, 11000, 44000, 15000), false),
-        shape("m1", r(39000, 11000, 44000, 15000), false),
-        shape("m1", r(31000, 1500, 33000, 2500), false),
-        shape("m1", r(46500, 17500, 47500, 18500), false),
-        shape("m2", r(35000, 10000, 36000, 11000), false),
-        shape("m3", r(35000, 10000, 36000, 11000), false),
-        shape("m1", r(38000, 10000, 38100, 10100), true),
-        shape("m1", r(60500, 500, 61000, 1000), false),
-        shape("m1", r(83000, 3000, 85000, 7000), false),
-        shape("m1", r(83000, 3000, 85000, 8000), false),
+        shape("m1", r(40000, 11000, 44000, 15000)),
+        shape("m1", r(39000, 11000, 44000, 15000)),
+        shape("m1", r(31000, 1500, 33000, 2500)),
+        shape("m1", r(46500, 17500, 47500, 18500)),
+        shape("m2", r(35000, 10000, 36000, 11000)),
+        shape("m3", r(35000, 10000, 36000, 11000)),
+        shape("m1", r(60500, 500, 61000, 1000)),
+        shape("m1", r(83000, 3000, 85000, 7000)),
+        shape("m1", r(83000, 3000, 85000, 8000)),
     ];
     let block = |name: &'static str, cell: &'static str, opened: &'static [&'static str]| Block {
         name,
@@ -228,6 +223,10 @@ fn reserving_cell() -> (Vec<Shape<'static>>, Vec<Placing>) {
     (shapes, placed)
 }
 
+/// The mechanism alone, of a PDK whose blocks route on no metal: no layer
+/// is crossed (`over_reserved`'s `crossed`), so a shape on m1 over a block's
+/// fill is found as one on diffusion is where blocks route on m1 to m5
+/// (`a_parents_metal_crosses_a_blocks_fill_on_the_metals_alone`).
 #[test]
 fn a_shape_over_a_blocks_own_fill_and_two_blocks_that_overlap_are_found() {
     let (shapes, placed) = reserving_cell();
@@ -261,7 +260,6 @@ fn reserved_over_one(bbox: Rect, over: Rect, ring: i64) -> Result<Vec<String>, O
     let shapes = [Shape {
         layer: "m1",
         rect: over,
-        relaxed_strip: false,
     }];
     let flat = [("m4", r(0, 0, bbox.x1 - bbox.x0, bbox.y1 - bbox.y0))];
     let placed = [Reserving {
@@ -291,7 +289,6 @@ fn a_box_past_64_bits_wide_is_narrower_than_twice_its_ring_by_its_height() {
     let shapes = [Shape {
         layer: "m1",
         rect: r(0, 0, 10, 1),
-        relaxed_strip: false,
     }];
     let placed = [Reserving {
         block: Block {
@@ -715,7 +712,6 @@ fn over_child_crossing(
     let shapes = [Shape {
         layer: shape.0,
         rect: shape.1,
-        relaxed_strip: false,
     }];
     over_reserved(&shapes, &placed, &RINGS, crossed).expect("no overflow")
 }
@@ -843,7 +839,6 @@ fn an_open_layer_over_three_levels() {
     let over = [Shape {
         layer: "m2",
         rect: r(15_000, 10_000, 35_000, 11_000),
-        relaxed_strip: false,
     }];
     assert_eq!(over_reserved(&over, &placed, &RINGS, &[]), Ok(Vec::new()));
     assert_eq!(

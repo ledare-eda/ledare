@@ -1136,10 +1136,11 @@ cell's several pins of a net is named only as a part of a half's, so not in a
 row without an axis, a lone cell's: a script takes it from
 `contacts(row, net)`'s list (see [Halves](#halves)).
 
-A track over a row of cells is held against the row, above or below it, or lands
-on its pins, and none takes a child's gates or other inside shapes as where it
-stands: nothing holds it at a height over them, though the lowering keeps it off
-a child's matched gates and a `same_metal` measures it there
+A track over a row of cells, the row's own or one that lands on its pins, may
+stand over the row on `m1` to `m5`, kept its space from the cells' own shapes
+there, and none takes a child's gates or other inside shapes as where it stands:
+nothing holds it at a height over them, though the lowering keeps it off a
+child's matched gates and a `same_metal` measures it there
 ([lowering.md](lowering.md#the-lowerings-choices-and-their-statements)).
 Ledare's fixture that needs a wire there, `mismatched_parent`
 (ledare/tests/known_failure_test), waives its child's keep-off, and its wire of

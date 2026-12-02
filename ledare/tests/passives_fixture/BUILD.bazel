@@ -189,8 +189,10 @@ ledare_block(
     for pdk in _PDKS
 ]
 
-# That crossed's placements hold different fill, X1's less the squares
-# under t's wire, which its sign-off lists and its extraction keeps on t; and
+# That crossed's placements hold different fill where they stand, in its
+# filled GDS flattened against rc's own (rc_<pdk>.gds): X2 rc's whole fill,
+# X1 less the squares by t's wire, which its sign-off lists and its
+# extraction keeps on t; and
 # that a square put back is refused: on gf180mcuD, one beside the wire by
 # DRC (DM5.3), and on each process, one on it by the extraction
 # (crossed_test.py). Medium: a DRC run and two extractions on gf180mcuD.
@@ -203,6 +205,7 @@ ledare_block(
             "--pdk=" + pdk,
             "--magic=$(rlocationpath //third_party/magic)",
             "--gds=$(rlocationpath :crossed_%s.gds)" % pdk,
+            "--block_gds=$(rlocationpath :rc_%s.gds)" % pdk,
             "--fill_removed=$(rlocationpath :crossed_%s_fill_removed)" % pdk,
             "--signoff=$(rlocationpath :crossed_%s_signoff_report.binpb)" % pdk,
             "--extracted=$(rlocationpath :crossed_%s_extracted.spice)" % pdk,
@@ -212,6 +215,7 @@ ledare_block(
             ":crossed_%s_extracted.spice" % pdk,
             ":crossed_%s_fill_removed" % pdk,
             ":crossed_%s_signoff_report.binpb" % pdk,
+            ":rc_%s.gds" % pdk,
             "//third_party/magic",
         ],
         main = "crossed_test.py",
@@ -273,6 +277,9 @@ _CHECK_SCRIPTS = [
     "check_capacitor_units.stk.star",
     "check_diode.stk.star",
     "check_diode_turned.stk.star",
+    "check_plate_cap.stk.star",
+    "check_plate_straddle.stk.star",
+    "check_plate_wire.stk.star",
     "check_resistor.stk.star",
     "check_resistor_chain.stk.star",
     "check_resistor_row.stk.star",
@@ -317,11 +324,13 @@ _CHECK_SCRIPTS = [
             "//ledare:units",
             "//ledare:units_py_pb2",
             "//ledare/layout:cells",
+            "//ledare/layout:child_cells",
             "//ledare/layout:extracted_marks",
             "//ledare/layout:extraction_check",
             "//ledare/layout:gds",
             "//ledare/layout:magic_testing",
             "//ledare/layout:names",
+            "//ledare/layout/drawers:diagram_drawer",
             "//ledare/layout/drawers:script_drawer",
             "//ledare/layout/procedural:script",
             "//ledare/layout/stick:diagram",

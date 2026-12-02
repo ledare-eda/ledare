@@ -2076,54 +2076,55 @@ devices and instances that its part owns as drawn and placed, as its own drawing
 drew and checked them, and refuses an instance that the cell places too. The
 checks that read shapes wherever they stand see through the cut: shorts, opens,
 floating pieces and notches, strict, as nothing joins the block's nets after it;
-the fill's checks of placed blocks, their reservations, a shape over a block on
-a layer that the block fills, and an area that reaches a block's fill, on the
-cell assembled with its subcells, their shapes and the blocks that they place at
-the composed transforms; the areas of `exclude_fill`, which takes a subcell as a
-member, its areas those of the blocks that it places; the dummy switches; the
-intervening rows' channels; the taps near a marked diffusion; plates, abutment's
-crowding, and the metal that `spaced`, `same_metal` and cleared rows read. The
-checks of the cell's own native rows stay local, as they leave out a passive
-row: dummies, shared diffusion, butting, latch-up marks and rings, and the rows
-that the intervening rows' check names (draw/finishing_techniques.rs's
-`row_of`). The subcell's own drawing checks its rows. G13's finishing widens and
-pads the cell's own metal, by the geometry assembled with the subcell, and pads
-the cut of a subcell or a block that it places where the cell's own metal lands
-on it, as it pads a placed block's, by none of its statements at a subcell's
-cut, which the subcell's own answer for. A subcell's own drawing (`draw --part`)
-is of the block's whole circuit, masked by its part, and its cell is named
-`<block>/<def>`. Its ports are the part's, the nets that cross its cut; it draws
-and places what the part owns alone, and refuses a device or an instance that it
-doesn't. It reads none of the block's edges (its drawing is given none: no pins
-checked at an edge, no abutment's exceptions or G13's at one, and no edges in
-its lowering's request, whose module's ports are the part's, its netlist and
-intents whole for the pairs' checks), places no pins (`pins_at`) and reads none
-of the block's stated pins, nor do the stick diagram's steps (`place`, `draw`).
-Of a port's net in pieces, it finds no open where each piece overlaps a pin of
-that net on its own layer (`connectivity.check`'s `exports`), as its placer
-joins them; shorts and floating pieces stay checked. No layout's file holds a
-subcell's own drawing or its cell, which is marked a subcell as its drawing
-makes it (`Cell.subcell`, `Geometry.subcell` in its Library): the drawing
-program refuses to write either (draw/finishing_files.rs), `gds.write` a
-subcell's cell, alone or placed, and a golden drawing a cell that places one,
-which no finished cell does, as `finish` flattens it last (next entry). The
-build writes them as intermediate files alone, a subcell's drawing step its
-cells' Library and its Drawing (draw/finishing_files.rs, into its level's
-`cells` and `drawings` directories; routing.md, "A diagram's subcells are drawn
-by chains of their own, ..."), of which its placer's steps read the cells and
-the `_stick` group shows both: never a GDS, a netlist or a circuit. **A subcell
-is never exported as a block:** no target gives its cells to another block or
-outside its placer's layout target (no `name_<pdk>_gds`, no LedareCellsInfo),
-and nothing checks or golden-tests it apart, as its placer's flattened cell is
-what its checks, golden and parents read; a part of a block that others are to
-place is a block of its own, a child. *Rejected:* a subcell skipped by the
-fill's checks (the blocks that it places would hide from the checks that their
-own fill needs); its native rows checked again by the placer (its own drawing
-checked them, and the placer's rows don't hold its devices); a subcell's drawing
-held to the block's edges and its opens (its pins stand at no edge, and its
-placer joins its pieces); the block's ports as a subcell's lowering's exports (a
-net inside the block that crosses the cut is one that the subcell pins); the
-root's opens relaxed alike (nothing joins them after it).
+the fill's checks of placed blocks, a shape over a block's fill on a layer that
+no parent routes on, the blocks' overlaps, and an area that reaches a block's
+fill, on the cell assembled with its subcells, their shapes and the blocks that
+they place at the composed transforms; the areas of `exclude_fill`, which takes
+a subcell as a member, its areas those of the blocks that it places; the dummy
+switches; the intervening rows' channels; the taps near a marked diffusion;
+plates, abutment's crowding, and the metal that `spaced`, `same_metal` and
+cleared rows read. The checks of the cell's own native rows stay local, as they
+leave out a passive row: dummies, shared diffusion, butting, latch-up marks and
+rings, and the rows that the intervening rows' check names
+(draw/finishing_techniques.rs's `row_of`). The subcell's own drawing checks its
+rows. G13's finishing widens and pads the cell's own metal, by the geometry
+assembled with the subcell, and pads the cut of a subcell or a block that it
+places where the cell's own metal lands on it, as it pads a placed block's, by
+none of its statements at a subcell's cut, which the subcell's own answer for. A
+subcell's own drawing (`draw --part`) is of the block's whole circuit, masked by
+its part, and its cell is named `<block>/<def>`. Its ports are the part's, the
+nets that cross its cut; it draws and places what the part owns alone, and
+refuses a device or an instance that it doesn't. It reads none of the block's
+edges (its drawing is given none: no pins checked at an edge, no abutment's
+exceptions or G13's at one, and no edges in its lowering's request, whose
+module's ports are the part's, its netlist and intents whole for the pairs'
+checks), places no pins (`pins_at`) and reads none of the block's stated pins,
+nor do the stick diagram's steps (`place`, `draw`). Of a port's net in pieces,
+it finds no open where each piece overlaps a pin of that net on its own layer
+(`connectivity.check`'s `exports`), as its placer joins them; shorts and
+floating pieces stay checked. No layout's file holds a subcell's own drawing or
+its cell, which is marked a subcell as its drawing makes it (`Cell.subcell`,
+`Geometry.subcell` in its Library): the drawing program refuses to write either
+(draw/finishing_files.rs), `gds.write` a subcell's cell, alone or placed, and a
+golden drawing a cell that places one, which no finished cell does, as `finish`
+flattens it last (next entry). The build writes them as intermediate files
+alone, a subcell's drawing step its cells' Library and its Drawing
+(draw/finishing_files.rs, into its level's `cells` and `drawings` directories;
+routing.md, "A diagram's subcells are drawn by chains of their own, ..."), of
+which its placer's steps read the cells and the `_stick` group shows both: never
+a GDS, a netlist or a circuit. **A subcell is never exported as a block:** no
+target gives its cells to another block or outside its placer's layout target
+(no `name_<pdk>_gds`, no LedareCellsInfo), and nothing checks or golden-tests it
+apart, as its placer's flattened cell is what its checks, golden and parents
+read; a part of a block that others are to place is a block of its own, a child.
+*Rejected:* a subcell skipped by the fill's checks (the blocks that it places
+would hide from the checks that their own fill needs); its native rows checked
+again by the placer (its own drawing checked them, and the placer's rows don't
+hold its devices); a subcell's drawing held to the block's edges and its opens
+(its pins stand at no edge, and its placer joins its pieces); the block's ports
+as a subcell's lowering's exports (a net inside the block that crosses the cut
+is one that the subcell pins); the root's opens relaxed alike (nothing joins
+them after it).
 
 **A layout flattens each subcell of its stick diagram as `finish`'s last step,
 after its checks and before `freeze`, so that its block is one cell; each record
@@ -2707,7 +2708,7 @@ cells' own shapes on `m1` to `m5` are objects of their layer and their net,
 ..."), as proposals/fill_under_parents.md's step 2 brought in. Until its step 3,
 a block may still leave a layer open with a stick diagram's or a procedural
 layout's `leave_open` statement, which its drawing states so, none by default:
-no squares and no mark there, so that a parent may route and fill over it, which
+no squares and no mark there, so that a parent's fill may stand over it, which
 the block's results leave out and its sign-off says; a layer that a mark keeps
 with another opens both, and a block leaves open only what every block that it
 places leaves open too (`fill_exclusion::open_over_blocks`). Where a block

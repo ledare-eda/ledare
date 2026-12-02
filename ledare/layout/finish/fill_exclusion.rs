@@ -32,13 +32,11 @@ pub struct Area<'a> {
     pub rect: Rect,
 }
 
-/// A shape of the cell's own: its layer, its rectangle, and whether it is
-/// a strip by which G13 widens a line (`Shape.relaxed_strip`).
+/// A shape of the cell's own: its layer and its rectangle.
 #[derive(Clone, Copy, Debug)]
 pub struct Shape<'a> {
     pub layer: &'a str,
     pub rect: Rect,
-    pub relaxed_strip: bool,
 }
 
 /// A block that the cell places: its instance's name, its cell's name and
@@ -232,6 +230,9 @@ pub fn over_reserved(
     for instance in placed {
         let block = &instance.block;
         let bbox = instance.bbox;
+        // The layers where the block's fill holds a parent's shape off it:
+        // those that it fills, but the metals that blocks route on, where
+        // its fill gives way to the parent's metal.
         let reserved: HashMap<&str, i64> = edges
             .iter()
             .filter(|(layer, _)| !block.leaves_open(layer) && !crossed.contains(layer))
@@ -253,12 +254,6 @@ pub fn over_reserved(
                 continue;
             };
             if !shape.rect.overlaps(&bbox) {
-                continue;
-            }
-            // A strip by which G13 widens the cell's line over the block's
-            // pin, tens of nm, keeps nearly the generator's space from the
-            // block's fill, as the pin does; DRC holds what it takes of it.
-            if shape.relaxed_strip {
                 continue;
             }
             // A block narrower than twice the ring has no fill on the layer:

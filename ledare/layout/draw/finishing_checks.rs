@@ -183,10 +183,10 @@ struct AssembledOverReserved {
 }
 
 /// The cell assembled with the subcells that it places (`_assembled`): its
-/// own shapes and each subcell's where it stands, each with whether it is a
-/// relaxed strip, and its own blocks and those that its subcells place.
+/// own shapes and each subcell's where it stands, each its layer, rectangle
+/// and net, and its own blocks and those that its subcells place.
 pub struct Assembled<'t> {
-    pub shapes: Vec<(String, Rect, String, bool)>,
+    pub shapes: Vec<(String, Rect, String)>,
     pub blocks: Vec<Block<'t>>,
 }
 
@@ -767,7 +767,7 @@ impl Finishing<'_, '_> {
 
     /// The cell assembled with the subcells that it places (`_assembled`).
     pub(crate) fn assembled(&self) -> Result<Assembled<'_>, Stop> {
-        let mut shapes: Vec<(String, Rect, String, bool)> = self
+        let mut shapes: Vec<(String, Rect, String)> = self
             .drawing
             .cell
             .shapes
@@ -777,7 +777,6 @@ impl Finishing<'_, '_> {
                     s.layer.clone(),
                     cell_tree::rect(s.rect.as_option()),
                     s.net.clone(),
-                    s.relaxed_strip,
                 )
             })
             .collect();
@@ -799,7 +798,7 @@ impl Finishing<'_, '_> {
                     .transform
                     .checked_rect(rect)
                     .ok_or_else(|| self.overflow())?;
-                shapes.push((s.layer.clone(), moved, s.net.clone(), s.relaxed_strip));
+                shapes.push((s.layer.clone(), moved, s.net.clone()));
             }
             for child in &made.instances {
                 let transform = child
@@ -923,11 +922,7 @@ impl Finishing<'_, '_> {
         let cell: Vec<fill_exclusion::Shape<'_>> = assembled
             .shapes
             .iter()
-            .map(|(layer, rect, _, strip)| fill_exclusion::Shape {
-                layer,
-                rect: *rect,
-                relaxed_strip: *strip,
-            })
+            .map(|(layer, rect, _)| fill_exclusion::Shape { layer, rect: *rect })
             .collect();
         // The metals that blocks route on, over which a parent's metal stands
         // on a block's fill, which gives way to it.

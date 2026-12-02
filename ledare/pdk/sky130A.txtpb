@@ -981,8 +981,9 @@ layout {
     contact_enclosure_nm: 90
     # capm.2a.
     plate_space_nm: 840
-    # capm.11: unrelated met3 1.34 um from the top plate, which met3
-    # encloses by 0.14.
+    # capm.2b_a: every met3 polygon that doesn't touch the bottom plate
+    # 1.2 um from it, whatever its net; capm.11 asks unrelated met3 1.34 um
+    # from the top plate, which met3 encloses by 0.14.
     space_nm: 1200
     # capm.10: sky130A.lydrc codes capm.and(X).edges.not(capm.edges):
     # no edge of these layers under capm; enclosure and abutment are fine.

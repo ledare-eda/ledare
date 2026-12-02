@@ -1070,11 +1070,11 @@ off those gates, the matching test still measures the group, and the sign-off
 table lists the reason with it. A block that a parent's rows of cells place has
 its groups held so too, from the rows' records of them, by default: within what
 of the 1 % the block's own drawing leaves, and where that drawing already falls
-short of it, the parent's routing adding nothing; never on a layer that the
-block fills, within what its fill reaches, which the reservation holds the
-routing off but on the row's pins. The parent names such a group by its members'
-paths, `"XC/M1"`, to waive its keep-off or to state the same metal of it, which
-measures the finished group's whole coverage, the block's own metal among it.
+short of it, the parent's routing adding nothing, on every layer, as a parent
+routes over a block on `m1` to `m5` ([layout.md, Fill](layout.md#fill)). The
+parent names such a group by its members' paths, `"XC/M1"`, to waive its
+keep-off or to state the same metal of it, which measures the finished group's
+whole coverage, the block's own metal among it.
 
 ## Lowering boundary and limits
 

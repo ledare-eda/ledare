@@ -186,8 +186,8 @@ pub struct Pin {
 /// wide plate is, or of one exactly as wide as sky130A's rule; and a bottom
 /// plate's on the bottom plate's metal of a cell that draws a top plate, a
 /// strip beside the plate's too; the space that the routing's shapes of
-/// its own net keep from it, which the decks ask whatever the nets, without
-/// Ledare's relaxed space or a bottom plate's (`net_space`,
+/// its own net keep from it, which the decks ask whatever the nets, a
+/// bottom plate's among them, without Ledare's relaxed space (`net_space`,
 /// [`stacking::own_net_spaces`]); and the other layers of the routing that
 /// its object stands for, each with its space of its own there (`also`,
 /// [`open_also`]), which the row gives where its cells stand ([`bounded`]).

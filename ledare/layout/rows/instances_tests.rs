@@ -3571,8 +3571,8 @@ fn the_bound_keeps_what_any_rule_asks_of_a_cut_that_it_stands_for_and_measures_t
     // and its 0.14 of via2 (capm.8) are the seam's spaces by which the proof
     // measures the routing against the cell's shapes (`Drawn::crosses`), as
     // on a layer that a cell leaves open; the m3 within it, of the plate's
-    // piece, is an object that keeps the bottom plate's 1.2 um from other
-    // nets.
+    // piece, is an object that keeps the bottom plate's 1.2 um from every
+    // net.
     let sky = tech("sky130A");
     let plate = drawing(
         "sky130A",
@@ -3594,12 +3594,12 @@ fn the_bound_keeps_what_any_rule_asks_of_a_cut_that_it_stands_for_and_measures_t
             found.crosses
         );
     }
-    let open: Vec<(&str, i64)> = found.cells[0]
+    let open: Vec<(&str, i64, i64)> = found.cells[0]
         .open
         .iter()
-        .map(|o| (o.shape.layer.as_str(), o.space))
+        .map(|o| (o.shape.layer.as_str(), o.space, o.net_space))
         .collect();
-    assert_eq!(open, [("m3", 1200)]);
+    assert_eq!(open, [("m3", 1200, 1200)]);
     // On gf180mcuD, the plate's cuts 0.1 um in: the bound stands for via4,
     // on whose GDS layer they are, and the seam's table holds via4 0.4 um
     // from the plate and 0.5 from its cuts (MIMTM.5 and MIMTM.9,
@@ -3638,13 +3638,13 @@ fn the_bound_keeps_what_any_rule_asks_of_a_cut_that_it_stands_for_and_measures_t
 }
 
 #[test]
-fn a_bottom_plates_metal_keeps_its_space_as_an_object_of_other_nets_or_of_every_net() {
-    // sky130A: a MIM capacitor's bottom plate keeps 1.2 um from other m3
-    // (capm.11's unrelated m3), which each shape of the plate's metal, a
-    // piece that holds a shape under the top plate, keeps as an object
-    // (`stacking::bottom_plates`), of other nets alone: of its own, m3's
-    // least, 0.3 um. Two m3 strips of the cell's, which join no plate,
-    // keep m3's drawn space, 0.3 um, not the plate's.
+fn a_bottom_plates_metal_keeps_its_space_as_an_object_of_every_net() {
+    // sky130A: a MIM capacitor's bottom plate keeps 1.2 um from every m3
+    // polygon that doesn't touch it, whatever its net (capm.2b_a), which
+    // each shape of the plate's metal, a piece that holds a shape under the
+    // top plate, keeps as an object (`stacking::bottom_plates`), of its own
+    // net too. Two m3 strips of the cell's, which join no plate, keep m3's
+    // drawn space, 0.3 um, not the plate's.
     let sky = tech("sky130A");
     let apart = drawing(
         "sky130A",
@@ -3663,11 +3663,12 @@ fn a_bottom_plates_metal_keeps_its_space_as_an_object_of_other_nets_or_of_every_
         .iter()
         .map(|o| (o.space, o.net_space))
         .collect();
-    assert_eq!(open, [(1200, 300), (300, 300), (300, 300)]);
+    assert_eq!(open, [(1200, 1200), (300, 300), (300, 300)]);
     // gf180mcuD, whose decks grow the plate by its reach and hold it from
     // every shape of its metal, its own net's too (MIMTM.1,
     // `Capacitor.plate_reach_nm`): the plate's metal keeps the capacitor's
-    // space of its own net as well.
+    // space of its own net as well, from the plate as drawn, which holds the
+    // grown plate within it.
     let gf = tech("gf180mcuD");
     let space = gf
         .pdk()
