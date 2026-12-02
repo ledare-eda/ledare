@@ -29,8 +29,8 @@ checks' reports take in the place of a layout (`circuit`); the table has no
 column of a layout's checks, `sym`, `match` and `em` too, for such a sweep. Its
 gate's second case is framework_tests/private/sweeps' `circuit_only`, whose
 reachable actions a test holds to none of a layout's; its first case, a spec
-through step 1's `verification`, waits on that option. The rest of step 1 is
-apart.
+through step 1's `verification`, is `circuit_selected` there, which came with
+step 1's first part.
 
 Since it was written, [symbolic_block_macros.md](done/symbolic_block_macros.md)
 made `ledare_block` and `ledare_variant` symbolic macros. What that changes
@@ -95,7 +95,7 @@ rules of ledare.bzl's own for its values and its merge, `_sweep_values` and
 `child_simulation_stages`, `clear` and own declines and overrides over the
 block's, whose child variants its table and record name (blocks.md, "A variant
 may put its own children and verification in place of its block's, ..."). Its
-second part, `layout = False` (Decision 6), is a change of its own; `tests` and
+second part, `layout = False` (Decision 6), landed apart (above); `tests` and
 the runner's `--test` land with step 2. Where it departs from the step as
 written: `child_simulation_stages`' counts are strings, `{"load": "3"}`, as no
 attribute of a symbolic macro holds a dict of ints; a sweep's own declines and
@@ -109,13 +109,20 @@ variant, as a sweep file's is a variant's; a child variant is
 `<name>_values_<variant>_child_<field>`, so that no child's field names one of
 its parent's targets, and is checked as of the code of the block's child that it
 replaces, by its generator file, as the block's generator file holds the
-child's; it states the sweep's `has_layout`; a variant with `inherit_estimates`
-names no exceptions file of its own; a required field can't be cleared, as the
-merge checks the base that it clears; and the edges that a child variant opens
-are held in ledare/tests/estimates_test, on the resistor and its parent, by
-`rules_for_tests.sweep`'s `placements`, parents of the fixture's own sweep given
-the children to place, manual, beside a sweep of the buffer in
+child's; it states its own block's `has_layout`, a layout where
+`children_without_layout` names not its field, whatever its parent's, as a
+parent without a layout may place a child with one; a variant with
+`inherit_estimates` names no exceptions file of its own; a required field can't
+be cleared, as the merge checks the base that it clears; and the edges that a
+child variant opens are held in ledare/tests/estimates_test, on the resistor and
+its parent, by `rules_for_tests.sweep`'s `placements`, parents of the fixture's
+own sweep given the children to place, manual, which only Ledare's own test
+packages may declare, beside a sweep of the buffer in
 framework_tests/private/sweeps/children whose variant places its child variant.
+The sweep's merge of its estimates is a Rust binary of the exceptions crate
+(ledare/exceptions/sweep_estimates.rs), and its reader reads them by the build's
+events, as an entry of the sweep's suite, so that it runs where their extraction
+failed.
 
 The lead's decisions of 2026-12-01, which this proposal takes as given:
 
@@ -1358,7 +1365,15 @@ oracle, with a negative check on a modified copy of its input.
    tests now name the passive corners (landed before step 3), and its tool goes
    here. The sweep file's `schematic_only` goes with the rest, once step 1's
    gate has shown `layout = False` drawing no layout and giving the circuit's
-   sign-off.
+   sign-off. As the in-process sweep goes, its table program
+   (ledare/sweep/sweep_table.py), its reader of a build's events (events.py) and
+   the renderer that both use (`sweep.table`) are ported to Rust (decided by the
+   user on 2026-12-02). And before the in-process sweep goes, what it does that
+   `ledare_sweep`'s `clear` and `children` don't yet is accounted for (step 1a's
+   review): its clearing of a required field that its variant then sets again,
+   which `clear` refuses, and its changing a descendant deeper than a child,
+   which a child variant of the sweep's can't, as its own children are its
+   block's.
 
 4. **The sign-off fixtures on the pool rules, and the in-process path trimmed**
    (the lead's decision 10). In this order: each simulated fixture's circuit,

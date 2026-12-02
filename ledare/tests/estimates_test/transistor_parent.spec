@@ -7,9 +7,7 @@ spec(
     tests = {
         "gate": test(
             measures = [gate := bench().gate],
-            expect = [
-                at_most(abs(gate.currents["VG"]), q("1 uA"), label = "gate_current"),
-            ],
+            expect = [at_most(abs(gate.currents["VG"]), q("1 uA"), label = "gate_current")],
             doc = """
                 The gate draws no more than a leakage at 1 V: a test that reads no layout, as the
                 block has none, so that its spec checks plan.

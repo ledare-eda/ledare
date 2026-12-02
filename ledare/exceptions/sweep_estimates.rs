@@ -149,12 +149,14 @@ fn read<M: Message + Default>(path: &str) -> Result<M, String> {
 fn parts(flag: &str, value: &str) -> Result<[String; 4], String> {
     let found: Vec<&str> = value.split('|').collect();
     match found.as_slice() {
-        [name, block, swept, out] if !name.is_empty() && !swept.is_empty() && !out.is_empty() => Ok([
-            (*name).to_owned(),
-            (*block).to_owned(),
-            (*swept).to_owned(),
-            (*out).to_owned(),
-        ]),
+        [name, block, swept, out] if !name.is_empty() && !swept.is_empty() && !out.is_empty() => {
+            Ok([
+                (*name).to_owned(),
+                (*block).to_owned(),
+                (*swept).to_owned(),
+                (*out).to_owned(),
+            ])
+        }
         _ => Err(format!(
             "invalid {flag} {value:?}: expected <name>|<block's file>|<sweep's file>|<out>"
         )),

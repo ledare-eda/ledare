@@ -616,7 +616,13 @@ A sweep takes, as a sweep file does:
   sweep's over them, whose reasons name the sweep; the table's legend says which
   are the sweep's (`The sweep's file declines it.`), and the record's
   `declined_estimates` and `estimate_overrides` list them. Any other entry is
-  refused, as a sweep's variant lists no shortfalls of its own.
+  refused, as a sweep's variant lists no shortfalls of its own. The reader reads
+  them by the build's event file, as an entry of the sweep's own,
+  `<name>_estimates_entry`, so that it runs where the file's extraction failed,
+  as an estimate that no PDK has fails it: the variants' checks that read the
+  estimates, their spec checks', then show its failure, every other check
+  stands, and the table says under it that the sweep's estimates failed to
+  build, with why (the record's `estimates_error`).
 - `children`: a dict from a field of the block's children to the child whose
   fields a variant changes there, as no macro can read a block's children when
   its BUILD file loads: the block's child, to keep its other fields and its
@@ -628,7 +634,12 @@ A sweep takes, as a sweep file does:
   test finds no cell undeclared. The table lists each variant's child variants
   under it, and the record's `children` names them. `child_simulation_stages`
   states a child's schedule, `{"load": "3"}`, a count as a string, as no
-  attribute holds a dict of ints, which each of its variants states.
+  attribute holds a dict of ints, which each of its variants states. A child's
+  variant has a layout, as its block has, whatever the swept block has, as a
+  block without a layout may place a child with one: list in
+  `children_without_layout` each field whose child has none, which its variant
+  then states (`has_layout = False`). In a sweep with `layout = False`, no
+  variant draws a layout, its child's neither.
 
 ```python
 # The buffer's second stage's NMOS widened, a field of its child, which the

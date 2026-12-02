@@ -5710,20 +5710,20 @@ file's, and which its variants' files of reasons name the sweep in, and makes a
 variant of a child whose fields a variant changes, which the variant places, so
 that no cell is undeclared (proposals/bazel_sweeps.md, step 1); until the
 proposal's later steps it takes no `tests`, and this sweep stays; its
-`layout = False` is `schematic_only` (below). *Rejected:* a sweep with its own conditions or figures of merit, which
-would drift from the spec; a Bazel target per variant, as it built one at a time
-and couldn't be generated from a grid, which `ledare_sweep`'s targets, of
-`grid`, now are, built at once; counting the wires and cuts over their limits (a
-net's layer that falls short would count once for each, where `known_violations`
-lists it once); forked workers (the deadlock above; and what a worker inherited,
-a lock, a test's patch or a program's PDK, was nowhere stated); 4 workers a
-variant whatever the machine (two sweeps of one variant ran 4 simulations at a
-time on 32 CPUs until restarted with `--workers=28`, commit 37b5193d0); the CPUs
-and memory read from a container's cgroup (cgroup v1 and v2 state them
-differently, a limit may be an ancestor's, and a sweep in a container can state
-its flags); the workers counted first (fewer variants at once, whose layouts,
-DRC, LVS and extractions, one at a time in each, would leave CPUs idle between
-their simulations).
+`layout = False` is `schematic_only` (below). *Rejected:* a sweep with its own
+conditions or figures of merit, which would drift from the spec; a Bazel target
+per variant, as it built one at a time and couldn't be generated from a grid,
+which `ledare_sweep`'s targets, of `grid`, now are, built at once; counting the
+wires and cuts over their limits (a net's layer that falls short would count
+once for each, where `known_violations` lists it once); forked workers (the
+deadlock above; and what a worker inherited, a lock, a test's patch or a
+program's PDK, was nowhere stated); 4 workers a variant whatever the machine
+(two sweeps of one variant ran 4 simulations at a time on 32 CPUs until
+restarted with `--workers=28`, commit 37b5193d0); the CPUs and memory read from
+a container's cgroup (cgroup v1 and v2 state them differently, a limit may be an
+ancestor's, and a sweep in a container can state its flags); the workers counted
+first (fewer variants at once, whose layouts, DRC, LVS and extractions, one at a
+time in each, would leave CPUs idle between their simulations).
 
 **A sweep has two sign-off columns, as there are two tests: `signoff`, the
 checks of a variant's cell and circuit, and `volts`, the checks that read the

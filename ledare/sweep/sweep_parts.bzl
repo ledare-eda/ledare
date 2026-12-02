@@ -69,4 +69,3 @@ def sweep_parts(name, variants, children = {}, clear = {}):
             children = {field: changed[field] for field in sorted(changed)},
         )
     return struct(variants = parts, problem = None)
-

@@ -1172,20 +1172,24 @@ package's. framework_tests/private/sweeps holds each edge of step 0 and the
 forgeries that fail when a file loads, the values' and the merge's `sweep` among
 them; ledare/tests/estimates_test holds the edges of a child variant, by
 `rules_for_tests.sweep`'s `placements`, which declare parents of the fixture's
-own sweep. *Rejected:* visibility, as a variant's `name` unusable and its
-library private, which an alias in the sweep's package re-exported (the
-proposal's review); a public `sweep` attribute of `ledare_variant`, by which any
-consumer could claim a sweep's label and place its variants; `sweep` on `_block`
-itself, which `rules_for_tests` gives every package that loads ledare.bzl; a
-sweep's variants by their package's path, as `scratch/`'s, a convention of this
-repository's ("Ledare is a Bazel module that other projects use, ...", above);
-the sweep's package and name without its repository (a module's sweep at the
-same path would pass); the library check by `_depended_on`, through `deps` and
-`data` alone, which a filegroup's `srcs` passed (the review of step 0), or with
-`srcs` and `tools` added to it, which would change what the children and
-matching tests gather; for a sweep's values and merge, a public `sweep` of
-`ledare_values` or of the rules that `rules_for_tests` gives, by which any
-package could claim a sweep's authority.
+own sweep, `_sweep_block` and `_sweep_parameters` directly, and so refuse a
+caller outside the packages of Ledare's own tests, //ledare/tests/..., compared
+by its label's repository too, as ledare.bzl is any module's to load (the review
+of step 1's first part, which declared them from a module of its own).
+*Rejected:* visibility, as a variant's `name` unusable and its library private,
+which an alias in the sweep's package re-exported (the proposal's review); a
+public `sweep` attribute of `ledare_variant`, by which any consumer could claim
+a sweep's label and place its variants; `sweep` on `_block` itself, which
+`rules_for_tests` gives every package that loads ledare.bzl; a sweep's variants
+by their package's path, as `scratch/`'s, a convention of this repository's
+("Ledare is a Bazel module that other projects use, ...", above); the sweep's
+package and name without its repository (a module's sweep at the same path would
+pass); the library check by `_depended_on`, through `deps` and `data` alone,
+which a filegroup's `srcs` passed (the review of step 0), or with `srcs` and
+`tools` added to it, which would change what the children and matching tests
+gather; for a sweep's values and merge, a public `sweep` of `ledare_values` or
+of the rules that `rules_for_tests` gives, by which any package could claim a
+sweep's authority.
 
 **A variant may put its own children and verification in place of its block's,
 clear fields of its block's parameters, and inherit what its block takes of
@@ -1221,19 +1225,30 @@ alone, extracted as a target's by the sweep's own facts, whose files
 `_sweep_estimates` merges over the block's, the sweep's in place of the block's
 of the same estimate, each of its reasons naming the sweep
 (ledare/exceptions/sweep_estimates.rs), refusing any other entry, as a sweep's
-variant lists no shortfalls. *Rejected:* a child's fields set in its parent's
-values, which the build fills in from the child's target and refuses, and which
-would place a cell that no target declares, as a sweep file's variant does; a
-child of another code, whose cell the block's generator wouldn't make; a
-verification of another requirements message (the variant's requirements merge
-over its block's); clearing in `write_values`, whose overlay can't unset a
-field, or in the params crate (every planning action would rerun); clearing a
-required field (the merge checks its base whole); a sweep's estimates as dicts
-of its macro (the last JSON of a BUILD file's for what an exceptions file states
-for every other target, symbolic_block_macros.md's decision 7) or without
-reasons (the extraction refuses a blank one, and a variant's tests read them);
-inheriting beside a variant's own exceptions file (two files of one target's
-estimates, which no extraction merges).
+variant lists no shortfalls: a Rust binary beside the extraction's, on its
+crate's public parser, so that the extraction's own program is unchanged, as the
+build's programs move from Python. The sweep's reader takes the sweep's files of
+them by the build's events, as an entry of its suite of no variant's, not by its
+runfiles, so that it runs where their extraction failed, and names the failure,
+every check that reads no estimate standing. A sweep's child variant states its
+own block's layout, not its parent's (`children_without_layout` lists the fields
+whose child has none), as a block without a layout may place a child with one.
+*Rejected:* a child's fields set in its parent's values, which the build fills
+in from the child's target and refuses, and which would place a cell that no
+target declares, as a sweep file's variant does; a child of another code, whose
+cell the block's generator wouldn't make; a verification of another requirements
+message (the variant's requirements merge over its block's); clearing in
+`write_values`, whose overlay can't unset a field, or in the params crate (every
+planning action would rerun); clearing a required field (the merge checks its
+base whole); a sweep's estimates as dicts of its macro (the last JSON of a BUILD
+file's for what an exceptions file states for every other target,
+symbolic_block_macros.md's decision 7) or without reasons (the extraction
+refuses a blank one, and a variant's tests read them); inheriting beside a
+variant's own exceptions file (two files of one target's estimates, which no
+extraction merges); the merge in Python, a new program of a block's build path;
+the sweep's estimates in its reader's runfiles (a failed extraction kept
+`bazel run` of it from starting); a child variant of its parent's `has_layout`
+(it refused a layoutless parent's child with a layout).
 
 **A block declines one of Ledare's estimates in its exceptions file
 (`estimate_decline`), with why, or gives its own figure in its place

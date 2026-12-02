@@ -4,7 +4,7 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:ledare.bzl", "rules_for_tests")
+load("//ledare:ledare.bzl", "ledare_verification", "rules_for_tests")
 load("//ledare:values.bzl", "ledare_values")
 load("//ledare/schematic/procedural:script.bzl", "generator_file")
 load("//ledare/sweep:sweep.bzl", "ledare_sweep")
@@ -135,6 +135,84 @@ no_layout_actions_test(
         ":circuit_only_all",
         ":circuit_only_manifest",
         ":circuit_only_table",
+    ],
+)
+
+# The inverter drawing no layout, with a verification of its own, a spec of
+# its tests that read no cells (`verification`; proposals/bazel_sweeps.md,
+# step 1's gate of `layout = False`): its spec reports before layout hold
+# each selected test's measurements, as the block's own check measures
+# them, and no error; its circuit-only sign-off, the five checks beside the
+# pool that read no cells among it; its table their columns; and no layout's
+# action reached.
+ledare_verification(
+    name = "inverter_no_area_verification",
+    bench = "//blocks/inverter:inverter.bench",
+    measurements = [
+        "//ledare/spec/measurements/library:energy_per_cycle",
+        "//ledare/spec/measurements/library:logic_transfer",
+        "//ledare/spec/measurements/library:propagation_delay",
+    ],
+    parameters_message = "blocks.inverter.InverterParameters",
+    requirements_message = "blocks.inverter.InverterRequirements",
+    spec = "inverter_no_area.spec",
+    deps = ["//blocks/inverter:inverter_proto"],
+)
+
+ledare_sweep(
+    name = "circuit_selected",
+    block = "//blocks/inverter",
+    layout = False,
+    pdk = "gf180mcuD",
+    variants = {"base": json.encode({})},
+    verification = ":inverter_no_area_verification",
+)
+
+py_test(
+    name = "circuit_selected_record_test",
+    size = "small",
+    srcs = ["layout_false_record_test.py"],
+    args = [
+        "--selected",
+        "--sweep",
+        "$(rlocationpaths :circuit_selected_all)",
+        "--schematic",
+        "$(rlocationpaths //blocks/inverter:inverter_gf180mcuD_report)",
+    ],
+    data = [
+        ":circuit_selected_all",
+        "//blocks/inverter:inverter_gf180mcuD_report",
+    ],
+    main = "layout_false_record_test.py",
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/spec:spec_report_py_pb2",
+        "//ledare/sweep:sweep_py_pb2",
+        "//third_party/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Nor of the sweep with a verification of its own.
+no_layout_actions_test(
+    name = "circuit_selected_actions_test",
+    size = "small",
+    expected = [
+        "LedareCircuitSignoff",
+        "LedareDiodeBiasReport",
+        "LedareHotCarriersReport",
+        "LedarePoolReadings",
+        "LedarePreferredResistorCurrentsReport",
+        "LedareResistorCurrentsReport",
+        "LedareRunnerPlan",
+        "LedareSweepTable",
+        "LedareVoltagesReport",
+    ],
+    targets = [
+        ":circuit_selected",
+        ":circuit_selected_all",
+        ":circuit_selected_manifest",
+        ":circuit_selected_table",
     ],
 )
 

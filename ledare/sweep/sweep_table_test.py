@@ -348,7 +348,9 @@ class SweepTableTest(unittest.TestCase):
                     },
                     "completed": {
                         "success": True,
-                        "outputGroup": [{"name": "default", "fileSets": [{"id": named}]}],
+                        "outputGroup": [
+                            {"name": "default", "fileSets": [{"id": named}]}
+                        ],
                     },
                 }
                 for check, named in (("drc", "0"), ("lvs", "1"))
@@ -391,7 +393,8 @@ class SweepTableTest(unittest.TestCase):
             },
         ]
         events_path = self.write(
-            "events.json", "".join(json.dumps(event) + "\n" for event in written).encode()
+            "events.json",
+            "".join(json.dumps(event) + "\n" for event in written).encode(),
         )
         table = self.directory / "s.txt"
         record = self.directory / "s.txtpb"
@@ -415,7 +418,9 @@ class SweepTableTest(unittest.TestCase):
         self.assertTrue(variant.HasField("drc"))
         self.assertTrue(variant.lvs.netlists_match)
         self.assertEqual(list(found.declined_estimates), [])
-        self.assertIn("no estimate 'estimated_nothing' on gf180mcuD", found.estimates_error)
+        self.assertIn(
+            "no estimate 'estimated_nothing' on gf180mcuD", found.estimates_error
+        )
         text = table.read_text()
         self.assertTrue(text.startswith("variant  size µm  DRC  LVS"))
         self.assertIn("\na        -        0    ok", text)

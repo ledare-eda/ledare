@@ -11,8 +11,8 @@ use std::path::PathBuf;
 
 use buffa::Message;
 use exceptions_rust_proto::ledare::{
-    EstimateReasons, ExtractedEstimateDecline, ExtractedEstimateFigure,
-    ExtractedEstimateOverride, TakenEstimate, TakenEstimates,
+    EstimateReasons, ExtractedEstimateDecline, ExtractedEstimateFigure, ExtractedEstimateOverride,
+    TakenEstimate, TakenEstimates,
 };
 
 use super::{file_problem, reasons, run, taken};
@@ -231,10 +231,17 @@ fn a_sweeps_file_states_estimates_alone() {
     let refused = run(&[
         format!("--sweep={SWEEP}"),
         format!("--exceptions={}", exceptions.display()),
-        format!("--estimates=stress||{}|{}", exceptions.display(), out.display()),
+        format!(
+            "--estimates=stress||{}|{}",
+            exceptions.display(),
+            out.display()
+        ),
     ])
     .expect_err("refused");
-    assert!(refused.contains("has unchecked, but a sweep's states"), "{refused}");
+    assert!(
+        refused.contains("has unchecked, but a sweep's states"),
+        "{refused}"
+    );
     assert!(!out.exists());
     let _ = fs::remove_dir_all(&dir);
 }

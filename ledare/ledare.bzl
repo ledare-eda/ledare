@@ -20,6 +20,7 @@ load("//ledare/schematic/procedural:script.bzl", "FINISH", "GENERATOR_FILE_ATTRS
 load("//ledare/signoff/table:table.bzl", "signoff_table_binary", "signoff_table_consistency_test")
 load("//ledare/spec:report.bzl", "spec_report")
 load("//ledare/spec:simulation.bzl", "RunnerPoolInfo", "SIGNOFF_PDK_ATTRS", "SYMMETRY_ATTRS", "SimulationsInfo", "channel_simulations", "drawn_or_circuit", "electromigration_simulations", "file_arguments", "pool_reading_files", "pool_readings_arguments", "signoff_block_files", "signoff_pdk_files", "simulation_schedule", "spec_simulations", "symmetry_inputs", "symmetry_simulations")
+load("//ledare/sweep:sweep_parts.bzl", _sweep_parts = "sweep_parts")
 load("//ledare/tables:tables.bzl", "ledare_table")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
 load(":block_attributes.bzl", "in_package", "layout_golden_problem", "processes_of", "written")
@@ -31,7 +32,6 @@ load(":proto_sets.bzl", "ProtoSetsInfo", "proto_sets")
 load(":single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
 load(":values.bzl", "LedareValuesInfo")
 load(":values_rule.bzl", "VALUES_ATTRS", "values_impl")
-load("//ledare/sweep:sweep_parts.bzl", _sweep_parts = "sweep_parts")
 load(":verification.bzl", "LedareVerificationInfo", _ledare_verification = "ledare_verification")
 
 visibility("public")
@@ -5957,16 +5957,16 @@ whose tests are tagged `manual`; it declares no suite of a check.""",
     implementation = _ledare_variant_impl,
     inherit_attrs = ledare_variant,
     attrs = {
+        "estimates": attr.label(
+            doc = "The sweep's own declines and overrides of Ledare's estimates over its block's (`_sweep_estimates`), which the variant inherits, or None.",
+            configurable = False,
+        ),
         "layout": attr.bool(
             doc = """Whether the variant draws its block's layout, as its sweep's
 `layout` says: False of a sweep without layout, whose variant has the spec
 check before layout, planned without the layout's cells, and the circuit-only
 sign-off, and none of the layout's targets (`_block_checks`' `drawn`).""",
             default = True,
-            configurable = False,
-        ),
-        "estimates": attr.label(
-            doc = "The sweep's own declines and overrides of Ledare's estimates over its block's (`_sweep_estimates`), which the variant inherits, or None.",
             configurable = False,
         ),
         "sweep": attr.string(
@@ -6362,11 +6362,11 @@ _sweep_all = rule(
         # Each variant's child variants, "<variant>|<field>|<label>".
         "children": attr.string_list(),
         "entries": attr.label_list(providers = [_SweepEntryInfo]),
+        # The sweep's extraction of its own exceptions file, or None.
+        "estimates": attr.label(providers = [_ExceptionsInfo]),
         # Whether the sweep draws its variants' layouts (`ledare_sweep`'s
         # `layout`).
         "layout": attr.bool(default = True),
-        # The sweep's extraction of its own exceptions file, or None.
-        "estimates": attr.label(providers = [_ExceptionsInfo]),
         "pdk": attr.string(mandatory = True),
         # The variants, in the sweep's order.
         "variants": attr.string_list(),

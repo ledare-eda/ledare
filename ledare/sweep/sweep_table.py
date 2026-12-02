@@ -337,7 +337,9 @@ def main(argv: Sequence[str]) -> int:
         # The sweep's own estimates, where they built, and why not, apart
         # from the variants' reports, so that every other check renders.
         reports += [found for found in read.reports if found[:2] != _ESTIMATES]
-        estimate_paths += [found[2] for found in read.reports if found[:2] == _ESTIMATES]
+        estimate_paths += [
+            found[2] for found in read.reports if found[:2] == _ESTIMATES
+        ]
         failures, errors = dict(read.failures), read.errors
         estimates_error = failures.pop(_ESTIMATES, "")
         variants += [name for name in manifest.variants if name not in variants]

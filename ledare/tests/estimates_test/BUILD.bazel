@@ -8,7 +8,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "ledare_verification", "rules_for_tests")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_variant", "ledare_verification", "rules_for_tests")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:spec_check_test.bzl", "spec_runner_report_test", "spec_runner_simulations_test")
 load("//ledare/pdk:pdks.bzl", "PDKS", "REPOSITORIES")
@@ -562,6 +562,124 @@ block_info_test(
     symmetry_stages = 3,
     target_under_test = ":resistor_inherited",
     transient_figures_files = {"gf180mcuD": "ledare/tests/estimates_test/resistor_overridden_exceptions_extract/gf180mcuD/transient_figures.binpb"},
+)
+
+# Two readers of one exceptions file, each with a figure of its own for its
+# core devices' transients, by `target:`, and a variant that inherits one's
+# (`inherit_estimates`): its LedareBlockInfo names its block's extraction's
+# file of them, which holds its block's figure, not the other reader's
+# (inherited_figures_test). A transient's figure is of a target with a
+# layout, whose voltage check alone holds one: the readers are made by the
+# rules that the macros use, their facts stating a layout, the block of the
+# variant over the resistor's files, as `resistor_declined` is.
+ledare_exceptions(
+    name = "figured_shared_exceptions",
+    src = "figured_exceptions.txtpb",
+    targets = [
+        ":figured",
+        ":figured_other",
+    ],
+)
+
+[
+    rules_for_tests.facts(
+        name = name + "_facts",
+        exceptions = "@@//ledare/tests/estimates_test:figured_shared_exceptions",
+        has_layout = True,
+        has_spec = True,
+        processes = ["gf180mcuD"],
+        target = name,
+        # The shared file's macro names them by labels that it derives,
+        # which //ledare checks.
+        visibility = ["//ledare:__pkg__"],
+    )
+    for name in [
+        "figured",
+        "figured_other",
+    ]
+]
+
+[
+    rules_for_tests.exceptions_extract(
+        name = name + "_exceptions_extract",
+        exceptions = ":figured_shared_exceptions",
+        facts = ":%s_facts" % name,
+    )
+    for name in [
+        "figured",
+        "figured_other",
+    ]
+]
+
+[
+    rules_for_tests.block(
+        name = name,
+        block = "//ledare/tests/estimates_test:" + name,
+        exceptions = ":%s_exceptions_extract" % name,
+        parameters_files = {"gf180mcuD": ":resistor_gf180mcuD_parameters"},
+        processes = ["gf180mcuD"],
+        requirements_files = {"gf180mcuD": ":resistor_gf180mcuD_requirements"},
+        deps = [":resistor"],
+    )
+    for name in [
+        "figured",
+        "figured_other",
+    ]
+]
+
+# The targets that a variant of `figured_other` names by labels that it
+# derives from its block's: its code without its layout's, and its
+# measurement types, the resistor's.
+rules_for_tests.schematic(
+    name = "figured_other_schematic",
+    block = ":figured_other",
+    visibility = ["//ledare:__pkg__"],
+    deps = [":resistor_schematic"],
+)
+
+alias(
+    name = "figured_other_measurement_types",
+    actual = ":resistor_measurement_types",
+    visibility = ["//ledare:__pkg__"],
+)
+
+ledare_variant(
+    name = "figured_inherited",
+    block = ":figured_other",
+    has_layout = False,
+    inherit_estimates = True,
+    processes = ["gf180mcuD"],
+)
+
+block_info_test(
+    name = "figured_inherited_block_info_test",
+    block = "//ledare/tests/estimates_test:figured_inherited",
+    estimates_extraction = "ledare/tests/estimates_test/figured_other_exceptions_extract",
+    generator = "ledare/tests/estimates_test/resistor_generator.binpb",
+    parameters_files = {"gf180mcuD": "ledare/tests/estimates_test/figured_inherited_gf180mcuD_parameters.binpb"},
+    parameters_message = "ledare.NoParameters",
+    processes = ["gf180mcuD"],
+    reasons = True,
+    requirements_files = {"gf180mcuD": "ledare/tests/estimates_test/figured_inherited_gf180mcuD_requirements.binpb"},
+    script = "ledare/tests/estimates_test/resistor.schi.star",
+    simulation_stages = 1,
+    sources = [],
+    spec = "ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/estimates_test/resistor_verification_hooks_spec.binpb",
+    symmetry_stages = 3,
+    target_under_test = ":figured_inherited",
+    transient_figures_files = {"gf180mcuD": "ledare/tests/estimates_test/figured_other_exceptions_extract/gf180mcuD/transient_figures.binpb"},
+)
+
+py_test(
+    name = "inherited_figures_test",
+    size = "small",
+    srcs = ["inherited_figures_test.py"],
+    data = [
+        ":figured_exceptions_extract",
+        ":figured_other_exceptions_extract",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = ["//ledare:exceptions_py_pb2"],
 )
 
 # A sweep of it, whose variants inherit its estimates so; and a sweep whose

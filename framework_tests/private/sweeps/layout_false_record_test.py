@@ -9,7 +9,12 @@ test that reads no cells as the block's own check before layout does, and
 table lists among the spec errors; its circuit-only sign-off is the
 circuit's sign-off and the checks beside the electromigration check's pool
 that read no cells; and its table has their columns, `signoff` and `volts`,
-and none of a layout's checks nor of the area."""
+and none of a layout's checks nor of the area.
+
+With `--selected`, of the sweep that runs a verification of its own, a spec
+of the inverter's tests that read no cells, all but `test_area`
+(`ledare_sweep`'s `verification`): its report has no error at all, and the
+table lists none."""
 
 from __future__ import annotations
 
@@ -117,8 +122,14 @@ class LayoutFalseRecordTest(unittest.TestCase):
     def test_the_area_is_the_runners_error(self) -> None:
         """`test_area` reads `layout().area`, which the block under test has
         none of where the check reads no cells: the runner's error, its only
-        error, and no measurement of it."""
+        error, and no measurement of it; of the selected spec, which has no
+        `test_area`, no error."""
         swept = self.variant.schematic
+        if _ARGS.selected:
+            self.assertEqual(list(swept.errors), [])
+            self.assertNotIn(_AREA, [found.test for found in swept.measurements])
+            self.assertNotIn("Spec errors:", self.table)
+            return
         self.assertEqual([error.test for error in swept.errors], [_AREA])
         self.assertIn(
             "has no layout generator, so its spec can't measure its layout",
@@ -184,6 +195,11 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--sweep", nargs="+", required=True)
     parser.add_argument("--schematic", nargs="+", required=True)
+    parser.add_argument(
+        "--selected",
+        action="store_true",
+        help="the sweep runs a spec of the inverter's tests that read no cells",
+    )
     parser.parse_args(sys.argv[1:], namespace=_ARGS)
     unittest.main(argv=sys.argv[:1])
 

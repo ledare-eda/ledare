@@ -7,6 +7,7 @@ load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "layout_action_test")
 load("//ledare:ledare.bzl", "ledare_exceptions", "ledare_variant", "rules_for_tests")
+load("//ledare:refused_action_test.bzl", "refused_action_test")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:values.bzl", "ledare_values")
 load("//ledare/sweep:sweep.bzl", "ledare_sweep")
@@ -170,6 +171,39 @@ layout_action_test(
     mnemonic = "LedareValues",
     outputs = {"--out-binpb": "ledare/tests/variant_test/elsewhere/values_refused_parameters_gf180mcuD.binpb"},
     target_under_test = ":values_refused_parameters_gf180mcuD",
+)
+
+# The same key in a raw overlay, a file that an ordinary variant names in
+# `parameters_files`, which no values' writer checks: its final merge, by the
+# rules that `ledare_variant` makes it with, its Stage 1 compile and its
+# merge over the block's, refuses it when it runs, naming the block that
+# doesn't expose it. Manual: it fails to build.
+rules_for_tests.block_proto_binary(
+    name = "unexposed_length_gf180mcuD_parameters_file_binary",
+    src = "unexposed_length.txtpb",
+    out = "unexposed_length_gf180mcuD_parameters_file.binpb",
+    block = "//ledare/tests/variant_test:sized",
+    kind = "parameters",
+    pdk = "gf180mcuD",
+    source = "//ledare/tests/variant_test/elsewhere:unexposed_length on gf180mcuD",
+    tags = ["manual"],
+)
+
+rules_for_tests.block_parameters(
+    name = "unexposed_length_gf180mcuD_parameters",
+    block = "//ledare/tests/variant_test:sized",
+    file_binary = ":unexposed_length_gf180mcuD_parameters_file_binary",
+    pdk = "gf180mcuD",
+    source = "//ledare/tests/variant_test/elsewhere:unexposed_length on gf180mcuD",
+    tags = ["manual"],
+)
+
+refused_action_test(
+    name = "unexposed_length_parameters_test",
+    size = "small",
+    mnemonic = "LedareParameters",
+    target = ":unexposed_length_gf180mcuD_parameters",
+    words = "//ledare/tests/variant_test/elsewhere:unexposed_length on gf180mcuD (ledare/tests/variant_test/elsewhere/unexposed_length.txtpb): l: //ledare/tests/variant_test:sized doesn't expose it to variants in other packages",
 )
 
 # A sweep's variant may set any field of the block's parameters, wherever
