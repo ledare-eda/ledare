@@ -11,22 +11,20 @@ visibility("//ledare/...")
 
 INTERNAL = [
     "//ledare/...",
-    # Legacy block packages with remaining internal tests or ad-hoc study
-    # scripts (being drained into //framework_tests/private/... or public APIs).
+    # Legacy block packages whose own tests still use internal targets, until
+    # public testonly facades serve them.
     # New blocks must not be added here: blocks outside INTERNAL (such as
-    # //blocks/buck_stage, //blocks/cdac, //blocks/current_mirror,
-    # //blocks/dac_comparator, //blocks/folded_cascode, //blocks/inverter,
-    # //blocks/power_switch, //blocks/preamp, //blocks/rc_lowpass, and
+    # //blocks/buck_stage, //blocks/buffer, //blocks/cdac,
+    # //blocks/current_mirror, //blocks/dac_comparator,
+    # //blocks/folded_cascode, //blocks/inverter, //blocks/power_switch,
+    # //blocks/preamp, //blocks/rc_lowpass, //blocks/resistor_preamp and
     # //blocks/voltage_divider) guard Ledare's public block-authoring surface
     # directly.
-    "//blocks",
-    "//blocks/buffer",
     "//blocks/current_dac",
     "//blocks/double_tail",
     "//blocks/miller_ota",
     "//blocks/mirror_bank",
     "//blocks/ota",
-    "//blocks/resistor_preamp",
     "//blocks/strongarm",
     # The public API tests in a subpackage must exercise external visibility.
     "//framework_tests/private/...",

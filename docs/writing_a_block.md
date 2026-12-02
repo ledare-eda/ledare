@@ -2768,8 +2768,11 @@ bazel run @ledare//ledare/tables:render -- //blocks/... --output=/tmp/tables
 Without a configured default or explicit patterns, the renderer selects every
 table under `//...`. A project's own table, as blocks' areas, has a writer that
 prints it or writes it to its `--output`, and a launcher that the renderer
-finds, `ledare_table` (`ledare/tables/tables.bzl`). Ledare's fixtures render
-too:
+finds, `ledare_table` (`ledare/tables/tables.bzl`). The writer may print or
+write its table with `@ledare//ledare/tables:table_file` (`write(text, output)`,
+`output` taken from where `bazel run` started), and read its blocks' layout
+goldens with `@ledare//ledare/layout:golden_py_pb2`, as `//blocks:area_table`
+does. Ledare's fixtures render too:
 
 ```sh
 timeout -k 60 -s INT 3600 bazel run //ledare/tables:render -- //ledare/... --output=/tmp/fixtures --jobs=8

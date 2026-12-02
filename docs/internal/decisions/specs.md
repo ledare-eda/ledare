@@ -2112,13 +2112,13 @@ module, its proto and its tests, which the block's BUILD.bazel declares with
 their paths, as a block's parameters and requirements live in `parameters/` and
 `requirements/` without a BUILD file of their own.** A block's folder is then,
 at its top, its BUILD.bazel and README, its proto, its schematic, its layout,
-its `.bench` and `.spec` with their format test, the code that runs its bench
-(`bench_calls.py`, `characterize.py`) and the tests of the block and of its
-bench as a whole; and beside them `parameters/` and `requirements/`, its
-parameters' and its uses' files, and `measurements/`, its types, as Ledare's
-library types live in ledare/spec/measurements/library (the user's decision of
-2026-11-20, proposals/done/measurements.md, "The user's decisions", 6), so that
-the folder is taken in at a glance. The targets stay the block's package's,
+its `.bench` and `.spec`, the code that runs its bench (`bench_calls.py`,
+`characterize.py`) and the tests of the block and of its bench as a whole; and
+beside them `parameters/` and `requirements/`, its parameters' and its uses'
+files, and `measurements/`, its types, as Ledare's library types live in
+ledare/spec/measurements/library (the user's decision of 2026-11-20,
+proposals/done/measurements.md, "The user's decisions", 6), so that the folder
+is taken in at a glance. The targets stay the block's package's,
 `//blocks/ota:amplifier_swing`, so that no bench's `deps` and no label change;
 the module is `blocks.ota.measurements.amplifier_swing`, a namespace package, as
 Python's directories are without an `__init__.py` here, which
