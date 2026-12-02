@@ -21,7 +21,7 @@ specified by the project and Ledare. Pinning these dependencies in
   binary from the
   [Bazelisk releases](https://github.com/bazelbuild/bazelisk/releases) page and
   put it on your `PATH` as an executable named `bazel`.
-- An agentic coding tool, such as Claude Code, Antigravity, Codex, or T3 Chat.
+- An agentic coding tool, such as Claude Code, Antigravity, Codex, or T3 Code.
   This is not required by Ledare, but is used in this guide.
 
 ### Configure Bazel caching (optional)
@@ -46,11 +46,12 @@ its cache and stops its Bazel server).
 ### Set up the project directory
 
 In an empty project directory of your choosing, download the project template
-(this directory):
+(this directory) and initialize a Git repository:
 
 ```sh
 curl -fsSL https://github.com/ledare-eda/ledare/archive/refs/heads/main.tar.gz | \
     tar -xzf - --strip-components=2 ledare-main/project_template
+git init
 ```
 
 Pin `MODULE.bazel` to the commit that Ledare's `main` branch currently points to
