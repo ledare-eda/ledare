@@ -586,20 +586,30 @@ def _stored_from(transient: Tran, from_s: float | None) -> Result:
     return result
 
 
+def _bits(values: np.ndarray) -> np.ndarray:
+    """`values`' bits, real and imaginary, which tell 0 from -0."""
+    return np.ascontiguousarray(values).view(np.uint64)
+
+
 class StoredFromTest(unittest.TestCase):
     def test_a_transient_stored_from_a_time_is_the_whole_ones_tail(self) -> None:
         """ngspice stores each accepted point from the time on, the whole
         transient's points to the bit, as the time changes neither its steps
         nor its solution where the greatest step is stated: one stated, and
         ngspice's default, the step, stated as sign-off's planners state it
-        (signoff/measure/em_plan.rs's `stored`), which the default would
-        otherwise take of the stored span."""
-        step, stop, from_s = 10e-12, 20e-9, 12e-9
-        for whole, stored in (
-            (Tran(step, stop, max_step_s=50e-12), Tran(step, stop, max_step_s=50e-12)),
-            (Tran(step, stop), Tran(step, stop, max_step_s=step)),
+        (signoff/measure/em_plan.rs's `stored`), of a stored span a fiftieth
+        of which is above the step and of one a fiftieth of which is below
+        it, where ngspice's default for the stored span alone would be that
+        fiftieth."""
+        step = 10e-12
+        for stop, from_s, whole, stored in (
+            (20e-9, 12e-9, Tran(step, 20e-9, 50e-12), Tran(step, 20e-9, 50e-12)),
+            (20e-9, 12e-9, Tran(step, 20e-9), Tran(step, 20e-9, step)),
+            (19e-9, 18.6e-9, Tran(step, 19e-9), Tran(step, 19e-9, step)),
         ):
-            with self.subTest(max_step=whole.max_step_s):
+            with self.subTest(stop=stop, from_s=from_s, max_step=whole.max_step_s):
+                if whole.max_step_s is None:
+                    self.assertGreater(stop / 50, step)
                 full = _stored_from(whole, None)
                 tail = _stored_from(stored, from_s)
                 first = int(np.searchsorted(full.x, from_s))
@@ -607,15 +617,17 @@ class StoredFromTest(unittest.TestCase):
                 self.assertGreaterEqual(tail.x[0], from_s)
                 # Within a greatest step of the time.
                 self.assertLess(tail.x[0], from_s + (stored.max_step_s or step))
-                np.testing.assert_array_equal(tail.x, full.x[first:])
+                np.testing.assert_array_equal(_bits(tail.x), _bits(full.x[first:]))
                 for net, inside in (("in", ()), ("mid", ("DUT",)), ("out", ())):
                     np.testing.assert_array_equal(
-                        tail.v(net, inside=list(inside)),
-                        full.v(net, inside=list(inside))[first:],
+                        _bits(tail.v(net, inside=list(inside))),
+                        _bits(full.v(net, inside=list(inside))[first:]),
                         net,
                     )
-                np.testing.assert_array_equal(tail.i("VDD"), full.i("VDD")[first:])
-                # The transient switches before and after the time.
+                np.testing.assert_array_equal(
+                    _bits(tail.i("VDD")), _bits(full.i("VDD")[first:])
+                )
+                # The transient switches before the time and after it.
                 out = np.real(full.v("out"))
                 self.assertGreater(np.ptp(out[:first]), 3.0)
                 self.assertGreater(np.ptp(out[first:]), 3.0)

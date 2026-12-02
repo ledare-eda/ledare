@@ -24,7 +24,9 @@ use preparation_rust_proto::ledare::spec::{
 use quantity_rust_proto::ledare::Quantity;
 use raw_plot::Vector;
 use sha2::{Digest, Sha256};
-use signoff_measure::extract::{Analysis, metered_currents};
+use signoff_measure::extract::{
+    Analysis, Terminals, channels_of, metered_currents, metered_voltages, period,
+};
 use signoff_measure::hooks::{condition_proto, conditions_of};
 use signoff_measure::transform::held_devices;
 use signoff_prepared::{
@@ -37,7 +39,7 @@ use spec_fixtures::compile;
 
 use super::{
     EXCEEDED, Electromigration, Period, Stored, catalog, conditions, metered_transient,
-    state_bytes, stored, workflow,
+    state_bytes, stored, transient, workflow,
 };
 use crate::layout_pool::{Catalog, Entry, Measure, Measuring};
 use crate::pools_testing::{
@@ -704,6 +706,63 @@ fn interpolated(x: f64, xs: &[f64], ys: &[f64]) -> f64 {
     ys[after - 1] + (ys[after] - ys[after - 1]) * (x - x0) / (x1 - x0)
 }
 
+/// `simulations` on gf180mcuD, planned into one stage's requests
+/// (`plan_stage`), each simulated by the solver's kernel on Ledare's copy of
+/// the PDK's models, as a `LedareSimulate` action runs it, in a scratch
+/// directory of `name`, and read as the readings read them (`data_of`,
+/// each session held to its read-back of the stress): each simulation's
+/// analyses.
+fn simulated(simulations: Vec<Simulation>, name: &str) -> Vec<Vec<Analysis>> {
+    let pdk = gf180();
+    let coefficients: EstimatePart =
+        decoded(&runfile("GF180MCUD_STRESS_COEFFICIENTS")).expect("the coefficients");
+    let cells = Cells(Some(
+        signoff_prepared::cells(&pdk, &[coefficients]).expect("the cells"),
+    ));
+    let stage = plan_stage(
+        &Once(simulations),
+        "pool",
+        &pdk,
+        None,
+        &mut Results::new(Vec::new(), Vec::new(), &[]),
+        &cells,
+        1,
+    )
+    .expect("the stage");
+    let scratch = Scratch::new(name);
+    let results = scratch.0.join("results");
+    std::fs::create_dir_all(&results).expect("the results' directory");
+    for (digest, request) in &stage.requests {
+        let path = scratch.0.join(format!("{digest}.request.binpb"));
+        std::fs::write(&path, request).expect("the request");
+        let output = std::process::Command::new(runfile_path("KERNEL"))
+            .arg(format!("--request={}", path.display()))
+            .arg(format!(
+                "--output={}",
+                results.join(format!("{digest}.binpb")).display()
+            ))
+            .arg(format!(
+                "--model-root={}",
+                runfile_path("GF180MCUD_MODELS").display()
+            ))
+            .arg("--timeout-s=600")
+            .output()
+            .expect("the kernel");
+        assert!(
+            output.status.success(),
+            "the kernel of {digest}: {}: {}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    data_of(
+        &stage.plan.invocations[0],
+        &mut Results::new(vec![results], Vec::new(), &[]),
+        &cells,
+    )
+    .expect("the sessions")
+}
+
 /// Replaces operating_point_test.py's `MeteredTest.test_a_transient_of_the_
 /// devices_placed_in_the_bench`, which the Python's activities simulated
 /// alike: the nested stack's devices, at both levels of its hierarchy, in
@@ -719,7 +778,6 @@ fn interpolated(x: f64, xs: &[f64], ys: &[f64]) -> f64 {
 /// puts it.
 #[test]
 fn physics_a_metered_transient_of_a_nested_block() {
-    let pdk = gf180();
     let dut = nested();
     let bench = pulsing();
     let condition = planned_at(1).remove(0);
@@ -756,53 +814,7 @@ fn physics_a_metered_transient_of_a_nested_block() {
             ..Default::default()
         },
     };
-    let coefficients: EstimatePart =
-        decoded(&runfile("GF180MCUD_STRESS_COEFFICIENTS")).expect("the coefficients");
-    let cells = Cells(Some(
-        signoff_prepared::cells(&pdk, &[coefficients]).expect("the cells"),
-    ));
-    let stage = plan_stage(
-        &Once(vec![metered, plain]),
-        "pool",
-        &pdk,
-        None,
-        &mut Results::new(Vec::new(), Vec::new(), &[]),
-        &cells,
-        1,
-    )
-    .expect("the stage");
-    let scratch = Scratch::new("metered");
-    let results = scratch.0.join("results");
-    std::fs::create_dir_all(&results).expect("the results' directory");
-    for (digest, request) in &stage.requests {
-        let path = scratch.0.join(format!("{digest}.request.binpb"));
-        std::fs::write(&path, request).expect("the request");
-        let output = std::process::Command::new(runfile_path("KERNEL"))
-            .arg(format!("--request={}", path.display()))
-            .arg(format!(
-                "--output={}",
-                results.join(format!("{digest}.binpb")).display()
-            ))
-            .arg(format!(
-                "--model-root={}",
-                runfile_path("GF180MCUD_MODELS").display()
-            ))
-            .arg("--timeout-s=600")
-            .output()
-            .expect("the kernel");
-        assert!(
-            output.status.success(),
-            "the kernel of {digest}: {}: {}",
-            output.status,
-            String::from_utf8_lossy(&output.stderr)
-        );
-    }
-    let sessions = data_of(
-        &stage.plan.invocations[0],
-        &mut Results::new(vec![results], Vec::new(), &[]),
-        &cells,
-    )
-    .expect("the sessions");
+    let sessions = simulated(vec![metered, plain], "metered");
     let [metered, plain] = [&sessions[0][0], &sessions[1][0]];
     let currents = metered_currents(&bench, &dut, metered).expect("the currents");
     assert_eq!(
@@ -853,6 +865,119 @@ fn physics_a_metered_transient_of_a_nested_block() {
     }
 }
 
+/// A reader of each device's terminals' series of a metered transient.
+type Read = fn(&Package, &Package, &Analysis) -> Result<Terminals<Vec<f64>>, Raised>;
+
+/// The bits of each value of `series`, each device's terminals', in order,
+/// which tell 0 from -0 and are equal of equal NaNs.
+fn bits(series: &Terminals<Vec<f64>>) -> Vec<(String, String, Vec<u64>)> {
+    series
+        .iter()
+        .flat_map(|(device, terminals)| {
+            terminals.iter().map(move |(terminal, values)| {
+                (
+                    device.clone(),
+                    terminal.clone(),
+                    values.iter().map(|v| v.to_bits()).collect(),
+                )
+            })
+        })
+        .collect()
+}
+
+/// An activity's transient as its planner stores it (`transient`) reads as
+/// the whole transient does, to the bit, by every reader of an activity's
+/// results: each device's terminals' currents and voltages over the period
+/// (`period`, as the electromigration check's readings read them) and each
+/// MOSFET's channel (`channels_of`, the hot carrier check's), simulated by
+/// the kernel with every device's currents saved. Its step is ngspice's
+/// default greatest step, which the whole transient takes of its 7.2 ns, a
+/// fiftieth of which is above the step, and which the stored part, a
+/// fiftieth of whose span is below it, states; its period starts on the
+/// pulse's falling edge, where the readers interpolate between two points.
+#[test]
+fn physics_a_stored_transient_reads_as_the_whole() {
+    let dut = nested();
+    let bench = pulsing();
+    let condition = planned_at(1).remove(0);
+    let (step, stop, start) = (10e-12, 7.2e-9, 7.05e-9);
+    let kept = transient(step, stop, None, start);
+    let Some(compile::analysis::Kind::Tran(tran)) = &kept.kind else {
+        panic!("a transient")
+    };
+    let from = tran
+        .store_from
+        .as_option()
+        .and_then(|q| q.value)
+        .expect("a time from which it stores");
+    assert!(from < start && (stop - from) / 50.0 < step && stop / 50.0 > step);
+    assert_eq!(tran.max_step.as_option().and_then(|q| q.value), Some(step));
+    let mut whole = kept.clone();
+    if let Some(compile::analysis::Kind::Tran(tran)) = &mut whole.kind {
+        tran.store_from = MessageField::none();
+        tran.max_step = MessageField::none();
+    }
+    let fixture = compile::Fixture {
+        testbench: MessageField::some(bench.clone()),
+        ..Default::default()
+    };
+    let of = |transient: compile::Analysis| Period {
+        fixture: fixture.clone(),
+        transient,
+        start_s: start,
+        stop_s: stop,
+    };
+    let sessions = simulated(
+        vec![
+            metered_transient(&of(whole), &dut, &condition, true).expect("the whole"),
+            metered_transient(&of(kept), &dut, &condition, true).expect("the stored"),
+        ],
+        "stored",
+    );
+    let [whole, kept] = [&sessions[0][0], &sessions[1][0]];
+    let (all, part) = (whole.x().expect("its times"), kept.x().expect("its times"));
+    assert!(
+        part.len() < all.len() / 10,
+        "{} of {}",
+        part.len(),
+        all.len()
+    );
+    assert!(part[0] < start, "{}", part[0]);
+    assert!(!all.contains(&start) && !part.contains(&start));
+    for (name, read) in [
+        ("currents", metered_currents as Read),
+        ("voltages", metered_voltages),
+    ] {
+        let [a, b] = [whole, kept].map(|result| {
+            let series = read(&bench, &dut, result).expect("the series");
+            let (times, kept) =
+                period(&result.x().expect("its times"), &series, start, stop).expect("the period");
+            (
+                times.iter().map(|t| t.to_bits()).collect::<Vec<_>>(),
+                bits(&kept),
+            )
+        });
+        assert!(!a.1.is_empty(), "{name}");
+        assert_eq!(a, b, "{name}");
+    }
+    let [a, b] = [whole, kept].map(|result| {
+        let found = channels_of(&bench, &dut, result, start, stop).expect("the channels");
+        let mut values: Vec<u64> = found.times.iter().map(|t| t.to_bits()).collect();
+        for (_, channel) in found.channels.iter() {
+            for series in [
+                &channel.amperes,
+                &channel.drain_volts,
+                &channel.source_volts,
+            ] {
+                values.extend(series.iter().map(|v| v.to_bits()));
+            }
+        }
+        (found.channels.len(), values)
+    });
+    assert_eq!(a.0, 2);
+    assert_eq!(a, b);
+}
+
 /// An activity's transient stores from two of its greatest steps before its
 /// period, stating its greatest step, the step where it states none and
 /// ngspice's default is the step; and from 0 as it states it where the
@@ -892,4 +1017,26 @@ fn an_activitys_transient_stores_from_before_its_period() {
         whole(Some(5e-12))
     );
     assert_eq!(stored(1e-12, 20e-9, Some(5e-12), 0.0), whole(Some(5e-12)));
+    // A greatest step within ngspice's rounding of the period's start, which
+    // the margin doesn't hold.
+    assert_eq!(stored(1e-12, 20e-9, Some(1e-30), 10e-9), whole(Some(1e-30)));
+    // Numbers that ngspice reads far from what is written, near the ends of
+    // a double's range: a greatest step that it reads as 0, and a step that
+    // it reads above its reading of a fiftieth of the stop.
+    assert_eq!(
+        stored(
+            1e-307,
+            1e-305,
+            Some(5.34874671009054e-310),
+            9.001069749342018e-306
+        ),
+        whole(Some(5.34874671009054e-310))
+    );
+    assert_eq!(
+        stored(9.999999979123458e-302, 5e-300, None, 2.5e-300),
+        whole(None)
+    );
+    assert_eq!(stored(1e-12, 1e260, Some(5e-12), 1e259), whole(Some(5e-12)));
+    // Just inside the range, all of it stored from a later time.
+    assert!(stored(1e-249, 1e-240, None, 5e-241).from_s.is_some());
 }

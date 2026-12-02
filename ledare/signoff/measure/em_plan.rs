@@ -134,6 +134,18 @@ pub struct Stored {
     pub max_step_s: Option<f64>,
 }
 
+/// The relative error, with ample room, of ngspice's reading of a number
+/// that Ledare writes within `READ_RANGE`: a mantissa of at most 17 digits
+/// times a power of ten, each normal there (inpeval.c), within a few units
+/// of the last place of the number.
+const READ_ERROR: f64 = 1e-12;
+
+/// Where ngspice's reading of a number that Ledare writes is within
+/// `READ_ERROR` of it, which it isn't near the ends of a double's range:
+/// there its power of ten is subnormal, or the number itself, and its
+/// reading can be off by orders, or 0.
+const READ_RANGE: std::ops::RangeInclusive<f64> = 1e-250..=1e250;
+
 /// What ngspice stores of a transient of steps of `step_s`, stopping at
 /// `stop_s`, of steps of at most `max_step_s` where it states one, whose
 /// readers read it from `start_s` on: from two of its greatest steps
@@ -143,26 +155,41 @@ pub struct Stored {
 /// ngspice stores each accepted time point at or after the time from which
 /// it stores (dctran.c), and no step exceeds the greatest, so a point falls
 /// within a greatest step after it, before `start_s`, at which the readers
-/// interpolate (extract.rs's `period`); the second step is margin for the
-/// rounding of ngspice's reading of the numbers, which isn't exact
-/// (inpeval.c). A transient that states no greatest step takes ngspice's,
-/// which depends on the time from which it stores: the step, where below
-/// a fiftieth of the stored span, else that fiftieth (traninit.c). Where
-/// the whole transient's is its step, by more than any rounding, this
-/// states it as the step, which ngspice reads as it reads the step, to the
-/// bit; where it is the fiftieth, which no number written reads back as
-/// exactly, or where the margin reaches 0, ngspice stores from 0.
+/// interpolate (extract.rs's `period`). That holds of ngspice's readings of
+/// the numbers, which aren't exact (inpeval.c), so this stores from a later
+/// time only where every number is within `READ_RANGE` and holds by more
+/// than `READ_ERROR` of each; the second step is that margin. A transient
+/// that states no greatest step takes ngspice's, which depends on the time
+/// from which it stores: the step, where below a fiftieth of the stored
+/// span, else that fiftieth (traninit.c). Where the whole transient's is
+/// its step, by more than `READ_ERROR`, this states it as the step, which
+/// ngspice reads as it reads the step, to the bit; where it may be the
+/// fiftieth, which ngspice computes of its reading of the stop and no
+/// written number is sure to read back as, ngspice stores from 0, as it
+/// does where the margin doesn't hold.
 pub fn stored(step_s: f64, stop_s: f64, max_step_s: Option<f64>, start_s: f64) -> Stored {
     let whole = Stored {
         from_s: None,
         max_step_s,
     };
-    let Some(greatest) = max_step_s.or((step_s < stop_s / 50.0 * (1.0 - 1e-9)).then_some(step_s))
-    else {
+    let read = |x: f64| READ_RANGE.contains(&x);
+    let (below, above) = (1.0 - READ_ERROR, 1.0 + READ_ERROR);
+    if !(read(step_s) && read(stop_s) && max_step_s.is_none_or(read)) {
         return whole;
+    }
+    let greatest = match max_step_s {
+        Some(stated) => stated,
+        None if step_s * above < stop_s * below / 50.0 => step_s,
+        None => return whole,
     };
     let from = start_s - 2.0 * greatest;
-    if !(greatest > 0.0 && from > 0.0 && from < stop_s) {
+    // ngspice's first stored point is below its reading of `from` plus its
+    // reading of the greatest step, which is at most `start_s`; and it
+    // refuses a time from which it stores at or after its stop.
+    if !(read(from)
+        && (from + greatest) * (1.0 + 2.0 * READ_ERROR) <= start_s
+        && from * above < stop_s * below)
+    {
         return whole;
     }
     Stored {
@@ -177,25 +204,38 @@ pub fn stored(step_s: f64, stop_s: f64, max_step_s: Option<f64>, start_s: f64) -
 pub fn period(hooks: &dyn HooksSource, name: &str, condition: &Condition) -> Result<Period, Fault> {
     let found = hooks.activity(name, &condition_proto(condition))?;
     let start_s = found.stop_s - found.period_s;
-    let kept = stored(found.step_s, found.stop_s, found.max_step_s, start_s);
-    let quantity =
-        |s: Option<f64>| s.map_or_else(MessageField::none, |s| MessageField::some(seconds(s)));
     Ok(Period {
         fixture: found.testbench,
-        transient: compile::Analysis {
-            kind: Some(compile::analysis::Kind::Tran(Box::new(compile::Tran {
-                step: MessageField::some(seconds(found.step_s)),
-                stop: MessageField::some(seconds(found.stop_s)),
-                max_step: quantity(kept.max_step_s),
-                method: EnumValue::from(compile::tran::Method::TRAPEZOIDAL),
-                store_from: quantity(kept.from_s),
-                ..Default::default()
-            }))),
-            ..Default::default()
-        },
+        transient: transient(found.step_s, found.stop_s, found.max_step_s, start_s),
         start_s,
         stop_s: found.stop_s,
     })
+}
+
+/// The transient of an activity of steps of `step_s`, stopping at
+/// `stop_s`, of steps of at most `max_step_s` where it states one, whose
+/// period starts at `start_s`, by the trapezoidal rule, storing what its
+/// readers read (`stored`).
+pub fn transient(
+    step_s: f64,
+    stop_s: f64,
+    max_step_s: Option<f64>,
+    start_s: f64,
+) -> compile::Analysis {
+    let kept = stored(step_s, stop_s, max_step_s, start_s);
+    let quantity =
+        |s: Option<f64>| s.map_or_else(MessageField::none, |s| MessageField::some(seconds(s)));
+    compile::Analysis {
+        kind: Some(compile::analysis::Kind::Tran(Box::new(compile::Tran {
+            step: MessageField::some(seconds(step_s)),
+            stop: MessageField::some(seconds(stop_s)),
+            max_step: quantity(kept.max_step_s),
+            method: EnumValue::from(compile::tran::Method::TRAPEZOIDAL),
+            store_from: quantity(kept.from_s),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
 }
 
 /// The metered copy of `period`'s testbench, of the block under test `dut`
