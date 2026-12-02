@@ -102,22 +102,25 @@ visible to its own package whatever it states, and a symbolic macro's only to
 what it states, so the conversion keeps each target's visibility exactly (the
 user's decision of 2026-12-02), and the step showed it: every rule of the two
 macros' has the visibility that it had, its stated list or its package's
-default, with its own package. The macros export no source file
-(`native.exports_files` of the layout went), so a layout file takes its
-package's default, as the block's other files do. *Rejected:* making
-`//ledare:internal` itself `//visibility:public` (would expose every internal
-helper, test fixture and implementation detail, let `third_party/drc/` depend on
-Ledare, and remove `framework_tests/public_api/`'s visibility boundary);
-converting `ledare_block` and `ledare_variant` to Bazel symbolic `macro(...)` to
-hide macro-instantiated targets (they relied on Starlark `struct` arguments,
-which `spec_of_data` and `simulation_schedule` were until `ledare_verification`
-and `simulation_stages` replaced them, `native.existing_rule`,
-`native.exports_files`, `native.glob`, and non-`name`-prefixed package test
-suites, which symbolic macros disallow; step 8 of
-proposals/symbolic_block_macros.md removed the last of them, and its step 9
-converts the macros); tightening the macros' targets as it states them (a target
-that a BUILD file names would become invisible only where it is used, which is
-the conversion's risk; it comes after, as the proposal's "Visibility" says).
+default, with its own package. The one exception is a block's layout file: the
+macros export no source file (`native.exports_files` of the layout went, as a
+symbolic macro can't export a file that its name doesn't prefix), so the file
+takes its package's default, as the block's other files do, which the user
+accepted after step 8's review ("A block's layout is its stick diagram or its
+procedural layout, ...", below). *Rejected:* making `//ledare:internal` itself
+`//visibility:public` (would expose every internal helper, test fixture and
+implementation detail, let `third_party/drc/` depend on Ledare, and remove
+`framework_tests/public_api/`'s visibility boundary); converting `ledare_block`
+and `ledare_variant` to Bazel symbolic `macro(...)` to hide macro-instantiated
+targets (they relied on Starlark `struct` arguments, which `spec_of_data` and
+`simulation_schedule` were until `ledare_verification` and `simulation_stages`
+replaced them, `native.existing_rule`, `native.exports_files`, `native.glob`,
+and non-`name`-prefixed package test suites, which symbolic macros disallow;
+step 8 of proposals/symbolic_block_macros.md removed the last of them, and its
+step 9 converts the macros); tightening the macros' targets as it states them (a
+target that a BUILD file names would become invisible only where it is used,
+which is the conversion's risk; it comes after, as the proposal's "Visibility"
+says).
 
 **A block is its schematic, bench and spec, and its layout once drawn.** Its
 schematic is a file, a drawing, `<block>.schi`, or a script,
@@ -741,7 +744,19 @@ them (gathered from its `deps` and children: "A block's schematic is a file:
 block's `LedareBlockInfo`, which the layout actions write as a
 `# proto-message:` header file (`parameters_message.txtpb`) for the steps that
 expect `--parameters-text` and pass directly as `--message` to
-`name_stick_edit`, so the BUILD names the diagram alone. *Rejected:* a layout
+`name_stick_edit`, so the BUILD names the diagram alone. Other packages use a
+block's layout through its target, `name_<pdk>_gds` and `name_cells`, and the
+layout's other targets are its package's alone; the file itself takes its
+package's default visibility, as the block's other files do (`//blocks:users`
+under `blocks/`), where `ledare_block` exported it private until
+proposals/symbolic_block_macros.md's step 8. A symbolic macro can't export a
+file that the block's name doesn't prefix, and the user decided, after that
+step's review on 2026-12-02, that the file is visible so rather than each
+block's BUILD file stating a line to keep it private (the proposal's user's
+decision 16). So a target of a package that the default admits could name
+another block's layout file, as data of a tool or a test, which none does; no
+block can draw it as its own, as `layout` names a file of the block's own
+package (`layout_problem`, ledare/layout_file.bzl). *Rejected:* a layout
 function that draws the diagram in its process, `diagram.draw(layout)`, with a
 file of the diagram's arguments found by the layout's generator in the runfiles
 and the parameters' descriptors written from Python's (a Python parent, a sweep
@@ -763,7 +778,12 @@ diagram (an editor of a block's layout would edit BUILD files, and the build
 needs no list: it learns the subcells at execution, and only their levels'
 number at analysis, which the diagram can't give before it is read);
 `subcell_depth` by variant (a variant draws its block's diagram, whose calls are
-its block's).
+its block's); keeping the layout file private by a line of each block's BUILD
+file, `exports_files(["<block>.stk"], visibility = ["//visibility:private"])` (a
+line in every block package for a boundary that no block crosses, which a new
+block must remember); a lint that refuses a target naming another package's
+layout file (a check of its own for what no block does, where the package's
+default already bounds who could).
 
 **A block on a stick diagram has `name_stick_edit`, which checks a track edit
 against the block's own declaration, its parameters on each of its PDKs; each

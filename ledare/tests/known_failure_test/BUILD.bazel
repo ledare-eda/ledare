@@ -2645,6 +2645,50 @@ fails_to_build_test(
     target_under_test = ":no_block_golden_arguments",
 )
 
+# Nor is the golden file other than the source file that `--update` writes
+# (`source`): a generated file at that path, which the test would read
+# while `--update` wrote the workspace's, or another source file.
+genrule(
+    name = "generated_golden",
+    outs = ["generated_golden.txtpb"],
+    cmd = "touch $@",
+    tags = ["manual"],
+)
+
+rules_for_tests.golden_arguments(
+    name = "generated_golden_arguments",
+    testonly = True,
+    block = ":mismatched",
+    golden = ":generated_golden",
+    processes = ["gf180mcuD"],
+    source = "ledare/tests/known_failure_test/generated_golden.txtpb",
+    tags = ["manual"],
+    target = "//ledare/tests/known_failure_test:generated_golden_test",
+)
+
+fails_to_build_test(
+    name = "generated_golden_test",
+    message = "the golden file must be the source file ledare/tests/known_failure_test/generated_golden.txtpb, which `--update` writes, not a file that @@//ledare/tests/known_failure_test:generated_golden generates",
+    target_under_test = ":generated_golden_arguments",
+)
+
+rules_for_tests.golden_arguments(
+    name = "other_source_golden_arguments",
+    testonly = True,
+    block = ":mismatched",
+    golden = "mismatched_layout_golden.txtpb",
+    processes = ["gf180mcuD"],
+    source = "ledare/tests/known_failure_test/other_source_golden.txtpb",
+    tags = ["manual"],
+    target = "//ledare/tests/known_failure_test:other_source_golden_test",
+)
+
+fails_to_build_test(
+    name = "other_source_golden_test",
+    message = "the golden file must be the source file ledare/tests/known_failure_test/other_source_golden.txtpb, which `--update` writes, not the source file @@//ledare/tests/known_failure_test:mismatched_layout_golden.txtpb",
+    target_under_test = ":other_source_golden_arguments",
+)
+
 # A block's own golden test reads its layouts, which must be the block's,
 # one on each of its processes, and draws nothing.
 rules_for_tests.golden_arguments(

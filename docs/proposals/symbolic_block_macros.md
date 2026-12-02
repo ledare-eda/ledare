@@ -148,8 +148,11 @@ differs. Each block and variant declares `name_<check>_tests`, and each of
 file that exists, as each of the 163 that the tests name does; the goldens'
 `glob`, `native.exports_files` and the `native.existing_rule` of the package
 suites, `_merged_parameters` and `_check_exceptions` are gone. One visibility
-moves: a block's layout file, which the macro exported private, takes its
-package's default, as its other files do (21 under `blocks/`).
+moves, by the user's decision after the step's review
+([The user's decisions](#the-users-decisions), 16): a block's layout file, which
+the macro exported private, takes its package's default, as its other files do
+(21 under `blocks/`). The review also had the golden test's arguments refuse a
+golden file other than the source file that `--update` writes.
 
 ## What
 
@@ -465,8 +468,9 @@ ledare_verification(
 - **The values of the requirements stay the target's.** The verification carries
   the message; a block and each variant of it state their own files.
 - **"Spec" keeps its narrow meaning.** The `.spec` file, a spec check (each run
-  of a verification, before layout and after it, on a process) and the
-  `ledare_spec_tests` suites keep their names.
+  of a verification, before layout and after it, on a process) and the spec
+  suites keep their names: `<name>_spec_tests` of each block and variant since
+  step 8 ([Check suites](#check-suites)), and `//blocks:spec_tests`.
 
 `simulations = simulation_schedule(stages = N)` becomes `simulation_stages = N`
 on the block and the variant, an int; a variant that states none takes its
@@ -795,10 +799,14 @@ block builds from its schematic file is keyed by the file.
 `layout_golden` is the label of a file that exists, a source file of the calling
 package, which `--update` writes. Updating is unchanged:
 `bazel run :<name>_layout_golden -- --update`, and `golden_update` by tag. A new
-golden is an empty file first, as a label of a missing file fails the test's
-analysis: `touch` it, then `--update`. The golden's parser reads an empty file
-as one with no entries, and `--update` writes it
-(`ledare/layout/golden/golden.rs`), so the test needs no change.
+golden is an empty file first: the test's analysis passes for a label of a
+missing file, but its build fails with Bazel's "missing input file", which names
+the file and not the fix, so the guides give it: `touch` it, then `--update`.
+The golden's parser reads an empty file as one with no entries, and `--update`
+writes it (`ledare/layout/golden/golden.rs`), so the test needs no change. The
+test's arguments refuse a golden file other than the source file at the path
+that `--update` writes, such as a generated file there, which the test would
+read while `--update` wrote another.
 
 ### Visibility
 
@@ -824,7 +832,11 @@ declared there:
   from the caller, and the derived ones from `//ledare`, which a private alias
   refuses. So a companion alias states `//ledare`'s package in its visibility,
   which step 9 gives the fixture's.
-- **`native.exports_files(srcs + [layout])` goes.**
+- **`native.exports_files(srcs + [layout])` goes,** and a block's layout file
+  (`.stk`, `.stk.star`) takes its package's default visibility, as the block's
+  other files do, where the macro exported it private
+  ([The user's decisions](#the-users-decisions), 16): the one visibility that
+  the port doesn't keep.
 - **`ledare_measurement`'s `name_library` is visible to Ledare's macros,** whose
   targets name it by a derived label.
 - **A variant's targets name its block's by derived labels,**
@@ -1152,7 +1164,7 @@ In the discussion of 2026-12-02 the user decided:
 09. A schematic gets no target of its own.
 10. A golden file must exist; creating and updating one must stay easy.
 11. Visibility is preserved exactly, by `native.package_default_visibility()`
-    and the calling package.
+    and the calling package, but for a block's layout file (16).
 12. What `//blocks` itself needs for the aggregate suites matters less than what
     each block's package states.
 13. A simulation that reruns once, when a step lands, is acceptable.
@@ -1161,3 +1173,11 @@ In the discussion of 2026-12-02 the user decided:
 15. A variant's file merged over its block's by which fields it sets isn't how
     the user would have a variant state its values, but changing that is outside
     this proposal.
+
+After step 8's review, the user decided:
+
+16. A block's layout file (`.stk`, `.stk.star`) is visible to its package's
+    default visibility. A symbolic macro can't export a file that the block's
+    name doesn't prefix, and the user preferred no `exports_files` line in each
+    block's BUILD file to keep it private. Another block of a package that the
+    default admits could then name a layout file directly.

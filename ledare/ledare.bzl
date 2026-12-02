@@ -7288,7 +7288,32 @@ def _drawn_golden_arguments(ctx, info):
             files.append(file)
     return struct(args = args, files = files)
 
+def _check_golden_source(ctx, file):
+    """Fail unless the golden file is the source file that `--update` writes.
+
+    The test reads `golden` and `--update` writes `source`, the path in the
+    workspace, so they must be one file: a source file of the test's
+    repository at `source`. A generated file, or another source file, would
+    have the test read one file while `--update` wrote another.
+
+    Args:
+      ctx: The rule's context.
+      file: The golden file, `ctx.file.golden`.
+    """
+    owner = file.owner
+    path = owner.package + "/" + owner.name if owner.package else owner.name
+    if file.is_source and owner.repo_name == ctx.label.repo_name and path == ctx.attr.source:
+        return
+    found = "the source file %s" % owner if file.is_source else "a file that %s generates" % owner
+    fail("%s: the golden file must be the source file %s, which `--update` writes, not %s" % (
+        ctx.label,
+        ctx.attr.source,
+        found,
+    ))
+
 def _golden_arguments_impl(ctx):
+    if ctx.file.golden:
+        _check_golden_source(ctx, ctx.file.golden)
     info = ctx.attr.block[LedareBlockInfo] if LedareBlockInfo in ctx.attr.block else None
     golden = [ctx.file.golden] if ctx.file.golden else []
     golden_args = ["--golden=" + _rlocationpath(ctx, file) for file in golden]
