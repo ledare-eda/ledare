@@ -9574,8 +9574,9 @@ def _block_checks(
     # Checks variants of the parameters against the spec, which a block
     # may lack; see docs/sweeps.md. It
     # depends on the library, also if the block is unfinished: a sweep is
-    # how to explore fixes.
-    if not spec:
+    # how to explore fixes. Not of a sweep's variant that draws no layout
+    # (`drawn`), which the in-process sweep would draw.
+    if not spec or not drawn:
         return
     _sweep_arguments(
         name = name + "_sweep_arguments",

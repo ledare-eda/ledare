@@ -22,7 +22,9 @@ def _actions_impl(target, ctx):
     transitive = []
     for name in dir(ctx.rule.attr):
         value = getattr(ctx.rule.attr, name)
-        for dependency in (value if type(value) == "list" else value.values() if type(value) == "dict" else [value]):
+
+        # A dict's keys too, as a label-keyed dict's targets are its keys.
+        for dependency in (value if type(value) == "list" else list(value.keys()) + list(value.values()) if type(value) == "dict" else [value]):
             if type(dependency) == "Target" and _ActionsInfo in dependency:
                 transitive.append(dependency[_ActionsInfo].actions)
     return [_ActionsInfo(actions = depset(found, transitive = transitive))]
