@@ -91,6 +91,7 @@ class SpecViewBlocksTest(unittest.TestCase):
                     i
                     for i, c in enumerate(conditions[test])
                     if c.corner == measurement.condition.corner
+                    and c.passive_corner == measurement.condition.passive_corner
                     and abs(c.temperature_c - measurement.condition.temperature.value)
                     < 1e-9
                     and abs(c.vdd - measurement.condition.vdd.value) < 1e-9
@@ -330,12 +331,13 @@ class SpecViewBlocksTest(unittest.TestCase):
                     i
                     for i, c in enumerate(conditions[test])
                     if c.corner == measurement.condition.corner
+                    and c.passive_corner == measurement.condition.passive_corner
                     and abs(c.temperature_c - measurement.condition.temperature.value)
                     < 1e-9
                     and abs(c.vdd - measurement.condition.vdd.value) < 1e-9
                 ]
                 by_cell[(test, measurement.label, index)] = measurement
-        self.assertEqual(len(by_cell), 4 * 45)
+        self.assertEqual(len(by_cell), 4 * 225)
         figures = {
             (f.test, f.condition, f.measure): f.figure
             for f in view.extracted.figures

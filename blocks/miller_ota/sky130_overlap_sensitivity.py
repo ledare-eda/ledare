@@ -28,7 +28,6 @@ from blocks.miller_ota.miller_ota_pb2 import (
     MillerOtaParameters,
     MillerOtaRequirements,
 )
-from blocks.miller_ota.sky130_passive_sweep import passive_corner
 from ledare import block as block_lib
 from ledare import parameters
 from ledare.circuit import circuit_pb2, external_spice
@@ -159,9 +158,9 @@ def under_test(
     pdk: pdk_lib.Pdk,
 ) -> dut_pb2.BlockUnderTest:
     """What the runner reads of `dut`, the sensitivity circuit of the
-    variant of `params`, whose schematic is `schematic`, on `pdk`, a passive
-    corner's: without its LVS, as it is a perturbation of the circuit, and
-    without the layout, which the tests don't read."""
+    variant of `params`, whose schematic is `schematic`, on `pdk`: without
+    its LVS, as it is a perturbation of the circuit, and without the layout,
+    which the tests don't read."""
     return dut_lib.block_under_test(
         label="//blocks/miller_ota:sky130_overlap_sensitivity",
         reference=miller_ota.reference,
@@ -241,40 +240,32 @@ def main(argv: Sequence[str]) -> int:
         flush=True,
     )
     found = data_spec.found_of(args.spec)
-    failed = False
-    with patch.dict(os.environ, {"LEDARE_WORKERS": str(args.workers)}):
-        for corner in ("ll", "lh", "hl", "hh"):
-            selected = passive_corner(pdk, corner)
-            directory = output / corner
-            directory.mkdir()
-            (directory / "pdk.txtpb").write_text(
-                text_format.MessageToString(selected.descriptor)
-            )
-            block = under_test(params, requirements, schematic, dut, selected)
-            with tempfile.TemporaryDirectory(prefix="ledare-overlap-") as rounds:
-                report = data_run.run(
-                    found,
-                    data_run.measurement_types(found),
-                    block,
-                    selected,
-                    list(TESTS),
-                    Path(rounds),
-                )
-            # Of the extracted block, as its netlist is, without its LVS.
-            report.netlist = spec_report_pb2.SpecReport.EXTRACTED
-            (directory / "report.txtpb").write_text(text_format.MessageToString(report))
-            print(f"{corner}: complete", flush=True)
-            for summary in report.expectations:
-                worst = summary.worst
-                print(
-                    f"{corner} {summary.label}: {worst.value:.9g} {worst.unit}, failures={summary.failures}",
-                    flush=True,
-                )
-            for error in report.errors:
-                print(error.message, flush=True)
-            failed |= bool(report.errors) or any(
-                not m.passed for m in report.measurements
-            )
+    block = under_test(params, requirements, schematic, dut, pdk)
+    with (
+        patch.dict(os.environ, {"LEDARE_WORKERS": str(args.workers)}),
+        tempfile.TemporaryDirectory(prefix="ledare-overlap-") as rounds,
+    ):
+        report = data_run.run(
+            found,
+            data_run.measurement_types(found),
+            block,
+            pdk,
+            list(TESTS),
+            Path(rounds),
+        )
+    # Of the extracted block, as its netlist is, without its LVS.
+    report.netlist = spec_report_pb2.SpecReport.EXTRACTED
+    (output / "report.txtpb").write_text(text_format.MessageToString(report))
+    print("complete", flush=True)
+    for summary in report.expectations:
+        worst = summary.worst
+        print(
+            f"{summary.label}: {worst.value:.9g} {worst.unit}, failures={summary.failures}",
+            flush=True,
+        )
+    for error in report.errors:
+        print(error.message, flush=True)
+    failed = bool(report.errors) or any(not m.passed for m in report.measurements)
     return int(failed)
 
 

@@ -350,7 +350,7 @@ file, as an optimizer writes its next population.
 | The dut's `cases=False` (sweep.py:591) | the build's: a variant's report records the determinism and places cases, as the block's does |
 | No `unsimulated` (runner_extension.rs:357) | the variant's `unsimulated`, the build's policy: a sweep that leaves out Monte Carlo says so on the macro |
 | `--max-conditions`, a fixture's recording's first conditions (local_pool.py:295-388) | not a sweep's: the sign-off fixtures' (Decision 5) |
-| The Miller OTA's `sky130_passive_sweep`, which runs `sweep.main` with a PDK whose descriptor puts a passive corner in place of the typical one, and writes that descriptor beside the record as its provenance (blocks/miller_ota/sky130_passive_sweep.py:60-110) | the block's tests name the passive corners, which a test can (specs.md:1057, "A test names the passive corners at which it measures, ..."), as framework_feedback.md's "The Miller OTA's passive-corner checks are a tool that patches the descriptor" proposes, in an MR of the block's own before step 3; the tool goes with the in-process sweep. Until that MR, a sweep of another descriptor is a stated loss |
+| The Miller OTA's `sky130_passive_sweep`, which runs `sweep.main` with a PDK whose descriptor puts a passive corner in place of the typical one, and writes that descriptor beside the record as its provenance (blocks/miller_ota/sky130_passive_sweep.py:60-110) | the block's tests now name the passive corners (specs.md:1057, "A test names the passive corners at which it measures, ..."; blocks.md, "The Miller OTA's AC and slewing tests name all five passive corners, ..."), which landed before step 3; the tool goes with the in-process sweep |
 
 ## How it works
 
@@ -1323,11 +1323,11 @@ oracle, with a negative check on a modified copy of its input.
    blocks/double_tail/double_tail_coupling_test.py,
    blocks/ota/ota_gradient_test.py and
    blocks/miller_ota/sky130_overlap_sensitivity_plan_test.py, which patches
-   stages.py's `_simulated` too. docs/sweeps.md rewritten. Before it, the Miller
-   OTA's tests name the passive corners, in an MR of the block's, and its tool
-   goes here. The sweep file's `schematic_only` goes with the rest, once step
-   1's gate has shown `layout = False` drawing no layout and giving the
-   circuit's sign-off.
+   stages.py's `_simulated` too. docs/sweeps.md rewritten. The Miller OTA's
+   tests now name the passive corners (landed before step 3), and its tool goes
+   here. The sweep file's `schematic_only` goes with the rest, once step 1's
+   gate has shown `layout = False` drawing no layout and giving the circuit's
+   sign-off.
 
 4. **The sign-off fixtures on the pool rules, and the in-process path trimmed**
    (the lead's decision 10). In this order: each simulated fixture's circuit,
@@ -1608,7 +1608,7 @@ Each in the step that makes it untrue:
   `schematic_only` sweep fails every test of a variant whose layout doesn't
   draw" is answered by Decision 6, where the selected tests read no cells; "No
   tool says what a change reruns" is what step 2's gate measures; "The Miller
-  OTA's passive-corner checks are a tool that patches the descriptor" is done
+  OTA's passive-corner checks are a tool that patches the descriptor" landed
   before step 3; "Coupling is coarse to control under `auto`" asks for "a layout
   override per variant of a sweep", which a variant target can take as a block
   does.
