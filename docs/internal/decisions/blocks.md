@@ -1220,7 +1220,7 @@ its exceptions file, of `estimate_decline` and `estimate_override` entries
 alone, extracted as a target's by the sweep's own facts, whose files
 `_sweep_estimates` merges over the block's, the sweep's in place of the block's
 of the same estimate, each of its reasons naming the sweep
-(ledare/sweep/sweep_estimates.py), refusing any other entry, as a sweep's
+(ledare/exceptions/sweep_estimates.rs), refusing any other entry, as a sweep's
 variant lists no shortfalls. *Rejected:* a child's fields set in its parent's
 values, which the build fills in from the child's target and refuses, and which
 would place a cell that no target declares, as a sweep file's variant does; a

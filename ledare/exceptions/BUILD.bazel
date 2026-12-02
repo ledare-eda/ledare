@@ -42,6 +42,35 @@ rust_binary(
     deps = [":exceptions"],
 )
 
+# What a sweep's variants take of Ledare's estimates: its block's extraction's
+# files, with the sweep's own declines and overrides over them, which each
+# sweep with an exceptions file runs in `<name>_estimates`'s action
+# (ledare.bzl, `_sweep_estimates`). A binary of its own, on the crate's
+# public parser, so that the extraction's program is unchanged by it.
+rust_binary(
+    name = "sweep_estimates",
+    srcs = [
+        "sweep_estimates.rs",
+        "sweep_estimates_tests.rs",
+    ],
+    edition = RUST_EDITION,
+    deps = [
+        ":exceptions",
+        "//ledare:exceptions_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "sweep_estimates_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":sweep_estimates",
+    edition = RUST_EDITION,
+)
+
 # The Rust binary's crate `deps` statically prevent linking forbidden libraries;
 # this test also asserts no forbidden Python files appear in its runfiles.
 # That it contains no test's judging code, each block's

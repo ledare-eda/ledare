@@ -42,6 +42,11 @@ from ledare.sweep import events, sweep, sweep_pb2
 # The checks whose reports are spec reports, text, a shard a file.
 _SPEC_CHECKS = ("schematic", "extracted")
 
+# The sweep's own entry, of no variant's, of its estimates: its extraction's
+# files of what its exceptions file declines and overrides, which its record
+# names (`ledare_sweep`'s `exceptions`).
+_ESTIMATES = ("", "estimates")
+
 
 def _located(path: str) -> Path:
     """A file that an argument names: an absolute path, as given, or one in
@@ -196,6 +201,20 @@ def assemble(
     return report
 
 
+def estimates_lines(report: sweep_pb2.SweepReport) -> list[str]:
+    """The lines under the table that say that the sweep's own estimates
+    failed to build, so that the legend can't say which of what its variants
+    take of Ledare's estimates are the sweep's, or none."""
+    if not report.estimates_error:
+        return []
+    return [
+        "",
+        "Estimates: the sweep's own declines and overrides of Ledare's estimates "
+        "failed to build, so the legend can't say which are the sweep's:",
+        "  " + (report.estimates_error.splitlines() or [""])[-1],
+    ]
+
+
 def child_lines(report: sweep_pb2.SweepReport) -> list[str]:
     """The lines under the table that name each variant's child variants,
     the variants of the block's children that the sweep made, which each
@@ -279,17 +298,12 @@ def parser() -> argparse.ArgumentParser:
         help="variant|field|label, each variant's child variant",
     )
     parser.add_argument(
-        "--sweep-estimates",
-        action="append",
-        default=[],
-        help="what the sweep's own file declines and overrides of Ledare's "
-        "estimates of a kind, a TakenEstimates, by its path in the runfiles",
-    )
-    parser.add_argument(
         "--sweep-estimates-file",
         action="append",
         default=[],
-        help="the same, by its path, of the table's action",
+        help="what the sweep's own file declines and overrides of Ledare's "
+        "estimates of a kind, a TakenEstimates, by its path, of the table's "
+        "action; the reader reads them by the build's events",
     )
     parser.add_argument("--table", help="where to write the table")
     parser.add_argument("--record", help="where to write the record, a SweepReport")
@@ -313,13 +327,19 @@ def main(argv: Sequence[str]) -> int:
     variants = list(args.variants)
     failures: dict[tuple[str, str], str] = {}
     errors: dict[str, str] = {}
+    estimate_paths = [Path(found) for found in args.sweep_estimates_file]
+    estimates_error = ""
     if args.events:
         if not args.manifest:
             raise SystemExit("--events needs the sweep's --manifest")
         manifest = events.manifest_of(_located(args.manifest))
         read = events.read(_user_path(args.events), manifest)
-        reports += read.reports
-        failures, errors = read.failures, read.errors
+        # The sweep's own estimates, where they built, and why not, apart
+        # from the variants' reports, so that every other check renders.
+        reports += [found for found in read.reports if found[:2] != _ESTIMATES]
+        estimate_paths += [found[2] for found in read.reports if found[:2] == _ESTIMATES]
+        failures, errors = dict(read.failures), read.errors
+        estimates_error = failures.pop(_ESTIMATES, "")
         variants += [name for name in manifest.variants if name not in variants]
     children: list[tuple[str, str, str]] = []
     for found in args.children:
@@ -327,10 +347,7 @@ def main(argv: Sequence[str]) -> int:
         children.append((variant, field, label))
     estimates = [
         exceptions_pb2.TakenEstimates.FromString(path.read_bytes())
-        for path in [
-            *(Path(found) for found in args.sweep_estimates_file),
-            *(_located(found) for found in args.sweep_estimates),
-        ]
+        for path in estimate_paths
     ]
     record = assemble(
         args.block,
@@ -342,10 +359,12 @@ def main(argv: Sequence[str]) -> int:
         children,
         estimates,
     )
+    record.estimates_error = estimates_error
     text = "\n".join(
         [
             sweep.table(record, pool_checks, figures_of(figures_path), args.layout),
             *child_lines(record),
+            *estimates_lines(record),
         ]
     )
     if args.table:

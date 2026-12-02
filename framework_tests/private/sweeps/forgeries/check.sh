@@ -59,5 +59,6 @@ expect rules_for_tests "no such attribute 'sweep' in '_block' rule" "$@"
 expect parameters "no such attribute 'sweep' in '_block_parameters' rule" "$@"
 expect values "no such attribute 'sweep' in 'ledare_values'" "$@"
 expect values_rule "Starlark file //ledare:values_rule.bzl is not visible for loading" "$@"
+expect placements "\`placements\` declares a sweep's own variants' rules directly" "$@"
 expect duplicate "macro 'widths' conflicts with an existing target" "$@"
 exit $status

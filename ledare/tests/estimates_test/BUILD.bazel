@@ -726,6 +726,8 @@ ledare_sweep(
     block = ":parent",
     child_simulation_stages = {"resistor": "1"},
     children = {"resistor": ":resistor"},
+    # The resistor has no layout, which its variant states.
+    children_without_layout = ["resistor"],
     has_layout = False,
     pdk = "gf180mcuD",
     variants = {"own": json.encode({"resistor": {}})},
@@ -823,5 +825,68 @@ build_test(
         "_schematic",
     ]
 ]
+
+# A block without a layout that places the transistor, which has one, as a
+# block may; and a sweep of it whose variant changes the transistor's width:
+# the sweep's variant of the child has the child's layout, whatever its
+# parent's (`ledare_sweep`'s `children_without_layout` names none), drawn and
+# placed by no parent's layout, and the parent's variant's children test
+# finds the child variant declared (`transistor_parent_swept_children`).
+proto_library(
+    name = "transistor_parent_proto",
+    srcs = ["transistor_parent.proto"],
+    deps = [":transistor_proto"],
+)
+
+py_proto_library(
+    name = "transistor_parent_py_pb2",
+    deps = [":transistor_parent_proto"],
+)
+
+ledare_verification(
+    name = "transistor_parent_verification",
+    bench = "transistor_parent.bench",
+    measurements = ["//ledare/spec/measurements/library:operating_point"],
+    parameters_message = "ledare.tests.estimates_test.TransistorParentParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "transistor_parent.spec",
+    deps = [
+        ":transistor_parent_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
+ledare_block(
+    name = "transistor_parent",
+    children = {"transistor": ":transistor"},
+    parameters_message = "ledare.tests.estimates_test.TransistorParentParameters",
+    # None of its own: its child's are all its parameters.
+    processes = ["sky130A"],
+    schematic = "transistor_parent.schi.star",
+    verification = ":transistor_parent_verification",
+    deps = [":transistor_parent_py_pb2"],
+)
+
+ledare_sweep(
+    name = "transistor_parent_swept",
+    block = ":transistor_parent",
+    children = {"transistor": ":transistor"},
+    has_layout = False,
+    pdk = "sky130A",
+    variants = {"wide": json.encode({"transistor": {"w": {"um": 0.84}}})},
+)
+
+test_suite(
+    name = "transistor_parent_swept_children",
+    tests = [":transistor_parent_swept_wide_sky130A_children"],
+)
+
+build_test(
+    name = "transistor_parent_swept_layout_test",
+    targets = [
+        ":transistor_parent_swept_wide",
+        ":transistor_parent_swept_wide_child_transistor_sky130A_gds",
+    ],
+)
 
 license_check(name = "license_query")

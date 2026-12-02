@@ -11,7 +11,8 @@ they call the functions that `grid` and `ledare_sweep` fail with
 ledare/block_attributes_bzl_test.bzl calls block_attributes.bzl's."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
-load("//ledare:ledare.bzl", "grid_variants", "sweep_parts", "sweep_problem")
+load("//ledare:ledare.bzl", "grid_variants", "sweep_problem")
+load(":sweep_parts.bzl", "sweep_parts")
 
 visibility(["//ledare/..."])
 
@@ -197,6 +198,16 @@ def _children_impl(ctx):
         ),
     ]:
         asserts.equals(env, problem, sweep_problem("s", variants, children, clear))
+
+    # The names of the targets that a sweep declares of its own exceptions
+    # file, which a variant may have where it names none.
+    for variant in ("facts", "exceptions_extract", "estimates"):
+        asserts.equals(env, None, sweep_problem("s", {variant: "{}"}))
+        asserts.equals(
+            env,
+            "s: its variant `%s` would name its targets `s_%s_...`, as the sweep's own `s_%s` is named: name the variant otherwise" % (variant, variant, variant),
+            sweep_problem("s", {variant: "{}"}, exceptions = True),
+        )
     return unittest.end(env)
 
 _children_test = unittest.make(_children_impl)
