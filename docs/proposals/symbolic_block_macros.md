@@ -23,8 +23,10 @@ and recorded three more of the user's decisions. A third review added what
 reaches a generator's children's files and the other blocks', the specs that
 `ledare/signoff/fixture_specs` makes without a block, and that a verification's
 two sets of Python stay apart. A fourth said what a generator file embeds, and
-kept the exposed fields' rule to parameters. [Open questions](#open-questions)
-lists what was not verified.
+kept the exposed fields' rule to parameters. A fifth gave `ledare_values` a
+variant's kind, every stated visibility the calling package, and a hand-written
+alias of a block's companion a grant to Ledare.
+[Open questions](#open-questions) lists what was not verified.
 
 ## What
 
@@ -281,6 +283,8 @@ takes from it:
 | A symbolic macro's target that names a legacy macro's private target by a derived label | Refused, where the same label of a symbolic sibling's target is visible |
 | A symbolic macro called from another: its `visibility`, and `native.package_default_visibility()` | The first grants the wrapper's package; the second still gives the BUILD file's package's default |
 | An action whose input another action rewrites byte for byte | The first reruns; the second is a cache hit |
+| A symbolic macro's target whose stated visibility lacks the calling package | Not visible to the calling package's own targets |
+| A symbolic macro's target that names a private alias of the BUILD file by a derived label | Refused, where the alias that an attribute names is visible |
 
 A `bazel query` of every rule that the two macros make, 29,697:
 
@@ -410,10 +414,11 @@ ledare_block(
   replaces the file's value, a list too, an empty list empties it, and a string
   names an enum's value. The block's file attributes already take a generated
   file.
-- **For a variant it takes `block`** in place of `message` and `deps`, and reads
-  the message and its descriptors from the block's provider, as a variant's
-  parameters do today. That makes no cycle: the variant depends on the block and
-  on the file, and the file on the variant's block alone.
+- **For a variant it takes `block` and `kind`,** `"parameters"` or
+  `"requirements"`, in place of `message` and `deps`. The block's provider has
+  both messages and their descriptors, of which `kind` chooses, as it does for
+  `_block_proto_binary` today. That makes no cycle: the variant depends on the
+  block and on the file, and the file on the variant's block alone.
 - **For a variant it writes an overlay,** the fields that the dict and the file
   set, which the variant's merge applies over its block's as it applies a
   variant's file today, and which is checked as one is. Parameters outside the
@@ -656,11 +661,21 @@ declared there:
 
 - **A target that takes the package's default today** takes
   `native.package_default_visibility()`.
-- **A target that is `//visibility:private` today** takes the calling package,
-  `[native.package_relative_label(":__pkg__")]`. Inside a symbolic macro,
-  `//visibility:private` would hide it from its own package.
-- **`_UNFINISHED_USERS` adds the calling package,** which a legacy macro's
-  targets had without saying.
+- **Every other target takes what it states today, with the calling package,**
+  `native.package_relative_label(":__pkg__")`. A legacy macro's target is
+  visible to its own package whatever it states; a symbolic macro's is visible
+  to what it states alone. So a target that is `//visibility:private` today
+  takes the calling package, and one that states a list takes the list and the
+  calling package: `_UNFINISHED_USERS`, and the `//framework_tests/private` of
+  `name_<pdk>_gds_files` and of four more.
+- **A hand-written alias of a block's companion grants it to Ledare.** A parent
+  that names an alias as a child, as `aliased_parent` names `:leaf_alias` in
+  `ledare/tests/parameters_view_test`, has the macro derive
+  `leaf_alias_schematic` and `leaf_alias_schematic_circuits`, which the BUILD
+  file declares as aliases too. The alias that the attribute names is checked
+  from the caller, and the derived ones from `//ledare`, which a private alias
+  refuses. So a companion alias states `//ledare`'s package in its visibility,
+  which step 9 gives the fixture's.
 - **`native.exports_files(srcs + [layout])` goes.**
 - **`ledare_measurement`'s `name_library` is visible to Ledare's macros,** whose
   targets name it by a derived label.
@@ -763,12 +778,14 @@ renames, with what it changes.
    programs' and the electromigration report's, the qualification table's binary
    and launcher on the reasons' file, and the test that holds them.
 8. **Visibility, goldens, suites and what a symbolic macro refuses.** State
-   every target's visibility; delete `native.exports_files`, the goldens' `glob`
-   and the `native.existing_rule` of `_merged_parameters` and
-   `_check_exceptions`; and declare the suites by block.
+   every target's visibility, with the calling package in each; delete
+   `native.exports_files`, the goldens' `glob` and the `native.existing_rule` of
+   `_merged_parameters` and `_check_exceptions`; and declare the suites by
+   block.
 9. **The macros,** both in one change, with the helpers and the checks that take
-   a label as a string. A symbolic variant can't name a legacy block's targets
-   by a derived label, so neither goes first.
+   a label as a string, and with the grant to Ledare on the hand-written aliases
+   of a block's companions. A symbolic variant can't name a legacy block's
+   targets by a derived label, so neither goes first.
 
 ## Acceptance
 
@@ -779,14 +796,15 @@ renames, with what it changes.
   macro's doesn't prefix.
 - A test under `framework_tests/public_api/` wraps `ledare_block` and
   `ledare_variant` in a symbolic macro of its own.
-- A test builds what reads a block's estimates, edits its exceptions, and builds
+- A test builds every action that reads one of the extraction's files of
+  estimates or a compiled answers file, edits the block's exceptions, and builds
   again: its spec pool, which reads its mismatch and its stress estimates; its
-  symmetry pool, which reads its mismatch estimates; and its electromigration
-  pool and report and its hot carrier check's pool of channels, which the
-  planned estimates reach through the answers' compiles. None of their actions
-  runs after an edit of a reason, of a comment, of an entry of another process
-  or of an estimate that the action doesn't read; each runs after an edit of a
-  value that it reads.
+  symmetry pool and readings, which read its mismatch estimates; and its
+  electromigration pool, its readings and its report, and its hot carrier
+  check's pool of channels, which the planned estimates reach through the
+  answers' compiles. None of their actions runs after an edit of a reason, of a
+  comment, of an entry of another process or of an estimate that the action
+  doesn't read; each runs after an edit of a value that it reads.
 - A variant that is private to its package, and one in another package than its
   block, build as symbolic macros.
 - No BUILD file of a block holds a nested dict of values, and no build action
@@ -945,6 +963,9 @@ renames, with what it changes.
   the paths. It changes the format of every variant's files, so it is a proposal
   of its own.
 - **Visibility tightened,** as [Visibility](#visibility) says.
+- **A block's companions carried by its provider,** where the macros derive
+  their labels from its name. It would end the grants to Ledare that a derived
+  label needs, on a measurement's library and on an alias's companions.
 - **Lazy evaluation,** when Bazel has it, and the names beside a block's that
   would impair it.
 
