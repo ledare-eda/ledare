@@ -7,6 +7,11 @@ Use these files to get started with
 
 ### Prerequisites
 
+Ledare needs only a few tools installed on your computer. Bazelisk uses the
+Bazel version pinned in `.bazelversion`, and Bazel downloads the PDKs and tools
+specified by the project and Ledare. Pinning these dependencies in
+`MODULE.bazel` helps make results reproducible across computers.
+
 - **macOS:**
   [Apple Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools)
   (`xcode-select --install`) for the system SDK.
