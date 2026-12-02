@@ -10,8 +10,8 @@ load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_judging_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:listing.bzl", "estimates_read_by")
-load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
+load("//ledare/signoff:fixture_pools.bzl", "signoff_fixture_recordings", "signoff_pool_inputs")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
@@ -215,11 +215,12 @@ py_library(
     name = "voltages_fixtures_library",
     testonly = True,
     srcs = ["voltages_fixtures.py"],
-    # The readings that the generator simulated in its process, recorded
+    # The readings that the fixtures' pools simulated, recorded
     # (recordings.py), which it reads in their place.
     data = glob(["testdata/*.readings.txtpb"]),
     visibility = ["//visibility:private"],
     deps = [
+        "//ledare/signoff:pool_inputs",
         "//ledare/signoff:recordings",
         ":voltages_program",
         "//ledare/circuit",
@@ -230,8 +231,7 @@ py_library(
         "//ledare/pdk:descriptor_answers_py_pb2",
         "//ledare/pdk:estimate_part_py_pb2",
         # The processes' descriptors, not their models, as the generator
-        # simulates nothing: record_readings and the recordings test,
-        # which simulate through this module, carry the models.
+        # simulates nothing: the fixtures' pools simulate (fixture_pools.bzl).
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:sky130A_descriptor",
@@ -256,50 +256,38 @@ py_library(
     ],
 )
 
-# The recordings of the readings that the generator simulated in its
-# process, written by hand, on x86 (record_readings.py).
-py_binary(
-    name = "record_readings",
-    testonly = True,
-    args = [
-        "--module=ledare.signoff.voltages.voltages_fixtures",
-        "--package=ledare/signoff/voltages",
-    ],
-    env = SINGLE_CPU_ENV,
-    main_module = "ledare.signoff.record_readings",
-    python_version = PYTHON_VERSION,
-    tags = ["manual"],
-    visibility = ["//visibility:private"],
-    deps = [
-        ":voltages_fixtures_library",
-        "//ledare/signoff:record_readings",
-        # gf180mcuD's models, which it simulates with, as the fixtures
-        # library carries the processes' descriptors alone.
-        "//ledare/pdk:gf180mcuD",
-    ],
+# The generator of what the simulated fixtures' pools are planned of
+# (pool_inputs.py); their pools, by the pool rules that a block's are, and
+# their readings; their recorder, run by hand on x86; and the test that holds
+# each recording to them (fixture_pools.bzl).
+signoff_pool_inputs(
+    library = ":voltages_fixtures_library",
+    deps = ["//ledare/pdk:gf180mcuD_descriptor"],
 )
 
-# Each recording held to its simulation, run again (recordings_held.py):
-# byte for byte on x86, where they were recorded, within its tolerance
-# elsewhere.
-py_test(
+signoff_fixture_recordings(
     name = "voltages_recordings_test",
-    # Small: 1.0 s at 7 jobs, simulating in its process.
-    size = "small",
-    args = [
-        "--module=ledare.signoff.voltages.voltages_fixtures",
-        "--package=ledare/signoff/voltages",
-    ],
-    env = SINGLE_CPU_ENV,
-    main_module = "ledare.signoff.recordings_held",
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":voltages_fixtures_library",
-        "//ledare/signoff:recordings_held",
-        # gf180mcuD's models, which it simulates with, as the fixtures
-        # library carries the processes' descriptors alone.
-        "//ledare/pdk:gf180mcuD",
-    ],
+    block = "//t:inverter",
+    cases = {
+        "action": {
+            "pdks": ["gf180mcuD"],
+            "spec": "inverter_biased",
+        },
+        # The activity at the pool's first two conditions.
+        "activity_simulated": {
+            "max_conditions": 2,
+            "pdks": ["gf180mcuD"],
+            "spec": "inverter_logic",
+        },
+        # The DC state at the pool's first two conditions.
+        "simulated": {
+            "max_conditions": 2,
+            "pdks": ["gf180mcuD"],
+            "spec": "inverter_biased",
+        },
+    },
+    check = "voltages",
+    module = "ledare.signoff.voltages.voltages_fixtures",
 )
 
 # The fixtures of the program's reports, each on the PDK that it is read

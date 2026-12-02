@@ -9,6 +9,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_judging_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
+load("//ledare/signoff:fixture_pools.bzl", "fixture_spec", "signoff_fixture_pools")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
@@ -257,18 +258,36 @@ rust_test(
     ],
 )
 
+# The inverter of Ledare's electromigration tests at its nominal supply at
+# 90 °C, its pool by the pool rules that a block's are, and its readings of
+# the poly checks (fixture_pools.bzl).
+signoff_fixture_pools(
+    name = "nominal_90_gf180mcuD_pool",
+    block = "//t",
+    case = "nominal_90",
+    checks = [
+        "narrow_poly",
+        "poly_currents",
+    ],
+    generator = "//ledare/signoff/electromigration:pool_inputs",
+    module = "ledare.signoff.electromigration.inverter_pools",
+    pdk = "gf180mcuD",
+    spec = fixture_spec("inverter_biased"),
+)
+
 # The checks' parts against gf180mcuD's figures, on a resistor with
 # currents made up for it, measured by their program run as a process, and
 # the program as its actions run it on the inverter of Ledare's
-# electromigration tests, simulated in process.
+# electromigration tests, of its pool's readings.
 py_test(
     name = "poly_currents_test",
     # Medium, for headroom: 1.6 s to 1.9 s on an x86-64 Linux machine and
     # 8.2 s on an Apple-silicon Mac, but over small's 60 s once on that Mac
     # under load, where it timed out and passed on the next run
-    # (2026-11-27).
+    # (2026-11-27), when it simulated its pool in its process.
     size = "medium",
     srcs = ["poly_currents_test.py"],
+    data = [":nominal_90_gf180mcuD_pool"],
     python_version = PYTHON_VERSION,
     deps = [
         ":narrow_poly_program",
@@ -300,13 +319,14 @@ py_test(
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/schematic/procedural:testing",
-        "//ledare/signoff:local_pool",
+        "//ledare/signoff:fixture_pools",
         "//ledare/signoff:pool",
         "//ledare/signoff:pool_program",
         "//ledare/signoff:pool_readings",
         "//ledare/signoff:programs",
         "//ledare/signoff:readings",
         "//ledare/signoff/electromigration:at",
+        "//ledare/signoff/electromigration:inverter_pools",
         "//ledare/signoff/electromigration:testing",
         "//ledare/signoff/electromigration:testing_py_pb2",
         "//ledare/spec",

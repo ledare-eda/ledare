@@ -9,8 +9,8 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_target_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
-load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
+load("//ledare/signoff:fixture_pools.bzl", "fixture_spec", "signoff_fixture_pools", "signoff_fixture_recordings", "signoff_pool_inputs")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
@@ -225,11 +225,12 @@ py_library(
     name = "hot_carriers_fixtures_library",
     testonly = True,
     srcs = ["hot_carriers_fixtures.py"],
-    # The readings that the generator simulated in its process, recorded
+    # The readings that the fixtures' pools simulated, recorded
     # (recordings.py), which it reads in their place.
     data = glob(["testdata/*.readings.txtpb"]),
     visibility = ["//visibility:private"],
     deps = [
+        "//ledare/signoff:pool_inputs",
         "//ledare/signoff:recordings",
         ":channel_readings",
         ":channel_readings_py_pb2",
@@ -239,8 +240,7 @@ py_library(
         "//ledare/pdk",
         "//ledare/pdk:check_estimates",
         # gf180mcuD's descriptor, not its models, as the generator
-        # simulates nothing: record_readings and the recordings test,
-        # which simulate through this module, carry the models.
+        # simulates nothing: the fixtures' pools simulate (fixture_pools.bzl).
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:pdk_py_pb2",
@@ -262,53 +262,26 @@ py_library(
     ],
 )
 
-# The recordings of the readings that the generator simulated in its
-# process, written by hand, on x86 (record_readings.py).
-py_binary(
-    name = "record_readings",
-    testonly = True,
-    args = [
-        "--module=ledare.signoff.hot_carriers.hot_carriers_fixtures",
-        "--package=ledare/signoff/hot_carriers",
-    ],
-    env = SINGLE_CPU_ENV,
-    main_module = "ledare.signoff.record_readings",
-    python_version = PYTHON_VERSION,
-    tags = ["manual"],
-    visibility = ["//visibility:private"],
-    deps = [
-        ":hot_carriers_fixtures_library",
-        "//ledare/signoff:record_readings",
-        # gf180mcuD's models, which it simulates with, as the fixtures
-        # library carries its descriptor alone.
-        "//ledare/pdk:gf180mcuD",
-    ],
+# The generator of what the simulated fixtures' pools are planned of
+# (pool_inputs.py); their pools, by the pool rules that a block's are, and
+# their readings; their recorder, run by hand on x86; and the test that holds
+# each recording to them (fixture_pools.bzl).
+signoff_pool_inputs(
+    library = ":hot_carriers_fixtures_library",
+    deps = ["//ledare/pdk:gf180mcuD_descriptor"],
 )
 
-# Each recording held to its simulation, run again (recordings_held.py):
-# byte for byte on x86, where they were recorded, within its tolerance
-# elsewhere.
-py_test(
+signoff_fixture_recordings(
     name = "hot_carriers_recordings_test",
-    # Medium, as four times its time passes small's 60 s
-    # (decisions/netlists_and_simulation.md, "Test sizes"): 13.3 s and
-    # 20.1 s on Apple silicon; on x86, 1.4 to 2.5 s at 7 jobs beside a few
-    # tests. It simulates in its process.
-    size = "medium",
-    args = [
-        "--module=ledare.signoff.hot_carriers.hot_carriers_fixtures",
-        "--package=ledare/signoff/hot_carriers",
-    ],
-    env = SINGLE_CPU_ENV,
-    main_module = "ledare.signoff.recordings_held",
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":hot_carriers_fixtures_library",
-        "//ledare/signoff:recordings_held",
-        # gf180mcuD's models, which it simulates with, as the fixtures
-        # library carries its descriptor alone.
-        "//ledare/pdk:gf180mcuD",
-    ],
+    block = "//t",
+    cases = {
+        "simulated": {
+            "pdks": ["gf180mcuD"],
+            "spec": "inverter_logic",
+        },
+    },
+    check = "hot_carriers",
+    module = "ledare.signoff.hot_carriers.hot_carriers_fixtures",
 )
 
 # The fixtures of the program's reports, each on gf180mcuD, as
@@ -490,14 +463,43 @@ py_library(
     ],
 )
 
+# The cycling inverter of Ledare's electromigration tests at its nominal
+# supply at 90 °C, on each PDK, at its use's first condition: its pools by
+# the pool rules that a block's are, and their readings of the hot carrier
+# and the electromigration checks (fixture_pools.bzl).
+[
+    signoff_fixture_pools(
+        name = "logic_nominal_90_%s_pool" % pdk,
+        block = "//t",
+        case = "logic_nominal_90",
+        checks = [
+            "electromigration",
+            "hot_carriers",
+        ],
+        generator = "//ledare/signoff/electromigration:pool_inputs",
+        max_conditions = 1,
+        module = "ledare.signoff.electromigration.inverter_pools",
+        pdk = pdk,
+        spec = fixture_spec("inverter_logic"),
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
+
 # The hot carrier check's readings: its channels through a file, a pool of
 # channels that couldn't be read, raised where the check reads its channels,
-# the pools read once in process, and the cycling inverter's channels
-# simulated on both PDKs (channel_readings_test.py). Small: a few seconds.
+# and the cycling inverter's channels, of its pools' readings, on both PDKs
+# (channel_readings_test.py). Small: a few seconds.
 py_test(
     name = "channel_readings_test",
     size = "small",
     srcs = ["channel_readings_test.py"],
+    data = [
+        ":logic_nominal_90_gf180mcuD_pool",
+        ":logic_nominal_90_sky130A_pool",
+    ],
     python_version = PYTHON_VERSION,
     deps = [
         ":channel_readings",
@@ -508,18 +510,15 @@ py_test(
         "//ledare/pdk:sky130A",
         "//ledare/signoff:channel_values",
         "//ledare/signoff:channels_py_pb2",
+        "//ledare/signoff:fixture_pools",
         "//ledare/signoff:fresh_processes",
-        "//ledare/signoff:local_pool",
         "//ledare/signoff:pool_readings",
-        "//ledare/signoff:programs",
         "//ledare/signoff:readings",
         "//ledare/signoff:readings_py_pb2",
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:entering",
         "//ledare/signoff/electromigration:testing",
-        "//ledare/signoff/electromigration:use",
         "//ledare/sim:rawfile",
-        "//ledare/spec",
         "//third_party/python:protobuf",
         "@pypi//numpy",
     ],

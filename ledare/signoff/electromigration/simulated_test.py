@@ -1,10 +1,11 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Tests what the electromigration check's pool simulates, as the Rust
-programs that a block's actions run plan, simulate and read it in process
-(local_pool.py), of the inverter of Ledare's electromigration tests at
-every MOSFET corner with every passive corner and each supply of its use:
+"""Tests what the electromigration check's pool simulates, as the pool
+rules that a block's are plan, simulate and read it (fixture_pools.bzl),
+of the inverter of Ledare's electromigration tests at every MOSFET corner
+with every passive corner and each supply of its use (inverter_pools.py's
+`biased` and `logic`, the targets `<case>_gf180mcuD_pool`):
 its DC state's currents, the first and last conditions' each terminal's
 within 1 pA of the currents that the Python's operating point gave in
 process, recorded (testdata/simulated_midway_gf180mcuD.readings.txtpb),
@@ -26,15 +27,15 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ledare.runfiles import own_path
-from ledare.signoff import local_pool, reports_pb2
+from ledare.signoff import fixture_pools, reports_pb2
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.check import measure_target
 from ledare.signoff.electromigration.entering import Waveforms
+from ledare.signoff.electromigration.inverter_pools import POOLS
 from ledare.signoff.electromigration.testing import (
+    GF180,
     TECH,
-    LogicSpec,
     drawn_inverter,
-    inverter_spec,
     layer_of,
 )
 from ledare.signoff.electromigration.use import conditions_of
@@ -42,6 +43,9 @@ from ledare.signoff.readings import Readings
 from ledare.signoff.readings_pb2 import PoolReadings
 
 TARGET = "//t:inverter"
+
+# The package of the pools' targets.
+_PACKAGE = "ledare/signoff/electromigration"
 
 # The period of the inverter's input in its activity, and the load that it
 # drives there, as its bench states them (ledare/signoff/fixture_specs,
@@ -74,6 +78,15 @@ def _read(found: dict[str, bytes], check: str) -> Readings:
     return Readings(PoolReadings.FromString(found[check]))
 
 
+def _pool(case: str) -> dict[str, bytes]:
+    """The readings of `case`'s pools on gf180mcuD, by check, as their
+    target, `<case>_gf180mcuD_pool`, wrote them."""
+    return {
+        check: fixture_pools.readings(_PACKAGE, f"{case}_gf180mcuD_pool", check)
+        for check in ("electromigration", "voltages")
+    }
+
+
 def _recorded_midway() -> Readings:
     """The inverter's devices' currents at its DC state at the first and
     the last condition of its use, as the Python's operating point gave
@@ -97,13 +110,9 @@ class SimulatedTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.biased = inverter_spec()
-        cls.logic = inverter_spec(cls=LogicSpec)
-        checks = ["electromigration", "voltages"]
-        cls.found = {
-            "biased": local_pool.readings_of(cls.biased, TARGET, checks),
-            "logic": local_pool.readings_of(cls.logic, TARGET, checks),
-        }
+        cls.biased = POOLS["biased"].spec(GF180)
+        cls.logic = POOLS["logic"].spec(GF180)
+        cls.found = {"biased": _pool("biased"), "logic": _pool("logic")}
 
     def test_a_dc_states_currents_at_every_condition(self) -> None:
         """At every MOSFET corner with every passive corner and each of the

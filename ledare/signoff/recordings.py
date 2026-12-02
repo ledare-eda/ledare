@@ -1,29 +1,29 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""The readings that the pool checks' fixtures' generators simulated in
-their process, recorded once (`testdata/<case>_<pdk>.readings.txtpb` of the
-generator's package), which the generator reads in their place, so that a
-fixture's inputs are the same bytes on every CPU: a simulation's last
-digits are its CPU's, and a golden of the fixture's reports held x86's.
+"""The readings of the pool checks' fixtures that their pools simulated,
+recorded once (`testdata/<case>_<pdk>.readings.txtpb` of the generator's
+package), which the generator reads in their place, so that a fixture's
+inputs are the same bytes on every CPU: a simulation's last digits are its
+CPU's, and a golden of the fixture's reports held x86's.
 
-record_readings.py writes them, simulating each case as the generator did,
-its interpreter's and libraries' versions and its machine at each file's
-head. Each package's recordings test simulates them again and holds each
-recording to it (recordings_held.py). A generator's module gives its cases'
-simulations (`SIMULATED`, `Simulated`), each by its case's name, of each
-PDK that its fixture is written on, each its readings of a spec's pool
-simulated in process by the Rust programs that a pool's actions run
-(`simulated`).
+Each simulated case's pools are the pool rules' targets, which a block's
+are too (fixture_pools.bzl's `signoff_fixture_recordings`), on what the
+generator's module's `POOLS` builds of it (pool_inputs.py): their readings
+of the package's check are a build's file, `<case>_<pdk>_pool/<check>.binpb`.
+record_readings.py writes the recordings of them, its interpreter's and
+libraries' versions and its machine at each file's head, and each package's
+recordings test holds each recording to them (recordings_held.py), each
+given the files as `--simulated=<case>:<pdk>:<path in the runfiles>`
+(`Simulated`).
 """
 
 from __future__ import annotations
 
 import platform
-from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import TypeVar
 
 import numpy as np
 from google.protobuf import message as message_lib
@@ -31,45 +31,47 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ledare import runfiles as ledare_runfiles
-from ledare.pdk import pdk as pdk_lib
-from ledare.signoff import local_pool
-from ledare.spec.spec import Spec
+from ledare.signoff.hot_carriers.channel_readings_pb2 import HotCarriersReadings
+from ledare.signoff.readings_pb2 import PoolReadings
 
 # A recording's message: a pool check's readings, or the hot carriers'.
 M = TypeVar("M", bound=message_lib.Message)
 
+# The check whose readings are its own message, with its pool of channels'.
+_CHANNELS_READER = "hot_carriers"
+
 
 @dataclass(frozen=True)
 class Simulated:
-    """A case's readings simulated in process, of a PDK's name, a pool
-    check's or the hot carriers' (`HotCarriersReadings`), and the PDKs that
-    its fixture is written on."""
+    """A case's readings as its pools' targets wrote them on a PDK: the
+    case, the PDK, and the file's path in the runfiles."""
 
-    readings: Callable[[str], message_lib.Message]
-    pdks: Sequence[str]
+    case: str
+    pdk: str
+    path: str
+
+    @staticmethod
+    def parse(argument: str) -> Simulated:
+        """`<case>:<pdk>:<path>`, as a recorder's and a recordings test's
+        `--simulated` gives it. Raises ValueError of another form."""
+        case, pdk, path = argument.split(":", 2)
+        if not (case and pdk and path):
+            raise ValueError(f"{argument!r} isn't <case>:<pdk>:<path>")
+        return Simulated(case, pdk, path)
+
+    def readings(self, check: str) -> message_lib.Message:
+        """`check`'s readings that the file holds, of its kind (`kind`)."""
+        files = runfiles.Create()
+        found = files.Rlocation(self.path) if files is not None else None
+        if found is None or not Path(found).exists():
+            raise FileNotFoundError(f"{self.path} is not in the runfiles")
+        return kind(check).FromString(Path(found).read_bytes())
 
 
-def simulated(
-    spec: Callable[[pdk_lib.Pdk], Spec[Any, Any]],
-    target: str,
-    check: str,
-    kind: type[M],
-    max_conditions: int | None = None,
-) -> Callable[[str], M]:
-    """`check`'s readings, a message of `kind`, of the block of `spec`'s on
-    a PDK, by its name, which `target` names, its pool simulated in process
-    by the Rust programs that a pool's actions run, at the first
-    `max_conditions` of its use's conditions, or all, by the PDK's answers
-    of the pool's programs (local_pool.py's `readings_of`): a case's
-    simulation."""
-
-    def readings(pdk: str) -> M:
-        found = local_pool.readings_of(
-            spec(pdk_lib.load(pdk)), target, [check], max_conditions=max_conditions
-        )
-        return kind.FromString(found[check])
-
-    return readings
+def kind(check: str) -> type[PoolReadings] | type[HotCarriersReadings]:
+    """The message of `check`'s readings: the hot carrier check's own, with
+    its pool of channels', or a pool check's."""
+    return HotCarriersReadings if check == _CHANNELS_READER else PoolReadings
 
 
 def name(case: str, pdk: str) -> str:

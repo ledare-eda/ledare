@@ -1,0 +1,238 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""Sign-off's pools of the checks' test fixtures, by the pool rules that a
+block's are (fixture_pools.bzl), each held to what the Python wrote of the
+same block, one that places no child, before step 8 of
+proposals/done/measurement_api.md deleted it, recorded
+(ledare/signoff/record_python.py): each check's readings of the inverter's
+pool and of its channels (`diode_both_gf180mcuD_pool`), to those that the
+Python read in process (`pool_readings.in_process`), whole and by their
+digests; the symmetry check's of a mirror whose extracted netlist is
+written out (`mirror_gf180mcuD_calibration`,
+`mirror_unbiased_gf180mcuD_calibration`), to the readings that the
+Python's calibration and readings' program wrote (`calibration.catalog`,
+`preparation.local`, read.py); and of a use that the PDK's limits don't
+cover (`logic_200_gf180mcuD_pool`), each check's readings, to the
+Python's of an empty pool, which are what the spec declares and its use
+(`pool_readings.base`). They were local_pool_test.py's, of the pools run in
+process, until the lead's decision 10 of proposals/bazel_sweeps.md moved
+them onto the pool rules."""
+
+from __future__ import annotations
+
+import gzip
+import hashlib
+import unittest
+from collections import Counter
+from pathlib import Path
+
+from google.protobuf import text_format
+from python.runfiles import runfiles
+
+from ledare.pdk import pdk as pdk_lib
+from ledare.runfiles import own_path
+from ledare.signoff import fixture_pools, pool_readings, recordings_held
+from ledare.signoff.electromigration.inverter_pools import POOLS
+from ledare.signoff.hot_carriers.channel_readings_pb2 import HotCarriersReadings
+from ledare.signoff.readings_pb2 import PoolReadings
+from ledare.signoff.symmetry.symmetry_readings_pb2 import SymmetryReadings
+
+TARGET = "//t:inverter"
+GF180 = pdk_lib.load("gf180mcuD")
+
+# The package of the pools' targets.
+_PACKAGE = "ledare/signoff"
+
+# Each check's readings of the inverter under the spec diode_both, at the
+# 25 conditions of its use at 125 °C, as the Python read them in process
+# (`pool_readings.in_process`), recorded at main 42ba7b2ea on x86_64 before
+# step 8 of proposals/done/measurement_api.md deleted it: each file's SHA-256
+# and size, as six of them are 755 kB. The checks that read the same parts
+# of the pool and the spec have the same bytes.
+_DIODE_BOTH = {
+    "diode_bias": (
+        "17cb8655ba77228f492b94f6f0e4eb24157d7356cc252d39c43e827a6a4e2975",
+        754687,
+    ),
+    "electromigration": (
+        "27cac2517e1fb268bfce36605363bac9513be80424e24bbe415e6fb138c7b37c",
+        754469,
+    ),
+    "high_voltage_wells": (
+        "17cb8655ba77228f492b94f6f0e4eb24157d7356cc252d39c43e827a6a4e2975",
+        754687,
+    ),
+    "hot_carriers": (
+        "ce3b8221931e13a4e297923339b053f43956bf9268f17b950f58b43a822c7520",
+        592475,
+    ),
+    "narrow_poly": (
+        "e5d570834dfceea2e694ef261f422f7812c1b0d7755d55acdf60a15b5e4e8814",
+        5759,
+    ),
+    "poly_currents": (
+        "e5d570834dfceea2e694ef261f422f7812c1b0d7755d55acdf60a15b5e4e8814",
+        5759,
+    ),
+    "preferred_resistor_currents": (
+        "d2fd861f53aa4cf1631ff4e0d31f5d55d907446258afda17d6188489a9f63fa2",
+        754687,
+    ),
+    "resistor_currents": (
+        "d2fd861f53aa4cf1631ff4e0d31f5d55d907446258afda17d6188489a9f63fa2",
+        754687,
+    ),
+    "voltages": (
+        "17cb8655ba77228f492b94f6f0e4eb24157d7356cc252d39c43e827a6a4e2975",
+        754687,
+    ),
+}
+
+
+def _testdata(name: str) -> Path:
+    """The file `name` of the package's testdata, in the runfiles."""
+    location = own_path(f"ledare/signoff/testdata/{name}")
+    files = runfiles.Create()
+    found = files.Rlocation(location) if files is not None else None
+    if found is None or not Path(found).exists():
+        raise FileNotFoundError(f"{location} is not in the runfiles")
+    return Path(found)
+
+
+def _diode_both_recorded(check: str) -> PoolReadings | HotCarriersReadings:
+    """`check`'s readings of the inverter under the spec diode_both as the
+    Python read them, recorded whole, compressed."""
+    kind = (
+        HotCarriersReadings if pool_readings.READERS[check].channels else PoolReadings
+    )
+    path = _testdata(f"local_pool_diode_both_{check}_gf180mcuD.readings.binpb.gz")
+    return kind.FromString(gzip.decompress(path.read_bytes()))
+
+
+def _symmetry_recorded(name: str) -> SymmetryReadings:
+    """The symmetry readings of the mirror under the spec `name` as the
+    Python wrote them, recorded."""
+    path = _testdata(f"local_pool_{name}_gf180mcuD.readings.txtpb")
+    return text_format.Parse(path.read_text(), SymmetryReadings())
+
+
+class ReadingsTest(unittest.TestCase):
+    def test_each_checks_readings_are_the_pythons(self) -> None:
+        """Every check's readings of the inverter's DC state and activity at
+        each condition of its use, and the hot carrier check's of its
+        channels too, written by the Rust programs, are the bytes that the
+        Python read of the same spec in process, its own pool's, as their
+        digests and sizes pin them (`_DIODE_BOTH`), on x86, where they were
+        recorded; their recording whole, each figure within a simulation's
+        last digits of its CPU's elsewhere (recordings_held.py); and what
+        each holds of the use and the pool."""
+        found = fixture_pools.every_reading(_PACKAGE, "diode_both_gf180mcuD_pool")
+        checks = sorted(pool_readings.READERS)
+        self.assertEqual(sorted(found), checks)
+        self.assertEqual(sorted(_DIODE_BOTH), checks)
+        if recordings_held.on_x86():
+            self.assertEqual(
+                {
+                    check: (hashlib.sha256(data).hexdigest(), len(data))
+                    for check, data in found.items()
+                },
+                _DIODE_BOTH,
+            )
+        for check in checks:
+            with self.subTest(check=check):
+                recorded = _diode_both_recorded(check)
+                data = recorded.SerializeToString(deterministic=True)
+                self.assertEqual(
+                    (hashlib.sha256(data).hexdigest(), len(data)), _DIODE_BOTH[check]
+                )
+                self.assertEqual(
+                    recordings_held.differences(
+                        recorded, type(recorded).FromString(found[check])
+                    ),
+                    [],
+                )
+        # Of each part that the checks read: the DC state and the activity
+        # at each of the 25 conditions, the activity's over its period.
+        message = PoolReadings.FromString(found["voltages"])
+        self.assertTrue(message.read)
+        self.assertEqual([s.name for s in message.declared.states], ["midway"])
+        self.assertEqual([a.name for a in message.declared.activities], ["cycling"])
+        self.assertEqual(len(message.use.conditions), 25)
+        self.assertEqual(
+            Counter(reading.state for reading in message.voltages),
+            Counter({"midway": 25, "cycling": 25}),
+        )
+        hot = HotCarriersReadings.FromString(found["hot_carriers"])
+        self.assertEqual(
+            Counter(reading.state for reading in hot.channels), Counter({"cycling": 25})
+        )
+
+    def test_a_use_that_the_limits_dont_cover_plans_nothing(self) -> None:
+        """At 200 °C, which no column of the PDK's limits covers, the pool
+        plans nothing, and each check's readings are the Python's of an
+        empty pool, which its action wrote of what the spec declares and of
+        its use alone (`pool_readings.base`), the hot carrier check's in its
+        own readings, without the pool's part."""
+        spec = POOLS["logic_200"].spec(GF180)
+        found = fixture_pools.every_reading(_PACKAGE, "logic_200_gf180mcuD_pool")
+        checks = sorted(pool_readings.READERS)
+        self.assertEqual(sorted(found), checks)
+        for check in checks:
+            with self.subTest(check=check):
+                expected = pool_readings.base(spec, TARGET, GF180.name, check)
+                whole = (
+                    HotCarriersReadings(pool=expected)
+                    if pool_readings.READERS[check].channels
+                    else expected
+                )
+                self.assertEqual(
+                    found[check], whole.SerializeToString(deterministic=True)
+                )
+        message = PoolReadings.FromString(found["electromigration"])
+        self.assertFalse(message.read)
+        self.assertTrue(message.HasField("use"))
+        self.assertEqual(message.use.temperature_c, 200)
+
+
+class SymmetryTest(unittest.TestCase):
+    def test_the_readings_are_the_pythons(self) -> None:
+        """Of the mirror's spec, its DC state measured, its devices held and
+        its unit's Monte Carlo samples reduced; and of its spec that
+        declares no DC state, nothing measured: each the readings that the
+        Python wrote, as recorded, on x86 the same bytes, elsewhere each
+        figure within a simulation's last digits of its CPU's
+        (recordings_held.py)."""
+        found = {
+            name: SymmetryReadings.FromString(
+                fixture_pools.symmetry(_PACKAGE, f"{name}_gf180mcuD_calibration")
+            )
+            for name in ("mirror", "mirror_unbiased")
+        }
+        for name, rust in found.items():
+            with self.subTest(spec=name):
+                self.assertEqual(
+                    recordings_held.differences(_symmetry_recorded(name), rust), []
+                )
+        # The biased mirror's calibration measured its DC state and its
+        # unit's spread at each finger's current; the unbiased's, nothing.
+        biased = found["mirror"]
+        self.assertEqual(
+            (biased.typical_state, biased.calibrated, biased.has_operating_point),
+            ("fed", True, True),
+        )
+        self.assertEqual(len(biased.sigmas), 1)
+        self.assertGreater(biased.sigmas[0].sigma, 0)
+        unbiased = found["mirror_unbiased"]
+        self.assertEqual(
+            (
+                unbiased.no_operating_point,
+                unbiased.has_operating_point,
+                len(unbiased.sigmas),
+            ),
+            ("a fixture of a spec that declares no DC state", False, 0),
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

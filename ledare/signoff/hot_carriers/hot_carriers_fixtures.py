@@ -34,9 +34,9 @@ but where named:
 - `unfilled`: by the PDK's own answer, unfilled, which leaves each figure
   unchecked;
 - `simulated`: the inverter at its nominal supply, its readings, the DC
-  states' and the channels, simulated in the generator's process by the
-  Rust programs that a pool's actions run, as a sweep reads them
-  (recordings.py's `simulated`).
+  states' and the channels, simulated by the pool rules that a block's
+  pools are, on what the package's generator writes of its spec (`POOLS`,
+  pool_inputs.py), and read as recorded (recordings.py).
 
 It holds no judging code (fixture_files.py): the inverter is inverters.py's,
 apart from the electromigration check's testing.py, which holds that check's
@@ -67,6 +67,7 @@ from ledare.signoff.flat_devices import flat_devices
 from ledare.signoff.hot_carriers import hot_carriers_program
 from ledare.signoff.hot_carriers.channel_readings import ChannelReadings
 from ledare.signoff.hot_carriers.channel_readings_pb2 import HotCarriersReadings
+from ledare.signoff.pool_inputs import Pool
 from ledare.signoff.readings import VoltageReadings
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec
@@ -234,8 +235,7 @@ def _simulated_spec(pdk: pdk_lib.Pdk) -> Spec[Any, Any]:
 
 def _simulated(name: str) -> PoolFixture:
     """The cycling inverter at its nominal supply, its readings, the DC
-    states' and the channels, simulated in process, as a sweep reads them,
-    recorded."""
+    states' and the channels, simulated by its pools, recorded."""
     pdk = pdk_lib.load(name)
     readings = recordings.read(PACKAGE, "simulated", name, HotCarriersReadings)
     return PoolFixture(_simulated_spec(pdk).dut.package, pdk, readings)
@@ -256,14 +256,13 @@ CASES: Mapping[str, fixture_files.Case] = {
     "simulated": _simulated,
 }
 
-# The case whose readings the generator simulated in its process, which it
-# reads as recorded (recordings.py): its simulation, and the PDKs that its
-# fixture is written on.
-SIMULATED: Mapping[str, recordings.Simulated] = {
-    "simulated": recordings.Simulated(
-        recordings.simulated(_simulated_spec, _TARGET, _CHECK, HotCarriersReadings),
-        ("gf180mcuD",),
-    ),
+# The case whose readings its pools simulated, which the generator reads
+# as recorded (recordings.py): its spec, of which the package's generator
+# writes what its pools are planned of (pool_inputs.py), on the PDKs, at
+# the conditions and by the target that the BUILD file's
+# `signoff_fixture_recordings` names.
+POOLS: Mapping[str, Pool] = {
+    "simulated": Pool(_simulated_spec),
 }
 
 # The check's program, which reads the check's own answers file and its

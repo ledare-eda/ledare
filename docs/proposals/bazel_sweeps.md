@@ -14,6 +14,10 @@ Python that its step 8 kept. Nothing here is built; a prototype, uncommitted,
 shows the parts that the design rests on ([The prototype](#the-prototype)).
 Figures were measured on 2026-12-01 at main `a150faf0e`, on this machine: 32
 CPUs, Bazel 9.3.3. The lead decided its Decisions 1 to 8 on 2026-12-02 (below).
+Step 4's first part landed on 2026-12-02: the sign-off checks' fixtures' pools
+are the pool rules' targets, their readings the same bytes as in process
+([Sign-off's fixture tests that simulate in process](#sign-offs-fixture-tests-that-simulate-in-process));
+local_pool.py and stages.py stay for the in-process sweep, which step 3 deletes.
 
 Since it was written, [symbolic_block_macros.md](done/symbolic_block_macros.md)
 made `ledare_block` and `ledare_variant` symbolic macros. What that changes
@@ -1009,10 +1013,10 @@ scratch/edges/check.sh
 
 | What | Lines | Its users today | Why it can go |
 | -- | -: | -- | -- |
-| ledare/signoff/local_pool.py's use by the sweep | 502 in all | the sweep, recordings.py (the sign-off fixtures), framework_tests' python_baselines, 7 tests | the sweep's pools are its variants' targets; the fixtures' tests move onto pool targets at step 4 (the lead's decision 10) |
-| ledare/spec/stages.py's use by data_run.py | 197 in all | data_run.py, local_pool.py, recorded_plans.py | its spec loop is the variants' targets; local_pool.py's goes at step 4 (the lead's decision 10) |
+| ledare/signoff/local_pool.py's use by the sweep | 502 in all | the sweep (sweep.py, sweep_test, pool_checks_test), framework_tests' python_baselines, and its own local_pool_test; the sign-off fixtures, through recordings.py and 7 tests, moved onto pool targets at step 4's first part | the sweep's pools are its variants' targets; the fixtures' tests are on pool targets (the lead's decision 10) |
+| ledare/spec/stages.py's use by data_run.py | 197 in all | data_run.py, local_pool.py, recorded_plans.py, stages_test, local_pool_test, and blocks/miller_ota/sky130_overlap_sensitivity_plan_test.py, which runs `data_run.run` with `stages._simulated` patched | its spec loop is the variants' targets; local_pool.py's goes at step 4 (the lead's decision 10) |
 | ledare/sim/session_cache.py's sharing between a sweep's processes | 200 in all | stages.py, data_run.py, the sweep; conformance_test, stress_subcircuits_test and monte_carlo_test share sessions with it | sessions keyed by content; what stages.py calls stays until step 4 (Decision 5), and the three tests memoize within their process |
-| ledare/spec/data_run.py's `run`, `answered`, `_plan_and_compile` and `compiled` | 489-551, 126-188 | the sweep alone, and data_run_test | the variant's spec checks |
+| ledare/spec/data_run.py's `run`, `answered`, `_plan_and_compile` and `compiled` | 489-551, 126-188 | the sweep, data_run_test, and three blocks' tests: blocks/double_tail/double_tail_coupling_test.py, blocks/ota/ota_gradient_test.py and blocks/miller_ota/sky130_overlap_sensitivity_plan_test.py | the variant's spec checks; the three blocks' tests ported first (step 3) |
 | preparation.py's `merge` and `_merge_tool` | 173-228 | stages.py | the pools' merge actions; kept until stages.py goes at step 4 (Decision 5) |
 | ledare/sweep/sweep.py but its table | 2,165, of which about 480 stay | its 148 binaries, 15 tests | the variants' targets; Bazel's scheduling |
 | The `<target>_sweep` binaries and their `_sweep_arguments` | 148, 31 under //blocks | `bazel run` | the macro |
@@ -1062,6 +1066,17 @@ fixtures are `.spec` files of their own (measurement_api.md, Decided 8), of
 circuits that Python builds, not blocks. Decided (the lead's decision 10): they
 move onto the pool rules at step 4, and local_pool.py and stages.py go, with
 preparation.py's `merge` and what session_cache.py keeps for stages.py.
+
+Step 4's first part moved them: each simulated fixture's circuit, parameters and
+requirements are a test-only generator's outputs (ledare/signoff/
+pool_inputs.py), its spec the fixture spec's hooks target; the electromigration,
+channel and symmetry rules take it in a block's place, with `max_conditions` as
+the planners' `--max-conditions` (ledare/signoff/fixture_pools.bzl); and the
+tests above, the five recorders and recordings tests among them, read their
+readings as files. Every reading and recording is the bytes that the pools run
+in process wrote. What stays in process is local_pool.py's and stages.py's own
+tests (local_pool_test.py, stages_test.py), which test the code that the sweep
+runs, and go with it.
 
 ## The spec classes as data
 
@@ -1250,11 +1265,16 @@ oracle, with a negative check on a modified copy of its input.
    workers and its use of the run's shared sessions, the binaries and their
    arguments, local_pool.py's and stages.py's sweep half (Decision 5),
    data_run.py's `run`, the Python baselines' in-process tests; the sweep's 15
-   tests ported to the macro's, case by case. docs/sweeps.md rewritten. Before
-   it, the Miller OTA's tests name the passive corners, in an MR of the block's,
-   and its tool goes here. The sweep file's `schematic_only` goes with the rest,
-   once step 1's gate has shown `layout = False` drawing no layout and giving
-   the circuit's sign-off.
+   tests ported to the macro's, case by case. Before `run` goes, its callers
+   beyond the sweep are ported so that the deletion keeps their coverage:
+   blocks/double_tail/double_tail_coupling_test.py,
+   blocks/ota/ota_gradient_test.py and
+   blocks/miller_ota/sky130_overlap_sensitivity_plan_test.py, which patches
+   stages.py's `_simulated` too. docs/sweeps.md rewritten. Before it, the Miller
+   OTA's tests name the passive corners, in an MR of the block's, and its tool
+   goes here. The sweep file's `schematic_only` goes with the rest, once step
+   1's gate has shown `layout = False` drawing no layout and giving the
+   circuit's sign-off.
 
 4. **The sign-off fixtures on the pool rules, and the in-process path trimmed**
    (the lead's decision 10). In this order: each simulated fixture's circuit,
@@ -1268,10 +1288,17 @@ oracle, with a negative check on a modified copy of its input.
    those targets; then local_pool.py and stages.py deleted, with
    preparation.py's `merge` and what session_cache.py keeps for stages.py, and
    the rest of the in-process path trimmed to the table above. It may be more
-   than one MR. Its gate: every fixture's readings and recordings the same bytes
-   as recorded before the move; the 115 tests; the bench tests' figures the same
-   bytes as recorded before; and the three tests' sessions simulated once each,
-   as their execution counts show.
+   than one MR. The first part, the fixtures on the pool rules, landed; what it
+   left: local_pool_test.py's cases of local_pool.py's own behaviour and
+   stages_test.py, which go with the files, and
+   blocks/miller_ota/sky130_overlap_sensitivity_plan_test.py's patch of
+   stages.py (step 3's port). The recorder's header template
+   (ledare/signoff/recordings.py's `written`) still says that a fixture's
+   generator simulated its readings in its process, which the recordings' bytes
+   keep: correct it at their next refresh. Its gate: every fixture's readings
+   and recordings the same bytes as recorded before the move; the 115 tests; the
+   bench tests' figures the same bytes as recorded before; and the three tests'
+   sessions simulated once each, as their execution counts show.
 
 5. **The proposal of the spec classes as data, written** (the lead's decision
    12): a proposal of its own, with conditions.py, of what

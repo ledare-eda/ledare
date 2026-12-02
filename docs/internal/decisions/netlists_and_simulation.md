@@ -1298,12 +1298,15 @@ stages planned in several (merging read every batch, which planned in parallel).
 pool's actions run them: each stage planned by its caller into its plan and
 requests, merged by the pool's merge tool and, but the last, its sessions
 simulated through the run's session cache, under the pool's names; a sweep's
-spec checks plan by the runner's steps (data_run.py), and sign-off's pools, a
-sweep's, a fixtures' generator's and a test's, by the Rust planners and readers
-that their actions run (ledare/signoff/local_pool.py).** So a sweep's pools are
-their blocks' pools, request for request and reading for reading, and the loop
-of planning, merging and simulating, which names a failed session's invocations
-and keeps a session's deadline, is written once
+spec checks plan by the runner's steps (data_run.py), and a sweep's sign-off
+pools by the Rust planners and readers that their actions run
+(ledare/signoff/local_pool.py).** The sign-off checks' fixtures' pools, which
+ran here too, are the pool rules' targets (signoff.md, "A sign-off check's test
+fixture's pools are the pool rules' targets, ..."), and the loop goes with the
+in-process sweep (proposals/bazel_sweeps.md, steps 3 and 4). So a sweep's pools
+are their blocks' pools, request for request and reading for reading, and the
+loop of planning, merging and simulating, which names a failed session's
+invocations and keeps a session's deadline, is written once
 (proposals/done/measurement_api.md, step 7e). The driver takes a block alone, as
 a sweep's pools always did: it gives the programs no child's declarations, so
 that a parent's electromigration readings map no instance to a child's target,
@@ -1327,18 +1330,18 @@ value), so the deadline was the kernel's and a launcher's; on a loaded machine a
 session that took about 200 s on a quiet one exceeded its 300 s, and its spec's
 test failed to build with the cause only in the build's output. In-process
 simulation keeps its deadline: `kernel.execute` takes one from each caller, the
-loop of a pool's stages in process (a sweep's pools, a fixtures' generator's and
-a test's) and a call answered alone (data_run.py, and measured.py's for the
-tests), and gives it to the kernel (`--timeout-s`), which a solver action's
-command line, and so its key, has none of ("A solver action runs the kernel
-alone, ..."). The report actions of a layout's checks have none either
-(signoff.md, "A report action has no deadline of its own, ..."). *Rejected:*
-deadlines measured per block (the deadline is in every action's key, so changing
-it reruns the block's simulations, and a heavier load still exceeds it); one
-generous fixed deadline (in every action's key too, and the outer timeout
-already stops a hang); reporting a timed-out simulation as a timeout (a build
-action that fails fails its test to build, whatever ends it); writing a result
-that says so, for the test to report (it would cache the failure).
+loop of a pool's stages in process (a sweep's pools and local_pool.py's own
+tests) and a call answered alone (data_run.py, and measured.py's for the tests),
+and gives it to the kernel (`--timeout-s`), which a solver action's command
+line, and so its key, has none of ("A solver action runs the kernel alone,
+..."). The report actions of a layout's checks have none either (signoff.md, "A
+report action has no deadline of its own, ..."). *Rejected:* deadlines measured
+per block (the deadline is in every action's key, so changing it reruns the
+block's simulations, and a heavier load still exceeds it); one generous fixed
+deadline (in every action's key too, and the outer timeout already stops a
+hang); reporting a timed-out simulation as a timeout (a build action that fails
+fails its test to build, whatever ends it); writing a result that says so, for
+the test to report (it would cache the failure).
 
 **A spec check is a build action per shard, which writes its report, and its
 test only reads the reports.** Each schematic or post-layout circuit has one

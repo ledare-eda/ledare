@@ -30,6 +30,7 @@ from ledare import exceptions_pb2, units, units_pb2
 from ledare.circuit import circuit_pb2, external_spice
 from ledare.layout import (
     cell_pb2,
+    check_mirror,
     connectivity,
     extracted,
     extracted_marks,
@@ -42,13 +43,14 @@ from ledare.layout import (
     verified,
 )
 from ledare.layout.cell import Cell, from_library
+from ledare.layout.check_mirror import grouped_mirror
 from ledare.layout.draw import placed_pb2 as draw_placed_pb2
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
-from ledare.parameters_pb2 import NoParameters, NoRequirements
-from ledare.pdk import mismatch_estimates, pdk_pb2
+from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import pdk_pb2
 from ledare.runfiles import own_path
 from ledare.schematic import parts
 from ledare.schematic.intents import ParasiticSymmetry, Symmetric
@@ -63,13 +65,12 @@ from ledare.schematic.schematic import (
     out,
 )
 from ledare.signoff import (
+    fixture_pools,
     hazard_fixtures,
-    local_pool,
     programs,
     reports_pb2,
 )
 from ledare.signoff.drc import drc_check
-from ledare.signoff.fixture_specs import fixture_specs
 from ledare.signoff.lvs import lvs_check, lvs_report_pb2
 from ledare.signoff.reading_tests import processes
 from ledare.signoff.symmetry import (
@@ -101,6 +102,13 @@ def _runfile(path: str) -> Path:
     return Path(located)
 
 
+def _calibrated(spec: str, pdk: pdk_lib.Pdk) -> bytes:
+    """The symmetry readings of the grouped mirror under the spec `spec` on
+    `pdk`, of its calibration's target, `<spec>_<pdk>_calibration`, by the
+    pool rules that a block's are (check_mirror.py)."""
+    return fixture_pools.symmetry("ledare/layout", f"{spec}_{pdk.name}_calibration")
+
+
 def _nfet(pdk: pdk_lib.Pdk, width_um: float) -> Block:
     netlist = Netlist()
     core = pdk.device_class("core")
@@ -110,9 +118,9 @@ def _nfet(pdk: pdk_lib.Pdk, width_um: float) -> Block:
 
 
 # The tests' cells' procedural scripts (`testdata/check_*.stk.star`), drawn
-# through `script_layout` + `draw` (proposals/done/layout_in_rust.md, step 17).
-_TESTDATA = Path(__file__).parent / "testdata"
-_CASES_DESCRIPTORS = own_path("ledare/layout/stick/cases/cases_descriptors.binpb")
+# through `script_layout` + `draw` (proposals/done/layout_in_rust.md, step 17;
+# check_mirror.py's `drawn`).
+_TESTDATA = check_mirror.TESTDATA
 _SCRIPT_LAYOUT = own_path("ledare/layout/procedural/script_layout")
 _DRAW = own_path("ledare/layout/draw/draw")
 _FINISH_PLACED = own_path("ledare/layout/draw/finish_placed")
@@ -131,10 +139,6 @@ STAGE = _TESTDATA / "check_stage.stk.star"
 # port's pin joins.
 MIRROR = _TESTDATA / "check_mirror.stk.star"
 
-# A 1 : 2 mirror as M2 M1 M2 over a tap: M2's drains on one track, the
-# diode M1 joined to the gates.
-GROUPED = _TESTDATA / "check_grouped.stk.star"
-
 # A pair, M1 | M2, mirror images over a tap of their bulk b: the sources
 # on one track, each gate's and each drain's pin a column from its feed to
 # the cell's top edge, the correspondence holding each net's routing the
@@ -149,15 +153,7 @@ TRANSISTORS = _TESTDATA / "check_transistors.stk.star"
 
 def _cell(block: Block, pdk: pdk_lib.Pdk, script: Path) -> Cell:
     """`block`'s layout, drawn from procedural script `script` through Rust."""
-    cell, _ = placed_rows_testing.draw_script(
-        block,
-        pdk,
-        script.read_text(),
-        label=f"//ledare/layout:{script.name.removesuffix('.stk.star')}",
-        descriptors=placed_rows_testing.runfile(_CASES_DESCRIPTORS),
-        name=script.name,
-    )
-    return cell
+    return check_mirror.drawn(block, pdk, script)
 
 
 def _pair(pdk: pdk_lib.Pdk) -> Block:
@@ -171,20 +167,6 @@ def _pair(pdk: pdk_lib.Pdk) -> Block:
         "pair",
         [inout("d1"), inout("d2"), inp("g1"), inp("g2"), inout("s"), ground("b")],
     )
-
-
-# A 1 : 2 current mirror of 2 x 1 um fingers, the diode M1 on iin, its
-# members a moderate group, as the current mirror block's.
-grouped_mirror = schematic_script(
-    "grouped_mirror",
-    """
-    ports([inout("iin"), inout("iout"), ground("vss")])
-    nmos("M1", "core", d = "iin", g = "iin", s = "vss", b = "vss", w = 4000, l = 1000, fingers = 2, multiplier = 1)
-    nmos("M2", "core", d = "iout", g = "iin", s = "vss", b = "vss", w = 4000, l = 1000, fingers = 2, multiplier = 2)
-    intents([moderate_match(["M1", "M2"])])
-    """,
-    module=__name__,
-)
 
 
 def _run_tool(command: list[str], step: str) -> None:
@@ -204,7 +186,7 @@ def _pair_layout(block: Block, pdk: pdk_lib.Pdk, stub_nm: int = 0) -> Cell:
     script_bin = placed_rows_testing.runfile(_SCRIPT_LAYOUT)
     draw_bin = placed_rows_testing.runfile(_DRAW)
     finish_bin = placed_rows_testing.runfile(_FINISH_PLACED)
-    descriptors = placed_rows_testing.runfile(_CASES_DESCRIPTORS)
+    descriptors = placed_rows_testing.runfile(check_mirror.CASES_DESCRIPTORS)
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         script_path = work / PAIR.name
@@ -1315,24 +1297,13 @@ ext2spice -o small.spice small
         """A mirror drawn as `M2 M1 M2`, compared in its extracted netlist
         at its operating point, the typical DC state of the spec mirror, 10
         uA into the diode and the output at half the supply, which the
-        calibration's pool measures by the Rust programs that the block's
-        actions run (ledare/signoff/local_pool.py): the members' gates and
-        sources are microvolts apart, far within a tenth of the millivolts
-        of two units' mismatch."""
+        calibration's pool measures, by the pool rules that a block's are
+        (`mirror_<pdk>_calibration`, check_mirror.py): the members' gates
+        and sources are microvolts apart, far within a tenth of the
+        millivolts of two units' mismatch."""
         block = grouped_mirror(NoParameters(), self.pdk)
-        extracted = self._mirror_extracted(block)
-        instance = fixture_specs.spec_class("mirror")(
-            block, self.pdk, NoParameters(), requirements=NoRequirements()
-        )
         readings = self.directory / "mirror_readings.binpb"
-        readings.write_bytes(
-            local_pool.symmetry(
-                local_pool.Block.of(instance, "//t:grouped_mirror"),
-                extracted.read_text(),
-                Path(tempfile.mkdtemp(dir=self.directory)),
-                estimated=mismatch_estimates.load(self.pdk),
-            )
-        )
+        readings.write_bytes(_calibrated("mirror", self.pdk))
         circuit = self.directory / "mirror_circuit.binpb"
         circuit.write_bytes(block.package.SerializeToString())
         report = symmetry_program.report_of(self.pdk, circuit, readings)
@@ -1349,49 +1320,28 @@ ext2spice -o small.spice small
         self.assertGreater(worst.value, 0, summary)
         self.assertLess(abs(worst.value - worst.other_value), 100e-6, summary)
 
-    def _mirror_extracted(self, block: Block) -> Path:
-        """`block`, a `grouped_mirror`, drawn as `M2 M1 M2` and extracted
-        with its parasitics."""
-        gds = self._write(_cell(block, self.pdk, GROUPED), "mirror.gds")
-        return extraction_check.extract_parasitics(
-            self.magic, self.pdk, gds, self.directory / "pex", block.package
-        )
-
     def test_the_symmetry_test_at_the_specs_operating_point(self) -> None:
         """The symmetry report's program and `check symmetry` as `ledare_block`
         runs them, with the block's spec and parameters: the calibration's
-        pool, planned, simulated and read by the Rust programs that the
-        block's actions run (ledare/signoff/local_pool.py), measures the
+        pool, planned, simulated and read by the pool rules that a block's
+        are (`<spec>_<pdk>_calibration`, check_mirror.py), measures the
         typical DC state that the spec declares, with a Monte Carlo of two
         units, without what the block lists, but with what the spec declares
         of its DC state; and the test passes if the groups' drops fall short
         exactly as `--known` lists them, and its opt-out is `--unchecked`'s,
         as the spec declares a DC state or none."""
         block = grouped_mirror(NoParameters(), self.pdk)
-        extracted = self._mirror_extracted(block)
         circuit = self.directory / "circuit.binpb"
         outputs = self.directory / "outputs"
         outputs.mkdir()
         measured = self.directory / "symmetry_report.binpb"
         readings = self.directory / "symmetry_readings.binpb"
-        # Each spec's readings, planned and simulated once.
-        read: dict[str, bytes] = {}
 
         def symmetry(
             spec: str, *listed: str
         ) -> tuple[int, str, reports_pb2.SymmetryReport]:
             circuit.write_bytes(block.package.SerializeToString())
-            if spec not in read:
-                instance = fixture_specs.spec_class(spec)(
-                    block, self.pdk, NoParameters(), requirements=NoRequirements()
-                )
-                read[spec] = local_pool.symmetry(
-                    local_pool.Block.of(instance, "//t:grouped_mirror"),
-                    extracted.read_text(),
-                    Path(tempfile.mkdtemp(dir=self.directory)),
-                    estimated=mismatch_estimates.load(self.pdk),
-                )
-            readings.write_bytes(read[spec])
+            readings.write_bytes(_calibrated(spec, self.pdk))
             # The action's program, on the action's files.
             measured.write_bytes(
                 symmetry_program.report_of(
