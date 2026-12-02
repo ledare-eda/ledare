@@ -193,9 +193,10 @@ class Tech:
         one above diffusion and poly ("li" or "m1"): each layer that a cut
         joins from above, and each metal (`LayoutRules.metals`) that one
         joins from below, as ``m1`` is where no cut reaches it from below
-        it. Not diffusion, taps or poly, nor a MIM capacitor's top plate,
-        which only a cut's ``below`` names and which is no metal (`wires`
-        adds it)."""
+        it, in the chain that the cuts make of them, each joined to the next
+        one up. Not diffusion, taps or poly, nor a MIM capacitor's top plate
+        or a resistor's head, which only a cut's ``below`` names, which are
+        no metals and which their devices draw (`wires` adds the plate)."""
         return tuple(self._core.conductors())
 
     def is_cut(self, layer: str) -> bool:
@@ -204,11 +205,11 @@ class Tech:
     @functools.cached_property
     def wires(self) -> tuple[str, ...]:
         """The conductors that the electromigration check's network makes
-        wires of, which carry current along them: every conductor that cuts
-        join but diffusion, taps and poly (the crate `tech`'s `NODE_LAYERS`),
-        bottom up, then
-        those that only a cut's `below` names, such as the top plate of MIM
-        capacitors."""
+        wires of, which carry current along them: every conductor
+        (`conductors`), bottom up, then the other layers that a cut joins
+        from below but diffusion, taps and poly (the crate `tech`'s
+        `NODE_LAYERS`), which are no conductors, such as the top plate of
+        MIM capacitors."""
         return tuple(self._core.wires())
 
     def tap_distance(

@@ -68,8 +68,10 @@ def via(
     centers: Mapping[str, tuple[int, int]] | None = None,
 ) -> list[Shape]:
     """A stack of cuts at (x, y) from conductor `bottom` up to `top`, with a
-    pad on every conductor from `bottom` to `top`. If `bottom` is diffusion
-    or poly, it has no pad: the caller draws it. Each cut is single, but
+    pad on every conductor from `bottom` to `top`. If `bottom` is no
+    conductor (`Tech.conductors`), as diffusion, a tap, poly, a MIM
+    capacitor's top plate or a resistor's head, it has no pad: the caller
+    draws it, as the layer's device does. Each cut is single, but
     for those that `regions` gives, by the cut's name, a region about
     (x, y) that its pads may fill on both its layers: there it is the
     largest array (`cuts`) whose pads, enclosing it as the rules require
