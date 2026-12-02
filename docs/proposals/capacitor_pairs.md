@@ -27,11 +27,11 @@ stacking now keeps a passive row's rules from the rows beyond its neighbour
 (`beyond_passives`), so the bare frame draws through DRC and LVS on both PDKs
 with no gap stated: its bottom plates 1.2 µm apart under one
 `exclude_fill(c1, c2)`, which draws the stated box over both rows and the rail,
-and its `ndmy` 20 µm apart on gf180mcuD without it. Step 1b
-is built: the declarations' row images, which `stick_declarations` writes, the
-pairs check's pictured pairs, plates and the transistor rows' allowance keyed to
-rows with an axis of their own, and the placement's mirror check, with the
-decisions and docs that the table below marks 1b. What differed from the design:
+and its `ndmy` 20 µm apart on gf180mcuD without it. Step 1b is built: the declarations' row images, which `stick_declarations`
+writes, the pairs check's pictured pairs, plates and the transistor rows'
+allowance keyed to rows with an axis of their own, and the placement's mirror
+check, with the decisions and docs that the table below marks 1b. What differed
+from the design:
 
 - A `half_turn` with any written `about` writes no row images, as the text can't
   say that it turns about the frame's axis.
@@ -54,20 +54,25 @@ statement takes its centre from the two capacitors' terminals, on which the
 straps' joins stand, pairs the straps' other joins and keeps the gaps to a tie
 alike (the expansion's `capacitor_pair_*` fixtures); and on gf180mcuD `finish`
 refuses two rows of a capacitor across a rail, or across rows lower than 20 µm,
-for their fill exclusions, which one `exclude_fill` over the two rows merges
-(step 1a). They showed two more things. The rows keep a capacitor's plate space
-from neighbouring rows alone, like its fill exclusion's, so across a tie two
-bottom plates stood under sky130A's capm.2b, a defect of the stacking's, which a
-change of its own fixes; the fixture states the gaps until it lands. And in two
-frames the fill isn't mirrored top to bottom ([Risks](#risks)): on sky130A the
-two outputs couple to vss 3.757 and 3.901 fF with the fill and 3.9002 fF each
-without it. Building them showed a limit of the lowering's beside this proposal:
-two rows of transistors whose sources a rail between them takes from both sides
-are refused, as no proof separates the two straps at one x; the fixtures give
-each row a rail of its own. Step 2 isn't built. The code was read at
-main `71196c897`; no build was run and nothing was prototyped for the other
-steps, so what they cost is an estimate from reading. What is marked *reported*
-is that project's own run, not repeated here.
+for their fill exclusions, unless one `exclude_fill` names both. The two-frame
+shape, `c1`, `tie`, `c2` under one `exclude_fill` beside the transistors' frame,
+aligned at their ties, passes DRC, LVS, the symmetry test and its capacitors'
+`minimal_match`, their nearest plates 2.78 µm apart on gf180mcuD, on both PDKs;
+the one-frame shape passes on both, with stated gaps on gf180mcuD, whose
+exclusions no `exclude_fill` over the transistors' rows should merge. The
+fixtures showed two more things. The rows keep a capacitor's plate space from
+neighbouring rows alone, like its fill exclusion's, so across a tie two bottom
+plates stood under sky130A's capm.2b, a defect of the stacking's, which a change
+of its own fixes; the fixture states the gaps until it lands. And in two frames
+the fill isn't mirrored top to bottom ([Risks](#risks)): without the
+`exclude_fill`, the two outputs coupled to vss 3.757 and 3.901 fF on sky130A,
+and 3.9002 fF each with no fill. Building them showed a limit of the lowering's
+beside this proposal: two rows of transistors whose sources a rail between them
+takes from both sides are refused, as no proof separates the two straps at one
+x; the fixtures give each row a rail of its own. Step 2 isn't built. The code
+was read at main `71196c897`; no build was run and nothing was prototyped for
+the other steps, so what they cost is an estimate from reading. What is marked
+*reported* is that project's own run, not repeated here.
 
 ## What
 

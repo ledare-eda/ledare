@@ -7,7 +7,9 @@ draws on: its two frames' axes, the middles of the transistors' tie,
 aligns, stand at one height, and each frame's rows stand mirrored about its
 own, `rail_u`'s rail and `rail_l`'s about `ground`'s, and C1's and C2's top
 plates' terminals about `tie`'s: so that two frames that are no images of
-one axis fail here, not in the extraction's symmetry test.
+one axis fail here, not in the extraction's symmetry test. And the two top
+plates stand within 20 um, the lowest matching level's proximity, which
+their one `exclude_fill` lets them: their terminals', over the plates, do.
 
     axes_test <the rlocations of beside_<pdk>_lowered, for each process>
 """
@@ -22,7 +24,7 @@ from python.runfiles import runfiles
 
 from ledare.layout.rows.placed_pb2 import Rows
 
-_PDKS = ("sky130A",)
+_PDKS = ("gf180mcuD", "sky130A")
 
 
 def _rows(pdk: str) -> Rows:
@@ -65,6 +67,8 @@ class AxesTest(unittest.TestCase):
                 self.assertLess(2 * lower[1], ground)
                 self.assertGreater(2 * c1[0], tie)
                 self.assertLess(2 * c2[1], tie)
+                # The top plates enclose their terminals, so stand nearer.
+                self.assertLess(c1[0] - c2[1], 20_000)
 
 
 if __name__ == "__main__":

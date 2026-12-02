@@ -900,6 +900,7 @@ frame(
     ],
     symmetry = [mirror_y(nets = schematic())],
 )
+exclude_fill(c1, c2, why = "the pair of capacitors, kept from the fill alike")
 ```
 
 - The placement holds the two rows to be mirror images as drawn, comparing their
@@ -1324,11 +1325,13 @@ placed = place_rows([first, second, compensation], align = "top")
   and the alignment at the frames' tops or bottoms put it, as in a fixture of
   Ledare's 1.76 µm from its transistors' frame's, whose gate and drain wires
   then coupled 0.176 and 0.205 fF, which the symmetry test refuses. The fill is
-  mirrored top to bottom in a layout of one frame alone, which keeps the fill
-  off neither frame's pair: state an `exclude_fill` over the two rows of a
-  capacitor. The wires between the frames are judged by the symmetry test alone,
-  so write them as images, each frame's half of a wire under its frame's
-  statement.
+  mirrored top to bottom in a layout of one frame alone, so in frames side by
+  side state one `exclude_fill` over the two rows of a capacitor, which keeps
+  the fill off both alike and, on gf180mcuD, merges their fill exclusions across
+  the tie: without it, the same fixture's outputs coupled to ground 3.757 and
+  3.901 fF on sky130A, and with it it passes the symmetry test on both PDKs. The
+  wires between the frames are judged by the symmetry test alone, so write them
+  as images, each frame's half of a wire under its frame's statement.
 
 ### What the placed rows give
 

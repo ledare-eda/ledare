@@ -3265,57 +3265,6 @@ fn exclude_fill_takes_passive_rows_and_cells_together_and_round_trips_tools() {
     facts.nets.insert("mid".into());
 
     let text = "\
-
-/// The pair's facts with a MIM capacitor on each drain to vss, C1 on outn
-/// and C2 on outp, the pairs' nets each other's images.
-fn capped_facts() -> Facts {
-    let mut facts = pair_facts();
-    let cap = |a: &str| Device {
-        kind: DeviceKind::Capacitor,
-        terminals: [("a", a), ("b", "vss")]
-            .map(|(t, n)| (t.to_string(), n.to_string()))
-            .into(),
-    };
-    facts.devices.insert("C1".to_string(), cap("outn"));
-    facts.devices.insert("C2".to_string(), cap("outp"));
-    facts.images = [
-        ("outn", "outp"),
-        ("outp", "outn"),
-        ("inp", "inn"),
-        ("inn", "inp"),
-    ]
-    .map(|(a, b)| (a.to_string(), b.to_string()))
-    .into();
-    facts
-}
-
-/// A subcell, holding a row with a `|` between two rows of a capacitor,
-/// under `symmetry`, which its block calls alone.
-fn capped_subcell(symmetry: &str) -> String {
-    format!(
-        "def half():
-    return layout(
-        frames = [
-            frame(
-                columns = [
-                    left_end(c1, row_m, low, c2),
-                    right_end(c1, row_m, low, c2),
-                ],
-                rows = [
-                    c1 := capacitors(\"C1\", contacts = \"right\"),
-                    row_m := row(
-                        \"M1 | M2\",
-                        below = [t := track(wire(\"tail\", contacts(row_m, \"tail\")))],
-                        sd = \"up\",
-                    ),
-                    low := rail(\"vss\", pin = True),
-                    c2 := capacitors(\"C2\", contacts = \"right\"),
-                ],
-{symmetry}            ),
-        ],
-    )
-
-
 layout(
     frames = [
         frame(
@@ -3423,7 +3372,63 @@ layout(
             .map(|d| d.message.as_str())
             .collect::<Vec<_>>(),
         ["`cap` is excluded from the fill twice: name each row once, in one `exclude_fill`"]
+    );
+}
 
+/// The pair's facts with a MIM capacitor on each drain to vss, C1 on outn
+/// and C2 on outp, the pairs' nets each other's images.
+fn capped_facts() -> Facts {
+    let mut facts = pair_facts();
+    let cap = |a: &str| Device {
+        kind: DeviceKind::Capacitor,
+        terminals: [("a", a), ("b", "vss")]
+            .map(|(t, n)| (t.to_string(), n.to_string()))
+            .into(),
+    };
+    facts.devices.insert("C1".to_string(), cap("outn"));
+    facts.devices.insert("C2".to_string(), cap("outp"));
+    facts.images = [
+        ("outn", "outp"),
+        ("outp", "outn"),
+        ("inp", "inn"),
+        ("inn", "inp"),
+    ]
+    .map(|(a, b)| (a.to_string(), b.to_string()))
+    .into();
+    facts
+}
+
+/// A subcell, holding a row with a `|` between two rows of a capacitor,
+/// under `symmetry`, which its block calls alone.
+fn capped_subcell(symmetry: &str) -> String {
+    format!(
+        "def half():
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(c1, row_m, low, c2),
+                    right_end(c1, row_m, low, c2),
+                ],
+                rows = [
+                    c1 := capacitors(\"C1\", contacts = \"right\"),
+                    row_m := row(
+                        \"M1 | M2\",
+                        below = [t := track(wire(\"tail\", contacts(row_m, \"tail\")))],
+                        sd = \"up\",
+                    ),
+                    low := rail(\"vss\", pin = True),
+                    c2 := capacitors(\"C2\", contacts = \"right\"),
+                ],
+{symmetry}            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
                 left_end(s),
                 right_end(s),
             ],

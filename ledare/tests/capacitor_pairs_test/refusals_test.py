@@ -14,10 +14,10 @@ test's process as a tool draws a diagram (diagram_drawer.py,
 
 and, on gf180mcuD, two pictured rows of a capacitor whose bottom plates'
 fill exclusions stand under their space, 20 um, which no `exclude_fill`
-merges, as Stick's takes no passive row before proposals/capacitor_pairs.md's
-step 1a: beside.stk, across its tie, and one_frame.stk without the gaps
-that it states there, across the transistors' rows, each refused by
-`finish` with the fill exclusions' words.
+merges: beside.stk without its `exclude_fill`, across its tie, and
+one_frame.stk without the gaps that it states there, across the
+transistors' rows, each refused by `finish` with the fill exclusions'
+words.
 
     refusals_test --diagram=<rlocation> --unpaired=<rlocation>
         --one-frame=<rlocation>
@@ -132,7 +132,14 @@ class RefusalsTest(unittest.TestCase):
         spread = 'spread = {"gf180mcuD": 5000, "sky130A": 0}[pdk()]'
         self.assertIn(spread, text)
         near = _copy(text.replace(spread, spread.replace("5000", "0")), "one_frame.stk")
-        for path in (_Files.beside, near):
+        beside = _Files.beside.read_text()
+        statement = (
+            '        exclude_fill(c1, c2, why = "the pair of capacitors, kept from the '
+            'fill alike"),\n'
+        )
+        self.assertIn(statement, beside)
+        unexcluded = _copy(beside.replace(statement, ""), "beside.stk")
+        for path in (unexcluded, near):
             with self.subTest(diagram=path.name):
                 words = _refusal(path, "gf180mcuD")
                 self.assertIn(

@@ -16,6 +16,7 @@ unchecked {
 guideline_decline {
   check: "butted_taps"
   pdk: "gf180mcuD"
+  target: "beside"
   target: "one_frame"
   why: "each stands alone in its row with a source at each end, where the "
        "rows could butt a tap; the pair's sources are tied to their body by "
@@ -23,20 +24,4 @@ guideline_decline {
        "draws them"
   item { name: "M1" }
   item { name: "M2" }
-}
-
-known_violation {
-  check: "symmetry"
-  pdk: "sky130A"
-  target: "beside"
-  why: "the fill: two frames side by side, each its own mirror image top to "
-       "bottom as drawn, their axes at one height (axes_test.py), but the "
-       "fill is mirrored top to bottom in a layout of one frame alone, and "
-       "sky130A states no fill exclusion over a capacitor; extracted without "
-       "its fill, the cell's outputs couple to vss 3.9002 fF each, where with "
-       "it outn's is 3.757 and outp's 3.901 fF (the review of PR #59); an "
-       "`exclude_fill` over the two rows of a capacitor, which Stick takes "
-       "from proposals/capacitor_pairs.md's step 1a, is to keep the fill off "
-       "them"
-  item { name: "capacitance between outn and vss" }
 }

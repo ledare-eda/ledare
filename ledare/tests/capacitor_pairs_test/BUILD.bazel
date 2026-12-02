@@ -41,40 +41,43 @@ ledare_exceptions(
 )
 
 # The pair of capacitors in a frame of its own beside the pair of
-# transistors (beside.stk), each frame under its own `mirror_y`: the
-# capacitors' rows, C1 over a substrate tie over C2, pictured as each
-# other's images by their frame's statement, through DRC, LVS and the
-# symmetry test on sky130A. On gf180mcuD, `finish` refuses it, as the two
-# bottom plates' fill exclusions stand across the tie under their space,
-# 20 um, which only one `exclude_fill` over both rows would merge, and
-# Stick's takes no passive row yet (proposals/capacitor_pairs.md, step 1a;
-# refusals_test.py).
+# transistors (beside.stk), each frame under its own `mirror_y`, aligned at
+# their ties: the capacitors' rows, C1 over a substrate tie over C2,
+# pictured as each other's images by their frame's statement, under one
+# `exclude_fill`, through DRC, LVS, the symmetry test and the matching
+# check of the capacitors' `minimal_match` (matched.schi.star), its
+# proximity among it, on both PDKs. Its two frames' axes are held at one
+# height by axes_test.py.
 ledare_block(
     name = "beside",
     exceptions = ":pairs_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "beside.stk",
     layout_golden = "beside_layout_golden.txtpb",
-    parameters_files = {"sky130A": _PARAMETERS["sky130A"]},
+    parameters_files = _PARAMETERS,
     parameters_message = "ledare.tests.capacitor_pairs_test.PairsParameters",
-    schematic = "pairs.schi.star",
+    schematic = "matched.schi.star",
     deps = [":pairs_py_pb2"],
 )
 
-# The rows that `beside`'s layout action drew on, and its two frames' axes
-# at one height, each frame's rows mirrored about its own (axes_test.py).
-# Small: it reads one file.
-lowered(
-    name = "beside_sky130A_lowered",
-    layout = ":beside_sky130A_layout",
-)
+# The rows that `beside`'s layout action drew on, on each PDK, its two
+# frames' axes at one height, each frame's rows mirrored about its own, and
+# its capacitors' top plates within the proximity's 20 um (axes_test.py).
+# Small: it reads two files.
+[
+    lowered(
+        name = "beside_%s_lowered" % pdk,
+        layout = ":beside_%s_layout" % pdk,
+    )
+    for pdk in _PDKS
+]
 
 py_test(
     name = "axes_test",
     size = "small",
     srcs = ["axes_test.py"],
-    args = ["$(rlocationpaths :beside_sky130A_lowered)"],
-    data = [":beside_sky130A_lowered"],
+    args = ["$(rlocationpaths :beside_%s_lowered)" % pdk for pdk in _PDKS],
+    data = [":beside_%s_lowered" % pdk for pdk in _PDKS],
     python_version = PYTHON_VERSION,
     deps = [
         "//ledare/layout/rows:placed_py_pb2",
