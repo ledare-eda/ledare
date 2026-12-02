@@ -316,6 +316,33 @@ class IdentityTest(unittest.TestCase):
             [(child.field, child.generator) for child in found.generators[0].children],
         )
 
+    def test_the_order_of_a_records_children_doesnt_change_it(self) -> None:
+        """The loader keys a generator by its children sorted by field, so
+        its identity is the same bytes whatever order a table gives them in,
+        as the build's tables, which sort them, do."""
+        parent = _generator(
+            children={
+                "a": _generator(script="blocks/x/a.schi.star"),
+                "b": _generator(script="blocks/x/b.schi.star"),
+            }
+        )
+        reversed_parent = SchematicGenerator()
+        reversed_parent.CopyFrom(parent)
+        children = [
+            SchematicGenerator.Child(field=child.field, generator=child.generator)
+            for child in reversed_parent.generators[0].children
+        ]
+        del reversed_parent.generators[0].children[:]
+        reversed_parent.generators[0].children.extend(reversed(children))
+        self.assertNotEqual(
+            [child.field for child in parent.generators[0].children],
+            [child.field for child in reversed_parent.generators[0].children],
+        )
+        self.assertEqual(
+            identity(parent).SerializeToString(deterministic=True),
+            identity(reversed_parent).SerializeToString(deterministic=True),
+        )
+
     def test_its_program_writes_it(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)

@@ -249,7 +249,9 @@ def identity(message: SchematicGenerator) -> GeneratorIdentity:
     local: list[int] = [0] * len(table)
     for index in reversed(range(len(table))):
         record = table[index]
-        children = _children(table, index, local, "the generator file")
+        # By field, as the loader keys a generator, whatever order the
+        # table gives them in.
+        children = tuple(sorted(_children(table, index, local, "the generator file")))
         content = (
             record.package,
             record.script,

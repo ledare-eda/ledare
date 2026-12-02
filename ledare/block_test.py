@@ -110,16 +110,27 @@ class DescriptionPathTest(unittest.TestCase):
         )
 
     def test_an_explicit_main_repository_is_the_main_one_from_anywhere(self) -> None:
-        """`@@//` and `@//` are the main repository's from any repository's
-        code, as Bazel resolves them, never the caller's: a description of
-        one name in the caller's repository doesn't win."""
-        for label in ("@@//blocks/ota:ota", "@//blocks/ota:ota", "@@//blocks/ota"):
+        """`@@//` is the main repository's from any repository's code, as
+        Bazel resolves it, never the caller's: a description of one name in
+        the caller's repository doesn't win."""
+        for label in ("@@//blocks/ota:ota", "@@//blocks/ota"):
             for repository in ("", "ledare+"):
                 with self.subTest(label=label, repository=repository):
                     self.assertEqual(
                         "_main/blocks/ota/ota_description.binpb",
                         block.description_path(label, repository),
                     )
+
+    def test_the_empty_apparent_name_is_the_main_repositorys_own(self) -> None:
+        """`@//` is the main repository from its own code, and from another
+        repository's is refused, as Bazel sees no repository of the empty
+        name there."""
+        self.assertEqual(
+            "_main/blocks/ota/ota_description.binpb",
+            block.description_path("@//blocks/ota:ota", ""),
+        )
+        with self.assertRaisesRegex(ValueError, "@@//blocks/ota:ota"):
+            block.description_path("@//blocks/ota:ota", "ledare+")
         self.assertEqual(
             "ledare+/pkg/name_description.binpb",
             block.description_path("@@ledare+//pkg:name", "other+"),

@@ -266,12 +266,13 @@ def description_path(label: str, repository: str = "") -> str:
     """The path in the runfiles of the description of the block or variant
     `label`, "//blocks/ota:ota", "//blocks/ota", "@repo//pkg:name" or
     "@@<canonical>//pkg:name": its `<name>_description.binpb`, which
-    `:<name>_description` carries. `@@//` and `@//` are the main
-    repository's, `_main` in the runfiles, from any repository, as Bazel
-    resolves them; `//` is `repository`'s, the canonical name of the
-    label's writer's repository, "" for the main repository; `@repo` stays
-    its apparent name, which the writer's repository's mapping resolves
-    (`load`)."""
+    `:<name>_description` carries. `@@//` is the main repository's, `_main`
+    in the runfiles, from any repository, as Bazel resolves it; `@//` is the
+    main repository's from its own code alone, and refused from another
+    repository's, where Bazel sees no repository of the empty name; `//` is
+    `repository`'s, the canonical name of the label's writer's repository,
+    "" for the main repository; `@repo` stays its apparent name, which the
+    writer's repository's mapping resolves (`load`)."""
     written, separator, rest = label.partition("//")
     if not separator or not rest:
         raise ValueError(
@@ -283,6 +284,12 @@ def description_path(label: str, repository: str = "") -> str:
         name = package.rpartition("/")[2]
     if not name:
         raise ValueError(f"{label!r} names no target")
+    if written == "@" and repository:
+        raise ValueError(
+            f"{label!r} names the repository of the empty name, which the code "
+            f"of {repository} sees none of: the main repository is "
+            f'"@@//{rest}"'
+        )
     if written in ("@", "@@"):
         found = "_main"
     elif written:
