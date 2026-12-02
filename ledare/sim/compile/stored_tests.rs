@@ -4,7 +4,7 @@
 //! stored.rs's tests: what ngspice stores of a transient read from a later
 //! time, and where it stores it whole.
 
-use crate::stored::{Stored, sets_output, stored};
+use crate::stored::{Stored, keeps_storing, stored};
 
 /// `stored` in a session whose startup file sets nothing that it reads.
 fn plain(step_s: f64, stop_s: f64, max_step_s: Option<f64>, read_from_s: f64) -> Stored {
@@ -98,18 +98,37 @@ fn a_transient_is_stored_whole_where_its_reading_isnt_sure() {
     assert_eq!(plain(1e-12, 1e260, Some(5e-12), 1e259), whole(Some(5e-12)));
 }
 
-/// A startup line that names `interp` or `nostepsizelimit`, in any case,
-/// stores every transient whole, as either changes what ngspice stores of
-/// one stored from a later time.
+/// A transient is stored from before its reading under startup lines that
+/// set `ngbehavior` alone, as the pinned PDKs' do, and whole under any other
+/// line: one that sets a variable that changes what ngspice stores of it,
+/// in any spelling by which ngspice reads its name, and one that Ledare
+/// doesn't read.
 #[test]
-fn a_startup_line_of_interp_or_nostepsizelimit_stores_it_whole() {
+fn a_startup_line_but_ngbehavior_stores_it_whole() {
+    for line in ["set ngbehavior=hsa", "set ngbehavior=kipsa2"] {
+        assert!(keeps_storing(line), "{line}");
+    }
+    assert!(
+        stored(10e-12, 20e-9, None, Some(10e-9), &[])
+            .from_s
+            .is_some()
+    );
     for line in [
         "set interp",
+        "set int\\erp",
         "set nostepsizelimit",
+        "set nostep\\sizelimit",
         "SET NoStepSizeLimit",
-        "set interp=1",
+        "set autostop",
+        "set ngbehavior=hsa; set autostop",
+        "set ngbehavior=hsa ",
+        "set ngbehavior=",
+        "set  ngbehavior=hsa",
+        "SET NGBEHAVIOR=HSA",
+        "set ngbehavior = hsa",
+        "source other.spiceinit",
     ] {
-        assert!(sets_output(line), "{line}");
+        assert!(!keeps_storing(line), "{line}");
         let spiceinit = ["set ngbehavior=hsa".to_string(), line.to_string()];
         assert_eq!(
             stored(1e-12, 20e-9, Some(5e-12), Some(10e-9), &spiceinit),
@@ -122,5 +141,4 @@ fn a_startup_line_of_interp_or_nostepsizelimit_stores_it_whole() {
             "{line}"
         );
     }
-    assert!(!sets_output("set ngbehavior=hsa"));
 }

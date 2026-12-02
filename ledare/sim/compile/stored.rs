@@ -18,13 +18,19 @@ pub const READ_ERROR: f64 = 1e-12;
 /// reading can be off by orders, or 0.
 pub const READ_RANGE: std::ops::RangeInclusive<f64> = 1e-250..=1e250;
 
-/// The ngspice variables, of which a startup line that names either stores
-/// the whole transient: `interp`, which writes a transient at its steps'
-/// multiples from the time from which it stores rather than at its
-/// accepted points (outitf.c), and `nostepsizelimit`, which makes the
-/// default greatest step a fiftieth of the stored span (traninit.c). A
-/// PDK's model files set neither (ledare/pdk/models.py refuses them).
-pub const OUTPUT_VARIABLES: [&str; 2] = ["interp", "nostepsizelimit"];
+/// The ngspice variable that a startup line may set, its value a word of
+/// lower-case letters, under which a transient read from a later time is
+/// stored from before it: `ngbehavior`, the compatibility in which ngspice
+/// reads a deck, which the pinned PDKs set and which changes neither its
+/// steps nor what it stores. Any other line stores every transient whole,
+/// as a variable can change what ngspice stores of one stored from a later
+/// time: `interp` writes it at multiples of its step from there (outitf.c),
+/// `nostepsizelimit` makes its default greatest step a fiftieth of the
+/// stored span (traninit.c), and `autostop` with a measurement can end it
+/// before it stores a point; and ngspice reads a name through escapes
+/// (`nostep\sizelimit`) and commands that Ledare doesn't read. A PDK's
+/// model files set no option but those that ledare/pdk/models.py allows.
+pub const STARTUP_VARIABLE: &str = "ngbehavior";
 
 /// What of a transient ngspice stores: from when, ngspice's tstart, and the
 /// greatest step that the transient then states, in seconds.
@@ -34,12 +40,20 @@ pub struct Stored {
     pub max_step_s: Option<f64>,
 }
 
-/// Whether `line`, a line of a session's startup file, names an
-/// `OUTPUT_VARIABLES` variable, in any case: a conservative reading, under
-/// which a line that only mentions one stores the whole transient.
-pub fn sets_output(line: &str) -> bool {
-    let lower = line.to_lowercase();
-    OUTPUT_VARIABLES.iter().any(|name| lower.contains(name))
+/// Whether `line`, a line of a session's startup file, is one under which
+/// a transient read from a later time is stored from before it: `set
+/// ngbehavior=<word>`, as it stands, its word of lower-case letters and
+/// digits (`STARTUP_VARIABLE`).
+pub fn keeps_storing(line: &str) -> bool {
+    line.strip_prefix("set ")
+        .and_then(|rest| rest.strip_prefix(STARTUP_VARIABLE))
+        .and_then(|rest| rest.strip_prefix('='))
+        .is_some_and(|word| {
+            !word.is_empty()
+                && word
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        })
 }
 
 /// What ngspice stores of a transient of steps of `step_s`, stopping at
@@ -64,7 +78,8 @@ pub fn sets_output(line: &str) -> bool {
 /// computes of its reading of the stop and no written number is sure to
 /// read back as, ngspice stores the whole transient, as it does where the
 /// margin doesn't hold, where a stated greatest step isn't above 0, and
-/// where `spiceinit` names an `OUTPUT_VARIABLES` variable.
+/// where a line of `spiceinit` isn't one that it knows to keep what ngspice
+/// stores (`keeps_storing`).
 pub fn stored(
     step_s: f64,
     stop_s: f64,
@@ -79,7 +94,7 @@ pub fn stored(
     let Some(start_s) = read_from_s else {
         return whole;
     };
-    if spiceinit.iter().any(|line| sets_output(line)) {
+    if !spiceinit.iter().all(|line| keeps_storing(line)) {
         return whole;
     }
     let read = |x: f64| READ_RANGE.contains(&x);

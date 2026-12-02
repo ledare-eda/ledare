@@ -309,8 +309,8 @@ fn analysis_commands_plot_prefixes_converged_and_shares() {
 
     // A transient read from a later time is stored from two greatest steps
     // before it, written as tstart; without a greatest step, from two steps
-    // before it, stating the step; under a startup line that names `interp`
-    // or `nostepsizelimit`, whole, as its line was.
+    // before it, stating the step; under a startup line but `set
+    // ngbehavior=<word>`, whole, as its line was.
     let read = |max_step_s, read_from_s| Analysis::Tran {
         step_s: 0.01,
         stop_s: 1.0,
@@ -329,7 +329,7 @@ fn analysis_commands_plot_prefixes_converged_and_shares() {
     );
     assert_eq!(read(None, None).command(), tran);
     assert_eq!(read(Some(0.125), None).command(), format!("{tran} 0 0.125"));
-    for line in ["set interp", "SET NoStepSizeLimit"] {
+    for line in ["set interp", "SET NoStepSizeLimit", "set autostop"] {
         let spiceinit = ["set ngbehavior=hsa".to_string(), line.to_string()];
         assert_eq!(
             read(Some(0.125), Some(0.75)).command_under(&spiceinit),
@@ -637,8 +637,8 @@ fn section_files_corners_passives_diodes_and_soacheck() {
         );
     }
     // A transient read from a later time is stored from before it under the
-    // PDK's startup lines, and whole, its line as before, where they name
-    // `interp` or `nostepsizelimit`.
+    // PDK's startup lines, and whole, its line as before, under a line but
+    // `set ngbehavior=<word>`.
     let read = [Analysis::Tran {
         step_s: 1e-9,
         stop_s: 1e-6,
@@ -663,7 +663,12 @@ fn section_files_corners_passives_diodes_and_soacheck() {
         .deck
     };
     assert!(deck_of(&gf, &mut cache).contains("\ntran 1e-09 1e-06 4.979999999999999e-07 1e-09\n"));
-    for line in ["set interp", "set NOSTEPSIZELIMIT"] {
+    for line in [
+        "set interp",
+        "set NOSTEPSIZELIMIT",
+        "set nostep\\sizelimit",
+        "set autostop",
+    ] {
         let mut stores_whole = gf.clone();
         stores_whole
             .simulation

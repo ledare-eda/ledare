@@ -83,15 +83,29 @@ class CopyTest(unittest.TestCase):
         with self.assertRaisesRegex(SectionError, "doesn't know: .libsave"):
             copy(self.root, "pdk", self.output)
 
-    def test_an_option_of_interp_or_nostepsizelimit_is_an_error(self) -> None:
-        """Either changes what ngspice stores of a transient stored from a
-        later time; another option, as the pinned PDKs' scale, is copied."""
-        for card in (".option interp", ".OPTIONS NoStepSizeLimit", ".opt interp=1"):
+    def test_an_option_but_those_that_it_knows_is_an_error(self) -> None:
+        """An option that can change what ngspice stores of a transient
+        stored from a later time, in any spelling by which ngspice reads its
+        name, an option in a form that Ledare doesn't read, and a
+        measurement are errors; the pinned PDKs' scale, as they write it, and
+        wnflag are copied."""
+        for card, refusal in (
+            (".option interp", "sets interp"),
+            (".OPTIONS NoStepSizeLimit", "sets nostepsizelimit"),
+            (".option scale=1u autostop", "sets autostop"),
+            (".option trtol=7", "sets trtol"),
+            (".option nostep\\sizelimit", "isn't a card of options"),
+            (".opt interp=1", "isn't a card of options"),
+            (".option scale=1u, interp", "isn't a card of options"),
+            (".meas tran t trig v(a) val=1 rise=1 targ v(a) val=2 rise=1", "measures"),
+        ):
             with self.subTest(card=card):
                 (self.spice / "a.spice").write_text(f"{card}\n")
-                with self.assertRaisesRegex(ModelsError, "a.spice: .* names "):
+                with self.assertRaisesRegex(ModelsError, f"a.spice: .*{refusal}"):
                     copy(self.root, "pdk", self.output)
-        (self.spice / "a.spice").write_text(".option scale=1.0u\n")
+        (self.spice / "a.spice").write_text(
+            ".option scale=1.0u\n.option scale = 1.0u\n"
+        )
         copy(self.root, "pdk", self.output)
 
     def test_the_copy_doesnt_depend_on_the_files_order(self) -> None:

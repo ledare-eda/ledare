@@ -942,13 +942,18 @@ margin. ngspice's default greatest step is the step, or a fiftieth of the stored
 span where that is less (traninit.c), so a transient stored from a later time
 states its greatest step: where the activity states none, the step, where the
 whole transient's default is the step by more than 1e-12, which ngspice reads as
-it reads the step, to the bit. Two of ngspice's variables change what it stores
-of such a transient: `interp`, which writes it at multiples of its step from
-tstart (outitf.c), and `nostepsizelimit`, which makes the default a fiftieth of
-the stored span. A startup line that names either stores every transient whole,
-and Ledare's copy of a PDK's models refuses an option card that names either
-(ledare/pdk/models.py), as the compiler sees the startup lines alone; the pinned
-PDKs' options are `scale`. Otherwise the transient is stored whole too, its line
+it reads the step, to the bit. ngspice's variables can change what it stores of
+such a transient: `interp` writes it at multiples of its step from tstart
+(outitf.c), `nostepsizelimit` makes the default a fiftieth of the stored span,
+and `autostop` with a measurement can end it before it stores a point; and
+ngspice reads a variable's name through escapes (`nostep\sizelimit`). So what
+may set one is held to what Ledare knows to change neither the steps nor what is
+stored, rather than refused by name: a transient is stored from a later time
+only where every startup line is `set ngbehavior=<word>`, as the pinned PDKs'
+are, and Ledare's copy of a PDK's models refuses an option card but of `scale`,
+the pinned PDKs' one option, and `wnflag`, BSIM4's binning by a finger's width,
+in plain words, and a measurement (ledare/pdk/models.py), as the compiler sees
+the startup lines alone. Otherwise the transient is stored whole too, its line
 as before: where the default may be the fiftieth, which ngspice computes of its
 reading of the stop and which no written number is sure in general to read back
 as, where the margin reaches 0, where a stated greatest step isn't above 0, or
@@ -963,18 +968,20 @@ API's `Tran` has no such field, so no spec pool's request changes. A decks test
 transient's tail, bit for bit, and a planner's test
 (`physics_a_stored_transient_reads_as_the_whole`, em_plan_tests.rs) holds the
 readers' periods and channels of the planned transient to the whole one's, where
-the stored span's own default greatest step would differ. *Rejected:* the
-planner deciding tstart and the greatest step (it doesn't see the startup lines,
-and a whole transient that it had given the step as its greatest step would
-differ from the one that it was under `nostepsizelimit`); storing from the
-period's start (the first stored point falls after it, which the readers
-refuse); one greatest step of margin (exact but for the rounding of ngspice's
-reading); a reader that takes the stored points as they come (the interpolation
-at the start then reads other points); thinning, resampling, ngspice's `interp`
-or single precision (each changes the readings); writing ngspice's default
-greatest step of a fiftieth as a number (it may read back other than ngspice
-computes it); the field on the measurement API's `Tran` (a spec's readers read
-whole transients, and every spec pool's requests would be open to change).
+the stored span's own default greatest step would differ. *Rejected:* refusing
+the variables that change what is stored by name (ngspice reads names through
+escapes, and a third, `autostop`, came to light after two); the planner deciding
+tstart and the greatest step (it doesn't see the startup lines, and a whole
+transient that it had given the step as its greatest step would differ from the
+one that it was under `nostepsizelimit`); storing from the period's start (the
+first stored point falls after it, which the readers refuse); one greatest step
+of margin (exact but for the rounding of ngspice's reading); a reader that takes
+the stored points as they come (the interpolation at the start then reads other
+points); thinning, resampling, ngspice's `interp` or single precision (each
+changes the readings); writing ngspice's default greatest step of a fiftieth as
+a number (it may read back other than ngspice computes it); the field on the
+measurement API's `Tran` (a spec's readers read whole transients, and every spec
+pool's requests would be open to change).
 
 **Probes walk the circuit.** A probe is the path to a net, `DUT.X1.mid`. It used
 to be split at dots, so a net named after a terminal (`DUT.M1.d`) became

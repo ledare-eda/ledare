@@ -736,7 +736,7 @@ The notes below say what each part of a spec states
   fiftieth of `stop` (ngspice's default greatest step, which the deck otherwise
   states as the step), where the two steps reach back to 0 or are within
   rounding of the period's start, where a time is outside 1e-250 to 1e250 s, and
-  where the PDK's startup lines name `interp` or `nostepsizelimit`. A logic
+  where a line of the PDK's startup file isn't `set ngbehavior=<word>`. A logic
   input, which a use drives from a gate, is driven in the activity by gates,
   `COPIES` copies of the gate that it drives, between the bench's ideal source
   and the input, a fixture's element `driver(dut())`, as the inverter's
