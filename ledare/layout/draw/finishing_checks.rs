@@ -318,6 +318,7 @@ impl Finishing<'_, '_> {
                 let shapes = spacing_shapes(&flat);
                 Ok(spacing::plate_problems(&self.inputs.tech, &shapes))
             }
+            "shared_plates" => self.shared_plates(),
             "wide_stubs" => {
                 let flat = self.flat()?;
                 let shapes = spacing_shapes(&flat);
@@ -763,6 +764,98 @@ impl Finishing<'_, '_> {
         ))
     }
 
+    /// What passes a PDK's cap on the top plate over one merged bottom
+    /// plate of MIM capacitors (`shared_plates::overloaded`), on the cell's
+    /// own shapes and the cells that it places, at any depth, where they
+    /// stand, as `Cell.flat` gives them, each its path and the name of the
+    /// cell that draws it: each piece of a capacitor's bottom plate's metal
+    /// that holds more top plate than its descriptor's limit
+    /// (`CapacitorLayout.shared_plate`). It first scans the cell's own
+    /// shapes and each placed tree's cells' shape lists, untransformed, for
+    /// a top plate's layer; where that scan finds none, it skips the
+    /// transformed walk of the placed hierarchy and the measure. Else it
+    /// walks the hierarchy once and keeps the shapes on the plates' layers
+    /// alone.
+    fn shared_plates(&self) -> Result<Vec<String>, Stop> {
+        let limits: Vec<shared_plates::Limit<'_>> = self
+            .inputs
+            .tech
+            .pdk()
+            .layout
+            .capacitors
+            .iter()
+            .filter_map(|c| {
+                c.shared_plate.as_option().map(|s| shared_plates::Limit {
+                    plate: c.plate.as_str(),
+                    bottom: c.bottom.as_str(),
+                    rule: s.rule.as_str(),
+                    area_nm2: s.top_plate_area_nm2,
+                })
+            })
+            .collect();
+        let tops: Vec<&str> = limits.iter().map(|l| l.plate).collect();
+        let drawn = self
+            .drawing
+            .cell
+            .shapes
+            .iter()
+            .any(|s| tops.contains(&s.layer.as_str()))
+            || self.placed.iter().any(|p| {
+                (0..p.tree.cells().len()).any(|at| {
+                    p.tree
+                        .geometry(at)
+                        .shapes
+                        .iter()
+                        .any(|s| tops.contains(&s.layer.as_str()))
+                })
+            });
+        if !drawn {
+            return Ok(Vec::new());
+        }
+        let read = |layer: &str| limits.iter().any(|l| l.plate == layer || l.bottom == layer);
+        // Each shape's path, its cell's name, its layer and its rectangle.
+        let mut found: Vec<(String, String, String, Rect)> = Vec::new();
+        for s in &self.drawing.cell.shapes {
+            if read(&s.layer) {
+                found.push((
+                    String::new(),
+                    String::new(),
+                    s.layer.clone(),
+                    cell_tree::rect(s.rect.as_option()),
+                ));
+            }
+        }
+        for p in &self.placed {
+            for item in p.tree.flat(0) {
+                let item = item.map_err(|_| self.overflow())?;
+                let message = item.message(p.tree);
+                if !read(&message.layer) {
+                    continue;
+                }
+                let rect = p
+                    .transform
+                    .checked_rect(&item.rect)
+                    .ok_or_else(|| self.overflow())?;
+                found.push((
+                    cells::within(&p.name, &item.path),
+                    p.tree.name(item.cell).to_string(),
+                    message.layer.clone(),
+                    rect,
+                ));
+            }
+        }
+        let shapes: Vec<shared_plates::Flat<'_>> = found
+            .iter()
+            .map(|(path, cell, layer, rect)| shared_plates::Flat {
+                path,
+                cell,
+                layer,
+                rect: *rect,
+            })
+            .collect();
+        Ok(shared_plates::overloaded(&shapes, &limits))
+    }
+
     /// The cell assembled with the subcells that it places (`_assembled`).
     pub(crate) fn assembled(&self) -> Result<Assembled<'_>, Stop> {
         let mut shapes: Vec<(String, Rect, String)> = self
@@ -926,34 +1019,17 @@ impl Finishing<'_, '_> {
             .iter()
             .map(String::as_str)
             .collect();
-        // Each MIM capacitor whose merged bottom plate a rule caps, its top
-        // plate's layer, its bottom plate's and the rule, whose bottom
-        // plate's metal stays held within a block that draws the capacitor.
-        let plates: Vec<fill_exclusion::Plate<'_>> = self
-            .inputs
-            .tech
-            .pdk()
-            .layout
-            .capacitors
-            .iter()
-            .filter_map(|c| {
-                c.shared_plate.as_option().map(|s| fill_exclusion::Plate {
-                    plate: c.plate.as_str(),
-                    bottom: c.bottom.as_str(),
-                    rule: s.rule.as_str(),
-                })
-            })
-            .collect();
-        let problems = fill_exclusion::over_reserved(&cell, &reserving, rings, &crossed, &plates)
-            .map_err(|o| match o {
-            fill_exclusion::Overflow::Negated => {
-                self.raised("OverflowError", "Python int too large to convert to C long")
-            }
-            fill_exclusion::Overflow::Grown => self.raised(
-                "OverflowError",
-                "a coordinate past the 64 bits that a Rect or a Transform holds",
-            ),
-        })?;
+        let problems = fill_exclusion::over_reserved(&cell, &reserving, rings, &crossed).map_err(
+            |o| match o {
+                fill_exclusion::Overflow::Negated => {
+                    self.raised("OverflowError", "Python int too large to convert to C long")
+                }
+                fill_exclusion::Overflow::Grown => self.raised(
+                    "OverflowError",
+                    "a coordinate past the 64 bits that a Rect or a Transform holds",
+                ),
+            },
+        )?;
         Ok(AssembledOverReserved { problems, boxes })
     }
 

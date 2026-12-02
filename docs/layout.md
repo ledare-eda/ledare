@@ -1663,13 +1663,15 @@ A parent's shape over a block on another layer that the block fills, its
 diffusion or its poly, or sky130A's li1, beyond the ring at its edge and its own
 shapes and pins, fails the parent's `finish`, which names both, as two blocks
 whose boxes overlap do; on `m1` to `m5` a short with the block's own shapes is
-the connection check's, and a space to them DRC's. But on a PDK whose rules cap
-the top plates on one merged bottom plate (GF180MCU's MIMTM.11; SKY130 has no
-such rule), within a block that draws a MIM capacitor, a parent's metal on the
-capacitor's bottom plate's layer stands only on the block's own shapes and pins
-there, beyond the ring, which `finish` checks too, as there it could join the
-plate to other metal into one plate, another capacitor's among it: land on such
-a block's pins from another layer, or join its plate beside it. The block's
+the connection check's, and a space to them DRC's. On a PDK whose rules cap the
+top plate over one merged bottom plate (GF180MCU's MIMTM.11, 10,000 µm² of
+FuseTop on one Metal4; SKY130 has no such rule), `finish` merges the capacitors'
+bottom plate's metal of the whole layout, the parent's and every placed block's,
+as the PDK's deck merges it, shapes that meet at a corner joined, and refuses a
+piece whose top plate passes the limit, naming the rule, the area against the
+limit and each block whose top plates the piece holds. So a parent may join
+blocks' bottom plates on their metal, through the blocks or around them, while
+the plates that it joins hold no more than the limit together. The block's
 results hold its whole fill and nothing that a parent draws over it.
 
 Where a parent's metal on `m1` to `m5` stands over a block, the block's fill in

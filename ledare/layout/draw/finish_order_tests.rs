@@ -13,7 +13,7 @@ use super::*;
 
 /// `finish`'s checks, in base's order, each with the facts that it runs on,
 /// in the order read; connectivity runs where no problem was found.
-const EXPECTED_CHECKS: [(&str, &[&str]); 33] = [
+const EXPECTED_CHECKS: [(&str, &[&str]); 34] = [
     ("owned", &[]),
     ("cells", &[]),
     ("excluded_areas", &[]),
@@ -33,6 +33,7 @@ const EXPECTED_CHECKS: [(&str, &[&str]); 33] = [
     ("blocks_fill", &[]),
     ("intervening", &["intervening"]),
     ("plates", &["no_straddle"]),
+    ("shared_plates", &["shared_plate"]),
     ("wide_stubs", &["wide_stubs"]),
     ("unfound_names", &[]),
     ("unreached", &["block"]),
@@ -72,7 +73,7 @@ const EXPECTED_RECORDS: [&str; 18] = [
 ];
 
 /// Every fact, as the expected checks name them.
-const EVERY_FACT: [Fact; 16] = [
+const EVERY_FACT: [Fact; 17] = [
     Fact::ForwardBiased,
     Fact::LatchupMark,
     Fact::SecondRing,
@@ -80,6 +81,7 @@ const EVERY_FACT: [Fact; 16] = [
     Fact::Relaxed,
     Fact::Intervening,
     Fact::NoStraddle,
+    Fact::SharedPlate,
     Fact::WideStubs,
     Fact::Block,
     Fact::Abutting,

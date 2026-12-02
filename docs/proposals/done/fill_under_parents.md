@@ -17,8 +17,11 @@ procedural layout, ...", the inverter's and the buffer's entries); the inverter
 and its variant `inverter_x3` gained their marks on `m3` and `m4`, and the
 buffer and the inverter were requalified (their READMEs). With no block exempt
 from the hold of a MIM capacitor's bottom plate's metal that step 2's review
-added (layout_library.md), the passives fixture's `two_rc`, `rc_and_r` and
-`crossed` run their ports' tracks on `m5` on gf180mcuD.
+added, the passives fixture's `two_rc`, `rc_and_r` and `crossed` then ran their
+ports' tracks on `m5` on gf180mcuD. That is history: an exact check of MIMTM.11
+on the merged bottom plates replaced the hold afterwards, and returned their
+tracks to `m4` (layout_library.md, "A layout's merged bottom plates hold no more
+top plate than its PDK's rule allows, ...").
 
 Proposed on 2026-12-01, from a design discussion with the user, whose decisions
 are recorded in [The user's decisions](#the-users-decisions).

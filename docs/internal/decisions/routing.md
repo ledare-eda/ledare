@@ -4945,49 +4945,49 @@ block's fill gives way to its metal in the parent's layout (layout_library.md,
 "A placed block's fill gives way to the metal that its placers draw over it,
 ..."), and `finish` no longer refuses a parent's shape there (decisions.md, "A
 block carries its own fill, and a parent routes over a block on `m1` to `m5`,
-..."), but on a MIM capacitor's bottom plate's metal within a block that draws
-it, off the block's own shapes and pins (layout_library.md, "A block carries its
-own fill, ..."). So the lowering reads every cell as it read a cell on a layer
-that the cell left open (proposals/done/fill_under_parents.md, step 2): the rows
-read every cell's own shapes on `m1` to `m5` and the cuts between them
-(rows/instances.rs's `object_layers`, which until step 3 added what a cell
-stated open); a row's bound stands for none of them ("A row of cells places the
-schematic's instances ..."); each of a cell's shapes there is an object of its
-layer and its net with its space (`Object.spaces`), standing too for the
-routing's layers that the decks can't tell from its own or ask more of
-(`Open::also`, "An order keeps a shape's wide-metal space ..."), and keeping
-less of its own net ("A cell's shape keeps from the routing of its own net what
-the decks ask whatever the nets, ..."); a row's own tracks take no order against
-the row's bound ("A wire or a strap lands on a row of cells' pins ..."); and a
-placed block's matched gates are held as a leaf's ("The lowering keeps other
-nets' routing off a placed block's matched gates, ..."). What held the routing
-off a cell's fill is gone: the cells' layers on the bound (`Object.cells`'
-layers, `RowCell.layers`), the proof's refusal over a cell's fill region
-(`proofs::reserved`, `By::Reserved` and `Unseparated.cell`), its candidates of
-the order completion and the drawing's check of it, the keep-off's exemption of
-a footprint over a filled cell (`Gate.filled`), and the expansion's refusal of a
-column that goes on from a short pin over a cell. The bound still gives its
-cells, each its instance and its box, a subcell's own box among them, which the
-layout view draws and the lowering doesn't read (`Object.cells`). On a layer
-that the PDK fills other than the metals, the diffusion and the poly, and
-sky130A's li, which the routing doesn't draw, the bound stands for the layer as
-before, and `finish` refuses a parent's shape over a block's fill there
-(`fill_exclusion::over_reserved`). A cell's MIM top plate, below the routing's
-metals, holds the routing off it through the proof's measure of the cells'
-shapes (`Object.crosses`), which steers nothing, as it did over a cell that left
-the plate's metals open; where its cuts share a routing cut's GDS layer, as
-sky130A's `capm_via` and via3, the bound stands for that cut and keeps its
-space. Measured on the probe that read every cell so (main `0a247d4fe`, the
-branch `t3/measure-open-cell-lowering`'s scratch/open_cells/RESULTS.md): the
-buffer and the DAC comparator drew byte for byte the same on both PDKs, the
-record of the lowering's choices aside, as their orders against a row's bound
-became orders against the cells' own shapes; the DAC comparator's lowering on
-gf180mcuD read 3,938 objects, 3,911 of its cells' metal, and took 0.66 s where
-it took 0.19, on sky130A 0.24 s where 0.16; and 13 of the 107 fixture layouts
-that place rows of cells moved, as a row's bound no longer stood for `m1` to
-`m5`, all passing DRC and LVS, and one was refused for want of a space of one
-net's (the next entry). As built, no block's drawn layout moved either, and 21
-drawings of the fixtures did, each passing DRC and LVS
+..."); a join of MIM capacitors' bottom plates there it measures against the
+PDK's cap on a merged plate, as it measures any (layout_library.md, "A layout's
+merged bottom plates hold no more top plate than its PDK's rule allows, ...").
+So the lowering reads every cell as it read a cell on a layer that the cell left
+open (proposals/done/fill_under_parents.md, step 2): the rows read every cell's
+own shapes on `m1` to `m5` and the cuts between them (rows/instances.rs's
+`object_layers`, which until step 3 added what a cell stated open); a row's
+bound stands for none of them ("A row of cells places the schematic's instances
+..."); each of a cell's shapes there is an object of its layer and its net with
+its space (`Object.spaces`), standing too for the routing's layers that the
+decks can't tell from its own or ask more of (`Open::also`, "An order keeps a
+shape's wide-metal space ..."), and keeping less of its own net ("A cell's shape
+keeps from the routing of its own net what the decks ask whatever the nets,
+..."); a row's own tracks take no order against the row's bound ("A wire or a
+strap lands on a row of cells' pins ..."); and a placed block's matched gates
+are held as a leaf's ("The lowering keeps other nets' routing off a placed
+block's matched gates, ..."). What held the routing off a cell's fill is gone:
+the cells' layers on the bound (`Object.cells`' layers, `RowCell.layers`), the
+proof's refusal over a cell's fill region (`proofs::reserved`, `By::Reserved`
+and `Unseparated.cell`), its candidates of the order completion and the
+drawing's check of it, the keep-off's exemption of a footprint over a filled
+cell (`Gate.filled`), and the expansion's refusal of a column that goes on from
+a short pin over a cell. The bound still gives its cells, each its instance and
+its box, a subcell's own box among them, which the layout view draws and the
+lowering doesn't read (`Object.cells`). On a layer that the PDK fills other than
+the metals, the diffusion and the poly, and sky130A's li, which the routing
+doesn't draw, the bound stands for the layer as before, and `finish` refuses a
+parent's shape over a block's fill there (`fill_exclusion::over_reserved`). A
+cell's MIM top plate, below the routing's metals, holds the routing off it
+through the proof's measure of the cells' shapes (`Object.crosses`), which
+steers nothing, as it did over a cell that left the plate's metals open; where
+its cuts share a routing cut's GDS layer, as sky130A's `capm_via` and via3, the
+bound stands for that cut and keeps its space. Measured on the probe that read
+every cell so (main `0a247d4fe`, the branch `t3/measure-open-cell-lowering`'s
+scratch/open_cells/RESULTS.md): the buffer and the DAC comparator drew byte for
+byte the same on both PDKs, the record of the lowering's choices aside, as their
+orders against a row's bound became orders against the cells' own shapes; the
+DAC comparator's lowering on gf180mcuD read 3,938 objects, 3,911 of its cells'
+metal, and took 0.66 s where it took 0.19, on sky130A 0.24 s where 0.16; and 13
+of the 107 fixture layouts that place rows of cells moved, as a row's bound no
+longer stood for `m1` to `m5`, all passing DRC and LVS, and one was refused for
+want of a space of one net's (the next entry). As built, no block's drawn layout
+moved either, and 21 drawings of the fixtures did, each passing DRC and LVS
 (proposals/done/fill_under_parents.md, Open questions 2, says which);
 `placing`'s track between its rows of cells no longer widens their gap on
 sky130A, where the cells' own `m2` leaves it room (placing_widened_test).

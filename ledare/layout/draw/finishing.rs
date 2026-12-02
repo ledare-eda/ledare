@@ -536,6 +536,7 @@ impl Finish for Finishing<'_, '_> {
                 .as_option()
                 .is_some_and(|r| !r.markers.is_empty()),
             Fact::NoStraddle => rules.capacitors.iter().any(|c| !c.no_straddle.is_empty()),
+            Fact::SharedPlate => rules.capacitors.iter().any(|c| c.shared_plate.is_set()),
             Fact::WideStubs => rules.layers.iter().any(|l| l.wide_stubs.to_i32() != 0),
             Fact::Block => self.part().is_none(),
             Fact::Abutting => !self.drawing.own.abutting.is_empty(),

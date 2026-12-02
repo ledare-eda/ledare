@@ -1881,6 +1881,72 @@ block, a smaller one can be part of an empty 20 µm square); splitting the NDMY
 of a capacitor larger than DE.3 allows (more code for capacitors of 30 pF and
 more, which no block has).
 
+**A layout's merged bottom plates hold no more top plate than its PDK's rule
+allows, which `finish` measures as the PDK's deck does.** Where the descriptor
+caps the top plate over one merged bottom plate (`CapacitorLayout.shared_plate`,
+the rule's name and its limit in nm²: gf180mcuD's MIMTM.11, at MIMTM.8b's 10,000
+µm² of FuseTop on one merged Metal4), `finish` takes the bottom plate's metal of
+the whole layout, the cell's own shapes and its placed cells' at any depth where
+they stand, merges it, and refuses each piece whose top plate passes the limit
+(layout/finish/shared_plates.rs, the step `shared_plates`, which runs where a
+descriptor states a limit). The refusal names the piece's layer and box, its top
+plate's area, the limit with its rule, and each instance's coverage of the
+piece, the cell's own too, which may overlap another's, so that a reader finds
+the blocks and capacitors that the piece joins; where one instance's coverage
+alone passes the limit, it asks for that top plate smaller or its bottom plate
+split, as keeping plates apart can't help. It measures as the PDK's mim_b.rb
+does: Metal4, drawn and dummy (46/0 and 46/4), merged; each polygon of it that
+touches FuseTop; and of each, FuseTop merged and cut to the polygon
+(`fusetop.and(polygon).area`), refused past 10,000 µm² (`> 10_000`), the limit
+itself allowed, as the deck's own fixture of MIMTM.11 holds. A probe of the deck
+through the DRC package's runner, on GDS written for it, flat and in placed
+cells (ten cases, a scratch script's on main `06d6f9063`, 2026-12-02), found
+MIMTM.11 on two 6,000 µm² top plates whose Metal4 overlapped, abutted, met at a
+corner alone, as KLayout merges a layer, or was joined by a strap of drawn or
+dummy Metal4; and none where it stood 1.2 µm apart, at 10,000 µm² exactly, where
+45 µm of each 60 µm wide FuseTop stood over the joined Metal4 (9,000 µm² of
+12,000), or where two FuseTops overlapped by half (9,000 µm² merged). So
+`finish` joins shapes that overlap, abut or meet at a corner, counts each top
+plate's part over a piece alone, and counts overlapping top plates once, and
+shared_plates_tests.rs holds each of those cases. A layout's fill, drawn after
+`finish`, joins no piece and adds none to one: the generator keeps its squares
+its space from every drawn metal (on GF180MCU's Metal4 1.2 µm) and out of every
+MIM capacitor (the fill exclusion over its bottom plate, "MIM capacitors keep
+the foundry's fill out from under them."), and the extraction refuses a square
+that touches a conductor, so the drawn metal's pieces are the deck's. Its cost:
+it first scans the cell's own shapes and the shape lists of each placed tree's
+cells, untransformed, for the top plate's layer, which a parent of resistors
+alone pays too; where that scan finds no top plate, it skips the transformed
+walk of the placed hierarchy and the measure. Else it walks the hierarchy once,
+keeping the plates' two layers, sorts the bottom plate's shapes and pairs those
+whose spans meet across x; a review's probe measured 16,384 isolated plates at
+about 0.25 s. SKY130's rules cap no merged bottom plate (its capm.12 caps each
+top plate alone, and capm.2b spaces two plates apart), so sky130A's descriptor
+states no limit and nothing is measured there. passives_check_test's
+`test_a_parents_metal_joins_placed_bottom_plates_within_their_cap` joins two
+placed capacitors' plates on m4 through both blocks, from pins inside them; from
+pins at their edges, outside them; and from those pins across a wide resistor's
+block between them, through its interior beyond its fill's ring, at the height
+that the parent states for its pin of vss, which the test holds: of 75 µm
+capacitors, 11,250 µm² on one plate, `finish` refuses each join, where main drew
+the last two and DRC failed them on MIMTM.11; of 70 µm capacitors, 9,800 µm², it
+draws each, and the layout passes DRC and LVS; on sky130A the join of two 25 µm
+capacitors, 1,250 µm², past the 900 µm² that capm.12 allows one top plate, draws
+and passes both. *Rejected:* the hold that this replaced, a parent's metal on
+the plate's layer, within a block that draws a capacitor beyond its fill's ring,
+only on the block's own shapes and pins (`fill_exclusion::over_reserved`'s
+`plates`, proposals/done/fill_under_parents.md's steps 2 and 3): it refused
+joins within the limit, as `two_rc`, `rc_and_r` and `crossed`, whose tracks ran
+on m5 on gf180mcuD for it, and passed joins past it through pins at a block's
+edge, within the ring, or across another block between two, which only DRC then
+found; the lowering's reservation of the plate's metal restored (it held every
+parent's metal off the plates whatever they held together, and a reservation
+can't see the plates that a join reaches); leaving the cap to DRC alone (a
+layout that `finish` drew failed sign-off, its report marking the merged Metal4
+without the blocks that it joins); a figure of Ledare's for the limit (the
+descriptor holds the rule's own); the measure on every PDK's capacitors (SKY130
+has no such rule).
+
 **Blocks with passives put their pins on columns over the cell's height.** A
 diagram's pin column reaches from the cell's bottom edge to its top,
 `column(net, to = ["top", "bottom"], pin = True)`, as the passives fixture's
@@ -2705,53 +2771,27 @@ doesn't hold); on `m1` to `m5` a short with the block's own shapes is the
 connection check's, and a space to them DRC's, and the lowering keeps the
 routing its space from a cell's own shapes there (routing.md, "A row of cells'
 cells' own shapes on `m1` to `m5` are objects of their layer and their net,
-..."), as proposals/done/fill_under_parents.md's step 2 brought in. One metal
-stays held where a PDK's rule caps a merged bottom plate: within a block that
-draws a MIM capacitor whose descriptor states such a limit
-(`CapacitorLayout.shared_plate`, its rule and its most top plate on one bottom
-plate), on the capacitor's bottom plate's metal, a parent's shape stands only on
-the block's own shapes and pins there, beyond the ring, which `finish` checks as
-it checks diffusion (`over_reserved`'s `plates`), in words of the plate and of
-the descriptor's rule. A parent's metal of the plate's there could join the
-plate to other metal of its layer, another block's capacitor's plate among it,
-into one plate, whose top plates' area the rule caps: gf180mcuD's MIMTM.11, at
-MIMTM.8b's 10,000 um^2 of FuseTop on one merged Metal4 (the PDK's mim_b.rb). The
-review of step 2 joined two placed 75 um capacitors' plates through both blocks,
-from pins inside them, which main's row bound had refused, and DRC failed
-MIMTM.11 alone (passives_check_test's
-`test_a_parents_metal_joins_no_placed_bottom_plates_within_their_blocks`).
-Sky130A's rules cap no merged bottom plate (its capm.12 caps each top plate
-alone, and capm.2b spaces two plates apart), so its descriptor states no limit,
-nothing holds its plates' metal, m3, and the same join of two 20 um capacitors
-through both blocks draws and passes DRC and LVS there (the same test). As in
-main, a parent may still join two plates through pins at the blocks' edges,
-outside them, where nothing but DRC checks the plates' total area. Since step 2
-such a join may also cross another block between them, as a wide resistor, to
-those edge pins, which main's reservation refused over that block; DRC fails
-MIMTM.11 there alike, as the review of step 2 found. The hold reaches every
-block that draws such a capacitor: the passives fixture's `two_rc`, `rc_and_r`
-and `crossed` run their ports' tracks over `rc` on m5 on gf180mcuD, where m4 is
-the plate's metal, and on m4 on sky130A. *Rejected:* the lowering's reservation
-of the plate's metal restored whole, with its candidates for the order
-completion (the refusal alone holds what main held, and no layout routes there
-to steer); a check of MIMTM.11's area on the parent's merged metal (no layout
-needs it yet; `shared_plate`'s figure is there for it); the hold on every PDK's
-capacitors (it held sky130A's m3, which no rule of sky130A's asks, and named
-GF180MCU's rule there). Every block has its fill on every layer that the PDK
-fills, in its own GDS and in every placement, and its marks over its box, but
-the marks that a parent's fill strips (`FillMark.stripped`, GF180MCU's
-`COMP_BLK` and `Poly2_BLK`), which only the top's fill cell keeps; and it states
-nothing for its parents. Step 3 took away the statement, a stick diagram's or a
-procedural layout's, by which a block left a layer open, with no squares and no
-mark there, and the rule that a block leaves open only what every block that it
-places leaves open too (`fill_exclusion::open_over_blocks`); the inverter, which
-left `m3` and `m4` open for the buffer, gained its marks there. Where a block
-declares mirror images, its fill is its own image across the axis, and across
-the middle row too where its layout is its own image top to bottom as a whole
-(`Fill.mirrored`, `Cell.top_to_bottom`): a stick diagram of one frame with a
-`mirror_y` without `within`, or a script that states `top_to_bottom`, which its
-expansion or its host says (`Expanded.top_to_bottom`) and the drawing program
-sets on the cell (draw/applied.rs), so that a block marks its cell alike
+..."), as proposals/done/fill_under_parents.md's step 2 brought in. No metal is
+held off a block's MIM capacitors either: where a PDK's rules cap the top plate
+over one merged bottom plate, `finish` measures every join of capacitors' bottom
+plates, through a block or around it, as the PDK's deck measures it ("A layout's
+merged bottom plates hold no more top plate than its PDK's rule allows, ..."),
+so the passives fixture's `two_rc`, `rc_and_r` and `crossed` run their ports'
+tracks over `rc` on m4 on both PDKs. Every block has its fill on every layer
+that the PDK fills, in its own GDS and in every placement, and its marks over
+its box, but the marks that a parent's fill strips (`FillMark.stripped`,
+GF180MCU's `COMP_BLK` and `Poly2_BLK`), which only the top's fill cell keeps;
+and it states nothing for its parents. Step 3 took away the statement, a stick
+diagram's or a procedural layout's, by which a block left a layer open, with no
+squares and no mark there, and the rule that a block leaves open only what every
+block that it places leaves open too (`fill_exclusion::open_over_blocks`); the
+inverter, which left `m3` and `m4` open for the buffer, gained its marks there.
+Where a block declares mirror images, its fill is its own image across the axis,
+and across the middle row too where its layout is its own image top to bottom as
+a whole (`Fill.mirrored`, `Cell.top_to_bottom`): a stick diagram of one frame
+with a `mirror_y` without `within`, or a script that states `top_to_bottom`,
+which its expansion or its host says (`Expanded.top_to_bottom`) and the drawing
+program sets on the cell (draw/applied.rs), so that a block marks its cell alike
 whichever draws it. The generator fills the part that is mirrored with the
 images of the rest standing beside it, which may add exclusion but never hide a
 boundary that a rule measures from either side (`FillLayer.boundaries`: on

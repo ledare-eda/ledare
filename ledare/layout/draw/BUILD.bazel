@@ -393,6 +393,7 @@ rust_library(
         "//ledare/layout/finish:relaxed_pads_rust",
         "//ledare/layout/finish:relaxed_room_rust",
         "//ledare/layout/finish:relaxed_widths_rust",
+        "//ledare/layout/finish:shared_plates_rust",
         "//ledare/layout/finish:techniques_rust",
         "//ledare/layout/model:cell_gds_rust",
         "//ledare/layout/model:cell_library_rust",
