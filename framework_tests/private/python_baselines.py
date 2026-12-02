@@ -22,7 +22,7 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from framework_tests.private import python_baselines_pb2
-from ledare import arguments
+from ledare import arguments, taken_estimates
 from ledare.circuit import circuit_pb2
 from ledare.pdk import descriptor_answers_pb2, mismatch_estimates
 from ledare.pdk import pdk as pdk_lib
@@ -93,10 +93,13 @@ def given(rlocation: str) -> Given:
         return value
 
     spec = "--spec-file" in values
-    overrides: dict[str, float] = {}
-    for found in values.get("--estimate-override", []):
-        name, _, value = found.partition("|")
-        overrides[name] = float(value)
+    (taken,) = values["--taken-estimates"]
+    try:
+        declined, overrides = taken_estimates.read([located(taken)])
+    except FileNotFoundError:
+        raise FileNotFoundError(
+            f"--taken-estimates={taken} is not in the runfiles"
+        ) from None
     return Given(
         block=local_pool.Block(
             target=one("--block"),
@@ -112,7 +115,7 @@ def given(rlocation: str) -> Given:
             read("--pool-answers")
         ),
         extracted=read("--extracted").decode(),
-        declined=values.get("--declined-estimate", []),
+        declined=sorted(declined),
         overrides=overrides,
     )
 

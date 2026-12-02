@@ -21,8 +21,7 @@ Usage:
 
     qualification --target=<label> [--output=<path>]
                   [--unsimulated=<kind>|<why> ...]
-                  [--declined-estimate=<estimate>|<why> ...]
-                  [--estimate-override=<pdk>|<estimate>|<why> ...]
+                  [--estimates=<pdk>|<rlocation> ...]
                   <report's rlocation> ...
 
 It prints the table, or writes it to `--output`, a path taken from the
@@ -30,10 +29,13 @@ directory that `bazel run` started in. `--target` is the binary's label,
 which the table's first line names. `--unsimulated` names each kind of test
 that the block's spec checks leave out, with why, from its BUILD.bazel
 (`unsimulated`), which the reports don't say, as their actions get the kinds
-alone; `--declined-estimate` and `--estimate-override` say why it declines
-each of Ledare's estimates that it declines, and gives its own figure in
-place of others', by PDK (`declined_estimates`, `estimate_overrides`), as
-their actions get the names and the figures alone.
+alone; `--estimates` names, on each process, the block's extraction's file
+of why it declines each of Ledare's estimates of a model's data that it
+declines, and gives its own figure in place of others', from its
+exceptions file (`estimate_decline`, `estimate_override`), as their actions
+get the names and the figures alone. An argument `@<rlocation>` is a file
+of arguments, one a line, as the binary and its launcher get the reasons
+(`name_qualification_arguments`, ledare/arguments.py).
 """
 
 from __future__ import annotations
@@ -44,6 +46,7 @@ from collections.abc import Mapping, Sequence
 
 from google.protobuf import text_format
 
+from ledare import arguments
 from ledare.signoff.reading_tests import arguments as listing_arguments
 from ledare.spec import datasheet, reading, spec_report_pb2
 from ledare.tables import table_file
@@ -69,20 +72,21 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--target", required=True)
     parser.add_argument("--output", default="")
     parser.add_argument("--unsimulated", action="append", default=[])
-    parser.add_argument("--declined-estimate", action="append", default=[])
-    parser.add_argument("--estimate-override", action="append", default=[])
+    parser.add_argument("--estimates", action="append", default=[])
     parser.add_argument("reports", nargs="+")
-    args = parser.parse_args(argv)
+    args = arguments.parse(parser, argv)
     try:
         found = reading.read(args.reports)
-        declined = listing_arguments.declined(args.declined_estimate)
-        overridden = listing_arguments.overridden(args.estimate_override)
+        declined, overridden = listing_arguments.estimates(args.estimates)
         rendered = table(
             found,
             args.target,
             reading.unsimulated(args.unsimulated),
             {
-                report.pdk: {**declined, **overridden.get(report.pdk, {})}
+                report.pdk: {
+                    **declined.get(report.pdk, {}),
+                    **overridden.get(report.pdk, {}),
+                }
                 for report in found
             },
         )

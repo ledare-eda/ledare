@@ -2,14 +2,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // A block's or variant's accepted check shortfalls, guideline declines,
-// check opt-outs, and transient figures
+// check opt-outs, transient figures, and what it takes of Ledare's estimates
 // (docs/proposals/done/exceptions_file.md,
 // docs/proposals/symbolic_block_macros.md).
 //
 // Authored as textproto beside a block's other files (`Exceptions`), validated
 // and split per target, process, and check by `exceptions_extract` into binary
-// `CheckExceptions`, `GuidelineDeclines`, and `TransientFigures` messages that
-// tests, sweeps, sign-off tables, and sign-off view data read.
+// `CheckExceptions`, `GuidelineDeclines`, `TransientFigures` and
+// `EstimateReasons` messages that tests, sweeps, sign-off tables, and sign-off
+// view data read, and `TakenEstimates` messages, without reasons, that the
+// simulations and the answers' compiles read.
 
 syntax = "proto3";
 
@@ -30,6 +32,11 @@ message Exceptions {
   // The target's own figures for its devices' transients, in place of the
   // voltage figures that hold them at DC.
   repeated TransientFigureEntry transient_figure = 5;
+  // Ledare's estimates of what a PDK doesn't publish that the target
+  // declines (`ESTIMATES` in ledare/listing.bzl).
+  repeated EstimateDeclineEntry estimate_decline = 6;
+  // The target's own figures in place of Ledare's estimates.
+  repeated EstimateOverrideEntry estimate_override = 7;
 }
 
 // One reason and the items (or deck guideline outputs) that it covers.
@@ -97,6 +104,45 @@ message TransientFigureEntry {
   optional string why = 6;
 }
 
+// A target's decline of one of Ledare's estimates, which nothing in it then
+// rests on.
+message EstimateDeclineEntry {
+  // Processes that this entry applies to; empty means each of the target's
+  // processes that has the estimate.
+  repeated string pdk = 1;
+  // Targets that this entry applies to; empty means all top-level targets.
+  repeated string target = 2;
+  // The estimate's name, a key of `ESTIMATES` in ledare/listing.bzl.
+  optional string estimate = 3;
+  // Why the target declines it.
+  optional string why = 4;
+}
+
+// A target's own figure in place of one of Ledare's estimates: `value` of an
+// estimate of one figure, or a `figure` for each of an estimate of several
+// that the target gives its own for, by the figure's name.
+message EstimateOverrideEntry {
+  // Processes that this entry applies to; empty means each of the target's
+  // processes that has the estimate.
+  repeated string pdk = 1;
+  // Targets that this entry applies to; empty means all top-level targets.
+  repeated string target = 2;
+  // The estimate's name, a key of `ESTIMATES` in ledare/listing.bzl.
+  optional string estimate = 3;
+  // The figure, in the estimate's unit, of an estimate of one figure.
+  optional double value = 4;
+  // The figures, of an estimate of several.
+  repeated EstimateFigureEntry figure = 5;
+  // Why the target gives its own figure.
+  optional string why = 6;
+}
+
+// One figure of an estimate of several, by its name ("core: pmos").
+message EstimateFigureEntry {
+  optional string name = 1;
+  optional double value = 2;
+}
+
 // Extracted exceptions for one target, process, and check, written in binary
 // format for tests and tables to read.
 message CheckExceptions {
@@ -140,4 +186,50 @@ message ExtractedTransientFigure {
   double peak = 2;
   double duty = 3;
   string why = 4;
+}
+
+// What a target takes of Ledare's estimates of one kind (a mismatch, a
+// finger's stress, or what the pool's planning reads) on one process, as
+// the simulations and the answers' compiles read it: the names that it
+// declines and its own figures, each sorted by name, and nothing else, so
+// that an edit of a reason, a comment or another entry leaves its bytes
+// unchanged. Empty for a target that takes none, or that has no exceptions
+// file.
+message TakenEstimates {
+  repeated string declined = 1;
+  repeated TakenEstimate overridden = 2;
+}
+
+// A target's own figure in place of an estimate of one figure.
+message TakenEstimate {
+  string estimate = 1;
+  double value = 2;
+}
+
+// What a target takes of the estimates that one reader reads on one
+// process, with why, for the tests, the tables and the sign-off view's
+// data: each decline and override, sorted by the estimate's name, and of an
+// estimate of a check's figures, the target's figures.
+message EstimateReasons {
+  repeated ExtractedEstimateDecline declined = 1;
+  repeated ExtractedEstimateOverride overridden = 2;
+}
+
+message ExtractedEstimateDecline {
+  string estimate = 1;
+  string why = 2;
+}
+
+message ExtractedEstimateOverride {
+  string estimate = 1;
+  string why = 2;
+  // Of an estimate of a check's figures, the target's figures, sorted by
+  // name, "" of an estimate of one figure; none of an estimate that a
+  // simulation reads, whose reports give its value.
+  repeated ExtractedEstimateFigure figures = 3;
+}
+
+message ExtractedEstimateFigure {
+  string name = 1;
+  double value = 2;
 }

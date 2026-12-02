@@ -164,9 +164,17 @@ class SignoffTestTest(unittest.TestCase):
         self.assertIn("known, at most 1.2: a test's", printed)
 
     def test_a_decline_leaves_it_unjudged(self) -> None:
-        code, printed = self._test(
-            "--declined-estimate=estimated_mos_capacitor_area|a test's decline"
+        reasons = self.report.parent / "estimates_signoff.binpb"
+        reasons.write_bytes(
+            exceptions_pb2.EstimateReasons(
+                declined=[
+                    exceptions_pb2.ExtractedEstimateDecline(
+                        estimate="estimated_mos_capacitor_area", why="a test's decline"
+                    )
+                ]
+            ).SerializeToString()
         )
+        code, printed = self._test(f"--estimates=gf180mcuD|{reasons}")
         self.assertEqual(code, 0, printed)
         self.assertIn("mos_capacitor_area: declined", printed)
         self.assertIn("declined: a test's decline", printed)

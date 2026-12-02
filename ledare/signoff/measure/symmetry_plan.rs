@@ -227,10 +227,12 @@ pub fn state_bytes(state: &CalibrationState) -> Vec<u8> {
     found
 }
 
-/// A block's own figures in place of Ledare's estimates, of
-/// `--estimate-override=<estimate>|<value>` arguments, each once (taken.py's
-/// `estimates`), each figure as Rust reads a float, which listing.bzl writes
-/// of a number that it checked (`"%s" % value`).
+/// A block's own figures in place of Ledare's estimates, each
+/// "<estimate>|<value>", once (taken.py's `estimates`), as the symmetry
+/// programs read them of the block's extraction's file
+/// (ledare/signoff/symmetry/calibration_files.rs, `taken`), each figure as
+/// Rust reads a float, which Rust writes of one so that it reads back the
+/// same.
 pub fn overrides(arguments: &[String]) -> Result<BTreeMap<String, f64>, Fault> {
     let mut found = BTreeMap::new();
     for argument in arguments {
@@ -239,7 +241,7 @@ pub fn overrides(arguments: &[String]) -> Result<BTreeMap<String, f64>, Fault> {
             .filter(|(name, _)| !found.contains_key(*name))
             .ok_or_else(|| {
                 value_error(format!(
-                    "--estimate-override={argument} isn't <estimate>|<value>, once"
+                    "the override {argument} isn't <estimate>|<value>, once"
                 ))
             })?;
         let figure = value.parse::<f64>().map_err(|_| {

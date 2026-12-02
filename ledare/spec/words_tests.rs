@@ -313,11 +313,11 @@ fn a_chosen_mismatch_says_whose_call_it_is() {
              res_high_po), as gf180mcuD publishes none: offset and gain.",
             "On gf180mcuD, the Monte Carlo tests' samples leave `poly_high` at nominal, \
              declining Ledare's estimated resistor mismatch, 3.47 % µm (another PDK's figure: \
-             SKY130's res_high_po): offset and gain. Its BUILD.bazel declines it: the block's \
+             SKY130's res_high_po): offset and gain. Its exceptions file declines it: the block's \
              own.",
             "On gf180mcuD, nothing rests on Ledare's estimated resistor mismatch, in place of \
-             which its BUILD.bazel gives 2.5 % µm: no Monte Carlo test's samples have a unit \
-             of `poly_high`. Its BUILD.bazel gives that figure: the block's own.",
+             which its exceptions file gives 2.5 % µm: no Monte Carlo test's samples have a unit \
+             of `poly_high`. Its exceptions file gives that figure: the block's own.",
         ]
     );
     // A sweep's file's call, which gives no reason.
@@ -364,17 +364,17 @@ fn a_stress_counts_its_fingers_or_not() {
              gf180mcuD publishes none.",
             "On gf180mcuD, after layout, 1 extracted finger takes the block's own diffusion's \
              stress, 0.5 times the coefficients of Ledare's rough estimate (another PDK's \
-             figure: SKY130's coefficients). Its BUILD.bazel gives that scale.",
+             figure: SKY130's coefficients). Its exceptions file gives that scale.",
             "On gf180mcuD, nothing rests on Ledare's roughly estimated diffusion's stress, \
-             which its BUILD.bazel declines: no extracted finger is of its classes. Its \
-             BUILD.bazel declines it.",
+             which its exceptions file declines: no extracted finger is of its classes. Its \
+             exceptions file declines it.",
         ]
     );
     assert_eq!(
         describe_stressed(&report, &none, &HashSet::new(), false)[1],
         "On gf180mcuD, after layout, its extracted fingers take the block's own diffusion's \
          stress, 0.5 times the coefficients of Ledare's rough estimate (another PDK's figure: \
-         SKY130's coefficients). Its BUILD.bazel gives that scale."
+         SKY130's coefficients). Its exceptions file gives that scale."
     );
 }
 
@@ -416,12 +416,13 @@ fn what_an_estimate_takes_that_fails() {
             "-1 of the extracted MOSFET instances that the check's 2 sessions on gf180mcuD \
              simulate carry no scale of estimated_diffusion_stress, which the PDK's \
              subcircuits take as 0",
-            "declined_estimates lists estimated_diffusion_stress, but nothing in the block \
-             rests on it on gf180mcuD: no extracted finger is of its classes; remove it",
-            "declined_estimates lists estimated_diffusion_stress, which is Ledare's rough \
-             estimate's own scale; remove it",
-            "estimate_overrides gives 3.47 % µm for estimated_resistor_mismatch on gf180mcuD, \
-             which is Ledare's estimate's own figure; remove it",
+            "its exceptions file declines estimated_diffusion_stress (estimate_decline), but \
+             nothing in the block rests on it on gf180mcuD: no extracted finger is of its \
+             classes; remove it",
+            "its exceptions file declines estimated_diffusion_stress (estimate_decline), which \
+             is Ledare's rough estimate's own scale; remove it",
+            "its exceptions file gives 3.47 % µm for estimated_resistor_mismatch on gf180mcuD \
+             (estimate_override), which is Ledare's estimate's own figure; remove it",
         ]
     );
 }

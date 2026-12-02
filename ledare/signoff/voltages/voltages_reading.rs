@@ -146,7 +146,7 @@ pub fn figure_of(finding: &Finding) -> String {
 /// (`declined`).
 pub fn declined(firmness: &str, why: &str) -> String {
     format!(
-        "{} declined, as its BUILD.bazel lists: {why}",
+        "{} declined, as its exceptions file lists: {why}",
         first_upper(firmness),
     )
 }

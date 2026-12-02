@@ -171,10 +171,10 @@ pub fn columns(report: &Report) -> BTreeSet<String> {
 
 /// What a layer whose estimate the target declines says of it, in the words
 /// of how far to trust the estimate (`declined`): "Ledare's rough estimate
-/// declined, as its BUILD.bazel lists: ...".
+/// declined, as its exceptions file lists: ...".
 pub fn declined(firmness: &str, why: &str) -> String {
     format!(
-        "{} declined, as its BUILD.bazel lists: {why}",
+        "{} declined, as its exceptions file lists: {why}",
         pool_reading::first_upper(firmness),
     )
 }

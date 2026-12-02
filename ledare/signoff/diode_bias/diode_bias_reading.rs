@@ -134,8 +134,8 @@ pub fn as_taken(report: &mut Report, taken: &Taken) -> (Vec<String>, Vec<Held>) 
         if *diodes != 0 && taken.declined.contains(name) {
             problems.push(format!(
                 "the target declines {name} on {}, which holds {diodes} diode{} to {}'s reverse \
-                 bias, a rule that no block declines: give its own figure in estimate_overrides \
-                 in its place, with why",
+                 bias, a rule that no block declines: give its own figure in an \
+                 estimate_override entry of its exceptions file in its place, with why",
                 report.pdk,
                 if *diodes == 1 { "" } else { "s" },
                 report.rule

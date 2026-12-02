@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# The unfinished fixture's twin that gives its own figure in place of
+# Ledare's estimate of a resistor mismatch on gf180mcuD
+# (symmetry_estimates.bzl).
+
+target: "unfinished_mismatch_overridden"
+
+estimate_override {
+  pdk: "gf180mcuD"
+  estimate: "estimated_resistor_mismatch"
+  value: 2.5
+  why: "a test of an override of a mismatch, with $ and | in its reason"
+}

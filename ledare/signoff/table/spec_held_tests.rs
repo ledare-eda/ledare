@@ -549,7 +549,7 @@ fn what_leaves_them_unchecked_is_the_blocks() {
     assert_eq!(
         size.result,
         "`spread: ratio_3sigma` varies none of its resistors. Its Monte Carlo tests leave \
-         `estimated` at nominal, as its BUILD.bazel declines Ledare's estimate: why"
+         `estimated` at nominal, as its exceptions file declines Ledare's estimate: why"
     );
     assert_eq!(size.resting, "without Ledare's estimated resistor mismatch");
 }
@@ -1785,8 +1785,8 @@ fn the_reviews_reproductions() {
         assert_eq!(
             size.result,
             "`spread: ratio_3sigma` varies none of its resistors. Its Monte Carlo tests leave \
-             `estimated` at nominal, as its BUILD.bazel declines Ledare's estimate. Its Monte \
-             Carlo tests leave `second` at nominal, as its BUILD.bazel declines Ledare's estimate"
+             `estimated` at nominal, as its exceptions file declines Ledare's estimate. Its Monte \
+             Carlo tests leave `second` at nominal, as its exceptions file declines Ledare's estimate"
         );
         for (_, line) in &found {
             assert_eq!(

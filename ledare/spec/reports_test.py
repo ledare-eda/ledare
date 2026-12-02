@@ -291,10 +291,10 @@ class SpecTestTest(unittest.TestCase):
         with self.assertRaisesRegex(
             ValueError, "postlayout item 'invalid' isn't a test and an expectation"
         ):
-            reading.what_is_listed([f"postlayout|{listing}"], ["bad"], [])
-        # Of a valid listing, the decline's refusal.
-        with self.assertRaisesRegex(ValueError, "--declined-estimate=bad"):
-            reading.what_is_listed([], ["bad"], [])
+            reading.what_is_listed([f"postlayout|{listing}"], ["bad"])
+        # Of a valid listing, the estimates' refusal.
+        with self.assertRaisesRegex(ValueError, "--estimates=bad"):
+            reading.what_is_listed([], ["bad"])
 
     def test_it_names_each_failure_and_fails(self) -> None:
         code, printed = _test(*_written(*_failing()))

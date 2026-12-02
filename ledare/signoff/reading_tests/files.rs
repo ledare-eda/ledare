@@ -198,15 +198,10 @@ pub fn listing_failure(failure: Failure<Raised>) -> Raised {
 }
 
 /// What the target takes of Ledare's estimates of the check's figures on
-/// `pdk` (reading.py's `_taken`, `listing.taken`).
+/// `pdk`, of its extraction's file of those that the check reads
+/// (`--estimates`, `listing::taken`).
 pub fn taken(args: &Arguments, pdk: &str) -> Result<listing::Taken, Raised> {
-    listing::taken(
-        &args.all("--declined-estimate"),
-        &args.all("--estimate-override"),
-        &args.all("--estimate-figure"),
-        pdk,
-    )
-    .map_err(|said| Raised::new("ValueError", said))
+    listing::taken(&args.all("--estimates"), pdk, &mut reader()).map_err(listing_failure)
 }
 
 /// Prints the problems that fail a check, under `heading`.

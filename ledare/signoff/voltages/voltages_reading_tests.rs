@@ -62,7 +62,8 @@ fn a_decline_leaves_each_finding_unchecked() {
     let mut taken = Taken::default();
     taken.declined.set("e", "for speed".to_string());
     let held = hold(&report(), &taken, &Dict::new());
-    let why = "Ledare's rough estimate declined, as its BUILD.bazel lists: for speed".to_string();
+    let why =
+        "Ledare's rough estimate declined, as its exceptions file lists: for speed".to_string();
     assert_eq!(
         held.events,
         [
@@ -2339,7 +2340,7 @@ fn a_decline_leaves_its_items_unchecked_in_its_words() {
         .expect("V_GB");
     assert_eq!(
         found.unchecked,
-        "Ledare's rough estimate declined, as its BUILD.bazel lists: a test's"
+        "Ledare's rough estimate declined, as its exceptions file lists: a test's"
     );
     assert!(found.limit_v.is_finite() && found.ratio.is_finite());
     assert_eq!((found.limit_v, found.ratio, found.over), (0.0, 0.0, false));

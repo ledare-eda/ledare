@@ -18,7 +18,7 @@ from pathlib import Path
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from ledare import exceptions_pb2, units
+from ledare import exceptions_pb2, taken_estimates, units
 from ledare.layout.tech import Tech, TechError
 from ledare.pdk import (
     answers,
@@ -343,13 +343,24 @@ def _runfile(path: str) -> str:
 
 class PlannedLimitsTest(unittest.TestCase):
     """sky130A's limits as the planning and the report take them, from the
-    answers files that the answers action writes of the block's arguments,
-    the planner's of the column alone and the report's with licon's too:
+    answers files that the answers action writes of the block's
+    extraction's file of what it takes of them, the planner's of the column
+    alone and the report's with licon's too:
     Ledare's column at 125 °C, the block's own derating in its place, or
     none, where the block declines it."""
 
-    def _answers(self, taken: list[str], checked: bool, out: Path) -> Path:
+    def _answers(
+        self,
+        declined: list[str],
+        overrides: dict[str, float],
+        checked: bool,
+        out: Path,
+    ) -> Path:
         licon = "estimated_licon_electromigration"
+        taken = out.with_suffix(".taken.binpb")
+        taken.write_bytes(
+            taken_estimates.message(declined, overrides).SerializeToString()
+        )
         answers.main(
             [
                 f"--descriptor={_runfile('sky130A.binpb')}",
@@ -359,27 +370,25 @@ class PlannedLimitsTest(unittest.TestCase):
                     if checked
                     else []
                 ),
-                *taken,
+                f"--taken-estimates={taken}",
                 f"--out={out}",
             ]
         )
         return out
 
-    def test_the_column_as_the_arguments_give_it(self) -> None:
+    def test_the_column_as_the_block_takes_it(self) -> None:
         pdk = pdk_lib.load("sky130A")
         directory = Path(tempfile.mkdtemp())
         for overridden, share in (
-            ([], 0.374),
-            ([f"--estimate-override={_COLUMN}|0.5"], 0.5),
+            ({}, 0.374),
+            ({_COLUMN: 0.5}, 0.5),
         ):
             for checked in (False, True):
                 with self.subTest(overridden=overridden, checked=checked):
-                    out = self._answers(overridden, checked, directory / "a.binpb")
+                    out = self._answers([], overridden, checked, directory / "a.binpb")
                     tech = Tech(limited(pdk, descriptor_answers.read(out)).pdk)
                     self.assertAlmostEqual(_limit(tech, "m1", 125), share * _M1_AT_90)
-        out = self._answers(
-            [f"--declined-estimate={_COLUMN}"], False, directory / "d.binpb"
-        )
+        out = self._answers([_COLUMN], {}, False, directory / "d.binpb")
         tech = Tech(limited(pdk, descriptor_answers.read(out)).pdk)
         with self.assertRaisesRegex(TechError, "no source covers sky130A at 125 °C"):
             tech.limit_column(125)

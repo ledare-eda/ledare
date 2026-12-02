@@ -111,15 +111,17 @@ Ledare's estimates ..."), and reaches the spec checks' planning and reports, as
 above the PDK's hottest, which the pool's planning reads, that planning and the
 actions of the checks that read the pool, which find the use's temperature
 covered by it: the names that it declines and the figures that it gives in their
-place, as `--declined-estimate` and `--estimate-override` (`estimate_arguments`
-and `planned_estimate_arguments` in ledare/listing.bzl), as the samples must
-deal them so, or the pool's conditions and the check's limits follow them; their
-reasons reach the tests, the tables and `name_<pdk>_signoff_data` alone
-(proposals/done/estimates.md, "A model's data" and "A check's figure"). What a
-block takes of Ledare's estimates of a check's figure is a listing as any other:
-the names, the reasons and the block's own figures reach the check's test, the
-table and `name_<pdk>_signoff_data` alone (`--declined-estimate`,
-`--estimate-override`, `--estimate-figure`), as the action measured against
+place, its extraction's file of them per process and kind (`TakenEstimates`,
+`--taken-estimates`), which holds nothing else, as the samples must deal them
+so, or the pool's conditions and the check's limits follow them; their reasons
+reach the tests, the tables and `name_<pdk>_signoff_data` alone, from files of
+the extraction's own (`EstimateReasons`, `--estimates`), so that an edit of a
+reason changes no byte of what an action reads (proposals/done/estimates.md, "A
+model's data" and "A check's figure"; proposals/symbolic_block_macros.md,
+"Exceptions"). What a block takes of Ledare's estimates of a check's figure is a
+listing as any other: the names, the reasons and the block's own figures reach
+the check's test, the table and `name_<pdk>_signoff_data` alone (`--estimates`,
+its extraction's file of what the check reads), as the action measured against
 every estimate and its report keeps each item's value where an estimate holds
 it, so that a decline or an override reruns no check (pdks_and_tools.md, "A
 check's figure that the PDK leaves out is filled from Ledare's estimate ..."). A
@@ -867,14 +869,26 @@ an item's `target` narrows its entry's).
   and `why`, scoped by `target` (when shared) and `pdk` as the file's other
   entries are. It is not a check's shortfall listing: it states the figure that
   holds the items and accepts no shortfall, so that a line within it is OK.
+- `estimate_decline` and `estimate_override` state what a target takes of
+  Ledare's estimates (blocks.md, "A block declines one of Ledare's estimates in
+  its exceptions file ..."), scoped by `target` and `pdk` as the file's other
+  entries are, one without `pdk` on each of the target's processes that has the
+  estimate. They aren't a check's listing: each is refused where nothing in the
+  block rests on the estimate (the opposite of `unchecked`'s rule), and the
+  extraction checks each against `ESTIMATES` in `listing.bzl`, `CHECKS`' sibling
+  (`--estimate`), as loading a BUILD file checked the attributes
+  `declined_estimates` and `estimate_overrides` before them. The extraction
+  writes, per process, a file of each kind that an action reads
+  (`ESTIMATE_KINDS`: a mismatch, a finger's stress, what the pool's planning
+  reads), of the names declined and each override's value alone, sorted, and a
+  file of each reader's reasons (`ESTIMATE_REASON_READERS`); every target has an
+  extraction, of no file where it names none, whose files of the kinds are then
+  empty at the same paths, so that a target's first exceptions file reruns no
+  simulation.
 - What stays in `BUILD.bazel` isn't a check's listing: `unsimulated`, the spec's
   tests that a target's spec checks leave out, is a choice that changes what the
   checks' actions run, so its kinds reach them (specs.md, "A target may leave
-  its spec's tests of Monte Carlo samples ..."); and `declined_estimates` and
-  `estimate_overrides`, what a block takes of Ledare's estimates (blocks.md, "A
-  block declines one of Ledare's estimates ..."), are refused where nothing in
-  the block rests on the estimate (the opposite of `unchecked`'s rule) and
-  checked at load against `ESTIMATES` in `listing.bzl`, `CHECKS`' sibling.
+  its spec's tests of Monte Carlo samples ...").
 - A check that they serve is strict both ways, and keeps running: it fails on a
   shortfall that isn't listed, on a listed one beyond its `at_most` or that no
   longer falls short, and on an entry that names nothing that it measures; a
@@ -2820,14 +2834,14 @@ AC source's current at 1 MHz (`passive_bench` in signoff/measure/transform.rs),
 planned by the comparison as a transistor unit is (below) and simulated in the
 calibration's pool, without a DC state where a capacitor's coupling alone asks;
 their samples deal Ledare's estimates as the spec checks' do, by what the block
-takes of them (`estimate_arguments`, "mismatch"), and the report names what the
-spread rests on, "with Ledare's estimated resistor mismatch" (GF180MCU's
-poly_high) or "with the `mim` mismatch that Ledare reads from the PDK's
-documented matching"; units whose samples don't spread, as where a block
-declines the estimate, leave the rule unchecked, saying so. Two members that are
-each other's mirror image are left to the pairs only where the pairs' tolerance,
-of their whole capacitances, holds them as close per unit as the coupling's
-limit, which is stricter for capacitors of many units: else a
+takes of them (its extraction's file of a mismatch, `--taken-estimates`), and
+the report names what the spread rests on, "with Ledare's estimated resistor
+mismatch" (GF180MCU's poly_high) or "with the `mim` mismatch that Ledare reads
+from the PDK's documented matching"; units whose samples don't spread, as where
+a block declines the estimate, leave the rule unchecked, saying so. Two members
+that are each other's mirror image are left to the pairs only where the pairs'
+tolerance, of their whole capacitances, holds them as close per unit as the
+coupling's limit, which is stricter for capacitors of many units: else a
 `ParasiticSymmetry` intent could make a group pass that falls short. A group
 with no net that every member is on, as capacitors in series, has no coupling to
 compare, and asks for no units. The blocks' READMEs give what it measures of
@@ -4591,30 +4605,30 @@ needs its statement and whether a statement is stale:
   own, a placed block's device in its own module, never a node's entry or an
   item's, which the test would refuse (`needs_statement`). The figure is
   Ledare's estimate on gf180mcuD (estimates.md, step 4), or the block's own in
-  its place (`estimate_overrides`), with why: the figure says where a junction
-  conducts, so the block's own figure, from its own evidence of where its
-  junctions conduct, sets which are forward-biased, past which the statement is
-  needed and short of which it is stale; it waives nothing. On sky130A, which
-  has no such marker, the figure is the models' valid range, which a statement
-  doesn't lift, and the check holds no statement. The buck stage states MN's
-  drain, which its activity forward-biases at 2.28 of its figure on gf180mcuD,
-  and lists the forward bias on sky130A; no other block's simulations
-  forward-bias a junction past the figure on gf180mcuD, where the inverter's and
-  inverter_x3's PMOS overshoots on sky130A stay its known violations.
-  `buck_stage_forward_bias_test` (framework_tests) holds the buck stage's report
-  with its statement, without it and with a stale one added. voltages_test reads
-  a placed block's statements; voltages_reading_rust_test holds them through an
-  override, fails a stale one unless listed, and an unstated one whatever is
-  listed, and refuses the estimate's decline. *Rejected:* a hazard of its own in
-  the sign-off action (it reads no simulation, and the voltage check already
-  finds each junction past its figure); holding the statements in the
-  measurement (an override of the estimate, which the reader applies, would move
-  the figure after the statement was judged); a `known_violation` entry that
-  accepts an unstated junction past its figure (the rule asks for the marker and
-  the ring, which only the statement draws); a stale statement as a guideline (a
-  statement that the bench doesn't bear out draws a marker and a ring that the
-  circuit may not need, which its author resolves, removing it or saying what
-  the bench lacks).
+  its place (an `estimate_override` of its exceptions file), with why: the
+  figure says where a junction conducts, so the block's own figure, from its own
+  evidence of where its junctions conduct, sets which are forward-biased, past
+  which the statement is needed and short of which it is stale; it waives
+  nothing. On sky130A, which has no such marker, the figure is the models' valid
+  range, which a statement doesn't lift, and the check holds no statement. The
+  buck stage states MN's drain, which its activity forward-biases at 2.28 of its
+  figure on gf180mcuD, and lists the forward bias on sky130A; no other block's
+  simulations forward-bias a junction past the figure on gf180mcuD, where the
+  inverter's and inverter_x3's PMOS overshoots on sky130A stay its known
+  violations. `buck_stage_forward_bias_test` (framework_tests) holds the buck
+  stage's report with its statement, without it and with a stale one added.
+  voltages_test reads a placed block's statements; voltages_reading_rust_test
+  holds them through an override, fails a stale one unless listed, and an
+  unstated one whatever is listed, and refuses the estimate's decline.
+  *Rejected:* a hazard of its own in the sign-off action (it reads no
+  simulation, and the voltage check already finds each junction past its
+  figure); holding the statements in the measurement (an override of the
+  estimate, which the reader applies, would move the figure after the statement
+  was judged); a `known_violation` entry that accepts an unstated junction past
+  its figure (the rule asks for the marker and the ring, which only the
+  statement draws); a stale statement as a guideline (a statement that the bench
+  doesn't bear out draws a marker and a ring that the circuit may not need,
+  which its author resolves, removing it or saying what the bench lacks).
 
 **A block may hold its devices' transients to a figure of its own, a peak and a
 duty cycle by device class, with why, in place of the figures that hold them at
@@ -4670,7 +4684,7 @@ entry, so that a node's entry that covered it alone is stale; one that doesn't
 meet it stays over, and is listed as one at DC is ("A switching block lists each
 node that its activities kick past a rail, ..."). The figure doesn't hold an
 item whose figure the block gives its own in place of Ledare's estimate of
-(`estimate_overrides`), which is held to that, as the action measured its time
+(`estimate_override`), which is held to that, as the action measured its time
 past the estimate's figure; the class's other items it holds. A figure is
 refused by the voltage test where no item of its class is over its DC figure
 over the periods, or where none that it holds meets it, as nothing in the block
@@ -4695,7 +4709,7 @@ whole period, that no figure holds them. *Rejected:*
 - the default presented as Ledare's estimate of a transient's figure (every line
   of a block with an activity would read "against Ledare's rough estimate", the
   heading counting each, for figures that are the PDK's own);
-- `estimate_overrides` reused (an estimate in a file of Ledare's of what the PDK
+- `estimate_override` reused (an estimate in a file of Ledare's of what the PDK
   does publish, its DC figure, and "an estimate loosens no figure that Ledare
   holds");
 - the figure in the use's requirements (it is the author's call on the devices'
@@ -5347,13 +5361,13 @@ signoff/diode_bias/diode_bias_report.rs), with its test,
 - A rule: a diode over its figure fails the test, and an entry for the check is
   refused, at the BUILD file and by the test. The margin is an estimate, the
   requirement isn't: a block gives its own figure in place of the estimate's,
-  with why, in `estimate_overrides`, which holds its diodes as its MOSFETs of
-  that junction; a decline of the estimate, where it holds a diode, fails the
-  diode bias test, which tells the block to override instead. Whether an
-  override or a decline holds nothing in the block is the voltage test's to say,
-  which counts the block's diodes of each junction beside its MOSFETs
-  (`VoltagesReport.junction_diodes`), so that a block whose diodes alone rest on
-  a figure may give its own.
+  with why, in an `estimate_override` of its exceptions file, which holds its
+  diodes as its MOSFETs of that junction; a decline of the estimate, where it
+  holds a diode, fails the diode bias test, which tells the block to override
+  instead. Whether an override or a decline holds nothing in the block is the
+  voltage test's to say, which counts the block's diodes of each junction beside
+  its MOSFETs (`VoltagesReport.junction_diodes`), so that a block whose diodes
+  alone rest on a figure may give its own.
 - Its opt-out is the electromigration check's, which it follows where its spec
   declares nothing, as it reads the same pool at the same DC states and
   activities. A block without a diode has nothing at risk: it reads nothing and
@@ -6342,16 +6356,16 @@ report names the mismatches of Ledare's choosing ..."): each of Ledare's
 estimates, and each mismatch that Ledare reads from the PDK's documented
 matching, "with the `mim` mismatch that Ledare reads from the PDK's documented
 matching", as the CDAC's on gf180mcuD; and the reasons from the block's
-BUILD.bazel, which the reports don't carry (`--declined-estimate`,
-`--estimate-override`), as an opt-out's reason reaches its line. Each figure
-that the block gives is a clause of its own after the rating, after a semicolon,
-so that "in place of" names that one alone. Its rating is the spec's, as against
-the PDK's own figures (proposals/done/estimates.md, decision 4), so that a
-reader of one line sees that it isn't the foundry's sign-off, and the heading's
-counts stay the ratings'; a line that a decline or an override fails, as nothing
-rests on it, says after its rating what it would have rested on all the same.
-Then, said of the run that it is of, what each run's netlist rests on or leaves
-out, as the spec check records it (`SpecReport.resting`,
+exceptions file, which the reports don't carry (its extraction's file of every
+estimate on the process, `--estimates`), as an opt-out's reason reaches its
+line. Each figure that the block gives is a clause of its own after the rating,
+after a semicolon, so that "in place of" names that one alone. Its rating is the
+spec's, as against the PDK's own figures (proposals/done/estimates.md, decision
+4), so that a reader of one line sees that it isn't the foundry's sign-off, and
+the heading's counts stay the ratings'; a line that a decline or an override
+fails, as nothing rests on it, says after its rating what it would have rested
+on all the same. Then, said of the run that it is of, what each run's netlist
+rests on or leaves out, as the spec check records it (`SpecReport.resting`,
 ledare/spec/dut/block.py, `record_resting`): after layout, where the extraction
 counts transistors whose nrd or nrs differs from the wide-contact reading alone,
 as its netlist marks, "with Ledare's rough estimate of the diffusion's

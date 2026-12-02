@@ -1901,13 +1901,15 @@ py_binary(
         ":signoff",
         ":signoff_answers",
         ":signoff_py_pb2",
+        "//ledare:taken_estimates",
     ],
 )
 
 # Each PDK's answers of each set of readers, as a block that takes no
-# estimate that the pool's planning reads has them; one that takes one has
-# its pool's and its electromigration check's of its own
-# (`_planned_answers` in ledare/ledare.bzl).
+# estimate that the pool's planning reads has them; every block compiles its
+# pool's and its electromigration check's of its own, from its extraction's
+# file of what it takes of those estimates, whose bytes are these where it
+# takes none (`_planned_answers` in ledare/ledare.bzl).
 [
     pdk_answers(
         name = "%s_%s_answers" % (pdk, answers),
@@ -1933,7 +1935,10 @@ py_test(
         for answers in ANSWERS
     ] + [":%s_descriptor_binpb" % pdk for pdk in PDKS],
     python_version = PYTHON_VERSION,
-    deps = ["//ledare:runfiles"] + [
+    deps = [
+        "//ledare:runfiles",
+        "//ledare:taken_estimates",
+    ] + [
         ":answers_tool",
         ":check_estimates",
         ":descriptor_answers",

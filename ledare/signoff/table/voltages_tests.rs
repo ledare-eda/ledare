@@ -1036,7 +1036,7 @@ fn a_supply_a_declined_estimate_and_an_estimate_met() {
     assert_eq!(line.rating, Rating::UNCHECKED);
     assert!(
         line.result.contains(
-            "`V_GB` unchecked: Ledare's rough estimate declined, as its BUILD.bazel lists: too \
+            "`V_GB` unchecked: Ledare's rough estimate declined, as its exceptions file lists: too \
              rough for it. No activity"
         ),
         "{}",
@@ -1084,7 +1084,7 @@ fn an_estimate_overridden_and_its_refusal() {
     );
     assert!(
         line.result.contains(
-            "Its BUILD.bazel gives 2 V for core: nmos in place of Ledare's rough estimate, 1.95 V \
+            "Its exceptions file gives 2 V for core: nmos in place of Ledare's rough estimate, 1.95 V \
              for core: nmos: measured on silicon"
         ),
         "{}",
@@ -1579,7 +1579,8 @@ fn a_stated_junction_carries_its_statement_s_reason() {
 #[test]
 fn an_unchecked_quantity_s_owner_is_of_the_structure() {
     let mut report = toy();
-    report.terminals[1].unchecked = "Model declined, as its BUILD.bazel lists: too rough".into();
+    report.terminals[1].unchecked =
+        "Model declined, as its exceptions file lists: too rough".into();
     let line = voltage_row(&report, &Listed::default(), "gate and channel");
     let owners: Vec<Whose> = line
         .sentences

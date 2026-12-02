@@ -18,6 +18,36 @@ def _absent(env, target, action, flags):
         found = [argument for argument in action.argv if argument.startswith(flag + "=")]
         asserts.equals(env, [], found, "%s's %s has no %s" % (target.label, action.mnemonic, flag))
 
+def _absent_inputs(env, target, actions, words):
+    """Asserts that no input of `actions` holds any of `words`.
+
+    An input is a file of the action, its program's runfiles among them, by
+    its short path.
+    """
+    for action in actions:
+        for word in words:
+            found = [f.short_path for f in action.inputs.to_list() if word in f.short_path]
+            asserts.equals(env, [], found, "%s's %s has no input with %r" % (target.label, action.mnemonic, word))
+
+def estimate_inputs(action):
+    """The inputs of `action` that are an extraction's files of estimates.
+
+    Of an exceptions extraction, `<name>_exceptions_extract/`: a file of
+    what a target takes of a kind of Ledare's estimates on a process,
+    `<kind>_estimates.binpb`, or of the reasons that a reader reads,
+    `estimates_<reader>.binpb`; by their short paths, sorted.
+    """
+    return sorted([
+        file.short_path
+        for file in action.inputs.to_list()
+        if "_exceptions_extract/" in file.short_path and (file.basename.endswith("_estimates.binpb") or file.basename.startswith("estimates_"))
+    ])
+
+def _reads_no_estimates(env, target, actions):
+    """Asserts that no action of `actions` reads an extraction's file of estimates."""
+    for action in actions:
+        asserts.equals(env, [], estimate_inputs(action), "%s's %s reads no extraction's file of estimates" % (target.label, action.mnemonic))
+
 def _passed(argv, lead, path):
     """The arguments of `argv` that pass the file at `path` after `lead`.
 
@@ -120,6 +150,23 @@ def _runner_simulations_test_impl(ctx):
     for flag, path in ctx.attr.files.items():
         _reads(env, target, block, flag, path)
 
+    # What the block takes of Ledare's estimates: of its extraction's files,
+    # the block under test reads its mismatch's and its stress's on the
+    # process alone, `taken_estimates` where the test names them, and passes
+    # each once; and no other action of the pool reads one, nor an input
+    # that holds any of `absent_inputs`.
+    taken = estimate_inputs(block)
+    asserts.equals(env, ["mismatch_estimates.binpb", "stress_estimates.binpb"], [path.rpartition("/")[2] for path in taken], "%s's block under test reads the extraction's files of a mismatch and a stress alone" % target.label)
+    asserts.equals(env, 1, len({path.rpartition("/")[0]: None for path in taken}), "%s's block under test reads one process's files of estimates" % target.label)
+    if ctx.attr.taken_estimates:
+        asserts.equals(env, sorted(ctx.attr.taken_estimates), taken, "%s's block under test reads its target's files of estimates" % target.label)
+    for path in taken:
+        _reads(env, target, block, "--taken-estimates", path)
+    given = [argument for argument in block.argv if argument.startswith("--taken-estimates=")]
+    asserts.equals(env, len(taken), len(given), "%s's block under test takes the estimates' files alone" % target.label)
+    _reads_no_estimates(env, target, [action for action in actions if action.mnemonic != "LedareBlockUnderTest"])
+    _absent_inputs(env, target, actions, ctx.attr.absent_inputs)
+
     # The runner plans from it, and from the bench, the spec and their
     # descriptors, `data`, in the block's schedule's stages.
     (built,) = block.outputs.to_list()
@@ -170,7 +217,12 @@ def _runner_simulations_test_impl(ctx):
 # data, the runner's (ledare/spec/simulation.bzl, `_runner_pool`), builds
 # its block under test with `arguments` and `files`, a dict from flag to
 # the short path of the file that it names, and none of the flags of
-# `absent`; plans from it and from `data`, the same of the bench, the spec,
+# `absent`, and with its extraction's files of a mismatch and a stress on
+# the process, `taken_estimates` where given, by short paths, as
+# `--taken-estimates`, and no other of the extraction's files, which no
+# other action of the pool reads; no action of which has an input whose
+# short path holds any of `absent_inputs`; plans from it and from `data`,
+# the same of the bench, the spec,
 # their descriptors and the types' descriptions ("<prefix>|<short path>"
 # for one passed after a prefix), with `plan_arguments`, in `stages`;
 # advances between them where the spec `measures`; and extracts every
@@ -179,12 +231,14 @@ spec_runner_simulations_test = analysistest.make(
     _runner_simulations_test_impl,
     attrs = {
         "absent": attr.string_list(),
+        "absent_inputs": attr.string_list(),
         "arguments": attr.string_list(mandatory = True),
         "data": attr.string_dict(mandatory = True),
         "files": attr.string_dict(mandatory = True),
         "measures": attr.bool(default = False),
         "plan_arguments": attr.string_list(),
         "stages": attr.int(default = 1),
+        "taken_estimates": attr.string_list(),
     },
 )
 
@@ -212,6 +266,8 @@ def _runner_report_test_impl(ctx):
         for entry in ctx.attr.files:
             flag, _, path = entry.partition("=")
             _reads(env, target, action, flag, path)
+    _reads_no_estimates(env, target, actions)
+    _absent_inputs(env, target, actions, ctx.attr.absent_inputs)
     return analysistest.end(env)
 
 # Tests that `target_under_test`, a spec check's `<check>_report` of a spec
@@ -220,11 +276,14 @@ def _runner_report_test_impl(ctx):
 # "<flag>=<prefix>|<short path>" for one passed after a prefix, in any
 # order: its block under test, the pool's plan, results and extractions,
 # the bench, the spec, their descriptors and the types' descriptions), and
-# none of the flags of `absent`, and writing its report.
+# none of the flags of `absent`, nor an extraction's file of estimates, nor
+# an input whose short path holds any of `absent_inputs`, and writing its
+# report.
 spec_runner_report_test = analysistest.make(
     _runner_report_test_impl,
     attrs = {
         "absent": attr.string_list(),
+        "absent_inputs": attr.string_list(),
         "arguments": attr.string_list(mandatory = True),
         "files": attr.string_list(mandatory = True),
         "shards": attr.int(default = 1),

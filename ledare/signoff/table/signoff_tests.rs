@@ -871,7 +871,7 @@ fn a_declined_estimate_leaves_its_line_unchecked() {
     assert_eq!(
         (well.result.as_str(), well.rating.as_known()),
         (
-            "Ledare's rough estimate declined, as its BUILD.bazel lists: a test's",
+            "Ledare's rough estimate declined, as its exceptions file lists: a test's",
             Some(Rating::UNCHECKED)
         )
     );
@@ -940,7 +940,7 @@ fn the_speed_critical_fanout_against_ledare_s_estimate() {
     assert_eq!(
         (line.result.as_str(), line.rating.as_known()),
         (
-            "Ledare's rough estimate declined, as its BUILD.bazel lists: a test's",
+            "Ledare's rough estimate declined, as its exceptions file lists: a test's",
             Some(Rating::UNCHECKED)
         )
     );
@@ -962,7 +962,7 @@ fn an_overridden_estimate_is_the_blocks_own_figure() {
     );
     assert_eq!(
         line.result,
-        "Worst 1.9 of at least 5 %, `n-well of M2`. Its BUILD.bazel gives 5 % in place of \
+        "Worst 1.9 of at least 5 %, `n-well of M2`. Its exceptions file gives 5 % in place of \
          Ledare's rough estimate, 3 %: a test's"
     );
     assert!(line.by.starts_with("The block's own figure, in place of"));

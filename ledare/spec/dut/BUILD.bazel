@@ -139,6 +139,7 @@ py_library(
         ":dut_py_pb2",
         "//ledare:child",
         "//ledare:parameters",
+        "//ledare:taken_estimates",
         "//ledare/circuit",
         "//ledare/circuit:external_spice",
         "//ledare/layout:cell_py_pb2",

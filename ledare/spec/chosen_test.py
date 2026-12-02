@@ -76,7 +76,8 @@ class ChosenTest(unittest.TestCase):
         self.assertEqual(
             reading.estimate_problems(declined),
             [
-                "declined_estimates lists estimated_resistor_mismatch, but nothing "
+                "its exceptions file declines estimated_resistor_mismatch "
+                "(estimate_decline), but nothing "
                 "in the block rests on it on gf180mcuD: no Monte Carlo test's "
                 "samples have a unit of `poly_high` (ppolyf_u_1k); remove it"
             ],
@@ -85,15 +86,16 @@ class ChosenTest(unittest.TestCase):
         self.assertEqual(
             sentence,
             "On gf180mcuD, nothing rests on Ledare's estimated resistor mismatch, "
-            "which its BUILD.bazel declines: no Monte Carlo test's samples have a "
-            "unit of `poly_high`. Its BUILD.bazel declines it: why.",
+            "which its exceptions file declines: no Monte Carlo test's samples have a "
+            "unit of `poly_high`. Its exceptions file declines it: why.",
         )
         own = self.recorded(["test_a"], overrides={_NAME: 3.47})
         self.assertEqual(
             reading.estimate_problems(own),
             [
-                "estimate_overrides gives 3.47 % µm for estimated_resistor_mismatch "
-                "on gf180mcuD, which is Ledare's estimate's own figure; remove it"
+                "its exceptions file gives 3.47 % µm for estimated_resistor_mismatch "
+                "on gf180mcuD (estimate_override), which is Ledare's estimate's own "
+                "figure; remove it"
             ],
         )
 
@@ -154,7 +156,7 @@ class StressedTest(unittest.TestCase):
             [
                 "On gf180mcuD, after layout, 6 extracted fingers are left without "
                 "Ledare's roughly estimated diffusion's stress (another PDK's "
-                "figure: SKY130's coefficients). Its BUILD.bazel declines it: why."
+                "figure: SKY130's coefficients). Its exceptions file declines it: why."
             ],
         )
         self.assertEqual(
@@ -163,7 +165,7 @@ class StressedTest(unittest.TestCase):
                 "On gf180mcuD, after layout, 1 extracted finger takes the block's "
                 "own diffusion's stress, 0.5 times the coefficients of Ledare's "
                 "rough estimate (another PDK's figure: SKY130's coefficients). Its "
-                "BUILD.bazel gives that scale: why."
+                "exceptions file gives that scale: why."
             ],
         )
         self.assertEqual(
@@ -189,7 +191,8 @@ class StressedTest(unittest.TestCase):
         self.assertEqual(
             reading.estimate_problems(_stressed(0, declined=True)),
             [
-                "declined_estimates lists estimated_diffusion_stress, but nothing "
+                "its exceptions file declines estimated_diffusion_stress "
+                "(estimate_decline), but nothing "
                 "in the block rests on it on gf180mcuD: no extracted finger is of "
                 "its classes; remove it"
             ],
@@ -200,14 +203,15 @@ class StressedTest(unittest.TestCase):
         self.assertEqual(
             sentence,
             "On gf180mcuD, nothing rests on Ledare's roughly estimated diffusion's "
-            "stress, which its BUILD.bazel declines: no extracted finger is of its "
-            "classes. Its BUILD.bazel declines it: why.",
+            "stress, which its exceptions file declines: no extracted finger is of its "
+            "classes. Its exceptions file declines it: why.",
         )
         self.assertEqual(
             reading.estimate_problems(_stressed(4, own_scale=1)),
             [
-                "estimate_overrides gives 1 times the coefficients for "
-                "estimated_diffusion_stress on gf180mcuD, which is Ledare's rough "
+                "its exceptions file gives 1 times the coefficients for "
+                "estimated_diffusion_stress on gf180mcuD (estimate_override), which "
+                "is Ledare's rough "
                 "estimate's own scale; remove it"
             ],
         )

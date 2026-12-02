@@ -37,12 +37,15 @@ data doesn't declare:
         --requirements-type=blocks.ota.OtaRequirements
         [--descriptors=<path>] [--cells=<path>]
         [--extracted=<path> --lvs=<path>]
-        [--declined-estimate=<estimate> ...]
-        [--estimate-override=<estimate>|<value> ...] [--process=<module>]
+        [--taken-estimates=<path> ...] [--process=<module>]
         --out=<path>
 
 Files are named by their paths, as a Bazel action names them, the block's
-generator by its generator file's (ledare/block.py). A layout
+generator by its generator file's (ledare/block.py). Each
+`--taken-estimates` is the block's extraction's file of what it takes of
+Ledare's estimates of a kind on the process, a mismatch's and a stress's
+(`TakenEstimates`), the names that it declines and its own figures, without
+reasons (ledare/taken_estimates.py). A layout
 that doesn't pass LVS, or a choice of the block's that names no estimate of
 the PDK's, fails it, naming the block, as they fail the check's planning.
 """
@@ -59,7 +62,7 @@ from typing import Any
 from google.protobuf import descriptor_pb2, message_factory, symbol_database
 from google.protobuf.message import Message
 
-from ledare import child, parameters
+from ledare import child, parameters, taken_estimates
 from ledare.circuit import external_spice, symmetry
 from ledare.layout import cell_pb2, extracted, names, parasitics
 from ledare.layout.cell import Cell
@@ -373,8 +376,7 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--cells")
     parser.add_argument("--extracted")
     parser.add_argument("--lvs")
-    parser.add_argument("--declined-estimate", action="append", default=[])
-    parser.add_argument("--estimate-override", action="append", default=[])
+    parser.add_argument("--taken-estimates", action="append", default=[])
     parser.add_argument("--process")
     parser.add_argument("--out", required=True)
     args = parser.parse_args(argv)
@@ -384,16 +386,8 @@ def main(argv: Sequence[str]) -> int:
     pdk = pdk_lib.load(args.pdk)
     estimated = mismatch_estimates.load(pdk)
     stressed = stress_estimates.load(pdk)
-    declined = frozenset(args.declined_estimate)
-    overrides: dict[str, float] = {}
-    for argument in args.estimate_override:
-        name, separator, value = argument.partition("|")
-        if not separator or name in overrides:
-            parser.error(
-                f"--estimate-override={argument} isn't <estimate>|<value>, once"
-            )
-        overrides[name] = float(value)
     try:
+        declined, overrides = taken_estimates.read(args.taken_estimates)
         estimates_lib.taken([*estimated, *stressed], declined, overrides)
     except ValueError as error:
         print(f"{args.block} on {pdk.name}: {error}", file=sys.stderr)

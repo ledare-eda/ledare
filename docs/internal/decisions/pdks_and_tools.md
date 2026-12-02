@@ -1649,24 +1649,32 @@ every check that reads the pool, from the answers file of the pool's programs,
 filled from it alone, and the electromigration report from its own, filled from
 it and the check's other figures (`take` in ledare/pdk/planned_estimates.py). A
 block's decline or override of it reaches the actions of the block's own two
-files, which ledare.bzl declares only for a block that takes one, its other
-blocks reading the PDK's (`_planned_answers`), without its reason
-(`planned_estimate_arguments`), and through them the planning and those actions,
-as a mismatch's reaches the spec checks' planning: declined, the use above the
-PDK's hottest is uncovered, and fails as where no source covers it, the error
-naming the decline (`uncovered`); overridden, its one figure is its derating,
-the share of the PDK's hottest column that it takes, 0.374 of sky130A's 90 °C
-one, at most 1, as a block may loosen Ledare's estimate but not past the PDK's
-own figures at a cooler temperature, and the block's own derating gives the
-column that the check holds, as the report says. So a decline of it can't pass:
-at a use's temperature that the PDK covers, as sky130A's uses' 90 °C, the column
-holds nothing, and the test refuses the decline; at one above the hottest, as
-the inverter's 125 °C there, the check measures nothing, and fails; a block that
-judges the column wrong for it overrides it. The override as a derating, and
-that a decline can't pass, are the coordinator's calls on commit 9e5cdc518. An
-estimate of a layer's figures alone, as licon's, is a check's figure, which the
-action holds and the test holds again to the block's own, in mA a contact, or
-leaves unchecked where the block declines it. *Rejected:* each program filling
+files (`_planned_answers`), without its reason, through its extraction's file of
+what the planning reads (`planned` of `ESTIMATE_KINDS`, `--taken-estimates`),
+and through them the planning and those actions, as a mismatch's reaches the
+spec checks' planning: declined, the use above the PDK's hottest is uncovered,
+and fails as where no source covers it, the error naming the decline
+(`uncovered`); overridden, its one figure is its derating, the share of the
+PDK's hottest column that it takes, 0.374 of sky130A's 90 °C one, at most 1, as
+a block may loosen Ledare's estimate but not past the PDK's own figures at a
+cooler temperature, and the block's own derating gives the column that the check
+holds, as the report says. So a decline of it can't pass: at a use's temperature
+that the PDK covers, as sky130A's uses' 90 °C, the column holds nothing, and the
+test refuses the decline; at one above the hottest, as the inverter's 125 °C
+there, the check measures nothing, and fails; a block that judges the column
+wrong for it overrides it. The override as a derating, and that a decline can't
+pass, are the coordinator's calls on commit 9e5cdc518. An estimate of a layer's
+figures alone, as licon's, is a check's figure, which the action holds and the
+test holds again to the block's own, in mA a contact, or leaves unchecked where
+the block declines it. Every block compiles its own two files, of an empty file
+of the extraction's where it takes none or has no exceptions file, whose bytes
+are then the PDK's own (`<pdk>_<answers>_answers`), so that neither a path nor a
+byte of what its pools read depends on whether it has an exceptions file, and an
+edit of a reason, a comment or another estimate reruns the extraction alone
+(proposals/symbolic_block_macros.md, "Exceptions"; until 2026-12-02 ledare.bzl
+declared them only for a block that took one, from arguments that it formatted
+of the block's attributes, its other blocks reading the PDK's, which a rule
+can't choose by a file of the extraction's). *Rejected:* each program filling
 its own answers (three readers of one rule; and then, in each program's process,
 which a port to Rust would have to fill again, where a file is what any program
 reads); one file of every estimate of a PDK for all its readers (each reader

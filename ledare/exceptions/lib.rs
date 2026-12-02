@@ -5,9 +5,10 @@
 //!
 //! A block's exceptions file (`ledare.Exceptions` in `ledare/exceptions.proto`)
 //! holds accepted rule shortfalls (`known_violation`), declined guideline
-//! findings (`guideline_decline`), check opt-outs (`unchecked`), and
-//! block-owned transient figures (`transient_figure`) for one or more targets
-//! in a package (`docs/proposals/done/exceptions_file.md`,
+//! findings (`guideline_decline`), check opt-outs (`unchecked`),
+//! block-owned transient figures (`transient_figure`), and what it takes of
+//! Ledare's estimates (`estimate_decline`, `estimate_override`) for one or
+//! more targets in a package (`docs/proposals/done/exceptions_file.md`,
 //! `docs/proposals/symbolic_block_macros.md`).
 //!
 //! Every syntax and semantic error carries `<path>:<line>: ...` with the exact
@@ -21,8 +22,8 @@ pub mod validate;
 
 pub use items::{COUNTED, ITEM_CHECKS, ItemValidator, VOLTAGE_CAUSES, is_guideline_item};
 pub use validate::{
-    CheckSpec, ExceptionsError, Extracted, TargetSpec, ValidationContext, opt_out_message,
-    parse_and_extract, parse_problems, validate_message,
+    CheckSpec, ESTIMATE_KINDS, EstimateSpec, Estimates, ExceptionsError, Extracted, TargetSpec,
+    ValidationContext, opt_out_message, parse_and_extract, parse_problems, validate_message,
 };
 
 #[cfg(test)]

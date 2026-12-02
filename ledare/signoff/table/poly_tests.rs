@@ -230,8 +230,9 @@ fn the_block_s_own_drop() {
         line.result
     );
     assert!(
-        line.result
-            .contains("Its BUILD.bazel gives 3 mV in place of Ledare's rough estimate, 1 mV: why"),
+        line.result.contains(
+            "Its exceptions file gives 3 mV in place of Ledare's rough estimate, 1 mV: why"
+        ),
         "{}",
         line.result
     );
@@ -259,7 +260,7 @@ fn a_declined_estimate_leaves_the_line_unchecked() {
         );
         assert!(
             line.result
-                .contains("declined, as its BUILD.bazel lists: why"),
+                .contains("declined, as its exceptions file lists: why"),
             "{}",
             line.result
         );

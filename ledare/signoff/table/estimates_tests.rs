@@ -128,7 +128,7 @@ fn an_estimate_met_declined_or_given() {
     );
     assert_eq!(
         declined(&found("tap", 1), &taken).unwrap().words,
-        "Ledare's rough estimate declined, as its BUILD.bazel lists: too rough"
+        "Ledare's rough estimate declined, as its exceptions file lists: too rough"
     );
     assert_eq!(declined(&found("one", 1), &taken), Err("'one'".to_string()));
     let mut blank = found("tap", 1);
@@ -141,7 +141,7 @@ fn an_estimate_met_declined_or_given() {
         given(&found("one", 1), &taken, &[("", 3.0)], "%")
             .unwrap()
             .words,
-        "Its BUILD.bazel gives 2 % in place of Ledare's rough estimate, 3 %: measured"
+        "Its exceptions file gives 2 % in place of Ledare's rough estimate, 3 %: measured"
     );
     assert_eq!(
         given(
@@ -152,7 +152,7 @@ fn an_estimate_met_declined_or_given() {
         )
         .unwrap()
         .words,
-        "Its BUILD.bazel gives 0.5 for cap and 2 for res in place of Ledare's rough \
+        "Its exceptions file gives 0.5 for cap and 2 for res in place of Ledare's rough \
          estimate, 1 for cap and 3 for res: measured"
     );
     assert_eq!(

@@ -48,7 +48,7 @@ message Sweep {
   // Ledare's estimates of what the PDK doesn't publish that the variants
   // decline, by name, and the sweep's own figures in place of others', by
   // name, in each one's unit (`ESTIMATES` in ledare/listing.bzl), beside
-  // what the block's BUILD.bazel declines and overrides, of which they take
+  // what the block's exceptions file declines and overrides, of which they take
   // the place, without a reason: to measure what an estimate costs the
   // block, or how it fares at another figure, which the sweep's legend and
   // record say of every result (proposals/done/estimates.md, decision 2). An
@@ -93,7 +93,7 @@ message SweepReport {
   // (`Sweep.declined_estimates`, `Sweep.estimate_overrides`), for every
   // variant, so that its legend says whose each is; each variant's spec
   // reports say what its samples dealt, by these or by the block's
-  // BUILD.bazel.
+  // exceptions file.
   repeated string declined_estimates = 4;
   map<string, double> estimate_overrides = 5;
 }

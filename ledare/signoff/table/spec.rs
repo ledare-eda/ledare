@@ -391,15 +391,15 @@ fn tests_of(tests: &[String]) -> String {
 }
 
 /// The block's reason for declining or overriding `estimate`, from its
-/// BUILD.bazel; "" where it gives none.
+/// exceptions file; "" where it gives none.
 fn why_of(listed: &Listed, estimate: &str) -> String {
     listed.estimates.get(estimate).cloned().unwrap_or_default()
 }
 
-/// `call`, whose call it is, the block's BUILD.bazel's, with why where it
+/// `call`, whose call it is, the block's exceptions file's, with why where it
 /// gives it.
 fn reason(call: &str, why: &str) -> String {
-    let mut words = format!("Its BUILD.bazel {call}");
+    let mut words = format!("Its exceptions file {call}");
     if !why.is_empty() {
         words.push_str(": ");
         words.push_str(why);
@@ -413,10 +413,10 @@ fn reason(call: &str, why: &str) -> String {
 /// SKY130's res_high_po and res_xhigh_po, as <what the PDK publishes of
 /// it>: `offset`"; where the block gives its own figure in its place, "...
 /// vary `poly_high` by the block's own figure, 2.5 % µm, in place of
-/// Ledare's estimate, 3.47 % µm, from ...: `offset`. Its BUILD.bazel gives
-/// that figure: <why>"; where it declines it, "... leave `poly_high` at
-/// nominal, declining Ledare's estimate, ...: `offset`. Its BUILD.bazel
-/// declines it: <why>". A note of what Ledare deals, an `EstimateNote` of
+/// Ledare's estimate, 3.47 % µm, from ...: `offset`. Its exceptions file
+/// gives that figure: <why>"; where it declines it, "... leave `poly_high`
+/// at nominal, declining Ledare's estimate, ...: `offset`. Its exceptions
+/// file declines it: <why>". A note of what Ledare deals, an `EstimateNote` of
 /// what the block declines or gives in its place.
 fn chosen_sentence(chosen: &ChosenMismatch, listed: &Listed) -> Sentence {
     let tests = tests_of(&chosen.tests);
@@ -470,12 +470,12 @@ fn chosen_sentence(chosen: &ChosenMismatch, listed: &Listed) -> Sentence {
 
 /// What a block declines or scales of one of Ledare's estimates of a
 /// finger's stress, as the spec's line says it, with the reason that its
-/// BUILD.bazel gives (`_stressed`): "After layout its 6 extracted fingers
+/// exceptions file gives (`_stressed`): "After layout its 6 extracted fingers
 /// are left without Ledare's rough estimate of the diffusion's stress, from
 /// another PDK's figure, SKY130's coefficients, as <what the PDK publishes
-/// of it>. Its BUILD.bazel declines it: <why>"; or "... take the block's
+/// of it>. Its exceptions file declines it: <why>"; or "... take the block's
 /// own scale, 0.5 times the coefficients of Ledare's rough estimate ... Its
-/// BUILD.bazel gives that scale: <why>". An `EstimateNote`.
+/// exceptions file gives that scale: <why>". An `EstimateNote`.
 fn stressed_sentence(chosen: &ChosenStress, listed: &Listed) -> Sentence {
     let estimate = format!(
         "{} of the {}, from {}, {}, as {}",

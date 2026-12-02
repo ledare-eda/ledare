@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# The resistor's twin's own figure in place of Ledare's estimate of its
+# mismatch on gf180mcuD, a test's, 2.5 % um (BUILD.bazel).
+
+target: "resistor_overridden"
+
+estimate_override {
+  pdk: "gf180mcuD"
+  estimate: "estimated_resistor_mismatch"
+  value: 2.5
+  why: "a test of an override, with $ and | and ' in its reason"
+}

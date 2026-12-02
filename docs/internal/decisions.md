@@ -296,8 +296,9 @@ a directory when an agent judges it useful, as to say what a change moved. What
 a block takes of Ledare's estimates of a model's data, or of a figure that
 planning reads, is no check's listing and reaches the planning, as
 `unsimulated`'s kinds reach the spec checks' actions: the names that it declines
-and the figures that it gives in their place, as what it simulates changes,
-never their reasons, so that an edit of a reason reruns no check's action.
+and the figures that it gives in their place, as what it simulates changes, in a
+file of its exceptions' extraction that holds nothing else, never their reasons,
+so that an edit of a reason reruns no check's action.
 [Details](decisions/specs.md#qualification-tables);
 [the layout's checks](decisions/signoff.md#reports-and-their-tests);
 [the sign-off table](decisions/signoff.md#the-sign-off-table).
@@ -427,17 +428,18 @@ manual ledger; the index names each case Ledare still needs to hold or except.
 
 **What a PDK doesn't publish, Ledare estimates where anything gives a basis, in
 a file of its own per PDK, each estimate with its basis and how firm it is: on
-by default, declined or overridden by a block one at a time with a reason, and
-named in every result that rests on one. A PDK's own figure always wins; an
-estimate loosens no figure that Ledare holds or changes what a layout draws.** A
-drawing may use Ledare's stated reading of a figure that the PDK itself
-publishes, as G13 uses GF180MCU's 5.3 item 2 (decisions/pdks_and_tools.md,
-"Estimates"). The file is `ledare/pdk/<pdk>_estimates.txtpb`, beside the PDK's
-descriptor and sign-off file, which hold the PDK's answers alone; each estimate
-is a binary of its own, which a program names to load, and its messages are
-estimates.proto's, which neither pdk.proto nor signoff.proto imports. A result
-that rests on one says so in its words, "with Ledare's estimated resistor
-mismatch", as one that rests on Ledare's reading of a PDK's figure says that.
+by default, declined or overridden by a block one at a time with a reason, in
+its exceptions file, and named in every result that rests on one. A PDK's own
+figure always wins; an estimate loosens no figure that Ledare holds or changes
+what a layout draws.** A drawing may use Ledare's stated reading of a figure
+that the PDK itself publishes, as G13 uses GF180MCU's 5.3 item 2
+(decisions/pdks_and_tools.md, "Estimates"). The file is
+`ledare/pdk/<pdk>_estimates.txtpb`, beside the PDK's descriptor and sign-off
+file, which hold the PDK's answers alone; each estimate is a binary of its own,
+which a program names to load, and its messages are estimates.proto's, which
+neither pdk.proto nor signoff.proto imports. A result that rests on one says so
+in its words, "with Ledare's estimated resistor mismatch", as one that rests on
+Ledare's reading of a PDK's figure says that.
 [Details](decisions/pdks_and_tools.md#estimates).
 
 **Tools and PDKs are pinned and hermetic.** Simulation, DRC and LVS use the same
@@ -546,26 +548,29 @@ file, the `ledare_exceptions` target that names them, which reads their facts
 reader's extraction fails where the list lacks the reader. The file has
 `known_violation` entries for rules, `guideline_decline` entries for guidelines
 (items or a package deck's guideline ID with output counts), `unchecked` entries
-for checks that have nothing to read, the same on every PDK, and
-`transient_figure` entries for a block's own figure for a device class's
-transients by PDK (stating the figure that holds the items and accepting no
-shortfall); each entry states its `why` once over its items, each item as the
+for checks that have nothing to read, the same on every PDK, `transient_figure`
+entries for a block's own figure for a device class's transients by PDK (stating
+the figure that holds the items and accepting no shortfall), and
+`estimate_decline` and `estimate_override` entries for what a block takes of
+Ledare's estimates, by PDK, each refused where nothing in the block rests on the
+estimate; each entry states its `why` once over its items, each item as the
 check's failure names it, with `at_most` where the check holds a PDK's figure
 (or an exact count for `redundant_cuts` and `u_shaped_diffusion`). One build
 action per target (`name_exceptions_extract`) validates the file against
-`CHECKS` (`ledare/listing.bzl`) and extracts a binary file per process and check
-(plus one for deck guidelines and one for transient figures per process), so
-editing a reason reruns only that check's tests (or, for a transient figure, the
-voltage test, sweep, tables and `name_<pdk>_signoff_data` on that process), the
-tables and any sign-off view data (`name_<pdk>_signoff_data`) that someone
-builds, but the electromigration opt-out's reason also those of the checks that
-follow it (`opt_out_follows`), and never simulations or report actions. A check
-that they serve is strict both ways and keeps running, and `unfinished` in
-`BUILD.bazel` is held equal to the file's unfinishing processes. What a block
-takes of Ledare's estimates stays in `BUILD.bazel`
-(`declined_estimates = {"<estimate>": "why"}` and `estimate_overrides`, by PDK,
-checked at load against `ESTIMATES`, `CHECKS`' sibling, and refused where
-nothing in the block rests on the estimate).
+`CHECKS` and `ESTIMATES` (`ledare/listing.bzl`) and extracts a binary file per
+process and check (plus one for deck guidelines, one for transient figures, one
+of each kind of estimate that an action reads, of the names and figures alone,
+and one of each reader's reasons of estimates per process), so editing a reason
+reruns only that check's tests (or, for a transient figure, the voltage test,
+sweep, tables and `name_<pdk>_signoff_data` on that process, and for an
+estimate, the tests and tables that read it), the tables and any sign-off view
+data (`name_<pdk>_signoff_data`) that someone builds, but the electromigration
+opt-out's reason also those of the checks that follow it (`opt_out_follows`),
+and never simulations or report actions. Every block and variant has an
+extraction, of no file where it names none, whose files of estimates are then
+empty at the same paths, so that its first exceptions file reruns no simulation.
+A check that they serve is strict both ways and keeps running, and `unfinished`
+in `BUILD.bazel` is held equal to the file's unfinishing processes.
 [Details](decisions/signoff.md#reports-and-their-tests);
 [declines and overrides](decisions/blocks.md#all-blocks).
 

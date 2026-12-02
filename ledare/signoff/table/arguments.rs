@@ -68,8 +68,9 @@ pub struct Estimate {
 /// What the table reads of a process (`Process`): each check's reports by
 /// its key (`--report`), in the order first named, each by its path in the
 /// runfiles; what the block lists there (`--listed`, `--listed-guidelines`,
-/// `--transient-figures`); and, the Rust table's own, the PDK's answers and
-/// descriptor.
+/// `--transient-figures`), and what it takes of Ledare's estimates there, its
+/// extraction's file of them (`--estimates`); and, the Rust table's own, the
+/// PDK's answers and descriptor.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Process {
     pub pdk: String,
@@ -77,6 +78,7 @@ pub struct Process {
     pub listed: Vec<String>,
     pub listed_guidelines: Vec<String>,
     pub transient_figures: Vec<String>,
+    pub estimates: Vec<String>,
     pub answers: Option<String>,
     pub descriptor: Option<String>,
 }
@@ -113,9 +115,7 @@ impl Process {
 }
 
 /// What the table reads of a block or a variant (`Block`), and of each of
-/// its processes, in their order. The arguments of what it takes of
-/// Ledare's estimates are kept whole, as table.py keeps them, for the
-/// crate `listing` to read where table.py reads them.
+/// its processes, in their order.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Block {
     pub label: String,
@@ -125,9 +125,6 @@ pub struct Block {
     pub checks: BTreeSet<String>,
     pub unfinishing: BTreeSet<String>,
     pub unsimulated: Vec<String>,
-    pub declined: Vec<String>,
-    pub overridden: Vec<String>,
-    pub figures: Vec<String>,
     pub estimates: Vec<Estimate>,
     pub readers: Vec<(String, Vec<String>)>,
     pub processes: Vec<Process>,
@@ -196,11 +193,12 @@ impl Block {
 }
 
 /// The flags that name a process's file, which come after `--process`.
-const PROCESS_FLAGS: [&str; 6] = [
+const PROCESS_FLAGS: [&str; 7] = [
     "--report",
     "--listed",
     "--listed-guidelines",
     "--transient-figures",
+    "--estimates",
     "--answers",
     "--descriptor",
 ];
@@ -239,9 +237,6 @@ pub fn parse(argv: &[String]) -> Result<(Options, Block), String> {
                     block.unfinishing.insert(value.to_string());
                 }
                 "--unsimulated" => block.unsimulated.push(value.to_string()),
-                "--declined-estimate" => block.declined.push(value.to_string()),
-                "--estimate-override" => block.overridden.push(value.to_string()),
-                "--estimate-figure" => block.figures.push(value.to_string()),
                 "--estimate" => block.estimates.push(estimate(argument, value)?),
                 "--estimate-reader" => {
                     let (reader, answers) = value.split_once('|').ok_or_else(|| {
@@ -303,6 +298,7 @@ fn of_process(
         "--listed" => process.listed.push(value.to_string()),
         "--listed-guidelines" => process.listed_guidelines.push(value.to_string()),
         "--transient-figures" => process.transient_figures.push(value.to_string()),
+        "--estimates" => process.estimates.push(value.to_string()),
         _ => {
             let given = if name == "--answers" {
                 &mut process.answers

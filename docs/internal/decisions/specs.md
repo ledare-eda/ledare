@@ -1159,16 +1159,16 @@ nominal values, or dealt them by the block's figure, which the netlist's dealer
 keeps, so that a row that would rest on it but for the decline is marked too;
 one that nothing rests on is there with no test, so that the spec test refuses
 it (`reading.estimate_problems`), as it refuses an override that is the
-estimate's own figure, which the BUILD file can't refuse when it loads, as
+estimate's own figure, which the exceptions' extraction can't refuse, as
 `ESTIMATES` holds no figures. The sentences say so, "... leave `poly_high` at
 nominal, declining Ledare's estimated resistor mismatch, ...: offset. Its
-BUILD.bazel declines it: <why>.", "... vary `poly_high` by the block's own
+exceptions file declines it: <why>.", "... vary `poly_high` by the block's own
 resistor mismatch, 2.5 % µm, in place of Ledare's estimate, ...", with the
-reason from the BUILD.bazel, which the spec test and the tables get as lines of
-their arguments and the reports don't carry; of a sweep's file's decline or
-override, which has none, "The sweep's file declines it.". An extracted
-netlist's report records each of Ledare's estimates of a finger's stress
-likewise (`SpecReport.stressed`, `record_stressed`), with how many of its
+reason from the exceptions file, which the spec test and the tables get from the
+extraction's file of the reasons and the reports don't carry; of a sweep's
+file's decline or override, which has none, "The sweep's file declines it.". An
+extracted netlist's report records each of Ledare's estimates of a finger's
+stress likewise (`SpecReport.stressed`, `record_stressed`), with how many of its
 fingers it shifts, or would, and what the block declines or scales of it, its
 scale in place of `own_percent_um`, and what the check's sessions simulated of
 it, as the netlister wrote them and the plan carries them
@@ -5612,34 +5612,35 @@ predicted to reach 1.28 ns reached 1.34 ns (with the extraction of the time);
 and without LVS, an extraction can look right and be wrong (signoff.md,
 "Post-layout results need a layout that passes LVS"). Its variants' Monte Carlo
 samples deal Ledare's estimates, as the block's checks' do, with the block's
-declines and overrides, whose names and values ledare.bzl gives it from its
-LedareBlockInfo, which its table's legend and its record name ("A spec check's
-report names the mismatches of Ledare's choosing ..."). A sweep's file may
-decline or override an estimate too, without a reason, for its variants, in the
-place of the block's of the same estimate (`declined_estimates`,
-`estimate_overrides`), to measure what an estimate costs the block or how it
-fares at another figure, and its legend and record say whose each is (decided by
-the user: proposals/done/estimates.md, decision 2): nothing that it finds
-reaches the block without the BUILD file's decline or override and its reason,
-which review reads, and a variant copied from it meets the block's own in its
-tests. *Rejected* (decision 2): a decline or an override in BUILD.bazel alone
-(what an estimate costs takes a run without it to measure); a reason in the
-sweep's file (a scratch file's reason adds little that its record doesn't say).
-Variants are textproto merged over the block's parameter file, after the fields
-that they clear, so a sweep states only what changes, and the result is a
-parameter file to copy; every variant keeps the block's requirements (see "What
-a use requires of a block is data"). A variant may change a parent's children's
-fields; it then places a cell that no target declares, which the sweep reports
-and checks all the same (schematics.md, "A parent names its children's targets,
-..."). Each variant runs in a process of its own, as many at once as the CPUs
-and memory allow, and the report keeps every measurement; each process holds
-BLAS and OpenMP to one thread, as the sweep's program sets them before numpy
-loads (netlists_and_simulation.md, "Every Bazel action and test uses one CPU
-unless it declares more"). By default each variant simulates on the CPUs that
-the variants at once leave, the CPUs that the sweep may run on (its affinity)
-divided by `--jobs`, so that a run's simulations at once don't outnumber them
-unless a flag given does, which is kept (on 4 CPUs, `--jobs=8` with one worker
-each, or `--workers=8` with one job), an estimate from the affinity and psutil's
+declines and overrides, whose names and values its extraction's files of them
+give it (`--taken-estimates`, the files that the block's actions read), which
+its table's legend and its record name ("A spec check's report names the
+mismatches of Ledare's choosing ..."). A sweep's file may decline or override an
+estimate too, without a reason, for its variants, in the place of the block's of
+the same estimate (`declined_estimates`, `estimate_overrides`), to measure what
+an estimate costs the block or how it fares at another figure, and its legend
+and record say whose each is (decided by the user: proposals/done/estimates.md,
+decision 2): nothing that it finds reaches the block without the exceptions
+file's decline or override and its reason, which review reads, and a variant
+copied from it meets the block's own in its tests. *Rejected* (decision 2): a
+decline or an override in the block's own files alone (what an estimate costs
+takes a run without it to measure); a reason in the sweep's file (a scratch
+file's reason adds little that its record doesn't say). Variants are textproto
+merged over the block's parameter file, after the fields that they clear, so a
+sweep states only what changes, and the result is a parameter file to copy;
+every variant keeps the block's requirements (see "What a use requires of a
+block is data"). A variant may change a parent's children's fields; it then
+places a cell that no target declares, which the sweep reports and checks all
+the same (schematics.md, "A parent names its children's targets, ..."). Each
+variant runs in a process of its own, as many at once as the CPUs and memory
+allow, and the report keeps every measurement; each process holds BLAS and
+OpenMP to one thread, as the sweep's program sets them before numpy loads
+(netlists_and_simulation.md, "Every Bazel action and test uses one CPU unless it
+declares more"). By default each variant simulates on the CPUs that the variants
+at once leave, the CPUs that the sweep may run on (its affinity) divided by
+`--jobs`, so that a run's simulations at once don't outnumber them unless a flag
+given does, which is kept (on 4 CPUs, `--jobs=8` with one worker each, or
+`--workers=8` with one job), an estimate from the affinity and psutil's
 available memory, not a container's CPU quota or memory limit, which a sweep
 there states by its flags; the variants at once are counted first, as each runs
 all its checks where its workers run only its simulations. The processes are
@@ -5732,44 +5733,45 @@ figures of the target whose sweep it is, as they take its spec: a block's, or a
 `ledare_variant`'s, which states its own and doesn't inherit its block's
 (blocks.md, "A variant is made from its block's target, ..."). What the block
 takes of Ledare's estimates of a check's figures the sweep doesn't get, as
-before (`sweep_estimate_arguments`): `volts` and `signoff` count against the
-estimates whatever the block declines or overrides of them, which the user left
-as it was in choosing that `volts` hold the block's own figure for its
-transients. A column reads `-` where nothing was measured: no check of it ran,
-as the PDK answers each unchecked, or, for `volts`, the spec declares no DC
-state and no activity; as neither reads `known_violations` or `unchecked`, each
-counts what the block lists. A `schematic_only` sweep, which draws no layout,
-runs the well bias, which reads the circuit, and the checks that read the pool
-but the high-voltage wells, which read the drawn marker, so that a screening
-sweep of sizes and bias meets the voltage figures before any layout. With a
-layout, the columns simulate nothing more than `em`; a `schematic_only` sweep,
-which runs no `em`, simulates the pool for `volts`, which
-proposals/done/signoff.md's step 9 measured, a cost that the user approved with
-Commit 8172e1ee7 (2026-10-31), which could be revisited. *Rejected:* one column
-for both, a verdict a variant (decision 8: it doesn't say whether a shortfall is
-drawn or simulated); leaving the cell's checks out (they cost a variant
-milliseconds); a `schematic_only` sweep that runs `volts` only where its file
-asks (a screening sweep would meet the voltage figures only where its author
-knew to ask, where decision 8 has every one meet them); one that runs the DC
-states alone, or only the use's supply against each class, which simulates
-nothing (it leaves the activities' excursions, which the switching blocks list,
-unmet before layout, and reads as a pass where it checked a part); `volts` left
-out of a `schematic_only` sweep (the voltage figures met only after layout,
-which decision 8 rejects); counting the items over their figures, as each test
-names them with nothing listed (8 for the inverter on gf180mcuD, where 2 nodes
-put them there: as counting `em`'s wires, above); the sweep's own code of each
-check (it would drift from what the actions run); each check's program run in
-process, as commit 8172e1ee7 ran it, of files that the sweep wrote of the
-variant's circuit and cells and a command line that it built as ledare.bzl
-builds the action's, the program building the variant's spec again (two places
-knew the command line, which a build check guarded for the parent's children
-alone; the checks took 0.10 s a variant of the inverter on gf180mcuD and 0.16 s
-on sky130A either way); each check simulating its pool in process through the
-run's shared sessions (it planned and read the pool again for each check: 0.85 s
-a variant of the inverter on gf180mcuD, where reading the variant's plan took
-0.11 s); each check simulating the pool again where it failed (each of them
-would wait out a hung session's timeout, an hour); a list of the checks in the
-sweep (a check that joins `_POOL_CHECKS` would have to join it too).
+before (its extraction's files of the kinds of estimates that an action reads
+hold none of them): `volts` and `signoff` count against the estimates whatever
+the block declines or overrides of them, which the user left as it was in
+choosing that `volts` hold the block's own figure for its transients. A column
+reads `-` where nothing was measured: no check of it ran, as the PDK answers
+each unchecked, or, for `volts`, the spec declares no DC state and no activity;
+as neither reads `known_violations` or `unchecked`, each counts what the block
+lists. A `schematic_only` sweep, which draws no layout, runs the well bias,
+which reads the circuit, and the checks that read the pool but the high-voltage
+wells, which read the drawn marker, so that a screening sweep of sizes and bias
+meets the voltage figures before any layout. With a layout, the columns simulate
+nothing more than `em`; a `schematic_only` sweep, which runs no `em`, simulates
+the pool for `volts`, which proposals/done/signoff.md's step 9 measured, a cost
+that the user approved with Commit 8172e1ee7 (2026-10-31), which could be
+revisited. *Rejected:* one column for both, a verdict a variant (decision 8: it
+doesn't say whether a shortfall is drawn or simulated); leaving the cell's
+checks out (they cost a variant milliseconds); a `schematic_only` sweep that
+runs `volts` only where its file asks (a screening sweep would meet the voltage
+figures only where its author knew to ask, where decision 8 has every one meet
+them); one that runs the DC states alone, or only the use's supply against each
+class, which simulates nothing (it leaves the activities' excursions, which the
+switching blocks list, unmet before layout, and reads as a pass where it checked
+a part); `volts` left out of a `schematic_only` sweep (the voltage figures met
+only after layout, which decision 8 rejects); counting the items over their
+figures, as each test names them with nothing listed (8 for the inverter on
+gf180mcuD, where 2 nodes put them there: as counting `em`'s wires, above); the
+sweep's own code of each check (it would drift from what the actions run); each
+check's program run in process, as commit 8172e1ee7 ran it, of files that the
+sweep wrote of the variant's circuit and cells and a command line that it built
+as ledare.bzl builds the action's, the program building the variant's spec again
+(two places knew the command line, which a build check guarded for the parent's
+children alone; the checks took 0.10 s a variant of the inverter on gf180mcuD
+and 0.16 s on sky130A either way); each check simulating its pool in process
+through the run's shared sessions (it planned and read the pool again for each
+check: 0.85 s a variant of the inverter on gf180mcuD, where reading the
+variant's plan took 0.11 s); each check simulating the pool again where it
+failed (each of them would wait out a hung session's timeout, an hour); a list
+of the checks in the sweep (a check that joins `_POOL_CHECKS` would have to join
+it too).
 
 **A sweep's variants share their sessions' results within a run, and its spec
 after layout simulates alone.** A sweep that varies the layout keeps the

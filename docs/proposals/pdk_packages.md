@@ -562,9 +562,10 @@ overrides with a reason, and which every result that rests on it names. What
 changes is whose it is. An estimate of a mismatch or of the stress is the
 simulator's configuration, and an estimate of a check's figure is that check's;
 both are the PDK package's author's, and the package's `.bzl` file lists them so
-that a block's `declined_estimates` and `estimate_overrides` are checked against
-the list at loading, as today. A result says "with the PDK package's estimated
-resistor mismatch" where it says "with Ledare's" today.
+that a block's `estimate_decline` and `estimate_override` entries are checked
+against the list by its exceptions' extraction, as today. A result says "with
+the PDK package's estimated resistor mismatch" where it says "with Ledare's"
+today.
 
 The principle stands: no figure that the package's author chose is presented as
 the foundry's.

@@ -33,8 +33,7 @@ fn exact_equals_options_are_parsed() {
             "--listed=x|y",
             "--listed=z|w=1",
             "--listed-child=c|d|e",
-            "--declined-estimate=e|why with spaces",
-            "--estimate-figure=p|e||1",
+            "--estimates=p|e why with spaces",
         ]),
     )
     .expect("parsed");
@@ -43,9 +42,7 @@ fn exact_equals_options_are_parsed() {
     assert_eq!(parsed.one("--block"), "-5");
     assert_eq!(parsed.all("--listed"), ["x|y", "z|w=1"]);
     assert_eq!(parsed.all("--listed-child"), ["c|d|e"]);
-    assert_eq!(parsed.all("--declined-estimate"), ["e|why with spaces"]);
-    assert_eq!(parsed.all("--estimate-figure"), ["p|e||1"]);
-    assert!(parsed.all("--estimate-override").is_empty());
+    assert_eq!(parsed.all("--estimates"), ["p|e why with spaces"]);
 
     // Values starting with `--`, empty values, and lone `-` work cleanly
     // because only `--option=value` is accepted.
@@ -75,8 +72,8 @@ fn exact_equals_options_are_parsed() {
 fn refusals_report_single_line_usage_and_error() {
     let main = "usage: reading [-h] {lvs,symmetry,matching,electromigration,voltages,resistor_currents,preferred_resistor_currents,high_voltage_wells,poly_currents,narrow_poly,hot_carriers,diode_bias} ...\n";
     let lvs = "usage: reading lvs [-h] --report=REPORT --netgen_report=NETGEN_REPORT\n";
-    let em = "usage: reading electromigration [-h] --report=REPORT [--declined-estimate=DECLINED_ESTIMATE] [--estimate-override=ESTIMATE_OVERRIDE] [--estimate-figure=ESTIMATE_FIGURE] --block=BLOCK [--listed=LISTED] [--listed-child=LISTED_CHILD]\n";
-    let poly = "usage: reading poly_currents [-h] --report=REPORT [--declined-estimate=DECLINED_ESTIMATE] [--estimate-override=ESTIMATE_OVERRIDE] [--estimate-figure=ESTIMATE_FIGURE] --block=BLOCK [--listed=LISTED]\n";
+    let em = "usage: reading electromigration [-h] --report=REPORT [--estimates=ESTIMATES] --block=BLOCK [--listed=LISTED] [--listed-child=LISTED_CHILD]\n";
+    let poly = "usage: reading poly_currents [-h] --report=REPORT [--estimates=ESTIMATES] --block=BLOCK [--listed=LISTED]\n";
 
     let cases: &[(&[&str], String)] = &[
         (

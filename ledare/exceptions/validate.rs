@@ -7,16 +7,19 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use exceptions_rust_proto::ledare::{
-    CheckExceptions, Exceptions, ExtractedGuideline, ExtractedItem, ExtractedTransientFigure,
-    GuidelineDeclines, GuidelineOutput, TransientFigures, exception_entry,
+    CheckExceptions, EstimateReasons, Exceptions, ExtractedEstimateDecline,
+    ExtractedEstimateFigure, ExtractedEstimateOverride, ExtractedGuideline, ExtractedItem,
+    ExtractedTransientFigure, GuidelineDeclines, GuidelineOutput, TakenEstimate, TakenEstimates,
+    TransientFigures, exception_entry,
 };
 
 use crate::items::{
     ItemValidator, builtin_item_validator, counted_noun, is_guideline_item, py_trim,
 };
 use crate::textproto::{
-    Located, ParsedDouble, ParsedEntry, ParsedFile, ParsedItem, ParsedOutput,
-    ParsedTransientFigure, ParsedUnchecked, Subject, parse_exceptions,
+    Located, ParsedDouble, ParsedEntry, ParsedEstimateDecline, ParsedEstimateFigure,
+    ParsedEstimateOverride, ParsedFile, ParsedItem, ParsedOutput, ParsedTransientFigure,
+    ParsedUnchecked, Subject, parse_exceptions,
 };
 
 const MAX_EXACT_DOUBLE_INT: u64 = 1u64 << 53;
@@ -85,12 +88,64 @@ impl CheckSpec {
     }
 }
 
+/// The kinds of estimates that a simulation or an answers' compile reads,
+/// each a file of the extraction per process (`TakenEstimates`): a mismatch
+/// that a spec check's samples deal, a finger's stress that its extracted
+/// fingers take, and a column that the pool's planning reads.
+pub const ESTIMATE_KINDS: [&str; 3] = ["mismatch", "planned", "stress"];
+
+/// One of Ledare's estimates, as `ESTIMATES` in `ledare/listing.bzl` gives
+/// it (`--estimate`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EstimateSpec {
+    /// The PDKs that have it.
+    pub pdks: Vec<String>,
+    /// What it fills: `mismatch`, `stress` or `signoff`, a check's figures.
+    pub fills: String,
+    /// The names of its figures, where it has several; none of one, named
+    /// by the estimate alone, or of a rule, which states none.
+    pub figures: Vec<String>,
+    /// The unit of its figures, "" of a rule.
+    pub unit: String,
+    /// Whether the pool's planning reads it.
+    pub plans: bool,
+}
+
+impl EstimateSpec {
+    /// The kind of the file that a simulation or an answers' compile reads
+    /// of it (`ESTIMATE_KINDS`), or None of a check's figure that none
+    /// reads.
+    pub fn kind(&self) -> Option<&'static str> {
+        match self.fills.as_str() {
+            "mismatch" => Some("mismatch"),
+            "stress" => Some("stress"),
+            _ if self.plans => Some("planned"),
+            _ => None,
+        }
+    }
+}
+
+/// Ledare's estimates by name, and the readers of what a target takes of
+/// them with why, each by the names of the estimates that it reads
+/// (`--estimate-reader`), whose files the extraction writes per process.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Estimates {
+    pub estimates: BTreeMap<String, EstimateSpec>,
+    pub readers: BTreeMap<String, BTreeSet<String>>,
+}
+
 /// Validated, deterministically ordered binary outputs for one target.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Extracted {
     pub checks: BTreeMap<(String, String), CheckExceptions>,
     pub guidelines: BTreeMap<String, GuidelineDeclines>,
     pub transient_figures: BTreeMap<String, TransientFigures>,
+    /// What the target takes of each kind of estimate on each process, by
+    /// (process, kind), without reasons.
+    pub taken: BTreeMap<(String, String), TakenEstimates>,
+    /// What the target takes of the estimates that each reader reads on
+    /// each process, by (process, reader), with reasons.
+    pub reasons: BTreeMap<(String, String), EstimateReasons>,
 }
 
 /// Caller-supplied metadata for validating and extracting an exceptions file.
@@ -104,6 +159,18 @@ pub struct ValidationContext<'a> {
     pub known_pdks: Option<&'a BTreeSet<String>>,
     pub unfinished_pdks: &'a BTreeSet<String>,
     pub item_checks: Option<&'a BTreeMap<String, ItemValidator>>,
+    /// Ledare's estimates, which an `estimate_decline` or an
+    /// `estimate_override` names; None for none.
+    pub estimates: Option<&'a Estimates>,
+}
+
+/// A target's own figure in place of an estimate, as validated: `value` of
+/// an estimate of one figure, `figures` by name of one of several.
+#[derive(Debug, Clone, PartialEq)]
+struct Override {
+    why: String,
+    value: Option<f64>,
+    figures: BTreeMap<String, f64>,
 }
 
 /// Formats `s` like Python's `repr(str)` (single-quoted unless `s` contains `'`
@@ -273,6 +340,13 @@ struct Validator<'a> {
     transient_figures_by_pdk: BTreeMap<String, BTreeMap<String, ExtractedTransientFigure>>,
     seen_transient_figures: BTreeMap<(String, String, String), usize>,
     actual_unfinished: BTreeMap<String, Vec<(usize, String, String)>>,
+    /// Each estimate that a target declines on a process, by (target,
+    /// process, estimate), with why and the line of its entry.
+    declined_estimates: BTreeMap<(String, String, String), (String, usize)>,
+    /// Each estimate that a target overrides on a process, by (target,
+    /// process, estimate), with its figure and the line of its entry.
+    overridden_estimates: BTreeMap<(String, String, String), (Override, usize)>,
+    empty_estimates: Estimates,
 }
 
 impl<'a> Validator<'a> {
@@ -319,7 +393,15 @@ impl<'a> Validator<'a> {
             transient_figures_by_pdk,
             seen_transient_figures: BTreeMap::new(),
             actual_unfinished: BTreeMap::new(),
+            declined_estimates: BTreeMap::new(),
+            overridden_estimates: BTreeMap::new(),
+            empty_estimates: Estimates::default(),
         }
+    }
+
+    /// Ledare's estimates, none where the caller gives none.
+    fn estimates(&self) -> &Estimates {
+        self.ctx.estimates.unwrap_or(&self.empty_estimates)
     }
 
     fn err(&mut self, line: usize, msg: impl AsRef<str>) {
@@ -1359,6 +1441,546 @@ impl<'a> Validator<'a> {
         }
     }
 
+    /// The estimate that an `estimate_decline` or an `estimate_override`
+    /// names, with its spec, or None, saying why, where it names none or
+    /// none of Ledare's.
+    fn named_estimate(
+        &mut self,
+        kind: &str,
+        entry_line: usize,
+        estimate: &Option<Located<String>>,
+    ) -> Option<(String, EstimateSpec)> {
+        let Some(named) = estimate else {
+            self.err(entry_line, format!("{kind} has no estimate"));
+            return None;
+        };
+        let found = self.estimates().estimates.get(&named.value).cloned();
+        let Some(spec) = found else {
+            let known = self
+                .estimates()
+                .estimates
+                .keys()
+                .cloned()
+                .collect::<Vec<_>>();
+            let known = if known.is_empty() {
+                "none".to_string()
+            } else {
+                known.join(", ")
+            };
+            self.err(
+                named.line,
+                format!(
+                    "{kind}: {} is no estimate of Ledare's; those are {known} (ESTIMATES in ledare/listing.bzl)",
+                    py_repr(&named.value)
+                ),
+            );
+            return None;
+        };
+        Some((named.value.clone(), spec))
+    }
+
+    /// The why of an estimate's entry, saying what is wrong with it: blank,
+    /// or breaking a line, as it is a line of a test's words.
+    fn estimate_why(
+        &mut self,
+        label: &str,
+        entry_line: usize,
+        why: &Option<Located<String>>,
+    ) -> String {
+        match why {
+            Some(w) if !py_trim(&w.value).is_empty() => {
+                if let Some(brk) = line_break_name(&w.value) {
+                    self.err(w.line, format!("{label} has a why that has {brk}"));
+                }
+                w.value.clone()
+            }
+            Some(w) => {
+                self.err(w.line, format!("{label} has a why that is blank"));
+                String::new()
+            }
+            None => {
+                self.err(entry_line, format!("{label} has a why that is blank"));
+                String::new()
+            }
+        }
+    }
+
+    /// Each target's processes on which an estimate's entry applies: those
+    /// that it names, or, of none, each of the target's that has the
+    /// estimate, saying what is wrong where a process lacks it, or the
+    /// target takes it where nothing would rest on it: a mismatch without a
+    /// spec, whose Monte Carlo samples would deal it, a finger's stress
+    /// without a spec and a layout, as only an extracted netlist's fingers
+    /// take it, and a check's figure without a layout, as only a layout's
+    /// checks hold it.
+    #[allow(clippy::too_many_arguments)]
+    fn estimate_pdks(
+        &mut self,
+        kind: &str,
+        entry_line: usize,
+        pdks: &[Located<String>],
+        targets: &[String],
+        target_lines: &BTreeMap<String, usize>,
+        estimate: &str,
+        spec: &EstimateSpec,
+    ) -> BTreeMap<String, Vec<String>> {
+        let explicit = !pdks.is_empty();
+        let by_target = self.validate_pdks(pdks, entry_line, kind, targets, target_lines);
+        let its = spec.pdks.join(", ");
+        let mut lacking: BTreeSet<String> = BTreeSet::new();
+        let mut found = BTreeMap::new();
+        for t in targets {
+            let line = target_lines.get(t).copied().unwrap_or(entry_line);
+            let t_spec = self.ctx.readers[t].clone();
+            let problem = match spec.fills.as_str() {
+                "mismatch" if !t_spec.spec => Some(format!(
+                    "is a mismatch, which only a spec's Monte Carlo samples deal, but {t} has no spec"
+                )),
+                "stress" if !(t_spec.spec && t_spec.layout) => Some(format!(
+                    "is a finger's stress, which only a spec's simulations after layout give, but {t} has no {}",
+                    if t_spec.spec { "layout" } else { "spec" }
+                )),
+                "signoff" if !t_spec.layout => Some(format!(
+                    "is a check's figure, which only a layout's checks hold, but {t} has no layout"
+                )),
+                _ => None,
+            };
+            if let Some(problem) = problem {
+                self.err(line, format!("{kind}: {t}'s {estimate} {problem}"));
+            }
+            let candidates = by_target.get(t).cloned().unwrap_or_default();
+            let kept: Vec<String> = candidates
+                .iter()
+                .filter(|pdk| spec.pdks.contains(pdk))
+                .cloned()
+                .collect();
+            if explicit {
+                lacking.extend(
+                    candidates
+                        .into_iter()
+                        .filter(|pdk| !spec.pdks.contains(pdk)),
+                );
+            } else if kept.is_empty() && !t_spec.processes.is_empty() {
+                self.err(
+                    line,
+                    format!(
+                        "{kind}: {t}'s {estimate} is no estimate of {}: it is {its}'s",
+                        t_spec.processes.join(" or ")
+                    ),
+                );
+            }
+            found.insert(t.clone(), kept);
+        }
+        for pdk in lacking {
+            let line = pdks
+                .iter()
+                .find(|p| p.value == pdk)
+                .map_or(entry_line, |p| p.line);
+            self.err(
+                line,
+                format!("{kind}: {estimate} is no estimate of {pdk}: it is {its}'s"),
+            );
+        }
+        found
+    }
+
+    fn validate_estimate_declines(&mut self, entries: &[ParsedEstimateDecline]) {
+        const KIND: &str = "estimate_decline";
+        for entry in entries {
+            let (targets, _, target_lines) = self.resolve_entry_targets(&entry.targets, KIND);
+            let named = self.named_estimate(KIND, entry.line, &entry.estimate);
+            let label = match &named {
+                Some((estimate, _)) => format!("{KIND} of {estimate}"),
+                None => format!("{KIND} of <unknown estimate>"),
+            };
+            let why = self.estimate_why(&label, entry.line, &entry.why);
+            let Some((estimate, spec)) = named else {
+                continue;
+            };
+            let pdks_by_target = self.estimate_pdks(
+                KIND,
+                entry.line,
+                &entry.pdks,
+                &targets,
+                &target_lines,
+                &estimate,
+                &spec,
+            );
+            for (t, pdks) in pdks_by_target {
+                for pdk in pdks {
+                    let key = (t.clone(), pdk.clone(), estimate.clone());
+                    if let Some((_, first)) = self.declined_estimates.get(&key) {
+                        let first = *first;
+                        self.err(
+                            entry.line,
+                            format!(
+                                "{KIND}: {t} on {pdk} declines {estimate} more than once (first at line {first})"
+                            ),
+                        );
+                        continue;
+                    }
+                    self.declined_estimates
+                        .insert(key, (why.clone(), entry.line));
+                }
+            }
+        }
+    }
+
+    /// An override's figures, as validated against its estimate's spec, or
+    /// None, saying what is wrong: a rule, which states no figure; of an
+    /// estimate of one figure, its `value`, a number above 0 in its unit, and
+    /// at most 1 of a column that the pool's planning reads; of one of
+    /// several, a `figure` for each that the target gives its own for, by a
+    /// name of the estimate's, each once, with a number above 0.
+    fn override_figures(
+        &mut self,
+        label: &str,
+        entry: &ParsedEstimateOverride,
+        estimate: &str,
+        spec: &EstimateSpec,
+    ) -> Option<(Option<f64>, BTreeMap<String, f64>)> {
+        let unit = &spec.unit;
+        if unit.is_empty() {
+            self.err(
+                entry.line,
+                format!(
+                    "{label}: {estimate} is a rule, which states no figure to give in its place: a target declines it, or lists what falls short of it"
+                ),
+            );
+            return None;
+        }
+        if !spec.figures.is_empty() {
+            let several = spec.figures.join(", ");
+            if let Some(value) = &entry.value {
+                self.err(
+                    value.line,
+                    format!(
+                        "{label} gives value {}, but {estimate} has several figures, {several}: give a figure, its name and value in {unit}, for each that the target gives its own figure for",
+                        format_double(value)
+                    ),
+                );
+                return None;
+            }
+            if entry.figures.is_empty() {
+                self.err(
+                    entry.line,
+                    format!(
+                        "{label} gives no figure, but {estimate} has several figures, {several}: give a figure, its name and value in {unit}, for each that the target gives its own figure for"
+                    ),
+                );
+                return None;
+            }
+            let mut figures = BTreeMap::new();
+            let mut lines: BTreeMap<String, usize> = BTreeMap::new();
+            let mut valid = true;
+            for figure in &entry.figures {
+                let Some(name) = self.figure_name(label, figure, estimate, spec) else {
+                    valid = false;
+                    continue;
+                };
+                if let Some(first) = lines.get(&name) {
+                    let first = *first;
+                    self.err(
+                        figure.line,
+                        format!(
+                            "{label} gives figure {} more than once (first at line {first})",
+                            py_repr(&name)
+                        ),
+                    );
+                    valid = false;
+                    continue;
+                }
+                lines.insert(name.clone(), figure.line);
+                match &figure.value {
+                    None => {
+                        self.err(
+                            figure.line,
+                            format!("{label} gives figure {} no value", py_repr(&name)),
+                        );
+                        valid = false;
+                    }
+                    Some(value) if !value.value.is_finite() || value.value <= 0.0 => {
+                        self.err(
+                            value.line,
+                            format!(
+                                "{label} gives {} {}, not a number above 0 in {unit}, the estimate's unit",
+                                name,
+                                format_double(value)
+                            ),
+                        );
+                        valid = false;
+                    }
+                    Some(value) => {
+                        figures.insert(name, value.value);
+                    }
+                }
+            }
+            return valid.then_some((None, figures));
+        }
+        if !entry.figures.is_empty() {
+            let names: Vec<String> = entry
+                .figures
+                .iter()
+                .map(|f| {
+                    f.name
+                        .as_ref()
+                        .map_or("<no name>".to_string(), |n| py_repr(&n.value))
+                })
+                .collect();
+            self.err(
+                entry.figures[0].line,
+                format!(
+                    "{label} names figure {}, but {estimate} has one figure, named by the estimate alone: give value, a number in {unit}",
+                    names.join(", ")
+                ),
+            );
+            return None;
+        }
+        let Some(value) = &entry.value else {
+            self.err(
+                entry.line,
+                format!("{label} has no value, the target's figure in place of the estimate's"),
+            );
+            return None;
+        };
+        let shown = format_double(value);
+        if !value.value.is_finite() || value.value <= 0.0 {
+            self.err(
+                value.line,
+                format!(
+                    "{label} has value {shown}, not a number above 0 in {unit}, the estimate's unit; a target that wants none declines the estimate"
+                ),
+            );
+            return None;
+        }
+        if spec.plans && value.value > 1.0 {
+            self.err(
+                value.line,
+                format!(
+                    "{label} has value {shown}, above 1 in {unit}: a column above the PDK's hottest holds no wire or cut more loosely than the hottest, as a limit falls with temperature"
+                ),
+            );
+            return None;
+        }
+        Some((Some(value.value), BTreeMap::new()))
+    }
+
+    /// The name of an override's figure of an estimate of several, or None,
+    /// saying what is wrong: none, or none of the estimate's figures.
+    fn figure_name(
+        &mut self,
+        label: &str,
+        figure: &ParsedEstimateFigure,
+        estimate: &str,
+        spec: &EstimateSpec,
+    ) -> Option<String> {
+        let Some(name) = &figure.name else {
+            self.err(figure.line, format!("{label} gives a figure with no name"));
+            return None;
+        };
+        if !spec.figures.contains(&name.value) {
+            self.err(
+                name.line,
+                format!(
+                    "{label} names {}, which is no figure of {estimate}; its figures are {}",
+                    py_repr(&name.value),
+                    spec.figures.join(", ")
+                ),
+            );
+            return None;
+        }
+        Some(name.value.clone())
+    }
+
+    fn validate_estimate_overrides(&mut self, entries: &[ParsedEstimateOverride]) {
+        const KIND: &str = "estimate_override";
+        for entry in entries {
+            let (targets, _, target_lines) = self.resolve_entry_targets(&entry.targets, KIND);
+            let named = self.named_estimate(KIND, entry.line, &entry.estimate);
+            let label = match &named {
+                Some((estimate, _)) => format!("{KIND} of {estimate}"),
+                None => format!("{KIND} of <unknown estimate>"),
+            };
+            let why = self.estimate_why(&label, entry.line, &entry.why);
+            let Some((estimate, spec)) = named else {
+                continue;
+            };
+            let figures = self.override_figures(&label, entry, &estimate, &spec);
+            let pdks_by_target = self.estimate_pdks(
+                KIND,
+                entry.line,
+                &entry.pdks,
+                &targets,
+                &target_lines,
+                &estimate,
+                &spec,
+            );
+            let Some((value, figures)) = figures else {
+                continue;
+            };
+            for (t, pdks) in pdks_by_target {
+                for pdk in pdks {
+                    let key = (t.clone(), pdk.clone(), estimate.clone());
+                    if let Some((_, first)) = self.overridden_estimates.get(&key) {
+                        let first = *first;
+                        self.err(
+                            entry.line,
+                            format!(
+                                "{KIND}: {t} on {pdk} overrides {estimate} more than once (first at line {first})"
+                            ),
+                        );
+                        continue;
+                    }
+                    self.overridden_estimates.insert(
+                        key,
+                        (
+                            Override {
+                                why: why.clone(),
+                                value,
+                                figures: figures.clone(),
+                            },
+                            entry.line,
+                        ),
+                    );
+                }
+            }
+        }
+    }
+
+    /// No target both declines and overrides an estimate on a process.
+    fn validate_estimates_taken_once(&mut self) {
+        let both: Vec<((String, String, String), usize, usize)> = self
+            .overridden_estimates
+            .iter()
+            .filter_map(|(key, (_, line))| {
+                self.declined_estimates
+                    .get(key)
+                    .map(|(_, declined_line)| (key.clone(), *line, *declined_line))
+            })
+            .collect();
+        for ((t, pdk, estimate), line, declined_line) in both {
+            self.err(
+                line,
+                format!(
+                    "estimate_override: {t} on {pdk} overrides {estimate}, which it declines too (line {declined_line}): a target declines an estimate or gives its own figure in its place, not both"
+                ),
+            );
+        }
+    }
+
+    /// What the target takes of each kind of estimate on each of its
+    /// processes, without reasons, and of the estimates that each reader
+    /// reads, with them (`Extracted::taken`, `Extracted::reasons`).
+    #[allow(clippy::type_complexity)]
+    fn extracted_estimates(
+        &self,
+    ) -> (
+        BTreeMap<(String, String), TakenEstimates>,
+        BTreeMap<(String, String), EstimateReasons>,
+    ) {
+        let target = self.ctx.target;
+        let estimates = self.estimates();
+        let mut taken = BTreeMap::new();
+        let mut reasons = BTreeMap::new();
+        for pdk in &self.ctx.readers[target].processes {
+            let declined: Vec<(&String, &String)> = self
+                .declined_estimates
+                .iter()
+                .filter(|((t, p, _), _)| t == target && p == pdk)
+                .map(|((_, _, estimate), (why, _))| (estimate, why))
+                .collect();
+            let overridden: Vec<(&String, &Override)> = self
+                .overridden_estimates
+                .iter()
+                .filter(|((t, p, _), _)| t == target && p == pdk)
+                .map(|((_, _, estimate), (found, _))| (estimate, found))
+                .collect();
+            let kind_of = |estimate: &str| {
+                estimates
+                    .estimates
+                    .get(estimate)
+                    .and_then(EstimateSpec::kind)
+            };
+            for kind in ESTIMATE_KINDS {
+                taken.insert(
+                    (pdk.clone(), kind.to_string()),
+                    TakenEstimates {
+                        declined: declined
+                            .iter()
+                            .filter(|(estimate, _)| kind_of(estimate) == Some(kind))
+                            .map(|(estimate, _)| (*estimate).clone())
+                            .collect(),
+                        overridden: overridden
+                            .iter()
+                            .filter(|(estimate, _)| kind_of(estimate) == Some(kind))
+                            .filter_map(|(estimate, found)| {
+                                found.value.map(|value| TakenEstimate {
+                                    estimate: (*estimate).clone(),
+                                    value,
+                                    ..Default::default()
+                                })
+                            })
+                            .collect(),
+                        ..Default::default()
+                    },
+                );
+            }
+            for (reader, reads) in &estimates.readers {
+                reasons.insert(
+                    (pdk.clone(), reader.clone()),
+                    EstimateReasons {
+                        declined: declined
+                            .iter()
+                            .filter(|(estimate, _)| reads.contains(*estimate))
+                            .map(|(estimate, why)| ExtractedEstimateDecline {
+                                estimate: (*estimate).clone(),
+                                why: (*why).clone(),
+                                ..Default::default()
+                            })
+                            .collect(),
+                        overridden: overridden
+                            .iter()
+                            .filter(|(estimate, _)| reads.contains(*estimate))
+                            .map(|(estimate, found)| {
+                                let of_a_check = estimates
+                                    .estimates
+                                    .get(*estimate)
+                                    .is_some_and(|spec| spec.fills == "signoff");
+                                let figures: Vec<ExtractedEstimateFigure> = if !of_a_check {
+                                    Vec::new()
+                                } else if let Some(value) = found.value {
+                                    vec![ExtractedEstimateFigure {
+                                        name: String::new(),
+                                        value,
+                                        ..Default::default()
+                                    }]
+                                } else {
+                                    found
+                                        .figures
+                                        .iter()
+                                        .map(|(name, value)| ExtractedEstimateFigure {
+                                            name: name.clone(),
+                                            value: *value,
+                                            ..Default::default()
+                                        })
+                                        .collect()
+                                };
+                                ExtractedEstimateOverride {
+                                    estimate: (*estimate).clone(),
+                                    why: found.why.clone(),
+                                    figures,
+                                    ..Default::default()
+                                }
+                            })
+                            .collect(),
+                        ..Default::default()
+                    },
+                );
+            }
+        }
+        (taken, reasons)
+    }
+
     fn validate_unfinished(&mut self) {
         let actual_pdks: BTreeSet<String> = self.actual_unfinished.keys().cloned().collect();
         for pdk in actual_pdks.difference(self.ctx.unfinished_pdks) {
@@ -1437,12 +2059,15 @@ impl<'a> Validator<'a> {
             );
         }
 
+        let (taken, reasons) = self.extracted_estimates();
         (
             self.problems,
             Extracted {
                 checks,
                 guidelines,
                 transient_figures,
+                taken,
+                reasons,
             },
         )
     }
@@ -1470,6 +2095,9 @@ fn validate_and_extract_parsed(
     validator.validate_known_violations(&parsed.known_violations);
     validator.validate_guideline_declines(&parsed.guideline_declines);
     validator.validate_transient_figures(&parsed.transient_figures);
+    validator.validate_estimate_declines(&parsed.estimate_declines);
+    validator.validate_estimate_overrides(&parsed.estimate_overrides);
+    validator.validate_estimates_taken_once();
     validator.validate_unfinished();
     Ok(validator.finish())
 }
@@ -1621,6 +2249,54 @@ fn parsed_from_message(msg: &Exceptions) -> ParsedFile {
                 }),
             })
             .collect(),
+        estimate_declines: msg
+            .estimate_decline
+            .iter()
+            .map(|d| ParsedEstimateDecline {
+                line: 1,
+                pdks: d.pdk.iter().map(|p| located(p)).collect(),
+                targets: d.target.iter().map(|t| located(t)).collect(),
+                estimate: d.estimate.as_deref().map(located),
+                why: d.why.as_deref().map(located),
+            })
+            .collect(),
+        estimate_overrides: msg
+            .estimate_override
+            .iter()
+            .map(|o| ParsedEstimateOverride {
+                line: 1,
+                pdks: o.pdk.iter().map(|p| located(p)).collect(),
+                targets: o.target.iter().map(|t| located(t)).collect(),
+                estimate: o.estimate.as_deref().map(located),
+                value: o.value.map(|v| ParsedDouble {
+                    value: v,
+                    raw: None,
+                    line: 1,
+                }),
+                figures: o
+                    .figure
+                    .iter()
+                    .map(|f| ParsedEstimateFigure {
+                        line: 1,
+                        name: f.name.as_deref().map(located),
+                        value: f.value.map(|v| ParsedDouble {
+                            value: v,
+                            raw: None,
+                            line: 1,
+                        }),
+                    })
+                    .collect(),
+                why: o.why.as_deref().map(located),
+            })
+            .collect(),
+    }
+}
+
+/// `value` at line 1, as an in-memory message's fields are.
+fn located(value: &str) -> Located<String> {
+    Located {
+        value: value.to_string(),
+        line: 1,
     }
 }
 

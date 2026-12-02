@@ -54,6 +54,7 @@ from pathlib import Path
 from typing import Any
 
 from ledare import runfiles as ledare_runfiles
+from ledare import taken_estimates
 from ledare.circuit import circuit_pb2
 from ledare.pdk import (
     check_estimates,
@@ -467,14 +468,17 @@ def symmetry_written(
             estimate.SerializeToString(deterministic=True),
         )
         arguments.append(f"--estimate={written}")
-    arguments += [
-        f"--declined-estimate={name}" for name in sorted(declined) if name in names
-    ]
-    arguments += [
-        f"--estimate-override={name}|{value!r}"
-        for name, value in sorted(overrides.items())
-        if name in names
-    ]
+    # What the block takes of them, as its extraction's file of what it
+    # takes of a mismatch holds it (ledare/taken_estimates.py), which the
+    # programs read as the symmetry check's actions give it them.
+    taken = taken_estimates.message(
+        [name for name in declined if name in names],
+        {name: value for name, value in overrides.items() if name in names},
+    )
+    written = _written(
+        inputs, "taken_estimates.binpb", taken.SerializeToString(deterministic=True)
+    )
+    arguments.append(f"--taken-estimates={written}")
     pool = _pool(
         directory / "calibration",
         CALIBRATION,

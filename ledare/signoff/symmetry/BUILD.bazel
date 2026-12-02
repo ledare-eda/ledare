@@ -175,6 +175,7 @@ exec_program(
 # extraction's program and rerun every block's extraction.
 _CALIBRATION_PROGRAM_DEPS = [
     ":symmetry_readings_rust_proto",
+    "//ledare:exceptions_rust_proto",
     "//ledare/circuit:circuit_rust_proto",
     "//ledare/layout/extraction",
     "//ledare/pdk:pdk_rust_proto",

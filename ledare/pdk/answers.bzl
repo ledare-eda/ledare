@@ -26,9 +26,10 @@ visibility(INTERNAL)
 #   estimates of a check's figures fill it, in their names' order, none for
 #   none;
 # - `planned`: whether the estimates that the pool's planning reads fill it
-#   first, as the block takes them, so that a block that takes one has a
-#   file of its own (`planned_answers` in ledare/ledare.bzl), and the
-#   reader's others after them.
+#   first, as the block takes them, so that every block has a file of its
+#   own (`_planned_answers` in ledare/ledare.bzl), compiled from its
+#   extraction's file of what it takes of them, and the reader's others
+#   after them.
 ANSWERS = {
     # The electromigration check's report, which holds every figure of the
     # limits that Ledare estimates.
@@ -89,17 +90,18 @@ def answers_inputs(pdk, answers):
         planned = [part(name) for name in planned],
     )
 
-def answers_action(ctx, out, arguments = []):
+def answers_action(ctx, out, taken = None):
     """Writes `out`, the answers of `ctx`'s attributes (`ANSWERS_ATTRS`).
 
     Args:
       ctx: The rule's context.
       out: The output File.
-      arguments: What the block takes of the estimates that the pool's
-        planning reads (`planned_estimate_arguments` in ledare/listing.bzl),
-        without why.
+      taken: A block's extraction's file of what it takes of the estimates
+        that the pool's planning reads (`TakenEstimates`, the names and the
+        figures, without why), or None for the PDK's own.
     """
     signoff = [ctx.file.signoff] if ctx.file.signoff else []
+    taken_files = [taken] if taken else []
     single_cpu_action(
         ctx,
         runner = ctx.attr._answers_tool[DefaultInfo].files_to_run,
@@ -107,8 +109,8 @@ def answers_action(ctx, out, arguments = []):
                ["--signoff=" + f.path for f in signoff] +
                ["--estimate=" + f.path for f in ctx.files.estimates] +
                ["--planned=" + f.path for f in ctx.files.planned] +
-               arguments + ["--out=" + out.path],
-        inputs = [ctx.file.descriptor] + signoff + ctx.files.estimates + ctx.files.planned,
+               ["--taken-estimates=" + f.path for f in taken_files] + ["--out=" + out.path],
+        inputs = [ctx.file.descriptor] + signoff + ctx.files.estimates + ctx.files.planned + taken_files,
         outputs = [out],
         mnemonic = "LedareAnswers",
         progress_message = "Filling the PDK's answers of %{label} from Ledare's estimates",

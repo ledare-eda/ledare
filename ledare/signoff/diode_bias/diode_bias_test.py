@@ -122,15 +122,28 @@ def _judged(
         listed = directory / "listed.binpb"
         listed.write_bytes(listing.SerializeToString())
         arguments.append(f"--listed={command}|{listed}")
-    arguments += [f"--declined-estimate={e}|{why}" for e, why in taken.declined.items()]
-    arguments += [
-        f"--estimate-override={pdk}|{e}|{why}" for e, why in taken.overridden.items()
-    ]
-    arguments += [
-        f"--estimate-figure={pdk}|{e}|{figure}|{value!r}"
-        for e, given_figures in taken.figures.items()
-        for figure, value in given_figures.items()
-    ]
+    if taken.declined or taken.overridden:
+        reasons = directory / "estimates.binpb"
+        reasons.write_bytes(
+            exceptions_pb2.EstimateReasons(
+                declined=[
+                    exceptions_pb2.ExtractedEstimateDecline(estimate=e, why=why)
+                    for e, why in taken.declined.items()
+                ],
+                overridden=[
+                    exceptions_pb2.ExtractedEstimateOverride(
+                        estimate=e,
+                        why=why,
+                        figures=[
+                            exceptions_pb2.ExtractedEstimateFigure(name=f, value=v)
+                            for f, v in taken.figures.get(e, {}).items()
+                        ],
+                    )
+                    for e, why in taken.overridden.items()
+                ],
+            ).SerializeToString()
+        )
+        arguments.append(f"--estimates={pdk}|{reasons}")
     outputs = directory / "outputs"
     outputs.mkdir()
     _, printed = processes.run(processes.READING, arguments, outputs)
@@ -335,7 +348,8 @@ class DeclineTest(unittest.TestCase):
             problems[0],
             "the target declines estimated_forward_bias on gf180mcuD, which holds "
             "2 diodes to ANT.16's reverse bias, a rule that no block declines: "
-            "give its own figure in estimate_overrides in its place, with why",
+            "give its own figure in an estimate_override entry of its exceptions "
+            "file in its place, with why",
         )
         self.assertTrue(problems[1].startswith("D2 is forward-biased"))
         own = Taken(

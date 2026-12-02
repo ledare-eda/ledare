@@ -132,18 +132,6 @@ def derated(
     return found
 
 
-def overrides(arguments: Sequence[str]) -> dict[str, float]:
-    """An action's `--estimate-override` arguments, "<estimate>|<value>"
-    (`planned_estimate_arguments` in ledare/listing.bzl), by estimate."""
-    found: dict[str, float] = {}
-    for argument in arguments:
-        estimate, separator, value = argument.partition("|")
-        if not separator:
-            raise ValueError(f"--estimate-override={argument} isn't <estimate>|<value>")
-        found[estimate] = float(value)
-    return found
-
-
 def take(
     descriptor: pdk_pb2.Pdk,
     planned: Sequence[estimate_part_pb2.EstimatePart],

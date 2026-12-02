@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# The transistor, declining sky130A's electromigration limits at 125 °C, a
+# column that the pool's planning reads (pool_estimates.bzl).
+
+target: "transistor_column_declined"
+
+estimate_decline {
+  pdk: "sky130A"
+  estimate: "estimated_electromigration_at_125c"
+  why: "a test of a decline of the column, with $ and | in its reason"
+}

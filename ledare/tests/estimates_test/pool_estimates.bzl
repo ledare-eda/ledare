@@ -4,13 +4,14 @@
 """What reaches a block's pool's actions of what it takes of Ledare's
 estimates that the pool's planning reads: the actions of its answers
 files, of the pool's programs and of the electromigration check's report,
-which take it, and its planning's and each of the checks' report actions,
-which read those files, as analysis tests read their arguments."""
+which read its extraction's file of them, and its planning's and each of
+the checks' report actions, which read those files, as analysis tests read
+their arguments and inputs."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ledare:internal.bzl", "INTERNAL")
 load("//ledare:ledare.bzl", "rules_for_tests")
-load("//ledare:spec_check_test.bzl", "spec_simulations_test")
+load("//ledare:spec_check_test.bzl", "estimate_inputs", "spec_simulations_test")
 load("//ledare/spec:simulation.bzl", "channel_simulations", "electromigration_simulations")
 
 visibility(INTERNAL)
@@ -35,13 +36,16 @@ def _pool_actions_test_impl(ctx):
         for short_path in ctx.attr.inputs:
             found = [f for f in action.inputs.to_list() if f.short_path == short_path]
             asserts.true(env, len(found) > 0, "%s's %s takes %s as an input" % (target.label, action.mnemonic, short_path))
+        asserts.equals(env, sorted(ctx.attr.estimate_inputs), estimate_inputs(action), "%s's %s reads exactly its extraction's files of estimates" % (target.label, action.mnemonic))
     return analysistest.end(env)
 
 # Tests that each of `target_under_test`'s actions of `mnemonic` has every
 # argument of `arguments`, an argument with each of `containing`, none that
-# holds any of `absent`, every input of `inputs`, by its short path, and no
+# holds any of `absent`, every input of `inputs`, by its short path, no
 # input, its program's runfiles among them, whose path holds any of
-# `absent_inputs`.
+# `absent_inputs`, and of an extraction's files of estimates
+# (`estimate_inputs` in ledare/spec_check_test.bzl), those of
+# `estimate_inputs`, short paths, and no other, none where it names none.
 pool_actions_test = analysistest.make(
     _pool_actions_test_impl,
     attrs = {
@@ -49,6 +53,7 @@ pool_actions_test = analysistest.make(
         "absent_inputs": attr.string_list(),
         "arguments": attr.string_list(),
         "containing": attr.string_list(),
+        "estimate_inputs": attr.string_list(),
         "inputs": attr.string_list(),
         "mnemonic": attr.string(mandatory = True),
     },
@@ -107,22 +112,27 @@ _NOT_GIVEN = [
 # programs read the pool's programs' answers, filled from the column alone.
 _CHECKS_OWN = ["estimated_licon_electromigration"]
 
-def pool_estimates_tests(name, of, pdk, arguments, absent, declined_estimates = {}, estimate_overrides = {}):
+def pool_estimates_tests(name, of, pdk, exceptions, absent):
     """A block of this package that takes estimates, and its pool's tests.
 
-    `of`, a block of this package, taking `declined_estimates` and
-    `estimate_overrides`, and the analysis tests of its pool's actions. The
-    block, `name`, is made by the rule that `ledare_block` makes a
-    block's `name` by, without its tests, as its electromigration test would
-    refuse what it takes where nothing in it rests on it; under `of`'s
-    label, so that `of`'s layout on `pdk` is its own. Its answers files of
-    the pool's programs and of the electromigration check's report,
+    `of`, a block of this package, taking what `exceptions` says of
+    Ledare's estimates, and the analysis tests of its pool's actions. The
+    block, `name`, is made by the rules that `ledare_block` makes a block's
+    facts, its exceptions' extraction (`name_exceptions_extract`) and its
+    `name` by, without its tests, as its electromigration test would refuse
+    what it takes where nothing in it rests on it; under `of`'s label, so
+    that `of`'s layout on `pdk` is its own. Its answers files of the pool's
+    programs and of the electromigration check's report,
     `name_pool_answers` and `name_electromigration_answers`, its pool's
     planning, `name_pool`, the hot carrier check's pool of channels,
     `name_channels`, the pools' readings, `name_readings`, and each check's
     report, `name_<check>_report`, by the checks' programs, then test that
-    each answers action has `arguments`, the names and values of what it
-    takes; that each pool's planning is given exactly the block's own files,
+    each answers action reads its extraction's file of what the planning
+    reads on `pdk`, which holds the names and values of what it takes
+    (`taken_estimates_test`), and no other of the extraction's files, nor
+    the exceptions file; that the planning, the readings and the reports
+    read none of them, as they read the compiled answers; that each pool's
+    planning is given exactly the block's own files,
     the PDK's descriptor, `of`'s circuit, parameters, spec's hooks and
     requirements, and the block's own answers of the pool's programs, never
     the PDK's, and no generator or spec's class; that the planning and the
@@ -139,31 +149,53 @@ def pool_estimates_tests(name, of, pdk, arguments, absent, declined_estimates = 
       name: The block, and the prefix of its pool's targets and tests.
       of: A block of this package, by its name.
       pdk: The process of `of`'s layout.
-      arguments: The arguments that every answers action has.
-      absent: Words that no argument of any action has.
-      declined_estimates: The block's `declined_estimates`.
-      estimate_overrides: The block's `estimate_overrides`, a dict from a
-        process to a dict from an estimate to its value and why.
+      exceptions: The block's exceptions file, whose `target:` is `name`.
+      absent: Words of its reasons, which no argument of any action has.
     """
+    package = native.package_name()
+    rules_for_tests.facts(
+        name = name + "_facts",
+        testonly = True,
+        exceptions = "@@//%s:%s" % (package, exceptions),
+        has_layout = True,
+        has_spec = True,
+        processes = [pdk],
+        target = name,
+        tags = ["manual"],
+    )
+    rules_for_tests.exceptions_extract(
+        name = name + "_exceptions_extract",
+        testonly = True,
+        exceptions = exceptions,
+        facts = ":" + name + "_facts",
+        tags = ["manual"],
+    )
     rules_for_tests.block(
         name = name,
         testonly = True,
-        block = "//%s:%s" % (native.package_name(), of),
-        declined_estimates = declined_estimates,
-        estimate_overrides = {process: json.encode(overrides) for process, overrides in estimate_overrides.items()},
+        block = "//%s:%s" % (package, of),
+        exceptions = ":" + name + "_exceptions_extract",
         parameters_files = {pdk: ":%s_%s_parameters" % (of, pdk)},
         processes = [pdk],
         requirements_files = {pdk: ":%s_%s_requirements" % (of, pdk)},
         tags = ["manual"],
         deps = [":" + of],
     )
+    taken = "%s/%s_exceptions_extract/%s/planned_estimates.binpb" % (package, name, pdk)
+
+    # What no action reads: the exceptions file. Of the extraction's files,
+    # each action's are given exactly (`estimate_inputs`), as the files of
+    # its reasons, which the tests and tables read, reach none.
+    unread = [exceptions]
     for answers in ("pool", "electromigration"):
         target = "%s_%s_answers" % (name, answers)
         rules_for_tests.block_answers(target, ":" + name, pdk, answers)
         pool_actions_test(
             name = target + "_test",
             absent = absent,
-            arguments = arguments,
+            absent_inputs = unread,
+            containing = ["--taken-estimates=", "/" + taken],
+            estimate_inputs = [taken],
             mnemonic = "LedareAnswers",
             target_under_test = ":" + target,
         )
@@ -171,7 +203,6 @@ def pool_estimates_tests(name, of, pdk, arguments, absent, declined_estimates = 
     tools = ":%s_%s_" % (of, pdk)
     descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk
     stress = rules_for_tests.stress_coefficient_files(pdk)
-    package = native.package_name()
 
     # What the pools' Rust programs are given in place of the block's code
     # and its PDK's files, each file once by its flag: the PDK's descriptor,
@@ -202,7 +233,7 @@ def pool_estimates_tests(name, of, pdk, arguments, absent, declined_estimates = 
     pool_actions_test(
         name = pool + "_test",
         absent = absent,
-        absent_inputs = _CHECKS_OWN,
+        absent_inputs = _CHECKS_OWN + unread,
         mnemonic = "LedarePlan",
         target_under_test = ":" + pool,
     )
@@ -230,7 +261,7 @@ def pool_estimates_tests(name, of, pdk, arguments, absent, declined_estimates = 
     pool_actions_test(
         name = channels + "_test",
         absent = absent,
-        absent_inputs = _CHECKS_OWN,
+        absent_inputs = _CHECKS_OWN + unread,
         mnemonic = "LedarePlan",
         target_under_test = ":" + channels,
     )
@@ -259,7 +290,7 @@ def pool_estimates_tests(name, of, pdk, arguments, absent, declined_estimates = 
     pool_actions_test(
         name = readings + "_test",
         absent = absent + [flag + "=" for flag in _NOT_GIVEN],
-        absent_inputs = _CHECKS_OWN,
+        absent_inputs = _CHECKS_OWN + unread,
         # Each of the pools' files by its path, which no other flag's names.
         containing = [
             "--channel-manifest=",
@@ -289,6 +320,7 @@ def pool_estimates_tests(name, of, pdk, arguments, absent, declined_estimates = 
         pool_actions_test(
             name = report + "_test",
             absent = absent + _READ_ELSEWHERE,
+            absent_inputs = unread,
             containing = [
                 "%s_%s_answers.binpb" % (name, answers),
                 "%s_%s_readings.binpb" % (name, check),

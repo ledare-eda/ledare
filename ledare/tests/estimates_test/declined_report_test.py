@@ -52,7 +52,7 @@ class DeclinedReportTest(unittest.TestCase):
             "On gf180mcuD, the Monte Carlo tests' samples leave `poly_high` at "
             "nominal, declining Ledare's estimated resistor mismatch, 3.47 % µm "
             "(another PDK's figure: SKY130's res_high_po and res_xhigh_po): spread. "
-            "Its BUILD.bazel declines it: why.",
+            "Its exceptions file declines it: why.",
         )
 
 

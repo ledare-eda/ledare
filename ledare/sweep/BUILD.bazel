@@ -85,6 +85,7 @@ py_library(
         "//ledare/signoff/reading_tests:arguments",
         "//ledare:parameters",
         "//ledare:requirements",
+        "//ledare:taken_estimates",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:child_cells",
         "//ledare/layout:cells",

@@ -600,7 +600,7 @@ fn an_estimate_of_the_sizes_held_declined_or_overridden() {
     assert!(
         size.result.contains(
             "Non-minimum size isn't checked: Ledare's rough estimate declined, as its \
-             BUILD.bazel lists: too rough"
+             exceptions file lists: too rough"
         ),
         "{}",
         size.result
@@ -975,7 +975,7 @@ fn the_structure_that_the_words_decide_is_checked() {
     assert!(
         size_line
             .result
-            .contains("Its BUILD.bazel gives 3 times the least in place of"),
+            .contains("Its exceptions file gives 3 times the least in place of"),
         "{}",
         size_line.result
     );

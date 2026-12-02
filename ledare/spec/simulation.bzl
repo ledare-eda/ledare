@@ -14,7 +14,6 @@ runner's pool is the Python pool's rounds, ...").
 
 load("//ledare:block_info.bzl", "LedareBlockInfo", "check_process")
 load("//ledare:internal.bzl", "INTERNAL")
-load("//ledare:listing.bzl", "estimate_arguments")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
 load("//ledare/layout:layout.bzl", "LedareExtractionInfo", "LedareLayoutInfo", "extracted_netlist", "layout_process")
 
@@ -527,6 +526,12 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
     ]
     parameters_file = info.parameters_files[pdk]
     requirements_file = info.requirements_files[pdk]
+
+    # What the block takes of Ledare's estimates of a mismatch, which its
+    # samples deal, and of a finger's stress, which its extracted fingers
+    # take: its extraction's files of them, the names and the figures alone,
+    # which every block has, empty where it takes none.
+    taken = [info.estimates[pdk][kind] for kind in ("mismatch", "stress")]
     block = ctx.actions.declare_file(ctx.label.name + "/block_under_test.binpb")
     single_cpu_action(
         ctx,
@@ -539,18 +544,11 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
             "--requirements-file=" + requirements_file.path,
             "--requirements-type=" + data.requirements_type,
             "--descriptors=" + data.descriptors.path,
-        ] + [flag + "=" + file.path for flag, file in files] + estimate_arguments(
-            info.declined_estimates,
-            info.estimate_overrides,
-            pdk,
-            "mismatch",
-        ) + estimate_arguments(
-            info.declined_estimates,
-            info.estimate_overrides,
-            pdk,
-            "stress",
-        ) + (["--process=" + of_data.process] if of_data.process else []) + ["--out=" + block.path],
-        inputs = [info.generator, parameters_file, requirements_file, data.descriptors] + [file for _, file in files],
+        ] + [flag + "=" + file.path for flag, file in files] + [
+            "--taken-estimates=" + found.path
+            for found in taken
+        ] + (["--process=" + of_data.process] if of_data.process else []) + ["--out=" + block.path],
+        inputs = [info.generator, parameters_file, requirements_file, data.descriptors] + [file for _, file in files] + taken,
         outputs = [block],
         mnemonic = "LedareBlockUnderTest",
         progress_message = "Building the block under test of %{label}",
@@ -857,13 +855,14 @@ def symmetry_inputs(ctx):
 
     Returns:
       A struct of `args`, the arguments that name what the programs plan and
-      read: the block, the layout's process and what the block takes of
-      Ledare's estimates of a mismatch there (`estimate_arguments`), which
-      its groups of resistors and capacitors' units deal; `files`, a list of
-      (flag, File) pairs: the PDK's files (`signoff_pdk_files`), the netlist
+      read: the block and the layout's process; `files`, a list of (flag,
+      File) pairs: the PDK's files (`signoff_pdk_files`), the netlist
       extracted from the layout (`--extracted`), the block's files
-      (`signoff_block_files`) and the estimates (`--estimate`); and
-      `schedule`, the symmetry test's.
+      (`signoff_block_files`), the estimates (`--estimate`) and the
+      block's extraction's file of what it takes of them there
+      (`--taken-estimates`), the names and the figures alone, which its
+      groups of resistors and capacitors' units deal; and `schedule`, the
+      symmetry test's.
     """
     info = ctx.attr.block[LedareBlockInfo]
     layout = ctx.attr.layout[LedareLayoutInfo]
@@ -873,12 +872,12 @@ def symmetry_inputs(ctx):
         args = [
             "--block=" + info.block,
             "--pdk=" + pdk,
-        ] + estimate_arguments(info.declined_estimates, info.estimate_overrides, pdk, "mismatch"),
+        ],
         files = signoff_pdk_files(ctx) + [("--extracted", extracted)] +
                 signoff_block_files(info, layout, pdk) + [
             ("--estimate", found)
             for found in ctx.files.estimates
-        ],
+        ] + [("--taken-estimates", info.estimates[pdk]["mismatch"])],
         schedule = info.symmetry_simulations,
     )
 
@@ -967,9 +966,9 @@ def _layout_pool(ctx, schedule, answers_flag):
 
 # What both pools that a check of a layout plans have (`_layout_pool`).
 _LAYOUT_POOL_ATTRS = dict(POOL_ATTRS, **dict(SIGNOFF_PDK_ATTRS, **{
-    # The PDK's answers file of the pool's programs, as the block takes the
-    # estimates that the planning reads (`_planned_answers` in
-    # ledare/ledare.bzl).
+    # The PDK's answers file of the pool's programs, the block's own,
+    # compiled from what it takes of the estimates that the planning reads
+    # (`_planned_answers` in ledare/ledare.bzl).
     "answers": attr.label(mandatory = True, allow_single_file = [".binpb"]),
     # The block's `name` (`name_library` for an unfinished block, or for one
     # without a spec), whose LedareBlockInfo says what to plan.

@@ -1003,53 +1003,102 @@ the package of the target that the variant names (a variant, in another package,
 of a variant or an alias in the block's would set any field); the owner found by
 comparing modules (exact only by the label).
 
-**A block declines one of Ledare's estimates in `declined_estimates`, with why,
-the same on every PDK that has it, or gives its own figure in its place in
-`estimate_overrides`, by PDK, with why; each is the target's own, and a parent's
-spec follows the parent's alone, for its children's devices too (decided by the
-user: proposals/done/estimates.md, decisions 5 and 6).**
-`declined_estimates = {"<estimate>": "why"}` and `estimate_overrides`,
-`{"<pdk>": {"<estimate>": {"value": 2.5, "why": "..."}}}`, on `ledare_block` and
-`ledare_variant`, are no check's listings (signoff.md, "A check's accepted
-shortfalls and opt-outs live in the target's exceptions file; ..."), so that a
-writer may "make the call about how conservative they want to be", as the user
-asked. Each works as `unchecked` in the exceptions file does, a name and a
-reason, strict both ways, under its own rule: it is refused where nothing in the
-block rests on the estimate, as its reports record it, which each PDK's spec
-test judges of its own, and of a check's figure the check's test, by how many
-items its report says that the check held to the estimate, until an estimate of
-two PDKs comes (then the sign-off table, which reads every PDK's reports, could
-judge a decline, which holds on each). A decline of a check's figure leaves the
-check's line Unchecked, with the reason; an override gives, in the estimate's
-unit, a number of an estimate of one figure, and of one of several, as |V_GB|
-per class and polarity, a number for each that it gives, by the figure's name
-(`{"core: pmos": 2.0}`); a rule, as the well bias, takes none, and a block
-declines it or lists what falls short; and either is refused at load in a block
-without a layout, whose checks of a layout hold none. Of a column of the
-electromigration limits above the PDK's hottest, which the pool's planning
-reads, an override gives the block's own derating of the hottest, at most 1, and
-a decline can't pass (the coordinator's calls on commit 9e5cdc518): at a use's
-temperature that the PDK covers, as sky130A's uses' 90 °C, nothing rests on the
-column, and the test refuses the decline; at one above the hottest, as the
-inverter's 125 °C there, the use is then uncovered, and its checks fail
+**A block declines one of Ledare's estimates in its exceptions file
+(`estimate_decline`), with why, or gives its own figure in its place
+(`estimate_override`), by PDK, with why; each is the target's own, and a
+parent's spec follows the parent's alone, for its children's devices too
+(decided by the user: proposals/done/estimates.md, decisions 5 and 6;
+proposals/symbolic_block_macros.md, decision 7).** An `estimate_decline` names
+an estimate of `ESTIMATES` (ledare/listing.bzl) and why, and an
+`estimate_override` the estimate, its figure and why, each scoped by `target`
+and `pdk` as the file's other entries are, an entry without `pdk` on each of the
+target's processes that has the estimate:
+
+```
+estimate_decline {
+  estimate: "estimated_resistor_mismatch"
+  why: "..."
+}
+estimate_override {
+  pdk: "sky130A"
+  estimate: "estimated_gate_body_voltage"
+  figure { name: "core: pmos" value: 2.45 }
+  why: "..."
+}
+```
+
+They are no check's listings (signoff.md, "A check's accepted shortfalls and
+opt-outs live in the target's exceptions file; ..."), so that a writer may "make
+the call about how conservative they want to be", as the user asked. Each works
+as `unchecked` does, a name and a reason, strict both ways, under its own rule:
+it is refused where nothing in the block rests on the estimate, as its reports
+record it, which each PDK's spec test judges of its own, and of a check's figure
+the check's test, by how many items its report says that the check held to the
+estimate, until an estimate of two PDKs comes (then the sign-off table, which
+reads every PDK's reports, could judge a decline, which holds on each). A
+decline of a check's figure leaves the check's line Unchecked, with the reason;
+an override gives, in the estimate's unit, `value` of an estimate of one figure,
+and of one of several, as |V_GB| per class and polarity, a `figure` for each
+that it gives, by the figure's name ("core: pmos"); a rule, as the well bias,
+takes none, and a block declines it or lists what falls short. The target's
+extraction (`name_exceptions_extract`) refuses what loading a BUILD file refused
+of the attributes before them (`check_estimates`, which went with them): an
+estimate that the process lacks, a mismatch in a target without a spec, a
+finger's stress without a spec and a layout, a check's figure without a layout,
+whose checks of a layout hold none, one estimate both declined and overridden on
+a process, an override of a rule or of a figure that isn't above 0, a figure of
+one that the estimate doesn't have, and a blank or line-breaking reason. Of a
+column of the electromigration limits above the PDK's hottest, which the pool's
+planning reads, an override gives the block's own derating of the hottest, at
+most 1, and a decline can't pass (the coordinator's calls on commit 9e5cdc518):
+at a use's temperature that the PDK covers, as sky130A's uses' 90 °C, nothing
+rests on the column, and the test refuses the decline; at one above the hottest,
+as the inverter's 125 °C there, the use is then uncovered, and its checks fail
 (pdks_and_tools.md, "A check's figure that the PDK leaves out is filled from
-Ledare's estimate ..."). A decline has no figure, so it needn't repeat itself
-per PDK, where an override's figure is one PDK's. A variant's are its own, as
-its listings are. A parent's planning reads the parent's own alone, though its
-spec simulates its children's devices flat, so a child's decline or override,
-given for its own use, reaches its own tests and no parent's: a parent that
-takes none rests on Ledare's estimate for its children's devices too, the safe
-direction. *Rejected* (decision 5): one attribute by PDK for both, an entry
-without a value declining (a missing value would be the difference); the
-declines as keys of `unchecked`, with the opposite rule for those keys (a reader
-would have to tell the rule by a key's prefix); the declines by PDK too; the
-overrides in `known_violations`' `at_most` (it accepts a ratio to a figure that
-stays the estimate's, and a model's data has no shortfall to list). *Rejected*
-(decision 6): each child's following its devices into the parent's simulation,
-or a unit left at nominal if either declines (a child's reason, for its own use,
-would change a parent's results unnamed by the parent); a parent that must
-repeat its children's, which the BUILD file checks (it would force a call that
-may not apply to the parent).
+Ledare's estimate ..."). A variant's are its own, as its listings are; a shared
+file's entry scoped to the block (`target:`) doesn't reach its variant. A
+parent's planning reads the parent's own alone, though its spec simulates its
+children's devices flat, so a child's decline or override, given for its own
+use, reaches its own tests and no parent's: a parent that takes none rests on
+Ledare's estimate for its children's devices too, the safe direction.
+
+What a simulation reads of them is a file of the extraction's, per process and
+kind (`ESTIMATE_KINDS`: a mismatch, a finger's stress, and what the pool's
+planning reads), holding the names declined and each override's value, sorted,
+and nothing else (`TakenEstimates`); the tests, the tables and the sign-off
+view's data read the reasons, and of a check's figures the block's figures, from
+files of their own, per process and reader (`ESTIMATE_REASON_READERS`: the
+spec's, each check's that reads a figure, and the table's). So an edit of a
+reason, a comment, an entry of another process or of an estimate that an action
+doesn't read changes no byte of what any action reads, and reruns the extraction
+and the tests and tables that read the reasons alone. Every block and variant
+has an extraction, of no file where it names none, whose files of the kinds of
+estimates are then empty, at the same paths, so that a block's first exceptions
+file changes neither a path nor a byte of a simulation's inputs; and every block
+compiles its own answers files of the pool's programs and of the
+electromigration report from its file of what the planning reads, whose bytes
+are the PDK's own where it takes none (pdks_and_tools.md, "A check's figure that
+the PDK leaves out is filled from Ledare's estimate ..."). *Rejected* (decision
+5): one attribute by PDK for both, an entry without a value declining (a missing
+value would be the difference); the declines as keys of `unchecked`, with the
+opposite rule for those keys (a reader would have to tell the rule by a key's
+prefix); the overrides in `known_violations`' `at_most` (it accepts a ratio to a
+figure that stays the estimate's, and a model's data has no shortfall to list).
+*Rejected* (decision 6): each child's following its devices into the parent's
+simulation, or a unit left at nominal if either declines (a child's reason, for
+its own use, would change a parent's results unnamed by the parent); a parent
+that must repeat its children's, which the BUILD file checks (it would force a
+call that may not apply to the parent). *Rejected* (symbolic_block_macros.md):
+the two left as attributes of `ledare_block` and `ledare_variant` (the last JSON
+of a block's BUILD file, for what the exceptions file states the same way for
+every other claim); the simulations reading the exceptions file, or one file of
+the extraction with the reasons (an edit of a reason would rerun them); each
+reader filtering a process's one file of reasons by the estimates that it reads
+(an edit of a reason would rerun every test of the process, where a file per
+reader reruns those that read the estimate); choosing the PDK's shared answers
+file at analysis where a block takes no planned estimate (a rule can't read the
+extraction's file, and choosing by whether the block has exceptions would rerun
+its pools when it gained its first).
 
 **Blocks declare their groups at the levels their targets ask for, and list what
 their layouts fall short of, each with why.** Every block whose transistors must
@@ -3267,31 +3316,31 @@ no figure of their own: the estimate borrows GF180MCU's and IHP's limits for a
 device's life, which hold a gate to its body whatever its channel, into a line
 of model validity, so here the rule is too strict for the block rather than the
 block wrong. The block gives the estimate a figure of its own for its core PMOS
-alone (`estimate_overrides`), which a larger excursion fails, and every other
-figure stays as it was, SkyWater's or, for the core NMOS's V_GB, Ledare's
-estimate; the simulations give terminal voltages and currents, not the oxide's
-field, and no lifetime was computed, which its reason says. The check holds to
-the figure only the largest, over every sample, of each of the five core PMOS's
-|V_GB| less that sample's tolerance, at DC and in transients: the 13.6 ns, the
-longest that M1's V_GB stands past the 1.95 V estimate in a period (at ss with
-passives lh, not the peak's corner), is evidence for the judgment, and nothing
-enforces it, as an override gives an estimate one figure per device class and
-polarity and no duration. *Rejected:* the estimate overridden to 3.9 V, the V_GB
-that SkyWater's V_GS and V_BS ranges allow together (the descriptor holds both
-already, so the figure could never fail: a check in name only, which the PR's
-first review found); a figure of the block's own for its core devices'
-transients (`transient_figure` in its exceptions file, 1.25 of the DC figures
-for 15 % of a period: it held M1's V_GB to its peak and its time, but relaxed
-every quantity of every core device in transients with it, V_DS among them,
-which its second review found); the pair's bodies on `tail`, as the folded
-cascode's, which keeps V_GB within the estimate as V_SG (the body effect that it
-removes is what keeps M2's drain out of its linear region with the output at its
-range's low end, where `y` stands high: the gain there fell to 51.3 dB at sf,
-125 °C and 1.62 V before layout, against 54.2; and it puts an n-well on a signal
-net, which the well bias's LU.9 asks against); listing the excursion (the block
-judges it no shortfall); changing the estimate for every sky130A block here (a
-decision of the estimate's own, left as a follow-up: holding V_GB only where the
-channel isn't inverted).
+alone (an `estimate_override` of its exceptions file), which a larger excursion
+fails, and every other figure stays as it was, SkyWater's or, for the core
+NMOS's V_GB, Ledare's estimate; the simulations give terminal voltages and
+currents, not the oxide's field, and no lifetime was computed, which its reason
+says. The check holds to the figure only the largest, over every sample, of each
+of the five core PMOS's |V_GB| less that sample's tolerance, at DC and in
+transients: the 13.6 ns, the longest that M1's V_GB stands past the 1.95 V
+estimate in a period (at ss with passives lh, not the peak's corner), is
+evidence for the judgment, and nothing enforces it, as an override gives an
+estimate one figure per device class and polarity and no duration. *Rejected:*
+the estimate overridden to 3.9 V, the V_GB that SkyWater's V_GS and V_BS ranges
+allow together (the descriptor holds both already, so the figure could never
+fail: a check in name only, which the PR's first review found); a figure of the
+block's own for its core devices' transients (`transient_figure` in its
+exceptions file, 1.25 of the DC figures for 15 % of a period: it held M1's V_GB
+to its peak and its time, but relaxed every quantity of every core device in
+transients with it, V_DS among them, which its second review found); the pair's
+bodies on `tail`, as the folded cascode's, which keeps V_GB within the estimate
+as V_SG (the body effect that it removes is what keeps M2's drain out of its
+linear region with the output at its range's low end, where `y` stands high: the
+gain there fell to 51.3 dB at sf, 125 °C and 1.62 V before layout, against 54.2;
+and it puts an n-well on a signal net, which the well bias's LU.9 asks against);
+listing the excursion (the block judges it no shortfall); changing the estimate
+for every sky130A block here (a decision of the estimate's own, left as a
+follow-up: holding V_GB only where the channel isn't inverted).
 
 ## Folded cascode
 

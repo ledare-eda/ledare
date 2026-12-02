@@ -11,8 +11,7 @@
 //!     read_rust --block=<target> --pdk=<name> --descriptor=<path>
 //!         --extracted=<path> --circuit=<path> --parameters-file=<path>
 //!         [--spec-file=<path> --requirements-file=<path>]
-//!         [--estimate=<path> ...] [--declined-estimate=<estimate> ...]
-//!         [--estimate-override=<estimate>|<value> ...]
+//!         [--estimate=<path> ...] [--taken-estimates=<path> ...]
 //!         [--stress-coefficients=<path> ...]
 //!         --simulation-manifest=<path> [--simulation-results=<path> ...]
 //!         [--simulation-mismatch-results=<path> ...] --readings=<path>

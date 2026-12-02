@@ -6,6 +6,18 @@
 
 target: "transistor"
 
+estimate_decline {
+  estimate: "estimated_well_bias"
+  why: "a test of a decline of a check's figure, with $ and | in its reason"
+}
+
+estimate_override {
+  pdk: "sky130A"
+  estimate: "estimated_tap_contacts"
+  value: 5
+  why: "a test of an override of a check's figure, stricter than the estimate"
+}
+
 unchecked {
   check: "electromigration"
   why: "a test block, which no bench biases or drives: its spec declares no DC "

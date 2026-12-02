@@ -368,3 +368,92 @@ transient_figure {
         );
     }
 }
+
+#[test]
+fn parses_estimate_entries_and_rejects_bad_fields() {
+    let text = r#"
+target: "t"
+estimate_decline {
+  pdk: "gf180mcuD"
+  target: "t"
+  estimate: "estimated_resistor_mismatch"
+  why: "a decline"
+}
+estimate_override {
+  pdk: "sky130A"
+  estimate: "estimated_gate_body_voltage"
+  figure {
+    name: "core: pmos"
+    value: 2.45
+  }
+  figure < name: "core: nmos" value: 1.9 >
+  why: "an override"
+}
+estimate_override { estimate: "estimated_tap_contacts" value: 5 why: "one figure" }
+"#;
+    let parsed = parse_exceptions(text).expect("estimate entries parse");
+    assert_eq!(parsed.estimate_declines.len(), 1);
+    let decline = &parsed.estimate_declines[0];
+    assert_eq!(decline.line, 3);
+    assert_eq!(decline.pdks.len(), 1);
+    assert_eq!(decline.targets.len(), 1);
+    assert_eq!(
+        decline.estimate.as_ref().unwrap().value,
+        "estimated_resistor_mismatch"
+    );
+    assert_eq!(decline.why.as_ref().unwrap().line, 7);
+    assert_eq!(parsed.estimate_overrides.len(), 2);
+    let figures = &parsed.estimate_overrides[0];
+    assert_eq!(figures.line, 9);
+    assert!(figures.value.is_none());
+    assert_eq!(figures.figures.len(), 2);
+    assert_eq!(figures.figures[0].line, 12);
+    assert_eq!(
+        figures.figures[0].name.as_ref().unwrap().value,
+        "core: pmos"
+    );
+    assert_eq!(figures.figures[0].value.as_ref().unwrap().value, 2.45);
+    assert_eq!(
+        figures.figures[1].name.as_ref().unwrap().value,
+        "core: nmos"
+    );
+    let one = &parsed.estimate_overrides[1];
+    assert_eq!(one.value.as_ref().unwrap().value, 5.0);
+    assert!(one.figures.is_empty());
+
+    for (case, bad) in [
+        (
+            "unknown field of a decline",
+            "target: \"t\"\nestimate_decline { value: 1 }\n",
+        ),
+        (
+            "duplicate estimate",
+            "target: \"t\"\nestimate_decline { estimate: \"a\" estimate: \"b\" }\n",
+        ),
+        (
+            "duplicate why",
+            "target: \"t\"\nestimate_override { why: \"a\" why: \"b\" }\n",
+        ),
+        (
+            "duplicate value",
+            "target: \"t\"\nestimate_override { value: 1 value: 2 }\n",
+        ),
+        (
+            "unknown field of a figure",
+            "target: \"t\"\nestimate_override { figure { why: \"a\" } }\n",
+        ),
+        (
+            "duplicate name of a figure",
+            "target: \"t\"\nestimate_override { figure { name: \"a\" name: \"b\" } }\n",
+        ),
+        (
+            "a string value",
+            "target: \"t\"\nestimate_override { value: \"2.5\" }\n",
+        ),
+    ] {
+        assert!(
+            parse_exceptions(bad).is_err(),
+            "expected parse error for {case}"
+        );
+    }
+}

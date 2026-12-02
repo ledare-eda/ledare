@@ -246,7 +246,7 @@ pub fn resting(chosen: &ChosenMismatch) -> String {
 }
 
 /// Whose call an estimate's decline or override is, a sweep's file's or
-/// the block's BUILD.bazel's, as a sentence starts it and within one.
+/// the block's exceptions file's, as a sentence starts it and within one.
 struct Whose {
     starting: &'static str,
     within: &'static str,
@@ -262,8 +262,8 @@ fn whose(swept: bool) -> Whose {
         }
     } else {
         Whose {
-            starting: "Its BUILD.bazel",
-            within: "its BUILD.bazel",
+            starting: "Its exceptions file",
+            within: "its exceptions file",
             own: "the block's own",
         }
     }
@@ -282,7 +282,7 @@ fn called(sentence: &str, call: &str, why: &str) -> String {
 /// rest on, a sentence each, with the tests, as the spec test, the
 /// qualification table and a sweep's table say it; of an estimate that the
 /// block declines or gives its own figure for, whose call it is, a
-/// sweep's file's for those of `swept`, else its BUILD.bazel's, with its
+/// sweep's file's for those of `swept`, else its exceptions file's, with its
 /// reason where `reasons` gives it, by the estimate's name.
 pub fn describe_chosen(
     report: &SpecReport,
@@ -530,10 +530,14 @@ pub fn estimate_problems(report: &SpecReport) -> Vec<String> {
     }
     for stressed in &report.stressed {
         let taken = if stressed.declined {
-            format!("declined_estimates lists {}", stressed.estimate)
+            format!(
+                "its exceptions file declines {} (estimate_decline)",
+                stressed.estimate
+            )
         } else if stressed.own_scale != 0.0 {
             format!(
-                "estimate_overrides gives {} times the coefficients for {} on {pdk}",
+                "its exceptions file gives {} times the coefficients for {} on {pdk} \
+                 (estimate_override)",
                 format_g(stressed.own_scale),
                 stressed.estimate
             )
@@ -558,10 +562,13 @@ pub fn estimate_problems(report: &SpecReport) -> Vec<String> {
             continue;
         }
         let taken = if chosen.declined {
-            format!("declined_estimates lists {}", chosen.estimate)
+            format!(
+                "its exceptions file declines {} (estimate_decline)",
+                chosen.estimate
+            )
         } else if chosen.own_percent_um != 0.0 {
             format!(
-                "estimate_overrides gives {} % µm for {} on {pdk}",
+                "its exceptions file gives {} % µm for {} on {pdk} (estimate_override)",
                 format_g(chosen.own_percent_um),
                 chosen.estimate
             )

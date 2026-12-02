@@ -780,7 +780,7 @@ def _takes_undecodable_names(directory: bytes) -> bool:
 class LimitsTest(unittest.TestCase):
     """sky130A's limits as a sweep takes them for a block's variants, as
     the block's pool's actions take them: Ledare's column at 125 °C, the
-    block's own derating in its place, or none, where its BUILD.bazel
+    block's own derating in its place, or none, where its exceptions file
     declines it."""
 
     def block(
@@ -2611,7 +2611,7 @@ class TableTest(unittest.TestCase):
         self,
     ) -> None:
         """What the variants take of Ledare's estimates: the block's
-        BUILD.bazel's declines and its own figures on the sweep's PDK, but
+        exceptions file's declines and its own figures on the sweep's PDK, but
         where the sweep's file declines or overrides the same estimate, the
         sweep's, without a reason; an estimate that the run doesn't deal,
         one both declined and overridden, and a figure that is the
@@ -2758,7 +2758,7 @@ class TableTest(unittest.TestCase):
         )
         self.assertTrue(
             sweep.table(sweep_pb2.SweepReport(variants=variants), (), {}).endswith(
-                ": offset. Its BUILD.bazel declines it."
+                ": offset. Its exceptions file declines it."
             )
         )
 

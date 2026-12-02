@@ -989,6 +989,7 @@ py_test(
         ":testing_py_pb2",
         "//ledare:exceptions_py_pb2",
         "//ledare:runfiles",
+        "//ledare:taken_estimates",
         "//ledare:units",
         "//ledare/layout:cells",
         "//ledare/pdk",

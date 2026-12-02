@@ -18,6 +18,7 @@ from pathlib import Path
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
+from ledare import taken_estimates
 from ledare.pdk import (
     answers,
     check_estimates,
@@ -197,22 +198,26 @@ class AnswersTest(unittest.TestCase):
         part_path = files.Rlocation(own_path(f"ledare/pdk/sky130A_{column}_read.binpb"))
         descriptor_path = files.Rlocation(own_path("ledare/pdk/sky130A.binpb"))
         assert part_path is not None and descriptor_path is not None
-        for arguments, declined, overrides in (
-            ([f"--declined-estimate={column}"], [column], {}),
-            ([f"--estimate-override={column}|0.25"], [], {column: 0.25}),
+        for declined, overrides in (
+            ([column], {}),
+            ([], {column: 0.25}),
         ):
-            with self.subTest(arguments=arguments):
+            with self.subTest(declined=declined, overrides=overrides):
                 taken = planned_estimates.take(
                     pdk.descriptor, planned, [], declined, overrides
                 )
                 with tempfile.TemporaryDirectory() as directory:
                     out = Path(directory) / "answers.binpb"
+                    given = Path(directory) / "planned_estimates.binpb"
+                    given.write_bytes(
+                        taken_estimates.message(declined, overrides).SerializeToString()
+                    )
                     self.assertEqual(
                         answers.main(
                             [
                                 f"--descriptor={descriptor_path}",
                                 f"--planned={part_path}",
-                                *arguments,
+                                f"--taken-estimates={given}",
                                 f"--out={out}",
                             ]
                         ),
@@ -232,6 +237,36 @@ class AnswersTest(unittest.TestCase):
                 else:
                     self.assertEqual(dict(got.deratings), {column: 0.374})
 
+    def test_a_block_that_takes_none_has_the_pdks_bytes(self) -> None:
+        """A block that takes no estimate that the pool's planning reads,
+        its extraction's file of them empty, as every block without an
+        exceptions file has it, compiles answers whose bytes are the PDK's
+        own file's, so that its pools read the same answers as before it
+        compiled its own (ledare/ledare.bzl, `_planned_answers`)."""
+        pdk = "sky130A"
+        (column,) = _names(pdk, PLANNED)
+        files = runfiles.Create()
+        assert files is not None
+        part_path = files.Rlocation(own_path(f"ledare/pdk/{pdk}_{column}_read.binpb"))
+        descriptor_path = files.Rlocation(own_path(f"ledare/pdk/{pdk}.binpb"))
+        assert part_path is not None and descriptor_path is not None
+        with tempfile.TemporaryDirectory() as directory:
+            given = Path(directory) / "planned_estimates.binpb"
+            given.write_bytes(b"")
+            out = Path(directory) / "answers.binpb"
+            self.assertEqual(
+                answers.main(
+                    [
+                        f"--descriptor={descriptor_path}",
+                        f"--planned={part_path}",
+                        f"--taken-estimates={given}",
+                        f"--out={out}",
+                    ]
+                ),
+                0,
+            )
+            self.assertEqual(out.read_bytes(), _file(pdk, "pool").read_bytes())
+
     def test_the_catalogue_takes_no_planned_column(self) -> None:
         """The catalogue's readers read no column that the pool's planning
         reads, so the program refuses one, or a block's taking of one,
@@ -246,7 +281,7 @@ class AnswersTest(unittest.TestCase):
                     [
                         f"--descriptor={descriptor_path}",
                         f"--signoff={signoff_path}",
-                        "--declined-estimate=estimated_electromigration_at_125c",
+                        f"--taken-estimates={Path(directory) / 'taken.binpb'}",
                         f"--out={Path(directory) / 'answers.binpb'}",
                     ]
                 )

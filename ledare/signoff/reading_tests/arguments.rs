@@ -4,16 +4,15 @@
 //! What a block's arguments say it takes of Ledare's estimates, its own
 //! figures for its devices' transients and the checks that its listings
 //! and its children's opt out of (`reading arguments`;
-//! proposals/done/layout_in_rust.md, step 16i-14), read as listing.py's
-//! `declined`, `overridden`, `transient_figures`, `listed` and
+//! proposals/done/layout_in_rust.md, step 16i-14), read as listing.rs's
+//! `estimates`, `transient_figures_by_pdk`, `listed` and
 //! `listed_children` read them, for the Python that reads them, the
 //! qualification table, the sweep and the children test, which run this
 //! program as a process (Decided 18):
 //!
 //! ```text
 //! reading arguments --out=<path> [--in=<path>]
-//!     [--declined-estimate=<estimate>|<why> ...]
-//!     [--estimate-override=<pdk>|<estimate>|<why> ...]
+//!     [--estimates=<pdk>|<rlocation> ...]
 //!     [--transient-figures=<pdk>|<rlocation> ...]
 //!     [--check=<check> ...] [--listed=<check>|<rlocation> ...]
 //!     [--listed-child=<target>|<check>|<rlocation> ...]
@@ -59,8 +58,7 @@ fn options(_: &str) -> Vec<Option_> {
         Option_::help(),
         Option_::stored("--out", true),
         Option_::appended("--in"),
-        Option_::appended("--declined-estimate"),
-        Option_::appended("--estimate-override"),
+        Option_::appended("--estimates"),
         Option_::appended("--transient-figures"),
         Option_::appended("--check"),
         Option_::appended("--listed"),
@@ -191,8 +189,7 @@ pub fn alone(args: &Arguments) -> Option<String> {
         return Some(format!("--in given {given} times, where it takes one file"));
     }
     let beside = [
-        "--declined-estimate",
-        "--estimate-override",
+        "--estimates",
         "--transient-figures",
         "--check",
         "--listed",
@@ -230,11 +227,10 @@ impl Values<'_> {
 }
 
 /// The kinds of values that the mode reads, in the order that it reads
-/// them of a command line: the declines, the overrides, the figures, the
-/// listings, then the children's.
-const KINDS: [&str; 5] = [
-    "--declined-estimate",
-    "--estimate-override",
+/// them of a command line: the estimates, the figures, the listings, then
+/// the children's.
+const KINDS: [&str; 4] = [
+    "--estimates",
     "--transient-figures",
     "--listed",
     "--listed-child",
@@ -281,8 +277,8 @@ fn given(args: &Arguments) -> Result<GivenArguments, Refused> {
         })
 }
 
-/// What `args` say, as listing.rs reads each kind: the declines, the
-/// overrides, the figures, the listings' opt-outs, then the children's, each
+/// What `args` say, as listing.rs reads each kind: the estimates, the
+/// figures, the listings' opt-outs, then the children's, each
 /// kind refused before the next is read, as the Python reads them one call
 /// at a time.
 pub fn read(args: &Arguments) -> Result<ListingArguments, Refused> {
@@ -292,8 +288,7 @@ pub fn read(args: &Arguments) -> Result<ListingArguments, Refused> {
     };
     let checks = values.all("--check");
     let mut read = read_listing;
-    let mut declined = Dict::new();
-    let mut overridden = Dict::new();
+    let mut taken = listing::Estimates::default();
     let mut figures = Dict::new();
     let (mut entries, mut opted_out) = (Dict::new(), Dict::new());
     let mut child_opted_out = Dict::new();
@@ -302,13 +297,8 @@ pub fn read(args: &Arguments) -> Result<ListingArguments, Refused> {
     // file of arguments (`kinds`).
     for kind in kinds(&values.given) {
         match kind {
-            "--declined-estimate" => {
-                declined =
-                    listing::declined(&values.all(kind)).map_err(|said| refused(said, None))?;
-            }
-            "--estimate-override" => {
-                overridden =
-                    listing::overridden(&values.all(kind)).map_err(|said| refused(said, None))?;
+            "--estimates" => {
+                taken = listing::estimates(&values.all(kind), &mut read).map_err(failed)?;
             }
             "--transient-figures" => {
                 figures = listing::transient_figures_by_pdk(&values.all(kind), &mut read)
@@ -326,16 +316,23 @@ pub fn read(args: &Arguments) -> Result<ListingArguments, Refused> {
         }
     }
     Ok(ListingArguments {
-        declined: declined
+        declined: taken
+            .declined
             .items
             .iter()
-            .map(|(estimate, why)| DeclinedEstimate {
-                estimate: estimate.clone(),
-                why: why.clone(),
-                ..Default::default()
+            .flat_map(|(pdk, by)| {
+                by.items
+                    .iter()
+                    .map(move |(estimate, why)| DeclinedEstimate {
+                        pdk: pdk.clone(),
+                        estimate: estimate.clone(),
+                        why: why.clone(),
+                        ..Default::default()
+                    })
             })
             .collect(),
-        overridden: overridden
+        overridden: taken
+            .overridden
             .items
             .iter()
             .flat_map(|(pdk, by)| {

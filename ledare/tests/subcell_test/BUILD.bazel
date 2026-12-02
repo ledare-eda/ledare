@@ -882,6 +882,9 @@ rules_for_tests.block(
     block = "//ledare/tests/subcell_test:no_levels",
     diagram = "cut.stk",
     diagram_descriptors = ":cut_parameters_descriptors",
+    # Any target's extraction: the rule refuses the depth before it reads
+    # it.
+    exceptions = ":cut_exceptions_extract",
     parameters_files = {"gf180mcuD": ":cut_gf180mcuD_parameters"},
     processes = ["gf180mcuD"],
     subcell_depth = 0,

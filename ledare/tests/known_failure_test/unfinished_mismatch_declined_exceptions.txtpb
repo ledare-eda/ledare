@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# The unfinished fixture's twin that declines Ledare's estimate of a resistor
+# mismatch on each of its processes that has it, gf180mcuD
+# (symmetry_estimates.bzl).
+
+target: "unfinished_mismatch_declined"
+
+estimate_decline {
+  estimate: "estimated_resistor_mismatch"
+  why: "a test of a decline of a mismatch, with $ and | in its reason"
+}

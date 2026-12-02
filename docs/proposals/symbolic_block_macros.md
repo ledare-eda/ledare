@@ -90,7 +90,27 @@ the Python extension link that crate, and a change of it would rerun every
 planning and readings action; a block's `ledare_values` may state `kind` too,
 which its errors name; and the literal dicts under `blocks/`, the buffer's
 second stage's and the divider's even chain's, became files, as no `.bzl`
-constant composes them.
+constant composes them. Step 7, "Estimates into the exceptions file", landed on
+2026-12-02: `estimate_decline` and `estimate_override` entries live in
+`ledare/exceptions.proto`, which the extraction validates against `ESTIMATES`
+(`check_estimates` and the argument helpers of `listing.bzl` are gone) and
+splits, per process, into a `TakenEstimates` file of each kind that an action
+reads (`ESTIMATE_KINDS`) and an `EstimateReasons` file of each reader of the
+reasons (`ESTIMATE_REASON_READERS`); `declined_estimates` and
+`estimate_overrides` are gone from `ledare_block`, `ledare_variant`, `_block`
+and `LedareBlockInfo`, which carries `estimates` and `estimate_reasons` in their
+place; every block and variant has an extraction, and compiles both of its
+answers files from its planned file; the qualification table reads its reasons
+from a rule's file of arguments; and the decisions in `blocks.md` ("A block
+declines one of Ledare's estimates in its exceptions file ..."), `signoff.md`,
+`pdks_and_tools.md`, `specs.md` and `decisions.md` were updated for it. One
+departure: the files of reasons are one per process and reader, not one per
+process, so that an edit of a reason reruns only the tests that read that
+estimate. [Acceptance](#acceptance)'s test of the cache is a manual tool,
+`//tools/estimates_cache:estimates_cache_check`
+([Checking the cache of a block's estimates](../internal/simulations.md#checking-the-cache-of-a-blocks-estimates)),
+not a test of the suite, as it edits a block's files and builds in the output
+base; on `rc_lowpass` every step ran what it allows and nothing else.
 
 ## What
 

@@ -28,7 +28,7 @@ checks, as pads, ESD and the seal ring, and what the PDK can't support in the bl
 const EXPECTED_ESTIMATES_INTRO: &str = "A line against Ledare's estimate, rough or not, is held to a \
 figure that Ledare chose where the PDK publishes none (`ledare/pdk/<pdk>_estimates.txtpb`), and \
 is not the foundry's sign-off; one against the block's own figure, to the figure that its \
-BUILD.bazel gives in the estimate's place.";
+exceptions file gives in the estimate's place.";
 
 const EXPECTED_OWN_TRANSIENTS_INTRO: &str = "A line with transients against the block's own figure \
 holds its devices' transients past their DC voltage figures to a peak and a time past them per \

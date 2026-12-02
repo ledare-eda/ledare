@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# The resistor's twin that declines Ledare's estimate of its mismatch
+# (BUILD.bazel).
+
+target: "resistor_declined"
+
+estimate_decline {
+  estimate: "estimated_resistor_mismatch"
+  why: "a test of a decline, with $ and | and ' in its reason"
+}

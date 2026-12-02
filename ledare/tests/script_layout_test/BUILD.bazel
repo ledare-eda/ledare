@@ -324,6 +324,9 @@ rules_for_tests.block(
     block = "//ledare/tests/script_layout_test:script_and_diagram",
     diagram = ":script_and_diagram.stk",
     diagram_descriptors = ":drawn_parameters_descriptors",
+    # Any target's extraction: the rule refuses the layout before it reads
+    # it.
+    exceptions = ":drawn_exceptions_extract",
     layout_script = "drawn.stk.star",
     parameters_files = {"gf180mcuD": ":drawn_gf180mcuD_parameters"},
     processes = ["gf180mcuD"],

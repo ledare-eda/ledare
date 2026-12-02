@@ -317,6 +317,40 @@ two `list --pairing` passes in one output base: pass 1 warms the local action
 cache from `~/.cache/bazel-disk`, and pass 2 captures a bound `ExecutionLog`
 with 0 `LedareSimulate` entries.
 
+### Checking the cache of a block's estimates
+
+What a block takes of Ledare's estimates reaches its simulations through its
+exceptions' extraction's files, one of each kind per process, which hold the
+names and figures alone
+([symbolic_block_macros.md, Acceptance](../proposals/symbolic_block_macros.md#acceptance)).
+The manual tool `//tools/estimates_cache:estimates_cache_check` repeats the
+check that the change recorded: it builds a block's own pools, readings,
+reports, blocks under test and compiled answers, edits its exceptions file and
+the line of its call in the BUILD file that names it a step at a time, and fails
+where a rebuild reran an action that no value that it reads changed, or reran
+none after a value that it reads did. An action reruns where its action cache
+entry no longer holds, whether it runs or takes its outputs from the disk cache,
+which an edit that a former run made again finds. It restores both files at the
+end. Each kind's steps run where its flag names an estimate, so that a block on
+a process without a mismatch's or a stress's estimate, as `estimates_test`'s
+`transistor` on sky130A, takes `--planned` and `--unread` alone. On
+`rc_lowpass`, which has both PDKs, a layout and a spec:
+
+```sh
+timeout -k 60 -s INT 7200 bazel run //tools/estimates_cache:estimates_cache_check -- \
+  --package=blocks/rc_lowpass --block=rc_lowpass \
+  --mismatch='gf180mcuD|estimated_resistor_mismatch' \
+  --stress='gf180mcuD|estimated_diffusion_stress' \
+  --planned='sky130A|estimated_electromigration_at_125c' \
+  --unread='sky130A|estimated_well_bias' \
+  --bazel-flag=--local_resources=cpu=12
+```
+
+The first build reruns what changed since the output base last built the block;
+the edits' builds then run the extraction alone, or the value's process's
+actions of its kind. Run nothing else in the output base meanwhile, as the
+tool's builds read the files that it edits.
+
 ## Standalone execution internals
 
 A sweep runs a spec's tests in its own process through the runner's crate

@@ -30,6 +30,29 @@ def _directory() -> Path:
     return Path(os.environ.get("TEST_TMPDIR", tempfile.gettempdir()))
 
 
+def _reasons(
+    name: str,
+    declined: list[tuple[str, str]] = [],
+    overridden: list[tuple[str, str]] = [],
+) -> Path:
+    """A file of an extraction's `EstimateReasons`, `name` in the test's
+    directory, of `declined` and `overridden`, each an estimate and why."""
+    path = _directory() / name
+    path.write_bytes(
+        exceptions_pb2.EstimateReasons(
+            declined=[
+                exceptions_pb2.ExtractedEstimateDecline(estimate=e, why=w)
+                for e, w in declined
+            ],
+            overridden=[
+                exceptions_pb2.ExtractedEstimateOverride(estimate=e, why=w)
+                for e, w in overridden
+            ],
+        ).SerializeToString()
+    )
+    return path
+
+
 def _takes_undecodable_names(directory: bytes) -> bool:
     """Whether the file system takes, in `directory`, a name that holds a
     byte of no UTF-8, found by making one. Linux's file systems take any
@@ -56,12 +79,19 @@ def _takes_undecodable_names(directory: bytes) -> bool:
 
 class ArgumentsTest(unittest.TestCase):
     def test_the_estimates_and_figures_in_their_order(self) -> None:
+        gf = _reasons(
+            "gf_reasons.binpb",
+            [("b", "why b"), ("a", "why a")],
+            [("e", "ours"), ("f", "more")],
+        )
+        sky = _reasons("sky_reasons.binpb", [], [("e", "theirs")])
+        declined, overridden = arguments.estimates([f"gf|{gf}", f"sky|{sky}"])
         self.assertEqual(
-            list(arguments.declined(["b|why b", "a|why a"]).items()),
+            list(declined["gf"].items()),
             [("b", "why b"), ("a", "why a")],
         )
         self.assertEqual(
-            arguments.overridden(["gf|e|ours", "sky|e|theirs", "gf|f|more"]),
+            overridden,
             {"gf": {"e": "ours", "f": "more"}, "sky": {"e": "theirs"}},
         )
         figures = _directory() / "gf_figures.binpb"
@@ -78,15 +108,17 @@ class ArgumentsTest(unittest.TestCase):
             arguments.transient_figures([f"gf|{figures}"]),
             {"gf": {"io": arguments.TransientFigure(1.5, 0.25, "the pads|ring")}},
         )
-        self.assertEqual(arguments.declined([]), {})
+        self.assertEqual(arguments.estimates([]), ({}, {}))
 
     def test_a_refusal_is_listing_s(self) -> None:
         with self.assertRaisesRegex(
             ValueError, r"^--transient-figures=gf isn't <pdk>\|<rlocation>$"
         ):
             arguments.transient_figures(["gf"])
-        with self.assertRaises(ValueError):
-            arguments.declined(["nobar"])
+        with self.assertRaisesRegex(
+            ValueError, r"^--estimates=nobar isn't <pdk>\|<rlocation>$"
+        ):
+            arguments.estimates(["nobar"])
 
     def test_the_opt_outs_of_a_listing_and_of_a_child(self) -> None:
         directory = Path(os.environ.get("TEST_TMPDIR", tempfile.gettempdir()))
@@ -122,19 +154,23 @@ class ArgumentsTest(unittest.TestCase):
         # More than an argument of the command line may hold, and a NUL,
         # which none may, as listing.py kept them.
         long = "x" * 131_072
-        self.assertEqual(arguments.declined([f"e|{long}"]), {"e": long})
-        self.assertEqual(arguments.declined(["e|a\0b"]), {"e": "a\0b"})
+        reasons = _reasons(
+            "any_reason.binpb",
+            [("e", long), ("f", "a\0b")],
+            [("g", "a\nb\rc")],
+        )
         self.assertEqual(
-            arguments.overridden(["gf|e|a\nb\rc"]), {"gf": {"e": "a\nb\rc"}}
+            arguments.estimates([f"gf|{reasons}"]),
+            ({"gf": {"e": long, "f": "a\0b"}}, {"gf": {"g": "a\nb\rc"}}),
         )
 
     def test_a_refusal_of_several_lines_in_its_words(self) -> None:
         for given in ("a\nb", "a\rb", "a\r\nb\n"):
             with self.assertRaises(ValueError) as raised:
-                arguments.declined([given])
+                arguments.estimates([given])
             self.assertEqual(
                 str(raised.exception),
-                f"--declined-estimate={given} isn't <estimate>|<why>",
+                f"--estimates={given} isn't <pdk>|<rlocation>",
             )
 
     def test_a_listing_s_refusal_from_its_cause(self) -> None:
@@ -190,7 +226,10 @@ class ArgumentsTest(unittest.TestCase):
             mock.patch.dict(os.environ, environment, clear=True),
             mock.patch.object(arguments, "_repository", lambda: "ledare+"),
         ):
-            self.assertEqual(arguments.declined(["e|w"]), {"e": "w"})
+            reasons = _reasons("other_repository.binpb", [("e", "w")])
+            self.assertEqual(
+                arguments.estimates([f"gf|{reasons}"]), ({"gf": {"e": "w"}}, {})
+            )
         # Of the main repository, its canonical name the runfiles' "_main".
         self.assertEqual(arguments._repository(), "")
         self.assertEqual(
@@ -206,18 +245,13 @@ class ArgumentsTest(unittest.TestCase):
         # UnicodeEncodeError before the program runs.
         for call, expected in (
             (
-                lambda: arguments.declined(["e|\udcff"]),
-                "'utf-8' codec can't encode character '\\udcff' in position 2: "
+                lambda: arguments.estimates(["gf|\udcff"]),
+                "'utf-8' codec can't encode character '\\udcff' in position 3: "
                 "surrogates not allowed",
             ),
             (
-                lambda: arguments.declined(["\ud800|w"]),
+                lambda: arguments.estimates(["\ud800|w"]),
                 "'utf-8' codec can't encode character '\\ud800' in position 0: "
-                "surrogates not allowed",
-            ),
-            (
-                lambda: arguments.overridden(["gf|e|\udfff"]),
-                "'utf-8' codec can't encode character '\\udfff' in position 5: "
                 "surrogates not allowed",
             ),
             (
@@ -293,7 +327,7 @@ class ArgumentsTest(unittest.TestCase):
 
         with mock.patch.object(arguments.subprocess, "run", failed):
             with self.assertRaises(RuntimeError) as raised:
-                arguments.declined(["e|w"])
+                arguments.estimates(["gf|_main/no/reasons"])
         self.assertIn("OSError: [Errno 27] File too large", str(raised.exception))
 
     def test_a_relative_runfiles_manifest(self) -> None:
@@ -344,8 +378,11 @@ class ArgumentsTest(unittest.TestCase):
         listing.write_bytes(
             exceptions_pb2.CheckExceptions(check="postlayout").SerializeToString()
         )
+        reasons = _reasons("tmpdir_reasons.binpb", [("e", "w")])
         with mock.patch.object(tempfile, "tempdir", os.fsdecode(undecodable)):
-            self.assertEqual(arguments.declined(["e|w"]), {"e": "w"})
+            self.assertEqual(
+                arguments.estimates([f"gf|{reasons}"]), ({"gf": {"e": "w"}}, {})
+            )
             self.assertEqual(
                 arguments.listed_entries([f"postlayout|{listing}"], ("postlayout",)),
                 {"postlayout": {}},
@@ -385,16 +422,16 @@ class ArgumentsTest(unittest.TestCase):
                 items=[exceptions_pb2.ExtractedItem(name="delay: energy", why="slow")],
             ).SerializeToString()
         )
+        reasons = _reasons("one_launch_reasons.binpb", [("e", "w")], [("f", "ours")])
         with mock.patch.object(arguments.subprocess, "run", counted):
             found = arguments.listing_of(
                 listed=[f"postlayout|{listing}"],
                 checks=("postlayout",),
-                declined=["e|w"],
-                overridden=["gf|e|ours"],
+                taken=[f"gf|{reasons}"],
             )
             self.assertEqual(len(launched), 1)
-            self.assertEqual(found.declined, {"e": "w"})
-            self.assertEqual(found.overridden, {"gf": {"e": "ours"}})
+            self.assertEqual(found.declined, {"gf": {"e": "w"}})
+            self.assertEqual(found.overridden, {"gf": {"f": "ours"}})
             self.assertEqual(
                 found.entries,
                 {"postlayout": {"delay: energy": arguments.Entry("slow")}},
@@ -405,13 +442,13 @@ class ArgumentsTest(unittest.TestCase):
                 (empty.declined, empty.overridden, empty.entries),
                 ({}, {}, {"postlayout": {}}),
             )
-            self.assertEqual(arguments.declined([]), {})
+            self.assertEqual(arguments.estimates([]), ({}, {}))
             self.assertEqual(len(launched), 1)
         # The listing's refusal before the declines', as spec/reading.py read
         # the listing first.
         with self.assertRaisesRegex(ValueError, "--listed=nothing"):
             arguments.listing_of(
-                listed=["nothing"], checks=("postlayout",), declined=["nobar"]
+                listed=["nothing"], checks=("postlayout",), taken=["nobar"]
             )
 
     def test_the_entries_of_a_listing(self) -> None:

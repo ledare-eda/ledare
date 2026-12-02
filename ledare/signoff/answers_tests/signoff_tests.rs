@@ -11,7 +11,10 @@ use std::path::PathBuf;
 
 use buffa::Message;
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
-use exceptions_rust_proto::ledare::{CheckExceptions, ExtractedItem};
+use exceptions_rust_proto::ledare::{
+    CheckExceptions, EstimateReasons, ExtractedEstimateDecline, ExtractedEstimateFigure,
+    ExtractedEstimateOverride, ExtractedItem,
+};
 use pdk_rust_proto::ledare::Pdk;
 use report_rust_proto::ledare::SignoffFinding;
 use signoff_rust_proto::ledare::Signoff;
@@ -72,6 +75,45 @@ fn judged(
     let judged = signoff(&args, &outputs, &mut out);
     let written = std::fs::read(outputs.join("signoff_report.txtpb")).ok();
     (judged, String::from_utf8(out).unwrap(), written)
+}
+
+/// The argument of a file in `at`, `name`, of what the target takes of
+/// Ledare's estimates on the toy PDK, as its extraction writes it: each of
+/// `declined` with why, and each of `overridden` with why and its one
+/// figure.
+fn estimates(
+    at: &Path,
+    name: &str,
+    declined: &[(&str, &str)],
+    overridden: &[(&str, &str, f64)],
+) -> String {
+    let path = at.join(name);
+    let reasons = EstimateReasons {
+        declined: declined
+            .iter()
+            .map(|&(estimate, why)| ExtractedEstimateDecline {
+                estimate: estimate.into(),
+                why: why.into(),
+                ..Default::default()
+            })
+            .collect(),
+        overridden: overridden
+            .iter()
+            .map(|&(estimate, why, value)| ExtractedEstimateOverride {
+                estimate: estimate.into(),
+                why: why.into(),
+                figures: vec![ExtractedEstimateFigure {
+                    name: String::new(),
+                    value,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    std::fs::write(&path, reasons.encode_to_vec()).unwrap();
+    format!("--estimates=toy|{}", path.display())
 }
 
 /// A finding of the tap distance, over its figure where `over` is.
@@ -140,7 +182,8 @@ fn a_finding_over_its_figure_fails() {
 fn a_declined_estimate_drops_its_findings() {
     let at = directory("signoff_declined");
     let report = report_of(vec![finding("M1", true, "e")], true);
-    let (verdict, said, written) = judged(&at, &report, &["--declined-estimate=e|the block's"]);
+    let declined = estimates(&at, "declined.binpb", &[("e", "the block's")], &[]);
+    let (verdict, said, written) = judged(&at, &report, &[&declined]);
     assert_eq!(verdict, Ok(true), "{said}");
     // The summary's hazard declined, and the estimate's line with why.
     assert!(
@@ -163,11 +206,8 @@ fn a_declined_estimate_drops_its_findings() {
 #[test]
 fn a_decline_of_nothing_held_is_a_problem() {
     let at = directory("signoff_stale");
-    let (verdict, said, _) = judged(
-        &at,
-        &report_of(Vec::new(), false),
-        &["--declined-estimate=nothing|why"],
-    );
+    let declined = estimates(&at, "stale.binpb", &[("nothing", "why")], &[]);
+    let (verdict, said, _) = judged(&at, &report_of(Vec::new(), false), &[&declined]);
     assert_eq!(verdict, Ok(false), "{said}");
     assert!(said.contains("nothing"), "{said}");
 }
@@ -179,14 +219,8 @@ fn a_decline_of_nothing_held_is_a_problem() {
 fn an_override_holds_to_its_own_figure_in_its_unit() {
     let at = directory("signoff_override");
     let report = report_of(vec![finding("M1", true, "e")], true);
-    let (verdict, said, _) = judged(
-        &at,
-        &report,
-        &[
-            "--estimate-override=toy|e|ours",
-            "--estimate-figure=toy|e||8",
-        ],
-    );
+    let overridden = estimates(&at, "overridden.binpb", &[], &[("e", "ours", 8.0)]);
+    let (verdict, said, _) = judged(&at, &report, &[&overridden]);
     assert_eq!(verdict, Ok(true), "{said}");
     assert!(said.contains("; its own figure, 8 um: ours"), "{said}");
 }
@@ -247,14 +281,8 @@ fn the_program_runs_the_signoff_test() {
 fn the_report_is_written_before_what_is_taken_raises() {
     let at = directory("signoff_zero");
     let report = report_of(vec![finding("M1", true, "e")], true);
-    let (verdict, said, written) = judged(
-        &at,
-        &report,
-        &[
-            "--estimate-override=toy|e|ours",
-            "--estimate-figure=toy|e||0",
-        ],
-    );
+    let overridden = estimates(&at, "zero.binpb", &[], &[("e", "ours", 0.0)]);
+    let (verdict, said, written) = judged(&at, &report, &[&overridden]);
     assert_eq!(verdict.unwrap_err().class, "ZeroDivisionError", "{said}");
     let written = String::from_utf8(written.expect("written")).unwrap();
     assert!(written.contains("limit: 6"), "{written}");

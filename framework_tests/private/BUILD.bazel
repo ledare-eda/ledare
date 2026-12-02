@@ -4076,6 +4076,7 @@ py_library(
     deps = [
         ":python_baselines_py_pb2",
         "//ledare:arguments",
+        "//ledare:taken_estimates",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:descriptor_answers_py_pb2",

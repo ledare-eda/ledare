@@ -2691,17 +2691,17 @@ take V_GS to -1.95 V and V_BS to +1.95 V together. The simulations give terminal
 voltages and currents, not the oxide's field, and no lifetime was computed. So
 the block gives the estimate a figure of its own for its core PMOS alone, 2.45
 V, the measured worst rounded up, so that a larger excursion fails
-(`estimate_overrides` in `BUILD.bazel`), and every other figure stays as it was,
-SkyWater's or, for the core NMOS's V_GB, Ledare's estimate; its sign-off line
-says "against the block's own figure, in place of Ledare's estimate". The check
-holds to the figure only the largest, over every sample, of each of the five
-core PMOS's |V_GB| less that sample's tolerance, at DC and in transients, and no
-duration. The 13.6 ns, the longest that M1's V_GB stands past Ledare's 1.95 V
-estimate beyond that tolerance in a period (at ss with passives lh, not the
-peak's corner), is evidence for the judgment, and nothing enforces it: a longer
-excursion no higher than 2.45 V would pass, as would another core PMOS's V_GB up
-to it. An override gives an estimate one figure per device class and polarity,
-which is as narrow as Ledare can hold it.
+(`estimate_override` in `miller_ota_exceptions.txtpb`), and every other figure
+stays as it was, SkyWater's or, for the core NMOS's V_GB, Ledare's estimate; its
+sign-off line says "against the block's own figure, in place of Ledare's
+estimate". The check holds to the figure only the largest, over every sample, of
+each of the five core PMOS's |V_GB| less that sample's tolerance, at DC and in
+transients, and no duration. The 13.6 ns, the longest that M1's V_GB stands past
+Ledare's 1.95 V estimate beyond that tolerance in a period (at ss with passives
+lh, not the peak's corner), is evidence for the judgment, and nothing enforces
+it: a longer excursion no higher than 2.45 V would pass, as would another core
+PMOS's V_GB up to it. An override gives an estimate one figure per device class
+and polarity, which is as narrow as Ledare can hold it.
 
 Two other ways were tried and rejected in review. The estimate overridden to 3.9
 V, the V_GB that SkyWater's V_GS and V_BS ranges allow together, could never
