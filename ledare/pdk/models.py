@@ -31,8 +31,10 @@ its files would be one, a section's and a file of the PDK's or two
 sections' (section `a.b` of `lib.spice` and section `b` of
 `lib.spice.a`), or if a section or an include that the descriptor names,
 of every corner or of a MOSFET corner or of a passive corner with it,
-isn't in the copy, or if the subcircuits aren't as the descriptor states
-them (stress_models.py).
+isn't in the copy, if the subcircuits aren't as the descriptor states
+them (stress_models.py), or if a card sets an option but those that it
+knows to change nothing of what ngspice stores of a transient stored from a
+later time, or measures a simulation (ledare/sim/compile/stored.rs).
 
     models --descriptor=<pdk>.binpb --root=<PDK_ROOT's directory>
         --variant=<pdk> --output=<directory>
@@ -44,6 +46,7 @@ from __future__ import annotations
 
 import argparse
 import posixpath
+import re
 import shutil
 import sys
 from collections.abc import Sequence
@@ -76,6 +79,53 @@ def model_files(root: Path, variant: str) -> list[Path]:
         for path in root.glob(pattern)
         if path.is_file()
     )
+
+
+# The options that a PDK's model files may set, each by a card `.option` or
+# `.options` of assignments `<name>=<number>`, apart by blanks, a number of
+# ASCII digits and a point, then an exponent or a SPICE scale's suffix, as
+# ngspice reads it whole (it ignores a suffix after an exponent): `scale`, the pinned PDKs' one, `wnflag`, BSIM4's binning
+# by a finger's width, which some versions of SKY130 set
+# (model_bins_extraction.py), and `tnom`, the models' reference temperature,
+# each of which changes neither a transient's steps nor what ngspice stores
+# of one stored from a later time (ledare/sim/compile/stored.rs). Others can,
+# as `interp`, `nostepsizelimit` and `autostop` do, which the deck compiler,
+# which reads a session's startup lines alone, couldn't tell; and ngspice
+# reads a name through escapes (`nostep\sizelimit`), and another option
+# after a value's operator (`scale=1u>nostepsizelimit`). Add one where it
+# changes neither.
+_OPTIONS = frozenset({"scale", "tnom", "wnflag"})
+_NUMBER = r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:e[+-]?[0-9]+|meg|mil|[tgkmunpfa])?"
+_ASSIGNMENT = rf"([a-z_][a-z0-9_]*)[ \t]*=[ \t]*{_NUMBER}"
+_OPTION_WORDS = re.compile(rf"[ \t]*{_ASSIGNMENT}(?:[ \t]+{_ASSIGNMENT})*[ \t]*")
+_OPTION_NAME = re.compile(_ASSIGNMENT)
+
+
+def _refuse_options(reading: model_cards.Reading, name: str) -> None:
+    """Refuses a card of `reading`, of the file `name`, that sets an option
+    but those of `_OPTIONS`, or in another form, or that measures a
+    simulation (`.meas`), which reads what ngspice stores of a transient."""
+    for card in reading.cards:
+        command = card.command
+        if command.startswith(".meas"):
+            raise ModelsError(
+                f"{name}: {card.text.strip()} measures a simulation, which "
+                "Ledare's model copies don't"
+            )
+        if not command.startswith(".opt"):
+            continue
+        words = card.text.strip()[len(command) :]
+        if command not in (".option", ".options") or not _OPTION_WORDS.fullmatch(words):
+            raise ModelsError(
+                f"{name}: {card.text.strip()} isn't a card of options that Ledare reads"
+            )
+        for found in _OPTION_NAME.findall(words):
+            if found not in _OPTIONS:
+                raise ModelsError(
+                    f"{name}: {card.text.strip()} sets {found}, which may change "
+                    "what ngspice stores of a transient; Ledare's model copies "
+                    f"take {', '.join(sorted(_OPTIONS))}"
+                )
 
 
 def copy(
@@ -130,6 +180,7 @@ def copy(
     for name in names:
         target = output / name
         reading = model_cards.read_file(target, behaviour)
+        _refuse_options(reading, name)
         text = original = reading.text
         # A file whose cards hold no library directive is read once: an edit
         # writes none, so that its split is None before and after it.

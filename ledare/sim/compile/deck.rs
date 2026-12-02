@@ -32,6 +32,7 @@ use crate::mismatch::{Dealer, SIGN};
 use crate::netlister::{self, CircuitContext};
 use crate::readback::{self, join_posix};
 use crate::spice_writer::{self, SpiceCache};
+use crate::stored::stored;
 use crate::stress::{Mosfets, Stressed};
 use crate::tolerances::{
     DEFAULT_RELTOL_OPTION, DEFAULT_VNTOL_OPTION, GRADIENT_STATIC_OPTIONS, STATIC_RELTOL_OPTION,
@@ -119,8 +120,16 @@ pub fn request_digest(request: &SessionRequest) -> String {
 }
 
 impl Analysis {
-    /// ngspice control command(s) for this analysis.
+    /// ngspice control command(s) for this analysis, in a session whose
+    /// startup file holds no line.
     pub fn command(&self) -> String {
+        self.command_under(&[])
+    }
+
+    /// ngspice control command(s) for this analysis, in a session whose
+    /// startup file holds `spiceinit`, which decides what of a transient
+    /// read from a later time ngspice stores (`stored`).
+    pub fn command_under(&self, spiceinit: &[String]) -> String {
         match self {
             Self::Op => format!("{STATIC_RELTOL_OPTION}\nop"),
             Self::Dc {
@@ -147,6 +156,7 @@ impl Analysis {
                 step_s,
                 stop_s,
                 max_step_s,
+                read_from_s,
                 method,
             } => {
                 let mut cmd = format!(
@@ -154,8 +164,15 @@ impl Analysis {
                     ledare_literals::float(*step_s),
                     ledare_literals::float(*stop_s)
                 );
-                if let Some(max_step) = max_step_s {
-                    let _ = write!(&mut cmd, " 0 {}", ledare_literals::float(*max_step));
+                // tstart, from which ngspice stores the points, then tmax; a
+                // transient stored whole writes the line that it wrote before
+                // `read_from_s`, to the byte.
+                let kept = stored(*step_s, *stop_s, *max_step_s, *read_from_s, spiceinit);
+                if let Some(max_step) = kept.max_step_s {
+                    let from = kept
+                        .from_s
+                        .map_or_else(|| "0".to_string(), ledare_literals::float);
+                    let _ = write!(&mut cmd, " {from} {}", ledare_literals::float(max_step));
                 }
                 format!(
                     "{DEFAULT_RELTOL_OPTION}\noption method={}\n{cmd}",
@@ -1162,7 +1179,8 @@ pub fn emit_deck(
         }
         for (index, analysis) in analyses.iter().enumerate() {
             lines.push("destroy all".to_string());
-            let mut command = analysis.command();
+            let mut command =
+                analysis.command_under(pdk.map_or(&[][..], |p| p.simulation.spiceinit.as_slice()));
             if sim.gradient.is_some() && matches!(analysis, Analysis::Op | Analysis::Dc { .. }) {
                 command = converged(&command)?;
             }

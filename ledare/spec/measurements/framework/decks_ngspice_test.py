@@ -16,6 +16,9 @@ ledare/sim/simulator_test.py held of simulator.py's decks there until step
   span, a sample's noise, and an extraction's wiring's noise.
 - The integration methods, each a transient's alone, across analyses and
   seeds.
+- A transient read from a later time: its stored points the whole
+  transient's from there, to the bit, of a stated greatest step and of
+  ngspice's default, which the deck compiler states.
 - A gradient's tolerances, and that a gradient's operating point leaves
   the vntol of the requests that a session merges after it.
 - PDK circuits: an inverter's transfer on both PDKs, a net inside an
@@ -44,6 +47,7 @@ from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import stress_estimates
 from ledare.pdk.pdk import Pdk
+from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground, inout, inp, out
@@ -537,6 +541,101 @@ class SolverTest(unittest.TestCase):
                         rtol=0,
                         atol=1e-8,
                     )
+
+
+def _switching() -> Block:
+    """The buffer of two inverters on gf180mcuD, its input a pulse of 0.5 ns
+    edges every 4 ns, whose transient takes steps of every size."""
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add(
+        "DUT", buffer(NoParameters(), _GF), a="in", y="out", vdd="vdd", vss=GROUND
+    )
+    netlist.add("VDD", parts.vsource(3.3), p="vdd", n=GROUND)
+    netlist.add(
+        "VIN",
+        parts.vsource(
+            0.0,
+            transient=parts.pulse(
+                0,
+                3.3,
+                delay_s=0.5e-9,
+                rise_s=0.5e-9,
+                fall_s=0.5e-9,
+                width_s=1.5e-9,
+                period_s=4e-9,
+            ),
+        ),
+        p="in",
+        n=GROUND,
+    )
+    return netlist.build("testbench", [ground(GROUND)])
+
+
+def _read_from(transient: Tran, read_from_s: float | None) -> Result:
+    """`transient` of `_switching`, read from `read_from_s` (compile.proto's
+    `Tran.read_from`, which the measurement API's `Tran` has none of), which
+    the deck compiler stores from before it, simulated through the kernel."""
+    bench = _switching()
+    fixture = fixture_proto(bench)
+    plan = simulation_proto(Simulation((transient,), probes=("DUT.mid",)))
+    if read_from_s is not None:
+        plan.analyses[0].tran.read_from.CopyFrom(Quantity(value=read_from_s, unit="s"))
+    planned = measured.compiled(fixture, [plan], _NOMINAL)
+    found = measured.simulated(planned, fixture, _GF, timeout=300)
+    ((result,),) = results_of(found).sessions
+    return result
+
+
+def _bits(values: np.ndarray) -> np.ndarray:
+    """`values`' bits, real and imaginary, which tell 0 from -0."""
+    return np.ascontiguousarray(values).view(np.uint64)
+
+
+class StoredFromTest(unittest.TestCase):
+    def test_a_transient_read_from_a_time_is_the_whole_ones_tail(self) -> None:
+        """The deck compiler has ngspice store a transient read from a time
+        from two greatest steps before it, and ngspice stores each accepted
+        point from there on, the whole transient's points to the bit, a
+        point before the time among them, as storing from a time changes
+        neither its steps nor its solution where the greatest step is
+        stated: one stated, and ngspice's default, the step, which the
+        compiler states (ledare/sim/compile/stored.rs), of a stored span a
+        fiftieth of which is above the step and of one a fiftieth of which
+        is below it, where ngspice's default for the stored span alone would
+        be that fiftieth."""
+        step = 10e-12
+        for transient, read_from_s in (
+            (Tran(step, 20e-9, 50e-12), 12e-9),
+            (Tran(step, 20e-9), 12e-9),
+            (Tran(step, 19e-9), 18.6e-9),
+        ):
+            with self.subTest(transient=transient, read_from=read_from_s):
+                greatest = transient.max_step_s or step
+                if transient.max_step_s is None:
+                    self.assertGreater(transient.stop_s / 50, step)
+                from_s = read_from_s - 2 * greatest
+                full = _read_from(transient, None)
+                tail = _read_from(transient, read_from_s)
+                first = int(np.searchsorted(full.x, from_s))
+                self.assertGreater(first, 0)
+                self.assertGreaterEqual(tail.x[0], from_s)
+                # Within a greatest step of the time from which it stores.
+                self.assertLess(tail.x[0], from_s + greatest)
+                self.assertLess(tail.x[0], read_from_s)
+                np.testing.assert_array_equal(_bits(tail.x), _bits(full.x[first:]))
+                for net, inside in (("in", ()), ("mid", ("DUT",)), ("out", ())):
+                    np.testing.assert_array_equal(
+                        _bits(tail.v(net, inside=list(inside))),
+                        _bits(full.v(net, inside=list(inside))[first:]),
+                        net,
+                    )
+                np.testing.assert_array_equal(
+                    _bits(tail.i("VDD")), _bits(full.i("VDD")[first:])
+                )
+                # The transient switches before the time and after it.
+                out = np.real(full.v("out"))
+                self.assertGreater(np.ptp(out[:first]), 3.0)
+                self.assertGreater(np.ptp(out[first:]), 3.0)
 
 
 class NoiseTest(unittest.TestCase):

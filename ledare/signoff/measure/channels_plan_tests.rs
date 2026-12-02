@@ -89,7 +89,8 @@ fn its_stage_saves_every_devices_currents() {
                 sessions: vec![PreparedSession {
                     digest: digest.clone(),
                     commands: vec![
-                        "option reltol=1e-3\noption method=trap\ntran 1e-11 2e-08".to_string()
+                        "option reltol=1e-3\noption method=trap\ntran 1e-11 2e-08 9.98e-09 1e-11"
+                            .to_string()
                     ],
                     plot_prefixes: vec!["transient analysis".to_string()],
                     read_back: "show".to_string(),

@@ -824,6 +824,9 @@ pub enum Analysis {
         step_s: f64,
         stop_s: f64,
         max_step_s: Option<f64>,
+        /// The time from which the transient's readers read it
+        /// (`Tran.read_from`); `None` where they read it whole.
+        read_from_s: Option<f64>,
         method: IntegrationMethod,
     },
     Noise {
@@ -944,10 +947,26 @@ pub fn analysis_of(message: &compile::Analysis) -> Result<Analysis, String> {
                 .transpose()?;
             let step_s = required_quantity(tran.step.as_option(), "s", "a transient's step")?;
             let stop_s = required_quantity(tran.stop.as_option(), "s", "a transient's stop")?;
+            let read_from_s = tran
+                .read_from
+                .as_option()
+                .map(|q| quantity::value_in(q, "s").map_err(|e| e.to_string()))
+                .transpose()?;
+            if let Some(from) = read_from_s
+                && !(from.is_finite() && 0.0 <= from && from < stop_s)
+            {
+                return Err(format!(
+                    "a transient is read from a time at or above 0 and below its stop, {} s, \
+                     not {} s",
+                    ledare_literals::float(stop_s),
+                    ledare_literals::float(from),
+                ));
+            }
             Ok(Analysis::Tran {
                 step_s,
                 stop_s,
                 max_step_s,
+                read_from_s,
                 method,
             })
         }

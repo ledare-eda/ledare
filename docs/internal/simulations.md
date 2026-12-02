@@ -42,6 +42,13 @@ Measure::Period(name) => {
 }
 ```
 
+`period` gives the transient the time from which its readers read it, the
+period's start, in the deck compiler's `Tran.read_from`, which only sign-off's
+planners set; the compiler has ngspice store it from two greatest steps before
+that, or whole (`ledare/sim/compile/stored.rs`;
+[decision](decisions/netlists_and_simulation.md#the-simulator), "An activity's
+transient is stored from ...").
+
 Their hooks are the block's spec of data's, built from its hooks' file by the
 runner's crate `spec_fixtures` (`ledare/signoff/measure/hooks.rs`), and the
 readings of the checks that read the pools are the readings' programs',

@@ -127,26 +127,42 @@ fn seconds(value: f64) -> Quantity {
 
 /// The activity `name` of `hooks` at `condition`, which the hooks refuse
 /// where its period isn't above 0 and within its transient, as `Activity`
-/// refuses it.
+/// refuses it; its transient read from its period's start (`transient`).
 pub fn period(hooks: &dyn HooksSource, name: &str, condition: &Condition) -> Result<Period, Fault> {
     let found = hooks.activity(name, &condition_proto(condition))?;
+    let start_s = found.stop_s - found.period_s;
     Ok(Period {
         fixture: found.testbench,
-        transient: compile::Analysis {
-            kind: Some(compile::analysis::Kind::Tran(Box::new(compile::Tran {
-                step: MessageField::some(seconds(found.step_s)),
-                stop: MessageField::some(seconds(found.stop_s)),
-                max_step: found
-                    .max_step_s
-                    .map_or_else(MessageField::none, |s| MessageField::some(seconds(s))),
-                method: EnumValue::from(compile::tran::Method::TRAPEZOIDAL),
-                ..Default::default()
-            }))),
-            ..Default::default()
-        },
-        start_s: found.stop_s - found.period_s,
+        transient: transient(found.step_s, found.stop_s, found.max_step_s, start_s),
+        start_s,
         stop_s: found.stop_s,
     })
+}
+
+/// The transient of an activity of steps of `step_s`, stopping at
+/// `stop_s`, of steps of at most `max_step_s` where it states one, by the
+/// trapezoidal rule, read from its period's start, `start_s`, where that
+/// is above 0, from which the deck compiler stores it (`Tran.read_from`,
+/// ledare/sim/compile/stored.rs).
+pub fn transient(
+    step_s: f64,
+    stop_s: f64,
+    max_step_s: Option<f64>,
+    start_s: f64,
+) -> compile::Analysis {
+    let quantity =
+        |s: Option<f64>| s.map_or_else(MessageField::none, |s| MessageField::some(seconds(s)));
+    compile::Analysis {
+        kind: Some(compile::analysis::Kind::Tran(Box::new(compile::Tran {
+            step: MessageField::some(seconds(step_s)),
+            stop: MessageField::some(seconds(stop_s)),
+            max_step: quantity(max_step_s),
+            method: EnumValue::from(compile::tran::Method::TRAPEZOIDAL),
+            read_from: quantity((start_s > 0.0).then_some(start_s)),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
 }
 
 /// The metered copy of `period`'s testbench, of the block under test `dut`

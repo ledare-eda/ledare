@@ -83,6 +83,40 @@ class CopyTest(unittest.TestCase):
         with self.assertRaisesRegex(SectionError, "doesn't know: .libsave"):
             copy(self.root, "pdk", self.output)
 
+    def test_an_option_but_those_that_it_knows_is_an_error(self) -> None:
+        """An option that can change what ngspice stores of a transient
+        stored from a later time, in any spelling by which ngspice reads its
+        name, an option in a form that Ledare doesn't read, and a
+        measurement are errors, as is an option of a value but a number, after
+        which ngspice can read another; the pinned PDKs' scale, as they write
+        it, wnflag and tnom are copied."""
+        for card, refusal in (
+            (".option interp=1", "sets interp"),
+            (".OPTIONS NoStepSizeLimit=1", "sets nostepsizelimit"),
+            (".option scale=1u autostop=1", "sets autostop"),
+            (".option trtol=7", "sets trtol"),
+            (".option interp", "isn't a card of options"),
+            (".option scale=1u autostop", "isn't a card of options"),
+            (".option nostep\\sizelimit=1", "isn't a card of options"),
+            (".option scale=1u>nostepsizelimit", "isn't a card of options"),
+            (".option scale=1u&interp", "isn't a card of options"),
+            (".option scale=1uinterp", "isn't a card of options"),
+            (".option scale=1u,tnom=25", "isn't a card of options"),
+            (".opt scale=1u", "isn't a card of options"),
+            (".option tnom=\u0662\u0665", "isn't a card of options"),
+            (".option tnom=2e3m", "isn't a card of options"),
+            (".meas tran t trig v(a) val=1 rise=1 targ v(a) val=2 rise=1", "measures"),
+        ):
+            with self.subTest(card=card):
+                (self.spice / "a.spice").write_text(f"{card}\n")
+                with self.assertRaisesRegex(ModelsError, f"a.spice: .*{refusal}"):
+                    copy(self.root, "pdk", self.output)
+        (self.spice / "a.spice").write_text(
+            ".option scale=1.0u\n.option scale = 1.0u\n"
+            ".option scale=1u wnflag=1 tnom=27\n.options tnom=-2.5e1 wnflag=0\n"
+        )
+        copy(self.root, "pdk", self.output)
+
     def test_the_copy_doesnt_depend_on_the_files_order(self) -> None:
         """Each file is read as the PDK has the files that it includes: here
         one that includes a library whose section's reference the copy

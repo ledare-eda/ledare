@@ -70,6 +70,13 @@ message Tran {
   // Unset for none.
   ledare.Quantity max_step = 3 [(ledare.dimension) = "s"];
   Method method = 4;
+  // The time from which the transient's readers read it, at or above 0 and
+  // below `stop`; unset where they read it whole. The deck compiler has
+  // ngspice store it from as late before this as keeps both its solution
+  // the whole transient's and a stored point at or before this (stored.rs),
+  // or whole. Sign-off's planners' alone (signoff/measure/em_plan.rs); the
+  // measurement API's `Tran` has none.
+  ledare.Quantity read_from = 5 [(ledare.dimension) = "s"];
 }
 
 message Noise {

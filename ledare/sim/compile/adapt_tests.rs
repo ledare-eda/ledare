@@ -1392,6 +1392,51 @@ fn simulation_of_converts_all_analyses_and_refuses_invalid() {
         "a transient's method 99 is unspecified or unknown"
     );
 
+    // A transient read from a later time: read with it; refused from
+    // outside its span.
+    let read_from = |from: f64| {
+        simulation_of(&compile::Simulation {
+            analyses: vec![compile::Analysis {
+                kind: Some(compile::analysis::Kind::Tran(Box::new(compile::Tran {
+                    step: MessageField::some(qty(1e-9, "s")),
+                    stop: MessageField::some(qty(1e-6, "s")),
+                    method: EnumValue::Known(compile::tran::Method::TRAPEZOIDAL),
+                    read_from: MessageField::some(qty(from, "s")),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        })
+    };
+    for from in [0.0, 5e-7] {
+        match &read_from(from)
+            .expect("a transient read from a time")
+            .analyses[0]
+        {
+            Analysis::Tran {
+                max_step_s,
+                read_from_s,
+                ..
+            } => {
+                assert_eq!(*max_step_s, None);
+                assert_eq!(*read_from_s, Some(from));
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+    for from in [-1e-9, 1e-6, 2e-6] {
+        assert_eq!(
+            read_from(from).unwrap_err(),
+            format!(
+                "a transient is read from a time at or above 0 and below its stop, 1e-06 s, \
+                 not {} s",
+                ledare_literals::float(from),
+            ),
+            "{from}"
+        );
+    }
+
     // Noise validation edge cases.
     let bad_noise = |output: &str, source: &str, start: f64, stop: f64, ppd: u32| {
         simulation_of(&compile::Simulation {

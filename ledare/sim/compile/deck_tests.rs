@@ -286,6 +286,7 @@ fn analysis_commands_plot_prefixes_converged_and_shares() {
         step_s: 0.1,
         stop_s: 1.0,
         max_step_s: None,
+        read_from_s: None,
         method: IntegrationMethod::Trapezoidal,
     };
     assert_eq!(
@@ -298,11 +299,52 @@ fn analysis_commands_plot_prefixes_converged_and_shares() {
         step_s: 0.1,
         stop_s: 1.0,
         max_step_s: Some(0.2),
+        read_from_s: None,
         method: IntegrationMethod::Gear,
     };
     assert_eq!(
         tran_gear.command(),
         "option reltol=1e-3\noption method=gear\ntran 0.1 1.0 0 0.2"
+    );
+
+    // A transient read from a later time is stored from two greatest steps
+    // before it, written as tstart; without a greatest step, from two steps
+    // before it, stating the step; under a startup line but `set
+    // ngbehavior=<word>`, whole, as its line was.
+    let read = |max_step_s, read_from_s| Analysis::Tran {
+        step_s: 0.01,
+        stop_s: 1.0,
+        max_step_s,
+        read_from_s,
+        method: IntegrationMethod::Trapezoidal,
+    };
+    let tran = "option reltol=1e-3\noption method=trap\ntran 0.01 1.0";
+    assert_eq!(
+        read(Some(0.125), Some(0.75)).command(),
+        format!("{tran} 0.5 0.125")
+    );
+    assert_eq!(
+        read(None, Some(0.75)).command(),
+        format!("{tran} 0.73 0.01")
+    );
+    assert_eq!(read(None, None).command(), tran);
+    assert_eq!(read(Some(0.125), None).command(), format!("{tran} 0 0.125"));
+    for line in ["set interp", "SET NoStepSizeLimit", "set autostop"] {
+        let spiceinit = ["set ngbehavior=hsa".to_string(), line.to_string()];
+        assert_eq!(
+            read(Some(0.125), Some(0.75)).command_under(&spiceinit),
+            format!("{tran} 0 0.125"),
+            "{line}"
+        );
+        assert_eq!(
+            read(None, Some(0.75)).command_under(&spiceinit),
+            tran,
+            "{line}"
+        );
+    }
+    assert_eq!(
+        read(None, Some(0.75)).command_under(&["set ngbehavior=hsa".to_string()]),
+        format!("{tran} 0.73 0.01")
     );
 
     let noise = Analysis::Noise {
@@ -594,6 +636,50 @@ fn section_files_corners_passives_diodes_and_soacheck() {
              sections' files doesn't honour"
         );
     }
+    // A transient read from a later time is stored from before it under the
+    // PDK's startup lines, and whole, its line as before, under a line but
+    // `set ngbehavior=<word>`.
+    let read = [Analysis::Tran {
+        step_s: 1e-9,
+        stop_s: 1e-6,
+        max_step_s: None,
+        read_from_s: Some(5e-7),
+        method: IntegrationMethod::Trapezoidal,
+    }];
+    let deck_of = |pdk: &Pdk, cache: &mut SpiceCache| {
+        lowered(
+            &rc_fixture(),
+            &default_sim(),
+            &read,
+            &[],
+            false,
+            Some(pdk),
+            Some(readback::Source::Shown),
+            None,
+            cache,
+        )
+        .expect("the deck")
+        .request
+        .deck
+    };
+    assert!(deck_of(&gf, &mut cache).contains("\ntran 1e-09 1e-06 4.979999999999999e-07 1e-09\n"));
+    for line in [
+        "set interp",
+        "set NOSTEPSIZELIMIT",
+        "set nostep\\sizelimit",
+        "set autostop",
+    ] {
+        let mut stores_whole = gf.clone();
+        stores_whole
+            .simulation
+            .get_or_insert_default()
+            .spiceinit
+            .push(line.to_string());
+        assert!(
+            deck_of(&stores_whole, &mut cache).contains("\ntran 1e-09 1e-06\n"),
+            "{line}"
+        );
+    }
     let mut non_matching_pdk = gf.clone();
     non_matching_pdk
         .simulation
@@ -766,6 +852,7 @@ fn shared_lines_seams_unicode_char_counts_and_non_shared_analyses() {
                 step_s: 1e-4,
                 stop_s: 1e-3,
                 max_step_s: None,
+                read_from_s: None,
                 method: IntegrationMethod::Trapezoidal,
             },
         ],
@@ -1586,6 +1673,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
                 step_s: 1e-9,
                 stop_s: 1e-8,
                 max_step_s: None,
+                read_from_s: None,
                 method: IntegrationMethod::Trapezoidal,
             },
         ],
@@ -2017,6 +2105,7 @@ fn device_currents_save_the_option_before_the_control_section_and_share_no_sessi
         step_s: 1e-9,
         stop_s: 2e-9,
         max_step_s: None,
+        read_from_s: None,
         method: IntegrationMethod::Trapezoidal,
     }];
     let plain = lowered(
@@ -2115,6 +2204,7 @@ fn a_conditions_own_session_seeds_are_the_decks() {
         step_s: 1e-9,
         stop_s: 2e-9,
         max_step_s: None,
+        read_from_s: None,
         method: IntegrationMethod::Trapezoidal,
     }];
     let mut cache = SpiceCache::new();
