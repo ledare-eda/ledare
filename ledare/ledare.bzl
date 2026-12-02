@@ -145,17 +145,19 @@ def _shared_exceptions_impl(ctx):
         fail("%s: a ledare_exceptions target's name mustn't end with .txtpb, which names a file that one target reads: name it after its file, as `<stem>_shared_exceptions`" % ctx.label)
 
     # Its file is a source file of the package, named as itself, not through
-    # a filegroup or an alias.
+    # a filegroup or an alias. The label as the macro was given it, as
+    # `ctx.attr.src.label` is an alias's actual's.
     src = ctx.file.src
+    declared_src = Label(ctx.attr.declared_src)
     if (
         not src.is_source or
-        src.owner != ctx.attr.src.label or
+        src.owner != declared_src or
         src.owner.repo_name != ctx.label.repo_name or
         src.owner.package != ctx.label.package
     ):
         fail("%s: src (%s) must be a source .txtpb file of //%s, named as itself, not %s" % (
             ctx.label,
-            ctx.attr.src.label,
+            declared_src,
             ctx.label.package,
             src.owner,
         ))
@@ -200,6 +202,9 @@ def _shared_exceptions_impl(ctx):
 _shared_exceptions = rule(
     implementation = _shared_exceptions_impl,
     attrs = {
+        # The canonical label of `src` as `ledare_exceptions` was given it,
+        # which the file's own label must be.
+        "declared_src": attr.string(mandatory = True),
         # The facts of the targets that read the file, `<target>_facts`, in
         # the order of `targets`.
         "facts": attr.label_list(mandatory = True, allow_empty = False, providers = [_FactsInfo]),
@@ -214,6 +219,7 @@ def _ledare_exceptions_impl(name, visibility, src, targets, **kwargs):
     _shared_exceptions(
         name = name,
         src = src,
+        declared_src = str(src),
         facts = [target.same_package_label(target.name + "_facts") for target in targets],
         targets = [str(target) for target in targets],
         visibility = visibility,

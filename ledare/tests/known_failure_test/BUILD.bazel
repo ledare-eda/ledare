@@ -1736,6 +1736,26 @@ fails_to_build_test(
     target_under_test = ":wrapped_src_exceptions",
 )
 
+# And through an alias of the file, which resolves to the file's own label.
+alias(
+    name = "aliased_exceptions",
+    actual = "synthetic_exceptions.txtpb",
+    tags = ["manual"],
+)
+
+ledare_exceptions(
+    name = "aliased_src_exceptions",
+    src = ":aliased_exceptions",
+    tags = ["manual"],
+    targets = [":real"],
+)
+
+fails_to_build_test(
+    name = "aliased_src_exceptions_test",
+    message = "aliased_src_exceptions: src (@@//ledare/tests/known_failure_test:aliased_exceptions) must be a source .txtpb file of //ledare/tests/known_failure_test, named as itself, not @@//ledare/tests/known_failure_test:synthetic_exceptions.txtpb",
+    target_under_test = ":aliased_src_exceptions",
+)
+
 # The voltage test's arguments of a block that lists shortfalls: the
 # mismatched block's, using synthetic_exceptions.txtpb, gets only its
 # `voltages` binary file on gf180mcuD; another check's and another process's
