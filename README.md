@@ -44,7 +44,7 @@ command builds the circuit, compiles its layout, extracts parasitics, and
 verifies every claim—producing diffs you can review and cached results you can
 reproduce across machines.
 
-<img src="docs/images/miller_ota_schematic.png" alt="Interactive schematic and intent view of miller_ota on sky130A" width="728">
+<img src="docs/images/miller_ota_schematic.webp" alt="Interactive schematic and intent view of miller_ota on sky130A" width="728">
 
 *Interactive HTML schematic view of [`blocks/miller_ota`](blocks/miller_ota) on
 `sky130A`, inspecting a declared
@@ -65,7 +65,7 @@ representation into PDK-legal mask geometry.
 
 | Logical stick diagram | Compiled physical mask |
 | -- | -- |
-| ![Logical stick-diagram layout of miller_ota on sky130A](docs/images/miller_ota_layout_logical.png) | ![Compiled physical mask layout of miller_ota on sky130A](docs/images/miller_ota_layout_mask.png) |
+| ![Logical stick-diagram layout of miller_ota on sky130A](docs/images/miller_ota_layout_logical.webp) | ![Compiled physical mask layout of miller_ota on sky130A](docs/images/miller_ota_layout_mask.webp) |
 
 *The same `miller_ota` layout shown in Ledare's HTML viewer: logical topology
 and constraints on the left, solver-generated `sky130A` mask geometry on the
@@ -90,7 +90,7 @@ loop automatically:
 
 | Qualification (spec) view | Sign-off view |
 | -- | -- |
-| ![Post-layout specification and Monte Carlo view of miller_ota on sky130A](docs/images/miller_ota_spec.png) | ![Sign-off view of miller_ota on sky130A](docs/images/miller_ota_signoff.png) |
+| ![Post-layout specification and Monte Carlo view of miller_ota on sky130A](docs/images/miller_ota_spec.webp) | ![Sign-off view of miller_ota on sky130A](docs/images/miller_ota_signoff.webp) |
 
 *Qualification view of `miller_ota` on `sky130A` (left, comparing pre- and
 post-layout margins across PVT conditions with the Monte Carlo offset
