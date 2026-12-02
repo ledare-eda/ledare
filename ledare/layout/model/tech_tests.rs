@@ -59,12 +59,88 @@ fn reads_each_descriptor() {
     assert_eq!(gf180.relaxed_step_end(440, kept), Ok(440));
     let sky130 = tech("sky130A");
     assert_eq!(sky130.conductors(), ["li", "m1", "m2", "m3", "m4", "m5"]);
+    assert_eq!(gf180.conductors(), ["m1", "m2", "m3", "m4", "m5"]);
+    // The MIM capacitors' top plate, which only a cut's `below` names and
+    // which isn't a metal, is a wire but no conductor.
+    assert_eq!(sky130.wires(), ["li", "m1", "m2", "m3", "m4", "m5", "capm"]);
+    assert_eq!(gf180.wires(), ["m1", "m2", "m3", "m4", "m5", "capm"]);
     assert_eq!(
         sky130.stack("diff", "m2").map(|cuts| cuts
             .into_iter()
             .map(|i| sky130.pdk().layout.cuts[i].name.as_str())
             .collect::<Vec<_>>()),
         Ok(vec!["contact", "mcon", "via1"]),
+    );
+}
+
+#[test]
+fn a_metal_that_cuts_join_only_from_below_is_a_conductor() {
+    // sky130A's descriptor with no cut but via1 to via4: m1, which only
+    // via1 joins, from below, is a conductor, in its place bottom up, as
+    // the routing's metals are; the cuts and conductors below it are gone.
+    let mut pdk = descriptor("sky130A");
+    let routing = ["via1", "via2", "via3", "via4"];
+    pdk.layout
+        .get_or_insert_default()
+        .cuts
+        .retain(|c| routing.contains(&c.name.as_str()));
+    pdk.signoff.get_or_insert_default().electromigration = Default::default();
+    let tech = Tech::new(pdk).expect("a legal descriptor");
+    assert_eq!(tech.conductors(), ["m1", "m2", "m3", "m4", "m5"]);
+    assert_eq!(tech.wires(), ["m1", "m2", "m3", "m4", "m5"]);
+}
+
+#[test]
+fn a_descriptor_on_which_a_via_would_lose_a_pad_unsaid_is_refused() {
+    let varied = |vary: &dyn Fn(&mut Pdk)| {
+        let mut pdk = descriptor("sky130A");
+        pdk.signoff.get_or_insert_default().electromigration = Default::default();
+        vary(&mut pdk);
+        Tech::new(pdk).err()
+    };
+    fn cuts(pdk: &mut Pdk) -> &mut Vec<pdk_rust_proto::ledare::Cut> {
+        &mut pdk.layout.get_or_insert_default().cuts
+    }
+    // No cut joins li from above, and it is no metal: mcon's li pad would
+    // go undrawn.
+    assert_eq!(
+        varied(&|pdk| cuts(pdk).retain(|c| c.name != "contact")),
+        Some(Error::Rules(
+            "sky130A's cut mcon joins li from below, which no cut joins from above and which \
+             is no metal, diffusion, tap, poly or capacitor's top plate: a via from it would \
+             draw no pad on it"
+                .into()
+        ))
+    );
+    // Nor a capacitor's top plate once no capacitor names it.
+    assert!(
+        varied(&|pdk| pdk.layout.get_or_insert_default().capacitors.clear())
+            .is_some_and(|e| e.to_string().contains("capm_via joins capm from below"))
+    );
+    // via2 listed first: m2 and m3 would stand below li and m1 in the
+    // conductors. A cut listed out of order where the conductors still
+    // come out bottom up, as via1 after via2, which puts m1 before m2, is
+    // no error.
+    let first = |name: &'static str| {
+        move |pdk: &mut Pdk| {
+            let at = cuts(pdk).iter().position(|c| c.name == name).unwrap();
+            let cut = cuts(pdk).remove(at);
+            cuts(pdk).insert(0, cut);
+        }
+    };
+    let swapped = varied(&|pdk| {
+        let at = |pdk: &mut Pdk, name: &str| cuts(pdk).iter().position(|c| c.name == name);
+        let (one, two) = (at(pdk, "via1").unwrap(), at(pdk, "via2").unwrap());
+        cuts(pdk).swap(one, two);
+    });
+    assert_eq!(swapped, None);
+    assert_eq!(
+        varied(&first("via2")),
+        Some(Error::Rules(
+            "sky130A's cuts aren't listed bottom up: via1 joins m1 up to m2, which the cuts \
+             before it put no higher than m1"
+                .into()
+        ))
     );
 }
 

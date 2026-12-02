@@ -1604,6 +1604,28 @@ A test runs the primitives through each PDK's DRC and LVS over a range of sizes.
 glayout's convention of calling SKY130's `li` "met1", which shifts every metal
 by one.
 
+**A conductor is a layer that a cut joins from above, or a metal that one joins
+from below, and `Tech::new` refuses a descriptor whose cuts leave a via any
+other layer.** `Tech::conductors` lists them bottom up, in the order of the
+descriptor's cuts, which pdk.proto lists bottom up. So `m1` is one where only
+`via1` joins it, as on a descriptor of the routing's layers alone (decisions/
+routing.md, "A native row's bound stands for the row's own layers."). Diffusion,
+taps, poly and a MIM capacitor's top plate, which only a cut's `below` names and
+which aren't metals, aren't conductors; `Tech::wires` adds the plate. A via
+draws its pads on conductors alone, and the lowering, the rows and `finish` read
+them for the routing's layers, so `Tech::new` refuses a descriptor whose cuts
+would drop a pad without an error: a cut that joins from below alone a layer
+that is no metal, diffusion, tap, poly or capacitor's top plate; and cuts out of
+order, where a cut joins a conductor up to one that earlier cuts put no higher,
+as the readers that step from a conductor to the one above it would find the
+wrong one. *Rejected:* the layers that cuts join from above alone (a metal that
+only a cut from below reaches, as `m1` without `mcon` or `contact`, lost its
+pads and its checks without an error); every layer that cuts join but diffusion,
+taps and poly (the MIM top plate, which its capacitor draws, would be a routing
+conductor); a refusal where each via is drawn (the primitives and several of the
+lowering's passes filter a via's layers, each of which would need the same
+check).
+
 **The drawers are a package of their own, ledare/layout/drawers/, after stick/
 and procedural/, whose steps they run, and depend on no target of draw/.**
 `DiagramLayout` and `ScriptLayout`, which draw a block's layout in a tool's or a

@@ -313,6 +313,67 @@ fn temperatures(
     Ok(found)
 }
 
+/// The conductors of `layout`, as `Tech::conductors` gives them: each
+/// cut's metals below it (`LayoutRules.metals`), then the conductor above
+/// it, in the cuts' order, each once.
+fn conductors_of(layout: &LayoutRules) -> Vec<&str> {
+    let mut stack: Vec<&str> = Vec::new();
+    for cut in &layout.cuts {
+        let metals = cut
+            .below
+            .iter()
+            .filter(|layer| layout.metals.contains(layer));
+        for layer in metals.chain([&cut.above]) {
+            if !stack.contains(&layer.as_str()) {
+                stack.push(layer);
+            }
+        }
+    }
+    stack
+}
+
+/// Refuses a descriptor on which a via would lose a pad without an error,
+/// as a via draws pads on the conductors alone (`Tech::conductors`):
+/// where a cut joins from below a layer that no cut joins from above and
+/// that is no metal, diffusion, tap or poly (`NODE_LAYERS`), on which a
+/// device draws, or a capacitor's top plate (`CapacitorLayout.plate`),
+/// which its capacitor draws; and where the cuts aren't listed bottom up,
+/// so that the conductors' order, which readers step through to find the
+/// conductor above another, isn't.
+fn conductors_checked(name: &str, layout: &LayoutRules) -> Result<()> {
+    let conductors = conductors_of(layout);
+    let plates: Vec<&str> = layout.capacitors.iter().map(|c| c.plate.as_str()).collect();
+    for cut in &layout.cuts {
+        let above = conductors
+            .iter()
+            .position(|c| *c == cut.above)
+            .expect("a cut's conductor above it");
+        for below in &cut.below {
+            match conductors.iter().position(|c| c == below) {
+                Some(at) if at >= above => {
+                    return Err(Error::Rules(format!(
+                        "{name}'s cuts aren't listed bottom up: {} joins {below} up to {}, \
+                         which the cuts before it put no higher than {below}",
+                        cut.name, cut.above
+                    )));
+                }
+                Some(_) => {}
+                None if NODE_LAYERS.contains(&below.as_str())
+                    || plates.contains(&below.as_str()) => {}
+                None => {
+                    return Err(Error::Rules(format!(
+                        "{name}'s cut {} joins {below} from below, which no cut joins from \
+                         above and which is no metal, diffusion, tap, poly or capacitor's top \
+                         plate: a via from it would draw no pad on it",
+                        cut.name
+                    )));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The layout rules of a PDK.
 pub struct Tech {
     pdk: Pdk,
@@ -365,6 +426,7 @@ impl Tech {
             _ => ElectromigrationRules::default(),
         };
         let celsius = temperatures(&pdk.name, &electromigration, &cuts)?;
+        conductors_checked(&pdk.name, layout)?;
         Ok(Tech {
             pdk,
             layers,
@@ -667,15 +729,15 @@ impl Tech {
     }
 
     /// The conductors that cuts join, bottom up, starting with the first
-    /// one above diffusion and poly ("li" or "m1").
+    /// one above diffusion and poly ("li" or "m1"): each layer that a cut
+    /// joins from above, and each metal (`LayoutRules.metals`) that one
+    /// joins from below, as `m1` is where no cut reaches it from below it.
+    /// Not diffusion, taps or poly, nor a MIM capacitor's top plate, which
+    /// only a cut's `below` names and which is no metal (`wires` adds it).
+    /// `Tech::new` refuses a descriptor whose cuts join from below alone any
+    /// other layer, or aren't listed bottom up.
     pub fn conductors(&self) -> Vec<&str> {
-        let mut stack: Vec<&str> = Vec::new();
-        for cut in &self.layout().cuts {
-            if !stack.contains(&cut.above.as_str()) {
-                stack.push(&cut.above);
-            }
-        }
-        stack
+        conductors_of(self.layout())
     }
 
     /// The indices of the cuts from conductor `bottom` up to `top`, in

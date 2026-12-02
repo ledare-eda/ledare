@@ -3003,36 +3003,62 @@ mod program_wiring {
         (r.x0, r.y0, r.x1, r.y1)
     }
 
-    #[test]
-    fn a_wire_passes_over_a_bound_that_stands_for_no_layer() {
-        // On sky130A's descriptor with no cut but via1 to via4, and so no
-        // conductor below the routing's metals (nor its electromigration
-        // limits, which name the cuts it lost), a row of cells' bound
-        // stands for no layer (`no_layers`, rows/native_tests.rs's
-        // `a_bound_stands_for_no_layer_on_a_descriptor_of_the_routing_s_layers_alone`):
-        // one under the wire, stated above it, keeps nothing from it, and
-        // the wire draws across it. The same bound with an empty `layers`
-        // alone stands for every layer and keeps the wire below it, past
-        // the pins' reach: a conflict.
+    /// sky130A's descriptor with no cut but via1 to via4, and so no
+    /// conductor below the routing's metals, m1 to m5, and without its
+    /// electromigration limits, which name the cuts it lost: a legal
+    /// descriptor of the routing's layers alone.
+    fn routing_s_layers_alone() -> pdk_rust_proto::ledare::Pdk {
         let routing = ["via1", "via2", "via3", "via4"];
-        let mut metal_only = descriptor("sky130A");
-        metal_only
+        let mut found = descriptor("sky130A");
+        found
             .layout
             .get_or_insert_default()
             .cuts
             .retain(|c| routing.contains(&c.name.as_str()));
-        metal_only.signoff.get_or_insert_default().electromigration = Default::default();
+        found.signoff.get_or_insert_default().electromigration = Default::default();
+        found
+    }
+
+    #[test]
+    fn a_via_pads_a_metal_that_cuts_join_only_from_below() {
+        // On the descriptor of the routing's layers alone, only via1 joins
+        // m1, from below: m1 is still a conductor, so each via of the wire
+        // from its m1 pin up to m2 draws its m1 pad, which holds its cut by
+        // the descriptor's enclosure, as its m2 pad does.
+        let mut m = wire();
+        m.rules = buffa::MessageField::some(routing_s_layers_alone());
+        let tech = Tech::new(routing_s_layers_alone()).expect("the rules");
+        let d = drawn(&m);
+        for name in ["vp", "vq"] {
+            let cut = box_of(&d, name, "via1");
+            for layer in ["m1", "m2"] {
+                let pad = box_of(&d, name, layer);
+                let e = tech.enclosure(layer, "via1").expect("an enclosure");
+                // Past the cut by the sides' enclosure one way and the
+                // ends' the other.
+                let x = (cut.0 - pad.0).min(pad.2 - cut.2);
+                let y = (cut.1 - pad.1).min(pad.3 - cut.3);
+                assert!(
+                    x.min(y) >= e.sides && x.max(y) >= e.ends,
+                    "{name}'s {layer} pad {pad:?} holds its cut {cut:?} by {e:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_wire_passes_over_a_bound_that_stands_for_no_layer() {
+        // On the descriptor of the routing's layers alone, a row of cells'
+        // bound stands for no layer (`no_layers`, rows/native_tests.rs's
+        // `a_bound_stands_for_no_layer_on_a_descriptor_of_the_routing_s_layers_alone`):
+        // one under the wire, stated above it, keeps nothing from it, and
+        // the wire draws across it, from p's via on its m1 pin to q's. The
+        // same bound with an empty `layers` alone stands for every layer
+        // and keeps the wire below it, past the pins' reach: a conflict.
+        let metal_only = routing_s_layers_alone();
         let over = |no_layers: bool| {
-            // The pins on m2 and no via, the wire from p to q.
             let mut m = wire();
             m.rules = buffa::MessageField::some(metal_only.clone());
-            let g = graph(&mut m);
-            g.nodes.truncate(2);
-            g.segments[0].start = "p".into();
-            g.segments[0].end = "q".into();
-            for p in &mut m.pins {
-                p.shape.get_or_insert_default().layer = "m2".into();
-            }
             m.objects
                 .get_or_insert_default()
                 .objects

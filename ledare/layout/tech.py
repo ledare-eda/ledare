@@ -190,7 +190,12 @@ class Tech:
     @functools.cached_property
     def conductors(self) -> tuple[str, ...]:
         """The conductors that cuts join, bottom up, starting with the first
-        one above diffusion and poly ("li" or "m1")."""
+        one above diffusion and poly ("li" or "m1"): each layer that a cut
+        joins from above, and each metal (`LayoutRules.metals`) that one
+        joins from below, as ``m1`` is where no cut reaches it from below
+        it. Not diffusion, taps or poly, nor a MIM capacitor's top plate,
+        which only a cut's ``below`` names and which is no metal (`wires`
+        adds it)."""
         return tuple(self._core.conductors())
 
     def is_cut(self, layer: str) -> bool:
