@@ -222,10 +222,16 @@ fn dict_has_leaf_fields(
     false
 }
 
+/// The field paths that an inline dict states, each with whether it states
+/// only a message's presence. With `overlay`, the dict is a variant's, which
+/// `ledare_values` wrote to an overlay of the fields that it sets: a key whose
+/// value is an empty list or map sets nothing there, so its field keeps the
+/// base's value, and its path is left out.
 fn collect_inline_dict_paths(
     schema: &SchemaIndex,
     msg_idx: MessageIndex,
     raw_json: &str,
+    overlay: bool,
 ) -> Result<Vec<(String, bool)>, String> {
     let decoded: serde_json::Value =
         serde_json::from_str(raw_json).map_err(|e| format!("parsing inline BUILD JSON: {e}"))?;
@@ -239,6 +245,7 @@ fn collect_inline_dict_paths(
         cur_idx: MessageIndex,
         obj: &serde_json::Map<String, serde_json::Value>,
         prefix: &str,
+        overlay: bool,
         paths: &mut Vec<(String, bool)>,
     ) {
         let pool = schema.pool();
@@ -267,15 +274,20 @@ fn collect_inline_dict_paths(
                 let presence_only = !dict_has_leaf_fields(schema, sub_idx, sub_obj);
                 paths.push((full.clone(), presence_only));
                 if !is_atomic_message(pool.message(sub_idx).full_name()) {
-                    walk(schema, sub_idx, sub_obj, &full, paths);
+                    walk(schema, sub_idx, sub_obj, &full, overlay, paths);
                 }
+            } else if overlay
+                && (val.as_array().is_some_and(Vec::is_empty)
+                    || val.as_object().is_some_and(serde_json::Map::is_empty))
+            {
+                // An empty list or map, which an overlay doesn't carry.
             } else {
                 paths.push((full, false));
             }
         }
     }
 
-    walk(schema, msg_idx, root_obj, "", &mut paths);
+    walk(schema, msg_idx, root_obj, "", overlay, &mut paths);
     Ok(paths)
 }
 
@@ -444,7 +456,12 @@ pub fn compute_origins(
             layer_node.raw_parameters_json.as_deref()
         };
         if let Some(json_str) = raw_json {
-            raw_paths.extend(collect_inline_dict_paths(schema, root_idx, json_str)?);
+            raw_paths.extend(collect_inline_dict_paths(
+                schema,
+                root_idx,
+                json_str,
+                !is_root_base,
+            )?);
         }
 
         // 1. Compiled raw `.binpb` file layer
