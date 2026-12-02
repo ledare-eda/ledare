@@ -191,12 +191,12 @@ impl Way {
     /// Of each level of the way, from the top down to the block's placer,
     /// what the placer at that level and every placer below it draw within
     /// the block's box, `box_nm`, on the metals, of `drawn`'s polygons, each
-    /// structure's own, in the block's frame: of each metal, what the
-    /// polygons' edges within the box wind other than zero
-    /// (`region_rects::Shapes::add`), as its runs carried up while they stay
-    /// the same (`region_rects::Shapes::union`), which depend on what is
-    /// covered alone, not on how the placers drew it or which way their
-    /// polygons turn; each a key, sorted.
+    /// structure's own, in the block's frame: of each metal, what any of the
+    /// polygons covers within the box, each by what it winds other than zero
+    /// (`region_rects::Shapes::add`), as runs carried up while they stay the
+    /// same (`region_rects::Shapes::union`), which depend on what is covered
+    /// alone, not on how the placers drew it or which way their polygons
+    /// turn; each a key, sorted.
     pub(crate) fn over(&self, drawn: &[Vec<Polygon>], box_nm: BoxNm) -> Vec<Vec<Key>> {
         let mut levels: Vec<Vec<Key>> = vec![Vec::new(); self.steps.len()];
         let mut below: BTreeMap<(u16, u16), Shapes> = BTreeMap::new();

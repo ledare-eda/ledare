@@ -1052,3 +1052,61 @@ fn a_boundary_traced_twice_is_metal_that_the_fill_gives_way_to() {
         .collect();
     assert!(lost.get("m3").is_some_and(|&n| n > 0), "{lost:?}");
 }
+
+#[test]
+fn a_boundary_wound_both_ways_cancels_no_other_shapes_metal() {
+    // A parent's m3 boundary of two squares wound against each other, joined
+    // by a bridge traced there and back, and a square of its own over the
+    // one wound clockwise, either way round: both squares are metal, as
+    // KLayout and Magic read them, so no square of m3 of the placement
+    // stands on either, and some gave way.
+    let pdk = descriptor();
+    let m3 = fill_testing::gds_layer(&pdk, "m3");
+    // In units of 1.5 um, from (-10, 25) um.
+    let at = |(x, y): (i64, i64)| (-10_000 + 1500 * x, 25_000 + 1500 * y);
+    let lobes = [
+        (4, 0),
+        (4, 4),
+        (0, 4),
+        (0, 0),
+        (4, 0),
+        (8, 0),
+        (8, 4),
+        (12, 4),
+        (12, 0),
+        (8, 0),
+    ]
+    .map(at);
+    let right = [(8, 0), (12, 0), (12, 4), (8, 4)].map(at);
+    for reversed in [false, true] {
+        let mut boundary = lobes.to_vec();
+        if reversed {
+            boundary.reverse();
+        }
+        let parent = Drawn {
+            name: "p".to_string(),
+            polygons: vec![(m3, boundary), (m3, right.to_vec())],
+            placed: vec![("blk".to_string(), 0, 0)],
+            ..Drawn::default()
+        };
+        let (library, removed) = fill_testing::filled_with(
+            &[parent, block(&pdk, "blk", NESTED)],
+            "p",
+            &plans(&[("blk", Plan::default()), ("p", Plan::default())]),
+        )
+        .expect("filled");
+        let placed = fill_of(&pdk, &library, &removed.placements[0].fill_cell);
+        for (x0, y0, x1, y1) in [at((0, 0)), at((8, 0))].map(|(x, y)| (x, y, x + 6000, y + 6000)) {
+            let over: Vec<Key> = (on_layer(&pdk, &placed, "m3").into_iter())
+                .filter(|(_, _, (sx0, sy0, sx1, sy1))| {
+                    *sx0 < x1 && x0 < *sx1 && *sy0 < y1 && y0 < *sy1
+                })
+                .collect();
+            assert_eq!(over, [], "reversed {reversed}, the square at ({x0}, {y0})");
+        }
+        let lost: BTreeMap<&str, u64> = (removed.placements[0].removed.iter())
+            .map(|count| (count.layer.as_str(), count.polygons))
+            .collect();
+        assert!(lost.get("m3").is_some_and(|&n| n > 0), "{lost:?}");
+    }
+}

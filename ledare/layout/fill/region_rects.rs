@@ -5,32 +5,39 @@
 //! (pruned.rs): exact rectangles, in integers, of a region that depends on
 //! what the metal covers alone, not on how it was drawn.
 //!
-//! Each polygon gives its vertical edges within a box (`Shapes::add`): a
-//! rectilinear one, each edge cut to the box's ys, one left of the box moved
-//! to its left side, one right of it left out, as they wind the box's
-//! columns; one with an edge aslant, the two sides of its own box cut to the
-//! box, which covers more than it. Each polygon is turned anticlockwise
-//! first, so that its edges wind its inside positively whichever way it was
-//! drawn. The union of all the edges' polygons covers, at each point, what
-//! they wind there other than zero, the nonzero rule (`Shapes::union`). It
-//! is given as its runs carried up while they stay the same: at each y, the
-//! maximal runs along x that it covers, each a rectangle from the y where
-//! that run, the same ends, begins to the y where it ends or changes.
+//! Each polygon is first its own region within a box (`Shapes::add`): of a
+//! rectilinear one, what its own vertical edges wind other than zero, the
+//! nonzero rule by which KLayout and Magic read a boundary, each edge cut to
+//! the box's ys, one left of the box moved to its left side, one right of it
+//! left out, as they wind the box's columns; of one with an edge aslant, its
+//! own box cut to the box, which covers more than it. So a boundary traced
+//! twice is solid, a contour wound the other way inside it, as a keyhole
+//! draws a hole, leaves the hole open, and the loops of a boundary that
+//! crosses itself each count, whichever way each turns. Each polygon's
+//! region is kept as its own rectangles, which then cover the union of all
+//! the polygons' regions where any of them does (`Shapes::union`), each
+//! counted once, so no polygon cancels another's metal. Both are given as
+//! runs carried up while they stay the same: at each y, the maximal runs
+//! along x that are covered, each a rectangle from the y where that run, the
+//! same ends, begins to the y where it ends or changes.
 //!
-//! A polygon winds nothing outside the stretch of x between its first edge
-//! and its last, so the polygons fall into clusters whose stretches meet or
-//! overlap, apart from each other by columns that nothing covers, and each
-//! cluster is swept alone, its runs those of the whole union there. One
-//! sweep in y does a cluster, its edges ordered by where they begin and by
-//! where they end: a segment tree over its edges' columns keeps each
-//! column's winding, as additions to a range with the least and the most
-//! winding of each node, and at each y the runs are recomputed only about
-//! the columns whose winding changes there and the runs that touch them,
-//! the old and the new runs of each such stretch matched in one pass along
-//! x. So the work is of the order of the edges and the runs met, each times
-//! the log of a cluster's edges: nothing is made of a polygon but its
-//! edges, and disjoint wires give a rectangle each, however their ends
-//! stagger.
+//! A polygon's region lies within the stretch of x that its rectangles span,
+//! so the polygons fall into clusters whose stretches meet or overlap, apart
+//! from each other by columns that nothing covers, and each cluster is swept
+//! alone, its runs those of the whole union there. One sweep in y does a
+//! polygon or a cluster, its edges ordered by where they begin and by where
+//! they end: a segment tree over its edges' columns keeps each column's
+//! winding, as additions to a range with the least and the most winding of
+//! each node, and at each y the runs are recomputed only about the columns
+//! whose winding changes there and the runs that touch them, the old and the
+//! new runs of each such stretch matched in one pass along x. A cluster's
+//! windings are counts of the rectangles over a column, never below zero, so
+//! the tree finds its runs, of columns counted more than zero, in the order
+//! of the runs times the log of its columns; a polygon's own may change sign,
+//! where the tree can descend to its columns, of a polygon's 199 vertices at
+//! most. So the work is of the order of the edges and the runs met, each
+//! times the log of a cluster's edges, and of each polygon's own sweep of its
+//! edges; disjoint wires give a rectangle each, however their ends stagger.
 //!
 //! The union's parts are its rectangles joined along their edges (`parts`).
 
@@ -43,8 +50,8 @@ use crate::mirrored::Rect;
 #[path = "region_rects_tests.rs"]
 mod tests;
 
-/// A vertical edge of a polygon turned anticlockwise, within a box: its x,
-/// the ys from and to which it runs, and whether it runs up, as a polygon's
+/// A vertical edge of a polygon within a box: its x, the ys from and to
+/// which it runs, and whether it runs up, as an anticlockwise polygon's
 /// right side does, or down.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Edge {
@@ -60,17 +67,6 @@ impl Edge {
     fn winds(self) -> i32 {
         if self.up { -1 } else { 1 }
     }
-}
-
-/// Twice the area of `points`, a polygon's, positive where it turns
-/// anticlockwise.
-fn twice_area(points: &[(i64, i64)]) -> i128 {
-    (0..points.len())
-        .map(|i| {
-            let (a, b) = (points[i], points[(i + 1) % points.len()]);
-            i128::from(a.0) * i128::from(b.1) - i128::from(b.0) * i128::from(a.1)
-        })
-        .sum()
 }
 
 /// The vertical edges of `rect`, turning anticlockwise, into `found`.
@@ -91,27 +87,27 @@ fn rect_edges(rect: Rect, found: &mut Vec<Edge>) {
     }
 }
 
-/// Polygons as the sweep reads them (the module's documentation): their
-/// vertical edges, and of each polygon the stretch of x in which it may wind
-/// something and where its edges start among them.
+/// Polygons as the union's sweep reads them (the module's documentation):
+/// the edges of each polygon's own region's rectangles, turning
+/// anticlockwise, so that each winds its rectangle once, and of each
+/// polygon that covers something the stretch of x that its rectangles span
+/// and where its edges start among them; and what a polygon's own sweep
+/// reuses.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Shapes {
     edges: Vec<Edge>,
     polygons: Vec<(i64, i64, usize)>,
+    own: Vec<Edge>,
+    rects: Vec<Rect>,
 }
 
 impl Shapes {
-    /// How many edges the shapes hold, which the benchmark reports.
-    #[cfg(test)]
-    pub(crate) fn edges(&self) -> usize {
-        self.edges.len()
-    }
-
-    /// The vertical edges of `points`, a polygon's, as they wind the columns
-    /// of the box `box_nm`: of a rectilinear polygon, turned anticlockwise,
-    /// each edge cut to the box's ys, one left of the box at the box's left
-    /// side, one at or right of its right side left out; of one with an edge
-    /// aslant, those of its own box cut to the box.
+    /// `points`, a polygon's, as its own region within the box `box_nm`
+    /// (the module's documentation): of a rectilinear polygon, what its
+    /// vertical edges wind other than zero, each cut to the box's ys, one
+    /// left of the box at the box's left side, one at or right of its right
+    /// side left out; of one with an edge aslant, its own box cut to the
+    /// box. Nothing where nothing of it is left within the box.
     pub(crate) fn add(&mut self, points: &[(i64, i64)], box_nm: BoxNm) {
         let (bx0, by0, bx1, by1) = box_nm;
         let n = points.len();
@@ -122,16 +118,20 @@ impl Shapes {
             });
         let around = Rect::around(points);
         if !rectilinear {
-            self.add_rect(Rect {
+            let start = self.edges.len();
+            let cut = Rect {
                 x0: around.x0.max(bx0),
                 y0: around.y0.max(by0),
                 x1: around.x1.min(bx1),
                 y1: around.y1.min(by1),
-            });
+            };
+            if cut.x0 < cut.x1 && cut.y0 < cut.y1 {
+                rect_edges(cut, &mut self.edges);
+                self.polygons.push((cut.x0, cut.x1, start));
+            }
             return;
         }
-        let start = self.edges.len();
-        let reversed = twice_area(points) < 0;
+        self.own.clear();
         for i in 0..n {
             let (a, b) = (points[i], points[(i + 1) % n]);
             if a.0 != b.0 || a.1 == b.1 || a.0 >= bx1 {
@@ -139,20 +139,36 @@ impl Shapes {
             }
             let (y0, y1) = (a.1.min(b.1).max(by0), a.1.max(b.1).min(by1));
             if y0 < y1 {
-                self.edges.push(Edge {
+                self.own.push(Edge {
                     x: a.0.max(bx0),
                     y0,
                     y1,
-                    up: (b.1 > a.1) != reversed,
+                    up: b.1 > a.1,
                 });
             }
         }
-        if let Some(x0) = self.edges[start..].iter().map(|e| e.x).min() {
-            self.polygons.push((x0, around.x1.min(bx1), start));
+        let Some(x0) = self.own.iter().map(|e| e.x).min() else {
+            return;
+        };
+        let x1 = around.x1.min(bx1);
+        if x0 >= x1 {
+            return;
+        }
+        self.rects.clear();
+        sweep(&mut self.own, (x0, x1), &mut self.rects);
+        let start = self.edges.len();
+        let (mut lo, mut hi) = (i64::MAX, i64::MIN);
+        for &rect in &self.rects {
+            rect_edges(rect, &mut self.edges);
+            (lo, hi) = (lo.min(rect.x0), hi.max(rect.x1));
+        }
+        if lo < hi {
+            self.polygons.push((lo, hi, start));
         }
     }
 
-    /// The vertical edges of `rect`, turning anticlockwise.
+    /// The vertical edges of `rect`, turning anticlockwise, as a polygon of
+    /// its own.
     fn add_rect(&mut self, rect: Rect) {
         if rect.x0 < rect.x1 && rect.y0 < rect.y1 {
             self.polygons.push((rect.x0, rect.x1, self.edges.len()));
@@ -160,10 +176,10 @@ impl Shapes {
         }
     }
 
-    /// What the shapes wind other than zero, as its runs carried up while
-    /// they stay the same (the module's documentation), sorted by their
-    /// bottoms and then their lefts: a decomposition that depends on what is
-    /// covered alone.
+    /// What any of the polygons' regions covers, as its runs carried up
+    /// while they stay the same (the module's documentation), sorted by
+    /// their bottoms and then their lefts: a decomposition that depends on
+    /// what is covered alone.
     pub(crate) fn union(&self) -> Vec<Rect> {
         let mut order: Vec<usize> = (0..self.polygons.len()).collect();
         order.sort_unstable_by_key(|&k| self.polygons[k].0);
@@ -177,10 +193,15 @@ impl Shapes {
         while at < order.len() {
             let (x0, mut x1, _) = self.polygons[order[at]];
             cluster.clear();
-            while at < order.len() && self.polygons[order[at]].0 <= x1 {
+            // Each cluster takes its first polygon, and then each that meets
+            // what it spans so far.
+            loop {
                 x1 = x1.max(self.polygons[order[at]].1);
                 cluster.extend_from_slice(edges_of(order[at]));
                 at += 1;
+                if at == order.len() || self.polygons[order[at]].0 > x1 {
+                    break;
+                }
             }
             sweep(&mut cluster, (x0, x1), &mut found);
         }

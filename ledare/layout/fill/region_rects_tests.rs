@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Tests of region_rects.rs: what polygons' edges wind within a box, by the
-// nonzero rule, as runs carried up while they stay the same, and its parts;
-// and, ignored, a benchmark of the sweep to run in an optimized build.
+// Tests of region_rects.rs: each polygon's region within a box, by the
+// nonzero rule, their union, as runs carried up while they stay the same,
+// and its parts; and, ignored, a benchmark of the sweeps to run in an
+// optimized build.
 
 use super::*;
 
@@ -236,6 +237,78 @@ fn a_polygon_covers_what_it_winds_other_than_zero() {
 }
 
 #[test]
+fn no_polygon_cancels_another() {
+    // The review's two squares wound against each other and joined by a
+    // bridge traced there and back, of no area in all, and a square of its
+    // own over the one wound clockwise: both squares are metal, whichever
+    // way the joined boundary runs, as KLayout reads them.
+    let box_nm = (-1, -1, 20, 20);
+    let lobes = [
+        (4, 0),
+        (4, 4),
+        (0, 4),
+        (0, 0),
+        (4, 0),
+        (8, 0),
+        (8, 4),
+        (12, 4),
+        (12, 0),
+        (8, 0),
+    ];
+    let mut reversed = lobes.to_vec();
+    reversed.reverse();
+    let right = [(8, 0), (12, 0), (12, 4), (8, 4)];
+    let expected = [rect(0, 0, 4, 4), rect(8, 0, 12, 4)];
+    assert_eq!(within(&[&lobes, &right], box_nm), expected);
+    assert_eq!(within(&[&reversed, &right], box_nm), expected);
+    assert_eq!(within(&[&lobes], box_nm), expected);
+    // A figure eight whose loops are unequal and wound against each other,
+    // over a third square that the clockwise loop overlaps: each loop and
+    // the square.
+    let eight = [
+        (6, 0),
+        (6, 6),
+        (0, 6),
+        (0, 0),
+        (6, 0),
+        (10, 0),
+        (10, 3),
+        (14, 3),
+        (14, 0),
+        (10, 0),
+    ];
+    let third = [(12, 1), (18, 1), (18, 5), (12, 5)];
+    let found = within(&[&eight, &third], box_nm);
+    for x in -1..20 {
+        for y in -1..20 {
+            let covered = (0..6).contains(&x) && (0..6).contains(&y)
+                || (10..14).contains(&x) && (0..3).contains(&y)
+                || (12..18).contains(&x) && (1..5).contains(&y);
+            assert_eq!(holding(&found, x, y), usize::from(covered), "({x}, {y})");
+        }
+    }
+}
+
+#[test]
+fn a_polygon_with_nothing_left_in_the_box_gives_nothing() {
+    // Wholly left of the box, or right, below or above it: nothing, and the
+    // union ends.
+    let box_nm = (0, 0, 10, 10);
+    for points in [
+        [(-10, 1), (-5, 1), (-5, 9), (-10, 9)],
+        [(11, 1), (16, 1), (16, 8), (11, 8)],
+        [(1, -16), (8, -16), (8, -11), (1, -11)],
+        [(1, 11), (8, 11), (8, 16), (1, 16)],
+    ] {
+        assert_eq!(within(&[&points], box_nm), Vec::<Rect>::new(), "{points:?}");
+    }
+    // Beside one that is in it.
+    let left = [(-10, 1), (-5, 1), (-5, 9), (-10, 9)];
+    let inside = [(2, 2), (4, 2), (4, 4), (2, 4)];
+    assert_eq!(within(&[&left, &inside], box_nm), [rect(2, 2, 4, 4)]);
+}
+
+#[test]
 fn banks_of_wires_half_a_pitch_apart_meet_at_a_row() {
     // The review's two banks: wires 500 nm wide at a pitch of 1 um below a
     // row, and wires offset half a pitch above it: each wire a rectangle.
@@ -285,6 +358,24 @@ fn combs_with_a_staircase_side_are_what_they_cover() {
     );
 }
 
+/// The review's comb of 198 vertices: 48 teeth 2 nm tall and 1 nm wide on a
+/// base 1 nm tall, at `dx`.
+fn uniform_comb(dx: i64) -> Vec<(i64, i64)> {
+    let n = 49;
+    let mut points = vec![
+        (0, 0),
+        (2 * n, 0),
+        (2 * n, 3),
+        (2 * n - 1, 3),
+        (2 * n - 1, 1),
+    ];
+    for j in (1..n).rev() {
+        points.extend([(2 * j, 1), (2 * j, 3), (2 * j - 1, 3), (2 * j - 1, 1)]);
+    }
+    points.push((0, 1));
+    points.iter().map(|&(x, y)| (x + dx, y)).collect()
+}
+
 /// The process's peak resident memory in MiB, of Linux's /proc.
 fn peak_mib() -> f64 {
     let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
@@ -305,59 +396,114 @@ fn peak_mib() -> f64 {
             //ledare/layout/fill:fill_rust_test --test_arg=--ignored \
             --test_arg=region_rects --test_output=all"]
 fn bench_region_rects() {
-    let time = |what: &str, shapes: Shapes| {
+    // Each case's polygons, made first; then timed, each polygon's own
+    // region and the union.
+    let time = |what: &str, polygons: Vec<Vec<(i64, i64)>>, box_nm: BoxNm| {
         let started = std::time::Instant::now();
+        let mut shapes = Shapes::default();
+        for points in &polygons {
+            shapes.add(points, box_nm);
+        }
+        let added = started.elapsed();
         let found = shapes.union();
         println!(
-            "{what}: {} edges, {} rectangles, {:?}, peak {:.0} MiB",
-            shapes.edges(),
+            "{what}: {} polygons, {} rectangles, {:?} in all, {added:?} of it their own \
+             regions, peak {:.0} MiB",
+            polygons.len(),
             found.len(),
             started.elapsed(),
             peak_mib()
         );
     };
-    let of_rects = |rects: Vec<Rect>| {
-        let mut shapes = Shapes::default();
-        for r in rects {
-            shapes.add_rect(r);
-        }
-        shapes
-    };
+    let of = |r: Rect| vec![(r.x0, r.y0), (r.x1, r.y0), (r.x1, r.y1), (r.x0, r.y1)];
     let n = 32_000;
-    let banks: Vec<Rect> = (0..n)
-        .map(|i| rect(1000 * i, 0, 1000 * i + 500, 10_000))
-        .chain((0..n).map(|i| rect(1000 * i + 500, 10_000, 1000 * i + 1000, 20_000)))
+    let banks: Vec<Vec<(i64, i64)>> = (0..n)
+        .map(|i| of(rect(1000 * i, 0, 1000 * i + 500, 10_000)))
+        .chain((0..n).map(|i| of(rect(1000 * i + 500, 10_000, 1000 * i + 1000, 20_000))))
         .collect();
-    time("32,000 wires a bank, half a pitch apart", of_rects(banks));
-    let staggered: Vec<Rect> = (0..2000)
-        .map(|i| rect(1000 * i, 5 * i, 1000 * i + 400, 40_000))
+    time(
+        "32,000 wires a bank, half a pitch apart",
+        banks,
+        (0, 0, 32_000_000, 20_000),
+    );
+    let staggered: Vec<Vec<(i64, i64)>> = (0..2000)
+        .map(|i| of(rect(1000 * i, 5 * i, 1000 * i + 400, 40_000)))
         .collect();
-    time("2,000 staggered wires", of_rects(staggered));
+    time(
+        "2,000 staggered wires",
+        staggered,
+        (0, 0, 2_000_000, 40_000),
+    );
     for (what, count) in [("2,000 combs", 2000), ("20,000 combs", 20_000)] {
-        let mut shapes = Shapes::default();
-        for k in 0..count {
-            shapes.add(&comb(1000 * k), (0, 0, 1000 * count, 100));
-        }
-        time(what, shapes);
+        let combs = (0..count).map(|k| comb(1000 * k)).collect();
+        time(what, combs, (0, 0, 1000 * count, 100));
     }
     // 20,000 combs over each other, each 1 nm right of the one before:
     // one cluster, as wide as all.
-    let mut shapes = Shapes::default();
-    for k in 0..20_000 {
-        shapes.add(&comb(k), (0, 0, 30_000, 100));
+    let combs = (0..20_000).map(comb).collect();
+    time("20,000 combs over each other", combs, (0, 0, 30_000, 100));
+    // The review's: 19,999 combs of 198 vertices and a rectangle across all
+    // of them, one cluster.
+    let frame = (-5, -5, 300_000_000, 10_000_000);
+    let mut combs: Vec<Vec<(i64, i64)>> = (0..19_999)
+        .map(|k| {
+            (uniform_comb(1000 * k).into_iter())
+                .map(|(x, y)| (5 * x, 5 * y))
+                .collect()
+        })
+        .collect();
+    combs.push(of(rect(0, 500, 100_000_000, 505)));
+    time(
+        "19,999 combs of 198 vertices and a rectangle across them",
+        combs,
+        frame,
+    );
+    // The review's: 20,000 combs of 194 vertices, each 20,000 times as wide,
+    // each 1 nm right of and above the one before, one cluster.
+    let combs = (0..20_000)
+        .map(|k| {
+            (comb(0).into_iter())
+                .map(|(x, y)| (5 * (20_000 * x + k), 5 * (y + k)))
+                .collect()
+        })
+        .collect();
+    time("20,000 wide combs, staggered in x and y", combs, frame);
+    // The review's probe of mixed signs: 10,000 boundaries, each a column
+    // traced twice anticlockwise and one beside it twice clockwise, and
+    // 10,000 strips across all.
+    let n = 10_000;
+    let mut polygons = Vec::new();
+    for i in 0..n {
+        let x = 10 * i;
+        let left = [(x + 5, 0), (x + 5, 10 * n), (x, 10 * n), (x, 0)];
+        let right = [(x + 5, 0), (x + 5, 10 * n), (x + 10, 10 * n), (x + 10, 0)];
+        polygons.push(
+            left.into_iter()
+                .chain(left)
+                .chain(right)
+                .chain(right)
+                .collect(),
+        );
+        polygons.push(of(rect(0, 10 * i, 10 * n, 10 * i + 5)));
     }
-    time("20,000 combs over each other", shapes);
+    time(
+        "10,000 columns wound both ways and 10,000 strips",
+        polygons,
+        (0, 0, 10 * n, 10 * n),
+    );
     // 20,000 staircases of 199 vertices, every one over the same place.
-    let mut shapes = Shapes::default();
     let m = 98;
     let mut stairs = vec![(0, 0), (m, 0)];
     for i in 1..=m {
         stairs.extend([(m - i + 1, i), (m - i, i)]);
     }
     stairs.push((0, m));
-    for k in 0..20_000 {
-        let moved: Vec<(i64, i64)> = stairs.iter().map(|&(x, y)| (x + k % 7, y)).collect();
-        shapes.add(&moved, (0, 0, 200, 200));
-    }
-    time("20,000 staircases of 199 vertices, overlapping", shapes);
+    let staircases = (0..20_000)
+        .map(|k| stairs.iter().map(|&(x, y)| (x + k % 7, y)).collect())
+        .collect();
+    time(
+        "20,000 staircases of 199 vertices, overlapping",
+        staircases,
+        (0, 0, 200, 200),
+    );
 }
