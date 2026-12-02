@@ -22,8 +22,9 @@ finished has one, gave generators the identity that the generated modules have,
 and recorded three more of the user's decisions. A third review added what
 reaches a generator's children's files and the other blocks', the specs that
 `ledare/signoff/fixture_specs` makes without a block, and that a verification's
-two sets of Python stay apart. [Open questions](#open-questions) lists what was
-not verified.
+two sets of Python stay apart. A fourth said what a generator file embeds, and
+kept the exposed fields' rule to parameters. [Open questions](#open-questions)
+lists what was not verified.
 
 ## What
 
@@ -415,8 +416,10 @@ ledare_block(
   on the file, and the file on the variant's block alone.
 - **For a variant it writes an overlay,** the fields that the dict and the file
   set, which the variant's merge applies over its block's as it applies a
-  variant's file today, and which is checked as one is: outside its block's
-  package, for the fields that the block exposes.
+  variant's file today, and which is checked as one is. Parameters outside the
+  block's package may set only the fields that the block exposes; requirements
+  may set any, in any package, as `sized_wide` loosens its block's from another
+  package today.
 - **A variant can no longer empty a list or a map that its block sets.** Its
   dict can today, and its file can't, as the file's merge visits only the fields
   that are set. A rough search found no variant that does; step 2 checks each
@@ -540,9 +543,11 @@ read that file. Bazel keys an action on its inputs' contents, so an edit of a
 reason, of a comment or of another entry reruns the extraction alone, as a
 comment in a parameters file reruns its first stage alone (blocks.md,
 "`ledare_block` states a block's loading-time facts, ..."), and as the
-extraction's file of the electromigration opt-out does. The tests, the tables,
-the sweep and the sign-off view's data read the entries with their reasons from
-files of their own.
+extraction's file of the electromigration opt-out does. The tests, the sign-off
+table, the qualification table's binary and its launcher, the sweep and the
+sign-off view's data read the entries with their reasons from files of their
+own. The qualification table's two get the reasons when the macro expands today,
+so they become a rule's.
 
 **The planned estimates reach the pool through the answers' compile.**
 `_planned_answers` chooses at analysis today: the PDK's shared answers file
@@ -566,11 +571,15 @@ The build writes no Python for a block's schematic or its parameters. Two data
 files replace the modules:
 
 - **Its generator,** `name_generator.binpb`, what the generated module holds
-  today: the schematic file, the parameters message and its descriptor set, the
-  children's generator files, and the paths of the front end's and the finish's
-  programs. The block's rule, `_block`, writes it, which has the file, the
-  descriptor set and the children already, and returns it in `LedareBlockInfo`,
-  where `generator` is a module's name today, with the generator files of its
+  today, and as it holds it: the schematic file's text, embedded, with its path
+  for a problem's place; the Python module and class of the parameters message,
+  which the writer finds in the descriptor set as it does today; the children's
+  generator files; and the paths in the runfiles of the front end's and the
+  finish's programs. So a generator file names no file but its children's, and
+  an action that reads one needs neither the schematic file nor the descriptor
+  set. The block's rule, `_block`, writes it, which has the file, the descriptor
+  set and the children already, and returns it in `LedareBlockInfo`, where
+  `generator` is a module's name today, with the generator files of its
   children, transitively. So every rule that reads the provider has the files
   with no new dependency, and so has a block that isn't finished, whose provider
   is `name_library`'s. A variant's rule forwards its block's.
@@ -751,7 +760,8 @@ renames, with what it changes.
    them, each through a file of arguments.
 7. **Estimates into the exceptions file,** with the files that the simulations
    read, the compile of both answers files from the planned file, the pool's
-   programs' and the electromigration report's, and the test that holds them.
+   programs' and the electromigration report's, the qualification table's binary
+   and launcher on the reasons' file, and the test that holds them.
 8. **Visibility, goldens, suites and what a symbolic macro refuses.** State
    every target's visibility; delete `native.exports_files`, the goldens' `glob`
    and the `native.existing_rule` of `_merged_parameters` and
@@ -769,12 +779,14 @@ renames, with what it changes.
   macro's doesn't prefix.
 - A test under `framework_tests/public_api/` wraps `ledare_block` and
   `ledare_variant` in a symbolic macro of its own.
-- A test builds a block's spec pool, which reads its mismatch and its stress
-  estimates, and its electromigration pool and report, which the planned
-  estimates reach through the two answers' compiles; edits its exceptions; and
-  builds again. None of their actions runs after an edit of a reason, of a
-  comment, of an entry of another process or of an estimate that the action
-  doesn't read; each runs after an edit of a value that it reads.
+- A test builds what reads a block's estimates, edits its exceptions, and builds
+  again: its spec pool, which reads its mismatch and its stress estimates; its
+  symmetry pool, which reads its mismatch estimates; and its electromigration
+  pool and report and its hot carrier check's pool of channels, which the
+  planned estimates reach through the answers' compiles. None of their actions
+  runs after an edit of a reason, of a comment, of an entry of another process
+  or of an estimate that the action doesn't read; each runs after an edit of a
+  value that it reads.
 - A variant that is private to its package, and one in another package than its
   block, build as symbolic macros.
 - No BUILD file of a block holds a nested dict of values, and no build action
