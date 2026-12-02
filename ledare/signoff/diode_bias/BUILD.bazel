@@ -9,9 +9,9 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:listing.bzl", "estimates_read_by")
-load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/pdk:pdks.bzl", "PDKS")
 load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
+load("//ledare/signoff:fixture_pools.bzl", "signoff_fixture_recordings", "signoff_pool_inputs")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
@@ -196,11 +196,12 @@ py_library(
     name = "diode_bias_fixtures_library",
     testonly = True,
     srcs = ["diode_bias_fixtures.py"],
-    # The readings that the generator simulated in its process, recorded
+    # The readings that the fixtures' pools simulated, recorded
     # (recordings.py), which it reads in their place.
     data = glob(["testdata/*.readings.txtpb"]),
     visibility = ["//visibility:private"],
     deps = [
+        "//ledare/signoff:pool_inputs",
         "//ledare/signoff:recordings",
         ":diode_bias_program",
         ":protected",
@@ -212,8 +213,7 @@ py_library(
         "//ledare/layout:names",
         "//ledare/pdk",
         # The processes' descriptors, not their models, as the generator
-        # simulates nothing: record_readings and the recordings test,
-        # which simulate through this module, carry the models.
+        # simulates nothing: the fixtures' pools simulate (fixture_pools.bzl).
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:pdk_py_pb2",
@@ -237,50 +237,36 @@ py_library(
     ],
 )
 
-# The recordings of the readings that the generator simulated in its
-# process, written by hand, on x86 (record_readings.py).
-py_binary(
-    name = "record_readings",
-    testonly = True,
-    args = [
-        "--module=ledare.signoff.diode_bias.diode_bias_fixtures",
-        "--package=ledare/signoff/diode_bias",
-    ],
-    env = SINGLE_CPU_ENV,
-    main_module = "ledare.signoff.record_readings",
-    python_version = PYTHON_VERSION,
-    tags = ["manual"],
-    visibility = ["//visibility:private"],
-    deps = [
-        ":diode_bias_fixtures_library",
-        "//ledare/signoff:record_readings",
-        # gf180mcuD's models, which it simulates with, as the fixtures
-        # library carries the processes' descriptors alone.
-        "//ledare/pdk:gf180mcuD",
-    ],
+# The generator of what the simulated fixtures' pools are planned of
+# (pool_inputs.py); their pools, by the pool rules that a block's are, and
+# their readings; their recorder, run by hand on x86; and the test that holds
+# each recording to them (fixture_pools.bzl).
+signoff_pool_inputs(
+    library = ":diode_bias_fixtures_library",
+    deps = ["//ledare/pdk:gf180mcuD_descriptor"],
 )
 
-# Each recording held to its simulation, run again (recordings_held.py):
-# byte for byte on x86, where they were recorded, within its tolerance
-# elsewhere.
-py_test(
-    name = "diode_bias_recordings_test",
-    # Small: 1.0 s at 7 jobs, simulating in its process.
-    size = "small",
-    args = [
-        "--module=ledare.signoff.diode_bias.diode_bias_fixtures",
-        "--package=ledare/signoff/diode_bias",
-    ],
-    env = SINGLE_CPU_ENV,
-    main_module = "ledare.signoff.recordings_held",
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":diode_bias_fixtures_library",
-        "//ledare/signoff:recordings_held",
-        # gf180mcuD's models, which it simulates with, as the fixtures
-        # library carries the processes' descriptors alone.
-        "//ledare/pdk:gf180mcuD",
-    ],
+signoff_fixture_recordings(
+    block = "//t:protected",
+    cases = {
+        # The DC state and the activity alone at the pool's first condition.
+        "simulated_dc": {
+            "max_conditions": 1,
+            "pdks": ["gf180mcuD"],
+            "spec": "inverter_biased",
+        },
+        "simulated_cycling": {
+            "max_conditions": 1,
+            "pdks": ["gf180mcuD"],
+            "spec": "inverter_logic",
+        },
+        "action": {
+            "pdks": ["gf180mcuD"],
+            "spec": "inverter_biased",
+        },
+    },
+    check = "diode_bias",
+    module = "ledare.signoff.diode_bias.diode_bias_fixtures",
 )
 
 # The fixtures, each on the PDK that it is read on, as diode_bias_test.py

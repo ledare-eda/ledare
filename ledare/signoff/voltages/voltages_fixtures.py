@@ -45,13 +45,14 @@ Of the program's reports, each by the descriptor's figures alone, unfilled
 - `unanswered`, `unset`: by a descriptor that answers the hazard unchecked,
   and one that answers it not at all;
 - `activity_simulated`, `simulated`: of the activity and of the DC state,
-  simulated in the generator's process at the pool's first two conditions;
-- `action`: of the DC state at the nominal supply, simulated in process, as
-  a sweep reads it, by the PDK's answers file, filled from Ledare's
-  estimates as the build writes it.
+  simulated at the pool's first two conditions;
+- `action`: of the DC state at the nominal supply, simulated as a block's
+  pool is, by the PDK's answers file, filled from Ledare's estimates as the
+  build writes it.
 
-Each simulated in process by the Rust programs that a pool's actions run
-(local_pool.py), and read as recorded (recordings.py).
+Each simulated by the pool rules that a block's pools are, on what the
+package's generator writes of its spec (`POOLS`, pool_inputs.py), and read
+as recorded (recordings.py).
 
 It holds no judging code (fixture_files.py): the inverter's specs are the
 electromigration check's inverters.py's, of data, apart from its
@@ -88,6 +89,7 @@ from ledare.signoff.electromigration.inverters import (
 )
 from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.signoff.fixture_files import Fixture, PoolFixture, Program
+from ledare.signoff.pool_inputs import Pool
 from ledare.signoff.readings import (
     VoltageReadings,
     VoltageWaveforms,
@@ -382,8 +384,7 @@ def _action_spec(pdk: Pdk) -> Spec[Any, Any]:
 
 def _action(name: str) -> PoolFixture:
     """The inverter's DC state at the nominal supply, its readings
-    simulated in process, as a sweep reads them, recorded, by the PDK's
-    answers file."""
+    simulated by its pools, recorded, by the PDK's answers file."""
     pdk = pdk_lib.load(name)
     readings = recordings.read(PACKAGE, "action", pdk.name, PoolReadings)
     return PoolFixture(_action_spec(pdk).dut.package, pdk, readings, target=TARGET)
@@ -437,21 +438,15 @@ CASES: Mapping[str, fixture_files.Case] = {
 }
 
 
-def _simulated(
-    spec: Callable[[Pdk], Spec[Any, Any]], max_conditions: int | None = None
-) -> Callable[[str], PoolReadings]:
-    """The readings of `spec`'s block, simulated in process at the first
-    `max_conditions` of its use's conditions, or all (recordings.py)."""
-    return recordings.simulated(spec, TARGET, _CHECK, PoolReadings, max_conditions)
-
-
-# The cases whose readings the generator simulated in its process, which it
-# reads as recorded (recordings.py): each simulation, and the PDKs that its
-# fixture is written on.
-SIMULATED: Mapping[str, recordings.Simulated] = {
-    "activity_simulated": recordings.Simulated(_simulated(_logic, 2), ("gf180mcuD",)),
-    "simulated": recordings.Simulated(_simulated(_plain, 2), ("gf180mcuD",)),
-    "action": recordings.Simulated(_simulated(_action_spec), ("gf180mcuD",)),
+# The cases whose readings their pools simulated, which the generator reads
+# as recorded (recordings.py): each one's spec, of which the package's
+# generator writes what its pools are planned of (pool_inputs.py), on the
+# PDKs, at the conditions and by the target that the BUILD file's
+# `signoff_fixture_recordings` names.
+POOLS: Mapping[str, Pool] = {
+    "activity_simulated": Pool(_logic),
+    "simulated": Pool(_plain),
+    "action": Pool(_action_spec),
 }
 
 # The check's program, which reads the check's answers file, the

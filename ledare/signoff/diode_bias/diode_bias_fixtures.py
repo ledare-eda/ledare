@@ -37,13 +37,13 @@ supply, and an activity, its input cycling (`BothSpec`), but where named:
 - `unjoined`: by a descriptor whose P+ diode's class names no junction;
 - `unanswered`: by a sign-off file that answers the hazard unchecked;
 - `simulated_dc`, `simulated_cycling`: of the DC state and of the activity
-  alone, simulated in the generator's process at the pool's first
-  condition;
-- `action`: of the DC state at the nominal supply, simulated in process, as
-  a sweep reads it.
+  alone, simulated at the pool's first condition;
+- `action`: of the DC state at the nominal supply, simulated as a block's
+  pool is.
 
-Each simulated in process by the Rust programs that a pool's actions run
-(recordings.py's `simulated`), and read as recorded.
+Each simulated by the pool rules that a block's pools are, on what the
+package's generator writes of its spec (`POOLS`, pool_inputs.py), and read
+as recorded (recordings.py).
 
 It holds no judging code (fixture_files.py): the inverter's specs are of
 data (ledare/signoff/fixture_specs), as are the electromigration check's
@@ -84,6 +84,7 @@ from ledare.signoff.electromigration.inverters import (
 )
 from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.signoff.fixture_files import PoolFixture, Program
+from ledare.signoff.pool_inputs import Pool
 from ledare.signoff.fixture_specs import fixture_specs
 from ledare.signoff.readings import VoltageReadings, VoltageWaveforms
 from ledare.signoff.readings_pb2 import PoolReadings
@@ -289,7 +290,7 @@ def _action_spec(pdk: Pdk) -> Spec[Any, Any]:
 
 def _action(name: str) -> PoolFixture:
     """The protected inverter's DC state at the nominal supply, its
-    readings simulated in process, as a sweep reads them, recorded."""
+    readings simulated by its pools, recorded."""
     pdk = pdk_lib.load(name)
     readings = recordings.read(PACKAGE, "action", name, PoolReadings)
     return PoolFixture(_action_spec(pdk).dut.package, pdk, readings, target=TARGET)
@@ -341,20 +342,15 @@ CASES: Mapping[str, fixture_files.Case] = {
     "action": _action,
 }
 
-# The cases whose readings the generator simulated in its process, which it
-# reads as recorded (recordings.py): each simulation, and the PDKs that its
-# fixture is written on.
-SIMULATED: Mapping[str, recordings.Simulated] = {
-    "simulated_dc": recordings.Simulated(
-        recordings.simulated(_biased, TARGET, _CHECK, PoolReadings, 1), ("gf180mcuD",)
-    ),
-    "simulated_cycling": recordings.Simulated(
-        recordings.simulated(_logic, TARGET, _CHECK, PoolReadings, 1), ("gf180mcuD",)
-    ),
-    "action": recordings.Simulated(
-        recordings.simulated(_action_spec, TARGET, _CHECK, PoolReadings),
-        ("gf180mcuD",),
-    ),
+# The cases whose readings their pools simulated, which the generator reads
+# as recorded (recordings.py): each one's spec, of which the package's generator
+# writes what its pools are planned of (pool_inputs.py), on the PDKs, at
+# the conditions and by the target that the BUILD file's
+# `signoff_fixture_recordings` names.
+POOLS: Mapping[str, Pool] = {
+    "simulated_dc": Pool(_biased),
+    "simulated_cycling": Pool(_logic),
+    "action": Pool(_action_spec),
 }
 
 # The diode bias's program, which reads the PDK's sign-off file and the

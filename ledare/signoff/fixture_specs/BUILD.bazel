@@ -71,7 +71,8 @@ _SPECS = {
 
 # Each a verification without a block, `<spec>_verification`, whose spec of
 # data and hooks (`<spec>_verification_data_spec` and
-# `<spec>_verification_hooks_spec`) the fixtures' tests read.
+# `<spec>_verification_hooks_spec`) the fixtures' tests read, and whose hooks
+# the fixtures' pools are planned of (ledare/signoff/fixture_pools.bzl).
 [
     ledare_verification(
         name = name + "_verification",
@@ -79,6 +80,10 @@ _SPECS = {
         parameters_message = messages[1],
         requirements_message = messages[2],
         spec = name + ".spec",
+        visibility = [
+            "//ledare/layout:__pkg__",
+            "//ledare/signoff:__subpackages__",
+        ],
         deps = messages[0],
     )
     for name, (bench, messages) in _SPECS.items()

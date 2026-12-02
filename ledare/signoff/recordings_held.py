@@ -1,22 +1,21 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Holds the recordings of the readings that the pool checks' fixtures'
-generators simulated in their process (recordings.py) to those
-simulations, run again, as parsed messages, whatever the file's layout:
-on x86, where they were recorded, exactly, each double by its bits, the
-two messages' serialized bytes alike; elsewhere, every field alike but each finite double, held within `RTOL` of
+"""Holds the recordings of the readings of the pool checks' fixtures
+(recordings.py) to the readings that their pools' targets write, as parsed
+messages, whatever the file's layout: on x86, where they were recorded,
+exactly, each double by its bits, the two messages' serialized bytes alike;
+elsewhere, every field alike but each finite double, held within `RTOL` of
 its repeated field's largest finite figure, as a simulation's last digits
 are its CPU's, and one that isn't finite exactly. Each package's recordings
-test runs it, of its generator's module and its package (`--module`,
-`--package`), printing each recording's largest difference, what another
-CPU's figures move by.
+test runs it, of its package and its check (`--package`, `--check`) and of
+each case's readings (`--simulated`, recordings.py's `Simulated`), printing
+each recording's largest difference, what another CPU's figures move by.
 """
 
 from __future__ import annotations
 
 import argparse
-import importlib
 import math
 import platform
 import sys
@@ -136,32 +135,36 @@ def _differences(
     return found
 
 
-_MODULE = ""
 _PACKAGE = ""
+_CHECK = ""
+_SIMULATED: list[recordings.Simulated] = []
 
 
 class RecordingsTest(unittest.TestCase):
-    """Each recording of the package's generator against its simulation."""
+    """Each recording of the package's fixtures against its pools' readings."""
 
     def test_each_recording_is_its_simulation(self) -> None:
-        simulated = importlib.import_module(_MODULE).SIMULATED
-        for case, made in simulated.items():
-            for pdk in made.pdks:
-                with self.subTest(case=case, pdk=pdk):
-                    fresh = made.readings(pdk)
-                    recorded = recordings.read(_PACKAGE, case, pdk, type(fresh))
-                    print(
-                        f"{case} on {pdk}, on {platform.machine()}: "
-                        f"{largest(recorded, fresh):.3g} of a field's largest figure",
-                        file=sys.stderr,
-                    )
-                    self.assertEqual(differences(recorded, fresh), [])
+        self.assertTrue(_SIMULATED, "no --simulated case")
+        for simulated in _SIMULATED:
+            case, pdk = simulated.case, simulated.pdk
+            with self.subTest(case=case, pdk=pdk):
+                fresh = simulated.readings(_CHECK)
+                recorded = recordings.read(_PACKAGE, case, pdk, type(fresh))
+                print(
+                    f"{case} on {pdk}, on {platform.machine()}: "
+                    f"{largest(recorded, fresh):.3g} of a field's largest figure",
+                    file=sys.stderr,
+                )
+                self.assertEqual(differences(recorded, fresh), [])
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--module", required=True)
     parser.add_argument("--package", required=True)
+    parser.add_argument("--check", required=True)
+    parser.add_argument(
+        "--simulated", action="append", default=[], type=recordings.Simulated.parse
+    )
     known, rest = parser.parse_known_args()
-    _MODULE, _PACKAGE = known.module, known.package
+    _PACKAGE, _CHECK, _SIMULATED = known.package, known.check, known.simulated
     unittest.main(argv=[sys.argv[0], *rest])

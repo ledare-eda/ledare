@@ -60,6 +60,110 @@ simulation's probes when decoding results.""",
     },
 )
 
+SignoffFixtureInfo = provider(
+    doc = """A sign-off check's test fixture, which the sign-off pools' rules
+plan and simulate in a block's place (`fixture`): a circuit that a test's
+Python builds, not a block, with its spec of data's hooks, its parameters and
+its use's requirements on a process, as a block's actions are given them
+(`signoff_block_files`), and, of the symmetry check's, its extracted netlist
+and what it takes of Ledare's estimates of a mismatch
+(ledare/signoff/fixture_pools.bzl).""",
+    fields = {
+        "block": """The target that the programs name it by (`--block`), a
+string, as a block's label names it.""",
+        "circuit": "The File of its circuit, a binary `Package`.",
+        "extracted": """The File of its extracted netlist, or None of a
+fixture of no symmetry check.""",
+        "parameters": "The File of its parameters on the process.",
+        "pdk": "Its process's name.",
+        "requirements": "The File of its use's requirements on the process.",
+        "spec": "The File of its spec of data's hooks, a binary `DataSpec`.",
+        "taken_estimates": """The File of what it takes of Ledare's estimates
+of a mismatch (ledare/taken_estimates.py), or None of a fixture of no
+symmetry check.""",
+    },
+)
+
+def _fixture_files(fixture):
+    """What the sign-off pools' programs are given of `fixture`, as of a
+    block (`signoff_block_files`): a list of (flag, File) pairs."""
+    return [
+        ("--circuit", fixture.circuit),
+        ("--parameters-file", fixture.parameters),
+        ("--spec-file", fixture.spec),
+        ("--requirements-file", fixture.requirements),
+    ]
+
+def _planned_of(ctx):
+    """What a sign-off pool's rule plans, its block's or its fixture's.
+
+    Exactly one of `block` with `layout`, a block's, and `fixture`, a test's
+    fixture's (`SignoffFixtureInfo`), is given; `max_conditions`, a fixture's
+    alone.
+
+    Args:
+      ctx: The rule's context, with `block`, `layout`, `fixture` and
+        `max_conditions`.
+
+    Returns:
+      A struct of `block`, the target that the programs name, `pdk`, its
+      process, `files`, the (flag, File) pairs of what they are given of it
+      (`signoff_block_files`), `args`, the planner's arguments that bound
+      it, `--max-conditions` of a fixture that sets it, and, of a block,
+      `info` and `layout`, its LedareBlockInfo and LedareLayoutInfo, None of
+      a fixture.
+    """
+    if ctx.attr.fixture:
+        if ctx.attr.block or ctx.attr.layout:
+            fail("%s: give a block's `block` and `layout`, or a fixture's `fixture`, not both" % ctx.label)
+        if ctx.attr.max_conditions < 0:
+            fail("%s: max_conditions must be positive, or 0 for every condition" % ctx.label)
+        found = ctx.attr.fixture[SignoffFixtureInfo]
+        return struct(
+            block = found.block,
+            pdk = found.pdk,
+            files = _fixture_files(found),
+            args = ["--max-conditions=%d" % ctx.attr.max_conditions] if ctx.attr.max_conditions else [],
+            info = None,
+            layout = None,
+            fixture = found,
+        )
+    if not (ctx.attr.block and ctx.attr.layout):
+        fail("%s: give a block's `block` and `layout`, or a fixture's `fixture`" % ctx.label)
+    if ctx.attr.max_conditions:
+        fail("%s: max_conditions is a fixture's alone, as a block's readings read every condition" % ctx.label)
+    info = ctx.attr.block[LedareBlockInfo]
+    layout = ctx.attr.layout[LedareLayoutInfo]
+    pdk = layout_process(ctx.label, info, layout)
+    return struct(
+        block = info.block,
+        pdk = pdk,
+        files = signoff_block_files(info, layout, pdk),
+        args = [],
+        info = info,
+        layout = layout,
+        fixture = None,
+    )
+
+# What a sign-off pool's rule plans, a block's (`block`, `layout`) or a
+# test's fixture's (`fixture`), and how many of its use's conditions
+# (`_planned_of`).
+_PLANNED_ATTRS = {
+    # The block's `name` (`name_library` for an unfinished block, or for one
+    # without a spec), whose LedareBlockInfo says what to plan; none of a
+    # fixture.
+    "block": attr.label(providers = [LedareBlockInfo]),
+    # A sign-off check's test fixture, planned in a block's place
+    # (ledare/signoff/fixture_pools.bzl); none of a block.
+    "fixture": attr.label(providers = [SignoffFixtureInfo]),
+    # The block's `name_<pdk>_layout`; none of a fixture.
+    "layout": attr.label(providers = [LedareLayoutInfo]),
+    # The planner's `--max-conditions`, a fixture's alone: the first that
+    # many of its use's conditions, every one where 0, as its readings
+    # are given it too.
+    "max_conditions": attr.int(default = 0),
+}
+
 def simulation_schedule(stages = 1):
     """Allocate workflow depth; each stage plans in one action, and each solve uses one CPU.
 
@@ -837,27 +941,30 @@ spec_simulations = rule(
 )
 
 # What the symmetry check's pool and readings take beside the PDK's files of
-# `SIGNOFF_PDK_ATTRS` (`symmetry_inputs`).
-SYMMETRY_ATTRS = dict(SIGNOFF_PDK_ATTRS, **{
-    # The block's `name` (`name_library` for an unfinished block, or for one
-    # without a spec), whose LedareBlockInfo says what to plan.
-    "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+# `SIGNOFF_PDK_ATTRS` (`symmetry_inputs`): a block's, or a test's fixture's
+# (`_PLANNED_ATTRS`).
+SYMMETRY_ATTRS = dict(SIGNOFF_PDK_ATTRS, **dict(_PLANNED_ATTRS, **{
     # Ledare's estimates of a mismatch on the process, each the part that
     # programs read (`//ledare/pdk:<pdk>_<estimate>_read_binpb`), in their
     # names' order, which the units of a group of resistors or capacitors
     # deal as the block takes them.
     "estimates": attr.label_list(allow_files = [".binpb"]),
     # The layout's `name_<pdk>_extraction`, whose LedareExtractionInfo gives
-    # the netlist extracted from it.
-    "extraction": attr.label(mandatory = True, providers = [LedareExtractionInfo]),
-    # The block's `name_<pdk>_layout`.
-    "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
-})
+    # the netlist extracted from it; none of a fixture, which gives its own.
+    "extraction": attr.label(providers = [LedareExtractionInfo]),
+}))
+
+# The symmetry check's calibration's stages, of a fixture
+# (ledare/signoff/measure/symmetry_plan.rs); a block's are its provider's
+# (`symmetry_simulations`, ledare.bzl's `_SYMMETRY_STAGES`).
+_CALIBRATION_SCHEDULE = simulation_schedule(stages = 3)
 
 def symmetry_inputs(ctx):
     """What the symmetry check's planner and readings' program are given.
 
-    The layout must be the block's, and the extraction the layout's.
+    The layout must be the block's, and the extraction the layout's; a
+    fixture (`fixture`) gives its own netlist and what it takes of the
+    estimates, and takes no `extraction` nor `max_conditions`.
 
     Args:
       ctx: The rule's context, with `SYMMETRY_ATTRS`.
@@ -873,21 +980,35 @@ def symmetry_inputs(ctx):
       groups of resistors and capacitors' units deal; and `schedule`, the
       symmetry test's.
     """
-    info = ctx.attr.block[LedareBlockInfo]
-    layout = ctx.attr.layout[LedareLayoutInfo]
-    pdk = layout_process(ctx.label, info, layout)
-    extracted = extracted_netlist(ctx.label, layout, ctx.attr.extraction[LedareExtractionInfo])
+    planned = _planned_of(ctx)
+    fixture = planned.fixture
+    if fixture:
+        if ctx.attr.extraction:
+            fail("%s: a fixture gives its own extracted netlist, not `extraction`" % ctx.label)
+        if planned.args:
+            fail("%s: the symmetry check's planner plans every condition, so max_conditions is none of its" % ctx.label)
+        if not (fixture.extracted and fixture.taken_estimates):
+            fail("%s: %s is a fixture of no symmetry check, without an extracted netlist" % (ctx.label, ctx.attr.fixture.label))
+        extracted = fixture.extracted
+        taken = fixture.taken_estimates
+        schedule = _CALIBRATION_SCHEDULE
+    else:
+        if not ctx.attr.extraction:
+            fail("%s: a block's symmetry check reads its layout's `extraction`" % ctx.label)
+        extracted = extracted_netlist(ctx.label, planned.layout, ctx.attr.extraction[LedareExtractionInfo])
+        taken = planned.info.estimates[planned.pdk]["mismatch"]
+        schedule = planned.info.symmetry_simulations
     return struct(
         args = [
-            "--block=" + info.block,
-            "--pdk=" + pdk,
+            "--block=" + planned.block,
+            "--pdk=" + planned.pdk,
         ],
         files = signoff_pdk_files(ctx) + [("--extracted", extracted)] +
-                signoff_block_files(info, layout, pdk) + [
+                planned.files + [
             ("--estimate", found)
             for found in ctx.files.estimates
-        ] + [("--taken-estimates", info.estimates[pdk]["mismatch"])],
-        schedule = info.symmetry_simulations,
+        ] + [("--taken-estimates", taken)],
+        schedule = schedule,
     )
 
 def _symmetry_simulations_impl(ctx):
@@ -948,9 +1069,7 @@ def _layout_pool(ctx, schedule, answers_flag):
     Returns:
       The pool's providers.
     """
-    info = ctx.attr.block[LedareBlockInfo]
-    layout = ctx.attr.layout[LedareLayoutInfo]
-    pdk = layout_process(ctx.label, info, layout)
+    planned = _planned_of(ctx)
 
     # A block without a spec declares no DC state or activity and has no
     # requirements: its pool plans nothing. A spec of data's hooks' file is
@@ -960,32 +1079,28 @@ def _layout_pool(ctx, schedule, answers_flag):
         ctx,
         runner = ctx.attr._planner[DefaultInfo].files_to_run,
         args = [
-            "--pdk=" + pdk,
-            "--block=" + info.block,
-        ],
+            "--pdk=" + planned.pdk,
+            "--block=" + planned.block,
+        ] + planned.args,
         # The PDK's files and the block's, and the PDK's electromigration
         # limits filled from Ledare's estimates, as the block takes those
         # that the planning reads, a column of the limits above the PDK's
         # hottest, which changes which temperatures they cover
         # (ledare/pdk/answers.bzl).
-        files = signoff_pdk_files(ctx) + signoff_block_files(info, layout, pdk) + [
+        files = signoff_pdk_files(ctx) + planned.files + [
             (answers_flag, ctx.file.answers),
         ],
         schedule = schedule,
     )
 
-# What both pools that a check of a layout plans have (`_layout_pool`).
-_LAYOUT_POOL_ATTRS = dict(POOL_ATTRS, **dict(SIGNOFF_PDK_ATTRS, **{
+# What both pools that a check of a layout plans have (`_layout_pool`): a
+# block's, or a test's fixture's (`_PLANNED_ATTRS`).
+_LAYOUT_POOL_ATTRS = dict(POOL_ATTRS, **dict(SIGNOFF_PDK_ATTRS, **dict(_PLANNED_ATTRS, **{
     # The PDK's answers file of the pool's programs, the block's own,
     # compiled from what it takes of the estimates that the planning reads
-    # (`_planned_answers` in ledare/ledare.bzl).
+    # (`_planned_answers` in ledare/ledare.bzl); a fixture's, the PDK's.
     "answers": attr.label(mandatory = True, allow_single_file = [".binpb"]),
-    # The block's `name` (`name_library` for an unfinished block, or for one
-    # without a spec), whose LedareBlockInfo says what to plan.
-    "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
-    # The block's `name_<pdk>_layout`.
-    "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
-}))
+})))
 
 # The simulations of the electromigration test of `block`'s `layout`: the
 # devices' currents at each DC state and over each activity's period that

@@ -9,8 +9,8 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_target_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
-load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
+load("//ledare/signoff:fixture_pools.bzl", "signoff_fixture_recordings", "signoff_pool_inputs")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
@@ -243,11 +243,12 @@ py_library(
     name = "resistor_currents_fixtures_library",
     testonly = True,
     srcs = ["resistor_currents_fixtures.py"],
-    # The readings that the generator simulated in its process, recorded
+    # The readings that the fixtures' pools simulated, recorded
     # (recordings.py), which it reads in their place.
     data = glob(["testdata/*.readings.txtpb"]),
     visibility = ["//visibility:private"],
     deps = [
+        "//ledare/signoff:pool_inputs",
         "//ledare/signoff:recordings",
         ":preferred_resistor_currents_program",
         ":resistor_currents_program",
@@ -255,8 +256,7 @@ py_library(
         "//ledare:units_py_pb2",
         "//ledare/pdk",
         # gf180mcuD's descriptor, not its models, as the generator
-        # simulates nothing: record_readings and the recordings test,
-        # which simulate through this module, carry the models.
+        # simulates nothing: the fixtures' pools simulate (fixture_pools.bzl).
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:pdk_py_pb2",
@@ -274,53 +274,25 @@ py_library(
     ],
 )
 
-# The recordings of the readings that the generator simulated in its
-# process, written by hand, on x86 (record_readings.py).
-py_binary(
-    name = "record_readings",
-    testonly = True,
-    args = [
-        "--module=ledare.signoff.resistor_currents.resistor_currents_fixtures",
-        "--package=ledare/signoff/resistor_currents",
-    ],
-    env = SINGLE_CPU_ENV,
-    main_module = "ledare.signoff.record_readings",
-    python_version = PYTHON_VERSION,
-    tags = ["manual"],
-    visibility = ["//visibility:private"],
-    deps = [
-        ":resistor_currents_fixtures_library",
-        "//ledare/signoff:record_readings",
-        # gf180mcuD's models, which it simulates with, as the fixtures
-        # library carries its descriptor alone.
-        "//ledare/pdk:gf180mcuD",
-    ],
+# The generator of what the simulated fixtures' pools are planned of
+# (pool_inputs.py); their pools, by the pool rules that a block's are, and
+# their readings; their recorder, run by hand on x86; and the test that holds
+# each recording to them (fixture_pools.bzl).
+signoff_pool_inputs(
+    library = ":resistor_currents_fixtures_library",
+    deps = ["//ledare/pdk:gf180mcuD_descriptor"],
 )
 
-# Each recording held to its simulation, run again (recordings_held.py):
-# byte for byte on x86, where they were recorded, within its tolerance
-# elsewhere.
-py_test(
-    name = "resistor_currents_recordings_test",
-    # Medium, as four times its time passes small's 60 s
-    # (decisions/netlists_and_simulation.md, "Test sizes"): 7.5 s and 21.5 s
-    # on Apple silicon; on x86, 1.5 to 2.5 s at 7 jobs beside a few tests.
-    # It simulates in its process.
-    size = "medium",
-    args = [
-        "--module=ledare.signoff.resistor_currents.resistor_currents_fixtures",
-        "--package=ledare/signoff/resistor_currents",
-    ],
-    env = SINGLE_CPU_ENV,
-    main_module = "ledare.signoff.recordings_held",
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":resistor_currents_fixtures_library",
-        "//ledare/signoff:recordings_held",
-        # gf180mcuD's models, which it simulates with, as the fixtures
-        # library carries its descriptor alone.
-        "//ledare/pdk:gf180mcuD",
-    ],
+signoff_fixture_recordings(
+    block = "//t",
+    cases = {
+        "simulated": {
+            "pdks": ["gf180mcuD"],
+            "spec": "inverter_biased",
+        },
+    },
+    check = "resistor_currents",
+    module = "ledare.signoff.resistor_currents.resistor_currents_fixtures",
 )
 
 # The fixtures, each on gf180mcuD, as resistor_currents_test.py measured

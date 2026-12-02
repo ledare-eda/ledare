@@ -2048,25 +2048,40 @@ py_proto_library(
     deps = [":report_golden_proto"],
 )
 
-# The readings that the pool checks' fixtures' generators simulated in their
-# process, recorded, which they read in their place (recordings.py); their
-# recorder, which each generator's package runs by hand
-# (record_readings.py); and the holding of each recording to its
-# simulation, run again, which each package's recordings test runs
-# (recordings_held.py).
+# The readings of the pool checks' fixtures that their pools' targets
+# simulated (fixture_pools.bzl), recorded, which their generators read in
+# their place (recordings.py); their recorder, which each generator's
+# package runs by hand (record_readings.py); and the holding of each
+# recording to its pools' readings, which each package's recordings test
+# runs (recordings_held.py).
 py_library(
     name = "recordings",
     testonly = True,
     srcs = ["recordings.py"],
     deps = [
-        ":local_pool",
+        ":readings_py_pb2",
         "//ledare:runfiles",
-        "//ledare/pdk",
-        "//ledare/spec",
+        "//ledare/signoff/hot_carriers:channel_readings_py_pb2",
         "//third_party/python:protobuf",
         "@pypi//numpy",
         "@pypi//scipy",
         "@rules_python//python/runfiles",
+    ],
+)
+
+# What a sign-off check's test fixture's pools are planned of, which its
+# package's generator writes as a build's action, of the cases of its
+# module's `POOLS` (pool_inputs.py, fixture_pools.bzl).
+py_library(
+    name = "pool_inputs",
+    testonly = True,
+    srcs = ["pool_inputs.py"],
+    deps = [
+        "//ledare:taken_estimates",
+        "//ledare/pdk",
+        "//ledare/spec",
+        "//ledare/spec:data_spec",
+        "//ledare/spec:data_spec_py_pb2",
     ],
 )
 
