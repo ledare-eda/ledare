@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:internal"],
+)
+
+exports_files(["stale_results.bzl"])
+
+rust_library(
+    name = "stale_results",
+    srcs = [
+        "lib.rs",
+        "tests.rs",
+    ],
+    edition = RUST_EDITION,
+)
+
+rust_test(
+    name = "stale_results_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":stale_results",
+    edition = RUST_EDITION,
+)
+
+rust_binary(
+    name = "remove_stale",
+    srcs = ["main.rs"],
+    edition = RUST_EDITION,
+    deps = [":stale_results"],
+)
+
+license_check(name = "license_query")

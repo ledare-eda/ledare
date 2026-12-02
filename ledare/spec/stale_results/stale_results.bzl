@@ -1,0 +1,135 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""A workaround: removes stale results from the pools' results' directories.
+
+The bug is Bazel's. A pool fills each stage's `results_<n>` and
+`mismatch_results_<n>` with `ctx.actions.map_directory`
+(ledare/spec/simulation.bzl, `solved`), one solver action a request, each of
+which owns one file, named as its request. Bazel deletes only an action's
+own outputs before it runs it, so when the requests change, the results of
+the old ones stay on disk until `bazel clean`. Sandboxed readers never see
+them, as Bazel's record of the directory is right; `du`, the disk and any
+reader outside a sandbox do. One downstream output base reached 186 GB in a
+day. It reproduces without Ledare on Bazel 9.3.3, 10.0.0rc4 and Bazel's main
+branch of 2026-12-02, and with the built-in rules (a `cc_library` over a
+directory of sources keeps stale `.o` files). Reported as
+https://github.com/bazelbuild/bazel/issues/33084.
+
+The workaround: an action per results' directory, `LedareRemoveStaleResults`,
+runs `remove_stale` (lib.rs), which removes each file of the directory that no
+current request names. It reads the requests, not the results, so it waits
+for no solver action and runs where one fails, and it adds no input to any
+solver action, so no solver action's key changes and no simulation of an
+unchanged request runs again. Its stamp is an input of every
+action of the pool that reads the stage's results or plans after them (each
+later planning round and the runner's advances), which don't read it, so
+that none of them, run outside a sandbox, finds a result that the action is
+removing; every reader outside the pool reads the last round's plan.
+
+What it doesn't do:
+
+- It runs where Bazel's action cache doesn't hold its stamp: where the
+  stage's requests change, or its stamp is gone. So stale results that a
+  build which never reached it left (one interrupted, or failed before it
+  ran, without `--keep_going`) stay until the stage's requests next change.
+- A reader outside a sandbox that took a result from an earlier stage's
+  directory, where a stale copy of it stood, reads the current one after
+  the removal, which a different kernel may have written other bytes of,
+  and the runner's advance, so reading, can plan other requests, which a
+  later stage then simulates; sandboxed readers read only the current ones,
+  before and after.
+- It leaves the directories of stages that a pool no longer has.
+- It runs on this machine, outside the sandbox, in an execution group of
+  this machine's platform, so a build whose strategies allow neither
+  (`--spawn_strategy=sandboxed`, or remote alone) fails to run it;
+  `--strategy=LedareRemoveStaleResults=local` lets it run.
+- An execution group names its platform by constraints, of the host's
+  operating system and CPU, so where a registered execution platform has
+  those too and comes before the host, as remote workers of this machine's
+  kind, the program is built for that platform, even where the workers'
+  platform has constraints of its own besides. Such a configuration needs a
+  toolchain for that platform whose programs run on this machine too; one
+  whose programs don't (as one that links Rust's runtime dynamically)
+  breaks the action. Registering the host's platform before the workers'
+  gives the action the host, and can change the platform that Bazel
+  selects for other execution groups, the pool's and the build's, and with
+  it their toolchains and the execution properties that they inherit,
+  though they may still run remotely where their strategies allow it.
+- It removes nothing from a directory that resolves outside `bazel-out`,
+  through a symlink of its own or of a directory between them; nothing in
+  a build replaces a directory there while it runs, which it doesn't guard
+  against.
+- What it can't remove it leaves, and says so; it fails the build only
+  where it can't write its stamp.
+
+To remove it once Bazel deletes a `map_directory` output directory's
+entries that no expanded action declares (the issue above), and the pinned
+Bazel (.bazelversion) has the fix: delete this package, the lines of
+ledare/spec/simulation.bzl that name `stale_results` or `STALE_RESULTS`
+(and `+ stale_results` in the runner's advance), and the decision entry
+that names this package (docs/internal/decisions/netlists_and_simulation.md).
+"""
+
+load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
+
+# Only the pools' rules use it, so that nothing else comes to depend on it.
+visibility(["//ledare/spec"])
+
+# The execution group of a pool's rule that the action runs in, as
+# `exec_groups = STALE_RESULTS_EXEC_GROUPS`: this machine's, where it runs,
+# so that the program is built for it where the pool's other actions run
+# elsewhere, as on remote workers of another platform.
+STALE_RESULTS_EXEC_GROUPS = {
+    "stale_results": exec_group(exec_compatible_with = HOST_CONSTRAINTS),
+}
+
+# The attribute of a pool's rule that names the program, built for the
+# execution group's platform, as `"_stale_results": STALE_RESULTS_ATTR`.
+STALE_RESULTS_ATTR = attr.label(
+    default = "//ledare/spec/stale_results:remove_stale",
+    executable = True,
+    cfg = config.exec("stale_results"),
+)
+
+def stale_results_removed(ctx, requests, results):
+    """Removes from each results' directory what no current request names.
+
+    Each action runs outside the sandbox, as it writes a directory that it
+    doesn't own, on this machine, and is never cached remotely or on disk,
+    so that no cache's stamp stands in for it.
+
+    Args:
+      ctx: The pool's rule's context, with `_stale_results`
+        (`STALE_RESULTS_ATTR`).
+      requests: The directories of a stage's requests, each the one whose
+        names the results of the same place in `results` take.
+      results: The stage's results' directories.
+
+    Returns:
+      The actions' stamps, for the inputs of the actions of the pool that
+      read the results or plan after them, which don't read them, so that
+      where those run in a sandbox their outputs, and their readers' keys,
+      stay as they were.
+    """
+    if len(requests) != len(results):
+        fail("%s: %d directories of requests for %d of results" % (ctx.label, len(requests), len(results)))
+    stamps = []
+    for named, result in zip(requests, results):
+        stamp = ctx.actions.declare_file(ctx.label.name + "/" + result.basename + ".stale_removed")
+        names = ctx.actions.args()
+        names.add_all([named])
+        names.set_param_file_format("multiline")
+        names.use_param_file("%s", use_always = True)
+        ctx.actions.run(
+            executable = ctx.attr._stale_results[DefaultInfo].files_to_run,
+            arguments = [ctx.actions.args().add(result.path).add(stamp.path), names],
+            inputs = [named],
+            outputs = [stamp],
+            execution_requirements = {"no-cache": "1", "no-remote": "1", "no-sandbox": "1"},
+            exec_group = "stale_results",
+            mnemonic = "LedareRemoveStaleResults",
+            progress_message = "Removing stale results of %{label}: " + result.basename,
+        )
+        stamps.append(stamp)
+    return stamps
