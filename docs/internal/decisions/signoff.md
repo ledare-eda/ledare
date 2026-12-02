@@ -836,23 +836,22 @@ while keeping the open handle so no named file remains on disk outside that
 short create-to-unlink window to collide with an output or need cleanup on exit,
 and the OS reclaims the inode when the last handle closes. Only a kill inside
 that window, or an unlink that fails, which fails the action, can leave an empty
-named file. Each check's file is
-assembled at the end using each spool's tracked byte length and positional reads
-(`FileExt::read_at`, with a per-copy offset so shared pieces can be copied
-repeatedly or concurrently without sharing a cursor) through a bounded 64 KiB
-buffer. A spool I/O error fails the action as a fault of the machine
-(`Fault::Io`, like `Unread::Io`) so Bazel caches nothing of it; the outputs'
-directory must therefore be writable, which Bazel and `local_pool.py` provide.
-On the largest pools in this repository (StrongARM and double tail on
-`gf180mcuD`, 450 electromigration pool entries and 450 channel pool entries,
-623.8 MB across nine files), peak RSS fell from 260,780 kB to 13,204 kB on
-StrongARM and from 260,360 kB to 12,892 kB on double tail with byte-identical
-outputs. *Rejected:* keeping every sequence's encoded records in memory (memory
-grew with the pool's entries, reaching ~260 MB in this repository and 52 GB on a
-downstream block, out-of-memorying a 48 GB machine); spooling in the system
-temporary directory (`TMPDIR` / `/tmp`, which is memory-backed tmpfs on some
-machines and would defeat the fix); named spool files removed on `Drop` (a
-permission change or matching output path could leave stale files behind,
+named file. Each check's file is assembled at the end using each spool's tracked
+byte length and positional reads (`FileExt::read_at`, with a per-copy offset so
+shared pieces can be copied repeatedly or concurrently without sharing a cursor)
+through a bounded 64 KiB buffer. A spool I/O error fails the action as a fault
+of the machine (`Fault::Io`, like `Unread::Io`) so Bazel caches nothing of it;
+the outputs' directory must therefore be writable, which Bazel and
+`local_pool.py` provide. On the largest pools in this repository (StrongARM and
+double tail on `gf180mcuD`, 450 electromigration pool entries and 450 channel
+pool entries, 623.8 MB across nine files), peak RSS fell from 260,780 kB to
+13,204 kB on StrongARM and from 260,360 kB to 12,892 kB on double tail with
+byte-identical outputs. *Rejected:* keeping every sequence's encoded records in
+memory (memory grew with the pool's entries, reaching ~260 MB in this repository
+and 52 GB on a downstream block, out-of-memorying a 48 GB machine); spooling in
+the system temporary directory (`TMPDIR` / `/tmp`, which is memory-backed tmpfs
+on some machines and would defeat the fix); named spool files removed on `Drop`
+(a permission change or matching output path could leave stale files behind,
 truncate a live spool, or unlink a requested output); a second pass over the
 simulation results (decodes and extracts every transient raw plot twice,
 doubling I/O and CPU on large pools while still needing a length pass for
