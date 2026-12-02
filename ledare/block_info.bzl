@@ -243,9 +243,10 @@ its repository's name included, as `str` of a Label gives it, e.g.
 "@@//scratch/sweeps/inverter:widths"; "" for every other block and
 variant. Only `ledare_sweep` sets it, through a private constructor of
 ledare.bzl, and every edge that builds a block on another checks it: such a
-variant is a child only of a variant of the same sweep, no variant's block,
-and in no block's code (decisions/blocks.md, "A sweep's variant is placed
-only by its own sweep's variants, ...").""",
+variant is a child only of a variant of the same sweep and no variant's block.
+Every target of it is `testonly`, which Bazel refuses to every target that
+isn't, a block's code among them (decisions/blocks.md, "A sweep's targets are
+`testonly`, ...").""",
         "symmetry_simulations": """The symmetry test's schedule, a struct of
 `stages` as `simulations`, Ledare's own.""",
         "transient_figures_files": """Dict from process to the extracted binary

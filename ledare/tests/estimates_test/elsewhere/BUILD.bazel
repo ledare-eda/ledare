@@ -8,8 +8,8 @@ load("//LICENSES:lint.bzl", "license_check")
 
 # A sweep of the name of ../'s `parent_swept`, in another package, whose
 # parent places that sweep's child variant: refused, naming that sweep, as
-# its label is its own package's (decisions/blocks.md, "A sweep's variant is
-# placed only by its own sweep's variants, ...").
+# its label is its own package's (decisions/blocks.md, "A sweep's targets
+# are `testonly`, ...").
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
     default_testonly = True,

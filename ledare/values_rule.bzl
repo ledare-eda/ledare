@@ -4,8 +4,8 @@
 """The rule that writes one process's file of a block's or a variant's values,
 which `ledare_values` (values.bzl) declares, and which ledare.bzl declares
 again, private, for a sweep's variants (`_sweep_values`), which may set any
-field of the block's parameters (decisions/blocks.md, "A sweep's variant is
-placed only by its own sweep's variants, ..."). In a file of its own, which
+field of the block's parameters (decisions/blocks.md, "A sweep's targets are
+`testonly`, ..."). In a file of its own, which
 only Ledare's packages load, so that no other package can declare that rule,
 as values.bzl, which any package loads, can't hold what ledare.bzl reads of it
 privately."""

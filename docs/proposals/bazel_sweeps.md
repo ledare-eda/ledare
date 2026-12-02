@@ -68,11 +68,12 @@ is left; the reader keeps Bazel's reason for an entry that it stopped without a
 failure, as `SKIPPED`, keys each cause by its event's kind, label and
 configuration, and names a report that built but that it can't read, as a remote
 cache's `bytestream://` one; `sweep` is on a rule of its own, `_sweep_block`, as
-`rules_for_tests` gives `_block` to every package; a block's code is checked by
+`rules_for_tests` gives `_block` to every package; a block's code was checked by
 an aspect of its own, `_swept`, through every attribute that forwards a
 dependency, a filegroup's `srcs` and a genrule's `tools` among them, apart from
-`_depended_on`, whose gathering stays as it was; `generator_file`'s children and
-`ledare_values`' block are checked too; the constructor inherits
+`_depended_on`, whose gathering stays as it was, until step 1's first part made
+every target of a sweep's `testonly` in its place; `generator_file`'s children
+and `ledare_values`' block are checked too; the constructor inherits
 `ledare_variant`'s attributes, which `ledare_sweep` states each of; the edges
 are refused by the rules that the macros use, made manual, as a refused
 `ledare_block` would fail `bazel build //...`; and the forgeries that fail when
@@ -446,12 +447,15 @@ that made it, which does three things, wherever the package is:
     guard in `_block` alone. Its `name_measurement_types` depends on the base's
     measurement types' library, the block's own code, which carries no
     LedareBlockInfo;
-  - **library dependencies:** no block's code depends on a sweep's variant,
-    through `deps` or `data`, at any depth: `_block`'s `deps` takes the
-    `_depended_on` aspect, which already gathers the LedareBlockInfo of every
-    block that a block's code depends on for its children and matching tests
-    (:3027-3057), and which then carries `sweep` too, so that `_block` refuses
-    one, and anything that depends on the block fails with it.
+  - **every other dependency:** every target that the sweep declares is
+    `testonly`, so Bazel refuses it to every target that isn't, through any
+    attribute at any depth: a block's code, its verification, a variant's
+    parameters and values' files, and a file that a rule generates of a sweep's.
+    `ledare_block` and `ledare_variant` take no `testonly`. The checks above are
+    of the edges between sweeps, whose `testonly` targets may depend on each
+    other. An aspect that followed a block's inputs, `_swept`, did this at steps
+    0 and 1 until four reviews kept finding inputs that it didn't follow
+    (decisions/blocks.md, "A sweep's targets are `testonly`, ...").
 
   Visibility isn't the guard: the review aliased a sweep's private library in
   its own package, made the alias public and built a public variant on it. The
@@ -493,11 +497,12 @@ refused, all of which the edge toy shows:
 | A `ledare_sweep` whose variant names another sweep's variant as a child | that variant is this sweep's, so the child is refused at analysis |
 
 What a rule of the user's can still do is drop the provider rather than forge
-it: forward a variant's code, its PyInfo alone, under an attribute that
-`_depended_on` doesn't follow. That carries no LedareBlockInfo, so the target
-can be no child and no base, and the code that it carries is the block's own,
-which a variant forwards unchanged (`_forwarded`, :2266-2299): what it hides is
-a build dependency on the sweep's package, not a variant's parameters.
+it: forward a variant's code, its PyInfo alone. That carries no LedareBlockInfo,
+so the target can be no child and no base, and the code that it carries is the
+block's own, which a variant forwards unchanged (`_forwarded`, :2266-2299); and
+the rule's target, which depends on a sweep's, must be `testonly` too, so no
+block or variant can depend on it. Membership is what the checks between sweeps
+read; a target of no sweep's can't depend on a sweep's target at all.
 
 What one variant runs, measured on the inverter on gf180mcuD (170 actions, 9.7 s
 of action time): 80 `LedareSimulate`, 18 `LedareMeasurementCalls`, 13
@@ -1274,7 +1279,9 @@ oracle, with a negative check on a modified copy of its input.
      `name_<pdk>_requirements` and `name_<pdk>_parameters_file_binary`, as the
      review built `_parameters` past a guard in `_block` alone; and a block's
      library dependency, directly, through an alias, through another library and
-     as `data`;
+     as `data`, which Bazel refuses since step 1's first part, as every target
+     of a sweep's is `testonly`, the provider's checks then of `testonly`
+     fixtures, as another sweep's targets would be;
    - forged membership, each refused: `ledare_variant(sweep = ...)`, the
      review's, when the file loads; the constructor loaded; a rule of the user's
      that loads block_info.bzl; two sweeps of one name in a package;
@@ -1570,7 +1577,9 @@ Each in the step that makes it untrue:
   variants, checked on its provider at each edge, and that `ledare_sweep` alone
   makes a variant a sweep's, with the alias that visibility didn't stop and the
   public `sweep` argument that a consumer could claim as the rejected
-  alternatives.
+  alternatives; rewritten at step 1's first part, "A sweep's targets are
+  `testonly`, ...", the provider's checks then those of the edges between
+  sweeps, and the aspect that followed a block's inputs rejected.
 - [blocks.md](../internal/decisions/blocks.md), at step 2, as the lead's
   decision 5 makes a variant state its block's schedule: "A variant is made from
   its block's target: ..." (:847), whose "Its simulations' schedule, which is in

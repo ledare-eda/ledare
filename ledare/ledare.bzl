@@ -2699,7 +2699,7 @@ def _swept_base(target, base):
     and `_variant_block`, which the rules of its parameters and requirements
     call, so that no target of the variant, built directly, reaches a
     sweep's variant around the check (decisions/blocks.md, "A sweep's
-    variant is placed only by its own sweep's variants, ...").
+    targets are `testonly`, ...").
 
     Args:
       target: What the error names, the variant or its target.
@@ -2819,11 +2819,11 @@ def _block_impl(ctx):
     base = code[LedareBlockInfo] if LedareBlockInfo in code else None
 
     # A sweep's variant is placed only by its own sweep's variants: as no
-    # variant's block and as no other's child, which a sweep's variant,
-    # `testonly` as what it is placed by, would otherwise reach; every other
-    # target that isn't `testonly`, a block's code and its verification
-    # among them, Bazel refuses it (decisions/blocks.md, "A sweep's targets
-    # are `testonly`, ...").
+    # variant's block and as no other's child, which another sweep's
+    # variant, `testonly` as it is, could otherwise be; every target that
+    # isn't `testonly`, a block's code and its verification among them,
+    # Bazel refuses it (decisions/blocks.md, "A sweep's targets are
+    # `testonly`, ...").
     if base:
         _swept_base(ctx.attr.block, base)
     _swept_children(ctx.attr.block, ctx.attr.children, sweep)
@@ -3292,8 +3292,8 @@ _block = rule(
 # the `ledare_sweep` that made it, `sweep`, which its LedareBlockInfo
 # carries. A rule of its own, so that `_block`, which `rules_for_tests`
 # gives Ledare's tests, takes no `sweep`, and only ledare.bzl's own code
-# makes a variant a sweep's (decisions/blocks.md, "A sweep's variant is
-# placed only by its own sweep's variants, ...").
+# makes a variant a sweep's (decisions/blocks.md, "A sweep's targets are
+# `testonly`, ...").
 _sweep_block = rule(
     implementation = _block_impl,
     attrs = dict(_BLOCK_ATTRS, **{
@@ -5932,9 +5932,10 @@ default, for the block's.""",
 # A variant that a sweep made: `ledare_variant`'s implementation, given the
 # label of the `ledare_sweep` that makes it, `sweep`. Private to ledare.bzl, so
 # that `ledare_sweep` alone makes a variant a sweep's, with its own label
-# (decisions/blocks.md, "A sweep's variant is placed only by its own sweep's
-# variants, ..."). It inherits `ledare_variant`'s attributes, whose defaults
-# are then None, so `ledare_sweep` states each.
+# (decisions/blocks.md, "A sweep's targets are `testonly`, ..."), which every
+# target of it then is (`ledare_variant`'s implementation, `testonly`). It
+# inherits `ledare_variant`'s attributes, whose defaults are then None, so
+# `ledare_sweep` states each.
 _sweep_variant = macro(
     doc = """A variant that a sweep made, as `ledare_variant` makes one, whose
 `name` carries the sweep's label in its LedareBlockInfo (`_sweep_block`) and
@@ -6812,11 +6813,14 @@ Creates, every target named `name` or `name_...`:
   of Ledare's estimates, with the sweep's own over them (`exceptions`), and
   the block's figures for its devices' transients (`ledare_variant`'s
   `inherit_estimates`), and runs the sweep's `verification`, or the
-  block's. Its LedareBlockInfo carries the sweep's label, so that it is a
-  child of no other sweep's variant, no variant's block and in no block's
-  code, which every rule that builds a block on another refuses, naming the
-  variant and the sweep; its tests are tagged `manual`, so that no wildcard
-  runs them, and it declares no suite of a check.
+  block's. Every target that the sweep declares is `testonly`, so that
+  Bazel refuses it to every target that isn't, every block's and every
+  variant's that no sweep made, through any attribute; and its
+  LedareBlockInfo carries the sweep's label, so that it is a child of no
+  other sweep's variant and no variant's block, which every rule that
+  builds a block on another refuses, naming the variant and the sweep; its
+  tests are tagged `manual`, so that no wildcard runs them, and it declares
+  no suite of a check.
 * `name_<variant>_child_<field>-`, for a variant that changes the fields of
   a child that `children` names, a variant of that child at them, from
   `name_values_<variant>_child_<field>-`, which the variant places in that

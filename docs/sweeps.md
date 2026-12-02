@@ -737,15 +737,20 @@ Spec errors:
   base, schematic: test_area: blocks/inverter/inverter.spec:74:31: inverter_319030bd2adb has no layout generator, so its spec can't measure its layout
 ```
 
-A sweep's variant is for exploring, not for use: no block may name it as a
-child, no variant may be of it, and no block's code may depend on it, through an
-alias, a library, its data, a filegroup or a genrule's tools too, which the
-build refuses, naming the sweep; a child variant that a sweep made is placed by
-that sweep's own variants alone, never by another sweep's, though it be of the
-same name in another package. Its tests are tagged `manual`, so that
-`bazel test //...` runs none of them; each runs by its label. To keep a variant,
-declare it with `ledare_variant` (see "Variants" in
-[writing_a_block.md](writing_a_block.md#variants)), or adopt it
+A sweep's variant is for exploring, not for use: every target that a sweep
+declares is `testonly`, so no block, no variant and no target of theirs may
+depend on it, through any attribute, its code, its verification, its parameters
+or a file that a rule generates from a sweep's, which Bazel refuses, naming the
+first target that isn't `testonly`. Between sweeps, no sweep's variant may name
+another sweep's as a child, and no variant may be of a sweep's, which the build
+refuses, naming the sweep; a child variant that a sweep made is placed by that
+sweep's own variants alone, never by another sweep's, though it be of the same
+name in another package. A variant's name may not give one of the sweep's
+targets the name of another, as `x_facts` beside `x` would, whose
+`<name>_x_facts` it declares, which the sweep refuses when its BUILD file loads.
+Its tests are tagged `manual`, so that `bazel test //...` runs none of them;
+each runs by its label. To keep a variant, declare it with `ledare_variant` (see
+"Variants" in [writing_a_block.md](writing_a_block.md#variants)), or adopt it
 ([Adopting a variant](#adopting-a-variant)).
 
 What the binary does that a sweep of Bazel targets doesn't yet: `tests`.
