@@ -7,14 +7,13 @@ signed off and extracted it: in the filled GDS, flattened, each placement's
 box holds rc's whole fill, as rc's own filled GDS holds it, where the
 placement stands it, less the squares that the fill's report counts, none
 of those that it keeps within the generator's distance of the parent's
-metal: both give way to the ports' tracks, on m4 on sky130A and on m5 on
-gf180mcuD, whose m4 is rc's bottom plate's metal, and X1, which t's wire on
+metal: both give way to the ports' tracks on m4, and X1, which t's wire on
 m5 crosses to reach X1's pin of b, more on m5; the sign-off report lists
 both; and the extracted netlist holds the wire on t. And that each square
 left out has to be: on gf180mcuD, one put back beside t's wire, the metal
-of the pin labelled t, nearer than DM5.3's 2 um and no nearer the ports'
-tracks, breaks DRC; on each process, one put back on t's wire is refused by
-the extraction, which would else join it to t.
+of the pin labelled t, nearer than DM5.3's 2 um and no nearer the parent's
+other metal on m5, breaks DRC; on each process, one put back on t's wire is
+refused by the extraction, which would else join it to t.
 
 Usage: crossed_test.py --pdk=<pdk> --magic=<rlocation> --gds=<rlocation>
     --block_gds=<rlocation> --fill_removed=<rlocation> --signoff=<rlocation>
@@ -449,14 +448,13 @@ class CrossedTest(unittest.TestCase):
         self.assertNotEqual(first.fill_cell, second.fill_cell)
         counts = {layer.layer: layer.polygons for layer in first.removed}
         others = {layer.layer: layer.polygons for layer in second.removed}
-        # X2 gives way to the ports' tracks alone, on m4 on sky130A and on
-        # m5 on gf180mcuD; X1 to t's wire on m5 too, which takes more of its
-        # fill on m5.
+        # X2 gives way to the ports' tracks on m4 alone; X1 to t's wire on m5
+        # too, which takes more of its fill on m5.
         self.assertGreater(counts.get(_METAL, 0), others.get(_METAL, 0), counts)
         if self.pdk.name == "gf180mcuD":
-            # Each square that X1 leaves out is one that the parent's metal
-            # on m5, t's wire and the ports' tracks, or on m4 would stand on,
-            # or within DM.3's space of.
+            # Each square that X1 leaves out on m5 is one that the parent's
+            # metal would stand on, or within DM.3's space of: t's wire on m5
+            # and the ports' tracks on m4 below it.
             beside = self.placed.wire(self.drawn) + self.placed.wire(
                 _drawn_layer(self.pdk, "m4")
             )
@@ -581,15 +579,16 @@ class CrossedTest(unittest.TestCase):
     def test_a_square_put_back_beside_the_wire_breaks_dm5_3(self) -> None:
         if self.pdk.name != "gf180mcuD":
             self.skipTest("DM5.3 is gf180mcuD's")
-        # Beside t's crossing of X1, and no nearer the ports' tracks on m5
-        # than DM5.3 asks, so that the one break is the crossing's.
+        # Beside t's crossing of X1, and no nearer the parent's other metal
+        # on m5, where it has any, than DM5.3 asks, so that the one break is
+        # the crossing's.
         wire = self.placed.net(self.drawn, _label_layer(self.pdk), "t")
         others = [w for w in self.placed.wire(self.drawn) if w not in wire]
         beside = [
             own
             for own, placed in self.placed.left_out(self.fill).items()
             if 0 < min(_gap(placed, w) for w in wire) < _DM3_NM
-            and min(_gap(placed, w) for w in others) >= _DM3_NM
+            and min((_gap(placed, w) for w in others), default=_DM3_NM) >= _DM3_NM
         ]
         self.assertTrue(beside, "no square that X1 leaves out is beside t's wire")
         directory = self.outputs / "beside"
