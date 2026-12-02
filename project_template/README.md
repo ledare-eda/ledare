@@ -12,10 +12,10 @@ Use these files to get started with
   (`xcode-select --install`) for the system SDK.
 - Git on your `PATH`.
 - [Bazelisk](https://github.com/bazelbuild/bazelisk), available as `bazel` in
-  your terminal. On macOS, run `brew install bazelisk`. On Linux, download the
+  your terminal. Install it with `brew install bazelisk` on macOS, or download a
   binary from the
   [Bazelisk releases](https://github.com/bazelbuild/bazelisk/releases) page and
-  place it as an executable file named `bazel` on your `PATH`.
+  put it on your `PATH` as an executable named `bazel`.
 - An agentic coding tool, such as Claude Code, Antigravity, Codex, or T3 Chat.
   This is not required by Ledare, but is used in this guide.
 
