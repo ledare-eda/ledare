@@ -7,7 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 
 The API examples in this earlier proposal predate the explicit `Plan` and
 `Stack` migration; commit 6e86266a7 deleted that API and the rows engine, and
-[groups.md](../groups.md) has the composition design that it implemented.
+[groups.md](groups.md) has the composition design that it implemented.
 
 **Status: complete.** All numbered steps (1–6) are implemented, with the SKY130
 resistor-load preamplifier in commit 34828c7b3 completing step 6 (see
@@ -1726,7 +1726,7 @@ renders with the statement and its `source`), so that the port stays mechanical.
 OTA, a double-tail comparator, a mirror bank, and OTA and StrongARM variants.
 What their layouts need decides which options come after the first two.
 
-**Groups of rows.** [groups.md](../groups.md) proposes a unit above the row, a
+**Groups of rows.** [groups.md](groups.md) proposes a unit above the row, a
 group of rows to which guard rings, wells as wide as their rows, dummies and
 named patterns attach, starting with rows written in Python as a partial plan,
 which the generator completes (the completion of partial plans above).

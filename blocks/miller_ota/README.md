@@ -2299,11 +2299,10 @@ row ends' 34.6 and 51.4 µm. On sky130A the height is then CC's over RZ (27.6
 µm), unless CC is made flatter, as the row ends needed; on gf180mcuD the area
 would shrink about as the row ends' does, 13 %.
 
-Three things the block showed that the original step 5 design's global-axis
-routing rule (rule 7) did not cover. The current
-[groups proposal](../../docs/proposals/groups.md) addresses them through local
-stacks, explicit accesses and attachment demands; these remain requirements for
-its physical implementation:
+The block exposed three gaps in the original step 5 design's global-axis routing
+rule (rule 7). The groups proposal addressed them through local stacks, explicit
+accesses and attachment demands.
+[Archived groups proposal](../../docs/proposals/done/groups.md)
 
 - **The first stage's output is a twin with a terminal off the axis.** `y` is
   lost in the mirrored rows (the mirror's gates map `x` to itself and its drains

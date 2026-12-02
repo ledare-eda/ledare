@@ -29,10 +29,10 @@ diagrams state shields and spacings as techniques, which `finish` checks in the
 drawn cell ([stick_format.md](../stick_format.md#other-statements)). Step 5
 remains a proposal. These statements extended a stack's local routing in the
 `Plan`/`Stack` model, rather than the former flat `RowsPlan` or
-`Layout.plan_rows` API (see [groups.md](groups.md)). Structural correspondence
-(`Symmetric`, `Mirrored`), electrical equality (`ParasiticSymmetry` and matching
-requirements), and these coupling classifications are independent. None cancels
-another's requirements.
+`Layout.plan_rows` API (see [groups.md](done/groups.md)). Structural
+correspondence (`Symmetric`, `Mirrored`), electrical equality
+(`ParasiticSymmetry` and matching requirements), and these coupling
+classifications are independent. None cancels another's requirements.
 
 Step 3's evidence gate was met by the mirror bank's measured
 [spacing-versus-shield trade-off](#column-spacing-evidence), reproduced through
@@ -51,10 +51,10 @@ that the stress-test findings hit most often, "Aggressors and sensitive nets
 that the engine isn't told" (7 findings: commit 09d0bf6fe, commit e50b94e83,
 commit 7d00ab13a, Commit 7d00ab13a, commit 7d00ab13a, and the StrongARM's commit
 09d0bf6fe, which came after that count), and which
-[matching.md](done/matching.md) and [groups.md](groups.md) leave to a proposal
-of its own: how a block says which of its nets must stay quiet and which switch,
-how the rows keep the two apart or put a grounded wire between them, and how
-each is checked and measured. It builds on the plan of
+[matching.md](done/matching.md) and [groups.md](done/groups.md) leave to a
+proposal of its own: how a block says which of its nets must stay quiet and
+which switch, how the rows keep the two apart or put a grounded wire between
+them, and how each is checked and measured. It builds on the plan of
 [rows_scaffolding.md](done/rows_scaffolding.md) and its placing of columns
 (layout.md, "What the library decides", deleted with the rows engine in commit
 6e86266a7), on groups.md's keep-outs (its step 10, built by commit 13ce59872,
@@ -850,10 +850,10 @@ Goals:
 
 Non-goals:
 
-- **Substrate coupling.** Guard rings are groups proposal's step 9, gated on a
-  measure of substrate coupling that nothing has: Magic's substrate is no model
-  of it (commit e50b94e83). Wells only as wide as their rows are its steps 3 and
-  4\. This proposal is about capacitance between wires.
+- **Substrate coupling.** This proposal covers capacitance between wires. Stick
+  diagrams support guard rings around rows. Measuring how much those rings
+  isolate substrate noise remains open.
+  [Guard rings](../layout_coverage.md#isolation)
 - **Coupling inside the transistors.** The drain's strap beside its own gate is
   the device's wiring and the picture's (fingers), not a routing rule's.
 - **A pair's own nets coupling to each other** (commit 7d00ab13a: 3.7 fF between
@@ -1088,10 +1088,10 @@ Shields and spacing are implemented stack-local routing choices, beside a
 `Stack`'s columns, crossings, ports and channels. `Plan` owns the placement
 graph and its object identities. Independent stacks compose through `Beside`,
 each with its own local axis and routing order, as implemented in
-[groups.md](groups.md). Shields follow exported columns to the composition's
-envelope; packing reserves their extended reach and `finish` checks them in each
-translated frame. Declared bounded exits reserve shield metal and via footprints
-before placing their landings.
+[groups.md](done/groups.md). Shields follow exported columns to the
+composition's envelope; packing reserves their extended reach and `finish`
+checks them in each translated frame. Declared bounded exits reserve shield
+metal and via footprints before placing their landings.
 
 `Shield`/`Stack.shield` and `Spacing`/`Stack.spacing` are stored separately from
 ordered row items: the position of a row, tap or `crossing` has spatial meaning;
@@ -1568,11 +1568,10 @@ The DAC comparison supplies no additional case for step 3: the existing clear
 group already reaches these digital columns. The separate mirror-bank study
 above meets step 3's evidence gate. This comparison does not evaluate step 4's
 later default ordering. Track spacing/shields remain gated (step 5). Substrate
-rings remain gated on a substrate-coupling model; the DAC's return-network
-diagnostic does not validate substrate isolation. Higher-order gradients and
-edge/stress effects are likewise unmeasured, as the
-[groups requirements](groups.md#dac-requirements-for-steps-6-to-8) explain. The
-earlier spike's tables above retain their original conditions.
+isolation remains unmeasured by the DAC's return-network diagnostic.
+Higher-order gradients and edge/stress effects are likewise unmeasured, as the
+[groups requirements](done/groups.md#dac-requirements-for-steps-6-to-8) explain.
+The earlier spike's tables above retain their original conditions.
 
 ### Later framework and StrongARM changes
 

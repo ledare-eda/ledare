@@ -15,11 +15,11 @@ current receiver. This is a chosen example interface, not a requirement of the
 repository's SAR ADC. Its sources form a two-dimensional common-centroid array;
 steering switches above them send each bit's current to `outp` or `outn`.
 
-The block supplies a second measured transistor-array example, beside the mirror
-bank, for the groups proposal's steps 6 to 8. Its rows and their routing are
-written by hand in its stick diagram (`current_dac.stk`), which the framework's
-build actions draw. Claims, named pattern helpers and dummy rows remain
-follow-up work, to be designed against its findings.
+The block supplies a second measured transistor-array example alongside the
+mirror bank. Its rows and their routing are written by hand in its stick diagram
+(`current_dac.stk`), which the framework's build actions draw. Its findings
+inform future array-pattern claims, named helpers and full dummy rows.
+[DAC requirements in the archived groups proposal](../../docs/proposals/done/groups.md#dac-requirements-for-steps-6-to-8)
 
 Its schematic is a script, `current_dac.schi.star`
 ([schematic_scripts.md](../../docs/schematic_scripts.md)): the five sources, the

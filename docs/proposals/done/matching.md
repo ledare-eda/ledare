@@ -419,8 +419,8 @@ Notes on the rules:
   second moments and diffusion lengths. Its precise intent and individual
   shortfalls stay explicit. The measured linear-gradient benefit does not
   establish quadratic rejection or a stress benefit.
-  [Groups steps 6 to 8](../groups.md#dac-requirements-for-steps-6-to-8) carry
-  these examples into claim/helper requirements; the DAC README keeps their
+  [Groups steps 6 to 8](groups.md#dac-requirements-for-steps-6-to-8) carry these
+  examples into claim/helper requirements; the DAC README keeps their
   measurements and alternatives.
 - **Current direction** fails a mirrored pair of single fingers, whose halves
   face opposite ways (commit 09d0bf6fe, commit 7d00ab13a), and a mirrored row
@@ -850,7 +850,7 @@ The measurements point at two options of the plan (after commit d8808d15f's step
   the schematic declares on the port, and `connect` joins pins where they
   overlap, so this option needs only the keep-out itself. All but one of the
   precise cases had 1.7 to 28 % of their gates under other nets' columns before
-  commit 2a727628a; [groups.md](../groups.md) gives the figures since, and puts
+  commit 2a727628a; [groups.md](groups.md) gives the figures since, and puts
   this keep-out on a group of rows instead (its step 10, `clear`), so that there
   is one keep-out; that is built, and step 7 below isn't.
 

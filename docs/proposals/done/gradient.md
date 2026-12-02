@@ -351,7 +351,7 @@ also shows why a first-moment check cannot replace the dummies and
 diffusion-length rules. The gradient tests differentiate each signed code error
 before reducing over codes and direction; differentiating a maximum absolute
 error can hide its response. These findings open
-[groups steps 6 to 8](../groups.md#dac-requirements-for-steps-6-to-8), without
+[groups steps 6 to 8](groups.md#dac-requirements-for-steps-6-to-8), without
 adding a second-order gradient or edge/stress model.
 
 ### What Ledare simulates
