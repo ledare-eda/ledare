@@ -293,6 +293,52 @@ class ReadTest(unittest.TestCase):
             },
         )
 
+    def test_two_configurations_of_one_action_whose_stderr_is_gone(self) -> None:
+        """Two configurations of one action that fail with one message,
+        which the console prints twice, each with its own words, after the
+        next command deleted their stderr's files: neither is given the
+        other's words, but each the message."""
+        written: list[dict[str, Any]] = [
+            _console("stage", "ngspice stopped: fastbuild's"),
+            _console("stage", "ngspice stopped: opt's"),
+        ]
+        for configuration, check in (("one", "drc"), ("two", "lvs")):
+            action = _action("stage", self.directory / f"gone-{configuration}")
+            action["id"]["actionCompleted"]["configuration"] = {"id": configuration}
+            failed = _failed(f"//p:s_a_{check}_entry", ["stage"])
+            failed["children"][0]["actionCompleted"]["configuration"] = {
+                "id": configuration
+            }
+            written += [action, failed]
+        found = self.read(written)
+        message = "//p:stage's Genrule failed:\n" + _message("stage").splitlines()[0]
+        self.assertEqual(found.failures, {("a", "drc"): message, ("a", "lvs"): message})
+
+    def test_a_built_entry_that_names_no_default_outputs(self) -> None:
+        """An entry that built whose event names no default outputs: its
+        report's absence is said, not lost."""
+        found = self.read(
+            [
+                {
+                    "id": {
+                        "targetCompleted": {
+                            "label": "//p:s_a_drc_entry",
+                            "configuration": _CONFIGURATION,
+                        }
+                    },
+                    "completed": {"success": True},
+                }
+            ]
+        )
+        self.assertEqual(found.reports, [])
+        self.assertEqual(
+            found.failures,
+            {
+                ("a", "drc"): "//p:s_a_drc_entry built, but the reader can't read "
+                "it: the event file names no report of it"
+            },
+        )
+
     def test_a_report_that_cant_be_read(self) -> None:
         """An entry that built whose report the event file names at a remote
         cache's URI, or at a path that is gone: that report's failure,

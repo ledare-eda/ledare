@@ -316,6 +316,13 @@ py_library(
     tags = ["manual"],
 )
 
+# The genrule's output file, which names the file rather than the rule.
+py_library(
+    name = "uses_generated_file",
+    data = [":variant_tool.txt"],
+    tags = ["manual"],
+)
+
 [
     rules_for_tests.block(
         name = name,
@@ -333,6 +340,7 @@ py_library(
         ("no_library_data", ":uses_data"),
         ("no_library_filegroup", ":uses_filegroup"),
         ("no_library_genrule", ":uses_genrule"),
+        ("no_library_generated_file", ":uses_generated_file"),
     ]
 ]
 
@@ -349,6 +357,7 @@ py_library(
         "no_library_data",
         "no_library_filegroup",
         "no_library_genrule",
+        "no_library_generated_file",
     ]
 ]
 

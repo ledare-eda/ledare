@@ -2610,12 +2610,15 @@ def _swept_impl(target, ctx):
 
 # Gathers every variant that a sweep made in a block's code, at any depth of
 # the attributes that forward a dependency (`_FORWARDING`), so that `_block`
-# refuses one through a library, its data, a filegroup or a genrule. Apart
-# from `_depended_on`, so that what the children and matching tests gather of
-# a block's code, through `deps` and `data`, stays as it was.
+# refuses one through a library, its data, a filegroup or a genrule, and
+# through a file that a rule generates, which the aspect reaches as the rule
+# that generates it (`apply_to_generating_rules`). Apart from `_depended_on`,
+# so that what the children and matching tests gather of a block's code,
+# through `deps` and `data`, stays as it was.
 _swept = aspect(
     implementation = _swept_impl,
     attr_aspects = _FORWARDING,
+    apply_to_generating_rules = True,
 )
 
 def _swept_base(target, base):

@@ -122,7 +122,10 @@ def _words(action: dict[str, Any], console: str) -> str:
     """A failed action's words: what it wrote to its stderr, which Bazel
     keeps in a file that its next command deletes, else as its console
     printed it, after the failure's own message, which the action's event
-    holds, up to Bazel's next line of its own; else that message."""
+    holds, up to Bazel's next line of its own; else that message. The
+    console's words are taken only where it prints the message once, as two
+    configurations of one action fail with the same message, and the first
+    one's words would be given to both."""
     message = action.get("failureDetail", {}).get("message", "")
     stderr = _path(action.get("stderr", {}).get("uri", ""))
     if stderr is not None and stderr.exists():
@@ -131,7 +134,7 @@ def _words(action: dict[str, Any], console: str) -> str:
             return said
     # The console prints the message whole, after Bazel's words of where the
     # action failed, and then the action's stderr, on lines of their own.
-    at = console.find(message) if message else -1
+    at = console.find(message) if message and console.count(message) == 1 else -1
     if at >= 0:
         said = []
         for line in console[at + len(message) :].splitlines()[1:]:
@@ -271,6 +274,9 @@ def read(path: Path, manifest: sweep_pb2.SweepManifest) -> Read:
         elif kind == "targetCompleted":
             completed = event.get("completed", {})
             if completed.get("success"):
+                # Built, if with no default outputs, so that its report's
+                # absence is named rather than lost.
+                built.setdefault(where, [])
                 for group in completed.get("outputGroup", []):
                     if group.get("name") == "default":
                         built.setdefault(where, []).extend(
