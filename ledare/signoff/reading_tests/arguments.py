@@ -188,10 +188,10 @@ def _overridden(
 def transient_figures(
     arguments: Sequence[str],
 ) -> dict[str, dict[str, TransientFigure]]:
-    """`--transient-figure` arguments, "<pdk>|<class>|<peak>|<duty>|<why>",
-    the block's own figures for its devices' transients, by PDK, then device
-    class, as listing.py's `transient_figures` reads them."""
-    found = _read([("--transient-figure", a) for a in arguments])
+    """`--transient-figures` arguments, "<pdk>|<rlocation>", each naming an
+    extracted `TransientFigures` file, the block's own figures for its devices'
+    transients, by PDK, then device class."""
+    found = _read([("--transient-figures", a) for a in arguments])
     by: dict[str, dict[str, TransientFigure]] = {}
     for f in found.transient_figures:
         by.setdefault(f.pdk, {})[f.device_class] = TransientFigure(

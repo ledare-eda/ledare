@@ -5,9 +5,10 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:layout_check_test.bzl", "check_arguments_test")
+load("//ledare:layout_check_test.bzl", "check_arguments_test", "layout_action_test")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
+load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
 load("//LICENSES:lint.bzl", "license_check")
@@ -22,8 +23,9 @@ package(
 # a figure of its own, ..."): a transistor whose activity drives its gate
 # past the supply, whose voltage test and sign-off table hold its gate's
 # quantities to the block's figure in place of those that hold them at DC,
-# so that what ledare.bzl passes them of `transient_figures`, and how the
-# voltage test and the table read it, is tested here, apart from any block.
+# so that what ledare.bzl passes them of `transient_figure` from the target's
+# exceptions file, and how the voltage test and the table read it, is tested
+# here, apart from any block.
 
 proto_library(
     name = "kicked_proto",
@@ -41,10 +43,6 @@ py_proto_library(
     visibility = ["//ledare:__pkg__"],
     deps = [":kicked_proto"],
 )
-
-# Why the transistor gives its own figure, which reaches its voltage test,
-# its sign-off table and its sweep whole, and no action.
-_WHY = "a test of a block's own figure for its transients, with $ and | and ' in its reason"
 
 # A transistor on sky130A whose activity drives its gate 0.1 V past the
 # supply for a fifth of each period (kicked.spec): at 1.083 of the
@@ -86,17 +84,40 @@ ledare_block(
         spec = "kicked.spec",
         types = [],
     ),
-    transient_figures = {"sky130A": {"core": {
-        "duty": 0.3,
-        "peak": 1.1,
-        "why": _WHY,
-    }}},
     deps = [":kicked_py_pb2"],
 )
 
-# What its voltage test reads of the figure: a line of its arguments, the
-# figure's numbers and its reason whole, which its report's action gets
-# none of.
+# The voltage check's report action never reads the target's exceptions file or
+# its extracted transient figures, so editing a figure reruns no report action.
+layout_action_test(
+    name = "kicked_voltages_report_test",
+    absent = [
+        "--listed",
+        "--transient-figures",
+    ],
+    arguments = [
+        "report",
+        "--pdk=sky130A",
+        "--block=//ledare/tests/transient_figures_test:kicked",
+    ],
+    environment = SINGLE_CPU_ENV,
+    executable = "ledare/signoff/voltages/voltages_report",
+    inputs = {
+        "--circuit": "ledare/tests/transient_figures_test/kicked_sky130A_circuit.binpb",
+        "--descriptor": "ledare/pdk/sky130A.binpb",
+        "--readings": "ledare/tests/transient_figures_test/kicked_sky130A_voltages_readings.binpb",
+    },
+    mnemonic = "LedareVoltagesReport",
+    outputs = {"--report": "ledare/tests/transient_figures_test/kicked_sky130A_voltages_report.binpb"},
+    target_under_test = ":kicked_sky130A_voltages_report",
+    unread = [
+        "ledare/tests/transient_figures_test/kicked_exceptions.txtpb",
+        "ledare/tests/transient_figures_test/kicked_exceptions_extract/sky130A/transient_figures.binpb",
+    ],
+)
+
+# What its voltage test reads of the figure: its extracted TransientFigures file,
+# which its report's action gets none of.
 check_arguments_test(
     name = "kicked_voltages_arguments_test",
     arguments = [
@@ -104,11 +125,12 @@ check_arguments_test(
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_sky130A_voltages_report.binpb"),
         "--block=//ledare/tests/transient_figures_test:kicked",
         ("--listed=voltages|" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_exceptions_extract/sky130A/voltages.binpb"),
-        "--transient-figure=sky130A|core|1.1|0.3|" + _WHY,
+        ("--transient-figures=" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_exceptions_extract/sky130A/transient_figures.binpb"),
     ],
     files = [
         "--listed",
         "--report",
+        "--transient-figures",
     ],
     target_under_test = ":kicked_sky130A_voltages_arguments",
 )
@@ -124,7 +146,7 @@ check_arguments_test(
         ("--spec=ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_data_spec.binpb"),
         ("--parameters-file=sky130A=" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_sky130A_parameters.binpb"),
         ("--requirements-file=sky130A=" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_sky130A_requirements.binpb"),
-        "--transient-figure=sky130A|core|1.1|0.3|" + _WHY,
+        ("--transient-figures=sky130A|" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_exceptions_extract/sky130A/transient_figures.binpb"),
         ("--layout=stick:generator=ledare.tests.transient_figures_test.kicked:kicked;block=//ledare/tests/transient_figures_test:kicked;diagram=" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked.stk;descriptors=" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_parameters_descriptors.binpb;pdks=sky130A;declarations=" + LEDARE_REPOSITORY + "/ledare/layout/stick/expansion/stick_declarations;expand=" + LEDARE_REPOSITORY + "/ledare/layout/stick/expansion/stick_expand;pdk_descriptors=" + LEDARE_REPOSITORY + "/ledare/layout/stick/frontend/pdk_descriptors.binpb;draw=" + LEDARE_REPOSITORY + "/ledare/layout/draw/draw;subcell_depth=1"),
         "--magic=+http_archive+magic/magic",
         "--netgen=+http_archive+netgen/netgen",
@@ -144,6 +166,7 @@ check_arguments_test(
         "--netgen",
         "--parameters-file",
         "--requirements-file",
+        "--transient-figures",
     ],
     target_under_test = ":kicked_sweep_arguments",
 )

@@ -7,7 +7,7 @@
 use std::ffi::OsString;
 
 use buffa::DecodeOptions;
-use exceptions_rust_proto::ledare::CheckExceptions;
+use exceptions_rust_proto::ledare::{CheckExceptions, ExtractedTransientFigure, TransientFigures};
 
 use super::*;
 
@@ -21,13 +21,43 @@ fn parsed(argv: &[&str]) -> Result<ListingArguments, Refused> {
 /// order, and listing.py's refusal of one that isn't one.
 #[test]
 fn the_estimates_and_figures_are_listing_s() {
+    let root =
+        std::env::var_os("TEST_TMPDIR").map_or_else(std::env::temp_dir, std::path::PathBuf::from);
+    let at = root.join("arguments_figures");
+    let _ = std::fs::remove_dir_all(&at);
+    std::fs::create_dir_all(&at).unwrap();
+    let tf_path = at.join("gf_figures.binpb");
+    std::fs::write(
+        &tf_path,
+        TransientFigures {
+            figures: vec![
+                ExtractedTransientFigure {
+                    device_class: "io".into(),
+                    peak: 1.5,
+                    duty: 0.25,
+                    why: "the pads|ring".into(),
+                    ..Default::default()
+                },
+                ExtractedTransientFigure {
+                    device_class: "core".into(),
+                    peak: 1.1,
+                    duty: 0.05,
+                    why: "w".into(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }
+        .encode_to_vec(),
+    )
+    .unwrap();
+    let tf_arg = format!("--transient-figures=gf|{}", tf_path.display());
     let found = parsed(&[
         "--declined-estimate=b|why b",
         "--declined-estimate=a|why a",
         "--estimate-override=gf|e|ours",
         "--estimate-override=sky|e|theirs",
-        "--transient-figure=gf|io|1.5|0.25|the pads|ring",
-        "--transient-figure=gf|core|1.1|0.05|w",
+        &tf_arg,
     ])
     .unwrap();
     let declined: Vec<(&str, &str)> = found
@@ -49,9 +79,7 @@ fn the_estimates_and_figures_are_listing_s() {
         .collect();
     assert_eq!(figures, [("io", 1.5, "the pads|ring"), ("core", 1.1, "w")]);
     assert_eq!(
-        parsed(&["--transient-figure=gf|io|x|1|w"])
-            .unwrap_err()
-            .class,
+        parsed(&["--transient-figures=gf"]).unwrap_err().class,
         "ValueError"
     );
     assert_eq!(

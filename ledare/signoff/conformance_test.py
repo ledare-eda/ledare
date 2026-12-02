@@ -82,6 +82,7 @@ from unittest import mock
 
 from python.runfiles import runfiles
 
+from ledare import exceptions_pb2
 from ledare.layout import gds
 from ledare.layout.tech import Tech
 from ledare.pdk import (
@@ -367,16 +368,27 @@ def voltage_problems(
         f.device_class
         for f in [*report.supplies, *report.terminals, *report.transients]
     )
+    figures = directory / "transient_figures.binpb"
+    figures.write_bytes(
+        exceptions_pb2.TransientFigures(
+            figures=[
+                exceptions_pb2.ExtractedTransientFigure(
+                    device_class=c,
+                    peak=peak,
+                    duty=duty,
+                    why="a test's",
+                )
+                for c in classes
+            ]
+        ).SerializeToString()
+    )
     status, printed = processes.run(
         processes.READING,
         [
             "voltages",
             f"--report={given}",
             "--block=//t:fixture",
-            *(
-                f"--transient-figure={report.pdk}|{c}|{peak!r}|{duty!r}|a test's"
-                for c in classes
-            ),
+            f"--transient-figures={figures}",
         ],
         outputs,
     )

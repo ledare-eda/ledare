@@ -443,6 +443,30 @@ pub fn declines(process: &Process, find: &Find<'_>) -> Result<Vec<Decline>, Stri
     Ok(found)
 }
 
+/// The block's own figures for its devices' transients on `process`, by device
+/// class, from its `--transient-figures` files (`listing::transient_figures`).
+fn transient_figures(process: &Process, find: &Find<'_>) -> Result<Dict<TransientFigure>, String> {
+    if process.transient_figures.is_empty() {
+        return Ok(Dict::new());
+    }
+    let arguments: Vec<&str> = process
+        .transient_figures
+        .iter()
+        .map(String::as_str)
+        .collect();
+    let mut reader = |rlocation: &str| {
+        let path = located(rlocation, find);
+        let words = path.display().to_string();
+        std::fs::read(&path)
+            .map(|bytes| (words, bytes))
+            .map_err(|error| Unread {
+                cause: String::new(),
+                words: Some(format!("{}: {error}", path.display())),
+            })
+    };
+    listing::transient_figures(&arguments, &mut reader).map_err(failure_words)
+}
+
 /// The Rust table's file of `process` given by `flag`, by its path.
 fn given<'a>(
     process: &'a Process,
@@ -488,7 +512,6 @@ pub fn read_process(
     let declined: Vec<&str> = block.declined.iter().map(String::as_str).collect();
     let overridden: Vec<&str> = block.overridden.iter().map(String::as_str).collect();
     let figures: Vec<&str> = block.figures.iter().map(String::as_str).collect();
-    let transients: Vec<&str> = block.transient_figures.iter().map(String::as_str).collect();
     let pdk = process.pdk.as_str();
     let mut estimates = listing::declined(&declined)?;
     if let Some(given) = listing::overridden(&overridden)?.get(pdk) {
@@ -503,10 +526,7 @@ pub fn read_process(
         .map(|estimate| estimate.name.clone())
         .collect();
     let taken = listing::taken(&declined, &overridden, &figures, pdk)?.of(&names);
-    let transient_figures = listing::transient_figures(&transients)?
-        .get(pdk)
-        .cloned()
-        .unwrap_or_default();
+    let transient_figures = transient_figures(process, find)?;
     let declines = declines(process, find);
     Ok(ProcessInputs {
         declines,

@@ -11,7 +11,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use buffa::Message;
 use exceptions_rust_proto::ledare::{
-    CheckExceptions, ExceptionEntry, ExceptionItem, Exceptions, GuidelineDeclines, exception_entry,
+    CheckExceptions, ExceptionEntry, ExceptionItem, Exceptions, GuidelineDeclines,
+    TransientFigureEntry, TransientFigures, exception_entry,
 };
 
 use crate::{
@@ -4176,6 +4177,7 @@ fn cli_argfile_unicode_breaks_flag_value_guard_and_non_utf8_argv() {
             b"--out-check=gf180\xff|drc|out.binpb",
             b"--out-check=gf180mcuD|drc\xff|out.binpb",
             b"--out-guidelines=gf180\xff|out.binpb",
+            b"--out-transient-figures=gf180\xff|out.binpb",
             b"--out-opt-out=em\xff|out.binpb",
         ];
         for bad_arg in bad_data_cases {
@@ -4208,4 +4210,405 @@ fn cli_argfile_unicode_breaks_flag_value_guard_and_non_utf8_argv() {
             "stderr={printed:?}"
         );
     }
+}
+
+#[test]
+fn transient_figures_validation_and_extraction() {
+    let meta = listing_metadata();
+    let known: BTreeSet<String> = KNOWN_PDKS.iter().map(|s| (*s).to_string()).collect();
+
+    // Valid figures across PDKs, including omitted `pdk` (all processes) and
+    // multiple classes on one PDK, extracted sorted by device_class.
+    let valid = format!(
+        r#"
+target: "t"
+transient_figure {{
+  pdk: "sky130A"
+  device_class: "thick_oxide"
+  peak: 1.05
+  duty: 0.1
+  why: "{WHY}"
+}}
+transient_figure {{
+  pdk: "sky130A"
+  device_class: "core"
+  peak: 1.1
+  duty: 0.05
+  why: "why, with | and $ in it"
+}}
+transient_figure {{
+  pdk: "gf180mcuD"
+  device_class: "core"
+  peak: 1.05
+  duty: 0.05
+  why: "{WHY}"
+}}
+"#
+    );
+    assert_eq!(problems(&valid), Vec::<String>::new());
+
+    let readers = BTreeMap::from([("t".to_string(), TargetSpec::new(KNOWN_PDKS))]);
+    let unfinished = BTreeSet::new();
+    let ctx = ValidationContext {
+        source: SOURCE,
+        target: "t",
+        readers: &readers,
+        checks: &meta.checks,
+        guideline_checks: &meta.guideline_checks,
+        guideline_matching_rules: &meta.guideline_matching_rules,
+        known_pdks: Some(&known),
+        unfinished_pdks: &unfinished,
+        item_checks: None,
+    };
+    let extracted = parse_and_extract(&valid, &ctx).expect("valid transient figures");
+    let sky = &extracted.transient_figures["sky130A"].figures;
+    assert_eq!(sky.len(), 2);
+    assert_eq!(sky[0].device_class, "core");
+    assert_eq!((sky[0].peak, sky[0].duty), (1.1, 0.05));
+    assert_eq!(sky[0].why, "why, with | and $ in it");
+    assert_eq!(sky[1].device_class, "thick_oxide");
+    assert_eq!((sky[1].peak, sky[1].duty), (1.05, 0.1));
+    let gf = &extracted.transient_figures["gf180mcuD"].figures;
+    assert_eq!(gf.len(), 1);
+    assert_eq!(gf[0].device_class, "core");
+
+    // Omitting `pdk` applies to every process of the target.
+    let all_pdks = format!(
+        "target: \"t\"\ntransient_figure {{\n  device_class: \"core\"\n  peak: 1.05\n  duty: 0.05\n  why: \"{WHY}\"\n}}\n"
+    );
+    let extracted_all = parse_and_extract(&all_pdks, &ctx).expect("omitted pdk");
+    for pdk in KNOWN_PDKS {
+        assert_eq!(extracted_all.transient_figures[*pdk].figures.len(), 1);
+        assert_eq!(
+            extracted_all.transient_figures[*pdk].figures[0].device_class,
+            "core"
+        );
+    }
+
+    // Target without a layout is refused.
+    let no_layout = problems_with(
+        &all_pdks,
+        TestOpts {
+            readers: Some(BTreeMap::from([(
+                "t".to_string(),
+                TargetSpec {
+                    processes: vec!["gf180mcuD".to_string(), "sky130A".to_string()],
+                    layout: false,
+                    spec: true,
+                },
+            )])),
+            ..TestOpts::default()
+        },
+    );
+    assert_one(
+        &no_layout,
+        &[
+            &format!("{SOURCE}:2:"),
+            "t has no layout, whose voltage check alone holds a transient's figure",
+        ],
+    );
+
+    // Unsupported process / unknown PDK.
+    let bad_pdk = format!(
+        "target: \"t\"\ntransient_figure {{\n  pdk: \"ihp\"\n  device_class: \"core\"\n  peak: 1.05\n  duty: 0.05\n  why: \"{WHY}\"\n}}\n"
+    );
+    assert_one(
+        &problems_with(
+            &bad_pdk,
+            TestOpts {
+                known_pdks: None,
+                ..TestOpts::default()
+            },
+        ),
+        &[
+            &format!("{SOURCE}:3:"),
+            "transient_figure: t has no parameters on ihp, only on gf180mcuD, sky130A",
+        ],
+    );
+    assert_one(
+        &problems(&bad_pdk),
+        &[&format!("{SOURCE}:3:"), "unknown pdk 'ihp'"],
+    );
+
+    // Malformed or missing device_class, peak, duty, and why.
+    let bad_cases: &[(&str, &[&str])] = &[
+        (
+            "target: \"t\"\ntransient_figure {\n  pdk: \"sky130A\"\n  peak: 1.1\n  duty: 0.05\n  why: \"w\"\n}\n",
+            &["transient_figure has no device_class"],
+        ),
+        (
+            "target: \"t\"\ntransient_figure {\n  pdk: \"sky130A\"\n  device_class: \"co|re\"\n  peak: 1.1\n  duty: 0.05\n  why: \"w\"\n}\n",
+            &[
+                "blocks/example/example_exceptions.txtpb:4:",
+                "isn't a device class's name",
+            ],
+        ),
+        (
+            "target: \"t\"\ntransient_figure {\n  pdk: \"sky130A\"\n  device_class: \" core\"\n  peak: 1.1\n  duty: 0.05\n  why: \"w\"\n}\n",
+            &["isn't a device class's name"],
+        ),
+        (
+            "target: \"t\"\ntransient_figure {\n  pdk: \"sky130A\"\n  device_class: \"core\\nx\"\n  peak: 1.1\n  duty: 0.05\n  why: \"w\"\n}\n",
+            &["isn't a device class's name"],
+        ),
+        (
+            "target: \"t\"\ntransient_figure {\n  pdk: \"sky130A\"\n  device_class: \"core\"\n  duty: 0.05\n  why: \"w\"\n}\n",
+            &["has no peak"],
+        ),
+        (
+            "target: \"t\"\ntransient_figure {\n  pdk: \"sky130A\"\n  device_class: \"core\"\n  peak: 1\n  duty: 0.05\n  why: \"w\"\n}\n",
+            &["has peak 1, not a finite number above 1"],
+        ),
+        (
+            "target: \"t\"\ntransient_figure {\n  pdk: \"sky130A\"\n  device_class: \"core\"\n  peak: nan\n  duty: 0.05\n  why: \"w\"\n}\n",
+            &["has peak nan, not a finite number above 1"],
+        ),
+        (
+            "target: \"t\"\ntransient_figure {\n  pdk: \"sky130A\"\n  device_class: \"core\"\n  peak: inf\n  duty: 0.05\n  why: \"w\"\n}\n",
+            &["has peak inf, not a finite number above 1"],
+        ),
+        (
+            "target: \"t\"\ntransient_figure {\n  pdk: \"sky130A\"\n  device_class: \"core\"\n  peak: 1.1\n  why: \"w\"\n}\n",
+            &["has no duty"],
+        ),
+        (
+            "target: \"t\"\ntransient_figure {\n  pdk: \"sky130A\"\n  device_class: \"core\"\n  peak: 1.1\n  duty: 0\n  why: \"w\"\n}\n",
+            &["has duty 0, not a finite fraction above 0 and below 1"],
+        ),
+        (
+            "target: \"t\"\ntransient_figure {\n  pdk: \"sky130A\"\n  device_class: \"core\"\n  peak: 1.1\n  duty: 1.0\n  why: \"w\"\n}\n",
+            &["has duty 1.0, not a finite fraction above 0 and below 1"],
+        ),
+        (
+            "target: \"t\"\ntransient_figure {\n  pdk: \"sky130A\"\n  device_class: \"core\"\n  peak: 1.1\n  duty: 0.05\n  why: \" \"\n}\n",
+            &["has a why that is blank"],
+        ),
+        (
+            "target: \"t\"\ntransient_figure {\n  pdk: \"sky130A\"\n  device_class: \"core\"\n  peak: 1.1\n  duty: 0.05\n}\n",
+            &["has a why that is blank"],
+        ),
+        (
+            "target: \"t\"\ntransient_figure {\n  pdk: \"sky130A\"\n  device_class: \"core\"\n  peak: 1.1\n  duty: 0.05\n  why: \"a\\nb\"\n}\n",
+            &["has a why that has a line feed"],
+        ),
+        (
+            "target: \"t\"\ntransient_figure {\n  pdk: \"sky130A\"\n  device_class: \"core\"\n  peak: 1.1\n  duty: 0.05\n  why: \"a\\rb\"\n}\n",
+            &["has a why that has a carriage return"],
+        ),
+        (
+            "target: \"t\"\ntransient_figure {\n  pdk: \"sky130A\"\n  device_class: \"core\"\n  peak: 1.1\n  duty: 0.05\n  why: \"a\\u2028b\"\n}\n",
+            &["has a why that has a line separator (U+2028)"],
+        ),
+    ];
+    for (text, expected) in bad_cases {
+        assert_one(&problems(text), expected);
+    }
+
+    // Duplicate (target, pdk, device_class) refused with line numbers.
+    let dup = r#"target: "t"
+transient_figure {
+  pdk: "sky130A"
+  device_class: "core"
+  peak: 1.1
+  duty: 0.05
+  why: "first"
+}
+transient_figure {
+  pdk: "sky130A"
+  device_class: "core"
+  peak: 1.2
+  duty: 0.1
+  why: "second"
+}
+"#;
+    assert_one(
+        &problems(dup),
+        &[
+            &format!("{SOURCE}:11:"),
+            "t on sky130A gives a figure for 'core' more than once (first at line 4)",
+        ],
+    );
+
+    // Conflicts with electromigration opt-out (which voltages follows).
+    let with_opt_out = r#"target: "t"
+unchecked {
+  check: "electromigration"
+  why: "no DC state or activity"
+}
+transient_figure {
+  pdk: "sky130A"
+  device_class: "core"
+  peak: 1.1
+  duty: 0.05
+  why: "unreachable"
+}
+"#;
+    assert_one(
+        &problems(with_opt_out),
+        &[
+            &format!("{SOURCE}:6:"),
+            "transient_figure: unchecked says, by electromigration's opt-out, which voltages follows, that voltages has nothing to read for t",
+        ],
+    );
+
+    // Shared file: scoped to one target while another lacks a layout; extracted
+    // only for the target that owns it.
+    let shared_text = r#"target: "a"
+target: "b"
+transient_figure {
+  target: "a"
+  pdk: "sky130A"
+  device_class: "core"
+  peak: 1.1
+  duty: 0.05
+  why: "only a"
+}
+"#;
+    let ab = ab_readers_custom(&["sky130A"], &["sky130A"], true, true, false, true);
+    let ctx_a = ValidationContext {
+        source: SOURCE,
+        target: "a",
+        readers: &ab,
+        checks: &meta.checks,
+        guideline_checks: &meta.guideline_checks,
+        guideline_matching_rules: &meta.guideline_matching_rules,
+        known_pdks: Some(&known),
+        unfinished_pdks: &unfinished,
+        item_checks: None,
+    };
+    let ctx_b = ValidationContext {
+        target: "b",
+        ..ctx_a
+    };
+    let ex_a = parse_and_extract(shared_text, &ctx_a).expect("a extracts its figure");
+    let ex_b = parse_and_extract(shared_text, &ctx_b).expect("b extracts none");
+    assert_eq!(ex_a.transient_figures["sky130A"].figures.len(), 1);
+    assert!(ex_b.transient_figures["sky130A"].figures.is_empty());
+
+    // In-memory validate_message checks transient_figure entries too.
+    let msg = Exceptions {
+        target: vec!["t".to_string()],
+        transient_figure: vec![TransientFigureEntry {
+            pdk: vec!["sky130A".to_string()],
+            device_class: Some("core".to_string()),
+            peak: Some(0.9),
+            duty: Some(0.05),
+            why: Some("too low".to_string()),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    assert_one(
+        &validate_message(&msg, &ctx).expect("valid caller"),
+        &["has peak 0.9, not a finite number above 1"],
+    );
+}
+
+#[test]
+fn editing_transient_figure_only_changes_that_pdks_transient_figures_bytes() {
+    let tmp = TempDir::new("tf_isolation");
+    let root = tmp.path();
+    let src = root.join("ex.txtpb");
+
+    let run_extract = |text: &str, out_dir: &Path| {
+        fs::write(&src, text).unwrap();
+        let mut args = vec![
+            format!("--file={}", src.display()),
+            "--target=t".to_string(),
+            "--reader=t|gf180mcuD,sky130A|1|1".to_string(),
+        ];
+        args.extend(cli_metadata_args());
+        for pdk in KNOWN_PDKS {
+            args.push(format!(
+                "--out-check={pdk}|voltages|{}",
+                out_dir.join(format!("{pdk}_voltages.binpb")).display()
+            ));
+            args.push(format!(
+                "--out-guidelines={pdk}|{}",
+                out_dir.join(format!("{pdk}_guidelines.binpb")).display()
+            ));
+            args.push(format!(
+                "--out-transient-figures={pdk}|{}",
+                out_dir
+                    .join(format!("{pdk}_transient_figures.binpb"))
+                    .display()
+            ));
+        }
+        args.push(format!(
+            "--out-opt-out=electromigration|{}",
+            out_dir.join("opt_out.binpb").display()
+        ));
+        let mut stderr = Vec::new();
+        let code = cli::run(&args, &mut stderr);
+        assert_eq!(code, 0, "stderr: {}", String::from_utf8_lossy(&stderr));
+    };
+
+    let text_a = r#"target: "t"
+known_violation {
+  check: "voltages"
+  pdk: "sky130A"
+  why: "kicked node"
+  item { name: "mid: PMOS forward bias" at_most: 1.2 }
+}
+transient_figure {
+  pdk: "gf180mcuD"
+  device_class: "core"
+  peak: 1.05
+  duty: 0.05
+  why: "gf reason"
+}
+transient_figure {
+  pdk: "sky130A"
+  device_class: "core"
+  peak: 1.1
+  duty: 0.05
+  why: "sky reason one"
+}
+"#;
+    let text_b = text_a.replace("sky reason one", "sky reason two");
+    let dir_a = root.join("a");
+    let dir_b = root.join("b");
+    run_extract(text_a, &dir_a);
+    run_extract(&text_b, &dir_b);
+
+    // sky130A's transient_figures.binpb changes; every other output stays byte-for-byte identical.
+    let sky_a = fs::read(dir_a.join("sky130A_transient_figures.binpb")).unwrap();
+    let sky_b = fs::read(dir_b.join("sky130A_transient_figures.binpb")).unwrap();
+    assert_ne!(sky_a, sky_b);
+    let decoded = TransientFigures::decode_from_slice(&sky_b).unwrap();
+    assert_eq!(decoded.figures.len(), 1);
+    assert_eq!(decoded.figures[0].why, "sky reason two");
+
+    for unchanged in [
+        "gf180mcuD_transient_figures.binpb",
+        "gf180mcuD_voltages.binpb",
+        "sky130A_voltages.binpb",
+        "gf180mcuD_guidelines.binpb",
+        "sky130A_guidelines.binpb",
+        "opt_out.binpb",
+    ] {
+        assert_eq!(
+            fs::read(dir_a.join(unchanged)).unwrap(),
+            fs::read(dir_b.join(unchanged)).unwrap(),
+            "{unchanged} must stay unchanged"
+        );
+    }
+
+    // Requesting --out-transient-figures for a PDK the target lacks exits 2.
+    fs::write(&src, "target: \"t\"\n").unwrap();
+    let mut bad_args = vec![
+        format!("--file={}", src.display()),
+        "--target=t".to_string(),
+        "--reader=t|gf180mcuD|1|1".to_string(),
+    ];
+    bad_args.extend(cli_metadata_args());
+    bad_args.push(format!(
+        "--out-transient-figures=sky130A|{}",
+        root.join("bad.binpb").display()
+    ));
+    let mut stderr = Vec::new();
+    assert_eq!(cli::run(&bad_args, &mut stderr), 2);
+    assert!(
+        String::from_utf8_lossy(&stderr).contains("--out-transient-figures requests 'sky130A'")
+    );
 }

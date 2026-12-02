@@ -477,14 +477,13 @@ stage, declared beside it, both take. A file that declares requirements lives in
 the `requirements/` directory of the block whose use it states, beside that
 block's requirement files: the SAR ADC's budget, as the converter is no block
 yet, with the capacitor array that it is for. A shared value that no one block
-owns lives in `blocks`: `blocks/voltages.bzl` holds `LOGIC_TRANSIENT_FIGURES`,
-the logic blocks' own figure for their core devices' transients. Values compose
-by plain dicts and small functions, such as one for a shared default, with
-nothing like GCL's inheritance or late binding, so that a value is what its dict
-says; a wrong one fails when the block's parameters or requirements are built,
-naming its field's path. Sizing, a value that a designer's rule computes from
-others, is block code: Starlark is a full language, but the purity lint, ty and
-the tests check Python, and a generator, a spec or an optimizer computes sizes
+owns lives in `blocks` (such as `blocks/users.bzl`). Values compose by plain
+dicts and small functions, such as one for a shared default, with nothing like
+GCL's inheritance or late binding, so that a value is what its dict says; a
+wrong one fails when the block's parameters or requirements are built, naming
+its field's path. Sizing, a value that a designer's rule computes from others,
+is block code: Starlark is a full language, but the purity lint, ty and the
+tests check Python, and a generator, a spec or an optimizer computes sizes
 there. Such a file states its load `visibility()` as the packages of
 `//blocks:users`, from `blocks/users.bzl`, which the package group takes too.
 *Rejected:* sizing logic in Starlark (nothing checks it as block code is
@@ -3228,18 +3227,18 @@ polarity and no duration. *Rejected:* the estimate overridden to 3.9 V, the V_GB
 that SkyWater's V_GS and V_BS ranges allow together (the descriptor holds both
 already, so the figure could never fail: a check in name only, which the PR's
 first review found); a figure of the block's own for its core devices'
-transients (`transient_figures`, 1.25 of the DC figures for 15 % of a period: it
-held M1's V_GB to its peak and its time, but relaxed every quantity of every
-core device in transients with it, V_DS among them, which its second review
-found); the pair's bodies on `tail`, as the folded cascode's, which keeps V_GB
-within the estimate as V_SG (the body effect that it removes is what keeps M2's
-drain out of its linear region with the output at its range's low end, where `y`
-stands high: the gain there fell to 51.3 dB at sf, 125 °C and 1.62 V before
-layout, against 54.2; and it puts an n-well on a signal net, which the well
-bias's LU.9 asks against); listing the excursion (the block judges it no
-shortfall); changing the estimate for every sky130A block here (a decision of
-the estimate's own, left as a follow-up: holding V_GB only where the channel
-isn't inverted).
+transients (`transient_figure` in its exceptions file, 1.25 of the DC figures
+for 15 % of a period: it held M1's V_GB to its peak and its time, but relaxed
+every quantity of every core device in transients with it, V_DS among them,
+which its second review found); the pair's bodies on `tail`, as the folded
+cascode's, which keeps V_GB within the estimate as V_SG (the body effect that it
+removes is what keeps M2's drain out of its linear region with the output at its
+range's low end, where `y` stands high: the gain there fell to 51.3 dB at sf,
+125 °C and 1.62 V before layout, against 54.2; and it puts an n-well on a signal
+net, which the well bias's LU.9 asks against); listing the excursion (the block
+judges it no shortfall); changing the estimate for every sky130A block here (a
+decision of the estimate's own, left as a follow-up: holding V_GB only where the
+channel isn't inverted).
 
 ## Folded cascode
 

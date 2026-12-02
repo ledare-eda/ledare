@@ -67,14 +67,16 @@ pub struct Estimate {
 
 /// What the table reads of a process (`Process`): each check's reports by
 /// its key (`--report`), in the order first named, each by its path in the
-/// runfiles; what the block lists there (`--listed`, `--listed-guidelines`);
-/// and, the Rust table's own, the PDK's answers and descriptor.
+/// runfiles; what the block lists there (`--listed`, `--listed-guidelines`,
+/// `--transient-figures`); and, the Rust table's own, the PDK's answers and
+/// descriptor.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Process {
     pub pdk: String,
     pub reports: Vec<(String, Vec<String>)>,
     pub listed: Vec<String>,
     pub listed_guidelines: Vec<String>,
+    pub transient_figures: Vec<String>,
     pub answers: Option<String>,
     pub descriptor: Option<String>,
 }
@@ -126,7 +128,6 @@ pub struct Block {
     pub declined: Vec<String>,
     pub overridden: Vec<String>,
     pub figures: Vec<String>,
-    pub transient_figures: Vec<String>,
     pub estimates: Vec<Estimate>,
     pub readers: Vec<(String, Vec<String>)>,
     pub processes: Vec<Process>,
@@ -195,10 +196,11 @@ impl Block {
 }
 
 /// The flags that name a process's file, which come after `--process`.
-const PROCESS_FLAGS: [&str; 5] = [
+const PROCESS_FLAGS: [&str; 6] = [
     "--report",
     "--listed",
     "--listed-guidelines",
+    "--transient-figures",
     "--answers",
     "--descriptor",
 ];
@@ -240,7 +242,6 @@ pub fn parse(argv: &[String]) -> Result<(Options, Block), String> {
                 "--declined-estimate" => block.declined.push(value.to_string()),
                 "--estimate-override" => block.overridden.push(value.to_string()),
                 "--estimate-figure" => block.figures.push(value.to_string()),
-                "--transient-figure" => block.transient_figures.push(value.to_string()),
                 "--estimate" => block.estimates.push(estimate(argument, value)?),
                 "--estimate-reader" => {
                     let (reader, answers) = value.split_once('|').ok_or_else(|| {
@@ -301,6 +302,7 @@ fn of_process(
         }
         "--listed" => process.listed.push(value.to_string()),
         "--listed-guidelines" => process.listed_guidelines.push(value.to_string()),
+        "--transient-figures" => process.transient_figures.push(value.to_string()),
         _ => {
             let given = if name == "--answers" {
                 &mut process.answers

@@ -134,11 +134,11 @@ voltages of devices on it over their figures, `y: overshoot`, as a block lists
 them, or an item that no node puts there, `core: supply`; a resistor; a net; a
 device and a finding, `M3: V_DS`; a diode, `D1`, which no block lists. `volts`
 holds the voltages to the block's own figure for a class's transients where its
-BUILD.bazel gives one (`transient_figures`), as its voltage test does, so that
-an item within it counts nothing, and to Ledare's estimates whatever the block
-declines or overrides of them. It is `-` if nothing was measured: no check ran,
-as the PDK answers each unchecked (which the sign-off table doesn't list), or,
-for `volts`, a spec that declares no DC state and no activity, which the
+exceptions file gives one (`transient_figure`), as its voltage test does, so
+that an item within it counts nothing, and to Ledare's estimates whatever the
+block declines or overrides of them. It is `-` if nothing was measured: no check
+ran, as the PDK answers each unchecked (which the sign-off table doesn't list),
+or, for `volts`, a spec that declares no DC state and no activity, which the
 sign-off table rates Unchecked; and `error` if a check couldn't measure, which
 `report.txtpb` explains (a use that states no lifetime, say). The inverter on
 gf180mcuD, at its parameters and at 1.5 times its widths, with

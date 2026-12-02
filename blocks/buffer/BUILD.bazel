@@ -4,7 +4,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//blocks:voltages.bzl", "LOGIC_TRANSIENT_FIGURES")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "spec_of_data")
@@ -158,9 +157,6 @@ ledare_variant(
         "gf180mcuD": "requirements/inverter_x3/gf180mcuD.txtpb",
         "sky130A": "requirements/inverter_x3/sky130A.txtpb",
     },
-    # The logic blocks' own figure for its core devices' transients, in
-    # place of those that hold DC, with why (blocks/voltages.bzl).
-    transient_figures = LOGIC_TRANSIENT_FIGURES,
 )
 
 # The buffer's bench and spec as data (docs/bench_format.md), which the
@@ -221,10 +217,6 @@ ledare_block(
     },
     schematic = "buffer.schi",
     spec = _SPEC_OF_DATA,
-    # The logic blocks' own figure for its core devices' transients, its
-    # stages' among them, flat, in place of those that hold DC, with why
-    # (blocks/voltages.bzl).
-    transient_figures = LOGIC_TRANSIENT_FIGURES,
     deps = [
         ":buffer_py_pb2",
         "//ledare/quantity",

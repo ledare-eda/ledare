@@ -199,8 +199,9 @@ isn't taken now:
 - **A lower supply**: the peak is the supply and the diode's drop together, so
   the use's highest supply would need to be about 2.85 V, no longer the core
   supply that the converter is from.
-- **A transient figure of the block's own** (`transient_figures`): no source
-  gives a figure for such an excursion to base one on.
+- **A transient figure of the block's own** (`transient_figure` in its
+  exceptions file): no source gives a figure for such an excursion to base one
+  on.
 
 ## Sizes
 

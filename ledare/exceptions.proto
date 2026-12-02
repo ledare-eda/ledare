@@ -1,13 +1,15 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-// A block's or variant's accepted check shortfalls, guideline declines, and
-// check opt-outs (docs/proposals/done/exceptions_file.md).
+// A block's or variant's accepted check shortfalls, guideline declines,
+// check opt-outs, and transient figures
+// (docs/proposals/done/exceptions_file.md,
+// docs/proposals/symbolic_block_macros.md).
 //
 // Authored as textproto beside a block's other files (`Exceptions`), validated
 // and split per target, process, and check by `exceptions_extract` into binary
-// `CheckExceptions` and `GuidelineDeclines` messages that tests and sign-off
-// tables read.
+// `CheckExceptions`, `GuidelineDeclines`, and `TransientFigures` messages that
+// tests, sweeps, sign-off tables, and sign-off view data read.
 
 syntax = "proto3";
 
@@ -25,6 +27,9 @@ message Exceptions {
   repeated ExceptionEntry guideline_decline = 3;
   // Checks that the target opts out of because it has nothing for them to read.
   repeated UncheckedEntry unchecked = 4;
+  // The target's own figures for its devices' transients, in place of the
+  // voltage figures that hold them at DC.
+  repeated TransientFigureEntry transient_figure = 5;
 }
 
 // One reason and the items (or deck guideline outputs) that it covers.
@@ -74,6 +79,24 @@ message UncheckedEntry {
   optional string why = 3;
 }
 
+// A block's or variant's own figure for the transients of a class of its
+// devices, in place of the voltage figures that hold them at DC.
+message TransientFigureEntry {
+  // Processes that this entry applies to; empty means all of the target's
+  // processes.
+  repeated string pdk = 1;
+  // Targets that this entry applies to; empty means all top-level targets.
+  repeated string target = 2;
+  // Device class name (e.g. "core", "thick_oxide").
+  optional string device_class = 3;
+  // Most that a value may be as a ratio to its DC figure (must be > 1).
+  optional double peak = 4;
+  // Most of a period that a value may stay past its DC figure (0 < duty < 1).
+  optional double duty = 5;
+  // Why the block holds this class's transients to this figure.
+  optional string why = 6;
+}
+
 // Extracted exceptions for one target, process, and check, written in binary
 // format for tests and tables to read.
 message CheckExceptions {
@@ -102,4 +125,19 @@ message ExtractedGuideline {
   string guideline = 1;
   string why = 2;
   repeated GuidelineOutput outputs = 3;
+}
+
+// Extracted transient figures for one target and process, written in binary
+// format for the voltage test, sweep, sign-off table, and sign-off view data
+// to read.
+message TransientFigures {
+  repeated ExtractedTransientFigure figures = 1;
+}
+
+// One extracted transient figure for a device class, with its reason.
+message ExtractedTransientFigure {
+  string device_class = 1;
+  double peak = 2;
+  double duty = 3;
+  string why = 4;
 }

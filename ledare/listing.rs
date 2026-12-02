@@ -3,11 +3,12 @@
 
 //! What a block lists for its checks, as a check's test reads it from its
 //! arguments, as listing.py read it (proposals/done/layout_in_rust.md, step 16i):
-//! the extracted `CheckExceptions` files that its `--listed` and
-//! `--listed-child` arguments name (`listed`, `listed_children`), and its
-//! `--declined-estimate`, `--estimate-override`, `--estimate-figure` and
-//! `--transient-figure` arguments (`declined`, `overridden`, `figures`,
-//! `taken`, `transient_figures`), with what is stale of what it takes
+//! the extracted `CheckExceptions` and `TransientFigures` files that its
+//! `--listed`, `--listed-child` and `--transient-figures` arguments name
+//! (`listed`, `listed_children`, `transient_figures`,
+//! `transient_figures_by_pdk`), and its `--declined-estimate`,
+//! `--estimate-override` and `--estimate-figure` arguments (`declined`,
+//! `overridden`, `figures`, `taken`), with what is stale of what it takes
 //! (`stale`). A judge's crate (decisions/signoff.md, "No action's
 //! program contains a test's judging code"), which the tests' programs and
 //! the sign-off table link; its binding went with listing.py (16i-15k).
@@ -17,7 +18,7 @@
 use std::collections::{HashMap, HashSet};
 
 use buffa::DecodeOptions;
-use exceptions_rust_proto::ledare::CheckExceptions;
+use exceptions_rust_proto::ledare::{CheckExceptions, TransientFigures};
 
 /// A listed shortfall's reason and its pin (`Entry`): for a PDK figure, a
 /// bound on its ratio; for redundant cuts and Us of diffusion, their count.
@@ -477,29 +478,112 @@ pub struct TransientFigure {
     pub why: String,
 }
 
-/// The block's own figures for its devices' transients, by PDK, then device
-/// class, of `--transient-figure` arguments,
-/// "<pdk>|<class>|<peak>|<duty>|<why>" (`transient_figures`).
-pub fn transient_figures(arguments: &[&str]) -> Result<Dict<Dict<TransientFigure>>, String> {
-    let mut found: Dict<Dict<TransientFigure>> = Dict::new();
-    for &argument in arguments {
-        let fields: Vec<&str> = argument.splitn(5, '|').collect();
-        if fields.len() != 5 || fields[0].is_empty() || fields[1].is_empty() {
-            return Err(format!(
-                "--transient-figure={argument} isn't <pdk>|<class>|<peak>|<duty>|<why>"
+/// The `TransientFigures` of the file at `rlocation`.
+fn read_transient_figures<E>(
+    rlocation: &str,
+    read: &mut Reader<'_, E>,
+) -> Result<TransientFigures, Failure<E>> {
+    let (path, raw) = read(rlocation).map_err(|unread| match unread.words {
+        Some(words) => Failure::Unreadable {
+            words: format!("cannot read TransientFigures from {rlocation}: {words}"),
+            cause: unread.cause,
+            check: "transient_figures".to_owned(),
+            rlocation: rlocation.to_owned(),
+        },
+        None => Failure::Raised(unread.cause),
+    })?;
+    DecodeOptions::new()
+        .with_element_memory_limit(usize::MAX)
+        .decode_from_slice(&raw)
+        .map_err(|_| {
+            let decode = "Error parsing message with type 'ledare.TransientFigures'".to_string();
+            Failure::Corrupt {
+                words: format!("corrupt TransientFigures in {path}: {decode}"),
+                decode,
+                check: "transient_figures".to_owned(),
+                path,
+            }
+        })
+}
+
+/// The block's own figures for its devices' transients on one process, by
+/// device class, of `--transient-figures` arguments, "<rlocation>", each
+/// naming an extracted `TransientFigures` file, which `read` gives.
+pub fn transient_figures<E>(
+    arguments: &[&str],
+    read: &mut Reader<'_, E>,
+) -> Result<Dict<TransientFigure>, Failure<E>> {
+    let mut found: Dict<TransientFigure> = Dict::new();
+    for &rlocation in arguments {
+        if rlocation.is_empty() {
+            return Err(Failure::value(
+                "--transient-figures= names no file".to_owned(),
             ));
         }
-        let (pdk, class) = (fields[0], fields[1]);
-        let by = found.entry(pdk, Dict::new);
-        if by.contains(class) {
-            return Err(format!("--transient-figure names {class} on {pdk} twice"));
+        let message = read_transient_figures(rlocation, read)?;
+        for figure in &message.figures {
+            if found.contains(&figure.device_class) {
+                return Err(Failure::value(format!(
+                    "--transient-figures={rlocation} names {} twice",
+                    figure.device_class
+                )));
+            }
+            found.set(
+                &figure.device_class,
+                TransientFigure {
+                    peak: figure.peak,
+                    duty: figure.duty,
+                    why: figure.why.clone(),
+                },
+            );
         }
-        let figure = TransientFigure {
-            peak: float(fields[2])?,
-            duty: float(fields[3])?,
-            why: fields[4].to_owned(),
+    }
+    Ok(found)
+}
+
+/// The block's own figures for its devices' transients, by PDK, then device
+/// class, of `--transient-figures` arguments, "<pdk>|<rlocation>", each
+/// naming an extracted `TransientFigures` file, which `read` gives.
+pub fn transient_figures_by_pdk<E>(
+    arguments: &[&str],
+    read: &mut Reader<'_, E>,
+) -> Result<Dict<Dict<TransientFigure>>, Failure<E>> {
+    let mut found: Dict<Dict<TransientFigure>> = Dict::new();
+    let mut seen: HashSet<&str> = HashSet::new();
+    for &argument in arguments {
+        let Some((pdk, rlocation)) = argument.split_once('|') else {
+            return Err(Failure::value(format!(
+                "--transient-figures={argument} isn't <pdk>|<rlocation>"
+            )));
         };
-        by.set(class, figure);
+        if pdk.is_empty() || rlocation.is_empty() {
+            return Err(Failure::value(format!(
+                "--transient-figures={argument} isn't <pdk>|<rlocation>"
+            )));
+        }
+        if !seen.insert(pdk) {
+            return Err(Failure::value(format!(
+                "--transient-figures names {pdk} twice"
+            )));
+        }
+        let message = read_transient_figures(rlocation, read)?;
+        let by = found.entry(pdk, Dict::new);
+        for figure in &message.figures {
+            if by.contains(&figure.device_class) {
+                return Err(Failure::value(format!(
+                    "--transient-figures={argument} names {} on {pdk} twice",
+                    figure.device_class
+                )));
+            }
+            by.set(
+                &figure.device_class,
+                TransientFigure {
+                    peak: figure.peak,
+                    duty: figure.duty,
+                    why: figure.why.clone(),
+                },
+            );
+        }
     }
     Ok(found)
 }

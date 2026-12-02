@@ -4,7 +4,8 @@
 //! CLI implementation for `exceptions_extract`.
 //!
 //! Validates a block's exceptions file and extracts deterministic per-check
-//! `CheckExceptions` and per-PDK `GuidelineDeclines` binary protos.
+//! `CheckExceptions`, per-PDK `GuidelineDeclines`, and per-PDK
+//! `TransientFigures` binary protos.
 //!
 //! Accepts `@<argfile>` (direct filesystem paths from Bazel actions, falling
 //! back to Bazel runfiles lookup). Options are parsed with `lexopt` strictly as
@@ -31,7 +32,8 @@ use crate::validate::{
 const USAGE: &str = "usage: exceptions_extract [-h] --file=PATH --target=TARGET --reader=SPEC \
                      [--known-pdk=PDK] [--unfinished=PDK] [--check=SPEC] \
                      [--guideline-check=SPEC] [--guideline-matching-rule=SPEC] \
-                     [--out-check=SPEC] [--out-guidelines=SPEC] [--out-opt-out=SPEC]";
+                     [--out-check=SPEC] [--out-guidelines=SPEC] [--out-transient-figures=SPEC] \
+                     [--out-opt-out=SPEC]";
 
 fn write_usage_error<W: Write>(stderr: &mut W, message: &str) {
     let clean = message.replace('\n', "\\n").replace('\r', "\\r");
@@ -258,28 +260,27 @@ fn parse_out_checks(raw_outputs: &[OsString]) -> Result<Vec<(String, String, Pat
     Ok(outputs)
 }
 
-fn parse_out_guidelines(raw_outputs: &[OsString]) -> Result<Vec<(String, PathBuf)>, String> {
+fn parse_out_pdk_file(
+    raw_outputs: &[OsString],
+    flag: &str,
+) -> Result<Vec<(String, PathBuf)>, String> {
     let mut outputs = Vec::with_capacity(raw_outputs.len());
     for raw in raw_outputs {
         let mut parts = raw.as_bytes().splitn(2, |&b| b == b'|');
         let (Some(raw_pdk), Some(raw_path)) = (parts.next(), parts.next()) else {
             return Err(format!(
-                "--out-guidelines={} must be <pdk>|<path>",
+                "{flag}={} must be <pdk>|<path>",
                 format_raw_spec(raw)
             ));
         };
         if raw_pdk.is_empty() || raw_path.is_empty() {
             return Err(format!(
-                "--out-guidelines={} must be <pdk>|<path>",
+                "{flag}={} must be <pdk>|<path>",
                 format_raw_spec(raw)
             ));
         }
-        let pdk = std::str::from_utf8(raw_pdk).map_err(|_| {
-            format!(
-                "--out-guidelines: PDK is not UTF-8: {:?}",
-                OsStr::from_bytes(raw_pdk)
-            )
-        })?;
+        let pdk = std::str::from_utf8(raw_pdk)
+            .map_err(|_| format!("{flag}: PDK is not UTF-8: {:?}", OsStr::from_bytes(raw_pdk)))?;
         outputs.push((pdk.to_string(), PathBuf::from(OsStr::from_bytes(raw_path))));
     }
     Ok(outputs)
@@ -430,6 +431,7 @@ struct RawArgs {
     guideline_matching_rules: Vec<String>,
     out_checks: Vec<OsString>,
     out_guidelines: Vec<OsString>,
+    out_transient_figures: Vec<OsString>,
     out_opt_outs: Vec<OsString>,
 }
 
@@ -477,6 +479,7 @@ fn parse_cli_args(args: &[OsString]) -> Result<ParseOutcome, String> {
                     "guideline-matching-rule" => "--guideline-matching-rule",
                     "out-check" => "--out-check",
                     "out-guidelines" => "--out-guidelines",
+                    "out-transient-figures" => "--out-transient-figures",
                     "out-opt-out" => "--out-opt-out",
                     other => {
                         return Err(format!("unexpected option {:?}", format!("--{other}")));
@@ -489,6 +492,7 @@ fn parse_cli_args(args: &[OsString]) -> Result<ParseOutcome, String> {
                     "--file" => parsed.file = Some(PathBuf::from(raw_value)),
                     "--out-check" => parsed.out_checks.push(raw_value),
                     "--out-guidelines" => parsed.out_guidelines.push(raw_value),
+                    "--out-transient-figures" => parsed.out_transient_figures.push(raw_value),
                     "--out-opt-out" => parsed.out_opt_outs.push(raw_value),
                     "--target" => parsed.target = Some(require_utf8(flag, raw_value)?),
                     "--reader" => parsed.readers.push(require_utf8(flag, raw_value)?),
@@ -580,6 +584,7 @@ pub fn run_os<W: Write>(argv: &[OsString], stderr: &mut W) -> i32 {
         guideline_matching_rules,
         out_checks,
         out_guidelines,
+        out_transient_figures,
         out_opt_outs,
     ) = match (|| {
         let readers = parse_readers(&raw.readers, &target)?;
@@ -588,7 +593,9 @@ pub fn run_os<W: Write>(argv: &[OsString], stderr: &mut W) -> i32 {
         let guideline_matching_rules =
             parse_pair_map(&raw.guideline_matching_rules, "--guideline-matching-rule")?;
         let out_checks = parse_out_checks(&raw.out_checks)?;
-        let out_guidelines = parse_out_guidelines(&raw.out_guidelines)?;
+        let out_guidelines = parse_out_pdk_file(&raw.out_guidelines, "--out-guidelines")?;
+        let out_transient_figures =
+            parse_out_pdk_file(&raw.out_transient_figures, "--out-transient-figures")?;
         let out_opt_outs = parse_out_opt_outs(&raw.out_opt_outs)?;
         Ok::<_, String>((
             readers,
@@ -597,6 +604,7 @@ pub fn run_os<W: Write>(argv: &[OsString], stderr: &mut W) -> i32 {
             guideline_matching_rules,
             out_checks,
             out_guidelines,
+            out_transient_figures,
             out_opt_outs,
         ))
     })() {
@@ -670,6 +678,19 @@ pub fn run_os<W: Write>(argv: &[OsString], stderr: &mut W) -> i32 {
         }
     }
 
+    for (pdk, _) in &out_transient_figures {
+        if !extracted.transient_figures.contains_key(pdk) {
+            write_usage_error(
+                stderr,
+                &format!(
+                    "--out-transient-figures requests {}, which is not in the target's PDKs",
+                    py_repr(pdk)
+                ),
+            );
+            return 2;
+        }
+    }
+
     for (check, _) in &out_opt_outs {
         if !checks.get(check).is_some_and(|spec| spec.opt_out) {
             write_usage_error(
@@ -693,6 +714,14 @@ pub fn run_os<W: Write>(argv: &[OsString], stderr: &mut W) -> i32 {
 
     for (pdk, path) in &out_guidelines {
         let bytes = extracted.guidelines[pdk].encode_to_vec();
+        if let Err(error) = write_proto(path, &bytes) {
+            let _ = writeln!(stderr, "{}: {error}", path.display());
+            return 1;
+        }
+    }
+
+    for (pdk, path) in &out_transient_figures {
+        let bytes = extracted.transient_figures[pdk].encode_to_vec();
         if let Err(error) = write_proto(path, &bytes) {
             let _ = writeln!(stderr, "{}: {error}", path.display());
             return 1;

@@ -391,10 +391,9 @@ is past its figure for at most 135 ps of the 5 ns period on gf180mcuD, 2.7 % of
 it, the gates to their drains, which both nodes put there in turn, and 69 ps on
 sky130A, 3.5 % of its then-2 ns period. The block gives its own figure for its
 core devices' transients in place of the DC figures, the logic blocks'
-(`transient_figures` in BUILD.bazel, `LOGIC_TRANSIENT_FIGURES` in
-blocks/voltages.bzl): 1.05 of the DC figure for at most 5 % of a period on
-gf180mcuD, 1.10 for 5 % on sky130A, the measured worst rounded up with a margin,
-with its reason, which every overshoot meets
+(`transient_figure` in `inverter_exceptions.txtpb`): 1.05 of the DC figure for
+at most 5 % of a period on gf180mcuD, 1.10 for 5 % on sky130A, the measured
+worst rounded up with a margin, with its reason, which every overshoot meets
 ([decisions/signoff.md](../../docs/internal/decisions/signoff.md#the-voltage-check),
 "A block may hold its devices' transients to a figure of its own, ..."). With
 the NMOS 1.3 µm wide, the voltage test reports 10 items past 1.95 V on sky130A,

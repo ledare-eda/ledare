@@ -314,3 +314,57 @@ fn decodes_protobuf_spec_and_compatibility_escapes_consistently() {
     let parsed = parse_exceptions(text).expect("spec and compatibility escapes parse");
     assert_eq!(parsed.unchecked[0].why.as_ref().unwrap().value, "? A 😀");
 }
+
+#[test]
+fn parses_transient_figure_entries_and_rejects_bad_fields() {
+    let text = r#"
+target: "t"
+transient_figure {
+  pdk: "gf180mcuD"
+  pdk: "sky130A"
+  target: "t"
+  device_class: "core"
+  peak: 1.05
+  duty: 0.05
+  why: "brief switching excursion"
+}
+"#;
+    let parsed = parse_exceptions(text).expect("transient_figure parses");
+    assert_eq!(parsed.transient_figures.len(), 1);
+    let tf = &parsed.transient_figures[0];
+    assert_eq!(tf.line, 3);
+    assert_eq!(tf.pdks.len(), 2);
+    assert_eq!(tf.targets.len(), 1);
+    assert_eq!(tf.device_class.as_ref().unwrap().value, "core");
+    assert_eq!(tf.peak.as_ref().unwrap().value, 1.05);
+    assert_eq!(tf.duty.as_ref().unwrap().value, 0.05);
+    assert_eq!(tf.why.as_ref().unwrap().value, "brief switching excursion");
+
+    for (case, bad) in [
+        (
+            "unknown field",
+            "target: \"t\"\ntransient_figure { at_most: 1.1 }\n",
+        ),
+        (
+            "duplicate device_class",
+            "target: \"t\"\ntransient_figure { device_class: \"a\" device_class: \"b\" }\n",
+        ),
+        (
+            "duplicate peak",
+            "target: \"t\"\ntransient_figure { peak: 1.1 peak: 1.2 }\n",
+        ),
+        (
+            "duplicate duty",
+            "target: \"t\"\ntransient_figure { duty: 0.05 duty: 0.1 }\n",
+        ),
+        (
+            "duplicate why",
+            "target: \"t\"\ntransient_figure { why: \"a\" why: \"b\" }\n",
+        ),
+    ] {
+        assert!(
+            parse_exceptions(bad).is_err(),
+            "expected parse error for {case}"
+        );
+    }
+}

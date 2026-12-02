@@ -209,6 +209,7 @@ block_info_test(
     spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/sized_hooks_spec.binpb"),
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":sized_wide",
+    transient_figures_files = {"gf180mcuD": "ledare/tests/variant_test/elsewhere/sized_wide_exceptions_extract/gf180mcuD/transient_figures.binpb"},
     validations = [
         "ledare/tests/variant_test/sized_exceptions_extract/electromigration_opt_out.binpb",
         "ledare/tests/variant_test/elsewhere/sized_wide_exceptions_extract/electromigration_opt_out.binpb",

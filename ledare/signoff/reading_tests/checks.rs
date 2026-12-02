@@ -413,20 +413,19 @@ pub fn voltages(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result
     )?;
     let (entries, no_check) = pool_read(args, volts::CHECK)?;
     let taken = taken(args, &measured.pdk.clone())?;
-    let figures = listing::transient_figures(&args.all("--transient-figure"))
-        .map_err(|said| Raised::new("ValueError", said))?;
+    let mut read = reader();
+    let figures = listing::transient_figures(&args.all("--transient-figures"), &mut read)
+        .map_err(listing_failure)?;
     let mut own: Dict<volts::TransientFigure> = Dict::new();
-    if let Some(given) = figures.get(&measured.pdk) {
-        for (class, figure) in &given.items {
-            own.set(
-                class,
-                volts::TransientFigure {
-                    peak: figure.peak,
-                    duty: figure.duty,
-                    why: figure.why.clone(),
-                },
-            );
-        }
+    for (class, figure) in &figures.items {
+        own.set(
+            class,
+            volts::TransientFigure {
+                peak: figure.peak,
+                duty: figure.duty,
+                why: figure.why.clone(),
+            },
+        );
     }
     // A copy of the report that the action wrote, as `hold` holds it.
     let held = volts::hold(&measured, &taken, &own);

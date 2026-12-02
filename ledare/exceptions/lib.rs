@@ -5,8 +5,10 @@
 //!
 //! A block's exceptions file (`ledare.Exceptions` in `ledare/exceptions.proto`)
 //! holds accepted rule shortfalls (`known_violation`), declined guideline
-//! findings (`guideline_decline`), and check opt-outs (`unchecked`) for one or
-//! more targets in a package (`docs/proposals/done/exceptions_file.md`).
+//! findings (`guideline_decline`), check opt-outs (`unchecked`), and
+//! block-owned transient figures (`transient_figure`) for one or more targets
+//! in a package (`docs/proposals/done/exceptions_file.md`,
+//! `docs/proposals/symbolic_block_macros.md`).
 //!
 //! Every syntax and semantic error carries `<path>:<line>: ...` with the exact
 //! 1-based line number from the source textproto. Check flags, known PDKs, and

@@ -147,8 +147,8 @@ fn listed(known: &[&str], taken: Taken) -> Listed {
     }
 }
 
-/// The block's own figure for `core`'s transients, as its BUILD.bazel
-/// gives it (`--transient-figure`).
+/// The block's own figure for `core`'s transients, as its exceptions file
+/// gives it (`--transient-figures`).
 fn core_figure(peak: f64, duty: f64, why: &str) -> Dict<listing::TransientFigure> {
     let mut figures = Dict::new();
     figures.set(

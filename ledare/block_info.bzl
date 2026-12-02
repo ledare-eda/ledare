@@ -205,15 +205,12 @@ them through `_block_libraries` of ledare.bzl. None for a block without a
 spec. A variant's is its block's.""",
         "symmetry_simulations": """The symmetry test's schedule, a
 `simulation_schedule(...)` struct as `simulations`.""",
-        "transient_figures": """Dict from process to the block's own
-figures there for its devices' transients, by device class, in place of
-the voltage figures that hold them at DC, as `ledare_block`'s and
-`ledare_variant`'s `transient_figures` has them: a dict from a class to a
-dict of `peak`, `duty` and `why`, which reach the voltage test, the
-block's sweep, the sign-off table and the sign-off view's manual data
-action (`name_<pdk>_signoff_data`) alone (`transient_figure_arguments` in
-listing.bzl). A process without figures has no key; a variant's are its
-own.""",
+        "transient_figures_files": """Dict from process to the extracted binary
+`TransientFigures` File (`name_exceptions_extract`), for a target with an
+`exceptions` file; empty otherwise. Reaches the voltage test, the block's
+sweep, the sign-off table and the sign-off view's manual data action
+(`name_<pdk>_signoff_data`) alone, never the voltage check's action. None of
+its files reach the runfiles of what depends on the block.""",
         "unsimulated": """Dict from a kind of simulation that the spec
 checks leave out, `monte_carlo` or `gradients` (`UNSIMULATED` in
 ledare/listing.bzl), to why, as `ledare_block`'s and `ledare_variant`'s

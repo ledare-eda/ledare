@@ -204,6 +204,10 @@ ledare_variant(
         spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/script_layout_test/drawn_hooks_spec.binpb"),
         symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
         target_under_test = ":" + name,
+        transient_figures_files = {
+            pdk: "ledare/tests/script_layout_test/%s_exceptions_extract/%s/transient_figures.binpb" % (name, pdk)
+            for pdk in ("gf180mcuD", "sky130A")
+        },
         validations = (
             ["ledare/tests/script_layout_test/drawn_exceptions_extract/electromigration_opt_out.binpb"] if name == "drawn_variant" else []
         ) + ["ledare/tests/script_layout_test/%s_exceptions_extract/electromigration_opt_out.binpb" % name],
@@ -1133,6 +1137,10 @@ block_info_test(
     subcell_depth = 2,
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":drawn_nested",
+    transient_figures_files = {
+        pdk: "ledare/tests/script_layout_test/drawn_nested_exceptions_extract/%s/transient_figures.binpb" % pdk
+        for pdk in ("gf180mcuD", "sky130A")
+    },
     validations = ["ledare/tests/script_layout_test/drawn_nested_exceptions_extract/electromigration_opt_out.binpb"],
 )
 

@@ -414,7 +414,7 @@ class Block:
     estimate_overrides: Mapping[str, Mapping[str, float]] = field(default_factory=dict)
     # Its own figures for its devices' transients, by process, then device
     # class, by which its `volts` column counts the voltages as its voltage
-    # test holds them (`--transient-figure`, decided by the user on commit ca077a802);
+    # test holds them (`--transient-figures`, decided by the user on commit ca077a802);
     # what it takes of Ledare's estimates of a check's figures it gets
     # none of, so that the column counts against those estimates.
     transient_figures: Mapping[str, Figures] = field(default_factory=dict)
@@ -2082,10 +2082,10 @@ def parser() -> argparse.ArgumentParser:
     parser.add_argument("--process")
     # The block's own figures for its devices' transients.
     parser.add_argument(
-        "--transient-figure",
+        "--transient-figures",
         action="append",
         default=[],
-        help="pdk|class|peak|duty|why",
+        help="pdk|rlocation",
     )
     return parser
 
@@ -2132,7 +2132,7 @@ def block_of(args: argparse.Namespace) -> Block:
         pool_checks=tuple(PoolCheck.parse(entry) for entry in args.pool_checks),
         declined_estimates=declined,
         estimate_overrides=overrides,
-        transient_figures=listing_arguments.transient_figures(args.transient_figure),
+        transient_figures=listing_arguments.transient_figures(args.transient_figures),
         process=args.process,
     )
 

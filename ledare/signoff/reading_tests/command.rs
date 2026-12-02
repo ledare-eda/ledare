@@ -77,7 +77,7 @@ fn options(command: &str) -> Vec<Option_> {
             found.extend([
                 store("--block"),
                 append("--listed"),
-                append("--transient-figure"),
+                append("--transient-figures"),
             ]);
         }
         "resistor_currents" | "preferred_resistor_currents" | "high_voltage_wells" => {

@@ -24,7 +24,7 @@
 //!     [--estimate-figure=<pdk>|<estimate>|<figure>|<value> ...]
 //! reading voltages --report=<rlocation> --block=<label>
 //!     [--listed=voltages|<rlocation>]
-//!     [--transient-figure=<pdk>|<class>|<peak>|<duty>|<why> ...]
+//!     [--transient-figures=<rlocation> ...]
 //!     [--declined-estimate=...] [--estimate-override=...]
 //!     [--estimate-figure=...]
 //! reading resistor_currents|preferred_resistor_currents|high_voltage_wells

@@ -485,6 +485,7 @@ block_info_test(
     spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_hooks_spec.binpb"),
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":mismatched_parent",
+    transient_figures_files = {"gf180mcuD": "ledare/tests/known_failure_test/mismatched_parent_exceptions_extract/gf180mcuD/transient_figures.binpb"},
     validations = ["ledare/tests/known_failure_test/mismatched_parent_exceptions_extract/electromigration_opt_out.binpb"],
 )
 
@@ -534,6 +535,10 @@ block_info_test(
     spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_hooks_spec.binpb"),
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":unfinished_library",
+    transient_figures_files = {
+        "gf180mcuD": "ledare/tests/known_failure_test/unfinished_exceptions_extract/gf180mcuD/transient_figures.binpb",
+        "sky130A": "ledare/tests/known_failure_test/unfinished_exceptions_extract/sky130A/transient_figures.binpb",
+    },
     validations = ["ledare/tests/known_failure_test/unfinished_exceptions_extract/electromigration_opt_out.binpb"],
 )
 
@@ -1096,6 +1101,7 @@ check_arguments_test(
             for check in sorted(CHECKS)
         ] + [
             ("--listed-guidelines=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/%s/guidelines.binpb") % pdk,
+            ("--transient-figures=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/%s/transient_figures.binpb") % pdk,
         ]
     ],
     files = [
@@ -1104,6 +1110,7 @@ check_arguments_test(
         "--listed",
         "--listed-guidelines",
         "--report",
+        "--transient-figures",
     ],
     target_under_test = ":unfinished_signoff_table_arguments",
 )
@@ -1493,6 +1500,7 @@ layout_action_test(
         "--simulation-mismatch-results",
         "--simulation-results",
         "--spec",
+        "--transient-figures",
     ],
     arguments = [
         "report",
@@ -1509,6 +1517,9 @@ layout_action_test(
     mnemonic = "LedareVoltagesReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_voltages_report.binpb"},
     target_under_test = ":mismatched_gf180mcuD_voltages_report",
+    unread = [
+        "ledare/tests/known_failure_test/mismatched_exceptions_extract/gf180mcuD/transient_figures.binpb",
+    ],
 )
 
 # The diode bias check's report, which reads the PDK's answers of the
@@ -1555,10 +1566,12 @@ check_arguments_test(
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_voltages_report.binpb"),
         "--block=//ledare/tests/known_failure_test:mismatched",
         ("--listed=voltages|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_exceptions_extract/gf180mcuD/voltages.binpb"),
+        ("--transient-figures=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_exceptions_extract/gf180mcuD/transient_figures.binpb"),
     ],
     files = [
         "--listed",
         "--report",
+        "--transient-figures",
     ],
     target_under_test = ":mismatched_gf180mcuD_voltages_arguments",
 )
@@ -2003,10 +2016,12 @@ check_arguments_test(
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_voltages_report.binpb"),
         "--block=//ledare/tests/known_failure_test:mismatched",
         ("--listed=voltages|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_overvoltages_exceptions_extract/gf180mcuD/voltages.binpb"),
+        ("--transient-figures=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_overvoltages_exceptions_extract/gf180mcuD/transient_figures.binpb"),
     ],
     files = [
         "--listed",
         "--report",
+        "--transient-figures",
     ],
     target_under_test = ":mismatched_overvoltages_arguments",
 )
@@ -2476,6 +2491,8 @@ check_arguments_test(
         ("--parameters-file=sky130A=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_sky130A_parameters.binpb"),
         ("--requirements-file=gf180mcuD=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_gf180mcuD_requirements.binpb"),
         ("--requirements-file=sky130A=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_sky130A_requirements.binpb"),
+        ("--transient-figures=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/gf180mcuD/transient_figures.binpb"),
+        ("--transient-figures=sky130A|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/sky130A/transient_figures.binpb"),
         ("--layout=stick:generator=ledare.tests.known_failure_test.unfinished:unfinished;block=//ledare/tests/known_failure_test:unfinished;diagram=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished.stk;descriptors=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_parameters_descriptors.binpb;pdks=gf180mcuD,sky130A;declarations=" + LEDARE_REPOSITORY + "/ledare/layout/stick/expansion/stick_declarations;expand=" + LEDARE_REPOSITORY + "/ledare/layout/stick/expansion/stick_expand;pdk_descriptors=" + LEDARE_REPOSITORY + "/ledare/layout/stick/frontend/pdk_descriptors.binpb;draw=" + LEDARE_REPOSITORY + "/ledare/layout/draw/draw;subcell_depth=1;edited=true"),
         "--magic=+http_archive+magic/magic",
         "--netgen=+http_archive+netgen/netgen",
@@ -2502,6 +2519,7 @@ check_arguments_test(
         "--netgen",
         "--parameters-file",
         "--requirements-file",
+        "--transient-figures",
     ],
     target_under_test = ":unfinished_sweep_arguments",
 )
@@ -2710,6 +2728,7 @@ check_arguments_test(
         ("--spec=ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_data_spec.binpb"),
         ("--parameters-file=gf180mcuD=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_parameters.binpb"),
         ("--requirements-file=gf180mcuD=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_requirements.binpb"),
+        ("--transient-figures=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_exceptions_extract/gf180mcuD/transient_figures.binpb"),
         ("--child=gf180mcuD=mismatched|//ledare/tests/known_failure_test:mismatched|ledare.tests.known_failure_test.mismatched:mismatched|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.binpb"),
         "--other=//ledare/tests/known_failure_test:mismatched|ledare.tests.known_failure_test.mismatched:mismatched|ledare.tests.known_failure_test.mismatched",
         ("--child-layout=mismatched|stick:generator=ledare.tests.known_failure_test.mismatched:mismatched;block=//ledare/tests/known_failure_test:mismatched;diagram=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched.stk;descriptors=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parameters_descriptors.binpb;pdks=gf180mcuD;declarations=" + LEDARE_REPOSITORY + "/ledare/layout/stick/expansion/stick_declarations;expand=" + LEDARE_REPOSITORY + "/ledare/layout/stick/expansion/stick_expand;pdk_descriptors=" + LEDARE_REPOSITORY + "/ledare/layout/stick/frontend/pdk_descriptors.binpb;draw=" + LEDARE_REPOSITORY + "/ledare/layout/draw/draw;subcell_depth=1"),
@@ -2735,6 +2754,7 @@ check_arguments_test(
         "--netgen",
         "--parameters-file",
         "--requirements-file",
+        "--transient-figures",
     ],
     target_under_test = ":mismatched_parent_sweep_arguments",
 )
@@ -2785,6 +2805,7 @@ block_info_test(
     spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_hooks_spec.binpb"),
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":mismatched_parent_kept",
+    transient_figures_files = {"gf180mcuD": "ledare/tests/known_failure_test/mismatched_parent_kept_exceptions_extract/gf180mcuD/transient_figures.binpb"},
     validations = [
         "ledare/tests/known_failure_test/mismatched_parent_exceptions_extract/electromigration_opt_out.binpb",
         "ledare/tests/known_failure_test/mismatched_parent_kept_exceptions_extract/electromigration_opt_out.binpb",
@@ -3557,6 +3578,10 @@ block_info_test(
     spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_hooks_spec.binpb"),
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":unfinished_file",
+    transient_figures_files = {
+        "gf180mcuD": "ledare/tests/known_failure_test/unfinished_file_exceptions_extract/gf180mcuD/transient_figures.binpb",
+        "sky130A": "ledare/tests/known_failure_test/unfinished_file_exceptions_extract/sky130A/transient_figures.binpb",
+    },
     validations = ["ledare/tests/known_failure_test/unfinished_file_exceptions_extract/electromigration_opt_out.binpb"],
 )
 
@@ -3603,6 +3628,10 @@ block_info_test(
     spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_hooks_spec.binpb"),
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":unfinished_file_variant_library",
+    transient_figures_files = {
+        "gf180mcuD": "ledare/tests/known_failure_test/unfinished_file_variant_exceptions_extract/gf180mcuD/transient_figures.binpb",
+        "sky130A": "ledare/tests/known_failure_test/unfinished_file_variant_exceptions_extract/sky130A/transient_figures.binpb",
+    },
     validations = [
         "ledare/tests/known_failure_test/unfinished_file_exceptions_extract/electromigration_opt_out.binpb",
         "ledare/tests/known_failure_test/unfinished_file_variant_exceptions_extract/electromigration_opt_out.binpb",

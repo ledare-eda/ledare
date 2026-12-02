@@ -69,7 +69,7 @@ fn formats_txtpb_covers_ledare_python_rust_and_starlark() {
         ("WORKSPACE.bazel", "Starlark", Some("starlark")),
         ("MODULE.bazel", "Starlark", Some("starlark")),
         ("ledare/ledare.bzl", "Starlark", Some("starlark")),
-        ("blocks/voltages.bzl", "Starlark", Some("starlark")),
+        ("blocks/users.bzl", "Starlark", Some("starlark")),
         ("ledare/view/code/lib.rs", "Rust", Some("rust")),
         ("ledare/view/code/code_view.css", "CSS", Some("css")),
         (

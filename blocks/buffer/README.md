@@ -356,10 +356,10 @@ and two put inverter_x3's 8 and 8 there, its input `a`, 6 and 4, and its output
 `y`, 2 and 4. Each is past its figure for at most 2.7 % of the 5 ns period on
 gf180mcuD and 3.5 % of the then-2 ns period on sky130A. The buffer and
 inverter_x3 each give the logic blocks' own figure for their core devices'
-transients in place of the DC figures (`transient_figures` in BUILD.bazel,
-`LOGIC_TRANSIENT_FIGURES` in blocks/voltages.bzl), as the inverter does
-([inverter](../inverter#electromigration)), which every overshoot meets; the
-buffer's holds its stages' devices too, flat. It doesn't hold a junction's
+transients in place of the DC figures (`transient_figure` in
+`buffer_exceptions.txtpb` and `inverter_x3_exceptions.txtpb`), as the inverter
+does ([inverter](../inverter#electromigration)), which every overshoot meets;
+the buffer's holds its stages' devices too, flat. It doesn't hold a junction's
 forward bias: on sky130A the buffer lists `mid`, which forward-biases the first
 stage's PMOS drain junction past 0.1 V, with its bound
 (`buffer_exceptions.txtpb`). On gf180mcuD, `mid` kicked to 3.73 V forward-biases

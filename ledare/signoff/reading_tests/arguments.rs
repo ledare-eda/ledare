@@ -14,7 +14,7 @@
 //! reading arguments --out=<path> [--in=<path>]
 //!     [--declined-estimate=<estimate>|<why> ...]
 //!     [--estimate-override=<pdk>|<estimate>|<why> ...]
-//!     [--transient-figure=<pdk>|<class>|<peak>|<duty>|<why> ...]
+//!     [--transient-figures=<pdk>|<rlocation> ...]
 //!     [--check=<check> ...] [--listed=<check>|<rlocation> ...]
 //!     [--listed-child=<target>|<check>|<rlocation> ...]
 //! ```
@@ -61,7 +61,7 @@ fn options(_: &str) -> Vec<Option_> {
         Option_::appended("--in"),
         Option_::appended("--declined-estimate"),
         Option_::appended("--estimate-override"),
-        Option_::appended("--transient-figure"),
+        Option_::appended("--transient-figures"),
         Option_::appended("--check"),
         Option_::appended("--listed"),
         Option_::appended("--listed-child"),
@@ -193,7 +193,7 @@ pub fn alone(args: &Arguments) -> Option<String> {
     let beside = [
         "--declined-estimate",
         "--estimate-override",
-        "--transient-figure",
+        "--transient-figures",
         "--check",
         "--listed",
         "--listed-child",
@@ -235,7 +235,7 @@ impl Values<'_> {
 const KINDS: [&str; 5] = [
     "--declined-estimate",
     "--estimate-override",
-    "--transient-figure",
+    "--transient-figures",
     "--listed",
     "--listed-child",
 ];
@@ -310,9 +310,9 @@ pub fn read(args: &Arguments) -> Result<ListingArguments, Refused> {
                 overridden =
                     listing::overridden(&values.all(kind)).map_err(|said| refused(said, None))?;
             }
-            "--transient-figure" => {
-                figures = listing::transient_figures(&values.all(kind))
-                    .map_err(|said| refused(said, None))?;
+            "--transient-figures" => {
+                figures = listing::transient_figures_by_pdk(&values.all(kind), &mut read)
+                    .map_err(failed)?;
             }
             "--listed" => {
                 (entries, opted_out) =
