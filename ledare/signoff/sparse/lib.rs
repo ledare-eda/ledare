@@ -4,7 +4,7 @@
 //! Sign-off's sparse solve: a grounded Laplacian, the conductance matrix of
 //! a resistor network with the nodes held at 0 V left out, factored and
 //! solved by a crate from crates.io, faer, which only this crate names
-//! (decisions/verification.md, "Resistances between terminals come from a
+//! (decisions/signoff.md, "Resistances between terminals come from a
 //! sparse factorization of the net's network."; the crate was chosen by
 //! trial, proposals/done/layout_in_rust.md, step 16a).
 //!
@@ -24,7 +24,7 @@
 //! node's neighbours that SuperLU's division keeps (1e6 ohms to the ground
 //! and 0.001001 on: SciPy 1.5e-9 from the exact figure, the Cholesky factor
 //! 2.3e-7), and rounding leaves it no positive pivot of networks that
-//! SuperLU solves (decisions/verification.md). faer's supernodal LU
+//! SuperLU solves (decisions/signoff.md). faer's supernodal LU
 //! multiplies dense blocks with kernels that faer chooses by the
 //! processor's instruction sets as it runs, and a parallel one splits the
 //! work by the threads, either of which may change a figure's last bits,

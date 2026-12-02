@@ -6,7 +6,7 @@ the tests that hold them share (//ledare/signoff:reading_measuring_imports_test
 and //framework_tests/private:reading_tests_imports_test): the checks' measuring,
 which brings numpy, scipy, gdstk, ngspice and the routing's lowering, its
 program, which links CP-SAT, into a program, those libraries, and the PDKs'
-files and Ledare's copies of their models (decisions/verification.md, "No
+files and Ledare's copies of their models (decisions/signoff.md, "No
 action's program contains a test's judging code")."""
 
 load("//ledare:internal.bzl", "INTERNAL")

@@ -11,7 +11,7 @@
 //! (`item`), of a target's entries read by net and layer (`wires_of`); the
 //! wires of a child's cell that the child's own target lists, marked for a
 //! reader (`mark_inner`); and the report for people (`summary`,
-//! `describe`). A judge's crate (decisions/verification.md, "No action's
+//! `describe`). A judge's crate (decisions/signoff.md, "No action's
 //! program contains a test's judging code"), which the tests' program and
 //! the sign-off table link; its binding went with report.py, which gave it
 //! (16i-15j).

@@ -24,7 +24,7 @@
 //! layer the two would be one conductor that no check could tell apart: a
 //! block's own fill keeps from its own shapes, and a parent's fill action
 //! takes the squares near its shapes out of its blocks' fill
-//! (decisions/verification.md, "A block's fill is extracted as floating
+//! (decisions/signoff.md, "A block's fill is extracted as floating
 //! metal, ..."). In the extraction that names the nets,
 //! the labels of the nets inside the blocks are named with the path of
 //! their instances (`inside`), and the shapes of the blocks' pins are left

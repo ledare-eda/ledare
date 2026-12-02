@@ -28,7 +28,7 @@ each end of its row there, the resistor-load preamplifier's supply current takes
 relaxed limits there, and the StrongARM's four tracks list a shortfall after
 layout there. The decisions are in [decisions/](../../internal/decisions): "A
 transistor's nrs and nrd are Ledare's estimate in BSIM4's geometry forms, ..."
-and "Each finger's sa and sb are ..." in verification.md, "A schematic's netlist
+and "Each finger's sa and sb are ..." in signoff.md, "A schematic's netlist
 gives its MOSFETs no sa or sb, ..." in netlists_and_simulation.md, and in
 blocks.md "Every row of the Miller OTA has a dummy at each end, ...",
 "StrongARM's deterministic threshold is checked separately from capacitance
@@ -82,19 +82,19 @@ point contact's, where D is the region's depth, fed by the covered width's
 distance, each strip weighted by its nearness. It moves continuously as any cut
 moves, across the width's ends too, where grouping cuts into columns and taking
 the least, as first built, jumped, and so did leaving out the cuts past the
-width's ends, as a cut slid off one (decisions/verification.md). The models'
-rsh, 1.0 Ω a square on sky130A and 7 Ω on gf180mcuD, turns them into each
-terminal's resistance. A 1 µm channel's column of three cuts gives 0.0595
-squares and one cut at its corner, as far from the gate, 0.69
-(`extraction_test`); on gf180mcuD a 2 µm region's corner cut is about 7.2 Ω
-against 0.58 Ω for a column. On today's layouts `contact_coverage` keeps every
-stretch under 0.305 µm, so the figures move little, but on every contacted side:
-each side's squares rise 2.5 to 45 % on sky130A and 3.4 to 34 % on gf180mcuD,
-above the wide-contact reading that the squares to the nearest contact were, the
-sky130A current mirror's fingers from 0.0275 to 0.0315. At the models' rsh the
-most that the estimate adds to a terminal of a block is 2.9 to 45 mΩ on sky130A,
-the current mirror's 4.0 mΩ, and 23 mΩ to 0.51 Ω on gf180mcuD, the StrongARM's;
-each block's Spec line names it after layout.
+width's ends, as a cut slid off one (decisions/signoff.md). The models' rsh, 1.0
+Ω a square on sky130A and 7 Ω on gf180mcuD, turns them into each terminal's
+resistance. A 1 µm channel's column of three cuts gives 0.0595 squares and one
+cut at its corner, as far from the gate, 0.69 (`extraction_test`); on gf180mcuD
+a 2 µm region's corner cut is about 7.2 Ω against 0.58 Ω for a column. On
+today's layouts `contact_coverage` keeps every stretch under 0.305 µm, so the
+figures move little, but on every contacted side: each side's squares rise 2.5
+to 45 % on sky130A and 3.4 to 34 % on gf180mcuD, above the wide-contact reading
+that the squares to the nearest contact were, the sky130A current mirror's
+fingers from 0.0275 to 0.0315. At the models' rsh the most that the estimate
+adds to a terminal of a block is 2.9 to 45 mΩ on sky130A, the current mirror's
+4.0 mΩ, and 23 mΩ to 0.51 Ω on gf180mcuD, the StrongARM's; each block's Spec
+line names it after layout.
 
 ## What it moved
 
@@ -304,7 +304,7 @@ decisions are in [decisions/](../../internal/decisions): "gf180mcuD's
 diffusion's stress is Ledare's rough estimate, ..." in pdks_and_tools.md,
 "Ledare's estimate of a PDK's diffusion's stress is written into the PDK's
 MOSFET subcircuits ..." in netlists_and_simulation.md, the Spec line's words in
-verification.md's "The spec's line names what its results rest on ...", and in
+signoff.md's "The spec's line names what its results rest on ...", and in
 blocks.md "Every row of the Miller OTA has a dummy at each end, ..." and "On
 gf180mcuD the folded cascode lists seven figures after layout as shortfalls,
 ..."
@@ -604,7 +604,7 @@ current mirror draws a dummy at each end of its row ...", "On sky130A the
 resistor-load preamplifier's supply current may stand within 12.5 % of its
 bias's ..." and "On sky130A the StrongARM's four tracks list their threshold's
 half-width ..."; the patch's in pdks_and_tools.md's stress estimate and
-verification.md's "Each finger's sa and sb are ...".
+signoff.md's "Each finger's sa and sb are ...".
 
 ## Later
 

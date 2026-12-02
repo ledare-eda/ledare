@@ -26,7 +26,7 @@
 //! OpenBLAS's, whose order and use of FMA its kernel for the processor
 //! picks, which no fixed order reproduces: the same where one region feeds
 //! a node, as on every block, and within Decided 8's tolerance of base's
-//! where several do, as overlapping faces may (decisions/verification.md,
+//! where several do, as overlapping faces may (decisions/signoff.md,
 //! "The tolerance that a port starts from"); so that whether a net, a piece
 //! of it or a run carries 1 pA at a state follows the exact sums, which no
 //! processor's rounding moves, a sum that cancels to the floor falling on

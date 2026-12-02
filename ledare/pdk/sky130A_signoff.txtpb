@@ -82,7 +82,7 @@ resistor_currents {
 # over it fails as over a rule unless its block lists it
 # (proposals/done/signoff.md, decision 5). DC, as resistor_currents' figure. A
 # hazard of its own, as commit fb4d76562 proposed and the user approved with it
-# (decisions/verification.md, "The current that a PDK prefers in a resistor is
+# (decisions/signoff.md, "The current that a PDK prefers in a resistor is
 # a hazard of its own, ...").
 preferred_resistor_currents {
   source: "SkyWater's device details, res_high_po: its preferred use"

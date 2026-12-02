@@ -145,7 +145,7 @@ impl RuleComparison {
     /// The comparison furthest over its limit, or nearest it, which the
     /// report names: of those tied with the greatest excess (`tied`), of its
     /// verdict, the first, so that no solver's last bits name another
-    /// (decisions/verification.md, "Of tied places, the first is named").
+    /// (decisions/signoff.md, "Of tied places, the first is named").
     /// Where none ties, as of a NaN, the first of the greatest, as Python's
     /// `max` kept it. Its figures, and every verdict, are the comparisons'
     /// own.

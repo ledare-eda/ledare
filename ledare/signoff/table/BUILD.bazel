@@ -29,7 +29,7 @@ buffa_rust_library(
 # process's files and reports, KLayout's rules and the spec's listings,
 # every family's lines, the words that they share, the data's consistency
 # with its words, and the markdown. A judge's crate, which no action's
-# program may link (decisions/verification.md, "No action's program
+# program may link (decisions/signoff.md, "No action's program
 # contains a test's judging code").
 rust_library(
     name = "signoff_table_rust",
@@ -226,7 +226,7 @@ rust_binary(
 
 # The sign-off view's data binary in Rust (data_main.rs): runs in the manual
 # action `name_<pdk>_signoff_data` under an exemption of the no-judging rule
-# (decisions/verification.md, "No action's program contains a test's judging
+# (decisions/signoff.md, "No action's program contains a test's judging
 # code"), writing the binary `SignoffTable` protobuf alone, never markdown.
 # It carries no `judges` tag because `no_judging_test`'s `exempt` refuses any
 # target tagged `judges` (matching `//ledare/view/spec:bench_view`); its dep

@@ -8,7 +8,7 @@
 //! `drc_findings`, `drc_problems`, `describe_drc_rule`,
 //! `describe_antenna`), and the sign-off checks' (`describe_finding`,
 //! `falls_short`, `signoff_problems`, `as_taken`, `estimated`,
-//! `signoff_summary`). A judge's crate (decisions/verification.md, "No
+//! `signoff_summary`). A judge's crate (decisions/signoff.md, "No
 //! action's program contains a test's judging code"), which the answers
 //! program links (signoff/answers_tests); its binding went with
 //! answers_reading.py, which gave it (16i-15i).

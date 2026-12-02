@@ -678,7 +678,7 @@ Each entry is rewritten by the step that changes it, not by this proposal.
 | "A block without a spec, or that lists a shortfall of `drc`, ... is unfinished" | The PDK's list says which checks' shortfalls mark a block unfinished; an unimplemented check marks none. A shortfall of `postlayout` does on every PDK, as Ledare's invariant | 2 |
 | "Every layout is checked by signoff DRC and LVS." | By LVS, and by the DRC that its PDK lists | 2 |
 | "A PDK's rules index moves with its checks, drawable features and techniques." | Its validator reads the PDK's list, not `CHECKS` | 2 |
-| [verification.md](../internal/decisions/verification.md), "The DRC package configures each PDK's decks and its own rules; Ledare checks every layout with all of them." | Ledare checks every layout with the decks that its PDK's list names; the package's runner configures no PDK | 2, 3 |
+| [signoff.md](../internal/decisions/signoff.md), "The DRC package configures each PDK's decks and its own rules; Ledare checks every layout with all of them." | Ledare checks every layout with the decks that its PDK's list names; the package's runner configures no PDK | 2, 3 |
 | "A check's accepted shortfalls and opt-outs live in the target's exceptions file; ..." | Stands. The file is validated against the PDK's list, not `CHECKS` | 2 |
 | "What a PDK doesn't publish, Ledare estimates ..." | The estimates are the PDK package's, in its files, and results name them so | 2, 4 |
 | "Ledare writes the external SPICE that ngspice reads, ..." | The ngspice simulator's. The circuit holds structured devices | 3, 6 |

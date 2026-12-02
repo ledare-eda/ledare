@@ -134,7 +134,7 @@ rules {
       answer: "Has: poly is the rows\' heads, which carry a gate\'s current, and, where a head is contacted at two places, a share of its net\'s DC current beside the metal, 0.13 µA at most in the blocks; the poly resistor\'s current is HRES.11\'s (`resistor_currents`), and its heads\' is this rule\'s"
     }
     check {
-      answer: "Has: `poly_currents`, each run of poly\'s current per um of its width at the DC states, poly meshed in each net\'s network. A transient\'s: No, the manual doesn\'t say whether its figure is an average, an RMS or a peak (decisions/verification.md, \"The poly checks\")"
+      answer: "Has: `poly_currents`, each run of poly\'s current per um of its width at the DC states, poly meshed in each net\'s network. A transient\'s: No, the manual doesn\'t say whether its figure is an average, an RMS or a peak (decisions/signoff.md, \"The poly checks\")"
       refs { check: "poly_currents" }
     }
     outcome { answer: "Has: the pool\'s DC currents" }
@@ -167,7 +167,7 @@ rules {
   source: "70_not_coded_rules_187.csv:11:Vn.3iii"
   parts {
     intent {
-      answer: "Has: groups and resistance-critical nets\' devices, every via1 on the Metal1 that joins their contacts (commit 5e67809eb; G9). Other via1s: No, as CO.6iii\'s other nets. Via2 to Via4 on a matched device\'s nets: No, by decision: measured, their figure no longer drew 7 of 30 gf180mcuD layouts and grew the double tail by 15.6 %, for cuts that carry a device\'s current through many in parallel (decisions/verification.md, \"A matched device\'s vias above its first via1s keep ...\")"
+      answer: "Has: groups and resistance-critical nets\' devices, every via1 on the Metal1 that joins their contacts (commit 5e67809eb; G9). Other via1s: No, as CO.6iii\'s other nets. Via2 to Via4 on a matched device\'s nets: No, by decision: measured, their figure no longer drew 7 of 30 gf180mcuD layouts and grew the double tail by 15.6 %, for cuts that carry a device\'s current through many in parallel (decisions/signoff.md, \"A matched device\'s vias above its first via1s keep ...\")"
     }
     technique {
       answer: "Has: the lowering draws those via1s\' pads at 0.12 µm (decisions/routing.md, \"A matched device\'s first vias, ...\"). Others: as the intent"
@@ -204,7 +204,7 @@ rules {
       answer: "Has: a resistor\'s width and number of strips are its parameters"
     }
     check {
-      answer: "Has: `resistor_currents`, at the DC states. A transient\'s: No, the manual doesn\'t say whether its figure is an average, an RMS or a peak (decisions/verification.md, \"The resistor current check\")"
+      answer: "Has: `resistor_currents`, at the DC states. A transient\'s: No, the manual doesn\'t say whether its figure is an average, an RMS or a peak (decisions/signoff.md, \"The resistor current check\")"
       refs { check: "resistor_currents" }
     }
     outcome { answer: "Has: the pool\'s DC currents" }
@@ -918,10 +918,10 @@ rules {
       refs { check: "contact_coverage" }
     }
     outcome {
-      answer: "Has: each transistor\'s nrs and nrd, which the extraction writes from its layout and the models read with their rsh (7 Ω a square on gf180mcuD\'s), count how much of its width its contacts span, Ledare\'s estimate in BSIM4\'s geometry forms: a column\'s distance from the gate, and the spreading along each stretch of the width that its cuts don\'t reach (decisions/verification.md, \"A transistor\'s nrs and nrd are ...\"), so that a contact at a 2 µm region\'s corner gives it about 7.2 Ω, against 0.58 Ω for a column as far from the gate (proposals/done/diffusion_stress.md)"
+      answer: "Has: each transistor\'s nrs and nrd, which the extraction writes from its layout and the models read with their rsh (7 Ω a square on gf180mcuD\'s), count how much of its width its contacts span, Ledare\'s estimate in BSIM4\'s geometry forms: a column\'s distance from the gate, and the spreading along each stretch of the width that its cuts don\'t reach (decisions/signoff.md, \"A transistor\'s nrs and nrd are ...\"), so that a contact at a 2 µm region\'s corner gives it about 7.2 Ω, against 0.58 Ω for a column as far from the gate (proposals/done/diffusion_stress.md)"
     }
   }
-  source_sha256: "c50b2f45d3e742d98cb4414173673cd9f750201fc59d1f214f928ca8a7e5a444"
+  source_sha256: "b2cf602b86aff92dc3c10ca64c39f92864bfb8265456763704f6dbb085259901"
 }
 rules {
   id: "DMF.5"
@@ -1697,12 +1697,12 @@ rules {
     }
     technique { answer: "Has: as a" }
     check {
-      answer: "Has: `hot_carriers`, a stated device at the least length held as a, a finding of its own (G21; [verification.md](../internal/decisions/verification.md#the-hot-carrier-check))"
+      answer: "Has: `hot_carriers`, a stated device at the least length held as a, a finding of its own (G21; [signoff.md](../internal/decisions/signoff.md#the-hot-carrier-check))"
       refs { check: "hot_carriers" }
     }
     outcome { answer: "No: as a" }
   }
-  source_sha256: "26e72de3d9a9b7ca2bcd5c95c70b7f07fc5a327548611409aaf009add0415e03"
+  source_sha256: "7855ffb9050554234888fe1c6025a1c3e67bc0cf505b797aaa920e91b9338feb"
 }
 rules {
   id: "14.1.4.1 c"
@@ -12920,7 +12920,7 @@ rules {
       refs { check: "contact_coverage" }
     }
     outcome {
-      answer: "Has: each transistor\'s nrs and nrd, which the extraction writes from its layout and the models read with their rsh (7 Ω a square on gf180mcuD\'s), count how much of its width its contacts span, Ledare\'s estimate in BSIM4\'s geometry forms: a column\'s distance from the gate, and the spreading along each stretch of the width that its cuts don\'t reach (decisions/verification.md, \"A transistor\'s nrs and nrd are ...\"), so that a contact at a 2 µm region\'s corner gives it about 7.2 Ω, against 0.58 Ω for a column as far from the gate (proposals/done/diffusion_stress.md)"
+      answer: "Has: each transistor\'s nrs and nrd, which the extraction writes from its layout and the models read with their rsh (7 Ω a square on gf180mcuD\'s), count how much of its width its contacts span, Ledare\'s estimate in BSIM4\'s geometry forms: a column\'s distance from the gate, and the spreading along each stretch of the width that its cuts don\'t reach (decisions/signoff.md, \"A transistor\'s nrs and nrd are ...\"), so that a contact at a 2 µm region\'s corner gives it about 7.2 Ω, against 0.58 Ω for a column as far from the gate (proposals/done/diffusion_stress.md)"
     }
   }
   source_sha256: "96983771830c860363178673472397a317662ab8b048fd91cb92d8615d0ef550"
@@ -13498,7 +13498,7 @@ rules {
     }
     technique { answer: "Has: as a" }
     check {
-      answer: "Has: `hot_carriers`, a stated device at the least length held as a, a finding of its own (G21; [verification.md](../decisions/verification.md#the-hot-carrier-check))"
+      answer: "Has: `hot_carriers`, a stated device at the least length held as a, a finding of its own (G21; [signoff.md](../decisions/signoff.md#the-hot-carrier-check))"
       refs { check: "hot_carriers" }
     }
     outcome { answer: "No: as a" }

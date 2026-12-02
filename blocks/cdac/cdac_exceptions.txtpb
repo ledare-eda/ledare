@@ -26,7 +26,7 @@ unchecked {
 }
 
 # The rules of the units' group that the array falls short of, as the matching
-# test measures its plates (decisions/verification.md, "A group of resistors or
+# test measures its plates (decisions/signoff.md, "A group of resistors or
 # of capacitors is measured by the same rules, ..."), by PDK: what follows from
 # the dummy LSB's place, from one unit's bits and from the channels between the
 # rows, and what dummy units would add.
@@ -100,7 +100,7 @@ known_violation {
 # The same coupling of the units' group that the array falls short of, as the
 # symmetry test measures it: each bit's bottom plates' wiring to the top plate,
 # per unit, against a tenth of two units' spread, which that capacitance, in
-# parallel with the bit, adds to its weight (decisions/verification.md, "The
+# parallel with the bit, adds to its weight (decisions/signoff.md, "The
 # symmetry test compares a group of resistors or capacitors ..."), by PDK.
 known_violation {
   check: "symmetry"

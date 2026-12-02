@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Describes a PDK to Ledare: its device classes, rules, simulation setup and
-// verification files. One textproto per PDK variant, in ledare/pdk/,
+// physical verification files. One textproto per PDK variant, in ledare/pdk/,
 // compiled to the binary proto that programs load (`pdk.load`).
 //
 // Blocks ask for devices by class (e.g. "core") rather than by cell name, so
@@ -492,7 +492,7 @@ message Verification {
   reserved 3, 4, 5;
   // The magicrc of the parasitic extraction, where it reads a patched copy
   // of the PDK's Magic tech file, which no other tool reads
-  // (decisions/verification.md, "The parasitic extraction reads a copy of a
+  // (decisions/signoff.md, "The parasitic extraction reads a copy of a
   // PDK's Magic tech file, ..."); empty for `magicrc`.
   string extraction_magicrc = 6;
   // The PDK's own generator of dummy fill, with which each block's layout

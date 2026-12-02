@@ -12,9 +12,9 @@ the block's spec and the pools, its readings (signoff/readings.py), which
 the pool's readings action writes; the limits that a check finds a use's
 temperature covered by (`planned_limits`); and the descriptor's answers
 filled from Ledare's estimates (`filled_descriptor`). It holds no check's
-code (decisions/verification.md, "A report is in a file that only its
+code (decisions/signoff.md, "A report is in a file that only its
 readers load"). The electromigration check's program, which plans the
-pool, isn't one of them (decisions/verification.md, "The checks that read
+pool, isn't one of them (decisions/signoff.md, "The checks that read
 the electromigration check's pool, that check among them, share one pair
 of rules, ...")."""
 

@@ -823,8 +823,8 @@ requests and rerun simulations (the user's decision of 2026-11-18).
       `_expectations`, as this step first planned: spec.py, block code's spec
       library, which the checks of a layout that read a spec's hooks carry,
       links `_expectations`, which would carry the report's messages, so that a
-      field of the report would rerun those checks (decisions/verification.md,
-      "A report is in a file that only its readers load"); nor the merge in
+      field of the report would rerun those checks (decisions/signoff.md, "A
+      report is in a file that only its readers load"); nor the merge in
       `reports`: the runner carries reports.py, which a change to how reports
       are read would rerun. Both read `SpecReport` through
       `:spec_report_rust_proto`, with the crates of pdk.proto and

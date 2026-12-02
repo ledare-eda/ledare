@@ -3,7 +3,7 @@
 
 //! Floating conductors taken out of an extracted netlist exactly, as the
 //! couplings that they add between the nets around them, as floating.py
-//! takes them out (its docstring says why; decisions/verification.md, "A
+//! takes them out (its docstring says why; decisions/signoff.md, "A
 //! block's fill is extracted as floating metal, ..."): each node that only
 //! capacitors touch, but those kept, eliminated, the one of fewest
 //! neighbours first, its couplings added between each two of them,

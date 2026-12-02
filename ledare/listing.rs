@@ -8,7 +8,7 @@
 //! `--declined-estimate`, `--estimate-override`, `--estimate-figure` and
 //! `--transient-figure` arguments (`declined`, `overridden`, `figures`,
 //! `taken`, `transient_figures`), with what is stale of what it takes
-//! (`stale`). A judge's crate (decisions/verification.md, "No action's
+//! (`stale`). A judge's crate (decisions/signoff.md, "No action's
 //! program contains a test's judging code"), which the tests' programs and
 //! the sign-off table link; its binding went with listing.py (16i-15k).
 //!

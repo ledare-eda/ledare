@@ -26,7 +26,7 @@ the subcells' own pins:
   waive, M1/M2 and M3/M4 in the fold and M9/M10 in the load, both drawings'
   shares of the conductors over its gates, the block's m4 straps' and the
   subcell's m3 columns', each beside its own drawing's waiver
-  (decisions/verification.md, "A drawing's waiver of a matched group's
+  (decisions/signoff.md, "A drawing's waiver of a matched group's
   keep-off covers that drawing's conductors alone ...").
 
     folded_cascode_cut_test --cells=<rlocation> --symmetry=<rlocation>

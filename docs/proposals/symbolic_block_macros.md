@@ -29,7 +29,10 @@ alias of a block's companion a grant to Ledare. A sixth gave every target an
 extraction and an answers' compile, so that no path depends on whether a block
 has exceptions, and had step 2 hold every built file equal. The proposal merged
 then, on the user's decision and with no review's approval; a seventh review,
-which finished after, had `ledare_values` check what a variant states.
+which finished after, had `ledare_values` check what a variant states. Step 3,
+which frees the word, landed on 2026-12-02: `decisions/verification.md` is
+`decisions/signoff.md`, `ledare/signoff/verification.proto` is `reports.proto`,
+and the PDKs' tools' libraries are `//ledare/pdk:<pdk>_physical_verification`.
 [Open questions](#open-questions) lists what was not verified.
 
 ## What
@@ -879,10 +882,11 @@ renames, with what it changes.
   module that the build writes"**: replaced.
 - **specs.md, "A block's bench and spec are data, ..."**: `spec_of_data` becomes
   `ledare_verification`.
-- **verification.md, "A check's accepted shortfalls and opt-outs live in the
-  target's exceptions file; ..."** and "A block may hold its devices' transients
-  to a figure of its own, ...": the figures and the estimates are entries, and
-  the file is renamed `signoff.md`.
+- **[signoff.md](../internal/decisions/signoff.md), "A check's accepted
+  shortfalls and opt-outs live in the target's exceptions file; ..."** and "A
+  block may hold its devices' transients to a figure of its own, ...": the
+  figures and the estimates are entries. Step 3 renamed the file from
+  `verification.md`.
 - **docs/concepts.md** defines verification, and docs/writing_a_block.md,
   docs/bench_format.md, docs/sweeps.md and docs/layout.md state the new API.
 - **[bazel_sweeps.md](bazel_sweeps.md)** reads a block's declines and overrides

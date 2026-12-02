@@ -65,7 +65,7 @@ from ledare.signoff import (
     hazard_fixtures,
     local_pool,
     programs,
-    verification_pb2,
+    reports_pb2,
 )
 from ledare.signoff.drc import drc_check
 from ledare.signoff.fixture_specs import fixture_specs
@@ -490,7 +490,7 @@ class CheckTest(unittest.TestCase):
         text = subcircuits(block.package, self.pdk.descriptor)
         return text.replace(block.name, self.block.name)
 
-    def _drc(self, gds: Path) -> verification_pb2.DrcReport:
+    def _drc(self, gds: Path) -> reports_pb2.DrcReport:
         """Runs every configured deck, as block layout tests do."""
         return drc_check.drc_report(self.pdk, gds, self.directory / "drc")
 
@@ -632,7 +632,7 @@ class CheckTest(unittest.TestCase):
         fails the dirty one, naming the decks' rules, each with its name in
         its deck's report where the deck names its rules (KLayout's)."""
         report, files = self._drc_action(self.gds, "clean")
-        written = verification_pb2.DrcReport.FromString(report.read_bytes())
+        written = reports_pb2.DrcReport.FromString(report.read_bytes())
         configured = configuration(self.pdk.name)
         ids = {deck.id for deck in configured.decks}
         kinds = (
@@ -692,7 +692,7 @@ class CheckTest(unittest.TestCase):
         dirty.add("m2", Rect(0, 0, 100, 2000))
         dirty.freeze()
         report, files = self._drc_action(self._write(dirty, "dirty.gds"), "dirty")
-        written = verification_pb2.DrcReport.FromString(report.read_bytes())
+        written = reports_pb2.DrcReport.FromString(report.read_bytes())
         self.assertGreater(written.violations, 0)
         self.assertEqual(
             sum(deck.violations for deck in written.decks), written.violations
@@ -710,7 +710,7 @@ class CheckTest(unittest.TestCase):
             self.skipTest("this fixture checks SKY130's Table Ig answer")
         cell = hazard_fixtures.antenna(self.pdk)
         report, files = self._drc_action(self._write(cell, "antenna.gds"), "antenna")
-        written = verification_pb2.DrcReport.FromString(report.read_bytes())
+        written = reports_pb2.DrcReport.FromString(report.read_bytes())
         (deck,) = [deck for deck in written.decks if deck.kind == pdk_pb2.DeckRules.OWN]
         rule = ".met1.1"
         self.assertTrue(any(r.name == rule and r.violations for r in deck.rules))
@@ -905,7 +905,7 @@ ext2spice -o {netlist}
         every tile that doesn't hold it, where a node could take a negative
         share of its tile's area, and so of the net's capacitance to the
         substrate; ext2spice then left the pin's nodes out where they added
-        up to less than none (decisions/verification.md, "A pin's nodes in
+        up to less than none (decisions/signoff.md, "A pin's nodes in
         its net's resistor network are within their tiles"). So each pin's
         nodes are within its rectangle, at more than one point for a pin
         over several tiles. Simplification is disabled here because Magic
@@ -1159,7 +1159,7 @@ ext2spice -o small.spice small
         resistance, of the same layout flattened as the extraction flattens
         it, the flat copy that it names the nets of. Not of the hierarchy, which counts a net
         inside a block's capacitance to the substrate twice where the
-        blocks meet (decisions/verification.md, "Post-layout netlists of
+        blocks meet (decisions/signoff.md, "Post-layout netlists of
         hierarchical layouts are extracted flat")."""
         block, gds = self._chain()
         post_layout = verified.extract_verified(
@@ -1377,7 +1377,7 @@ ext2spice -o small.spice small
 
         def symmetry(
             spec: str, *listed: str
-        ) -> tuple[int, str, verification_pb2.SymmetryReport]:
+        ) -> tuple[int, str, reports_pb2.SymmetryReport]:
             circuit.write_bytes(block.package.SerializeToString())
             if spec not in read:
                 instance = fixture_specs.spec_class(spec)(
@@ -1397,7 +1397,7 @@ ext2spice -o small.spice small
                 ).SerializeToString()
             )
             # The action measures without what the block lists.
-            written = verification_pb2.SymmetryReport.FromString(measured.read_bytes())
+            written = reports_pb2.SymmetryReport.FromString(measured.read_bytes())
             self.assertFalse(
                 [r.known for g in written.groups for r in g.rules if r.known]
             )
@@ -1419,7 +1419,7 @@ ext2spice -o small.spice small
             )
             report = text_format.Parse(
                 (outputs / "symmetry_report.txtpb").read_text(),
-                verification_pb2.SymmetryReport(),
+                reports_pb2.SymmetryReport(),
             )
             return code, printed, report
 

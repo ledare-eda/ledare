@@ -16,7 +16,7 @@
 //! each n-well the net of its taps, which `Layout.finish` puts on it.
 //! `floating` finds the floating conductors of a cell: the pieces of a net
 //! that reach no device's terminal and no pin of the cell, which connect
-//! nothing (decisions/verification.md, "No conductor floats").
+//! nothing (decisions/signoff.md, "No conductor floats").
 //! `notch_sites` finds where one net's metal leaves a notch or a gap
 //! narrower than its layer's space, which DRC's space rule finds whatever
 //! the nets, and where it meets itself corner to corner under its width or

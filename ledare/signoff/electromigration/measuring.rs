@@ -20,7 +20,7 @@
 //! the kernel that it picks for the processor, can't be matched: exact
 //! where one region feeds a node, as on every block, and within an ulp of
 //! BLAS's where several do, as overlapping capacitor plates may, within
-//! Decided 8's tolerance of the Python's (decisions/verification.md, "The
+//! Decided 8's tolerance of the Python's (decisions/signoff.md, "The
 //! tolerance that a port starts from"). On the blocks every figure,
 //! finding and name is the same.
 //!
@@ -51,7 +51,7 @@ pub const FLOOR: f64 = 1e-12;
 /// nothing, as a fraction of their sizes: a numerical check that the
 /// simulated currents balance, within the simulator's tolerance on
 /// Kirchhoff's current law, so that none is left where nothing carries it
-/// out; not a design limit (decisions/verification.md, "Each net's current
+/// out; not a design limit (decisions/signoff.md, "Each net's current
 /// is split over a mesh of its drawn metal ...").
 pub const KCL_TOLERANCE: f64 = 1e-3;
 

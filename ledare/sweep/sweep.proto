@@ -18,7 +18,7 @@ import "ledare/signoff/poly_currents/poly_currents_report.proto";
 import "ledare/signoff/report.proto";
 import "ledare/signoff/resistor_currents/resistor_currents_report.proto";
 import "ledare/signoff/voltages/voltages_report.proto";
-import "ledare/signoff/verification.proto";
+import "ledare/signoff/reports.proto";
 import "ledare/spec/spec_report.proto";
 
 message Sweep {

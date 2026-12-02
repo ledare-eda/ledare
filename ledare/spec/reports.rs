@@ -12,7 +12,7 @@
 //! it is. It is a crate of its own beside `expectations`, whose order of
 //! measurements it ranks by, as spec.py, the checks' statistics, links
 //! `expectations` through its extension and may not carry the report's
-//! types (decisions/verification.md, "A report is in a file that only its
+//! types (decisions/signoff.md, "A report is in a file that only its
 //! readers load"), and apart from `reading`, which merges reports, so that a
 //! change to how reports are read reruns no planning. It computes as
 //! reports.py did, to the bit, and refuses in its words.

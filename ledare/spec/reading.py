@@ -179,7 +179,7 @@ def estimate_problems(report: spec_report_pb2.SpecReport) -> list[str]:
     as the report records it (`ChosenMismatch`): an estimate that it
     declines, or gives its own figure for, that nothing in it rests on, no
     Monte Carlo test's samples having a unit of its cell, so that neither
-    can go stale (decisions/verification.md, "A check's accepted shortfalls
+    can go stale (decisions/signoff.md, "A check's accepted shortfalls
     are entries of `known_violations`, ..."); and its own figure where it
     is the estimate's; and likewise of an estimate of a finger's stress
     that it declines or scales, that no extracted finger is of its classes

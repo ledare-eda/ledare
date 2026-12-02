@@ -10,7 +10,7 @@
 //! its figure against what the target lists (`known_problems`); and the
 //! report for people (`summary`, `describe`). It judges both hazards alike,
 //! `poly_currents` and the guideline beside it, `narrow_poly`, each by its
-//! own key (`check`). A judge's crate (decisions/verification.md, "No
+//! own key (`check`). A judge's crate (decisions/signoff.md, "No
 //! action's program contains a test's judging code"), which the tests'
 //! program and the sign-off table link; its binding went with
 //! poly_currents_reading.py, which gave it (16i-15j).

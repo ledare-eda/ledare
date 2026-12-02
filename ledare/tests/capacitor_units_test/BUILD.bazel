@@ -188,7 +188,7 @@ py_test(
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:gf180mcuD_verification",
+        "//ledare/pdk:gf180mcuD_physical_verification",
         "//ledare/signoff/drc:drc_check",
         "@rules_python//python/runfiles",
     ],

@@ -11,7 +11,7 @@ load("//LICENSES:lint.bzl", "license_check")
 # process of a block's binary `SignoffTable` protobuf (`name_<pdk>_signoff_data`)
 # into a self-contained Declarative Shadow DOM page or fragment. Links the
 # protobuf definition alone (`signoff_table_rust_proto`), never any judging
-# crate (decisions/verification.md, "No action's program contains a test's
+# crate (decisions/signoff.md, "No action's program contains a test's
 # judging code" and "The sign-off table").
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],

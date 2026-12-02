@@ -7,7 +7,7 @@
 //! checks' (signoff/reading_tests), whose code it shares and which carries
 //! none of this one's, so that a new hazard reruns these tests alone of a
 //! layout's checks', and no action's program contains either
-//! (decisions/verification.md, "The tests of a layout's checks whose
+//! (decisions/signoff.md, "The tests of a layout's checks whose
 //! verdicts read the PDK's sign-off answers have a program of their own,
 //! ...").
 //!

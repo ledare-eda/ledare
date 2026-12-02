@@ -62,7 +62,7 @@ from ledare.schematic.schematic import (
     out,
 )
 from ledare.schematic.testing import fragment
-from ledare.signoff import finish_placed, placed_rows, programs, verification_pb2
+from ledare.signoff import finish_placed, placed_rows, programs, reports_pb2
 from ledare.signoff.matching import (
     judged_testing,
     matching_origins,
@@ -159,7 +159,7 @@ def _drawn(block: Block, pdk: Pdk, *rows: str, statements: Sequence[str] = ()) -
 
 def _measured(
     block: Block, cell: Cell, pdk: str
-) -> dict[str, verification_pb2.MatchingRule]:
+) -> dict[str, reports_pb2.MatchingRule]:
     """The rules of `block`'s one group, measured in `cell`, as the check's
     program reports them: of no verdict, which the test's would add."""
     report = matching_program.report(cell, block.package, pdk_lib.load(pdk))
@@ -167,7 +167,7 @@ def _measured(
     return {rule.rule: rule for rule in group.rules}
 
 
-def _verdicts(rules: dict[str, verification_pb2.MatchingRule]) -> dict[str, bool]:
+def _verdicts(rules: dict[str, reports_pb2.MatchingRule]) -> dict[str, bool]:
     return {name: rule.passed for name, rule in rules.items()}
 
 
@@ -563,7 +563,7 @@ def _contacts(
     pdk: Pdk,
     fingers: Sequence[tuple[str, int, int] | tuple[str, int, int, tuple[int, ...]]],
     across: int = 600,
-) -> dict[str, verification_pb2.MatchingRule]:
+) -> dict[str, reports_pb2.MatchingRule]:
     """The rules of `block`'s group, its `fingers` drawn left to right, each
     (device, source's contact, drain's contact, the drain's columns): a
     finger 0.44 um wide, its gate along y, between a source 0.6 um long on
@@ -754,7 +754,7 @@ def _contacted_bar(block: Block, contact: int) -> Cell:
     return cell
 
 
-def _shapes_rules(block: Block, cell: Cell) -> dict[str, verification_pb2.MatchingRule]:
+def _shapes_rules(block: Block, cell: Cell) -> dict[str, reports_pb2.MatchingRule]:
     cell.freeze()
     return _measured(block, cell, "gf180mcuD")
 
@@ -969,7 +969,7 @@ class ShapesTest(unittest.TestCase):
             c.match for c in block.module.netlist.intents if c.HasField("match")
         ).geometry.remove(circuit_pb2.MatchGroup.EQUAL_WIRING)
 
-        def with_plate(x: int) -> dict[str, verification_pb2.MatchingRule]:
+        def with_plate(x: int) -> dict[str, reports_pb2.MatchingRule]:
             cell = _two(block)
             cell.add(MIM, Rect(x, -1000, x + 5000, 2000), "c")
             return _shapes_rules(block, cell)
@@ -1011,7 +1011,7 @@ class ShapesTest(unittest.TestCase):
         are within it, though not alike."""
         block = _shapes_pair(self.pdk, level="moderate")
 
-        def rule(width: int = 400, pin: int = 2200) -> verification_pb2.MatchingRule:
+        def rule(width: int = 400, pin: int = 2200) -> reports_pb2.MatchingRule:
             return _shapes_rules(block, _wired(block, width, pin))[SAME_WIRING]
 
         alike = rule()
@@ -1076,7 +1076,7 @@ class ShapesTest(unittest.TestCase):
         them, they are alike."""
         block = _shapes_pair(self.pdk, level="moderate")
 
-        def rule(cell: Cell) -> verification_pb2.MatchingRule:
+        def rule(cell: Cell) -> reports_pb2.MatchingRule:
             return _shapes_rules(block, cell)[SAME_WIRING]
 
         end = rule(_gate_bar(block, -1800))
@@ -1096,7 +1096,7 @@ class ShapesTest(unittest.TestCase):
         """Two fingers 6.7 um apart, their sources' and drains' routes to
         their pins congruent, the drains' reflected in y: both nets fall
         short alike, to the solve's rounding, and the words name the first,
-        d, whatever the last bits say (decisions/verification.md, "Of tied
+        d, whatever the last bits say (decisions/signoff.md, "Of tied
         places, the first is named, ...")."""
         block, cell = _mirrored_routes(self.pdk)
         rule = _shapes_rules(block, cell)[SAME_WIRING]
@@ -1114,7 +1114,7 @@ class ShapesTest(unittest.TestCase):
         cell = _gate_pads(block)
         cell.freeze()
 
-        def report(sheet: float) -> verification_pb2.MatchingReport:
+        def report(sheet: float) -> reports_pb2.MatchingReport:
             signoff = signoff_pb2.Signoff()
             signoff.CopyFrom(signoff_lib.file_of(self.pdk))
             signoff.poly_resistance.typical.value = sheet
@@ -1182,7 +1182,7 @@ class ShapesTest(unittest.TestCase):
         answer = signoff_lib.load(self.pdk).matching.sizes
         self.assertEqual(answer.least_multiple, 2)
 
-        def rule(multiple: float | None) -> list[verification_pb2.MatchingRule]:
+        def rule(multiple: float | None) -> list[reports_pb2.MatchingRule]:
             filled = None
             if multiple is not None:
                 answers = signoff_pb2.Signoff()
@@ -1328,7 +1328,7 @@ class ShapesTest(unittest.TestCase):
         `SAME_WELL`, isn't held to it."""
         block = _shapes_pair(self.pdk, level="minimal", pmos=True)
 
-        def with_well(*wells: Rect) -> dict[str, verification_pb2.MatchingRule]:
+        def with_well(*wells: Rect) -> dict[str, reports_pb2.MatchingRule]:
             # The channels, from x = 0.6 to 1.1 um and from 3.3 to 3.8 um,
             # y = 0 to 1 um.
             cell = _two(block)
@@ -1494,7 +1494,7 @@ class ShapesTest(unittest.TestCase):
 
             def rule(
                 a: tuple[int, ...], b: tuple[int, ...], block: Block = block
-            ) -> verification_pb2.MatchingRule:
+            ) -> reports_pb2.MatchingRule:
                 fingers = [("MA", c, c, a), ("MB", c, c, b)]
                 return _contacts(block, pdk, fingers, across=1700)[_SAME]
 
@@ -1707,8 +1707,8 @@ def _golden(name: str) -> matching_report_pb2.MatchingReport:
 
 
 def _rules_of(
-    group: verification_pb2.MatchingGroup,
-) -> dict[str, verification_pb2.MatchingRule]:
+    group: reports_pb2.MatchingGroup,
+) -> dict[str, reports_pb2.MatchingRule]:
     return {rule.rule: rule for rule in group.rules}
 
 
@@ -1839,7 +1839,7 @@ class PlacedTest(unittest.TestCase):
                     },
                     ["report"],
                 )
-                return verification_pb2.MatchingReport.FromString(found["report"])
+                return reports_pb2.MatchingReport.FromString(found["report"])
             except Exception as error:  # noqa: BLE001 - compared as it was raised.
                 return (type(error), str(error))
 
@@ -1851,7 +1851,7 @@ class PlacedTest(unittest.TestCase):
             top.geometry.placements[0].name = "X1/1"
 
         clean = outcome(cell.library(self.pdk.name))
-        assert isinstance(clean, verification_pb2.MatchingReport)
+        assert isinstance(clean, reports_pb2.MatchingReport)
         self.assertEqual(list(clean.untested), [])
         self.assertTrue(any(r.inner for g in clean.groups for r in g.rules))
         for label, edit, expected in (
@@ -2127,7 +2127,7 @@ class PlacedTest(unittest.TestCase):
         netlist.add("MP", core.nmos(w=1000, l=500), d="d", g="gp", s="s", b="vss")
         parent = fragment(netlist, "parent")
 
-        def compactness(x: int, status: int) -> verification_pb2.MatchingRule:
+        def compactness(x: int, status: int) -> reports_pb2.MatchingRule:
             """Compactness of X1's group with MP at `x`, the test exiting
             with `status`."""
             cell = Cell(parent.name)
@@ -2560,7 +2560,7 @@ class MainTest(unittest.TestCase):
             )
             report.write_bytes(written_report["report"])
             # The action measures without what the block lists.
-            written = verification_pb2.MatchingReport.FromString(report.read_bytes())
+            written = reports_pb2.MatchingReport.FromString(report.read_bytes())
             self.assertFalse([r for g in written.groups for r in g.rules if r.known])
             by_check: dict[str, exceptions_pb2.CheckExceptions] = {}
             for entry in known:

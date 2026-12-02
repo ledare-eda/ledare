@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """The pins that a `pass_through` passes, as built, on both PDKs
-(`Layout.pass_pin`; decisions/verification.md, "G13's check reads the
+(`Layout.pass_pin`; decisions/signoff.md, "G13's check reads the
 finished cell ..."): each copy is the metal of the drawing that drew the
 pin, generated, never the passing block's own intervention.
 

@@ -78,7 +78,7 @@ them, each fixture drawn once however many of its files the genrule names.
 A file that names no case of the generator, or no part, is refused. It
 holds no judging code: a test-only generator is a build's action, whose
 program the package's `fixtures_judging_imports_test` holds
-(decisions/verification.md, "No action's program contains a test's
+(decisions/signoff.md, "No action's program contains a test's
 judging code").
 """
 

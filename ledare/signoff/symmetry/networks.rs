@@ -12,7 +12,7 @@
 //! may differ from mirror.py's in its last bits: within 1e-7 of the largest
 //! figure of its kind in its call, or no farther from the exact figure than
 //! mirror.py's, as Decided 8 of proposals/done/layout_in_rust.md allows and the
-//! MR's tolerance states (decisions/verification.md). An error is
+//! MR's tolerance states (decisions/signoff.md). An error is
 //! mirror.py's, by its class, its words and its order, but where a
 //! conductance isn't finite, which the grammar's values never give: a lone
 //! resistor of 5e-324 ohms, whose conductance overflows, is refused as

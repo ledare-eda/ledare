@@ -5,7 +5,7 @@
 //! line's structure held to the words that the markdown has, kind by kind
 //! of sentence and family by family, so that a reader of the data, as the
 //! sign-off view, which reads the structure and never the words, reads
-//! what the table says (decisions/verification.md, "The sign-off table is
+//! what the table says (decisions/signoff.md, "The sign-off table is
 //! data: ..."). The markdown can't show a field that contradicts its
 //! words, so this is the one check of what the view reads; each table's
 //! consistency test runs it on the table's real inputs (table.bzl).

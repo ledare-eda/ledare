@@ -33,7 +33,7 @@ class Flat:
     instances that it is in ("" for the cell's own, "X1/X3" two levels
     down), and `held`, the instance one level down whose cell holds it,
     with its net as that cell names it ("" and "" for the cell's own), whose
-    own test checks that cell (decisions/verification.md, "A placed
+    own test checks that cell (decisions/signoff.md, "A placed
     block's shortfall in a parent's wires is the block's only where its
     own test lists it, ..."); and `hierarchy`, the cell as drawn, in which
     fingers.py finds its devices' fingers."""
@@ -96,7 +96,7 @@ class Face:
     """Where a capacitor's current enters one of its plates: its region's
     key (`Inlets`), the plate's shape, by its index among the cell's, its
     layer, and where it faces the other plate, through which the current
-    enters it, spread evenly (decisions/verification.md, "A capacitor's
+    enters it, spread evenly (decisions/signoff.md, "A capacitor's
     current enters its plates where they face each other")."""
 
     key: int

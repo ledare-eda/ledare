@@ -143,7 +143,7 @@ for the same properties, which the matching test measures on its strips and
 plates; one that its kind can't break, such as a plate's current direction,
 passes, and its report says why.
 
-## Electrical scope and verification
+## Electrical scope and sign-off
 
 `parasitic_symmetry` requires wiring parasitics to match under the mirror
 mapping established by `symmetric` and `mirrored`. It compares capacitances
@@ -204,7 +204,7 @@ its `known_violation` entries, and a shortfall of the coupling as
 
 A child's intents remain part of its module. Geometric matching checks continue
 to examine placed children in their parent environment. Electrical group checks
-remain local to each block's own verification. A parent's explicit
+remain local to each block's own sign-off. A parent's explicit
 `parasitic_symmetry` can additionally constrain its flattened circuit; it is an
 independent parent intent. This feature does not propagate standalone behavioral
 guarantees into a parent or allocate error budgets across hierarchy.

@@ -5,7 +5,7 @@
 //! (proposals/done/layout_in_rust.md, step 16i-11): each reads the report that
 //! its check's action wrote and judges it by what the block lists, in a
 //! program that no action's program contains, so that an edit of how a
-//! test judges reruns tests alone (decisions/verification.md, "No action's
+//! test judges reruns tests alone (decisions/signoff.md, "No action's
 //! program contains a test's judging code"). The tests whose verdicts read
 //! the PDK's sign-off answers run answers_reading.py instead, whose code
 //! this program doesn't carry.

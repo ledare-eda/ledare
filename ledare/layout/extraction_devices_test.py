@@ -6,7 +6,7 @@ extraction does, on each PDK, as the two read different tech files where
 the PDK's has an extraction copy (`Verification.extraction_magicrc`): of
 every device class of the descriptor, each in a layout of its own, the
 same devices, by their cells, the nets on their terminals and their sizes
-(decisions/verification.md, "The parasitic extraction reads a copy of a
+(decisions/signoff.md, "The parasitic extraction reads a copy of a
 PDK's Magic tech file, ...").
 
 Usage: extraction_devices_test.py <pdk> <magic rlocation>

@@ -10,7 +10,7 @@
 // block code imports measurement.proto alone, each measurement at its
 // condition against its limit, which the spec library writes, so that a
 // change to what a report records reruns no layout and no check of one
-// (decisions/verification.md, "A report is in a file that only its readers
+// (decisions/signoff.md, "A report is in a file that only its readers
 // load").
 
 syntax = "proto3";

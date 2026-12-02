@@ -41,7 +41,7 @@ wrote passes on the same input.
 
 It judges the programs' output against what the package expects, so it is
 tagged `judges` and listed in //ledare:judges: no action's program may
-contain it (decisions/verification.md, "No action's program contains a
+contain it (decisions/signoff.md, "No action's program contains a
 test's judging code").
 
 It takes the golden updater's flags (`--golden`, `--source`, `--target`,

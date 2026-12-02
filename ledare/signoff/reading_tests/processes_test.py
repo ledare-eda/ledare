@@ -18,7 +18,7 @@ from unittest import mock
 
 from google.protobuf import text_format
 
-from ledare.signoff import programs, verification_pb2
+from ledare.signoff import programs, reports_pb2
 from ledare.signoff.reading_tests import processes
 
 
@@ -46,7 +46,7 @@ def _lvs(directory: Path, matching: bool) -> list[str]:
     netgen.write_text("netgen\n")
     report = directory / "lvs_report.binpb"
     report.write_bytes(
-        verification_pb2.LvsReport(
+        reports_pb2.LvsReport(
             cell="inv",
             pdk="sky130A",
             netlists_match=matching,
@@ -79,7 +79,7 @@ class ProcessesTest(unittest.TestCase):
             self.assertEqual(code, status, printed)
             self.assertTrue(printed.startswith("Report: "), printed)
             written = text_format.Parse(
-                (outputs / "lvs_report.txtpb").read_text(), verification_pb2.LvsReport()
+                (outputs / "lvs_report.txtpb").read_text(), reports_pb2.LvsReport()
             )
             self.assertEqual(written.netlists_match, matching)
 

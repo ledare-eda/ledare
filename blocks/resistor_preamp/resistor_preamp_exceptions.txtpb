@@ -10,7 +10,7 @@
 target: "resistor_preamp"
 
 # The loads' rules that their row falls short of, as the matching test measures
-# their strips (decisions/verification.md, "A group of resistors or of
+# their strips (decisions/signoff.md, "A group of resistors or of
 # capacitors is measured by the same rules, ...").
 known_violation {
   check: "matching"

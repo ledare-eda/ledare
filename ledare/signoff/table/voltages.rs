@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! A row of the voltage check's lines, as table.py writes it
-//! (`_voltages_line`, `_own_transients`; decisions/verification.md, "The
+//! (`_voltages_line`, `_own_transients`; decisions/signoff.md, "The
 //! voltage check has independent supply, gate and channel, junction,
 //! passive and block-owned transient rows, ..."): of a report that holds
 //! the row's findings alone, as the split of the report into rows gives it

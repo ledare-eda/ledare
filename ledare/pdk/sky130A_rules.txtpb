@@ -312,7 +312,7 @@ rules {
     intent { answer: "All" }
     technique { answer: "Has: every shape has a net" }
     check {
-      answer: "Has: `Layout.finish` rejects a conductor that reaches nothing (decisions/verification.md, \"No conductor floats: ...\")"
+      answer: "Has: `Layout.finish` rejects a conductor that reaches nothing (decisions/signoff.md, \"No conductor floats: ...\")"
       refs { check: "Layout.finish" }
     }
     outcome { answer: "No: cause unstated, as the legend\'s" }
@@ -526,10 +526,10 @@ rules {
       }
     }
     outcome {
-      answer: "No, by decision (decisions/verification.md, \"Another net's conductor over or under a resistor's body ...\"): G4 keeps every other net's conductor off and from under each body, so the coupling beside it is what is left, which neither extraction models (the RCX guidance omits this coupling, and sky130A.tech excludes the resistor types from its parasitic extraction, lines 5259 to 5262), and for which no sky130A block's spec shows a need. A basis exists if one is wanted: Magic's poly overlap and fringe figures, and the res_high_po_0p35 model's split of the body's capacitance half to each terminal (sky130_fd_pr__res_high_po_0p35.model.spice, lines 57 and 58), the split that Magic's comment is unsure of (lines 5261 and 5262)"
+      answer: "No, by decision (decisions/signoff.md, \"Another net's conductor over or under a resistor's body ...\"): G4 keeps every other net's conductor off and from under each body, so the coupling beside it is what is left, which neither extraction models (the RCX guidance omits this coupling, and sky130A.tech excludes the resistor types from its parasitic extraction, lines 5259 to 5262), and for which no sky130A block's spec shows a need. A basis exists if one is wanted: Magic's poly overlap and fringe figures, and the res_high_po_0p35 model's split of the body's capacitance half to each terminal (sky130_fd_pr__res_high_po_0p35.model.spice, lines 57 and 58), the split that Magic's comment is unsure of (lines 5261 and 5262)"
     }
   }
-  source_sha256: "d6ff38f6e4e878fa12fbf68b1471a96ae98172be39e6b28068acc89a0b8beebd"
+  source_sha256: "ce8100c08b74409145dfa46a7ee24229f45323de3fb9aebc2f4c286bf3ebb0c3"
 }
 rules {
   id: "TCONOVLP"

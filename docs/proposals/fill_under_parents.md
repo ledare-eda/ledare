@@ -16,20 +16,19 @@ prunes, landed on 2026-12-02, with its decisions in layout_library.md ("A placed
 block's fill gives way to the metal that its placers draw over it, ...", "What
 the fill writes is one hierarchy of fill cells, ...", "A pruned fill cell is
 named after the squares that it holds, ..." and "A layout's fill action writes
-what it removed of each placement's fill, ...") and verification.md ("The
-extraction refuses a fill square that touches or overlaps a drawn shape of the
-conductor that it reads the square as"). It settled
-[Open questions](#open-questions), 3. No existing layout's flat polygons
-changed: no parent draws metal near a square of its blocks today, so step 1
-removed no square. Step 2, the rules relax, was built on 2026-12-02, with its
-decisions in layout_library.md ("A block carries its own fill, and a parent
-routes over a block on `m1` to `m5`, ..."), routing.md ("A row of cells' cells'
-own shapes on `m1` to `m5` are objects of their layer and their net, ..." and "A
-cell's shape keeps from the routing of its own net what the decks ask whatever
-the nets, ...") and verification.md ("A parent's sign-off lists each placement
-of a block whose fill gave way to its metal, ..."). It settled
-[Open questions](#open-questions), 1 and 2; its fixture is
-`ledare/tests/passives_fixture/crossed.stk`. Step 3 isn't built.
+what it removed of each placement's fill, ...") and signoff.md ("The extraction
+refuses a fill square that touches or overlaps a drawn shape of the conductor
+that it reads the square as"). It settled [Open questions](#open-questions), 3.
+No existing layout's flat polygons changed: no parent draws metal near a square
+of its blocks today, so step 1 removed no square. Step 2, the rules relax, was
+built on 2026-12-02, with its decisions in layout_library.md ("A block carries
+its own fill, and a parent routes over a block on `m1` to `m5`, ..."),
+routing.md ("A row of cells' cells' own shapes on `m1` to `m5` are objects of
+their layer and their net, ..." and "A cell's shape keeps from the routing of
+its own net what the decks ask whatever the nets, ...") and signoff.md ("A
+parent's sign-off lists each placement of a block whose fill gave way to its
+metal, ..."). It settled [Open questions](#open-questions), 1 and 2; its fixture
+is `ledare/tests/passives_fixture/crossed.stk`. Step 3 isn't built.
 
 ## What
 
@@ -448,7 +447,7 @@ Each step is an MR that leaves the tree working, and records its decisions in
 | [routing.md](../internal/decisions/routing.md), "A stick diagram states the layers that its block leaves open ..." | Removed |
 | [routing.md](../internal/decisions/routing.md), "A layout in code is a procedural layout: ..." | Its paragraph on `leave_open` is removed |
 | [routing.md](../internal/decisions/routing.md), "A block's stick diagram is drawn by a chain of build actions, ..." | The drawing no longer states open layers (`Expanded.open_layers`) |
-| [verification.md](../internal/decisions/verification.md), "A block's fill is extracted as floating metal, ..." | The header's and the Spec line's words; the refusal of a square that touches drawn metal |
+| [signoff.md](../internal/decisions/signoff.md), "A block's fill is extracted as floating metal, ..." | The header's and the Spec line's words; the refusal of a square that touches drawn metal |
 | [blocks.md](../internal/decisions/blocks.md), "A block's layout is its stick diagram or its procedural layout, ..." | Its sentence on the layers that a block leaves open for its parents is removed |
 | [blocks.md](../internal/decisions/blocks.md), the inverter's and the buffer's entries | No `leave_open` |
 

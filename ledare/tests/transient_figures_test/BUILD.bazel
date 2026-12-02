@@ -18,7 +18,7 @@ package(
 )
 
 # Ledare's own fixture of a block's own figure for its transients
-# (decisions/verification.md, "A block may hold its devices' transients to
+# (decisions/signoff.md, "A block may hold its devices' transients to
 # a figure of its own, ..."): a transistor whose activity drives its gate
 # past the supply, whose voltage test and sign-off table hold its gate's
 # quantities to the block's figure in place of those that hold them at DC,

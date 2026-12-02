@@ -296,7 +296,7 @@ py_binary(
         "//ledare/pdk:sky130A",
         "//ledare/quantity",
         "//ledare/schematic",
-        "//ledare/signoff:verification_py_pb2",
+        "//ledare/signoff:reports_py_pb2",
         "//ledare/spec:conditions",
         "//ledare/spec:data_run",
         "//ledare/spec:data_spec",
@@ -319,7 +319,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/schematic",
-        "//ledare/signoff:verification_py_pb2",
+        "//ledare/signoff:reports_py_pb2",
     ],
 )
 

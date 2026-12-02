@@ -162,13 +162,13 @@ def places_case(dut: Block, report: spec_report_pb2.SpecReport) -> Case:
 
 # What a run's netlist rests on that the PDK doesn't publish, or leaves out
 # of what its models read (`record_resting`): the block's own fill, the
-# PDK's generator's, extracted floating (decisions/verification.md, "A
+# PDK's generator's, extracted floating (decisions/signoff.md, "A
 # block's fill is extracted as floating metal, ..."), with the layers that
 # it leaves open and Ledare's reading of its stated areas; the extraction's
 # nrs and nrd,
 # BSIM4's wide and point contacts' forms combined by Ledare where a source's
 # or a drain's contacts leave stretches of its width (decisions/
-# verification.md, "A transistor's nrs and nrd are Ledare's estimate in
+# signoff.md, "A transistor's nrs and nrd are Ledare's estimate in
 # BSIM4's geometry forms, ..."), a model of Ledare's measured against no
 # figure, rough, named where it gives other squares than the wide-contact
 # reading alone; and a schematic's transistors without the sa and sb that

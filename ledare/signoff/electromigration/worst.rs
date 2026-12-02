@@ -8,7 +8,7 @@
 //! the first within rounding of the most, kept where it is more than what
 //! was kept beyond rounding (`record`), which the verdicts read; and apart,
 //! the figures that may name the row once every figure is in (`Names`),
-//! which the report names it by (decisions/verification.md, "Of tied
+//! which the report names it by (decisions/signoff.md, "Of tied
 //! places, the first is named, apart from what is judged").
 
 use crate::Raised;

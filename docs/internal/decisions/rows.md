@@ -175,28 +175,28 @@ rows draw it where the marks state it, and gf180mcuD's rules index answers SH.6
 and SH.7 so. The package's guideline deck reads the U as SH.6 where its walls
 are as deep as its mouth is wide, and as SH.7 where a gate stands on each arm
 and on its floor; a block's DRC test fails on those findings unless the block
-declines them, as any guideline's (verification.md, "Each process has separate
-Rules and Guidelines parts ..."); and the U-shaped diffusion's check reports
-every U, the shallow ones too, which a block's sign-off test fails on unless the
-block declines it (verification.md, "Every U of a block's own diffusion and taps
-..."). A block avoids the U by its sizes: a switch of two fingers has a dummy
-switch half as wide of one finger as wide as the switch's (`dummy_switch_size`),
-with no step between them. *Rejected:* a flag on the row (`stepped=True`: it
-steps every pair of widths in the row that faces one net, and states no
-"never"); sharing at any widths without a mark (it would change the double
-tail's input row on both PDKs and its NMOS latch's on sky130A, the folded
-cascode's cascode rows on gf180mcuD, the StrongARM's PMOS row on gf180mcuD, and
-the size variants of the double tail and of the StrongARM; and it wouldn't lift
-the double tail's "M1/M2: dummies" or the StrongARM's "M5/M6: dummies", the
-matched device being the wider); a figure for poly.7 and DF.6 in the descriptors
-(an edit of a descriptor's value reruns every layout, spec check, LVS and
-extraction on both PDKs, proposals/framework_feedback.md, "An edit to a PDK's
-descriptor ..."), where a diffusion's end already keeps them; a step at the
-least distance from the wider gate, or midway (DFM.11 keeps the wider gate
-further); contacts across the narrower width only (less contact for the wider
-device, for nothing); a mark written against the names (`MD3~M3`, as "|" isn't);
-refusing a `~` on each side of a narrower group (it would rule out a dummy
-switch between two switches on its node, for a yield guideline).
+declines them, as any guideline's (signoff.md, "Each process has separate Rules
+and Guidelines parts ..."); and the U-shaped diffusion's check reports every U,
+the shallow ones too, which a block's sign-off test fails on unless the block
+declines it (signoff.md, "Every U of a block's own diffusion and taps ..."). A
+block avoids the U by its sizes: a switch of two fingers has a dummy switch half
+as wide of one finger as wide as the switch's (`dummy_switch_size`), with no
+step between them. *Rejected:* a flag on the row (`stepped=True`: it steps every
+pair of widths in the row that faces one net, and states no "never"); sharing at
+any widths without a mark (it would change the double tail's input row on both
+PDKs and its NMOS latch's on sky130A, the folded cascode's cascode rows on
+gf180mcuD, the StrongARM's PMOS row on gf180mcuD, and the size variants of the
+double tail and of the StrongARM; and it wouldn't lift the double tail's "M1/M2:
+dummies" or the StrongARM's "M5/M6: dummies", the matched device being the
+wider); a figure for poly.7 and DF.6 in the descriptors (an edit of a
+descriptor's value reruns every layout, spec check, LVS and extraction on both
+PDKs, proposals/framework_feedback.md, "An edit to a PDK's descriptor ..."),
+where a diffusion's end already keeps them; a step at the least distance from
+the wider gate, or midway (DFM.11 keeps the wider gate further); contacts across
+the narrower width only (less contact for the wider device, for nothing); a mark
+written against the names (`MD3~M3`, as "|" isn't); refusing a `~` on each side
+of a narrower group (it would rule out a dummy switch between two switches on
+its node, for a yield guideline).
 
 **Where a matched group asks for the same current direction, the rows turn its
 members' places for it, among the ways of turning that share diffusion as
@@ -388,7 +388,7 @@ both strips, by the larger of their end enclosures, in the rows that the strip
 below holds, where more fit than within the pad over the contacts: sky130A's
 mcons between `li` and `m1`, which the stack drew over the contacts alone, so
 that a tap one contact long had one mcon in strips with room for two, which the
-redundant cuts' check found (verification.md, "The redundant cuts hold every
+redundant cuts' check found (signoff.md, "The redundant cuts hold every
 connection to two cuts ..."). gf180mcuD's taps contact `m1` directly, with no
 cut between straps. The layouts that it moved are proposals/done/signoff.md's
 step 8b-2. A source's, a drain's and a head's straps end at their pads in the
@@ -416,8 +416,8 @@ keep their contacts the array's pitch from its own, Ledare's conservative figure
 (G17 of proposals/done/pdk_rules.md).** GF180MCU's LU.7 holds a region's tap
 contacts against its channels' area, which grows with a row's width as well as
 its length, where a tap's one row of contacts grows with its length alone
-(verification.md, "The tap contacts are held per region, ..."): the Miller OTA's
-M7 well needed a third tap row, 1.07 um of height and a band in its picture
+(signoff.md, "The tap contacts are held per region, ..."): the Miller OTA's M7
+well needed a third tap row, 1.07 um of height and a band in its picture
 (blocks.md, the Miller OTA's entry). `tap(..., contact_rows=n)` states n rows
 (`Taps.contact_rows`), which `tap_row` (mos.rs) draws from the descriptor alone:
 the contacts' size and space and the tap's enclosure of them, or its least width
@@ -521,8 +521,8 @@ source on the bulk, by the descriptor's butting figures, the row next to no row
 of its implant nor another butted row; `finish` holds the drawn taps to the
 statements (G3 of proposals/done/pdk_rules.md).** GF180MCU's LU.8 and 14.3.4
 item 3 ask for a source's substrate contact butted to it wherever possible,
-guidelines that the sign-off check holds (verification.md, "A source on its body
-at a diffusion's end is held to a tap butted there, ..."). The technique is a
+guidelines that the sign-off check holds (signoff.md, "A source on its body at a
+diffusion's end is held to a tap butted there, ..."). The technique is a
 statement of the row's, as its dummies are, which the layout's author or a
 search chooses: a tap can butt a source only at an end of a run of diffusion,
 since a source between gates has a gate on each side, and the rows butt the
@@ -670,8 +670,8 @@ rings surround).
   would be no ring of DFM.9's.
 - **Checked.** `finish` holds each ring's drawn tap closed around its rows'
   diffusion, of their region's type, and its metal closed around them too, on
-  its own (`techniques::rings::unringed`; verification.md, "A guard ring's tap
-  is closed around the rows that it surrounds, ...").
+  its own (`techniques::rings::unringed`; signoff.md, "A guard ring's tap is
+  closed around the rows that it surrounds, ...").
 
 A layout that states no ring draws what it drew before: no golden moved but the
 low-offset OTA's on sky130A, which states its rings there. rows_check_test's
@@ -747,7 +747,7 @@ second ring on the bulk of the inner ring's transistors, and `ring` a ring
 around a second ring or on the inner ring's net. Where the descriptor gives the
 second ring's figures (`LayoutRules.second_ring`, gf180mcuD's), `finish` refuses
 a stated junction whose ring stands in none, and holds the second ring and what
-stands near the marked diffusion to them (verification.md, "A stated junction's
+stands near the marked diffusion to them (signoff.md, "A stated junction's
 second ring and the tap distance near it ..."). sky130A gives none, its latch-up
 rules being under NDA, so `finish` asks no second ring there; a block may still
 state one where its deck allows it (below). Measured first on ring_cases' NMOS
@@ -782,8 +782,8 @@ descriptor's, beside the marker's layer, and `finish` reads the drawn cell
 against it. A second ring 2 um wide drew ring_cases' fixtures at 68.4 um^2,
 where five rows of contacts drew 81.6 um^2. *Rejected:* the block stating rows
 of contacts (it would hold each block to a PDK's figure, and five rows overshoot
-it); a width of every ring (no rule asks one of a first ring, verification.md,
-"A stated junction's second ring ...").
+it); a width of every ring (no rule asks one of a first ring, signoff.md, "A
+stated junction's second ring ...").
 
 **On a PDK whose deck allows no hole in an n-well but over a deep n-well, an
 n-well's ring around a ring of the substrate's taps is refused, naming the rule
@@ -805,7 +805,7 @@ first where its gates' span holds one, its straps' pads reaching down for two
 cuts between them, but on the nets that the block states keep single cuts whole
 (two cuts by default decided by the user, 2026-10-31; the second row below the
 first, the author's call, pending the user's review).** The redundant cuts hold
-every connection to two cuts (verification.md, "The redundant cuts hold every
+every connection to two cuts (signoff.md, "The redundant cuts hold every
 connection to two cuts ..."), and the user asked that the rows' heads draw two
 by default. A head (mos.rs, `draw_head`) draws its contacts along its gates'
 span, as many as fit; where they are one, a single gate's, it draws them two
@@ -849,7 +849,7 @@ G22; the gate edges, and that a block may decline the figure, by the user,
 asks for 0.12 um of metal around a contact "for minimum contact resistance
 variation", and its Vn.3iii and Vn.4iii the same of a via, guidelines that the
 sign-off check holds on matched devices' cuts, their contacts and every Via1 on
-the Metal1 that joins them (verification.md, "The matched cuts hold each matched
+the Metal1 that joins them (signoff.md, "The matched cuts hold each matched
 device's contacts ..."), and the user had the rows draw them there, so that the
 blocks comply. The figure is the descriptor's (`Signoff.matched_cuts`,
 `Tech.matched_enclosure`; pdks_and_tools.md, "A PDK's matched cuts are each
@@ -961,12 +961,12 @@ routing joins to a matched device lands on it (the rows don't know where the
 routing lands, and the rails that a matched net's routing doesn't land on cost a
 grid step or two of height, which a tap's `rail_width` can't lower past the
 pad); sources and drains alone, sparing the heads (cheaper, but CO.6iii holds
-every contact; verification.md's entry gives its figures); the gate terminal's
-strap as wide as a matched head's pad (tried for the StrongARM's notch: the
-notch was another pad's); each head at a height of its own (heads of one row
-stand on one line, which the row's routing and its neighbours' heads read); the
-head's contacts inset so that its pad stays over the poly (fewer contacts for
-nothing that the spacing check doesn't keep).
+every contact; signoff.md's entry gives its figures); the gate terminal's strap
+as wide as a matched head's pad (tried for the StrongARM's notch: the notch was
+another pad's); each head at a height of its own (heads of one row stand on one
+line, which the row's routing and its neighbours' heads read); the head's
+contacts inset so that its pad stays over the poly (fewer contacts for nothing
+that the spacing check doesn't keep).
 
 **A row's taps hold it within its devices' tap distance by the module that the
 sign-off check holds a finished cell to: each point of its diffusion to the
@@ -974,16 +974,16 @@ contacts of the nearest tap rows that reach it, around wells, within what the
 PDK's rules allow at its space to an n-well.** The latch-up distance is a hazard
 of the descriptor's catalogue (`Pdk.signoff.tap_distance`; pdks_and_tools.md, "A
 PDK's tap distance is per device class, ..."), and the rows call the crate
-`taps`, ledare/layout/rows/taps/taps.rs (verification.md, "The tap distance is
-the furthest point's, ..."), which the sign-off test holds the finished cell to,
-on the rows as placed: the wells that `stacking` draws, the tap rows' contacts
-and the NMOS rows' diffusion, n-type outside wells (rows/taps.rs's `drawing`).
-The placement's `check_distances` (rows/taps.rs, which calls the crate's
-`limit`) measures a transistor row from the nearest tap row that reaches it
-below it and above it (`reaching`), alone, and for feasibility from both
-together where neither holds it alone. Separately, a `Held`'s `actual` always
-measures the nearest of both together, reusing that solve where it was needed
-for feasibility, so the reported distance and point do not depend on the PDK's
+`taps`, ledare/layout/rows/taps/taps.rs (signoff.md, "The tap distance is the
+furthest point's, ..."), which the sign-off test holds the finished cell to, on
+the rows as placed: the wells that `stacking` draws, the tap rows' contacts and
+the NMOS rows' diffusion, n-type outside wells (rows/taps.rs's `drawing`). The
+placement's `check_distances` (rows/taps.rs, which calls the crate's `limit`)
+measures a transistor row from the nearest tap row that reaches it below it and
+above it (`reaching`), alone, and for feasibility from both together where
+neither holds it alone. Separately, a `Held`'s `actual` always measures the
+nearest of both together, reusing that solve where it was needed for
+feasibility, so the reported distance and point do not depend on the PDK's
 limit. Descriptions retain this measurement without solving again; widening
 keeps the existing single-tap or joint feasibility hold. As the tap rows span
 the rows, a further one on one side holds no point nearer, so that is the

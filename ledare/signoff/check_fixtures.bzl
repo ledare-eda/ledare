@@ -160,7 +160,7 @@ def check_fixtures(
     )
 
     # The generator is an action's program, so it may contain no test's
-    # judging code (decisions/verification.md, "No action's program contains
+    # judging code (decisions/signoff.md, "No action's program contains
     # a test's judging code").
     no_judging_test(
         name = name + "_judging_imports_test",

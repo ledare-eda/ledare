@@ -7,7 +7,7 @@ block's LedareBlockInfo.
 `name_<pdk>_layout` draws the layout from the block's stick diagram or its
 procedural layout at its parameters on the process, all of which it reads
 from the block's `name`
-(decisions/verification.md, "A block's layout, LVS and extraction are rules
+(decisions/signoff.md, "A block's layout, LVS and extraction are rules
 that read its LedareBlockInfo, ..."). The rules that check it, LVS and
 extraction, and `name_<pdk>_gds`, which gives its GDS to other packages, read
 the layout's LedareLayoutInfo, as do DRC, the sign-off checks, the symmetry,

@@ -477,7 +477,7 @@ pub struct Verdict {
     pub detail: String,
 }
 
-/// Two spreads tied, of which the first is named (decisions/verification.md,
+/// Two spreads tied, of which the first is named (decisions/signoff.md,
 /// "Of tied places, the first is named, ..."): equal, or within `TIES` of
 /// the larger, or both within `NOISE` of nought, as the electromigration
 /// check's ties.py ties its figures; an infinite spread, of a net not
@@ -709,7 +709,7 @@ pub fn same_wiring(
     // The judged spread, the largest, as the Python found it, from -1, so
     // that a NaN is never it; and the net that the words name, the first of
     // those tied with it, so that no solver's last bits name it
-    // (decisions/verification.md, "Of tied places, the first is named,
+    // (decisions/signoff.md, "Of tied places, the first is named,
     // ...").
     let judged = (each_net.iter()).fold(
         -1.0,

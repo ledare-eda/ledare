@@ -1114,7 +1114,7 @@ exception that Decided 4 names, for every spec check and sign-off pool of
      - `test_only_this_batchs_samples_are_simulated`: deleted with `batch`, as a
        pool's session is simulated once by its own action.
 
-     The reduction stays in the samples' original order, as verification.md's
+     The reduction stays in the samples' original order, as signoff.md's
      "In-process symmetry calibrations start sessions before siblings only when
      parallel ...; ... and always reduce by original sample index." decides;
      what goes of that entry is the Python's scheduling.
@@ -2657,13 +2657,12 @@ from `ledare/pdk/estimates.py` through a new private PyO3 extension
    same four phrases** as `operating_point.py:586` (`resting(pdk, cell, ...)`),
    but `//ledare/spec:reading_rust` (which owns `words.rs`) is tagged `judges`
    and forbidden from planners and `//ledare/spec/dut` (`reading_imports_test`,
-   [verification.md](../../internal/decisions/verification.md)). Putting the
-   single pure phrase formatter (`resting_words`,
-   `firmness_words`/`estimated_words`, and `resting_of_cell`) in non-judging
-   `//ledare/pdk:estimates_rust` lets **both** `ledare/spec/words.rs:223` (which
-   already links `pdk_rust_proto`, `quantity_rust`, and `python_format_rust`)
-   and `symmetry_plan.rs` share it with zero duplicate wording and without
-   crossing the `judges` boundary.
+   [signoff.md](../../internal/decisions/signoff.md)). Putting the single pure
+   phrase formatter (`resting_words`, `firmness_words`/`estimated_words`, and
+   `resting_of_cell`) in non-judging `//ledare/pdk:estimates_rust` lets **both**
+   `ledare/spec/words.rs:223` (which already links `pdk_rust_proto`,
+   `quantity_rust`, and `python_format_rust`) and `symmetry_plan.rs` share it
+   with zero duplicate wording and without crossing the `judges` boundary.
 4. **Why a new private PyO3 extension `//ledare/pdk:estimates_extension` is
    needed** (following
    [pdks_and_tools.md](../../internal/decisions/pdks_and_tools.md)):
@@ -2932,8 +2931,8 @@ flowchart LR
 | **7c** | EM 2-stage & channel 1-stage Rust planners + `pool_readings_rust` binary (`children_of` via `declarations.binpb`) + ported `simulation_test`/`channels_test`/`readings_test`/`channel_readings_test` cases + peak-RSS measurement on large post-layout transient | ~700–900 lines + ~450 test | Full-repo comparison across independently queried **223** EM pools (`stage_0..=2`), **223** channel pools (`stage_0..=1`) and **223** `_pool_readings` targets queried by rule kind (×9 checks = 2,007 files): whole manifests (terminal stage included), all requests, and all readings **byte-identical** | 7b |
 | **7d** | Symmetry 3-stage calibration Rust planner + `symmetry:read_rust` binary linking `signoff_symmetry` + 1-to-1 Rust port of `calibration_test.py`'s 10 cases & `operating_point_test.py`'s surviving physics/chunking cases | ~800–1,000 lines + ~650 test | Strict full-repo comparison across independently queried **221** live `symmetry_simulations` pools (`stage_0..=3`, terminal stage included) & **221** `_symmetry_readings` targets queried by rule kind: whole manifests (ignoring only `Preparation.identity`), all requests, and all readings **byte-identical**, **0 `LedareSimulate`** | 7b |
 | **7e** | Decided 8 `.bench`/`.spec` conversions (all 11 shared fixture `Spec`s + mirror specs); `local_pool.py` (per-variant `Loaded` inputs, `preparation_merge`, direct terminal manifest write carrying `combined`, model roots, worker limits, finite timeout, session reuse, failure isolation); swap `sweep.py`, all 5 simulating fixture generators, `layout/check_test.py`, `sweep_test.py`, `pool_checks_test.py`, `readings_test.py`, `poly_currents_test.py`, `channel_readings_test.py`; land Python-baseline `framework_tests/private` smoke tests | ~750–1,050 lines | All 5 `recordings_held` suites exact (0 golden edits) + Python-baseline whole-report sweep comparison (schematic-only, post-layout, overridden parameter, failed pool) + `framework_tests/private` smoke tests | 7c, 7d |
-| **7f** | Swap `electromigration_simulations`, `channel_simulations` and `_pool_readings` in `simulation.bzl`/`ledare.bzl` onto 3 shared Rust binaries; delete 663 per-block `py_binary` tools; update `pool_estimates.bzl`, `known_failure_test/BUILD.bazel`, `electromigration_report_test.py`, `simulations.md`, `specs.md`, `netlists_and_simulation.md`, `verification.md` | ~300–450 lines | `pool_gate` across all **1,143** pools (`--allow-identity-changes=electromigration_simulations,channel_simulations`, exact **446** changed identities, **0** request diffs, **0** `LedareSimulate`, invocation-bound log) + byte-identical readings & reports | 7e |
-| **7g** | Swap `symmetry_simulations` and `_symmetry_readings` in `simulation.bzl`/`ledare.bzl` onto 2 shared Rust binaries; delete 442 per-block `py_binary` tools; update `known_failure_test/BUILD.bazel`, `symmetry_readings_test.py`, `simulations.md`, `specs.md`, `netlists_and_simulation.md`, `verification.md` | ~250–400 lines | Strict `pool_gate` across all **1,143** pools (`--allow-identity-changes=symmetry_simulations`, exact **221** changed identities, **0** request/manifest diffs, **0 `LedareSimulate`**, invocation-bound log) + byte-identical `SymmetryReadings` & `SymmetryReport` | 7e |
+| **7f** | Swap `electromigration_simulations`, `channel_simulations` and `_pool_readings` in `simulation.bzl`/`ledare.bzl` onto 3 shared Rust binaries; delete 663 per-block `py_binary` tools; update `pool_estimates.bzl`, `known_failure_test/BUILD.bazel`, `electromigration_report_test.py`, `simulations.md`, `specs.md`, `netlists_and_simulation.md`, `signoff.md` | ~300–450 lines | `pool_gate` across all **1,143** pools (`--allow-identity-changes=electromigration_simulations,channel_simulations`, exact **446** changed identities, **0** request diffs, **0** `LedareSimulate`, invocation-bound log) + byte-identical readings & reports | 7e |
+| **7g** | Swap `symmetry_simulations` and `_symmetry_readings` in `simulation.bzl`/`ledare.bzl` onto 2 shared Rust binaries; delete 442 per-block `py_binary` tools; update `known_failure_test/BUILD.bazel`, `symmetry_readings_test.py`, `simulations.md`, `specs.md`, `netlists_and_simulation.md`, `signoff.md` | ~250–400 lines | Strict `pool_gate` across all **1,143** pools (`--allow-identity-changes=symmetry_simulations`, exact **221** changed identities, **0** request/manifest diffs, **0 `LedareSimulate`**, invocation-bound log) + byte-identical `SymmetryReadings` & `SymmetryReport` | 7e |
 | **7h** | Delete step 7's temporary parity & comparison scaffold from **7a**, **7b**, **7c**, **7d** (leaving deletion of the 14 replaced Python files [4,662 gross lines, est. ~4,200 net] to step 8 per [The steps](#the-steps) item 8) | ~-900 lines | Strict `pool_gate` vs 7g (**0** diffs of any kind, **0** `LedareSimulate`) + **7e** Python-baseline smoke tests pass | 7f, 7g |
 
 #### Detailed per-MR plan
@@ -3285,8 +3284,8 @@ flowchart LR
       (EM/channel planners and `pool_readings_rust` now read hooks from
       `spec_fixtures` directly),
       [netlists_and_simulation.md](../../internal/decisions/netlists_and_simulation.md)
-      and [verification.md](../../internal/decisions/verification.md) (EM pool
-      rules, hot carrier `device_currents`, fixture generators).
+      and [signoff.md](../../internal/decisions/signoff.md) (EM pool rules, hot
+      carrier `device_currents`, fixture generators).
   - *Gate:*
     1. Two-pass warmed-cache `pool_gate` across all **1,143 pools** (one output
        base, identical flags, invocation-bound `--execution_log_json_file`) with
@@ -3320,15 +3319,14 @@ flowchart LR
       (`mismatched_symmetry_readings_test`, `wrong_layout_simulations`,
       `wrong_extraction_simulations`) and
       `ledare/signoff/symmetry/symmetry_readings_test.py`.
-    - Revise the three
-      [verification.md](../../internal/decisions/verification.md) decisions
-      flagged under [Decisions to revise](#decisions-to-revise) (32-seed policy
-      now in `symmetry_plan.rs`; planner links `signoff_symmetry` in-process in
-      one pass instead of spawning `symmetry_report --plan`; in-process
-      `_map_samples` scheduling retired while preserving original-order
-      reduction), complete the hook/runner updates in
-      [specs.md](../../internal/decisions/specs.md) (all sign-off pools now read
-      hooks from `spec_fixtures` directly), and update
+    - Revise the three [signoff.md](../../internal/decisions/signoff.md)
+      decisions flagged under [Decisions to revise](#decisions-to-revise)
+      (32-seed policy now in `symmetry_plan.rs`; planner links
+      `signoff_symmetry` in-process in one pass instead of spawning
+      `symmetry_report --plan`; in-process `_map_samples` scheduling retired
+      while preserving original-order reduction), complete the hook/runner
+      updates in [specs.md](../../internal/decisions/specs.md) (all sign-off
+      pools now read hooks from `spec_fixtures` directly), and update
       [simulations.md](../../simulations.md) and
       [netlists_and_simulation.md](../../internal/decisions/netlists_and_simulation.md).
   - *Gate:*
@@ -3667,17 +3665,17 @@ untrue, and the closing checked each against the code:
   states Decided 4's principle. "Probes walk the circuit.", at step 3, its
   second home; the closing makes the Rust walk its only one, as commit 95a3a85d6
   deleted simulator.py's.
-- [verification.md](../../internal/decisions/verification.md), at step 7: the
-  symmetry test's "Symmetry calibration uses fixed chunks of at least 32 seeds
-  ...", the planner's `session_seeds`; "The symmetry calibration is planned by
-  the group comparison itself, ...", the planner linking the comparison's crate,
-  without layout_in_rust's Decided 16; "In-process symmetry calibrations start
-  sessions before siblings ...", rewritten at step 8 as "A symmetry
-  calibration's populations are reduced by original sample index, ..."; the
-  reports' "The checks that read the electromigration check's pool, ..." and "A
-  check that reads the electromigration check's pool has fixtures ...", the Rust
-  planners and readings and local_pool.py; and the hot carrier check's "A MOSFET
-  at its class's least channel length ...", the plan's `device_currents`. Done.
+- [signoff.md](../../internal/decisions/signoff.md), at step 7: the symmetry
+  test's "Symmetry calibration uses fixed chunks of at least 32 seeds ...", the
+  planner's `session_seeds`; "The symmetry calibration is planned by the group
+  comparison itself, ...", the planner linking the comparison's crate, without
+  layout_in_rust's Decided 16; "In-process symmetry calibrations start sessions
+  before siblings ...", rewritten at step 8 as "A symmetry calibration's
+  populations are reduced by original sample index, ..."; the reports' "The
+  checks that read the electromigration check's pool, ..." and "A check that
+  reads the electromigration check's pool has fixtures ...", the Rust planners
+  and readings and local_pool.py; and the hot carrier check's "A MOSFET at its
+  class's least channel length ...", the plan's `device_currents`. Done.
 - decisions.md's "Python for block code, ...", at step 8: the sign-off checks'
   own measurements and pools are their Rust planners'. Done.
 

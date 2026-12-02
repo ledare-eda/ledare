@@ -15,7 +15,7 @@ target: "voltage_divider_procedural"
 target: "voltage_divider_units2_2_procedural"
 
 # The rules of the units' group that the chain falls short of, as the matching
-# test measures its strips (decisions/verification.md, "A group of resistors or
+# test measures its strips (decisions/signoff.md, "A group of resistors or
 # of capacitors is measured by the same rules, ..."): each member is one unit
 # of the chain, so the legs' ratio, which the spec holds, is the units' sum,
 # which no rule of the group reads.

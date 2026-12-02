@@ -56,7 +56,7 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic.schematic import Block
-from ledare.signoff import verification_pb2
+from ledare.signoff import reports_pb2
 from ledare.spec import data_run, data_spec, data_spec_pb2
 from ledare.spec.dut import block as dut_block
 from ledare.spec.dut import dut_pb2
@@ -191,7 +191,7 @@ def verify_extraction(
     schematic: Block,
     spice_path: Path,
     gds_path: Path,
-    lvs: verification_pb2.LvsReport,
+    lvs: reports_pb2.LvsReport,
     pdk: Pdk,
 ) -> Block:
     """Bind passing LVS and extracted provenance to the actual GDS file."""
@@ -207,7 +207,7 @@ class PhysicalVariant:
     schematic: Block
     extracted: Block
     # The extracted block's LVS report, which its sweep's report holds.
-    lvs: verification_pb2.LvsReport
+    lvs: reports_pb2.LvsReport
 
 
 def _variant(
@@ -250,7 +250,7 @@ class Bench:
         variant: PhysicalVariant,
         dut: Block,
         pdk: Pdk,
-        lvs: verification_pb2.LvsReport | None = None,
+        lvs: reports_pb2.LvsReport | None = None,
     ) -> Bench:
         """Of `dut`, the variant's schematic, its extracted block, whose LVS
         report is `lvs`, or a diagnostic's copy, on `pdk`."""

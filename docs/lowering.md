@@ -1232,7 +1232,7 @@ polygon unions, one conductor's wide metal's space, general hierarchy, automatic
 layer selection, topology search and placement of grouped or composed row stacks
 remain outside this interface. Terminal windows and fixed-object bounds must
 describe the actual placed geometry. Inspect the finished cell and run the
-normal verification flow. A geometrically reflected route can still have unequal
+normal sign-off checks. A geometrically reflected route can still have unequal
 surroundings and parasitics.
 
 A limit of the end pads' rooms: the room that the lowering keeps for the end pad

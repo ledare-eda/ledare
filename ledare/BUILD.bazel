@@ -476,7 +476,7 @@ no_target_test(
 
 # The libraries that hold a test's judging code, each tagged `judges`,
 # which no action's program may contain, and whose sources none may name
-# (decisions/verification.md, "No action's program contains a test's
+# (decisions/signoff.md, "No action's program contains a test's
 # judging code"): every block's `name_judging_imports_test` holds it, and
 # //ledare/signoff:judging_imports_found_test that each of these carries
 # its tag (ledare/dependency_test.bzl). A new judging library is tagged
@@ -784,10 +784,10 @@ _PROTO_MODULES = {
     "ledare.signoff.poly_currents.poly_currents_report_pb2": "//ledare/signoff/poly_currents:poly_currents_report_py_pb2",
     "ledare.signoff.reading_tests.shortfalls_pb2": "//ledare/signoff/reading_tests:shortfalls_py_pb2",
     "ledare.signoff.report_pb2": "//ledare/signoff:report_py_pb2",
+    "ledare.signoff.reports_pb2": "//ledare/signoff:reports_py_pb2",
     "ledare.signoff.resistor_currents.resistor_currents_report_pb2": "//ledare/signoff/resistor_currents:resistor_currents_report_py_pb2",
     "ledare.signoff.symmetry.calibration_pb2": "//ledare/signoff/symmetry:calibration_py_pb2",
     "ledare.signoff.symmetry.symmetry_report_pb2": "//ledare/signoff/symmetry:symmetry_report_py_pb2",
-    "ledare.signoff.verification_pb2": "//ledare/signoff:verification_py_pb2",
     "ledare.signoff.voltages.voltages_report_pb2": "//ledare/signoff/voltages:voltages_report_py_pb2",
     "ledare.sim.session_pb2": "//ledare/sim:session_py_pb2",
     "ledare.spec.measurement_pb2": "//ledare/spec:measurement_py_pb2",

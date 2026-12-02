@@ -3,7 +3,7 @@
 
 // The symmetry check's report of a block's layout, which its action,
 // `<block>_<pdk>_symmetry_report`, writes and its test reads, in a file of
-// its own (decisions/verification.md, "A report is in a file that only its
+// its own (decisions/signoff.md, "A report is in a file that only its
 // readers load").
 
 syntax = "proto3";
@@ -96,7 +96,7 @@ message GroupParasitics {
   // which the group is: "M1", "M2", or instances, "X1", "X2". So that the
   // sign-off table places the group's items on the layout by its members,
   // which nobody reads out of `group`, as the matching report's
-  // `MatchingGroup.members` places matching's (decisions/verification.md,
+  // `MatchingGroup.members` places matching's (decisions/signoff.md,
   // "The symmetry test compares the members of matched groups, ..."). Every
   // group has them, one that isn't compared too.
   repeated string members = 5;
@@ -180,7 +180,7 @@ message SymmetryMismatch {
   // if it doesn't list it. The test marks it: empty in the report action's.
   string known = 6;
   // What the parasitic is of, so that the sign-off table places it on the
-  // layout, which nobody reads out of `quantity` (decisions/verification.md,
+  // layout, which nobody reads out of `quantity` (decisions/signoff.md,
   // "The mirror images of nets must have the same parasitics"): the nets,
   // the two of a capacitance in `quantity`'s order, one where it is of a
   // net to itself, and the net of a resistance; and a resistance's

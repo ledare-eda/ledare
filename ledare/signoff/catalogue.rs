@@ -7,7 +7,7 @@
 //! rules that an answer claims (`claims`), and what a catalogue leaves
 //! unanswered (`unanswered`), which signoff/pdk_catalogues_test.rs holds
 //! every PDK to. A judge's crate
-//! (decisions/verification.md, "No action's program contains a test's
+//! (decisions/signoff.md, "No action's program contains a test's
 //! judging code"), which the answers program links; its binding went with
 //! catalogue.py, which gave it (16i-15i).
 //!

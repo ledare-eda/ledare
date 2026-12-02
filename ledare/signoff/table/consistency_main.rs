@@ -12,7 +12,7 @@
 //! whose bytes its data must be, decoding back to the same bytes, compared
 //! as bytes, as a NaN in an item is no NaN's equal; and holds the data's
 //! words to its structure (gate.rs's `consistent`), which the markdown
-//! can't show and a view reads (decisions/verification.md, "The sign-off
+//! can't show and a view reads (decisions/signoff.md, "The sign-off
 //! table is data: ..."); and refuses a table that holds nothing to judge,
 //! which would pass all of that vacuously (`populated`). It prints how many
 //! processes, parts, lines and items it held, and fails on any problem,

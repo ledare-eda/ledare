@@ -16,7 +16,7 @@ from ledare.layout.extracted import ExtractedError, UnverifiedError
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
-from ledare.signoff import verification_pb2
+from ledare.signoff import reports_pb2
 from ledare.sim.compile import netlister_testing
 
 
@@ -42,7 +42,7 @@ R0 a y 1000
 C0 y vss 1f
 .ends
 """
-        self.lvs = verification_pb2.LvsReport(
+        self.lvs = reports_pb2.LvsReport(
             cell=self.schematic.name,
             netlists_match=True,
             properties_match=True,
@@ -192,7 +192,7 @@ C0 y vss 1f
 
     def test_layout_must_pass_lvs(self) -> None:
         for field in ("netlists_match", "properties_match"):
-            lvs = verification_pb2.LvsReport()
+            lvs = reports_pb2.LvsReport()
             lvs.CopyFrom(self.lvs)
             setattr(lvs, field, False)
             lvs.result = "Netlists do not match."

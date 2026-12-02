@@ -19,7 +19,7 @@ channel_base { nm: 3520 }
 # The vias where a track or a shield lands on its column keep one cut
 # (cdac.stk.star): the columns stand at their least pitch, and so do the
 # tracks that pass them, where a second cut's pads have no room
-# (decisions/verification.md, "The redundant cuts hold every connection to
+# (decisions/signoff.md, "The redundant cuts hold every connection to
 # two cuts ..."). The units' escapes, the top plates' landings and the
 # tie's keep two.
 single_cuts {

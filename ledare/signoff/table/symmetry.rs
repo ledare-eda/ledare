@@ -8,7 +8,7 @@
 //! but the drops, by what the block lists under `symmetry`; and Drops, the
 //! groups' drops at the typical DC state, by what it lists under `drops`
 //! and its opt-out of them. The verdict is the crate `layout_reading`'s,
-//! the symmetry test's own (decisions/verification.md, "The symmetry test
+//! the symmetry test's own (decisions/signoff.md, "The symmetry test
 //! reads `symmetry` and `drops`, ..."), whose marks the lines read only to
 //! say which item each entry accepts.
 //!

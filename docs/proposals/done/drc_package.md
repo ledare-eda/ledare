@@ -268,12 +268,12 @@ What it proposes:
 ## How the gap arose
 
 - **The open decks were taken as SkyWater's.** "SKY130's signoff deck is
-  Magic's" (decisions/verification.md, "The PDK's descriptor names its DRC
-  decks: ..."), and sky130A.txtpb calls Magic's `drc(full)` "the PDK's signoff
-  deck". It is open_pdks' deck. SkyWater's is Calibre's, whose checks errors.csv
-  lists, 1,556 of them, by rule name. The entry added KLayout's deck for what
-  Magic doesn't read, the implants and NPC, but only for what that deck checks
-  of them, width and space; it noted that NPC's enclosure of poly contacts
+  Magic's" (decisions/signoff.md, "The PDK's descriptor names its DRC decks:
+  ..."), and sky130A.txtpb calls Magic's `drc(full)` "the PDK's signoff deck".
+  It is open_pdks' deck. SkyWater's is Calibre's, whose checks errors.csv lists,
+  1,556 of them, by rule name. The entry added KLayout's deck for what Magic
+  doesn't read, the implants and NPC, but only for what that deck checks of
+  them, width and space; it noted that NPC's enclosure of poly contacts
   (licon.15) is in neither deck, "so only the descriptor's rule, with which rows
   and resistors draw NPC, keeps it". That was one rule of 49.
 - **Each list since read Ledare's own.** signoff.md's catalogue is of hazards, a
@@ -671,9 +671,9 @@ they miss, and a fixture of it shows each.
   periphery rules give capm no figure.
 - **Names**: its nsdm.1 and psdm.1 are the spacings (the manual's n/psd.2) and
   nsdm.2 and psdm.2 the widths; "licon.6" is the core's NPC enclosure
-  (areaid:ce), as verification.md notes; "poly.3" is the core's poly space;
-  "li.7" and "li.8" are li.c2 and li.c1; "MR_licon.SP.1" is licon.2; via2.5's
-  message says met3 and checks met2; "791_m1.4" is m1.4's enclosure.
+  (areaid:ce), as signoff.md notes; "poly.3" is the core's poly space; "li.7"
+  and "li.8" are li.c2 and li.c1; "MR_licon.SP.1" is licon.2; via2.5's message
+  says met3 and checks met2; "791_m1.4" is m1.4's enclosure.
 - **Code that does nothing**: m1.4a_a is `in_cell6_m1.not(m1)`, met1 less met1;
   every `if backend_flow = AL` is an assignment, always true, the flow meant.
 
@@ -757,8 +757,8 @@ extraction and LVS, which Magic and netgen do from the same `tools/`.
 deck's output, and a reader that wants the ledger's entry looks the name up, so
 that an edit of the ledger reruns its test, its document and its readers alone,
 where an ID of the ledger's in each report would rerun every layout's check with
-each edit. That is the package's reason, in its docs; Ledare's verification.md
-asks the same ("A report is in a file that only its readers load"), and Ledare's
+each edit. That is the package's reason, in its docs; Ledare's signoff.md asks
+the same ("A report is in a file that only its readers load"), and Ledare's
 readers of the ledger, its test and pdk_rules.md's index, look names up. The
 decks' configuration and the package's own decks are the check's inputs, as the
 descriptor's `Verification` is DRC's today.
@@ -929,8 +929,8 @@ poly_licon.separation(psdm, 0.11.um, euclidian).output(
   that the PDK's decks miss, so that a violation is reported once
   ([Decisions](#decisions), 6).
 - **What it costs**: the PDK's KLayout deck took half a second for a block
-  (verification.md); the package's holds fewer rules. Adding it reruns every
-  sky130A layout's DRC action once, and each edit of it reruns them again.
+  (signoff.md); the package's holds fewer rules. Adding it reruns every sky130A
+  layout's DRC action once, and each edit of it reruns them again.
 
 ### Its tests
 
@@ -1024,7 +1024,7 @@ It revises four recorded decisions, each in the step that builds it:
   Ledare uses, as Magic and KLayout are, beside `ledare`, not in it. The entry
   gains the package, and `ledare`'s visibility, `//ledare:users`, which keeps
   the package from depending on it, in D1.
-- **verification.md, "The PDK's descriptor names its DRC decks: KLayout's for
+- **signoff.md, "The PDK's descriptor names its DRC decks: KLayout's for
   GF180MCU, Magic's and KLayout's, and Magic's antenna check, for SKY130."** The
   decks move into the package's configuration, so its title becomes the
   package's, and with it what reads the descriptor's decks: `DeckRules`, whose
@@ -1066,8 +1066,8 @@ And respects:
 
 - **decisions.md, "Tools and PDKs are pinned and hermetic"**: the package uses
   the same pins.
-- **verification.md, "A report is in a file that only its readers load"**: the
-  ledger is no input of the package's check, and so of DRC's
+- **signoff.md, "A report is in a file that only its readers load"**: the ledger
+  is no input of the package's check, and so of DRC's
   ([What it is](#what-it-is)).
 - **pdks_and_tools.md, "DRC, LVS and extraction depend on a PDK's files, not on
   Ledare's copies of its models"**: the package reads the PDK's files and
@@ -1080,12 +1080,12 @@ And respects:
 - **pdk_rules.md's decisions 1 to 3**, which [Decisions](#decisions), 4 would
   amend.
 
-When Magic's DRC retires (D6), verification.md's "DRC in Magic is the
-`drc(full)` deck, counted by error area", "Magic's DRC keeps drawn layers its
-rules need as mask hints" and "Magic is patched to keep a cell's own mask hints
-beside its subcells" retire with it, and the patch with them; the antenna check
-then read the GDS without mask hints. D10 retires that check and uses the
-package's own KLayout deck for Table Ig.
+When Magic's DRC retires (D6), signoff.md's "DRC in Magic is the `drc(full)`
+deck, counted by error area", "Magic's DRC keeps drawn layers its rules need as
+mask hints" and "Magic is patched to keep a cell's own mask hints beside its
+subcells" retire with it, and the patch with them; the antenna check then read
+the GDS without mask hints. D10 retires that check and uses the package's own
+KLayout deck for Table Ig.
 
 ## When Ledare draws more
 
@@ -1506,14 +1506,14 @@ rules. Commit 2e2e11f62 built the package's separate guideline decks, labelled
 by purpose; the reports count rule violations and guideline findings separately.
 DMF.5 is a partial guideline-deck check there. I5 adds Ledare's separate
 sign-off. This revisits signoff.md's decision 5, which made a guideline with a
-figure fail like a rule; I5 records the revised decision in verification.md.
-Where G13 draws DMF.5's end pads, Ledare's sign-off rates a DMF.5 finding on a
-landing that Ledare generated Not OK with the blocker that the end-pad pass
-recorded at its cut, room not allowing a pad or the pad left out to keep a
-mirrored pair alike, and doesn't fail the block for it; one at a cut where the
-pass recorded no blocker fails, as a difference between Ledare's reading of
-DMF.5 and the deck's (decisions/verification.md, "G13's check reads the finished
-cell apart from the width pass, ...").
+figure fail like a rule; I5 records the revised decision in signoff.md. Where
+G13 draws DMF.5's end pads, Ledare's sign-off rates a DMF.5 finding on a landing
+that Ledare generated Not OK with the blocker that the end-pad pass recorded at
+its cut, room not allowing a pad or the pad left out to keep a mirrored pair
+alike, and doesn't fail the block for it; one at a cut where the pass recorded
+no blocker fails, as a difference between Ledare's reading of DMF.5 and the
+deck's (decisions/signoff.md, "G13's check reads the finished cell apart from
+the width pass, ...").
 
 ## Decisions
 

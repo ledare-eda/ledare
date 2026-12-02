@@ -7,7 +7,7 @@ verdict (signoff/reading.py) share, in a library of their own, so that the
 test,
 and the other tests of a layout's checks, which share its program, load
 none of what measures, nor numpy and scipy, which the check's measuring
-uses (decisions/verification.md, "No action's program contains a test's
+uses (decisions/signoff.md, "No action's program contains a test's
 judging code"; signoff/matching/matching_rules.py holds the matching
 check's alike)."""
 

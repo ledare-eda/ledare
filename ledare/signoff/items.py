@@ -6,7 +6,7 @@ lists it in `known_violations`, the crate `signoff_items`'s (items.rs,
 through `ledare.signoff._items`), in a library of its own, which judges
 nothing and depends on no other library, so that the checks that read the
 cell, the circuit or simulations, each a program of its own, Python's and
-Rust's, name a device one way (decisions/verification.md, "A check's accepted shortfalls are
+Rust's, name a device one way (decisions/signoff.md, "A check's accepted shortfalls are
 entries of `known_violations`, ...")."""
 
 from __future__ import annotations

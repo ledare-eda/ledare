@@ -3,7 +3,7 @@
 
 //! Each transistor's diffusion, for its model, as extraction.py's
 //! `_diffusions` figures it (its docstring says why each figure; and
-//! decisions/verification.md, "A transistor's nrs and nrd are ..." and
+//! decisions/signoff.md, "A transistor's nrs and nrd are ..." and
 //! "Each finger's sa and sb are ..."): its drain's and its source's squares
 //! (nrd, nrs), Ledare's estimate of the spreading beside the wide-contact
 //! reading (`strips`, `stretch`), and how far its active area runs from its
@@ -13,7 +13,7 @@
 //! gdstk's booleans are the regions' (regions.rs), exact on these shapes,
 //! every one rectilinear on whole nm, but where gdstk's link of a hole into
 //! its piece's outline split a later boolean's pieces, which the regions
-//! read whole (decisions/verification.md, "The diffusions' figures read the
+//! read whole (decisions/signoff.md, "The diffusions' figures read the
 //! flat layout's booleans exactly, ..."); each figure is Python's floating
 //! point, its ints exact and their quotients true division, in its order of
 //! operations. Where Python scanned every region, channel or cut for each

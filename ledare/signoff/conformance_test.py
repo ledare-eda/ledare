@@ -108,7 +108,7 @@ from ledare.signoff import (
     pool_readings,
     programs,
     report_pb2,
-    verification_pb2,
+    reports_pb2,
 )
 from ledare.signoff.drc import drc_check, klayout_report
 from ledare.signoff.electromigration.at import At
@@ -141,22 +141,20 @@ _UNLISTED = re.compile(
 )
 
 
-def _item(rule: verification_pb2.DrcRule) -> str:
+def _item(rule: reports_pb2.DrcRule) -> str:
     """A rule as the DRC test names it, by its name in its deck's report, or
     Magic's description where it has none (answers_reading.rs's
     `drc_item`)."""
     return rule.name or rule.description
 
 
-def _deck(deck: verification_pb2.DrcDeck) -> str:
+def _deck(deck: reports_pb2.DrcDeck) -> str:
     """A deck that ran, as the DRC test words it: its kind's name and its
     file or style (answers_reading.rs's `deck_words`)."""
     return f"{pdk_pb2.DeckRules.Deck.Name(deck.kind).lower()} {deck.deck}"
 
 
-def attributed(
-    drc: verification_pb2.DrcReport, files: Path
-) -> list[tuple[str, str, str]]:
+def attributed(drc: reports_pb2.DrcReport, files: Path) -> list[tuple[str, str, str]]:
     """Each rule that `drc`, DRC's report of the files `files`, found
     violating, by its deck and its item, with the key that the DRC test
     lists it under: the hazard whose answer, the PDK's, claims it, or
@@ -411,7 +409,7 @@ def begun(
 def problems(
     hazard: str,
     answer: Any,
-    drc: verification_pb2.DrcReport,
+    drc: reports_pb2.DrcReport,
     signoff: report_pb2.SignoffReport,
     checked: Collection[str] | None = None,
     keys: Sequence[tuple[str, str, str]] = (),
@@ -476,14 +474,14 @@ class ProblemsTest(unittest.TestCase):
         self.klayout = signoff_pb2.Hazard(
             deck=pdk_pb2.DeckRules(deck=pdk_pb2.DeckRules.KLAYOUT_DRC, rules=["A.1"])
         )
-        self.drc = verification_pb2.DrcReport(
+        self.drc = reports_pb2.DrcReport(
             cell="fixture",
             decks=[
-                verification_pb2.DrcDeck(kind=pdk_pb2.DeckRules.MAGIC_DRC),
-                verification_pb2.DrcDeck(
+                reports_pb2.DrcDeck(kind=pdk_pb2.DeckRules.MAGIC_DRC),
+                reports_pb2.DrcDeck(
                     kind=pdk_pb2.DeckRules.KLAYOUT_DRC,
                     rules=[
-                        verification_pb2.DrcRule(
+                        reports_pb2.DrcRule(
                             name="A.1", description="A.1: the ratio", violations=1
                         )
                     ],
@@ -550,12 +548,12 @@ class ProblemsTest(unittest.TestCase):
         """The DRC test's words of an unlisted violation, printed by a
         program that exits 0: no attribution is read of a test that
         passed."""
-        drc = verification_pb2.DrcReport(
+        drc = reports_pb2.DrcReport(
             cell="fixture",
             decks=[
-                verification_pb2.DrcDeck(
+                reports_pb2.DrcDeck(
                     kind=pdk_pb2.DeckRules.KLAYOUT_DRC,
-                    rules=[verification_pb2.DrcRule(name="A.1", violations=1)],
+                    rules=[reports_pb2.DrcRule(name="A.1", violations=1)],
                 )
             ],
         )
@@ -575,12 +573,12 @@ class ProblemsTest(unittest.TestCase):
     ) -> None:
         """A.1 of two decks, of which the DRC test's words attribute one: the
         other's violation is no attribution's, so none is read."""
-        drc = verification_pb2.DrcReport(
+        drc = reports_pb2.DrcReport(
             cell="fixture",
             decks=[
-                verification_pb2.DrcDeck(
+                reports_pb2.DrcDeck(
                     kind=kind,
-                    rules=[verification_pb2.DrcRule(name="A.1", violations=1)],
+                    rules=[reports_pb2.DrcRule(name="A.1", violations=1)],
                 )
                 for kind in (
                     pdk_pb2.DeckRules.MAGIC_DRC,
@@ -674,7 +672,7 @@ class ConformanceTest(unittest.TestCase):
         found = _fixture_file(f"{case}_{self.pdk.name}.report.binpb")
         return report_pb2.SignoffReport.FromString(found)
 
-    def _drc(self, hazard: str) -> tuple[verification_pb2.DrcReport, Path]:
+    def _drc(self, hazard: str) -> tuple[reports_pb2.DrcReport, Path]:
         """DRC's report of the fixture of `hazard`, drawn here, where a deck
         answers the hazard, and the directory of the decks' files."""
         fixture = hazard_fixtures.FIXTURES[hazard](self.pdk)
@@ -997,7 +995,7 @@ class ConformanceTest(unittest.TestCase):
                 answer = getattr(self.answers, hazard)
                 if answer.WhichOneof("answer") != "deck":
                     signoff = self._report(hazard)
-                    drc = verification_pb2.DrcReport(cell=signoff.cell)
+                    drc = reports_pb2.DrcReport(cell=signoff.cell)
                     self.assertEqual(problems(hazard, answer, drc, signoff), [])
                     continue
                 drc, workdir = self._drc(hazard)
@@ -1055,15 +1053,15 @@ class ConformanceTest(unittest.TestCase):
             if answer.deck.deck == pdk_pb2.DeckRules.KLAYOUT_DRC
             else pdk_pb2.DeckRules.KLAYOUT_DRC
         )
-        drc = verification_pb2.DrcReport(
+        drc = reports_pb2.DrcReport(
             cell="fixture",
             pdk=self.pdk.name,
             violations=2,
             decks=[
-                verification_pb2.DrcDeck(
+                reports_pb2.DrcDeck(
                     kind=kind,
                     rules=[
-                        verification_pb2.DrcRule(
+                        reports_pb2.DrcRule(
                             name=rule, description=f"{rule}: a test's", violations=1
                         )
                     ],
@@ -1180,7 +1178,7 @@ class ConformanceTest(unittest.TestCase):
                 if not f.unchecked
             )
         self.assertEqual(
-            problems("voltages", answer, verification_pb2.DrcReport(), signoff), []
+            problems("voltages", answer, reports_pb2.DrcReport(), signoff), []
         )
 
     def test_the_electromigration_check_finds_its_fixture(self) -> None:
@@ -1272,7 +1270,7 @@ class ConformanceTest(unittest.TestCase):
                 )
                 self.assertNotIn("contact", tech.unlimited)
         self.assertEqual(
-            problems("electromigration", answer, verification_pb2.DrcReport(), signoff),
+            problems("electromigration", answer, reports_pb2.DrcReport(), signoff),
             [],
         )
 
@@ -1307,9 +1305,7 @@ class ConformanceTest(unittest.TestCase):
         else:
             self._answered_unchecked("resistors", "resistor_currents", answer)
         self.assertEqual(
-            problems(
-                "resistor_currents", answer, verification_pb2.DrcReport(), signoff
-            ),
+            problems("resistor_currents", answer, reports_pb2.DrcReport(), signoff),
             [],
         )
 
@@ -1353,9 +1349,7 @@ class ConformanceTest(unittest.TestCase):
             )
         else:
             self._answered_unchecked("preferred_resistors", hazard, answer)
-        self.assertEqual(
-            problems(hazard, answer, verification_pb2.DrcReport(), signoff), []
-        )
+        self.assertEqual(problems(hazard, answer, reports_pb2.DrcReport(), signoff), [])
 
     def test_the_high_voltage_wells_check_finds_its_fixture(self) -> None:
         """The high-voltage wells' check, which reads the drawn marker, as
@@ -1396,9 +1390,7 @@ class ConformanceTest(unittest.TestCase):
             )
             self.assertEqual(list(report.wells), [])
         self.assertEqual(
-            problems(
-                "high_voltage_wells", answer, verification_pb2.DrcReport(), signoff
-            ),
+            problems("high_voltage_wells", answer, reports_pb2.DrcReport(), signoff),
             [],
         )
 
@@ -1484,9 +1476,7 @@ class ConformanceTest(unittest.TestCase):
         else:
             self.assertNotEqual(report.unchecked, "")
             self.assertEqual(list(report.nets), [])
-        self.assertEqual(
-            problems(hazard, answer, verification_pb2.DrcReport(), signoff), []
-        )
+        self.assertEqual(problems(hazard, answer, reports_pb2.DrcReport(), signoff), [])
 
     def test_the_poly_current_check_finds_its_fixture(self) -> None:
         self._poly(poly_currents.CURRENTS)

@@ -6,7 +6,7 @@
 //! that the target lists for the check, by group and rule (`rules_of`),
 //! marked in the report (`mark_known`), the report as the target takes
 //! Ledare's estimates (`as_taken`), the report for people (`summary`), and
-//! what fails it (`problems`). A judge's crate (decisions/verification.md,
+//! what fails it (`problems`). A judge's crate (decisions/signoff.md,
 //! "No action's program contains a test's judging code"), which the tests'
 //! program and the sign-off table link; its binding went with
 //! matching_reading.py, which gave it (16i-15j).

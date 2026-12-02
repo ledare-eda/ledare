@@ -10,7 +10,7 @@
 target: "buck_stage"
 
 # What the activity's transient puts beyond the voltage figures that hold DC
-# (decisions/verification.md, "A switching block lists each node that its
+# (decisions/signoff.md, "A switching block lists each node that its
 # activities kick past a rail, ..."), by PDK: lx, which MN's body diode clamps
 # below vss in each dead time. On gf180mcuD MN's forward bias is the block's,
 # as its schematic states the junction (`forward_biased`), and only MP's
@@ -32,7 +32,7 @@ known_violation {
        "in all; the design manual gives no figure for a transient and allows "
        "an excursion beyond its DC maximum at a duty cycle that it doesn't "
        "quantify (14.1.4.2), so it is listed, as the user decided of an "
-       "excursion (sign-off decision 7; decisions/verification.md, \"A "
+       "excursion (sign-off decision 7; decisions/signoff.md, \"A "
        "switching block lists each node that its activities kick past a rail, "
        "...\"); with the activity's gates driven apart from ideal edges, a "
        "hundredth of a period, with the use's dead times between them, as no "
@@ -50,7 +50,7 @@ known_violation {
        "than answered unchecked, since a result outside the models' range "
        "means nothing at a time as at DC, and a statement of the junction "
        "(ForwardBiased) doesn't lift the range (sign-off decisions 3 and 7; "
-       "decisions/verification.md, \"A switching block lists each node that "
+       "decisions/signoff.md, \"A switching block lists each node that "
        "its activities kick past a rail, ...\"); with the activity's gates "
        "driven apart from ideal edges, a hundredth of a period, with the use's "
        "dead times between them, as no use states the controller's drivers"
@@ -68,7 +68,7 @@ known_violation {
        "drop in the dead times, worst at the use's highest supply; listed, as "
        "the user decided, rather than answered unchecked, since a result "
        "outside the models' range means nothing at a time as at DC (sign-off "
-       "decisions 3 and 7; decisions/verification.md, \"A switching block "
+       "decisions 3 and 7; decisions/signoff.md, \"A switching block "
        "lists each node that its activities kick past a rail, ...\"); with the "
        "activity's gates driven apart from ideal edges, a hundredth of a "
        "period, with the use's dead times between them, as no use states the "

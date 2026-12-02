@@ -4029,7 +4029,7 @@ def ledare_block(
     once, for its test and for anything else that reads its report, and
     editing what the block lists reruns only the test. The actions run on
     one CPU, with no deadline of their own: a command's outer timeout stops
-    one that hangs (decisions/verification.md, "Every check of a layout is a
+    one that hangs (decisions/signoff.md, "Every check of a layout is a
     build action that writes its report, ...").
 
     * `name_<pdk>_signoff`: a test of the hazards of the PDK's catalogue
@@ -4215,7 +4215,7 @@ def ledare_block(
     * `name_<pdk>_postlayout`: the spec test, with the extracted netlist as the
       block under test. If the layout doesn't pass LVS, it fails to build,
       without simulating: its planning and reports fail, naming the LVS
-      test (decisions/verification.md, "A generated layout that fails LVS
+      test (decisions/signoff.md, "A generated layout that fails LVS
       fails the build"). Its simulations
       (`name_<pdk>_postlayout_simulations`) and reports
       (`name_<pdk>_postlayout_report`) are built as `name_<pdk>`'s are. It
@@ -4401,7 +4401,7 @@ def ledare_block(
         the reason. No check's listing, as it states the figure that holds
         the items and accepts no shortfall, it reaches the voltage test,
         the block's sweep, the table and the sign-off view's manual data
-        action (`name_<pdk>_signoff_data`) alone (decisions/verification.md, "A
+        action (`name_<pdk>_signoff_data`) alone (decisions/signoff.md, "A
         block may hold its devices' transients to a figure of its own,
         ..."). It doesn't hold
         an item whose figure `estimate_overrides` gives in place of Ledare's
@@ -5938,7 +5938,7 @@ def _matching_origins_impl(ctx):
 # block that it depends on is, as the children test gets them, as the
 # `_depended_on` aspect gathers them. An action of its own, so that an edit
 # of a block's code reruns the report only where it changes what this
-# writes (decisions/verification.md, "The matching check reads whose code
+# writes (decisions/signoff.md, "The matching check reads whose code
 # each placed module is from a file of its own, ...").
 _matching_origins = rule(
     implementation = _matching_origins_impl,
@@ -6139,7 +6139,7 @@ def _matching_check(name, block, pdk, drawn):
 # each one's
 # program, and what its action and test read beside the circuit that the
 # layout action drew, the block's spec and the pool (decisions/
-# verification.md, "The checks that read the electromigration check's pool,
+# signoff.md, "The checks that read the electromigration check's pool,
 # that check among them, share one pair of rules, ..."):
 # - `answers`: the set of readers (`ANSWERS` in ledare/pdk/answers.bzl)
 #   whose answers file of the PDK its action reads, the PDK's answers that
@@ -6168,7 +6168,7 @@ def _matching_check(name, block, pdk, drawn):
 # - `cells`: the cells that the layout action drew;
 # - `children`: the parent's children, by which the action names the child
 #   whose cell holds a shortfall, and what their own targets list, which the
-#   test reads (decisions/verification.md, "A block of blocks is measured
+#   test reads (decisions/signoff.md, "A block of blocks is measured
 #   flat, ..."): the electromigration check's alone, as what the others
 #   measure from has no children (`Given` in
 #   ledare/signoff/pool.py), nor their command line; the readings action
@@ -6817,7 +6817,7 @@ def _estimates_taken(info, pdk, reader):
     reads (`ESTIMATE_READERS` in listing.bzl): the estimates that the block
     declines and those that it gives its own figures for, with why, and
     those figures; none of a check that reads none. Its action gets none of
-    them: it measured against every estimate (decisions/verification.md, "A
+    them: it measured against every estimate (decisions/signoff.md, "A
     check's action measures, and its test judges by what the block
     lists").
     """
@@ -6880,7 +6880,7 @@ def _layout_checks(name, block, pdk):
 
     Each check of a block's layout on `pdk` is a build action that writes
     its report whether or not the layout passes, and a test that reads it
-    and judges it by what the block lists (decisions/verification.md,
+    and judges it by what the block lists (decisions/signoff.md,
     "Every check of a layout is a build action that writes its report,
     ..."). Rules build the symmetry and the electromigration checks'
     simulations, every check's report and every test's arguments from the
@@ -8160,7 +8160,7 @@ def _block_checks(
     # scenes and render, contains a library
     # tagged `judges`, a test's judging code, nor names a judging library's
     # source, so that an edit of how a test judges reruns its tests alone
-    # (decisions/verification.md, "No action's program contains a test's
+    # (decisions/signoff.md, "No action's program contains a test's
     # judging code"). The targets' every attribute is followed, so a check's
     # new tool is held with no edit here. Not its schematic's render and
     # view, which fail analysis for a variant of a block without a schematic
@@ -8656,11 +8656,11 @@ def _signoff_table(name, block, processes, reports):
     that an earlier build left in `bazel-testlogs` or `bazel-bin`, as the
     qualification table's (`_qualification_table`). Neither is an action:
     what the block lists reaches tests and binaries alone
-    (decisions/verification.md, "A check's action measures, and its test
+    (decisions/signoff.md, "A check's action measures, and its test
     judges by what the block lists"). The test,
     `name_signoff_table_consistency_test`, runs the binary and holds its
     markdown and its data to the table that the crate composes, and the
-    data's words to its structure (decisions/verification.md, "The sign-off
+    data's words to its structure (decisions/signoff.md, "The sign-off
     table is data: ...").
 
     Args:
@@ -8730,7 +8730,7 @@ def _signoff_data_impl(ctx):
 # Manual action (`name_<pdk>_signoff_data`) writing `name_<pdk>_signoff_data.binpb`,
 # the binary `SignoffTable` protobuf for one block (or variant) and one PDK,
 # as the sign-off view's data. Exempted from the no-judging rule as a manual
-# view data action (decisions/verification.md, "No action's program contains
+# view data action (decisions/signoff.md, "No action's program contains
 # a test's judging code"); `testonly` as the checks' reports are.
 _signoff_data = rule(
     implementation = _signoff_data_impl,

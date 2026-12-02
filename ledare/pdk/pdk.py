@@ -4,7 +4,7 @@
 """PDK descriptors (ledare/pdk/pdk.proto) and access to PDK files.
 
 Block code uses `Pdk` to get devices by class. Only the framework's simulation
-and verification code uses `root`, which locates the PDK's files. A PDK's
+and physical verification code uses `root`, which locates the PDK's files. A PDK's
 answers to what sign-off checks beyond its descriptor's, which only checks
 and tests read, are signoff.py's.
 """

@@ -10,7 +10,7 @@
 //! `measured_pad_blocker`, `stated_fill_why`, `unflagged_ends`); what is
 //! wrong with a file of declines (`declines`); the matched cuts' markers
 //! outside the check's intent (`scope`); and the verdict (`problems`). A
-//! judge's crate (decisions/verification.md, "No action's program contains
+//! judge's crate (decisions/signoff.md, "No action's program contains
 //! a test's judging code"), which the answers program links
 //! (signoff/answers_tests); its binding went with guidelines.py, which gave
 //! it (16i-15i).

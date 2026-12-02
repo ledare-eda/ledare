@@ -9,7 +9,7 @@
 //! for a current linear between the transient's times. Its products and
 //! sums are its own, in their own order, as the Python's BLAS's were in
 //! its: a figure is within Decided 8's tolerance of the Python's
-//! (decisions/verification.md, "The tolerance that a port starts from").
+//! (decisions/signoff.md, "The tolerance that a port starts from").
 //! Which way a current peaks higher is exact arithmetic's answer, as the
 //! Python's was, whatever the products round to (`higher`): a correctly
 //! rounded exact sum where the products' rounding leaves it open, and an

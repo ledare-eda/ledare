@@ -395,7 +395,7 @@ core devices' transients in place of the DC figures, the logic blocks'
 blocks/voltages.bzl): 1.05 of the DC figure for at most 5 % of a period on
 gf180mcuD, 1.10 for 5 % on sky130A, the measured worst rounded up with a margin,
 with its reason, which every overshoot meets
-([decisions/verification.md](../../docs/internal/decisions/verification.md#the-voltage-check),
+([decisions/signoff.md](../../docs/internal/decisions/signoff.md#the-voltage-check),
 "A block may hold its devices' transients to a figure of its own, ..."). With
 the NMOS 1.3 µm wide, the voltage test reports 10 items past 1.95 V on sky130A,
 the worst 1.08 of it, MN's V_GB and V_GS, each past it for at most 3.3 % of a

@@ -212,7 +212,7 @@ py_library(
 # depends on <variant>_descriptor instead: layout generation, and the
 # checks' planning and reports, which name the copies by the kernel's
 # placeholder. The extraction and LVS, which read the PDK's files but no
-# models, depend on <variant>_verification, so that a change to the copies
+# models, depend on <variant>_physical_verification, so that a change to the copies
 # doesn't rerun them, which holds Magic's and netgen's setup alone of the
 # PDK's files. DRC's decks reach DRC from the DRC package
 # (//third_party/drc:resources), and tests that read the PDK's own models depend on
@@ -229,7 +229,7 @@ py_library(
     visibility = ["//visibility:public"],
     deps = [
         ":sky130A_fill",
-        ":sky130A_verification",
+        ":sky130A_physical_verification",
     ],
 )
 
@@ -254,7 +254,7 @@ py_library(
 )
 
 py_library(
-    name = "sky130A_verification",
+    name = "sky130A_physical_verification",
     data = [
         "@sky130//:PDK_ROOT",
         "@sky130//:sky130A_magic",
@@ -310,7 +310,7 @@ py_library(
     # (ledare/sim/readback.py).
     deps = [
         ":gf180mcuD_fill",
-        ":gf180mcuD_verification",
+        ":gf180mcuD_physical_verification",
     ] + [
         ":gf180mcuD_" + name + "_coefficients"
         for name in estimates_of("gf180mcuD", "stress")
@@ -338,7 +338,7 @@ py_library(
 )
 
 py_library(
-    name = "gf180mcuD_verification",
+    name = "gf180mcuD_physical_verification",
     data = [
         "@gf180mcu//:PDK_ROOT",
         "@gf180mcu//:gf180mcuD_magic",

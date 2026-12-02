@@ -79,7 +79,7 @@ ledare_block(
 # judging code: every block's `name_judging_imports_test` leaves its
 # schematic's render and view out, which fail analysis for a variant of a
 # block without a schematic file, and the view for a script's
-# (decisions/verification.md, "No action's program contains a test's
+# (decisions/signoff.md, "No action's program contains a test's
 # judging code").
 no_judging_test(
     name = "schematic_render_judging_imports_test",

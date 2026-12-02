@@ -26,7 +26,7 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ledare.runfiles import own_path
-from ledare.signoff import local_pool, verification_pb2
+from ledare.signoff import local_pool, reports_pb2
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.check import measure_target
 from ledare.signoff.electromigration.entering import Waveforms
@@ -50,7 +50,7 @@ PERIOD_S = 2e-9
 LOAD_F = 20e-15
 
 
-def _tested(report: verification_pb2.ElectromigrationReport) -> tuple[int, list[str]]:
+def _tested(report: reports_pb2.ElectromigrationReport) -> tuple[int, list[str]]:
     """The inverter's target's electromigration test of `report`, by the
     tests' program, run as the test runs it: its status, and the lines that
     it prints, the report's file first."""

@@ -9,7 +9,7 @@ Status: decided by the user ([Decisions](#decisions)) and built: steps 1 (commit
 f06fa416f), 2 (commit 2af4ac56d), 3 (commit c490339bd), 4 (commit 2d09b412b), 5
 (commit c91ee027e), 6 (commit 81ad717a1), 8 (commit 29c77bf7b), 9 (commit
 8bf00a53c) and 10 (commit a80b076b3), their decisions recorded in decisions.md,
-decisions/specs.md, decisions/verification.md, decisions/pdks_and_tools.md,
+decisions/specs.md, decisions/signoff.md, decisions/pdks_and_tools.md,
 decisions/netlists_and_simulation.md and decisions/routing.md, and step 7 for
 each block that listed shortfalls, the voltage divider (commit 7cd391373), the
 Miller OTA (commit b542cbaf7, on commit c6f0367c9's widths per layer) and the
@@ -646,10 +646,10 @@ two straps either side of the axis joined by rails at several heights. So:
   window (`ResCreateCenterlines` in resis/ResPrint.c), which Magic run with
   `-dnull`, as `eda.run_magic` runs it, hasn't; its `fasthenry` mode writes
   widths, of the merged resistors (`ResPrintFHRects`). Mapping its nodes back to
-  shapes would rely on Magic's undocumented node names again (verification.md,
-  "A net that wire resistance splits has a node with its name"). Another
-  extractor would be another pinned tool with the same mapping to make, for
-  shapes whose nets and widths Ledare has.
+  shapes would rely on Magic's undocumented node names again (signoff.md, "A net
+  that wire resistance splits has a node with its name"). Another extractor
+  would be another pinned tool with the same mapping to make, for shapes whose
+  nets and widths Ledare has.
 
 ### Where the current leaves
 
@@ -731,8 +731,8 @@ that lists `no_electromigration_check` is reported as unchecked, with its reason
 **Blocks of blocks.** The check takes the flat cell (`Cell.flat`) with its
 instances' nets, and the parent's currents through its children's wires; whose
 shortfall one in a child's shapes is follows the matching test's rule
-(verification.md, "A placed block's groups are measured in the parent, ..."):
-the child's, only where its own test finds it, by as much. Of the blocks with a
+(signoff.md, "A placed block's groups are measured in the parent, ..."): the
+child's, only where its own test finds it, by as much. Of the blocks with a
 spec, only the buffer places other blocks (step 6). As built, every shortfall
 that the parent's test finds is the parent's, in a child's cell too, which the
 parent lists: its test has no figure of the child's own to compare with, and
@@ -740,7 +740,7 @@ excusing what the child's target lists up to its `at_most` would let a listed
 wire grow unseen, which decision 6 rejects. The report names the instance that
 holds a wire, and the child whose own target lists it too. Crediting the child
 by as much waits for the check's report to be a build output, which a parent's
-test could read (verification.md, "A block of blocks is measured flat, ...";
+test could read (signoff.md, "A block of blocks is measured flat, ...";
 framework_feedback.md).
 
 **A child's temperature, decided.** A child's use states a temperature
@@ -1047,8 +1047,8 @@ steps 9 and 10 whenever they're ready.
     the CDAC's and the RC low-pass's for good (the table above); the Miller
     OTA's shortfalls listed, as the rows engine, which drew it, had no `width`,
     until its port to a picture (commit 1104ded4f); SKY130 reported as
-    unchecked; the decisions in verification.md and specs.md, with a few lines
-    in decisions.md, among them that a check finds its requirement by its type,
+    unchecked; the decisions in signoff.md and specs.md, with a few lines in
+    decisions.md, among them that a check finds its requirement by its type,
     beside step 1's rule for hooks; and decisions/routing.md's rejection of a
     width derived from a current, whose reason "the pinned PDKs carry none" it
     makes stale. **Built** (commit 2af4ac56d): the check is

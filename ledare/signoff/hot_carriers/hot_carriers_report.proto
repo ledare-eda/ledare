@@ -9,7 +9,7 @@
 // class's most |V_DS|, of an NMOS, whether that current reverses, and, of
 // a device that the block states aging-critical, the first again. In a
 // file of its own, as each check's readers load only theirs
-// (decisions/verification.md, "A report is in a file that only its readers
+// (decisions/signoff.md, "A report is in a file that only its readers
 // load").
 
 syntax = "proto3";

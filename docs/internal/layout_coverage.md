@@ -71,7 +71,7 @@ sweeps, even though the blocks' declared targets still work:
   test unrouted DRC and geometry, with routed LVS covered by Stick's fixtures
   and blocks; they no longer establish routed coverage for arbitrary rows.
   [Framework feedback][feedback] records the lost default and the narrower
-  verification coverage.
+  physical-verification coverage.
 - **Comparator technique parameters:** the StrongARM and double tail no longer
   expose `input_pair`/`quad_crossings` or the StrongARM's old pin-reach choices.
   Their diagrams choose the plain pair and pin reach. The StrongARM keeps a
@@ -149,8 +149,8 @@ extracted wires' variation in Monte Carlo still lack effective models.
 GF180MCU's 1 kOhm a square poly resistor's mismatch is Ledare's estimate, as GF
 publishes none; its unsalicided p+ poly resistor's is GF's own.
 [Unmodelled matching effects][model-gaps],
-[deferred verification work][verification-deferred] and
-[framework feedback][feedback] record these gaps.
+[deferred sign-off work][signoff-deferred] and [framework feedback][feedback]
+record these gaps.
 
 Stick diagrams now have a statement, drawing, independent drawn-cell check and
 an electrical or schematic reward for edge pins, clear rows, spacing, column
@@ -190,6 +190,6 @@ implemented.
 [preamp]: ../../blocks/preamp/preamp.stk
 [resistor-preamp]: ../../blocks/resistor_preamp/resistor_preamp.stk
 [room-decision]: decisions/routing.md#the-lowering
+[signoff-deferred]: decisions/signoff.md#deferred
 [strongarm-parameters]: ../../blocks/strongarm/strongarm.proto
-[verification-deferred]: decisions/verification.md#deferred
 [whole-columns]: ../stick_format.md#edges-and-pins

@@ -108,7 +108,7 @@
 //! (`estimates`).
 //!
 //! A judge's crate, tagged `judges`: no check's action may link it
-//! (decisions/verification.md, "No action's program contains a test's
+//! (decisions/signoff.md, "No action's program contains a test's
 //! judging code"); its one action is the manual sign-off view data action
 //! (`name_<pdk>_signoff_data`, `//ledare/signoff/table:signoff_data`),
 //! under the narrow exemption for manual views. Where its

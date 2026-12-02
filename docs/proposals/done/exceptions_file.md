@@ -119,7 +119,7 @@ the reason belongs beside the statement.
   outputs with their exact counts
   (`{"DFM.2": {"outputs": {"DFM.2_Metal3": 2}, "why": ...}}`, which the folded
   cascode alone has today); and `unchecked`, by check, the same on every PDK
-  ([decisions/verification.md](../../internal/decisions/verification.md#reports-and-their-tests),
+  ([decisions/signoff.md](../../internal/decisions/signoff.md#reports-and-their-tests),
   "A check's accepted shortfalls are entries of `known_violations`, ...").
 - **`at_most` means two things.** Of a check that holds a PDK's figure it is the
   worst ratio that the block accepts, above 1; of `redundant_cuts` and
@@ -218,7 +218,7 @@ unchecked {
 - **`known_violation`** is a rule's shortfall that the block accepts, and
   **`guideline_decline`** a guideline's finding, as the two attributes are
   today: the two stay apart, as a reviewer must see which a Not OK is
-  ([decisions/verification.md](../../internal/decisions/verification.md#the-sign-off-table),
+  ([decisions/signoff.md](../../internal/decisions/signoff.md#the-sign-off-table),
   whose entry rejects "one mixed list"). An item in the wrong one is refused, as
   today, so the author still says which; what goes is the splitting of a table
   in Starlark.
@@ -407,15 +407,15 @@ is last so that steps 2 to 5 are checked against unchanged tables.
 
 - **[decisions.md](../../internal/decisions.md), "A check's accepted shortfalls
   are entries of `known_violations`, ...",** and its full entry in
-  [verification.md](../../internal/decisions/verification.md#reports-and-their-tests):
-  the entries are a file's, and what loading refused the action refuses. One
+  [signoff.md](../../internal/decisions/signoff.md#reports-and-their-tests): the
+  entries are a file's, and what loading refused the action refuses. One
   mechanism for every check, the item as the failure names it, strictness both
   ways and `CHECKS` stay. This was the user's decision 1 of
   [signoff.md](signoff.md), which their decision of 2026-11-22 replaces.
 - **decisions.md, "The hooks that a check reads are declared, ...":** "A block
   opts out of a check by naming it, with a reason, in its BUILD.bazel" becomes
   "in its exceptions file".
-- **verification.md, "A block that lists what a foundry or its use rejects is
+- **signoff.md, "A block that lists what a foundry or its use rejects is
   unfinished, ...",** and
   [blocks.md](../../internal/decisions/blocks.md#all-blocks), "`ledare_block`
   states a block's loading-time facts, ...": the BUILD file states `unfinished`,
@@ -423,16 +423,15 @@ is last so that steps 2 to 5 are checked against unchanged tables.
 - **blocks.md, "A .bzl file of blocks' values holds data and simple composition,
   ...":** its sentence on a file of reasons that several blocks share goes, with
   those files.
-- **verification.md, "A switching block lists each node that its activities kick
-  past a rail, ...",** and the hot carrier check's, the butted taps' and the
-  source's distance's entries: each block writes its reasons, where a `.bzl`
-  file gave them.
-- **verification.md, "A line of the sign-off table is rated OK, Not OK,
-  Unchecked or Unsupported, ...":** a guideline's finding that the block
-  declines is Not followed (step 6), and the headings count it.
-- **verification.md, the sign-off table's entries:** they name
-  `guideline_declines` as a BUILD attribute; the two kinds stay apart, in the
-  file.
+- **signoff.md, "A switching block lists each node that its activities kick past
+  a rail, ...",** and the hot carrier check's, the butted taps' and the source's
+  distance's entries: each block writes its reasons, where a `.bzl` file gave
+  them.
+- **signoff.md, "A line of the sign-off table is rated OK, Not OK, Unchecked or
+  Unsupported, ...":** a guideline's finding that the block declines is Not
+  followed (step 6), and the headings count it.
+- **signoff.md, the sign-off table's entries:** they name `guideline_declines`
+  as a BUILD attribute; the two kinds stay apart, in the file.
 - **The guides:** [writing_a_block.md](../../writing_a_block.md), "BUILD", and
   what [layout.md](../../layout.md), [stick_format.md](../../stick_format.md),
   [lowering.md](../../lowering.md),
@@ -508,8 +507,8 @@ five took the proposal's defaults (summarized in the status block above).
   (2026-11-22). It can come later over the same message, as the format of specs
   is a syntax over format.proto.
 - **One list of rules and guidelines, which Ledare sorts,** as it knows which an
-  item is. verification.md rejected it for the attributes, and its reason holds
-  for a file: a reviewer reads which a Not OK is where it is written.
+  item is. signoff.md rejected it for the attributes, and its reason holds for a
+  file: a reviewer reads which a Not OK is where it is written.
 - **A file for each target.** A variant shares most of its block's entries; the
   StrongARM's four tracks differ in four limits and four items.
 - **Entries by a parameter's value** (`output_crossing`) in place of a target. A

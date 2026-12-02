@@ -1068,7 +1068,7 @@ What no seam can promise, other checks catch: the block's DRC of the composed
 cell, a dummy row needed beside a large resistor marker (gf180mcuD's DCF.8b) and
 notches that the parent's wires make between two cells; Ledare's own flat
 tap-distance check (`tap_distance`), the latch-up tap distances that another
-cell's well can shorten (gf180mcuD's LU.3, LU.4); and the whole die's
+cell's well can shorten (gf180mcuD's LU.3, LU.4); and the whole die's physical
 verification, gf180mcuD's density, which the block's DRC leaves out. No shape of
 its cells is among `native.shapes`. A row of cells in frames side by side or in
 a guard ring isn't placed.
