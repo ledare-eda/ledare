@@ -134,8 +134,8 @@ py_test(
     ],
     python_version = PYTHON_VERSION,
     deps = [
+        ":folded_cascode_description",
         ":folded_cascode_library",
-        ":folded_cascode_parameters",
         ":folded_cascode_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",

@@ -13,6 +13,7 @@ load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_except
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare/schematic/procedural:script.bzl", "generator_file")
 load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -106,6 +107,20 @@ py_library(
     deps = [":drawn_schematic_code"],
 )
 
+# And its generator file alone, for the same tests, written by the rule that
+# writes a generator file without a block (`generator_file`, script.bzl): the
+# block's own carries its target, which they may not take. One generator
+# with the block's (ledare/block.py, `identity`): the same package, file and
+# message.
+generator_file(
+    name = "drawn_generator_alone",
+    descriptors = ":drawn_parameters_descriptors",
+    host = "//ledare/schematic/procedural:script_declarations",
+    parameters_type = "ledare.tests.stick_block_test.DrawnParameters",
+    script = "drawn.schi.star",
+    visibility = ["//ledare/layout/drawers:__pkg__"],
+)
+
 # A declared variant of the block, which its diagram draws at the variant's
 # own parameters, a wider transistor, in the variant's own actions: its
 # source and drain wide enough for two contacts, which the rows draw.
@@ -169,7 +184,7 @@ py_test(
             pdk: ["electromigration=ledare/tests/stick_block_test/%s_exceptions_extract/%s/electromigration.binpb" % (name, pdk)]
             for pdk in processes
         },
-        generator = "ledare.tests.stick_block_test.drawn:drawn",
+        generator = "ledare/tests/stick_block_test/drawn_generator.binpb",
         guideline_files = {
             pdk: "ledare/tests/stick_block_test/%s_exceptions_extract/%s/guidelines.binpb" % (name, pdk)
             for pdk in processes

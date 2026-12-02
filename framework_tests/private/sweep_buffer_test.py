@@ -28,9 +28,12 @@ from pathlib import Path
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from blocks.buffer import inverter_x3_parameters
+from blocks.inverter.inverter_pb2 import InverterParameters
+from ledare import block as block_lib
 from ledare.runfiles import own_path
 from ledare.sweep import sweep, sweep_pb2
+
+INVERTER_X3 = block_lib.load("//blocks/buffer:inverter_x3")
 
 # The buffer's sweep's arguments, in the runfiles of `:buffer_sweep`,
 # which BUILD gives the test (`<name>_sweep_arguments`, ledare/ledare.bzl).
@@ -54,7 +57,7 @@ _PLAN.variants.add(
     name="first_x3",
     parameters="first { "
     + text_format.MessageToString(
-        inverter_x3_parameters.parameters("sky130A"), as_one_line=True
+        INVERTER_X3.parameters("sky130A", InverterParameters), as_one_line=True
     )
     + " }",
 )

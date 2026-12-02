@@ -289,6 +289,42 @@ py_test(
     ],
 )
 
+# The writer of a block's generator file, `<name>_generator.binpb`, which a
+# block's rule runs, and the rule `generator_file` (script.bzl,
+# `generator_file_action`).
+py_library(
+    name = "generator_file_writer",
+    srcs = ["generator_file.py"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare:block_py_pb2",
+        "//ledare:descriptor_set",
+        "//third_party/python:protobuf",
+    ],
+)
+
+py_binary(
+    name = "generator_file",
+    main_module = "ledare.schematic.procedural.generator_file",
+    python_version = PYTHON_VERSION,
+    deps = [":generator_file_writer"],
+)
+
+py_test(
+    name = "generator_file_test",
+    size = "small",
+    srcs = ["generator_file_test.py"],
+    data = [":procedural_test_descriptors"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":generator_file_writer",
+        "//ledare:block_py_pb2",
+        "//ledare:descriptor_set",
+        "//ledare:runfiles",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # The writer of a script's generated module, `<stem>.py`, which the rule
 # `generated_module` (script.bzl) runs once a block
 # (proposals/done/procedural_schematics.md, "The generated module").
@@ -328,14 +364,15 @@ py_test(
 )
 
 # The program of a block's `name_generated_module_test`: the circuit that
-# its generated module builds from the block's parameters library, byte for
-# byte the one that its actions wrote, on each of its processes.
+# its generator builds from the block's parameters, both read through its
+# description, byte for byte the one that its actions wrote, on each of its
+# processes.
 py_library(
-    name = "generated_module_circuits",
-    srcs = ["generated_module_circuits.py"],
+    name = "generator_circuits",
+    srcs = ["generator_circuits.py"],
     visibility = ["//visibility:public"],
     deps = [
-        "//ledare:child",
+        "//ledare:block",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//third_party/python:protobuf",

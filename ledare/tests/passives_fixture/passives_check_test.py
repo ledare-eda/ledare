@@ -25,6 +25,7 @@ from typing import Any
 
 from python.runfiles import runfiles
 
+from ledare import block as block_lib
 from ledare import units
 from ledare.layout import (
     child_cells,
@@ -50,7 +51,8 @@ from ledare.signoff.lvs import lvs_check
 from ledare.sim.compile.subcircuits import subcircuits
 from ledare.tests.passives_fixture import testing as passives
 from ledare.tests.passives_fixture.passives_fixture_pb2 import PlatedParameters
-from ledare.tests.passives_fixture.two_diodes import two_diodes
+
+two_diodes = block_lib.load("//ledare/tests/passives_fixture:two_diodes").generator
 
 _BLOCK = "//ledare/tests/passives_fixture:passives_check"
 

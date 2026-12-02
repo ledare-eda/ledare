@@ -32,8 +32,8 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from blocks.double_tail import double_tail_procedural_parameters
-from blocks.double_tail.double_tail import double_tail
+from blocks.double_tail.double_tail_pb2 import DoubleTailParameters
+from ledare import block as block_lib
 from ledare.layout import dummies, gds
 from ledare.layout.block_golden import CHANGES
 from ledare.layout.drawers import script_drawer
@@ -43,6 +43,9 @@ from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
 from ledare.signoff.drc import drc_check
 from ledare.signoff.lvs import lvs_check
+
+DOUBLE_TAIL_PROCEDURAL = block_lib.load("//blocks/double_tail:double_tail_procedural")
+double_tail = block_lib.load("//blocks/double_tail:double_tail").generator
 
 PDK = MAGIC = NETGEN = SCRIPT = DESCRIPTORS = HOST = DRAW = ""
 
@@ -119,7 +122,7 @@ class DoubleTailProceduralVariantsCheckTest(unittest.TestCase):
             diagram.Diagram(
                 runfile(SCRIPT),
                 runfile(DESCRIPTORS),
-                tuple(double_tail_procedural_parameters.PROCESSES),
+                tuple(DOUBLE_TAIL_PROCEDURAL.processes),
                 "//blocks/double_tail:double_tail_procedural",
                 script=True,
             ),
@@ -131,7 +134,7 @@ class DoubleTailProceduralVariantsCheckTest(unittest.TestCase):
             with self.subTest(
                 variant=f"{field} {change}", dummy_switches=dummy_switches
             ):
-                p = double_tail_procedural_parameters.parameters(PDK)
+                p = DOUBLE_TAIL_PROCEDURAL.parameters(PDK, DoubleTailParameters)
                 CHANGES[change](getattr(p, field), pdk.grid_nm)
                 if not dummy_switches:
                     p.ClearField("dummy_switches")

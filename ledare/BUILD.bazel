@@ -241,6 +241,51 @@ py_test(
     ],
 )
 
+# What the build writes of a block for the Python that runs its schematic's
+# generator: its generator file and its description (block.proto).
+proto_library(
+    name = "block_proto",
+    srcs = ["block.proto"],
+)
+
+py_proto_library(
+    name = "block_py_pb2",
+    deps = [":block_proto"],
+)
+
+# Reads them: a block's generator file, which the framework's programs and
+# the drawers take by its path, and its description, which tests and tools
+# read through the block's `:<name>_description` (block.py).
+py_library(
+    name = "block",
+    srcs = ["block.py"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":block_py_pb2",
+        ":parameters",
+        "//ledare/schematic/procedural:script",
+        "//third_party/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
+    name = "block_test",
+    size = "small",
+    srcs = ["block_test.py"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":block",
+        ":block_py_pb2",
+        ":parameters_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/tests/chain_fixture:chain_description",
+        "//ledare/tests/chain_fixture:chain_fixture_py_pb2",
+        "//ledare/tests/chain_fixture:stage_description",
+    ],
+)
+
 # What a block's parameters library (`:<name>_parameters`) runs: it reads
 # the block's built parameter and requirement files, typed by its messages.
 py_library(
@@ -601,6 +646,7 @@ py_library(
     name = "child",
     srcs = ["child.py"],
     deps = [
+        ":block",
         ":importing",
         ":parameters",
         "//ledare/schematic",

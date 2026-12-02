@@ -31,12 +31,8 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from blocks.voltage_divider import (
-    voltage_divider_parameters,
-    voltage_divider_units2_2_parameters,
-)
-from blocks.voltage_divider.voltage_divider import voltage_divider
 from blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
+from ledare import block as block_lib
 from ledare.layout import cell_pb2, golden_pb2
 from ledare.layout.cell import Cell, from_library
 from ledare.layout.child_cells import ChildCell, ChildCells
@@ -47,14 +43,19 @@ from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
 from ledare.schematic.procedural.testing import schematic_script
 
-_PDKS = voltage_divider_parameters.PROCESSES
+VOLTAGE_DIVIDER = block_lib.load("//blocks/voltage_divider:voltage_divider")
+VOLTAGE_DIVIDER_UNITS2_2 = block_lib.load(
+    "//blocks/voltage_divider:voltage_divider_units2_2"
+)
+voltage_divider = VOLTAGE_DIVIDER.generator
+
+_PDKS = VOLTAGE_DIVIDER.processes
 _BLOCK = "//blocks/voltage_divider:voltage_divider"
 
-# The targets whose parameters the test reads, from their parameters
-# libraries.
+# The targets whose parameters the test reads, from their descriptions.
 _TARGETS = {
-    "voltage_divider": voltage_divider_parameters.parameters,
-    "voltage_divider_units2_2": voltage_divider_units2_2_parameters.parameters,
+    "voltage_divider": VOLTAGE_DIVIDER,
+    "voltage_divider_units2_2": VOLTAGE_DIVIDER_UNITS2_2,
 }
 
 
@@ -81,7 +82,7 @@ class _Files:
 
 
 def params(target: str, pdk: str) -> VoltageDividerParameters:
-    return _TARGETS[target](pdk)
+    return _TARGETS[target].parameters(pdk, VoltageDividerParameters)
 
 
 def _layout() -> diagram_drawer.DiagramLayout:

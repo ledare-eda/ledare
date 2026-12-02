@@ -51,17 +51,19 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from blocks.ota import ota_low_offset_parameters
-from blocks.ota.ota import ota
 from blocks.ota.ota_pb2 import OtaParameters
+from ledare import block as block_lib
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.pdk import pdk as pdks
 
+OTA_LOW_OFFSET = block_lib.load("//blocks/ota:ota_low_offset")
+ota = block_lib.load("//blocks/ota:ota").generator
+
 _BLOCK = "//blocks/ota:ota_low_offset"
 
-PDKS = ota_low_offset_parameters.PROCESSES
+PDKS = OTA_LOW_OFFSET.processes
 
 
 def _runfile(rlocation: str) -> Path:
@@ -84,7 +86,7 @@ class _Files:
 
 def params(pdk: str) -> OtaParameters:
     """The block's parameters on `pdk`."""
-    return ota_low_offset_parameters.parameters(pdk)
+    return OTA_LOW_OFFSET.parameters(pdk, OtaParameters)
 
 
 def _text() -> str:

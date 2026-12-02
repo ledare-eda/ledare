@@ -13,7 +13,7 @@
 //!         --parameters-file=<path> --pool-answers=<path>
 //!         [--stress-coefficients=<path> ...] [--max-conditions=<n>]
 //!         [--declarations=<path>]
-//!         [--child=<field>|<target>|<module:function>|<path> ...]
+//!         [--child=<field>|<target>|<generator file>|<path> ...]
 //!         --simulation-manifest=<path> [--simulation-results=<path> ...]
 //!         [--simulation-mismatch-results=<path> ...]
 //!         [--channel-manifest=<path> --channel-results=<path> ...]
@@ -259,10 +259,10 @@ pub fn declared_part(declared: &DeclaredSpec, steering: bool) -> Declared {
 }
 
 /// A parent's child, as the action names it
-/// (`--child=<field>|<target>|<module:function>|<path>`, ledare/child.py):
-/// the field of the parent's parameters that it fills, its target, its
-/// schematic generator's reference, and its parameters on the process, the
-/// bytes of their file.
+/// (`--child=<field>|<target>|<generator file>|<path>`, ledare/child.py):
+/// the field of the parent's parameters that it fills, its target, the path
+/// of its generator file, which the program compares and never reads, and
+/// its parameters on the process, the bytes of their file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Child {
     pub field: String,
@@ -1044,8 +1044,8 @@ pub fn readings_paths(arguments: &[String]) -> Result<Vec<(String, PathBuf)>, Fa
     Ok(found)
 }
 
-/// The children that `--child=<field>|<target>|<module:function>|<path>`
-/// names, each its field, its target, its generator and the path of its
+/// The children that `--child=<field>|<target>|<generator file>|<path>`
+/// names, each its field, its target, its generator file's path and the path of its
 /// parameters' file, as simulation.bzl's `_pool_readings` writes them;
 /// refused, in the usage's words, where one isn't so.
 pub fn children_arguments(
@@ -1068,7 +1068,7 @@ pub fn children_arguments(
                     ))
                 }
                 _ => Err(format!(
-                    "argument --child: {argument:?} isn't <field>|<target>|<module:function>|<path>"
+                    "argument --child: {argument:?} isn't <field>|<target>|<generator file>|<path>"
                 )),
             },
         )

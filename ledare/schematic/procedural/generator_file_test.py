@@ -1,0 +1,201 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""The writer of a block's generator file: the generator of a fixture's
+descriptor set with children, and what it refuses
+(docs/proposals/symbolic_block_macros.md, "The block's description")."""
+
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any
+
+from python.runfiles import runfiles
+
+from ledare.block_pb2 import SchematicGenerator
+from ledare.descriptor_set import FILE_SET
+from ledare.runfiles import own_path
+from ledare.schematic.procedural import generator_file
+from ledare.schematic.procedural.generator_file import (
+    GeneratorError,
+    generator,
+    python_class,
+)
+
+_DESCRIPTORS = own_path("ledare/schematic/procedural/procedural_test_descriptors.binpb")
+_HOST = "_main/ledare/schematic/procedural/script_declarations"
+_FINISH = "_main/ledare/schematic/procedural/script_circuit"
+
+# A script's text, with a character beyond ASCII.
+_TEXT = '"""A script\'s docstring, 1 µm."""\n\nports([inp("a")])\n'
+
+
+def _descriptors() -> bytes:
+    files = runfiles.Create()
+    located = files.Rlocation(_DESCRIPTORS) if files is not None else None
+    assert located is not None, _DESCRIPTORS
+    return Path(located).read_bytes()
+
+
+def _generator(**given: Any) -> SchematicGenerator:
+    arguments: dict[str, Any] = {
+        "package": "//blocks/cdac",
+        "script": "blocks/cdac/cdac.schi.star",
+        "text": _TEXT,
+        "parameters": ("blocks.cdac.cdac_pb2", "CdacParameters"),
+        "children": {},
+        "host": _HOST,
+        "finish": _FINISH,
+    }
+    arguments.update(given)
+    return generator(**arguments)
+
+
+class PythonClassTest(unittest.TestCase):
+    def test_the_message_is_its_files_module(self) -> None:
+        self.assertEqual(
+            (
+                "ledare.schematic.procedural.procedural_test_pb2",
+                "ProceduralTestParameters",
+            ),
+            python_class(
+                _descriptors(), "ledare.procedural_test.ProceduralTestParameters"
+            ),
+        )
+
+    def test_a_message_that_the_set_lacks_is_refused(self) -> None:
+        with self.assertRaisesRegex(
+            GeneratorError,
+            "the descriptor set of the block's protos has no message "
+            "ledare.procedural_test.Missing",
+        ):
+            python_class(_descriptors(), "ledare.procedural_test.Missing")
+
+    def test_a_message_that_another_holds_is_refused(self) -> None:
+        files: Any = FILE_SET()
+        file = files.file.add(name="blocks/x/x.proto", package="blocks.x")
+        outer = file.message_type.add(name="Outer")
+        middle = outer.nested_type.add(name="Middle")
+        middle.nested_type.add(name="Inner")
+        data = files.SerializeToString()
+        self.assertEqual(
+            ("blocks.x.x_pb2", "Outer"), python_class(data, "blocks.x.Outer")
+        )
+        with self.assertRaisesRegex(
+            GeneratorError,
+            "blocks.x.Outer.Middle.Inner is a message that blocks.x.Outer.Middle holds",
+        ):
+            python_class(data, "blocks.x.Outer.Middle.Inner")
+        with self.assertRaisesRegex(GeneratorError, "that blocks.x.Outer holds"):
+            python_class(data, "blocks.x.Outer.Middle")
+
+
+class GeneratorTest(unittest.TestCase):
+    def test_a_leafs_generator(self) -> None:
+        self.assertEqual(
+            SchematicGenerator(
+                package="//blocks/cdac",
+                script="blocks/cdac/cdac.schi.star",
+                text=_TEXT,
+                parameters_module="blocks.cdac.cdac_pb2",
+                parameters_class="CdacParameters",
+                host=_HOST,
+                finish=_FINISH,
+            ),
+            _generator(),
+        )
+
+    def test_a_parents_holds_its_childrens_whole_by_field(self) -> None:
+        dac = _generator()
+        comparator = _generator(
+            package="//blocks/strongarm",
+            script="blocks/strongarm/strongarm.schi",
+            parameters=("blocks.strongarm.strongarm_pb2", "StrongArmParameters"),
+        )
+        parent = _generator(
+            package="//blocks/dac_comparator",
+            script="blocks/dac_comparator/dac_comparator.schi.star",
+            children={"dac": dac, "comparator": comparator},
+        )
+        self.assertEqual(
+            [("comparator", comparator), ("dac", dac)],
+            [(child.field, child.generator) for child in parent.children],
+        )
+
+    def test_a_file_of_no_schematics_kind_is_refused(self) -> None:
+        for script in (
+            "blocks/x/x.py",
+            "blocks/x/x.stk",
+            "blocks/x/x.star",
+            "blocks/x/x.stk.star",
+        ):
+            with (
+                self.subTest(script=script),
+                self.assertRaisesRegex(GeneratorError, "is no schematic file"),
+            ):
+                _generator(script=script)
+
+
+class MainTest(unittest.TestCase):
+    def _write(self, directory: Path, *more: str) -> tuple[int, Path]:
+        script = directory / "procedural.schi.star"
+        script.write_text(_TEXT, encoding="utf-8")
+        descriptors = directory / "descriptors.binpb"
+        descriptors.write_bytes(_descriptors())
+        output = directory / "procedural_generator.binpb"
+        code = generator_file.main(
+            [
+                f"--script={script}",
+                "--name=ledare/schematic/procedural/procedural.schi.star",
+                "--package=//ledare/schematic/procedural",
+                f"--descriptors={descriptors}",
+                *more,
+                f"--host={_HOST}",
+                f"--finish={_FINISH}",
+                f"--output={output}",
+            ]
+        )
+        return code, output
+
+    def test_it_writes_the_generator_with_its_childrens(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            child = _generator()
+            written = directory / "child_generator.binpb"
+            written.write_bytes(child.SerializeToString(deterministic=True))
+            code, output = self._write(
+                directory,
+                "--message=ledare.procedural_test.ProceduralTestParameters",
+                f"--child=right={written}",
+                f"--child=left={written}",
+            )
+            self.assertEqual(0, code)
+            self.assertEqual(
+                generator(
+                    package="//ledare/schematic/procedural",
+                    script="ledare/schematic/procedural/procedural.schi.star",
+                    text=_TEXT,
+                    parameters=(
+                        "ledare.schematic.procedural.procedural_test_pb2",
+                        "ProceduralTestParameters",
+                    ),
+                    children={"left": child, "right": child},
+                    host=_HOST,
+                    finish=_FINISH,
+                ).SerializeToString(deterministic=True),
+                output.read_bytes(),
+            )
+
+    def test_it_fails_on_a_message_that_the_set_lacks(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            code, output = self._write(
+                Path(temporary), "--message=ledare.procedural_test.Missing"
+            )
+            self.assertEqual(1, code)
+            self.assertFalse(output.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

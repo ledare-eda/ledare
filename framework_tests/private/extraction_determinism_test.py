@@ -23,13 +23,16 @@ from unittest import mock
 
 from python.runfiles import runfiles
 
-from blocks.strongarm import strongarm_parameters
-from blocks.strongarm.strongarm import strongarm
+from blocks.strongarm.strongarm_pb2 import StrongArmParameters
+from ledare import block as block_lib
 from ledare.layout import extraction_check, gds
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
+
+STRONGARM = block_lib.load("//blocks/strongarm:strongarm")
+strongarm = STRONGARM.generator
 
 PDK = ""
 MAGIC = ""
@@ -59,13 +62,13 @@ class ExtractionDeterminismTest(unittest.TestCase):
             diagram.Diagram(
                 stick,
                 descriptors,
-                tuple(strongarm_parameters.PROCESSES),
+                tuple(STRONGARM.processes),
                 "//blocks/strongarm:strongarm",
             ),
             diagram.Programs(declarations, expand, pdk_descriptors, draw),
         )
         pdk = pdk_lib.load(PDK)
-        cell = drawn.draw(strongarm_parameters.parameters(PDK), pdk).cell
+        cell = drawn.draw(STRONGARM.parameters(PDK, StrongArmParameters), pdk).cell
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             path = root / "strongarm.gds"

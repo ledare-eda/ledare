@@ -34,8 +34,7 @@ from typing import Literal
 import numpy as np
 from google.protobuf import text_format
 
-from blocks.current_dac import bench_calls, current_dac_parameters
-from blocks.current_dac.current_dac import current_dac
+from blocks.current_dac import bench_calls
 from blocks.current_dac.current_dac_pb2 import (
     CurrentDacParameters,
     CurrentDacRequirements,
@@ -48,6 +47,7 @@ from blocks.current_dac.measurements.code_transition_pb2 import (
     CodeTransition,
     CodeTransitionParameters,
 )
+from ledare import block as block_lib
 from ledare import parameters
 from ledare.circuit import external_spice
 from ledare.circuit.external_spice import Card, Spice
@@ -61,6 +61,9 @@ from ledare.spec import data_run, data_spec, data_spec_pb2
 from ledare.spec.dut import block as dut_block
 from ledare.spec.dut import dut_pb2
 from ledare.sweep import sweep_pb2
+
+CURRENT_DAC = block_lib.load("//blocks/current_dac:current_dac")
+current_dac = CURRENT_DAC.generator
 
 _CONTROLS = {"a", "an", "b", "bn", "c", "cn"}
 _MODES = Literal["no_control_bias_caps", "short_vss_returns"]
@@ -517,7 +520,7 @@ def main() -> None:
     found = data_spec.found_of(args.spec)
     base = _variant(report, report_path.parent, args.variant, pdk)
     label = report.pdk + ":" + base.name
-    need = Use.of(current_dac_parameters.requirements(report.pdk))
+    need = Use.of(CURRENT_DAC.requirements(report.pdk, CurrentDacRequirements))
     print(
         "CHARACTERIZE",
         label,

@@ -96,7 +96,7 @@ block_info_test(
         "%s=ledare/tests/schi_geometry_test/stage_%s_schematic_circuit.binpb" % (pdk, pdk)
         for pdk in _PDKS
     ]},
-    generator = "ledare.tests.schi_geometry_test.chain:chain",
+    generator = "ledare/tests/schi_geometry_test/chain_generator.binpb",
     parameters_files = {pdk: "ledare/tests/schi_geometry_test/chain_%s_parameters.binpb" % pdk for pdk in _PDKS},
     parameters_type = "ledare.tests.schi_geometry_test.ChainParameters",
     processes = _PDKS,

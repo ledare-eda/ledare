@@ -25,6 +25,7 @@ import numpy as np
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
+from ledare import block as block_lib
 from ledare import exceptions_pb2, units, units_pb2
 from ledare.circuit import circuit_pb2, external_spice
 from ledare.layout import (
@@ -81,11 +82,12 @@ from ledare.spec.conditions import nominal
 from ledare.spec.measurements.framework.measured import analysed
 from ledare.spec.measurements.measurement_type import Op
 from ledare.tests.chain_fixture import testing
-from ledare.tests.chain_fixture.chain import chain
-from ledare.tests.chain_fixture.stage import stage as chain_stage
 from third_party.drc import check as drc_program
 from third_party.drc import report_pb2, rules_pb2
 from third_party.drc.resources import configuration
+
+chain = block_lib.load("//ledare/tests/chain_fixture:chain").generator
+chain_stage = block_lib.load("//ledare/tests/chain_fixture:stage").generator
 
 PDK = ""
 MAGIC = ""

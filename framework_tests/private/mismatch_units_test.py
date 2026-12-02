@@ -30,11 +30,9 @@ from pathlib import Path
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
-from blocks.buffer import buffer_parameters
-from blocks.buffer.buffer import buffer
-from blocks.inverter.inverter import inverter
-from blocks.preamp import preamp_parameters
-from blocks.preamp.preamp import preamp
+from blocks.buffer.buffer_pb2 import BufferParameters
+from blocks.preamp.preamp_pb2 import PreampParameters
+from ledare import block as block_lib
 from ledare.circuit import circuit_pb2, external_spice
 from ledare.layout import child_cells, places
 from ledare.layout.child_cells import Drawer
@@ -43,6 +41,12 @@ from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Netlist, ground
 from ledare.sim.compile import netlister_testing
+
+BUFFER = block_lib.load("//blocks/buffer:buffer")
+PREAMP = block_lib.load("//blocks/preamp:preamp")
+buffer = BUFFER.generator
+inverter = block_lib.load("//blocks/inverter:inverter").generator
+preamp = PREAMP.generator
 
 _PDK = "gf180mcuD"
 
@@ -126,12 +130,16 @@ class MismatchUnitsTest(unittest.TestCase):
     def test_the_buffers_inverters(self) -> None:
         self._check(
             *_identities(
-                _Files.buffer, buffer_parameters.parameters(_PDK), [_Files.inverter]
+                _Files.buffer,
+                BUFFER.parameters(_PDK, BufferParameters),
+                [_Files.inverter],
             )
         )
 
     def test_the_preamplifiers_quads(self) -> None:
-        self._check(*_identities(_Files.preamp, preamp_parameters.parameters(_PDK)))
+        self._check(
+            *_identities(_Files.preamp, PREAMP.parameters(_PDK, PreampParameters))
+        )
 
 
 def main(argv: list[str]) -> None:

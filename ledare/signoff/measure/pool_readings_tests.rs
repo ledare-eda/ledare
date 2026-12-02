@@ -1541,7 +1541,7 @@ fn the_programs_files_and_what_fails_them() {
     assert_eq!(
         usage.run().0,
         Err("argument --child: \"amplifier=//t:amplifier\" isn't \
-             <field>|<target>|<module:function>|<path>"
+             <field>|<target>|<generator file>|<path>"
             .to_string())
     );
 }

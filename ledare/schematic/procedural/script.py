@@ -77,7 +77,8 @@ class ScriptGenerator(Generator[P]):
     """The generator of the schematic file `script`, a script or a drawn
     schematic, whose text is `text`: a `Generator`, cached and checked as
     any, whose `module` is `module`, by which a parent's children test
-    tells the block's own code from another's. `children` is the generator
+    tells the block's own code from another's, or None for one of a
+    block's generator file, which no module defines (ledare/block.py). `children` is the generator
     of each field of the parameters that the block's BUILD names as a
     child; `host` and `finish` the paths in the runfiles of the file's
     front end's program, `script_declarations` or `schi_declarations`,
@@ -92,7 +93,7 @@ class ScriptGenerator(Generator[P]):
         name: str,
         parameters_type: type[P],
         *,
-        module: str,
+        module: str | None,
         script: str,
         text: str,
         children: Mapping[str, Generator[Any]],
@@ -106,6 +107,12 @@ class ScriptGenerator(Generator[P]):
         self.children: Mapping[str, Generator[Any]] = dict(children)
         self.host = host
         self.finish = finish
+
+    @property
+    def reference(self) -> str:
+        """How a message names the generator: its schematic file's path,
+        "blocks/cdac/cdac.schi.star"."""
+        return self.script
 
     def _build_script(self, parameters: P, pdk: Pdk) -> Block:
         """The block of the file at `parameters` on `pdk`: the package

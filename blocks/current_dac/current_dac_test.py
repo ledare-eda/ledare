@@ -30,9 +30,11 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from blocks.current_dac import current_dac_parameters
-from blocks.current_dac.current_dac import current_dac
-from blocks.current_dac.current_dac_pb2 import CurrentDacParameters
+from blocks.current_dac.current_dac_pb2 import (
+    CurrentDacParameters,
+    CurrentDacRequirements,
+)
+from ledare import block as block_lib
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, from_library
@@ -47,7 +49,10 @@ from ledare.spec import data_spec
 from ledare.spec.conditions import nominal
 from ledare.spec.spec import dc_states, typical_state
 
-_PDKS = current_dac_parameters.PROCESSES
+CURRENT_DAC = block_lib.load("//blocks/current_dac:current_dac")
+current_dac = CURRENT_DAC.generator
+
+_PDKS = CURRENT_DAC.processes
 _BLOCK = "//blocks/current_dac:current_dac"
 # The DAC's spec of data, by its path in the runfiles.
 _SPEC = own_path("blocks/current_dac/current_dac_data_spec.binpb")
@@ -72,7 +77,7 @@ class _Files:
 
 
 def _params(name: str) -> CurrentDacParameters:
-    return current_dac_parameters.parameters(name)
+    return CURRENT_DAC.parameters(name, CurrentDacParameters)
 
 
 @cache
@@ -343,7 +348,7 @@ class DcStatesTest(unittest.TestCase):
                 current_dac(params, pdk),
                 pdk,
                 params,
-                requirements=current_dac_parameters.requirements(name),
+                requirements=CURRENT_DAC.requirements(name, CurrentDacRequirements),
             )
             (condition,) = nominal.resolve(pdk)
             outputs: set[tuple[float, float]] = set()

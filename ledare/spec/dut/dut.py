@@ -32,7 +32,7 @@ the cases of its code. Its arguments are those of the check's that say what
 it builds, with the full name of the requirements' message, which a spec of
 data doesn't declare:
 
-    dut --generator=module:function --pdk=sky130A --block=//blocks/ota:ota
+    dut --generator=<path> --pdk=sky130A --block=//blocks/ota:ota
         --parameters-file=<path> --requirements-file=<path>
         --requirements-type=blocks.ota.OtaRequirements
         [--descriptors=<path>] [--cells=<path>]
@@ -41,7 +41,8 @@ data doesn't declare:
         [--estimate-override=<estimate>|<value> ...] [--process=<module>]
         --out=<path>
 
-Files are named by their paths, as a Bazel action names them. A layout
+Files are named by their paths, as a Bazel action names them, the block's
+generator by its generator file's (ledare/block.py). A layout
 that doesn't pass LVS, or a choice of the block's that names no estimate of
 the PDK's, fails it, naming the block, as they fail the check's planning.
 """
@@ -437,7 +438,7 @@ def main(argv: Sequence[str]) -> int:
     )
     found = block_under_test(
         label=args.block,
-        reference=args.generator,
+        reference=child.named(args.generator, generator),
         generator=generator,
         parameters=params,
         requirements=requirements,

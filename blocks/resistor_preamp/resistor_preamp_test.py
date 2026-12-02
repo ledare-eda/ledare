@@ -8,16 +8,18 @@ from __future__ import annotations
 
 import unittest
 
-from blocks.resistor_preamp import resistor_preamp_parameters
-from blocks.resistor_preamp.resistor_preamp import resistor_preamp
 from blocks.resistor_preamp.resistor_preamp_pb2 import ResistorPreampParameters
+from ledare import block as block_lib
 from ledare import units
 from ledare.pdk import pdk as pdk_lib
+
+RESISTOR_PREAMP = block_lib.load("//blocks/resistor_preamp:resistor_preamp")
+resistor_preamp = RESISTOR_PREAMP.generator
 
 
 def _params() -> ResistorPreampParameters:
     # The resistor-load preamplifier's parameters on sky130A.
-    return resistor_preamp_parameters.parameters("sky130A")
+    return RESISTOR_PREAMP.parameters("sky130A", ResistorPreampParameters)
 
 
 class ResistorPreampTest(unittest.TestCase):

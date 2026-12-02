@@ -47,12 +47,14 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from blocks.current_dac import current_dac_parameters
-from blocks.current_dac.current_dac import current_dac
 from blocks.current_dac.current_dac_pb2 import CurrentDacParameters
+from ledare import block as block_lib
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
+
+CURRENT_DAC = block_lib.load("//blocks/current_dac:current_dac")
+current_dac = CURRENT_DAC.generator
 
 _BLOCK = "//blocks/current_dac:current_dac"
 
@@ -76,7 +78,7 @@ class _Files:
 
 
 def params(name: str) -> CurrentDacParameters:
-    return current_dac_parameters.parameters(name)
+    return CURRENT_DAC.parameters(name, CurrentDacParameters)
 
 
 def _text() -> str:
@@ -101,9 +103,7 @@ def _layout(text: str | None = None) -> diagram_drawer.DiagramLayout:
         path.write_text(text)
     return diagram_drawer.DiagramLayout(
         current_dac,
-        diagram.Diagram(
-            path, _Files.descriptors, tuple(current_dac_parameters.PROCESSES), _BLOCK
-        ),
+        diagram.Diagram(path, _Files.descriptors, tuple(CURRENT_DAC.processes), _BLOCK),
         _Files.programs,
     )
 
@@ -139,7 +139,7 @@ class DacRowsTest(unittest.TestCase):
         # where the rows end on vss, and the routing lowered from the
         # expansion: the native placement draws none of the routing's
         # layers.
-        for name in current_dac_parameters.PROCESSES:
+        for name in CURRENT_DAC.processes:
             with self.subTest(pdk=name):
                 layout = _drawn(name)
                 native = layout.rows
@@ -213,7 +213,7 @@ class DacTechniquesTest(unittest.TestCase):
         # from m2 up, its tracks over the source rows on m2 and its
         # columns beside the array on m3, are as wide, their pads where
         # they meet at a via aside.
-        for name in current_dac_parameters.PROCESSES:
+        for name in CURRENT_DAC.processes:
             with self.subTest(pdk=name):
                 width = params(name).vss_width.um * 1000
                 wires = {
@@ -259,7 +259,7 @@ class DacNamesTest(unittest.TestCase):
         # the same cell.
         relabelled = _relabelled(_text())
         self.assertNotEqual(relabelled, _text())
-        for name in current_dac_parameters.PROCESSES:
+        for name in CURRENT_DAC.processes:
             with self.subTest(pdk=name):
                 layout = _layout(relabelled).draw(params(name), pdks.load(name))
                 self.assertEqual(

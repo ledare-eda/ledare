@@ -21,8 +21,9 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from blocks.double_tail import bench_calls, double_tail_parameters
-from blocks.double_tail.double_tail import double_tail
+from blocks.double_tail import bench_calls
+from blocks.double_tail.double_tail_pb2 import DoubleTailParameters
+from ledare import block as block_lib
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.parallel import map_conditions
@@ -52,7 +53,10 @@ from ledare.spec.measurements.roles_pb2 import Probe
 from ledare.spec.spec import CURRENT_FACTOR_GRADIENT, THRESHOLD_GRADIENT
 from third_party.python import sharded_unittest
 
-_PDKS = double_tail_parameters.PROCESSES
+DOUBLE_TAIL = block_lib.load("//blocks/double_tail:double_tail")
+double_tail = DOUBLE_TAIL.generator
+
+_PDKS = DOUBLE_TAIL.processes
 
 # The inputs' differences at clk's rising edge, from the offset found, that
 # the cycles that show where the decisions change aim for, after one that
@@ -127,7 +131,7 @@ class _Comparator:
 
     def __init__(self, pdk_name: str, gate_source: float | None = None) -> None:
         self.pdk = pdk_lib.load(pdk_name)
-        params = double_tail_parameters.parameters(pdk_name)
+        params = DOUBLE_TAIL.parameters(pdk_name, DoubleTailParameters)
         block = double_tail(params, self.pdk)
         if gate_source is None:
             self.block = bench_calls.under_test(

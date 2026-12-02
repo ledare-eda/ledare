@@ -1,12 +1,13 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""The circuit of alike.schi, built through the generator of the module that
-the build writes of it, alike.py, which runs the drawn schematic's front
-end, `schi_declarations`, and the finish, at two sizes on both PDKs: the
-circuit and the images of its nets that the finish writes, as the build's
-two actions write them, are the module's package and the images that
-Python makes of it, and all of them are as alike_golden.commented.txt holds them, the
+"""The circuit of alike.schi, built through the generator of the generator
+file that the build writes of it, alike_generator.binpb (ledare/block.py),
+which runs the drawn schematic's front end, `schi_declarations`, and the
+finish, at two sizes on both PDKs: the circuit and the images of its nets
+that the finish writes, as the build's two actions write them, are the
+generator's package and the images that Python makes of it, and all of them
+are as alike_golden.commented.txt holds them, the
 package and the images as text, with the intents as the block describes
 them (proposals/done/schematic_format.md, steps 3 and 4).
 
@@ -30,14 +31,13 @@ from pathlib import Path
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from ledare import parameters_pb2, units
+from ledare import block, parameters_pb2, units
 from ledare.circuit import circuit_pb2, net_images, net_images_pb2
 from ledare.descriptor_set import descriptor_set
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
 from ledare.runfiles import own_path
 from ledare.schematic.schematic import Block
-from ledare.tests.schi_test.alike import alike
 from ledare.tests.schi_test.alike_pb2 import AlikeParameters
 
 # The golden file in the source tree, and the target that writes it.
@@ -60,11 +60,18 @@ def _located(path: str) -> str:
     return located
 
 
+# The file's generator, of the generator file that the build writes of it
+# without a block (`generator_file`, script.bzl).
+alike = block.load_generator(
+    _located(own_path("ledare/tests/schi_test/alike_generator.binpb"))
+)
+
+
 def _finished(parameters: AlikeParameters, pdk: Pdk) -> tuple[bytes, bytes]:
     """The circuit and the images of its nets that the finish writes of
     alike.schi's declarations at `parameters` on `pdk`, as the build's two
     actions write them: the front end's program, then the finish's, those
-    that the generated module names, on the file's text that it holds."""
+    that the generator file names, on the file's text that it holds."""
     message = AlikeParameters.DESCRIPTOR
     assert message is not None
     with tempfile.TemporaryDirectory() as temporary:
@@ -179,8 +186,8 @@ def _described(name: str, built: Block, images: bytes) -> str:
 def _golden_text(cases: list[str]) -> str:
     return (
         _SPDX_HEADER
-        + "# The circuit that alike.schi builds through the module that the build\n"
-        "# writes of it, at each size on each PDK, as alike_test writes it. After a\n"
+        + "# The circuit that alike.schi builds through the generator file that the\n"
+        "# build writes of it, at each size on each PDK, as alike_test writes it. After a\n"
         "# change that is meant to change them, update it with\n"
         f"#   bazel run {TARGET} -- --update\n" + "".join(f"\n{case}" for case in cases)
     )
@@ -198,7 +205,7 @@ def _built() -> list[str]:
 
 class AlikeTest(unittest.TestCase):
     def test_the_file_builds_the_schematics_package(self) -> None:
-        # The module is the file's, and runs its front end.
+        # The generator is the file's, and runs its front end.
         self.assertEqual("ledare/tests/schi_test/alike.schi", alike.script)
         self.assertEqual(
             own_path("ledare/schematic/format/schi_declarations"), alike.host

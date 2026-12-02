@@ -20,6 +20,7 @@ import functools
 import sys
 import unittest
 
+from ledare import block as block_lib
 from ledare import units
 from ledare.layout import cell_pb2, child_cells, references
 from ledare.layout.child_cells import ChildCell, ChildCells, ChildLayout
@@ -30,12 +31,13 @@ from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.tests.chain_fixture import testing
-from ledare.tests.chain_fixture.chain import chain
 from ledare.tests.chain_fixture.chain_fixture_pb2 import (
     ChainParameters,
     StageParameters,
 )
-from ledare.tests.chain_fixture.stage import stage
+
+chain = block_lib.load("//ledare/tests/chain_fixture:chain").generator
+stage = block_lib.load("//ledare/tests/chain_fixture:stage").generator
 
 # The shared chain's diagram and its stage's.
 chain_layout = testing.chain_layout()

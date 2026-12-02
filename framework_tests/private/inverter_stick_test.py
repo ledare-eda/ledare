@@ -53,22 +53,24 @@ from pathlib import Path
 import gdstk
 from python.runfiles import runfiles
 
-from blocks.buffer import inverter_x3_parameters
-from blocks.inverter import inverter_parameters
-from blocks.inverter.inverter import inverter
 from blocks.inverter.inverter_pb2 import InverterParameters
+from ledare import block as block_lib
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.fill.fill_cells import SUFFIX
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
+
+INVERTER_X3 = block_lib.load("//blocks/buffer:inverter_x3")
+INVERTER = block_lib.load("//blocks/inverter:inverter")
+inverter = INVERTER.generator
 
 _PDKS = ("gf180mcuD", "sky130A")
 _BLOCK = "//blocks/inverter:inverter"
 
 # Each variant by its name, the inverter's and inverter_x3's.
 _VARIANTS = {
-    "inverter": inverter_parameters,
-    "inverter_x3": inverter_x3_parameters,
+    "inverter": INVERTER,
+    "inverter_x3": INVERTER_X3,
 }
 
 
@@ -92,7 +94,7 @@ class _Files:
 
 
 def _params(name: str, pdk: str) -> InverterParameters:
-    found = _VARIANTS[name].parameters(pdk)
+    found = _VARIANTS[name].parameters(pdk, InverterParameters)
     assert isinstance(found, InverterParameters)
     return found
 

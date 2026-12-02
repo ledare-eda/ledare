@@ -16,7 +16,7 @@ load("//ledare/layout:layout.bzl", "LedareCellsInfo", "LedareDrcInfo", "LedareEx
 load("//ledare/lint:pdk_names.bzl", "BLOCK_CODE")
 load("//ledare/pdk:answers.bzl", "ANSWERS", "ANSWERS_ATTRS", "answers_action", "answers_inputs")
 load("//ledare/pdk:pdks.bzl", "PDKS", "REPOSITORIES")
-load("//ledare/schematic/procedural:script.bzl", "FINISH", "SCHEMATIC_KINDS", "generated_module", "schematic_kind", "schematic_problems", "schematic_stem", "script_circuit_actions", "shared_module_problems")
+load("//ledare/schematic/procedural:script.bzl", "FINISH", "GENERATOR_FILE_ATTRS", "SCHEMATIC_KINDS", "generated_module", "generator_file_action", "legacy_generator", "schematic_kind", "schematic_problems", "schematic_stem", "script_circuit_actions", "shared_module_problems")
 load("//ledare/signoff/table:table.bzl", "signoff_table_binary", "signoff_table_consistency_test")
 load("//ledare/spec:report.bzl", "spec_report")
 load("//ledare/spec:simulation.bzl", "RunnerPoolInfo", "SIGNOFF_PDK_ATTRS", "SYMMETRY_ATTRS", "SimulationsInfo", "channel_simulations", "electromigration_simulations", "file_arguments", "pool_reading_files", "signoff_block_files", "signoff_pdk_files", "spec_simulations", "symmetry_inputs", "symmetry_simulations", _simulation_schedule = "simulation_schedule")
@@ -62,9 +62,6 @@ _FRAMEWORK_DEPS = [
     Label("//third_party/python:protobuf"),
     Label("@pypi//numpy"),
 ]
-
-def _module(package, file):
-    return package.replace("/", ".") + "." + file
 
 def _unusable_impl(ctx):
     fail(ctx.attr.reason)
@@ -626,10 +623,10 @@ def _children_of(targets, cells = [], circuits = []):
         )
     return children
 
-def _child_arguments(children, pdk, path, prefix = "", uses = False, cooler_exempt = False):
+def _child_arguments(children, pdk, path, prefix = "", uses = False, cooler_exempt = False, generators = True):
     """The `--child` arguments of `children` on `pdk`, and their files.
 
-    Each is `--child=<field>|<label>|<generator>|<path>`, which
+    Each is `--child=<field>|<label>|<generator file>|<path>`, which
     ledare/child.py reads, after `prefix`; with `uses`, each followed by
     `--child-use=<field>|<spec>|<requirements path>`, the child's use,
     which the children test reads (`cooler`), the path empty when the
@@ -650,11 +647,16 @@ def _child_arguments(children, pdk, path, prefix = "", uses = False, cooler_exem
         child's requirements reach no other tool's inputs.
       cooler_exempt: Whether the parent is already exempt from `cooler`,
         so child requirements need not be passed or added to runfiles.
+      generators: Whether the tool reads the children's generator files,
+        which `files` then holds; the pool's readings, a Rust program that
+        builds no block, compare them by their paths alone, so that an edit
+        of a child's schematic that changes no circuit reruns none of them.
 
     Returns:
       A struct of `args`, a list of arguments, and `files`, the children's
-      parameter files on `pdk`, and with `uses` their requirement files
-      and the files of their specs of data.
+      generator files, with `generators`, and parameter files on `pdk`, and
+      with `uses` their requirement files and the files of their specs of
+      data.
     """
     args = []
     files = []
@@ -662,8 +664,8 @@ def _child_arguments(children, pdk, path, prefix = "", uses = False, cooler_exem
         child = found.info
         check_process(child, pdk)
         file = child.parameters_files[pdk]
-        args.append("--child=%s%s|%s|%s|%s" % (prefix, field, child.block, child.generator, path(file)))
-        files.append(file)
+        args.append("--child=%s%s|%s|%s|%s" % (prefix, field, child.block, path(child.generator), path(file)))
+        files += ([child.generator] if generators else []) + [file]
         if uses:
             # A child has a spec, as a block without one can't be used.
             exempt = cooler_exempt or not child.layout
@@ -2570,9 +2572,27 @@ def _block_impl(ctx):
         shared = base
         view_children = code[_BlockViewChildrenInfo].children if _BlockViewChildrenInfo in code else {}
     else:
-        for attribute in ("generator", "parameters_type", "script", "script_descriptors", "stages"):
+        for attribute in ("parameters_type", "script", "script_descriptors", "stages"):
             if not getattr(ctx.attr, attribute):
                 fail("%s: a block's `name` states its %s, which only a variant's takes from its block" % (ctx.label, attribute))
+
+        # Its generator file, which the framework's programs, the drawers
+        # and its description read, as a block that isn't finished has one
+        # too: written here, which has the schematic file, the descriptor
+        # set and the children already (docs/proposals/
+        # symbolic_block_macros.md, "The block's description").
+        generator = ctx.actions.declare_file(ctx.label.name + "_generator.binpb")
+        generator_file_action(
+            ctx,
+            out = generator,
+            script = ctx.file.script,
+            descriptors = ctx.file.script_descriptors,
+            parameters_type = ctx.attr.parameters_type,
+            children = {field: target[LedareBlockInfo].generator for field, target in ctx.attr.children.items()},
+            front_end = ctx.executable._schi_declarations if schematic_kind(ctx.file.script.basename) == ".schi" else ctx.executable._script_declarations,
+            finish = ctx.executable._finish,
+            writer = ctx.executable._generator_writer,
+        )
 
         diagram = struct(
             file = ctx.file.diagram,
@@ -2613,7 +2633,7 @@ def _block_impl(ctx):
         shared = struct(
             children = _children_of(ctx.attr.children, ctx.attr.children_cells, ctx.attr.children_circuits),
             diagram = diagram,
-            generator = ctx.attr.generator,
+            generator = generator,
             layout = (diagram or layout_script).file.short_path if diagram or layout_script else None,
             layout_edit = ctx.attr.layout_edit[LedareLayoutEditInfo].program if ctx.attr.layout_edit else None,
             layout_script = layout_script,
@@ -2696,7 +2716,7 @@ def _block_impl(ctx):
 # (`ledare_variant`). See LedareBlockInfo in block_info.bzl for each value.
 _block = rule(
     implementation = _block_impl,
-    attrs = {
+    attrs = dict(GENERATOR_FILE_ATTRS, **{
         "block": attr.string(mandatory = True),
         # Dict from a field of the block's parameters to its child's
         # target, a block's `name`, for a parent. Not a variant's: its
@@ -2736,9 +2756,6 @@ _block = rule(
         "estimate_overrides": attr.string_dict(),
         # The target's `name_exceptions_extract` when it names exceptions.
         "exceptions": attr.label(providers = [_ExceptionsInfo]),
-        # The entry points and binaries of a block's code, which a variant
-        # takes from its block.
-        "generator": attr.string(),
         # A fixture's own program that edits what its layout actions drew
         # (`ledare_block`'s `layout_edit`), made by `ledare_layout_edit`,
         # which a variant takes from its block.
@@ -2801,13 +2818,18 @@ _block = rule(
         # (LedareBlockInfo's `diagram`), in the configuration of the tools
         # whose runfiles carry them.
         "_pdk_descriptors": attr.label(default = "//ledare/layout/stick/frontend:pdk_descriptors", allow_single_file = True),
+        # The front ends of the two kinds of schematic file, whose paths in
+        # the runfiles a block's generator file holds, its kind's
+        # (`SCHEMATIC_KINDS`), as the block's code carries them.
+        "_schi_declarations": attr.label(default = SCHEMATIC_KINDS[".schi"].front_end, executable = True, cfg = "target"),
+        "_script_declarations": attr.label(default = SCHEMATIC_KINDS[".schi.star"].front_end, executable = True, cfg = "target"),
         # The procedural layouts' host, which a tool that draws a script's
         # block in its process runs (LedareBlockInfo's `layout_script`), as
         # Stick's programs.
         "_script_layout": attr.label(default = "//ledare/layout/procedural:script_layout", executable = True, cfg = "target"),
         "_stick_declarations": attr.label(default = "//ledare/layout/stick:stick_declarations", executable = True, cfg = "target"),
         "_stick_expand": attr.label(default = "//ledare/layout/stick:stick_expand", executable = True, cfg = "target"),
-    },
+    }),
 )
 
 def _schematic_impl(ctx):
@@ -3027,7 +3049,7 @@ def _parameters_module_impl(ctx):
     ctx.actions.write(out, _parameters_text(
         ctx.attr.source,
         "//%s:%s" % (ctx.label.package, ctx.attr.module),
-        info.generator,
+        legacy_generator(info),
         spec,
         {pdk: _rlocationpath(ctx, file) for pdk, file in parameters.items()},
         {pdk: _rlocationpath(ctx, file) for pdk, file in requirements.items()},
@@ -3058,6 +3080,61 @@ _parameters_module = rule(
         "module": attr.string(mandatory = True),
         # What the module's docstring and errors name the files of.
         "source": attr.string(mandatory = True),
+    },
+)
+
+def _block_description_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    stem = ctx.label.name.removesuffix("_file")
+    rlocation = lambda file: _rlocationpath(ctx, file)
+    text = ctx.actions.declare_file(stem + ".txtpb")
+    out = ctx.actions.declare_file(stem + ".binpb")
+    ctx.actions.write(text, "\n".join([
+        "# proto-file: ledare/block.proto",
+        "# proto-message: ledare.BlockDescription",
+        "",
+        proto.encode_text(struct(
+            block = info.block,
+            generator = rlocation(info.generator),
+            parameters_message = info.script.parameters_type,
+            requirements_message = info.spec_data.requirements_type if info.spec_data else "",
+            processes = [
+                struct(
+                    name = pdk,
+                    parameters = rlocation(info.parameters_files[pdk]),
+                    requirements = rlocation(info.requirements_files[pdk]) if pdk in info.requirements_files else "",
+                )
+                for pdk in info.processes
+            ],
+        )),
+    ]))
+    binary_proto_action(
+        ctx,
+        src = text,
+        out = out,
+        message = "ledare.BlockDescription",
+        descriptor_sets = ctx.attr._block_proto[ProtoInfo].transitive_descriptor_sets,
+    )
+    return [DefaultInfo(
+        files = depset([out]),
+        runfiles = ctx.runfiles(files = [out, info.generator] + info.parameters_files.values() + info.requirements_files.values()),
+    )]
+
+# A block's or a variant's description, `<name>_description.binpb`, for
+# tests and tools, which ledare/block.py reads (`load`): from the
+# LedareBlockInfo of the target that its checks read, `name`, or
+# `name_library` for a block that isn't finished, its label, its generator
+# file's path, its messages' names, and its built parameters and
+# requirements on each process, by their paths in the runfiles, which it
+# carries in its runfiles. Named `<name>_description_file`, whose
+# `_file` its files' names drop, for `<name>_description`, the library
+# that a test depends on (`_block_checks`).
+_block_description = rule(
+    implementation = _block_description_impl,
+    attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        "_binary_proto_compiler": BINARY_PROTO_COMPILER,
+        "_block_proto": attr.label(default = "//ledare:block_proto", providers = [ProtoInfo]),
     },
 )
 
@@ -3145,7 +3222,7 @@ def _parameters_library(name, block, source, visibility, spec_libraries = []):
 _DependedOnInfo = provider(
     doc = "The blocks that a target depends on, by their LedareBlockInfo.",
     fields = {
-        "codes": "Depset of (label, owner, generator, modules) tuples.",
+        "codes": "Depset of (label, owner, generator file, modules) tuples.",
     },
 )
 
@@ -3164,7 +3241,7 @@ def _modules(target):
     ]))
 
 def _depended_on_impl(target, ctx):
-    # Whose code a block is, its declared generator and the modules of its
+    # Whose code a block is, its generator file and the modules of its
     # sources: for the children tests of the blocks that depend on it,
     # which fail for another block's module at parameters that no child has
     # (ledare/children.py), and their matching tests, which fail for a cell
@@ -3195,34 +3272,49 @@ _depended_on = aspect(
     attr_aspects = ["deps", "data"],
 )
 
-def _other_arguments(target):
+def _other_arguments(target, path):
     """The `--other` arguments of the children and matching tests and the sweep.
 
     Whose code each other block that the block `target` depends on is: its
-    label, declared generator and the modules of its sources, as the
+    label, its generator file and the modules of its sources, as the
     `_depended_on` aspect gathers them (see ledare/child.py). The block's
     own code isn't another's, nor is that of any target whose code is the
     same block's, its owner's, as a variant's block's is the variant's.
+
+    Args:
+      target: The block's target, with the `_depended_on` aspect.
+      path: The function that gives a File's path as the tool finds it.
+
+    Returns:
+      A struct of `args` and `files`, the generator files that they name,
+      which the tool's inputs or runfiles carry.
     """
     owner = target[LedareBlockInfo].owner
-    return [
-        "--other=%s|%s|%s" % (block, generator, ",".join(modules))
+    others = [
+        (block, generator, modules)
         for block, block_owner, generator, modules in target[_DependedOnInfo].codes.to_list()
         if block_owner != owner
     ]
+    return struct(
+        args = [
+            "--other=%s|%s|%s" % (block, path(generator), ",".join(modules))
+            for block, generator, modules in others
+        ],
+        files = [generator for _, generator, _ in others],
+    )
 
 def _drawer_reference(info, path, draws = True):
     """The reference to a block's layout for a tool that draws it in its process.
 
     A block's stick diagram is `stick:` and then `field=value` pairs joined
-    by `;`: its schematic generator, its label, its diagram's and its
+    by `;`: its generator file's path, its label, its diagram's and its
     descriptor set's paths, its PDKs, Stick's programs' and pdk.proto's
     descriptor set's paths, the drawing program's, as `path` gives each,
     which the tool finds, and its `subcell_depth`, the levels of its
     subcells, which the tool draws
     (ledare/layout/references.py; ledare/layout/drawers/diagram_drawer.py,
     `DiagramLayout.of`). A block's procedural layout is `script:` and its
-    pairs alike: its schematic generator, its label, its script's and its
+    pairs alike: its generator file's path, its label, its script's and its
     descriptor set's paths, its PDKs, the host's and the drawing
     program's paths and its `subcell_depth`, the levels of its script's subcells
     (ledare/layout/drawers/script_drawer.py, `ScriptLayout.of`).
@@ -3249,7 +3341,7 @@ def _drawer_reference(info, path, draws = True):
     if script:
         return struct(
             reference = "script:" + ";".join([
-                "generator=" + generator,
+                "generator=" + path(generator),
                 "block=" + script.block,
                 "script=" + path(script.file),
                 "descriptors=" + path(script.descriptors),
@@ -3258,7 +3350,7 @@ def _drawer_reference(info, path, draws = True):
                 "draw=" + path(script.draw),
                 "subcell_depth=%d" % script.subcell_depth,
             ]),
-            files = [script.file, script.descriptors, script.host] + drawing,
+            files = [generator, script.file, script.descriptors, script.host] + drawing,
             runfiles = drawing_runfiles,
         )
     diagram = info.diagram
@@ -3272,7 +3364,7 @@ def _drawer_reference(info, path, draws = True):
     edited = ["edited=true"] if info.layout_edit else []
     return struct(
         reference = "stick:" + ";".join([
-            "generator=" + generator,
+            "generator=" + path(generator),
             "block=" + diagram.block,
             "diagram=" + path(diagram.file),
             "descriptors=" + path(diagram.descriptors),
@@ -3283,7 +3375,7 @@ def _drawer_reference(info, path, draws = True):
             "draw=" + path(diagram.draw),
             "subcell_depth=%d" % diagram.subcell_depth,
         ] + edited),
-        files = [diagram.file, diagram.descriptors, diagram.declarations, diagram.expand, diagram.pdk_descriptors] + drawing,
+        files = [generator, diagram.file, diagram.descriptors, diagram.declarations, diagram.expand, diagram.pdk_descriptors] + drawing,
         runfiles = drawing_runfiles,
     )
 
@@ -4019,6 +4111,14 @@ def ledare_block(
       may read files (the purity test refuses its import too), and its
       visibility is `name`'s, or for a block that isn't finished,
       `name_library`'s.
+    * `name_description`: the block's description, for the tests and tools
+      that read it with ledare/block.py (`block.load("//<package>:<name>")`):
+      a testonly library of the block's code and the loader, with
+      `name_description.binpb` in its runfiles, which a rule writes from
+      the LedareBlockInfo of `name` (`name_library` for a block that isn't
+      finished), naming its generator file and its built parameters and
+      requirements on each process, which it carries too. Its visibility is
+      `name_parameters`'.
     * `name_<pdk>_children`: for each PDK, a test that the block's
       schematic and the benches of its spec place other blocks' modules
       only at its children's parameters, so for a block that names no
@@ -4047,11 +4147,15 @@ def ledare_block(
       (ledare/schematic/procedural/generated_module.py), written from
       `<stem>_schematic_descriptors`, the descriptor set of the first
       block's proto libraries of the package, declared above it, and its
-      `deps` of other packages, which reaches no block's code; and
+      `deps` of other packages, which reaches no block's code;
+      `name_generator.binpb`, which `name` writes, the block's generator
+      file, which the framework's programs and the drawers read
+      (ledare/schematic/procedural/generator_file.py); and
       `name_generated_module_test`, a test that on each PDK the circuit
-      that the module builds from the block's parameters library is, byte
-      for byte, the one that `name_<pdk>_schematic_circuit` wrote
-      (ledare/schematic/procedural/generated_module_circuits.py).
+      that the block's generator builds from its parameters, both read
+      through its description, is, byte for byte, the one that
+      `name_<pdk>_schematic_circuit` wrote
+      (ledare/schematic/procedural/generator_circuits.py).
     * With a stick diagram (`layout = "<block>.stk"`):
       `name_parameters_descriptors`, the descriptor set of the protos of
       the block's code, which types the diagram; `name_<pdk>_stick`, for
@@ -4680,7 +4784,6 @@ def ledare_block(
         fail("\n".join(problems))
     package = native.package_name()
     stem = schematic_stem(schematic_label)
-    generator = stem + ":" + stem
     schematic_ref = schematic_label.name if schematic_label.repo_name == "" and schematic_label.package == package else (str(schematic_label) if schematic_label.repo_name else "//%s:%s" % (schematic_label.package, schematic_label.name))
     found = native.existing_rule(stem + "_schematic_module")
     found_script = None
@@ -4698,7 +4801,6 @@ def ledare_block(
     if problems:
         fail("\n".join(problems))
     shared = bool(found)
-    generator_module, _, generator_function = generator.partition(":")
     if not spec:
         if requirements_files or requirements:
             fail("requirements_files and requirements: %s has no spec, whose requirements message they would be" % name)
@@ -4905,7 +5007,6 @@ def ledare_block(
         children_cells = _children_cells(children) if has_layout else [],
         children_circuits = _children_circuits(children),
         children_views = _children_views(children) if schematic_kind(schematic_label) == ".schi" else [],
-        generator = _module(package, generator_module) + ":" + generator_function,
         spec_data = ":" + name + "_data_spec" if data else None,
         spec_hooks = ":" + name + "_hooks_spec" if data else None,
         spec_libraries = ":" + name + "_spec_deps" if data else None,
@@ -4976,28 +5077,25 @@ def ledare_block(
         raw_requirements_files = raw_requirements_files,
     )
 
-    # The circuit that a schematic file's generated module builds from the
-    # block's parameters, which the Python that imports its generator builds
-    # in its process, is the one that its actions wrote, on each of its
-    # processes; a block that shares the file has its own, at its own
-    # parameters. A variant runs the same programs on the same file, so has
-    # none of its own.
+    # The circuit that the block's generator builds from its parameters,
+    # which the Python that runs its generator builds in its process, is
+    # the one that its actions wrote, on each of its processes, both read
+    # through its description; a block that shares the file has its own, at
+    # its own parameters. A variant runs the same programs on the same
+    # file, so has none of its own.
     _check_test(
         "generated_module",
         name = name + "_generated_module_test",
         size = "small",
-        main_module = "ledare.schematic.procedural.generated_module_circuits",
-        args = [
-            "--generator=" + _module(package, generator_module) + ":" + generator_function,
-            "--parameters=" + _module(package, name + "_parameters"),
-        ] + [
+        main_module = "ledare.schematic.procedural.generator_circuits",
+        args = ["--block=//%s:%s" % (package, name)] + [
             "--circuit=%s=$(rlocationpath :%s_%s_schematic_circuit.binpb)" % (pdk, name, pdk)
             for pdk in processes
         ],
         data = [":%s_%s_schematic_circuit.binpb" % (name, pdk) for pdk in processes],
         deps = [
-            ":" + name + "_parameters",
-            Label("//ledare/schematic/procedural:generated_module_circuits"),
+            ":" + name + "_description",
+            Label("//ledare/schematic/procedural:generator_circuits"),
         ] + [Label("//ledare/pdk:" + pdk + "_descriptor") for pdk in processes],
     )
 
@@ -6037,18 +6135,19 @@ def _matching_origins_impl(ctx):
     # reads nothing of the layout, so that an edit of the layout's source,
     # its descriptors or its programs reruns no origins.
     origins = ctx.actions.declare_file(ctx.label.name + ".binpb")
+    others = _other_arguments(ctx.attr.block, _path)
     single_cpu_action(
         ctx,
         runner = ctx.attr.runner[DefaultInfo].files_to_run,
         args = [
             "origins",
-            "--generator=" + info.generator,
+            "--generator=" + info.generator.path,
             "--parameters-file=" + parameters_file.path,
             "--pdk=" + pdk,
-        ] + _other_arguments(ctx.attr.block) + [
+        ] + others.args + [
             "--origins=" + origins.path,
         ],
-        inputs = [parameters_file],
+        inputs = depset([info.generator, parameters_file] + others.files).to_list(),
         outputs = [origins],
         mnemonic = "LedareMatchingOrigins",
         progress_message = "Finding whose code the modules of %{label} are",
@@ -6638,7 +6737,7 @@ def _pool_readings_impl(ctx):
     # A parent's children, by which the electromigration check's readings
     # name whose cells hold the wires that fall short, and its schematic's
     # declarations, whose instances name the child that each places.
-    children = _child_arguments(info.children, pdk, _path)
+    children = _child_arguments(info.children, pdk, _path, generators = False)
     declarations = []
     if info.children:
         schematic = ctx.attr.schematic_circuit[_SchematicCircuitInfo] if ctx.attr.schematic_circuit else None
@@ -7575,9 +7674,10 @@ def _sweep_arguments_impl(ctx):
     if info.spec_data:
         spec = _DATA_SPEC_MODULE + ":" + _rlocationpath(ctx, info.spec_data.file)
         files = files + [info.spec_data.file]
+    files.append(info.generator)
     args = [
         "--block=" + info.block,
-        "--generator=" + info.generator,
+        "--generator=" + _rlocationpath(ctx, info.generator),
         "--spec=" + spec,
     ] + (["--process=" + info.process] if info.process else []) + [
         "--parameters-file=%s=%s" % (pdk, _rlocationpath(ctx, file))
@@ -7609,7 +7709,9 @@ def _sweep_arguments_impl(ctx):
         passed = _child_arguments(info.children, pdk, lambda file: _rlocationpath(ctx, file), prefix = pdk + "=")
         args += passed.args
         files += passed.files
-    args += _other_arguments(ctx.attr.block)
+    others = _other_arguments(ctx.attr.block, lambda file: _rlocationpath(ctx, file))
+    args += others.args
+    files += others.files
 
     # The layouts of the block's children's targets, and theirs, which draw
     # the cells of the blocks that a variant places, in the sweep's process,
@@ -7693,10 +7795,11 @@ def _children_arguments_impl(ctx):
     files = [info.parameters_files[pdk]]
     args = [
         "--block=" + info.block,
-        "--generator=" + info.generator,
+        "--generator=" + _rlocationpath(ctx, info.generator),
         "--pdk=" + pdk,
         "--parameters-file=" + _rlocationpath(ctx, files[0]),
     ]
+    files.append(info.generator)
 
     # A block without a spec has no benches. A spec of data's class is its
     # hooks' file, which the test imports from its runfiles.
@@ -7704,7 +7807,7 @@ def _children_arguments_impl(ctx):
         files.append(info.requirements_files[pdk])
         args += [
             "--spec=" + info.spec,
-            "--requirements-file=" + _rlocationpath(ctx, files[1]),
+            "--requirements-file=" + _rlocationpath(ctx, info.requirements_files[pdk]),
         ]
         if info.spec_file:
             files.append(info.spec_file)
@@ -7730,10 +7833,11 @@ def _children_arguments_impl(ctx):
                 listed_args.append("--listed-child=%s|electromigration|%s" % (child.block, _rlocationpath(ctx, child.electromigration_opt_out)))
                 listed_files.append(child.electromigration_opt_out)
     passed = _child_arguments(info.children, pdk, lambda file: _rlocationpath(ctx, file), uses = True, cooler_exempt = parent_exempt)
-    out = _arguments_file(ctx, args + listed_args + passed.args + _other_arguments(target))
+    others = _other_arguments(target, lambda file: _rlocationpath(ctx, file))
+    out = _arguments_file(ctx, args + listed_args + passed.args + others.args)
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out] + files + listed_files + passed.files),
+        runfiles = ctx.runfiles(files = [out] + files + listed_files + passed.files + others.files),
     )]
 
 # The children test's arguments, a file of them, one a line, which the test
@@ -7958,6 +8062,28 @@ def _block_checks(
         source = "//%s:%s" % (native.package_name(), name),
         visibility = visibility,
         spec_libraries = spec_libraries,
+    )
+
+    # Its description, its generator file and its built parameters and
+    # requirements on each process, which a test or a tool reads with
+    # ledare/block.py, with the block's code, whose protos' modules and
+    # programs its generator needs. Testonly, as no block's code may read
+    # files.
+    _block_description(
+        name = name + "_description_file",
+        testonly = True,
+        block = block,
+        visibility = ["//visibility:private"],
+    )
+    py_library(
+        name = name + "_description",
+        testonly = True,
+        data = [":" + name + "_description_file"],
+        deps = [
+            block,
+            Label("//ledare:block"),
+        ],
+        visibility = visibility,
     )
 
     # Target-name aliases for `name_<pdk>_parameters_binary` and

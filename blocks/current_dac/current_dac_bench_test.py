@@ -15,8 +15,11 @@ import unittest
 
 import numpy as np
 
-from blocks.current_dac import bench_calls, current_dac_parameters
-from blocks.current_dac.current_dac import current_dac
+from blocks.current_dac import bench_calls
+from blocks.current_dac.current_dac_pb2 import (
+    CurrentDacParameters,
+    CurrentDacRequirements,
+)
 from blocks.current_dac.measurements.code_transfer import CodeTransfer, levels
 from blocks.current_dac.measurements.code_transfer_pb2 import (
     CodeTransferParameters,
@@ -27,6 +30,7 @@ from blocks.current_dac.measurements.code_transition_pb2 import (
     CodeTransition,
     CodeTransitionParameters,
 )
+from ledare import block as block_lib
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.sim import kernel
@@ -40,6 +44,9 @@ from ledare.spec.measurements.protocol import results_of, simulation_proto
 from ledare.spec.preparation_pb2 import WorkflowState
 from third_party.python import sharded_unittest
 
+CURRENT_DAC = block_lib.load("//blocks/current_dac:current_dac")
+current_dac = CURRENT_DAC.generator
+
 
 class _Dac:
     """The DAC's schematic on a PDK, as its spec's tests call its bench's
@@ -47,7 +54,7 @@ class _Dac:
 
     def __init__(self, name: str, *, sampled: bool = False) -> None:
         self.pdk = pdk_lib.load(name)
-        params = current_dac_parameters.parameters(name)
+        params = CURRENT_DAC.parameters(name, CurrentDacParameters)
         self.reference = value_in(params.reference_current, "A")
         self.block: dut_pb2.BlockUnderTest = bench_calls.under_test(
             params, self.pdk, current_dac(params, self.pdk), sampled=sampled
@@ -114,7 +121,7 @@ class BenchTest(unittest.TestCase):
         lowest of the receiver's range and outn at its highest: the outputs
         at their clamps' voltages and every control at its code's level, on
         both PDKs."""
-        for name in current_dac_parameters.PROCESSES:
+        for name in CURRENT_DAC.processes:
             dac = _Dac(name)
             planned = dac.call("test_transfer", output_case=3)
             (request,) = planned.requests.requests
@@ -123,7 +130,7 @@ class BenchTest(unittest.TestCase):
             view = Fixture(planned.requests.views[request.fixture])
             parameters = data_run.parameters_of(planned, CodeTransferParameters)
             simulation = CodeTransfer().plan(parameters, view)[5]
-            required = current_dac_parameters.requirements(name)
+            required = CURRENT_DAC.requirements(name, CurrentDacRequirements)
             (compiled_resp,) = compile_responses(
                 planned.compile_inputs,
                 protocol_pb2.Responses(
@@ -182,7 +189,7 @@ class BenchTest(unittest.TestCase):
         """Each output's current rises or falls with the code, and their sum
         stays the array's, both outputs at the middle of the receiver's
         range, on both PDKs."""
-        for name in current_dac_parameters.PROCESSES:
+        for name in CURRENT_DAC.processes:
             dac = _Dac(name)
             with self.subTest(pdk=name):
                 curve = dac.transfer(dac.call("test_transfer", output_case=1))
@@ -197,7 +204,7 @@ class BenchTest(unittest.TestCase):
         """A Monte Carlo sample's transfer, the matching test's, sees one
         realization of M0 at every code, each code's simulation alone, and
         another sample a different one, on both PDKs."""
-        for name in current_dac_parameters.PROCESSES:
+        for name in CURRENT_DAC.processes:
             dac = _Dac(name, sampled=True)
             with self.subTest(pdk=name):
                 # Each code must see the same physical realization of M0.
@@ -218,7 +225,7 @@ class TransitionTest(unittest.TestCase):
         """A code's transition up and down settles to the operating points
         of its codes into the same receiver, the transfer's into it, alike
         at a finer step, on both PDKs."""
-        for name in current_dac_parameters.PROCESSES:
+        for name in CURRENT_DAC.processes:
             dac = _Dac(name)
             reference = dac.reference
             with self.subTest(pdk=name):
@@ -273,7 +280,7 @@ class EdgeTest(unittest.TestCase):
     def test_the_edge_converges(self) -> None:
         """The nanosecond peak and the initial band entry, at two fine steps
         and with the trapezoidal method, on both PDKs."""
-        for name in current_dac_parameters.PROCESSES:
+        for name in CURRENT_DAC.processes:
             dac = _Dac(name)
             with self.subTest(pdk=name):
                 # The transitions' sampled recovery (TransitionTest)

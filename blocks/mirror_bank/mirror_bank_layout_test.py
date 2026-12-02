@@ -30,15 +30,17 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from blocks.mirror_bank import mirror_bank_parameters
-from blocks.mirror_bank.mirror_bank import mirror_bank
 from blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParameters
+from ledare import block as block_lib
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, fingers
 from ledare.layout.cell import from_library
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
+
+MIRROR_BANK = block_lib.load("//blocks/mirror_bank:mirror_bank")
+mirror_bank = MIRROR_BANK.generator
 
 _BLOCK = "//blocks/mirror_bank:mirror_bank"
 
@@ -65,7 +67,7 @@ class _Files:
 
 
 def params(name: str) -> MirrorBankParameters:
-    return mirror_bank_parameters.parameters(name)
+    return MIRROR_BANK.parameters(name, MirrorBankParameters)
 
 
 _STATEMENT = re.compile(r"\b(mirror_x|mirror_y|half_turn)\(")
@@ -103,7 +105,7 @@ class BankLayoutTest(unittest.TestCase):
     def test_draws_every_finger_and_a_pin_of_each_port(self) -> None:
         # outa's and outb's pins are their m4 crossing tracks, the others'
         # lengths of their columns right of the array.
-        for name in mirror_bank_parameters.PROCESSES:
+        for name in MIRROR_BANK.processes:
             with self.subTest(pdk=name):
                 library = cell_pb2.Library.FromString(_Files.cells[name].read_bytes())
                 package = circuit_pb2.Package.FromString(
@@ -139,7 +141,7 @@ class BankLayoutTest(unittest.TestCase):
         # leave the tracks downward on both sides, as no half turn's
         # images do (README.md, "Layout").
         written = Counter(_STATEMENT.findall(_Files.diagram.read_text()))
-        for name in mirror_bank_parameters.PROCESSES:
+        for name in MIRROR_BANK.processes:
             with self.subTest(pdk=name):
                 found = _correspondences(_Files.expanded[name].read_text())
                 self.assertEqual(
@@ -154,7 +156,7 @@ class BankLayoutTest(unittest.TestCase):
     def test_refuses_other_than_four_reference_fingers(self) -> None:
         # The diagram's `require`, which its front end checks in the
         # variant before it declares any row.
-        for name in mirror_bank_parameters.PROCESSES:
+        for name in MIRROR_BANK.processes:
             with self.subTest(pdk=name):
                 p = params(name)
                 p.unit.fingers = 4
@@ -201,7 +203,7 @@ def main(argv: list[str]) -> None:
         diagram.Diagram(
             _Files.diagram,
             _runfile(args.descriptors),
-            tuple(mirror_bank_parameters.PROCESSES),
+            tuple(MIRROR_BANK.processes),
             _BLOCK,
         ),
         diagram.Programs(

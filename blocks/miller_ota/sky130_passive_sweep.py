@@ -21,10 +21,12 @@ from unittest.mock import patch
 
 from google.protobuf import text_format
 
-from blocks.miller_ota import miller_ota_parameters
+from ledare import block as block_lib
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 from ledare.sweep import sweep
+
+MILLER_OTA = block_lib.load("//blocks/miller_ota:miller_ota")
 
 
 def passive_corner(pdk: pdk_lib.Pdk, corner: str) -> pdk_lib.Pdk:
@@ -88,8 +90,8 @@ def main(argv: Sequence[str]) -> int:
     # The block's parameters and requirements on sky130A, as the sweep
     # takes them, from the block's parameters library, before the
     # arguments given, which may name others.
-    parameters = miller_ota_parameters.parameters_file("sky130A")
-    requirements = miller_ota_parameters.requirements_file("sky130A")
+    parameters = MILLER_OTA.parameters_file("sky130A")
+    requirements = MILLER_OTA.requirements_file("sky130A")
     remaining = [
         f"--parameters-file=sky130A={parameters}",
         f"--requirements-file=sky130A={requirements}",

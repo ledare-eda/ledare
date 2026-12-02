@@ -42,6 +42,7 @@ from google.protobuf import text_format
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
+from ledare import block as block_lib
 from ledare import units, units_pb2
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, connectivity
@@ -76,9 +77,10 @@ from ledare.parameters_pb2 import EdgePin, NoParameters, SingleCuts
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block, Generator, Netlist, ground, inp, out
-from ledare.tests.stick_block_test.drawn import drawn
 from ledare.tests.stick_block_test.drawn_pb2 import DrawnParameters
 from ledare.units import nm, um
+
+drawn = block_lib.load("//ledare/tests/stick_block_test:drawn").generator
 
 _BLOCK = diagrams.BLOCK
 _DRAWN = diagrams.DRAWN

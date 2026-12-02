@@ -654,10 +654,17 @@ class Generator(Generic[P]):
         # gives it, or the module that the build writes of a block's
         # schematic file ("blocks.inverter.inverter"), by which a
         # parent's children test tells the parent's own code from another
-        # block's (ledare/children.py); None for one made otherwise.
+        # block's (ledare/children.py); None for one made otherwise, as
+        # one of a block's generator file is (ledare/block.py).
         self.module = module
         self._build = build
         self._cache: dict[tuple[str, bytes, str], Block] = {}
+
+    @property
+    def reference(self) -> str:
+        """How a message names the generator: "module:name", or its name
+        alone where no module defines it."""
+        return f"{self.module}:{self.name}" if self.module else self.name
 
     def build_uncached(self, parameters: P, pdk: Pdk) -> Block:
         """Builds the block without the cache, e.g. to check determinism."""

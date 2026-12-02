@@ -7,18 +7,20 @@ from __future__ import annotations
 
 import unittest
 
-from blocks.ota import ota_parameters
-from blocks.ota.ota import ota
 from blocks.ota.ota_pb2 import OtaParameters
+from ledare import block as block_lib
 from ledare.circuit import circuit_pb2
 from ledare.circuit import intents as circuit_intents
 from ledare.pdk import pdk as pdk_lib
+
+OTA = block_lib.load("//blocks/ota:ota")
+ota = OTA.generator
 
 _Level = circuit_pb2.MatchGroup.Level
 
 
 def _params() -> OtaParameters:
-    return ota_parameters.parameters("gf180mcuD")
+    return OTA.parameters("gf180mcuD", OtaParameters)
 
 
 def _levels(p: OtaParameters) -> dict[tuple[str, ...], _Level]:

@@ -28,14 +28,16 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from blocks.folded_cascode import folded_cascode_parameters
-from blocks.folded_cascode.folded_cascode import folded_cascode
 from blocks.folded_cascode.folded_cascode_pb2 import FoldedCascodeParameters
+from ledare import block as block_lib
 from ledare.layout import cell_pb2
 from ledare.layout.cell import from_library
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
+
+FOLDED_CASCODE = block_lib.load("//blocks/folded_cascode:folded_cascode")
+folded_cascode = FOLDED_CASCODE.generator
 
 _PDK = "gf180mcuD"
 _BLOCK = "//blocks/folded_cascode:folded_cascode"
@@ -58,7 +60,7 @@ class _Files:
 
 
 def params() -> FoldedCascodeParameters:
-    return folded_cascode_parameters.parameters(_PDK)
+    return FOLDED_CASCODE.parameters(_PDK, FoldedCascodeParameters)
 
 
 class FoldedCascodeLayoutTest(unittest.TestCase):

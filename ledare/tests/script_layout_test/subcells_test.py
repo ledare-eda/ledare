@@ -48,6 +48,7 @@ from pathlib import Path
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
+from ledare import block as block_lib
 from ledare.layout import subcells, techniques
 from ledare.layout.cell import PartialSameMetalStatement
 from ledare.layout.drawers import diagram_drawer, script_drawer
@@ -60,9 +61,10 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Generator
-from ledare.tests.script_layout_test.cut_across import cut_across
-from ledare.tests.script_layout_test.drawn import drawn
 from ledare.tests.script_layout_test.drawn_pb2 import DrawnParameters
+
+cut_across = block_lib.load("//ledare/tests/script_layout_test:cut_across").generator
+drawn = block_lib.load("//ledare/tests/script_layout_test:drawn").generator
 
 _BLOCK = "//ledare/tests/script_layout_test:drawn"
 

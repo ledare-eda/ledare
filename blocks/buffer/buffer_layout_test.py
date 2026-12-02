@@ -33,10 +33,8 @@ from pathlib import Path
 import gdstk
 from python.runfiles import runfiles
 
-from blocks.buffer import buffer_parameters
-from blocks.buffer.buffer import buffer
 from blocks.buffer.buffer_pb2 import BufferParameters
-from blocks.inverter.inverter import inverter
+from ledare import block
 from ledare.layout import cell_pb2, child_cells, geometry
 from ledare.layout.cell import Cell, from_library
 from ledare.layout.drawers import diagram_drawer
@@ -44,6 +42,10 @@ from ledare.layout.errors import LayoutError
 from ledare.layout.fill.fill_cells import SUFFIX
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
+
+BUFFER = block.load("//blocks/buffer:buffer")
+buffer = BUFFER.generator
+inverter = block.load("//blocks/inverter:inverter").generator
 
 _BUFFER = "//blocks/buffer:buffer"
 _INVERTER = "//blocks/inverter:inverter"
@@ -85,7 +87,7 @@ def _params(pdk: str, k: float) -> BufferParameters:
     """The buffer's parameters, with the second stage k times as wide as
     the first, on a 10 nm grid, and otherwise its own: with a well tap
     between its rows on sky130A."""
-    p = buffer_parameters.parameters(pdk)
+    p = BUFFER.parameters(pdk, BufferParameters)
     p.second.wn.um = round(p.first.wn.um * k, 2)
     p.second.wp.um = round(p.first.wp.um * k, 2)
     return p

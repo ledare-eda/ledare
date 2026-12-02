@@ -142,12 +142,12 @@ check_arguments_test(
     name = "kicked_sweep_arguments_test",
     arguments = [
         "--block=//ledare/tests/transient_figures_test:kicked",
-        "--generator=ledare.tests.transient_figures_test.kicked:kicked",
+        ("--generator=" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_generator.binpb"),
         ("--spec=ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_data_spec.binpb"),
         ("--parameters-file=sky130A=" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_sky130A_parameters.binpb"),
         ("--requirements-file=sky130A=" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_sky130A_requirements.binpb"),
         ("--transient-figures=sky130A|" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_exceptions_extract/sky130A/transient_figures.binpb"),
-        ("--layout=stick:generator=ledare.tests.transient_figures_test.kicked:kicked;block=//ledare/tests/transient_figures_test:kicked;diagram=" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked.stk;descriptors=" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_parameters_descriptors.binpb;pdks=sky130A;declarations=" + LEDARE_REPOSITORY + "/ledare/layout/stick/expansion/stick_declarations;expand=" + LEDARE_REPOSITORY + "/ledare/layout/stick/expansion/stick_expand;pdk_descriptors=" + LEDARE_REPOSITORY + "/ledare/layout/stick/frontend/pdk_descriptors.binpb;draw=" + LEDARE_REPOSITORY + "/ledare/layout/draw/draw;subcell_depth=1"),
+        ("--layout=stick:generator=" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_generator.binpb;block=//ledare/tests/transient_figures_test:kicked;diagram=" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked.stk;descriptors=" + LEDARE_REPOSITORY + "/ledare/tests/transient_figures_test/kicked_parameters_descriptors.binpb;pdks=sky130A;declarations=" + LEDARE_REPOSITORY + "/ledare/layout/stick/expansion/stick_declarations;expand=" + LEDARE_REPOSITORY + "/ledare/layout/stick/expansion/stick_expand;pdk_descriptors=" + LEDARE_REPOSITORY + "/ledare/layout/stick/frontend/pdk_descriptors.binpb;draw=" + LEDARE_REPOSITORY + "/ledare/layout/draw/draw;subcell_depth=1"),
         "--magic=+http_archive+magic/magic",
         "--netgen=+http_archive+netgen/netgen",
         ("--klayout=" + LEDARE_REPOSITORY + "/third_party/klayout/strmrun"),
@@ -161,6 +161,7 @@ check_arguments_test(
         "--pool-check=voltages|ledare.signoff.voltages.voltages_program|",
     ],
     files = [
+        "--generator",
         "--klayout",
         "--magic",
         "--netgen",

@@ -58,7 +58,7 @@ py_test(
     ],
     python_version = PYTHON_VERSION,
     deps = [
-        ":sized_wide_parameters",
+        ":sized_wide_description",
         "//ledare:units",
         "//ledare/quantity",
         "//ledare/tests/variant_test:sized_py_pb2",
@@ -193,7 +193,7 @@ block_info_test(
         "electromigration=ledare/tests/variant_test/elsewhere/sized_wide_exceptions_extract/gf180mcuD/electromigration.binpb",
         "redundant_cuts=ledare/tests/variant_test/elsewhere/sized_wide_exceptions_extract/gf180mcuD/redundant_cuts.binpb",
     ]},
-    generator = "ledare.tests.variant_test.sized:sized",
+    generator = "ledare/tests/variant_test/sized_generator.binpb",
     guideline_files = {"gf180mcuD": "ledare/tests/variant_test/elsewhere/sized_wide_exceptions_extract/gf180mcuD/guidelines.binpb"},
     layout = "ledare/tests/variant_test/sized.stk",
     parameters_files = {"gf180mcuD": "ledare/tests/variant_test/elsewhere/sized_wide_gf180mcuD_parameters.binpb"},
@@ -335,8 +335,8 @@ layout_action_test(
 # that lists what marks it unfinished, and one without a spec, whose
 # `visibility` includes this package.
 _UNFINISHED = {
-    "unfinished": "//ledare/tests/known_failure_test:unfinished_parameters",
-    "unspecified": "//ledare/tests/variant_test:unspecified_parameters",
+    "unfinished": "//ledare/tests/known_failure_test:unfinished_description",
+    "unspecified": "//ledare/tests/variant_test:unspecified_description",
 }
 
 [
@@ -385,6 +385,20 @@ rendered_table_test(
     ],
     path = "ledare/tests/variant_test/elsewhere/sized_unfinished_signoff.md",
     table = ":sized_unfinished_signoff_table_launcher",
+)
+
+# A variant of another package's block has the block's generator, one
+# object in a process (ledare/block.py).
+py_test(
+    name = "generators_test",
+    size = "small",
+    srcs = ["generators_test.py"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":sized_wide_description",
+        "//ledare:block",
+        "//ledare/tests/variant_test:sized_description",
+    ],
 )
 
 license_check(name = "license_query")

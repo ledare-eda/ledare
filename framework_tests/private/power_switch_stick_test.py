@@ -45,9 +45,8 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from blocks.power_switch import power_switch_parameters
-from blocks.power_switch.power_switch import power_switch
 from blocks.power_switch.power_switch_pb2 import PowerSwitchParameters
+from ledare import block as block_lib
 from ledare.layout.cell import Cell
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.routing.graph import Graph
@@ -56,8 +55,11 @@ from ledare.layout.stick import diagram
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.pdk import pdk as pdks
 
+POWER_SWITCH = block_lib.load("//blocks/power_switch:power_switch")
+power_switch = POWER_SWITCH.generator
+
 _BLOCK = "//blocks/power_switch:power_switch"
-_PDKS = power_switch_parameters.PROCESSES
+_PDKS = POWER_SWITCH.processes
 
 
 def _runfile(rlocation: str) -> Path:
@@ -79,7 +81,7 @@ class _Files:
 
 
 def params(name: str) -> PowerSwitchParameters:
-    return power_switch_parameters.parameters(name)
+    return POWER_SWITCH.parameters(name, PowerSwitchParameters)
 
 
 def _without_wire_width(p: PowerSwitchParameters) -> PowerSwitchParameters:

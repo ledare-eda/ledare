@@ -208,7 +208,7 @@ parallel_py_test(
         ":ota",
         ":ota_low_offset",
         ":ota_low_offset_measurement_types",
-        ":ota_low_offset_parameters",
+        ":ota_low_offset_description",
         ":ota_py_pb2",
         # The gradients that the spec assumes, which it names (`--process`),
         # as the block's code doesn't carry them.
@@ -228,6 +228,7 @@ parallel_py_test(
         "//ledare/spec/dut",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
+        ":ota_description",
     ],
 )
 
@@ -238,7 +239,7 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         ":ota",
-        ":ota_parameters",
+        ":ota_description",
         ":ota_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",

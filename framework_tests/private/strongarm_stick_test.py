@@ -56,14 +56,16 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from blocks.strongarm import strongarm_parameters
-from blocks.strongarm.strongarm import strongarm
 from blocks.strongarm.strongarm_pb2 import StrongArmParameters
+from ledare import block as block_lib
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.routing.lowering.metric import ConstraintError
 from ledare.layout.stick import diagram
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
+
+STRONGARM = block_lib.load("//blocks/strongarm:strongarm")
+strongarm = STRONGARM.generator
 
 _BLOCK = "//blocks/strongarm:strongarm"
 _VARIANTS = ("strongarm", "strongarm_four_tracks")
@@ -116,9 +118,7 @@ def _layout(text: str | None = None) -> diagram_drawer.DiagramLayout:
         path.write_text(text)
     return diagram_drawer.DiagramLayout(
         strongarm,
-        diagram.Diagram(
-            path, _Files.descriptors, tuple(strongarm_parameters.PROCESSES), _BLOCK
-        ),
+        diagram.Diagram(path, _Files.descriptors, tuple(STRONGARM.processes), _BLOCK),
         _Files.programs,
     )
 
@@ -155,7 +155,7 @@ class StrongArmRowsTest(unittest.TestCase):
         # The rows' fingers as the parameters size them, a pin of each
         # port, and the routing lowered from the expansion: the native
         # placement draws none of the routing's layers.
-        for pdk in strongarm_parameters.PROCESSES:
+        for pdk in STRONGARM.processes:
             with self.subTest(pdk=pdk):
                 layout = _drawn("strongarm", pdk)
                 native = layout.rows
@@ -184,7 +184,7 @@ class StrongArmRowsTest(unittest.TestCase):
         # end refuses `clear(pair)` at their places, on either PDK, as the
         # diagram is one text, before any row is declared.
         kept_clear = _changed(_STATEMENTS, _STATEMENTS + "        clear(pair),\n")
-        for pdk in strongarm_parameters.PROCESSES:
+        for pdk in STRONGARM.processes:
             with self.subTest(pdk=pdk):
                 with self.assertRaises(diagram.DiagramError) as raised:
                     _layout(kept_clear).draw(params("strongarm", pdk), pdks.load(pdk))
@@ -208,7 +208,7 @@ class StrongArmClockTest(unittest.TestCase):
         # picture's did.
         spaced = _changed(_STATEMENTS, _STATEMENTS + _CLOCK_FROM_OUTPUTS)
         widened = {"gf180mcuD": None, "sky130A": None}
-        for pdk in strongarm_parameters.PROCESSES:
+        for pdk in STRONGARM.processes:
             with self.subTest(pdk=pdk):
                 layout = _layout(spaced).draw(params("strongarm", pdk), pdks.load(pdk))
                 without, with_ = _gaps(_drawn("strongarm", pdk)), _gaps(layout)
@@ -238,7 +238,7 @@ class StrongArmGapsTest(unittest.TestCase):
         # the derived ones).
         bands = ("vdd", "pmos", "latch", "vss2", "pair", "tail", "vss")
         found = {}
-        for pdk in strongarm_parameters.PROCESSES:
+        for pdk in STRONGARM.processes:
             with self.subTest(pdk=pdk):
                 text = _text()
                 # The diagram pins vss2 to the pair at 0 on gf180mcuD; the
@@ -283,7 +283,7 @@ class FourTracksTest(unittest.TestCase):
         # the other output's step, by a `mirror_x` of its track alone that
         # leaves the steps unpaired (_CROSSING_GAPS).
         found = {}
-        for pdk_name in strongarm_parameters.PROCESSES:
+        for pdk_name in STRONGARM.processes:
             with self.subTest(pdk=pdk_name):
                 space = Tech(pdks.load(pdk_name)).drawn_space("m2")
                 shapes = _drawn("strongarm_four_tracks", pdk_name).cell.shapes

@@ -51,12 +51,14 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from blocks.mirror_bank import mirror_bank_parameters
-from blocks.mirror_bank.mirror_bank import mirror_bank
 from blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParameters
+from ledare import block as block_lib
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
+
+MIRROR_BANK = block_lib.load("//blocks/mirror_bank:mirror_bank")
+mirror_bank = MIRROR_BANK.generator
 
 _BLOCK = "//blocks/mirror_bank:mirror_bank"
 
@@ -80,7 +82,7 @@ class _Files:
 
 
 def params(name: str) -> MirrorBankParameters:
-    return mirror_bank_parameters.parameters(name)
+    return MIRROR_BANK.parameters(name, MirrorBankParameters)
 
 
 def _text() -> str:
@@ -105,9 +107,7 @@ def _layout(text: str | None = None) -> diagram_drawer.DiagramLayout:
         path.write_text(text)
     return diagram_drawer.DiagramLayout(
         mirror_bank,
-        diagram.Diagram(
-            path, _Files.descriptors, tuple(mirror_bank_parameters.PROCESSES), _BLOCK
-        ),
+        diagram.Diagram(path, _Files.descriptors, tuple(MIRROR_BANK.processes), _BLOCK),
         _Files.programs,
     )
 
@@ -140,7 +140,7 @@ class BankRowsTest(unittest.TestCase):
         # Native rows with a dummy at each end, tied where the rows end on
         # vss, and the routing lowered from the expansion: the native
         # placement draws none of the routing's layers.
-        for name in mirror_bank_parameters.PROCESSES:
+        for name in MIRROR_BANK.processes:
             with self.subTest(pdk=name):
                 layout = _drawn(name)
                 native = layout.rows
@@ -269,7 +269,7 @@ class BankNamesTest(unittest.TestCase):
         # the same cell.
         relabelled = _relabelled(_text())
         self.assertNotEqual(relabelled, _text())
-        for name in mirror_bank_parameters.PROCESSES:
+        for name in MIRROR_BANK.processes:
             with self.subTest(pdk=name):
                 layout = _layout(relabelled).draw(params(name), pdks.load(name))
                 self.assertEqual(

@@ -22,10 +22,11 @@ from dataclasses import replace
 
 from python.runfiles import runfiles
 
-from blocks.strongarm import bench_calls, strongarm_parameters
+from blocks.strongarm import bench_calls
 from blocks.strongarm.measurements.decision_threshold import DecisionThreshold
 from blocks.strongarm.measurements.decision_threshold_pb2 import DecisionThresholdResult
-from blocks.strongarm.strongarm import strongarm
+from blocks.strongarm.strongarm_pb2 import StrongArmParameters
+from ledare import block as block_lib
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.parallel import map_conditions
@@ -50,7 +51,10 @@ from ledare.spec.measurements.library.regeneration_offset_pb2 import (
 from ledare.spec.spec import CURRENT_FACTOR_GRADIENT, THRESHOLD_GRADIENT
 from third_party.python import sharded_unittest
 
-_PDKS = strongarm_parameters.PROCESSES
+STRONGARM = block_lib.load("//blocks/strongarm:strongarm")
+strongarm = STRONGARM.generator
+
+_PDKS = STRONGARM.processes
 
 
 def _cells(pdk_name: str) -> cell_pb2.Library:
@@ -122,7 +126,7 @@ class _Comparator:
 
     def __init__(self, pdk_name: str, gate_source: float | None = None) -> None:
         self.pdk = pdk_lib.load(pdk_name)
-        params = strongarm_parameters.parameters(pdk_name)
+        params = STRONGARM.parameters(pdk_name, StrongArmParameters)
         block = strongarm(params, self.pdk)
         if gate_source is None:
             self.block = bench_calls.under_test(

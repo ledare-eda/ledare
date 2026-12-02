@@ -17,9 +17,14 @@ import math
 import sys
 import unittest
 
-from blocks.buffer import buffer_parameters, inverter_x3_parameters
-from blocks.inverter import inverter_parameters
+from blocks.buffer.buffer_pb2 import BufferRequirements
+from blocks.inverter.inverter_pb2 import InverterRequirements
+from ledare import block
 from ledare.quantity.quantity import Quantity, value_in
+
+BUFFER = block.load("//blocks/buffer:buffer")
+INVERTER_X3 = block.load("//blocks/buffer:inverter_x3")
+INVERTER = block.load("//blocks/inverter:inverter")
 
 # The SAR ADC's comparator clock period on each process, from the test's
 # arguments.
@@ -28,15 +33,15 @@ _CLOCK: dict[str, Quantity] = {}
 
 class RateTest(unittest.TestCase):
     def test_each_rate_is_the_comparator_clock(self) -> None:
-        self.assertEqual(sorted(_CLOCK), sorted(inverter_parameters.PROCESSES))
+        self.assertEqual(sorted(_CLOCK), sorted(INVERTER.processes))
         for pdk, clock in _CLOCK.items():
             period = value_in(clock, "s")
             for target, requirements in (
-                ("//blocks/inverter", inverter_parameters.requirements(pdk)),
-                ("//blocks/buffer", buffer_parameters.requirements(pdk)),
+                ("//blocks/inverter", INVERTER.requirements(pdk, InverterRequirements)),
+                ("//blocks/buffer", BUFFER.requirements(pdk, BufferRequirements)),
                 (
                     "//blocks/buffer:inverter_x3",
-                    inverter_x3_parameters.requirements(pdk),
+                    INVERTER_X3.requirements(pdk, InverterRequirements),
                 ),
             ):
                 with self.subTest(target=target, pdk=pdk):

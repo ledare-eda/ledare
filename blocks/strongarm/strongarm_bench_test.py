@@ -15,18 +15,22 @@ from __future__ import annotations
 
 import unittest
 
-from blocks.strongarm import bench_calls, strongarm_parameters
+from blocks.strongarm import bench_calls
 from blocks.strongarm.measurements.decision_threshold import DecisionThreshold
 from blocks.strongarm.measurements.decision_threshold_pb2 import (
     DecisionThresholdParameters,
 )
-from blocks.strongarm.strongarm import strongarm
+from blocks.strongarm.strongarm_pb2 import StrongArmParameters, StrongArmRequirements
+from ledare import block as block_lib
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.spec import data_run, data_spec
 from ledare.spec.conditions import Condition
 from ledare.spec.measurements import program
 from ledare.spec.measurements.framework.compile_rust import compile_responses
+
+STRONGARM = block_lib.load("//blocks/strongarm:strongarm")
+strongarm = STRONGARM.generator
 
 
 class ClkbTest(unittest.TestCase):
@@ -38,10 +42,10 @@ class ClkbTest(unittest.TestCase):
 
     def test_clkb_s_edges_are_as_late_as_the_requirements_say(self) -> None:
         found = data_spec.found_of(bench_calls.SPEC)
-        for name in strongarm_parameters.PROCESSES:
+        for name in STRONGARM.processes:
             pdk = pdk_lib.load(name)
-            params = strongarm_parameters.parameters(name)
-            required = strongarm_parameters.requirements(name)
+            params = STRONGARM.parameters(name, StrongArmParameters)
+            required = STRONGARM.requirements(name, StrongArmRequirements)
             block = bench_calls.under_test(params, pdk, strongarm(params, pdk))
             condition = Condition(pdk, values=(("common_mode", 0.5, "1"),))
             late = value_in(required.clkb_delay_period_fraction, "1") * value_in(
@@ -94,8 +98,10 @@ class ThresholdStepTest(unittest.TestCase):
         at a 1600th by Gear's integration, as the characterization may."""
         found = data_spec.found_of(bench_calls.SPEC)
         pdk = pdk_lib.load("gf180mcuD")
-        params = strongarm_parameters.parameters(pdk.name)
-        period = value_in(strongarm_parameters.requirements(pdk.name).clock_period, "s")
+        params = STRONGARM.parameters(pdk.name, StrongArmParameters)
+        period = value_in(
+            STRONGARM.requirements(pdk.name, StrongArmRequirements).clock_period, "s"
+        )
         block = bench_calls.under_test(params, pdk, strongarm(params, pdk))
         requests = bench_calls.call(
             found,

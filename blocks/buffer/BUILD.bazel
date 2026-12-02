@@ -268,9 +268,10 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         ":buffer",
-        ":buffer_parameters",
+        ":buffer_description",
         ":buffer_py_pb2",
         "//blocks/inverter",
+        "//blocks/inverter:inverter_description",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:child_cells",
@@ -323,9 +324,9 @@ py_test(
     ],
     python_version = PYTHON_VERSION,
     deps = [
-        ":buffer_parameters",
-        ":inverter_x3_parameters",
-        "//blocks/inverter:inverter_parameters",
+        ":buffer_description",
+        ":inverter_x3_description",
+        "//blocks/inverter:inverter_description",
         "//ledare/quantity",
     ],
 )

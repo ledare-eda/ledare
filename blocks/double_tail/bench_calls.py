@@ -28,9 +28,11 @@ from typing import cast
 
 from google.protobuf.message import Message
 
-from blocks.double_tail import double_tail_parameters
-from blocks.double_tail.double_tail import double_tail
-from blocks.double_tail.double_tail_pb2 import DoubleTailParameters
+from blocks.double_tail.double_tail_pb2 import (
+    DoubleTailParameters,
+    DoubleTailRequirements,
+)
+from ledare import block as block_lib
 from ledare.layout.cell import Cell
 from ledare.pdk import mismatch_estimates
 from ledare.pdk import pdk as pdk_lib
@@ -46,6 +48,9 @@ from ledare.spec.dut import dut_pb2
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.framework.decode import fixture_view, packed_bound_probes
 from ledare.spec.measurements.framework.protocol import condition_proto
+
+DOUBLE_TAIL = block_lib.load("//blocks/double_tail:double_tail")
+double_tail = DOUBLE_TAIL.generator
 
 # The comparator's spec of data, by its path in the runfiles, which a test
 # reads; a script is given it (`--spec`).
@@ -76,7 +81,7 @@ def under_test(
         reference="blocks.double_tail.double_tail:double_tail",
         generator=cast(Generator[Message], double_tail),
         parameters=params,
-        requirements=double_tail_parameters.requirements(pdk.name),
+        requirements=DOUBLE_TAIL.requirements(pdk.name, DoubleTailRequirements),
         pdk=pdk,
         schematic=double_tail(params, pdk),
         dut=dut,

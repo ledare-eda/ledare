@@ -20,7 +20,12 @@ proto_library(
 
 py_proto_library(
     name = "required_py_pb2",
-    visibility = ["//ledare:__pkg__"],
+    # For Ledare's proto names test, and for the tests of variant_test's
+    # variant of the block, which read its requirements' message.
+    visibility = [
+        "//ledare:__pkg__",
+        "//ledare/tests/variant_test:__pkg__",
+    ],
     deps = [":required_proto"],
 )
 

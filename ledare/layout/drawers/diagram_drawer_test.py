@@ -39,6 +39,7 @@ from typing import Any
 
 from python.runfiles import runfiles
 
+from ledare import block as block_lib
 from ledare.layout import cell_pb2
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.draw_failure_pb2 import DrawFailure
@@ -53,15 +54,8 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
 from ledare.runfiles import own_path
 from ledare.schematic.schematic import Generator
-from ledare.tests.stick_block_test.drawn import drawn
 from ledare.tests.stick_block_test.drawn_pb2 import DrawnParameters
 from ledare.units import nm
-
-# The block's label, and its parameters, as stick/'s drawer_fixtures give
-# them: the stick block test's `drawn`, taken by its schematic alone, which
-# carries no target of draw/ (`drawn_schematic_alone`).
-_BLOCK = "//ledare/tests/stick_block_test:drawn"
-_DRAWN = DrawnParameters(w=nm(560), l=nm(280))
 
 
 def _runfile(rlocation: str) -> Path:
@@ -70,6 +64,19 @@ def _runfile(rlocation: str) -> Path:
     if located is None or not Path(located).exists():
         raise FileNotFoundError(f"{rlocation} is not in the runfiles")
     return Path(located)
+
+
+# The block's label, its generator file and its parameters, as stick/'s
+# drawer_fixtures give them: the stick block test's `drawn`, taken by its
+# schematic alone and its generator file alone, which carry no target of
+# draw/ (`drawn_schematic_alone`, `drawn_generator_alone`), whose generator
+# is the block's.
+_BLOCK = "//ledare/tests/stick_block_test:drawn"
+_GENERATOR = _runfile(
+    own_path("ledare/tests/stick_block_test/drawn_generator_alone.binpb")
+)
+drawn = block_lib.load_generator(_GENERATOR)
+_DRAWN = DrawnParameters(w=nm(560), l=nm(280))
 
 
 class _Files:
@@ -428,7 +435,7 @@ class ChildrenGivenTest(unittest.TestCase):
 class ReferenceTest(unittest.TestCase):
     def test_a_reference_reads_as_the_build_writes_it(self) -> None:
         reference = (
-            "stick:generator=ledare.tests.stick_block_test.drawn:drawn;"
+            f"stick:generator={_GENERATOR};"
             "block=//ledare/tests/stick_block_test:drawn;diagram=d.stk;"
             "descriptors=p.binpb;pdks=gf180mcuD,sky130A;declarations=decl;"
             "expand=exp;pdk_descriptors=pdk.binpb;draw=drw;subcell_depth=1"
@@ -458,7 +465,7 @@ class ReferenceTest(unittest.TestCase):
     def test_a_reference_that_lacks_a_field_fails(self) -> None:
         with self.assertRaisesRegex(ValueError, "lacks descriptors, pdks"):
             diagram_drawer.DiagramLayout.of(
-                "stick:generator=ledare.tests.stick_block_test.drawn:drawn;block=b;"
+                f"stick:generator={_GENERATOR};block=b;"
                 "diagram=d;declarations=a;expand=b;pdk_descriptors=c"
             )
         with self.assertRaisesRegex(ValueError, "'colour=red' is no field of it"):

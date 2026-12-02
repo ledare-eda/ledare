@@ -1,0 +1,79 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// What the build writes of a block for the Python that runs its schematic's
+// generator (docs/proposals/symbolic_block_macros.md, "The block's
+// description"): its generator file, which the framework's programs and the
+// drawers read, and its description, which tests and tools read. Both are
+// binary, read by ledare/block.py alone.
+
+syntax = "proto3";
+
+package ledare;
+
+// A block's schematic generator, `<name>_generator.binpb`, which the
+// block's rule writes (`_block` in ledare/ledare.bzl) and a variant takes
+// from its block: what ledare/block.py makes a `ScriptGenerator` of. It
+// names no file, so a program that reads it needs neither the schematic
+// file nor the descriptor set of the block's protos.
+message SchematicGenerator {
+  // The package of the block whose rule wrote it, as its label writes it:
+  // "//blocks/ota", or "@@<repository>//<package>" in another repository.
+  string package = 1;
+  // The schematic file's path from its repository's root, as the file's
+  // places name it: "blocks/ota/ota.schi", a drawn schematic, or
+  // "blocks/cdac/cdac.schi.star", a script.
+  string script = 2;
+  // The schematic file's text.
+  string text = 3;
+  // The Python module and class of the parameters message, protoc's
+  // module of the file that defines it and the message's name:
+  // "blocks.ota.ota_pb2" and "OtaParameters".
+  string parameters_module = 4;
+  string parameters_class = 5;
+
+  // A child's generator, by the field of the parameters that it fills in.
+  message Child {
+    string field = 1;
+    SchematicGenerator generator = 2;
+  }
+
+  // The children's generators, whole, sorted by field.
+  repeated Child children = 6;
+  // The paths in the runfiles of the file's front end's program,
+  // `schi_declarations` or `script_declarations`, and of the finish's,
+  // `script_circuit`, which the generator runs.
+  string host = 7;
+  string finish = 8;
+}
+
+// A block's or a variant's description, `<name>_description.binpb`, for
+// tests and tools, which ledare/block.py reads (`load`): its generator file
+// and its built parameters and requirements on each process, as every
+// target of it uses them, each by its path in the runfiles.
+message BlockDescription {
+  // The target's label, "//blocks/ota:ota_low_offset".
+  string block = 1;
+  // Its generator file's path in the runfiles, a variant's its block's.
+  string generator = 2;
+  // The full names of the parameters' message and of the requirements',
+  // which a caller's class must be; the latter empty for a block without
+  // a spec, which has no requirements.
+  string parameters_message = 3;
+  string requirements_message = 4;
+
+  // The built files on a process.
+  message Process {
+    // The process, "sky130A".
+    string name = 1;
+    // The paths in the runfiles of the parameters and of the
+    // requirements there, `<name>_<pdk>_parameters.binpb` and
+    // `<name>_<pdk>_requirements.binpb`; the latter empty for a block
+    // without a spec.
+    string parameters = 2;
+    string requirements = 3;
+  }
+
+  // Its processes, in the target's order.
+  repeated Process processes = 5;
+}

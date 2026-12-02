@@ -12,8 +12,11 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare.tests.passives_fixture import built_files, two_diodes_parameters
+from ledare import block
+from ledare.tests.passives_fixture import built_files
 from ledare.tests.passives_fixture.passives_fixture_pb2 import TwoDiodesParameters
+
+TWO_DIODES = block.load("//ledare/tests/passives_fixture:two_diodes")
 
 
 def runfile(rlocation: str) -> Path:
@@ -34,4 +37,4 @@ def extracted(pdk: str) -> Path:
 def parameters(pdk: str) -> TwoDiodesParameters:
     """`two_diodes`' built parameters on `pdk`: its diodes' sizes, filled
     in from their target."""
-    return two_diodes_parameters.parameters(pdk)
+    return TWO_DIODES.parameters(pdk, TwoDiodesParameters)

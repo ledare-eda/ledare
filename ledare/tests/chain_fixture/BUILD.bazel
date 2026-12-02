@@ -195,8 +195,8 @@ py_library(
     visibility = ["//ledare:__subpackages__"],
     deps = [
         ":chain",
+        ":chain_description",
         ":chain_fixture_py_pb2",
-        ":chain_parameters",
         ":stage",
         "//ledare/layout:child_cells",
         "//ledare/layout/drawers:diagram_drawer",
@@ -213,6 +213,7 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         ":chain",
+        ":chain_description",
         ":testing",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",

@@ -41,9 +41,8 @@ from typing import cast
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
-from blocks.ota import ota_low_offset_parameters
-from blocks.ota.ota import ota
-from blocks.ota.ota_pb2 import OtaParameters
+from blocks.ota.ota_pb2 import OtaLowOffsetRequirements, OtaParameters
+from ledare import block as block_lib
 from ledare.layout import cell_pb2, places
 from ledare.layout.cell import from_library
 from ledare.pdk import pdk as pdk_lib
@@ -53,6 +52,9 @@ from ledare.sim.gradient import Place, Places
 from ledare.spec import data_run, data_spec, spec_report_pb2
 from ledare.spec.dut import block as dut_block
 from ledare.spec.dut import dut as dut_lib
+
+OTA_LOW_OFFSET = block_lib.load("//blocks/ota:ota_low_offset")
+ota = block_lib.load("//blocks/ota:ota").generator
 
 # The low-offset OTA's spec of data, by its path in the runfiles.
 _SPEC = own_path("blocks/ota/ota_low_offset_data_spec.binpb")
@@ -90,7 +92,7 @@ _SIDES = {
 
 def _params(pdk: str) -> OtaParameters:
     """The low-offset OTA's parameters."""
-    return ota_low_offset_parameters.parameters(pdk)
+    return OTA_LOW_OFFSET.parameters(pdk, OtaParameters)
 
 
 def _cells(pdk_name: str) -> cell_pb2.Library:
@@ -142,7 +144,7 @@ def _figures(
         reference="blocks.ota.ota:ota",
         generator=cast(Generator[Message], ota),
         parameters=params,
-        requirements=ota_low_offset_parameters.requirements(pdk_name),
+        requirements=OTA_LOW_OFFSET.requirements(pdk_name, OtaLowOffsetRequirements),
         pdk=pdk,
         schematic=schematic,
         dut=_plain(schematic, pdk) if plain else schematic,
@@ -193,7 +195,7 @@ def _centroids(pdk_name: str) -> dict[str, tuple[float, float]]:
 
 class GradientTest(unittest.TestCase):
     def test_the_quads_cancel_what_the_plain_pair_takes(self) -> None:
-        for pdk in ota_low_offset_parameters.PROCESSES:
+        for pdk in OTA_LOW_OFFSET.processes:
             centroids = _centroids(pdk)
             for a, b in (("M1", "M2"), ("M3", "M4")):
                 with self.subTest(pdk=pdk, members=(a, b)):

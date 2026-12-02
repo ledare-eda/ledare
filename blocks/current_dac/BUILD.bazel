@@ -77,7 +77,7 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         ":current_dac",
-        ":current_dac_parameters",
+        ":current_dac_description",
         ":current_dac_py_pb2",
         "//ledare:runfiles",
         "//ledare/circuit:circuit_py_pb2",
@@ -108,8 +108,8 @@ py_library(
     data = [":current_dac_data_spec"],
     deps = [
         ":current_dac",
+        ":current_dac_description",
         ":current_dac_measurement_types",
-        ":current_dac_parameters",
         ":current_dac_py_pb2",
         "//blocks:process",
         "//ledare:runfiles",
@@ -147,7 +147,7 @@ py_test(
         ":code_transition_library",
         ":code_transition_py_pb2",
         ":current_dac",
-        ":current_dac_parameters",
+        ":current_dac_description",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         # Ledare's estimates of a mismatch that the PDKs' models don't
@@ -284,7 +284,7 @@ py_binary(
         ":code_transition_library",
         ":code_transition_py_pb2",
         ":current_dac",
-        ":current_dac_parameters",
+        ":current_dac_description",
         ":current_dac_py_pb2",
         "//ledare:parameters",
         "//ledare/circuit:external_spice",

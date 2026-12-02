@@ -110,7 +110,7 @@ _SCRIPTED_CIRCUITS = {"scripted": [
 block_info_test(
     name = "scripted_block_info_test",
     block = "//ledare/tests/script_block_test:scripted",
-    generator = "ledare.tests.script_block_test.scripted:scripted",
+    generator = "ledare/tests/script_block_test/scripted_generator.binpb",
     parameters_files = {pdk: "ledare/tests/script_block_test/scripted_%s_parameters.binpb" % pdk for pdk in _PDKS},
     parameters_type = "ledare.tests.script_block_test.ScriptedParameters",
     processes = _PDKS,
@@ -131,7 +131,7 @@ block_info_test(
     block = "//ledare/tests/script_block_test:placing",
     children = {"scripted": "//ledare/tests/script_block_test:scripted"},
     children_circuits = _SCRIPTED_CIRCUITS,
-    generator = "ledare.tests.script_block_test.placing:placing",
+    generator = "ledare/tests/script_block_test/placing_generator.binpb",
     parameters_files = {pdk: "ledare/tests/script_block_test/placing_%s_parameters.binpb" % pdk for pdk in _PDKS},
     parameters_type = "ledare.tests.script_block_test.PlacingParameters",
     processes = _PDKS,
@@ -153,7 +153,7 @@ block_info_test(
     block = "//ledare/tests/script_block_test:placing_three",
     children = {"scripted": "//ledare/tests/script_block_test:scripted"},
     children_circuits = _SCRIPTED_CIRCUITS,
-    generator = "ledare.tests.script_block_test.placing:placing",
+    generator = "ledare/tests/script_block_test/placing_generator.binpb",
     parameters_files = {pdk: "ledare/tests/script_block_test/placing_three_%s_parameters.binpb" % pdk for pdk in _PDKS},
     parameters_type = "ledare.tests.script_block_test.PlacingParameters",
     processes = _PDKS,
@@ -230,24 +230,22 @@ py_test(
 )
 
 # The variant's circuit, which its actions wrote from the block's script at
-# its parameters, is the one that the generated module builds there, as the
-# block's own test holds the block's.
+# its parameters, is the one that the block's generator builds there, both
+# read through the variant's description, as the block's own test holds the
+# block's.
 py_test(
     name = "scripted_long_circuit_test",
     size = "small",
-    args = [
-        "--generator=ledare.tests.script_block_test.scripted:scripted",
-        "--parameters=ledare.tests.script_block_test.scripted_long_parameters",
-    ] + [
+    args = ["--block=//ledare/tests/script_block_test:scripted_long"] + [
         "--circuit=%s=$(rlocationpath :scripted_long_%s_schematic_circuit.binpb)" % (pdk, pdk)
         for pdk in _PDKS
     ],
     data = [":scripted_long_%s_schematic_circuit.binpb" % pdk for pdk in _PDKS],
-    main_module = "ledare.schematic.procedural.generated_module_circuits",
+    main_module = "ledare.schematic.procedural.generator_circuits",
     python_version = PYTHON_VERSION,
     deps = [
-        ":scripted_long_parameters",
-        "//ledare/schematic/procedural:generated_module_circuits",
+        ":scripted_long_description",
+        "//ledare/schematic/procedural:generator_circuits",
     ] + ["//ledare/pdk:%s_descriptor" % pdk for pdk in _PDKS],
 )
 

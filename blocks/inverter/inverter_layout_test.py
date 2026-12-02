@@ -26,12 +26,15 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from blocks.inverter import inverter_parameters
-from blocks.inverter.inverter import inverter
+from blocks.inverter.inverter_pb2 import InverterParameters
+from ledare import block
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff import measuring, report_pb2
+
+INVERTER = block.load("//blocks/inverter:inverter")
+inverter = INVERTER.generator
 
 _BLOCK = "//blocks/inverter:inverter"
 
@@ -76,10 +79,10 @@ class WellTapTest(unittest.TestCase):
         # PMOS's one tap row holds it furthest from a tap: with the well tap,
         # nearer its taps on each PDK; without it, further on gf180mcuD, and
         # on sky130A 6.575 um away, beyond its 6 um, which the rows refuse.
-        for name in inverter_parameters.PROCESSES:
+        for name in INVERTER.processes:
             with self.subTest(name):
                 pdk = pdk_lib.load(name)
-                p = inverter_parameters.parameters(name)
+                p = INVERTER.parameters(name, InverterParameters)
                 p.wn.um, p.wp.um = _X3_WIDTHS[name]
                 worst: dict[bool, float] = {}
                 for well in (True, False):
@@ -117,7 +120,7 @@ def main(argv: list[str]) -> None:
         diagram.Diagram(
             _runfile(args.diagram),
             _runfile(args.descriptors),
-            inverter_parameters.PROCESSES,
+            INVERTER.processes,
             _BLOCK,
         ),
         diagram.Programs(

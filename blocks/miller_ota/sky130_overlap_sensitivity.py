@@ -24,13 +24,12 @@ from unittest.mock import patch
 from google.protobuf import text_format
 from google.protobuf.message import Message
 
-from blocks.miller_ota import miller_ota_parameters
-from blocks.miller_ota.miller_ota import miller_ota
 from blocks.miller_ota.miller_ota_pb2 import (
     MillerOtaParameters,
     MillerOtaRequirements,
 )
 from blocks.miller_ota.sky130_passive_sweep import passive_corner
+from ledare import block as block_lib
 from ledare import parameters
 from ledare.circuit import circuit_pb2, external_spice
 from ledare.circuit.external_spice import Card, Spice
@@ -42,6 +41,9 @@ from ledare.spec import data_run, data_spec, spec_report_pb2
 from ledare.spec.dut import dut as dut_lib
 from ledare.spec.dut import dut_pb2
 from ledare.sweep import sweep_pb2
+
+MILLER_OTA = block_lib.load("//blocks/miller_ota:miller_ota")
+miller_ota = MILLER_OTA.generator
 
 
 def _net(node: str, name: str) -> bool:
@@ -208,7 +210,7 @@ def main(argv: Sequence[str]) -> int:
     output = (working / args.out).resolve()
     pdk = pdk_lib.load("sky130A")
     if args.requirements_file is None:
-        requirements = miller_ota_parameters.requirements(pdk.name)
+        requirements = MILLER_OTA.requirements(pdk.name, MillerOtaRequirements)
     elif not args.requirements_file.is_absolute():
         parser.error("--requirements-file must be absolute")
     else:

@@ -23,6 +23,7 @@ from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any, cast
 
+from ledare import block as block_lib
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, placed_rows_testing, rows_check_test
 from ledare.layout import fingers as fingers_lib
@@ -45,7 +46,8 @@ from ledare.schematic.schematic import (
 )
 from ledare.schematic.testing import fragment
 from ledare.tests.chain_fixture import testing as shared_chain
-from ledare.tests.chain_fixture.chain import chain
+
+chain = block_lib.load("//ledare/tests/chain_fixture:chain").generator
 
 _TESTDATA = Path(__file__).parent / "testdata"
 _CASES_DESCRIPTORS = own_path("ledare/layout/stick/cases/cases_descriptors.binpb")

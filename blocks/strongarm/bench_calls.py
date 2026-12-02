@@ -29,9 +29,8 @@ from typing import cast
 
 from google.protobuf.message import Message
 
-from blocks.strongarm import strongarm_parameters
-from blocks.strongarm.strongarm import strongarm
-from blocks.strongarm.strongarm_pb2 import StrongArmParameters
+from blocks.strongarm.strongarm_pb2 import StrongArmParameters, StrongArmRequirements
+from ledare import block as block_lib
 from ledare.layout.cell import Cell
 from ledare.pdk import mismatch_estimates
 from ledare.pdk import pdk as pdk_lib
@@ -46,6 +45,9 @@ from ledare.spec.dut import dut as dut_lib
 from ledare.spec.dut import dut_pb2
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.framework.protocol import condition_proto
+
+STRONGARM = block_lib.load("//blocks/strongarm:strongarm")
+strongarm = STRONGARM.generator
 
 # The comparator's spec of data, by its path in the runfiles, which a test
 # reads; a script is given it (`--spec`).
@@ -74,7 +76,7 @@ def under_test(
         reference="blocks.strongarm.strongarm:strongarm",
         generator=cast(Generator[Message], strongarm),
         parameters=params,
-        requirements=strongarm_parameters.requirements(pdk.name),
+        requirements=STRONGARM.requirements(pdk.name, StrongArmRequirements),
         pdk=pdk,
         schematic=strongarm(params, pdk),
         dut=dut,

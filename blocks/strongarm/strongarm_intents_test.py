@@ -7,20 +7,22 @@ from __future__ import annotations
 
 import unittest
 
-from blocks.strongarm import strongarm_parameters
-from blocks.strongarm.strongarm import strongarm
 from blocks.strongarm.strongarm_pb2 import StrongArmParameters
+from ledare import block as block_lib
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff.symmetry import symmetry_program
 
+STRONGARM = block_lib.load("//blocks/strongarm:strongarm")
+strongarm = STRONGARM.generator
+
 
 def _params(pdk: str) -> StrongArmParameters:
-    return strongarm_parameters.parameters(pdk)
+    return STRONGARM.parameters(pdk, StrongArmParameters)
 
 
 class ElectricalContractTest(unittest.TestCase):
     def test_only_named_output_loads_are_exempt(self) -> None:
-        for name in strongarm_parameters.PROCESSES:
+        for name in STRONGARM.processes:
             pdk = pdk_lib.load(name)
             block = strongarm(_params(name), pdk)
             ports = " ".join(port.name for port in block.module.ports)

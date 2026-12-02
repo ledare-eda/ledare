@@ -402,6 +402,149 @@ def script_circuit_actions(ctx, info, pdk, parameters, pdk_descriptor, front_end
         symbol = symbol,
     )
 
+def generator_package(label):
+    """The package of `label` as a generator file states it.
+
+    It is part of a generator's identity (ledare/block.py, `identity`), by
+    which two blocks of one schematic file share a generator only where
+    their packages are one: "//blocks/ota", or "@@<repository>//<package>"
+    in another repository.
+
+    Args:
+      label: The Label of the target whose rule writes the file.
+
+    Returns:
+      The package's text.
+    """
+    if label.repo_name:
+        return "@@%s//%s" % (label.repo_name, label.package)
+    return "//" + label.package
+
+def generator_file_action(ctx, out, script, descriptors, parameters_type, children, front_end, finish, writer):
+    """The action that writes a generator file, `out`.
+
+    A binary `ledare.SchematicGenerator` (ledare/block.proto), written by
+    ledare/schematic/procedural/generator_file.py: the schematic file's
+    text, its parameters' module and class, which the writer finds in the
+    descriptor set, each child's generator, whole, read from its generator
+    file, the package of `ctx`'s target, and the paths in the runfiles of
+    the file's front end's program and the finish's. So it names no file,
+    and the Python that reads it needs neither the schematic nor the
+    descriptor set (docs/proposals/symbolic_block_macros.md, "The block's
+    description").
+
+    Args:
+      ctx: The context of the rule that writes it, whose package the file
+        states (`generator_package`).
+      out: The File to write, declared.
+      script: The File of the schematic file, of a kind of
+        `SCHEMATIC_KINDS`.
+      descriptors: The File of the descriptor set of the block's protos.
+      parameters_type: The full name of the parameters message.
+      children: Dict from a field of the parameters to the File of the
+        generator of the child that fills it in.
+      front_end: The File of the schematic file's front end's program, its
+        kind's in `SCHEMATIC_KINDS`, whose path in the runfiles the file
+        holds.
+      finish: The File of the finish's program, alike.
+      writer: The FilesToRunProvider of the writer, `generator_file`.
+    """
+    args = ctx.actions.args()
+    args.add("--script=" + script.path)
+    args.add("--name=" + script.short_path)
+    args.add("--package=" + generator_package(ctx.label))
+    args.add("--descriptors=" + descriptors.path)
+    args.add("--message=" + parameters_type)
+    for field, file in sorted(children.items()):
+        args.add("--child=%s=%s" % (field, file.path))
+    args.add("--host=" + _rlocationpath(ctx, front_end))
+    args.add("--finish=" + _rlocationpath(ctx, finish))
+    args.add("--output=" + out.path)
+    ctx.actions.run(
+        executable = writer,
+        arguments = [args],
+        inputs = [script, descriptors] + [file for _, file in sorted(children.items())],
+        outputs = [out],
+        mnemonic = "LedareGeneratorFile",
+        progress_message = "Writing the generator of the schematic of %{label}",
+    )
+
+# The attributes of a rule that writes a generator file
+# (`generator_file_action`): the finish's program and the writer. A rule
+# names the front end of its schematic's kind itself.
+GENERATOR_FILE_ATTRS = {
+    "_finish": attr.label(
+        default = FINISH,
+        executable = True,
+        cfg = "target",
+    ),
+    "_generator_writer": attr.label(
+        default = "//ledare/schematic/procedural:generator_file",
+        executable = True,
+        cfg = "exec",
+    ),
+}
+
+def _generator_file_impl(ctx):
+    script = ctx.file.script
+    out = ctx.actions.declare_file(ctx.label.name + ".binpb")
+    generator_file_action(
+        ctx,
+        out = out,
+        script = script,
+        descriptors = ctx.file.descriptors,
+        parameters_type = ctx.attr.parameters_type,
+        children = {field: target[LedareBlockInfo].generator for field, target in ctx.attr.children.items()},
+        front_end = ctx.executable.host,
+        finish = ctx.executable._finish,
+        writer = ctx.executable._generator_writer,
+    )
+    return [DefaultInfo(files = depset([out]), runfiles = ctx.runfiles(files = [out]))]
+
+# A generator file, `<name>.binpb`, of a schematic file with no block, for
+# a fixture of Ledare's whose test builds the file's schematic in its
+# process (ledare/tests/schi_test). A block's rule writes its own
+# (`_block` in ledare/ledare.bzl).
+generator_file = rule(
+    implementation = _generator_file_impl,
+    attrs = dict(GENERATOR_FILE_ATTRS, **{
+        # Dict from a field of the parameters to its child's target, a
+        # block's `name`, whose generator file the file holds whole.
+        "children": attr.string_keyed_label_dict(providers = [LedareBlockInfo]),
+        # The descriptor set of the protos of the parameters.
+        "descriptors": attr.label(mandatory = True, allow_single_file = [".binpb"]),
+        # The file's front end, its kind's in `SCHEMATIC_KINDS`, whose path
+        # in the runfiles the file holds.
+        "host": attr.label(
+            mandatory = True,
+            executable = True,
+            cfg = "target",
+        ),
+        # The full name of the parameters message.
+        "parameters_type": attr.string(mandatory = True),
+        # The schematic file, a script or a drawn schematic.
+        "script": attr.label(mandatory = True, allow_single_file = list(SCHEMATIC_KINDS)),
+    }),
+)
+
+def legacy_generator(info):
+    """A block's generator as the module that the build writes names it.
+
+    "module:function" of `<stem>.py` in the package of the block whose code
+    it is, `owner`, which the module of a parent's file imports its
+    children's from, until the modules go
+    (docs/proposals/symbolic_block_macros.md, step 1).
+
+    Args:
+      info: The child's LedareBlockInfo.
+
+    Returns:
+      Its generator's reference.
+    """
+    package = info.owner.removeprefix("//").partition(":")[0]
+    stem = schematic_stem(info.script.file.basename)
+    return package.replace("/", ".") + "." + stem + ":" + stem
+
 def _generated_module_impl(ctx):
     script = ctx.file.script
     out = ctx.actions.declare_file(schematic_stem(script.basename) + ".py")
@@ -411,7 +554,7 @@ def _generated_module_impl(ctx):
     args.add("--descriptors=" + ctx.file.descriptors.path)
     args.add("--message=" + ctx.attr.parameters_type)
     for field, target in sorted(ctx.attr.children.items()):
-        args.add("--child=%s=%s" % (field, target[LedareBlockInfo].generator))
+        args.add("--child=%s=%s" % (field, legacy_generator(target[LedareBlockInfo])))
     args.add("--host=" + _rlocationpath(ctx, ctx.executable.host))
     args.add("--finish=" + _rlocationpath(ctx, ctx.executable.finish))
     args.add("--output=" + out.path)

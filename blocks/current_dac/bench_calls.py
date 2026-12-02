@@ -18,9 +18,11 @@ from typing import cast
 
 from google.protobuf.message import Message
 
-from blocks.current_dac import current_dac_parameters
-from blocks.current_dac.current_dac import current_dac
-from blocks.current_dac.current_dac_pb2 import CurrentDacParameters
+from blocks.current_dac.current_dac_pb2 import (
+    CurrentDacParameters,
+    CurrentDacRequirements,
+)
+from ledare import block as block_lib
 from ledare.pdk import mismatch_estimates
 from ledare.pdk import pdk as pdk_lib
 from ledare.runfiles import own_path
@@ -28,6 +30,9 @@ from ledare.schematic.schematic import Block, Generator
 from ledare.signoff.lvs import lvs_report_pb2
 from ledare.spec.dut import dut as dut_lib
 from ledare.spec.dut import dut_pb2
+
+CURRENT_DAC = block_lib.load("//blocks/current_dac:current_dac")
+current_dac = CURRENT_DAC.generator
 
 # The DAC's spec of data, by its path in the runfiles, which a test reads;
 # a script is given it (`--spec`).
@@ -54,7 +59,7 @@ def under_test(
         reference="blocks.current_dac.current_dac:current_dac",
         generator=cast(Generator[Message], current_dac),
         parameters=params,
-        requirements=current_dac_parameters.requirements(pdk.name),
+        requirements=CURRENT_DAC.requirements(pdk.name, CurrentDacRequirements),
         pdk=pdk,
         schematic=current_dac(params, pdk),
         dut=dut,

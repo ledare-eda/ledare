@@ -175,7 +175,7 @@ block_info_test(
         "electromigration=ledare/tests/variant_test/sized_long_exceptions_extract/gf180mcuD/electromigration.binpb",
         "redundant_cuts=ledare/tests/variant_test/sized_long_exceptions_extract/gf180mcuD/redundant_cuts.binpb",
     ]},
-    generator = "ledare.tests.variant_test.sized:sized",
+    generator = "ledare/tests/variant_test/sized_generator.binpb",
     guideline_files = {"gf180mcuD": "ledare/tests/variant_test/sized_long_exceptions_extract/gf180mcuD/guidelines.binpb"},
     layout = "ledare/tests/variant_test/sized.stk",
     parameters_files = {"gf180mcuD": "ledare/tests/variant_test/sized_long_gf180mcuD_parameters.binpb"},
@@ -262,7 +262,7 @@ ledare_variant(
 block_info_test(
     name = "required_high_block_info_test",
     block = "//ledare/tests/variant_test:required_high",
-    generator = "ledare.tests.requirements_files_test.required:required",
+    generator = "ledare/tests/requirements_files_test/required_generator.binpb",
     parameters_files = {"gf180mcuD": "ledare/tests/variant_test/required_high_gf180mcuD_parameters.binpb"},
     parameters_type = "ledare.NoParameters",
     processes = ["gf180mcuD"],
@@ -286,7 +286,6 @@ spec_runner_simulations_test(
         "--lvs",
     ],
     arguments = [
-        "--generator=ledare.tests.requirements_files_test.required:required",
         "--pdk=gf180mcuD",
         "--block=//ledare/tests/variant_test:required_high",
         "--requirements-type=ledare.tests.requirements_files_test.Required",
@@ -298,6 +297,7 @@ spec_runner_simulations_test(
         "--type": "operating_point=|ledare/spec/measurements/library/operating_point_description.binpb",
     },
     files = {
+        "--generator": "ledare/tests/requirements_files_test/required_generator.binpb",
         "--parameters-file": "ledare/tests/variant_test/required_high_gf180mcuD_parameters.binpb",
         "--requirements-file": "ledare/tests/variant_test/required_high_gf180mcuD_requirements.binpb",
     },
@@ -330,12 +330,13 @@ check_arguments_test(
     name = "required_high_sweep_arguments_test",
     arguments = [
         "--block=//ledare/tests/variant_test:required_high",
-        "--generator=ledare.tests.requirements_files_test.required:required",
+        ("--generator=" + LEDARE_REPOSITORY + "/ledare/tests/requirements_files_test/required_generator.binpb"),
         ("--spec=ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/requirements_files_test/required_data_spec.binpb"),
         ("--parameters-file=gf180mcuD=" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/required_high_gf180mcuD_parameters.binpb"),
         ("--requirements-file=gf180mcuD=" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/required_high_gf180mcuD_requirements.binpb"),
     ],
     files = [
+        "--generator",
         "--parameters-file",
         "--requirements-file",
     ],
@@ -543,27 +544,28 @@ layout_action_test(
     target_under_test = ":of_alias_elsewhere_parameters",
 )
 
-# The modules of the blocks' and the variants' parameters libraries
-# (`<name>_parameters`): their processes, their messages' types, the
-# variants' values over their blocks', a message of its own each call, and
-# no requirements for the block without a spec.
+# The block's, the variant's and the others' descriptions (ledare/block.py):
+# their processes, their messages, the variants' values over their blocks', a
+# message of its own each call, and no requirements for the block without a
+# spec.
 py_test(
-    name = "parameters_library_test",
+    name = "descriptions_test",
     size = "small",
-    srcs = ["parameters_library_test.py"],
+    srcs = ["descriptions_test.py"],
     python_version = PYTHON_VERSION,
     deps = [
-        ":required_high_parameters",
-        ":sized_long_parameters",
-        ":sized_parameters",
+        ":required_high_description",
+        ":sized_description",
+        ":sized_long_description",
         ":sized_py_pb2",
-        ":unlaid_parameters",
-        ":unspecified_parameters",
+        ":unlaid_description",
+        ":unspecified_description",
+        "//ledare:block",
         "//ledare:parameters",
-        "//ledare:parameters_library",
         "//ledare:parameters_py_pb2",
         "//ledare:units",
         "//ledare/quantity",
+        "//ledare/tests/requirements_files_test:required_py_pb2",
     ],
 )
 
@@ -593,9 +595,9 @@ py_test(
     ],
     python_version = PYTHON_VERSION,
     deps = [
-        ":required_high_parameters",
-        ":sized_long_parameters",
-        ":sized_parameters",
+        ":required_high_description",
+        ":sized_description",
+        ":sized_long_description",
         ":sized_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
     ],
@@ -609,7 +611,7 @@ py_library(
     name = "parameters_user",
     testonly = False,
     tags = ["manual"],
-    deps = [":sized_parameters"],
+    deps = [":sized_description"],
 )
 
 fails_to_build_test(
@@ -675,6 +677,23 @@ descriptor_set(
     deps = [
         "//ledare:parameters_proto",
         "//ledare/spec:measurement_proto",
+    ],
+)
+
+# Two blocks of this package on one script share their generator, and a
+# variant has its block's, one object in a process (ledare/block.py).
+py_test(
+    name = "generators_test",
+    size = "small",
+    srcs = ["generators_test.py"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":sized_description",
+        ":sized_long_description",
+        ":sized_py_pb2",
+        ":sized_unpinned_description",
+        ":sized_unpinned_variant_description",
+        "//ledare:block",
     ],
 )
 
