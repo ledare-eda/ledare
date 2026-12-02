@@ -5,47 +5,126 @@ SPDX-License-Identifier: Apache-2.0
 
 # Ledare
 
-Analog integrated circuit design with [Ledare](docs/concepts.md): an
-agent-friendly library and workflow for designing analog blocks like software,
-with reviewed code, automated tests and reusable blocks, on open source PDKs
-(SKY130 and GF180MCU) and an open source toolchain. Works on Linux x86-64 and
-Apple Silicon macOS.
+Ledare (Swedish for *conductor*) is an open-source, integrated EDA environment
+for analog integrated circuit design. Rather than a single point tool like a
+schematic editor or layout viewer, it aims for the end-to-end scope of an
+integrated suite such as Virtuoso—reimagined from the ground up around software
+engineering workflows, reproducible builds, and coding agents.
 
-Ledare is alpha-quality software that evolves quickly and has frequent breaking
-API changes. It is not recommended for tape-out without independent
-verification.
+Everything is built on open-source PDKs (SKY130 and GF180MCU) and open-source
+engines (ngspice, Magic, KLayout, Netgen, and OR-Tools), fetched and run
+hermetically by Bazel with no host-installed EDA tools. Works on Linux x86-64
+and Apple Silicon macOS.
+
+> Ledare is alpha-quality software that evolves quickly and has frequent
+> breaking API changes. It is not recommended for tape-out without independent
+> verification.
 
 ## Getting started
 
 To start using Ledare in your own project, follow the quick-start guide in
 [project_template/README.md](project_template/README.md).
 
-## Commands
+## Architecture: the Block
 
-Everything is fetched and built by Bazel; no host-installed EDA tools are used.
+The atomic unit of Ledare is the **block**—an amplifier, comparator, current
+mirror, capacitor array, or a larger circuit composed from qualified child
+blocks. Every part of a block is plain text under version control, with a clear
+separation of responsibilities:
 
-```sh
-bazel test //...                  # build, type check and test everything
-bazel build --config=lint //...   # code linters, textproto headers, Markdown links
-bazel run //:format.check         # check formatting
-bazel run //:format               # format in place
-bazel run //:requirements.update  # re-lock Python dependencies after editing requirements.in
-```
+| Part | Format | Responsibility |
+| -- | -- | -- |
+| **Schematic** | [Drawn schematic](docs/schematic_format.md) or [procedural script](docs/schematic_scripts.md) | Circuit topology, parameterized sizing formulas, and explicit [design intent](docs/intents.md) (symmetry, matching, coupling, aging) |
+| **Parameters & requirements** | [Protobuf text](docs/writing_a_block.md#parameters) (per PDK) | Parameterize a block like a PCell (device sizes, finger counts) separately from the fixed requirements and operating conditions that judge it |
+| **Test bench & spec** | [Bench and spec data](docs/bench_format.md) | Test benches define how to measure circuit behavior in SPICE (gain, bandwidth, settling, offset); specs check those measurements against the block's requirements, both before and after layout |
+| **Layout** | [Stick diagram](docs/stick_format.md) or [procedural layout](docs/procedural_layouts.md) | Device rows, matching structure, and relative routing constraints, compiled into PDK-legal GDS |
 
-Formatting covers Python, Starlark, Rust, Markdown and textprotos (`.txtpb`).
-Textprotos use the pinned LLVM toolchain's clang-format in TextProto mode, with
-two-space indentation and an 80-column limit. Append `-- path/to/file ...` to
-either formatting command to limit it to those files or directories. Generated
-golden snapshots keep their entry-per-line form and are excluded through
-`.gitattributes`.
+Because every part is declarative, pure, and version-controlled, a single Bazel
+command builds the circuit, compiles its layout, extracts parasitics, and
+verifies every claim—producing diffs you can review and cached results you can
+reproduce across machines.
 
-The lint build checks local Markdown links, images and heading anchors across
-the source tree, including documents excluded from formatting, and verifies that
-public docs under `docs/` do not link into internal documentation or repository-
-internal trees (`docs/internal/`, `docs/proposals/`, `AGENTS.md`,
-`framework_tests/`, `tools/`). Run just that check with
-`bazel build //tools/lint:markdown_links`. Relative paths resolve from the
-document; `/` starts at the repository root. Markdown fragments use GitHub-style
-heading IDs (including repeated headings) or explicit HTML anchors. Fragments on
-other file types belong to their viewer and are not checked. External URLs are
-skipped, so the check needs no network access.
+<img src="docs/images/miller_ota_schematic.webp" alt="Interactive schematic and intent view of miller_ota on sky130A" width="728">
+
+*Interactive HTML schematic view of [`blocks/miller_ota`](blocks/miller_ota) on
+`sky130A`, inspecting a declared
+[`precise_match(["M1", "M2"])`](docs/intents.md#matching-helpers-and-overrides)
+intent alongside its rationale.*
+
+## Layouts as constrained stick diagrams
+
+Manually drawing raw GDS polygons is painful for both engineers and agents
+because dozens of implicit design tradeoffs are baked into every coordinate.
+Ledare instead expresses layouts at a higher level—either as a plain
+[stick diagram](docs/stick_format.md) (`.stk`), suited to most blocks, that
+states device rows, interdigitation and common-centroid patterns, column and
+track ordering, wire widths, and layout techniques, or as a
+[procedural layout](docs/procedural_layouts.md) (`.stk.star`) that generates the
+same underlying placement and routing constraints programmatically for
+parameterized structures like arrays. A constraint solver compiles that
+representation into PDK-legal mask geometry.
+
+| Logical stick diagram | Compiled physical mask |
+| -- | -- |
+| ![Logical stick-diagram layout of miller_ota on sky130A](docs/images/miller_ota_layout_logical.webp) | ![Compiled physical mask layout of miller_ota on sky130A](docs/images/miller_ota_layout_mask.webp) |
+
+*The same `miller_ota` layout shown in Ledare's HTML viewer: logical topology
+and constraints on the left, solver-generated `sky130A` mask geometry on the
+right.*
+
+## Verification, sweeps, and sign-off
+
+Once a block is declared in this form, Ledare runs an end-to-end verification
+loop automatically:
+
+- **Physical and electrical sign-off:** DRC, LVS, opens/shorts/dangling metal,
+  electromigration, hot-carrier checks, and independent checks that the drawn
+  layout actually honors the schematic's declared symmetry and matching intent
+  (passing simulation never waives a matching requirement).
+- **Pre- and post-layout specs:** PVT corners, Monte Carlo mismatch with
+  statistical confidence bounds, and cross-die gradients—checked against the
+  same requirements before and after parasitic extraction, plus automated
+  parameter sweeps against those fixed requirements.
+- **Explicit exceptions:** accepted shortfalls must be recorded with reasons
+  rather than silently ignored, and unfinished blocks cannot be composed into
+  parent blocks.
+
+| Qualification (spec) view | Sign-off view |
+| -- | -- |
+| ![Post-layout specification and Monte Carlo view of miller_ota on sky130A](docs/images/miller_ota_spec.webp) | ![Sign-off view of miller_ota on sky130A](docs/images/miller_ota_signoff.webp) |
+
+*Qualification view of `miller_ota` on `sky130A` (left, comparing pre- and
+post-layout margins across PVT conditions with the Monte Carlo offset
+distribution expanded) alongside its sign-off view (right, summarizing physical,
+electrical, and intent-verification checks).*
+
+## Engineers and coding agents
+
+Ledare is intended for engineers designing real analog circuits with the help of
+coding agents. Explicit specs, declared intents, and reproducible end-to-end
+verification give agents an objective score to iterate against, while engineers
+set requirements, review diffs, and inspect results. Together, this makes
+non-trivial iterations fast—it becomes practical to explore topology variations
+and take them all the way through layout, extraction, and sign-off in a tight
+loop.
+
+Today Ledare is code-first. Editing rich layout constraint files by hand is
+tedious for humans, while coding agents reason well about this logical topology,
+so in practice agents currently do most of the block authoring and editing.
+Ledare's interactive HTML viewers (schematic, logical and mask layout,
+parameters, spec, and sign-off) make those designs easy for humans to inspect
+and review; a dedicated GUI IDE for interactive human editing is a long-term
+goal.
+
+## Exploring this repository
+
+- [`ledare/`](ledare) — the reusable framework, rules, solver, checkers, and
+  viewers (consumed as a Bazel module).
+- [`blocks/`](blocks/README.md) — example analog blocks on SKY130 and GF180MCU,
+  including five-transistor, folded-cascode, and Miller OTAs, StrongARM and
+  double-tail comparators, capacitor and current-steering DACs, and a buck power
+  stage.
+- [`docs/concepts.md`](docs/concepts.md) — deeper overview of Ledare's design
+  model, intents, PDKs, and verification rules.
+- [`docs/agents.md`](docs/agents.md) — task-oriented reading map of all user
+  guides for both humans and coding agents.
