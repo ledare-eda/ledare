@@ -40,7 +40,8 @@ name the plot's rows and hold no waveform. Protobuf keeps everything else.
 - **Pools.** A pool plans, simulates and writes one entry for the conditions
   that differ only in their passive corner, where its bench places no PDK
   passive. Its readings still hold a reading for every condition; those of a
-  group name the one that holds the values. This needs no new format.
+  group name the one that holds the values. This needs no new format, only a
+  field more in the readings' protobuf.
 - **Readings.** A check's `*_readings.binpb` keeps what the spec declares, the
   use, the block under test, the DC states' values and the errors. An activity's
   reading names rows of its result's plot, which the check's report maps.
@@ -422,9 +423,10 @@ result's own rows and holds no waveform: `Reading.measured` gains a case beside
   the plot's columns: a current or a voltage is a column; a channel's current is
   its drain current's column, a magnitude, signed at each row by its drain's
   column less its source's;
-- **the first point:** the period's start, and each series' value there,
-  interpolated of the series as the recipe gives it, as today, which at a time
-  that repeats is the last row's of that time.
+- **the first point:** the period's start, and each series' value there, as
+  `period` computes it today: interpolated of the series as the recipe gives it,
+  over the plot's whole time column, whatever its order. A `Stored` and a
+  `Cycled` take it by the same calculation.
 
 Where the rows after the start aren't such a range, as where a time decreases or
 isn't a number, the reading is today's: the readings action writes the period as
@@ -440,10 +442,11 @@ recording itself, so that a fixture's inputs are the same bytes on every CPU.
 The recorder writes a `Cycled` of what a `Stored` names, and it and the test
 that holds the recordings are given the results that the readings name.
 
-- **The readings action copies no waveform,** and its spool files go. It still
-  finds what reading a period finds today, a vector that the plot lacks or a
-  period outside its transient, from the plot's columns and its times, and
-  records it as today, for the checks that read the DC states alone too.
+- **The readings action copies no waveform of a `Stored`.** Its spool stays, for
+  the periods that it still writes whole. It still finds what reading a period
+  finds today, a vector that the plot lacks or a period outside its transient,
+  from the plot's columns and its times, and records it as today, for the checks
+  that read the DC states alone too.
 - **A report opens only the plots that its readings name,** so it reads no
   result that wasn't held to its read-back.
 - **A report's action takes whole directories of results.** Bazel gives an
@@ -491,11 +494,11 @@ a step, the step's brief carries
    decides whether arrow-rs serves, or which format of
    [Decision 1](#decisions-for-the-lead)'s order does, the batch size, and the
    layout.
-1. **A pool's entries.** In today's formats, with nothing of Arrow, so it can
-   land while step 0 runs. Plans every pool again and reruns every pool's
-   readings and reports; reruns no simulation. The Python that reads and builds
-   readings in process, and the fixtures' generators and recordings, are carried
-   with it while they stay.
+1. **A pool's entries.** In today's formats, the readings' protobuf with a field
+   more, and with nothing of Arrow, so it can land while step 0 runs. Plans
+   every pool again and reruns every pool's readings and reports; reruns no
+   simulation. The Python that reads and builds readings in process, and the
+   fixtures' generators and recordings, are carried with it while they stay.
 2. **The `waveforms` crate:** writer, reader, the limits above checked on
    reading, tests against `raw_testing.py`'s oracle, and a test that holds the
    bytes of a small file, so that an upgrade that moves them is seen. Nothing
@@ -509,9 +512,8 @@ a step, the step's brief carries
    after it, step 3 takes one of its own, which
    [Decision 6](#decisions-for-the-lead) allows.
 4. **Readings name a result's rows.** `Stored`; the reports take the results and
-   read through the map; the readings action's spool files go. Reruns every
-   pool's readings and the reports of the checks that read activities; reruns no
-   simulation.
+   read through the map. Reruns every pool's readings and the reports of the
+   checks that read activities; reruns no simulation.
 
 ## What the steps' briefs carry
 
@@ -535,9 +537,13 @@ From Sol's third review, for the implementing steps and their own reviews:
   first vector's of a name. The Python that calls the kernel directly
   (`ledare/spec/measurements/testing/testing.py` among it) and what stays of the
   session cache are ported with `kernel.py`.
+- **Step 1.** `same_as` is tested against the positions of each field as it is
+  written, the voltages' among them, where the DC states' readings come before
+  the activities'.
 - **Step 4.** `local_pool.readings_of` returns readings after it removes the
   directory that they would name: step 4 follows the local pool's removal, or
-  keeps its results until the readings are read.
+  keeps its results until the readings are read. The hot carrier check's file
+  stays a `HotCarriersReadings` around its pool's readings.
 
 ## Acceptance
 
@@ -646,9 +652,10 @@ From Sol's third review, for the implementing steps and their own reviews:
    In the readings, the reader binds every entry and finds by a key which share
    a period. In the plan, a pool stores one entry for a group of conditions.
    *Decided on 2026-12-03:* in the plan, as step 1
-   ([A pool's entries](#a-pools-entries)), which needs no new format and no
-   simulation. After Sol's review the groups are those of the passive corner
-   alone, and a report still sees an entry for every condition.
+   ([A pool's entries](#a-pools-entries)), which needs a field more in the
+   readings' protobuf, no new format and no simulation. After Sol's review the
+   groups are those of the passive corner alone, and a report still sees an
+   entry for every condition.
 6. **Whether step 3 waits for another change that reruns every simulation.**
    *Decided on 2026-12-02:* a rerun for this alone is to be avoided where it can
    be; a target, not a requirement. *On 2026-12-03:* step 3 may take a rerun of
