@@ -147,8 +147,16 @@ downloads with `--remote_download_outputs=minimal` and
 `--remote_download_regex='.*/(stage_[0-9]+\.binpb|(mismatch_)?requests_[0-9]+(/.*)?)$'`.
 Read the session requests and results named by the pool's merged
 `stage_<n>.binpb` plans; a directory in `bazel-bin` can retain files from an
-earlier build that this plan doesn't name. There is no tool yet that times a
-pool's requests separately.
+earlier build that this plan doesn't name. A stage's requests are the pool's,
+`<pool>/requests_<n>` and `<pool>/mismatch_requests_<n>`; its results are the
+solver target's, `ledare/sim/sessions/solve/results` and `mismatch_results`, in
+the configuration of the stage's round, under `bazel-out/<cfg>-ST-<hash>/bin/`,
+which the stage's target, `<pool>_results_<n>`, gives
+(`bazel cquery --output=files`). With path mapping, the execution log names
+every solver action's paths `bazel-out/cfg/bin/ledare/sim/sessions/solve/...`,
+whichever pool and stage asked for its session, and its target
+`//ledare/sim/sessions:solve`; a session that another pool or stage simulated is
+a cache hit. There is no tool yet that times a pool's requests separately.
 
 ### Comparing pools across commits
 
@@ -281,8 +289,10 @@ For every pool and stage, `list --pairing`:
 - reads the current build's BEP `gate_artifacts` tree inventory for
   `requests_<n>` and `mismatch_requests_<n>` directly (never scanning
   `bazel-bin`), requiring exact set equality against the plan-derived inventory
-  and, for `stage < final_stage`, against `default`'s `results_<n>` and
-  `mismatch_results_<n>` basenames;
+  and, for `stage < final_stage`, against the basenames of the solver target's
+  `results` and `mismatch_results` that the stage's results' target,
+  `<pool>_results_<n>`, which it builds too, gives in its `default` output
+  group;
 - verifies `sha256(raw_bytes) == bep_digest == stem`, zero unknown protobuf
   fields, and canonical re-encoding equality on every request file;
 - unmerges every combined mismatch session
@@ -314,10 +324,13 @@ non-eligible `CombinedSession` entries by their exact bytes while sorting
 normalized slices canonically across carried-forward and newly added `combined`
 slices) and compares the normalized plans by deterministic encoded bytes
 (`encode_to_vec()`). Finally, it verifies `after.execution_log` against the
-exact derived set of pool+stage-qualified changed `--request` paths (including
-combined mismatch files holding a changed member) with exact 1-to-1
-multiplicity, reporting `cache_hit: true` changed-key disk-cache hits separately
-from `cache_hit: false` solver executions.
+exact derived set of changed `--request` paths (including combined mismatch
+files holding a changed member), the solver target's, which name no pool and no
+stage (`ledare/sim/sessions/solve/mismatch_requests/<digest>.binpb`): each
+logged, by the solver target (`//ledare/sim/sessions:solve`), executed at most
+once, as the pools and stages that ask for a changed session share it, and no
+other logged; it reports `cache_hit: true` changed-key disk-cache hits
+separately from `cache_hit: false` solver executions.
 
 To verify pairing mode on a clean tree with zero `LedareSimulate` entries, run
 two `list --pairing` passes in one output base: pass 1 warms the local action

@@ -69,6 +69,8 @@ ledare_variant(
     layout_golden = "sized_wide_layout_golden.txtpb",
     parameters_files = {"gf180mcuD": ":values_sized_wide_parameters_gf180mcuD"},
     requirements_files = {"gf180mcuD": ":values_sized_wide_requirements_gf180mcuD"},
+    # Its block's, which isn't Ledare's default.
+    simulation_stages = 3,
 )
 
 py_test(
@@ -458,8 +460,7 @@ layout_action_test(
 
 # What its `name` returns: the block's code, entry points and
 # stick diagram, and no layout generator, in another package than the
-# block's, and the schedule that the block states, as the variant states
-# none.
+# block's, and the block's schedule, which the variant states.
 block_info_test(
     name = "sized_wide_block_info_test",
     block = "//ledare/tests/variant_test/elsewhere:sized_wide",
@@ -513,6 +514,7 @@ ledare_variant(
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout_golden = "sized_unfinished_layout_golden.txtpb",
     requirements_files = {"gf180mcuD": ":values_sized_unfinished_requirements_gf180mcuD"},
+    simulation_stages = 3,
     unfinished = ["gf180mcuD"],
 )
 

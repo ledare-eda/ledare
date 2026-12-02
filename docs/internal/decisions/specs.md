@@ -4978,37 +4978,40 @@ compiler compiles each type's round's plans in its action
 (`LedareMeasurementCompile`), and the runner gathers the deck compiler's
 compiled simulations into the round's plan and requests (`rounds.rs`, `gather`),
 through the planning tool, which copies a complete round; then the stage's merge
-and its solver actions, `merged_stage` and `solved` of simulation.bzl; and after
-the last round, each call's extraction, kept by its id (`extracted.binpb`, a
-`Responses`).** So a request of the runner's was the Python check's to the byte,
-and a session's group, which the merge makes of a stage's requests, too, but the
-loop's; the sign-off checks' pools are the same rounds, merge and solver
-actions. A plan's identity is the hash of the first round's calls and
-compilation inputs (`Requests` and `CompileInputs` for each type, so fixtures,
-the PDK and conditions remain covered even though types see only `Requests`), as
-a sign-off check's plan's is its catalog's, and a round whose type has no calls
-answers both the type's action (`answer --requests=...`) and its deck
-compilation (`answer --plans=...`, invoking the Rust deck compiler
+and its solver actions, `_merged_stage` and the solver target of simulation.bzl;
+and after the last round, each call's extraction, kept by its id
+(`extracted.binpb`, a `Responses`).** So a request of the runner's was the
+Python check's to the byte, and a session's group, which the merge makes of a
+stage's requests, too, but the loop's; the sign-off checks' pools are the same
+rounds, merge and solver actions. A plan's identity is the hash of the first
+round's calls and compilation inputs (`Requests` and `CompileInputs` for each
+type, so fixtures, the PDK and conditions remain covered even though types see
+only `Requests`), as a sign-off check's plan's is its catalog's, and a round
+whose type has no calls answers both the type's action (`answer --requests=...`)
+and its deck compilation (`answer --plans=...`, invoking the Rust deck compiler
 `//ledare/spec/measurements/framework:compile_rust` on round 0's `CompileInputs`
 and the round's plans) without starting the compiler (`answer`), as the planning
 tool copies a complete round. The runner holds a search to its type's
 `max_stages`, from its description, where its advance plans a stage past them,
-apart from the pool's stages and the program's own guard. A solver action's key
-holds its pool's paths, so another pool's actions can't share it: the runner's
-pool is the Python pool's rule, `spec_simulations`, under its name,
-`<check>_simulations`, and with its directories (`stage_<n>_plan`,
+apart from the pool's stages and the program's own guard. When it was made, a
+solver action's key held its pool's paths, so another pool's actions couldn't
+share it: the runner's pool is the Python pool's rule, `spec_simulations`, under
+its name, `<check>_simulations`, and with its directories (`stage_<n>_plan`,
 `requests_<n>`, `results_<n>`), so that its solver actions' keys were the
 Python's for the same requests, and the switch reran only the sessions whose
-requests changed, the loop's 15 of each OTA check. That holds only where
-everything else of each solver action is the same too: the package and the
-pool's name, the configuration, each stage's directories' and each request's
-paths, each request's bytes, the paths and contents of the copies of the models,
-the kernel's closure and the action's environment. *Rejected:* the runner's pool
-simulating every session under its own name (each of the OTA's twelve checks'
-sessions again, for no figure); the types called inside the runner's action
-(their calls cached apart from each other's and the runner's, as for planning);
-merging or copying a round in the runner (the merge's bytes are in every solver
-action's key, which one implementation keeps).
+requests changed, the loop's 15 of each OTA check. Since step 2 of
+proposals/bazel_sweeps.md, every pool's sessions are the solver target's, under
+paths that name no pool and no stage, so that a session's key is its request's
+bytes, the models', the kernel's closure and the action's environment, which
+every pool, stage, block and branch that asks for it shares
+(netlists_and_simulation.md, "A solver session is keyed by its request, ...");
+the pool keeps its name and its directories but its results', which are the
+solver target's. *Rejected:* the runner's pool simulating every session under
+its own name (each of the OTA's twelve checks' sessions again, for no figure);
+the types called inside the runner's action (their calls cached apart from each
+other's and the runner's, as for planning); merging or copying a round in the
+runner (the merge's bytes are in every solver action's key, which one
+implementation keeps).
 
 **Deck compilation stays in its own per-type action (`LedareMeasurementCompile`)
 rather than folding into `spec_runner gather`.** On one machine, single-CPU,
@@ -5896,23 +5899,29 @@ read result right: a simulation in process goes through `session_cache.execute`,
 whose key holds whatever besides the request decides its result (the models'
 root does, for the copy that deals mismatch). It takes a fifth to two fifths off
 a sweep of widths, at the default `--jobs` and at one
-(proposals/done/electromigration.md, step 10). *Rejected:* the sweep's sessions
-as Bazel actions, through a nested `bazel build` of a rule that maps a directory
-of requests to solver actions, as a pool does (the server runs one command at a
-time, so it would serialize the variants, and the user's builds with them; the
-requests would have to be written into the workspace; and its results still
-wouldn't reach the suite's pools, as a solver action's arguments name its pool's
-paths, which are in its key); results kept across runs (a key that held the
-kernel's closure, ngspice and the models, and an eviction across runs, is where
-a stale result would come from); one directory for every run of an output (a
-second run removed the first's, and a killed run's workers wrote into the
-next's); every variant taking its requests in one order (variants checked at
-once asked for the same request together and waited in lockstep: the current
-DAC's sweep took 5 % less at `--jobs=3`, where it took 38 % less one at a time);
-the spec after layout shared too (its requests rarely repeat, and its results
-are the large ones); turning it on by an environment variable (one could reach
-an action); a flag that turns it off (a result read is the same bytes); keeping
-a timeout (it may be the machine's load).
+(proposals/done/electromigration.md, step 10). A sweep of Bazel targets
+(`ledare_sweep`) needs none of it: its variants' sessions are the solver
+target's, keyed by their requests, which the build's caches share between its
+variants, the block's own checks and other runs and branches
+(netlists_and_simulation.md, "A solver session is keyed by its request, ...";
+proposals/bazel_sweeps.md, step 2); this entry goes with the in-process sweep,
+at that proposal's step 3. *Rejected:* the sweep's sessions as Bazel actions,
+through a nested `bazel build` of a rule that maps a directory of requests to
+solver actions, as a pool does (the server runs one command at a time, so it
+would serialize the variants, and the user's builds with them; the requests
+would have to be written into the workspace; and its results still wouldn't
+reach the suite's pools, as a solver action's arguments name its pool's paths,
+which are in its key); results kept across runs (a key that held the kernel's
+closure, ngspice and the models, and an eviction across runs, is where a stale
+result would come from); one directory for every run of an output (a second run
+removed the first's, and a killed run's workers wrote into the next's); every
+variant taking its requests in one order (variants checked at once asked for the
+same request together and waited in lockstep: the current DAC's sweep took 5 %
+less at `--jobs=3`, where it took 38 % less one at a time); the spec after
+layout shared too (its requests rarely repeat, and its results are the large
+ones); turning it on by an environment variable (one could reach an action); a
+flag that turns it off (a result read is the same bytes); keeping a timeout (it
+may be the machine's load).
 
 ## Area, power and delay
 

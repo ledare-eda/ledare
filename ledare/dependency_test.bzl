@@ -14,6 +14,7 @@ through any attribute, as a crate that an extension links statically
 transitive closure belongs to an allowlist of rule kinds, exact packages and
 named build tools (`allowed_dependencies_test`)."""
 
+load("//ledare/sim/sessions:sessions.bzl", "sessions_reset")
 load(":internal.bzl", "INTERNAL")
 
 visibility(INTERNAL)
@@ -217,6 +218,12 @@ def _judging_libraries_impl(ctx):
 # listed here.
 judging_libraries = rule(
     implementation = _judging_libraries_impl,
+    # Entered in the build's configuration, as `_judging_aspect`, which
+    # follows every attribute, reaches the solver target in the
+    # configuration of every round of every pool
+    # (ledare/sim/sessions/sessions.bzl), where it would analyse the
+    # inventory and every judging library's dependencies again.
+    cfg = sessions_reset,
     attrs = {
         "judges": attr.label_list(mandatory = True, aspects = [_own_aspect]),
     },

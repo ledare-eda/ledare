@@ -1,0 +1,75 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# That two pools share a session that they ask for at different stages, as
+# the solver target solves every pool's stage under paths that name no pool
+# and no stage, and path mapping keys a session by its request
+# (decisions/netlists_and_simulation.md, "A solver session is keyed by its
+# request, ..."): so that an upgrade of Bazel that changes path mapping
+# fails here, before the cache's sharing quietly ends. A stand-in for the
+# kernel writes what each session's key is made of.
+
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("//ledare/spec:simulation.bzl", "sharing_pool", "sharing_results")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(default_package_metadata = ["//LICENSES:gpl_3_0_only"])
+
+# Whether the build maps the solver's paths: this repository's .bazelrc
+# turns it on, and a build without its two lines turns it off.
+config_setting(
+    name = "path_mapped",
+    values = {"experimental_output_paths": "strip"},
+)
+
+# A pool that asks for "x" at its stage 0, and "xa", ...
+sharing_pool(
+    name = "first",
+    contents = [[
+        "x",
+        "xa",
+    ]],
+    kernel = "stand_in_kernel.sh",
+    models = "models.txt",
+)
+
+# ... and one that asks for "x" at its stage 1, after a stage of its own,
+# and "xb", which differs from "xa" by a byte.
+sharing_pool(
+    name = "second",
+    contents = [
+        ["q"],
+        [
+            "x",
+            "xb",
+        ],
+    ],
+    kernel = "stand_in_kernel.sh",
+    models = "models.txt",
+)
+
+sharing_results(
+    name = "results",
+    testonly = True,
+    results = {
+        "first": ":first_results_0",
+        "second": ":second_results_1",
+    },
+)
+
+# Small: it reads one file.
+py_test(
+    name = "sharing_test",
+    size = "small",
+    srcs = ["sharing_test.py"],
+    args = ["$(rlocationpath :results)"] + select({
+        ":path_mapped": ["--path-mapped"],
+        "//conditions:default": [],
+    }),
+    data = [":results"],
+    python_version = PYTHON_VERSION,
+    deps = ["@rules_python//python/runfiles"],
+)
+
+license_check(name = "license_query")
