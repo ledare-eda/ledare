@@ -1,0 +1,113 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""That a sweep without layout (`ledare_sweep`'s `layout = False`) reaches no
+action of a layout: of every target that its table's targets depend on, at
+any depth, through any attribute, no action whose mnemonic is a layout's, its
+fill's, DRC's, LVS's, its extraction's or its sign-off's, and none of a
+target of the sweep's package after layout; and the circuit-only sign-off's
+actions among them (proposals/bazel_sweeps.md, step 1). A build's execution
+log can have no action that isn't reachable so, so this holds what the gate
+asks of the log for every build of the sweep."""
+
+visibility("private")
+
+_ActionsInfo = provider(
+    doc = "The actions of a target and of every target that it depends on.",
+    fields = {"actions": "A depset of \"<mnemonic>|<owner's label>\"."},
+)
+
+def _actions_impl(target, ctx):
+    found = ["%s|%s" % (action.mnemonic, target.label) for action in target.actions]
+    transitive = []
+    for name in dir(ctx.rule.attr):
+        value = getattr(ctx.rule.attr, name)
+
+        # A dict's keys too, as a label-keyed dict's targets are its keys.
+        for dependency in (value if type(value) == "list" else list(value.keys()) + list(value.values()) if type(value) == "dict" else [value]):
+            if type(dependency) == "Target" and _ActionsInfo in dependency:
+                transitive.append(dependency[_ActionsInfo].actions)
+    return [_ActionsInfo(actions = depset(found, transitive = transitive))]
+
+_actions = aspect(
+    implementation = _actions_impl,
+    attr_aspects = ["*"],
+)
+
+# The mnemonics of a layout's actions (ledare/layout/layout.bzl), of its
+# checks' and of the checks that read its cells.
+_LAYOUT_MNEMONICS = [
+    "DrcCheck",
+    "LedareDrc",
+    "LedareDrcAdapt",
+    "LedareElectromigrationReport",
+    "LedareExtract",
+    "LedareFill",
+    "LedareGdsView",
+    "LedareHighVoltageWellsReport",
+    "LedareLayout",
+    "LedareLayoutEdit",
+    "LedareLayoutView",
+    "LedareLvs",
+    "LedareNarrowPolyReport",
+    "LedarePolyCurrentsReport",
+    "LedareReferenceNetlist",
+    "LedareScriptLayout",
+    "LedareScriptPlan",
+    "LedareSignoff",
+    "LedareStickDeclarations",
+    "LedareStickExpand",
+    "LedareStickRows",
+]
+
+# What a target of a block's layout, or of a check of it, is named after
+# its block and its process (`_layout_targets`, `_layout_checks`).
+_LAYOUT_SUFFIXES = [
+    "_layout",
+    "_gds",
+    "_drc_report",
+    "_lvs_report",
+    "_extraction",
+    "_postlayout_simulations",
+    "_postlayout_report",
+    "_symmetry_simulations",
+    "_symmetry_readings",
+    "_symmetry_report",
+    "_matching_report",
+    "_signoff_report",
+]
+
+def _no_layout_actions_impl(ctx):
+    found = depset(transitive = [target[_ActionsInfo].actions for target in ctx.attr.targets]).to_list()
+    mnemonics = {}
+    refused = []
+    for entry in found:
+        mnemonic, _, owner = entry.partition("|")
+        mnemonics[mnemonic] = True
+        label = Label(owner)
+        if mnemonic in _LAYOUT_MNEMONICS or mnemonic.startswith("LedareSubcells"):
+            refused.append(entry)
+        elif label.package == ctx.label.package and [suffix for suffix in _LAYOUT_SUFFIXES if label.name.endswith(suffix) and not label.name.endswith("_circuit" + suffix)]:
+            refused.append(entry)
+    missing = [mnemonic for mnemonic in ctx.attr.expected if mnemonic not in mnemonics]
+    run = ctx.actions.declare_file(ctx.label.name + ".sh")
+    lines = ["#!/bin/sh"]
+    for entry in sorted(refused):
+        lines.append("echo 'a layout action: %s'" % entry)
+    for mnemonic in missing:
+        lines.append("echo 'no %s action'" % mnemonic)
+    lines.append("echo '%d actions, of %d mnemonics'" % (len(found), len(mnemonics)))
+    lines.append("exit %d" % (1 if refused or missing else 0))
+    ctx.actions.write(run, "\n".join(lines) + "\n", is_executable = True)
+    return [DefaultInfo(executable = run)]
+
+# A test that `targets` reach no action of a layout and every one of
+# `expected`'s mnemonics, which it says it found, decided at analysis.
+no_layout_actions_test = rule(
+    implementation = _no_layout_actions_impl,
+    test = True,
+    attrs = {
+        "expected": attr.string_list(mandatory = True),
+        "targets": attr.label_list(mandatory = True, aspects = [_actions]),
+    },
+)

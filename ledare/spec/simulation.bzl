@@ -15,7 +15,7 @@ runner's pool is the Python pool's rounds, ...").
 load("//ledare:block_info.bzl", "LedareBlockInfo", "check_process")
 load("//ledare:internal.bzl", "INTERNAL")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
-load("//ledare/layout:layout.bzl", "LedareExtractionInfo", "LedareLayoutInfo", "extracted_netlist", "layout_process")
+load("//ledare/layout:layout.bzl", "LedareCircuitInfo", "LedareExtractionInfo", "LedareLayoutInfo", "extracted_netlist", "layout_process")
 load("//ledare/spec/stale_results:stale_results.bzl", "STALE_RESULTS_ATTR", "STALE_RESULTS_EXEC_GROUPS", "stale_results_removed")
 
 visibility(INTERNAL)
@@ -100,27 +100,61 @@ def signoff_fixture_files(fixture):
         ("--requirements-file", fixture.requirements),
     ]
 
+def drawn_or_circuit(label, info, layout, circuit):
+    """A block's layout, or of a sweep that draws none its circuit, and its process.
+
+    A rule that reads the circuit that a block's layout drew reads, of a
+    sweep's variant that draws no layout (`ledare_sweep`'s `layout = False`),
+    the circuit from its schematic alone in its place
+    (`LedareCircuitInfo`), whose `block`, `pdk` and `circuit` are the
+    layout's fields of the same names. It fails, naming the rule's target
+    `label`, unless exactly one of them is given, or if it is another
+    block's.
+
+    Args:
+      label: The rule's label.
+      info: The block's LedareBlockInfo.
+      layout: The target of the block's `name_<pdk>_layout`, or None.
+      circuit: The target of the block's `name_<pdk>_schematic_circuit`,
+        or None.
+
+    Returns:
+      A struct of `drawn`, the LedareLayoutInfo or the LedareCircuitInfo,
+      `cells`, the File of the layout's cells, None of a circuit, and
+      `pdk`, its process.
+    """
+    if bool(layout) == bool(circuit):
+        fail("%s: give the block's `layout`, or of a sweep that draws none its `circuit`, one of them" % label)
+    drawn = layout[LedareLayoutInfo] if layout else circuit[LedareCircuitInfo]
+    return struct(
+        drawn = drawn,
+        cells = drawn.cells if layout else None,
+        pdk = layout_process(label, info, drawn),
+    )
+
 def _planned_of(ctx):
     """What a sign-off pool's rule plans, its block's or its fixture's.
 
-    Exactly one of `block` with `layout`, a block's, and `fixture`, a test's
-    fixture's (`SignoffFixtureInfo`), is given; `max_conditions`, a fixture's
-    alone.
+    Exactly one of `block` with `layout`, a block's, `block` with
+    `circuit`, where the rule has one, a block's circuit of a sweep that
+    draws no layout, and `fixture`, a test's fixture's
+    (`SignoffFixtureInfo`), is given; `max_conditions`, a fixture's alone.
 
     Args:
       ctx: The rule's context, with `block`, `layout`, `fixture` and
-        `max_conditions`.
+        `max_conditions`, and maybe `circuit`.
 
     Returns:
       A struct of `block`, the target that the programs name, `pdk`, its
       process, `files`, the (flag, File) pairs of what they are given of it
       (`signoff_block_files`), `args`, the planner's arguments that bound
       it, `--max-conditions` of a fixture that sets it, and, of a block,
-      `info` and `layout`, its LedareBlockInfo and LedareLayoutInfo, None of
-      a fixture.
+      `info` and `layout`, its LedareBlockInfo and LedareLayoutInfo, or its
+      LedareCircuitInfo, None of a fixture.
     """
+    circuit = getattr(ctx.attr, "circuit", None)
     if ctx.attr.fixture:
-        if ctx.attr.block or ctx.attr.layout:
+        if ctx.attr.block or ctx.attr.layout or circuit:
             fail("%s: give a block's `block` and `layout`, or a fixture's `fixture`, not both" % ctx.label)
         if ctx.attr.max_conditions < 0:
             fail("%s: max_conditions must be positive, or 0 for every condition" % ctx.label)
@@ -134,20 +168,19 @@ def _planned_of(ctx):
             layout = None,
             fixture = found,
         )
-    if not (ctx.attr.block and ctx.attr.layout):
+    if not (ctx.attr.block and (ctx.attr.layout or circuit)):
         fail("%s: give a block's `block` and `layout`, or a fixture's `fixture`" % ctx.label)
     if ctx.attr.max_conditions:
         fail("%s: max_conditions is a fixture's alone, as a block's readings read every condition" % ctx.label)
     info = ctx.attr.block[LedareBlockInfo]
-    layout = ctx.attr.layout[LedareLayoutInfo]
-    pdk = layout_process(ctx.label, info, layout)
+    found = drawn_or_circuit(ctx.label, info, ctx.attr.layout, circuit)
     return struct(
         block = info.block,
-        pdk = pdk,
-        files = signoff_block_files(info, layout, pdk),
+        pdk = found.pdk,
+        files = signoff_block_files(info, found.drawn, found.pdk),
         args = [],
         info = info,
-        layout = layout,
+        layout = found.drawn,
         fixture = None,
     )
 
@@ -183,7 +216,7 @@ def simulation_schedule(stages = 1):
         fail("simulation_schedule.stages must be a positive integer")
     return struct(stages = stages)
 
-def spec_cells(label, info, pdk, layout):
+def spec_cells(label, info, pdk, layout, without_cells = False):
     """The cells that a spec check of a block on `pdk` reads, or None.
 
     A block with a layout generator has a layout action on each process,
@@ -193,18 +226,27 @@ def spec_cells(label, info, pdk, layout):
     fails them to build (decisions/specs.md, "Area, power and delay"). It
     fails, naming the rule's target `label`, if the block has a layout
     generator and `layout` is None, or if `layout` is another block's or
-    on another process.
+    on another process. A check that plans `without_cells`, a sweep's
+    variant's before layout that draws none (`ledare_sweep`'s
+    `layout = False`), reads none, and a test of it that reads the layout
+    gets the runner's error for that in its report.
 
     Args:
       label: The rule's label.
       info: The block's LedareBlockInfo.
       pdk: The process.
       layout: The target of the block's `name_<pdk>_layout`, which returns
-        its LedareLayoutInfo, or None for a block without a layout.
+        its LedareLayoutInfo, or None for a block without a layout, or for
+        a check `without_cells`.
+      without_cells: Whether the check plans without the layout's cells.
 
     Returns:
       The File of the layout's cells, or None.
     """
+    if without_cells:
+        if layout:
+            fail("%s: a check without cells reads no layout, but `layout` is %s" % (label, layout.label))
+        return None
     if not layout:
         if info.layout:
             fail("%s: %s has a layout generator, so its spec check reads the cells that its layout action draws, `layout`" % (label, info.block))
@@ -245,7 +287,8 @@ def signoff_block_files(info, layout, pdk, spec_file = None):
 
     Args:
       info: The block's LedareBlockInfo.
-      layout: The layout's LedareLayoutInfo.
+      layout: The layout's LedareLayoutInfo, or of a sweep that draws no
+        layout the LedareCircuitInfo of its circuit (`drawn_or_circuit`).
       pdk: The process.
       spec_file: The File of the spec that the programs take, the block's
         spec of data's hooks' bundle (`info.spec_file`) where None, as the
@@ -929,7 +972,7 @@ def _spec_simulations_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     pdk = ctx.attr.pdk
     check_process(info, pdk)
-    cells = spec_cells(ctx.label, info, pdk, ctx.attr.layout)
+    cells = spec_cells(ctx.label, info, pdk, ctx.attr.layout, ctx.attr.without_cells)
     of_data = spec_data_of(info)
     if not of_data:
         fail("%s: %s has no spec, so it has no spec check" % (ctx.label, info.block))
@@ -971,6 +1014,14 @@ spec_simulations = rule(
         "layout": attr.label(providers = [LedareLayoutInfo]),
         "lvs": attr.label(allow_single_file = True),
         "pdk": attr.string(mandatory = True),
+        # Whether it plans without the layout's cells, which a block with a
+        # layout's check reads otherwise: of a sweep's variant before layout
+        # that draws none (`ledare_sweep`'s `layout = False`), with no
+        # `layout`. Its `dut` program then gives the block under test no
+        # area and no fingers' places, and the runner reports a test that
+        # reads the layout as an error. False, the default, gives every
+        # other check's actions as they were.
+        "without_cells": attr.bool(),
         "_answer": attr.label(
             default = "//ledare/spec/runner:answer",
             executable = True,
@@ -1149,6 +1200,11 @@ _LAYOUT_POOL_ATTRS = dict(POOL_ATTRS, **dict(SIGNOFF_PDK_ATTRS, **dict(_PLANNED_
     # compiled from what it takes of the estimates that the planning reads
     # (`_planned_answers` in ledare/ledare.bzl); a fixture's, the PDK's.
     "answers": attr.label(mandatory = True, allow_single_file = [".binpb"]),
+    # The block's `name_<pdk>_schematic_circuit`, in the place of `layout`,
+    # of a sweep's variant that draws no layout (`ledare_sweep`'s
+    # `layout = False`): the pool is planned from the circuit, which is
+    # the schematic's either way (`drawn_or_circuit`).
+    "circuit": attr.label(providers = [LedareCircuitInfo]),
 })))
 
 # The simulations of the electromigration test of `block`'s `layout`: the

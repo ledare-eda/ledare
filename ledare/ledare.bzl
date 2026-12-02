@@ -12,14 +12,14 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:runfiles.bzl", _rlocationpath = "rlocationpath")
-load("//ledare/layout:layout.bzl", "LedareCellsInfo", "LedareDrcInfo", "LedareExtractionInfo", "LedareLayoutInfo", "LedareLvsInfo", "block_layout", "extracted_netlist", "layout_drc", "layout_extraction", "layout_gds", "layout_lvs", "layout_process", "layout_signoff", "layout_view")
+load("//ledare/layout:layout.bzl", "LedareCellsInfo", "LedareCircuitInfo", "LedareDrcInfo", "LedareExtractionInfo", "LedareLayoutInfo", "LedareLvsInfo", "block_layout", "circuit_signoff", "extracted_netlist", "layout_drc", "layout_extraction", "layout_gds", "layout_lvs", "layout_process", "layout_signoff", "layout_view")
 load("//ledare/lint:pdk_names.bzl", "BLOCK_CODE")
 load("//ledare/pdk:answers.bzl", "ANSWERS", "ANSWERS_ATTRS", "answers_action", "answers_inputs")
 load("//ledare/pdk:pdks.bzl", "PDKS", "REPOSITORIES")
 load("//ledare/schematic/procedural:script.bzl", "FINISH", "GENERATOR_FILE_ATTRS", "SCHEMATIC_KINDS", "generator_file_action", "generator_identity_action", "schematic_kind", "schematic_problems", "schematic_stem", "script_circuit_actions")
 load("//ledare/signoff/table:table.bzl", "signoff_table_binary", "signoff_table_consistency_test")
 load("//ledare/spec:report.bzl", "spec_report")
-load("//ledare/spec:simulation.bzl", "RunnerPoolInfo", "SIGNOFF_PDK_ATTRS", "SYMMETRY_ATTRS", "SimulationsInfo", "channel_simulations", "electromigration_simulations", "file_arguments", "pool_reading_files", "pool_readings_arguments", "signoff_block_files", "signoff_pdk_files", "simulation_schedule", "spec_simulations", "symmetry_inputs", "symmetry_simulations")
+load("//ledare/spec:simulation.bzl", "RunnerPoolInfo", "SIGNOFF_PDK_ATTRS", "SYMMETRY_ATTRS", "SimulationsInfo", "channel_simulations", "drawn_or_circuit", "electromigration_simulations", "file_arguments", "pool_reading_files", "pool_readings_arguments", "signoff_block_files", "signoff_pdk_files", "simulation_schedule", "spec_simulations", "symmetry_inputs", "symmetry_simulations")
 load("//ledare/tables:tables.bzl", "ledare_table")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
 load(":block_attributes.bzl", "in_package", "layout_golden_problem", "processes_of", "written")
@@ -1130,6 +1130,9 @@ def _schematic_circuit_impl(ctx):
             scene = out.scene,
             symbol = out.symbol,
         ),
+        # For the checks of a sweep's variant that draws no layout, in the
+        # place of the circuit that its layout would draw.
+        LedareCircuitInfo(block = info.block, circuit = ctx.outputs.circuit, pdk = pdk),
         OutputGroupInfo(**groups),
     ]
 
@@ -3536,7 +3539,7 @@ _layout_reference = rule(
     },
 )
 
-def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extracted = None, lvs = None, process_libraries = [], test_tags = []):
+def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extracted = None, lvs = None, process_libraries = [], test_tags = [], without_cells = False):
     """A check of `block` against its spec on `pdk`: its reports and its tests.
 
     Its simulations and its reports come from the block's LedareBlockInfo at
@@ -3573,11 +3576,14 @@ def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extract
         imports by name, where it has a spec.
       test_tags: What its tests are tagged beside their check's tag:
         `manual` of a sweep's variant (`_block_checks`).
+      without_cells: Whether it plans without the layout's cells, of a
+        sweep's variant before layout that draws none, with no `layout`
+        (`spec_simulations`' `without_cells`).
 
     Returns:
       The label of its reports, `<name>_report`.
     """
-    report = _spec_check_report(name, block, schematic, pdk, shard_count, layout, extracted, lvs, process_libraries, test_tags)
+    report = _spec_check_report(name, block, schematic, pdk, shard_count, layout, extracted, lvs, process_libraries, test_tags, without_cells)
     _spec_arguments(
         name = name + "_arguments",
         testonly = True,
@@ -3626,7 +3632,7 @@ def _stress_coefficient_files(pdk):
         for estimate in estimates_of(pdk, "stress")
     ]
 
-def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, extracted = None, lvs = None, process_libraries = [], test_tags = []):
+def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, extracted = None, lvs = None, process_libraries = [], test_tags = [], without_cells = False):
     """A spec check's simulations and reports, without the spec test.
 
     With the reports, their own test, `<name>_report_text_test`, which holds
@@ -3682,6 +3688,9 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
         cell_devices = Label("//ledare/pdk:" + pdk + "_cell_devices_binpb"),
         tags = ["manual"],
         visibility = _package_default(),
+        # Only where it is set, so that every other check's target states
+        # what it did.
+        **({"without_cells": True} if without_cells else {})
     )
     report = name + "_report"
     spec_report(
@@ -5182,10 +5191,12 @@ def _ledare_variant_impl(
         layout_golden,
         golden_spdx,
         sweep = "",
+        layout = True,
         **kwargs):
     # A macro that inherits attributes takes the others as `kwargs`, of
     # which `_sweep_variant` has none (it states every one of
-    # `ledare_variant`'s).
+    # `ledare_variant`'s). `sweep` and `layout` are `_sweep_variant`'s
+    # alone.
     if kwargs:
         fail("%s: no variant takes %s" % (name, ", ".join(sorted(kwargs))))
 
@@ -5338,6 +5349,7 @@ def _ledare_variant_impl(
         raw_parameters_files = raw_parameters_files,
         raw_requirements_files = raw_requirements_files,
         manual = bool(sweep),
+        drawn = layout,
     )
 
 ledare_variant = macro(
@@ -5535,6 +5547,14 @@ whose tests are tagged `manual`; it declares no suite of a check.""",
     implementation = _ledare_variant_impl,
     inherit_attrs = ledare_variant,
     attrs = {
+        "layout": attr.bool(
+            doc = """Whether the variant draws its block's layout, as its sweep's
+`layout` says: False of a sweep without layout, whose variant has the spec
+check before layout, planned without the layout's cells, and the circuit-only
+sign-off, and none of the layout's targets (`_block_checks`' `drawn`).""",
+            default = True,
+            configurable = False,
+        ),
         "sweep": attr.string(
             doc = "The label of the `ledare_sweep` that makes the variant, as `str` of a Label gives it.",
             mandatory = True,
@@ -5666,17 +5686,25 @@ def grid(**axes):
         fail(found.problem)
     return found.variants
 
-def _sweep_reports(has_layout):
+def _sweep_reports(has_layout, layout = True):
     """The reports of a sweep's variant that its table reads, in its order.
 
     Each its field of the variant's record (`VariantReport`), or `layout`,
     the layout, whose cells give the variant's size, and the suffix of the
     variant's target that writes it on its process. Of a variant without a
-    layout, the spec check before layout alone.
+    layout, the spec check before layout alone; of one of a sweep that draws
+    none (`layout`), that and the circuit-only sign-off, the circuit's
+    sign-off, as its `signoff`, and the checks that read the
+    electromigration check's pool and no cells (`_circuit_checks`).
     """
     reports = [("schematic", "report")]
     if not has_layout:
         return reports
+    if not layout:
+        return reports + [("signoff", "circuit_signoff_report")] + [
+            (check, check + "_report")
+            for check in _CIRCUIT_POOL_CHECKS
+        ]
     reports += [
         ("layout", "layout"),
         ("drc", "drc_report"),
@@ -5817,17 +5845,21 @@ _sweep_manifest = rule(
     },
 )
 
-def _sweep_table_arguments(info, pdk):
+def _sweep_table_arguments(info, pdk, layout = True):
     """The arguments of a sweep's table program that its block gives.
 
     The block, the process, and each check that reads the electromigration
     check's pool beside it, which its `volts` column counts, as a block's
     sweep's arguments give them (`_pool_check_argument`); not its figures'
-    file, which the rules give by their own paths.
+    file, which the rules give by their own paths. Of a sweep that draws no
+    layout (`layout`), `--no-layout`, whose table has no column of a
+    layout's checks, and those checks that read no cells alone, which its
+    variants run (`_CIRCUIT_POOL_CHECKS`).
     """
-    return ["--block=" + info.block, "--pdk=" + pdk] + [
+    checks = _SWEPT_POOL_CHECKS if layout else _CIRCUIT_POOL_CHECKS
+    return ["--block=" + info.block, "--pdk=" + pdk] + ([] if layout else ["--no-layout"]) + [
         "--pool-check=" + _pool_check_argument(check, traits)
-        for check, traits in _SWEPT_POOL_CHECKS.items()
+        for check, traits in checks.items()
     ]
 
 def _sweep_all_impl(ctx):
@@ -5836,7 +5868,7 @@ def _sweep_all_impl(ctx):
     table = ctx.actions.declare_file(ctx.label.name + ".txt")
     record = ctx.actions.declare_file(ctx.label.name + ".txtpb")
     args = ctx.actions.args()
-    args.add_all(_sweep_table_arguments(info, pdk))
+    args.add_all(_sweep_table_arguments(info, pdk, ctx.attr.layout))
     args.add_all(ctx.attr.variants, format_each = "--variant=%s")
     inputs = []
     for entry in ctx.attr.entries:
@@ -5876,6 +5908,9 @@ _sweep_all = rule(
         # whose own figures for its devices' transients `volts` counts by.
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         "entries": attr.label_list(providers = [_SweepEntryInfo]),
+        # Whether the sweep draws its variants' layouts (`ledare_sweep`'s
+        # `layout`).
+        "layout": attr.bool(default = True),
         "pdk": attr.string(mandatory = True),
         # The variants, in the sweep's order.
         "variants": attr.string_list(),
@@ -5892,7 +5927,7 @@ def _sweep_reader_arguments_impl(ctx):
     pdk = ctx.attr.pdk
     manifest = ctx.file.manifest
     files = [manifest]
-    args = _sweep_table_arguments(info, pdk) + ["--manifest=" + _rlocationpath(ctx, manifest)]
+    args = _sweep_table_arguments(info, pdk, ctx.attr.layout) + ["--manifest=" + _rlocationpath(ctx, manifest)]
     figures = info.transient_figures_files.get(pdk)
     if figures:
         args.append("--transient-figures=" + _rlocationpath(ctx, figures))
@@ -5911,6 +5946,8 @@ _sweep_reader_arguments = rule(
     implementation = _sweep_reader_arguments_impl,
     attrs = {
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # As `_sweep_all`'s.
+        "layout": attr.bool(default = True),
         "manifest": attr.label(mandatory = True, allow_single_file = [".txtpb"]),
         "pdk": attr.string(mandatory = True),
     },
@@ -5928,6 +5965,7 @@ def _ledare_sweep_impl(
         pdk,
         variants,
         has_layout,
+        layout,
         simulation_stages,
         stand_ins = None,
         own_stand_ins = None,
@@ -5947,12 +5985,15 @@ def _ledare_sweep_impl(
     if pdk not in PDKS:
         fail("%s: pdk = %s, which isn't a PDK of Ledare's (%s)" % (name, json.encode(pdk), ", ".join(PDKS)))
     has_layout = True if has_layout == None else has_layout
+    layout = True if layout == None else layout
+    if not has_layout and not layout:
+        fail("%s: layout = False is of a block with a layout, which the sweep then draws none of; its block has none (`has_layout = False`), so leave `layout` out" % name)
     simulation_stages = simulation_stages or 0
     if simulation_stages < 0:
         fail("simulation_stages: %s's simulation_stages is %d, not a positive int, or 0, the default, for its block's" % (name, simulation_stages))
     stand_ins = stand_ins or {}
     own_stand_ins = own_stand_ins or {}
-    reports = [(check, suffix) for check, suffix in _sweep_reports(has_layout) if not checks or check in checks]
+    reports = [(check, suffix) for check, suffix in _sweep_reports(has_layout, layout) if not checks or check in checks]
 
     def label(target):
         return str(native.package_relative_label(":" + target))
@@ -5979,6 +6020,7 @@ def _ledare_sweep_impl(
             exceptions = None,
             golden_spdx = None,
             has_layout = has_layout,
+            layout = layout,
             layout_golden = None,
             parameters_files = {pdk: ":%s_%s" % (values, pdk)},
             processes = [],
@@ -6047,6 +6089,9 @@ def _ledare_sweep_impl(
         variants = list(variants),
         tags = ["manual"],
         visibility = visibility,
+        # Only where it is set, so that a sweep's targets that draw state
+        # what they did.
+        **({"layout": False} if not layout else {})
     )
 
     # The reader, which reads a build's event file by the manifest, and
@@ -6058,6 +6103,7 @@ def _ledare_sweep_impl(
         pdk = pdk,
         tags = ["manual"],
         visibility = _private(),
+        **({"layout": False} if not layout else {})
     )
     py_binary(
         python_version = PYTHON_VERSION,
@@ -6108,7 +6154,10 @@ Creates, every target named `name` or `name_...`:
   `schematic`, and with a layout `layout`, whose cells give its size, `drc`,
   `lvs`, the spec check after layout, `extracted`, `symmetry`, `matching`,
   `electromigration`, `signoff` and each check that reads the
-  electromigration check's pool beside it. It passes where its report
+  electromigration check's pool beside it. Of a sweep with
+  `layout = False`, the spec check before layout, `signoff`, the circuit's
+  sign-off, `name_<variant>_<pdk>_circuit_signoff_report`, and each check
+  that reads that pool and no drawn cells. It passes where its report
   built.
 * `name`, a `test_suite` of the entries, which Bazel expands into one
   top-level target of each report, so that each is analysed and built
@@ -6140,6 +6189,22 @@ tests.""",
             doc = """Whether the block has a layout, as a variant states it
 (`ledare_variant`'s `has_layout`): False for one without, whose variants have
 the spec check before layout alone.""",
+            default = True,
+            configurable = False,
+        ),
+        "layout": attr.bool(
+            doc = """Whether the variants draw the block's layout: False for a
+sweep without layout, of a block that has one, whose variants draw none and
+have no layout, fill, DRC, LVS, extraction or check after layout. Each has its
+spec check before layout, planned without the layout's cells, so that a test
+that reads the layout, as `layout().area`, is an error in its report, which
+the table lists among the spec errors; and the circuit-only sign-off of the
+circuit from its schematic: the circuit's sign-off, the well bias, the device
+sizes, the MOS capacitors' gate area and the speed-critical fanout, as the
+table's `signoff`, and each check that reads the electromigration check's pool
+beside it and no drawn cells, the pool planned from that circuit, as its
+`volts`. The table has no column of a layout's checks. True, the default,
+draws them as the block's checks do.""",
             default = True,
             configurable = False,
         ),
@@ -7371,9 +7436,12 @@ LedareReadingsInfo = provider(
 def _pool_report_impl(ctx):
     traits = _POOL_CHECKS[ctx.attr.check]
     info = ctx.attr.block[LedareBlockInfo]
-    layout = ctx.attr.layout[LedareLayoutInfo]
-    pdk = layout_process(ctx.label, info, layout)
-    cells = [layout.cells] if traits.cells else []
+    found = drawn_or_circuit(ctx.label, info, ctx.attr.layout, ctx.attr.circuit)
+    layout = found.drawn
+    pdk = found.pdk
+    if traits.cells and not found.cells:
+        fail("%s: the %s check reads the layout's cells, so it has no report of a circuit alone" % (ctx.label, ctx.attr.check))
+    cells = [found.cells] if traits.cells else []
 
     report = ctx.actions.declare_file(ctx.label.name + ".binpb")
     pool_answers = [ctx.file.pool_answers] if ctx.file.pool_answers else []
@@ -7451,11 +7519,15 @@ _pool_report = rule(
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         # The check's key, one of `_POOL_CHECKS`.
         "check": attr.string(mandatory = True, values = _POOL_CHECKS.keys()),
+        # The block's `name_<pdk>_schematic_circuit`, in the place of
+        # `layout`, of a sweep's variant that draws no layout, of a check
+        # that reads no cells (`drawn_or_circuit`).
+        "circuit": attr.label(providers = [LedareCircuitInfo]),
         # The PDK's descriptor and sign-off file, compiled, which a check's
         # Rust program is given (`binary` of its traits).
         "descriptor": attr.label(allow_single_file = [".binpb"]),
-        # The block's `name_<pdk>_layout`.
-        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
+        # The block's `name_<pdk>_layout`, or with `circuit` none.
+        "layout": attr.label(providers = [LedareLayoutInfo]),
         # The PDK's answers file of the pool's programs, the block's own,
         # compiled from what it takes of the estimates that the pool's
         # planning reads (`_planned_answers`); none of the electromigration
@@ -7473,8 +7545,9 @@ _pool_report = rule(
 
 def _pool_readings_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
-    layout = ctx.attr.layout[LedareLayoutInfo]
-    pdk = layout_process(ctx.label, info, layout)
+    found = drawn_or_circuit(ctx.label, info, ctx.attr.layout, ctx.attr.circuit)
+    layout = found.drawn
+    pdk = found.pdk
     checks = list(_POOL_CHECKS)
     files = {
         check: ctx.actions.declare_file("%s_%s_readings.binpb" % (ctx.attr.prefix, check))
@@ -7549,8 +7622,12 @@ _pool_readings = rule(
         # The hot carrier check's own pool of channels,
         # `name_<pdk>_hot_carriers_simulations`.
         "channels": attr.label(mandatory = True, providers = [SimulationsInfo]),
-        # The block's `name_<pdk>_layout`.
-        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
+        # The block's `name_<pdk>_schematic_circuit`, in the place of
+        # `layout`, of a sweep's variant that draws no layout, whose pools
+        # were planned from it (`drawn_or_circuit`).
+        "circuit": attr.label(providers = [LedareCircuitInfo]),
+        # The block's `name_<pdk>_layout`, or with `circuit` none.
+        "layout": attr.label(providers = [LedareLayoutInfo]),
         # The PDK's answers file of the pool's programs, the block's own,
         # compiled from what it takes of the estimates that the pool's
         # planning reads (`_planned_answers`).
@@ -7574,8 +7651,7 @@ _pool_readings = rule(
 def _pool_arguments_impl(ctx):
     check = ctx.attr.check
     info = ctx.attr.block[LedareBlockInfo]
-    layout = ctx.attr.layout[LedareLayoutInfo]
-    pdk = layout_process(ctx.label, info, layout)
+    pdk = drawn_or_circuit(ctx.label, info, ctx.attr.layout, ctx.attr.circuit).pdk
     report = ctx.file.report
 
     # What the block lists for the check, and, where the check reads them,
@@ -7620,8 +7696,11 @@ _pool_arguments = rule(
         # The check's key, one of `_POOL_CHECKS`, the command of the tests'
         # programs that judges its report (`_layout_check_test`).
         "check": attr.string(mandatory = True, values = _POOL_CHECKS.keys()),
-        # The block's `name_<pdk>_layout`.
-        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
+        # The block's `name_<pdk>_schematic_circuit`, in the place of
+        # `layout`, of a sweep's variant that draws no layout.
+        "circuit": attr.label(providers = [LedareCircuitInfo]),
+        # The block's `name_<pdk>_layout`, or with `circuit` none.
+        "layout": attr.label(providers = [LedareLayoutInfo]),
         # The layout's report of the check.
         "report": attr.label(mandatory = True, allow_single_file = [".binpb"]),
     },
@@ -7706,7 +7785,7 @@ def _pool_check_answers(prefix, pdk, check):
         pool_answers = None if traits.plans else ":%s_pool_answers" % prefix,
     )
 
-def _pool_check(name, check, block, layout, runner, readings, answers = None, pool_answers = None, descriptor = None, signoff = None, test_tags = []):
+def _pool_check(name, check, block, layout, runner, readings, answers = None, pool_answers = None, descriptor = None, signoff = None, test_tags = [], circuit = None):
     """A check of `_POOL_CHECKS`: its report, its test's arguments and its test.
 
     Args:
@@ -7714,7 +7793,7 @@ def _pool_check(name, check, block, layout, runner, readings, answers = None, po
         `_arguments`.
       check: The check's key.
       block: The block's `name`, which returns its LedareBlockInfo.
-      layout: The block's `name_<pdk>_layout`.
+      layout: The block's `name_<pdk>_layout`, or None with `circuit`.
       runner: The check's program.
       readings: The pools' readings, `name_<pdk>_electromigration_readings`.
       answers: The PDK's answers file of the check's set of readers, or
@@ -7728,8 +7807,15 @@ def _pool_check(name, check, block, layout, runner, readings, answers = None, po
         it, or None.
       test_tags: What its test is tagged beside its check's tag
         (`_block_checks`).
+      circuit: The block's `name_<pdk>_schematic_circuit`, in the place of
+        `layout`, of a sweep's variant that draws no layout, of a check that
+        reads no cells (`_circuit_checks`); None of a block's.
     """
     private = _private()
+
+    # A circuit only where it is given, so that a block's targets state
+    # what they did.
+    drawn = {"circuit": circuit} if circuit else {"layout": layout}
     _pool_report(
         name = name + "_report",
         testonly = True,
@@ -7739,21 +7825,21 @@ def _pool_check(name, check, block, layout, runner, readings, answers = None, po
         check = check,
         descriptor = descriptor,
         signoff = signoff,
-        layout = layout,
         readings = readings,
         runner = runner,
         tags = ["manual"],
         visibility = private,
+        **drawn
     )
     _pool_arguments(
         name = name + "_arguments",
         testonly = True,
         block = block,
         check = check,
-        layout = layout,
         report = ":" + name + "_report",
         tags = ["manual"],
         visibility = private,
+        **drawn
     )
     _layout_check_test(
         check,
@@ -8196,6 +8282,114 @@ def _layout_checks(name, block, pdk, test_tags = []):
             descriptor = descriptor if rust else None,
             signoff = Label("//ledare/pdk:%s_signoff_binpb" % pdk) if rust and traits.signoff else None,
             test_tags = test_tags,
+        )
+
+# The checks of `_POOL_CHECKS` that read no drawn cells, which a sweep's
+# variant that draws no layout runs on its circuit alone (`_circuit_checks`):
+# those whose traits state `cells = False`, but the one that plans the pool,
+# whose own report reads the cells.
+_CIRCUIT_POOL_CHECKS = {check: traits for check, traits in _SWEPT_POOL_CHECKS.items() if not traits.cells}
+
+def _circuit_checks(name, block, pdk, test_tags = []):
+    """The circuit-only sign-off of a sweep's variant that draws no layout.
+
+    Of `ledare_sweep`'s `layout = False` (proposals/bazel_sweeps.md, the
+    lead's decision 11), each a report of the circuit from the schematic
+    alone, `name_schematic_circuit`, which no layout action draws: the
+    circuit's sign-off, `name_circuit_signoff_report` (`circuit_signoff`),
+    as an in-process `schematic_only` sweep's `circuit_signoff`; and each
+    check that reads the electromigration check's pool beside it and no
+    drawn cells (`_CIRCUIT_POOL_CHECKS`), its report and its test as
+    `_layout_checks` makes them, of the pool and the hot carrier check's
+    pool of channels planned from that circuit, and their readings, as
+    `_layout_checks` makes them of the circuit that a layout drew. Not the
+    checks that read the cells, the electromigration check's own report
+    among them, nor DRC, LVS, extraction, symmetry or matching, which read
+    a layout. The names are `_layout_checks`', of the targets that it
+    makes, but the circuit's sign-off, which is a report of other checks
+    than `name_signoff_report`'s.
+
+    Args:
+      name: The targets' prefix, `<variant>_<pdk>`.
+      block: The variant's `name`, which returns its LedareBlockInfo.
+      pdk: The process.
+      test_tags: What its tests are tagged beside their checks' tags
+        (`_block_checks`): `manual`, of a sweep's variant.
+    """
+    private = _private()
+    circuit = ":" + name + "_schematic_circuit"
+    circuit_signoff(
+        name = name + "_circuit_signoff_report",
+        testonly = True,
+        answers = Label("//ledare/pdk:%s_signoff_answers" % pdk),
+        circuit = circuit,
+        tags = ["manual"],
+        visibility = private,
+    )
+    descriptor = Label("//ledare/pdk:%s_descriptor_binpb" % pdk)
+    stress = _stress_coefficient_files(pdk)
+    pools = dict(
+        testonly = True,
+        answers = ":%s_pool_answers" % name,
+        block = block,
+        circuit = circuit,
+        descriptor = descriptor,
+        models = Label("//ledare/pdk:" + pdk + "_models"),
+        mismatch_models = Label("//ledare/pdk:" + pdk + "_mismatch_models"),
+        stress = stress,
+        tags = ["manual"],
+        visibility = private,
+    )
+    _block_answers(name + "_pool_answers", block, pdk, "pool")
+    electromigration_simulations(name = name + "_electromigration_simulations", **pools)
+    channel_simulations(name = name + "_hot_carriers_simulations", **pools)
+    readings = name + "_electromigration_readings"
+    _pool_readings(
+        name = readings,
+        testonly = True,
+        block = block,
+        channels = ":%s_hot_carriers_simulations" % name,
+        circuit = circuit,
+        descriptor = descriptor,
+        pool_answers = ":%s_pool_answers" % name,
+        prefix = name,
+        schematic_circuit = circuit,
+        simulations = ":%s_electromigration_simulations" % name,
+        stress = stress,
+        tags = ["manual"],
+        visibility = private,
+    )
+    for check, traits in _CIRCUIT_POOL_CHECKS.items():
+        target = name + "_" + check
+        rust = getattr(traits, "binary", None)
+        if not rust:
+            program = traits.program.same_package_label(traits.program.name + "_run")
+            py_binary(
+                python_version = PYTHON_VERSION,
+                name = target + "_tool",
+                testonly = True,
+                main_module = _library_module(program),
+                deps = [
+                    program,
+                    Label("//ledare/pdk:" + pdk + "_descriptor"),
+                ] + ([Label("//ledare/pdk:" + pdk + "_signoff")] if traits.signoff else []) + _stress_coefficients(pdk),
+                tags = ["manual"],
+                visibility = private,
+            )
+        chosen = _pool_check_answers(name, pdk, check)
+        _pool_check(
+            target,
+            check,
+            block,
+            None,
+            rust or ":" + target + "_tool",
+            ":" + readings,
+            answers = chosen.answers,
+            pool_answers = chosen.pool_answers,
+            descriptor = descriptor if rust else None,
+            signoff = Label("//ledare/pdk:%s_signoff_binpb" % pdk) if rust and traits.signoff else None,
+            test_tags = test_tags,
+            circuit = circuit,
         )
 
 def _drawn_golden_arguments(ctx, info):
@@ -8764,7 +8958,8 @@ def _block_checks(
         drawn_schematic = False,
         raw_parameters_files = {},
         raw_requirements_files = {},
-        manual = False):
+        manual = False,
+        drawn = True):
     """Every check of a block, its sweep and its description.
 
     And its parameters in binary and its circuit from its schematic alone,
@@ -8837,12 +9032,25 @@ def _block_checks(
         other wildcard skips them and each runs by its label alone, and
         which declares no suite of a check, `name_<check>_tests`, as its
         sweep's entries select its reports (`ledare_sweep`).
+      drawn: Whether a block with a layout draws it: False of a sweep's
+        variant that draws none (`ledare_sweep`'s `layout = False`), which
+        has none of the layout's targets, nor those of the spec after it,
+        a spec check before layout that plans without the layout's cells,
+        and the circuit-only sign-off (`_circuit_checks`); with `manual`.
     """
 
     # What its tests are tagged beside each one's check's tag.
     test_tags = ["manual"] if manual else []
     if not manual:
         _check_suites(name)
+    if not drawn and not manual:
+        fail("%s: only a sweep's variant draws no layout of a block that has one" % name)
+
+    # Of a block with a layout that it doesn't draw (`drawn`), the circuit's
+    # checks alone: `layout` says whether the block has one, which its
+    # parameters and its in-process sweep read, and `draws` whether its
+    # layout's targets exist.
+    draws = layout and drawn
 
     # Its cells on each process, for the blocks that place it. Manual: the
     # GDS of a block that no other may use fails to build, and only a
@@ -8850,7 +9058,7 @@ def _block_checks(
     _block_cells(
         name = name + "_cells",
         block = block,
-        gds = [":%s_%s_gds" % (name, pdk) for pdk in processes] if layout else [],
+        gds = [":%s_%s_gds" % (name, pdk) for pdk in processes] if draws else [],
         tags = ["manual"],
         visibility = cells_visibility,
     )
@@ -9065,6 +9273,11 @@ def _block_checks(
     checking = []
 
     planners = []
+
+    # The circuit-only sign-off's reports, of a layout that it doesn't draw
+    # (`_circuit_checks`), which its sweep's table reads and its own
+    # sign-off table, of a layout's checks, doesn't.
+    circuit_reports = []
     for pdk in processes:
         # The block places other blocks' modules only at its children's
         # parameters, which it names in its LedareBlockInfo; see
@@ -9079,7 +9292,7 @@ def _block_checks(
 
         # The layout's action, which `_layout_targets` makes below, whose
         # cells the spec checks read, before layout too.
-        drawn = ":" + name + "_" + pdk + "_layout" if layout else None
+        drawn_layout = ":" + name + "_" + pdk + "_layout" if draws else None
         if spec:
             reports.append(_spec_check(
                 name = name + "_" + pdk,
@@ -9087,9 +9300,10 @@ def _block_checks(
                 schematic = schematic,
                 pdk = pdk,
                 shard_count = shard_count,
-                layout = drawn,
+                layout = drawn_layout,
                 process_libraries = process_libraries,
                 test_tags = test_tags,
+                without_cells = layout and not drawn,
             ))
             signoff_reports[pdk + "|spec"] = reports[-1]
 
@@ -9101,10 +9315,10 @@ def _block_checks(
                 schematic_report = ":%s_%s_report" % (name, pdk),
                 schematic_simulations = ":%s_%s_simulations" % (name, pdk),
                 suffix = "_prelayout_spec_view",
-                layout_view = ":%s_%s_gds_view" % (name, pdk) if layout else None,
+                layout_view = ":%s_%s_gds_view" % (name, pdk) if draws else None,
                 **_view_attributes(name, block, pdk, "prelayout_spec_view")
             )
-            if not layout:
+            if not draws:
                 native.alias(
                     name = name + "_" + pdk + "_spec_view",
                     actual = ":%s_%s_prelayout_spec_view" % (name, pdk),
@@ -9114,7 +9328,31 @@ def _block_checks(
                 )
             programs.append(":%s_%s_block_under_test" % (name, pdk))
             planners.append(":%s_%s_block_under_test" % (name, pdk))
-        if not layout:
+        if layout and not drawn:
+            # The checks that read no drawn cells, of the circuit alone, and
+            # their pools' planners and readings' program, as below.
+            _circuit_checks(
+                name = name + "_" + pdk,
+                block = block,
+                pdk = pdk,
+                test_tags = test_tags,
+            )
+            pools = [
+                Label("//ledare/signoff:pool_readings_rust"),
+                Label("//ledare/signoff/electromigration:plan_rust"),
+                Label("//ledare/signoff/hot_carriers:plan_rust"),
+            ]
+            pooled = [
+                getattr(traits, "binary", None) or ":%s_%s_%s_tool" % (name, pdk, check)
+                for check, traits in _CIRCUIT_POOL_CHECKS.items()
+            ]
+            programs += pools + [program for program, traits in zip(pooled, _CIRCUIT_POOL_CHECKS.values()) if not traits.signoff]
+            checking += pools + pooled
+            circuit_reports += [":%s_%s_circuit_signoff_report" % (name, pdk)] + [
+                ":%s_%s_%s_report" % (name, pdk, check)
+                for check in _CIRCUIT_POOL_CHECKS
+            ]
+        if not draws:
             continue
 
         # Each check's report's program, `_tool`, or its Rust program, which
@@ -9172,7 +9410,7 @@ def _block_checks(
                 schematic = schematic,
                 pdk = pdk,
                 shard_count = shard_count,
-                layout = drawn,
+                layout = drawn_layout,
                 extracted = name + "_" + pdk + "_extracted.spice",
                 lvs = name + "_" + pdk + "_lvs_report.binpb",
                 process_libraries = process_libraries,
@@ -9284,10 +9522,10 @@ def _block_checks(
         name = name + "_judging_imports_test",
         size = "small",
         tags = ["ledare_check_check_imports"] + test_tags,
-        actions = sorted(signoff_reports.values()) + [
+        actions = sorted(signoff_reports.values()) + circuit_reports + [
             ":%s_%s_%s" % (name, pdk, target)
             for pdk in processes
-            for target in ["schematic_circuit", "parameters_binary", "parameters_view"] + (["render", "gds_view", "view"] if layout else []) + (["requirements_binary", "bench_render"] if spec else [])
+            for target in ["schematic_circuit", "parameters_binary", "parameters_view"] + (["render", "gds_view", "view"] if draws else []) + (["requirements_binary", "bench_render"] if spec else [])
         ],
         visibility = _package_default(),
     )
@@ -9296,7 +9534,7 @@ def _block_checks(
     # PDK, which the layout actions drew, when the target opts in via
     # `layout_golden`; see "Changing what layout code draws" in
     # docs/layout.md.
-    if layout and golden:
+    if draws and golden:
         _block_golden_test(
             name = name + "_layout_golden",
             block = block,
@@ -9318,7 +9556,7 @@ def _block_checks(
 
     # The sign-off view's data and view per PDK (`name_<pdk>_signoff_data`,
     # `name_<pdk>_signoff_view`, manual).
-    _signoff_data_targets(name, block, processes, signoff_reports, layout = bool(layout))
+    _signoff_data_targets(name, block, processes, signoff_reports, layout = bool(draws))
 
     # The combined tabbed info view per PDK (`name_<pdk>_info_view`, manual),
     # composing the block's or variant's available views in order: Schematic
@@ -9329,15 +9567,16 @@ def _block_checks(
         block = block,
         processes = processes,
         drawn_schematic = drawn_schematic,
-        layout = bool(layout),
+        layout = bool(draws),
         spec = bool(spec),
     )
 
     # Checks variants of the parameters against the spec, which a block
     # may lack; see docs/sweeps.md. It
     # depends on the library, also if the block is unfinished: a sweep is
-    # how to explore fixes.
-    if not spec:
+    # how to explore fixes. Not of a sweep's variant that draws no layout
+    # (`drawn`), which the in-process sweep would draw.
+    if not spec or not drawn:
         return
     _sweep_arguments(
         name = name + "_sweep_arguments",

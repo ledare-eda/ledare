@@ -1744,10 +1744,15 @@ def _shown(
 
 
 def table(
-    report: sweep_pb2.SweepReport, pool_checks: Sequence[PoolCheck], figures: Figures
+    report: sweep_pb2.SweepReport,
+    pool_checks: Sequence[PoolCheck],
+    figures: Figures,
+    layout: bool = True,
 ) -> str:
     """A table of the variants: layout size, DRC, LVS, symmetry, matching
-    and electromigration, the sign-off checks of the cell and the circuit,
+    and electromigration, which a sweep of Bazel targets without layout
+    (`layout`, `ledare_sweep`'s `layout = False`) has no column of, as its
+    variants draw none; the sign-off checks of the cell and the circuit,
     the checks that read the electromigration check's pool beside it,
     `pool_checks`, together, how many cells that no target declares each
     places, if any does, or "error" if they couldn't be found, and each
@@ -1777,17 +1782,9 @@ def table(
         for variant in report.variants
         if variant.undeclared_error
     ]
-    header = [
-        "variant",
-        "size µm",
-        "DRC",
-        "LVS",
-        "sym",
-        "match",
-        "em",
-        "signoff",
-        "volts",
-    ]
+    # The columns of a layout's checks, of a sweep that draws one.
+    drawn = ["size µm", "DRC", "LVS", "sym", "match", "em"] if layout else []
+    header = ["variant", *drawn, "signoff", "volts"]
     header += ["undeclared"] if listed else []
     # Where no variant's spec check built, which leaves no expectation's
     # column, a column of whether each built, so that the failure shows in
@@ -1803,14 +1800,13 @@ def table(
         if variant.error:
             rows.append([variant.name, "error: " + variant.error.splitlines()[-1]])
             continue
-        drawn = variant.width_um or variant.height_um
+        sized = variant.width_um or variant.height_um
         lvs = variant.lvs
-        row = [
-            variant.name,
+        checks = [
             "error"
             if "layout" in variant.check_errors
             else f"{variant.width_um:.1f}x{variant.height_um:.1f}"
-            if drawn
+            if sized
             else "-",
             _shown(variant, "drc", lambda: str(variant.drc.violations)),
             _shown(
@@ -1825,6 +1821,10 @@ def table(
                 "electromigration",
                 lambda: _electromigration(variant.electromigration),
             ),
+        ]
+        row = [
+            variant.name,
+            *(checks if layout else []),
             _shown(variant, "signoff", lambda: _signoff(variant.signoff)),
             "error"
             if any(pooled.check in variant.check_errors for pooled in pool_checks)
@@ -1861,9 +1861,10 @@ def table(
         for row in rows
     ]
     legend = (
-        "Worst value over the spec's conditions: schematic / post-layout; of a "
-        "statistic of Monte Carlo samples, its one-sided confidence bound, which "
-        "its limit is checked against. '!n': fails at n conditions."
+        "Worst value over the spec's conditions: "
+        + ("schematic / post-layout" if layout else "schematic, as no layout is drawn")
+        + "; of a statistic of Monte Carlo samples, its one-sided confidence bound, "
+        "which its limit is checked against. '!n': fails at n conditions."
     )
     # The cap on the supplies, alike for every variant before and after
     # layout, as they run one spec on one PDK.

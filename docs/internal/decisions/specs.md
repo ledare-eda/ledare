@@ -5702,21 +5702,22 @@ proposals/bazel_sweeps.md, step 0): a `ledare_variant` of the block for each
 variant, checked by the block's own targets, a target of each report, to which a
 build's event file attributes each failure, and the table of them by this
 sweep's `table`; until the proposal's later steps it sets only the fields that
-the block exposes, takes no `tests`, `clear`, estimates of its own or
-`schematic_only`, and changes no child, and this sweep stays. *Rejected:* a
-sweep with its own conditions or figures of merit, which would drift from the
-spec; a Bazel target per variant, as it built one at a time and couldn't be
-generated from a grid, which `ledare_sweep`'s targets, of `grid`, now are, built
-at once; counting the wires and cuts over their limits (a net's layer that falls
-short would count once for each, where `known_violations` lists it once); forked
-workers (the deadlock above; and what a worker inherited, a lock, a test's patch
-or a program's PDK, was nowhere stated); 4 workers a variant whatever the
-machine (two sweeps of one variant ran 4 simulations at a time on 32 CPUs until
-restarted with `--workers=28`, commit 37b5193d0); the CPUs and memory read from
-a container's cgroup (cgroup v1 and v2 state them differently, a limit may be an
-ancestor's, and a sweep in a container can state its flags); the workers counted
-first (fewer variants at once, whose layouts, DRC, LVS and extractions, one at a
-time in each, would leave CPUs idle between their simulations).
+the block exposes, takes no `tests`, `clear` or estimates of its own, and
+changes no child, and this sweep stays; its `layout = False` is `schematic_only`
+(below). *Rejected:* a sweep with its own conditions or figures of merit, which
+would drift from the spec; a Bazel target per variant, as it built one at a time
+and couldn't be generated from a grid, which `ledare_sweep`'s targets, of
+`grid`, now are, built at once; counting the wires and cuts over their limits (a
+net's layer that falls short would count once for each, where `known_violations`
+lists it once); forked workers (the deadlock above; and what a worker inherited,
+a lock, a test's patch or a program's PDK, was nowhere stated); 4 workers a
+variant whatever the machine (two sweeps of one variant ran 4 simulations at a
+time on 32 CPUs until restarted with `--workers=28`, commit 37b5193d0); the CPUs
+and memory read from a container's cgroup (cgroup v1 and v2 state them
+differently, a limit may be an ancestor's, and a sweep in a container can state
+its flags); the workers counted first (fewer variants at once, whose layouts,
+DRC, LVS and extractions, one at a time in each, would leave CPUs idle between
+their simulations).
 
 **A sweep has two sign-off columns, as there are two tests: `signoff`, the
 checks of a variant's cell and circuit, and `volts`, the checks that read the
@@ -5813,6 +5814,49 @@ variant's plan took 0.11 s); each check simulating the pool again where it
 failed (each of them would wait out a hung session's timeout, an hour); a list
 of the checks in the sweep (a check that joins `_POOL_CHECKS` would have to join
 it too).
+
+**A sweep of Bazel targets without layout, `ledare_sweep`'s `layout = False`,
+draws none of its variants' layouts: their spec checks before layout plan
+without the layout's cells, and each has a circuit-only sign-off of the circuit
+from its schematic (the lead's decision 11 on proposals/bazel_sweeps.md; its
+step 1).** It is a sweep file's `schematic_only` as Bazel targets (sweeps.md, "A
+sweep as Bazel targets"). `_sweep_variant`'s `layout` reaches `_block_checks` as
+`drawn`, which only a sweep's variant may set False: its variant of a block with
+a layout has none of the layout's targets nor those after it, so that no build
+of it draws, a wildcard's included, which builds a sweep's targets that aren't
+manual. Its spec check before layout is `spec_simulations` with `without_cells`,
+whose block under test, written with no `--cells`, has no area and no fingers'
+places, so that a test that reads `layout().area` or `.width` is the runner's
+error in its report, as of a block without a layout; the words are that error's,
+"has no layout generator", as others would change the runner's binary and rerun
+every spec pool's runner actions; the table lists it under "Spec errors", where
+`schematic_only` draws the layout for it. The circuit-only sign-off reads the
+circuit from the schematic, `name_<pdk>_schematic_circuit`, which returns
+`LedareCircuitInfo` (ledare/layout/layout.bzl), whose block, process and circuit
+are LedareLayoutInfo's fields of the same names: the circuit's sign-off
+(`circuit_signoff`, the sign-off program's `circuit`, as `schematic_only`'s
+`circuit_signoff` runs it), and each check of `_POOL_CHECKS` whose traits state
+`cells = False` (`_circuit_checks`), with the electromigration check's pool and
+the hot carrier check's pool of channels planned from that circuit and their
+readings, as `_layout_checks` makes them of the circuit that a layout drew,
+which is the schematic's too. Those rules, a pool check's report and its test's
+arguments take the circuit in the place of `layout` (`circuit`,
+`drawn_or_circuit` in ledare/spec/simulation.bzl), and a check that reads cells
+refuses it at analysis. Each such attribute, and `without_cells`, is set only
+where it applies, so that every other target's attributes and actions are as
+they were, which the pool gate and `aquery` of the inverter's and the buffer's
+targets showed. The sweep's entries are the spec check before layout, the
+circuit's sign-off as its `signoff`, and each of those checks; its table, given
+`--no-layout`, has no column of a layout's checks, and those checks alone count
+in `volts`. A variant's own sign-off table and views read no circuit-only
+report, as they are a layout's. *Rejected:* the layout's sign-off report alone
+(decision 6's other option), which draws the layout; the variant's
+`has_layout = False`, which its parameters refuse of a block with a layout, and
+which would run no sign-off; a LedareLayoutInfo without cells in the place of
+the circuit, on which a rule that reads cells would fail on a None, where
+`circuit` names what it is; a table's column dropped where no variant has its
+report, which a drawn sweep whose every DRC report failed to build would lose
+with its `error`.
 
 **A sweep's variants share their sessions' results within a run, and its spec
 after layout simulates alone.** A sweep that varies the layout keeps the
