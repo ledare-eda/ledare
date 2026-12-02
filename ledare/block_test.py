@@ -296,6 +296,26 @@ class IdentityTest(unittest.TestCase):
                 )
             )
 
+    def test_hyphens_in_proto_path_become_underscores(self) -> None:
+        self.assertEqual(
+            ("external_types.v1_pb2", "Params"),
+            block._parameters_binding(
+                _record(
+                    parameters_proto="external-types.v1.proto",
+                    parameters_message="external.v1.Params",
+                )
+            ),
+        )
+        self.assertEqual(
+            ("blocks.my_block.my_block_pb2", "MyBlockParameters"),
+            block._parameters_binding(
+                _record(
+                    parameters_proto="blocks/my-block/my-block.proto",
+                    parameters_message="blocks.my_block.MyBlockParameters",
+                )
+            ),
+        )
+
     def test_another_proto_of_one_identity_is_refused(self) -> None:
         """The identity names the parameters by their message, as the
         build's does; a second record of it that names another proto of the

@@ -85,7 +85,10 @@ def _parameters_binding(record: SchematicGenerator.Generator) -> tuple[str, str]
             "not a .proto file path"
         )
     module_name = (
-        record.parameters_proto.removesuffix(".proto").replace("/", ".") + "_pb2"
+        record.parameters_proto.removesuffix(".proto")
+        .replace("-", "_")
+        .replace("/", ".")
+        + "_pb2"
     )
     class_name = record.parameters_message.rpartition(".")[2]
     if not class_name:

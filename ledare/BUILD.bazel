@@ -258,6 +258,7 @@ py_proto_library(
 
 buffa_rust_library(
     name = "block_rust_proto",
+    ordered_maps = True,
     proto = ":block_proto",
 )
 

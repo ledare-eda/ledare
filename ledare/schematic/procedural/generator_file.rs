@@ -405,6 +405,28 @@ fn identity(message: &SchematicGenerator) -> Result<GeneratorIdentity, Generator
     })
 }
 
+/// Normalizes `\r\n` and bare `\r` line endings to `\n`, matching Python's
+/// `Path.read_text(encoding="utf-8")` universal-newlines behavior (while
+/// preserving a leading UTF-8 BOM, which `encoding="utf-8"` keeps).
+fn normalize_newlines(text: &str) -> String {
+    if !text.contains('\r') {
+        return text.to_owned();
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\r' {
+            if chars.peek() == Some(&'\n') {
+                chars.next();
+            }
+            out.push('\n');
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 enum Command {
     Generate {
         script: String,
@@ -423,18 +445,34 @@ enum Command {
     },
 }
 
+enum RunError {
+    /// CLI usage/argument error (exits with status 2, matching argparse).
+    Usage(String),
+    /// Runtime or validation failure (exits with status 1).
+    Failure(String),
+}
+
 fn parse_args<I>(args: I) -> Result<Command, String>
 where
     I: IntoIterator<Item = String>,
 {
     let mut flags: BTreeMap<&'static str, String> = BTreeMap::new();
     let mut children: BTreeMap<String, String> = BTreeMap::new();
+    let mut iter = args.into_iter();
 
-    for arg in args {
-        let Some((flag, value)) = arg.split_once('=') else {
-            return Err(format!("{arg}: not --flag=value"));
+    while let Some(arg) = iter.next() {
+        let (flag, inline_value) = match arg.split_once('=') {
+            Some((f, v)) => (f, Some(v)),
+            None if arg.starts_with("--") => (arg.as_str(), None),
+            None => return Err(format!("{arg}: not --flag=value or --flag value")),
         };
         if flag == "--child" {
+            let value = match inline_value {
+                Some(v) => v.to_owned(),
+                None => iter
+                    .next()
+                    .ok_or_else(|| "--child requires a value".to_owned())?,
+            };
             let Some((field, path)) = value.split_once('=') else {
                 return Err(format!(
                     "a child is <field>=<its generator file>, not '{value}'"
@@ -446,7 +484,7 @@ where
                 ));
             }
             if children.insert(field.to_owned(), path.to_owned()).is_some() {
-                return Err(format!("--child gives the child `{field}` twice"));
+                return Err(format!("a child's field is given twice: `{field}`"));
             }
             continue;
         }
@@ -457,7 +495,13 @@ where
         let Some(&known) = known else {
             return Err(format!("{flag} is no flag of generator_file"));
         };
-        if flags.insert(known, value.to_owned()).is_some() {
+        let value = match inline_value {
+            Some(v) => v.to_owned(),
+            None => iter
+                .next()
+                .ok_or_else(|| format!("{flag} requires a value"))?,
+        };
+        if flags.insert(known, value).is_some() {
             return Err(format!("{flag} is given twice"));
         }
     }
@@ -498,15 +542,15 @@ where
     })
 }
 
-fn read_bytes(path: &str) -> Result<Vec<u8>, String> {
-    std::fs::read(path).map_err(|e| format!("{path}: {e}"))
+fn read_bytes(path: &str) -> Result<Vec<u8>, RunError> {
+    std::fs::read(path).map_err(|e| RunError::Failure(format!("{path}: {e}")))
 }
 
-fn run<I>(args: I) -> Result<(), String>
+fn run<I>(args: I) -> Result<(), RunError>
 where
     I: IntoIterator<Item = String>,
 {
-    match parse_args(args)? {
+    match parse_args(args).map_err(RunError::Usage)? {
         Command::Generate {
             script,
             name,
@@ -518,11 +562,12 @@ where
             finish,
             output,
         } => {
-            let text =
-                String::from_utf8(read_bytes(&script)?).map_err(|e| format!("{script}: {e}"))?;
+            let raw_text = String::from_utf8(read_bytes(&script)?)
+                .map_err(|e| RunError::Failure(format!("{script}: {e}")))?;
+            let text = normalize_newlines(&raw_text);
             let descriptors_bytes = read_bytes(&descriptors)?;
-            let parameters_proto =
-                proto_file(&descriptors_bytes, &message).map_err(|e| format!("{name}: {e}"))?;
+            let parameters_proto = proto_file(&descriptors_bytes, &message)
+                .map_err(|e| RunError::Failure(format!("{name}: {e}")))?;
 
             let opts = decode_options();
             let mut decoded_children: BTreeMap<String, SchematicGenerator> = BTreeMap::new();
@@ -530,7 +575,7 @@ where
                 let bytes = read_bytes(path)?;
                 let child = opts
                     .decode_from_slice::<SchematicGenerator>(&bytes)
-                    .map_err(|e| format!("{path}: {e}"))?;
+                    .map_err(|e| RunError::Failure(format!("{path}: {e}")))?;
                 decoded_children.insert(field.clone(), child);
             }
 
@@ -544,10 +589,10 @@ where
                 host: &host,
                 finish: &finish,
             })
-            .map_err(|e| format!("{name}: {e}"))?;
+            .map_err(|e| RunError::Failure(format!("{name}: {e}")))?;
 
             std::fs::write(&output, written.encode_to_vec())
-                .map_err(|e| format!("{output}: {e}"))?;
+                .map_err(|e| RunError::Failure(format!("{output}: {e}")))?;
             Ok(())
         }
         Command::Identity {
@@ -557,9 +602,11 @@ where
             let bytes = read_bytes(&generator_path)?;
             let decoded = decode_options()
                 .decode_from_slice::<SchematicGenerator>(&bytes)
-                .map_err(|e| format!("{generator_path}: {e}"))?;
-            let found = identity(&decoded).map_err(|e| format!("{generator_path}: {e}"))?;
-            std::fs::write(&output, found.encode_to_vec()).map_err(|e| format!("{output}: {e}"))?;
+                .map_err(|e| RunError::Failure(format!("{generator_path}: {e}")))?;
+            let found = identity(&decoded)
+                .map_err(|e| RunError::Failure(format!("{generator_path}: {e}")))?;
+            std::fs::write(&output, found.encode_to_vec())
+                .map_err(|e| RunError::Failure(format!("{output}: {e}")))?;
             Ok(())
         }
     }
@@ -568,9 +615,13 @@ where
 fn main() -> ExitCode {
     match run(std::env::args().skip(1)) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
+        Err(RunError::Failure(error)) => {
             eprintln!("{error}");
             ExitCode::FAILURE
+        }
+        Err(RunError::Usage(error)) => {
+            eprintln!("{error}");
+            ExitCode::from(2)
         }
     }
 }

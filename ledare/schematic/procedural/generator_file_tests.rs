@@ -15,7 +15,7 @@ use buffa_descriptor::generated::descriptor::{
     DescriptorProto, FileDescriptorProto, FileDescriptorSet,
 };
 
-use super::{GeneratorInputs, decode_options, generator, identity, proto_file};
+use super::{GeneratorInputs, decode_options, generator, identity, normalize_newlines, proto_file};
 
 const HOST: &str = "_main/ledare/schematic/procedural/script_declarations";
 const FINISH: &str = "_main/ledare/schematic/procedural/script_circuit";
@@ -721,6 +721,140 @@ fn cli_identity_mode_writes_identity() {
 }
 
 #[test]
+fn normalize_newlines_matches_python_text_read() {
+    assert_eq!(normalize_newlines("a\nb\n"), "a\nb\n");
+    assert_eq!(normalize_newlines("a\r\nb\r\n"), "a\nb\n");
+    assert_eq!(normalize_newlines("a\rb\r"), "a\nb\n");
+    assert_eq!(normalize_newlines("a\r\r\nb\n\rc"), "a\n\nb\n\nc");
+    assert_eq!(
+        normalize_newlines("\u{feff}a\r\nb\rc\n"),
+        "\u{feff}a\nb\nc\n"
+    );
+}
+
+#[test]
+fn cli_normalizes_crlf_and_bare_cr_line_endings() {
+    let dir = unique_tmp_dir("cli_newlines");
+    let descriptors = dir.join("descriptors.binpb");
+    std::fs::write(&descriptors, descriptors_bytes()).expect("write descriptors");
+
+    for (tag, raw, expected) in [
+        (
+            "crlf",
+            "\"\"\"doc\"\"\"\r\n\r\nports([inp(\"a\")])\r\n",
+            "\"\"\"doc\"\"\"\n\nports([inp(\"a\")])\n",
+        ),
+        (
+            "bare_cr",
+            "\"\"\"doc\"\"\"\r\rports([inp(\"a\")])\r",
+            "\"\"\"doc\"\"\"\n\nports([inp(\"a\")])\n",
+        ),
+        ("bom_mixed", "\u{feff}a\r\nb\rc\n", "\u{feff}a\nb\nc\n"),
+    ] {
+        let script = dir.join(format!("{tag}.schi.star"));
+        std::fs::write(&script, raw.as_bytes()).expect("write script");
+        let output = dir.join(format!("{tag}_generator.binpb"));
+        let result = run_binary(&[
+            format!("--script={}", script.display()),
+            format!("--name=ledare/schematic/procedural/{tag}.schi.star"),
+            "--package=//ledare/schematic/procedural".to_owned(),
+            format!("--descriptors={}", descriptors.display()),
+            "--message=ledare.procedural_test.ProceduralTestParameters".to_owned(),
+            format!("--host={HOST}"),
+            format!("--finish={FINISH}"),
+            format!("--output={}", output.display()),
+        ]);
+        assert_eq!(
+            result.status.code(),
+            Some(0),
+            "{tag}: stderr: {}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        let written = decode_options()
+            .decode_from_slice::<SchematicGenerator>(&std::fs::read(&output).expect("read output"))
+            .expect("decode generator");
+        assert_eq!(written.generators[0].text, expected, "case {tag}");
+    }
+}
+
+#[test]
+fn cli_accepts_space_separated_flags() {
+    let dir = unique_tmp_dir("cli_space_flags");
+    let script = dir.join("procedural.schi.star");
+    std::fs::write(&script, TEXT).expect("write script");
+    let descriptors = dir.join("descriptors.binpb");
+    std::fs::write(&descriptors, descriptors_bytes()).expect("write descriptors");
+    let child = make(Options::default());
+    let child_path = dir.join("child_generator.binpb");
+    std::fs::write(&child_path, child.encode_to_vec()).expect("write child");
+    let output = dir.join("procedural_generator.binpb");
+    let id_output = dir.join("procedural_generator_identity.binpb");
+
+    let gen_result = run_binary(&[
+        "--script".to_owned(),
+        script.display().to_string(),
+        "--name".to_owned(),
+        "ledare/schematic/procedural/procedural.schi.star".to_owned(),
+        "--package".to_owned(),
+        "//ledare/schematic/procedural".to_owned(),
+        "--descriptors".to_owned(),
+        descriptors.display().to_string(),
+        "--message".to_owned(),
+        "ledare.procedural_test.ProceduralTestParameters".to_owned(),
+        "--child".to_owned(),
+        format!("right={}", child_path.display()),
+        "--child".to_owned(),
+        format!("left={}", child_path.display()),
+        "--host".to_owned(),
+        HOST.to_owned(),
+        "--finish".to_owned(),
+        FINISH.to_owned(),
+        "--output".to_owned(),
+        output.display().to_string(),
+    ]);
+    assert_eq!(
+        gen_result.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&gen_result.stderr)
+    );
+    let expected = make(Options {
+        package: "//ledare/schematic/procedural",
+        script: "ledare/schematic/procedural/procedural.schi.star",
+        text: TEXT,
+        message: "ledare.procedural_test.ProceduralTestParameters",
+        parameters_proto: "ledare/schematic/procedural/procedural_test.proto",
+        children: BTreeMap::from([
+            ("left".to_owned(), child.clone()),
+            ("right".to_owned(), child),
+        ]),
+        host: HOST,
+        finish: FINISH,
+    });
+    assert_eq!(
+        std::fs::read(&output).expect("read output"),
+        expected.encode_to_vec()
+    );
+
+    let id_result = run_binary(&[
+        "--generator".to_owned(),
+        output.display().to_string(),
+        "--output".to_owned(),
+        id_output.display().to_string(),
+    ]);
+    assert_eq!(
+        id_result.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&id_result.stderr)
+    );
+    assert_eq!(
+        std::fs::read(&id_output).expect("read identity"),
+        identity(&expected).expect("identity").encode_to_vec()
+    );
+}
+
+#[test]
 fn cli_rejects_bad_arguments() {
     let dir = unique_tmp_dir("cli_bad_args");
     let output = dir.join("out.binpb");
@@ -740,6 +874,7 @@ fn cli_rejects_bad_arguments() {
             ],
             "is no flag of generator_file",
         ),
+        (vec!["--output".to_owned()], "--output requires a value"),
         (
             vec![
                 "--child=missing_equals".to_owned(),
@@ -753,11 +888,22 @@ fn cli_rejects_bad_arguments() {
                 "--child=a=y".to_owned(),
                 format!("--output={}", output.display()),
             ],
-            "--child gives the child `a` twice",
+            "a child's field is given twice: `a`",
+        ),
+        (
+            vec![
+                "--child".to_owned(),
+                "a=x".to_owned(),
+                "--child".to_owned(),
+                "a=y".to_owned(),
+                "--output".to_owned(),
+                output.display().to_string(),
+            ],
+            "a child's field is given twice: `a`",
         ),
     ] {
         let result = run_binary(&args);
-        assert_eq!(result.status.code(), Some(1), "args: {args:?}");
+        assert_eq!(result.status.code(), Some(2), "args: {args:?}");
         let stderr = String::from_utf8_lossy(&result.stderr);
         assert!(
             stderr.contains(expected),
