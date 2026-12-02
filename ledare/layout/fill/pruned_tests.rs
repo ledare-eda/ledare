@@ -312,12 +312,9 @@ fn fill_that_the_fill_keeps_whole_is_refused_where_the_generator_changes_it() {
 /// The keys that a placer's `polygons` on layer 1 give in view of a block
 /// whose box is `box_nm`, as `Way::over` gives them.
 fn view(polygons: &[Vec<(i64, i64)>], box_nm: BoxNm) -> Vec<Key> {
-    let mut below: BTreeMap<(u16, u16), Vec<Rect>> = BTreeMap::new();
+    let mut below: BTreeMap<(u16, u16), Shapes> = BTreeMap::new();
     for points in polygons {
-        below
-            .entry((1, 0))
-            .or_default()
-            .extend(within_box(points, box_nm));
+        below.entry((1, 0)).or_default().add(points, box_nm);
     }
     in_view(&below)
 }
@@ -348,8 +345,9 @@ fn a_rectilinear_shape_in_view_is_its_region_within_the_box_exactly() {
         rectangle(2, 16, 6, 30),
     ];
     let keys = view(&shapes, box_nm);
-    // Whether a polygon covers the unit cell at (x, y), by the even-odd
-    // rule at its middle.
+    // Whether a polygon, each of these simple, covers the unit cell at
+    // (x, y), by the even-odd rule at its middle, which for a simple
+    // polygon is the nonzero rule.
     let covers = |points: &[(i64, i64)], x: i64, y: i64| {
         let (cx, cy) = (2 * x + 1, 2 * y + 1);
         let mut inside = false;

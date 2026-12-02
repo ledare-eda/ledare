@@ -1017,3 +1017,38 @@ fn a_mirrored_blocks_frame_stays_under_a_placers_imaged_arm() {
         assert!(!lost.contains_key("diff") && !lost.contains_key("poly"));
     }
 }
+
+#[test]
+fn a_boundary_traced_twice_is_metal_that_the_fill_gives_way_to() {
+    // A parent's m3 rectangle over a block, its boundary traced twice, as
+    // KLayout and Magic read it: solid metal, so no square of m3 of the
+    // placement stands on it, and some gave way.
+    let pdk = descriptor();
+    let blk = block(&pdk, "blk", NESTED);
+    let once =
+        [(-30.0, 25.0), (30.0, 25.0), (30.0, 31.0), (-30.0, 31.0)].map(|(x, y)| (nm(x), nm(y)));
+    let twice: Vec<(i64, i64)> = once.iter().chain(&once).copied().collect();
+    let m3 = fill_testing::gds_layer(&pdk, "m3");
+    let parent = Drawn {
+        name: "p".to_string(),
+        polygons: vec![(m3, twice)],
+        placed: vec![("blk".to_string(), 0, 0)],
+        ..Drawn::default()
+    };
+    let (library, removed) = fill_testing::filled_with(
+        &[parent, blk],
+        "p",
+        &plans(&[("blk", Plan::default()), ("p", Plan::default())]),
+    )
+    .expect("filled");
+    let placed = fill_of(&pdk, &library, &removed.placements[0].fill_cell);
+    let (x0, y0, x1, y1) = nm_box((-30.0, 25.0, 30.0, 31.0));
+    let over: Vec<Key> = (on_layer(&pdk, &placed, "m3").into_iter())
+        .filter(|(_, _, (sx0, sy0, sx1, sy1))| *sx0 < x1 && x0 < *sx1 && *sy0 < y1 && y0 < *sy1)
+        .collect();
+    assert_eq!(over, []);
+    let lost: BTreeMap<&str, u64> = (removed.placements[0].removed.iter())
+        .map(|count| (count.layer.as_str(), count.polygons))
+        .collect();
+    assert!(lost.get("m3").is_some_and(|&n| n > 0), "{lost:?}");
+}

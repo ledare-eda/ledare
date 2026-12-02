@@ -1,10 +1,43 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Tests of region_rects.rs: a polygon's rectangles within a box, a union as
-// its runs carried up while they stay the same, and its parts.
+// Tests of region_rects.rs: what polygons' edges wind within a box, by the
+// nonzero rule, as runs carried up while they stay the same, and its parts;
+// and, ignored, a benchmark of the sweep to run in an optimized build.
 
 use super::*;
+
+/// What `polygons` cover within `box_nm`, as the sweep gives it.
+fn within(polygons: &[&[(i64, i64)]], box_nm: BoxNm) -> Vec<Rect> {
+    let mut shapes = Shapes::default();
+    for points in polygons {
+        shapes.add(points, box_nm);
+    }
+    shapes.union()
+}
+
+/// A comb of 194 vertices: a base 10 nm tall, 30 teeth 37 nm tall on it,
+/// and a staircase of 37 steps of 1 nm up its right side, at `dx`.
+fn comb(dx: i64) -> Vec<(i64, i64)> {
+    let (teeth, steps, pitch, width) = (30, 37, 20, 10);
+    let length = (teeth - 1) * pitch + width + steps;
+    let mut points = vec![(0, 0), (length, 0)];
+    for k in 1..=steps {
+        points.extend([(length - k + 1, 10 + k), (length - k, 10 + k)]);
+    }
+    let last = (teeth - 1) * pitch;
+    points.extend([(last, 10 + steps), (last, 10)]);
+    for t in (0..teeth - 1).rev() {
+        let x = t * pitch;
+        points.extend([
+            (x + width, 10),
+            (x + width, 10 + steps),
+            (x, 10 + steps),
+            (x, 10),
+        ]);
+    }
+    points.iter().map(|&(x, y)| (x + dx, y)).collect()
+}
 
 fn rect(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
     Rect { x0, y0, x1, y1 }
@@ -100,9 +133,9 @@ fn runs_that_meet_join_and_part_again() {
 }
 
 #[test]
-fn a_rectilinear_polygon_is_its_slabs_within_the_box() {
-    // A U across the box's top, either way round: the runs of its slabs
-    // within the box, by the even-odd rule.
+fn a_rectilinear_polygon_is_what_it_covers_within_the_box() {
+    // A U across the box's top, either way round: the runs that it covers
+    // within the box, carried up.
     let u = [
         (12, 8),
         (24, 8),
@@ -114,10 +147,10 @@ fn a_rectilinear_polygon_is_its_slabs_within_the_box() {
         (12, 25),
     ];
     let box_nm = (0, 0, 30, 20);
-    let found = within_box(&u, box_nm);
+    let found = within(&[&u], box_nm);
     let mut reversed = u.to_vec();
     reversed.reverse();
-    assert_eq!(union(&within_box(&reversed, box_nm)), union(&found));
+    assert_eq!(within(&[&reversed], box_nm), found);
     assert_eq!(
         found,
         [
@@ -134,7 +167,7 @@ fn a_rectilinear_polygon_is_its_slabs_within_the_box() {
         stairs.extend([(m - i + 1, i), (m - i, i)]);
     }
     assert_eq!(stairs.len(), 192);
-    assert_eq!(within_box(&stairs, (0, 0, 1, 1)), [rect(0, 0, 1, 1)]);
+    assert_eq!(within(&[&stairs], (0, 0, 1, 1)), [rect(0, 0, 1, 1)]);
 }
 
 #[test]
@@ -148,10 +181,183 @@ fn a_polygon_with_an_edge_aslant_is_its_box_within_the_box() {
     }
     comb.push((-106, -1));
     assert_eq!(comb.len(), 197);
-    assert_eq!(within_box(&comb, (0, 0, 1, 1)), [rect(0, 0, 1, 1)]);
+    assert_eq!(within(&[&comb], (0, 0, 1, 1)), [rect(0, 0, 1, 1)]);
     // Its box only touching the box: nothing.
     assert_eq!(
-        within_box(&[(0, 0), (5, 0), (0, 3)], (5, 0, 9, 9)),
+        within(&[&[(0, 0), (5, 0), (0, 3)]], (5, 0, 9, 9)),
         Vec::<Rect>::new()
     );
+}
+
+#[test]
+fn a_polygon_covers_what_it_winds_other_than_zero() {
+    let square = [(0, 0), (10, 0), (10, 10), (0, 10)];
+    let box_nm = (-5, -5, 30, 30);
+    let solid = [rect(0, 0, 10, 10)];
+    // Traced twice, as KLayout and Magic read it: solid metal, where the
+    // even-odd rule would leave it out.
+    let twice: Vec<(i64, i64)> = square.iter().chain(&square).copied().collect();
+    assert_eq!(within(&[&twice], box_nm), solid);
+    // Drawn clockwise, alone or over one drawn anticlockwise: metal, no
+    // overlap cancelled.
+    let mut clockwise = square.to_vec();
+    clockwise.reverse();
+    assert_eq!(within(&[&clockwise], box_nm), solid);
+    let shifted = [(5, 5), (20, 5), (20, 20), (5, 20)];
+    assert_eq!(
+        within(&[&clockwise, &shifted], box_nm),
+        within(&[&square, &shifted], box_nm)
+    );
+    // A keyhole: an outer contour and, through a slit, an inner one wound
+    // the other way, which leaves the hole open.
+    let keyhole = [
+        (0, 0),
+        (30, 0),
+        (30, 30),
+        (0, 30),
+        (0, 15),
+        (10, 15),
+        (10, 20),
+        (20, 20),
+        (20, 10),
+        (10, 10),
+        (10, 15),
+        (0, 15),
+    ];
+    let found = within(&[&keyhole], box_nm);
+    for (x, y) in [(15, 15), (12, 18), (19, 11)] {
+        assert_eq!(holding(&found, x, y), 0, "the hole at ({x}, {y})");
+    }
+    for (x, y) in [(5, 5), (25, 25), (5, 16), (15, 25), (15, 5)] {
+        assert_eq!(holding(&found, x, y), 1, "the ring at ({x}, {y})");
+    }
+    let area: i64 = found.iter().map(|r| (r.x1 - r.x0) * (r.y1 - r.y0)).sum();
+    assert_eq!(area, 30 * 30 - 10 * 10);
+}
+
+#[test]
+fn banks_of_wires_half_a_pitch_apart_meet_at_a_row() {
+    // The review's two banks: wires 500 nm wide at a pitch of 1 um below a
+    // row, and wires offset half a pitch above it: each wire a rectangle.
+    let n = 8000;
+    let mut wires: Vec<Rect> = (0..n)
+        .map(|i| rect(1000 * i, 0, 1000 * i + 500, 10_000))
+        .collect();
+    wires.extend((0..n).map(|i| rect(1000 * i + 500, 10_000, 1000 * i + 1000, 20_000)));
+    let found = union(&wires);
+    let mut expected = wires.clone();
+    expected.sort_unstable_by_key(|r| (r.y0, r.x0, r.y1, r.x1));
+    assert_eq!(found, expected);
+}
+
+#[test]
+fn combs_with_a_staircase_side_are_what_they_cover() {
+    // A comb of 194 vertices, whose slabs cut its teeth at each step of its
+    // staircase: what it covers, cell by cell, as runs carried up, a
+    // rectangle for its base, each tooth and each step; and 2,000 of them
+    // apart, as many each.
+    let one = comb(0);
+    assert_eq!(one.len(), 194);
+    let box_nm = (-5, -5, 700, 60);
+    let found = within(&[&one], box_nm);
+    // Whether the comb covers the cell at (x, y), by its shape.
+    let covers = |x: i64, y: i64| {
+        (0..627).contains(&x)
+            && ((0..10).contains(&y)
+                || (10..47).contains(&y)
+                    && (x % 20 < 10 && x < 580 || x >= 580 && x < 627 - (y - 10)))
+    };
+    for x in -5..700 {
+        for y in -5..60 {
+            assert_eq!(
+                holding(&found, x, y),
+                usize::from(covers(x, y)),
+                "({x}, {y})"
+            );
+        }
+    }
+    assert_eq!(found.len(), 1 + 29 + 37);
+    let combs: Vec<Vec<(i64, i64)>> = (0..2000).map(|k| comb(1000 * k)).collect();
+    let refs: Vec<&[(i64, i64)]> = combs.iter().map(Vec::as_slice).collect();
+    assert_eq!(
+        within(&refs, (0, 0, 2_000_000, 100)).len(),
+        2000 * found.len()
+    );
+}
+
+/// The process's peak resident memory in MiB, of Linux's /proc.
+fn peak_mib() -> f64 {
+    let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    (status.lines())
+        .find_map(|line| line.strip_prefix("VmHWM:"))
+        .and_then(|rest| {
+            rest.trim()
+                .trim_end_matches(" kB")
+                .trim()
+                .parse::<f64>()
+                .ok()
+        })
+        .map_or(0.0, |kb| kb / 1024.0)
+}
+
+#[test]
+#[ignore = "a benchmark, to run in an optimized build: bazel test -c opt \
+            //ledare/layout/fill:fill_rust_test --test_arg=--ignored \
+            --test_arg=region_rects --test_output=all"]
+fn bench_region_rects() {
+    let time = |what: &str, shapes: Shapes| {
+        let started = std::time::Instant::now();
+        let found = shapes.union();
+        println!(
+            "{what}: {} edges, {} rectangles, {:?}, peak {:.0} MiB",
+            shapes.edges(),
+            found.len(),
+            started.elapsed(),
+            peak_mib()
+        );
+    };
+    let of_rects = |rects: Vec<Rect>| {
+        let mut shapes = Shapes::default();
+        for r in rects {
+            shapes.add_rect(r);
+        }
+        shapes
+    };
+    let n = 32_000;
+    let banks: Vec<Rect> = (0..n)
+        .map(|i| rect(1000 * i, 0, 1000 * i + 500, 10_000))
+        .chain((0..n).map(|i| rect(1000 * i + 500, 10_000, 1000 * i + 1000, 20_000)))
+        .collect();
+    time("32,000 wires a bank, half a pitch apart", of_rects(banks));
+    let staggered: Vec<Rect> = (0..2000)
+        .map(|i| rect(1000 * i, 5 * i, 1000 * i + 400, 40_000))
+        .collect();
+    time("2,000 staggered wires", of_rects(staggered));
+    for (what, count) in [("2,000 combs", 2000), ("20,000 combs", 20_000)] {
+        let mut shapes = Shapes::default();
+        for k in 0..count {
+            shapes.add(&comb(1000 * k), (0, 0, 1000 * count, 100));
+        }
+        time(what, shapes);
+    }
+    // 20,000 combs over each other, each 1 nm right of the one before:
+    // one cluster, as wide as all.
+    let mut shapes = Shapes::default();
+    for k in 0..20_000 {
+        shapes.add(&comb(k), (0, 0, 30_000, 100));
+    }
+    time("20,000 combs over each other", shapes);
+    // 20,000 staircases of 199 vertices, every one over the same place.
+    let mut shapes = Shapes::default();
+    let m = 98;
+    let mut stairs = vec![(0, 0), (m, 0)];
+    for i in 1..=m {
+        stairs.extend([(m - i + 1, i), (m - i, i)]);
+    }
+    stairs.push((0, m));
+    for k in 0..20_000 {
+        let moved: Vec<(i64, i64)> = stairs.iter().map(|&(x, y)| (x + k % 7, y)).collect();
+        shapes.add(&moved, (0, 0, 200, 200));
+    }
+    time("20,000 staircases of 199 vertices, overlapping", shapes);
 }

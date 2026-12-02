@@ -5,19 +5,34 @@
 //! (pruned.rs): exact rectangles, in integers, of a region that depends on
 //! what the metal covers alone, not on how it was drawn.
 //!
-//! A polygon gives the rectangles that it covers within a box
-//! (`within_box`): a rectilinear one, slab by slab between its vertices' ys
-//! within the box, the runs between its vertical edges by the even-odd rule,
-//! as a GDS boundary fills; one with an edge aslant, its own box cut to the
-//! box, which covers more than it. A union of rectangles is given as its
-//! runs carried up while they stay the same (`union`): at each y, the
-//! maximal runs along x that the union covers, each a rectangle from the y
-//! where that run, the same ends, begins to the y where it ends or changes;
-//! so disjoint wires give a rectangle each, however their ends stagger. A
-//! sweep in y keeps the cover of each column in a segment tree and
-//! recomputes the runs only about what changes at each y, so its work grows
-//! with the rectangles and the runs, not with the rows times the runs. The
-//! union's parts are its rectangles joined along their edges (`parts`).
+//! Each polygon gives its vertical edges within a box (`Shapes::add`): a
+//! rectilinear one, each edge cut to the box's ys, one left of the box moved
+//! to its left side, one right of it left out, as they wind the box's
+//! columns; one with an edge aslant, the two sides of its own box cut to the
+//! box, which covers more than it. Each polygon is turned anticlockwise
+//! first, so that its edges wind its inside positively whichever way it was
+//! drawn. The union of all the edges' polygons covers, at each point, what
+//! they wind there other than zero, the nonzero rule (`Shapes::union`). It
+//! is given as its runs carried up while they stay the same: at each y, the
+//! maximal runs along x that it covers, each a rectangle from the y where
+//! that run, the same ends, begins to the y where it ends or changes.
+//!
+//! A polygon winds nothing outside the stretch of x between its first edge
+//! and its last, so the polygons fall into clusters whose stretches meet or
+//! overlap, apart from each other by columns that nothing covers, and each
+//! cluster is swept alone, its runs those of the whole union there. One
+//! sweep in y does a cluster, its edges ordered by where they begin and by
+//! where they end: a segment tree over its edges' columns keeps each
+//! column's winding, as additions to a range with the least and the most
+//! winding of each node, and at each y the runs are recomputed only about
+//! the columns whose winding changes there and the runs that touch them,
+//! the old and the new runs of each such stretch matched in one pass along
+//! x. So the work is of the order of the edges and the runs met, each times
+//! the log of a cluster's edges: nothing is made of a polygon but its
+//! edges, and disjoint wires give a rectangle each, however their ends
+//! stagger.
+//!
+//! The union's parts are its rectangles joined along their edges (`parts`).
 
 use std::collections::BTreeMap;
 
@@ -28,140 +43,216 @@ use crate::mirrored::Rect;
 #[path = "region_rects_tests.rs"]
 mod tests;
 
-/// The rectangles of `points`, a polygon's, within the box `box_nm`, none
-/// of no area: of a rectilinear polygon, of each slab between two of its
-/// vertices' ys within the box, the runs between its vertical edges that
-/// cross the slab, paired in their order along x, as the even-odd rule
-/// fills it, each cut to the box, exactly; of one with an edge aslant, its
-/// own box cut to the box, which covers more than it. The work of a
-/// rectilinear polygon grows with its edges times its slabs within the box.
-pub(crate) fn within_box(points: &[(i64, i64)], box_nm: BoxNm) -> Vec<Rect> {
-    let (bx0, by0, bx1, by1) = box_nm;
-    let n = points.len();
-    let cut = |r: Rect| Rect {
-        x0: r.x0.max(bx0),
-        y0: r.y0.max(by0),
-        x1: r.x1.min(bx1),
-        y1: r.y1.min(by1),
-    };
-    let rectilinear = n >= 4
-        && (0..n).all(|i| {
-            let (a, b) = (points[i], points[(i + 1) % n]);
-            a.0 == b.0 || a.1 == b.1
-        });
-    if !rectilinear {
-        let found = cut(Rect::around(points));
-        return if found.x0 < found.x1 && found.y0 < found.y1 {
-            vec![found]
-        } else {
-            Vec::new()
-        };
+/// A vertical edge of a polygon turned anticlockwise, within a box: its x,
+/// the ys from and to which it runs, and whether it runs up, as a polygon's
+/// right side does, or down.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Edge {
+    pub(crate) x: i64,
+    pub(crate) y0: i64,
+    pub(crate) y1: i64,
+    pub(crate) up: bool,
+}
+
+impl Edge {
+    /// What the edge adds to the winding of each column right of it: one
+    /// less where it runs up, one more where it runs down.
+    fn winds(self) -> i32 {
+        if self.up { -1 } else { 1 }
     }
-    // The vertical edges: their x and the ys that they span.
-    let verticals: Vec<(i64, i64, i64)> = (0..n)
-        .filter_map(|i| {
-            let (a, b) = (points[i], points[(i + 1) % n]);
-            (a.0 == b.0 && a.1 != b.1).then(|| (a.0, a.1.min(b.1), a.1.max(b.1)))
+}
+
+/// Twice the area of `points`, a polygon's, positive where it turns
+/// anticlockwise.
+fn twice_area(points: &[(i64, i64)]) -> i128 {
+    (0..points.len())
+        .map(|i| {
+            let (a, b) = (points[i], points[(i + 1) % points.len()]);
+            i128::from(a.0) * i128::from(b.1) - i128::from(b.0) * i128::from(a.1)
         })
-        .collect();
-    let mut ys: Vec<i64> = (points.iter())
-        .map(|p| p.1.clamp(by0, by1))
-        .chain([by0, by1])
-        .collect();
-    ys.sort_unstable();
-    ys.dedup();
-    let mut found = Vec::new();
-    for slab in ys.windows(2) {
-        let (y0, y1) = (slab[0], slab[1]);
-        if y0 < by0 || by1 < y1 || y0 == y1 {
-            continue;
-        }
-        let mut xs: Vec<i64> = (verticals.iter())
-            .filter(|&&(_, lo, hi)| lo <= y0 && y1 <= hi)
-            .map(|&(x, _, _)| x)
-            .collect();
-        xs.sort_unstable();
-        for pair in xs.chunks_exact(2) {
-            let r = cut(Rect {
-                x0: pair[0],
-                y0,
-                x1: pair[1],
-                y1,
+        .sum()
+}
+
+/// The vertical edges of `rect`, turning anticlockwise, into `found`.
+fn rect_edges(rect: Rect, found: &mut Vec<Edge>) {
+    if rect.x0 < rect.x1 && rect.y0 < rect.y1 {
+        found.push(Edge {
+            x: rect.x0,
+            y0: rect.y0,
+            y1: rect.y1,
+            up: false,
+        });
+        found.push(Edge {
+            x: rect.x1,
+            y0: rect.y0,
+            y1: rect.y1,
+            up: true,
+        });
+    }
+}
+
+/// Polygons as the sweep reads them (the module's documentation): their
+/// vertical edges, and of each polygon the stretch of x in which it may wind
+/// something and where its edges start among them.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Shapes {
+    edges: Vec<Edge>,
+    polygons: Vec<(i64, i64, usize)>,
+}
+
+impl Shapes {
+    /// How many edges the shapes hold, which the benchmark reports.
+    #[cfg(test)]
+    pub(crate) fn edges(&self) -> usize {
+        self.edges.len()
+    }
+
+    /// The vertical edges of `points`, a polygon's, as they wind the columns
+    /// of the box `box_nm`: of a rectilinear polygon, turned anticlockwise,
+    /// each edge cut to the box's ys, one left of the box at the box's left
+    /// side, one at or right of its right side left out; of one with an edge
+    /// aslant, those of its own box cut to the box.
+    pub(crate) fn add(&mut self, points: &[(i64, i64)], box_nm: BoxNm) {
+        let (bx0, by0, bx1, by1) = box_nm;
+        let n = points.len();
+        let rectilinear = n >= 4
+            && (0..n).all(|i| {
+                let (a, b) = (points[i], points[(i + 1) % n]);
+                a.0 == b.0 || a.1 == b.1
             });
-            if r.x0 < r.x1 {
-                found.push(r);
+        let around = Rect::around(points);
+        if !rectilinear {
+            self.add_rect(Rect {
+                x0: around.x0.max(bx0),
+                y0: around.y0.max(by0),
+                x1: around.x1.min(bx1),
+                y1: around.y1.min(by1),
+            });
+            return;
+        }
+        let start = self.edges.len();
+        let reversed = twice_area(points) < 0;
+        for i in 0..n {
+            let (a, b) = (points[i], points[(i + 1) % n]);
+            if a.0 != b.0 || a.1 == b.1 || a.0 >= bx1 {
+                continue;
+            }
+            let (y0, y1) = (a.1.min(b.1).max(by0), a.1.max(b.1).min(by1));
+            if y0 < y1 {
+                self.edges.push(Edge {
+                    x: a.0.max(bx0),
+                    y0,
+                    y1,
+                    up: (b.1 > a.1) != reversed,
+                });
             }
         }
-    }
-    found
-}
-
-/// What covers the columns `[xs[k], xs[k + 1])` of a sweep: of each node
-/// of a segment tree over them, how many rectangles cover it whole, and of
-/// its subtree whether every column is covered (`full`) and whether none is
-/// (`empty`).
-struct Columns {
-    count: Vec<i64>,
-    full: Vec<bool>,
-    empty: Vec<bool>,
-}
-
-impl Columns {
-    fn new(cells: usize) -> Columns {
-        let size = 4 * cells.max(1);
-        Columns {
-            count: vec![0; size],
-            full: vec![false; size],
-            empty: vec![true; size],
+        if let Some(x0) = self.edges[start..].iter().map(|e| e.x).min() {
+            self.polygons.push((x0, around.x1.min(bx1), start));
         }
     }
 
-    fn pull(&mut self, node: usize, leaf: bool) {
-        let (l, r) = (2 * node, 2 * node + 1);
-        if self.count[node] > 0 {
-            (self.full[node], self.empty[node]) = (true, false);
-        } else if leaf {
-            (self.full[node], self.empty[node]) = (false, true);
-        } else {
-            self.full[node] = self.full[l] && self.full[r];
-            self.empty[node] = self.empty[l] && self.empty[r];
+    /// The vertical edges of `rect`, turning anticlockwise.
+    fn add_rect(&mut self, rect: Rect) {
+        if rect.x0 < rect.x1 && rect.y0 < rect.y1 {
+            self.polygons.push((rect.x0, rect.x1, self.edges.len()));
+            rect_edges(rect, &mut self.edges);
         }
     }
 
-    /// Columns `[from, to)` covered by `delta` more rectangles.
+    /// What the shapes wind other than zero, as its runs carried up while
+    /// they stay the same (the module's documentation), sorted by their
+    /// bottoms and then their lefts: a decomposition that depends on what is
+    /// covered alone.
+    pub(crate) fn union(&self) -> Vec<Rect> {
+        let mut order: Vec<usize> = (0..self.polygons.len()).collect();
+        order.sort_unstable_by_key(|&k| self.polygons[k].0);
+        let edges_of = |k: usize| {
+            let end = self.polygons.get(k + 1).map_or(self.edges.len(), |p| p.2);
+            &self.edges[self.polygons[k].2..end]
+        };
+        let mut found = Vec::new();
+        let mut cluster: Vec<Edge> = Vec::new();
+        let mut at = 0;
+        while at < order.len() {
+            let (x0, mut x1, _) = self.polygons[order[at]];
+            cluster.clear();
+            while at < order.len() && self.polygons[order[at]].0 <= x1 {
+                x1 = x1.max(self.polygons[order[at]].1);
+                cluster.extend_from_slice(edges_of(order[at]));
+                at += 1;
+            }
+            sweep(&mut cluster, (x0, x1), &mut found);
+        }
+        found.sort_unstable_by_key(|r| (r.y0, r.x0, r.y1, r.x1));
+        found
+    }
+}
+
+/// The winding of each column of a sweep, `[xs[k], xs[k + 1])`, in a
+/// segment tree: of each node, what is added to its whole range, and the
+/// least and the most winding under it, its own addition among them but not
+/// its ancestors'.
+struct Winding {
+    add: Vec<i32>,
+    least: Vec<i32>,
+    most: Vec<i32>,
+}
+
+impl Winding {
+    fn new(cells: usize) -> Winding {
+        let size = 2 * cells.next_power_of_two().max(1);
+        Winding {
+            add: vec![0; size],
+            least: vec![0; size],
+            most: vec![0; size],
+        }
+    }
+
+    /// `delta` added to the winding of columns `[from, to)`.
     fn add(
         &mut self,
         node: usize,
         (lo, hi): (usize, usize),
         (from, to): (usize, usize),
-        delta: i64,
+        delta: i32,
     ) {
         if to <= lo || hi <= from {
             return;
         }
         if from <= lo && hi <= to {
-            self.count[node] += delta;
-        } else {
-            let mid = (lo + hi) / 2;
-            self.add(2 * node, (lo, mid), (from, to), delta);
-            self.add(2 * node + 1, (mid, hi), (from, to), delta);
+            self.add[node] += delta;
+            self.least[node] += delta;
+            self.most[node] += delta;
+            return;
         }
-        self.pull(node, hi - lo == 1);
+        let mid = (lo + hi) / 2;
+        let (l, r) = (2 * node, 2 * node + 1);
+        self.add(l, (lo, mid), (from, to), delta);
+        self.add(r, (mid, hi), (from, to), delta);
+        self.least[node] = self.add[node] + self.least[l].min(self.least[r]);
+        self.most[node] = self.add[node] + self.most[l].max(self.most[r]);
     }
 
-    /// The runs of covered columns within `[from, to)`, from the left, each
-    /// as long as it runs there.
+    /// Into `out`, the runs of columns within `[from, to)` that are wound
+    /// other than zero, from the left, each as long as it runs there;
+    /// `above` what the node's ancestors add.
     fn runs(
         &self,
         node: usize,
         (lo, hi): (usize, usize),
         (from, to): (usize, usize),
+        above: i32,
         out: &mut Vec<(usize, usize)>,
     ) {
-        if to <= lo || hi <= from || self.empty[node] {
+        if to <= lo || hi <= from {
             return;
         }
-        if self.full[node] {
+        let (least, most) = (self.least[node] + above, self.most[node] + above);
+        if least == 0 && most == 0 {
+            return;
+        }
+        if least > 0 || most < 0 {
             let (a, b) = (lo.max(from), hi.min(to));
             match out.last_mut() {
                 Some(run) if run.1 == a => run.1 = b,
@@ -170,111 +261,142 @@ impl Columns {
             return;
         }
         let mid = (lo + hi) / 2;
-        self.runs(2 * node, (lo, mid), (from, to), out);
-        self.runs(2 * node + 1, (mid, hi), (from, to), out);
+        let above = above + self.add[node];
+        self.runs(2 * node, (lo, mid), (from, to), above, out);
+        self.runs(2 * node + 1, (mid, hi), (from, to), above, out);
     }
 }
 
-/// The union of `rects` as its runs carried up while they stay the same
-/// (the module's documentation), sorted by their bottoms and then their
-/// lefts: a decomposition that depends on what the union covers alone.
+/// The union of `rects` (`Shapes::union`).
 pub(crate) fn union(rects: &[Rect]) -> Vec<Rect> {
-    let rects: Vec<&Rect> = (rects.iter())
-        .filter(|r| r.x0 < r.x1 && r.y0 < r.y1)
-        .collect();
-    let mut xs: Vec<i64> = rects.iter().flat_map(|r| [r.x0, r.x1]).collect();
+    let mut shapes = Shapes::default();
+    for &rect in rects {
+        shapes.add_rect(rect);
+    }
+    shapes.union()
+}
+
+/// Into `found`, what `edges`, a cluster's within the columns from `x0` to
+/// `x1`, wind other than zero there, as its runs carried up while they stay
+/// the same (the module's documentation); the edges sorted by where they
+/// begin.
+fn sweep(edges: &mut [Edge], (x0, x1): (i64, i64), found: &mut Vec<Rect>) {
+    let mut xs: Vec<i64> = edges.iter().map(|e| e.x).chain([x0, x1]).collect();
     xs.sort_unstable();
     xs.dedup();
-    let column = |x: i64| xs.binary_search(&x).expect("a rectangle's x");
-    let cells = xs.len().saturating_sub(1);
-    let all = (0, cells);
-    // Each rectangle at its bottom and its top, by y.
-    let mut events: Vec<(i64, (usize, usize), i64)> = (rects.iter())
-        .flat_map(|r| {
-            let span = (column(r.x0), column(r.x1));
-            [(r.y0, span, 1), (r.y1, span, -1)]
-        })
-        .collect();
-    events.sort_unstable();
-    let mut columns = Columns::new(cells);
+    let column = |x: i64| xs.binary_search(&x).expect("an edge's x");
+    let (first, last) = (column(x0), column(x1));
+    let cells = xs.len() - 1;
+    let all = (0, cells.next_power_of_two().max(1));
+    edges.sort_unstable_by_key(|e| e.y0);
+    let mut ends: Vec<u32> = (0..edges.len() as u32).collect();
+    ends.sort_unstable_by_key(|&k| edges[k as usize].y1);
+    let mut winding = Winding::new(cells);
     // The runs now open, by their first column: their last and the y where
     // they began.
     let mut open: BTreeMap<usize, (usize, i64)> = BTreeMap::new();
-    let mut found: Vec<Rect> = Vec::new();
-    let mut next = 0;
-    while next < events.len() {
-        let y = events[next].0;
-        let mut spans: Vec<(usize, usize)> = Vec::new();
-        while next < events.len() && events[next].0 == y {
-            let (_, span, delta) = events[next];
-            columns.add(1, all, span, delta);
-            spans.push(span);
-            next += 1;
+    let (mut b, mut e) = (0, 0);
+    let mut changes: Vec<(usize, i32)> = Vec::new();
+    let mut spans: Vec<(usize, usize)> = Vec::new();
+    let mut old: Vec<(usize, usize, i64)> = Vec::new();
+    let mut new: Vec<(usize, usize)> = Vec::new();
+    while b < edges.len() || e < ends.len() {
+        let y = match (edges.get(b), ends.get(e)) {
+            (Some(p), Some(&q)) => p.y0.min(edges[q as usize].y1),
+            (Some(p), None) => p.y0,
+            (None, Some(&q)) => edges[q as usize].y1,
+            (None, None) => unreachable!("an edge left"),
+        };
+        // What changes at y: each edge that begins winds the columns right
+        // of it, each that ends no longer does.
+        changes.clear();
+        while e < ends.len() && edges[ends[e] as usize].y1 == y {
+            let edge = edges[ends[e] as usize];
+            changes.push((column(edge.x), -edge.winds()));
+            e += 1;
         }
-        // What may change: the spans changed here, each with the open runs
-        // that touch it, joined where they touch, until no more join.
-        loop {
-            spans.sort_unstable();
-            let mut joined: Vec<(usize, usize)> = Vec::new();
-            for (a, b) in spans.drain(..) {
-                let (mut lo, mut hi) = (a, b);
-                let before = open.range(..a).next_back().map(|(&k, &(to, _))| (k, to));
-                for (k, to) in before
-                    .into_iter()
-                    .chain(open.range(a..=b).map(|(&k, &(to, _))| (k, to)))
-                {
-                    if to >= a {
-                        (lo, hi) = (lo.min(k), hi.max(to));
+        while b < edges.len() && edges[b].y0 == y {
+            changes.push((column(edges[b].x), edges[b].winds()));
+            b += 1;
+        }
+        changes.sort_unstable();
+        // The columns whose winding changes, as stretches.
+        spans.clear();
+        let mut sum = 0;
+        for k in 0..changes.len() {
+            sum += changes[k].1;
+            let from = changes[k].0;
+            let to = changes.get(k + 1).map_or(cells, |next| next.0);
+            if sum != 0 && from < to {
+                winding.add(1, all, (from, to), sum);
+                match spans.last_mut() {
+                    Some(span) if span.1 == from => span.1 = to,
+                    _ => spans.push((from, to)),
+                }
+            }
+        }
+        // Each stretch with the open runs that touch its ends, joined where
+        // they then meet: a run inside a stretch is within it, and no two
+        // open runs touch, so this is all that can change.
+        let mut joined: Vec<(usize, usize)> = Vec::with_capacity(spans.len());
+        for &(a, z) in &spans {
+            let (a, z) = (a.max(first), z.min(last));
+            if a >= z {
+                continue;
+            }
+            let lo = (open.range(..a).next_back())
+                .filter(|&(_, &(to, _))| to >= a)
+                .map_or(a, |(&k, _)| k);
+            let hi = (open.range(..=z).next_back())
+                .filter(|&(_, &(to, _))| to > z)
+                .map_or(z, |(_, &(to, _))| to);
+            match joined.last_mut() {
+                Some(span) if lo <= span.1 => span.1 = span.1.max(hi),
+                _ => joined.push((lo, hi)),
+            }
+        }
+        for (lo, hi) in joined {
+            old.clear();
+            old.extend((open.range(lo..hi)).map(|(&k, &(to, since))| (k, to, since)));
+            new.clear();
+            winding.runs(1, all, (lo, hi), 0, &mut new);
+            // The old and the new runs, each from the left: a run of the
+            // same ends goes on, another closes, and a new one opens.
+            let (mut i, mut j) = (0, 0);
+            while i < old.len() || j < new.len() {
+                let o = old.get(i).copied();
+                let n = new.get(j).copied();
+                match (o, n) {
+                    (Some((k, to, _)), Some(run)) if (k, to) == run => {
+                        i += 1;
+                        j += 1;
                     }
+                    (Some((k, to, since)), n) if n.is_none_or(|run| k <= run.0) => {
+                        open.remove(&k);
+                        found.push(Rect {
+                            x0: xs[k],
+                            y0: since,
+                            x1: xs[to],
+                            y1: y,
+                        });
+                        i += 1;
+                    }
+                    (_, Some((k, to))) => {
+                        open.insert(k, (to, y));
+                        j += 1;
+                    }
+                    (_, None) => unreachable!("an old run that the arm above closes"),
                 }
-                match joined.last_mut() {
-                    Some(last) if lo <= last.1 => last.1 = last.1.max(hi),
-                    _ => joined.push((lo, hi)),
-                }
-            }
-            let stable = joined.windows(2).all(|w| w[0].1 < w[1].0)
-                && joined.iter().all(|&(a, b)| {
-                    let before = open.range(..a).next_back();
-                    before.is_none_or(|(_, &(to, _))| to < a)
-                        && open.range(a..=b).all(|(_, &(to, _))| to <= b)
-                        && open.range(b..).next().is_none_or(|(&k, _)| k > b)
-                });
-            spans = joined;
-            if stable {
-                break;
-            }
-        }
-        for &(a, b) in &spans {
-            let old: Vec<(usize, usize, i64)> = (open.range(a..b))
-                .map(|(&k, &(to, from_y))| (k, to, from_y))
-                .collect();
-            let mut new: Vec<(usize, usize)> = Vec::new();
-            columns.runs(1, all, (a, b), &mut new);
-            for &(k, to, from_y) in &old {
-                if !new.contains(&(k, to)) {
-                    open.remove(&k);
-                    found.push(Rect {
-                        x0: xs[k],
-                        y0: from_y,
-                        x1: xs[to],
-                        y1: y,
-                    });
-                }
-            }
-            for (k, to) in new {
-                open.entry(k).or_insert((to, y));
             }
         }
     }
-    found.sort_unstable_by_key(|r| (r.y0, r.x0, r.y1, r.x1));
-    found
 }
 
-/// The parts of `rects`, a union as `union` gives it: its rectangles joined
-/// where one's top meets another's bottom along a stretch of some length,
-/// as rectangles of a union touch along an edge, not at a corner alone;
-/// each part its rectangles in their order, the parts in the order of
-/// their first rectangles.
+/// The parts of `rects`, a union as `Shapes::union` gives it: its
+/// rectangles joined where one's top meets another's bottom along a stretch
+/// of some length, as rectangles of a union touch along an edge, not at a
+/// corner alone; each part its rectangles in their order, the parts in the
+/// order of their first rectangles.
 pub(crate) fn parts(rects: &[Rect]) -> Vec<Vec<Rect>> {
     let mut group: Vec<usize> = (0..rects.len()).collect();
     fn find(group: &mut [usize], k: usize) -> usize {

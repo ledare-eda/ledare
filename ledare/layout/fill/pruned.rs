@@ -11,7 +11,7 @@
 //! it sees, beside the block's cell, the shapes on the metals that blocks
 //! route on (`LayoutRules.metals`) that every cell along the way down from
 //! the top draws within the block's box, brought into its frame and given as
-//! the rectangles of their union within the box (`Way::over`). Where they draw none, the fill stays whole. So
+//! the rectangles of what they cover within the box (`Way::over`). Where they draw none, the fill stays whole. So
 //! for each level of the way, from the block's placer up to the top, the
 //! fill takes the squares that are also in the generator's fill with that
 //! level's shapes and those of every level below it in view: a square that
@@ -36,8 +36,7 @@ use gds::{Element, ElementKind, Library, Point, Reference, Transform};
 use pdk_rust_proto::ledare::{Fill, Pdk};
 use sha2::{Digest, Sha256};
 
-use crate::mirrored::Rect;
-use crate::region_rects::{union, within_box};
+use crate::region_rects::Shapes;
 use crate::{
     BoxNm, FillError, Key, Placed, Polygon, SUFFIX, Turn, coordinate, failed, gds_layer,
     gdstk_real_of, open_points, placements,
@@ -192,15 +191,15 @@ impl Way {
     /// Of each level of the way, from the top down to the block's placer,
     /// what the placer at that level and every placer below it draw within
     /// the block's box, `box_nm`, on the metals, of `drawn`'s polygons, each
-    /// structure's own, in the block's frame: of each metal, the union of
-    /// the polygons' rectangles within the box (`region_rects::within_box`),
-    /// as its runs carried up while they stay the same
-    /// (`region_rects::union`), which depend on what the union covers alone,
-    /// not on how the placers drew it or which way their polygons turn; each
-    /// a key, sorted.
+    /// structure's own, in the block's frame: of each metal, what the
+    /// polygons' edges within the box wind other than zero
+    /// (`region_rects::Shapes::add`), as its runs carried up while they stay
+    /// the same (`region_rects::Shapes::union`), which depend on what is
+    /// covered alone, not on how the placers drew it or which way their
+    /// polygons turn; each a key, sorted.
     pub(crate) fn over(&self, drawn: &[Vec<Polygon>], box_nm: BoxNm) -> Vec<Vec<Key>> {
         let mut levels: Vec<Vec<Key>> = vec![Vec::new(); self.steps.len()];
-        let mut below: BTreeMap<(u16, u16), Vec<Rect>> = BTreeMap::new();
+        let mut below: BTreeMap<(u16, u16), Shapes> = BTreeMap::new();
         for level in (0..self.steps.len()).rev() {
             let into = self.from(level);
             let back = inverted(into);
@@ -215,7 +214,7 @@ impl Way {
                         (x + back.1.0, y + back.1.1)
                     })
                     .collect();
-                (below.entry((*layer, *datatype)).or_default()).extend(within_box(&placed, box_nm));
+                (below.entry((*layer, *datatype)).or_default()).add(&placed, box_nm);
             }
             levels[level] = in_view(&below);
         }
@@ -356,13 +355,12 @@ pub(crate) fn conductors(spec: &Fill) -> Result<BTreeSet<(u16, u16)>, FillError>
         .collect()
 }
 
-/// The keys of `below`'s rectangles, by their layers: of each layer, its
-/// union's runs carried up while they stay the same (`region_rects::union`),
-/// sorted.
-fn in_view(below: &BTreeMap<(u16, u16), Vec<Rect>>) -> Vec<Key> {
+/// The keys of what `below`'s shapes cover, by their layers: of each layer,
+/// its runs carried up while they stay the same (`Shapes::union`), sorted.
+fn in_view(below: &BTreeMap<(u16, u16), Shapes>) -> Vec<Key> {
     let mut keys: Vec<Key> = Vec::new();
-    for (&(layer, datatype), rects) in below {
-        keys.extend((union(rects).into_iter()).map(|r| (layer, datatype, r.points())));
+    for (&(layer, datatype), shapes) in below {
+        keys.extend((shapes.union().into_iter()).map(|r| (layer, datatype, r.points())));
     }
     keys.sort();
     keys
