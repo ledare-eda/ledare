@@ -42,6 +42,12 @@ Measure::Period(name) => {
 }
 ```
 
+`period` stores the transient from two of its greatest steps before the period
+that its readers read, stating its greatest step, through the deck compiler's
+`Tran.store_from`, ngspice's tstart, which only sign-off's planners set
+([decision](decisions/netlists_and_simulation.md#the-simulator), "An activity's
+transient is stored from ...").
+
 Their hooks are the block's spec of data's, built from its hooks' file by the
 runner's crate `spec_fixtures` (`ledare/signoff/measure/hooks.rs`), and the
 readings of the checks that read the pools are the readings' programs',

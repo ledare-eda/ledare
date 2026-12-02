@@ -70,6 +70,14 @@ message Tran {
   // Unset for none.
   ledare.Quantity max_step = 3 [(ledare.dimension) = "s"];
   Method method = 4;
+  // The time from which ngspice stores the transient's points, `tran`'s
+  // tstart: it still simulates from 0, and stores each accepted time point
+  // at or after this one, the first of them up to a step after it. Unset
+  // to store from 0. Where set, `max_step` is set too and this is above 0
+  // and below `stop`, as ngspice's default greatest step depends on it.
+  // Sign-off's planners' alone (signoff/measure/em_plan.rs); the
+  // measurement API's `Tran` has none.
+  ledare.Quantity store_from = 5 [(ledare.dimension) = "s"];
 }
 
 message Noise {

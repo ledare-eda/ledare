@@ -373,6 +373,7 @@ py_test(
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
         "//ledare/pdk:stress_estimates",
+        "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/schematic/procedural:testing",

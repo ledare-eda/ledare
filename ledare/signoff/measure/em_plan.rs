@@ -125,26 +125,75 @@ fn seconds(value: f64) -> Quantity {
     }
 }
 
+/// What of an activity's transient ngspice stores: from when
+/// (`Tran.store_from`), and the greatest step that the transient then
+/// states, in seconds.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stored {
+    pub from_s: Option<f64>,
+    pub max_step_s: Option<f64>,
+}
+
+/// What ngspice stores of a transient of steps of `step_s`, stopping at
+/// `stop_s`, of steps of at most `max_step_s` where it states one, whose
+/// readers read it from `start_s` on: from two of its greatest steps
+/// before `start_s`, with the same solution as the whole transient's, or
+/// from 0 as it states it.
+///
+/// ngspice stores each accepted time point at or after the time from which
+/// it stores (dctran.c), and no step exceeds the greatest, so a point falls
+/// within a greatest step after it, before `start_s`, at which the readers
+/// interpolate (extract.rs's `period`); the second step is margin for the
+/// rounding of ngspice's reading of the numbers, which isn't exact
+/// (inpeval.c). A transient that states no greatest step takes ngspice's,
+/// which depends on the time from which it stores: the step, where below
+/// a fiftieth of the stored span, else that fiftieth (traninit.c). Where
+/// the whole transient's is its step, by more than any rounding, this
+/// states it as the step, which ngspice reads as it reads the step, to the
+/// bit; where it is the fiftieth, which no number written reads back as
+/// exactly, or where the margin reaches 0, ngspice stores from 0.
+pub fn stored(step_s: f64, stop_s: f64, max_step_s: Option<f64>, start_s: f64) -> Stored {
+    let whole = Stored {
+        from_s: None,
+        max_step_s,
+    };
+    let Some(greatest) = max_step_s.or((step_s < stop_s / 50.0 * (1.0 - 1e-9)).then_some(step_s))
+    else {
+        return whole;
+    };
+    let from = start_s - 2.0 * greatest;
+    if !(greatest > 0.0 && from > 0.0 && from < stop_s) {
+        return whole;
+    }
+    Stored {
+        from_s: Some(from),
+        max_step_s: Some(greatest),
+    }
+}
+
 /// The activity `name` of `hooks` at `condition`, which the hooks refuse
 /// where its period isn't above 0 and within its transient, as `Activity`
-/// refuses it.
+/// refuses it; its transient stores what its readers read (`stored`).
 pub fn period(hooks: &dyn HooksSource, name: &str, condition: &Condition) -> Result<Period, Fault> {
     let found = hooks.activity(name, &condition_proto(condition))?;
+    let start_s = found.stop_s - found.period_s;
+    let kept = stored(found.step_s, found.stop_s, found.max_step_s, start_s);
+    let quantity =
+        |s: Option<f64>| s.map_or_else(MessageField::none, |s| MessageField::some(seconds(s)));
     Ok(Period {
         fixture: found.testbench,
         transient: compile::Analysis {
             kind: Some(compile::analysis::Kind::Tran(Box::new(compile::Tran {
                 step: MessageField::some(seconds(found.step_s)),
                 stop: MessageField::some(seconds(found.stop_s)),
-                max_step: found
-                    .max_step_s
-                    .map_or_else(MessageField::none, |s| MessageField::some(seconds(s))),
+                max_step: quantity(kept.max_step_s),
                 method: EnumValue::from(compile::tran::Method::TRAPEZOIDAL),
+                store_from: quantity(kept.from_s),
                 ..Default::default()
             }))),
             ..Default::default()
         },
-        start_s: found.stop_s - found.period_s,
+        start_s,
         stop_s: found.stop_s,
     })
 }

@@ -16,6 +16,9 @@ ledare/sim/simulator_test.py held of simulator.py's decks there until step
   span, a sample's noise, and an extraction's wiring's noise.
 - The integration methods, each a transient's alone, across analyses and
   seeds.
+- A transient that stores from a later time: its points the whole
+  transient's from there, to the bit, of a stated greatest step and of
+  ngspice's default stated as sign-off's planners state it.
 - A gradient's tolerances, and that a gradient's operating point leaves
   the vntol of the requests that a session merges after it.
 - PDK circuits: an inverter's transfer on both PDKs, a net inside an
@@ -44,6 +47,7 @@ from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import stress_estimates
 from ledare.pdk.pdk import Pdk
+from ledare.quantity.quantity import Quantity
 from ledare.schematic import parts
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground, inout, inp, out
@@ -537,6 +541,84 @@ class SolverTest(unittest.TestCase):
                         rtol=0,
                         atol=1e-8,
                     )
+
+
+def _switching() -> Block:
+    """The buffer of two inverters on gf180mcuD, its input a pulse of 0.5 ns
+    edges every 4 ns, whose transient takes steps of every size."""
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add(
+        "DUT", buffer(NoParameters(), _GF), a="in", y="out", vdd="vdd", vss=GROUND
+    )
+    netlist.add("VDD", parts.vsource(3.3), p="vdd", n=GROUND)
+    netlist.add(
+        "VIN",
+        parts.vsource(
+            0.0,
+            transient=parts.pulse(
+                0,
+                3.3,
+                delay_s=0.5e-9,
+                rise_s=0.5e-9,
+                fall_s=0.5e-9,
+                width_s=1.5e-9,
+                period_s=4e-9,
+            ),
+        ),
+        p="in",
+        n=GROUND,
+    )
+    return netlist.build("testbench", [ground(GROUND)])
+
+
+def _stored_from(transient: Tran, from_s: float | None) -> Result:
+    """`transient` of `_switching`, which ngspice stores from `from_s`
+    (compile.proto's `Tran.store_from`, which the measurement API's `Tran`
+    has none of), simulated through the kernel."""
+    bench = _switching()
+    fixture = fixture_proto(bench)
+    plan = simulation_proto(Simulation((transient,), probes=("DUT.mid",)))
+    if from_s is not None:
+        plan.analyses[0].tran.store_from.CopyFrom(Quantity(value=from_s, unit="s"))
+    planned = measured.compiled(fixture, [plan], _NOMINAL)
+    found = measured.simulated(planned, fixture, _GF, timeout=300)
+    ((result,),) = results_of(found).sessions
+    return result
+
+
+class StoredFromTest(unittest.TestCase):
+    def test_a_transient_stored_from_a_time_is_the_whole_ones_tail(self) -> None:
+        """ngspice stores each accepted point from the time on, the whole
+        transient's points to the bit, as the time changes neither its steps
+        nor its solution where the greatest step is stated: one stated, and
+        ngspice's default, the step, stated as sign-off's planners state it
+        (signoff/measure/em_plan.rs's `stored`), which the default would
+        otherwise take of the stored span."""
+        step, stop, from_s = 10e-12, 20e-9, 12e-9
+        for whole, stored in (
+            (Tran(step, stop, max_step_s=50e-12), Tran(step, stop, max_step_s=50e-12)),
+            (Tran(step, stop), Tran(step, stop, max_step_s=step)),
+        ):
+            with self.subTest(max_step=whole.max_step_s):
+                full = _stored_from(whole, None)
+                tail = _stored_from(stored, from_s)
+                first = int(np.searchsorted(full.x, from_s))
+                self.assertGreater(first, 0)
+                self.assertGreaterEqual(tail.x[0], from_s)
+                # Within a greatest step of the time.
+                self.assertLess(tail.x[0], from_s + (stored.max_step_s or step))
+                np.testing.assert_array_equal(tail.x, full.x[first:])
+                for net, inside in (("in", ()), ("mid", ("DUT",)), ("out", ())):
+                    np.testing.assert_array_equal(
+                        tail.v(net, inside=list(inside)),
+                        full.v(net, inside=list(inside))[first:],
+                        net,
+                    )
+                np.testing.assert_array_equal(tail.i("VDD"), full.i("VDD")[first:])
+                # The transient switches before and after the time.
+                out = np.real(full.v("out"))
+                self.assertGreater(np.ptp(out[:first]), 3.0)
+                self.assertGreater(np.ptp(out[first:]), 3.0)
 
 
 class NoiseTest(unittest.TestCase):

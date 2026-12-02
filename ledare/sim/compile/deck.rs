@@ -147,6 +147,7 @@ impl Analysis {
                 step_s,
                 stop_s,
                 max_step_s,
+                store_from_s,
                 method,
             } => {
                 let mut cmd = format!(
@@ -154,8 +155,12 @@ impl Analysis {
                     ledare_literals::float(*step_s),
                     ledare_literals::float(*stop_s)
                 );
+                // tstart, from which ngspice stores the points, then tmax;
+                // a transient that stores from 0 writes the line that it
+                // wrote before `store_from_s`, to the byte.
                 if let Some(max_step) = max_step_s {
-                    let _ = write!(&mut cmd, " 0 {}", ledare_literals::float(*max_step));
+                    let from = store_from_s.map_or_else(|| "0".to_string(), ledare_literals::float);
+                    let _ = write!(&mut cmd, " {from} {}", ledare_literals::float(*max_step));
                 }
                 format!(
                     "{DEFAULT_RELTOL_OPTION}\noption method={}\n{cmd}",

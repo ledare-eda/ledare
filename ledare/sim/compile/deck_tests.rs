@@ -286,6 +286,7 @@ fn analysis_commands_plot_prefixes_converged_and_shares() {
         step_s: 0.1,
         stop_s: 1.0,
         max_step_s: None,
+        store_from_s: None,
         method: IntegrationMethod::Trapezoidal,
     };
     assert_eq!(
@@ -298,11 +299,25 @@ fn analysis_commands_plot_prefixes_converged_and_shares() {
         step_s: 0.1,
         stop_s: 1.0,
         max_step_s: Some(0.2),
+        store_from_s: None,
         method: IntegrationMethod::Gear,
     };
     assert_eq!(
         tran_gear.command(),
         "option reltol=1e-3\noption method=gear\ntran 0.1 1.0 0 0.2"
+    );
+
+    // A transient that stores from a later time writes it as tstart.
+    let tran_stored = Analysis::Tran {
+        step_s: 0.1,
+        stop_s: 1.0,
+        max_step_s: Some(0.2),
+        store_from_s: Some(0.6),
+        method: IntegrationMethod::Trapezoidal,
+    };
+    assert_eq!(
+        tran_stored.command(),
+        "option reltol=1e-3\noption method=trap\ntran 0.1 1.0 0.6 0.2"
     );
 
     let noise = Analysis::Noise {
@@ -766,6 +781,7 @@ fn shared_lines_seams_unicode_char_counts_and_non_shared_analyses() {
                 step_s: 1e-4,
                 stop_s: 1e-3,
                 max_step_s: None,
+                store_from_s: None,
                 method: IntegrationMethod::Trapezoidal,
             },
         ],
@@ -1586,6 +1602,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
                 step_s: 1e-9,
                 stop_s: 1e-8,
                 max_step_s: None,
+                store_from_s: None,
                 method: IntegrationMethod::Trapezoidal,
             },
         ],
@@ -2017,6 +2034,7 @@ fn device_currents_save_the_option_before_the_control_section_and_share_no_sessi
         step_s: 1e-9,
         stop_s: 2e-9,
         max_step_s: None,
+        store_from_s: None,
         method: IntegrationMethod::Trapezoidal,
     }];
     let plain = lowered(
@@ -2115,6 +2133,7 @@ fn a_conditions_own_session_seeds_are_the_decks() {
         step_s: 1e-9,
         stop_s: 2e-9,
         max_step_s: None,
+        store_from_s: None,
         method: IntegrationMethod::Trapezoidal,
     }];
     let mut cache = SpiceCache::new();

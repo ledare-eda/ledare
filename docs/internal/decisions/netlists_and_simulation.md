@@ -922,6 +922,39 @@ leak into later defaults); keeping the DAC's private subclass or accepting
 arbitrary SPICE option strings (hides a reusable choice and bypasses typed
 validation).
 
+**An activity's transient is stored from two of its greatest steps before its
+period, its solution the whole transient's.** Sign-off's planners set the deck
+compiler's `Tran.store_from` (compile.proto), which the deck writes as `tran`'s
+tstart, and ngspice simulates from 0 but stores only each accepted point at or
+after it (dctran.c), so the readers, which keep the period that the transient
+ends with, interpolated at its start (extract.rs's `period`), read what they
+read before, to the bit: no step exceeds the greatest, so a point falls before
+the period, and the second step is margin for ngspice's reading of the numbers,
+which isn't correctly rounded (inpeval.c). ngspice's default greatest step is
+the step, or a fiftieth of the stored span where that is less (traninit.c), so a
+transient that stores from a later time states its greatest step, which the
+compiler requires: where the activity states none, the planner (em_plan.rs's
+`stored`) states the step, which ngspice reads as it reads the step, to the bit;
+where the default would be the fiftieth, which no written number reads back as
+exactly, or the margin reaches 0, the transient is stored from 0, its deck as
+before. The stored part before the period was never read (every reader of an
+activity's results reads its period alone), and it was most of a result: a
+downstream block of 94 MOSFETs stored 1.67 GB a run, 8 of 18 periods read, and
+the buck stage's pools on gf180mcuD, of 12 periods, stored a tenth after the
+change (6.1 MB to 0.59 MB of electromigration's, 11.8 MB to 1.1 MB of the hot
+carrier check's), their readings the same bytes. The measurement API's `Tran`
+has no such field, so no spec pool's request changes, and a decks test
+(decks_ngspice_test.py, `StoredFromTest`) holds the stored rows to the whole
+transient's tail. *Rejected:* storing from the period's start (the first stored
+point falls after it, which the readers refuse); one greatest step of margin
+(exact but for the rounding of ngspice's reading); a reader that takes the
+stored points as they come (the interpolation at the start then reads other
+points); thinning, resampling, ngspice's `interp` or single precision (each
+changes the readings); writing ngspice's default greatest step of a fiftieth as
+a number (it may read back other than ngspice computes it); the field on the
+measurement API's `Tran` (a spec's readers read whole transients, and every spec
+pool's requests would be open to change).
+
 **Probes walk the circuit.** A probe is the path to a net, `DUT.X1.mid`. It used
 to be split at dots, so a net named after a terminal (`DUT.M1.d`) became
 instance M1's net `d`. The walk, `probed` (ledare/sim/compile/probed.rs, which

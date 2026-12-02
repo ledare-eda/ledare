@@ -36,8 +36,8 @@ use spec_decode::results::Results;
 use spec_fixtures::compile;
 
 use super::{
-    EXCEEDED, Electromigration, Period, catalog, conditions, metered_transient, state_bytes,
-    workflow,
+    EXCEEDED, Electromigration, Period, Stored, catalog, conditions, metered_transient,
+    state_bytes, stored, workflow,
 };
 use crate::layout_pool::{Catalog, Entry, Measure, Measuring};
 use crate::pools_testing::{
@@ -234,7 +234,9 @@ fn the_first_stage_plans_each_state_and_activity() {
                     complete: true,
                     sessions: vec![session(
                         &metered,
-                        &["option reltol=1e-3\noption method=trap\ntran 1e-11 2e-08"],
+                        &[
+                            "option reltol=1e-3\noption method=trap\ntran 1e-11 2e-08 9.98e-09 1e-11"
+                        ],
                         &["transient analysis"],
                     )],
                     stages: 1,
@@ -849,4 +851,45 @@ fn physics_a_metered_transient_of_a_nested_block() {
             mid[k]
         );
     }
+}
+
+/// An activity's transient stores from two of its greatest steps before its
+/// period, stating its greatest step, the step where it states none and
+/// ngspice's default is the step; and from 0 as it states it where the
+/// margin reaches 0, the period is the whole transient, or ngspice's
+/// default is a fiftieth of the transient, which no number written gives
+/// to the bit.
+#[test]
+fn an_activitys_transient_stores_from_before_its_period() {
+    let whole = |max_step_s| Stored {
+        from_s: None,
+        max_step_s,
+    };
+    // A greatest step stated.
+    assert_eq!(
+        stored(1e-12, 20e-9, Some(5e-12), 10e-9),
+        Stored {
+            from_s: Some(10e-9 - 10e-12),
+            max_step_s: Some(5e-12),
+        }
+    );
+    // None stated, ngspice's the step, below a fiftieth of 20 ns.
+    assert_eq!(
+        stored(10e-12, 20e-9, None, 10e-9),
+        Stored {
+            from_s: Some(10e-9 - 20e-12),
+            max_step_s: Some(10e-12),
+        }
+    );
+    // ngspice's a fiftieth of the transient, or the step within rounding of
+    // it.
+    assert_eq!(stored(1e-9, 20e-9, None, 10e-9), whole(None));
+    assert_eq!(stored(0.4e-9, 20e-9, None, 10e-9), whole(None));
+    // The margin reaching 0, or the period the whole transient.
+    assert_eq!(stored(1e-12, 20e-9, Some(5e-9), 10e-9), whole(Some(5e-9)));
+    assert_eq!(
+        stored(1e-12, 20e-9, Some(5e-12), 10e-12),
+        whole(Some(5e-12))
+    );
+    assert_eq!(stored(1e-12, 20e-9, Some(5e-12), 0.0), whole(Some(5e-12)));
 }
