@@ -1223,10 +1223,12 @@ fn handles_oneof_restoration_and_proto3_implicit_presence_provenance() {
 
 #[test]
 fn variant_dict_empty_list_keeps_the_base_origin() {
-    // A variant's dict reaches it as an overlay that `ledare_values` wrote
-    // of the fields that it sets: `"weights": []` sets nothing there, so the
-    // block's list stays, and so does its origin, the block's file; the
-    // dict's other key is the variant's.
+    // A variant's dict reaches it as an overlay that `ledare_values` wrote,
+    // over the variant's own file, of the fields that they set: `"weights":
+    // []` and `"gains": {}` clear the file's and set nothing, so the block's
+    // list and map stay, and so does their origin, the block's file, where
+    // the variant's file states others too; the dict's other key is the
+    // variant's.
     let protoc = rlocation("PROTOC_BIN");
     let binary_proto = rlocation("BINARY_PROTO");
     let tmp = TestTempDir::new("overlay_empty_list");
@@ -1247,7 +1249,7 @@ fn variant_dict_empty_list_keeps_the_base_origin() {
     let ds = t.join("ov.binpb");
     run_protoc_descriptor_set(&protoc, &[&root.to_string_lossy()], &["ov.proto"], &ds, &[]);
 
-    let base_text = "weights: 1\nweights: 2\nn: 1\ngains { key: \"a\" value: 1 }\n";
+    let base_text = "weights: 1\nn: 1\ngains { key: \"a\" value: 1 }\n";
     let base_bin = write_binpb(
         &binary_proto,
         &[&ds],
@@ -1255,59 +1257,80 @@ fn variant_dict_empty_list_keeps_the_base_origin() {
         base_text,
         &t.join("base.binpb"),
     );
+    // The variant's own file, which its dict merges over.
+    let own_bin = write_binpb(
+        &binary_proto,
+        &[&ds],
+        "ov.Msg",
+        "weights: 2\ngains { key: \"b\" value: 2 }\n",
+        &t.join("own.binpb"),
+    );
     let variant_bin = write_binpb(
         &binary_proto,
         &[&ds],
         "ov.Msg",
-        "weights: 1\nweights: 2\nn: 3\ngains { key: \"a\" value: 1 }\n",
+        "weights: 1\nn: 3\ngains { key: \"a\" value: 1 }\n",
         &t.join("variant.binpb"),
     );
 
-    let manifest = CollectManifest {
-        root: "//ov:variant".into(),
-        pdk: "pdkA".into(),
-        nodes: vec![
-            CollectNode {
-                block: "//ov:base".into(),
-                name: "base".into(),
-                parameters_binary: base_bin.to_string_lossy().into_owned(),
-                parameters_type: "ov.Msg".into(),
-                raw_parameters_binary: base_bin.to_string_lossy().into_owned(),
-                raw_parameters_short: "ov/base.txtpb".into(),
+    for (case, own) in [
+        ("without its own file", None),
+        ("over its own file", Some(&own_bin)),
+    ] {
+        let manifest = CollectManifest {
+            root: "//ov:variant".into(),
+            pdk: "pdkA".into(),
+            nodes: vec![
+                CollectNode {
+                    block: "//ov:base".into(),
+                    name: "base".into(),
+                    parameters_binary: base_bin.to_string_lossy().into_owned(),
+                    parameters_type: "ov.Msg".into(),
+                    raw_parameters_binary: base_bin.to_string_lossy().into_owned(),
+                    raw_parameters_short: "ov/base.txtpb".into(),
+                    ..Default::default()
+                },
+                CollectNode {
+                    block: "//ov:variant".into(),
+                    name: "variant".into(),
+                    parameters_binary: variant_bin.to_string_lossy().into_owned(),
+                    parameters_type: "ov.Msg".into(),
+                    raw_parameters_binary: own
+                        .map(|f| f.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
+                    raw_parameters_short: own
+                        .map(|_| String::from("ov/own.txtpb"))
+                        .unwrap_or_default(),
+                    raw_parameters_json: r#"{"weights": [], "gains": {}, "n": 3}"#.into(),
+                    variant_of: "//ov:base".into(),
+                    ..Default::default()
+                },
+            ],
+            parameter_schemas: vec![CollectSchema {
+                descriptor_sets: vec![ds.to_string_lossy().into_owned()],
+                proto_roots: vec![root.to_string_lossy().into_owned()],
+                proto_files: vec!["ov.proto".into()],
                 ..Default::default()
-            },
-            CollectNode {
-                block: "//ov:variant".into(),
-                name: "variant".into(),
-                parameters_binary: variant_bin.to_string_lossy().into_owned(),
-                parameters_type: "ov.Msg".into(),
-                raw_parameters_json: r#"{"weights": [], "gains": {}, "n": 3}"#.into(),
-                variant_of: "//ov:base".into(),
-                ..Default::default()
-            },
-        ],
-        parameter_schemas: vec![CollectSchema {
-            descriptor_sets: vec![ds.to_string_lossy().into_owned()],
-            proto_roots: vec![root.to_string_lossy().into_owned()],
-            proto_files: vec!["ov.proto".into()],
+            }],
             ..Default::default()
-        }],
-        ..Default::default()
-    };
+        };
 
-    let data = build_view_data(&manifest, &[], Some(&protoc), &[], &[]).expect("build_view_data");
-    let fields = by_name(&data.parameters.as_option().unwrap().fields);
-    for name in ["weights", "gains"] {
+        let data =
+            build_view_data(&manifest, &[], Some(&protoc), &[], &[]).expect("build_view_data");
+        let fields = by_name(&data.parameters.as_option().unwrap().fields);
+        for name in ["weights", "gains"] {
+            assert_eq!(
+                fields[name].origin.as_option().unwrap().kind.as_known(),
+                Some(OriginKind::ORIGIN_FILE),
+                "{case}: {name} keeps the block's file's origin",
+            );
+        }
         assert_eq!(
-            fields[name].origin.as_option().unwrap().kind.as_known(),
-            Some(OriginKind::ORIGIN_FILE),
-            "{name} keeps the block's file's origin",
+            fields["n"].origin.as_option().unwrap().kind.as_known(),
+            Some(OriginKind::ORIGIN_VARIANT_BUILD),
+            "{case}",
         );
     }
-    assert_eq!(
-        fields["n"].origin.as_option().unwrap().kind.as_known(),
-        Some(OriginKind::ORIGIN_VARIANT_BUILD)
-    );
 }
 
 #[test]

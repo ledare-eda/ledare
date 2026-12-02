@@ -222,23 +222,37 @@ fn dict_has_leaf_fields(
     false
 }
 
+/// What an inline dict states of a message, `collect_inline_dict_paths`'.
+#[derive(Default)]
+struct DictPaths {
+    /// The field paths that it states, each with whether it states only a
+    /// message's presence.
+    stated: Vec<(String, bool)>,
+    /// The paths of the lists and maps that it clears, in a variant's
+    /// overlay, where they set nothing.
+    cleared: Vec<String>,
+}
+
 /// The field paths that an inline dict states, each with whether it states
-/// only a message's presence. With `overlay`, the dict is a variant's, which
-/// `ledare_values` wrote to an overlay of the fields that it sets: a key whose
-/// value is an empty list or map sets nothing there, so its field keeps the
-/// base's value, and its path is left out.
+/// only a message's presence, and those that it clears. With `overlay`, the
+/// dict is a variant's, which `ledare_values` wrote, over the variant's own
+/// file, to an overlay of the fields that they set: a key whose value is an
+/// empty list or map clears the file's there and sets nothing, so its field
+/// keeps the base's value. Its path is then left out of the first, and given
+/// in the second, which the file's layer leaves out too.
 fn collect_inline_dict_paths(
     schema: &SchemaIndex,
     msg_idx: MessageIndex,
     raw_json: &str,
     overlay: bool,
-) -> Result<Vec<(String, bool)>, String> {
+) -> Result<DictPaths, String> {
     let decoded: serde_json::Value =
         serde_json::from_str(raw_json).map_err(|e| format!("parsing inline BUILD JSON: {e}"))?;
     let Some(root_obj) = decoded.as_object() else {
-        return Ok(Vec::new());
+        return Ok(DictPaths::default());
     };
     let mut paths = Vec::new();
+    let mut cleared = Vec::new();
 
     fn walk(
         schema: &SchemaIndex,
@@ -247,6 +261,7 @@ fn collect_inline_dict_paths(
         prefix: &str,
         overlay: bool,
         paths: &mut Vec<(String, bool)>,
+        cleared: &mut Vec<String>,
     ) {
         let pool = schema.pool();
         for (key, val) in obj {
@@ -274,21 +289,33 @@ fn collect_inline_dict_paths(
                 let presence_only = !dict_has_leaf_fields(schema, sub_idx, sub_obj);
                 paths.push((full.clone(), presence_only));
                 if !is_atomic_message(pool.message(sub_idx).full_name()) {
-                    walk(schema, sub_idx, sub_obj, &full, overlay, paths);
+                    walk(schema, sub_idx, sub_obj, &full, overlay, paths, cleared);
                 }
             } else if overlay
                 && (val.as_array().is_some_and(Vec::is_empty)
                     || val.as_object().is_some_and(serde_json::Map::is_empty))
             {
                 // An empty list or map, which an overlay doesn't carry.
+                cleared.push(full);
             } else {
                 paths.push((full, false));
             }
         }
     }
 
-    walk(schema, msg_idx, root_obj, "", overlay, &mut paths);
-    Ok(paths)
+    walk(
+        schema,
+        msg_idx,
+        root_obj,
+        "",
+        overlay,
+        &mut paths,
+        &mut cleared,
+    );
+    Ok(DictPaths {
+        stated: paths,
+        cleared,
+    })
 }
 
 fn record_layer_paths(
@@ -455,13 +482,11 @@ pub fn compute_origins(
         } else {
             layer_node.raw_parameters_json.as_deref()
         };
+        let mut cleared: Vec<String> = Vec::new();
         if let Some(json_str) = raw_json {
-            raw_paths.extend(collect_inline_dict_paths(
-                schema,
-                root_idx,
-                json_str,
-                !is_root_base,
-            )?);
+            let dict = collect_inline_dict_paths(schema, root_idx, json_str, !is_root_base)?;
+            raw_paths.extend(dict.stated);
+            cleared = dict.cleared;
         }
 
         // 1. Compiled raw `.binpb` file layer
@@ -493,7 +518,10 @@ pub fn compute_origins(
                     cleared: false,
                 }
             };
-            let file_paths = collect_binpb_paths(schema, &parsed, "")?;
+            // A list or a map of the file that the dict clears is in no
+            // overlay, so the base's stands (`collect_inline_dict_paths`).
+            let mut file_paths = collect_binpb_paths(schema, &parsed, "")?;
+            file_paths.retain(|(path, _)| !cleared.contains(path));
             record_layer_paths(
                 &mut origins,
                 &mut present,
