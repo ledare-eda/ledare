@@ -877,6 +877,15 @@ fn cli_rejects_bad_arguments() {
         (vec!["--output".to_owned()], "--output requires a value"),
         (
             vec![
+                "--generator".to_owned(),
+                "--unknown".to_owned(),
+                "--output".to_owned(),
+                output.display().to_string(),
+            ],
+            "--generator requires a value",
+        ),
+        (
+            vec![
                 "--child=missing_equals".to_owned(),
                 format!("--output={}", output.display()),
             ],

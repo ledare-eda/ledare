@@ -120,7 +120,7 @@ fn proto_file(descriptors: &[u8], message: &str) -> Result<String, GeneratorErro
     }
     Err(GeneratorError(format!(
         "the descriptor set of the block's protos has no message {message}: \
-         parameters_type is the full name of its parameters message, as \
+         parameters_message is the full name of its parameters message, as \
          \"blocks.cdac.CdacParameters\", which the build finds among the \
          proto libraries in the block's `deps`"
     )))
@@ -452,6 +452,16 @@ enum RunError {
     Failure(String),
 }
 
+/// The value of `flag` given as the next argument, `--flag value`: refused
+/// where there is none, or where the next is another flag, which a value
+/// that begins with `--` gives as `--flag=value`.
+fn separate_value(args: &mut impl Iterator<Item = String>, flag: &str) -> Result<String, String> {
+    match args.next() {
+        Some(value) if !value.starts_with("--") => Ok(value),
+        _ => Err(format!("{flag} requires a value")),
+    }
+}
+
 fn parse_args<I>(args: I) -> Result<Command, String>
 where
     I: IntoIterator<Item = String>,
@@ -469,9 +479,7 @@ where
         if flag == "--child" {
             let value = match inline_value {
                 Some(v) => v.to_owned(),
-                None => iter
-                    .next()
-                    .ok_or_else(|| "--child requires a value".to_owned())?,
+                None => separate_value(&mut iter, "--child")?,
             };
             let Some((field, path)) = value.split_once('=') else {
                 return Err(format!(
@@ -497,9 +505,7 @@ where
         };
         let value = match inline_value {
             Some(v) => v.to_owned(),
-            None => iter
-                .next()
-                .ok_or_else(|| format!("{flag} requires a value"))?,
+            None => separate_value(&mut iter, flag)?,
         };
         if flags.insert(known, value).is_some() {
             return Err(format!("{flag} is given twice"));
