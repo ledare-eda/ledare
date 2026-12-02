@@ -1733,14 +1733,17 @@ none anything else, so a marker placed outside a bottom plate or stated area
 fails. Nothing is stated by default: GF180MCU asks for the exclusions "only if
 necessary" (DE.1).
 
-A block that a parent places states its own areas. A parent names blocks in a
-statement where the PDK asks areas nearer each other than its exclusion's space
-to merge (GF180MCU's DE.4, 20 µm): the statement draws the bounding box of each
-cluster of the blocks' own areas, an area or a cluster joining another whose box
-stands nearer than that, over the gaps between them and the strips between their
-areas and their edges, where their fill doesn't stand, and nothing where no two
-of them are that near, as on SKY130. `finish` refuses one that reaches further
-into a block or that names a block that states no area, as a block drawn
+A block that a parent places states its own areas. A statement naming placed
+blocks alone merges their areas where the PDK asks areas nearer each other than
+its exclusion's space to merge (GF180MCU's DE.4, 20 µm): it draws the bounding
+box of each cluster of the blocks' own areas, an area or a cluster joining
+another whose box stands nearer than that, over the gaps between them and the
+strips between their areas and their edges, where their fill doesn't stand, and
+nothing where no two of them are that near, as on SKY130. A statement naming
+placed blocks together with passive devices of the cell's own draws one bounding
+box over all of the blocks' stated areas and the passive rows' drawn bounds (not
+clustered by distance). `finish` refuses any statement's box that reaches
+further into a block or that names a block that states no area, as a block drawn
 elsewhere, and holds the fill exclusion that the cell and its blocks draw,
 merged, the blocks', the boxes and its own devices', to the space, notches
 within one piece included: a box near the cell's own MIM's NDMY is refused, and

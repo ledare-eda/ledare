@@ -2092,3 +2092,140 @@ fn exclude_fill_of_passive_rows_and_cells_writes_their_fill_exclusions() {
         )]
     );
 }
+
+#[test]
+fn a_subcells_row_in_exclude_fill_keeps_mains_fill_exclusions() {
+    // A row of cells whose `subcell` is set has an empty pattern; `exclude_fill`
+    // over that row and a row of instances writes only the instances row's
+    // members into `Expanded.fill_exclusions`, matching pre-existing behaviour.
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(sub, stages),
+                right_end(sub, stages),
+            ],
+            rows = [
+                sub := cells(\"X3\"),
+                stages := cells(\"X1 X2\"),
+            ],
+        ),
+    ],
+    statements = [
+        exclude_fill(sub, stages, why = \"subcell and instances\"),
+    ],
+)
+";
+    let pool = Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
+    let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
+    let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
+    let circuit = runfile("FIXTURE_CIRCUIT");
+    let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers).unwrap();
+    let pdk = Pdk::new("gf180mcuD");
+    let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).unwrap();
+    let document = read(text, &schema).unwrap();
+    let parameters = DynamicMessage::new_by_name(pool, MESSAGE).unwrap();
+    let values = evaluate(&document, &parameters, pdk.clone()).unwrap();
+    let switches = switches(&document, &parameters, pdk);
+    let mut variant = resolve(&document, &switches, &values, &facts).unwrap();
+    let declarations = crate::declarations(&variant, "test.stk", text).unwrap();
+    let rows = stick_expansion_testing::placed(
+        declarations,
+        &Package::decode_from_slice(&circuit).unwrap(),
+        &PdkDescriptor::decode_from_slice(&runfile("GF180MCUD")).unwrap(),
+        &Library::decode_from_slice(&runfile("FIXTURE_CELLS")).unwrap(),
+    )
+    .unwrap();
+    // Shape `sub` as a subcell row (empty pattern, `subcell: Some(...)`) after
+    // row placement so `expand` exercises `written.rs` on it directly.
+    let sub = variant
+        .things
+        .iter_mut()
+        .find(|t| t.label.as_deref() == Some("sub"))
+        .unwrap();
+    let stick_frontend::variant::Def::Cells(cells) = &mut sub.def else {
+        panic!("expected Cells");
+    };
+    cells.pattern.text.clear();
+    cells.pattern.left.clear();
+    cells.pattern.right = None;
+    cells.subcell = Some("child".into());
+    let found = super::expand_freeing(&variant, &rows, &facts, &super::Free::Nothing).unwrap();
+    closed(&found);
+    let excluded: Vec<(Vec<&str>, &str)> = found
+        .fill_exclusions
+        .iter()
+        .map(|f| {
+            (
+                f.members.iter().map(String::as_str).collect(),
+                f.why.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(excluded, [(vec!["X1", "X2"], "subcell and instances")]);
+}
+
+#[test]
+fn an_unexpected_row_kind_in_exclude_fill_fails_expansion() {
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(cap, ground),
+                right_end(cap, ground),
+            ],
+            rows = [
+                cap := capacitors(\"C1\", contacts = \"left\"),
+                ground := rail(\"vss\"),
+            ],
+        ),
+    ],
+    statements = [
+        exclude_fill(cap, why = \"capacitor\"),
+    ],
+)
+";
+    let messages = |found: Vec<stick_frontend::Diagnostic>| -> Vec<String> {
+        found.into_iter().map(|d| d.message).collect()
+    };
+    let pool = Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
+    let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
+    let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
+    let circuit = runfile("FIXTURE_CIRCUIT");
+    let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers).unwrap();
+    let pdk = Pdk::new("gf180mcuD");
+    let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).unwrap();
+    let document = read(text, &schema).unwrap();
+    let parameters = DynamicMessage::new_by_name(pool, MESSAGE).unwrap();
+    let values = evaluate(&document, &parameters, pdk.clone()).unwrap();
+    let switches = switches(&document, &parameters, pdk);
+    let mut variant = resolve(&document, &switches, &values, &facts).unwrap();
+    let declarations = crate::declarations(&variant, "test.stk", text).unwrap();
+    let rows = stick_expansion_testing::placed(
+        declarations,
+        &Package::decode_from_slice(&circuit).unwrap(),
+        &PdkDescriptor::decode_from_slice(&runfile("GF180MCUD")).unwrap(),
+        &Library::decode_from_slice(&runfile("FIXTURE_CELLS")).unwrap(),
+    )
+    .unwrap();
+    // Mutate after `declarations` so the failure comes from `written.rs` in `expand`.
+    let ground = variant
+        .things
+        .iter()
+        .position(|t| t.label.as_deref() == Some("ground"))
+        .unwrap();
+    let stick_frontend::variant::StatementKind::ExcludeFill { rows: listed } =
+        &mut variant.statements[0].kind
+    else {
+        panic!("expected ExcludeFill");
+    };
+    listed.push(stick_frontend::Id(ground as u32));
+    assert_eq!(
+        super::expand_freeing(&variant, &rows, &facts, &super::Free::Nothing).map_err(messages),
+        Err(vec![
+            "`exclude_fill` names `ground`, a `rail`: the statement takes rows of cells, \
+             resistors or capacitors alone, a fault of Ledare's"
+                .to_string()
+        ])
+    );
+}

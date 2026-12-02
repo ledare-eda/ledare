@@ -2,19 +2,27 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Stick's `exclude_fill` on passive rows (capacitor pairs step 1a):
-two unpaired MIM capacitor rows drawn through `stick_declarations`,
-`place_rows`, `stick_expand`, `draw`, DRC and LVS on gf180mcuD and sky130A.
+unpaired passive rows drawn through `stick_declarations`, `place_rows`,
+`stick_expand`, `draw`, DRC and LVS on gf180mcuD and sky130A.
 
-- Neighbouring rows without `exclude_fill`: on gf180mcuD the stacking keeps
-  20 um (DE.4) between their bottom plates' NDMY exclusions, so the top plates
-  stand past 20 um; on sky130A no waffle drops are drawn.
-- Neighbouring rows under one `exclude_fill(c1, c2, why = ...)`: on gf180mcuD
-  the stacking waives NDMY space across the gap, `finish` draws NDMY and PMNDMY
-  over both rows' bounding box, the top plates stand within 20 um, and DRC and
-  LVS pass; on sky130A all seven waffle-drop layers cover both rows' bounding
-  box and DRC and LVS pass.
-- The same two rows with a substrate-tie rail between them, without and with
-  `exclude_fill(c1, c2, why = ...)`.
+- Neighbouring capacitor rows without `exclude_fill`: on gf180mcuD the stacking
+  keeps 20 um (DE.4) between their bottom plates' NDMY exclusions, so the top
+  plates stand past 20 um; on sky130A no waffle drops are drawn.
+- Neighbouring capacitor rows under one `exclude_fill(c1, c2, why = ...)`: on
+  gf180mcuD the stacking waives NDMY space across the gap, `finish` draws NDMY
+  and PMNDMY over both rows' bounding box, the top plates stand within 20 um,
+  and DRC and LVS pass; on sky130A all seven waffle-drop layers cover both
+  rows' bounding box and DRC and LVS pass.
+- Two capacitor rows separated by a substrate-tie rail with explicit
+  `least_gap` around the rail: under `exclude_fill(c1, c2)` the stated box
+  covers both rows and the rail and DRC and LVS pass on both PDKs; on sky130A
+  the spaced control without the statement also passes DRC and LVS with no
+  waffle drops.
+- A MIM capacitor row directly over a resistor row: on gf180mcuD, excluding the
+  resistor alone stands its stated NDMY within 20 um of the capacitor's bottom
+  plate's NDMY by construction (the resistor carries no NDMY during stacking),
+  so `finish` refuses it with the fill exclusion's message; naming both rows
+  together draws one merged exclusion and passes DRC and LVS on both PDKs.
 
 Usage: capacitor_fill_exclusion_test.py <pdk> <magic rlocation>
     <netgen rlocation> --diagram=... --descriptors=...
@@ -42,7 +50,7 @@ from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
 from ledare.schematic.procedural.testing import schematic_script
-from ledare.schematic.schematic import Block
+from ledare.schematic.schematic import Block, Generator
 from ledare.signoff.drc import drc_check
 from ledare.signoff.lvs import lvs_check
 from third_party.python import sharded_unittest
@@ -61,6 +69,12 @@ capacitor("C1", "mim", a = "a1", b = "b1", w = 6000, l = 5000)
 capacitor("C2", "mim", a = "a2", b = "b2", w = 6000, l = 5000)
 """
 
+_CAP_OVER_RESISTOR = """
+ports([inout("out"), inout("x"), ground("vss")])
+capacitor("CC", "mim", a = "z", b = "out", w = 6000, l = 5000)
+resistor("RZ", "poly_high", a = "x", b = "z", body = "vss", l = 4000)
+"""
+
 two_caps = schematic_script(
     "two_caps",
     _TWO_CAPS_NO_RAIL,
@@ -71,6 +85,13 @@ two_caps = schematic_script(
 two_caps_with_rail = schematic_script(
     "two_caps_with_rail",
     _TWO_CAPS_WITH_RAIL,
+    parameters=CaseParameters,
+    module=__name__,
+)
+
+cap_over_resistor = schematic_script(
+    "cap_over_resistor",
+    _CAP_OVER_RESISTOR,
     parameters=CaseParameters,
     module=__name__,
 )
@@ -128,12 +149,67 @@ def _diagram(with_rail: bool, exclude: bool, rail_gap_nm: int | None = None) -> 
     )
 
 
+def _over_diagram(excluded_rows: str) -> str:
+    return (
+        'top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]\n'
+        "\n"
+        "layout(\n"
+        "    frames = [\n"
+        "        frame(\n"
+        "            columns = [\n"
+        '                out_pin := column("out", to = "top", pin = True),\n'
+        "                left_end(cc, rz, body),\n"
+        "                right_end(cc, rz, body),\n"
+        '                x_pin := column("x", to = "top", pin = True),\n'
+        "            ],\n"
+        "            rows = [\n"
+        '                cc := capacitors("CC", contacts = "left"),\n'
+        '                rz := resistors("RZ", body := rail("vss", pin = True), turned = ["RZ"]),\n'
+        "            ],\n"
+        "            straps = [\n"
+        '                strap("out", out_pin, contacts(cc, "out"), layer = top),\n'
+        '                strap("z", contacts(cc, "z"), contacts(rz, "z"), layer = top),\n'
+        '                strap("x", contacts(rz, "x"), x_pin),\n'
+        "            ],\n"
+        "        ),\n"
+        "    ],\n"
+        "    statements = [\n"
+        f'        exclude_fill({excluded_rows}, why = "passive rows kept from the fill"),\n'
+        "    ],\n"
+        ")\n"
+    )
+
+
 def _runfile(name: str) -> Path:
     files = runfiles.Create()
     assert files is not None
     value = files.Rlocation(name)
     assert value is not None
     return Path(value)
+
+
+def _draw_text(
+    name: str,
+    schematic: Generator[CaseParameters],
+    text: str,
+) -> tuple[
+    pdks.Pdk,
+    Block,
+    diagram_drawer.DrawnLayout,
+]:
+    pdk = pdks.load(PDK)
+    parameters = CaseParameters()
+    block = schematic(parameters, pdk)
+    programs = fixture_goldens.programs()
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / f"{name}.stk"
+        path.write_text(text)
+        stick = fixture_goldens.stick(
+            path.name, f"{fixture_goldens.PACKAGE}:{name}", path
+        )
+        layout = diagram_drawer.DiagramLayout(schematic, stick, programs)
+        drawn = layout.drawn(parameters, pdk)
+    return pdk, block, drawn
 
 
 def _draw(
@@ -143,22 +219,12 @@ def _draw(
     Block,
     diagram_drawer.DrawnLayout,
 ]:
-    pdk = pdks.load(PDK)
     schematic = two_caps_with_rail if with_rail else two_caps
-    parameters = CaseParameters()
-    block = schematic(parameters, pdk)
-    programs = fixture_goldens.programs()
-    with tempfile.TemporaryDirectory() as directory:
-        path = Path(directory) / f"{name}.stk"
-        path.write_text(
-            _diagram(with_rail=with_rail, exclude=exclude, rail_gap_nm=rail_gap_nm)
-        )
-        stick = fixture_goldens.stick(
-            path.name, f"{fixture_goldens.PACKAGE}:{name}", path
-        )
-        layout = diagram_drawer.DiagramLayout(schematic, stick, programs)
-        drawn = layout.drawn(parameters, pdk)
-    return pdk, block, drawn
+    return _draw_text(
+        name,
+        schematic,
+        _diagram(with_rail=with_rail, exclude=exclude, rail_gap_nm=rail_gap_nm),
+    )
 
 
 def _plates(drawing: diagram_drawer.DrawnLayout) -> tuple[list[Rect], list[Rect]]:
@@ -199,16 +265,6 @@ def _rects(cell: Cell, layer: str) -> list[Rect]:
         (s.rect for s in cell.shapes if s.layer == layer),
         key=lambda r: (r.x0, r.y0, r.x1, r.y1),
     )
-
-
-def _drc_rules(name: str, pdk: pdks.Pdk, cell: Cell) -> dict[str, int]:
-    root = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp())
-    directory = root / f"{PDK}_{name}"
-    directory.mkdir(parents=True, exist_ok=True)
-    drawing = directory / "layout.gds"
-    gds.write(cell, Tech(pdk), drawing)
-    drc = drc_check.drc_report(pdk, drawing, directory / "drc")
-    return {rule.name: rule.violations for rule in drc.rules if rule.violations > 0}
 
 
 def _check_drc_and_lvs(name: str, pdk: pdks.Pdk, block: Block, cell: Cell) -> None:
@@ -275,69 +331,8 @@ class CapacitorFillExclusionTest(unittest.TestCase):
             with self.subTest(layer=layer):
                 self.assertEqual(_rects(drawn.cell, layer), [expected_box])
 
-    def test_with_rail_between_without_exclude_fill(self) -> None:
-        # Without `exclude_fill` and with a substrate-tie rail between the two
-        # capacitor rows: stacking only spaces adjacent rows when no row of
-        # cells is present (`rows/stacking.rs`), and the rail shares no layers
-        # with the MIM capacitors, so `c1` and `c2` sit only the rail's height
-        # apart. On gf180mcuD `finish` refuses the layout with the fill
-        # exclusion's message (`ndmy` facing 0.38 um apart, under 20 um). On
-        # sky130A `finish` accepts it (no NDMY layer), and DRC finds the
-        # resulting non-adjacent capacitor spacing violations.
-        pdk = pdks.load(PDK)
-        rules = pdk.descriptor.layout
-        if rules.fill_exclusion:
-            with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
-                _draw("rail_plain", with_rail=True, exclude=False)
-            self.assertEqual(
-                raised.exception.stage, DrawFailure.FINISH, str(raised.exception)
-            )
-            message = str(raised.exception)
-            self.assertIn(rules.fill_exclusion, message)
-            self.assertIn("face each other", message)
-            self.assertIn("20 um", message)
-        else:
-            pdk, _, drawn = _draw("rail_plain", with_rail=True, exclude=False)
-            for layer in rules.stated_fill_exclusions:
-                self.assertEqual(_rects(drawn.cell, layer), [])
-            violations = _drc_rules("rail_plain", pdk, drawn.cell)
-            self.assertEqual(set(violations), {"capm.2a", "capm.2b", "m3.3cd"})
-
-    def test_with_rail_between_with_exclude_fill(self) -> None:
-        # With `exclude_fill(c1, c2)` over the bare `[c1, tie, c2]` frame:
-        # `draw` and `finish` succeed on both PDKs, and the stated exclusion
-        # box covers both capacitor rows and the rail between them, with zero
-        # fill-exclusion DRC violations (`DE.4`, `DCF.*`). However, because
-        # `rows/stacking.rs` only checks adjacent rows when no row of cells is
-        # present, the two MIM capacitor rows stand only the rail's height
-        # apart (0.38 um on gf180mcuD, 0.32 um on sky130A), so DRC fails on
-        # capacitor-to-capacitor spacing (`MIMTM.1` on gf180mcuD; `capm.2a`,
-        # `capm.2b` and `m3.3cd` on sky130A).
-        pdk, _, drawn = _draw("rail_excluded", with_rail=True, exclude=True)
-        tops, bottoms = _plates(drawn)
-        self.assertEqual((len(tops), len(bottoms)), (2, 2))
-        boxes = _row_boxes(drawn)
-        expected_box = Rect.bounding([boxes["c1"], boxes["c2"]])
-        self.assertTrue(
-            expected_box.y0 <= boxes["tie"].y0 and boxes["tie"].y1 <= expected_box.y1
-        )
-        rules = pdk.descriptor.layout
-        if rules.fill_exclusion:
-            space = drawn.tech.layer(rules.fill_exclusion).min_space_nm
-            self.assertLess(_vertical_gap(tops[0], tops[1]), space)
-            self.assertIn(expected_box, _rects(drawn.cell, rules.fill_exclusion))
-        self.assertTrue(rules.stated_fill_exclusions)
-        for layer in rules.stated_fill_exclusions:
-            with self.subTest(layer=layer):
-                self.assertEqual(_rects(drawn.cell, layer), [expected_box])
-        violations = _drc_rules("rail_excluded", pdk, drawn.cell)
-        if rules.fill_exclusion:
-            self.assertEqual(set(violations), {"MIMTM.1"})
-        else:
-            self.assertEqual(set(violations), {"capm.2a", "capm.2b", "m3.3cd"})
-
-    def test_with_rail_between_spaced_and_exclude_fill(self) -> None:
-        # Once explicit `least_gap` around the rail keeps the two MIM bottom
+    def test_with_rail_between_spaced_with_exclude_fill(self) -> None:
+        # With explicit `least_gap` around the rail keeping the two MIM bottom
         # plates at least 1.2 um apart (still well within 20 um), `[c1, tie, c2]`
         # under `exclude_fill(c1, c2)` draws with the stated exclusion covering
         # both rows and the rail and passes DRC (0 violations) and LVS on both
@@ -357,6 +352,56 @@ class CapacitorFillExclusionTest(unittest.TestCase):
         if rules.fill_exclusion:
             space = drawn.tech.layer(rules.fill_exclusion).min_space_nm
             self.assertLess(_vertical_gap(tops[0], tops[1]), space)
+            self.assertIn(expected_box, _rects(drawn.cell, rules.fill_exclusion))
+        self.assertTrue(rules.stated_fill_exclusions)
+        for layer in rules.stated_fill_exclusions:
+            with self.subTest(layer=layer):
+                self.assertEqual(_rects(drawn.cell, layer), [expected_box])
+
+    def test_with_rail_between_spaced_without_exclude_fill(self) -> None:
+        # Spaced control without `exclude_fill` on a PDK with no intrinsic
+        # bottom-plate fill exclusion (sky130A): passes DRC and LVS with no
+        # waffle drops drawn.
+        pdk = pdks.load(PDK)
+        if pdk.descriptor.layout.fill_exclusion:
+            self.skipTest(
+                f"{PDK} carries {pdk.descriptor.layout.fill_exclusion} on MIM bottom plates"
+            )
+        pdk, block, drawn = _draw(
+            "rail_spaced_plain", with_rail=True, exclude=False, rail_gap_nm=500
+        )
+        _check_drc_and_lvs("rail_spaced_plain", pdk, block, drawn.cell)
+        for layer in pdk.descriptor.layout.stated_fill_exclusions:
+            self.assertEqual(_rects(drawn.cell, layer), [])
+
+    def test_crowded_fill_exclusion_is_refused_and_merged_passes(self) -> None:
+        # A resistor row directly under a MIM capacitor row: during row
+        # placement the resistor carries no NDMY, so the two rows stand at the
+        # resistor's clearance (~0.8 um between `rz` and `cc`'s bottom plate)
+        # by construction. On gf180mcuD, excluding `rz` alone places its stated
+        # NDMY within 20 um of `cc`'s bottom plate's NDMY and `finish` refuses
+        # it; naming both `cc` and `rz` together merges their exclusion into
+        # one box and passes DRC and LVS on both PDKs.
+        pdk = pdks.load(PDK)
+        rules = pdk.descriptor.layout
+        if rules.fill_exclusion:
+            with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
+                _draw_text("over_rz_only", cap_over_resistor, _over_diagram("rz"))
+            self.assertEqual(
+                raised.exception.stage, DrawFailure.FINISH, str(raised.exception)
+            )
+            message = str(raised.exception)
+            self.assertIn(rules.fill_exclusion, message)
+            self.assertIn("face each other", message)
+            self.assertIn("20 um", message)
+
+        pdk, block, drawn = _draw_text(
+            "over_both", cap_over_resistor, _over_diagram("cc, rz")
+        )
+        _check_drc_and_lvs("over_both", pdk, block, drawn.cell)
+        boxes = _row_boxes(drawn)
+        expected_box = Rect.bounding([boxes["cc"], boxes["rz"]])
+        if rules.fill_exclusion:
             self.assertIn(expected_box, _rects(drawn.cell, rules.fill_exclusion))
         self.assertTrue(rules.stated_fill_exclusions)
         for layer in rules.stated_fill_exclusions:

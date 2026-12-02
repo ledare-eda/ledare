@@ -783,11 +783,18 @@ class CrowdedTest(unittest.TestCase):
     """The fill exclusion's space on every shape of it that a cell and its
     blocks draw, merged, as the deck reads it (`crowded`)."""
 
-    def _mixed(self, *, members: tuple[str, ...], apart: int) -> _PlacedCase:
+    def _mixed(
+        self,
+        *,
+        members: tuple[str, ...],
+        apart: int,
+        blocks_apart: int = 1000,
+    ) -> tuple[_PlacedCase, Rect, Rect, Rect]:
         """`mixed`: C a capacitor row of the cell's own, placed from a
-        procedural layout of the row alone, and X1 and X2 1 um apart, their
-        areas 5 um apart, X1's area `apart` nm right of C, level with it,
-        each pinned, `members` stated."""
+        procedural layout of the row alone, and X1 and X2 `blocks_apart` nm
+        apart (by bbox), X1's area `apart` nm right of C, level with it, each
+        pinned, `members` stated; returns the case and the boxes of C, X1's
+        stated area and X2's stated area."""
         block = mixed(units.um(6), GF)
         case, areas = _place_script(
             block, GF, 'capacitors("c", "C", contacts = "right")'
@@ -795,30 +802,21 @@ class CrowdedTest(unittest.TestCase):
         c = areas["c"]
         child = capacitor_cell()
         (area,) = _stated_areas(Cell("tmp").place("X1", child.cell))
-        b1 = _place_child(
-            case.placed,
-            "X1",
-            child,
-            Transform(c.x1 + apart - area.x0, c.y0 - area.y0),
-            "",
-        )
+        t1 = Transform(c.x1 + apart - area.x0, c.y0 - area.y0)
+        b1 = _place_child(case.placed, "X1", child, t1, "")
         b2_origin = child.cell.bbox
-        _place_child(
-            case.placed,
-            "X2",
-            child,
-            Transform(b1.x1 + 1000 - b2_origin.x0, b1.y0 - b2_origin.y0),
-            "2",
-        )
+        t2 = Transform(b1.x1 + blocks_apart - b2_origin.x0, b1.y0 - b2_origin.y0)
+        _place_child(case.placed, "X2", child, t2, "2")
         case.children = (child,)
         case.exclude_fill(*members, why=WHY)
-        return case
+        return case, c, t1.rect(area), t2.rect(area)
 
     def test_a_statements_box_near_the_cells_own_exclusion(self) -> None:
         # The box over X1's and X2's areas, and C's own NDMY over its bottom
         # plate, of the cell's own, 5 um left of it: refused, naming both.
+        case, _, _, _ = self._mixed(members=("X1", "X2"), apart=5000)
         with self.assertRaises(LayoutError) as refused:
-            self._mixed(members=("X1", "X2"), apart=5000).finish()
+            case.finish()
         said = str(refused.exception)
         self.assertIn(f'the {NDMY} that exclude_fill("X1", "X2"', said)
         self.assertIn("of the cell's own", said)
@@ -827,7 +825,28 @@ class CrowdedTest(unittest.TestCase):
         # X1, X2 and C stated together: one box over their areas and C,
         # which covers the 5 um between X1's and X2's areas and C's bottom
         # plate's NDMY, so the merged exclusion has no gap: finished.
-        self._mixed(members=("X1", "X2", "C"), apart=5000).finish()
+        case, _, _, _ = self._mixed(members=("X1", "X2", "C"), apart=5000)
+        case.finish()
+
+    def test_a_mixed_statement_draws_one_box_over_distant_blocks_and_device(
+        self,
+    ) -> None:
+        # X1 and X2 more than 20 um apart, and C 25 um left of X1: a
+        # blocks-only statement clusters by distance and draws no box at all,
+        # whereas a mixed statement naming X1, X2 and C draws one bounding
+        # box over both blocks' stated areas and C's row.
+        blocks_only, _, _, _ = self._mixed(
+            members=("X1", "X2"), apart=25000, blocks_apart=25000
+        )
+        self.assertEqual(_rects(blocks_only.finish().cell, PMNDMY), [])
+
+        mixed_case, c_box, x1_area, x2_area = self._mixed(
+            members=("X1", "X2", "C"), apart=25000, blocks_apart=25000
+        )
+        expected = Rect.bounding([c_box, x1_area, x2_area])
+        finished = mixed_case.finish().cell
+        self.assertEqual(_rects(finished, PMNDMY), [expected])
+        self.assertIn(expected, _rects(finished, NDMY))
 
 
 class StatementTest(unittest.TestCase):

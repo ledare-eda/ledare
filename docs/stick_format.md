@@ -748,7 +748,7 @@ so it stands there once.
 - `why = "..."` is a literal `Text`: a note for the reader, kept, shown, and
   without meaning. A long one is a `"""` block of prose (see
   [Formatting](#formatting)). It must be written on `least_spaces`,
-  `allow_unrelated_conductors` and `require`.
+  `no_end_pads`, `allow_unrelated_conductors`, `require` and `exclude_fill`.
 - These take `when` and `why`: `frame`, `column`, `left_end`, `right_end`,
   `row`, `resistors`, `capacitors`, `diodes`, `rail`, `track`, `wire`, `strap`,
   and every statement. Joins and the layout take neither.
@@ -1358,17 +1358,17 @@ exclude_fill(*rows: Ref<Cells | Resistors | Capacitors>, why: Text) -> Statement
   those that it names, each by `export(net, pin)`
   ([procedural_layouts.md](procedural_layouts.md#rows-of-cells)).
 - **`exclude_fill(row, ..., why = ...)`** excludes foundry fill from the rows'
-  cells and passive devices, for the reason that `why` gives: each cell's member
-  is the areas that its own layout states, which the statement merges with the
-  others' over the gaps between them where the PDK asks it, and each passive
-  row's members are its resistors or capacitor, whose bounding box as drawn is
-  kept from the fill; a statement may name rows of cells and passive rows
-  together. The rows' placement keeps no fill marker's space between two cells
-  that it groups, where their stated areas cover the markers, nor between the
-  fill exclusions of two neighbouring passive rows that it groups
-  (`Declarations.fill_groups`), as the merged markers keep none. Each row is
-  named once. A row of a diode, a row of transistors, a rail and a track are
-  refused.
+  cells and passive devices, for the reason that `why` gives. A statement naming
+  rows of cells alone merges each cluster of its cells' stated areas that stand
+  nearer than the PDK's fill-exclusion space (drawing nothing where no two stand
+  that near); a statement naming passive rows — alone or mixed with rows of
+  cells — draws one bounding box over all of its passive rows' drawn bounds and
+  any named cells' stated areas (not clustered by distance). The rows' placement
+  keeps no fill marker's space between two cells that it groups, where their
+  stated areas cover the markers, nor between the fill exclusions of two
+  neighbouring passive rows that it groups (`Declarations.fill_groups`), as the
+  merged markers keep none. Each row is named once. A row of a diode, a row of
+  transistors, a rail and a track are refused.
 
 | Written | Says |
 | -- | -- |
@@ -1386,10 +1386,10 @@ The drawing step draws what the three statements say once the graph is lowered,
 where the rows stand then: a copy of each passed pin's metal, on its port's net,
 pinned as the port; a check of each meet on the drawn cell, each pin of one set
 touching a pin of the other on its layer, on the meet's net, refused at the
-meet's place where one doesn't; and each `exclude_fill`, which keeps the fill
-out of the areas that its cells state and its passive rows' devices, merged over
-the gaps between them where the PDK asks it, and refuses a cell that states
-none.
+meet's place where one doesn't; and each `exclude_fill`, which merges each
+cluster of its cells' stated areas where a statement names rows of cells alone
+(and where the PDK asks it), or draws one bounding box over its passive rows'
+devices and any named cells' stated areas, and refuses a cell that states none.
 
 A tool such as a sweep draws a diagram parent by running the Rust steps as
 subprocesses through `DiagramLayout`, drawing its children first and giving

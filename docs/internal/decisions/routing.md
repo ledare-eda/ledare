@@ -2313,13 +2313,15 @@ exclusion and its stated fill exclusions (gf180mcuD's NDMY and PMNDMY, sky130A's
 waffle drops), each within the areas that its cell states, the shapes of the
 PDK's first stated fill exclusion, as draw/finishing_checks.rs's `stated_areas`
 reads a placed block's, side by side and one above the other
-(`instances::fill_tags`, `beside_cells`, `Cells::fills`): An `exclude_fill`
-draws the PDK's fill exclusions over the box of each cluster of a statement's
-members' stated areas, an area or a cluster joining another whose box stands
-nearer than the fill exclusion's space (layout_library.md, "A block states where
-the foundry's fill is kept out, ..."), so that two such markers nearer than the
-space have their areas nearer too, of one cluster, and the statement draws its
-box, which covers both. `finish` checks the fill exclusion's space on every
+(`instances::fill_tags`, `beside_cells`, `Cells::fills`): An `exclude_fill` of
+placed blocks alone draws the PDK's fill exclusions over the box of each cluster
+of its members' stated areas, an area or a cluster joining another whose box
+stands nearer than the fill exclusion's space (layout_library.md, "A block
+states where the foundry's fill is kept out, ..."), so that two such markers
+nearer than the space have their areas nearer too, of one cluster, and the
+statement draws its box, which covers both; a statement that also names passive
+devices draws one bounding box over all of its blocks' stated areas and its
+passive rows' drawn bounds. `finish` checks the fill exclusion's space on every
 shape of it that the cell and its blocks draw, merged, notches included, so that
 a break of DE.4 among them is refused before its DRC; a block drawn elsewhere,
 an external GDS, is left to DRC at sign-off (`fill_exclusion::crowded`;

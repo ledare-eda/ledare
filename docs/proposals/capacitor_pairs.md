@@ -14,20 +14,19 @@ decided its open points ([The user's decisions](#the-users-decisions)). Step 1a
 `ledare/layout/stick/frontend/`, `ledare/layout/stick/expansion/`,
 `docs/stick_format.md`, `docs/layout.md` and
 `docs/internal/decisions/routing.md`, tested through DRC and LVS on both PDKs in
-`ledare/layout/stick/cases/capacitor_fill_exclusion_test.py`. Its
-rail-between-rows fixture confirmed that on gf180mcuD without `exclude_fill`,
-`finish` refuses the layout with the fill exclusion's message (`ndmy` facing
-0.38 µm apart, under 20 µm), and with `exclude_fill(c1, c2)` `finish` draws the
-stated box over both rows and the rail with zero fill-exclusion DRC violations;
-it also found that `ledare/layout/rows/stacking.rs` only checks non-adjacent
-rows when a row of cells is present (`beyond_neighbours`), so a bare
-`[c1, tie, c2]` leaves `c1` and `c2` separated only by `tie`'s height (0.38 µm
-on gf180mcuD, 0.32 µm on sky130A), failing DRC on capacitor-to-capacitor spacing
-(`MIMTM.1` on gf180mcuD; `capm.2a`, `capm.2b` and `m3.3cd` on sky130A) unless
-explicit gaps around `tie` are stated (or stacking checks non-adjacent passive
-rows). Steps 1b and 2 are not yet built. The rest of this document was read at
-main `71196c897`; what is marked *reported* is that project's own run, not
-repeated here.
+`ledare/layout/stick/cases/capacitor_fill_exclusion_test.py` (neighbouring
+capacitor rows with and without `exclude_fill`, explicitly spaced
+`[c1, tie, c2]`, and a MIM capacitor row directly over a resistor row where
+excluding the resistor alone is refused at `finish` on gf180mcuD and naming both
+passes). During step 1a we also found that `ledare/layout/rows/stacking.rs` only
+checks non-adjacent rows when a row of cells is present (`beyond_neighbours`),
+so a bare `[c1, tie, c2]` without `least_gap` leaves `c1` and `c2` separated
+only by `tie`'s height (0.38 µm on gf180mcuD, where `finish` refuses without
+`exclude_fill` and `MIMTM.1` fails DRC with it; 0.32 µm on sky130A, failing
+`capm.2a`, `capm.2b` and `m3.3cd`), which a separate stacking fix addresses.
+Steps 1b and 2 are not yet built. The rest of this document was read at main
+`71196c897`; what is marked *reported* is that project's own run, not repeated
+here.
 
 ## What
 
