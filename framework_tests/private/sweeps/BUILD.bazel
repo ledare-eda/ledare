@@ -5,6 +5,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "rules_for_tests")
+load("//ledare:values.bzl", "ledare_values")
 load("//ledare/schematic/procedural:script.bzl", "generator_file")
 load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
@@ -263,7 +264,8 @@ fails_to_build_test(
 ]
 
 # A block's code: a library that depends on the variant, directly, through
-# the alias, through another library, and as data.
+# the alias, through another library, and as data, also through a filegroup's
+# sources and a genrule's tools, as each forwards it.
 py_library(
     name = "uses_variant",
     tags = ["manual"],
@@ -288,6 +290,32 @@ py_library(
     tags = ["manual"],
 )
 
+filegroup(
+    name = "variant_files",
+    srcs = [":pub"],
+    tags = ["manual"],
+)
+
+py_library(
+    name = "uses_filegroup",
+    data = [":variant_files"],
+    tags = ["manual"],
+)
+
+genrule(
+    name = "variant_tool",
+    outs = ["variant_tool.txt"],
+    cmd = "touch $@",
+    tags = ["manual"],
+    tools = [":pub"],
+)
+
+py_library(
+    name = "uses_genrule",
+    data = [":variant_tool"],
+    tags = ["manual"],
+)
+
 [
     rules_for_tests.block(
         name = name,
@@ -303,6 +331,8 @@ py_library(
         ("no_library_alias", ":uses_alias"),
         ("no_library_transitive", ":uses_library"),
         ("no_library_data", ":uses_data"),
+        ("no_library_filegroup", ":uses_filegroup"),
+        ("no_library_genrule", ":uses_genrule"),
     ]
 ]
 
@@ -317,7 +347,25 @@ py_library(
         "no_library_alias",
         "no_library_transitive",
         "no_library_data",
+        "no_library_filegroup",
+        "no_library_genrule",
     ]
 ]
+
+# A variant's values (`ledare_values`), of the variant's block, which no
+# sweep's variant is, manual as the values that the build refuses.
+ledare_values(
+    name = "values_on_variant",
+    block = ":own_base",
+    kind = "parameters",
+    tags = ["manual"],
+    values = {"gf180mcuD": json.encode({})},
+)
+
+fails_to_build_test(
+    name = "values_on_variant_test",
+    message = "//framework_tests/private/sweeps:values_on_variant_gf180mcuD: its block, %s, is a variant that the sweep %s made, which no variant can be a variant of" % (_VARIANT, _SWEEP),
+    target_under_test = ":values_on_variant_gf180mcuD",
+)
 
 license_check(name = "license_query")

@@ -2580,68 +2580,42 @@ def ledare_layout_edit(name, srcs, deps = [], main = None, visibility = None):
         visibility = visibility,
     )
 
-_DependedOnInfo = provider(
-    doc = "The blocks that a target depends on, by their LedareBlockInfo.",
+_SweptInfo = provider(
+    doc = """The variants that a sweep made among a target's dependencies, by
+their LedareBlockInfo, which `_block` refuses in a block's code but of its own
+sweep.""",
     fields = {
-        "codes": "Depset of (label, owner, generator file, modules) tuples.",
-        "swept": """Depset of (label, sweep) tuples of each variant that a
-`ledare_sweep` made among them (LedareBlockInfo's `sweep`), which `_block`
-refuses in a block's code but of its own sweep.""",
+        "swept": "Depset of (label, sweep) tuples, LedareBlockInfo's `block` and `sweep`.",
     },
 )
 
-def _modules(target):
-    """The dotted modules of `target`'s own Python sources, its PyInfo's.
+# The attributes through which a target forwards what it depends on, which
+# `_swept` follows: a library's and a binary's code and data, a filegroup's
+# and a genrule's sources, a genrule's tools, and what a library exports or
+# needs at run time. An alias forwards its actual target.
+_FORWARDING = ["data", "deps", "exports", "runtime_deps", "srcs", "tools"]
 
-    Sorted, as ledare/child.py reads them as a set: so the `--other`
-    arguments that list them don't change with the order of a block's
-    `srcs`.
-    """
-    return tuple(sorted([
-        file.short_path.removesuffix(".py").replace("/", ".")
-        for file in target[PyInfo].direct_original_sources.to_list()
-        if file.extension == "py" and not file.short_path.startswith("../")
-    ]))
-
-def _depended_on_impl(target, ctx):
-    # Whose code a block is, its generator file and the modules of its
-    # sources: for the children tests of the blocks that depend on it,
-    # which fail for another block's module at parameters that no child has
-    # (ledare/children.py), and their matching tests, which fail for a cell
-    # of another block's code that no block's own test checks. And which of
-    # them a sweep made, which no block's code may use (`_block`).
-    codes = []
-    swept = []
-    if LedareBlockInfo in target:
+def _swept_impl(target, ctx):
+    found = []
+    if LedareBlockInfo in target and target[LedareBlockInfo].sweep:
         info = target[LedareBlockInfo]
+        found = [(info.block, info.sweep)]
+    transitive = []
+    for attribute in _FORWARDING:
+        value = getattr(ctx.rule.attr, attribute, None)
+        for dep in (value if type(value) == "list" else [value]):
+            if type(dep) == "Target" and _SweptInfo in dep:
+                transitive.append(dep[_SweptInfo].swept)
+    return [_SweptInfo(swept = depset(found, transitive = transitive))]
 
-        # A block's code without its layout's (`_schematic`) names the
-        # block's modules as its `name` does, so that a block that depends on
-        # both counts the other once.
-        code = ctx.rule.attr.block if ctx.rule.kind == "_schematic" else target
-        codes = [(info.block, info.owner, info.generator, _modules(code))]
-        if info.sweep:
-            swept = [(info.block, info.sweep)]
-    transitive_codes = []
-    transitive_swept = []
-    for attribute in ("deps", "data"):
-        value = getattr(ctx.rule.attr, attribute, [])
-        if type(value) == "list":
-            found = [dep[_DependedOnInfo] for dep in value if _DependedOnInfo in dep]
-            transitive_codes += [each.codes for each in found]
-            transitive_swept += [each.swept for each in found]
-
-    # A block's own after those of the blocks that its code depends on.
-    return [_DependedOnInfo(
-        codes = depset(transitive = transitive_codes + [depset(codes)]),
-        swept = depset(swept, transitive = transitive_swept),
-    )]
-
-# Gathers the LedareBlockInfo of every block in a library's dependencies,
-# through `deps` and `data` at any depth, aliases' actual targets among them.
-_depended_on = aspect(
-    implementation = _depended_on_impl,
-    attr_aspects = ["deps", "data"],
+# Gathers every variant that a sweep made in a block's code, at any depth of
+# the attributes that forward a dependency (`_FORWARDING`), so that `_block`
+# refuses one through a library, its data, a filegroup or a genrule. Apart
+# from `_depended_on`, so that what the children and matching tests gather of
+# a block's code, through `deps` and `data`, stays as it was.
+_swept = aspect(
+    implementation = _swept_impl,
+    attr_aspects = _FORWARDING,
 )
 
 def _swept_base(target, base):
@@ -2698,13 +2672,14 @@ def _block_impl(ctx):
 
     # A sweep's variant is placed only by its own sweep's variants: as no
     # variant's block, as no other's child, and in no block's code, through
-    # `deps` or `data` at any depth, which the `_depended_on` aspect gathers
+    # any attribute that forwards a dependency, which the `_swept` aspect
+    # gathers
     # (decisions/blocks.md, "A sweep's variant is placed only by its own
     # sweep's variants, ...").
     if base:
         _swept_base(ctx.attr.block, base)
     _swept_children(ctx.attr.block, ctx.attr.children, sweep)
-    for found, of_sweep in code[_DependedOnInfo].swept.to_list():
+    for found, of_sweep in code[_SweptInfo].swept.to_list():
         if of_sweep != sweep:
             fail("%s: its code depends on %s, a variant that the sweep %s made, which no block's code can use" % (ctx.attr.block, found, of_sweep))
     exceptions_info = ctx.attr.exceptions[_ExceptionsInfo]
@@ -2938,8 +2913,8 @@ _BLOCK_ATTRS = dict(GENERATOR_FILE_ATTRS, **{
     # The block's code, `name_code`, or a variant's block's target: a
     # list of one, under the name that the aspects which follow a
     # library's dependencies (ty's, and _depended_on) follow, and with
-    # `_depended_on`, by which `_block` finds a sweep's variant in its code.
-    "deps": attr.label_list(mandatory = True, providers = [PyInfo], aspects = [_depended_on]),
+    # `_swept`, by which `_block` finds a sweep's variant in its code.
+    "deps": attr.label_list(mandatory = True, providers = [PyInfo], aspects = [_swept]),
     # The block's stick diagram, `layout` of `ledare_block` where it
     # names a `.stk` file, from which the framework's actions draw its
     # layout, and the descriptor set of the protos of its code, which
@@ -3301,6 +3276,58 @@ _block_libraries = rule(
         "which": attr.string(mandatory = True, values = ["children", "process", "spec"]),
         "_data_spec": attr.label(default = "//ledare/spec:data_spec", providers = [PyInfo]),
     },
+)
+
+_DependedOnInfo = provider(
+    doc = "The blocks that a target depends on, by their LedareBlockInfo.",
+    fields = {
+        "codes": "Depset of (label, owner, generator file, modules) tuples.",
+    },
+)
+
+def _modules(target):
+    """The dotted modules of `target`'s own Python sources, its PyInfo's.
+
+    Sorted, as ledare/child.py reads them as a set: so the `--other`
+    arguments that list them don't change with the order of a block's
+    `srcs`.
+    """
+    return tuple(sorted([
+        file.short_path.removesuffix(".py").replace("/", ".")
+        for file in target[PyInfo].direct_original_sources.to_list()
+        if file.extension == "py" and not file.short_path.startswith("../")
+    ]))
+
+def _depended_on_impl(target, ctx):
+    # Whose code a block is, its generator file and the modules of its
+    # sources: for the children tests of the blocks that depend on it,
+    # which fail for another block's module at parameters that no child has
+    # (ledare/children.py), and their matching tests, which fail for a cell
+    # of another block's code that no block's own test checks.
+    codes = []
+    if LedareBlockInfo in target:
+        info = target[LedareBlockInfo]
+
+        # A block's code without its layout's (`_schematic`) names the
+        # block's modules as its `name` does, so that a block that depends on
+        # both counts the other once.
+        code = ctx.rule.attr.block if ctx.rule.kind == "_schematic" else target
+        codes = [(info.block, info.owner, info.generator, _modules(code))]
+    transitive_codes = []
+    for attribute in ("deps", "data"):
+        value = getattr(ctx.rule.attr, attribute, [])
+        if type(value) == "list":
+            transitive_codes += [dep[_DependedOnInfo].codes for dep in value if _DependedOnInfo in dep]
+
+    # A block's own after those of the blocks that its code depends on.
+    return [_DependedOnInfo(
+        codes = depset(transitive = transitive_codes + [depset(codes)]),
+    )]
+
+# Gathers the LedareBlockInfo of every block in a library's dependencies.
+_depended_on = aspect(
+    implementation = _depended_on_impl,
+    attr_aspects = ["deps", "data"],
 )
 
 def _other_arguments(target, path):
