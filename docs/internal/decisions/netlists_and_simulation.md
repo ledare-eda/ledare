@@ -1196,7 +1196,7 @@ under their own digests (363 actions more for the blocks' pools, about 1 s each,
 which the plans' sessions spare); a session a request (the cost above).
 
 **A stage of a pool plans in one action: a planning action's time is almost all
-its start.** `simulation_schedule` takes a pool's number of stages alone; each
+its start.** `simulation_stages` states a pool's number of stages alone; each
 planning round is one `LedarePlan` action, which plans every entry of the
 catalog (the sign-off planners' in ledare/signoff/measure/prepared.rs, and the
 spec runner's), and the stage's `LedareMerge` action merges its plan ("Merging
@@ -1363,7 +1363,7 @@ else that reads its report (specs.md, "Qualification tables"). The cost is that
 a check has a test's timeout and retries no more: one that hangs is stopped by
 the command's outer timeout ("A simulation pool's actions and a spec check's
 report actions have no deadline of their own"), and `bazel build` of a test runs
-its check. Simulation stages belong to `simulation_schedule`. *Rejected:* the
+its check. Simulation stages belong to `simulation_stages`. *Rejected:* the
 check in the test, which wrote its report to the test's undeclared outputs
 (another target can't read a test's outputs, so a table could be checked only by
 hand, from `bazel-testlogs`, which keeps the last report that passed after a

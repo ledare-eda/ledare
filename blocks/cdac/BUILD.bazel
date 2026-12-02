@@ -5,9 +5,8 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_verification")
 load("//ledare:values.bzl", "ledare_values")
-load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
 load("//LICENSES:lint.bzl", "license_check")
 load(":requirements/sar_adc.bzl", "SAR_ADC")
@@ -88,13 +87,14 @@ py_test(
 # runner checks it against (ledare/spec/runner): its own CapacitorWeights
 # of the array whose top plate a source drives and whose bottom plates each
 # a source of its own holds, without mismatch and over Monte Carlo samples.
-_SPEC_OF_DATA = spec_of_data(
+ledare_verification(
+    name = "cdac_verification",
     bench = "cdac.bench",
-    descriptors = ":cdac_format_descriptors",
-    parameters_type = "blocks.cdac.CdacParameters",
-    requirements_type = "blocks.cdac.CdacRequirements",
+    measurements = [":capacitor_weights"],
+    parameters_message = "blocks.cdac.CdacParameters",
+    requirements_message = "blocks.cdac.CdacRequirements",
     spec = "cdac.spec",
-    types = [":capacitor_weights"],
+    deps = [":cdac_proto"],
 )
 
 # The budget that the SAR ADC gives the array (requirements/sar_adc.bzl):
@@ -126,24 +126,14 @@ ledare_block(
     layout = "cdac.stk.star",
     layout_golden = "cdac_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
-    parameters_type = "blocks.cdac.CdacParameters",
+    parameters_message = "blocks.cdac.CdacParameters",
     requirements_files = {
         process: ":values_cdac_requirements_" + process
         for process in _PARAMETERS_FILES
     },
     schematic = "cdac.schi.star",
-    spec = _SPEC_OF_DATA,
+    verification = ":cdac_verification",
     deps = [":cdac_py_pb2"],
-)
-
-# The descriptors of the array's messages and the condition's.
-descriptor_set(
-    name = "cdac_format_descriptors",
-    visibility = ["//framework_tests/private:__subpackages__"],
-    deps = [
-        ":cdac_proto",
-        "//ledare/spec:measurement_proto",
-    ],
 )
 
 # The grid that the script deals: at 5 bits, the rows' declarations that the

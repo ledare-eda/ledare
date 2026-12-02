@@ -5,8 +5,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
-load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_verification")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -76,15 +75,19 @@ py_test(
 # runner checks it against (ledare/spec/runner): a LowPassResponse of the
 # unloaded filter, its gain at a hundredth of the target cutoff and its
 # bandwidth, and its own InputCapacitance there.
-_SPEC_OF_DATA = spec_of_data(
+ledare_verification(
+    name = "rc_lowpass_verification",
     bench = "rc_lowpass.bench",
-    descriptors = ":rc_lowpass_format_descriptors",
-    parameters_type = "blocks.rc_lowpass.RcLowpassParameters",
-    requirements_type = "blocks.rc_lowpass.RcLowpassRequirements",
-    spec = "rc_lowpass.spec",
-    types = [
+    measurements = [
         ":input_capacitance",
         "//ledare/spec/measurements/library:low_pass_response",
+    ],
+    parameters_message = "blocks.rc_lowpass.RcLowpassParameters",
+    requirements_message = "blocks.rc_lowpass.RcLowpassRequirements",
+    spec = "rc_lowpass.spec",
+    deps = [
+        ":rc_lowpass_proto",
+        "//ledare/pdk:pdk_proto",
     ],
 )
 
@@ -98,13 +101,13 @@ ledare_block(
         "gf180mcuD": "parameters/gf180mcuD.txtpb",
         "sky130A": "parameters/sky130A.txtpb",
     },
-    parameters_type = "blocks.rc_lowpass.RcLowpassParameters",
+    parameters_message = "blocks.rc_lowpass.RcLowpassParameters",
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
     },
     schematic = "rc_lowpass.schi",
-    spec = _SPEC_OF_DATA,
+    verification = ":rc_lowpass_verification",
     deps = [
         ":rc_lowpass_py_pb2",
         "//ledare/quantity",
@@ -117,18 +120,6 @@ filegroup(
     name = "rc_lowpass_diagram",
     srcs = ["rc_lowpass.stk"],
     visibility = ["//framework_tests/private:__pkg__"],
-)
-
-# The descriptors of the filter's messages, the condition's and the PDK's
-# descriptor's, whose capacitors' density the spec reads.
-descriptor_set(
-    name = "rc_lowpass_format_descriptors",
-    visibility = ["//framework_tests/private:__subpackages__"],
-    deps = [
-        ":rc_lowpass_proto",
-        "//ledare/pdk:pdk_proto",
-        "//ledare/spec:measurement_proto",
-    ],
 )
 
 license_check(name = "license_query")

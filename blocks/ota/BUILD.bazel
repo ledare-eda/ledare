@@ -5,9 +5,8 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_variant", "spec_of_data")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_variant", "ledare_verification")
 load("//ledare:parallel.bzl", "parallel_py_test")
-load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -98,6 +97,16 @@ ledare_exceptions(
     ],
 )
 
+ledare_verification(
+    name = "ota_verification",
+    bench = "ota.bench",
+    measurements = _TYPES,
+    parameters_message = "blocks.ota.OtaParameters",
+    requirements_message = "blocks.ota.OtaRequirements",
+    spec = "ota.spec",
+    deps = [":ota_proto"],
+)
+
 ledare_block(
     name = "ota",
     exceptions = ":ota_shared_exceptions",
@@ -105,7 +114,7 @@ ledare_block(
     layout = "ota.stk",
     layout_golden = "golden/ota_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
-    parameters_type = "blocks.ota.OtaParameters",
+    parameters_message = "blocks.ota.OtaParameters",
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
@@ -113,14 +122,7 @@ ledare_block(
     schematic = "ota.schi",
     # Its bench and spec as data, which the runner checks it against
     # (ledare/spec/runner).
-    spec = spec_of_data(
-        bench = "ota.bench",
-        descriptors = ":ota_format_descriptors",
-        parameters_type = "blocks.ota.OtaParameters",
-        requirements_type = "blocks.ota.OtaRequirements",
-        spec = "ota.spec",
-        types = _TYPES,
-    ),
+    verification = ":ota_verification",
     deps = [
         ":ota_py_pb2",
         "//ledare/quantity",
@@ -151,6 +153,17 @@ _LOW_OFFSET_PARAMETERS_FILES = {
     "sky130A": "parameters/ota_low_offset/sky130A.txtpb",
 }
 
+ledare_verification(
+    name = "ota_low_offset_verification",
+    bench = "ota.bench",
+    measurements = _TYPES,
+    parameters_message = "blocks.ota.OtaParameters",
+    process = "//blocks:process",
+    requirements_message = "blocks.ota.OtaLowOffsetRequirements",
+    spec = "ota_low_offset.spec",
+    deps = [":ota_proto"],
+)
+
 # The same OTA, sized for a low offset from mismatch: its own spec,
 # parameters, requirements and layout (the input pair and the load as
 # cross-coupled quads), with the base's schematic and bench.
@@ -161,7 +174,7 @@ ledare_block(
     layout = "ota_low_offset.stk",
     layout_golden = "golden/ota_low_offset_layout_golden.txtpb",
     parameters_files = _LOW_OFFSET_PARAMETERS_FILES,
-    parameters_type = "blocks.ota.OtaParameters",
+    parameters_message = "blocks.ota.OtaParameters",
     requirements_files = {
         "gf180mcuD": "requirements/ota_low_offset/gf180mcuD.txtpb",
         "sky130A": "requirements/ota_low_offset/sky130A.txtpb",
@@ -171,15 +184,7 @@ ledare_block(
     schematic = "ota.schi",
     # Its spec as data, of the base's bench, whose drift and gradients'
     # limits read the gradients that every spec assumes (blocks/process.py).
-    spec = spec_of_data(
-        bench = "ota.bench",
-        descriptors = ":ota_format_descriptors",
-        parameters_type = "blocks.ota.OtaParameters",
-        process = "//blocks:process",
-        requirements_type = "blocks.ota.OtaLowOffsetRequirements",
-        spec = "ota_low_offset.spec",
-        types = _TYPES,
-    ),
+    verification = ":ota_low_offset_verification",
     deps = [":ota_py_pb2"],
 )
 
@@ -194,7 +199,7 @@ parallel_py_test(
     # The spec of data's whole file, whose tests it runs, which the block's
     # code doesn't carry, and the cells that the layout actions drew, whose
     # fingers' places it reads.
-    data = [":ota_low_offset_data_spec"] + [
+    data = [":ota_low_offset_verification_data_spec"] + [
         ":ota_low_offset_%s_cells.binpb" % pdk
         for pdk in _LOW_OFFSET_PARAMETERS_FILES
     ],
@@ -294,17 +299,6 @@ filegroup(
     visibility = ["//framework_tests/private:__pkg__"],
 )
 
-# The descriptors of ota.proto's messages and the condition's, for
-# //framework_tests/private/spec_format:ota_format_test.
-descriptor_set(
-    name = "ota_format_descriptors",
-    visibility = ["//framework_tests/private:__subpackages__"],
-    deps = [
-        ":ota_proto",
-        "//ledare/spec:measurement_proto",
-    ],
-)
-
 # The OTA's sweep of its spec of data: what its tests read of the layout,
 # a schematic-only sweep of a variant whose layout can't be drawn, and that
 # a spec of data of another limit records another report (decisions/
@@ -317,7 +311,7 @@ py_test(
     size = "small",
     srcs = ["ota_sweep_data_test.py"],
     data = [
-        ":ota_low_offset_data_spec",
+        ":ota_low_offset_verification_data_spec",
         ":ota_sweep_arguments",
     ],
     env = {"LEDARE_WORKERS": "4"},

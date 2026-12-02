@@ -115,8 +115,8 @@ def _block_info_test_impl(ctx):
                 asserts.equals(env, "%s/%s/estimates_%s.binpb" % (extraction, pdk, reader), found.short_path)
     else:
         asserts.equals(env, {}, info.estimate_reasons)
-    asserts.equals(env, json.decode(ctx.attr.simulations), json.decode(json.encode(info.simulations)))
-    asserts.equals(env, json.decode(ctx.attr.symmetry_simulations), json.decode(json.encode(info.symmetry_simulations)))
+    asserts.equals(env, ctx.attr.simulation_stages, info.simulations.stages, "%s's spec checks' simulation stages" % info.block)
+    asserts.equals(env, ctx.attr.symmetry_stages, info.symmetry_simulations.stages, "%s's symmetry test's simulation stages" % info.block)
     asserts.equals(env, ctx.attr.diagram or None, info.diagram.file.short_path if info.diagram else None)
     if info.diagram:
         asserts.equals(env, info.diagram.file.short_path, info.layout, "a diagram's block's layout is its diagram")
@@ -132,7 +132,7 @@ def _block_info_test_impl(ctx):
     asserts.equals(env, bool(info.layout), bool(info.diagram or info.layout_script), "a block's layout is its stick diagram or its procedural layout")
     asserts.true(env, info.script != None, "every block has a schematic file")
     asserts.equals(env, ctx.attr.script, info.script.file.short_path)
-    asserts.equals(env, ctx.attr.parameters_type, info.script.parameters_type)
+    asserts.equals(env, ctx.attr.parameters_message, info.script.parameters_message)
     asserts.true(env, info.script.descriptors.short_path.endswith("_parameters_descriptors.binpb"), "a schematic file's parameters are read by its block's descriptor set")
 
     # The block's code, forwarded: what depends on `name` imports its
@@ -220,23 +220,23 @@ block_info_test = analysistest.make(
         "layout_script": attr.string(),
         "parameters_files": attr.string_dict(mandatory = True),
         # The full name of the schematic file's parameters message.
-        "parameters_type": attr.string(mandatory = True),
+        "parameters_message": attr.string(mandatory = True),
         "processes": attr.string_list(mandatory = True),
         "requirements_files": attr.string_dict(mandatory = True),
         # The short path of the block's schematic file, a script or a drawn
         # schematic; a variant's is its block's.
         "script": attr.string(mandatory = True),
-        # The spec checks' schedule, as json.encode gives a
-        # simulation_schedule(...).
-        "simulations": attr.string(mandatory = True),
+        # The spec checks' simulation stages, `simulation_stages`, a
+        # variant's its block's where it states none.
+        "simulation_stages": attr.int(mandatory = True),
         # Python sources that what depends on the block must import.
         "sources": attr.string_list(mandatory = True),
         "spec": attr.string(mandatory = True),
         # The levels of the stick diagram's subcells, checked where the
         # block has a diagram; a variant's are its block's.
         "subcell_depth": attr.int(default = 1),
-        # The symmetry test's schedule, as `simulations`.
-        "symmetry_simulations": attr.string(mandatory = True),
+        # The symmetry test's simulation stages, Ledare's own.
+        "symmetry_stages": attr.int(mandatory = True),
         # Dict from process to expected short path of `info.transient_figures_files`.
         "transient_figures_files": attr.string_dict(),
         # Dict from a kind of simulation that its spec checks leave out to

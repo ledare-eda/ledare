@@ -157,6 +157,27 @@ and every application's Python source that they depend on.""",
     },
 )
 
+# Ledare's macros' package, whose `ledare_verification` (ledare/
+# verification.bzl), a symbolic macro, names a type's `name_library` by a
+# label that it derives from the type's, which Bazel checks from there.
+_LEDARE_MACROS = "//ledare:__pkg__"
+
+def _library_visibility(visibility):
+    """A type's `name_library`'s visibility, with Ledare's macros' package.
+
+    Args:
+      visibility: The type's stated visibility, or None for the package's
+        default.
+
+    Returns:
+      The visibility of `name_library`.
+    """
+    stated = visibility if visibility != None else native.package_default_visibility()
+    stated = [str(found) for found in stated]
+    if "//visibility:public" in stated:
+        return ["//visibility:public"]
+    return [found for found in stated if found != "//visibility:private"] + [_LEDARE_MACROS]
+
 _MEASUREMENTS_API = Label("//ledare/spec/measurements")
 _PURITY = Label("//ledare/lint:purity")
 
@@ -214,7 +235,7 @@ def ledare_measurement(name, src, parameters, result, srcs = [], deps = [], visi
         srcs = [src] + srcs,
         testonly = testonly,
         tags = tags,
-        visibility = visibility,
+        visibility = _library_visibility(visibility),
         deps = library_deps,
     )
     py_binary(

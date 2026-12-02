@@ -7,8 +7,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
-load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_verification")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -67,8 +66,8 @@ py_test(
         for kind in ("cells", "circuit")
     ] + [
         "current_dac.stk",
-        ":current_dac_data_spec",
         ":current_dac_parameters_descriptors",
+        ":current_dac_verification_data_spec",
         "//ledare/layout/draw",
         "//ledare/layout/stick:stick_declarations",
         "//ledare/layout/stick:stick_expand",
@@ -105,7 +104,7 @@ py_library(
     name = "bench_calls",
     testonly = True,
     srcs = ["bench_calls.py"],
-    data = [":current_dac_data_spec"],
+    data = [":current_dac_verification_data_spec"],
     deps = [
         ":current_dac",
         ":current_dac_description",
@@ -273,8 +272,8 @@ py_binary(
     # It reads the block's requirements from its description.
     testonly = True,
     srcs = ["characterize.py"],
-    args = ["--spec=$(rlocationpath :current_dac_data_spec)"],
-    data = [":current_dac_data_spec"],
+    args = ["--spec=$(rlocationpath :current_dac_verification_data_spec)"],
+    data = [":current_dac_verification_data_spec"],
     main = "characterize.py",
     python_version = PYTHON_VERSION,
     deps = [
@@ -329,17 +328,18 @@ py_test(
 # at the middle of its range, which the mismatch's samples and the
 # gradients' cases measure; and its own CodeTransition into the receiver's
 # resistance.
-_SPEC_OF_DATA = spec_of_data(
+ledare_verification(
+    name = "current_dac_verification",
     bench = "current_dac.bench",
-    descriptors = ":current_dac_format_descriptors",
-    parameters_type = "blocks.current_dac.CurrentDacParameters",
-    process = "//blocks:process",
-    requirements_type = "blocks.current_dac.CurrentDacRequirements",
-    spec = "current_dac.spec",
-    types = [
+    measurements = [
         ":code_transfer",
         ":code_transition",
     ],
+    parameters_message = "blocks.current_dac.CurrentDacParameters",
+    process = "//blocks:process",
+    requirements_message = "blocks.current_dac.CurrentDacRequirements",
+    spec = "current_dac.spec",
+    deps = [":current_dac_proto"],
 )
 
 ledare_block(
@@ -350,24 +350,14 @@ ledare_block(
     layout = "current_dac.stk",
     layout_golden = "current_dac_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
-    parameters_type = "blocks.current_dac.CurrentDacParameters",
+    parameters_message = "blocks.current_dac.CurrentDacParameters",
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
     },
     schematic = "current_dac.schi.star",
-    spec = _SPEC_OF_DATA,
+    verification = ":current_dac_verification",
     deps = [":current_dac_py_pb2"],
-)
-
-# The descriptors of the DAC's messages and the condition's.
-descriptor_set(
-    name = "current_dac_format_descriptors",
-    visibility = ["//framework_tests/private:__subpackages__"],
-    deps = [
-        ":current_dac_proto",
-        "//ledare/spec:measurement_proto",
-    ],
 )
 
 # The diagram, which Ledare's tests in framework_tests take as a specimen:

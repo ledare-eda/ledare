@@ -41,10 +41,15 @@ parts have separate responsibilities:
 | Layout | Draw the schematic's circuit from the same parameters, as a stick diagram or a procedural layout |
 
 Parameters describe a design. Requirements judge it and stay fixed during a
-sweep. A bench can be reused by specs or other benches. The schematic declares
-intent, such as symmetry or matching. The layout chooses how to meet it, and
-independent checks judge the result. See [Writing a block](writing_a_block.md)
-for the files and APIs.
+sweep. A bench can be reused by specs or other benches. A block's verification
+is its bench and the spec that its measurements are held to, a target of its own
+(`ledare_verification`) that the block names, and that blocks sharing both name
+once; as in IC design, verification unqualified is checking a design against its
+specification by simulation, where physical verification (DRC and LVS) and
+sign-off (everything a design passes before tapeout) are the layout's checks.
+The schematic declares intent, such as symmetry or matching. The layout chooses
+how to meet it, and independent checks judge the result. See
+[Writing a block](writing_a_block.md) for the files and APIs.
 
 ## Blocks of blocks
 

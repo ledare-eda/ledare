@@ -6,7 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:ledare.bzl", "simulation_schedule", "spec_of_data")
+load("//ledare:ledare.bzl", "ledare_verification")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/tests:fixtures.bzl", "fixture_block", "fixture_variant")
@@ -37,6 +37,18 @@ py_proto_library(
     deps = [":schi_geometry_proto"],
 )
 
+ledare_verification(
+    name = "stage_verification",
+    bench = "stage.bench",
+    parameters_message = "ledare.tests.schi_geometry_test.StageParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "stage.spec",
+    deps = [
+        ":schi_geometry_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
 fixture_block(
     name = "stage",
     parameters = {
@@ -49,16 +61,9 @@ fixture_block(
         }
         for pdk in _PDKS
     },
-    parameters_type = "ledare.tests.schi_geometry_test.StageParameters",
+    parameters_message = "ledare.tests.schi_geometry_test.StageParameters",
     schematic = "stage.schi",
-    spec = spec_of_data(
-        bench = "stage.bench",
-        descriptors = ":stage_descriptors",
-        parameters_type = "ledare.tests.schi_geometry_test.StageParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "stage.spec",
-        types = [],
-    ),
+    verification = ":stage_verification",
     deps = [
         ":schi_geometry_py_pb2",
         "//ledare/quantity",
@@ -72,20 +77,25 @@ fixture_variant(
     parameters = {pdk: {"load_length": {"um": 20}} for pdk in _PDKS},
 )
 
+ledare_verification(
+    name = "chain_verification",
+    bench = "chain.bench",
+    parameters_message = "ledare.tests.schi_geometry_test.ChainParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "chain.spec",
+    deps = [
+        ":schi_geometry_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
 fixture_block(
     name = "chain",
     children = {"stage": ":stage"},
     parameters = {pdk: {} for pdk in _PDKS},
-    parameters_type = "ledare.tests.schi_geometry_test.ChainParameters",
+    parameters_message = "ledare.tests.schi_geometry_test.ChainParameters",
     schematic = "chain.schi",
-    spec = spec_of_data(
-        bench = "chain.bench",
-        descriptors = ":chain_descriptors",
-        parameters_type = "ledare.tests.schi_geometry_test.ChainParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "chain.spec",
-        types = [],
-    ),
+    verification = ":chain_verification",
     deps = [":schi_geometry_py_pb2"],
 )
 
@@ -99,14 +109,14 @@ block_info_test(
     ]},
     generator = "ledare/tests/schi_geometry_test/chain_generator.binpb",
     parameters_files = {pdk: "ledare/tests/schi_geometry_test/chain_%s_parameters.binpb" % pdk for pdk in _PDKS},
-    parameters_type = "ledare.tests.schi_geometry_test.ChainParameters",
+    parameters_message = "ledare.tests.schi_geometry_test.ChainParameters",
     processes = _PDKS,
     requirements_files = {pdk: "ledare/tests/schi_geometry_test/chain_%s_requirements.binpb" % pdk for pdk in _PDKS},
     script = "ledare/tests/schi_geometry_test/chain.schi",
-    simulations = json.encode(simulation_schedule()),
+    simulation_stages = 1,
     sources = [],
-    spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/schi_geometry_test/chain_hooks_spec.binpb"),
-    symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
+    spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/schi_geometry_test/chain_verification_hooks_spec.binpb"),
+    symmetry_stages = 3,
     target_under_test = ":chain",
 )
 

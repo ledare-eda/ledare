@@ -7,10 +7,9 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:layout_check_test.bzl", "layout_action_test")
-load("//ledare:ledare.bzl", "simulation_schedule", "spec_of_data")
+load("//ledare:ledare.bzl", "ledare_verification")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
-load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/tests:fixtures.bzl", "fixture_block", "fixture_variant")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//ledare/tests/turned_passives_test:spec_view_analysis_test.bzl", "spec_view_actions_test")
@@ -44,6 +43,19 @@ py_proto_library(
     deps = [":script_block_proto"],
 )
 
+ledare_verification(
+    name = "scripted_verification",
+    bench = "chain.bench",
+    measurements = ["//ledare/spec/measurements/library:operating_point"],
+    parameters_message = "ledare.tests.script_block_test.ScriptedParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "scripted.spec",
+    deps = [
+        ":script_block_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
 fixture_block(
     name = "scripted",
     parameters = {
@@ -53,16 +65,9 @@ fixture_block(
         }
         for pdk in _PDKS
     },
-    parameters_type = "ledare.tests.script_block_test.ScriptedParameters",
+    parameters_message = "ledare.tests.script_block_test.ScriptedParameters",
     schematic = "scripted.schi.star",
-    spec = spec_of_data(
-        bench = "chain.bench",
-        descriptors = ":script_block_descriptors",
-        parameters_type = "ledare.tests.script_block_test.ScriptedParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "scripted.spec",
-        types = ["//ledare/spec/measurements/library:operating_point"],
-    ),
+    verification = ":scripted_verification",
     deps = [":script_block_py_pb2"],
 )
 
@@ -75,20 +80,26 @@ fixture_variant(
     parameters = {pdk: {"units": 5} for pdk in _PDKS},
 )
 
+ledare_verification(
+    name = "placing_verification",
+    bench = "chain.bench",
+    measurements = ["//ledare/spec/measurements/library:operating_point"],
+    parameters_message = "ledare.tests.script_block_test.PlacingParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "placing.spec",
+    deps = [
+        ":script_block_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
 fixture_block(
     name = "placing",
     children = {"scripted": ":scripted"},
     parameters = {pdk: {"copies": 2} for pdk in _PDKS},
-    parameters_type = "ledare.tests.script_block_test.PlacingParameters",
+    parameters_message = "ledare.tests.script_block_test.PlacingParameters",
     schematic = "placing.schi.star",
-    spec = spec_of_data(
-        bench = "chain.bench",
-        descriptors = ":script_block_descriptors",
-        parameters_type = "ledare.tests.script_block_test.PlacingParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "placing.spec",
-        types = ["//ledare/spec/measurements/library:operating_point"],
-    ),
+    verification = ":placing_verification",
     deps = [":script_block_py_pb2"],
 )
 
@@ -113,15 +124,15 @@ block_info_test(
     block = "//ledare/tests/script_block_test:scripted",
     generator = "ledare/tests/script_block_test/scripted_generator.binpb",
     parameters_files = {pdk: "ledare/tests/script_block_test/scripted_%s_parameters.binpb" % pdk for pdk in _PDKS},
-    parameters_type = "ledare.tests.script_block_test.ScriptedParameters",
+    parameters_message = "ledare.tests.script_block_test.ScriptedParameters",
     processes = _PDKS,
     requirements_files = {pdk: "ledare/tests/script_block_test/scripted_%s_requirements.binpb" % pdk for pdk in _PDKS},
     script = "ledare/tests/script_block_test/scripted.schi.star",
-    simulations = json.encode(simulation_schedule()),
+    simulation_stages = 1,
     sources = [],
     # Its spec of data's hooks.
-    spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/script_block_test/scripted_hooks_spec.binpb"),
-    symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
+    spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/script_block_test/scripted_verification_hooks_spec.binpb"),
+    symmetry_stages = 3,
     target_under_test = ":scripted",
 )
 
@@ -132,15 +143,15 @@ block_info_test(
     children_circuits = _SCRIPTED_CIRCUITS,
     generator = "ledare/tests/script_block_test/placing_generator.binpb",
     parameters_files = {pdk: "ledare/tests/script_block_test/placing_%s_parameters.binpb" % pdk for pdk in _PDKS},
-    parameters_type = "ledare.tests.script_block_test.PlacingParameters",
+    parameters_message = "ledare.tests.script_block_test.PlacingParameters",
     processes = _PDKS,
     requirements_files = {pdk: "ledare/tests/script_block_test/placing_%s_requirements.binpb" % pdk for pdk in _PDKS},
     script = "ledare/tests/script_block_test/placing.schi.star",
-    simulations = json.encode(simulation_schedule()),
+    simulation_stages = 1,
     sources = [],
     # Its spec of data's hooks, a variant's its block's.
-    spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/script_block_test/placing_hooks_spec.binpb"),
-    symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
+    spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/script_block_test/placing_verification_hooks_spec.binpb"),
+    symmetry_stages = 3,
     target_under_test = ":placing",
 )
 
@@ -151,15 +162,15 @@ block_info_test(
     children_circuits = _SCRIPTED_CIRCUITS,
     generator = "ledare/tests/script_block_test/placing_generator.binpb",
     parameters_files = {pdk: "ledare/tests/script_block_test/placing_three_%s_parameters.binpb" % pdk for pdk in _PDKS},
-    parameters_type = "ledare.tests.script_block_test.PlacingParameters",
+    parameters_message = "ledare.tests.script_block_test.PlacingParameters",
     processes = _PDKS,
     requirements_files = {pdk: "ledare/tests/script_block_test/placing_three_%s_requirements.binpb" % pdk for pdk in _PDKS},
     script = "ledare/tests/script_block_test/placing.schi.star",
-    simulations = json.encode(simulation_schedule()),
+    simulation_stages = 1,
     sources = [],
     # Its spec of data's hooks, a variant's its block's.
-    spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/script_block_test/placing_hooks_spec.binpb"),
-    symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
+    spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/script_block_test/placing_verification_hooks_spec.binpb"),
+    symmetry_stages = 3,
     target_under_test = ":placing_three",
 )
 
@@ -321,17 +332,6 @@ py_test(
     ],
     python_version = PYTHON_VERSION,
     deps = ["@rules_python//python/runfiles"],
-)
-
-# The descriptors of the blocks' messages and the condition's, which their
-# specs of data are checked against (docs/bench_format.md).
-descriptor_set(
-    name = "script_block_descriptors",
-    deps = [
-        ":script_block_proto",
-        "//ledare:parameters_proto",
-        "//ledare/spec:measurement_proto",
-    ],
 )
 
 # Layout-less block's `_spec_view` alias forwards both `fragment` and

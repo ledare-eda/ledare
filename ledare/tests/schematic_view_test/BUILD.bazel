@@ -5,8 +5,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:ledare.bzl", "spec_of_data")
-load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare:ledare.bzl", "ledare_verification")
 load("//ledare/tests:fixtures.bzl", "fixture_block", "fixture_variant")
 load("//LICENSES:lint.bzl", "license_check")
 load(":schematic_view_analysis_test.bzl", "schematic_view_analysis_tests")
@@ -88,7 +87,7 @@ fixture_block(
         )
         for pdk, values in _LATCH_PARAMETERS.items()
     },
-    parameters_type = "ledare.tests.schematic_view_test.LatchParameters",
+    parameters_message = "ledare.tests.schematic_view_test.LatchParameters",
     schematic = "latch.schi",
     deps = [":latch_py_pb2"],
 )
@@ -103,7 +102,7 @@ fixture_block(
         )
         for pdk, values in _LATCH_PARAMETERS.items()
     },
-    parameters_type = "ledare.tests.schematic_view_test.LatchParameters",
+    parameters_message = "ledare.tests.schematic_view_test.LatchParameters",
     schematic = "latch.schi",
     deps = [":latch_py_pb2"],
 )
@@ -191,12 +190,15 @@ py_proto_library(
     deps = [":hierarchy_proto"],
 )
 
-descriptor_set(
-    name = "hierarchy_descriptors",
+ledare_verification(
+    name = "sub_leaf_verification",
+    bench = "fixture.bench",
+    parameters_message = "ledare.tests.schematic_view_test.SubLeafParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "sub_leaf.spec",
     deps = [
         ":hierarchy_proto",
         "//ledare:parameters_proto",
-        "//ledare/spec:measurement_proto",
     ],
 )
 
@@ -212,16 +214,9 @@ fixture_block(
         }
         for pdk in _PDKS
     },
-    parameters_type = "ledare.tests.schematic_view_test.SubLeafParameters",
+    parameters_message = "ledare.tests.schematic_view_test.SubLeafParameters",
     schematic = "sub_leaf.schi",
-    spec = spec_of_data(
-        bench = "fixture.bench",
-        descriptors = ":hierarchy_descriptors",
-        parameters_type = "ledare.tests.schematic_view_test.SubLeafParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "sub_leaf.spec",
-        types = [],
-    ),
+    verification = ":sub_leaf_verification",
     deps = [
         ":hierarchy_py_pb2",
         "//ledare/quantity",
@@ -243,6 +238,18 @@ fixture_variant(
     },
 )
 
+ledare_verification(
+    name = "script_stub_verification",
+    bench = "fixture.bench",
+    parameters_message = "ledare.tests.schematic_view_test.ScriptStubParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "script_stub.spec",
+    deps = [
+        ":hierarchy_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
 fixture_block(
     name = "script_stub",
     parameters = {
@@ -252,19 +259,24 @@ fixture_block(
         }
         for pdk in _PDKS
     },
-    parameters_type = "ledare.tests.schematic_view_test.ScriptStubParameters",
+    parameters_message = "ledare.tests.schematic_view_test.ScriptStubParameters",
     schematic = "script_stub.schi.star",
-    spec = spec_of_data(
-        bench = "fixture.bench",
-        descriptors = ":hierarchy_descriptors",
-        parameters_type = "ledare.tests.schematic_view_test.ScriptStubParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "script_stub.spec",
-        types = [],
-    ),
+    verification = ":script_stub_verification",
     deps = [
         ":hierarchy_py_pb2",
         "//ledare/quantity",
+    ],
+)
+
+ledare_verification(
+    name = "sub_mid_verification",
+    bench = "fixture.bench",
+    parameters_message = "ledare.tests.schematic_view_test.SubMidParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "sub_mid.spec",
+    deps = [
+        ":hierarchy_proto",
+        "//ledare:parameters_proto",
     ],
 )
 
@@ -275,17 +287,22 @@ fixture_block(
         "second": ":sub_leaf_wide",
     },
     parameters = {pdk: {} for pdk in _PDKS},
-    parameters_type = "ledare.tests.schematic_view_test.SubMidParameters",
+    parameters_message = "ledare.tests.schematic_view_test.SubMidParameters",
     schematic = "sub_mid.schi",
-    spec = spec_of_data(
-        bench = "fixture.bench",
-        descriptors = ":hierarchy_descriptors",
-        parameters_type = "ledare.tests.schematic_view_test.SubMidParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "sub_mid.spec",
-        types = [],
-    ),
+    verification = ":sub_mid_verification",
     deps = [":hierarchy_py_pb2"],
+)
+
+ledare_verification(
+    name = "hier_top_verification",
+    bench = "fixture.bench",
+    parameters_message = "ledare.tests.schematic_view_test.HierTopParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "hier_top.spec",
+    deps = [
+        ":hierarchy_proto",
+        "//ledare:parameters_proto",
+    ],
 )
 
 fixture_block(
@@ -296,16 +313,9 @@ fixture_block(
         "scripted": ":script_stub",
     },
     parameters = {pdk: {} for pdk in _PDKS},
-    parameters_type = "ledare.tests.schematic_view_test.HierTopParameters",
+    parameters_message = "ledare.tests.schematic_view_test.HierTopParameters",
     schematic = "hier_top.schi",
-    spec = spec_of_data(
-        bench = "fixture.bench",
-        descriptors = ":hierarchy_descriptors",
-        parameters_type = "ledare.tests.schematic_view_test.HierTopParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "hier_top.spec",
-        types = [],
-    ),
+    verification = ":hier_top_verification",
     deps = [":hierarchy_py_pb2"],
 )
 

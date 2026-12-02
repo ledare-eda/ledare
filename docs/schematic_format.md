@@ -125,7 +125,7 @@ message, as a script's does
 ```starlark
 ledare_block(
     name = "inverter",
-    parameters_type = "blocks.inverter.InverterParameters",
+    parameters_message = "blocks.inverter.InverterParameters",
     schematic = "inverter.schi",
     ...
     deps = [":inverter_py_pb2"],
@@ -139,12 +139,12 @@ with none leaves `srcs` out, as the current mirror does, whose schematic, bench
 and spec are files. The parameters message is in a proto of the block's own,
 whose `py_proto_library` stays in `deps`, where the build finds the message for
 the block's generator file. Its BUILD file fails to load, saying why, where it
-omits `schematic` or `parameters_type`
+omits `schematic` or `parameters_message`
 ([The Python that builds its schematic](#the-python-that-builds-its-schematic)).
 
 Two blocks of one package may name one file, as the OTA's `ota` and
 `ota_low_offset` do. Each block builds the file at its own parameters, and the
-two give one generator where their `parameters_type` and `children` are one.
+two give one generator where their `parameters_message` and `children` are one.
 
 ## Ports
 
@@ -857,20 +857,21 @@ class and its children's generators, as of a script
 which a test or a tool reads through the block's description:
 `block.load("//blocks/inverter").generator`. Building a block with it runs
 `schi_declarations` and the finish from the runfiles, as the build's actions do.
-Two blocks of one package that name one file, of one `parameters_type` and the
-same `children`, give one generator. Each block's `name_generated_module_test`
-holds the circuit that the generator builds from its parameters to the one that
-its actions wrote, byte for byte, on each PDK. A name that a layout or a bench
-needs of the schematic is read from the circuit, not stated again beside the
-file.
+Two blocks of one package that name one file, of one `parameters_message` and
+the same `children`, give one generator. Each block's
+`name_generated_module_test` holds the circuit that the generator builds from
+its parameters to the one that its actions wrote, byte for byte, on each PDK. A
+name that a layout or a bench needs of the schematic is read from the circuit,
+not stated again beside the file.
 
 ## What a new file changes
 
 A new drawn block, or a block whose schematic moves to a file, changes its own
-package alone: the file; its BUILD, which names the file and `parameters_type`
-([The BUILD](#the-build)); and its README, which says that the schematic is
-drawn in the file, linking this guide, and that the build writes its generator
-file from it. Nothing of Ledare's or of another block's changes.
+package alone: the file; its BUILD, which names the file and
+`parameters_message` ([The BUILD](#the-build)); and its README, which says that
+the schematic is drawn in the file, linking this guide, and that the build
+writes its generator file from it. Nothing of Ledare's or of another block's
+changes.
 
 A change meant to keep the circuit, as a file rewritten to read better or a
 schematic moved to a file, keeps the bytes of the circuit and of the nets'

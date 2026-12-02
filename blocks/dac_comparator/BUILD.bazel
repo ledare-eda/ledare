@@ -54,7 +54,7 @@ ledare_block(
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "dac_comparator.stk",
     layout_golden = "dac_comparator_layout_golden.txtpb",
-    parameters_type = "blocks.dac_comparator.DacComparatorParameters",
+    parameters_message = "blocks.dac_comparator.DacComparatorParameters",
     # No parameters file: its children's are all its parameters.
     processes = _PDKS,
     schematic = "dac_comparator.schi.star",

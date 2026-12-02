@@ -43,7 +43,7 @@ ledare_block(
     layout = "assisted_pair.stk",
     layout_golden = "assisted_pair_layout_golden.txtpb",
     parameters_files = {pdk: "parameters/%s.txtpb" % pdk for pdk in _PDKS},
-    parameters_type = "ledare.tests.assisted_pair.AssistedPairParameters",
+    parameters_message = "ledare.tests.assisted_pair.AssistedPairParameters",
     schematic = "assisted_pair.schi.star",
     deps = [":assisted_pair_py_pb2"],
 )

@@ -5,8 +5,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_variant", "spec_of_data")
-load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_variant", "ledare_verification")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -44,13 +43,17 @@ _REQUIREMENTS_FILES = {
 # divider across the supply, whose ratio, a ratio of voltages, is in V/V, as
 # its spread's limit is, and whose resistance's estimate reads the PDK's
 # descriptor (`pdk()`).
-_SPEC_OF_DATA = spec_of_data(
+ledare_verification(
+    name = "voltage_divider_verification",
     bench = "voltage_divider.bench",
-    descriptors = ":voltage_divider_format_descriptors",
-    parameters_type = "blocks.voltage_divider.VoltageDividerParameters",
-    requirements_type = "blocks.voltage_divider.VoltageDividerRequirements",
+    measurements = ["//ledare/spec/measurements/library:operating_point"],
+    parameters_message = "blocks.voltage_divider.VoltageDividerParameters",
+    requirements_message = "blocks.voltage_divider.VoltageDividerRequirements",
     spec = "voltage_divider.spec",
-    types = ["//ledare/spec/measurements/library:operating_point"],
+    deps = [
+        ":voltage_divider_proto",
+        "//ledare/pdk:pdk_proto",
+    ],
 )
 
 ledare_exceptions(
@@ -71,25 +74,13 @@ ledare_block(
     layout = "voltage_divider.stk",
     layout_golden = "voltage_divider_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
-    parameters_type = "blocks.voltage_divider.VoltageDividerParameters",
+    parameters_message = "blocks.voltage_divider.VoltageDividerParameters",
     requirements_files = _REQUIREMENTS_FILES,
     schematic = "voltage_divider.schi.star",
-    spec = _SPEC_OF_DATA,
+    verification = ":voltage_divider_verification",
     deps = [
         ":voltage_divider_py_pb2",
         "//ledare/quantity",
-    ],
-)
-
-# The descriptors of the divider's messages, the condition's and the PDK's
-# descriptor's, which its spec reads through pdk().
-descriptor_set(
-    name = "voltage_divider_format_descriptors",
-    visibility = ["//framework_tests/private:__subpackages__"],
-    deps = [
-        ":voltage_divider_proto",
-        "//ledare/pdk:pdk_proto",
-        "//ledare/spec:measurement_proto",
     ],
 )
 
@@ -227,12 +218,12 @@ ledare_block(
     # Its routes keep no single cuts on either PDK, and the divider's
     # parameter files state none, as its diagram states its own.
     parameters_files = _PARAMETERS_FILES,
-    parameters_type = "blocks.voltage_divider.VoltageDividerParameters",
+    parameters_message = "blocks.voltage_divider.VoltageDividerParameters",
     requirements_files = _REQUIREMENTS_FILES,
     # The divider's schematic, whose module the divider's targets make, and
     # this block shares (docs/schematic_format.md, "The BUILD").
     schematic = "voltage_divider.schi.star",
-    spec = _SPEC_OF_DATA,
+    verification = ":voltage_divider_verification",
     deps = [
         ":voltage_divider_py_pb2",
         "//ledare/quantity",

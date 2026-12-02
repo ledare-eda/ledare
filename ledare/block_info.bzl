@@ -178,7 +178,7 @@ that every spec assumes, as blocks/process.py does, e.g.
 ledare/spec/dut, and of the sweep); or None. A variant's is its block's.""",
         "process_library": """Of a spec of data that names one, the
 target of the module that states the gradients across the die that every
-spec assumes (`spec_of_data`'s `process`), which a spec check's `dut`
+spec assumes (its verification's `process`), which a spec check's `dut`
 program imports by `process`, through `_block_libraries` of ledare.bzl;
 else None. A variant's is its block's.""",
         "processes": """The block's processes, the PDK names that its
@@ -194,27 +194,30 @@ block without a spec, which has no requirements.""",
 a script, `.schi.star`, or a drawn schematic, `.schi`): a struct of `file`,
 the file; `descriptors`, the descriptor set of the protos of the block's
 `deps` and children, by which its parameters are read
-(`name_parameters_descriptors`); and `parameters_type`, the full name of its
+(`name_parameters_descriptors`); and `parameters_message`, the full name of its
 parameters message; from which `name_<pdk>_schematic_circuit` makes the
 actions of its front end, its extension's, and of the finish
 (ledare/schematic/procedural/script.bzl). Always set; a variant's is its
 block's.""",
-        "simulations": """The spec checks' schedule, a
-`simulation_schedule(...)` struct of `stages`, by
-which each spec check's pool (`spec_simulations`) plans and simulates.""",
+        "simulations": """The spec checks' schedule, a struct of `stages`,
+`ledare_block`'s `simulation_stages` (a variant's, or its block's where it
+states none), by which each spec check's pool (`spec_simulations`) plans and
+simulates.""",
         "spec": """The spec's class, "module:Class" as `generator`, a spec of
 data's, "ledare.spec.data_spec:<path>", `<path>` its hooks' file's in the
 runfiles (`spec_file`), which a program that has the file in its runfiles
 imports as a spec's class (ledare/spec/data_spec.py); or None for a block
 without a spec, which has no spec checks.""",
-        "spec_data": """The block's spec as data, its bench, spec and the
-files that read them, a LedareSpecDataInfo (ledare/spec/runner/runner.bzl),
+        "spec_data": """The block's spec as data, its verification's bench,
+spec and the files that read them, a LedareSpecDataInfo
+(ledare/spec/runner/runner.bzl),
 whose checks the runner plans, simulates and reports
 (ledare/spec/simulation.bzl and report.bzl), and whose `file`, the whole
 spec's, the sweep imports, as it runs the spec's tests; or None for a
 block without a spec. A variant's is its block's.""",
-        "spec_file": """Of a spec of data, the File of its hooks,
-`name_hooks_spec` (`hooks_spec` of ledare/spec/runner/runner.bzl), which
+        "spec_file": """Of a spec of data, the File of its hooks, its
+verification's `name_hooks_spec` (`hooks_spec` of
+ledare/spec/runner/runner.bzl), which
 `spec` names, and which no runfiles of the block's code carry: a rule
 whose program reads the spec gives it the file, as an input of its action,
 as sign-off's Rust programs take it (`--spec-file`, `signoff_block_files`
@@ -222,13 +225,14 @@ in ledare/spec/simulation.bzl), or in its runfiles. None for a block
 without a spec. A variant's is its block's.""",
         "spec_libraries": """Of a spec of data, the target of the libraries
 that import it as a spec's class, //ledare/spec:data_spec, and the
-gradients' module (`name_spec_deps`), which the block's code doesn't carry,
+gradients' module (its verification's `name_spec_deps`), which the block's
+code doesn't carry,
 so that an edit of what they link, the format's crate among it, reruns no
 program that doesn't read the spec; the programs that read it depend on
 them through `_block_libraries` of ledare.bzl. None for a block without a
 spec. A variant's is its block's.""",
-        "symmetry_simulations": """The symmetry test's schedule, a
-`simulation_schedule(...)` struct as `simulations`.""",
+        "symmetry_simulations": """The symmetry test's schedule, a struct of
+`stages` as `simulations`, Ledare's own.""",
         "transient_figures_files": """Dict from process to the extracted binary
 `TransientFigures` File (`name_exceptions_extract`), for a target with an
 `exceptions` file; empty otherwise. Reaches the voltage test, the block's

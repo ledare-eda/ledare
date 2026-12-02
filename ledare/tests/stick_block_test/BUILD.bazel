@@ -9,10 +9,9 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:layout_check_test.bzl", "layout_action_test")
-load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_exceptions", "simulation_schedule", "spec_of_data")
+load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_exceptions", "ledare_verification")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
-load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/schematic/procedural:script.bzl", "generator_file")
 load("//ledare/tests:fixtures.bzl", "fixture_block", "fixture_variant")
 load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
@@ -71,6 +70,18 @@ ledare_exceptions(
     ],
 )
 
+ledare_verification(
+    name = "drawn_verification",
+    bench = "drawn.bench",
+    parameters_message = "ledare.tests.stick_block_test.DrawnParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "drawn.spec",
+    deps = [
+        ":drawn_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
 ledare_block(
     name = "drawn",
     exceptions = ":drawn_shared_exceptions",
@@ -78,16 +89,9 @@ ledare_block(
     layout = "drawn.stk",
     layout_golden = "drawn_layout_golden.txtpb",
     parameters_files = _DRAWN_PARAMETERS,
-    parameters_type = "ledare.tests.stick_block_test.DrawnParameters",
+    parameters_message = "ledare.tests.stick_block_test.DrawnParameters",
     schematic = "drawn.schi.star",
-    spec = spec_of_data(
-        bench = "drawn.bench",
-        descriptors = ":drawn_descriptors",
-        parameters_type = "ledare.tests.stick_block_test.DrawnParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "drawn.spec",
-        types = [],
-    ),
+    verification = ":drawn_verification",
     visibility = [
         "//framework_tests/private:__pkg__",
         "//ledare/layout/draw:__pkg__",
@@ -117,7 +121,7 @@ generator_file(
     name = "drawn_generator_alone",
     descriptors = ":drawn_parameters_descriptors",
     host = "//ledare/schematic/procedural:script_declarations",
-    parameters_type = "ledare.tests.stick_block_test.DrawnParameters",
+    parameters_message = "ledare.tests.stick_block_test.DrawnParameters",
     script = "drawn.schi.star",
     visibility = ["//ledare/layout/drawers:__pkg__"],
 )
@@ -192,14 +196,14 @@ py_test(
         },
         layout = "ledare/tests/stick_block_test/drawn.stk",
         parameters_files = {pdk: "ledare/tests/stick_block_test/%s_%s_parameters.binpb" % (name, pdk) for pdk in processes},
-        parameters_type = "ledare.tests.stick_block_test.DrawnParameters",
+        parameters_message = "ledare.tests.stick_block_test.DrawnParameters",
         processes = processes,
         requirements_files = {pdk: "ledare/tests/stick_block_test/%s_%s_requirements.binpb" % (name, pdk) for pdk in processes},
         script = "ledare/tests/stick_block_test/drawn.schi.star",
-        simulations = json.encode(simulation_schedule()),
+        simulation_stages = 1,
         sources = [],
-        spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/stick_block_test/drawn_hooks_spec.binpb"),
-        symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
+        spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/stick_block_test/drawn_verification_hooks_spec.binpb"),
+        symmetry_stages = 3,
         target_under_test = ":" + name,
         transient_figures_files = {
             pdk: "ledare/tests/stick_block_test/%s_exceptions_extract/%s/transient_figures.binpb" % (name, pdk)
@@ -264,6 +268,18 @@ ledare_exceptions(
     ],
 )
 
+ledare_verification(
+    name = "parent_drawn_verification",
+    bench = "parent_drawn.bench",
+    parameters_message = "ledare.tests.stick_block_test.PlacingParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "parent_drawn.spec",
+    deps = [
+        ":placing_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
 # A block drawn from its stick diagram that places another block,
 # parent_drawn.stk: the block drawn from its own diagram, `drawn_opened`,
 # in a row of cells (`cells`), its ports' tracks over it on m4. Its rows'
@@ -278,21 +294,14 @@ ledare_block(
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "parent_drawn.stk",
     layout_golden = "parent_drawn_layout_golden.txtpb",
-    parameters_type = "ledare.tests.stick_block_test.PlacingParameters",
+    parameters_message = "ledare.tests.stick_block_test.PlacingParameters",
     # None of its own: its child's are all its parameters.
     processes = [
         "gf180mcuD",
         "sky130A",
     ],
     schematic = "parent_drawn.schi.star",
-    spec = spec_of_data(
-        bench = "parent_drawn.bench",
-        descriptors = ":placing_descriptors",
-        parameters_type = "ledare.tests.stick_block_test.PlacingParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "parent_drawn.spec",
-        types = [],
-    ),
+    verification = ":parent_drawn_verification",
     deps = [":placing_py_pb2"],
 )
 
@@ -342,6 +351,18 @@ py_proto_library(
     deps = [":grandparent_drawn_proto"],
 )
 
+ledare_verification(
+    name = "grandparent_drawn_verification",
+    bench = "grandparent_drawn.bench",
+    parameters_message = "ledare.tests.stick_block_test.GrandparentDrawnParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "grandparent_drawn.spec",
+    deps = [
+        ":grandparent_drawn_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
 # A block drawn from its stick diagram that places `parent_drawn`, itself a
 # diagram that places a block, twice side by side, grandparent_drawn.stk:
 # its wires continue its children's rail pins, their ports' m4 tracks from
@@ -357,33 +378,15 @@ ledare_block(
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "grandparent_drawn.stk",
     layout_golden = "grandparent_drawn_layout_golden.txtpb",
-    parameters_type = "ledare.tests.stick_block_test.GrandparentDrawnParameters",
+    parameters_message = "ledare.tests.stick_block_test.GrandparentDrawnParameters",
     # None of its own: its child's are all its parameters.
     processes = [
         "gf180mcuD",
         "sky130A",
     ],
     schematic = "grandparent_drawn.schi.star",
-    spec = spec_of_data(
-        bench = "grandparent_drawn.bench",
-        descriptors = ":grandparent_drawn_descriptors",
-        parameters_type = "ledare.tests.stick_block_test.GrandparentDrawnParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "grandparent_drawn.spec",
-        types = [],
-    ),
+    verification = ":grandparent_drawn_verification",
     deps = [":grandparent_drawn_py_pb2"],
-)
-
-# The descriptors of grandparent_drawn's messages and the condition's, which
-# its spec of data is checked against (docs/bench_format.md).
-descriptor_set(
-    name = "grandparent_drawn_descriptors",
-    deps = [
-        ":grandparent_drawn_proto",
-        "//ledare:parameters_proto",
-        "//ledare/spec:measurement_proto",
-    ],
 )
 
 # The parent's steps on its own files (parent_drawn_steps_test.py): its
@@ -565,6 +568,18 @@ fixture_variant(
     parameters = {pdk: {"rail": True} for pdk in ("gf180mcuD", "sky130A")},
 )
 
+ledare_verification(
+    name = "placing_verification",
+    bench = "placing.bench",
+    parameters_message = "ledare.tests.stick_block_test.PlacingParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "placing.spec",
+    deps = [
+        ":placing_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
 # A block drawn from its stick diagram that places the block drawn from its
 # own diagram, `drawn_railed`, four times, mirrored and turned, placing.stk:
 # two rows of cells, each a mirrored pair about the axis, the upper flipped
@@ -584,21 +599,14 @@ ledare_block(
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "placing.stk",
     layout_golden = "placing_layout_golden.txtpb",
-    parameters_type = "ledare.tests.stick_block_test.PlacingParameters",
+    parameters_message = "ledare.tests.stick_block_test.PlacingParameters",
     # None of its own: its child's are all its parameters.
     processes = [
         "gf180mcuD",
         "sky130A",
     ],
     schematic = "placing.schi.star",
-    spec = spec_of_data(
-        bench = "placing.bench",
-        descriptors = ":placing_descriptors",
-        parameters_type = "ledare.tests.stick_block_test.PlacingParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "placing.spec",
-        types = [],
-    ),
+    verification = ":placing_verification",
     deps = [":placing_py_pb2"],
 )
 
@@ -613,6 +621,18 @@ fixture_variant(
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout_golden = "drawn_tapped_layout_golden.txtpb",
     parameters = {pdk: {"tap_pin": True} for pdk in ("gf180mcuD", "sky130A")},
+)
+
+ledare_verification(
+    name = "tapping_verification",
+    bench = "tapping.bench",
+    parameters_message = "ledare.tests.stick_block_test.PlacingParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "tapping.spec",
+    deps = [
+        ":placing_proto",
+        "//ledare:parameters_proto",
+    ],
 )
 
 # A block drawn from its stick diagram that places `drawn_tapped` twice side
@@ -630,21 +650,14 @@ ledare_block(
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "tapping.stk",
     layout_golden = "tapping_layout_golden.txtpb",
-    parameters_type = "ledare.tests.stick_block_test.PlacingParameters",
+    parameters_message = "ledare.tests.stick_block_test.PlacingParameters",
     # None of its own: its child's are all its parameters.
     processes = [
         "gf180mcuD",
         "sky130A",
     ],
     schematic = "tapping.schi.star",
-    spec = spec_of_data(
-        bench = "tapping.bench",
-        descriptors = ":placing_descriptors",
-        parameters_type = "ledare.tests.stick_block_test.PlacingParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "tapping.spec",
-        types = [],
-    ),
+    verification = ":tapping_verification",
     deps = [":placing_py_pb2"],
 )
 
@@ -686,21 +699,22 @@ py_proto_library(
     deps = [":tapping_script_proto"],
 )
 
-# The descriptors of tapping_script's messages and the condition's, which
-# its spec of data is checked against (docs/bench_format.md).
-descriptor_set(
-    name = "tapping_script_descriptors",
-    deps = [
-        ":tapping_script_proto",
-        "//ledare:parameters_proto",
-        "//ledare/spec:measurement_proto",
-    ],
-)
-
 # Why `tapping_script`'s ports' tracks land on its children's pins by one
 # cut each, which its parameters state, as a script's block states its
 # single cuts, as `tapping`'s diagram states them.
 _TAPPING_SCRIPT_CUTS = "its ports' tracks land on its children's pins by one cut each, as the fixture draws them"
+
+ledare_verification(
+    name = "tapping_script_verification",
+    bench = "tapping_script.bench",
+    parameters_message = "ledare.tests.stick_block_test.TappingScriptParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "tapping_script.spec",
+    deps = [
+        ":tapping_script_proto",
+        "//ledare:parameters_proto",
+    ],
+)
 
 # `tapping` drawn from a script, tapping_script.stk.star: its segments
 # continue its children's tap rails, each a rail pin, from each end of each,
@@ -725,16 +739,9 @@ fixture_block(
         }]}
         for pdk in ("gf180mcuD", "sky130A")
     },
-    parameters_type = "ledare.tests.stick_block_test.TappingScriptParameters",
+    parameters_message = "ledare.tests.stick_block_test.TappingScriptParameters",
     schematic = "tapping_script.schi.star",
-    spec = spec_of_data(
-        bench = "tapping_script.bench",
-        descriptors = ":tapping_script_descriptors",
-        parameters_type = "ledare.tests.stick_block_test.TappingScriptParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "tapping_script.spec",
-        types = [],
-    ),
+    verification = ":tapping_script_verification",
     deps = [":tapping_script_py_pb2"],
 )
 
@@ -762,6 +769,18 @@ py_test(
     ],
 )
 
+ledare_verification(
+    name = "tapping_upright_verification",
+    bench = "tapping_upright.bench",
+    parameters_message = "ledare.tests.stick_block_test.PlacingParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "tapping_upright.spec",
+    deps = [
+        ":placing_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
 # A block drawn from its stick diagram that places `drawn_tapped` once,
 # turned a quarter, tapping_upright.stk: its tap rail, one pin from edge to
 # edge, stands upright after the turn, and a column on m1 that stands on it
@@ -778,21 +797,14 @@ ledare_block(
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "tapping_upright.stk",
     layout_golden = "tapping_upright_layout_golden.txtpb",
-    parameters_type = "ledare.tests.stick_block_test.PlacingParameters",
+    parameters_message = "ledare.tests.stick_block_test.PlacingParameters",
     # None of its own: its child's are all its parameters.
     processes = [
         "gf180mcuD",
         "sky130A",
     ],
     schematic = "tapping_upright.schi.star",
-    spec = spec_of_data(
-        bench = "tapping_upright.bench",
-        descriptors = ":placing_descriptors",
-        parameters_type = "ledare.tests.stick_block_test.PlacingParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "tapping_upright.spec",
-        types = [],
-    ),
+    verification = ":tapping_upright_verification",
     deps = [":placing_py_pb2"],
 )
 
@@ -1129,28 +1141,6 @@ py_test(
     ],
 )
 
-# The descriptors of drawn's messages and the condition's, which its
-# spec of data is checked against (docs/bench_format.md).
-descriptor_set(
-    name = "drawn_descriptors",
-    deps = [
-        ":drawn_proto",
-        "//ledare:parameters_proto",
-        "//ledare/spec:measurement_proto",
-    ],
-)
-
-# The descriptors of placing's messages and the condition's, which its
-# spec of data is checked against (docs/bench_format.md).
-descriptor_set(
-    name = "placing_descriptors",
-    deps = [
-        ":placing_proto",
-        "//ledare:parameters_proto",
-        "//ledare/spec:measurement_proto",
-    ],
-)
-
 proto_library(
     name = "quartered_proto",
     srcs = ["quartered.proto"],
@@ -1162,14 +1152,15 @@ py_proto_library(
     deps = [":quartered_proto"],
 )
 
-# The descriptors of quartered's messages and the condition's, which its
-# spec of data is checked against (docs/bench_format.md).
-descriptor_set(
-    name = "quartered_descriptors",
+ledare_verification(
+    name = "quartered_verification",
+    bench = "quartered.bench",
+    parameters_message = "ledare.tests.stick_block_test.QuarteredParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "quartered.spec",
     deps = [
         ":quartered_proto",
         "//ledare:parameters_proto",
-        "//ledare/spec:measurement_proto",
     ],
 )
 
@@ -1189,21 +1180,14 @@ ledare_block(
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "quartered.stk",
     layout_golden = "quartered_layout_golden.txtpb",
-    parameters_type = "ledare.tests.stick_block_test.QuarteredParameters",
+    parameters_message = "ledare.tests.stick_block_test.QuarteredParameters",
     # None of its own: its children's are all its parameters.
     processes = [
         "gf180mcuD",
         "sky130A",
     ],
     schematic = "quartered.schi.star",
-    spec = spec_of_data(
-        bench = "quartered.bench",
-        descriptors = ":quartered_descriptors",
-        parameters_type = "ledare.tests.stick_block_test.QuarteredParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "quartered.spec",
-        types = [],
-    ),
+    verification = ":quartered_verification",
     deps = [":quartered_py_pb2"],
 )
 
@@ -1213,6 +1197,18 @@ ledare_exceptions(
     targets = [
         ":matched",
         ":turned_checks",
+    ],
+)
+
+ledare_verification(
+    name = "matched_verification",
+    bench = "matched.bench",
+    parameters_message = "ledare.tests.stick_block_test.DrawnParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "matched.spec",
+    deps = [
+        ":drawn_proto",
+        "//ledare:parameters_proto",
     ],
 )
 
@@ -1229,16 +1225,9 @@ ledare_block(
     layout = "matched.stk",
     layout_golden = "matched_layout_golden.txtpb",
     parameters_files = _DRAWN_PARAMETERS,
-    parameters_type = "ledare.tests.stick_block_test.DrawnParameters",
+    parameters_message = "ledare.tests.stick_block_test.DrawnParameters",
     schematic = "matched.schi.star",
-    spec = spec_of_data(
-        bench = "matched.bench",
-        descriptors = ":drawn_descriptors",
-        parameters_type = "ledare.tests.stick_block_test.DrawnParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "matched.spec",
-        types = [],
-    ),
+    verification = ":matched_verification",
     visibility = ["//ledare/layout:__pkg__"],
     deps = [":drawn_py_pb2"],
 )
@@ -1284,23 +1273,24 @@ py_proto_library(
     deps = [":mim_proto"],
 )
 
-# The descriptors of mim's messages and the condition's, which its spec of
-# data is checked against (docs/bench_format.md).
-descriptor_set(
-    name = "mim_descriptors",
-    deps = [
-        ":mim_proto",
-        "//ledare:parameters_proto",
-        "//ledare/spec:measurement_proto",
-    ],
-)
-
 ledare_exceptions(
     name = "mim_shared_exceptions",
     src = "mim_exceptions.txtpb",
     targets = [
         ":capped",
         ":mim",
+    ],
+)
+
+ledare_verification(
+    name = "mim_verification",
+    bench = "mim.bench",
+    parameters_message = "ledare.tests.stick_block_test.MimParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "mim.spec",
+    deps = [
+        ":mim_proto",
+        "//ledare:parameters_proto",
     ],
 )
 
@@ -1319,16 +1309,9 @@ fixture_block(
         "l": {"um": 8},
         "w": {"um": 5},
     } for pdk in ("gf180mcuD", "sky130A")},
-    parameters_type = "ledare.tests.stick_block_test.MimParameters",
+    parameters_message = "ledare.tests.stick_block_test.MimParameters",
     schematic = "mim.schi.star",
-    spec = spec_of_data(
-        bench = "mim.bench",
-        descriptors = ":mim_descriptors",
-        parameters_type = "ledare.tests.stick_block_test.MimParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "mim.spec",
-        types = [],
-    ),
+    verification = ":mim_verification",
     deps = [":mim_py_pb2"],
 )
 
@@ -1343,14 +1326,15 @@ py_proto_library(
     deps = [":capped_proto"],
 )
 
-# The descriptors of capped's messages and the condition's, which its spec
-# of data is checked against (docs/bench_format.md).
-descriptor_set(
-    name = "capped_descriptors",
+ledare_verification(
+    name = "capped_verification",
+    bench = "capped.bench",
+    parameters_message = "ledare.tests.stick_block_test.CappedParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "capped.spec",
     deps = [
         ":capped_proto",
         "//ledare:parameters_proto",
-        "//ledare/spec:measurement_proto",
     ],
 )
 
@@ -1368,21 +1352,14 @@ ledare_block(
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "capped.stk",
     layout_golden = "capped_layout_golden.txtpb",
-    parameters_type = "ledare.tests.stick_block_test.CappedParameters",
+    parameters_message = "ledare.tests.stick_block_test.CappedParameters",
     # None of its own: its child's are all its parameters.
     processes = [
         "gf180mcuD",
         "sky130A",
     ],
     schematic = "capped.schi.star",
-    spec = spec_of_data(
-        bench = "capped.bench",
-        descriptors = ":capped_descriptors",
-        parameters_type = "ledare.tests.stick_block_test.CappedParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "capped.spec",
-        types = [],
-    ),
+    verification = ":capped_verification",
     deps = [":capped_py_pb2"],
 )
 
@@ -1400,14 +1377,15 @@ py_proto_library(
     deps = [":turned_checks_proto"],
 )
 
-# The descriptors of turned_checks' messages and the condition's, which its
-# spec of data is checked against (docs/bench_format.md).
-descriptor_set(
-    name = "turned_checks_descriptors",
+ledare_verification(
+    name = "turned_checks_verification",
+    bench = "turned_checks.bench",
+    parameters_message = "ledare.tests.stick_block_test.TurnedChecksParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "turned_checks.spec",
     deps = [
         ":turned_checks_proto",
         "//ledare:parameters_proto",
-        "//ledare/spec:measurement_proto",
     ],
 )
 
@@ -1442,16 +1420,9 @@ fixture_block(
             "sky130A",
         ],
     ),
-    parameters_type = "ledare.tests.stick_block_test.TurnedChecksParameters",
+    parameters_message = "ledare.tests.stick_block_test.TurnedChecksParameters",
     schematic = "turned_checks.schi.star",
-    spec = spec_of_data(
-        bench = "turned_checks.bench",
-        descriptors = ":turned_checks_descriptors",
-        parameters_type = "ledare.tests.stick_block_test.TurnedChecksParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "turned_checks.spec",
-        types = [],
-    ),
+    verification = ":turned_checks_verification",
     deps = [":turned_checks_py_pb2"],
 )
 
@@ -1568,6 +1539,18 @@ ledare_exceptions(
     ],
 )
 
+ledare_verification(
+    name = "precise_verification",
+    bench = "precise.bench",
+    parameters_message = "ledare.tests.stick_block_test.DrawnParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "precise.spec",
+    deps = [
+        ":drawn_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
 # A block of a precise pair, `precise_match` of a symmetric pair, at
 # `drawn`'s sizes, precise.stk, `matched`'s diagram, under a parent's
 # metal: `over_precise`'s child, whose group asks for no
@@ -1580,17 +1563,22 @@ ledare_block(
     layout = "precise.stk",
     layout_golden = "precise_layout_golden.txtpb",
     parameters_files = _DRAWN_PARAMETERS,
-    parameters_type = "ledare.tests.stick_block_test.DrawnParameters",
+    parameters_message = "ledare.tests.stick_block_test.DrawnParameters",
     schematic = "precise.schi.star",
-    spec = spec_of_data(
-        bench = "precise.bench",
-        descriptors = ":drawn_descriptors",
-        parameters_type = "ledare.tests.stick_block_test.DrawnParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "precise.spec",
-        types = [],
-    ),
+    verification = ":precise_verification",
     deps = [":drawn_py_pb2"],
+)
+
+ledare_verification(
+    name = "precise_kept_verification",
+    bench = "precise.bench",
+    parameters_message = "ledare.tests.stick_block_test.DrawnParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "precise.spec",
+    deps = [
+        ":drawn_proto",
+        "//ledare:parameters_proto",
+    ],
 )
 
 # `precise` keeping all its own metal off its pair's gates, its own
@@ -1606,16 +1594,9 @@ ledare_block(
     layout = "precise_kept.stk",
     layout_golden = "precise_kept_layout_golden.txtpb",
     parameters_files = _DRAWN_PARAMETERS,
-    parameters_type = "ledare.tests.stick_block_test.DrawnParameters",
+    parameters_message = "ledare.tests.stick_block_test.DrawnParameters",
     schematic = "precise.schi.star",
-    spec = spec_of_data(
-        bench = "precise.bench",
-        descriptors = ":drawn_descriptors",
-        parameters_type = "ledare.tests.stick_block_test.DrawnParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "precise.spec",
-        types = [],
-    ),
+    verification = ":precise_kept_verification",
     deps = [":drawn_py_pb2"],
 )
 
@@ -1628,17 +1609,6 @@ proto_library(
 py_proto_library(
     name = "over_precise_py_pb2",
     deps = [":over_precise_proto"],
-)
-
-# The descriptors of over_precise's messages and the condition's, which its
-# spec of data is checked against (docs/bench_format.md).
-descriptor_set(
-    name = "over_precise_descriptors",
-    deps = [
-        ":over_precise_proto",
-        "//ledare:parameters_proto",
-        "//ledare/spec:measurement_proto",
-    ],
 )
 
 ledare_exceptions(
@@ -1661,6 +1631,18 @@ ledare_exceptions(
     ],
 )
 
+ledare_verification(
+    name = "over_precise_verification",
+    bench = "over_precise.bench",
+    parameters_message = "ledare.tests.stick_block_test.OverPreciseParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "over_precise.spec",
+    deps = [
+        ":over_precise_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
 # A block drawn from its stick diagram that routes over a placed block's precise
 # pair on m4, over_precise.stk: X1, `precise`, its pins passed through, and a
 # and n, nets of the block's own that it passes through on m4 from its bottom
@@ -1676,21 +1658,14 @@ ledare_block(
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "over_precise.stk",
     layout_golden = "over_precise_layout_golden.txtpb",
-    parameters_type = "ledare.tests.stick_block_test.OverPreciseParameters",
+    parameters_message = "ledare.tests.stick_block_test.OverPreciseParameters",
     # None of its own: its children's are all its parameters.
     processes = [
         "gf180mcuD",
         "sky130A",
     ],
     schematic = "over_precise.schi.star",
-    spec = spec_of_data(
-        bench = "over_precise.bench",
-        descriptors = ":over_precise_descriptors",
-        parameters_type = "ledare.tests.stick_block_test.OverPreciseParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "over_precise.spec",
-        types = [],
-    ),
+    verification = ":over_precise_verification",
     deps = [":over_precise_py_pb2"],
 )
 
@@ -1704,6 +1679,18 @@ fixture_variant(
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout_golden = "over_precise_waived_layout_golden.txtpb",
     parameters = {pdk: {"statement": "waived"} for pdk in ("gf180mcuD", "sky130A")},
+)
+
+ledare_verification(
+    name = "over_precise_none_verification",
+    bench = "over_precise.bench",
+    parameters_message = "ledare.tests.stick_block_test.OverPreciseParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "over_precise.spec",
+    deps = [
+        ":over_precise_proto",
+        "//ledare:parameters_proto",
+    ],
 )
 
 # The block stating the same metal over X1's gates by its members' paths,
@@ -1722,16 +1709,9 @@ fixture_block(
     layout = "over_precise.stk",
     layout_golden = "over_precise_none_layout_golden.txtpb",
     parameters = {pdk: {"statement": "none"} for pdk in ("gf180mcuD", "sky130A")},
-    parameters_type = "ledare.tests.stick_block_test.OverPreciseParameters",
+    parameters_message = "ledare.tests.stick_block_test.OverPreciseParameters",
     schematic = "over_precise_none.schi.star",
-    spec = spec_of_data(
-        bench = "over_precise.bench",
-        descriptors = ":over_precise_descriptors",
-        parameters_type = "ledare.tests.stick_block_test.OverPreciseParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "over_precise.spec",
-        types = [],
-    ),
+    verification = ":over_precise_none_verification",
     deps = [":over_precise_py_pb2"],
 )
 
@@ -1763,6 +1743,18 @@ fixture_variant(
     parameters = {pdk: {"statement": "equal"} for pdk in ("gf180mcuD", "sky130A")},
 )
 
+ledare_verification(
+    name = "over_precise_def_verification",
+    bench = "over_precise.bench",
+    parameters_message = "ledare.tests.stick_block_test.OverPreciseParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "over_precise.spec",
+    deps = [
+        ":over_precise_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
 # The block whose subcell `core` places X1 and crosses it as over_precise
 # does, over_precise_def.stk, and waives X1's group by its members' paths
 # for its own column, which the flatten keeps in core's scope and the
@@ -1774,23 +1766,28 @@ ledare_block(
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "over_precise_def.stk",
     layout_golden = "over_precise_def_layout_golden.txtpb",
-    parameters_type = "ledare.tests.stick_block_test.OverPreciseParameters",
+    parameters_message = "ledare.tests.stick_block_test.OverPreciseParameters",
     # None of its own: its child's are all its parameters.
     processes = [
         "gf180mcuD",
         "sky130A",
     ],
     schematic = "over_precise.schi.star",
-    spec = spec_of_data(
-        bench = "over_precise.bench",
-        descriptors = ":over_precise_descriptors",
-        parameters_type = "ledare.tests.stick_block_test.OverPreciseParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "over_precise.spec",
-        types = [],
-    ),
     subcell_depth = 1,
+    verification = ":over_precise_def_verification",
     deps = [":over_precise_py_pb2"],
+)
+
+ledare_verification(
+    name = "over_precise_script_verification",
+    bench = "over_precise.bench",
+    parameters_message = "ledare.tests.stick_block_test.OverPreciseParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "over_precise.spec",
+    deps = [
+        ":over_precise_proto",
+        "//ledare:parameters_proto",
+    ],
 )
 
 # The block drawn from its procedural layout, over_precise.stk.star, in
@@ -1811,21 +1808,14 @@ ledare_block(
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "over_precise.stk.star",
     layout_golden = "over_precise_script_layout_golden.txtpb",
-    parameters_type = "ledare.tests.stick_block_test.OverPreciseParameters",
+    parameters_message = "ledare.tests.stick_block_test.OverPreciseParameters",
     # None of its own: its children's are all its parameters.
     processes = [
         "gf180mcuD",
         "sky130A",
     ],
     schematic = "over_precise.schi.star",
-    spec = spec_of_data(
-        bench = "over_precise.bench",
-        descriptors = ":over_precise_descriptors",
-        parameters_type = "ledare.tests.stick_block_test.OverPreciseParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "over_precise.spec",
-        types = [],
-    ),
+    verification = ":over_precise_script_verification",
     deps = [":over_precise_py_pb2"],
 )
 
@@ -1843,6 +1833,18 @@ fixture_variant(
     parameters = {pdk: {"statement": "waived"} for pdk in ("gf180mcuD", "sky130A")},
 )
 
+ledare_verification(
+    name = "over_precise_script_none_verification",
+    bench = "over_precise.bench",
+    parameters_message = "ledare.tests.stick_block_test.OverPreciseParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "over_precise.spec",
+    deps = [
+        ":over_precise_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
 # The script's block stating the same metal over X1's gates by its members'
 # paths, none of any drawing's metal over them, over `precise_kept`, as
 # `over_precise_none` does.
@@ -1854,16 +1856,9 @@ fixture_block(
     layout = "over_precise.stk.star",
     layout_golden = "over_precise_script_none_layout_golden.txtpb",
     parameters = {pdk: {"statement": "none"} for pdk in ("gf180mcuD", "sky130A")},
-    parameters_type = "ledare.tests.stick_block_test.OverPreciseParameters",
+    parameters_message = "ledare.tests.stick_block_test.OverPreciseParameters",
     schematic = "over_precise_none.schi.star",
-    spec = spec_of_data(
-        bench = "over_precise.bench",
-        descriptors = ":over_precise_descriptors",
-        parameters_type = "ledare.tests.stick_block_test.OverPreciseParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "over_precise.spec",
-        types = [],
-    ),
+    verification = ":over_precise_script_none_verification",
     deps = [":over_precise_py_pb2"],
 )
 
@@ -1903,14 +1898,15 @@ py_proto_library(
     deps = [":over_precise_outer_proto"],
 )
 
-# The descriptors of over_precise_outer's messages and the condition's,
-# which its spec of data is checked against (docs/bench_format.md).
-descriptor_set(
-    name = "over_precise_outer_descriptors",
+ledare_verification(
+    name = "over_precise_outer_verification",
+    bench = "over_precise.bench",
+    parameters_message = "ledare.tests.stick_block_test.OverPreciseOuterParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "over_precise.spec",
     deps = [
         ":over_precise_outer_proto",
         "//ledare:parameters_proto",
-        "//ledare/spec:measurement_proto",
     ],
 )
 
@@ -1931,16 +1927,9 @@ fixture_block(
     layout = "over_precise_outer.stk.star",
     layout_golden = "over_precise_outer_layout_golden.txtpb",
     parameters = {pdk: {"statement": "waived"} for pdk in ("gf180mcuD", "sky130A")},
-    parameters_type = "ledare.tests.stick_block_test.OverPreciseOuterParameters",
+    parameters_message = "ledare.tests.stick_block_test.OverPreciseOuterParameters",
     schematic = "over_precise_outer.schi.star",
-    spec = spec_of_data(
-        bench = "over_precise.bench",
-        descriptors = ":over_precise_outer_descriptors",
-        parameters_type = "ledare.tests.stick_block_test.OverPreciseOuterParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "over_precise.spec",
-        types = [],
-    ),
+    verification = ":over_precise_outer_verification",
     deps = [":over_precise_outer_py_pb2"],
 )
 

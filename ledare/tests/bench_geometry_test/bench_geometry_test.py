@@ -24,7 +24,7 @@ _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 # - `_EXPECTED_MANIFEST_SHA256` and `_EXPECTED_OPERATING_POINT_REQUESTS_SHA256`
 #   were verified byte-identical between the deleted legacy ASCII
 #   `inv_ascii.bench` and `inv_geom.bench`.
-# - `_EXPECTED_HOOKS_SPEC_SHA256` pins `inv_geom_hooks_spec.binpb` across Step 9
+# - `_EXPECTED_HOOKS_SPEC_SHA256` pins `inv_geom_verification_hooks_spec.binpb` across Step 9
 #   (its pre-Step-9 ASCII counterpart `inv_ascii_hooks_spec.binpb` hashed to
 #   `b581d371...` because the two hooks protos differed in both `bench_path`
 #   and `bench` — the ASCII proto retained `drawing`, while the geometry proto
@@ -205,7 +205,7 @@ def _test_hooks_invariance(args: argparse.Namespace, rf: Runfiles, tmp: Path) ->
 
     baseline = run_hooks(base_data.bench, "base")
     assert baseline == geom_hooks_spec, (
-        "hooks_spec output differs from build target inv_geom_hooks_spec"
+        "hooks_spec output differs from build target inv_geom_verification_hooks_spec"
     )
 
     # Moving coordinates, flipping/turning, rerouting wire tracks, reordering

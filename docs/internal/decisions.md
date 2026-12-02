@@ -383,11 +383,12 @@ unfinished: no other block can use it.** Where a target lists such a shortfall,
 its `BUILD.bazel` states those processes in `unfinished`, which its exceptions
 file is held equal to, and its `name` and those processes' GDS targets fail to
 build, naming its exceptions file; a block without a spec is marked unfinished
-by `spec` alone, and its `name` and GDS targets fail to build pointing to `spec`
-in `BUILD.bazel`. In either case its tests stay green and its incomplete or
-failing checks explicit, while the build refuses any target that would hide that
-state. A shortfall of another check that it lists is a trade-off that a finished
-block accepts. [Spec](decisions/specs.md#a-block-without-a-spec) and
+by its lack of a `verification` alone, and its `name` and GDS targets fail to
+build pointing to `verification` in `BUILD.bazel`. In either case its tests stay
+green and its incomplete or failing checks explicit, while the build refuses any
+target that would hide that state. A shortfall of another check that it lists is
+a trade-off that a finished block accepts.
+[Spec](decisions/specs.md#a-block-without-a-spec) and
 [sign-off](decisions/signoff.md#reports-and-their-tests) details.
 
 ## PDKs and tools

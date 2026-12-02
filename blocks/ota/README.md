@@ -92,10 +92,10 @@ costs.
 `ota.bench` is the OTA's bench in the format of benches and specs
 ([docs/bench_format.md](../../docs/bench_format.md)): its testbenches, and the
 measurements that its specs, `ota.spec` and `ota_low_offset.spec`, read, each
-entry described by its `doc`. `BUILD.bazel` names them in each block's `spec`
-(`spec_of_data`), and the runner checks the blocks against them
-(`ledare/spec/runner`). Every fixture holds the OTA, the supply and the bias
-current into `ibias` from it, each element in the order in which the Python
+entry described by its `doc`. `BUILD.bazel` names them in each block's
+verification (`ledare_verification`), and the runner checks the blocks against
+them (`ledare/spec/runner`). Every fixture holds the OTA, the supply and the
+bias current into `ibias` from it, each element in the order in which the Python
 bench added it, and its values in the units in which it computed them, so that a
 testbench's netlist is the one that it built.
 

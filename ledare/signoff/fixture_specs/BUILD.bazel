@@ -7,14 +7,13 @@
 # bench and spec are data, ..."; proposals/done/measurement_api.md, Decided 8):
 # the inverter's DC state and activity, the diode bias check's of both, a
 # differential pair's steered states, and a current mirror's DC state, each
-# spec's hooks written as a block's are (`hooks_spec`), whose class
-# fixture_specs.py gives by the spec's name.
+# spec a verification without a block (`ledare_verification`), whose hooks'
+# class fixture_specs.py gives by the spec's name.
 
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:language_versions.bzl", "RUST_EDITION")
-load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
-load("//ledare/spec/runner:runner.bzl", "hooks_spec", "spec_data", "spec_of_data")
+load("//ledare:verification.bzl", "ledare_verification")
 load("//LICENSES:lint.bzl", "license_check")
 
 # Of the tests' fixtures alone, as testing.proto's `Use` is.
@@ -32,32 +31,25 @@ exports_files(
     visibility = ["//ledare/signoff:__subpackages__"],
 )
 
-# Of the inverters' and the pair's messages, a width (`ledare.Length`) and a
-# use's lifetime (testing.proto's `Use`), and of the mirror's, none, with
-# the condition's.
-descriptor_set(
-    name = "inverter_descriptors",
-    deps = [
+# Each spec by its file's name: its bench, and the protos and the full names
+# of its messages, the parameters' and the requirements'. Of the inverters'
+# and the pair's, a width (`ledare.Length`) and a use's lifetime
+# (testing.proto's `Use`), and of the mirror's, none. No spec measures
+# anything, so no bench instantiates a type.
+_INVERTER = (
+    [
         "//ledare:units_proto",
         "//ledare/signoff/electromigration:testing_proto",
-        "//ledare/spec:measurement_proto",
     ],
+    "ledare.Length",
+    "ledare.electromigration.testing.Use",
 )
 
-descriptor_set(
-    name = "mirror_descriptors",
-    deps = [
-        "//ledare:parameters_proto",
-        "//ledare/spec:measurement_proto",
-    ],
+_MIRROR = (
+    ["//ledare:parameters_proto"],
+    "ledare.NoParameters",
+    "ledare.NoRequirements",
 )
-
-# Each spec by its file's name: its bench, and its descriptors and its
-# messages' full names, the parameters' and the requirements'. No spec
-# measures anything, so no bench instantiates a type.
-_INVERTER = (":inverter_descriptors", "ledare.Length", "ledare.electromigration.testing.Use")
-
-_MIRROR = (":mirror_descriptors", "ledare.NoParameters", "ledare.NoRequirements")
 
 _SPECS = {
     "diode_both": ("inverter.bench", _INVERTER),
@@ -74,33 +66,25 @@ _SPECS = {
     "pair_wrong": ("pair.bench", _INVERTER),
 }
 
+# Each a verification without a block, `<spec>_verification`, whose spec of
+# data and hooks (`<spec>_verification_data_spec` and
+# `<spec>_verification_hooks_spec`) the fixtures' tests read.
 [
-    spec_data(
-        name = name + "_data",
-        data = spec_of_data(
-            bench = bench,
-            descriptors = messages[0],
-            parameters_type = messages[1],
-            requirements_type = messages[2],
-            spec = name + ".spec",
-            types = [],
-        ),
+    ledare_verification(
+        name = name + "_verification",
+        bench = bench,
+        parameters_message = messages[1],
+        requirements_message = messages[2],
+        spec = name + ".spec",
+        deps = messages[0],
     )
     for name, (bench, messages) in _SPECS.items()
-]
-
-[
-    hooks_spec(
-        name = name + "_hooks",
-        data = ":" + name + "_data",
-    )
-    for name in _SPECS
 ]
 
 py_library(
     name = "fixture_specs",
     srcs = ["fixture_specs.py"],
-    data = [":" + name + "_hooks" for name in _SPECS],
+    data = [":" + name + "_verification_hooks_spec" for name in _SPECS],
     visibility = [
         "//framework_tests:__subpackages__",
         "//ledare/layout:__pkg__",
@@ -143,16 +127,18 @@ rust_test(
     args = ["--test-threads=1"],
     data = [
         ":files",
-        ":inverter_descriptors",
-        ":mirror_descriptors",
+        ":inverter_biased_verification_descriptors",
+        ":mirror_verification_descriptors",
     ],
     edition = RUST_EDITION,
     env = {
         # Every bench and spec of the package, by their paths in the
         # runfiles, apart with spaces.
         "FILES": "$(rlocationpaths :files)",
-        "INVERTER_DESCRIPTORS": "$(rlocationpath :inverter_descriptors)",
-        "MIRROR_DESCRIPTORS": "$(rlocationpath :mirror_descriptors)",
+        # The descriptors of the inverters' and the pair's messages, and of
+        # the mirror's, as their verifications hold them.
+        "INVERTER_DESCRIPTORS": "$(rlocationpath :inverter_biased_verification_descriptors)",
+        "MIRROR_DESCRIPTORS": "$(rlocationpath :mirror_verification_descriptors)",
     },
     deps = [
         "//ledare/spec/format",

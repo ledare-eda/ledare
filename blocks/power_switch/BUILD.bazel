@@ -6,9 +6,8 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_verification")
 load("//ledare:values.bzl", "ledare_values")
-load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -43,16 +42,17 @@ _PARAMETERS_FILES = {
 # takes; and an EnergyPerCycle of the gate's source through a cycle of
 # sleep, a pulse in its fixture, over the window in which it draws its
 # charge.
-_SPEC_OF_DATA = spec_of_data(
+ledare_verification(
+    name = "power_switch_verification",
     bench = "power_switch.bench",
-    descriptors = ":power_switch_format_descriptors",
-    parameters_type = "blocks.power_switch.PowerSwitchParameters",
-    requirements_type = "blocks.power_switch.PowerSwitchRequirements",
-    spec = "power_switch.spec",
-    types = [
+    measurements = [
         "//ledare/spec/measurements/library:energy_per_cycle",
         "//ledare/spec/measurements/library:operating_point",
     ],
+    parameters_message = "blocks.power_switch.PowerSwitchParameters",
+    requirements_message = "blocks.power_switch.PowerSwitchRequirements",
+    spec = "power_switch.spec",
+    deps = [":power_switch_proto"],
 )
 
 # The SAR ADC's analog domain, which the switch powers, draws what its
@@ -97,13 +97,13 @@ ledare_block(
     layout = "power_switch.stk",
     layout_golden = "power_switch_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
-    parameters_type = "blocks.power_switch.PowerSwitchParameters",
+    parameters_message = "blocks.power_switch.PowerSwitchParameters",
     requirements_files = {
         process: ":values_power_switch_requirements_" + process
         for process in _PARAMETERS_FILES
     },
     schematic = "power_switch.schi.star",
-    spec = _SPEC_OF_DATA,
+    verification = ":power_switch_verification",
     deps = [
         ":power_switch_py_pb2",
         "//ledare/quantity",
@@ -168,16 +168,6 @@ py_test(
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",
         "@rules_python//python/runfiles",
-    ],
-)
-
-# The descriptors of the switch's messages and the condition's.
-descriptor_set(
-    name = "power_switch_format_descriptors",
-    visibility = ["//framework_tests/private:__subpackages__"],
-    deps = [
-        ":power_switch_proto",
-        "//ledare/spec:measurement_proto",
     ],
 )
 

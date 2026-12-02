@@ -214,7 +214,7 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
         "--descriptor": "ledare/pdk/%s.binpb" % pdk,
         "--parameters-file": "%s/%s_%s_parameters.binpb" % (package, of, pdk),
         "--requirements-file": "%s/%s_%s_requirements.binpb" % (package, of, pdk),
-        "--spec-file": "%s/%s_hooks_spec.binpb" % (package, of),
+        "--spec-file": "%s/%s_verification_hooks_spec.binpb" % (package, of),
     }
     own_answers = "%s/%s_pool_answers.binpb" % (package, name)
     pool = name + "_pool"

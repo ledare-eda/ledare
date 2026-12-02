@@ -5,8 +5,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
-load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_verification")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -84,26 +83,17 @@ py_test(
 # switch on, the other off, the load's current drawn out of lx, and its own
 # ConverterPeriod of the converter around it, whose transient is its
 # activity's too.
-_SPEC_OF_DATA = spec_of_data(
+ledare_verification(
+    name = "buck_stage_verification",
     bench = "buck_stage.bench",
-    descriptors = ":buck_stage_format_descriptors",
-    parameters_type = "blocks.buck_stage.BuckStageParameters",
-    requirements_type = "blocks.buck_stage.BuckStageRequirements",
-    spec = "buck_stage.spec",
-    types = [
+    measurements = [
         ":converter_period",
         "//ledare/spec/measurements/library:operating_point",
     ],
-)
-
-# The descriptors of the stage's messages and the condition's.
-descriptor_set(
-    name = "buck_stage_format_descriptors",
-    visibility = ["//framework_tests/private:__subpackages__"],
-    deps = [
-        ":buck_stage_proto",
-        "//ledare/spec:measurement_proto",
-    ],
+    parameters_message = "blocks.buck_stage.BuckStageParameters",
+    requirements_message = "blocks.buck_stage.BuckStageRequirements",
+    spec = "buck_stage.spec",
+    deps = [":buck_stage_proto"],
 )
 
 _PARAMETERS_FILES = {
@@ -119,13 +109,13 @@ ledare_block(
     layout = "buck_stage.stk",
     layout_golden = "buck_stage_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
-    parameters_type = "blocks.buck_stage.BuckStageParameters",
+    parameters_message = "blocks.buck_stage.BuckStageParameters",
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
     },
     schematic = "buck_stage.schi",
-    spec = _SPEC_OF_DATA,
+    verification = ":buck_stage_verification",
     deps = [
         ":buck_stage_py_pb2",
         "//ledare/quantity",

@@ -5,8 +5,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "spec_of_data")
-load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "ledare_verification")
 load("//ledare/tests:fixtures.bzl", "fixture_block")
 load("//ledare/tests/turned_passives_test:spec_view_analysis_test.bzl", "spec_view_actions_test")
 load("//LICENSES:lint.bzl", "license_check")
@@ -73,7 +72,7 @@ fixture_block(
             "wn": {"nm": 1000},
         },
     },
-    parameters_type = "ledare.tests.parameters_view_test.ExtBlockParameters",
+    parameters_message = "ledare.tests.parameters_view_test.ExtBlockParameters",
     schematic = "ext_block.schi",
     deps = [":ext_block_py_pb2"],
 )
@@ -99,12 +98,15 @@ py_proto_library(
     deps = [":aliased_hierarchy_proto"],
 )
 
-descriptor_set(
-    name = "aliased_hierarchy_descriptors",
+ledare_verification(
+    name = "aliased_leaf_verification",
+    bench = "aliased_leaf.bench",
+    parameters_message = "ledare.tests.parameters_view_test.AliasedLeafParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "aliased_leaf.spec",
     deps = [
         ":aliased_hierarchy_proto",
         "//ledare:parameters_proto",
-        "//ledare/spec:measurement_proto",
     ],
 )
 
@@ -124,16 +126,9 @@ fixture_block(
             ],
         },
     },
-    parameters_type = "ledare.tests.parameters_view_test.AliasedLeafParameters",
+    parameters_message = "ledare.tests.parameters_view_test.AliasedLeafParameters",
     schematic = "aliased_leaf.schi",
-    spec = spec_of_data(
-        bench = "aliased_leaf.bench",
-        descriptors = ":aliased_hierarchy_descriptors",
-        parameters_type = "ledare.tests.parameters_view_test.AliasedLeafParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "aliased_leaf.spec",
-        types = [],
-    ),
+    verification = ":aliased_leaf_verification",
     deps = [
         ":aliased_hierarchy_py_pb2",
         "//ledare/quantity",
@@ -158,7 +153,7 @@ alias(
 ledare_block(
     name = "aliased_parent",
     children = {"leaf": ":leaf_alias"},
-    parameters_type = "ledare.tests.parameters_view_test.AliasedParentParameters",
+    parameters_message = "ledare.tests.parameters_view_test.AliasedParentParameters",
     processes = ["sky130A"],
     schematic = "aliased_parent.schi.star",
     deps = [":aliased_hierarchy_py_pb2"],

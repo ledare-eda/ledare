@@ -110,7 +110,25 @@ estimate. [Acceptance](#acceptance)'s test of the cache is a manual tool,
 `//tools/estimates_cache:estimates_cache_check`
 ([Checking the cache of a block's estimates](../internal/simulations.md#checking-the-cache-of-a-blocks-estimates)),
 not a test of the suite, as it edits a block's files and builds in the output
-base; on `rc_lowpass` every step ran what it allows and nothing else.
+base; on `rc_lowpass` every step ran what it allows and nothing else. Step 4,
+`ledare_verification`, landed on 2026-12-02, with its decisions in specs.md ("A
+block's bench and spec are a target of their own, its verification, ...", which
+replaced "A block whose spec is data names its files in `ledare_block`'s `spec`,
+...", and "A spec of data reaches only the actions that read it, ...") and
+concepts.md's definition of the word. Every spec of data, hooks file and spec
+report is the bytes that it was, under the verification's names; only the
+actions that name their paths reran, and no simulation. It settled
+[Open questions](#open-questions), 4 and 5: every fixture's descriptor set is
+its verification's `deps` and the condition's, in their order, and
+`ledare_verification` is a symbolic macro, whose `name` gives the block its spec
+of data, its hooks and its two sets of Python, two targets, in one provider. It
+departed from the design in three ways: a measurement type's `name_library`
+grants `//ledare` its visibility now, which step 8 was to do, as the
+verification names it by a label that it derives; the fixtures' `fixture_block`
+takes `requirements_message` with `requirements`, as a BUILD file can't read the
+verification's message; and the programs' flags and the Rust and Python names of
+the messages keep "type", where renaming them would rerun every action of the
+spec checks' and the parameters view's for a word.
 
 ## What
 

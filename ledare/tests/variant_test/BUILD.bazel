@@ -8,11 +8,10 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "layout_action_test")
-load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_variant", "rules_for_tests", "simulation_schedule", "spec_of_data")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_variant", "ledare_verification", "rules_for_tests")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:spec_check_test.bzl", "spec_runner_report_test", "spec_runner_simulations_test")
 load("//ledare:values.bzl", "ledare_values")
-load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
 load("//ledare/tests:fixtures.bzl", "fixture_variant")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
@@ -58,6 +57,18 @@ ledare_exceptions(
     ],
 )
 
+ledare_verification(
+    name = "sized_verification",
+    bench = "sized.bench",
+    parameters_message = "ledare.tests.variant_test.SizedParameters",
+    requirements_message = "ledare.tests.variant_test.SizedRequirements",
+    spec = "sized.spec",
+    deps = [
+        ":sized_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
 ledare_block(
     name = "sized",
     exceptions = ":sized_shared_exceptions",
@@ -65,20 +76,13 @@ ledare_block(
     layout = "sized.stk",
     layout_golden = "sized_layout_golden.txtpb",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
-    parameters_type = "ledare.tests.variant_test.SizedParameters",
+    parameters_message = "ledare.tests.variant_test.SizedParameters",
     requirements_files = {"gf180mcuD": "requirements/gf180mcuD.txtpb"},
     schematic = "sized.schi.star",
     # Not Ledare's defaults, which a variant that states no schedule takes
     # from its block (sized_wide_block_info_test in ./elsewhere).
-    simulations = simulation_schedule(stages = 3),
-    spec = spec_of_data(
-        bench = "sized.bench",
-        descriptors = ":sized_descriptors",
-        parameters_type = "ledare.tests.variant_test.SizedParameters",
-        requirements_type = "ledare.tests.variant_test.SizedRequirements",
-        spec = "sized.spec",
-        types = [],
-    ),
+    simulation_stages = 3,
+    verification = ":sized_verification",
     visibility = ["//ledare/tests/variant_test:__subpackages__"],
     deps = [
         ":sized_py_pb2",
@@ -105,7 +109,7 @@ ledare_variant(
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout_golden = "sized_long_layout_golden.txtpb",
     parameters_files = {"gf180mcuD": ":values_sized_long_parameters_gf180mcuD"},
-    simulations = simulation_schedule(stages = 2),
+    simulation_stages = 2,
     visibility = ["//ledare/tests/variant_test:__subpackages__"],
 )
 
@@ -115,6 +119,18 @@ ledare_exceptions(
     targets = [
         ":sized_unpinned",
         ":sized_unpinned_variant",
+    ],
+)
+
+ledare_verification(
+    name = "sized_unpinned_verification",
+    bench = "sized.bench",
+    parameters_message = "ledare.tests.variant_test.SizedParameters",
+    requirements_message = "ledare.tests.variant_test.SizedRequirements",
+    spec = "sized.spec",
+    deps = [
+        ":sized_proto",
+        "//ledare:parameters_proto",
     ],
 )
 
@@ -128,17 +144,10 @@ ledare_block(
     exceptions = ":sized_unpinned_shared_exceptions",
     layout = "sized.stk",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
-    parameters_type = "ledare.tests.variant_test.SizedParameters",
+    parameters_message = "ledare.tests.variant_test.SizedParameters",
     requirements_files = {"gf180mcuD": "requirements/gf180mcuD.txtpb"},
     schematic = "sized.schi.star",
-    spec = spec_of_data(
-        bench = "sized.bench",
-        descriptors = ":sized_descriptors",
-        parameters_type = "ledare.tests.variant_test.SizedParameters",
-        requirements_type = "ledare.tests.variant_test.SizedRequirements",
-        spec = "sized.spec",
-        types = [],
-    ),
+    verification = ":sized_unpinned_verification",
     deps = [
         ":sized_py_pb2",
         ":sized_schematic",
@@ -190,15 +199,15 @@ block_info_test(
     guideline_files = {"gf180mcuD": "ledare/tests/variant_test/sized_long_exceptions_extract/gf180mcuD/guidelines.binpb"},
     layout = "ledare/tests/variant_test/sized.stk",
     parameters_files = {"gf180mcuD": "ledare/tests/variant_test/sized_long_gf180mcuD_parameters.binpb"},
-    parameters_type = "ledare.tests.variant_test.SizedParameters",
+    parameters_message = "ledare.tests.variant_test.SizedParameters",
     processes = ["gf180mcuD"],
     requirements_files = {"gf180mcuD": "ledare/tests/variant_test/sized_long_gf180mcuD_requirements.binpb"},
     script = "ledare/tests/variant_test/sized.schi.star",
-    simulations = json.encode(simulation_schedule(stages = 2)),
+    simulation_stages = 2,
     sources = [],
     # The block's spec of data's hooks, which a variant takes from it.
-    spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/sized_hooks_spec.binpb"),
-    symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
+    spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/sized_verification_hooks_spec.binpb"),
+    symmetry_stages = 3,
     target_under_test = ":sized_long",
     transient_figures_files = {"gf180mcuD": "ledare/tests/variant_test/sized_long_exceptions_extract/gf180mcuD/transient_figures.binpb"},
     validations = [
@@ -312,15 +321,15 @@ block_info_test(
     block = "//ledare/tests/variant_test:required_high",
     generator = "ledare/tests/requirements_files_test/required_generator.binpb",
     parameters_files = {"gf180mcuD": "ledare/tests/variant_test/required_high_gf180mcuD_parameters.binpb"},
-    parameters_type = "ledare.NoParameters",
+    parameters_message = "ledare.NoParameters",
     processes = ["gf180mcuD"],
     requirements_files = {"gf180mcuD": "ledare/tests/variant_test/required_high_gf180mcuD_requirements.binpb"},
     script = "ledare/tests/requirements_files_test/required.schi.star",
-    simulations = json.encode(simulation_schedule()),
+    simulation_stages = 1,
     sources = [],
     # Its block's spec of data's hooks.
-    spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/requirements_files_test/required_hooks_spec.binpb"),
-    symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
+    spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/requirements_files_test/required_verification_hooks_spec.binpb"),
+    symmetry_stages = 3,
     target_under_test = ":required_high",
 )
 
@@ -340,7 +349,7 @@ spec_runner_simulations_test(
     ],
     data = {
         "--bench": "ledare/tests/requirements_files_test/required.bench",
-        "--descriptors": "ledare/tests/requirements_files_test/required_descriptors.binpb",
+        "--descriptors": "ledare/tests/requirements_files_test/required_verification_descriptors.binpb",
         "--spec": "ledare/tests/requirements_files_test/required.spec",
         "--type": "operating_point=|ledare/spec/measurements/library/operating_point_description.binpb",
     },
@@ -362,7 +371,7 @@ spec_runner_report_test(
     files = [
         "--bench=ledare/tests/requirements_files_test/required.bench",
         "--block=ledare/tests/variant_test/required_high_gf180mcuD_simulations/block_under_test.binpb",
-        "--descriptors=ledare/tests/requirements_files_test/required_descriptors.binpb",
+        "--descriptors=ledare/tests/requirements_files_test/required_verification_descriptors.binpb",
         "--extracted=ledare/tests/variant_test/required_high_gf180mcuD_simulations/extracted.binpb",
         "--mismatch-results=ledare/tests/variant_test/required_high_gf180mcuD_simulations/mismatch_results_0",
         "--plan=ledare/tests/variant_test/required_high_gf180mcuD_simulations/stage_1.binpb",
@@ -379,7 +388,7 @@ check_arguments_test(
     arguments = [
         "--block=//ledare/tests/variant_test:required_high",
         ("--generator=" + LEDARE_REPOSITORY + "/ledare/tests/requirements_files_test/required_generator.binpb"),
-        ("--spec=ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/requirements_files_test/required_data_spec.binpb"),
+        ("--spec=ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/requirements_files_test/required_verification_data_spec.binpb"),
         ("--parameters-file=gf180mcuD=" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/required_high_gf180mcuD_parameters.binpb"),
         ("--requirements-file=gf180mcuD=" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/required_high_gf180mcuD_requirements.binpb"),
         ("--taken-estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/variant_test/required_high_exceptions_extract/gf180mcuD/mismatch_estimates.binpb"),
@@ -395,6 +404,16 @@ check_arguments_test(
     target_under_test = ":required_high_sweep_arguments",
 )
 
+ledare_verification(
+    name = "unlaid_verification",
+    bench = "unlaid.bench",
+    measurements = ["//ledare/spec/measurements/library:operating_point"],
+    parameters_message = "ledare.NoParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "unlaid.spec",
+    deps = ["//ledare:parameters_proto"],
+)
+
 # A variant's parameters and requirements fail to build, naming its block
 # and the fix, where what the variant states of its block's layout
 # (`has_layout`, their `layoutless`), from which its macro made its
@@ -403,17 +422,10 @@ check_arguments_test(
 # of a block without a layout, ...
 ledare_block(
     name = "unlaid",
-    parameters_type = "ledare.NoParameters",
+    parameters_message = "ledare.NoParameters",
     processes = ["gf180mcuD"],
     schematic = "unlaid.schi.star",
-    spec = spec_of_data(
-        bench = "unlaid.bench",
-        descriptors = ":unlaid_descriptors",
-        parameters_type = "ledare.NoParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "unlaid.spec",
-        types = ["//ledare/spec/measurements/library:operating_point"],
-    ),
+    verification = ":unlaid_verification",
     # For known_failure_test's parent with a layout, whose child it can't
     # be.
     visibility = ["//ledare/tests/known_failure_test:__pkg__"],
@@ -514,7 +526,7 @@ layout_action_test(
 # through its library, which its package can use.
 ledare_block(
     name = "unspecified",
-    parameters_type = "ledare.NoParameters",
+    parameters_message = "ledare.NoParameters",
     processes = ["gf180mcuD"],
     schematic = "unlaid.schi.star",
     # Visible to ./elsewhere, whose unspecified_parameters_test checks that
@@ -709,27 +721,6 @@ rendered_table_test(
     ],
     path = "ledare/tests/variant_test/sized_signoff.md",
     table = ":sized_signoff_table_launcher",
-)
-
-# The descriptors of sized's messages and the condition's, which its
-# spec of data is checked against (docs/bench_format.md).
-descriptor_set(
-    name = "sized_descriptors",
-    deps = [
-        ":sized_proto",
-        "//ledare:parameters_proto",
-        "//ledare/spec:measurement_proto",
-    ],
-)
-
-# The descriptors of unlaid's messages and the condition's, which its
-# spec of data is checked against (docs/bench_format.md).
-descriptor_set(
-    name = "unlaid_descriptors",
-    deps = [
-        "//ledare:parameters_proto",
-        "//ledare/spec:measurement_proto",
-    ],
 )
 
 # Two blocks of this package on one script share their generator, and a

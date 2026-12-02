@@ -47,6 +47,7 @@ exports_files(
         "language_versions.bzl",
         "ledare.bzl",
         "values.bzl",
+        "verification.bzl",
     ],
     visibility = ["//visibility:public"],
 )
