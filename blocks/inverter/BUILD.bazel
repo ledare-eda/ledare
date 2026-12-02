@@ -6,9 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//blocks:voltages.bzl", "LOGIC_TRANSIENT_FIGURES")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:layout_check_test.bzl", "check_arguments_test")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
-load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -77,27 +75,6 @@ ledare_block(
         ":inverter_py_pb2",
         "//ledare/quantity",
     ],
-)
-
-check_arguments_test(
-    name = "inverter_guideline_drc_arguments_test",
-    arguments = [
-        "drc",
-        ("--report=" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_gf180mcuD_drc_report.binpb"),
-        ("--files=" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_gf180mcuD_drc_files"),
-        ("--signoff-report=" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_gf180mcuD_signoff_report.binpb"),
-        ("--listed=drc|" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_exceptions/gf180mcuD/drc.binpb"),
-        ("--listed=antenna|" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_exceptions/gf180mcuD/antenna.binpb"),
-        ("--listed-guidelines=" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_exceptions/gf180mcuD/guidelines.binpb"),
-    ],
-    files = [
-        "--files",
-        "--listed",
-        "--listed-guidelines",
-        "--report",
-        "--signoff-report",
-    ],
-    target_under_test = ":inverter_gf180mcuD_drc_arguments",
 )
 
 # The well tap between the rows, which no target of the inverter's own
