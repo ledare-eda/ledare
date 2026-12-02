@@ -77,9 +77,10 @@ What belongs here, for any block:
   refusing its variant on its provider, through an alias and in `ledare_values`
   too; the targets that aren't `testonly` that Bazel refuses it to, a block's
   code through a library, `data`, a filegroup's sources and a genrule's tools,
-  its verification, a generated spec and schematic, and a variant's parameters
-  and values; that each sweep declares the targets whose names its variants' are
-  checked against; and that no wildcard runs their tests; and in
+  its verification, a generated spec and schematic, a variant's parameters and
+  values, and a sweep's output file named by its own label; that each sweep
+  declares the targets and outputs whose names its variants' are checked
+  against; and that no wildcard runs their tests; and in
   [`private/sweeps/children/`](private/sweeps/children/BUILD.bazel), the buffer
   whose variant widens its second stage, a child's field, of which the sweep
   makes a variant that the buffer's variant places, so that its children test

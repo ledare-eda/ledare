@@ -737,6 +737,67 @@ ledare_values(
     ]
 ]
 
+# A sweep's output file, named by its own label rather than its rule's, which
+# Bazel holds to `testonly` with `--incompatible_check_testonly_for_output_files`
+# (.bazelrc) and lets through without it: a variant's parameters over the
+# inverter's, whose overlay a genrule writes from the sweep's variant's merged
+# parameters; a filegroup of that file; and an alias to it (the review of
+# testonly in step 1's first part, which named each without the flag).
+genrule(
+    name = "overlay_of_output",
+    srcs = [":own_base_gf180mcuD_parameters.binpb"],
+    outs = ["overlay_of_output.txtpb"],
+    cmd = "touch $@",
+    tags = ["manual"],
+)
+
+rules_for_tests.block_parameters(
+    name = "overlay_of_output_gf180mcuD_parameters",
+    block = "//blocks/inverter",
+    file = ":overlay_of_output.txtpb",
+    pdk = "gf180mcuD",
+    source = "//framework_tests/private/sweeps:overlay_of_output on gf180mcuD",
+    tags = ["manual"],
+)
+
+filegroup(
+    name = "output_files",
+    srcs = [":own_base_gf180mcuD_parameters.binpb"],
+    tags = ["manual"],
+)
+
+alias(
+    name = "output_alias",
+    actual = ":own_base_gf180mcuD_parameters.binpb",
+    tags = ["manual"],
+)
+
+[
+    fails_to_build_test(
+        name = name + "_test",
+        message = "non-test target '//framework_tests/private/sweeps:%s' depends on the output file target '//framework_tests/private/sweeps:own_base_gf180mcuD_parameters.binpb' of a testonly rule //framework_tests/private/sweeps:own_base_gf180mcuD_parameters" % refused,
+        target_under_test = ":" + name,
+    )
+    for name, refused in [
+        ("overlay_of_output_gf180mcuD_parameters", "overlay_of_output"),
+        ("output_files", "output_files"),
+    ]
+]
+
+# What names the alias, as a test can't name an alias of a file, which Bazel
+# refuses for it, as the alias forwards the file.
+filegroup(
+    name = "output_alias_files",
+    srcs = [":output_alias"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "output_alias_files_test",
+    message = "non-test target '//framework_tests/private/sweeps:output_alias_files' depends on the output file alias '//framework_tests/private/sweeps:output_alias' referring to target '//framework_tests/private/sweeps:own_base_gf180mcuD_parameters.binpb' of a testonly rule //framework_tests/private/sweeps:own_base_gf180mcuD_parameters",
+    target_under_test = ":output_alias_files",
+)
+
 # That each sweep here declares the targets whose names its variants' are
 # checked against when the BUILD file loads (`sweep_problem`), and no other
 # (ledare/sweep/sweep_targets_test.bzl).

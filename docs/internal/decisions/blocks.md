@@ -1149,7 +1149,14 @@ fixtures, under //ledare/tests, may edit what its stick diagram drew, ...",
 above): a block's code, its verification and what its checks read, a variant's
 parameters and values' files, and a schematic's or a layout's file, a genrule's
 of a sweep's among them, naming the first target that isn't `testonly` and the
-sweep's that it depends on. `testonly` targets may depend on each other, so the
+sweep's that it depends on. A label of a sweep's target's output file, as
+`<sweep>_<variant>_<pdk>_parameters.binpb`, is held so too where
+`--incompatible_check_testonly_for_output_files` is set, as this repository's
+.bazelrc sets it, which Bazel 9 leaves unset, and project_template/.bazelrc
+recommends: a project that adopts Ledare without it can still name a sweep's
+output file directly, from a target that isn't `testonly` (the review of
+`testonly` in step 1's first part, which named one from a variant's overlay, a
+filegroup and an alias). `testonly` targets may depend on each other, so the
 edges between sweeps are checked on the provider, naming the variant and its
 sweep: a child, of `_block`, `_block_parameters` and `generator_file`, refused
 but of a variant of the same sweep; and a variant's block, of `_block` and
@@ -1185,38 +1192,40 @@ only what the block exposes. A child variant that a sweep makes, where a variant
 changes a child's fields (`ledare_sweep`'s `children`), is a variant of that
 sweep's, placed by its parent variant, of the same sweep, and by no other
 sweep's, of the same name in another package too, as that one's label is its own
-package's. No two of a sweep's targets have one name, which Bazel would refuse
-when the BUILD file loads: `sweep_problem` compares the names of the targets
-that the sweep declares on its process, with its layout drawn, not drawn or none
+package's. No two of a sweep's targets, nor of the files that they name as
+outputs, have one name, which Bazel would refuse when the BUILD file loads:
+`sweep_problem` compares the names of the targets and outputs that the sweep
+declares on its process, with its layout drawn, not drawn or none
 (`sweep_targets`, ledare/sweep/sweep_parts.bzl), and refuses a variant by which
 two would have one, as `x` beside `x_facts`, whose `<name>_x_facts` `x`
-declares; `sweep_targets_test`, a finalizer that reads its package's targets,
-holds those names to what each of Ledare's sweeps declares. framework_tests/
-private/sweeps holds the edges between sweeps of step 0, each refused on the
-provider of a `testonly` target of the rule that the macros use, as another
-sweep's would be; the targets that aren't `testonly` that Bazel refuses, a
-block's code through each attribute that forwards it, its verification, a spec
-and a schematic that a genrule wrote of a sweep's, and a variant's parameters
-and values whose file is a sweep's; and the forgeries that fail when a file
-loads, the values' and the merge's `sweep` among them. ledare/tests/
-estimates_test holds the edges of a child variant, by `rules_for_tests.sweep`'s
-`placements`, which declare parents of the fixture's own sweep, `_sweep_block`
-and `_sweep_parameters` directly, and so refuse a caller outside the packages of
-Ledare's own tests, //ledare/tests/..., compared by its label's repository too,
-as ledare.bzl is any module's to load (the review of step 1's first part, which
-declared them from a module of its own). *Rejected:* an aspect that followed
-each attribute through which a block's code and its verification reach a sweep's
-variant (`_swept`, of step 0 and step 1's first part), as `_depended_on`,
-through `deps` and `data`, had before it: four reviews each found inputs that it
-didn't follow, a filegroup's sources, a verification's libraries, a spec that a
-genrule wrote, then a variant's parameters and values' files, a schematic's and
-a layout's files that a genrule wrote of a sweep's, a descriptor's
-`option_deps`, a standalone verification and requirements, and a fixture's
-layout edit and golden notice; and it was applied to every block's code and
-verification, 3,835 applications in an analysis of `//...`, whose removal took
-it from 8.0 s to 7.6 s, the median of six, and gave back the keys of the
-binaries' and tests' repository mappings that it had changed; refusing a
-`testonly` block or verification (a project's fixtures' package may default to
+declares, or beside `x_gf180mcuD_parameters.binpb`, a file of `x`'s;
+`sweep_targets_test`, a finalizer that reads its package's targets and the files
+that they name, holds those names to what each of Ledare's sweeps declares.
+framework_tests/ private/sweeps holds the edges between sweeps of step 0, each
+refused on the provider of a `testonly` target of the rule that the macros use,
+as another sweep's would be; the targets that aren't `testonly` that Bazel
+refuses, a block's code through each attribute that forwards it, its
+verification, a spec and a schematic that a genrule wrote of a sweep's, a
+variant's parameters and values whose file is a sweep's, and a sweep's output
+file named by its own label, from a variant's overlay, a filegroup and an alias;
+and the forgeries that fail when a file loads, the values' and the merge's
+`sweep` among them. ledare/tests/ estimates_test holds the edges of a child
+variant, by `rules_for_tests.sweep`'s `placements`, which declare parents of the
+fixture's own sweep, `_sweep_block` and `_sweep_parameters` directly, and so
+refuse a caller outside the packages of Ledare's own tests, //ledare/tests/...,
+compared by its label's repository too, as ledare.bzl is any module's to load
+(the review of step 1's first part, which declared them from a module of its
+own). *Rejected:* an aspect that followed each attribute through which a block's
+code and its verification reach a sweep's variant (`_swept`, of step 0 and step
+1's first part), as `_depended_on`, through `deps` and `data`, had before it:
+four reviews each found inputs that it didn't follow, a filegroup's sources, a
+verification's libraries, a spec that a genrule wrote, then a variant's
+parameters and values' files, a schematic's and a layout's files that a genrule
+wrote of a sweep's, a descriptor's `option_deps`, a standalone verification and
+requirements, and a fixture's layout edit and golden notice; and it was applied
+to every block's code and verification, 3,835 applications in an analysis of
+`//...`, whose removal took it from 8.0 s to 7.6 s, the median of six; refusing
+a `testonly` block or verification (a project's fixtures' package may default to
 `testonly`, as Ledare's do); visibility, as a variant's `name` unusable and its
 library private, which an alias in the sweep's package re-exported (the
 proposal's review); a public `sweep` attribute of `ledare_variant`, by which any

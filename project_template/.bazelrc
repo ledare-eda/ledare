@@ -31,6 +31,13 @@ build --output_groups=+quantity_dimensions
 # __init__.py files, which can break PEP 420 namespace packages.
 build --incompatible_default_to_explicit_init_py
 
+# OPTIONAL (recommended): refuse a target that isn't testonly naming an output
+# file of a testonly target, as Bazel refuses one naming the target itself.
+# Every target of a `ledare_sweep` is testonly, so that no block or variant can
+# depend on it; without this flag, a target can still name a sweep's output
+# file directly, as `:<sweep>_<variant>_<pdk>_parameters.binpb`.
+build --incompatible_check_testonly_for_output_files
+
 # Start Python binaries via a shell wrapper so they do not depend on host
 # Python.
 build --@rules_python//python/config_settings:bootstrap_impl=script

@@ -741,12 +741,16 @@ A sweep's variant is for exploring, not for use: every target that a sweep
 declares is `testonly`, so no block, no variant and no target of theirs may
 depend on it, through any attribute, its code, its verification, its parameters
 or a file that a rule generates from a sweep's, which Bazel refuses, naming the
-first target that isn't `testonly`. Between sweeps, no sweep's variant may name
-another sweep's as a child, and no variant may be of a sweep's, which the build
-refuses, naming the sweep; a child variant that a sweep made is placed by that
-sweep's own variants alone, never by another sweep's, though it be of the same
-name in another package. A variant's name may not give one of the sweep's
-targets the name of another, as `x_facts` beside `x` would, whose
+first target that isn't `testonly`. A sweep's output file named by its own
+label, as `:<sweep>_<variant>_<pdk>_parameters.binpb`, is refused so too only
+where `--incompatible_check_testonly_for_output_files` is set, which this
+repository's .bazelrc sets and the project template's recommends: without it, a
+target can name a sweep's output file directly. Between sweeps, no sweep's
+variant may name another sweep's as a child, and no variant may be of a sweep's,
+which the build refuses, naming the sweep; a child variant that a sweep made is
+placed by that sweep's own variants alone, never by another sweep's, though it
+be of the same name in another package. A variant's name may not give one of the
+sweep's targets the name of another, as `x_facts` beside `x` would, whose
 `<name>_x_facts` it declares, which the sweep refuses when its BUILD file loads.
 Its tests are tagged `manual`, so that `bazel test //...` runs none of them;
 each runs by its label. To keep a variant, declare it with `ledare_variant` (see
