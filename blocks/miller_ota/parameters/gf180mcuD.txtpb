@@ -53,14 +53,15 @@ driver {
   l { um: 0.5 }
   fingers: 12
 }
-# 0.66 pF, with RZ below: the phase margin is at least 68.2 deg (at sf,
-# 125 C and 0.9 of the supply). 20 x 20 um (0.81 pF) gave 75.7 deg, but the
-# unity-gain frequency fell to 83.1 MHz and the rising step settled in
-# 40.8 ns rather than 37.4 ns. Drawn 6.805 x 47 um, 662.1 fF by GF's model
-# against the 18 um square's 661.9 fF, about 2 um below the cell's top edge,
-# as tall as the quads' core lets it stand (README.md, "The common-centroid
-# quads").
-cc_width { um: 6.805 }
+# 0.70 pF (699.2 fF by GF's model), with RZ below: widened from 6.805 x 47 um
+# (662.1 fF, matched to the 18 um square's 661.9 fF) once the spec named the
+# passive corners, where 6.805 x 47 um reached 59.94 deg phase margin at the
+# high output endpoint after layout (sf, passives ll, 125 C, 2.97 V). At 7.2 x
+# 47 um every passive corner passes with ~2 deg to spare (61.96 deg high-output
+# phase margin after layout at sf, ll, 125 C, 2.97 V, and 67.11 deg at ff, hl,
+# -40 C, 3.63 V), keeping the 47 um height so CC's m4 still stands 2.3 um below
+# the cell's top edge (README.md, "The common-centroid quads" and "Results").
+cc_width { um: 7.2 }
 cc_length { um: 47 }
 # About 1.7 kohm (1029 ohm/sq, plus 170 ohm of heads). 1 um long
 # (1.2 kohm) left the phase margin 60.4 deg at sf, 125 C and 0.9 of the

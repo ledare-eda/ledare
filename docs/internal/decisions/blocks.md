@@ -3100,34 +3100,87 @@ already exercises `spacing`).
 ## Miller OTA
 
 **The SKY130 Miller OTA is sized against independent passive model corners.**
-Its spec's tests name no passive corner, so they measure with typical resistors
-and capacitors (specs.md, "A test names the passive corners at which it
-measures, ..."). Re-sizing for the stage's 1 pF load exposed phase margins below
-40° in the original design at the model library's independent resistor/capacitor
-extremes. A block-local sweep tool puts each of the descriptor's passive corners
-in place of the typical one at every MOSFET corner, so that the spec's tests run
-at it, saves its exact PDK descriptor and also checks endpoint phase margins.
-The selected geometry uses three longer parallel RZ strips: their smaller
-relative head contribution reduces global resistance spread at the desired total
-resistance; parallel strips do not average correlated process errors. Its
-compensation geometry and `compensation_gap` are decided below. The ordinary
-spec, PDK descriptor and matching waivers stay unchanged. The known SKY130 MIM
-overlap artifact also needs a conservative AC check: the explicit MIM model is
-retained while all extracted capacitance between its plates' nets is removed.
-Three 3.9 µm strips passed the ordinary extraction, but then had only 59.70° at
-the high output endpoint; 4.3 µm strips retain margin in this check. The
-block-local tool verifies and saves its source GDS/LVS/netlist, gives the
-perturbed circuit a different name and removes its extraction-origin marker; its
-reports deliberately make no LVS claim. *Rejected:* accepting the new
-input/output coupling mismatch under an existing group waiver (it is a different
-comparison); accepting only the uncorrected extraction despite its known overlap
-artifact; tuning only nominal RZ (still below 50° at a passive corner); reducing
+When this sizing was done, the spec's tests named no passive corner, so they
+measured with typical resistors and capacitors (specs.md, "A test names the
+passive corners at which it measures, ..."); the spec's AC and slewing tests now
+name all five passive corners directly (next entry). Re-sizing for the stage's 1
+pF load exposed phase margins below 40° in the original design at the model
+library's independent resistor/capacitor extremes. A block-local sweep tool put
+each of the descriptor's passive corners in place of the typical one at every
+MOSFET corner, so that the spec's tests ran at it, saved its exact PDK
+descriptor and also checked endpoint phase margins. The selected geometry uses
+three longer parallel RZ strips: their smaller relative head contribution
+reduces global resistance spread at the desired total resistance; parallel
+strips do not average correlated process errors. Its compensation geometry and
+`compensation_gap` are decided below. The ordinary spec, PDK descriptor and
+matching waivers stay unchanged. The known SKY130 MIM overlap artifact also
+needs a conservative AC check: the explicit MIM model is retained while all
+extracted capacitance between its plates' nets is removed. Three 3.9 µm strips
+passed the ordinary extraction, but then had only 59.70° at the high output
+endpoint; 4.3 µm strips retain margin in this check. The block-local tool
+verifies and saves its source GDS/LVS/netlist, gives the perturbed circuit a
+different name and removes its extraction-origin marker; its reports
+deliberately make no LVS claim. *Rejected:* accepting the new input/output
+coupling mismatch under an existing group waiver (it is a different comparison);
+accepting only the uncorrected extraction despite its known overlap artifact;
+tuning only nominal RZ (still below 50° at a passive corner); reducing
 second-stage current alone (loses stability or high-capacitance bandwidth);
 treating arbitrary geometry percentages as process bounds; adding general
 passive-corner infrastructure before a second block needs it (step 8 of
 proposals/done/electromigration.md added it for the electromigration test, and
-the spec's tests could name the passive corners now, which would move its
-results and multiply its simulations).
+the spec's tests now name the passive corners directly, next entry).
+
+**The Miller OTA's AC and slewing tests name all five passive corners, and
+gf180mcuD widens CC to 7.2 × 47 µm to clear 60° phase margin across them
+(decided by the user, 2026-12-02).** `frequency_response`, `output_swing` and
+`slewing` in `miller_ota.spec` sweep `pvt * passive_corners()` (`tt`, `ll`,
+`lh`, `hl`, `hh` across all 45 MOSFET-corner, temperature and supply conditions,
+225 conditions each, 2,613 measurements per report), on both `sky130A` and
+`gf180mcuD`, because RZ and CC directly move phase margin (worst at `ll`),
+unity-gain frequency (worst at `lh`), slew rate (worst at `lh`/`hh`) and
+settling time (worst at `hh`/`lh`). `operating_point`, `offset` and `area` stay
+at typical passives: RZ and CC sit in series between `y` and `out`, so they
+carry no DC current (`max |ΔI_VDD| ≤ 5.1e-13 A` and `max |ΔV_os| ≤ 6.3e-10 V`
+across all five passive corners on both PDKs), and keeping `operating_point` at
+typical passives keeps the 15 typical-passive AC/OP sessions shared. Each spec
+pool grows from 67 to 307 sessions (75 merged AC/OP, 225 transients, 7 Monte
+Carlo batches; 4.58×, about 33 CPU-minutes across the four spec pools), which
+replaces the SKY130-only descriptor-patching tool `sky130_passive_sweep` before
+step 3 of proposals/bazel_sweeps.md deletes the in-process sweep;
+`sky130_overlap_sensitivity` drops its per-corner loop and runs the spec's AC
+tests once across all five passive corners. Naming the passive corners on the
+shared spec exposed a post-layout phase-margin shortfall on `gf180mcuD` at the
+previous `6.805 × 47 µm` CC (`662.1 fF`, `rz_length = 1.5 µm`): `output_swing`'s
+`phase_margin_at_output_high` fell to 59.94° (59.9356°) against 60° at `sf`,
+`ll`, 125 °C and 2.97 V (schematic 60.20°; midpoint 60.22° and low endpoint
+60.36° after layout). Widening `gf180mcuD`'s `cc_width` to 7.2 µm (`7.2 × 47`
+µm, 699.2 fF, +5.6 % CC, keeping `cc_length = 47 µm`, `rz_length = 1.5 µm` and
+the stick diagram unchanged) clears 60° monotonically at every passive corner
+with about 2° to spare after layout (61.96° high, 62.25° midpoint, 62.38° low at
+`sf`, `ll`, 125 °C, 2.97 V; 67.11° at the opposite `ff`, `hl`, −40 °C, 3.63 V
+corner), preserves CC's 2.3 µm `m4` clearance below the cell's top edge, costs
+22 µm² (+0.69 %, 3219 µm² against 3197 µm², 57.64 × 55.85 µm), and keeps
+`slew_rate_rising` at 94.86 V/µs (against 90.75 V/µs), `unity_gain_frequency` at
+75.19 MHz (against 66.19 MHz) and `settling_time_rising` at 43.78 ns (against 50
+ns), with DRC, LVS, matching, symmetry, electromigration and voltages all clean.
+`sky130A`'s sizing stays unchanged and passes all 2,613 measurements before and
+after layout (63.92° high-output phase margin, 70.86 MHz bandwidth, 41.18 ns
+rising settling after layout). *Rejected:* leaving the passive corners unnamed
+in the spec (keeps the SKY130-only descriptor-patching tool, leaves `gf180mcuD`
+unchecked at passive corners, and blocks deleting the in-process sweep);
+`slewing` at the high-capacitance corners only (`tt`, `lh`, `hh` at 3.24×
+sessions, or `tt`, `ll`, `lh`, `hh` at 3.91×, or `tt` alone at 1.90×: all
+observed worst `slewing` figures fell at `hh` and `lh`, but the user accepted
+4.58× so `slewing` checks every passive corner alike and guards against low-PM
+ringing at `ll` or `hl` after future edits); lengthening `gf180mcuD`'s
+`rz_length` instead of widening CC (`1.7 µm` fails at the opposite corner `ff`,
+`hl`, −40 °C and 3.63 V at 59.2° schematic low-output because over-cancelling
+the zero pushes unity gain into the nondominant poles; `1.6 µm` clears both
+corners at zero area cost, 61.04° at `sf`, `ll` and 62.15° at `ff`, `hl` after
+layout, but sits on a ridge narrower than 0.1 µm); widening `gf180mcuD`'s
+`cc_width` to 7.0 µm (680.4 fF, 3208 µm², only 0.91° margin at 60.91°
+high-output after layout) or 7.4 µm (718.0 fF, 3230 µm², 62.90°, spending more
+area, bandwidth and rising settling margin than needed).
 
 **The Miller OTA's layout is its stick diagram, a construction per PDK by frames
 per variant: frames side by side on gf180mcuD, a stack and its compensation on
@@ -3219,21 +3272,22 @@ track (`above`); `y`'s lane down to RZ beside CC is `m2`, as CC's top plate's
 `m4` faces it there, which nothing orders against a passive's plate. CC's `m4`
 stands 1.11 µm below the cell's top edge on sky130A (1.09 µm before the quads)
 and 2.3 µm on gf180mcuD, which keeps an `m4` lane there for a parent's trunk
-across the top pins. gf180mcuD's CC is 11.2 µm narrower than the square; its
-cell, drawn with the square beside the quads' core, was 3474 µm², 0.7 % under
-the area limit, against 3197 µm² now. gf180mcuD keeps `turned = {"RZ": 180}`.
-The README's "Layout" and "Results" record the area, spacing sweep,
-passive-corner sweep and overlap check of the 14.615 × 26 µm CC, and "The
-common-centroid quads" the figures since. *Rejected:* keeping the 19.5 µm square
-CC over an upright (180°) RZ (wider compensation frame, larger cell); keeping
-the 5 µm `compensation_gap` (costs width when the closed gap passes symmetry on
-today's layout); CC as tall as the core, on sky130A past the MIM's most length,
-and on gf180mcuD within a µm of the top edge (too little `m4` clearance below it
-for a parent's trunk); sky130A's CC in one unit as long as the MIM allows,
-12.655 × 30 µm (the core's height unused above it, the cell 1.1 µm wider); its
-two units with 16.5 µm sides (0.91 µm of `m4` clearance below the top edge);
-gf180mcuD's square kept beside the taller core (3474 µm², 0.7 % below the area
-limit).
+across the top pins. gf180mcuD's CC was 11.2 µm narrower than the square (then
+widened on 2026-12-02 to 7.2 × 47 µm, 699.2 fF, 3219 µm², for passive-corner
+phase margin, above); its cell, drawn with the square beside the quads' core,
+was 3474 µm², 0.7 % under the area limit, against 3197 µm² on 2026-12-01.
+gf180mcuD keeps `turned = {"RZ": 180}`. The README's "Layout" and "Results"
+record the area, spacing sweep, passive-corner sweep and overlap check of the
+14.615 × 26 µm CC, and "The common-centroid quads" the figures since.
+*Rejected:* keeping the 19.5 µm square CC over an upright (180°) RZ (wider
+compensation frame, larger cell); keeping the 5 µm `compensation_gap` (costs
+width when the closed gap passes symmetry on today's layout); CC as tall as the
+core, on sky130A past the MIM's most length, and on gf180mcuD within a µm of the
+top edge (too little `m4` clearance below it for a parent's trunk); sky130A's CC
+in one unit as long as the MIM allows, 12.655 × 30 µm (the core's height unused
+above it, the cell 1.1 µm wider); its two units with 16.5 µm sides (0.91 µm of
+`m4` clearance below the top edge); gf180mcuD's square kept beside the taller
+core (3474 µm², 0.7 % below the area limit).
 
 **On gf180mcuD the Miller OTA's supplies and output are 0.9 µm wide, and the
 rails that carry their current as tall, as electromigration asks of a landing's

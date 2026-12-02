@@ -57,10 +57,13 @@ layouts, measured below as they were, and its
   range; and a SwitchedCapacitorStep of the stage, which steps its plate across
   the output's range and back, for each step's slew rate, the output's fastest
   slope over a tenth of the step between 10 and 90 % of it, and the time it
-  takes to settle. The spec holds the requirements below over corners,
+  takes to settle. The spec holds the requirements below over MOSFET corners,
   temperatures (-40, 27 and 125 °C) and supplies (0.9, 1 and 1.1 of the nominal
-  one), the 3-sigma offset from mismatch over 50 Monte Carlo samples at the
-  nominal condition, and the layout's area. Before the switch, the runner's
+  one), with all five passive corners (`tt`, `ll`, `lh`, `hl`, `hh`) on
+  `frequency_response`, `output_swing` and `slewing`, and typical passives on
+  `operating_point` (DC current and offset, where RZ in series with CC carries
+  no current), the 3-sigma offset from mismatch over 50 Monte Carlo samples at
+  the nominal condition, and the layout's area. Before the switch, the runner's
   check of the amplifier on each PDK, before layout and after it, 633 records
   each, was its Python check's, record by record, none moved, once the port had
   the Python bench read the follower's operating point and AC analysis where it
@@ -254,71 +257,87 @@ capacitance on `x` and `y`.
 
 ## Results
 
-The figures of this section are of the layout before its rows' dummies and
-before each extracted finger had its diffusion's stress
-([finding 8](#8-dummies), which gives the layout's figures since, and
-proposals/done/diffusion_stress.md), its well tap between the tail and the pair
-among it (see
-[The well tap between the tail and the pair](#the-well-tap-between-the-tail-and-the-pair)),
-on sky130A at up to 1.1 of the supply as the spec caps it, 1.95 V, measured on
-2026-10-30 ([proposals/done/signoff.md](../../docs/proposals/done/signoff.md),
-step 6b-2). Where the text compares them with the rows engine's layout, which
-the block no longer has, or with the original sizing, those figures are dated,
-and on sky130A at up to 1.98 V, above the 1.95 V up to which SKY130's models are
-valid. The spec's current figures are in its qualification table ("Before and
-after").
+Since 2026-12-02, the block's own spec (`miller_ota.spec`) names all five
+passive corners (`tt`, `ll`, `lh`, `hl`, `hh`) on `frequency_response`,
+`output_swing` and `slewing`, across all 45 MOSFET-corner, temperature and
+supply conditions (225 conditions each, 2,613 measurements per report, before
+and after layout, on both `sky130A` and `gf180mcuD`), with `operating_point`,
+`offset` (50 Monte Carlo samples at the nominal condition) and `area` kept at
+typical passives because RZ and CC sit in series with zero DC current
+([decisions/blocks.md](../../docs/internal/decisions/blocks.md), "The Miller
+OTA's AC and slewing tests name all five passive corners, ..."). Naming the
+passive corners on the shared spec exposed a post-layout phase-margin shortfall
+on `gf180mcuD` with the previous 6.805 × 47 µm CC (59.94° at the high output
+endpoint at `sf`, `ll`, 125 °C and 2.97 V, against 60°; schematic 60.20°);
+`gf180mcuD`'s `cc_width` was widened to 7.2 µm (699.2 fF, 3219 µm²) so that
+every requirement passes on both PDKs before and after layout. `sky130A`'s
+sizing is unchanged (the common-centroid quads layout with two-unit CC, 1211
+µm², adopted 2026-12-01).
 
-The ordinary block spec uses nominal passive models. The independent passive
-characterization additionally uses `ll`, `lh`, `hl` and `hh` sections from the
-pinned SKY130 model library, retaining all five MOS corners, three temperatures
-and three supplies: 180 conditions before and after layout. It runs the block's
-own spec, which checks at least 60° phase margin at both output endpoints
-(`output_swing`) as well as at the midpoint (`frequency_response`), on both
-PDKs. Mismatch is measured at nominal passives, with the spec's 50 samples.
-These model corners and samples are evidence of margin, not a production-yield
-guarantee.
+The table below gives each expectation's worst value from the block's built spec
+reports on 2026-12-02 (all five passive corners on `frequency_response`,
+`output_swing` and `slewing`; typical passives on `operating_point` and
+`offset`; `sky130A` supplies capped at 1.95 V; render the full qualification
+table with `bazel run //blocks/miller_ota:miller_ota_qualification_table`):
 
-The ordinary nominal-passive specification also passes before and after layout
-on both PDKs, 633 measurements in each of the four schematic/extracted PDK
-columns. On SKY130, minimum midpoint phase margin is 74.18° before layout and,
-in the routing picture's layout, 73.50° after it, and minimum unity-gain
-frequency 84.74 and 80.31 MHz (the rows engine's layout, its pair and mirror
-kept clear, on 2026-10-19: 73.20° and 80.34 MHz; see
-[Before and after](#before-and-after)). The spec checks the phase margin at the
-output's ends too (`output_swing`), from the simulations of their gains: at
-least 74.41° (low) and 73.46° (high) before layout and, in the picture's layout,
-73.76° and 72.89° after it, at sf and 125 °C; on GF180MCU, its input pair 0.56
-µm long, 68.79° and 68.40° before and 67.15° and 66.78° after, where its
-midpoint's is 68.71° and 67.07° (68.25°, 67.88°, 66.67° and 66.32°, and 68.17°
-and 66.59°, at 0.5 µm, at sf, 125 °C and 2.97 V). The stronger passive-corner
-checks below use the same gain, speed, current and area limits.
+|  | sky130A schematic | sky130A extracted (quads) | gf180mcuD schematic | gf180mcuD extracted (quads) | Limit |
+| -- | -- | -- | -- | -- | -- |
+| DC gain, midpoint | 63.47 dB | 63.37 dB | 80.26 dB | 80.38 dB | 54.19 dB |
+| DC gain, low output | 55.15 dB | 54.66 dB | 78.52 dB | 78.70 dB | 54.19 dB |
+| DC gain, high output | 58.70 dB | 58.22 dB | 78.81 dB | 78.99 dB | 54.19 dB |
+| Unity-gain frequency, midpoint | 72.36 MHz (`lh`) | 70.86 MHz (`lh`) | 78.75 MHz (`lh`) | 75.19 MHz (`lh`) | 66.19 MHz |
+| Phase margin, midpoint | 64.56° (`ll`) | 64.48° (`ll`) | 62.48° (`ll`) | 62.25° (`ll`) | 60° |
+| Phase margin, low output | 64.95° (`ll`) | 64.80° (`ll`) | 62.60° (`ll`) | 62.38° (`ll`) | 60° |
+| Phase margin, high output | 63.92° (`ll`) | 63.92° (`ll`) | 62.18° (`ll`) | 61.96° (`ll`) | 60° |
+| Slew rate, rising | 88.82 V/µs (`hh`) | 87.49 V/µs (`hh`) | 97.28 V/µs (`lh`) | 94.86 V/µs (`lh`) | Full scale / 20 ns (up to 58.5 / 90.75 V/µs) |
+| Slew rate, falling | 108.79 V/µs (`lh`) | 102.46 V/µs (`lh`) | 182.01 V/µs (`lh`) | 185.45 V/µs (`lh`) | As rising |
+| Settling, rising step | 40.025 ns (`hh`) | 41.175 ns (`hh`) | 41.675 ns (`hh`) | 43.775 ns (`hh`) | 50 ns |
+| Settling, falling step | 30.125 ns (`hh`) | 31.375 ns (`hh`) | 28.925 ns (`lh`) | 31.225 ns (`lh`) | 50 ns |
+| Supply current, highest (`tt`) | 317.7 µA | 328.4 µA | 521.1 µA | 524.7 µA | 560 µA; within 20 % of 320 / 500 µA |
+| Offset without mismatch (`tt`) | −0.280 mV | −0.267 mV | 0.212 mV | 0.318 mV | ±0.972–1.170 / ±1.485–1.815 mV |
+| 3-sigma offset, `tt` (95 % bound) | 8.61 mV (10.35) | 8.58 mV (10.31) | 6.36 mV (7.64) | 6.50 mV (7.81) | 10.8 / 16.5 mV |
+| Mean offset, `tt` (95 % bound) | 0.28 mV (0.96) | 0.39 mV (1.07) | 0.39 mV (0.89) | 0.49 mV (1.00) | 1.08 / 1.65 mV |
+| Area | 1211 µm² | 1211 µm² | 3219 µm² | 3219 µm² | 3500 µm² |
 
-The fixed selected geometry passes all 5048 functional measurements across the
-four passive corners, before and after layout, with no simulation errors, in the
-stick diagram's layout as in the picture's and the rows engine's (the
-`sky130_passive_sweep`, `sweeps/sky130A_passives.txtpb`). The table gives each
-quantity's worst value over those 180 PVT conditions, by its margin to its
-limit; offset statistics are the separate nominal-passive, 50-sample Monte Carlo
-check. The rows engine's column is of its layout with the pair and the mirror
-kept clear, on 2026-10-19, at up to 1.98 V; the picture's column is of the
-picture's layout before its dummies and stress, at up to 1.95 V, on 2026-10-30;
-the schematic and stick-diagram columns are of the layout adopted then (CC
-14.615 × 26 µm, RZ laid across, `compensation_gap = 0`, with dummies, fill and
-stress, the pair and the mirror in single mirrored rows), at up to 1.95 V, on
-2026-11-26. Since 2026-12-01 the adopted layout is the quads' (see
-[The common-centroid quads](#the-common-centroid-quads); CC two units of 16.4 ×
-11.51 µm, 1211 µm²), measured by the spec's own conditions, with typical
-passives, but not through the passive-corner sweep again (its file holds the
-adopted CC, `adopted_two_unit_cc`, beside the 1 pF sizing's, both with their
-units stated, as the sweeps' other CCs are, one unit each): after layout the
-gain at the output's low end is 54.66 dB against 54.19 dB, the unity-gain
-frequency 82.73 MHz, the phase margin 73.68° where it idles and 73.11° at the
-output's high end, the rising step's settling 37.28 ns, and the offset's 95 %
-bounds 10.31 mV (3-sigma, against 10.8 mV) and 1.073 mV (mean, against 1.08 mV),
-its tightest figure; with CC in one unit of 12.655 × 30 µm they were the same
-within 0.3° and 0.6 MHz.
+On `sky130A` (quads, two-unit CC), the lowest phase margins are at `ll`, `sf`,
+125 °C and 1.95 V (64.48° midpoint, 64.80° low, 63.92° high after layout), the
+lowest midpoint unity-gain frequency at `lh`, `ss`, 125 °C and 1.62 V (70.86
+MHz), and the longest extracted settling times at `hh`: 41.175 ns rising (`ss`,
+27 °C, 1.95 V) and 31.375 ns falling (`fs`, 125 °C, 1.62 V); the tightest
+margins are low-output gain (54.66 dB, 0.48 dB to spare) and the 50-sample
+offset's 95 % bounds (10.31 mV 3-sigma against 10.8 mV; 1.073 mV mean against
+1.08 mV). On `gf180mcuD` (quads, `cc_width = 7.2 µm`), the lowest phase margins
+are at `ll`, `sf`, 125 °C and 2.97 V (62.25° midpoint, 62.38° low, 61.96° high
+after layout; 67.11° at the opposite `hl`, `ff`, −40 °C, 3.63 V corner), the
+lowest midpoint unity-gain frequency at `lh`, `ss`, 125 °C and 2.97 V (75.19
+MHz), the tightest rising slew rate at `lh`, `ss`, −40 °C and 3.63 V (94.86 V/µs
+against 90.75 V/µs, 4.5 % margin), and the longest extracted settling times
+43.775 ns rising (`hh`, `ss`, 125 °C, 3.63 V) and 31.225 ns falling (`lh`, `ss`,
+125 °C, 3.63 V).
 
-|  | Schematic | Extracted, rows engine | Extracted, picture | Extracted, diagram | Limit |
+The paragraphs and table below record the earlier passive-corner progression on
+`sky130A` before the spec itself named the passive corners (measured with
+`sky130_passive_sweep`, `sweeps/sky130A_passives.txtpb`, across `ll`, `lh`, `hl`
+and `hh`, 180 PVT conditions, 5,048 measurements): the rows engine's layout with
+the pair and the mirror kept clear on 2026-10-19 (at up to 1.98 V, above the
+1.95 V up to which SKY130's models are valid); the pre-dummy picture's layout
+before diffusion stress on 2026-10-30 (at up to 1.95 V,
+[proposals/done/signoff.md](../../docs/proposals/done/signoff.md), step 6b-2,
+and [finding 8](#8-dummies) /
+[The well tap between the tail and the pair](#the-well-tap-between-the-tail-and-the-pair));
+and the single-row stick diagram's layout (CC 14.615 × 26 µm, RZ laid across,
+`compensation_gap = 0`, with dummies, fill and stress) on 2026-11-26 (at up to
+1.95 V). Before 2026-12-02, the ordinary nominal-passive specification (633
+measurements per report, typical passives only) gave minimum midpoint phase
+margins of 74.18° schematic and 73.50° in the pre-dummy picture (73.68° in the
+quads layout on 2026-12-01; 73.20° in the rows engine on 2026-10-19) on
+`sky130A`, and 68.79°/68.40° (low/high) before and 67.15°/66.78° after layout
+(68.71°/67.07° midpoint) on `gf180mcuD` with its 0.56 µm input pair and 18 µm
+square CC (68.25°/67.88° before and 66.67°/66.32° after, 68.17°/66.59° midpoint,
+at 0.5 µm). These model corners and samples are evidence of margin, not a
+production-yield guarantee.
+
+|  | Schematic (2026-11-26) | Extracted, rows engine (2026-10-19) | Extracted, picture (2026-10-30) | Extracted, diagram (2026-11-26) | Limit |
 | -- | -- | -- | -- | -- | -- |
 | DC gain, midpoint | 63.47 dB | 63.41 dB | 63.39 dB | 63.43 dB | 54.19 dB |
 | DC gain, low output | 55.15 dB | 54.88 dB | 54.81 dB | 54.75 dB | 54.19 dB |
@@ -337,25 +356,25 @@ within 0.3° and 0.6 MHz.
 | Mean offset, nominal passives (its 95 % bound) | 0.28 mV (0.96) | 0.29 mV (0.98) | 0.29 mV (0.97) | 0.36 mV (1.04) | 1.08 mV |
 | Area | 1051 µm² | 1443 µm² | 1263 µm² | 1051 µm² | 3500 µm² |
 
-The lowest phase margins are at `ll`, sf, 125 °C and 1.95 V; minimum bandwidth
-at `lh`, ss, 125 °C and 1.62 V. The longest extracted settling times in the
-single-row diagram's layout, adopted on 2026-11-26, are at `hh`: 41.025 ns
-rising at ss, 27 °C and 1.95 V, and 31.275 ns falling at fs, 125 °C and 1.62 V
-(41.725 ns and 31.375 ns in the picture's layout). The low-output gain remains
-the tightest gain margin, 0.56 dB. The schematic current falls from the original
-sizing's 439.0 µA maximum (2026-10-18, at up to 1.98 V) to 317.7 µA, 27.6 % less
-(328.3 µA after layout with stress), and the area from the original 1544 µm² to
-1051 µm², 31.9 % less (1309 µm² on the stick diagram before the 2026-11-26
+In that 2026-11-26 single-row diagram layout, the lowest phase margins were at
+`ll`, sf, 125 °C and 1.95 V; minimum bandwidth at `lh`, ss, 125 °C and 1.62 V;
+and longest extracted settling times at `hh`: 41.025 ns rising at ss, 27 °C and
+1.95 V, and 31.275 ns falling at fs, 125 °C and 1.62 V (41.725 ns and 31.375 ns
+in the picture's layout). The schematic current fell from the original sizing's
+439.0 µA maximum (2026-10-18, at up to 1.98 V) to 317.7 µA, 27.6 % less (328.3
+µA after layout with stress), and the area from the original 1544 µm² to 1051
+µm², 31.9 % less (1309 µm² on the stick diagram before the 2026-11-26
 compensation change, 1263 µm² on the pre-dummy picture, 1366 µm² on the rows
-engine's layout and 1443 µm² kept clear). GF180's sizing is unchanged. The
-schematic's and the layouts' offsets are of the same 50 samples, each device's
-values dealt by its identity (ledare/sim/mismatch.py), and differ by what the
-layout does. These 50 samples are low: 400 of ngspice's, in scratch code, gave
-9.32 mV before layout, and 9.53 and 9.38 mV after it in the rows engine's
-layouts, without and with the rows kept clear, 12 to 13 % below the limit, where
-a bound of 50 samples, 1.20 times the estimate, would be over it. The 3-sigma
-offset's bound is 3.7 % within its limit after layout because these samples are,
-so a change that deals other values (a device renamed or resized) may fail it.
+engine's layout and 1443 µm² kept clear; 1211 µm² since the 2026-12-01 quads).
+The schematic's and the layouts' offsets are of the same 50 samples, each
+device's values dealt by its identity (ledare/sim/mismatch.py), and differ by
+what the layout does. These 50 samples are low: 400 of ngspice's, in scratch
+code, gave 9.32 mV before layout, and 9.53 and 9.38 mV after it in the rows
+engine's layouts, without and with the rows kept clear, 12 to 13 % below the
+limit, where a bound of 50 samples, 1.20 times the estimate, would be over it.
+The 3-sigma offset's bound is 3.7 % within its limit after layout (4.5 % in the
+quads layout) because these samples are, so a change that deals other values (a
+device renamed or resized) may fail it.
 
 The known MIM extraction artifact in
 [finding 5](#5-on-sky130a-extraction-counts-the-mim-capacitors-top-plate-metal-as-coupling-to-its-bottom-plate)
@@ -365,12 +384,13 @@ unit, 38.4017 fF, the pre-dummy picture's 33.5868 fF, the rows engine's 33.5817
 fF), beside CC's explicit MIM models. Three 3.9 µm RZ strips passed the native
 extraction of the rows engine's layout but, with that parasitic capacitance
 removed, the high-output phase margin was only 59.70° at `ll`, sf, 125 °C and
-1.98 V (2026-10-18). The 4.3 µm strips pass this conservative AC check over all
-four passive corners and all 45 PVT conditions at 0.2, 0.5 and 0.8 VDD: 540
-operating points and 1260 passing expectations, without errors. In the quads'
-layout with CC in two units (2026-12-01) the minima are 62.26° at the midpoint,
-62.65° at the low endpoint and 61.76° at the high endpoint, all at `ll`, and the
-minimum midpoint bandwidth 73.24 MHz (`lh`), the candidate sweep's
+1.98 V (2026-10-18). In those runs, before the spec named the passive corners,
+the 4.3 µm strips passed this conservative AC check over the four non-typical
+passive corners and all 45 PVT conditions at 0.2, 0.5 and 0.8 VDD: 540 operating
+points and 1260 passing expectations, without errors. In the quads' layout with
+CC in two units (2026-12-01) the minima are 62.26° at the midpoint, 62.65° at
+the low endpoint and 61.76° at the high endpoint, all at `ll`, and the minimum
+midpoint bandwidth 73.24 MHz (`lh`), the candidate sweep's
 `adopted_two_unit_cc`; with CC in one 14.615 × 26 µm unit in the quads' layout,
 its `selected_three_strip`, 38.4845 fF removed, 62.42°, 62.83° and 61.92°
 (`ll`), and 73.82 MHz (`lh`); in the single-row diagram's layout (2026-11-26)
@@ -389,23 +409,25 @@ The checked-in [candidate sweep](sweeps/sky130A_1pf.txtpb) retains the original
 sizing, its RZ-only control, the short-strip and two-strip controls, the
 selected point with CC in one unit, and the adopted point,
 `adopted_two_unit_cc`, with CC in two units as the parameters draw it. It runs
-the block's gain, operating-point, transient and area tests through layout. The
-[passive sweep](sweeps/sky130A_passives.txtpb) checks two fixed geometries, the
-selected point with CC in one unit and `adopted_two_unit_cc`, at each passive
-corner it is run at. Run the ordinary block tests, including nominal-passive
-mismatch, with `bazel test //blocks/miller_ota:all`. For example:
+the block's gain, operating-point, transient and area tests through layout. Run
+the block's full tests — including all five passive corners on
+`frequency_response`, `output_swing` and `slewing`, and nominal-passive mismatch
+— with `bazel test //blocks/miller_ota:all`. The legacy
+[passive sweep](sweeps/sky130A_passives.txtpb) and `sky130_passive_sweep` tool
+were used before the spec named passive corners directly (and remain until the
+in-process sweep is removed). Don't use them for the passive corners now: with
+`--passives` other than `typical`, the tool puts the chosen corner's models in
+place of the typical ones, while the spec still measures at `ll`, `lh`, `hl` and
+`hh` too, so its record holds the chosen corner twice, once labelled `tt`, and
+no typical passives. The block's own reports above are correctly labelled. For
+example, a sweep of sizes:
 
 ```sh
 bazel run //blocks/miller_ota:miller_ota_sweep -- blocks/miller_ota/sweeps/sky130A_1pf.txtpb --jobs=1 --workers=8
-bazel run //blocks/miller_ota:sky130_passive_sweep -- --passives=ll blocks/miller_ota/sweeps/sky130A_passives.txtpb --jobs=1 --workers=8
 ```
 
-Repeat the second command for `lh`, `hl` and `hh`. Limit jobs and workers to the
-available CPU and memory; sweeps run outside Bazel's scheduler. Each passive run
-has a separate default output directory and saves the exact selected PDK
-descriptor in `pdk.txtpb`. MOS library sections are extended from the
-descriptor's sections, preserving its reversed SKY130 `fs`/`sf` mapping, rather
-than inferred from Ledare's corner names.
+Limit jobs and workers to the available CPU and memory; sweeps run outside
+Bazel's scheduler.
 
 The conservative overlap check takes a completed physical sweep report and its
 named variant. For example, after the candidate sweep:
@@ -419,15 +441,15 @@ output directory must be new. A report that a sweep wrote before the block's
 figures were quantities (`bias_current { amperes: ... }`) doesn't parse: sweep
 again with the current revision. The tool checks the source GDS against its LVS
 report and the extracted netlist's origin, saves all three along with the
-parameters and exact model descriptors, and removes only parasitic capacitors
+parameters and exact model descriptor, and removes only parasitic capacitors
 between `n` and `out`, including their resistor-network nodes. It retains CC's
 explicit MIM model and all other parasitics. Removing all coupling between these
 nets also removes real fringe capacitance, so this is a conservative circuit
 perturbation, not a correction of the physical extraction. The derived circuit
-has a distinct name and no LVS claim. Its reports check the same gain,
-phase-margin and midpoint-bandwidth limits over all four passive corners, 45 PVT
-conditions and three output levels. The ordinary extracted tests remain the
-physical acceptance.
+has a distinct name and no LVS claim. Its report (`report.txtpb`) checks the
+same gain, phase-margin and midpoint-bandwidth limits over all five passive
+corners, 45 PVT conditions and three output levels (675 AC analyses in one run).
+The ordinary extracted tests remain the physical acceptance.
 
 The [sensitivity grid](sweeps/sky130A_sensitivity.txtpb) separately varies RZ's
 resistance and CC's area by approximately −20, −10, 0, +10 and +20 % at nominal
@@ -506,9 +528,9 @@ SKY130 parameters.
   region, which would track gm6 over corners but needs a bias of its own: over
   the spec's conditions the phase margin is at least 66.5° on sky130A and 68.2°
   on gf180mcuD (66.6° and 66.6° after layout), and at most about 92° and 80°.
-  That margin doesn't cover much of the resistor's and the capacitor's spread
-  (below), which the spec doesn't vary, as its tests name no passive corner and
-  so measure with typical resistors and capacitors
+  That margin didn't cover much of the resistor's and the capacitor's spread
+  (below), which the spec did not vary then, as its tests named no passive
+  corner and so measured with typical resistors and capacitors
   (`docs/internal/decisions/specs.md`, "A test names the passive corners at
   which it measures, ...").
 - **The second stage's current sets the rising slew rate.** As the output rises,
@@ -662,8 +684,11 @@ sections after [Before and after](#before-and-after) describe as they were.
 
 Since the sign-off rework (2026-12-01) the input pair and the mirror are quads,
 two rows each, in both cores, and every rule of the sign-off is met on both
-PDKs; the cells are **57.24 × 55.85 µm (3197 µm²) on gf180mcuD** and **30.42 ×
-39.80 µm (1211 µm²) on sky130A**, against the 3500 µm² limit.
+PDKs; on 2026-12-01 the cells were **57.24 × 55.85 µm (3197 µm²) on gf180mcuD**
+and **30.42 × 39.80 µm (1211 µm²) on sky130A**, against the 3500 µm² limit.
+Since 2026-12-02, widening `gf180mcuD`'s `cc_width` from 6.805 to 7.2 µm for
+passive-corner phase margin makes `gf180mcuD` **57.64 × 55.85 µm (3219 µm²)**,
+keeping `sky130A` unchanged at 1211 µm².
 
 - **The pair** is `M1 M2 | M1 M2` over `M2 M1 | M2 M1`, two fingers a place, a
   dummy at each row's end: four places a member, a common centroid with equal
@@ -700,19 +725,20 @@ PDKs; the cells are **57.24 × 55.85 µm (3197 µm²) on gf180mcuD** and **30.42
 - **No single cuts.** The diagram states none: every connection holds two cuts
   on both PDKs, which the gf180mcuD cell pays for with 2.6 µm of height.
 - **CC is taller and narrower** (the user's suggestion), as the quads made the
-  cores taller: 6.805 × 47 µm on gf180mcuD (from 18 × 18), 662.1 fF against
-  661.9 by GF's model, and on sky130A two units of 16.4 × 11.51 µm in parallel
-  (from 14.615 × 26 µm), 773.4 fF either way. A unit of SkyWater's MIM is at
-  most 30 µm a side, so sky130A's CC is two (`cc_multiplier`), on one bottom
-  plate, turned a quarter (`turned = {"CC": 270}`) so that they stand one above
-  the other and its bottom plate's strip runs along its top. An `m4` strap from
-  `out`'s column joins that strip, where an `m4` track of the core joined the
-  plate's strip on its left before, and `y`'s lane down to RZ beside it is `m2`,
-  as CC's plate on `m4` now faces it. One unit of 12.655 × 30 µm, as long as the
-  MIM allows, was the first version, which left the core's height unused above
-  it. CC's `m4` stands 1.11 µm below the cell's top edge on sky130A (1.09 µm
-  before the quads) and 2.3 µm on gf180mcuD, which keeps an `m4` lane there for
-  a parent's trunk.
+  cores taller: 6.805 × 47 µm on gf180mcuD on 2026-12-01 (from 18 × 18), 662.1
+  fF against 661.9 by GF's model — widened on 2026-12-02 to 7.2 × 47 µm, 699.2
+  fF, to clear 60° phase margin across all five passive corners — and on sky130A
+  two units of 16.4 × 11.51 µm in parallel (from 14.615 × 26 µm), 773.4 fF
+  either way. A unit of SkyWater's MIM is at most 30 µm a side, so sky130A's CC
+  is two (`cc_multiplier`), on one bottom plate, turned a quarter
+  (`turned = {"CC": 270}`) so that they stand one above the other and its bottom
+  plate's strip runs along its top. An `m4` strap from `out`'s column joins that
+  strip, where an `m4` track of the core joined the plate's strip on its left
+  before, and `y`'s lane down to RZ beside it is `m2`, as CC's plate on `m4` now
+  faces it. One unit of 12.655 × 30 µm, as long as the MIM allows, was the first
+  version, which left the core's height unused above it. CC's `m4` stands 1.11
+  µm below the cell's top edge on sky130A (1.09 µm before the quads) and 2.3 µm
+  on gf180mcuD, which keeps an `m4` lane there for a parent's trunk.
 - **sky130A's core PMOS hold V_GB to a figure of the block's own**, 2.45 V in
   place of Ledare's 1.95 V estimate, for `inn`'s excursion below `vss` while the
   stage slews (see [Sign-off](#sign-off)).

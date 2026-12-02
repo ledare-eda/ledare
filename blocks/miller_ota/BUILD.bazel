@@ -281,7 +281,6 @@ py_binary(
         ":miller_ota_description",
         ":miller_ota_measurement_types",
         ":miller_ota_py_pb2",
-        ":sky130_passive_sweep_lib",
         "//ledare:parameters",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/circuit:external_spice",
@@ -319,7 +318,7 @@ py_test(
 
 # The sensitivity circuit of the block's own extraction on sky130A, run
 # through the runner as the script runs it, up to its first simulation,
-# which it doesn't start: its tests' 135 requests planned, answered and
+# which it doesn't start: its tests' 675 requests planned, answered and
 # gathered. Small: it reads the extraction that the block's checks make,
 # and plans in a few seconds.
 py_test(
@@ -337,7 +336,6 @@ py_test(
         ":miller_ota_description",
         ":miller_ota_measurement_types",
         ":sky130_overlap_sensitivity",
-        ":sky130_passive_sweep_lib",
         "//ledare:runfiles",
         "//ledare/layout:extracted",
         "//ledare/pdk",

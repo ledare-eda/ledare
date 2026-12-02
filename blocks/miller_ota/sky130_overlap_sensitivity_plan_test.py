@@ -19,7 +19,6 @@ from python.runfiles import runfiles
 
 from blocks.miller_ota import sky130_overlap_sensitivity as tool
 from blocks.miller_ota.miller_ota_pb2 import MillerOtaParameters, MillerOtaRequirements
-from blocks.miller_ota.sky130_passive_sweep import passive_corner
 from ledare import block as block_lib
 from ledare.layout import extracted
 from ledare.pdk import pdk as pdk_lib
@@ -63,13 +62,12 @@ class OverlapPlanTest(unittest.TestCase):
         dut, _, removed, capacitance = tool.derived(original, pdk, params.cc_multiplier)
         self.assertTrue(removed)
         self.assertGreater(capacitance, 0.0)
-        selected = passive_corner(pdk, "ll")
         block = tool.under_test(
             params,
             MILLER_OTA.requirements(pdk.name, MillerOtaRequirements),
             schematic,
             dut,
-            selected,
+            pdk,
         )
         found = data_spec.found_of(_SPEC)
         with (
@@ -81,14 +79,14 @@ class OverlapPlanTest(unittest.TestCase):
                     found,
                     data_run.measurement_types(found),
                     block,
-                    selected,
+                    pdk,
                     list(tool.TESTS),
                     Path(directory),
                 )
             requests = list((Path(directory) / "stage_0_plan_requests").iterdir())
         # An AC analysis where the amplifier idles and at each end of its
-        # output's range, at each of the 45 conditions.
-        self.assertEqual(len(requests), 135)
+        # output's range, at each of the 225 conditions (45 PVT x 5 passive corners).
+        self.assertEqual(len(requests), 675)
 
 
 if __name__ == "__main__":

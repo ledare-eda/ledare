@@ -1068,13 +1068,14 @@ combination (signoff.md, "A layout's wires and cuts are held to the PDK's
 electromigration limits ..."). A condition's description and its report say its
 passive corner where it isn't the typical one. When the dimension came
 (proposals/done/electromigration.md, step 8), no spec named it, so that no
-spec's results moved: the Miller OTA's checks at SKY130's passive corners stay a
-tool of its own (`sky130_passive_sweep`), which puts a passive corner in place
-of the typical one. *Rejected:* every test at every passive corner, or `pvt`
-with them (five times every spec's simulations, most for blocks whose figures no
-resistor or capacitor moves, and a test's conditions chosen for it); a default
-chosen by the framework per block (a parameter this important decided quietly);
-the passive corners tied to the MOSFET corners (pdks_and_tools.md).
+spec's results moved: the Miller OTA's checks at SKY130's passive corners stayed
+a tool of its own (`sky130_passive_sweep`) until its AC and slewing tests named
+all five passive corners (blocks.md, "The Miller OTA's AC and slewing tests name
+all five passive corners, ..."). *Rejected:* every test at every passive corner,
+or `pvt` with them (five times every spec's simulations, most for blocks whose
+figures no resistor or capacitor moves, and a test's conditions chosen for it);
+a default chosen by the framework per block (a parameter this important decided
+quietly); the passive corners tied to the MOSFET corners (pdks_and_tools.md).
 
 **A supply that a test states is capped at the highest that the PDK's voltage
 figures allow, which the report states.** A test's supplies, `supplies(…)` and

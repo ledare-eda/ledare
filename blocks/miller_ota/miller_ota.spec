@@ -53,7 +53,7 @@ spec(
     },
     tests = {
         "frequency_response": test(
-            conditions = pvt,
+            conditions = pvt * passive_corners(),
             measures = [open_loop := bench().open_loop],
             expect = [
                 at_least(
@@ -118,7 +118,7 @@ spec(
             doc = "The supply current, and the offset without mismatch.",
         ),
         "output_swing": test(
-            conditions = pvt,
+            conditions = pvt * passive_corners(),
             measures = [low := bench().open_loop_low, high := bench().open_loop_high],
             expect = [
                 at_least(
@@ -140,7 +140,7 @@ spec(
             """,
         ),
         "slewing": test(
-            conditions = pvt,
+            conditions = pvt * passive_corners(),
             measures = [step := bench().step],
             expect = [
                 at_least(

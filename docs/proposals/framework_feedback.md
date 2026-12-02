@@ -258,15 +258,6 @@ had isn't recorded: it comes back if it costs again.
   drawn with and without them, which a probe or the sign-off table can show, so
   that a block's author sees where the strict default costs area.
 
-- **The Miller OTA's passive-corner checks are a tool that patches the
-  descriptor** (commit 29c77bf7b). `sky130_passive_sweep` runs the block's sweep
-  with one of the descriptor's passive corners in place of the typical one, as
-  its spec's tests name none; since step 8 a test can name them
-  (decisions/specs.md, "A test names the passive corners at which it measures,
-  ..."). *Proposal:* the Miller OTA's phase-margin tests name the passive
-  corners, in an MR of the block's own that measures what its results and its
-  simulations become, and the tool goes.
-
 - **A notch that asks to move an access's landing names nothing that moves it**
   (commit afbf3fa04). The StrongARM's latch head, 0.46 µm wide since 8c, faced
   its PMOS row's `outp` gate access's pad across 15 nm under m1's spacing, and
