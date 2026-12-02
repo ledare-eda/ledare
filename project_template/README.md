@@ -5,29 +5,18 @@ Use these files to get started with
 
 ## Quick-start guide
 
-### Install an agentic coding tool
+### Prerequisites
 
-This step is not required by Ledare itself, but is used in the walkthrough
-below. [T3 Code](https://t3.codes) can display HTML documents inline in its chat
-view, which pairs nicely with Ledare's interactive HTML viewers for schematics,
-layouts, simulation results, and sign-off reports. Command-line agents such as
-Claude Code (`claude`) also work well.
-
-### Install Bazelisk
-
-Install [Bazelisk](https://github.com/bazelbuild/bazelisk), which automatically
-downloads and runs the Bazel version pinned in `.bazelversion`. Bazel downloads
-the pinned LLVM compiler and builds the EDA toolchain and PDKs automatically
-(Linux x86-64 and Apple Silicon macOS), so no host-installed compiler or EDA
-tools are required. On macOS, install Apple
-[Command Line Tools](https://developer.apple.com/xcode/resources/)
-(`xcode-select --install`) for the system SDK. You also need `git` on your
-`PATH`.
-
-- **macOS:** `brew install bazelisk`
-- **Linux:** Download the Linux binary (for example `bazelisk-linux-amd64`) from
-  the [Bazelisk releases](https://github.com/bazelbuild/bazelisk/releases) page,
-  make it executable, and place it on your `PATH` as `bazel`.
+- **macOS:** Apple Command Line Tools (`xcode-select --install`) for the system
+  SDK.
+- Git on your `PATH`.
+- An agentic coding tool, such as Claude Code, Antigravity, Codex, or T3 Chat.
+  This is not required by Ledare, but is used in this guide.
+- [Bazelisk](https://github.com/bazelbuild/bazelisk), available as `bazel` in
+  your terminal. On macOS, run `brew install bazelisk`. On Linux, download the
+  binary from the
+  [Bazelisk releases](https://github.com/bazelbuild/bazelisk/releases) page and
+  place it as an executable file named `bazel` on your `PATH`.
 
 ### Configure Bazel caching (optional)
 
