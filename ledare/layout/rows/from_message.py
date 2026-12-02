@@ -57,7 +57,8 @@ class Declared:
     ``frames`` as `place_frames` takes them, with ``gaps`` between them and
     aligned as ``align`` says; and the message's ``meets`` between rows of
     cells and its ``fill_groups``, as given, which only the rows' placement
-    reads."""
+    reads, as it reads ``images``, the row images of the frame of
+    ``rows`` (`DeclaredFrame.images`; each `Frame` holds its own)."""
 
     rows: tuple[Native, ...] | None
     frames: tuple[Frame, ...] | None
@@ -65,6 +66,7 @@ class Declared:
     align: Align | None
     meets: tuple[declarations_pb2.Meet, ...] = ()
     fill_groups: tuple[declarations_pb2.FillGroup, ...] = ()
+    images: tuple[declarations_pb2.RowImage, ...] = ()
 
 
 def declared(message: declarations_pb2.Declarations) -> Declared:
@@ -72,7 +74,8 @@ def declared(message: declarations_pb2.Declarations) -> Declared:
     frame of no name is `place_rows`'s, every other frame
     `place_frames`'s, with its name. Its meets between rows of cells, and
     its groups of their instances whose fill exclusions merge
-    (`fill_groups`), are given as they are, each a copy, so that what
+    (`fill_groups`), and each frame's row images (`images`), are given as
+    they are, each a copy, so that what
     changes the message after changes none of them: only the rows'
     placement places a meet, and checks it, after its source, as
     `place_rows` does, and keeps no fill marker's space within a group. A
@@ -91,13 +94,21 @@ def declared(message: declarations_pb2.Declarations) -> Declared:
                 "between frames and no alignment"
             )
         return Declared(
-            _rows(frames[0]), None, _frame_gaps(frames[0]), None, meets, groups
+            _rows(frames[0]),
+            None,
+            _frame_gaps(frames[0]),
+            None,
+            meets,
+            groups,
+            _images(frames[0]),
         )
     placed = []
     for i, frame in enumerate(frames):
         if frame.other:
             raise RowsError(f"frames[{i}] is no frame")
-        placed.append(Frame(frame.name, _rows(frame), _frame_gaps(frame)))
+        placed.append(
+            Frame(frame.name, _rows(frame), _frame_gaps(frame), _images(frame))
+        )
     return Declared(None, tuple(placed), gaps, _align(message), meets, groups)
 
 
@@ -111,6 +122,18 @@ def _group(group: declarations_pb2.FillGroup) -> declarations_pb2.FillGroup:
     found = declarations_pb2.FillGroup()
     found.CopyFrom(group)
     return found
+
+
+def _images(
+    frame: declarations_pb2.DeclaredFrame,
+) -> tuple[declarations_pb2.RowImage, ...]:
+    """The row images of ``frame``, each a copy."""
+    found = []
+    for image in frame.images:
+        copied = declarations_pb2.RowImage()
+        copied.CopyFrom(image)
+        found.append(copied)
+    return tuple(found)
 
 
 def _frame_gaps(frame: declarations_pb2.DeclaredFrame) -> tuple[Gap, ...]:

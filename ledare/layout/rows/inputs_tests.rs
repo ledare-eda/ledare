@@ -431,11 +431,331 @@ fn a_paired_capacitor_in_its_row_is_refused_after_the_rows_source() {
         checked(&cell, &rows),
         Err(Failure::Rows(
             "a.py:7: capacitors('C1', name='c1', contacts='left'): the schematic pairs C1 with \
-             C2, but a row of a capacitor has no axis, so it mirrors no pair; \
-             capacitors('C2', name='c2', contacts='left'): the schematic pairs C2 with C1, but \
-             a row of a capacitor has no axis, so it mirrors no pair"
+             C2, but no symmetry statement makes their rows each other's images: a row of a \
+             capacitor has no axis, so write a mirror_y or a half_turn of its frame whose band \
+             order pairs its row with the row that draws C2; capacitors('C2', name='c2', \
+             contacts='left'): the schematic pairs C2 with C1, but no symmetry statement makes \
+             their rows each other's images: a row of a capacitor has no axis, so write a \
+             mirror_y or a half_turn of its frame whose band order pairs its row with the row \
+             that draws C1"
                 .to_string()
         ))
+    );
+}
+
+/// A differential pair, M1 and M2, on its tail M0, with a MIM capacitor on
+/// each drain to vss, C1 on outn and C2 on outp, `c2` C2's plates' nets,
+/// with `intents`.
+fn capped(c2: (&str, &str), intents: Vec<Intent>) -> Module {
+    module(
+        &["inp", "inn", "outp", "outn", "vb", "vss"],
+        vec![
+            mos("M1", ["outn", "inp", "tail", "vss"]),
+            mos("M2", ["outp", "inn", "tail", "vss"]),
+            mos("M0", ["tail", "vb", "vss", "vss"]),
+            cap("C1", "outn", "vss"),
+            cap("C2", c2.0, c2.1),
+        ],
+        intents,
+    )
+}
+
+/// A row of the capacitor `device`, written at `source`.
+fn capacitor_row(device: &str, source: &str) -> Native {
+    Native::Capacitors(Capacitors {
+        names: vec![device.to_string()],
+        name: Value::from(device.to_lowercase().as_str()),
+        contacts: Value::from("right"),
+        turned: Vec::new(),
+        source: Some(source.to_string()),
+    })
+}
+
+/// A row of capacitor units named `name` of `places`, written at `source`.
+fn units_row(name: &str, places: &str, source: &str) -> Native {
+    Native::CapacitorUnits(rows::declarations::CapacitorUnits {
+        places: names(places),
+        name: Value::from(name),
+        legs: Value::from("down"),
+        turned: Vec::new(),
+        source: Some(source.to_string()),
+    })
+}
+
+/// A frame of a test: its rows and its row images, as `(a, b, across)`.
+type Framed<'a> = (&'a [Native], &'a [(u32, u32, bool)]);
+
+/// The declarations of `frames`: one frame of no name, `place_rows`', or
+/// frames named f0, f1, and so on.
+fn framed(frames: &[Framed<'_>]) -> Declarations {
+    let several = frames.len() > 1;
+    Declarations {
+        frames: frames
+            .iter()
+            .enumerate()
+            .map(|(k, (rows, images))| message::DeclaredFrame {
+                name: if several {
+                    format!("f{k}")
+                } else {
+                    String::new()
+                },
+                rows: rows.iter().map(row_message).collect(),
+                images: images
+                    .iter()
+                    .map(|&(a, b, across)| message::RowImage {
+                        a,
+                        b,
+                        across,
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+fn checked_framed(module: &Module, frames: &[Framed<'_>]) -> Result<(), Failure> {
+    check_pairs(&package(module), module, &framed(frames))
+}
+
+#[test]
+fn two_rows_of_a_capacitor_that_a_statement_pairs_picture_the_pair() {
+    let cell = capped(("outp", "vss"), vec![sym("M1", "M2"), sym("C1", "C2")]);
+    let caps = [
+        capacitor_row("C1", "a.stk:1"),
+        tap("vss", "a.stk:2"),
+        capacitor_row("C2", "a.stk:3"),
+    ];
+    // Under mirror_y, and under a half_turn.
+    assert_eq!(checked_framed(&cell, &[(&caps, &[(0, 2, false)])]), Ok(()));
+    assert_eq!(checked_framed(&cell, &[(&caps, &[(0, 2, true)])]), Ok(()));
+}
+
+#[test]
+fn rows_of_transistors_without_an_axis_stay_unchecked_beside_a_pictured_pair() {
+    // The schematic pairs M1 and M2, which rows without an axis draw: the
+    // pair that the statement pictures switches no check of theirs on, in
+    // the same frame and in another.
+    let cell = capped(("outp", "vss"), vec![sym("M1", "M2"), sym("C1", "C2")]);
+    let one = [
+        capacitor_row("C1", "a.stk:1"),
+        row("upper", "M1", None, "a.stk:2"),
+        tap("vss", "a.stk:3"),
+        row("lower", "M2", None, "a.stk:4"),
+        capacitor_row("C2", "a.stk:5"),
+    ];
+    assert_eq!(checked_framed(&cell, &[(&one, &[(0, 4, false)])]), Ok(()));
+    let caps = [
+        capacitor_row("C1", "a.stk:1"),
+        capacitor_row("C2", "a.stk:2"),
+    ];
+    let pair = [
+        row("upper", "M1", None, "a.stk:3"),
+        tap("vss", "a.stk:4"),
+        row("lower", "M2 M0", None, "a.stk:5"),
+    ];
+    assert_eq!(
+        checked_framed(&cell, &[(&caps, &[(0, 1, false)]), (&pair, &[])]),
+        Ok(())
+    );
+    // A row with an axis of its own switches them on, as before.
+    let axis = [
+        row("upper", "M1", None, "a.stk:3"),
+        row("tail", "M0", Some("M0"), "a.stk:4"),
+        row("lower", "M2", None, "a.stk:5"),
+    ];
+    let Err(Failure::Rows(words)) =
+        checked_framed(&cell, &[(&caps, &[(0, 1, false)]), (&axis, &[])])
+    else {
+        panic!("rows of transistors without an axis beside one with an axis pass");
+    };
+    assert!(words.contains("M1 is in no row with an axis"), "{words}");
+}
+
+#[test]
+fn an_order_that_pairs_a_capacitors_row_with_another_row_pictures_nothing() {
+    // row("M1"), rail, row("M2"), c1, c2 under a mirror_y without `within`
+    // pairs M1's row with c2 and M2's with c1, which the declarations
+    // don't write, so nothing makes C1 the image of C2.
+    let cell = capped(("outp", "vss"), vec![sym("M1", "M2"), sym("C1", "C2")]);
+    let rows = [
+        row("upper", "M1", None, "a.stk:1"),
+        tap("vss", "a.stk:2"),
+        row("lower", "M2", None, "a.stk:3"),
+        capacitor_row("C1", "a.stk:4"),
+        capacitor_row("C2", "a.stk:5"),
+    ];
+    let Err(Failure::Rows(words)) = checked_framed(&cell, &[(&rows, &[])]) else {
+        panic!("an unpictured pair of capacitors passes");
+    };
+    assert!(
+        words.starts_with(
+            "a.stk:4: capacitors('C1', name='c1', contacts='right'): the schematic pairs C1 with \
+             C2, but no symmetry statement makes their rows each other's images: a row of a \
+             capacitor has no axis, so write a mirror_y or a half_turn of its frame whose band \
+             order pairs its row with the row that draws C2"
+        ),
+        "{words}"
+    );
+    // A pair of rows of which one is no capacitor's pictures nothing
+    // either; the placement refuses it.
+    assert_eq!(
+        checked_framed(&cell, &[(&rows, &[(0, 4, false), (1, 3, false)])]),
+        checked_framed(&cell, &[(&rows, &[])])
+    );
+}
+
+#[test]
+fn a_capacitor_whose_row_is_its_own_image_is_on_the_axis() {
+    let cell = capped(("outp", "vss"), vec![sym("C1", "C2")]);
+    let rows = [
+        capacitor_row("C1", "a.stk:1"),
+        capacitor_row("C2", "a.stk:2"),
+        capacitor_row("C3", "a.stk:3"),
+    ];
+    let Err(Failure::Rows(words)) = checked_framed(&cell, &[(&rows[..1], &[(0, 0, false)])]) else {
+        panic!("a paired capacitor on the axis passes");
+    };
+    assert!(
+        words.starts_with(
+            "a.stk:1: capacitors('C1', name='c1', contacts='right'): C1 is on the axis, but the \
+             schematic pairs it with C2"
+        ),
+        "{words}"
+    );
+}
+
+#[test]
+fn a_capacitor_pictured_as_another_than_the_schematics_image_is_refused() {
+    let mut cell = capped(("outp", "vss"), vec![sym("C1", "C2")]);
+    if let Some(module::Body::Netlist(netlist)) = cell.body.as_mut() {
+        netlist.devices.push(cap("C3", "outp", "vss"));
+    }
+    let rows = [
+        capacitor_row("C1", "a.stk:1"),
+        capacitor_row("C3", "a.stk:2"),
+        capacitor_row("C2", "a.stk:3"),
+    ];
+    let Err(Failure::Rows(words)) = checked_framed(&cell, &[(&rows, &[(0, 1, false)])]) else {
+        panic!("a capacitor pictured as another's image passes");
+    };
+    assert!(
+        words.starts_with(
+            "a.stk:1: capacitors('C1', name='c1', contacts='right'): C1 is mirrored to C3, but \
+             the schematic pairs it with C2"
+        ),
+        "{words}"
+    );
+}
+
+#[test]
+fn a_pictured_pair_that_the_schematic_doesnt_declare_is_to_be_declared() {
+    let cell = capped(("outp", "vss"), vec![sym("M1", "M2")]);
+    let rows = [
+        capacitor_row("C1", "a.stk:1"),
+        capacitor_row("C2", "a.stk:2"),
+    ];
+    assert_eq!(
+        checked_framed(&cell, &[(&rows, &[(0, 1, false)])]),
+        Err(Failure::Rows(
+            "the rows mirror (C1, C2), which is a symmetry of the circuit: declare them as \
+             symmetric pairs in the schematic; add ParasiticSymmetry() to require equal \
+             parasitics"
+                .to_string()
+        ))
+    );
+}
+
+#[test]
+fn a_pair_whose_symmetry_takes_one_top_plate_for_the_others_bottom_plate_is_refused() {
+    // C2's top plate on vss and its bottom plate on outp: the symmetry
+    // takes C1's top plate, on outn, for C2's bottom plate.
+    let cell = capped(("vss", "outp"), vec![sym("M1", "M2"), sym("C1", "C2")]);
+    let rows = [
+        capacitor_row("C1", "a.stk:1"),
+        capacitor_row("C2", "a.stk:2"),
+    ];
+    assert_eq!(
+        checked_framed(&cell, &[(&rows, &[(0, 1, false)])]),
+        Err(Failure::Rows(
+            "a.stk:1: capacitors('C1', name='c1', contacts='right'): C1 and C2 are mirror \
+             images, but C1's top plate, a, is on outn and C2's on vss, which isn't outn's \
+             mirror image, outp: a capacitor's plates aren't interchangeable, so a pair is \
+             drawn as mirror images only where the circuit's symmetry takes one's top plate \
+             for the other's"
+                .to_string()
+        ))
+    );
+}
+
+#[test]
+fn rows_of_capacitor_units_picture_their_places_images() {
+    let mut cell = capped(("outp", "vss"), vec![sym("C1", "C2")]);
+    if let Some(module::Body::Netlist(netlist)) = cell.body.as_mut() {
+        netlist.devices.push(cap("CD", "vss", "vss"));
+    }
+    // Under mirror_y each place over the same place; under a half_turn
+    // over the mirrored place; rows of as many places, centred alike, and
+    // a dummy its own image.
+    let upper = units_row("upper", "C1 CD C1", "a.py:1");
+    let lower = units_row("lower", "C2 CD C2", "a.py:2");
+    assert_eq!(
+        checked_framed(
+            &cell,
+            &[(&[upper.clone(), lower.clone()], &[(0, 1, false)])]
+        ),
+        Ok(())
+    );
+    assert_eq!(
+        checked_framed(&cell, &[(&[upper.clone(), lower.clone()], &[(0, 1, true)])]),
+        Ok(())
+    );
+    let lower = units_row("lower", "C2 C2 CD", "a.py:2");
+    assert_eq!(
+        checked_framed(
+            &cell,
+            &[(&[upper.clone(), lower.clone()], &[(0, 1, false)])]
+        ),
+        Err(Failure::Rows(
+            "a.py:1: capacitor_units('C1 CD C1', name='upper', legs='down'): C1 is mirrored to \
+             C2 here and to CD here too: every unit of a capacitor has units of one capacitor \
+             as its images, in every row that draws it; a.py:2: capacitor_units('C2 C2 CD', \
+             name='lower', legs='down'): C2 is mirrored to C1 here and to CD here too: every \
+             unit of a capacitor has units of one capacitor as its images, in every row that \
+             draws it; a.py:1: capacitor_units('C1 CD C1', name='upper', legs='down'): CD is \
+             mirrored to C2 here and to C1 in capacitor_units('C2 C2 CD', name='lower', \
+             legs='down'): every unit of a capacitor has units of one capacitor as its images, \
+             in every row that draws it"
+                .to_string()
+        ))
+    );
+    // A unit over an empty place, and a capacitor's units in a row that no
+    // statement pairs.
+    let gap = units_row("lower", "C2 - C2", "a.py:2");
+    let Err(Failure::Rows(words)) =
+        checked_framed(&cell, &[(&[upper.clone(), gap], &[(0, 1, false)])])
+    else {
+        panic!("a unit over an empty place passes");
+    };
+    assert!(
+        words.contains("CD is mirrored to an empty place"),
+        "{words}"
+    );
+    let third = units_row("third", "C1 CD C1", "a.py:3");
+    let lower = units_row("lower", "C2 CD C2", "a.py:2");
+    let Err(Failure::Rows(words)) =
+        checked_framed(&cell, &[(&[upper, lower, third], &[(0, 1, false)])])
+    else {
+        panic!("a capacitor's units in an unpaired row pass");
+    };
+    assert!(
+        words.contains(
+            "C1 is mirrored to C2 here and to nothing, as no symmetry statement makes that row \
+             another's image in capacitor_units('C1 CD C1', name='third'"
+        ),
+        "{words}"
     );
 }
 

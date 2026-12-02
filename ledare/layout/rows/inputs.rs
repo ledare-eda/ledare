@@ -17,7 +17,9 @@
 //!   Python's request sorted them.
 //! - [`check_pairs`] compares the rows' mirror images, which the rows'
 //!   crate gives (`mirroring::images`, `resistor_images`,
-//!   `instance_images`), with the
+//!   `instance_images`), and the capacitors of the rows that a frame's
+//!   symmetry statement makes each other's images (`DeclaredFrame.images`),
+//!   with the
 //!   schematic's symmetric and mirrored pairs (`circuit::symmetry`), in
 //!   rows/inputs.py's words, each problem of a row after its source.
 //!
@@ -32,7 +34,9 @@ use buffa::MessageField;
 use circuit::modules::Modules;
 use circuit::symmetry::{self, Choices, Map};
 use circuit::{Missing, intents};
-use circuit_rust_proto::ledare::{Module, Package, PdkResistor, device, match_group, module};
+use circuit_rust_proto::ledare::{
+    Module, Package, PdkCapacitor, PdkResistor, device, match_group, module,
+};
 use ledare_literals::quoted;
 use part_rust_proto::ledare::stick::Part;
 use pdk_rust_proto::ledare::Pdk;
@@ -214,6 +218,15 @@ type Undeclared = (Vec<Pair>, Vec<Pair>);
 /// `listed`.
 type Pictured = BTreeMap<String, (String, usize)>;
 
+/// The capacitors that the frames' symmetry statements picture, each with
+/// its image and the number of its first row, of `listed`
+/// ([`statement_images`]).
+type StatementPairs = Vec<(String, String, usize)>;
+
+/// Problems of rows, each the number of a row, of `listed`, and what is
+/// wrong after it.
+type RowProblems = Vec<(usize, String)>;
+
 /// Checks that rows with an axis mirror each of the symmetric and mirrored
 /// pairs of `module`, a schematic's module in `package`, that they draw,
 /// and put on the axis no device that is in one; and that the schematic
@@ -230,12 +243,17 @@ type Pictured = BTreeMap<String, (String, usize)>;
 /// placement refuses first, is none of them. They are numbered as the
 /// Python numbered them, the rows of transistors and taps first, then the
 /// passive rows and the rows of cells, in the frames' order; a problem of
-/// a row stands after its source and its code. Where no row has an axis,
-/// rows of transistors aren't checked, as a common centroid row is
+/// a row stands after its source and its code. Where no row has an axis of
+/// its own, rows of transistors aren't checked, as a common centroid row is
 /// symmetric another way; but a device or an instance that the schematic
 /// pairs, in a passive row or a row of cells without an axis, is refused
 /// whatever the other rows, as such a row names each once and so one
-/// without an axis mirrors no pair. A mirrored row of cells mirrors each
+/// without an axis mirrors no pair, unless it is a capacitor whose row a
+/// symmetry statement of its frame makes another's image
+/// ([`statement_images`]): those pictured so are held to the schematic's
+/// pairs as a mirrored row's are, and their plates to the circuit's
+/// symmetry ([`plates`]), but they switch on no check of the rows of
+/// transistors. A mirrored row of cells mirrors each
 /// instance to the one at its mirrored place, as a row of resistors does
 /// (decisions/rows.md, "A row's axis mirrors the schematic's pairs.").
 pub fn check_pairs(
@@ -269,10 +287,13 @@ pub fn check_pairs_among(
         .filter_map(|s| s.part.as_option())
         .map(|p| (p.name.as_str(), p))
         .collect();
-    let rows: Vec<Native> = declarations
+    let frames: Vec<&message::DeclaredFrame> = declarations
         .frames
         .iter()
         .filter(|frame| !frame.other)
+        .collect();
+    let rows: Vec<Native> = frames
+        .iter()
         .flat_map(|frame| frame.rows.iter().map(native_of))
         .collect();
     let cells: Vec<CellRow> = rows
@@ -371,6 +392,11 @@ pub fn check_pairs_among(
             }
         }
     }
+    // Whether a row with an axis of its own pictures a pair: rows of
+    // transistors are held to the schematic's pairs only then, and the
+    // pairs that a symmetry statement pictures don't switch them on
+    // (decisions/rows.md, "A row's axis mirrors the schematic's pairs.").
+    let axis = !pictured.is_empty();
     if pictured.is_empty() && passive.is_empty() {
         return Ok(());
     }
@@ -383,6 +409,20 @@ pub fn check_pairs_among(
             &format!("{}: {text}", row.code()),
         )
     };
+    // The capacitors of the rows that a frame's symmetry statement makes
+    // each other's images, each with its image and the number of its row.
+    let stated = match statement_images(&frames, &rows, &listed, cells.len()) {
+        Ok(stated) => stated,
+        Err(conflicts) => {
+            let words: Vec<String> = conflicts.iter().map(|(k, text)| at(*k, text)).collect();
+            return Err(Failure::Rows(words.join("; ")));
+        }
+    };
+    for (device, image, k) in &stated {
+        pictured
+            .entry(device.clone())
+            .or_insert((image.clone(), *k));
+    }
     let declared = symmetry::pairs(module)?;
     let mirrored_pairs = symmetry::mirrored(module)?;
     let kinds = [(&declared, "pairs"), (&mirrored_pairs, "mirrors")];
@@ -411,9 +451,7 @@ pub fn check_pairs_among(
     let mut drawn: BTreeMap<String, usize> = BTreeMap::new();
     for (k, row) in listed.iter().enumerate() {
         let names: Vec<String> = match row {
-            Native::Cell(CellRow::Transistors(t)) if !pictured.is_empty() => {
-                t.names().cloned().collect()
-            }
+            Native::Cell(CellRow::Transistors(t)) if axis => t.names().cloned().collect(),
             Native::Resistors(r) => r.names(),
             Native::Capacitors(c) => c.names.clone(),
             Native::CapacitorUnits(u) => u.names(),
@@ -459,7 +497,11 @@ pub fn check_pairs_among(
                     )
                 }
             } else if matches!(listed[k], Native::Capacitors(_)) {
-                "a row of a capacitor has no axis, so it mirrors no pair".to_string()
+                format!(
+                    "no symmetry statement makes their rows each other's images: a row of a \
+                     capacitor has no axis, so write a mirror_y or a half_turn of its frame \
+                     whose band order pairs its row with the row that draws {paired}"
+                )
             } else if matches!(listed[k], Native::Diodes(_)) {
                 "a row of a diode has no axis, so it mirrors no pair".to_string()
             } else {
@@ -491,6 +533,14 @@ pub fn check_pairs_among(
         &resistor_rows,
         &declared,
         &mirrored_pairs,
+    )?);
+    problems.extend(plates(
+        &modules,
+        module,
+        &stated,
+        &declared,
+        &mirrored_pairs,
+        &at,
     )?);
     if !problems.is_empty() {
         return Err(Failure::Rows(problems.join("; ")));
@@ -688,6 +738,267 @@ fn turned(
                     "{}: {a} and {b} are mirror images, but {a}'s {place} is on {net} and \
                      {b}'s on {other}, which isn't {net}'s mirror image, {}{fix}",
                     resistors_repr(row),
+                    images[net.as_str()]
+                ),
+            ));
+        }
+    }
+    Ok(problems)
+}
+
+/// What a place of a row of a capacitor or of capacitor units shows as its
+/// image under its frame's symmetry statements.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Seen {
+    /// A unit of this capacitor, at the mirrored place of the image row.
+    Capacitor(String),
+    /// An empty place, or none, at the mirrored place.
+    Empty,
+    /// Nothing: no statement makes the row another's image.
+    Unpaired,
+}
+
+impl Seen {
+    fn said(&self) -> String {
+        match self {
+            Seen::Capacitor(name) => name.clone(),
+            Seen::Empty => "an empty place".to_string(),
+            Seen::Unpaired => {
+                "nothing, as no symmetry statement makes that row another's image".to_string()
+            }
+        }
+    }
+}
+
+/// The places of a row of a capacitor, one, or of capacitor units, its
+/// pattern's, left to right; none of any other row.
+fn capacitor_places(row: &Native) -> Option<Vec<String>> {
+    match row {
+        Native::Capacitors(c) => Some(c.names.clone()),
+        Native::CapacitorUnits(u) => Some(u.places.clone()),
+        _ => None,
+    }
+}
+
+/// The capacitors that `frames`' symmetry statements picture
+/// (`DeclaredFrame.images`): of each two rows of a capacitor or of
+/// capacitor units that a statement makes each other's images, the
+/// capacitor at each place the image of the one at the same place of the
+/// image row across, or at the mirrored place where the pair is `across`,
+/// each row centred on the axis by its places (decisions/rows.md, "A row
+/// of capacitor units draws ..."); a capacitor whose units' images are its
+/// own is its own image. Each with its image and the number of the first
+/// row of it in `listed`, `rows` the frames' rows in turn, of which
+/// `cells` rows of transistors and taps stand first in `listed`. A pair of
+/// rows that isn't of a capacitor or of its units, or that names a row
+/// that its frame hasn't, which the placement refuses, pictures nothing.
+///
+/// Refused, each the number of a row and what is wrong after it, where a
+/// capacitor's units have units of more than one capacitor as their images
+/// across the rows that draw it: an empty place, a unit of another, or a
+/// row that no statement pairs.
+fn statement_images(
+    frames: &[&message::DeclaredFrame],
+    rows: &[Native],
+    listed: &[Native],
+    cells: usize,
+) -> Result<StatementPairs, RowProblems> {
+    // Each row's number in `listed`, by its number in `rows`: the rows of
+    // transistors and taps first, then the passive rows and the rows of
+    // cells.
+    let mut numbers: Vec<Option<usize>> = Vec::with_capacity(rows.len());
+    let (mut cell, mut other) = (0, 0);
+    for row in rows {
+        numbers.push(match row {
+            Native::Cell(_) => {
+                cell += 1;
+                Some(cell - 1)
+            }
+            Native::Other(_) => None,
+            _ => {
+                other += 1;
+                Some(cells + other - 1)
+            }
+        });
+    }
+    let mut pairs: Vec<(usize, usize, bool)> = Vec::new();
+    let mut start = 0;
+    for frame in frames {
+        for image in &frame.images {
+            let (a, b) = (image.a as usize, image.b as usize);
+            if a < frame.rows.len()
+                && b < frame.rows.len()
+                && let (Some(ka), Some(kb)) = (numbers[start + a], numbers[start + b])
+                && capacitor_places(&listed[ka]).is_some()
+                && capacitor_places(&listed[kb]).is_some()
+            {
+                pairs.push((ka, kb, image.across));
+            }
+        }
+        start += frame.rows.len();
+    }
+    if pairs.is_empty() {
+        return Ok(Vec::new());
+    }
+    // What each capacitor's units show as their images, each with its
+    // row's number, in the rows' order.
+    let mut seen: BTreeMap<String, Vec<(usize, Seen)>> = BTreeMap::new();
+    let mut paired: BTreeSet<usize> = BTreeSet::new();
+    for &(ka, kb, across) in &pairs {
+        paired.extend([ka, kb]);
+        let (upper, lower) = (
+            capacitor_places(&listed[ka]).unwrap_or_default(),
+            capacitor_places(&listed[kb]).unwrap_or_default(),
+        );
+        for (from, to, k) in [(&upper, &lower, ka), (&lower, &upper, kb)] {
+            let (n, m) = (from.len() as i64, to.len() as i64);
+            for (i, name) in from.iter().enumerate() {
+                if name == "-" {
+                    continue;
+                }
+                // Twice the place's distance from the axis, in places, and
+                // its image's.
+                let twice = 2 * i as i64 - (n - 1);
+                let image = if across { -twice } else { twice };
+                let j = image + (m - 1);
+                let found = if j.rem_euclid(2) == 0 {
+                    usize::try_from(j / 2).ok().and_then(|j| to.get(j))
+                } else {
+                    None
+                };
+                let shown = match found {
+                    Some(other) if other != "-" => Seen::Capacitor(other.clone()),
+                    _ => Seen::Empty,
+                };
+                seen.entry(name.clone()).or_default().push((k, shown));
+            }
+        }
+    }
+    // A row of a capacitor's units that no statement pairs shows nothing,
+    // which the capacitor's units in a paired row then differ from.
+    for (k, row) in listed.iter().enumerate() {
+        if paired.contains(&k) {
+            continue;
+        }
+        for name in capacitor_places(row).unwrap_or_default() {
+            if let Some(found) = seen.get_mut(&name) {
+                found.push((k, Seen::Unpaired));
+            }
+        }
+    }
+    let mut pictured: StatementPairs = Vec::new();
+    let mut conflicts: RowProblems = Vec::new();
+    for (name, found) in &mut seen {
+        found.sort();
+        let (k, first) = found[0].clone();
+        match found.iter().find(|(_, s)| *s != first) {
+            None => {
+                if let Seen::Capacitor(image) = first {
+                    pictured.push((name.clone(), image, k));
+                } else {
+                    conflicts.push((
+                        k,
+                        format!(
+                            "{name} is mirrored to {} by its frame's symmetry statement: every \
+                             unit of a capacitor has a unit of a capacitor as its image",
+                            first.said()
+                        ),
+                    ));
+                }
+            }
+            Some((other, second)) => {
+                let there = if *other == k {
+                    "here too".to_string()
+                } else {
+                    format!("in {}", listed[*other].code())
+                };
+                conflicts.push((
+                    k,
+                    format!(
+                        "{name} is mirrored to {} here and to {} {there}: every unit of a \
+                         capacitor has units of one capacitor as its images, in every row that \
+                         draws it",
+                        first.said(),
+                        second.said()
+                    ),
+                ));
+            }
+        }
+    }
+    if conflicts.is_empty() {
+        Ok(pictured)
+    } else {
+        Err(conflicts)
+    }
+}
+
+/// How the capacitors that a symmetry statement pictures as a pair that
+/// `module`, among `modules`, declares symmetric or mirrored, `stated`
+/// (each with its image and its row's number, of [`statement_images`]),
+/// stand against the circuit's symmetry: a capacitor's `a` is its top
+/// plate and its `b` its bottom plate as drawn, which no drawing swaps, so
+/// the mirror image of one's `a`'s net must be the other's `a`'s net, and
+/// of `b`'s its `b`'s, where they have one (`symmetry::partial`), as a
+/// mirrored row of resistors' ends are held ([`turned`]); a pair that the
+/// symmetry takes the other way round has no turn to suggest. None, if its
+/// pairs aren't a symmetry, which validation reports. Each problem after
+/// its row's source and its code, of `at`.
+fn plates(
+    modules: &Modules,
+    module: &Module,
+    stated: &[(String, String, usize)],
+    declared: &Map,
+    mirrored_pairs: &Map,
+    at: &dyn Fn(usize, &str) -> String,
+) -> Result<Vec<String>, Failure> {
+    let pairs: Vec<&(String, String, usize)> = stated
+        .iter()
+        .filter(|(a, b, _)| {
+            a < b && (declared.get(a) == Some(b) || mirrored_pairs.get(a) == Some(b))
+        })
+        .collect();
+    if pairs.is_empty() {
+        return Ok(Vec::new());
+    }
+    let images = match symmetry::partial(modules, &module.name) {
+        Ok(images) => images,
+        Err(symmetry::Failure::Symmetry(_)) => return Ok(Vec::new()),
+        Err(failure) => return Err(failure.into()),
+    };
+    let capacitors: BTreeMap<&str, &PdkCapacitor> = match &module.body {
+        Some(module::Body::Netlist(netlist)) => netlist
+            .devices
+            .iter()
+            .filter_map(|d| match &d.kind {
+                Some(device::Kind::PdkCapacitor(c)) => Some((d.name.as_str(), &**c)),
+                _ => None,
+            })
+            .collect(),
+        _ => BTreeMap::new(),
+    };
+    let capacitor = |name: &str| -> Result<&PdkCapacitor, Failure> {
+        capacitors
+            .get(name)
+            .copied()
+            .ok_or_else(|| Failure::Circuit(symmetry::Failure::Missing(Missing(quoted(name)))))
+    };
+    let mut problems = Vec::new();
+    for (a, b, k) in pairs {
+        let (here, there) = (capacitor(a)?, capacitor(b)?);
+        let wrong = [
+            ("top plate, a,", &here.a, &there.a),
+            ("bottom plate, b,", &here.b, &there.b),
+        ]
+        .into_iter()
+        .find(|(_, net, other)| images.get(*net).is_some_and(|image| image != *other));
+        if let Some((plate, net, other)) = wrong {
+            problems.push(at(
+                *k,
+                &format!(
+                    "{a} and {b} are mirror images, but {a}'s {plate} is on {net} and {b}'s on \
+                     {other}, which isn't {net}'s mirror image, {}: a capacitor's plates aren't \
+                     interchangeable, so a pair is drawn as mirror images only where the \
+                     circuit's symmetry takes one's top plate for the other's",
                     images[net.as_str()]
                 ),
             ));

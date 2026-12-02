@@ -7,7 +7,9 @@
 //! than the least among them; and among the rows, its bound and its
 //! spaces, the plates that it counts, the counts and turns that the rows
 //! taken together must keep, and a tap row beside passive rows alone, a
-//! substrate tie that spans them.
+//! substrate tie that spans them; and two rows of a capacitor or of its
+//! units that a symmetry statement makes each other's images, held to be
+//! mirror images as drawn (native.rs's `check_images`).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -16,7 +18,7 @@ use tech::LeastRows;
 
 use super::*;
 use crate::checking::Devices;
-use crate::declarations::{CapacitorUnits, Capacitors, CellRow, Taps};
+use crate::declarations::{CapacitorUnits, Capacitors, CellRow, RowImage, Taps};
 use crate::fixtures::tech;
 use crate::instances::Children;
 use crate::native::{self, Failure, Given, Native, Placement};
@@ -89,12 +91,32 @@ fn placed_grouped(
         &BTreeMap::new(),
         &BTreeMap::new(),
         fill_groups,
+        &[],
+    )
+}
+
+/// `rows` placed as [`placed`] places them, the two rows of each of
+/// `images` each other's images under a symmetry statement.
+fn placed_imaged(
+    pdk: &str,
+    rows: &[Native],
+    images: &[RowImage],
+) -> std::result::Result<Placement, Failure> {
+    placed_among(
+        pdk,
+        rows,
+        &BTreeMap::new(),
+        &BTreeMap::new(),
+        &BTreeMap::new(),
+        &[],
+        images,
     )
 }
 
 /// `rows` placed as [`placed`] places them, rows of cells placing
 /// `instances`, drawn as `cells`, of `modules`, the members of each of
-/// `fill_groups` of one `exclude_fill`.
+/// `fill_groups` of one `exclude_fill`, and the two rows of each of
+/// `images` each other's images under a symmetry statement.
 fn placed_among(
     pdk: &str,
     rows: &[Native],
@@ -102,6 +124,7 @@ fn placed_among(
     cells: &BTreeMap<String, cell_rust_proto::ledare::Library>,
     modules: &BTreeMap<String, circuit_rust_proto::ledare::Module>,
     fill_groups: &[Vec<String>],
+    images: &[RowImage],
 ) -> std::result::Result<Placement, Failure> {
     let tech = tech(pdk);
     let found = capacitors(&tech);
@@ -127,7 +150,7 @@ fn placed_among(
         rows: (0x0717, PLACED.fetch_add(1, Ordering::Relaxed)),
         fill_groups,
     };
-    native::place(&given, rows, &[], None, &[], &[])
+    native::place(&given, rows, &[], None, &[], &[], images)
 }
 
 /// The words of a placement's refusal.
@@ -635,7 +658,8 @@ fn a_tie_beside_rows_of_cells_spans_them_whatever_passive_row_stands_by() {
     for pdk in PDKS {
         let cells = libraries(pdk);
         let rail = |rows: &[Native]| -> (Rect, Rect) {
-            let found = placed_among(pdk, rows, &instances, &cells, &modules, &[]).expect("placed");
+            let found =
+                placed_among(pdk, rows, &instances, &cells, &modules, &[], &[]).expect("placed");
             let row = |name: &str| {
                 found
                     .rows
@@ -792,4 +816,168 @@ fn rows_of_units_across_a_tie_keep_their_rules_from_each_other() {
             assert_eq!(found.least, as_placed(found), "{pdk}");
         }
     }
+}
+
+/// A row of the capacitor `device` named `name`, its cuts on `contacts`,
+/// turned `turned` where it is a turn.
+fn whole(name: &str, device: &str, contacts: &str, turned: Option<i64>) -> Native {
+    Native::Capacitors(Capacitors {
+        names: vec![device.into()],
+        name: Value::from(name),
+        contacts: Value::from(contacts),
+        turned: turned
+            .map(|a| (device.to_string(), a))
+            .into_iter()
+            .collect(),
+        source: Some(format!("pair.stk:{}", name.len())),
+    })
+}
+
+/// Rows `a` and `b` of the two placed rows each other's images, across
+/// where `across`.
+fn image(a: usize, b: usize, across: bool) -> RowImage {
+    RowImage { a, b, across }
+}
+
+#[test]
+fn two_rows_of_a_capacitor_are_images_top_to_bottom_in_their_netted_shapes() {
+    for pdk in PDKS {
+        let rows = |lower: Native| {
+            vec![
+                whole("upper", "C1", "right", None),
+                tap("tie", "vss"),
+                lower,
+            ]
+        };
+        let mirror_y = [image(0, 2, false)];
+        let half_turn = [image(0, 2, true)];
+        // Under mirror_y one contacts side, or the other side turned a
+        // half, gf180mcuD's marker at y = 0 of both alike.
+        assert!(
+            placed_imaged(pdk, &rows(whole("lower", "C2", "right", None)), &mirror_y).is_ok(),
+            "{pdk}"
+        );
+        assert!(
+            placed_imaged(
+                pdk,
+                &rows(whole("lower", "C2", "left", Some(180))),
+                &mirror_y
+            )
+            .is_ok(),
+            "{pdk}"
+        );
+        // The other side alone, or a turn alone, isn't the image.
+        for lower in [
+            whole("lower", "C2", "left", None),
+            whole("lower", "C2", "right", Some(180)),
+        ] {
+            let words = refusal(placed_imaged(pdk, &rows(lower), &mirror_y));
+            assert!(
+                words.starts_with("pair.stk:5: capacitors('C1', name='upper', contacts='right')"),
+                "{words}"
+            );
+            assert!(
+                words.contains(
+                    "are each other's images under a symmetry statement of their frame, but not \
+                     as drawn"
+                ),
+                "{words}"
+            );
+            assert!(
+                words.contains("under mirror_y two rows of a capacitor"),
+                "{words}"
+            );
+        }
+        // Under a half turn about the axis it is the other way round.
+        assert!(
+            placed_imaged(pdk, &rows(whole("lower", "C2", "left", None)), &half_turn).is_ok(),
+            "{pdk}"
+        );
+        let words = refusal(placed_imaged(
+            pdk,
+            &rows(whole("lower", "C2", "right", None)),
+            &half_turn,
+        ));
+        assert!(
+            words.contains("turned top to bottom and across the axis"),
+            "{words}"
+        );
+        // Two rows with nothing between them, of capacitors of two
+        // multipliers.
+        let next = [
+            whole("upper", "C1", "right", None),
+            whole("lower", "C2", "right", None),
+        ];
+        assert!(
+            placed_imaged(pdk, &next, &[image(0, 1, false)]).is_ok(),
+            "{pdk}"
+        );
+    }
+}
+
+#[test]
+fn a_row_of_a_capacitor_is_its_own_image_top_to_bottom_but_not_across() {
+    for pdk in PDKS {
+        let rows = [whole("own", "CS", "right", None)];
+        assert!(
+            placed_imaged(pdk, &rows, &[image(0, 0, false)]).is_ok(),
+            "{pdk}"
+        );
+        let words = refusal(placed_imaged(pdk, &rows, &[image(0, 0, true)]));
+        assert!(
+            words.contains(
+                "capacitors('CS', name='own', contacts='right') is its own image under a \
+                 symmetry statement of their frame, but not as drawn"
+            ),
+            "{words}"
+        );
+    }
+}
+
+#[test]
+fn two_rows_of_capacitor_units_are_images_with_their_legs_on_opposite_sides() {
+    for pdk in PDKS {
+        let rows = |upper: &str, lower: &str, turned: &[(&str, i64)]| {
+            vec![
+                Native::CapacitorUnits(units("upper", "C1 C2", upper, &[])),
+                Native::CapacitorUnits(units("lower", "C2 C1", lower, turned)),
+            ]
+        };
+        for across in [false, true] {
+            let images = [image(0, 1, across)];
+            let found = placed_imaged(pdk, &rows("down", "up", &[]), &images);
+            assert!(found.is_ok(), "{pdk} {across}: {found:?}");
+            let words = refusal(placed_imaged(pdk, &rows("down", "down", &[]), &images));
+            assert!(words.contains("legs on opposite sides"), "{words}");
+        }
+        // Units of another size are no images.
+        let sized = vec![
+            Native::CapacitorUnits(units("upper", "C1 C1", "down", &[])),
+            Native::CapacitorUnits(units("lower", "CL CL", "up", &[])),
+        ];
+        let words = refusal(placed_imaged(pdk, &sized, &[image(0, 1, false)]));
+        assert!(words.contains("but not as drawn"), "{words}");
+    }
+}
+
+#[test]
+fn a_row_image_of_another_row_or_of_none_is_refused() {
+    let rows = [
+        whole("upper", "C1", "right", None),
+        tap("tie", "vss"),
+        whole("lower", "C2", "right", None),
+    ];
+    let words = refusal(placed_imaged("sky130A", &rows, &[image(0, 1, false)]));
+    assert!(
+        words.ends_with(
+            "place_rows's rows are made each other's images by a symmetry statement only where \
+             both are rows of a capacitor or of capacitor units"
+        ),
+        "{words}"
+    );
+    assert_eq!(
+        refusal(placed_imaged("sky130A", &rows, &[image(0, 3, false)])),
+        "place_rows: a symmetry statement makes its rows[0] and rows[3] each other's images, \
+         but it has 3 rows"
+    );
 }

@@ -883,6 +883,50 @@ placed = place_rows([
   shapes may abut the bound, and the proof requires disjointness from each top
   plate or enclosure of the whole plate.
 
+A row of a capacitor has no axis, so it pictures no pair of its own. A symmetric
+pair of capacitors, `symmetric("C1", "C2")`, is drawn as two rows of a capacitor
+that a top-to-bottom symmetry statement of their frame makes each other's
+images: a stick diagram's `mirror_y`, or its `half_turn` about the frame's axis,
+whose bands pair off in reverse order, so that the rows' order under the
+statement states the pair (see
+[stick_format.md, Symmetry](stick_format.md#symmetry)):
+
+```python
+frame(
+    rows = [
+        c1 := capacitors("C1", contacts = "right"),
+        tie := rail("vss"),
+        c2 := capacitors("C2", contacts = "right"),
+    ],
+    symmetry = [mirror_y(nets = schematic())],
+)
+```
+
+- The placement holds the two rows to be mirror images as drawn, comparing their
+  conductors and cuts by layer and box, the markers aside: the one's turned top
+  to bottom, and across the axis under a `half_turn`, are the other's. Under
+  `mirror_y` two rows of one `contacts` side are images (gf180mcuD's `mim_l_mk`
+  marker stands at the bottom of both, which isn't compared), and so are the
+  other side with one turned 180; under a `half_turn` the other side is. Rows
+  that aren't images are refused, after their sources, naming the layers on
+  which they differ.
+- `place_rows` then checks the pair as a mirrored row's: each capacitor the
+  image of the other, as the schematic pairs them, and their plates the
+  circuit's: a capacitor's `a` is its top plate and its `b` its bottom plate,
+  which no drawing swaps, so the image of one's `a`'s net must be the other's
+  `a`'s net, and likewise `b`'s. A pair that the circuit's symmetry takes top
+  plate for bottom plate is refused. A row that a statement pairs with itself,
+  the middle band of an odd number, shows its capacitor as its own image. A
+  paired capacitor whose row no statement pairs with its pair's row is refused,
+  saying what to write.
+- The rows of transistors without an axis beside the pair are checked as before:
+  a statement's pair doesn't make `place_rows` hold them to the schematic's
+  pairs, where no row has an axis of its own.
+- The statement holds the pair's wires as it holds any points: write them as
+  images, each strap or wire of one capacitor with its image at the other's, and
+  the gaps to a rail between them are kept alike.
+- A procedural layout states no such pair yet.
+
 A passive row needs no transistors. A frame of passive rows stands beside frames
 of transistors (see [Frames side by side](#frames-side-by-side)). A tap row on a
 ground port among passive rows alone is a substrate tie, centred on the axis and
@@ -1262,6 +1306,15 @@ placed = place_rows([first, second, compensation], align = "top")
   that a `clear` keeps clear, which are one frame's. The schematic's pairs are
   checked as `place_rows` checks them, each frame's rows mirrored about its own
   axis.
+- A symmetry statement speaks of its frame, so a pair that it pictures, two rows
+  of a capacitor among them, is its frame's image and no more: the rows' order
+  under that frame's statement is what states the pair, and two capacitors in
+  two frames are no pair. Nothing but the frames' alignment puts one frame's
+  axis at the height of another's: align them at the rails on their axes, as a
+  strap between the two rails does, to stand both axes at one height. The fill
+  is mirrored top to bottom in a layout of one frame alone, and the wires
+  between the frames are judged by the symmetry test alone, so write them as
+  images, each frame's half of a wire under its frame's statement.
 
 ### What the placed rows give
 

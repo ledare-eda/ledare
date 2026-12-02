@@ -51,7 +51,7 @@ use tech::{LeastRows, Tech};
 
 use crate::checking::{self, Devices, Problem};
 use crate::declarations::{
-    CapacitorUnits, Capacitors, CellRow, Diodes, Instances, Meet, Resistors, Taps,
+    CapacitorUnits, Capacitors, CellRow, Diodes, Instances, Meet, Resistors, RowImage, Taps,
     capacitor_units_repr, capacitors_repr, diodes_repr, instances_repr, located, meet_repr,
     one_diode, resistor_images, resistors_repr, unit_count, unit_turn,
 };
@@ -203,7 +203,10 @@ impl StatedGap {
 }
 
 /// A frame of `place_frames`, as `frame` writes it: its name, its rows
-/// from the top down and the gaps between them, as stated.
+/// from the top down and the gaps between them, as stated, and the pairs
+/// of its rows of a capacitor that a symmetry statement of it makes each
+/// other's images (declarations.proto's `DeclaredFrame.images`), which only
+/// a stick diagram writes.
 ///
 /// Mirrored: `ledare.layout.rows.native.Frame`.
 #[derive(Clone, Debug, PartialEq)]
@@ -211,6 +214,7 @@ pub struct Frame {
     pub name: String,
     pub rows: Vec<Native>,
     pub gaps: Vec<StatedGap>,
+    pub images: Vec<RowImage>,
 }
 
 /// What the placement reads beside the declarations: the PDK's rules and
@@ -1249,6 +1253,147 @@ fn check_mirrored(
     Ok(())
 }
 
+/// That each two of the frame's `rows` that a symmetry statement of it
+/// makes each other's images, `images` (declarations.proto's
+/// `DeclaredFrame.images`), are rows of a capacitor or of capacitor units
+/// and mirror images as drawn, of `drawings`, each passive row's drawing by
+/// its name in its own coordinates: the one's shapes that have a net, its
+/// conductors and cuts, turned top to bottom about the middle of their box,
+/// and across x about the axis, x = 0, where the pair is `across`, are the
+/// other's, by layer and box, each row's box taken where it stands top to
+/// bottom. The markers, which have no net, aren't compared, as gf180mcuD's
+/// `mim_l_mk` stands at y = 0 of every row of a capacitor's drawing, so
+/// that two rows of one `contacts` side are images under `mirror_y`
+/// (decisions/routing.md, "A row of a capacitor is drawn as
+/// `passives.capacitor` draws one, ..."); and the nets are the rows' pairs'
+/// check's (`rows_inputs::check_pairs_among`), as a mirrored row of
+/// resistors' are ([`check_mirrored`]). Refused after the upper row's
+/// source and its code, saying on which layers the two differ; a pair of
+/// rows that are no capacitor's, or that the frame hasn't, after `what`,
+/// the frame's call, as only a message written by hand holds one.
+fn check_images(
+    given: &Given<'_>,
+    rows: &[Native],
+    images: &[RowImage],
+    drawings: &[(String, Drawing)],
+    what: &str,
+) -> Placing<()> {
+    let capacitor = |row: &Native| matches!(row, Native::Capacitors(_) | Native::CapacitorUnits(_));
+    for image in images {
+        let (Some(a), Some(b)) = (rows.get(image.a), rows.get(image.b)) else {
+            return refused(format!(
+                "{what}: a symmetry statement makes its rows[{}] and rows[{}] each other's \
+                 images, but it has {} rows",
+                image.a,
+                image.b,
+                rows.len()
+            ));
+        };
+        let source = |row: &Native| row.source().map(str::to_string);
+        if !capacitor(a) || !capacitor(b) {
+            return refused(located(
+                &source(a),
+                &format!(
+                    "{} and {}: {what}'s rows are made each other's images by a symmetry \
+                     statement only where both are rows of a capacitor or of capacitor units",
+                    a.code(),
+                    b.code()
+                ),
+            ));
+        }
+        // A row's shapes that have a net, by layer and box, with the box
+        // of them all.
+        let netted = |row: &Native| -> Placing<(Vec<(String, Rect)>, Rect)> {
+            let name = row.name();
+            let drawing = drawings
+                .iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, d)| d)
+                .expect("a passive row's drawing");
+            let shapes: Vec<(String, Rect)> = drawing
+                .shapes
+                .iter()
+                .filter(|s| !s.net.is_empty())
+                .map(|s| (s.layer.clone(), s.rect))
+                .collect();
+            let bound = devices::bounding(shapes.iter().map(|(_, r)| *r))?;
+            Ok((shapes, bound))
+        };
+        let (upper, over) = netted(a)?;
+        let (lower, under) = netted(b)?;
+        let turned: BTreeSet<(String, Rect)> = upper
+            .iter()
+            .map(|(layer, r)| {
+                let (y0, y1) = (over.y1 - r.y1, over.y1 - r.y0);
+                let (x0, x1) = if image.across {
+                    (-r.x1, -r.x0)
+                } else {
+                    (r.x0, r.x1)
+                };
+                Ok((layer.clone(), Rect::checked(x0, y0, x1, y1)?))
+            })
+            .collect::<std::result::Result<_, geometry::Empty>>()?;
+        let drawn: BTreeSet<(String, Rect)> = lower
+            .iter()
+            .map(|(layer, r)| {
+                Ok((
+                    layer.clone(),
+                    Rect::checked(r.x0, r.y0 - under.y0, r.x1, r.y1 - under.y0)?,
+                ))
+            })
+            .collect::<std::result::Result<_, geometry::Empty>>()?;
+        if turned == drawn {
+            continue;
+        }
+        let differing: BTreeSet<&str> = turned
+            .symmetric_difference(&drawn)
+            .map(|(layer, _)| layer.as_str())
+            .collect();
+        let how = if image.across {
+            "turned top to bottom and across the axis"
+        } else {
+            "turned top to bottom"
+        };
+        let hint = match (a, b) {
+            (Native::Capacitors(_), Native::Capacitors(_)) => {
+                "; under mirror_y two rows of a capacitor are images where they state one \
+                 contacts side, or the other side with one turned 180, and under a half_turn \
+                 where they state the other side"
+            }
+            (Native::CapacitorUnits(_), Native::CapacitorUnits(_)) => {
+                "; two rows of capacitor units are images with their legs on opposite sides, \
+                 their places, sizes and turns alike, mirrored across the axis under a \
+                 half_turn"
+            }
+            _ => "",
+        };
+        let same = image.a == image.b;
+        let (subject, other) = if same {
+            (
+                format!("{} is its own image", a.code()),
+                "its own".to_string(),
+            )
+        } else {
+            (
+                format!("{} and {} are each other's images", a.code(), b.code()),
+                format!("{}'s", b.name()),
+            )
+        };
+        return refused(located(
+            &source(a),
+            &format!(
+                "{subject} under a symmetry statement of their frame, but not as drawn on {}'s \
+                 {} nm grid: {}'s conductors and cuts {how} aren't {other} on {}{hint}",
+                given.tech.name(),
+                given.tech.grid(),
+                a.name(),
+                differing.into_iter().collect::<Vec<_>>().join(", ")
+            ),
+        ));
+    }
+    Ok(())
+}
+
 /// A row's capacitor as `passives.capacitor` draws one, turned where the row
 /// turns it, counterclockwise about its origin, the side of its bottom
 /// plate's cuts with it, its top plates' bottom then at y = 0 as they are
@@ -2273,8 +2418,9 @@ fn dummies_of(given: &Given<'_>, row: &mos::Row, plan: Option<&MosRow>) -> Vec<M
 /// The rows of one frame placed (native.py's `place`), as `place_rows`
 /// places them: `gaps` between them, or where a lowering places them
 /// again, the gaps that it found, `stated` the gaps as the layout stated
-/// them; its rows of cells' `meets` (declarations.proto's `Meet`), which
-/// only a stick diagram states.
+/// them; its rows of cells' `meets` (declarations.proto's `Meet`) and the
+/// rows that its symmetry statements make each other's images, `images`
+/// (`DeclaredFrame.images`), which only a stick diagram states.
 pub fn place(
     given: &Given<'_>,
     rows: &[Native],
@@ -2282,6 +2428,7 @@ pub fn place(
     stated: Option<&[StatedGap]>,
     rail_widths: &[(String, Value)],
     meets: &[Meet],
+    images: &[RowImage],
 ) -> Placing<Placement> {
     owned(place_frame(
         given,
@@ -2290,6 +2437,7 @@ pub fn place(
         stated,
         rail_widths,
         meets,
+        images,
         "place_rows",
         "",
         0,
@@ -2333,7 +2481,9 @@ pub(crate) fn wrong_frame_gap(left: &str, right: &str, gap: &StatedGap) -> Strin
 }
 
 /// Validate and place one frame's rows (native.py's `_place`), with the
-/// meets between its rows of cells.
+/// meets between its rows of cells, and its rows that its symmetry
+/// statements make each other's images held to be mirror images as drawn
+/// ([`check_images`]).
 #[allow(clippy::too_many_arguments)]
 fn place_frame(
     given: &Given<'_>,
@@ -2342,6 +2492,7 @@ fn place_frame(
     stated: Option<&[StatedGap]>,
     rail_widths: &[(String, Value)],
     meets: &[Meet],
+    images: &[RowImage],
     what: &str,
     frame: &str,
     index: usize,
@@ -2604,6 +2755,7 @@ fn place_frame(
         drawings.push((r.name(), drawing));
     }
     units_counted(given, &unit_rows, what)?;
+    check_images(given, rows, images, &drawings, what)?;
     let mut planned: Vec<planning::Row> = Vec::new();
     let mut built_cells: Vec<mos::Row> = Vec::new();
     let mut plans: Vec<(String, MosRow)> = Vec::new();
@@ -3756,6 +3908,7 @@ fn frames_placed(
                     Some(&defaulted),
                     &own,
                     &[],
+                    &f.images,
                     &format!("frame {}", quoted(&f.name)),
                     &f.name,
                     k,
@@ -3768,6 +3921,7 @@ fn frames_placed(
                 None,
                 &own,
                 &[],
+                &f.images,
                 &format!("frame {}", quoted(&f.name)),
                 &f.name,
                 k,

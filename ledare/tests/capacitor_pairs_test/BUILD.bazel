@@ -1,0 +1,144 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+)
+
+_PDKS = ("gf180mcuD", "sky130A")
+
+_PARAMETERS = {pdk: "parameters/%s.txtpb" % pdk for pdk in _PDKS}
+
+proto_library(
+    name = "pairs_proto",
+    srcs = ["pairs.proto"],
+)
+
+py_proto_library(
+    name = "pairs_py_pb2",
+    # For ledare's proto_names_test, which holds every Ledare proto in
+    # one descriptor pool.
+    visibility = ["//ledare:__pkg__"],
+    deps = [":pairs_proto"],
+)
+
+ledare_exceptions(
+    name = "pairs_shared_exceptions",
+    src = "pairs_exceptions.txtpb",
+    targets = [
+        ":beside",
+        ":beside_untied",
+        ":one_frame",
+    ],
+)
+
+# The pair of capacitors in a frame of its own beside the pair of
+# transistors (beside.stk), each frame under its own `mirror_y`: the
+# capacitors' rows, C1 over a substrate tie over C2, pictured as each
+# other's images by their frame's statement, through DRC, LVS and the
+# symmetry test on sky130A. On gf180mcuD, `finish` refuses it, as the two
+# bottom plates' fill exclusions stand across the tie under their space,
+# 20 um, which only one `exclude_fill` over both rows would merge, and
+# Stick's takes no passive row yet (proposals/capacitor_pairs.md, step 1a;
+# refusals_test.py).
+ledare_block(
+    name = "beside",
+    exceptions = ":pairs_shared_exceptions",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout = "beside.stk",
+    layout_golden = "beside_layout_golden.txtpb",
+    parameters_files = {"sky130A": _PARAMETERS["sky130A"]},
+    parameters_message = "ledare.tests.capacitor_pairs_test.PairsParameters",
+    schematic = "pairs.schi.star",
+    deps = [":pairs_py_pb2"],
+)
+
+# The same without the tie (beside_untied.stk): C1 directly over C2, which
+# the rows keep the fill exclusions' space apart on gf180mcuD, the frames
+# aligned at their tops, through DRC, LVS and the symmetry test on
+# gf180mcuD. On sky130A, which states no fill exclusion over a capacitor
+# and draws `beside`, the lowering proves no separation between its strap
+# across the capacitors' frame and their plates.
+ledare_block(
+    name = "beside_untied",
+    exceptions = ":pairs_shared_exceptions",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout = "beside_untied.stk",
+    layout_golden = "beside_untied_layout_golden.txtpb",
+    parameters_files = {"gf180mcuD": _PARAMETERS["gf180mcuD"]},
+    parameters_message = "ledare.tests.capacitor_pairs_test.PairsParameters",
+    schematic = "pairs.schi.star",
+    deps = [":pairs_py_pb2"],
+)
+
+# The pairs in one frame under one `mirror_y` (one_frame.stk): C1 over M1
+# over a substrate tie over M2 over C2, the transistors' rows without an
+# axis beside the pictured pair, through DRC, LVS and the symmetry test on
+# both PDKs; on gf180mcuD with each capacitor a stated gap from its rail,
+# which keeps the two bottom plates' fill exclusions their space apart.
+ledare_block(
+    name = "one_frame",
+    exceptions = ":pairs_shared_exceptions",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout = "one_frame.stk",
+    layout_golden = "one_frame_layout_golden.txtpb",
+    parameters_files = _PARAMETERS,
+    parameters_message = "ledare.tests.capacitor_pairs_test.PairsParameters",
+    schematic = "pairs.schi.star",
+    deps = [":pairs_py_pb2"],
+)
+
+# The diagrams that the rows' placement refuses, drawn in the test's
+# process (refusals_test.py): unpaired.stk, whose statement's band order
+# pairs no two rows of a capacitor, and beside.stk with C2's row on the
+# other contacts side; and those that `finish` refuses on gf180mcuD for the
+# capacitors' fill exclusions, beside.stk and one_frame.stk without its
+# stated gaps. Medium: the latter two draw whole, their lowering included.
+py_test(
+    name = "refusals_test",
+    size = "medium",
+    srcs = ["refusals_test.py"],
+    args = [
+        "--diagram=$(rlocationpath beside.stk)",
+        "--unpaired=$(rlocationpath unpaired.stk)",
+        "--one-frame=$(rlocationpath one_frame.stk)",
+        "--descriptors=$(rlocationpath :beside_parameters_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "--draw=$(rlocationpath //ledare/layout/draw:draw_for_tests)",
+    ],
+    data = [
+        "beside.stk",
+        "one_frame.stk",
+        "unpaired.stk",
+        ":beside_parameters_descriptors",
+        "//ledare/layout/draw:draw_for_tests",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":beside_description",
+        ":pairs_py_pb2",
+        "//ledare:block",
+        "//ledare/layout:errors",
+        "//ledare/layout/drawers:diagram_drawer",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:sky130A_descriptor",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+license_check(name = "license_query")

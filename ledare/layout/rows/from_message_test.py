@@ -12,7 +12,8 @@ held to the exact wording captured from `Layout.place_declarations` at commit
 ac2eeca8e3108627325f2beb7ed7a72685483421, and each placed message is held byte
 for byte to the `PlaceRequest` and `Rows` of native placement (`native.request`
 and `native.placed`). `PythonDecoderTest` holds `from_message.declared` directly
-on `capacitor_units`, `diodes`, `instances`, `meets`, and `fill_groups`."""
+on `capacitor_units`, `diodes`, `instances`, `meets`, `fill_groups`, and the
+frames' row images, which `native.declared` writes back."""
 
 from __future__ import annotations
 
@@ -350,6 +351,45 @@ class PythonDecoderTest(unittest.TestCase):
         message.fill_groups[0].instances.append("XC")
         self.assertEqual(found.meets, meets)
         self.assertEqual(found.fill_groups, (group,))
+
+    def test_row_images_are_copied_from_their_frames_and_written_back(self) -> None:
+        def capacitors(frame: d.DeclaredFrame, name: str) -> None:
+            row = frame.rows.add().capacitors
+            row.names.append(name)
+            row.name.str = name.lower()
+            row.contacts.str = "right"
+
+        image = d.RowImage(a=0, b=1)
+        across = d.RowImage(a=0, b=1, across=True)
+        # One frame of no name, place_rows's: its images are the rows'.
+        message = d.Declarations()
+        frame = message.frames.add()
+        capacitors(frame, "C1")
+        capacitors(frame, "C2")
+        frame.images.append(image)
+        found = from_message.declared(message)
+        self.assertEqual(found.images, (image,))
+        assert found.rows is not None
+        written = native.declared(rows=found.rows, images=found.images)
+        self.assertEqual(written.declarations.frames[0].images, [image])
+        # Frames side by side: each frame's are its own.
+        message = d.Declarations()
+        message.align.str = "top"
+        for name, images in (("caps", (across,)), ("other", ())):
+            frame = message.frames.add(name=name)
+            capacitors(frame, f"C{name}")
+            capacitors(frame, f"D{name}")
+            frame.images.extend(images)
+        found = from_message.declared(message)
+        assert found.frames is not None
+        self.assertEqual([f.images for f in found.frames], [(across,), ()])
+        written = native.declared(frames=found.frames, align="top")
+        self.assertEqual(
+            [list(f.images) for f in written.declarations.frames], [[across], []]
+        )
+        # Copies: what changes the message after changes none.
+        message.frames[0].images[0].b = 0
+        self.assertEqual(found.frames[0].images, (across,))
 
 
 if __name__ == "__main__":

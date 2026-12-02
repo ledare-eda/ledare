@@ -69,28 +69,77 @@ either way, their parasitics are then checked, as far as the circuit allows.
 Without the check, a symmetric circuit drawn with an axis but without pairs in
 its schematic passed its symmetry test without comparing anything, and so did
 the OTA, whose pairs it couldn't declare. Rows of transistors without an axis
-aren't checked where no row has one: a common centroid row (`M1 M2 M2 M1`) is
-symmetric another way. But nothing then makes their wiring mirror images: the
-preamplifier's input pair, drawn by the rows engine as a common-centroid quad
-without an axis (`M1 M2 M2 M1` over `M2 M1 M1 M2`), had 18 parasitics that
-differed from their mirror images' on GF180MCU, resistances by up to 22 % and
-capacitances by up to a factor of 2.9; drawn as a cross-coupled quad with an
-axis (`M1 M2 | M1 M2` over `M2 M1 | M2 M1`), it is common-centroid and mirror
-symmetric, and passed the symmetry test. A device that the schematic pairs, in a
-passive row without an axis, as a row of a capacitor always is, is refused
-whatever the other rows: a passive row names each device once, so one without an
-axis mirrors no pair, and whether a device is refused doesn't depend on rows
-that don't draw it. A row of cells is checked as a row of resistors: an instance
-that the schematic pairs stands in a row with an axis, its image the other of
-its pair, and is refused in one without, whatever the other rows; instances that
-a row mirrors and the schematic doesn't pair are to be declared, as transistors
-are (routing.md, "A mirrored row of cells' halves are mirror images about the
-axis, ..."). *Rejected:* filling in a row's right half from the pairs (a row is
-a drawing of the layout, to be read); allowing undeclared mirroring where it is
-no symmetry, as the first version did (nothing was compared for such rows);
-refusing a device in a passive row only where another row has an axis, as the
-check first did (commit edfb989bf's `capacitor_terminals_test` added a mirrored
-row of transistors to see the refusal).
+aren't checked where no row has an axis of its own (a row of transistors, of
+resistors or of cells with a `|`, or a subcell with an axis): a common centroid
+row (`M1 M2 M2 M1`) is symmetric another way, and a pair that a symmetry
+statement pictures (below) doesn't switch the check on, as a block mirrored
+about a horizontal axis draws each half's transistors in rows without an axis.
+But nothing then makes their wiring mirror images: the preamplifier's input
+pair, drawn by the rows engine as a common-centroid quad without an axis
+(`M1 M2 M2 M1` over `M2 M1 M1 M2`), had 18 parasitics that differed from their
+mirror images' on GF180MCU, resistances by up to 22 % and capacitances by up to
+a factor of 2.9; drawn as a cross-coupled quad with an axis (`M1 M2 | M1 M2`
+over `M2 M1 | M2 M1`), it is common-centroid and mirror symmetric, and passed
+the symmetry test. A device that the schematic pairs, in a passive row without
+an axis, is refused whatever the other rows: a passive row names each device
+once, so one without an axis mirrors no pair, and whether a device is refused
+doesn't depend on rows that don't draw it. A capacitor is the exception, which a
+row of a capacitor can't mirror about an axis of its own: two rows of a
+capacitor that a top-to-bottom symmetry statement of their frame makes each
+other's images, Stick's `mirror_y`, or its `half_turn` about the frame's axis,
+picture their capacitors as a pair, the one the other's image, which the
+declarations carry (`DeclaredFrame.images`, by the rows' places in the frame,
+which `stick_declarations` writes from the front end's judgement of the
+statement's lines, routing.md, "Everything in a stick diagram is written out,
+..."), and which the placement holds to be mirror images as drawn (routing.md,
+"A row of a capacitor is drawn as `passives.capacitor` draws one, ..."). A row
+that a statement pairs with itself, the middle band of an odd number, shows its
+capacitor as its own image, refused where the schematic pairs it, as a device on
+a row's axis is. Two rows of capacitor units so paired picture the capacitor at
+each place as the image of the one at the same place of the image row, or at the
+mirrored place under a `half_turn`, each row centred on the axis by its places:
+every unit of a capacitor has units of one capacitor as its images, in every row
+that draws it, or the rows are refused, naming the two, and a capacitor whose
+units' images are its own is its own image (a script can't state row images yet,
+so only declarations written by hand reach this; proposals/capacitor_pairs.md,
+step 2). The pairs so pictured are held to the schematic's as a mirrored row's
+are: a pictured pair that the schematic doesn't declare is to be declared, and a
+capacitor pictured as another's image than the schematic's is refused. And their
+plates are held to the circuit's symmetry: a capacitor's `a` is its top plate
+and its `b` its bottom plate as drawn, which no drawing swaps, where the
+circuit's symmetry takes a capacitor's ends either way round, so the mirror
+image of one's `a`'s net is the other's `a`'s net, and of `b`'s its `b`'s
+(`symmetry::partial`, as a mirrored row of resistors' ends are held, "A mirrored
+row of resistors turns each pair by its nets", routing.md), and a pair that the
+symmetry takes the other way round is refused, with no turn to suggest. A paired
+capacitor in a row of its own that nothing pictures is refused with what to
+write: a `mirror_y` or a `half_turn` of its frame whose band order pairs its row
+with the row that draws its pair. A row of cells is checked as a row of
+resistors: an instance that the schematic pairs stands in a row with an axis,
+its image the other of its pair, and is refused in one without, whatever the
+other rows; instances that a row mirrors and the schematic doesn't pair are to
+be declared, as transistors are (routing.md, "A mirrored row of cells' halves
+are mirror images about the axis, ..."). *Rejected:* filling in a row's right
+half from the pairs (a row is a drawing of the layout, to be read); allowing
+undeclared mirroring where it is no symmetry, as the first version did (nothing
+was compared for such rows); refusing a device in a passive row only where
+another row has an axis, as the check first did (commit edfb989bf's
+`capacitor_terminals_test` added a mirrored row of transistors to see the
+refusal): the condition for a pair of capacitors is a statement over both rows,
+not another row's axis; accepting two alike rows of a capacitor without a
+statement (they would be images about their own midline, which nothing ties to
+the frame's other pairs' axis); adding the pairs that a statement pictures to
+the rows' pictured pairs and no more (it switches on the check of the rows of
+transistors without an axis, every frame's, and refuses a block mirrored about a
+horizontal axis, "M1 is in no row with an axis"); the same statement picturing
+rows of transistors (it would close the allowance that the 18 parasitics above
+cost, and change what every existing block under a `mirror_y` is held to);
+`capacitors("C1 | C2")`, a row of a capacitor with an axis (it reopens two
+rejections, several capacitors in a row, routing.md, and several names in a row
+of a capacitor's pattern, "A row of capacitor units draws ...", and a
+capacitor's drawing isn't its own image across x, its cuts on one side, so its
+right half would be drawn mirrored, which no row is;
+proposals/capacitor_pairs.md, "Not chosen").
 
 **The rows' pairs are completed into a symmetry.** The rows draw the
 transistors, and the resistors of their passive rows, so a symmetry often needs

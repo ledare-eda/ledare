@@ -321,6 +321,20 @@ pub struct Meet {
     pub source: Source,
 }
 
+/// Two rows of a frame that a symmetry statement makes each other's images
+/// top to bottom (declarations.proto's `RowImage`, Stick's `mirror_y`,
+/// and its `half_turn` about the frame's axis), by their places among the
+/// frame's rows, `a` the upper; one place twice for a row that is its own
+/// image. Only a stick diagram writes one, of rows of a capacitor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct RowImage {
+    pub a: usize,
+    pub b: usize,
+    /// Mirrored across x about the frame's axis as well, as a
+    /// `half_turn` turns it.
+    pub across: bool,
+}
+
 /// A set of a meet's pins as the diagram writes it:
 /// `contact_set(left(arrays), "topp")`.
 fn pins_repr(pins: &Pins) -> String {
