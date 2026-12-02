@@ -2855,10 +2855,16 @@ in the order of the runs times the log of its columns, and its sweep's work is
 of the order of its edges and of the runs that each y's changes meet, each times
 the log of its edges; a shape's own winding may change sign, where its tree can
 descend to each of its columns, so its own sweep's work is of the order of its
-edges squared at most, of 199 vertices. A y at which many runs change, as where
-two banks of wires meet, costs those runs once. On an optimized build, each
-shape's region and the union together took: two banks of 32,000 wires half a
-pitch apart that meet at one row, 48 ms; 2,000 wires of staggered starts, 0.8
+edges squared at most, each times the log of its edges, of 199 vertices, as
+where two combs cross and each tooth of one closes the other's runs and each gap
+opens them again. Each shape's own region is kept as its rectangles until the
+union, so what the sweep holds is of the order of those rectangles and of the
+union's: a shape that crosses itself can give of the order of its edges squared,
+552 of two crossed combs of 193 vertices, and metal crossed many ways gives a
+rectangle for each piece between its crossings. A y at which many runs change,
+as where two banks of wires meet, costs those runs once. On an optimized build,
+each shape's region and the union together took: two banks of 32,000 wires half
+a pitch apart that meet at one row, 48 ms; 2,000 wires of staggered starts, 0.8
 ms; 2,000 combs of 194 vertices with a staircase side, 58 ms; 20,000 of them
 apart, 1.34 million rectangles, 583 ms with the process's peak at 205 MiB, the
 shapes as given among it; 20,000 over each other, 585 ms at 295 MiB; the
@@ -2867,10 +2873,17 @@ review's 19,999 combs of 198 vertices with a rectangle across them, one cluster,
 10,000 columns each wound both ways twice with 10,000 strips across, which had
 made the tree descend to every column while every shape's winding was summed, 11
 ms; and 20,000 staircases of 199 vertices over each other, 464 ms
-(layout/fill/region_rects_tests.rs's `bench_region_rects`). The generators read
-the rectangles as the region that they cover, as KLayout's regions and Magic's
-tile planes merge what touches on a layer: a parent's U of `m3` over a block
-gives the fill that the U drawn in the block as one polygon gives, on both PDKs
+(layout/fill/region_rects_tests.rs's `bench_region_rects`). The review measured
+two that go past those figures: 12,000 shapes of two crossed combs each, under a
+rectangle across them all, peaked at 963 MiB, and 10,000 columns across 2,000
+strips, whose union holds a rectangle for each piece between them, at 616 MiB.
+No layout that Ledare draws holds a shape that crosses itself, and no parent
+draws millions of crossings over one block; a fill action past its memory fails
+and writes no fill. *Rejected:* passing each shape's region into the union
+without keeping it, which only such inputs would need. The generators read the
+rectangles as the region that they cover, as KLayout's regions and Magic's tile
+planes merge what touches on a layer: a parent's U of `m3` over a block gives
+the fill that the U drawn in the block as one polygon gives, on both PDKs
 (ledare/layout/fill/fill_generators_test.rs). A pruning run takes the same input
 as the block's own run, its blocks' fill and marks in it, with the shapes beside
 it, and the generator runs once for each block and each distinct view of the

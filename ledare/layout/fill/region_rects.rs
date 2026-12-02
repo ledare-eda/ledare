@@ -118,17 +118,12 @@ impl Shapes {
             });
         let around = Rect::around(points);
         if !rectilinear {
-            let start = self.edges.len();
-            let cut = Rect {
+            self.add_rect(Rect {
                 x0: around.x0.max(bx0),
                 y0: around.y0.max(by0),
                 x1: around.x1.min(bx1),
                 y1: around.y1.min(by1),
-            };
-            if cut.x0 < cut.x1 && cut.y0 < cut.y1 {
-                rect_edges(cut, &mut self.edges);
-                self.polygons.push((cut.x0, cut.x1, start));
-            }
+            });
             return;
         }
         self.own.clear();
