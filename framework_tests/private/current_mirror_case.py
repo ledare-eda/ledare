@@ -8,7 +8,7 @@ The block's own layout, drawn from its diagram
 (blocks/current_mirror/current_mirror.stk), and a variant of the diagram
 that the block doesn't draw: its output collected on m3 rather than m2,
 the diagram changed in memory, over the block's schematic and placement,
-at the block's parameters (`params`), from its parameters library. Each is
+at the block's parameters (`params`), from its description. Each is
 drawn in the test's process as a tool draws the block
 (ledare/layout/drawers/diagram_drawer.py, `DiagramLayout`), from the files that the
 test's arguments give (`Files.parse`).
@@ -25,9 +25,8 @@ from typing import Literal
 
 from python.runfiles import runfiles
 
-from blocks.current_mirror import current_mirror_parameters
-from blocks.current_mirror.current_mirror import current_mirror
 from blocks.current_mirror.current_mirror_pb2 import CurrentMirrorParameters
+from ledare import block as block_lib
 from ledare.layout import golden_pb2
 from ledare.layout.cell import Cell
 from ledare.layout.drawers import diagram_drawer
@@ -35,6 +34,9 @@ from ledare.layout.routing.lowering.rows import Rows
 from ledare.layout.stick import diagram
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block
+
+CURRENT_MIRROR = block_lib.load("//blocks/current_mirror:current_mirror")
+current_mirror = CURRENT_MIRROR.generator
 
 BLOCK = "//blocks/current_mirror:current_mirror"
 
@@ -48,12 +50,12 @@ LAYERS: tuple[Literal["m2", "m3"], ...] = ("m2", "m3")
 
 
 # The block's processes.
-PROCESSES = current_mirror_parameters.PROCESSES
+PROCESSES = CURRENT_MIRROR.processes
 
 
 def params(pdk: str) -> CurrentMirrorParameters:
     """The block's parameters on `pdk`, one of PROCESSES."""
-    return current_mirror_parameters.parameters(pdk)
+    return CURRENT_MIRROR.parameters(pdk, CurrentMirrorParameters)
 
 
 def _runfile(rlocation: str) -> Path:

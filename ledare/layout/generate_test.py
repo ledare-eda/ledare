@@ -22,6 +22,7 @@ from pathlib import Path
 
 from google.protobuf.message import Message
 
+from ledare import block as block_lib
 from ledare import units
 from ledare.circuit import circuit_pb2
 from ledare.layout import block_golden, cell_pb2, dummies, golden_pb2, turned
@@ -36,8 +37,10 @@ from ledare.tests.chain_fixture.chain_fixture_pb2 import (
     ChainParameters,
     StageParameters,
 )
-from ledare.tests.stick_block_test import matched_built, matched_parameters
+from ledare.tests.stick_block_test import matched_built
 from ledare.tests.stick_block_test.drawn_pb2 import DrawnParameters
+
+MATCHED = block_lib.load("//ledare/tests/stick_block_test:matched")
 
 
 def _library(path: Path) -> cell_pb2.Library:
@@ -145,7 +148,7 @@ class GenerateTest(unittest.TestCase):
         for pdk_name in testing.PDKS:
             pdk = pdk_lib.load(pdk_name)
             with self.subTest(pdk=pdk_name, layout="matched"):
-                p = matched_parameters.parameters(pdk_name)
+                p = MATCHED.parameters(pdk_name, DrawnParameters)
                 other = DrawnParameters()
                 other.CopyFrom(p)
                 other.w.CopyFrom(units.um(3))

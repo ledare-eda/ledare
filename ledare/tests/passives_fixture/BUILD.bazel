@@ -287,7 +287,7 @@ py_library(
     deps = [
         ":passives_fixture_py_pb2",
         ":two_diodes",
-        ":two_diodes_parameters",
+        ":two_diodes_description",
         "@rules_python//python/runfiles",
     ],
 )
@@ -345,6 +345,7 @@ _CHECK_SCRIPTS = [
         deps = [
             ":testing",
             ":two_diodes",
+            ":two_diodes_description",
             "//ledare:parameters_py_pb2",
             "//ledare:units",
             "//ledare:units_py_pb2",

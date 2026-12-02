@@ -46,7 +46,7 @@ variant's is its own, e.g. "//blocks/buffer:inverter_x3".""",
         "children": """Dict from a field of the block's parameters to
 the child that fills it in, for a parent (`ledare_block`'s `children`): a
 struct of the child's `info`, its own LedareBlockInfo, whole, from which
-each rule reads what it needs (its `block`, `generator` and
+each rule reads what it needs (its `block`, its `generator` file and its
 `parameters_files`, from which the children test and a variant's
 parameters are built; its use, `spec`, `requirements_files`, `layout` and
 `electromigration_opt_out`, which the children test reads (`cooler`); its
@@ -103,10 +103,28 @@ process without overrides has no key; a variant's are its own.""",
 extracted binary `CheckExceptions` File (`name_exceptions_extract`), for a target
 with an `exceptions` file; empty otherwise. None of its files reach the
 runfiles of what depends on the block.""",
-        "generator": """The schematic generator, "module:function", with
-the module's dotted path from the workspace's root: the generator of the
-module that the build writes from the block's schematic file,
-"blocks.cdac.cdac:cdac" or "blocks.inverter.inverter:inverter" (`script`).""",
+        "generator": """The File of the block's generator file,
+`name_generator.binpb` (`name_library_generator.binpb` for a block that
+isn't finished), a binary `ledare.SchematicGenerator` (ledare/block.proto)
+that the block's rule writes from its schematic file (`script`), a flat
+table of its generator's record and its children's, at any depth: what
+the framework's programs that build the
+block's schematic take by its path (`--generator`, a child's in `--child`
+and another block's in `--other`), each action declaring the files that it
+names as inputs, and the drawers through a layout's reference
+(ledare/block.py, `load_generator`). A variant's is its block's.""",
+        "generator_identity": """The File of what the block's generator is
+one of, `name_generator_identity.binpb` beside its generator file, a binary
+`ledare.GeneratorIdentity` (ledare/block.proto) that the block's rule writes
+from the generator file (`generator_identity_action` in
+ledare/schematic/procedural/script.bzl): its table with each record's
+identity alone, the package of the block whose rule wrote it, its schematic
+file, its parameters message's full name and its children, which
+ledare/block.py makes one object of. Two blocks of one package on one
+file, of one message and children, have one in one set of bytes, though
+their generator files differ; the pool's readings compare children by its
+bytes, an input of theirs that no edit of a schematic's text changes. A
+variant's is its block's.""",
         "guideline_files": """Dict from process to the extracted binary
 `GuidelineDeclines` File (`name_exceptions_extract`), for a target with an
 `exceptions` file; empty otherwise. None of its files reach the runfiles

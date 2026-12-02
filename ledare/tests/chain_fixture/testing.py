@@ -3,7 +3,7 @@
 
 """The shared chain of two stages as Ledare's tests read it: what its
 build wrote on each process (`built`), its built parameters there, from
-its parameters library (`parameters`), and its diagram and its stage's,
+its description (`parameters`), and its diagram and its stage's,
 drawn in the test's process as a sweep draws a variant
 (ledare/layout/drawers/diagram_drawer.py, `DiagramLayout`), at those parameters or
 at others (`draw`).
@@ -22,13 +22,16 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ledare import block as block_lib
 from ledare.layout import child_cells
 from ledare.layout.drawers.diagram_drawer import DiagramLayout, DrawnLayout
 from ledare.pdk import pdk as pdk_lib
-from ledare.tests.chain_fixture import built_files, chain_parameters
+from ledare.tests.chain_fixture import built_files
 from ledare.tests.chain_fixture.chain_fixture_pb2 import ChainParameters
 
-PDKS = tuple(chain_parameters.PROCESSES)
+CHAIN = block_lib.load("//ledare/tests/chain_fixture:chain")
+
+PDKS = tuple(CHAIN.processes)
 
 
 def runfile(rlocation: str) -> Path:
@@ -76,7 +79,7 @@ def built(block: str, pdk: str) -> Built:
 def parameters(pdk: str) -> ChainParameters:
     """The chain's built parameters on `pdk`: its stages 2 and 1 um wide,
     filled in from their targets."""
-    return chain_parameters.parameters(pdk)
+    return CHAIN.parameters(pdk, ChainParameters)
 
 
 @functools.cache

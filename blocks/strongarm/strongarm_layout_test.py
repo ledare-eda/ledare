@@ -33,15 +33,17 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from blocks.strongarm import strongarm_parameters
-from blocks.strongarm.strongarm import strongarm
 from blocks.strongarm.strongarm_pb2 import StrongArmParameters
+from ledare import block as block_lib
 from ledare import units
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, from_library
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
+
+STRONGARM = block_lib.load("//blocks/strongarm:strongarm")
+strongarm = STRONGARM.generator
 
 _BLOCK = "//blocks/strongarm:strongarm"
 _VARIANTS = ("strongarm", "strongarm_four_tracks")
@@ -72,8 +74,8 @@ def _cell(pdk: str, variant: str) -> Cell:
 
 class StrongArmLayoutTest(unittest.TestCase):
     def test_draws_the_pins_where_stated_and_the_rails_to_the_edges(self) -> None:
-        for pdk_name in strongarm_parameters.PROCESSES:
-            p = strongarm_parameters.parameters(pdk_name)
+        for pdk_name in STRONGARM.processes:
+            p = STRONGARM.parameters(pdk_name, StrongArmParameters)
             edges = strongarm(p, pdks.load(pdk_name)).edges
             for variant in _VARIANTS:
                 with self.subTest(pdk=pdk_name, variant=variant):
@@ -120,7 +122,7 @@ class StrongArmLayoutTest(unittest.TestCase):
         # outputs' stand at the same places across, each the same width;
         # the outputs' trunks stand where each crossing's lowering puts
         # them.
-        for pdk_name in strongarm_parameters.PROCESSES:
+        for pdk_name in STRONGARM.processes:
             with self.subTest(pdk=pdk_name):
                 three, four = (_cell(pdk_name, v) for v in _VARIANTS)
                 self.assertEqual(
@@ -141,7 +143,7 @@ class StrongArmLayoutTest(unittest.TestCase):
         # end refuses where its formulas read it, before any row is
         # declared.
         p = StrongArmParameters()
-        p.CopyFrom(strongarm_parameters.parameters("sky130A"))
+        p.CopyFrom(STRONGARM.parameters("sky130A", StrongArmParameters))
         setattr(p, "output_crossing", 7)
         with self.assertRaises(diagram.DiagramError) as raised:
             _Files.layout.draw(p, pdks.load("sky130A"))
@@ -170,7 +172,7 @@ def main(argv: list[str]) -> None:
         diagram.Diagram(
             _runfile(args.diagram),
             _runfile(args.descriptors),
-            tuple(strongarm_parameters.PROCESSES),
+            tuple(STRONGARM.processes),
             _BLOCK,
         ),
         diagram.Programs(

@@ -101,7 +101,7 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         ":inverter",
-        ":inverter_parameters",
+        ":inverter_description",
         "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",

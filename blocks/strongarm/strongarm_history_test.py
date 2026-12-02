@@ -29,13 +29,9 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from blocks.strongarm import (
-    bench_calls,
-    strongarm_four_tracks_parameters,
-    strongarm_parameters,
-)
-from blocks.strongarm.strongarm import strongarm
-from blocks.strongarm.strongarm_pb2 import StrongArmRequirements
+from blocks.strongarm import bench_calls
+from blocks.strongarm.strongarm_pb2 import StrongArmParameters, StrongArmRequirements
+from ledare import block as block_lib
 from ledare.layout import extracted
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import stress_estimates
@@ -55,6 +51,10 @@ from ledare.spec.measurements.library.comparator_cycles_pb2 import (
 )
 from ledare.spec.measurements.roles_pb2 import Probe
 from third_party.python import sharded_unittest
+
+STRONGARM_FOUR_TRACKS = block_lib.load("//blocks/strongarm:strongarm_four_tracks")
+STRONGARM = block_lib.load("//blocks/strongarm:strongarm")
+strongarm = STRONGARM.generator
 
 _ROOTS = ("M1.d", "M10.d")
 # Four sessions per test method (two signs, production and capture each),
@@ -76,20 +76,20 @@ def _load(
 ) -> tuple[Block, lvs_report_pb2.LvsReport, StrongArmRequirements]:
     """Read production build outputs, with their own merged target values:
     the extracted block, its LVS report and its requirements."""
-    libraries = {
-        "strongarm": strongarm_parameters,
-        "strongarm_four_tracks": strongarm_four_tracks_parameters,
+    described = {
+        "strongarm": STRONGARM,
+        "strongarm_four_tracks": STRONGARM_FOUR_TRACKS,
     }
-    library = libraries[variant]
-    parameters = library.parameters(pdk.name)
-    requirements = library.requirements(pdk.name)
+    target = described[variant]
+    parameters = target.parameters(pdk.name, StrongArmParameters)
+    requirements = target.requirements(pdk.name, StrongArmRequirements)
     prefix = own_path(f"blocks/strongarm/{variant}_{pdk.name}")
     sources = {
         "layout.gds": _runfile(prefix + ".gds"),
         "extracted.spice": _runfile(prefix + "_extracted.spice"),
         "lvs.binpb": _runfile(prefix + "_lvs_report.binpb"),
-        "parameters.binpb": library.parameters_file(pdk.name),
-        "requirements.binpb": library.requirements_file(pdk.name),
+        "parameters.binpb": target.parameters_file(pdk.name),
+        "requirements.binpb": target.requirements_file(pdk.name),
     }
     directory.mkdir()
     for name, source in sources.items():
@@ -115,11 +115,11 @@ class HistoryTest(unittest.TestCase):
         output.mkdir(parents=True)
         pdk = pdk_lib.load("sky130A")
         dut, lvs, required = _load(variant, pdk, output / "inputs")
-        libraries = {
-            "strongarm": strongarm_parameters,
-            "strongarm_four_tracks": strongarm_four_tracks_parameters,
+        described = {
+            "strongarm": STRONGARM,
+            "strongarm_four_tracks": STRONGARM_FOUR_TRACKS,
         }
-        params = libraries[variant].parameters(pdk.name)
+        params = described[variant].parameters(pdk.name, StrongArmParameters)
         block = bench_calls.under_test(params, pdk, dut, lvs=lvs)
         condition = Condition(
             pdk, corner="fs", temperature_c=27.0, values=(("common_mode", 0.8, "1"),)

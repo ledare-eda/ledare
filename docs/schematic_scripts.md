@@ -51,22 +51,18 @@ that it gathers from `deps`, and fails, saying that it has no such message,
 where it isn't there. For a block with no parameters of its own,
 `parameters_type = "ledare.NoParameters"` needs no proto in `deps`: the build
 includes `@ledare//ledare:parameters_py_pb2` in its descriptor sets
-automatically. The generated module
-([The Python that imports its generator](#the-python-that-imports-its-generator))
-looks among the `deps` of other packages and the proto libraries of the block's
-own package declared above it in the BUILD file, as the proto's usually are.
+automatically. The block's generator file
+([The Python that builds its schematic](#the-python-that-builds-its-schematic))
+names the message's Python class, which the build finds in the descriptors that
+it gathers from `deps` and the children.
 
 A block's schematic is a Bazel file label for a script or a drawn schematic's
 `.schi` ([schematic_format.md](schematic_format.md)) — in the block's package or
 another package's exported schematic — and its BUILD file fails to load, saying
 why, where it names no `schematic`, a `schematic` whose target name is neither
 `.schi.star` nor `.schi` (a bare `.star`, or a procedural layout's `.stk.star`,
-among them), a file whose basename without its extension isn't a module's name
-(a letter, then letters, digits and `_`, and no keyword of Python's, nor
-`ScriptGenerator` or the parameters' class, which the module imports), a missing
-`parameters_type`, or a file of `srcs` of the name that the build gives the
-file's Python module, `cdac.py`
-([The Python that imports its generator](#the-python-that-imports-its-generator)).
+among them), or a missing `parameters_type`
+([The Python that builds its schematic](#the-python-that-builds-its-schematic)).
 
 A parent names its children in `children`, as any parent does: the field of its
 parameters and the child's target, `{"dac": "//blocks/cdac"}`. That is what
@@ -192,11 +188,11 @@ group properties' words.
   declared ports when the script runs and written to its own file beside the
   declarations, never in `Declarations`, `Package`, or `NetImages` and never as
   an input to the finish. Editing `symbol(...)` still reruns the front end, the
-  finish (which reads the script text for diagnostics), and the generated Python
-  module (which embeds the script text, so Python importing it reruns), while
-  `circuit.binpb` and `net_images.binpb` stay byte-identical so downstream
-  actions that depend only on the circuit or net images keep their cache
-  entries.
+  finish (which reads the script text for diagnostics), and the block's
+  generator file (which embeds the script text, so the Python that builds the
+  schematic from it reruns), while `circuit.binpb` and `net_images.binpb` stay
+  byte-identical so downstream actions that depend only on the circuit or net
+  images keep their cache entries.
 
 - **A device** is its kind's word, the part's name and its class, the PDK's by
   the name that its descriptor gives it (`"core"`, `"thick_oxide"`,
@@ -372,22 +368,30 @@ This writes `<name>_<pdk>_symbol.svg` and `<name>_<pdk>_symbol.png` under
 `<block>_<pdk>_schematic_view` fails analysis, saying so
 ([schematic_format.md, The interactive view](schematic_format.md#the-interactive-view)).
 
-## The Python that imports its generator
+## The Python that builds its schematic
 
-The layout, the bench and the tests are Python, which imports a block's
-generator. The build writes a Python module of the script's basename in the
-consuming block's package (for a local script, the script's own package),
-`blocks/cdac/cdac.py`, which holds a `ScriptGenerator` named as the script,
-`cdac`, of the script's text, its parameters' class and its children's
-generators; so `from blocks.cdac.cdac import cdac` imports it, as a drawn
-block's generator is imported, and the block's generator is
-`blocks.cdac.cdac:cdac` to every tool. Building a block with it runs the host's
-program and the finish's, from the runfiles, as the build's actions run them
-(ledare/schematic/procedural/script.py), and its block describes its intents as
-a drawing's does, each with its source, `(from precise_match)`. Don't edit the
-module: edit the script. The block's `name_generated_module_test` holds the
-circuit that the module builds from the block's parameters to the one that its
-actions wrote, byte for byte, on each PDK.
+The tests and tools that build a block's schematic are Python, which read its
+generator. The build writes no Python of the block: its target writes a
+generator file, `cdac_generator.binpb`, of the script's text, its parameters'
+class and its children's generators, which every program of Ledare's that builds
+the schematic is given by its path, and which a test or a tool reads through the
+block's description, `//blocks/cdac:cdac_description`:
+
+```python
+from ledare import block
+
+cdac = block.load("//blocks/cdac").generator
+```
+
+as a drawn block's generator is read
+([writing_a_block.md, BUILD](writing_a_block.md#build)). Building a block with
+it runs the host's program and the finish's, from the runfiles, as the build's
+actions run them, and its block describes its intents as a drawing's does, each
+with its source, `(from precise_match)`. Two blocks of one package that name one
+script, of one `parameters_type` and the same `children`, give one generator,
+and so do a block and its variants. The block's `name_generated_module_test`
+holds the circuit that the generator builds from the block's parameters to the
+one that its actions wrote, byte for byte, on each PDK.
 
 A name that a test, a tool or a bench needs from the schematic, as a capacitor
 array's bottom plates, is read from the circuit, its ports or devices, not

@@ -167,7 +167,7 @@ rust_test(
 )
 
 # The finish's program, which the build's action `LedareScriptCircuit` and
-# the generated module run on a script's declarations: the circuit and the
+# a block's generator in Python run on a script's declarations: the circuit and the
 # images of its nets, as the circuit writer writes a drawing's, and, where
 # asked, the intents' sources; or the script's errors at their places, and
 # exit 1 (script_circuit.rs).
@@ -289,53 +289,63 @@ py_test(
     ],
 )
 
-# The writer of a script's generated module, `<stem>.py`, which the rule
-# `generated_module` (script.bzl) runs once a block
-# (proposals/done/procedural_schematics.md, "The generated module").
+# The writers of a block's generator file, `<name>_generator.binpb`, which a
+# block's rule runs, and the rule `generator_file` (script.bzl,
+# `generator_file_action`), and of its identity,
+# `<name>_generator_identity.binpb` (`generator_identity_action`).
 py_library(
-    name = "generated_module_writer",
-    srcs = ["generated_module.py"],
+    name = "generator_file_writer",
+    srcs = [
+        "generator_file.py",
+        "generator_identity.py",
+    ],
     visibility = ["//visibility:private"],
     deps = [
+        "//ledare:block_py_pb2",
         "//ledare:descriptor_set",
         "//third_party/python:protobuf",
     ],
 )
 
 py_binary(
-    name = "generated_module",
-    main_module = "ledare.schematic.procedural.generated_module",
+    name = "generator_file",
+    main_module = "ledare.schematic.procedural.generator_file",
     python_version = PYTHON_VERSION,
-    deps = [":generated_module_writer"],
+    deps = [":generator_file_writer"],
+)
+
+py_binary(
+    name = "generator_identity",
+    main_module = "ledare.schematic.procedural.generator_identity",
+    python_version = PYTHON_VERSION,
+    deps = [":generator_file_writer"],
 )
 
 py_test(
-    name = "generated_module_test",
+    name = "generator_file_test",
     size = "small",
-    srcs = ["generated_module_test.py"],
-    # script.bzl, whose list of Python's keywords the test holds to
-    # Python's.
-    data = [
-        "script.bzl",
-        ":procedural_test_descriptors",
-    ],
+    srcs = ["generator_file_test.py"],
+    data = [":procedural_test_descriptors"],
     python_version = PYTHON_VERSION,
     deps = [
-        ":generated_module_writer",
+        ":generator_file_writer",
+        "//ledare:block_py_pb2",
+        "//ledare:descriptor_set",
         "//ledare:runfiles",
         "@rules_python//python/runfiles",
     ],
 )
 
 # The program of a block's `name_generated_module_test`: the circuit that
-# its generated module builds from the block's parameters library, byte for
-# byte the one that its actions wrote, on each of its processes.
+# its generator builds from the block's parameters, both read through its
+# description, byte for byte the one that its actions wrote, on each of its
+# processes.
 py_library(
-    name = "generated_module_circuits",
-    srcs = ["generated_module_circuits.py"],
+    name = "generator_circuits",
+    srcs = ["generator_circuits.py"],
     visibility = ["//visibility:public"],
     deps = [
-        "//ledare:child",
+        "//ledare:block",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//third_party/python:protobuf",

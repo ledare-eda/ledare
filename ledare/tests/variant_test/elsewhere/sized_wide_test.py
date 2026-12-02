@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""A variant's parameters and requirements, as its parameters library
-gives them: per process, its block's built files first, then the variant's
+"""A variant's parameters and requirements, as its description gives
+them: per process, its block's built files first, then the variant's
 file, then its dict."""
 
 from __future__ import annotations
@@ -10,17 +10,20 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
+from ledare import block as block_lib
 from ledare import units
 from ledare.quantity.quantity import value_in
 from ledare.tests.variant_test import sized_pb2
-from ledare.tests.variant_test.elsewhere import sized_wide_parameters
+from ledare.tests.variant_test.sized_pb2 import SizedParameters, SizedRequirements
+
+SIZED_WIDE = block_lib.load("//ledare/tests/variant_test/elsewhere:sized_wide")
 
 _PACKAGE = Path("ledare/tests/variant_test/elsewhere")
 
 
 class MergeOrderTest(unittest.TestCase):
     def test_parameters(self) -> None:
-        p = sized_wide_parameters.parameters("gf180mcuD")
+        p = SIZED_WIDE.parameters("gf180mcuD", SizedParameters)
         # The dict's width over the file's 2 um, the file's fingers over the
         # block's one, and the block's length, which neither sets.
         self.assertEqual(units.length_nm(p.w), 3000)
@@ -28,7 +31,7 @@ class MergeOrderTest(unittest.TestCase):
         self.assertEqual(units.length_nm(p.l), 500)
 
     def test_requirements(self) -> None:
-        r = sized_wide_parameters.requirements("gf180mcuD")
+        r = SIZED_WIDE.requirements("gf180mcuD", SizedRequirements)
         # The dict's largest area over the file's 60 um^2 and the block's
         # 30 um^2: looser, as a wider transistor takes more; and the file's
         # smallest, which the block doesn't state.
@@ -57,7 +60,9 @@ class MergeOrderTest(unittest.TestCase):
         merged_r = sized_pb2.SizedRequirements.FromString(
             (_PACKAGE / "sized_wide_gf180mcuD_requirements.binpb").read_bytes()
         )
-        self.assertEqual(merged_r, sized_wide_parameters.requirements("gf180mcuD"))
+        self.assertEqual(
+            merged_r, SIZED_WIDE.requirements("gf180mcuD", SizedRequirements)
+        )
 
 
 if __name__ == "__main__":

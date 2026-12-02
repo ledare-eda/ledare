@@ -39,6 +39,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ledare import block as block_lib
 from ledare.layout.layout_test_pb2 import Stated
 from ledare.layout.model.part_pb2 import Part
 from ledare.layout.routing.lowering import messages
@@ -63,7 +64,8 @@ from ledare.layout.stick.expansion.expansion_pb2 import Expanded
 from ledare.parameters_pb2 import SingleCuts
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
-from ledare.tests.stick_block_test.drawn import drawn
+
+drawn = block_lib.load("//ledare/tests/stick_block_test:drawn").generator
 
 _BLOCK = BLOCK
 _DRAWN = DRAWN

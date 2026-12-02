@@ -172,7 +172,7 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         ":double_tail",
-        ":double_tail_parameters",
+        ":double_tail_description",
         ":double_tail_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
@@ -356,7 +356,8 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         ":double_tail",
-        ":double_tail_procedural_parameters",
+        ":double_tail_description",
+        ":double_tail_procedural_description",
         ":double_tail_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
@@ -389,8 +390,8 @@ py_test(
     deps = [
         ":bench_calls",
         ":double_tail",
+        ":double_tail_description",
         ":double_tail_measurement_types",
-        ":double_tail_parameters",
         "//ledare:runfiles",
         "//ledare/layout:extracted",
         "//ledare/pdk",
@@ -421,7 +422,7 @@ parallel_py_test(
     deps = [
         ":bench_calls",
         ":double_tail",
-        ":double_tail_parameters",
+        ":double_tail_description",
         "//ledare:parallel",
         "//ledare:runfiles",
         "//ledare/circuit:circuit_py_pb2",
@@ -460,7 +461,7 @@ py_library(
     data = [":double_tail_data_spec"],
     deps = [
         ":double_tail",
-        ":double_tail_parameters",
+        ":double_tail_description",
         ":double_tail_py_pb2",
         "//blocks:process",
         "//ledare:runfiles",
@@ -501,8 +502,8 @@ py_binary(
     python_version = PYTHON_VERSION,
     deps = [
         ":double_tail",
-        ":double_tail_parameters",
-        ":double_tail_procedural_parameters",
+        ":double_tail_description",
+        ":double_tail_procedural_description",
         ":double_tail_py_pb2",
         "//ledare:parameters",
         "//ledare/layout:gds",

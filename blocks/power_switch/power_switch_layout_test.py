@@ -32,9 +32,8 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from blocks.power_switch import power_switch_parameters
-from blocks.power_switch.power_switch import power_switch
 from blocks.power_switch.power_switch_pb2 import PowerSwitchParameters
+from ledare import block as block_lib
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, from_library
 from ledare.layout.drawers import diagram_drawer
@@ -44,7 +43,10 @@ from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
 from ledare.units_pb2 import Length
 
-_PDKS = power_switch_parameters.PROCESSES
+POWER_SWITCH = block_lib.load("//blocks/power_switch:power_switch")
+power_switch = POWER_SWITCH.generator
+
+_PDKS = POWER_SWITCH.processes
 _BLOCK = "//blocks/power_switch:power_switch"
 
 
@@ -182,7 +184,7 @@ class WidthsTest(unittest.TestCase):
         # rail at its least, which the rows place with no width stated.
         for name in _PDKS:
             with self.subTest(pdk=name):
-                p = power_switch_parameters.parameters(name)
+                p = POWER_SWITCH.parameters(name, PowerSwitchParameters)
                 declared, rows = _placed(name, p)
                 self.assertEqual(_rail_widths(declared), {"mid": 1500})
                 self.assertEqual(_rail_height(rows, "mid"), 1500)
@@ -198,7 +200,7 @@ class WidthsTest(unittest.TestCase):
         for name in _PDKS:
             for field, nm in (("wire_width", 0), ("rail_width", -1000)):
                 with self.subTest(pdk=name, field=field):
-                    p = power_switch_parameters.parameters(name)
+                    p = POWER_SWITCH.parameters(name, PowerSwitchParameters)
                     getattr(p, field).CopyFrom(Length(nm=nm))
                     with self.assertRaises(diagram.DiagramError) as raised:
                         _placed(name, p)

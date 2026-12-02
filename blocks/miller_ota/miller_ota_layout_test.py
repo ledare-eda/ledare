@@ -32,9 +32,8 @@ from pathlib import Path
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from blocks.miller_ota import miller_ota_parameters
-from blocks.miller_ota.miller_ota import miller_ota
 from blocks.miller_ota.miller_ota_pb2 import MillerOtaParameters
+from ledare import block as block_lib
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, from_library
 from ledare.layout.drawers import diagram_drawer
@@ -46,7 +45,10 @@ from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
 from ledare.units import length_nm
 
-PDKS = miller_ota_parameters.PROCESSES
+MILLER_OTA = block_lib.load("//blocks/miller_ota:miller_ota")
+miller_ota = MILLER_OTA.generator
+
+PDKS = MILLER_OTA.processes
 _BLOCK = "//blocks/miller_ota:miller_ota"
 
 # The tap row whose rail carries no current, which the diagram writes
@@ -75,7 +77,7 @@ class _Files:
 
 
 def params(pdk: str, extra: str = "") -> MillerOtaParameters:
-    p = miller_ota_parameters.parameters(pdk)
+    p = MILLER_OTA.parameters(pdk, MillerOtaParameters)
     # Over the file's, as a sweep's variant is.
     text_format.Merge(extra, p)
     return p

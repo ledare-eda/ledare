@@ -34,15 +34,16 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare import units
+from ledare import block, units
 from ledare.layout import gds
 from ledare.layout.drawers import script_drawer
 from ledare.layout.stick import diagram
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff.drc import drc_check
-from ledare.tests.capacitor_units_test.turned import turned
 from ledare.tests.capacitor_units_test.units_pb2 import UnitsParameters
+
+turned = block.load("//ledare/tests/capacitor_units_test:turned").generator
 
 _BLOCK = "//ledare/tests/capacitor_units_test:turned"
 

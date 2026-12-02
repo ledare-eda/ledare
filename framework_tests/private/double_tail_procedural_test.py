@@ -25,13 +25,15 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from blocks.double_tail import double_tail_procedural_parameters
-from blocks.double_tail.double_tail import double_tail
 from blocks.double_tail.double_tail_pb2 import DoubleTailParameters
+from ledare import block as block_lib
 from ledare.layout.drawers import script_drawer
 from ledare.layout.routing.renaming import fingerprints
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
+
+DOUBLE_TAIL_PROCEDURAL = block_lib.load("//blocks/double_tail:double_tail_procedural")
+double_tail = block_lib.load("//blocks/double_tail:double_tail").generator
 
 _BLOCK = "//blocks/double_tail:double_tail_procedural"
 
@@ -53,7 +55,7 @@ def _runfile(rlocation: str) -> Path:
 
 def params(name: str, dummy_switches: bool) -> DoubleTailParameters:
     """The block's, which state the dummy switches, or without them."""
-    p = double_tail_procedural_parameters.parameters(name)
+    p = DOUBLE_TAIL_PROCEDURAL.parameters(name, DoubleTailParameters)
     if not dummy_switches:
         p.ClearField("dummy_switches")
     return p
@@ -64,7 +66,7 @@ class DoubleTailProceduralTest(unittest.TestCase):
         # The drawing program draws the host's graph the same whatever its
         # routing objects are called (ledare/layout/routing/renaming.py), with
         # the dummy switches' routes and without them.
-        for pdk_name in double_tail_procedural_parameters.PROCESSES:
+        for pdk_name in DOUBLE_TAIL_PROCEDURAL.processes:
             pdk = pdks.load(pdk_name)
             for dummy_switches in (True, False):
                 p = params(pdk_name, dummy_switches)
@@ -97,7 +99,7 @@ if __name__ == "__main__":
         diagram.Diagram(
             _runfile(arguments.script),
             _runfile(arguments.descriptors),
-            tuple(double_tail_procedural_parameters.PROCESSES),
+            tuple(DOUBLE_TAIL_PROCEDURAL.processes),
             _BLOCK,
             script=True,
         ),

@@ -49,15 +49,20 @@ every child of a block that has none.
 
 Usage (see `_children_test` in ledare/ledare.bzl):
 
-    children --block=<label> --generator=module:function --pdk=<pdk>
+    children --block=<label> --generator=<rlocation> --pdk=<pdk>
              --parameters-file=<rlocation>
              [--spec=module:Class [--requirements-file=<rlocation>]]
              [--no-layout]
              [--listed=electromigration|<rlocation>]
              [--listed-child=<target>|electromigration|<rlocation> ...]
-             [--child=<field>|<target>|<module:function>|<rlocation>
+             [--child=<field>|<target>|<rlocation>|<rlocation>
               --child-use=<field>|<module:Class>|<rlocation or ""> ...]
-             [--other=<target>|<module:function>|<module>,... ...]
+             [--other=<target>|<rlocation>|<module>,... ...]
+
+`--generator` is the block's generator file, and a child's and another
+block's are theirs (ledare/block.py), each by its path in the runfiles; a
+test of Ledare's names a generator that Python makes by "module:function"
+(ledare/child.py, `generator`).
 
 An argument `@<rlocation>` is a file of arguments, one a line, named by its
 path in the runfiles, which BUILD writes from the LedareBlockInfo of the
@@ -101,7 +106,8 @@ class Misplaced:
     that made it, "module:function". If a child's generator made it,
     `child` is the nearest of those children (see `undeclared`), and
     `differences` how their parameters differ; otherwise `owner` is the
-    other block whose code made it."""
+    other block whose code made it. The generator is named as messages name
+    it (`Generator.reference`)."""
 
     instance: str
     more: int
@@ -597,7 +603,7 @@ def main(argv: Sequence[str]) -> int:
             for target, checks in child_unchecked.items()
             if "electromigration" in checks
         }
-    generator = child_lib.generator(args.generator)
+    generator = child_lib.generator(args.generator, locate=_runfile)
     pdk = pdk_lib.load(args.pdk)
     params = parameters.read_file(
         _runfile(args.parameters_file),
@@ -611,7 +617,7 @@ def main(argv: Sequence[str]) -> int:
         exempt=exempt,
         skip_requirements=parent_exempt,
     )
-    others = [child_lib.other(argument) for argument in args.other]
+    others = [child_lib.other(argument, _runfile) for argument in args.other]
     schematic = generator(params, pdk)
     roots = [("", schematic)]
     requirements: Message | None = None

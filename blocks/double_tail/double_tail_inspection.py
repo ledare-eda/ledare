@@ -18,18 +18,18 @@ from pathlib import Path
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from blocks.double_tail import (
-    double_tail_parameters,
-    double_tail_procedural_parameters,
-)
-from blocks.double_tail.double_tail import double_tail
 from blocks.double_tail.double_tail_pb2 import DoubleTailParameters
+from ledare import block as block_lib
 from ledare import parameters
 from ledare.layout import gds
 from ledare.layout.drawers import diagram_drawer, script_drawer
 from ledare.layout.routing.inspection import Frame, describe, inspect
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
+
+DOUBLE_TAIL = block_lib.load("//blocks/double_tail:double_tail")
+DOUBLE_TAIL_PROCEDURAL = block_lib.load("//blocks/double_tail:double_tail_procedural")
+double_tail = DOUBLE_TAIL.generator
 
 
 def _runfile(rlocation: str) -> Path:
@@ -81,12 +81,8 @@ def main() -> None:
     if not args.out.is_absolute():
         parser.error("--out must be absolute")
     if args.parameters_file is None:
-        library = (
-            double_tail_parameters
-            if args.layout == "diagram"
-            else double_tail_procedural_parameters
-        )
-        p = library.parameters(args.pdk)
+        described = DOUBLE_TAIL if args.layout == "diagram" else DOUBLE_TAIL_PROCEDURAL
+        p = described.parameters(args.pdk, DoubleTailParameters)
     elif not args.parameters_file.is_absolute():
         parser.error("--parameters-file must be absolute")
     else:
@@ -104,7 +100,7 @@ def main() -> None:
             diagram.Diagram(
                 _runfile(args.diagram),
                 _runfile(args.diagram_descriptors),
-                tuple(double_tail_parameters.PROCESSES),
+                tuple(DOUBLE_TAIL.processes),
                 "//blocks/double_tail:double_tail",
             ),
             diagram.Programs(
@@ -120,7 +116,7 @@ def main() -> None:
             diagram.Diagram(
                 _runfile(args.script),
                 _runfile(args.descriptors),
-                tuple(double_tail_procedural_parameters.PROCESSES),
+                tuple(DOUBLE_TAIL_PROCEDURAL.processes),
                 "//blocks/double_tail:double_tail_procedural",
                 script=True,
             ),

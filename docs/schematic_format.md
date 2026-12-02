@@ -137,21 +137,14 @@ The extension tells the build that the file is a drawn schematic's. Its
 Python but its layout's, as its bench and spec where they are Python; a block
 with none leaves `srcs` out, as the current mirror does, whose schematic, bench
 and spec are files. The parameters message is in a proto of the block's own,
-whose `py_proto_library` stays in `deps`, declared above the block in the BUILD
-file, where the module that the build writes looks for it, beside the `deps` of
-other packages. Its BUILD file fails to load, saying why, where it omits
-`schematic` or `parameters_type`, names a file whose name without `.schi` isn't
-a module's name (a letter, then letters, digits and `_`, and no keyword of
-Python's, nor `ScriptGenerator` or the parameters' class, which the module
-imports), or names a file of `srcs` as the module that the build writes,
-`inverter.py`
-([The Python that imports its generator](#the-python-that-imports-its-generator)).
+whose `py_proto_library` stays in `deps`, where the build finds the message for
+the block's generator file. Its BUILD file fails to load, saying why, where it
+omits `schematic` or `parameters_type`
+([The Python that builds its schematic](#the-python-that-builds-its-schematic)).
 
 Two blocks of one package may name one file, as the OTA's `ota` and
-`ota_low_offset` do: the second states the first's `parameters_type` and
-`children`, or its BUILD file fails to load, saying so, as the module that the
-build writes of the file imports one class of parameters and one generator a
-child. Each block builds the file at its own parameters.
+`ota_low_offset` do. Each block builds the file at its own parameters, and the
+two give one generator where their `parameters_type` and `children` are one.
 
 ## Ports
 
@@ -854,31 +847,30 @@ A script, `.schi.star`, states no drawing, so its block has no view: its
 `<block>_<pdk>_schematic_view` fails analysis, saying so, and its
 `<block>_<pdk>_schematic_render` draws its symbol.
 
-## The Python that imports its generator
+## The Python that builds its schematic
 
-The layout, the bench and the tests are Python, which imports a block's
-generator. The build writes a Python module of the file's basename in the
-consuming block's package (for a local file, the file's own package),
-`blocks/inverter/inverter.py`, which holds a `ScriptGenerator` named as the
-file, `inverter`, of the file's text, its parameters' class and its children's
-generators, as of a script
-([schematic_scripts.md, The Python that imports its generator](schematic_scripts.md#the-python-that-imports-its-generator)):
-`from blocks.inverter.inverter import inverter` imports it, and building a block
-with it runs `schi_declarations` and the finish from the runfiles, as the
-build's actions do. Don't edit the module: edit the file. The module is the
-file's, `<stem>_schematic_module`, which two blocks that share the file share;
-each block's `name_generated_module_test` holds the circuit that the module
-builds from its parameters to the one that its actions wrote, byte for byte, on
-each PDK. A name that a layout or a bench needs of the schematic is read from
-the circuit, not stated again beside the file.
+The tests and tools that build a block's schematic are Python, which read its
+generator. The build writes no Python of the block: its target writes a
+generator file, `inverter_generator.binpb`, of the file's text, its parameters'
+class and its children's generators, as of a script
+([schematic_scripts.md, The Python that builds its schematic](schematic_scripts.md#the-python-that-builds-its-schematic)),
+which a test or a tool reads through the block's description:
+`block.load("//blocks/inverter").generator`. Building a block with it runs
+`schi_declarations` and the finish from the runfiles, as the build's actions do.
+Two blocks of one package that name one file, of one `parameters_type` and the
+same `children`, give one generator. Each block's `name_generated_module_test`
+holds the circuit that the generator builds from its parameters to the one that
+its actions wrote, byte for byte, on each PDK. A name that a layout or a bench
+needs of the schematic is read from the circuit, not stated again beside the
+file.
 
 ## What a new file changes
 
 A new drawn block, or a block whose schematic moves to a file, changes its own
 package alone: the file; its BUILD, which names the file and `parameters_type`
 ([The BUILD](#the-build)); and its README, which says that the schematic is
-drawn in the file, linking this guide, and that the build writes the module of
-its generator from it. Nothing of Ledare's or of another block's changes.
+drawn in the file, linking this guide, and that the build writes its generator
+file from it. Nothing of Ledare's or of another block's changes.
 
 A change meant to keep the circuit, as a file rewritten to read better or a
 schematic moved to a file, keeps the bytes of the circuit and of the nets'

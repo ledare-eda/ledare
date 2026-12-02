@@ -40,10 +40,10 @@ from unittest import mock
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from blocks.preamp import preamp_parameters
-from blocks.preamp.preamp import preamp
+from blocks.preamp.preamp_pb2 import PreampParameters
 from framework_tests.private import stick_draw_report as report
 from framework_tests.private import stick_layouts
+from ledare import block as block_lib
 from ledare import units
 from ledare.circuit import circuit_pb2
 from ledare.layout.draw_failure_pb2 import DrawFailure
@@ -56,6 +56,9 @@ from ledare.layout.stick.choices_pb2 import DiagramChoices
 from ledare.layout.stick.search import draw_report_pb2 as pb
 from ledare.pdk import pdk as pdks
 from ledare.runfiles import own_path
+
+PREAMP = block_lib.load("//blocks/preamp:preamp")
+preamp = PREAMP.generator
 
 ARGS = argparse.Namespace()
 
@@ -406,7 +409,7 @@ class VoltageDividerTest(unittest.TestCase):
                 # Python's ConstraintError, which the report draws by.
                 with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
                     _preamp(path).draw(
-                        preamp_parameters.parameters("gf180mcuD"),
+                        PREAMP.parameters("gf180mcuD", PreampParameters),
                         pdks.load("gf180mcuD"),
                     )
                 self.assertEqual(
@@ -456,7 +459,7 @@ class VoltageDividerTest(unittest.TestCase):
         self.assertIn(("native.vss.rail", 86, 17), places)
         with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
             _preamp(path).drawn(
-                preamp_parameters.parameters("gf180mcuD"),
+                PREAMP.parameters("gf180mcuD", PreampParameters),
                 pdks.load("gf180mcuD"),
                 limits=limits,
             )

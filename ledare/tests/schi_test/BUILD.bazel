@@ -3,11 +3,10 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
-load("//ledare/schematic/procedural:script.bzl", "generated_module")
+load("//ledare/schematic/procedural:script.bzl", "generator_file")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -18,10 +17,10 @@ package(
 # A fixture of Ledare's own: one circuit as a drawn schematic's file,
 # alike.schi, whose package and nets' images alike_test holds to
 # alike_golden.commented.txt (proposals/done/schematic_format.md, step 3). The build
-# writes the file's generator as alike.py, by the rule that writes a block's
-# (`generated_module`, script.bzl), whose `ScriptGenerator` runs the front
-# end's program, `schi_declarations`, and the finish, as the build's actions
-# do.
+# writes the file's generator file, alike_generator.binpb, without a block
+# (`generator_file`, script.bzl), whose `ScriptGenerator` (ledare/block.py)
+# runs the front end's program, `schi_declarations`, and the finish, as the
+# build's actions do.
 proto_library(
     name = "alike_proto",
     srcs = ["alike.proto"],
@@ -42,25 +41,12 @@ descriptor_set(
     deps = [":alike_proto"],
 )
 
-generated_module(
-    name = "alike_schematic_module",
+generator_file(
+    name = "alike_generator",
     descriptors = ":alike_descriptors",
     host = "//ledare/schematic/format:schi_declarations",
     parameters_type = "ledare.tests.schi_test.AlikeParameters",
     script = "alike.schi",
-)
-
-py_library(
-    name = "alike",
-    srcs = [":alike_schematic_module"],
-    data = [
-        "//ledare/schematic/format:schi_declarations",
-        "//ledare/schematic/procedural:script_circuit",
-    ],
-    deps = [
-        ":alike_py_pb2",
-        "//ledare/schematic/procedural:script",
-    ],
 )
 
 # The circuit that alike.schi builds, at two sizes on both PDKs, as
@@ -77,15 +63,17 @@ py_test(
     ],
     data = [
         "alike_golden.commented.txt",
+        ":alike_generator",
+        "//ledare/schematic/format:schi_declarations",
         "//tools/lint:gpl_3_golden_spdx",
     ],
     python_version = PYTHON_VERSION,
     # The front end's program and the finish's, which it runs as the build's
-    # actions do, are in the runfiles of :alike, the generated module, which
-    # names them.
+    # actions do and which the generator file names, are in its runfiles:
+    # the finish through the generator's library.
     deps = [
-        ":alike",
         ":alike_py_pb2",
+        "//ledare:block",
         "//ledare:descriptor_set",
         "//ledare:parameters_py_pb2",
         "//ledare:runfiles",

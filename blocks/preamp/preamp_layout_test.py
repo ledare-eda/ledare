@@ -25,14 +25,16 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from blocks.preamp import preamp_parameters
-from blocks.preamp.preamp import preamp
 from blocks.preamp.preamp_pb2 import PreampParameters
+from ledare import block as block_lib
 from ledare.layout import cell_pb2
 from ledare.layout.cell import from_library
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
+
+PREAMP = block_lib.load("//blocks/preamp:preamp")
+preamp = PREAMP.generator
 
 _PDK = "gf180mcuD"
 _BLOCK = "//blocks/preamp:preamp"
@@ -55,7 +57,7 @@ class _Files:
 
 
 def params() -> PreampParameters:
-    return preamp_parameters.parameters(_PDK)
+    return PREAMP.parameters(_PDK, PreampParameters)
 
 
 class PreampLayoutTest(unittest.TestCase):

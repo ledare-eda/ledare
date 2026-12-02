@@ -28,14 +28,17 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from blocks.buffer import buffer_parameters
-from blocks.buffer.buffer import buffer
-from blocks.inverter.inverter import inverter
+from blocks.buffer.buffer_pb2 import BufferParameters
+from ledare import block as block_lib
 from ledare.layout import child_cells
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.routing.derived_gaps import points_decided, points_unlike
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
+
+BUFFER = block_lib.load("//blocks/buffer:buffer")
+buffer = BUFFER.generator
+inverter = block_lib.load("//blocks/inverter:inverter").generator
 
 _PDKS = ("gf180mcuD", "sky130A")
 
@@ -62,7 +65,7 @@ class DecidedPointsTest(unittest.TestCase):
             with self.subTest(pdk=pdk):
                 # The buffer by the drawing program, and the inverters'
                 # cells, as `child_cells.drawn` draws them.
-                parameters = buffer_parameters.parameters(pdk)
+                parameters = BUFFER.parameters(pdk, BufferParameters)
                 rules = pdk_lib.load(pdk)
                 drawn = (
                     _Files.buffer.drawn(

@@ -17,11 +17,14 @@ from typing import cast
 import numpy as np
 from google.protobuf.message import Message
 
-from blocks.mirror_bank import mirror_bank_parameters
 from blocks.mirror_bank.measurements import output_step_pb2
 from blocks.mirror_bank.measurements.output_step import OutputStep
 from blocks.mirror_bank.measurements.output_step_pb2 import OutputStepParameters
-from blocks.mirror_bank.mirror_bank import mirror_bank
+from blocks.mirror_bank.mirror_bank_pb2 import (
+    MirrorBankParameters,
+    MirrorBankRequirements,
+)
+from ledare import block as block_lib
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.runfiles import own_path
@@ -31,6 +34,9 @@ from ledare.spec.conditions import nominal
 from ledare.spec.dut import dut as dut_lib
 from ledare.spec.dut import dut_pb2
 from ledare.spec.measurements import analysis
+
+MIRROR_BANK = block_lib.load("//blocks/mirror_bank:mirror_bank")
+mirror_bank = MIRROR_BANK.generator
 
 # The bank's spec of data, by its path in the runfiles.
 _SPEC = own_path("blocks/mirror_bank/mirror_bank_data_spec.binpb")
@@ -46,14 +52,14 @@ class _Bank:
 
     def __init__(self, name: str) -> None:
         self.pdk = pdk_lib.load(name)
-        params = mirror_bank_parameters.parameters(name)
+        params = MIRROR_BANK.parameters(name, MirrorBankParameters)
         schematic = mirror_bank(params, self.pdk)
         self.block: dut_pb2.BlockUnderTest = dut_lib.block_under_test(
             label="//blocks/mirror_bank:mirror_bank",
-            reference="blocks.mirror_bank.mirror_bank:mirror_bank",
+            reference=mirror_bank.reference,
             generator=cast(Generator[Message], mirror_bank),
             parameters=params,
-            requirements=mirror_bank_parameters.requirements(name),
+            requirements=MIRROR_BANK.requirements(name, MirrorBankRequirements),
             pdk=self.pdk,
             schematic=schematic,
             dut=schematic,
@@ -109,7 +115,7 @@ class BenchTest(unittest.TestCase):
         output can be stepped down, and halving the maximum internal time
         step changes the kick and the error by less than 0.5 %, and
         recovery by at most 0.5 % or two coarse steps."""
-        for name in mirror_bank_parameters.PROCESSES:
+        for name in MIRROR_BANK.processes:
             bank = _Bank(name)
             (condition,) = nominal.resolve(bank.pdk)
             # The outputs' middle, half the supply, at the nominal condition.

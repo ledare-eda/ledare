@@ -10,14 +10,14 @@ that an edit of the block's code reruns the check only where it changes
 what this writes (decisions/signoff.md, "The matching check reads
 whose code each placed module is from a file of its own, ...").
 
-    matching_origins origins --generator=<module:function>
+    matching_origins origins --generator=<path>
                      --parameters-file=<path> --pdk=<pdk>
-                     [--other=<target>|<module:function>|<module>,... ...]
+                     [--other=<target>|<path>|<module>,... ...]
                      --origins=<path>
 
-`--generator` and `--parameters-file` are the block's schematic generator
-and its parameters, of which it builds the schematic, reading nothing of
-its layout; an `--other`
+`--generator` and `--parameters-file` are the block's generator file
+(ledare/block.py) and its parameters, of which it builds the schematic,
+reading nothing of its layout; an `--other`
 entry is a block whose code another block's is, as the children test reads
 it (ledare/child.py). `--origins` is written, a binary MatchingOrigins,
 sorted by module."""
@@ -41,7 +41,8 @@ def foreign_modules(
 ) -> dict[str, str]:
     """The modules that another block's code made, of those that
     `schematic` places and that its own modules place, by name, each with
-    whose code it is ("made by <module:function>, the code of <target>"):
+    whose code it is ("made by <generator>, the code of <target>", the
+    generator as messages name it, `Generator.reference`):
     of `others`, the blocks that the block depends on, the one that
     declares the generator that made it, or else that defines it in its
     sources, as the children test classifies modules (ledare/child.py's
@@ -90,7 +91,7 @@ def main(argv: Sequence[str]) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     writing = commands.add_parser("origins")
     writing.add_argument(
-        "--generator", required=True, help="the schematic generator, module:function"
+        "--generator", required=True, help="path of the block's generator file"
     )
     writing.add_argument("--parameters-file", required=True, help="path")
     writing.add_argument("--pdk", required=True)
@@ -98,7 +99,7 @@ def main(argv: Sequence[str]) -> int:
         "--other",
         action="append",
         default=[],
-        help="<target>|<module:function>|<module>,...",
+        help="<target>|<generator file>|<module>,...",
     )
     writing.add_argument("--origins", required=True, help="path to write")
     args = arguments.parse(parser, argv)

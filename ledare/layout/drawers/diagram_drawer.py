@@ -39,6 +39,7 @@ from typing import Any
 from google.protobuf import text_format
 from google.protobuf.message import DecodeError, Message
 
+from ledare import block as block_lib
 from ledare.layout import cell_pb2, golden_pb2
 from ledare.layout.cell import Cell, from_library
 from ledare.layout.child_cells import ChildCells
@@ -901,9 +902,15 @@ def drawn_by_program(
     )
 
 
-def schematic_generator(reference: str) -> Generator[Any]:
-    """The schematic generator that `reference`, "module:function",
-    names."""
+def schematic_generator(
+    reference: str, locate: Callable[[str], Path] = Path
+) -> Generator[Any]:
+    """The schematic generator that a reference names: the block's
+    generator file, by its path, which `locate` finds (ledare/block.py), as
+    the build names it; or "module:function", a generator that Python
+    makes, as a test of Ledare's names one, which no block has."""
+    if reference.endswith(".binpb"):
+        return block_lib.load_generator(locate(reference))
     module, _, attribute = reference.partition(":")
     imported = getattr(importlib.import_module(module), attribute)
     if not isinstance(imported, Generator):
@@ -978,9 +985,9 @@ class DiagramLayout:
     def of(reference: str, locate: Callable[[str], Path] = Path) -> DiagramLayout:
         """The layout that `reference` names, as the build writes it
         (ledare/ledare.bzl, `_drawer_reference`): `stick:` and then
-        `field=value` pairs joined by `;`, the block's schematic generator,
-        "module:function", its label, its diagram's and its descriptor
-        set's paths, its PDKs, joined by commas, Stick's programs' and
+        `field=value` pairs joined by `;`, its generator file's path, its
+        label, its diagram's and its descriptor set's paths, its PDKs,
+        joined by commas, Stick's programs' and
         pdk.proto's descriptor set's paths, each path found by `locate`, as
         a test's runfiles find their rlocation paths, the drawing program's
         path, found so too, and its `subcell_depth`, the levels of its
@@ -1008,7 +1015,7 @@ class DiagramLayout:
                 "of levels"
             )
         return DiagramLayout(
-            schematic_generator(given["generator"]),
+            schematic_generator(given["generator"], locate),
             stick_diagram.Diagram(
                 locate(given["diagram"]),
                 locate(given["descriptors"]),

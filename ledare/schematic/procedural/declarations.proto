@@ -184,7 +184,8 @@ message Group {
 
 // The intents of a script's module as the finish expanded them, in that
 // order, each with its source, which the finish writes where it is asked,
-// `--sources`: the generated module asks, so that its block describes its
+// `--sources`: a block's generator in Python asks
+// (ledare/schematic/procedural/script.py), so that its block describes its
 // intents as a drawing's does, `(from precise_match)`, and the build's
 // action doesn't, so that no circuit's bytes depend on them
 // (proposals/done/procedural_schematics.md, "The switch").

@@ -77,14 +77,14 @@ ledare_block(
 block_info_test(
     name = "staged_block_info_test",
     block = "//ledare/tests/scheduling_test:staged",
-    generator = "ledare.tests.scheduling_test.scheduled:scheduled",
+    generator = "ledare/tests/scheduling_test/staged_generator.binpb",
     parameters_files = {"gf180mcuD": "ledare/tests/scheduling_test/staged_gf180mcuD_parameters.binpb"},
     parameters_type = "ledare.NoParameters",
     processes = ["gf180mcuD"],
     requirements_files = {"gf180mcuD": "ledare/tests/scheduling_test/staged_gf180mcuD_requirements.binpb"},
     script = "ledare/tests/scheduling_test/scheduled.schi.star",
     simulations = json.encode(simulation_schedule(stages = 2)),
-    sources = ["ledare/tests/scheduling_test/scheduled.py"],
+    sources = [],
     # Its own spec of data's hooks.
     spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/scheduling_test/staged_hooks_spec.binpb"),
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
@@ -110,12 +110,12 @@ _FILES = [
 spec_runner_simulations_test(
     name = "staged_spec_simulations_test",
     arguments = [
-        "--generator=ledare.tests.scheduling_test.scheduled:scheduled",
         "--pdk=gf180mcuD",
         "--block=//ledare/tests/scheduling_test:staged",
     ],
     data = _DATA,
     files = {
+        "--generator": "ledare/tests/scheduling_test/staged_generator.binpb",
         "--parameters-file": "ledare/tests/scheduling_test/staged_gf180mcuD_parameters.binpb",
         "--requirements-file": "ledare/tests/scheduling_test/staged_gf180mcuD_requirements.binpb",
     },
@@ -166,12 +166,13 @@ check_arguments_test(
     name = "scheduled_sweep_arguments_test",
     arguments = [
         "--block=//ledare/tests/scheduling_test:scheduled",
-        "--generator=ledare.tests.scheduling_test.scheduled:scheduled",
+        ("--generator=" + LEDARE_REPOSITORY + "/ledare/tests/scheduling_test/scheduled_generator.binpb"),
         ("--spec=ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/scheduling_test/scheduled_data_spec.binpb"),
         ("--parameters-file=gf180mcuD=" + LEDARE_REPOSITORY + "/ledare/tests/scheduling_test/scheduled_gf180mcuD_parameters.binpb"),
         ("--requirements-file=gf180mcuD=" + LEDARE_REPOSITORY + "/ledare/tests/scheduling_test/scheduled_gf180mcuD_requirements.binpb"),
     ],
     files = [
+        "--generator",
         "--parameters-file",
         "--requirements-file",
     ],
@@ -236,14 +237,14 @@ ledare_variant(
 block_info_test(
     name = "nominal_block_info_test",
     block = "//ledare/tests/scheduling_test:nominal",
-    generator = "ledare.tests.scheduling_test.scheduled:scheduled",
+    generator = "ledare/tests/scheduling_test/scheduled_generator.binpb",
     parameters_files = {"gf180mcuD": "ledare/tests/scheduling_test/nominal_gf180mcuD_parameters.binpb"},
     parameters_type = "ledare.NoParameters",
     processes = ["gf180mcuD"],
     requirements_files = {"gf180mcuD": "ledare/tests/scheduling_test/nominal_gf180mcuD_requirements.binpb"},
     script = "ledare/tests/scheduling_test/scheduled.schi.star",
     simulations = json.encode(simulation_schedule()),
-    sources = ["ledare/tests/scheduling_test/scheduled.py"],
+    sources = [],
     # Its block's spec of data's hooks.
     spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/scheduling_test/scheduled_hooks_spec.binpb"),
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
@@ -262,12 +263,12 @@ fails_to_build_test(
 spec_runner_simulations_test(
     name = "nominal_spec_simulations_test",
     arguments = [
-        "--generator=ledare.tests.scheduling_test.scheduled:scheduled",
         "--pdk=gf180mcuD",
         "--block=//ledare/tests/scheduling_test:nominal",
     ],
     data = _DATA,
     files = {
+        "--generator": "ledare/tests/scheduling_test/scheduled_generator.binpb",
         "--parameters-file": "ledare/tests/scheduling_test/nominal_gf180mcuD_parameters.binpb",
         "--requirements-file": "ledare/tests/scheduling_test/nominal_gf180mcuD_requirements.binpb",
     },

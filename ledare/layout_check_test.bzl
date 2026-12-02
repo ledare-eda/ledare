@@ -97,6 +97,18 @@ def _layout_action_test_impl(ctx):
         asserts.equals(env, 1, len(_passes(action.argv, flag + "=" + prefix + bar, path, joined = True)), "%s passes %s" % (target.label, entry))
     if ctx.attr.reference:
         _check_reference(env, target.label, action, ctx.attr.reference)
+
+    # Each other block that it passes, with its generator file among its
+    # inputs, by its path in the execution root.
+    paths_of = {file.short_path: file.path for file in action.inputs.to_list()}
+    passed_others = [argument for argument in action.argv if argument.startswith("--other=")]
+    asserts.equals(env, len(ctx.attr.others), len(passed_others), "%s passes %d other blocks" % (target.label, len(ctx.attr.others)))
+    for entry in ctx.attr.others:
+        other, _, rest = entry.partition("|")
+        path, _, modules = rest.partition("|")
+        asserts.true(env, path in inputs, "%s reads %s" % (target.label, path))
+        expected = "--other=%s|%s|%s" % (other, paths_of.get(path, path), modules)
+        asserts.true(env, expected in passed_others, "%s passes %s" % (target.label, expected))
     for path in ctx.attr.unread:
         asserts.false(env, path in inputs, "%s doesn't read %s" % (target.label, path))
     for flag, path in ctx.attr.outputs.items():
@@ -146,8 +158,11 @@ def _layout_action_test_impl(ctx):
 # "<flag>=<short path>" or "<flag>=<prefix>|<short path>", for a flag that
 # passes several or one with a prefix, and not reading `unread`, short
 # paths, passing `tools`, a dict from the flag to the end of the tool's
-# path, in `environment`; and passing the layout reference that `reference` states, "<flag>=stick:<field>=<value>;..." with
-# the short paths of the files that it names (`_check_reference`). Of a
+# path, in `environment`; passing the layout reference that `reference` states, "<flag>=stick:<field>=<value>;..." with
+# the short paths of the files that it names (`_check_reference`); and
+# passing `others` and no other block, each
+# "<target>|<short path of its generator file>|<modules>", reading the
+# generator file. Of a
 # layout, it also tests its LedareLayoutInfo:
 # `block`, `pdk` and the files that `outputs` names, the GDS as `gds` names
 # it where the fill action writes it, but for `edited`, the drawing of a
@@ -176,6 +191,9 @@ layout_action_test = analysistest.make(
         "gds": attr.string(),
         "inputs": attr.string_dict(mandatory = True),
         "mnemonic": attr.string(mandatory = True),
+        # Each other block that the block depends on, which it passes as
+        # `--other`, "<target>|<short path of its generator file>|<modules>".
+        "others": attr.string_list(),
         "outputs": attr.string_dict(mandatory = True),
         "pdk": attr.string(),
         # A layout reference that it passes, a diagram's or a script's,
@@ -187,14 +205,23 @@ layout_action_test = analysistest.make(
     },
 )
 
-def _named_file(value):
-    """The path in the runfiles that an argument's value names, or "".
+def _named_files(flag, value):
+    """The paths in the runfiles that an argument's value names.
 
-    It is the value, or its end after `<pdk>=` (`--parameters-file` of a
-    golden test or a sweep) or the last `|` (`--child`), which
-    `--child-use` leaves empty for a child that states no lifetime.
+    A child's are its generator file's and its parameters' (`--child`,
+    `<field>|<target>|<generator file>|<parameters>`), and another block's
+    its generator file's (`--other`, `<target>|<generator file>|<modules>`).
+    Else it is the value, or its end after `<pdk>=` (`--parameters-file` of
+    a golden test or a sweep) or the last `|`, which `--child-use` leaves
+    empty for a child that states no lifetime, so that it names none.
     """
-    return value.rpartition("|")[2].rpartition("=")[2]
+    parts = value.split("|")
+    if flag == "--child" and len(parts) == 4:
+        return parts[2:]
+    if flag == "--other" and len(parts) == 3:
+        return [parts[1]]
+    found = value.rpartition("|")[2].rpartition("=")[2]
+    return [found] if found else []
 
 def _check_arguments_test_impl(ctx):
     env = analysistest.begin(ctx)
@@ -207,9 +234,9 @@ def _check_arguments_test_impl(ctx):
     runfiles = {rlocationpath(ctx, file): True for file in target[DefaultInfo].default_runfiles.files.to_list()}
     for argument in ctx.attr.arguments:
         flag, _, value = argument.partition("=")
-        path = _named_file(value)
-        if flag in ctx.attr.files and path:
-            asserts.true(env, path in runfiles, "%s's runfiles have %s" % (target.label, path))
+        if flag in ctx.attr.files:
+            for path in _named_files(flag, value):
+                asserts.true(env, path in runfiles, "%s's runfiles have %s" % (target.label, path))
     return analysistest.end(env)
 
 # Tests that `target_under_test`, the `<check>_arguments` of a check of a

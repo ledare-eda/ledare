@@ -100,8 +100,8 @@ ledare_variant(
     parameters = {pdk: {"copies": 3} for pdk in _PDKS},
 )
 
-# What their `name`s return: the script, the generated module's generator
-# and, of a parent, its children's circuits.
+# What their `name`s return: the script, its generator file, a variant's
+# its block's, and, of a parent, its children's circuits.
 _SCRIPTED_CIRCUITS = {"scripted": [
     "%s=ledare/tests/script_block_test/scripted_%s_schematic_circuit.binpb" % (pdk, pdk)
     for pdk in _PDKS
@@ -110,16 +110,14 @@ _SCRIPTED_CIRCUITS = {"scripted": [
 block_info_test(
     name = "scripted_block_info_test",
     block = "//ledare/tests/script_block_test:scripted",
-    generator = "ledare.tests.script_block_test.scripted:scripted",
+    generator = "ledare/tests/script_block_test/scripted_generator.binpb",
     parameters_files = {pdk: "ledare/tests/script_block_test/scripted_%s_parameters.binpb" % pdk for pdk in _PDKS},
     parameters_type = "ledare.tests.script_block_test.ScriptedParameters",
     processes = _PDKS,
     requirements_files = {pdk: "ledare/tests/script_block_test/scripted_%s_requirements.binpb" % pdk for pdk in _PDKS},
     script = "ledare/tests/script_block_test/scripted.schi.star",
     simulations = json.encode(simulation_schedule()),
-    sources = [
-        "ledare/tests/script_block_test/scripted.py",
-    ],
+    sources = [],
     # Its spec of data's hooks.
     spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/script_block_test/scripted_hooks_spec.binpb"),
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
@@ -131,17 +129,14 @@ block_info_test(
     block = "//ledare/tests/script_block_test:placing",
     children = {"scripted": "//ledare/tests/script_block_test:scripted"},
     children_circuits = _SCRIPTED_CIRCUITS,
-    generator = "ledare.tests.script_block_test.placing:placing",
+    generator = "ledare/tests/script_block_test/placing_generator.binpb",
     parameters_files = {pdk: "ledare/tests/script_block_test/placing_%s_parameters.binpb" % pdk for pdk in _PDKS},
     parameters_type = "ledare.tests.script_block_test.PlacingParameters",
     processes = _PDKS,
     requirements_files = {pdk: "ledare/tests/script_block_test/placing_%s_requirements.binpb" % pdk for pdk in _PDKS},
     script = "ledare/tests/script_block_test/placing.schi.star",
     simulations = json.encode(simulation_schedule()),
-    sources = [
-        "ledare/tests/script_block_test/placing.py",
-        "ledare/tests/script_block_test/scripted.py",
-    ],
+    sources = [],
     # Its spec of data's hooks, a variant's its block's.
     spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/script_block_test/placing_hooks_spec.binpb"),
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
@@ -153,16 +148,14 @@ block_info_test(
     block = "//ledare/tests/script_block_test:placing_three",
     children = {"scripted": "//ledare/tests/script_block_test:scripted"},
     children_circuits = _SCRIPTED_CIRCUITS,
-    generator = "ledare.tests.script_block_test.placing:placing",
+    generator = "ledare/tests/script_block_test/placing_generator.binpb",
     parameters_files = {pdk: "ledare/tests/script_block_test/placing_three_%s_parameters.binpb" % pdk for pdk in _PDKS},
     parameters_type = "ledare.tests.script_block_test.PlacingParameters",
     processes = _PDKS,
     requirements_files = {pdk: "ledare/tests/script_block_test/placing_three_%s_requirements.binpb" % pdk for pdk in _PDKS},
     script = "ledare/tests/script_block_test/placing.schi.star",
     simulations = json.encode(simulation_schedule()),
-    sources = [
-        "ledare/tests/script_block_test/placing.py",
-    ],
+    sources = [],
     # Its spec of data's hooks, a variant's its block's.
     spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/script_block_test/placing_hooks_spec.binpb"),
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
@@ -230,24 +223,22 @@ py_test(
 )
 
 # The variant's circuit, which its actions wrote from the block's script at
-# its parameters, is the one that the generated module builds there, as the
-# block's own test holds the block's.
+# its parameters, is the one that the block's generator builds there, both
+# read through the variant's description, as the block's own test holds the
+# block's.
 py_test(
     name = "scripted_long_circuit_test",
     size = "small",
-    args = [
-        "--generator=ledare.tests.script_block_test.scripted:scripted",
-        "--parameters=ledare.tests.script_block_test.scripted_long_parameters",
-    ] + [
+    args = ["--description=$(rlocationpath :scripted_long_description_file)"] + [
         "--circuit=%s=$(rlocationpath :scripted_long_%s_schematic_circuit.binpb)" % (pdk, pdk)
         for pdk in _PDKS
     ],
-    data = [":scripted_long_%s_schematic_circuit.binpb" % pdk for pdk in _PDKS],
-    main_module = "ledare.schematic.procedural.generated_module_circuits",
+    data = [":scripted_long_description_file"] + [":scripted_long_%s_schematic_circuit.binpb" % pdk for pdk in _PDKS],
+    main_module = "ledare.schematic.procedural.generator_circuits",
     python_version = PYTHON_VERSION,
     deps = [
-        ":scripted_long_parameters",
-        "//ledare/schematic/procedural:generated_module_circuits",
+        ":scripted_long_description",
+        "//ledare/schematic/procedural:generator_circuits",
     ] + ["//ledare/pdk:%s_descriptor" % pdk for pdk in _PDKS],
 )
 

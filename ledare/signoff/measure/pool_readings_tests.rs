@@ -164,13 +164,13 @@ fn placed(name: &str, child: &str) -> Part {
     }
 }
 
-/// A child of the field `field`, of `target`, made by `generator` of
-/// `parameters`.
-fn child(field: &str, target: &str, generator: &str, parameters: &[u8]) -> Child {
+/// A child of the field `field`, of `target`, made by a generator of the
+/// identity whose file's bytes are `generator`, of `parameters`.
+fn child(field: &str, target: &str, generator: &[u8], parameters: &[u8]) -> Child {
     Child {
         field: field.to_string(),
         target: target.to_string(),
-        generator: generator.to_string(),
+        generator: generator.to_vec(),
         parameters: parameters.to_vec(),
     }
 }
@@ -209,10 +209,10 @@ fn the_children_by_the_fields_that_their_instances_fill() {
         ],
         ..Default::default()
     };
-    let amplifier = child("amplifier", "//t:amplifier", "t.amp:make", &[0x08, 0x01]);
-    let quiet = child("quiet", "//t:amplifier_quiet", "t.amp:make", &[0x08, 0x01]);
-    let wide = child("wide", "//t:amplifier_wide", "t.amp:make", &[0x08, 0x02]);
-    let buffer = child("buffer", "//t:buffer", "t.buf:make", &[]);
+    let amplifier = child("amplifier", "//t:amplifier", b"amp", &[0x08, 0x01]);
+    let quiet = child("quiet", "//t:amplifier_quiet", b"amp", &[0x08, 0x01]);
+    let wide = child("wide", "//t:amplifier_wide", b"amp", &[0x08, 0x02]);
+    let buffer = child("buffer", "//t:buffer", b"buf", &[]);
     let children = [
         amplifier.clone(),
         buffer.clone(),
@@ -264,31 +264,33 @@ fn the_children_in_upbs_order() {
     assert_eq!(children_bytes(&BTreeMap::new()), b"");
 }
 
-/// `--child`, as simulation.bzl's `_pool_readings` writes it, each its
-/// field, its target, its generator and its parameters' path; refused, in
-/// the usage's words, one of a part missing or empty.
+/// `--child`, as ledare.bzl's `_child_arguments` writes it, each its
+/// field, its target, its generator's identity's path and its parameters'
+/// path; refused, in the usage's words, one of a part missing or empty.
 #[test]
 fn a_childs_argument() {
     let argv = |given: &[&str]| -> Vec<String> { given.iter().map(|a| a.to_string()).collect() };
     assert_eq!(
-        children_arguments(&argv(&["amp|//t:amp|t.amp:make|p/amp.binpb"])),
+        children_arguments(&argv(&[
+            "amp|//t:amp|p/amp_generator_identity.binpb|p/amp.binpb"
+        ])),
         Ok(vec![(
             "amp".to_string(),
             "//t:amp".to_string(),
-            "t.amp:make".to_string(),
+            "p/amp_generator_identity.binpb".into(),
             "p/amp.binpb".into()
         )])
     );
     for given in [
         "amp=//t:amp",
-        "amp|//t:amp|t.amp:make",
-        "amp||t.amp:make|p",
+        "amp|//t:amp|p/amp_generator_identity.binpb",
+        "amp||p/amp_generator_identity.binpb|p",
         "a|b|c|d|e",
     ] {
         assert_eq!(
             children_arguments(&argv(&[given])),
             Err(format!(
-                "argument --child: {given:?} isn't <field>|<target>|<module:function>|<path>"
+                "argument --child: {given:?} isn't <field>|<target>|<identity>|<path>"
             ))
         );
     }
@@ -1198,6 +1200,10 @@ impl Program {
             .expect("the declarations");
         for field in ["amplifier", "quiet"] {
             std::fs::write(at(&format!("{field}.binpb")), [0x08, 0x01]).expect("its parameters");
+            // Two files of one identity, which the program compares by
+            // their bytes.
+            std::fs::write(at(&format!("{field}_identity.binpb")), b"\x0a\x02\x0a\x00")
+                .expect("its generator's identity");
         }
         std::fs::create_dir_all(at("out")).expect("the readings' directory");
         let path = |file: &str| at(file).display().to_string();
@@ -1211,11 +1217,13 @@ impl Program {
             "--max-conditions=1".to_string(),
             format!("--declarations={}", path("declarations.binpb")),
             format!(
-                "--child=amplifier|//t:amplifier|t.amp:make|{}",
+                "--child=amplifier|//t:amplifier|{}|{}",
+                path("amplifier_identity.binpb"),
                 path("amplifier.binpb")
             ),
             format!(
-                "--child=quiet|//t:amplifier_quiet|t.amp:make|{}",
+                "--child=quiet|//t:amplifier_quiet|{}|{}",
+                path("quiet_identity.binpb"),
                 path("quiet.binpb")
             ),
             format!("--simulation-manifest={}", path("manifest.binpb")),
@@ -1541,7 +1549,7 @@ fn the_programs_files_and_what_fails_them() {
     assert_eq!(
         usage.run().0,
         Err("argument --child: \"amplifier=//t:amplifier\" isn't \
-             <field>|<target>|<module:function>|<path>"
+             <field>|<target>|<identity>|<path>"
             .to_string())
     );
 }

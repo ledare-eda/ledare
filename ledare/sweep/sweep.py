@@ -370,10 +370,12 @@ class PoolCheck:
 
 @dataclass(frozen=True)
 class Block:
-    """What a sweep needs to know about a block: references to its code, as
-    "module:attribute", and to its layout, `stick:...` or `script:...`
-    (ledare/layout/references.py), and its parameter and requirement files
-    and tools as paths. A block without requirement files (`{}`) gives its spec none
+    """What a sweep needs to know about a block: its generator, the path of
+    its generator file (ledare/block.py), or "module:function" of one that
+    Python makes, as a test names one (ledare/child.py, `generator`), a
+    reference to its spec's class, as "module:attribute", and to its layout,
+    `stick:...` or `script:...` (ledare/layout/references.py), and its
+    parameter and requirement files and tools as paths. A block without requirement files (`{}`) gives its spec none
     (see `Spec`). A parent's children on each process, and the other blocks
     that a block depends on, are as the children test takes them, from
     which the sweep finds the cells that no target declares (`undeclared`):
@@ -389,10 +391,10 @@ class Block:
     netgen: Path | None
     # //third_party/klayout:strmrun, for PDKs with a KLayout DRC deck.
     klayout: Path | None
-    # Each process's children, `<field>|<target>|<module:function>|<path>`,
-    # their parameter files' paths in the runfiles, or absolute, and the
-    # other blocks, `<target>|<module:function>|<module>,...`, as
-    # ledare/child.py reads them.
+    # Each process's children, `<field>|<target>|<generator file>|<path>`,
+    # their generator files' and parameter files' paths in the runfiles, or
+    # absolute, and the other blocks, `<target>|<generator file>|<module>,...`,
+    # as ledare/child.py reads them.
     children: Mapping[str, Sequence[str]] = field(default_factory=dict)
     others: Sequence[str] = ()
     # The layouts of its children's targets, at any depth, each
@@ -572,7 +574,7 @@ def spec_report(
     reads = data_run.layout_reads(found, tests)
     under_test = dut_lib.block_under_test(
         label=block.label,
-        reference=block.generator,
+        reference=child_lib.named(block.generator, variant.generator),
         generator=variant.generator,
         parameters=variant.parameters,
         requirements=variant.requirements,
@@ -848,7 +850,7 @@ def _check_variant(
         child_lib.parse(argument, _runfile)
         for argument in block.children.get(sweep.pdk, ())
     ]
-    others = [child_lib.other(argument) for argument in block.others]
+    others = [child_lib.other(argument, _runfile) for argument in block.others]
 
     schematic = generator(params, pdk)
     instance = spec_class(schematic, pdk, params, requirements=requirements)
@@ -2045,14 +2047,14 @@ def parser() -> argparse.ArgumentParser:
         action="append",
         default=[],
         dest="children",
-        help="pdk=field|target|module:function|rlocation",
+        help="pdk=field|target|generator rlocation|rlocation",
     )
     parser.add_argument(
         "--other",
         action="append",
         default=[],
         dest="others",
-        help="target|module:function|module,...",
+        help="target|generator rlocation|module,...",
     )
     parser.add_argument(
         "--child-layout",
@@ -2108,7 +2110,13 @@ def block_of(args: argparse.Namespace) -> Block:
 
     return Block(
         label=args.block,
-        generator=args.generator,
+        # A generator file by its path in the runfiles, as the build gives
+        # it, or "module:function" of one that Python makes, as is.
+        generator=(
+            str(_runfile(args.generator))
+            if child_lib.is_file(args.generator)
+            else args.generator
+        ),
         spec=args.spec,
         layout=args.layout,
         parameters_files={

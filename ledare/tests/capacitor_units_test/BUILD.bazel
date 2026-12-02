@@ -137,6 +137,7 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         ":turned",
+        ":turned_description",
         ":units_py_pb2",
         "//ledare:units",
         "//ledare/layout:errors",
@@ -179,6 +180,7 @@ py_test(
     tags = ["manual"],
     deps = [
         ":turned",
+        ":turned_description",
         ":units_py_pb2",
         "//ledare:units",
         "//ledare/layout:cells",
@@ -228,6 +230,7 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         ":turned",
+        ":turned_description",
         ":units_py_pb2",
         "//ledare:units",
         "//ledare/layout:cell_py_pb2",

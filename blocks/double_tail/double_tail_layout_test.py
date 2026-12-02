@@ -26,9 +26,8 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from blocks.double_tail import double_tail_parameters
-from blocks.double_tail.double_tail import double_tail
 from blocks.double_tail.double_tail_pb2 import DoubleTailParameters
+from ledare import block as block_lib
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, from_library
@@ -36,7 +35,10 @@ from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
 
-PDKS = double_tail_parameters.PROCESSES
+DOUBLE_TAIL = block_lib.load("//blocks/double_tail:double_tail")
+double_tail = DOUBLE_TAIL.generator
+
+PDKS = DOUBLE_TAIL.processes
 _BLOCK = "//blocks/double_tail:double_tail"
 
 
@@ -57,7 +59,7 @@ class _Files:
 
 
 def params(name: str) -> DoubleTailParameters:
-    return double_tail_parameters.parameters(name)
+    return DOUBLE_TAIL.parameters(name, DoubleTailParameters)
 
 
 @cache

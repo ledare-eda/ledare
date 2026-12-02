@@ -31,15 +31,19 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from blocks.buffer import buffer_parameters, buffer_pb2
-from blocks.buffer.buffer import buffer
+from blocks.buffer import buffer_pb2
+from blocks.buffer.buffer_pb2 import BufferParameters
 from blocks.inverter import inverter_pb2
-from blocks.inverter.inverter import inverter
+from ledare import block as block_lib
 from ledare.layout import cell_pb2, placed_rows_testing
 from ledare.layout.cell import Cell, from_library
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.rows import placed_pb2
 from ledare.pdk import pdk as pdk_lib
+
+BUFFER = block_lib.load("//blocks/buffer:buffer")
+buffer = BUFFER.generator
+inverter = block_lib.load("//blocks/inverter:inverter").generator
 
 
 def _runfile(rlocation: str) -> Path:
@@ -250,7 +254,7 @@ class BufferCellsAbutTest(unittest.TestCase):
         for name in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=name):
                 pdk = pdk_lib.load(name)
-                parameters = buffer_parameters.parameters(name)
+                parameters = BUFFER.parameters(name, BufferParameters)
                 # The buffer's own inverters each abut at their left and
                 # right edges, but the second, three times as wide, is the
                 # taller, its supply rail above the first's, which would end

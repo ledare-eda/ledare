@@ -36,6 +36,7 @@ from typing import Any
 
 from python.runfiles import runfiles
 
+from ledare import block as block_lib
 from ledare.layout import cell_pb2
 from ledare.layout.drawers import script_drawer
 from ledare.layout.layout_test_pb2 import Stated
@@ -47,8 +48,8 @@ from ledare.layout.stick import diagram
 from ledare.parameters_pb2 import SingleCuts
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
+from ledare.runfiles import own_path
 from ledare.schematic.schematic import Generator
-from ledare.tests.script_layout_test.drawn import drawn
 
 _BLOCK = BLOCK
 _PIN_NM = PIN_NM
@@ -60,6 +61,14 @@ def _runfile(rlocation: str) -> Path:
     if located is None or not Path(located).exists():
         raise FileNotFoundError(f"{rlocation} is not in the runfiles")
     return Path(located)
+
+
+# The block's generator file alone, which carries no target of draw/
+# (`drawn_generator_alone`), whose generator is the block's.
+_GENERATOR = _runfile(
+    own_path("ledare/tests/script_layout_test/drawn_generator_alone.binpb")
+)
+drawn = block_lib.load_generator(_GENERATOR)
 
 
 class _Files:
@@ -182,7 +191,7 @@ def _stand_in(library: cell_pb2.Library, directory: Path) -> Path:
 class ReferenceTest(unittest.TestCase):
     def test_a_reference_reads_as_the_build_writes_it(self) -> None:
         reference = (
-            "script:generator=ledare.tests.script_layout_test.drawn:drawn;"
+            f"script:generator={_GENERATOR};"
             "block=//blocks/x:x;script=x.stk.star;descriptors=p.binpb;"
             "pdks=gf180mcuD,sky130A;host=script_layout;draw=drw;subcell_depth=2"
         )

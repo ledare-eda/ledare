@@ -14,13 +14,17 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from blocks.double_tail import bench_calls, double_tail_parameters
-from blocks.double_tail.double_tail import double_tail
+from blocks.double_tail import bench_calls
+from blocks.double_tail.double_tail_pb2 import DoubleTailParameters
+from ledare import block as block_lib
 from ledare.layout import extracted
 from ledare.pdk import pdk as pdk_lib
 from ledare.runfiles import own_path
 from ledare.signoff import reports_pb2
 from ledare.spec import data_run, data_spec
+
+DOUBLE_TAIL = block_lib.load("//blocks/double_tail:double_tail")
+double_tail = DOUBLE_TAIL.generator
 
 
 def _file(name: str) -> Path:
@@ -35,7 +39,7 @@ def _file(name: str) -> Path:
 class CouplingTest(unittest.TestCase):
     def test_sky130_extracted_input_coupling(self) -> None:
         pdk = pdk_lib.load("sky130A")
-        params = double_tail_parameters.parameters("sky130A")
+        params = DOUBLE_TAIL.parameters("sky130A", DoubleTailParameters)
         lvs = reports_pb2.LvsReport.FromString(
             _file("double_tail_sky130A_lvs_report.binpb").read_bytes()
         )

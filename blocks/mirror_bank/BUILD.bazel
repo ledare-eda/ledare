@@ -230,7 +230,7 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         ":mirror_bank",
-        ":mirror_bank_parameters",
+        ":mirror_bank_description",
         ":output_step_library",
         ":output_step_py_pb2",
         "//blocks:process",
@@ -299,7 +299,7 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         ":mirror_bank",
-        ":mirror_bank_parameters",
+        ":mirror_bank_description",
         ":mirror_bank_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",

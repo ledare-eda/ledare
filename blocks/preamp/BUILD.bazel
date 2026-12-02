@@ -127,7 +127,7 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         ":preamp",
-        ":preamp_parameters",
+        ":preamp_description",
         ":preamp_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",

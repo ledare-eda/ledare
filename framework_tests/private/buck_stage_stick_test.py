@@ -53,15 +53,17 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from blocks.buck_stage import buck_stage_parameters
-from blocks.buck_stage.buck_stage import buck_stage
 from blocks.buck_stage.buck_stage_pb2 import BuckStageParameters
+from ledare import block as block_lib
 from ledare.layout import cell_pb2
 from ledare.layout.cell import from_library
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
 from third_party.python.shard import Shard
+
+BUCK_STAGE = block_lib.load("//blocks/buck_stage:buck_stage")
+buck_stage = BUCK_STAGE.generator
 
 _BLOCK = "//blocks/buck_stage:buck_stage"
 
@@ -93,9 +95,7 @@ class _Files:
 _DIAGRAM = "diagram"
 _RELABELLED = "relabelled"
 _DRAWS = tuple(
-    (kind, name)
-    for kind in (_DIAGRAM, _RELABELLED)
-    for name in buck_stage_parameters.PROCESSES
+    (kind, name) for kind in (_DIAGRAM, _RELABELLED) for name in BUCK_STAGE.processes
 )
 
 
@@ -105,7 +105,7 @@ def _drawing(kind: str) -> tuple[str, ...]:
 
 
 def params(name: str) -> BuckStageParameters:
-    return buck_stage_parameters.parameters(name)
+    return BUCK_STAGE.parameters(name, BuckStageParameters)
 
 
 def _text() -> str:
@@ -123,9 +123,7 @@ def _layout(text: str | None = None) -> diagram_drawer.DiagramLayout:
         path.write_text(text)
     return diagram_drawer.DiagramLayout(
         buck_stage,
-        diagram.Diagram(
-            path, _Files.descriptors, tuple(buck_stage_parameters.PROCESSES), _BLOCK
-        ),
+        diagram.Diagram(path, _Files.descriptors, tuple(BUCK_STAGE.processes), _BLOCK),
         _Files.programs,
     )
 
@@ -157,7 +155,7 @@ class RingsTest(unittest.TestCase):
             },
             "sky130A": {("ringtop", "vss", False, ("MN",), "")},
         }
-        self.assertEqual(set(expected), set(buck_stage_parameters.PROCESSES))
+        self.assertEqual(set(expected), set(BUCK_STAGE.processes))
         for name in _drawing(_DIAGRAM):
             with self.subTest(pdk=name):
                 self.assertEqual(params(name).second_ring, name == "gf180mcuD")
@@ -243,7 +241,7 @@ def main(argv: list[str]) -> None:
                 if path.endswith(f"_{name}_cells.binpb")
             )
         )
-        for name in buck_stage_parameters.PROCESSES
+        for name in BUCK_STAGE.processes
     }
     _Files.draws = tuple(Shard.from_env().select(_DRAWS))
     with tempfile.TemporaryDirectory() as copies:

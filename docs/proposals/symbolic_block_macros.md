@@ -29,10 +29,28 @@ alias of a block's companion a grant to Ledare. A sixth gave every target an
 extraction and an answers' compile, so that no path depends on whether a block
 has exceptions, and had step 2 hold every built file equal. The proposal merged
 then, on the user's decision and with no review's approval; a seventh review,
-which finished after, had `ledare_values` check what a variant states. Step 3,
-which frees the word, landed on 2026-12-02: `decisions/verification.md` is
-`decisions/signoff.md`, `ledare/signoff/verification.proto` is `reports.proto`,
-and the PDKs' tools' libraries are `//ledare/pdk:<pdk>_physical_verification`.
+which finished after, had `ledare_values` check what a variant states. Step 1,
+the generator file, the description and their loader, landed on 2026-12-02, with
+its decisions in blocks.md ("A block's schematic is a file: ..." and "A test or
+a tool reads a block's parameters, requirements and generator from its
+description, ..."), schematics.md ("Python reads a block's generator from its
+generator file, ...", which replaced "Python imports the generator of a
+schematic file from a module that the build writes") and decisions.md ("Tests
+and tools read built parameters and requirements, and a block's generator,
+through the block's description"). It settled [Open questions](#open-questions),
+9 and 10: the files are `name_generator.binpb` and `name_description.binpb`, a
+target's `name_description` the library that a test depends on; and the readers
+were found by their imports, by name and in strings. It departed from the design
+in two ways: a generator file holds its children's generators, in a flat table
+of the block's and every one that it places, each once, not their files' paths,
+so that a program reads one file and resolves no path in two trees, while an
+edit of a child's schematic reruns the same actions as the paths would; and the
+framework's programs and the drawers still take "module:function" for a
+generator that Python makes, which Ledare's own tests of them name and no block
+has. Step 3, which frees the word, landed on 2026-12-02:
+`decisions/verification.md` is `decisions/signoff.md`,
+`ledare/signoff/verification.proto` is `reports.proto`, and the PDKs' tools'
+libraries are `//ledare/pdk:<pdk>_physical_verification`.
 [Open questions](#open-questions) lists what was not verified. Step 5,
 `ledare_exceptions`, landed on 2026-12-02, with its decision in signoff.md ("A
 check's accepted shortfalls and opt-outs live in the target's exceptions file;

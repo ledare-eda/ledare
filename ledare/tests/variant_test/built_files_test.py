@@ -14,23 +14,26 @@ from __future__ import annotations
 
 import unittest
 from pathlib import Path
-from types import ModuleType
 
+from google.protobuf.message import Message
+
+from ledare import block as block_lib
 from ledare.circuit import circuit_pb2
-from ledare.tests.variant_test import (
-    required_high_parameters,
-    sized_long_parameters,
-    sized_parameters,
-    sized_pb2,
-)
+from ledare.tests.requirements_files_test.required_pb2 import Required
+from ledare.tests.variant_test import sized_pb2
+from ledare.tests.variant_test.sized_pb2 import SizedParameters, SizedRequirements
+
+REQUIRED_HIGH = block_lib.load("//ledare/tests/variant_test:required_high")
+SIZED_LONG = block_lib.load("//ledare/tests/variant_test:sized_long")
+SIZED = block_lib.load("//ledare/tests/variant_test:sized")
 
 _PACKAGE = Path("ledare/tests/variant_test")
 
-# Each target's parameters library, by its name.
-_TARGETS: dict[str, ModuleType] = {
-    "sized": sized_parameters,
-    "sized_long": sized_long_parameters,
-    "required_high": required_high_parameters,
+# Each target's description, by its name, with its requirements' class.
+_TARGETS: dict[str, tuple[block_lib.Description, type[Message]]] = {
+    "sized": (SIZED, SizedRequirements),
+    "sized_long": (SIZED_LONG, SizedRequirements),
+    "required_high": (REQUIRED_HIGH, Required),
 }
 
 
@@ -44,9 +47,11 @@ def _circuit(name: str) -> circuit_pb2.Package:
 
 class BinaryParametersTest(unittest.TestCase):
     def test_the_textprotos_message(self) -> None:
-        for name, library in _TARGETS.items():
+        for name, (described, _) in _TARGETS.items():
             with self.subTest(target=name):
-                text = library.parameters("gf180mcuD")
+                text = described.parameters(
+                    "gf180mcuD", described.generator.parameters_type
+                )
                 decoded = type(text).FromString(_built(name, "parameters.binpb"))
                 self.assertEqual(text, decoded)
                 self.assertEqual(
@@ -55,9 +60,9 @@ class BinaryParametersTest(unittest.TestCase):
                 )
 
     def test_requirements_and_raw_file_binaries(self) -> None:
-        for name, library in _TARGETS.items():
+        for name, (described, requirements) in _TARGETS.items():
             with self.subTest(target=name):
-                req = library.requirements("gf180mcuD")
+                req = described.requirements("gf180mcuD", requirements)
                 decoded_req = type(req).FromString(_built(name, "requirements.binpb"))
                 self.assertEqual(req, decoded_req)
                 self.assertEqual(
@@ -68,10 +73,12 @@ class BinaryParametersTest(unittest.TestCase):
         # Raw input `.txtpb` files on a base block compile cleanly to `.binpb`.
         sized_raw_p = sized_pb2.SizedParameters()
         sized_raw_p.ParseFromString(_built("sized", "parameters_file.binpb"))
-        self.assertEqual(sized_raw_p, sized_parameters.parameters("gf180mcuD"))
+        self.assertEqual(sized_raw_p, SIZED.parameters("gf180mcuD", SizedParameters))
         sized_raw_r = sized_pb2.SizedRequirements()
         sized_raw_r.ParseFromString(_built("sized", "requirements_file.binpb"))
-        self.assertEqual(sized_raw_r, sized_parameters.requirements("gf180mcuD"))
+        self.assertEqual(
+            sized_raw_r, SIZED.requirements("gf180mcuD", SizedRequirements)
+        )
 
 
 class SchematicCircuitTest(unittest.TestCase):

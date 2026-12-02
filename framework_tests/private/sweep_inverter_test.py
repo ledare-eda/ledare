@@ -20,14 +20,16 @@ from unittest import mock
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from blocks.inverter import inverter_parameters
-from blocks.inverter.inverter_pb2 import InverterParameters
+from blocks.inverter.inverter_pb2 import InverterParameters, InverterRequirements
+from ledare import block as block_lib
 from ledare.layout import references
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.runfiles import own_path
 from ledare.spec import spec_report_pb2
 from ledare.sweep import sweep, sweep_pb2
+
+INVERTER = block_lib.load("//blocks/inverter:inverter")
 
 MAGIC = ""
 NETGEN = ""
@@ -58,7 +60,7 @@ def _loose_requirements() -> Path:
     the inverter's own, 1000 um^2, so that what this test checks is the
     sweep, which must give the layout generator the variant's parameters to
     measure the area, rather than the inverter's limit."""
-    requirements = inverter_parameters.requirements("gf180mcuD")
+    requirements = INVERTER.requirements("gf180mcuD", InverterRequirements)
     requirements.max_area.CopyFrom(Quantity(value=1e-9, unit="m^2"))
     path = Path(tempfile.mkdtemp()) / "requirements.txtpb"
     path.write_text(text_format.MessageToString(requirements))
@@ -109,12 +111,10 @@ class SweepInverterTest(unittest.TestCase):
     def test_sweep(self) -> None:
         block = sweep.Block(
             label="//blocks/inverter:inverter",
-            generator="blocks.inverter.inverter:inverter",
+            generator=str(INVERTER.generator_file()),
             spec=_spec(),
             layout=_layout(),
-            parameters_files={
-                "gf180mcuD": inverter_parameters.parameters_file("gf180mcuD")
-            },
+            parameters_files={"gf180mcuD": INVERTER.parameters_file("gf180mcuD")},
             requirements_files={"gf180mcuD": _loose_requirements()},
             magic=_runfile(MAGIC),
             netgen=_runfile(NETGEN),
@@ -202,7 +202,10 @@ class SweepInverterTest(unittest.TestCase):
             # the inverter's requirement on gf180mcuD.
             self.assertEqual(
                 spec_report.expectations[1].worst.limit.at_most,
-                value_in(inverter_parameters.requirements("gf180mcuD").max_delay, "s"),
+                value_in(
+                    INVERTER.requirements("gf180mcuD", InverterRequirements).max_delay,
+                    "s",
+                ),
             )
         (schematic_area, schematic_delay, _, schematic_energy) = (
             wide.schematic.expectations
@@ -233,12 +236,10 @@ class SweepInverterTest(unittest.TestCase):
     def test_schematic_only_measures_the_layout(self) -> None:
         block = sweep.Block(
             label="//blocks/inverter:inverter",
-            generator="blocks.inverter.inverter:inverter",
+            generator=str(INVERTER.generator_file()),
             spec=_spec(),
             layout=_layout(),
-            parameters_files={
-                "gf180mcuD": inverter_parameters.parameters_file("gf180mcuD")
-            },
+            parameters_files={"gf180mcuD": INVERTER.parameters_file("gf180mcuD")},
             requirements_files={"gf180mcuD": _loose_requirements()},
             magic=None,
             netgen=None,
@@ -266,15 +267,11 @@ class SweepInverterTest(unittest.TestCase):
     def test_dead_workers_are_retried_then_reported(self) -> None:
         block = sweep.Block(
             label="//blocks/inverter:inverter",
-            generator="blocks.inverter.inverter:inverter",
+            generator=str(INVERTER.generator_file()),
             spec=_spec(),
             layout=None,
-            parameters_files={
-                "gf180mcuD": inverter_parameters.parameters_file("gf180mcuD")
-            },
-            requirements_files={
-                "gf180mcuD": inverter_parameters.requirements_file("gf180mcuD")
-            },
+            parameters_files={"gf180mcuD": INVERTER.parameters_file("gf180mcuD")},
+            requirements_files={"gf180mcuD": INVERTER.requirements_file("gf180mcuD")},
             magic=None,
             netgen=None,
             klayout=None,
@@ -296,15 +293,11 @@ class SweepInverterTest(unittest.TestCase):
     def test_unknown_tests_are_errors(self) -> None:
         block = sweep.Block(
             label="//blocks/inverter:inverter",
-            generator="blocks.inverter.inverter:inverter",
+            generator=str(INVERTER.generator_file()),
             spec=_spec(),
             layout=None,
-            parameters_files={
-                "gf180mcuD": inverter_parameters.parameters_file("gf180mcuD")
-            },
-            requirements_files={
-                "gf180mcuD": inverter_parameters.requirements_file("gf180mcuD")
-            },
+            parameters_files={"gf180mcuD": INVERTER.parameters_file("gf180mcuD")},
+            requirements_files={"gf180mcuD": INVERTER.requirements_file("gf180mcuD")},
             magic=None,
             netgen=None,
             klayout=None,

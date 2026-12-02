@@ -28,9 +28,12 @@ from pathlib import Path
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from blocks.buffer import inverter_x3_parameters
+from blocks.inverter.inverter_pb2 import InverterParameters
+from ledare import block as block_lib
 from ledare.runfiles import own_path
 from ledare.sweep import sweep, sweep_pb2
+
+INVERTER_X3 = block_lib.load("//blocks/buffer:inverter_x3")
 
 # The buffer's sweep's arguments, in the runfiles of `:buffer_sweep`,
 # which BUILD gives the test (`<name>_sweep_arguments`, ledare/ledare.bzl).
@@ -54,7 +57,7 @@ _PLAN.variants.add(
     name="first_x3",
     parameters="first { "
     + text_format.MessageToString(
-        inverter_x3_parameters.parameters("sky130A"), as_one_line=True
+        INVERTER_X3.parameters("sky130A", InverterParameters), as_one_line=True
     )
     + " }",
 )
@@ -89,7 +92,7 @@ class SweepBufferTest(unittest.TestCase):
             [
                 sweep_pb2.UndeclaredInstance(
                     instance="X2",
-                    generator="blocks.inverter.inverter:inverter",
+                    generator="blocks/inverter/inverter.schi",
                     child="second",
                     target="//blocks/buffer:inverter_x3",
                     differences=["wn.um: 3.0, not 2.52", "wp.um: 7.5, not 6.3"],
@@ -146,7 +149,7 @@ class SweepBufferTest(unittest.TestCase):
         self.assertIn("undeclared", header.split())
         self.assertEqual(header.split()[7:10], ["em", "signoff", "volts"])
         self.assertIn(
-            "  second_wide: X2: made by blocks.inverter.inverter:inverter at "
+            "  second_wide: X2: made by blocks/inverter/inverter.schi at "
             "parameters that are no child's: they differ from second "
             "(//blocks/buffer:inverter_x3)'s in wn.um: 3.0, not 2.52; "
             "wp.um: 7.5, not 6.3\n",

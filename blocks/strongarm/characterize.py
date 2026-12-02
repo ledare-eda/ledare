@@ -21,14 +21,14 @@ from pathlib import Path
 
 from google.protobuf import text_format
 
-from blocks.strongarm import bench_calls, characterize_pb2, strongarm_parameters
+from blocks.strongarm import bench_calls, characterize_pb2
 from blocks.strongarm.measurements.decision_threshold import DecisionThreshold
 from blocks.strongarm.measurements.decision_threshold_pb2 import (
     DecisionThresholdParameters,
     DecisionThresholdResult,
 )
-from blocks.strongarm.strongarm import strongarm
-from blocks.strongarm.strongarm_pb2 import StrongArmParameters
+from blocks.strongarm.strongarm_pb2 import StrongArmParameters, StrongArmRequirements
+from ledare import block as block_lib
 from ledare import parameters
 from ledare.circuit import external_spice
 from ledare.circuit.external_spice import Card, Spice
@@ -41,6 +41,9 @@ from ledare.spec import data_run, data_spec, data_spec_pb2
 from ledare.spec.conditions import Condition
 from ledare.spec.dut import block as dut_block
 from ledare.sweep import sweep_pb2
+
+STRONGARM = block_lib.load("//blocks/strongarm:strongarm")
+strongarm = STRONGARM.generator
 
 
 def equal_coupling(
@@ -143,7 +146,9 @@ def characterize(
         threshold = data_run.parameters_of(requests, DecisionThresholdParameters)
         # The spec's step, a 400th of the clock's period, which the
         # requirements give, unless the case refines it.
-        period = value_in(strongarm_parameters.requirements(pdk.name).clock_period, "s")
+        period = value_in(
+            STRONGARM.requirements(pdk.name, StrongArmRequirements).clock_period, "s"
+        )
         result.max_step_s = period / (case.steps_per_period or 400)
         if case.steps_per_period:
             threshold.max_step.CopyFrom(Quantity(value=result.max_step_s, unit="s"))

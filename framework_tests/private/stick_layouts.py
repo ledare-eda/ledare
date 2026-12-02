@@ -42,7 +42,6 @@ it fails at `lowering`.
 
 from __future__ import annotations
 
-import importlib
 import os
 import re
 import subprocess
@@ -54,6 +53,7 @@ from pathlib import Path
 
 from google.protobuf.message import Message
 
+from ledare import block as block_lib
 from ledare.layout import dummies, gds, turned
 from ledare.layout.cell import Shape
 from ledare.layout.draw_failure_pb2 import DrawFailure
@@ -87,29 +87,6 @@ def _cpu() -> float:
     own, the lowering's `lower` among them, whose time is the stage's."""
     times = os.times()
     return times.user + times.system + times.children_user + times.children_system
-
-
-# The schematic generator, module:attribute of blocks, of each diagram's
-# block, which draws from its own diagram and has no layout generator of
-# Python's (proposals/done/stick_blocks.md, steps 4 and 5).
-SCHEMATICS = {
-    "buck_stage": "buck_stage.buck_stage:buck_stage",
-    "current_dac": "current_dac.current_dac:current_dac",
-    "current_mirror": "current_mirror.current_mirror:current_mirror",
-    "double_tail": "double_tail.double_tail:double_tail",
-    "folded_cascode": "folded_cascode.folded_cascode:folded_cascode",
-    "inverter": "inverter.inverter:inverter",
-    "miller_ota": "miller_ota.miller_ota:miller_ota",
-    "mirror_bank": "mirror_bank.mirror_bank:mirror_bank",
-    "ota": "ota.ota:ota",
-    "ota_low_offset": "ota.ota:ota",
-    "power_switch": "power_switch.power_switch:power_switch",
-    "preamp": "preamp.preamp:preamp",
-    "rc_lowpass": "rc_lowpass.rc_lowpass:rc_lowpass",
-    "resistor_preamp": "resistor_preamp.resistor_preamp:resistor_preamp",
-    "strongarm": "strongarm.strongarm:strongarm",
-    "voltage_divider": "voltage_divider.voltage_divider:voltage_divider",
-}
 
 
 @dataclass(frozen=True)
@@ -256,18 +233,9 @@ class Outcome:
         return self
 
 
-def schematic(block: str) -> Generator[Message]:
-    """`block`'s schematic generator, which each of its variants is drawn
-    of, the one that `SCHEMATICS` names."""
-    module, _, attribute = f"blocks.{SCHEMATICS[block]}".partition(":")
-    found = getattr(importlib.import_module(module), attribute)
-    assert isinstance(found, Generator)
-    return found
-
-
 # The package of each variant that another package than its block's
-# declares, by its name, as the BUILD file's `_STICK_VARIANT_PACKAGES`
-# gives it.
+# declares, and of each block whose package another block names, by its
+# name, as the BUILD file's `_STICK_VARIANT_PACKAGES` gives it.
 PACKAGES = {"inverter_x3": "buffer", "ota_low_offset": "ota"}
 
 
@@ -277,12 +245,17 @@ def package(variant: Variant) -> str:
     return PACKAGES.get(variant.name, variant.block)
 
 
+def schematic(block: str) -> Generator[Message]:
+    """`block`'s schematic generator, which each of its variants is drawn
+    of, from its description (ledare/block.py)."""
+    return block_lib.load(f"//blocks/{PACKAGES.get(block, block)}:{block}").generator
+
+
 def parameters(variant: Variant) -> Message:
-    """`variant`'s parameters, from its parameters library, as the layout
-    action reads them."""
-    return importlib.import_module(
-        f"blocks.{package(variant)}.{variant.name}_parameters"
-    ).parameters(variant.pdk)
+    """`variant`'s parameters, from its description, as the layout action
+    reads them."""
+    described = block_lib.load(f"//blocks/{package(variant)}:{variant.name}")
+    return described.parameters(variant.pdk, described.generator.parameters_type)
 
 
 # A source location in an error's text, `layout.py:1234`, whose line an

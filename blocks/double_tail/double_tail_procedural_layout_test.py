@@ -36,9 +36,8 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from blocks.double_tail import double_tail_procedural_parameters
-from blocks.double_tail.double_tail import double_tail
 from blocks.double_tail.double_tail_pb2 import DoubleTailParameters
+from ledare import block as block_lib
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.drawers import script_drawer
@@ -48,6 +47,9 @@ from ledare.layout.routing.graph_pb2 import Graph
 from ledare.layout.routing.inspection import Frame, difference, inspect
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
+
+DOUBLE_TAIL_PROCEDURAL = block_lib.load("//blocks/double_tail:double_tail_procedural")
+double_tail = block_lib.load("//blocks/double_tail:double_tail").generator
 
 _BLOCK = "//blocks/double_tail:double_tail_procedural"
 
@@ -117,7 +119,7 @@ class DoubleTailProceduralLayoutTest(unittest.TestCase):
         # are the double tail's diagram's, but for where they stand up and
         # down and its tap rows' rails' heights. The rows draw nothing on m2
         # and above, which is the routing's.
-        for pdk in double_tail_procedural_parameters.PROCESSES:
+        for pdk in DOUBLE_TAIL_PROCEDURAL.processes:
             with self.subTest(pdk=pdk):
                 procedural = _top("double_tail_procedural", pdk)
                 drawn = _top("double_tail", pdk)
@@ -147,9 +149,9 @@ class DoubleTailProceduralLayoutTest(unittest.TestCase):
         # declarations, their statements, the rows placed and the
         # `Expanded`, so that what a tool or a test draws in its process is
         # the build's.
-        for pdk_name in double_tail_procedural_parameters.PROCESSES:
+        for pdk_name in DOUBLE_TAIL_PROCEDURAL.processes:
             with self.subTest(pdk=pdk_name):
-                p = double_tail_procedural_parameters.parameters(pdk_name)
+                p = DOUBLE_TAIL_PROCEDURAL.parameters(pdk_name, DoubleTailParameters)
                 written = _Files.layout.written(p, pdks.load(pdk_name))
                 action = _Files.written[pdk_name]
                 for field in ("declarations", "statements", "rows", "expanded"):
@@ -171,10 +173,10 @@ class DoubleTailProceduralLayoutTest(unittest.TestCase):
         # cuts, which its parameters state, and without them. The complete
         # outputs, crossing pads included, must have equal areas on every
         # layer too.
-        for pdk_name in double_tail_procedural_parameters.PROCESSES:
+        for pdk_name in DOUBLE_TAIL_PROCEDURAL.processes:
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
-                p = double_tail_procedural_parameters.parameters(pdk_name)
+                p = DOUBLE_TAIL_PROCEDURAL.parameters(pdk_name, DoubleTailParameters)
                 if not stated:
                     p.ClearField("single_cuts")
                 # The drawing program's drawing, read back from what it
@@ -303,10 +305,10 @@ class DoubleTailProceduralLayoutTest(unittest.TestCase):
         # As a sweep's variant that clears them draws it, with the block's
         # single cuts: the script declares the rows without them, and routes
         # those rows, a pin of each port among them.
-        for pdk_name in double_tail_procedural_parameters.PROCESSES:
+        for pdk_name in DOUBLE_TAIL_PROCEDURAL.processes:
             with self.subTest(pdk=pdk_name):
-                p: DoubleTailParameters = double_tail_procedural_parameters.parameters(
-                    pdk_name
+                p: DoubleTailParameters = DOUBLE_TAIL_PROCEDURAL.parameters(
+                    pdk_name, DoubleTailParameters
                 )
                 p.ClearField("dummy_switches")
                 layout = _Files.layout.draw(p, pdks.load(pdk_name))
@@ -360,7 +362,7 @@ if __name__ == "__main__":
         diagram.Diagram(
             _runfile(arguments.script),
             _runfile(arguments.descriptors),
-            tuple(double_tail_procedural_parameters.PROCESSES),
+            tuple(DOUBLE_TAIL_PROCEDURAL.processes),
             _BLOCK,
             script=True,
         ),

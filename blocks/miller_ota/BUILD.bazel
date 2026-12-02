@@ -188,7 +188,7 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         ":miller_ota",
-        ":miller_ota_parameters",
+        ":miller_ota_description",
         ":miller_ota_py_pb2",
         "//ledare:units",
         "//ledare/layout:cell_py_pb2",
@@ -214,8 +214,8 @@ py_library(
     srcs = ["sky130_passive_sweep.py"],
     deps = [
         ":miller_ota",
+        ":miller_ota_description",
         ":miller_ota_measurement_types",
-        ":miller_ota_parameters",
         "//ledare/pdk",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:sky130A",
@@ -289,8 +289,8 @@ py_binary(
     python_version = PYTHON_VERSION,
     deps = [
         ":miller_ota",
+        ":miller_ota_description",
         ":miller_ota_measurement_types",
-        ":miller_ota_parameters",
         ":miller_ota_py_pb2",
         ":sky130_passive_sweep_lib",
         "//ledare:parameters",
@@ -345,8 +345,8 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         ":miller_ota",
+        ":miller_ota_description",
         ":miller_ota_measurement_types",
-        ":miller_ota_parameters",
         ":sky130_overlap_sensitivity",
         ":sky130_passive_sweep_lib",
         "//ledare:runfiles",

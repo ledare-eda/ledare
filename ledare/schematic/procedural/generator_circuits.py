@@ -1,28 +1,32 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""A test that a script's generated module builds the circuit that its
-build actions wrote: on each process, the package that the module's
-generator builds from the block's parameters library, byte for byte the
-block's `name_<pdk>_schematic_circuit.binpb`
-(proposals/done/procedural_schematics.md, "The tests and the fixture block").
+"""A test that a block's generator builds the circuit that its build
+actions wrote: on each process, the package that the generator of its
+generator file builds from the block's built parameters, both read through
+its description (ledare/block.py), byte for byte the block's
+`name_<pdk>_schematic_circuit.binpb` (proposals/done/procedural_schematics.md,
+"The tests and the fixture block"; docs/proposals/symbolic_block_macros.md,
+"The block's description").
 
-The Python that imports a script's generator, its layout, bench and tests,
-builds the circuit in its process, by the host and the finish run there; the
-build's checks read the actions'. This holds the two the same.
+The Python that runs a block's generator, the framework's programs, the
+drawers and the tests, builds the circuit in its process, by the host and the
+finish run there; the build's checks read the actions'. This holds the two
+the same.
 
 Usage (see `name_generated_module_test` in ledare/ledare.bzl):
 
-    generated_module_circuits --generator=<module:function>
-        --parameters=<the parameters library's module>
+    generator_circuits --description=<the description's path in the runfiles>
         --circuit=<pdk>=<the circuit's path in the runfiles> ...
+
+The description is named by its path in the runfiles, as the build gives it,
+`$(rlocationpath)`, so that a block of any repository finds its own.
 """
 
 from __future__ import annotations
 
 import argparse
 import difflib
-import importlib
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -30,7 +34,7 @@ from pathlib import Path
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from ledare import child
+from ledare import block as block_lib
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 
@@ -63,7 +67,7 @@ def _difference(built: bytes, written: bytes) -> str:
     ]
     diff = list(
         difflib.unified_diff(
-            lines[0], lines[1], "the generated module's", "the actions'", lineterm=""
+            lines[0], lines[1], "the generator's", "the actions'", lineterm=""
         )
     )
     shown = diff[:_LINES]
@@ -74,15 +78,15 @@ def _difference(built: bytes, written: bytes) -> str:
 
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--generator", required=True)
-    parser.add_argument("--parameters", required=True)
+    parser.add_argument("--description", required=True)
     parser.add_argument("--circuit", action="append", required=True, type=_circuit)
     args = parser.parse_args(argv)
-    generator = child.generator(args.generator)
-    library = importlib.import_module(args.parameters)
+    described = block_lib.load_description(args.description)
+    generator = described.generator
     failures = 0
     for pdk, path in args.circuit:
-        block = generator(library.parameters(pdk), pdk_lib.load(pdk))
+        parameters = described.parameters(pdk, generator.parameters_type)
+        block = generator(parameters, pdk_lib.load(pdk))
         built = block.package.SerializeToString(deterministic=True)
         written = _located(path).read_bytes()
         if built == written:
@@ -90,8 +94,9 @@ def main(argv: Sequence[str]) -> int:
             continue
         failures += 1
         print(
-            f"{pdk}: the generated module {args.generator} builds another "
-            f"circuit than the actions wrote, {path}:\n" + _difference(built, written)
+            f"{pdk}: the generator of {described.block}, {generator.script}'s, builds "
+            f"another circuit than the actions wrote, {path}:\n"
+            + _difference(built, written)
         )
     return 1 if failures else 0
 

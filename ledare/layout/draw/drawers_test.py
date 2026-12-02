@@ -42,6 +42,7 @@ from google.protobuf import text_format
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
+from ledare import block as block_lib
 from ledare import units, units_pb2
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, connectivity
@@ -76,9 +77,13 @@ from ledare.parameters_pb2 import EdgePin, NoParameters, SingleCuts
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block, Generator, Netlist, ground, inp, out
-from ledare.tests.stick_block_test.drawn import drawn
 from ledare.tests.stick_block_test.drawn_pb2 import DrawnParameters
 from ledare.units import nm, um
+
+_DRAWN_BLOCK = block_lib.load("//ledare/tests/stick_block_test:drawn")
+drawn = _DRAWN_BLOCK.generator
+# Its generator file, as a reference names it.
+_DRAWN_GENERATOR = _DRAWN_BLOCK.generator_file()
 
 _BLOCK = diagrams.BLOCK
 _DRAWN = diagrams.DRAWN
@@ -416,7 +421,7 @@ class DiagramDrawerTest(unittest.TestCase):
         def at(name: str, depth: int) -> diagram_drawer.DiagramLayout:
             layout = _diagram(name)
             reference = (
-                "stick:generator=ledare.tests.stick_block_test.drawn:drawn;"
+                f"stick:generator={_DRAWN_GENERATOR};"
                 f"block={_BLOCK};diagram={layout.diagram.path};"
                 f"descriptors={layout.diagram.descriptors};pdks=gf180mcuD;"
                 f"declarations={layout.programs.declarations};"

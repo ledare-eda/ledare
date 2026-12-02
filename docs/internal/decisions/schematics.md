@@ -726,8 +726,8 @@ gives each child's `circuits`, which the parent's host action reads, a variant's
 from its block's provider, as a layout takes its children's cells (blocks.md, "A
 block's schematic is a script or Python's, never both, ..."). A parent of
 Python's takes none. The children test builds a script's parent through its
-generated module, whose children are the children's generators, so it classifies
-their modules as a Python parent's.
+generator, of its generator file, whose children are the children's generators,
+so it classifies their modules as a Python parent's.
 
 Every block's `name_<pdk>_children` builds the block's schematic from the
 complete parameters, and its spec's benches, as the first stage of each
@@ -1006,13 +1006,13 @@ the testbench instantiates.
 
 **Module names start with a letter.** A module's name is its generator's name
 and a hash, and also the name of its layout's cell; a script's generator is
-named by its file's name, which the block's BUILD file holds to a letter, then
-letters, digits and `_`, and to no keyword of Python's, so that the Python
-module that the build writes of it can be imported too. Magic keeps a cell named
-`_chain_<hash>`, but its netlists call it `x_chain_<hash>`, for LVS and
-extraction alike, so LVS fails and the extracted netlist doesn't fit the
-schematic. Validation rejects such modules wherever they are made, layout or
-not. (Other names, such as capitalised ones, Magic keeps.)
+named by its file's name, which no Python module's name need be since the build
+writes none (proposals/symbolic_block_macros.md, step 1), so the validation
+alone holds it. Magic keeps a cell named `_chain_<hash>`, but its netlists call
+it `x_chain_<hash>`, for LVS and extraction alike, so LVS fails and the
+extracted netlist doesn't fit the schematic. Validation rejects such modules
+wherever they are made, layout or not. (Other names, such as capitalised ones,
+Magic keeps.)
 
 **A gate needs a path to a port through channels and resistors.** Validation
 rejects a manufacturable module with a floating gate: in a graph of its nets,
@@ -1176,9 +1176,9 @@ module's name didn't move (proposals/done/procedural_schematics.md, "Step 7 in
 detail"). Its words for `Netlist`'s checks are `Netlist`'s, but for the nearest
 net and a drawing's label, which a script meets only in declarations that the
 host didn't write. It writes each intent as expanded with its source,
-`IntentSources`, only where asked (`--sources`), which the generated module asks
-and the build's action doesn't, so no output that a check reads depends on them.
-So a block's `name_<pdk>_schematic_circuit` is two actions, the host's,
+`IntentSources`, only where asked (`--sources`), which a generator in Python
+asks and the build's action doesn't, so no output that a check reads depends on
+them. So a block's `name_<pdk>_schematic_circuit` is two actions, the host's,
 `name_<pdk>_declarations.binpb` from the script, the parameters in binary and
 the children's circuits, and the finish's, the circuit and the images from the
 declarations, the script, whose text its errors' places are in, the PDK's
@@ -1368,41 +1368,111 @@ require passing child symbols into the finish); a separate sidecar file for a
 script's symbol (could not compute dynamic pin lists from `p()` or
 `child(...).ports`).
 
-**Python imports the generator of a schematic file from a module that the build
-writes, the file's.** The layouts, benches and tests that import a block's
-generator are Python, which are going. So the build writes `<stem>.py`, the
-file's basename without its whole extension, `.schi.star` or `.schi` (`cdac` of
-`cdac.schi.star`, as the host names the module), in the consuming block's
-package (which for a local file is the file's own package), a `ScriptGenerator`
-named as the file, of its text, its parameters' class, which the descriptor set
-names the module of, its children's generators and the paths in the runfiles of
-its front end's program, the scripts' host or `schi_declarations`, which take
-one form of flags, and the finish's, which builds a block by running both from
-its process, as the build's actions run them
-(ledare/schematic/procedural/script.py). The module is the file's, not a
-block's: its target is `<stem>_schematic_module`, its docstring names the file,
-and two blocks of a package that name one file, as the OTA's `ota` and
-`ota_low_offset`, share it, the first making it and the later depending on it,
-with the first's parameters' class and children (blocks.md, "A block's schematic
-is a file or Python's, never both, ..."). It asks the finish for the intents'
+**Python reads a block's generator from its generator file, which the block's
+rule writes, through one loader, ledare/block.py, one object for each identity;
+the build writes no Python module of a block
+(proposals/symbolic_block_macros.md, step 1; the user's decision of
+2026-12-02).** The block's rule writes `name_generator.binpb`, a binary
+`ledare.SchematicGenerator` (ledare/block.proto), from the schematic file
+(blocks.md, "A block's schematic is a file: ..."), a flat table of records, the
+block's first: of each, the file's text, with its path for a problem's place;
+the parameters message's full name, and its Python module and class, which the
+writer finds in the block's descriptor set; its children's records by their
+indices in the table, each after the record that names it; the package of the
+block whose rule wrote it; and the paths in the runfiles of its front end's
+program, the scripts' host or `schi_declarations`, which take one form of flags,
+and of the finish. The writer takes the children's records from their own files,
+each distinct record once however many places name it, so that no depth of a
+hierarchy nests the message deeper and the reader builds the table from its last
+record up, with no recursion. So it names no file, and what reads it needs
+neither the schematic file nor the descriptor set, nor the children's files.
+LedareBlockInfo carries it, a variant's its block's, and a block that isn't
+finished has one, from `name_library`'s rule. ledare/block.py makes a
+`ScriptGenerator` of it (ledare/schematic/procedural/script.py), which builds a
+block by running both programs from its process, as the build's actions run
+them, the parameters' class imported from the block's code. A generator file
+states its identity, the package, the schematic file, the parameters message's
+full name and the children's identities, what one module that the build wrote of
+a file was of, and the loader makes one object of each in a process, published
+under a lock that two threads' first loads of one identity share, keyed by its
+children's objects, so that no key holds a hierarchy whole: so `ota` and
+`ota_low_offset`, two blocks of one package on one file, of one message and
+children, share a generator, a block and its variants do, and a
+`framework_tests` specimen on another package's file has its own, and the
+comparisons by identity of the children test, the matching check's origins, the
+sweep and a layout's child cells (`id(generator)`) hold as they did. The loader
+refuses a table that no writer writes: a child before its parent, a field named
+twice, a record held twice, or a record that the first doesn't reach. The
+block's rule also writes `name_generator_identity.binpb`, a binary
+`ledare.GeneratorIdentity`, from the generator file (script.bzl,
+`generator_identity_action`): its table with each record's identity alone, each
+distinct identity once, in the reverse post-order of the block's, children by
+field, so that one identity is one set of bytes, which LedareBlockInfo's
+`generator_identity` carries. Both sides name the parameters by the message's
+full name, so they can't disagree. The framework's programs that build a
+schematic, the children test, the matching check's origins, a spec check's
+`dut`, the sweep and a block's `name_generated_module_test`, take the file's
+path, `--generator=<path>`, a child's in
+`--child=<field>|<target>|<generator file>|<parameters>` and another block's in
+`--other=<target>|<generator file>|<modules>`, and each action declares the
+files that it names as inputs, from the provider and, for `--other`, the
+`_depended_on` aspect; the drawers take it in a layout's reference,
+`generator=<path>`; the pool's readings, a Rust program that builds no block,
+take a child's identity file in the place of its generator file and compare its
+bytes, so that two blocks of one generator are one to them, as they were by
+`module:function`, and an edit of a schematic's text reruns the small action
+that writes the identity, whose output doesn't change, and none of them; a
+block's `name_generated_module_test` names its description by its path in the
+runfiles, so that a block of any repository finds its own, and `block.load`
+reads a label's `//` as its caller's repository. A test or a tool reads it
+through the block's description (blocks.md, "A test or a tool reads a block's
+parameters, requirements and generator from its description, ..."), or, where it
+may not depend on the block's target, as the drawers' tests may not, a file that
+`generator_file` (script.bzl) writes of the block's file without the block, of
+one identity with the block's; ledare/tests/schi_test's fixture has one with no
+block. The programs still take "module:function" for a generator that Python
+makes, which Ledare's own tests of them name, as no block has one
+(ledare/child.py, `generator`), and messages name a generator of a file by the
+file, `blocks/inverter/inverter.schi`. It asks the finish for the intents'
 sources, which the build's action doesn't, so that its block carries them and
 describes its intents as a drawing's does, `(from precise_match)`, and each
-instance's child is the block that the child's generator built.
-LedareBlockInfo's `generator` is that module's, `blocks.cdac.cdac:cdac`, so the
-programs that take a generator change nothing, and the block's
-`name_generated_module_test` holds the circuit that the module builds to the one
-that the actions wrote, byte for byte, on each process. A name that a layout or
-a bench needs of the schematic, as a capacitor array's bottom plates, is read
-from the circuit. *Rejected:* a reference of a script's own through every tool,
-as a diagram's `stick:` (eleven programs would learn it, for Python that is
-going); the module written by the rule alone (at analysis it can read neither
-the script nor the descriptor set, which names the parameters' Python module); a
-Python module beside the script that states its names again, `bottom_plates`
-(the rule written twice, where the circuit holds its result); a block without
-its intents' sources (its intents would read otherwise than a drawing's, for an
-output that the finish writes at no cost); the sources in the nets' images (a
-file that Stick's checks read, for what only Python's inventory reads); the
-module expanding the declarations again (the presets in Python a second time).
+instance's child is the block that the child's generator built. A name that a
+layout or a bench needs of the schematic, as a capacitor array's bottom plates,
+is read from the circuit. *Rejected:* the module that the build wrote of a
+schematic file, `<stem>.py`, a `ScriptGenerator` of the same contents, which the
+first block of a package that named the file made and a later one shared, and
+which Python imported, as `generator` was its `module:function` (a Python module
+that the build writes of a block, which the user decided against, a target that
+a symbolic macro can't find, and an import that brought the children's modules
+with it, where a path makes no file an input); a module of each block, under the
+block's name, or a schematic target that owns one (still a module that the build
+writes); the children's generator files named by their paths in the parent's (a
+program would find each in two ways, in the runfiles or in the execution root,
+by a path of its configuration, where the parent's table is read alone, and an
+action reads one file a generator, which an edit of a child's schematic changes
+as it would change the child's file that the action would read); the children's
+generators nested in their parent's record (each child adds two levels of
+protobuf's nesting, so a chain of 51 failed to parse, where the layout's
+traversal allows 100 levels, and a generator that two places share was written
+twice); the identity as text that the rule computes at analysis, each child's
+inside its parent's, on the readings' command line (a child that two fields
+share doubles its parent's, so a hierarchy of 11 levels gave 151,511 bytes,
+which Linux refused as one argument, and a schematic's name may hold the
+argument's `|`); a digest of the identity written by an action (a file all the
+same, which the readings compare as cheaply as the table, and which no one can
+read when two blocks' children differ); the parameters' Python module and class
+in the identity (two descriptor sets of one message can name two modules, where
+the build's identity named one message); identity by the file's path (two blocks
+of one file would have two generators, which the children test's case of a
+parent whose generator another block declares rests on, and the pool's readings
+would name an instance of each by its own target, where they named both by the
+first); a reference of a script's own through every tool, as a diagram's
+`stick:` (eleven programs would learn it); the file written by the rule alone
+(at analysis it can read neither the schematic nor the descriptor set, which
+names the parameters' Python module); a block without its intents' sources (its
+intents would read otherwise than a drawing's, for an output that the finish
+writes at no cost); the sources in the nets' images (a file that Stick's checks
+read, for what only Python's inventory reads).
 
 **A block's code makes no generator in code: its schematic is a drawing, a
 `.schi` file, or a script, and no check enforces it.** With every block that
@@ -1415,9 +1485,9 @@ of 2026-11-20) nor `@generator`: `ledare_block` accepts only `.schi` and
 `.schi.star` files, and in-process Python test fixtures write `.schi.star`
 strings via `//ledare/schematic/procedural:testing` (`schematic_script` /
 `build_script`), running the Rust script host and finish in-process. `Generator`
-(for build-generated schematic modules, `schematic_script`, and Ledare's tests
-and fixtures that wrap a `Netlist` directly) and `Netlist` (for Python
-testbenches and Ledare's unit tests and fixtures, such as
+(for a block's generator file's, `schematic_script`, and Ledare's tests and
+fixtures that wrap a `Netlist` directly) and `Netlist` (for Python testbenches
+and Ledare's unit tests and fixtures, such as
 `ledare/schematic/schematic_test.py` and `ledare/tests/script_test/alike.py`'s
 Python-vs-Rust parity test) remain. Nothing refuses a `Generator` in a block's
 code: Python that a block's author may write is being narrowed as a whole, so a
@@ -1443,7 +1513,7 @@ A change to a `.schi` file, to its front end, ledare/schematic/format/, to its
 renderer, ledare/schematic/render/, or to its interactive view,
 ledare/view/schematic/, reads the applicable entries here and in
 [Scripts](#scripts). The front end writes a script's declarations, and the
-finish, the generated module and the build are shared.
+finish, the generator file and the build are shared.
 
 **A drawn schematic is a file, `<block>.schi`, that a Rust front end reads in a
 build action; it writes the declarations that a script's host writes, plus its
@@ -1459,11 +1529,11 @@ checks the module's intents, and writes `Declarations`, its parts sorted by
 name, alongside its `Scene` and `Symbol` when requested. Its program,
 `schi_declarations`, takes the scripts' host's flags (plus `--child-symbol`,
 `--scene`, and `--symbol`) and exits as it does, so that the build's action and
-the generated module run it in the host's place ("Python imports the generator
-of a schematic file from a module that the build writes, ...", above), and the
-finish, which holds the nets' rule and validates the module again, is unchanged.
-Every drawn block's circuit stayed byte-identical across the move to geometry,
-and ledare/tests/schi_test pins one file's circuit and its nets' images, at two
+a generator in Python run it in the host's place ("Python reads a block's
+generator from its generator file, ...", above), and the finish, which holds the
+nets' rule and validates the module again, is unchanged. Every drawn block's
+circuit stayed byte-identical across the move to geometry, and
+ledare/tests/schi_test pins one file's circuit and its nets' images, at two
 sizes on both PDKs, in a golden. *Rejected:* keeping legacy ASCII `drawing` and
 `sheet` in `.schi` after all blocks moved to geometry (two representations and
 the deleted ASCII drawing parser in `schematic_format`); a script for each drawn

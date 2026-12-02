@@ -139,7 +139,7 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         ":resistor_preamp",
-        ":resistor_preamp_parameters",
+        ":resistor_preamp_description",
         ":resistor_preamp_py_pb2",
         "//ledare:units",
         "//ledare/layout:cell_py_pb2",
@@ -164,7 +164,7 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         ":resistor_preamp",
-        ":resistor_preamp_parameters",
+        ":resistor_preamp_description",
         ":resistor_preamp_py_pb2",
         "//ledare:units",
         "//ledare/pdk",

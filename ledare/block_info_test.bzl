@@ -46,7 +46,13 @@ def _block_info_test_impl(ctx):
             {field: ["%s=%s" % (pdk, file.short_path) for pdk, file in child.circuits.items()] for field, child in info.children.items()},
             "%s's children's circuits, which its schematic file reads" % info.block,
         )
-    asserts.equals(env, ctx.attr.generator, info.generator)
+    asserts.equals(env, ctx.attr.generator, info.generator.short_path, "%s's generator file, a variant's its block's" % info.block)
+    asserts.equals(
+        env,
+        ctx.attr.generator.removesuffix(".binpb") + "_identity.binpb",
+        info.generator_identity.short_path,
+        "%s's generator's identity, beside its generator file" % info.block,
+    )
     asserts.equals(env, ctx.attr.spec, info.spec)
     asserts.equals(env, ctx.attr.layout or None, info.layout)
     asserts.equals(env, ctx.attr.layout_edit or None, info.layout_edit.executable.short_path if info.layout_edit else None, "%s's layout's edit" % info.block)
@@ -121,9 +127,10 @@ def _block_info_test_impl(ctx):
         asserts.true(env, source in runfiles, "%s's runfiles have %s" % (target.label, source))
     asserts.equals(env, [], target[DefaultInfo].files.to_list())
 
-    # Nothing of the provider's reaches the runfiles: the parameter files
-    # of a block reach a test only from the rules that write its
-    # arguments, or from its parameters library (`name_parameters`).
+    # Nothing of the provider's reaches the runfiles: the generator file
+    # and the parameter files of a block reach a test only from the rules
+    # that write its arguments, or from its description
+    # (`name_description`).
     exception_files = [
         file
         for by_check in info.exceptions.values()
@@ -131,7 +138,7 @@ def _block_info_test_impl(ctx):
     ] + list(info.guideline_files.values()) + list(info.transient_figures_files.values()) + (
         [info.electromigration_opt_out] if info.electromigration_opt_out else []
     )
-    for file in info.parameters_files.values() + info.requirements_files.values() + exception_files:
+    for file in [info.generator] + info.parameters_files.values() + info.requirements_files.values() + exception_files:
         asserts.false(env, file.short_path in runfiles, "%s's runfiles have %s" % (target.label, file.short_path))
     return analysistest.end(env)
 
@@ -170,6 +177,9 @@ block_info_test = analysistest.make(
         # Dict from process to list of expected check keys or "<check>=<short path>"
         # entries in `info.exceptions`.
         "exceptions": attr.string_list_dict(),
+        # The short path of the block's generator file, which its `name`
+        # writes (`name_library` for a block that isn't finished), and its
+        # identity's file beside it; a variant's are its block's.
         "generator": attr.string(mandatory = True),
         # Dict from process to expected short path of `info.guideline_files`.
         "guideline_files": attr.string_dict(),

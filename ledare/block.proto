@@ -1,0 +1,125 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// What the build writes of a block for the Python that runs its schematic's
+// generator (docs/proposals/symbolic_block_macros.md, "The block's
+// description"): its generator file, which the framework's programs and the
+// drawers read, and its description, which tests and tools read. Both are
+// binary, read by ledare/block.py alone.
+
+syntax = "proto3";
+
+package ledare;
+
+// A block's generator file, `<name>_generator.binpb`, which the block's
+// rule writes (`_block` in ledare/ledare.bzl) and a variant takes from its
+// block: what ledare/block.py makes a `ScriptGenerator` of, with its
+// children's, at any depth. It names no file, so a program that reads it
+// needs neither the schematic file nor the descriptor set of the block's
+// protos, nor its children's files.
+message SchematicGenerator {
+  // A schematic file's generator, a record of the file's table.
+  message Generator {
+    // The package of the block whose rule wrote it, as its label writes
+    // it: "//blocks/ota", or "@@<repository>//<package>" in another
+    // repository.
+    string package = 1;
+    // The schematic file's path from its repository's root, as the file's
+    // places name it: "blocks/ota/ota.schi", a drawn schematic, or
+    // "blocks/cdac/cdac.schi.star", a script.
+    string script = 2;
+    // The schematic file's text.
+    string text = 3;
+    // The parameters message's full name, "blocks.ota.OtaParameters", by
+    // which a generator's identity names it, as the build's does
+    // (`GeneratorIdentity`).
+    string parameters_message = 9;
+    // The Python module and class of the parameters message, protoc's
+    // module of the file that defines it and the message's name:
+    // "blocks.ota.ota_pb2" and "OtaParameters", which the loader imports.
+    string parameters_module = 4;
+    string parameters_class = 5;
+    // Its children's generators, sorted by field.
+    repeated Child children = 6;
+    // The paths in the runfiles of the file's front end's program,
+    // `schi_declarations` or `script_declarations`, and of the finish's,
+    // `script_circuit`, which the generator runs.
+    string host = 7;
+    string finish = 8;
+  }
+
+  // A child's generator, by the field of the parameters that it fills in,
+  // and the index in `generators` of its record.
+  message Child {
+    string field = 1;
+    uint32 generator = 2;
+  }
+
+  // The block's generator first, then each that it places, at any depth,
+  // once each, which every record that places it names by its index: a
+  // flat table, so that no depth of a block's hierarchy nests the message
+  // deeper, and a generator that two places share is one record. Each
+  // record's children come after it, so that a reader that builds them
+  // from the last to the first has each child's before its parent's.
+  repeated Generator generators = 1;
+}
+
+// What a block's generator is one of, `<name>_generator_identity.binpb`,
+// which the block's rule extracts from its generator file
+// (ledare/schematic/procedural/generator_identity.py): its table with each
+// record's identity alone, the package of the block whose rule wrote it, its
+// schematic file, its parameters message's full name and its children, as
+// ledare/block.py makes one object of each (`identity`). Two blocks of one
+// generator, as `ota` and `ota_low_offset`, have one in one set of bytes,
+// whatever else their generator files hold; a program that compares
+// generators and reads none, as the pool's readings, reads it, which no edit
+// of a schematic's text changes.
+message GeneratorIdentity {
+  // A generator's identity, a record of the table, as
+  // `SchematicGenerator.Generator`'s fields of the same names.
+  message Generator {
+    string package = 1;
+    string script = 2;
+    string parameters_message = 3;
+    repeated SchematicGenerator.Child children = 4;
+  }
+
+  // The block's generator's identity first, then each that it places, at
+  // any depth, each distinct identity once, in the reverse post-order of
+  // the first, its children by field, each record's children after it: an
+  // order of the identities alone, so that one identity has one set of
+  // bytes, and a size that grows with the hierarchy's distinct generators,
+  // not with the places that share them.
+  repeated Generator generators = 1;
+}
+
+// A block's or a variant's description, `<name>_description.binpb`, for
+// tests and tools, which ledare/block.py reads (`load`): its generator file
+// and its built parameters and requirements on each process, as every
+// target of it uses them, each by its path in the runfiles.
+message BlockDescription {
+  // The target's label, "//blocks/ota:ota_low_offset".
+  string block = 1;
+  // Its generator file's path in the runfiles, a variant's its block's.
+  string generator = 2;
+  // The full names of the parameters' message and of the requirements',
+  // which a caller's class must be; the latter empty for a block without
+  // a spec, which has no requirements.
+  string parameters_message = 3;
+  string requirements_message = 4;
+
+  // The built files on a process.
+  message Process {
+    // The process, "sky130A".
+    string name = 1;
+    // The paths in the runfiles of the parameters and of the
+    // requirements there, `<name>_<pdk>_parameters.binpb` and
+    // `<name>_<pdk>_requirements.binpb`; the latter empty for a block
+    // without a spec.
+    string parameters = 2;
+    string requirements = 3;
+  }
+
+  // Its processes, in the target's order.
+  repeated Process processes = 5;
+}

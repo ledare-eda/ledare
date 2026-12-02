@@ -43,7 +43,6 @@ from __future__ import annotations
 
 import argparse
 import functools
-import importlib
 import re
 import sys
 import tempfile
@@ -52,13 +51,15 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from blocks.current_mirror import current_mirror_parameters
-from blocks.current_mirror.current_mirror import current_mirror
 from blocks.current_mirror.current_mirror_pb2 import CurrentMirrorParameters
 from framework_tests.private import current_mirror_case
+from ledare import block as block_lib
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
+
+CURRENT_MIRROR = block_lib.load("//blocks/current_mirror:current_mirror")
+current_mirror = CURRENT_MIRROR.generator
 
 _BLOCK = "//blocks/current_mirror:current_mirror"
 
@@ -94,18 +95,15 @@ class _Files:
 
 def params(variant: str, pdk: str) -> CurrentMirrorParameters:
     """The parameters of the block's `variant` on `pdk`, from its
-    parameters library."""
-    library = importlib.import_module(f"blocks.current_mirror.{variant}_parameters")
-    return library.parameters(pdk)
+    description."""
+    return block_lib.load(f"//blocks/current_mirror:{variant}").parameters(
+        pdk, CurrentMirrorParameters
+    )
 
 
 def _cases() -> list[tuple[str, str]]:
     """Each variant on each PDK."""
-    return [
-        (variant, pdk)
-        for variant in _VARIANTS
-        for pdk in current_mirror_parameters.PROCESSES
-    ]
+    return [(variant, pdk) for variant in _VARIANTS for pdk in CURRENT_MIRROR.processes]
 
 
 def _text() -> str:
@@ -133,7 +131,7 @@ def _layout(text: str | None = None) -> diagram_drawer.DiagramLayout:
         diagram.Diagram(
             path,
             _Files.descriptors,
-            tuple(current_mirror_parameters.PROCESSES),
+            tuple(CURRENT_MIRROR.processes),
             _BLOCK,
         ),
         _Files.programs,
@@ -187,7 +185,7 @@ class MirrorRowsTest(unittest.TestCase):
         # gate(mirror, "iin"))`) joins every gate bar of the row, which odd
         # finger groups have more than one of: the draw finishes the
         # layout, which checks that each bar connects.
-        for name in current_mirror_parameters.PROCESSES:
+        for name in CURRENT_MIRROR.processes:
             for count in (1, 3):
                 with self.subTest(pdk=name, fingers=count):
                     layout = _layout().draw(_sizes(count, 2), pdks.load(name))
@@ -205,7 +203,7 @@ class MirrorRowsTest(unittest.TestCase):
         # One finger of M2 can't stand at both of its places in M2 M1 M2:
         # the rows' placement refuses it, at the row's place in the
         # diagram.
-        for name in current_mirror_parameters.PROCESSES:
+        for name in CURRENT_MIRROR.processes:
             with self.subTest(pdk=name):
                 with self.assertRaises(diagram.DiagramError) as raised:
                     _layout().draw(_sizes(1, 1), pdks.load(name))

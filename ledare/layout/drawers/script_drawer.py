@@ -223,9 +223,9 @@ class ScriptLayout:
     def of(reference: str, locate: Callable[[str], Path] = Path) -> ScriptLayout:
         """The layout that `reference` names, as the build writes it
         (ledare/ledare.bzl, `_drawer_reference`): `script:` and then
-        `field=value` pairs joined by `;`, the block's schematic generator,
-        "module:function", its label, its script's and its descriptor
-        set's paths, its PDKs, joined by commas, the host's path and the
+        `field=value` pairs joined by `;`, its generator file's path, its
+        label, its script's and its descriptor set's paths, its PDKs,
+        joined by commas, the host's path and the
         drawing program's, each path found by `locate`, as a test's
         runfiles find their rlocation paths, and the block's
         `subcell_depth`, the levels of its script's subcells, which it
@@ -247,7 +247,7 @@ class ScriptLayout:
                 f"{reference}: subcell_depth={depth} is no number of levels"
             )
         return ScriptLayout(
-            diagram_drawer.schematic_generator(given["generator"]),
+            diagram_drawer.schematic_generator(given["generator"], locate),
             diagram.Diagram(
                 locate(given["script"]),
                 locate(given["descriptors"]),

@@ -38,6 +38,7 @@ from google.protobuf import descriptor_pb2, message_factory, text_format
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
+from ledare import block as block_lib
 from ledare import parameters_pb2, units_pb2
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, layout_test_pb2
@@ -76,9 +77,10 @@ from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Block, Generator
-from ledare.tests.stick_block_test.drawn import drawn
 from ledare.tests.stick_block_test.drawn_pb2 import DrawnParameters
 from ledare.units import nm
+
+drawn = block_lib.load("//ledare/tests/stick_block_test:drawn").generator
 
 
 def _runfile(variable: str) -> str:

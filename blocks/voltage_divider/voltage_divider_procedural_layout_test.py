@@ -28,13 +28,8 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from blocks.voltage_divider import (
-    voltage_divider_parameters,
-    voltage_divider_procedural_parameters,
-    voltage_divider_units2_2_procedural_parameters,
-)
-from blocks.voltage_divider.voltage_divider import voltage_divider
 from blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
+from ledare import block as block_lib
 from ledare import parameters
 from ledare.layout import child_cells
 from ledare.layout.drawers import diagram_drawer
@@ -46,15 +41,21 @@ from ledare.pdk import pdk as pdks
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import SchematicError
 
-_PDKS = voltage_divider_parameters.PROCESSES
+VOLTAGE_DIVIDER = block_lib.load("//blocks/voltage_divider:voltage_divider")
+VOLTAGE_DIVIDER_PROCEDURAL = block_lib.load(
+    "//blocks/voltage_divider:voltage_divider_procedural"
+)
+VOLTAGE_DIVIDER_UNITS2_2_PROCEDURAL = block_lib.load(
+    "//blocks/voltage_divider:voltage_divider_units2_2_procedural"
+)
+voltage_divider = VOLTAGE_DIVIDER.generator
 
-# The targets whose parameters the test reads, from their parameters
-# libraries.
+_PDKS = VOLTAGE_DIVIDER.processes
+
+# The targets whose parameters the test reads, from their descriptions.
 _TARGETS = {
-    "voltage_divider_procedural": voltage_divider_procedural_parameters.parameters,
-    "voltage_divider_units2_2_procedural": (
-        voltage_divider_units2_2_procedural_parameters.parameters
-    ),
+    "voltage_divider_procedural": VOLTAGE_DIVIDER_PROCEDURAL,
+    "voltage_divider_units2_2_procedural": (VOLTAGE_DIVIDER_UNITS2_2_PROCEDURAL),
 }
 
 
@@ -62,7 +63,7 @@ _ARGUMENTS: argparse.Namespace
 
 
 def params(target: str, pdk: str) -> VoltageDividerParameters:
-    return _TARGETS[target](pdk)
+    return _TARGETS[target].parameters(pdk, VoltageDividerParameters)
 
 
 def _runfile(rlocation: str) -> Path:
@@ -260,7 +261,9 @@ class DividerProceduralLayoutTest(unittest.TestCase):
         for pdk_name in _PDKS:
             for leg in ("top_units", "bottom_units"):
                 with self.subTest(pdk=pdk_name, leg=leg):
-                    base = voltage_divider_parameters.parameters(pdk_name)
+                    base = VOLTAGE_DIVIDER.parameters(
+                        pdk_name, VoltageDividerParameters
+                    )
                     with self.assertRaisesRegex(
                         parameters.ParameterError,
                         re.escape(f"variant: {leg} is 0, but must be at least 1"),

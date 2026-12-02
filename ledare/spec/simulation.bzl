@@ -532,7 +532,7 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
         ctx,
         runner = ctx.attr.dut[DefaultInfo].files_to_run,
         args = [
-            "--generator=" + info.generator,
+            "--generator=" + info.generator.path,
             "--pdk=" + pdk,
             "--block=" + info.block,
             "--parameters-file=" + parameters_file.path,
@@ -550,7 +550,7 @@ def _runner_pool(ctx, info, of_data, pdk, cells):
             pdk,
             "stress",
         ) + (["--process=" + of_data.process] if of_data.process else []) + ["--out=" + block.path],
-        inputs = [parameters_file, requirements_file, data.descriptors] + [file for _, file in files],
+        inputs = [info.generator, parameters_file, requirements_file, data.descriptors] + [file for _, file in files],
         outputs = [block],
         mnemonic = "LedareBlockUnderTest",
         progress_message = "Building the block under test of %{label}",

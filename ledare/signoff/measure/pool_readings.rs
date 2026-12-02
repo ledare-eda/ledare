@@ -13,7 +13,7 @@
 //!         --parameters-file=<path> --pool-answers=<path>
 //!         [--stress-coefficients=<path> ...] [--max-conditions=<n>]
 //!         [--declarations=<path>]
-//!         [--child=<field>|<target>|<module:function>|<path> ...]
+//!         [--child=<field>|<target>|<identity>|<path> ...]
 //!         --simulation-manifest=<path> [--simulation-results=<path> ...]
 //!         [--simulation-mismatch-results=<path> ...]
 //!         [--channel-manifest=<path> --channel-results=<path> ...]
@@ -259,15 +259,17 @@ pub fn declared_part(declared: &DeclaredSpec, steering: bool) -> Declared {
 }
 
 /// A parent's child, as the action names it
-/// (`--child=<field>|<target>|<module:function>|<path>`, ledare/child.py):
+/// (`--child=<field>|<target>|<identity>|<path>`, ledare/child.py):
 /// the field of the parent's parameters that it fills, its target, its
-/// schematic generator's reference, and its parameters on the process, the
-/// bytes of their file.
+/// generator's identity, the bytes of its file, which the program compares
+/// (`generator_identity_action` in ledare/schematic/procedural/script.bzl,
+/// one set of bytes for one identity), and its parameters on the process,
+/// the bytes of their file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Child {
     pub field: String,
     pub target: String,
-    pub generator: String,
+    pub generator: Vec<u8>,
     pub parameters: Vec<u8>,
 }
 
@@ -1044,13 +1046,14 @@ pub fn readings_paths(arguments: &[String]) -> Result<Vec<(String, PathBuf)>, Fa
     Ok(found)
 }
 
-/// The children that `--child=<field>|<target>|<module:function>|<path>`
-/// names, each its field, its target, its generator and the path of its
-/// parameters' file, as simulation.bzl's `_pool_readings` writes them;
-/// refused, in the usage's words, where one isn't so.
+/// The children that `--child=<field>|<target>|<identity>|<path>`
+/// names, each its field, its target, the path of its generator's identity's
+/// file and the path of its parameters' file, as ledare.bzl's
+/// `_child_arguments` writes them; refused, in the usage's words, where one
+/// isn't so.
 pub fn children_arguments(
     arguments: &[String],
-) -> Result<Vec<(String, String, String, PathBuf)>, String> {
+) -> Result<Vec<(String, String, PathBuf, PathBuf)>, String> {
     arguments
         .iter()
         .map(
@@ -1063,12 +1066,12 @@ pub fn children_arguments(
                     Ok((
                         field.to_string(),
                         target.to_string(),
-                        generator.to_string(),
+                        PathBuf::from(generator),
                         PathBuf::from(path),
                     ))
                 }
                 _ => Err(format!(
-                    "argument --child: {argument:?} isn't <field>|<target>|<module:function>|<path>"
+                    "argument --child: {argument:?} isn't <field>|<target>|<identity>|<path>"
                 )),
             },
         )
@@ -1138,7 +1141,7 @@ pub fn run(
                 given_children.push(Child {
                     field: field.clone(),
                     target: target.clone(),
-                    generator: generator.clone(),
+                    generator: read(generator)?,
                     parameters: read(path)?,
                 });
             }

@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import unittest
 
+from ledare import block as block_lib
 from ledare.pdk import pdk as pdk_lib
 from ledare.tests.chain_fixture import testing
-from ledare.tests.chain_fixture.chain import chain
+
+chain = block_lib.load("//ledare/tests/chain_fixture:chain").generator
 
 
 class ChainFixtureCircuitsTest(unittest.TestCase):

@@ -435,7 +435,7 @@ It makes:
   runfiles, through `deps` and `data`, have no side effects under
   `ledare/lint/purity.py --measurement --package=<pkg>`: they may import only
   pure standard-library modules, `numpy`, `scipy`, `google.protobuf.message`,
-  `blocks` (without `*_parameters`), `ledare.circuit.circuit_pb2`,
+  `blocks`, `ledare.circuit.circuit_pb2`,
   `ledare.quantity.{quantity,quantity_pb2}`, the public measurement API
   (`ledare.spec.measurements.{analysis,figure,measurement_type,roles_pb2}` and
   `ledare.spec.measurements.*_pb2`), Ledare's library helpers

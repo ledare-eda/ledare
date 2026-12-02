@@ -42,7 +42,6 @@ from __future__ import annotations
 
 import argparse
 import functools
-import importlib
 import re
 import sys
 import tempfile
@@ -51,12 +50,14 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from blocks.ota import ota_parameters
-from blocks.ota.ota import ota
 from blocks.ota.ota_pb2 import OtaParameters
+from ledare import block as block_lib
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
+
+OTA = block_lib.load("//blocks/ota:ota")
+ota = OTA.generator
 
 _BLOCK = "//blocks/ota:ota"
 
@@ -85,14 +86,13 @@ class _Files:
 
 def params(variant: str, pdk: str) -> OtaParameters:
     """The parameters of the block's `variant` on `pdk`, from its
-    parameters library."""
-    library = importlib.import_module(f"blocks.ota.{variant}_parameters")
-    return library.parameters(pdk)
+    description."""
+    return block_lib.load(f"//blocks/ota:{variant}").parameters(pdk, OtaParameters)
 
 
 def _cases() -> list[tuple[str, str]]:
     """Each variant on each PDK."""
-    return [(variant, pdk) for variant in _VARIANTS for pdk in ota_parameters.PROCESSES]
+    return [(variant, pdk) for variant in _VARIANTS for pdk in OTA.processes]
 
 
 def _text() -> str:
@@ -117,9 +117,7 @@ def _layout(text: str | None = None) -> diagram_drawer.DiagramLayout:
         path.write_text(text)
     return diagram_drawer.DiagramLayout(
         ota,
-        diagram.Diagram(
-            path, _Files.descriptors, tuple(ota_parameters.PROCESSES), _BLOCK
-        ),
+        diagram.Diagram(path, _Files.descriptors, tuple(OTA.processes), _BLOCK),
         _Files.programs,
     )
 

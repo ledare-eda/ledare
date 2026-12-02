@@ -51,14 +51,16 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from blocks.double_tail import double_tail_parameters
-from blocks.double_tail.double_tail import double_tail
 from blocks.double_tail.double_tail_pb2 import DoubleTailParameters
+from ledare import block as block_lib
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
 
-_PDKS = double_tail_parameters.PROCESSES
+DOUBLE_TAIL = block_lib.load("//blocks/double_tail:double_tail")
+double_tail = DOUBLE_TAIL.generator
+
+_PDKS = DOUBLE_TAIL.processes
 # The diagram's two constructions: with the dummy switches, as the
 # parameters choose them, and without.
 _DUMMIES = (True, False)
@@ -106,7 +108,7 @@ def _layout(text: str | None = None) -> diagram_drawer.DiagramLayout:
 def _parameters(pdk: str, dummies: bool) -> DoubleTailParameters:
     """The block's parameters on `pdk`, with its dummy switches where
     `dummies`, else with them cleared, as a variant that clears them."""
-    p = double_tail_parameters.parameters(pdk)
+    p = DOUBLE_TAIL.parameters(pdk, DoubleTailParameters)
     if not dummies:
         p.ClearField("dummy_switches")
     return p

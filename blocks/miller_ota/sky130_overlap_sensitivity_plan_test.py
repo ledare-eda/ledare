@@ -17,15 +17,18 @@ from unittest.mock import patch
 
 from python.runfiles import runfiles
 
-from blocks.miller_ota import miller_ota_parameters
 from blocks.miller_ota import sky130_overlap_sensitivity as tool
-from blocks.miller_ota.miller_ota import miller_ota
+from blocks.miller_ota.miller_ota_pb2 import MillerOtaParameters, MillerOtaRequirements
 from blocks.miller_ota.sky130_passive_sweep import passive_corner
+from ledare import block as block_lib
 from ledare.layout import extracted
 from ledare.pdk import pdk as pdk_lib
 from ledare.runfiles import own_path
 from ledare.signoff.lvs import lvs_report_pb2
 from ledare.spec import data_run, data_spec, stages
+
+MILLER_OTA = block_lib.load("//blocks/miller_ota:miller_ota")
+miller_ota = MILLER_OTA.generator
 
 # The block's spec of data and its extraction on sky130A, with its LVS
 # report, by their paths in the runfiles.
@@ -51,7 +54,7 @@ def _runfile(path: str) -> Path:
 class OverlapPlanTest(unittest.TestCase):
     def test_the_sensitivity_circuit_plans_its_tests_requests(self) -> None:
         pdk = pdk_lib.load("sky130A")
-        params = miller_ota_parameters.parameters(pdk.name)
+        params = MILLER_OTA.parameters(pdk.name, MillerOtaParameters)
         schematic = miller_ota(params, pdk)
         lvs = lvs_report_pb2.LvsReport.FromString(_runfile(_LVS).read_bytes())
         original = extracted.block(
@@ -63,7 +66,7 @@ class OverlapPlanTest(unittest.TestCase):
         selected = passive_corner(pdk, "ll")
         block = tool.under_test(
             params,
-            miller_ota_parameters.requirements(pdk.name),
+            MILLER_OTA.requirements(pdk.name, MillerOtaRequirements),
             schematic,
             dut,
             selected,

@@ -27,13 +27,15 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from blocks.cdac.cdac import cdac
 from blocks.cdac.cdac_pb2 import CdacParameters
+from ledare import block as block_lib
 from ledare.layout.drawers import script_drawer
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.procedural.script import ScriptError
+
+cdac = block_lib.load("//blocks/cdac:cdac").generator
 
 # Rows of names, row 0 at the bottom, "" for an empty cell.
 Grid = list[list[str]]

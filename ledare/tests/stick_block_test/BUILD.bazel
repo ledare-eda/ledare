@@ -13,6 +13,7 @@ load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_except
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare/schematic/procedural:script.bzl", "generator_file")
 load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -106,6 +107,20 @@ py_library(
     deps = [":drawn_schematic_code"],
 )
 
+# And its generator file alone, for the same tests, written by the rule that
+# writes a generator file without a block (`generator_file`, script.bzl): the
+# block's own carries its target, which they may not take. One generator
+# with the block's (ledare/block.py, `identity`): the same package, file and
+# message.
+generator_file(
+    name = "drawn_generator_alone",
+    descriptors = ":drawn_parameters_descriptors",
+    host = "//ledare/schematic/procedural:script_declarations",
+    parameters_type = "ledare.tests.stick_block_test.DrawnParameters",
+    script = "drawn.schi.star",
+    visibility = ["//ledare/layout/drawers:__pkg__"],
+)
+
 # A declared variant of the block, which its diagram draws at the variant's
 # own parameters, a wider transistor, in the variant's own actions: its
 # source and drain wide enough for two contacts, which the rows draw.
@@ -169,7 +184,7 @@ py_test(
             pdk: ["electromigration=ledare/tests/stick_block_test/%s_exceptions_extract/%s/electromigration.binpb" % (name, pdk)]
             for pdk in processes
         },
-        generator = "ledare.tests.stick_block_test.drawn:drawn",
+        generator = "ledare/tests/stick_block_test/drawn_generator.binpb",
         guideline_files = {
             pdk: "ledare/tests/stick_block_test/%s_exceptions_extract/%s/guidelines.binpb" % (name, pdk)
             for pdk in processes
@@ -181,7 +196,7 @@ py_test(
         requirements_files = {pdk: "ledare/tests/stick_block_test/%s_%s_requirements.binpb" % (name, pdk) for pdk in processes},
         script = "ledare/tests/stick_block_test/drawn.schi.star",
         simulations = json.encode(simulation_schedule()),
-        sources = ["ledare/tests/stick_block_test/drawn.py"],
+        sources = [],
         spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/stick_block_test/drawn_hooks_spec.binpb"),
         symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
         target_under_test = ":" + name,
@@ -1210,7 +1225,7 @@ ledare_exceptions(
 # group, `minimal_match` of a symmetric pair, matched.stk, at `drawn`'s sizes,
 # under a parent's tracks: `turned_checks`' child, which it turns a quarter, so
 # that its group's gates run across where its parent reads them; and
-# ledare/layout's generate_test's group, whose parameters library it reads
+# ledare/layout's generate_test's group, whose description it reads
 # (`matched_testing`, below).
 ledare_block(
     name = "matched",

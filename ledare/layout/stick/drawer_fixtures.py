@@ -11,13 +11,15 @@ them."""
 
 from __future__ import annotations
 
+from ledare import block as block_lib
 from ledare.layout.layout_test_pb2 import Pinned, Stated, TwicePinned
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import ground, inout, inp
-from ledare.tests.stick_block_test.drawn import drawn
 from ledare.tests.stick_block_test.drawn_pb2 import DrawnParameters
 from ledare.units import nm
+
+drawn = block_lib.load("//ledare/tests/stick_block_test:drawn").generator
 
 BLOCK = "//ledare/tests/stick_block_test:drawn"
 

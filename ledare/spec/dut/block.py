@@ -122,8 +122,8 @@ def determinism_case(
     report: spec_report_pb2.SpecReport,
 ) -> Case:
     """The case that records an error in `report` if building the block
-    again in this process with `generator` ("module:function",
-    `reference`) gives another circuit than `schematic`."""
+    again in this process with `generator`, as messages name it
+    (`reference`), gives another circuit than `schematic`."""
 
     def check() -> None:
         hashes = {

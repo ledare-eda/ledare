@@ -45,15 +45,17 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from blocks.miller_ota import miller_ota_parameters
-from blocks.miller_ota.miller_ota import miller_ota
 from blocks.miller_ota.miller_ota_pb2 import MillerOtaParameters
+from ledare import block as block_lib
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdks
 
+MILLER_OTA = block_lib.load("//blocks/miller_ota:miller_ota")
+miller_ota = MILLER_OTA.generator
+
 _BLOCK = "//blocks/miller_ota:miller_ota"
-_PDKS = miller_ota_parameters.PROCESSES
+_PDKS = MILLER_OTA.processes
 
 
 def _runfile(rlocation: str) -> Path:
@@ -75,7 +77,7 @@ class _Files:
 
 
 def params(name: str) -> MillerOtaParameters:
-    return miller_ota_parameters.parameters(name)
+    return MILLER_OTA.parameters(name, MillerOtaParameters)
 
 
 def _text() -> str:

@@ -166,6 +166,7 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         ":cdac",
+        ":cdac_description",
         ":cdac_py_pb2",
         "//ledare/layout/drawers:script_drawer",
         "//ledare/layout/procedural:script",

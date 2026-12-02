@@ -36,9 +36,8 @@ from pathlib import Path
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from blocks.resistor_preamp import resistor_preamp_parameters
-from blocks.resistor_preamp.resistor_preamp import resistor_preamp
 from blocks.resistor_preamp.resistor_preamp_pb2 import ResistorPreampParameters
+from ledare import block as block_lib
 from ledare import units
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, from_library
@@ -49,6 +48,9 @@ from ledare.layout.stick import diagram
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
 from ledare.schematic.procedural.testing import schematic_script
+
+RESISTOR_PREAMP = block_lib.load("//blocks/resistor_preamp:resistor_preamp")
+resistor_preamp = RESISTOR_PREAMP.generator
 
 _PDK = "sky130A"
 _BLOCK = "//blocks/resistor_preamp:resistor_preamp"
@@ -77,7 +79,7 @@ class _Files:
 
 
 def params() -> ResistorPreampParameters:
-    return resistor_preamp_parameters.parameters(_PDK)
+    return RESISTOR_PREAMP.parameters(_PDK, ResistorPreampParameters)
 
 
 def _layout() -> diagram_drawer.DiagramLayout:
