@@ -8,10 +8,10 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
-load("//ledare:listing.bzl", "estimates_of")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare/layout/stick/cases:cases.bzl", "stick_args", "stick_data")
 load("//ledare/pdk:pdks.bzl", "PDKS")
+load("//ledare/signoff:fixture_pools.bzl", "fixture_spec", "signoff_fixture_symmetry", "signoff_pool_inputs")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
@@ -2131,6 +2131,68 @@ _CHECK_SCRIPTS = [
     "testdata/check_transistors.stk.star",
 ]
 
+# check_test's cells drawn from their scripts, and its grouped mirror, its
+# netlist extracted by Magic and its symmetry calibration's cases
+# (check_mirror.py), and their generator of what the calibration is planned
+# of; and the calibrations, each spec's on each PDK, by the pool rules that a
+# block's are (ledare/signoff/fixture_pools.bzl).
+py_library(
+    name = "check_mirror",
+    testonly = True,
+    srcs = ["check_mirror.py"],
+    # The grouped mirror's script, and the descriptors of the cases' stick
+    # diagrams' parameters, which drawing it reads.
+    data = [
+        "testdata/check_grouped.stk.star",
+        "//ledare/layout/stick/cases:cases_descriptors",
+    ],
+    deps = [
+        ":cells",
+        ":extraction_check",
+        ":gds",
+        ":placed_rows_testing",
+        "//ledare:parameters_py_pb2",
+        "//ledare:runfiles",
+        "//ledare/pdk",
+        "//ledare/schematic",
+        "//ledare/schematic/procedural:testing",
+        "//ledare/signoff:pool_inputs",
+        "//ledare/signoff/fixture_specs",
+        "//ledare/spec",
+    ],
+)
+
+signoff_pool_inputs(
+    name = "mirror_pool_inputs",
+    library = ":check_mirror",
+    deps = [
+        # The processes, whose Magic files the extraction reads.
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:sky130A",
+    ],
+)
+
+[
+    signoff_fixture_symmetry(
+        name = "%s_%s_calibration" % (spec, pdk),
+        block = "//t:grouped_mirror",
+        case = spec,
+        generator = ":mirror_pool_inputs",
+        magic = "//third_party/magic",
+        module = "ledare.layout.check_mirror",
+        pdk = pdk,
+        spec = fixture_spec(spec),
+    )
+    for spec in [
+        "mirror",
+        "mirror_unbiased",
+    ]
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
+
 # Checks package DRC and Magic/netgen LVS on known good and bad layouts.
 [
     parallel_py_test(
@@ -2144,6 +2206,10 @@ _CHECK_SCRIPTS = [
             "$(rlocationpath //tools/netgen)",
         ],
         data = _CHECK_SCRIPTS + [
+            # The grouped mirror's calibrations, which the symmetry check's
+            # tests read.
+            ":mirror_%s_calibration" % pdk,
+            ":mirror_unbiased_%s_calibration" % pdk,
             "//ledare/layout/draw:finish_placed",
             "//ledare/layout/stick/cases:cases_descriptors",
             "//third_party/magic",
@@ -2155,6 +2221,7 @@ _CHECK_SCRIPTS = [
         deps = ["//ledare:runfiles"] + [
             ":cell_py_pb2",
             ":cells",
+            ":check_mirror",
             ":errors",
             ":extracted",
             ":extracted_marks",
@@ -2172,11 +2239,9 @@ _CHECK_SCRIPTS = [
             "//ledare/circuit:external_spice",
             "//ledare/layout/draw:draw_placed_py_pb2",
             "//ledare/pdk",
-            "//ledare/pdk:mismatch_estimates",
+            "//ledare/signoff:fixture_pools",
             "//ledare/signoff:hazard_fixtures",
-            "//ledare/signoff:local_pool",
             "//ledare/signoff:reports_py_pb2",
-            "//ledare/signoff/fixture_specs",
             "//ledare/signoff/reading_tests:processes",
             "//ledare/signoff/symmetry:symmetry_program",
             "//ledare/signoff/symmetry:symmetry_readings",
@@ -2189,11 +2254,6 @@ _CHECK_SCRIPTS = [
             "//third_party/drc:rules_py_pb2",
             "//ledare/pdk:" + pdk,
             "//ledare/pdk:" + pdk + "_signoff",
-        ] + [
-            # Its estimates of a mismatch, which the calibration's units of
-            # resistors and capacitors deal, as the block's pool does.
-            "//ledare/pdk:%s_%s" % (pdk, estimate)
-            for estimate in estimates_of(pdk, "mismatch")
         ] + [
             ":verified",
             "//ledare/pdk:pdk_py_pb2",
