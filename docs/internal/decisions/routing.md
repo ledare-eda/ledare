@@ -4592,15 +4592,18 @@ lacks ("The lowering fills the gap between two shapes of one net ..."). Rails,
 contacts' supports and per-net boxes still stand for every layer. An object that
 stands for no layer at all says so (`Object.no_layers`), as an empty `layers` is
 every layer: it faces nothing, so that an order keeps nothing from it. A row of
-cells' bound was such an object where every cell left every layer open, its
-cells' shapes there, objects of their own, still keeping routes from them; no
-cell leaves a layer open now, and a row of cells' bound stands for the layers
-below the routing's metals ("A row of cells places the schematic's instances
-..."). An object holds a shape drawn before the routing (`holder`) only where it
-stands for the shape's layer, and one of no layer holds none, though a row's
-bound comes first among objects of one rectangle and a cell's `m2` object may
-lie on its `m3` plate: completion orders against a shape's holder, and an order
-against an object that faces nothing on the shape's layer would separate
+cells' bound stands for the conductors and cuts below the routing's metals ("A
+row of cells places the schematic's instances ..."), so it is such an object
+only on a descriptor that has none, whose conductors and cuts are the routing's
+metals and the cuts between them alone: neither sky130A nor gf180mcuD, but a
+legal descriptor, on which the cells' shapes there, objects of their own, still
+keep routes from them. Until proposals/done/fill_under_parents.md's step 3 a
+bound also stood for no layer where every cell left every layer open, which no
+cell does now. An object holds a shape drawn before the routing (`holder`) only
+where it stands for the shape's layer, and one of no layer holds none, though a
+row's bound comes first among objects of one rectangle and a cell's `m2` object
+may lie on its `m3` plate: completion orders against a shape's holder, and an
+order against an object that faces nothing on the shape's layer would separate
 nothing. *Rejected:* an order against a row that leaves the shapes off its
 layers free (a picture's columns moved over its rows, no longer where it draws
 them, the authored double tails lacked proofs, and solves slowed); the layers as
@@ -4608,7 +4611,10 @@ part of `objects`' values (every reader of a row's bound would change);
 inferring a row's layers in the lowering from the shapes inside its bound
 (objects are names for bounds, and the proof reads the shapes); for the notch,
 what "The lowering fills the notch between a pad and the native metal that its
-run leaves" rejects.
+run leaves" rejects; removing `no_layers` once neither shipped PDK made it (a
+metal-only descriptor still does, where an empty `layers` would keep the whole
+row out of the routing, and a saved request that sets it would change meaning
+silently).
 
 **An order keeps a shape's wide-metal space from what it faces on its layer, an
 object that stands for that layer too, and an object its own space.** An order

@@ -297,8 +297,9 @@ message Object {
   // layout's.
   string net = 7;
   // Whether it stands for no layer at all, which `layers` can't say, as
-  // none there is every layer: a row of cells' bound that stands for no
-  // layer, from which an order keeps nothing. Its
+  // none there is every layer: a row of cells' bound on a descriptor with
+  // no conductor or cut below the routing's metals, which it stands for
+  // elsewhere, from which an order keeps nothing. Its
   // `layers` and `spaces` are then empty.
   bool no_layers = 8;
   // Of a row of cells' bound, and of no other object: the seam's space

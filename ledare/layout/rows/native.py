@@ -702,8 +702,8 @@ class NativeRows:
     # otherwise: its lowering's rows are rows/placed.proto's.
     placed: placement_pb2.Placed | None = field(default=None, compare=False, repr=False)
     # The objects that stand for no layer, their `object_layers` empty: a
-    # row of cells' bound that stands for no layer, from which an order
-    # keeps nothing.
+    # row of cells' bound on a descriptor with no conductor or cut below the
+    # routing's metals, from which an order keeps nothing.
     no_layers: frozenset[str] = frozenset()
     # A row of cells' bound's spaces between a layer that its cells draw and
     # a layer of the routing, (layer, other, nm), where the seam asks more

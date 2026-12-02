@@ -3004,6 +3004,59 @@ mod program_wiring {
     }
 
     #[test]
+    fn a_wire_passes_over_a_bound_that_stands_for_no_layer() {
+        // On sky130A's descriptor with no cut but via1 to via4, and so no
+        // conductor below the routing's metals (nor its electromigration
+        // limits, which name the cuts it lost), a row of cells' bound
+        // stands for no layer (`no_layers`, rows/native_tests.rs's
+        // `a_bound_stands_for_no_layer_on_a_descriptor_of_the_routing_s_layers_alone`):
+        // one under the wire, stated above it, keeps nothing from it, and
+        // the wire draws across it. The same bound with an empty `layers`
+        // alone stands for every layer and keeps the wire below it, past
+        // the pins' reach: a conflict.
+        let routing = ["via1", "via2", "via3", "via4"];
+        let mut metal_only = descriptor("sky130A");
+        metal_only
+            .layout
+            .get_or_insert_default()
+            .cuts
+            .retain(|c| routing.contains(&c.name.as_str()));
+        metal_only.signoff.get_or_insert_default().electromigration = Default::default();
+        let over = |no_layers: bool| {
+            // The pins on m2 and no via, the wire from p to q.
+            let mut m = wire();
+            m.rules = buffa::MessageField::some(metal_only.clone());
+            let g = graph(&mut m);
+            g.nodes.truncate(2);
+            g.segments[0].start = "p".into();
+            g.segments[0].end = "q".into();
+            for p in &mut m.pins {
+                p.shape.get_or_insert_default().layer = "m2".into();
+            }
+            m.objects
+                .get_or_insert_default()
+                .objects
+                .push(placed::Object {
+                    name: "row.cells".into(),
+                    rect: buffa::MessageField::some(rect(-300, -300, 300, 300)),
+                    role: placed::object::Role::BOUND.into(),
+                    no_layers,
+                    ..Default::default()
+                });
+            graph(&mut m)
+                .orders
+                .push(order(Direction::TOP_TO_BOTTOM, &["row.cells", "wire"]));
+            first_of(&m)
+        };
+        let Ok(Lowered::Drawn(d)) = over(true) else {
+            panic!("a drawing: {:?}", over(true));
+        };
+        let wire = box_of(&messages::drawn_message(&d), "wire", "m2");
+        assert!(wire.1 < 300 && wire.3 > -300, "across the bound: {wire:?}");
+        assert_eq!(outcome(over(false)).0, "conflict");
+    }
+
+    #[test]
     fn a_first_request_reports_its_decide_passs_levels_where_that_pass_solved() {
         // The vias' cuts open and no row: the decide pass solves, leaves
         // every row where it stands, and the first request's draw pass

@@ -3800,6 +3800,51 @@ fn a_shape_below_the_routing_s_metals_is_no_object_of_its_own() {
     }
 }
 
+#[test]
+fn a_metal_that_the_decks_cant_tell_from_a_top_plate_stands_for_the_plates_spaces() {
+    // Neither descriptor puts a layer that the decks ask more of on a
+    // routing metal's GDS layer, and no seam's space between two of the
+    // routing's layers is more than the rules': `Open::also` gives nothing
+    // on either as they are. sky130A varied so that its MIM top plate,
+    // capm, shares m4's GDS layer: a cell's m4 is then a top plate to the
+    // decks, and its object stands too for via2, m3 and via3 at the plate's
+    // spaces from them, which the rules between those and m4 don't ask:
+    // 0.14 um of via2 (capm.8) and 0.5 of m3 (capm.11), from the seam's
+    // table, and 0.4 of via3, whose GDS layer the plate's cut, capm_via,
+    // shares (`spacing::plate_cut_space`). The row puts them on the
+    // object's layers and spaces (native.rs's `instance_row`).
+    let gds = tech("sky130A")
+        .pdk()
+        .layout
+        .layers
+        .iter()
+        .find(|l| l.name == "m4")
+        .expect("sky130A's m4")
+        .gds
+        .clone();
+    let varied = crate::fixtures::with_layer("sky130A", "capm", |l| l.gds = gds.clone());
+    let found = alone(
+        &varied,
+        drawing("sky130A", "plate", &[("m4", r(0, 0, 2000, 2000))]),
+    );
+    let also: Vec<(&str, Vec<(&str, i64)>)> = found.cells[0]
+        .open
+        .iter()
+        .map(|o| {
+            let also = o.also.iter().map(|(l, nm)| (l.as_str(), *nm)).collect();
+            (o.shape.layer.as_str(), also)
+        })
+        .collect();
+    assert_eq!(
+        also,
+        [("m4", vec![("via2", 140), ("m3", 500), ("via3", 400)])]
+    );
+    for (route, _) in &also[0].1 {
+        let rules = spacing::layer_space(&varied, "m4", route).expect("the rules' space");
+        assert_eq!(rules, 0, "{route}: the rules ask nothing of m4");
+    }
+}
+
 /// A cell of cells nested `depth` deep, `c0` placing `c1` as X, a nm to the
 /// right, and so on, the deepest drawing m1 on its port a, which every
 /// level connects to its own a, and on p, which none connects.

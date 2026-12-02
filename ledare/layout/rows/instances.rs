@@ -2412,7 +2412,9 @@ fn no_cuts(
 /// order keeps where it is more than the layer's own space, which it keeps
 /// from an object that stands for the layer anyway. So a parent's route on
 /// such a layer doesn't pass over the shape, as over a cell that fills the
-/// layer, and keeps the decks' space from it.
+/// layer, and keeps the decks' space from it. Neither sky130A's nor
+/// gf180mcuD's descriptor gives one for a layer of [`object_layers`] as it
+/// is; its test varies sky130A so that capm shares m4's GDS layer.
 fn open_also(
     tech: &Tech,
     least: LeastRows,

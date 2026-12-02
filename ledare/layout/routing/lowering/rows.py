@@ -53,8 +53,9 @@ class Object:
     for a bound, which the graph's order reads (graph_order.rs's `places`) in
     place of the object's name. One that no row holds has no row, role or
     net. ``no_layers`` says that it stands for no layer at all, which empty
-    ``layers`` can't say: a row of cells' bound where every cell leaves
-    every layer open, from which an order keeps nothing. ``crosses``, of a
+    ``layers`` can't say: a row of cells' bound on a descriptor with no
+    conductor or cut below the routing's metals, from which an order keeps
+    nothing. ``crosses``, of a
     row of cells' bound, are the seam's spaces between a layer that its cells
     draw and a layer of the routing, (layer, other, nm), where they are more
     than the rules' between the two, by which the separation proof measures
