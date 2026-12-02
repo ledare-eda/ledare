@@ -84,7 +84,7 @@ symmetry check.""",
     },
 )
 
-def _fixture_files(fixture):
+def signoff_fixture_files(fixture):
     """The files that the sign-off pools' programs are given of a fixture.
 
     Args:
@@ -128,7 +128,7 @@ def _planned_of(ctx):
         return struct(
             block = found.block,
             pdk = found.pdk,
-            files = _fixture_files(found),
+            files = signoff_fixture_files(found),
             args = ["--max-conditions=%d" % ctx.attr.max_conditions] if ctx.attr.max_conditions else [],
             info = None,
             layout = None,
@@ -309,6 +309,49 @@ def pool_reading_files(found, kind = "simulation", mismatch = True):
         [("--%s-manifest" % kind, found.manifest)] +
         [("--%s-results" % kind, result) for result in found.results] +
         ([("--%s-mismatch-results" % kind, result) for result in found.mismatch_results] if mismatch else []),
+    )
+
+def pool_readings_arguments(block, pdk, files, simulations, readings, channels = None, extra = None):
+    """The arguments and inputs of a pool's readings' action.
+
+    What the readings' program (//ledare/signoff:pool_readings_rust) is
+    given, of a block's pools (`_pool_readings` in ledare/ledare.bzl) and of
+    a test's fixture's (ledare/signoff/fixture_pools.bzl) alike, so that the
+    two can't drift apart.
+
+    Args:
+      block: The target that the program names, `--block`.
+      pdk: The process, `--pdk`.
+      files: (flag, File) pairs of what the pools were planned of, by which
+        the program binds them (`PoolIdentity`): the PDK's files, the
+        block's or the fixture's, a parent's declarations, the pool's
+        answers.
+      simulations: The electromigration check's pool's SimulationsInfo.
+      readings: The File of each check's readings, by check, in order.
+      channels: The hot carrier check's pool of channels' SimulationsInfo,
+        or None.
+      extra: A struct of further `args` and their `files`, after `files`':
+        a parent's children (`--child`), or a fixture's
+        `--max-conditions`; or None.
+
+    Returns:
+      A struct of `args`, the program's arguments, and `inputs`, its Files.
+    """
+    given = file_arguments(files)
+    pools = [pool_reading_files(simulations)]
+    if channels:
+        pools.append(pool_reading_files(channels, "channel", mismatch = False))
+    extra_args = extra.args if extra else []
+    extra_files = extra.files if extra else []
+    return struct(
+        args = [
+            "--block=" + block,
+            "--pdk=" + pdk,
+        ] + given.args + extra_args + [arg for pool in pools for arg in pool.args] + [
+            "--readings=%s=%s" % (check, found.path)
+            for check, found in readings.items()
+        ],
+        inputs = given.files + extra_files + [found for pool in pools for found in pool.files],
     )
 
 def _resources(_os, _inputs):

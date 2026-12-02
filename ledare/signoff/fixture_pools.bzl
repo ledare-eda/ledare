@@ -20,7 +20,7 @@ load("//ledare:internal.bzl", "INTERNAL")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "rules_for_tests")
 load("//ledare:single_cpu.bzl", "single_cpu_action")
-load("//ledare/spec:simulation.bzl", "SIGNOFF_PDK_ATTRS", "SignoffFixtureInfo", "SimulationsInfo", "channel_simulations", "electromigration_simulations", "file_arguments", "pool_reading_files", "signoff_pdk_files", "symmetry_simulations")
+load("//ledare/spec:simulation.bzl", "SIGNOFF_PDK_ATTRS", "SignoffFixtureInfo", "SimulationsInfo", "channel_simulations", "electromigration_simulations", "pool_readings_arguments", "signoff_fixture_files", "signoff_pdk_files", "symmetry_simulations")
 
 visibility(INTERNAL)
 
@@ -134,33 +134,27 @@ def _fixture_readings_impl(ctx):
     }
 
     # What the pool was planned of, as its planner was given it, by which
-    # the program binds it (`PoolIdentity`), as a block's readings' action
-    # gives it (`_pool_readings` in ledare.bzl), of a fixture of no children.
-    given = file_arguments(
-        signoff_pdk_files(ctx) + [
-            ("--circuit", fixture.circuit),
-            ("--parameters-file", fixture.parameters),
-            ("--spec-file", fixture.spec),
-            ("--requirements-file", fixture.requirements),
-            ("--pool-answers", ctx.file.pool_answers),
-        ],
+    # the program binds it (`PoolIdentity`), and the pools, as a block's
+    # readings' action gives them (`pool_readings_arguments`), of a fixture
+    # of no children, at its planning's bound.
+    given = pool_readings_arguments(
+        fixture.block,
+        fixture.pdk,
+        signoff_pdk_files(ctx) + signoff_fixture_files(fixture) +
+        [("--pool-answers", ctx.file.pool_answers)],
+        ctx.attr.simulations[SimulationsInfo],
+        files,
+        channels = ctx.attr.channels[SimulationsInfo] if ctx.attr.channels else None,
+        extra = struct(
+            args = ["--max-conditions=%d" % ctx.attr.max_conditions] if ctx.attr.max_conditions else [],
+            files = [],
+        ),
     )
-    pools = [pool_reading_files(ctx.attr.simulations[SimulationsInfo])]
-    if ctx.attr.channels:
-        pools.append(pool_reading_files(ctx.attr.channels[SimulationsInfo], "channel", mismatch = False))
     single_cpu_action(
         ctx,
         runner = ctx.attr._runner[DefaultInfo].files_to_run,
-        args = [
-            "--block=" + fixture.block,
-            "--pdk=" + fixture.pdk,
-        ] + given.args + (
-            ["--max-conditions=%d" % ctx.attr.max_conditions] if ctx.attr.max_conditions else []
-        ) + [arg for pool in pools for arg in pool.args] + [
-            "--readings=%s=%s" % (check, files[check].path)
-            for check in ctx.attr.checks
-        ],
-        inputs = given.files + [found for pool in pools for found in pool.files],
+        args = given.args,
+        inputs = given.inputs,
         outputs = files.values(),
         mnemonic = "LedarePoolReadings",
         progress_message = "Reading the pool of %{label}",

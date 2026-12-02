@@ -19,7 +19,7 @@ load("//ledare/pdk:pdks.bzl", "PDKS", "REPOSITORIES")
 load("//ledare/schematic/procedural:script.bzl", "FINISH", "GENERATOR_FILE_ATTRS", "SCHEMATIC_KINDS", "generator_file_action", "generator_identity_action", "schematic_kind", "schematic_problems", "schematic_stem", "script_circuit_actions")
 load("//ledare/signoff/table:table.bzl", "signoff_table_binary", "signoff_table_consistency_test")
 load("//ledare/spec:report.bzl", "spec_report")
-load("//ledare/spec:simulation.bzl", "RunnerPoolInfo", "SIGNOFF_PDK_ATTRS", "SYMMETRY_ATTRS", "SimulationsInfo", "channel_simulations", "electromigration_simulations", "file_arguments", "pool_reading_files", "signoff_block_files", "signoff_pdk_files", "simulation_schedule", "spec_simulations", "symmetry_inputs", "symmetry_simulations")
+load("//ledare/spec:simulation.bzl", "RunnerPoolInfo", "SIGNOFF_PDK_ATTRS", "SYMMETRY_ATTRS", "SimulationsInfo", "channel_simulations", "electromigration_simulations", "file_arguments", "pool_reading_files", "pool_readings_arguments", "signoff_block_files", "signoff_pdk_files", "simulation_schedule", "spec_simulations", "symmetry_inputs", "symmetry_simulations")
 load("//ledare/tables:tables.bzl", "ledare_table")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
 load(":block_attributes.bzl", "in_package", "layout_golden_problem", "processes_of", "written")
@@ -6678,30 +6678,25 @@ def _pool_readings_impl(ctx):
 
     # What the pools were planned of, as their planners are given it, by
     # which the program binds them (`PoolIdentity`): the PDK's files and the
-    # block's, and the pool's answers.
-    given = file_arguments(
+    # block's, and the pool's answers; the pool, and the hot carrier check's
+    # pool of channels, which no session with the models that deal mismatch
+    # simulates (`pool_readings_arguments`, which a fixture's readings share).
+    given = pool_readings_arguments(
+        info.block,
+        pdk,
         signoff_pdk_files(ctx) + signoff_block_files(info, layout, pdk) +
         [("--declarations", found) for found in declarations] +
         [("--pool-answers", ctx.file.pool_answers)],
+        ctx.attr.simulations[SimulationsInfo],
+        files,
+        channels = ctx.attr.channels[SimulationsInfo],
+        extra = children,
     )
-
-    # The pool, and the hot carrier check's pool of channels, which no
-    # session with the models that deal mismatch simulates.
-    pools = [
-        pool_reading_files(ctx.attr.simulations[SimulationsInfo]),
-        pool_reading_files(ctx.attr.channels[SimulationsInfo], "channel", mismatch = False),
-    ]
     single_cpu_action(
         ctx,
         runner = ctx.attr._runner[DefaultInfo].files_to_run,
-        args = [
-            "--block=" + info.block,
-            "--pdk=" + pdk,
-        ] + given.args + children.args + [arg for pool in pools for arg in pool.args] + [
-            "--readings=%s=%s" % (check, files[check].path)
-            for check in checks
-        ],
-        inputs = given.files + children.files + [found for pool in pools for found in pool.files],
+        args = given.args,
+        inputs = given.inputs,
         outputs = files.values(),
         mnemonic = "LedarePoolReadings",
         progress_message = "Reading the pool of %{label}",
