@@ -94,6 +94,8 @@ rust_library(
         "readback.rs",
         "spice_writer.rs",
         "spice_writer_tests.rs",
+        "stored.rs",
+        "stored_tests.rs",
         "stress.rs",
         "tolerances.rs",
     ],

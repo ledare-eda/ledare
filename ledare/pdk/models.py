@@ -31,8 +31,10 @@ its files would be one, a section's and a file of the PDK's or two
 sections' (section `a.b` of `lib.spice` and section `b` of
 `lib.spice.a`), or if a section or an include that the descriptor names,
 of every corner or of a MOSFET corner or of a passive corner with it,
-isn't in the copy, or if the subcircuits aren't as the descriptor states
-them (stress_models.py).
+isn't in the copy, if the subcircuits aren't as the descriptor states
+them (stress_models.py), or if an option card names `interp` or
+`nostepsizelimit`, which change what ngspice stores of a transient stored
+from a later time (ledare/sim/compile/stored.rs).
 
     models --descriptor=<pdk>.binpb --root=<PDK_ROOT's directory>
         --variant=<pdk> --output=<directory>
@@ -76,6 +78,28 @@ def model_files(root: Path, variant: str) -> list[Path]:
         for path in root.glob(pattern)
         if path.is_file()
     )
+
+
+# ngspice's variables that change what it stores of a transient stored from
+# a later time (ledare/sim/compile/stored.rs, `OUTPUT_VARIABLES`): `interp`
+# its times, `nostepsizelimit` its default greatest step.
+_OUTPUT_VARIABLES = ("interp", "nostepsizelimit")
+
+
+def _refuse_output_options(reading: model_cards.Reading, name: str) -> None:
+    """Refuses an option card of `reading`, of the file `name`, that names
+    an `_OUTPUT_VARIABLES` variable: a deck that includes the models would
+    store a transient read from a later time other than the whole one, which
+    the deck compiler, which reads the startup lines alone, can't tell."""
+    for card in reading.cards:
+        if not card.command.startswith(".opt"):
+            continue
+        for variable in _OUTPUT_VARIABLES:
+            if variable in card.text.lower():
+                raise ModelsError(
+                    f"{name}: {card.text.strip()} names {variable}, which changes "
+                    "what ngspice stores of a transient stored from a later time"
+                )
 
 
 def copy(
@@ -130,6 +154,7 @@ def copy(
     for name in names:
         target = output / name
         reading = model_cards.read_file(target, behaviour)
+        _refuse_output_options(reading, name)
         text = original = reading.text
         # A file whose cards hold no library directive is read once: an edit
         # writes none, so that its split is None before and after it.

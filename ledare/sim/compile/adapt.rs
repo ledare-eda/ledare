@@ -824,9 +824,9 @@ pub enum Analysis {
         step_s: f64,
         stop_s: f64,
         max_step_s: Option<f64>,
-        /// The time from which ngspice stores the transient's points
-        /// (`Tran.store_from`), with `max_step_s` set; `None` from 0.
-        store_from_s: Option<f64>,
+        /// The time from which the transient's readers read it
+        /// (`Tran.read_from`); `None` where they read it whole.
+        read_from_s: Option<f64>,
         method: IntegrationMethod,
     },
     Noise {
@@ -947,35 +947,26 @@ pub fn analysis_of(message: &compile::Analysis) -> Result<Analysis, String> {
                 .transpose()?;
             let step_s = required_quantity(tran.step.as_option(), "s", "a transient's step")?;
             let stop_s = required_quantity(tran.stop.as_option(), "s", "a transient's stop")?;
-            let store_from_s = tran
-                .store_from
+            let read_from_s = tran
+                .read_from
                 .as_option()
                 .map(|q| quantity::value_in(q, "s").map_err(|e| e.to_string()))
                 .transpose()?;
-            if let Some(from) = store_from_s {
-                // ngspice's default greatest step is a fiftieth of the
-                // stored span where that is below the step (traninit.c), so
-                // a transient that stores from a later time states its own,
-                // that its solution be the whole transient's.
-                if max_step_s.is_none() {
-                    return Err(
-                        "a transient that stores from a later time states its greatest step"
-                            .to_string(),
-                    );
-                }
-                if !(from.is_finite() && 0.0 < from && from < stop_s) {
-                    return Err(format!(
-                        "a transient stores from a time above 0 and below its stop, {} s, not {} s",
-                        ledare_literals::float(stop_s),
-                        ledare_literals::float(from),
-                    ));
-                }
+            if let Some(from) = read_from_s
+                && !(from.is_finite() && 0.0 <= from && from < stop_s)
+            {
+                return Err(format!(
+                    "a transient is read from a time at or above 0 and below its stop, {} s, \
+                     not {} s",
+                    ledare_literals::float(stop_s),
+                    ledare_literals::float(from),
+                ));
             }
             Ok(Analysis::Tran {
                 step_s,
                 stop_s,
                 max_step_s,
-                store_from_s,
+                read_from_s,
                 method,
             })
         }

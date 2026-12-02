@@ -83,6 +83,17 @@ class CopyTest(unittest.TestCase):
         with self.assertRaisesRegex(SectionError, "doesn't know: .libsave"):
             copy(self.root, "pdk", self.output)
 
+    def test_an_option_of_interp_or_nostepsizelimit_is_an_error(self) -> None:
+        """Either changes what ngspice stores of a transient stored from a
+        later time; another option, as the pinned PDKs' scale, is copied."""
+        for card in (".option interp", ".OPTIONS NoStepSizeLimit", ".opt interp=1"):
+            with self.subTest(card=card):
+                (self.spice / "a.spice").write_text(f"{card}\n")
+                with self.assertRaisesRegex(ModelsError, "a.spice: .* names "):
+                    copy(self.root, "pdk", self.output)
+        (self.spice / "a.spice").write_text(".option scale=1.0u\n")
+        copy(self.root, "pdk", self.output)
+
     def test_the_copy_doesnt_depend_on_the_files_order(self) -> None:
         """Each file is read as the PDK has the files that it includes: here
         one that includes a library whose section's reference the copy

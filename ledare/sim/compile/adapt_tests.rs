@@ -1392,18 +1392,16 @@ fn simulation_of_converts_all_analyses_and_refuses_invalid() {
         "a transient's method 99 is unspecified or unknown"
     );
 
-    // A transient that stores from a later time: read with its greatest
-    // step; refused without one, or from outside its span.
-    let stored = |max_step: Option<f64>, from: f64| {
+    // A transient read from a later time: read with it; refused from
+    // outside its span.
+    let read_from = |from: f64| {
         simulation_of(&compile::Simulation {
             analyses: vec![compile::Analysis {
                 kind: Some(compile::analysis::Kind::Tran(Box::new(compile::Tran {
                     step: MessageField::some(qty(1e-9, "s")),
                     stop: MessageField::some(qty(1e-6, "s")),
-                    max_step: max_step
-                        .map_or_else(MessageField::none, |s| MessageField::some(qty(s, "s"))),
                     method: EnumValue::Known(compile::tran::Method::TRAPEZOIDAL),
-                    store_from: MessageField::some(qty(from, "s")),
+                    read_from: MessageField::some(qty(from, "s")),
                     ..Default::default()
                 }))),
                 ..Default::default()
@@ -1411,29 +1409,28 @@ fn simulation_of_converts_all_analyses_and_refuses_invalid() {
             ..Default::default()
         })
     };
-    match &stored(Some(1e-9), 5e-7)
-        .expect("a stored transient")
-        .analyses[0]
-    {
-        Analysis::Tran {
-            max_step_s,
-            store_from_s,
-            ..
-        } => {
-            assert_eq!(*max_step_s, Some(1e-9));
-            assert_eq!(*store_from_s, Some(5e-7));
+    for from in [0.0, 5e-7] {
+        match &read_from(from)
+            .expect("a transient read from a time")
+            .analyses[0]
+        {
+            Analysis::Tran {
+                max_step_s,
+                read_from_s,
+                ..
+            } => {
+                assert_eq!(*max_step_s, None);
+                assert_eq!(*read_from_s, Some(from));
+            }
+            other => panic!("unexpected {other:?}"),
         }
-        other => panic!("unexpected {other:?}"),
     }
-    assert_eq!(
-        stored(None, 5e-7).unwrap_err(),
-        "a transient that stores from a later time states its greatest step"
-    );
-    for from in [0.0, -1e-9, 1e-6, 2e-6] {
+    for from in [-1e-9, 1e-6, 2e-6] {
         assert_eq!(
-            stored(Some(1e-9), from).unwrap_err(),
+            read_from(from).unwrap_err(),
             format!(
-                "a transient stores from a time above 0 and below its stop, 1e-06 s, not {} s",
+                "a transient is read from a time at or above 0 and below its stop, 1e-06 s, \
+                 not {} s",
                 ledare_literals::float(from),
             ),
             "{from}"

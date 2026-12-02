@@ -38,8 +38,8 @@ use spec_decode::results::Results;
 use spec_fixtures::compile;
 
 use super::{
-    EXCEEDED, Electromigration, Period, Stored, catalog, conditions, metered_transient,
-    state_bytes, stored, transient, workflow,
+    EXCEEDED, Electromigration, Period, catalog, conditions, metered_transient, state_bytes,
+    transient, workflow,
 };
 use crate::layout_pool::{Catalog, Entry, Measure, Measuring};
 use crate::pools_testing::{
@@ -885,7 +885,8 @@ fn bits(series: &Terminals<Vec<f64>>) -> Vec<(String, String, Vec<u64>)> {
         .collect()
 }
 
-/// An activity's transient as its planner stores it (`transient`) reads as
+/// An activity's transient as its planner plans it (`transient`) and the deck
+/// compiler stores it reads as
 /// the whole transient does, to the bit, by every reader of an activity's
 /// results: each device's terminals' currents and voltages over the period
 /// (`period`, as the electromigration check's readings read them) and each
@@ -905,17 +906,18 @@ fn physics_a_stored_transient_reads_as_the_whole() {
     let Some(compile::analysis::Kind::Tran(tran)) = &kept.kind else {
         panic!("a transient")
     };
-    let from = tran
-        .store_from
-        .as_option()
-        .and_then(|q| q.value)
-        .expect("a time from which it stores");
-    assert!(from < start && (stop - from) / 50.0 < step && stop / 50.0 > step);
-    assert_eq!(tran.max_step.as_option().and_then(|q| q.value), Some(step));
+    assert_eq!(
+        tran.read_from.as_option().and_then(|q| q.value),
+        Some(start)
+    );
+    assert!(tran.max_step.as_option().is_none());
+    // The compiler stores it from two steps before the period, a fiftieth of
+    // which span is below the step, and of the whole transient above it.
+    let from = start - 2.0 * step;
+    assert!((stop - from) / 50.0 < step && stop / 50.0 > step);
     let mut whole = kept.clone();
     if let Some(compile::analysis::Kind::Tran(tran)) = &mut whole.kind {
-        tran.store_from = MessageField::none();
-        tran.max_step = MessageField::none();
+        tran.read_from = MessageField::none();
     }
     let fixture = compile::Fixture {
         testbench: MessageField::some(bench.clone()),
@@ -976,67 +978,4 @@ fn physics_a_stored_transient_reads_as_the_whole() {
     });
     assert_eq!(a.0, 2);
     assert_eq!(a, b);
-}
-
-/// An activity's transient stores from two of its greatest steps before its
-/// period, stating its greatest step, the step where it states none and
-/// ngspice's default is the step; and from 0 as it states it where the
-/// margin reaches 0, the period is the whole transient, or ngspice's
-/// default is a fiftieth of the transient, which no number written gives
-/// to the bit.
-#[test]
-fn an_activitys_transient_stores_from_before_its_period() {
-    let whole = |max_step_s| Stored {
-        from_s: None,
-        max_step_s,
-    };
-    // A greatest step stated.
-    assert_eq!(
-        stored(1e-12, 20e-9, Some(5e-12), 10e-9),
-        Stored {
-            from_s: Some(10e-9 - 10e-12),
-            max_step_s: Some(5e-12),
-        }
-    );
-    // None stated, ngspice's the step, below a fiftieth of 20 ns.
-    assert_eq!(
-        stored(10e-12, 20e-9, None, 10e-9),
-        Stored {
-            from_s: Some(10e-9 - 20e-12),
-            max_step_s: Some(10e-12),
-        }
-    );
-    // ngspice's a fiftieth of the transient, or the step within rounding of
-    // it.
-    assert_eq!(stored(1e-9, 20e-9, None, 10e-9), whole(None));
-    assert_eq!(stored(0.4e-9, 20e-9, None, 10e-9), whole(None));
-    // The margin reaching 0, or the period the whole transient.
-    assert_eq!(stored(1e-12, 20e-9, Some(5e-9), 10e-9), whole(Some(5e-9)));
-    assert_eq!(
-        stored(1e-12, 20e-9, Some(5e-12), 10e-12),
-        whole(Some(5e-12))
-    );
-    assert_eq!(stored(1e-12, 20e-9, Some(5e-12), 0.0), whole(Some(5e-12)));
-    // A greatest step within ngspice's rounding of the period's start, which
-    // the margin doesn't hold.
-    assert_eq!(stored(1e-12, 20e-9, Some(1e-30), 10e-9), whole(Some(1e-30)));
-    // Numbers that ngspice reads far from what is written, near the ends of
-    // a double's range: a greatest step that it reads as 0, and a step that
-    // it reads above its reading of a fiftieth of the stop.
-    assert_eq!(
-        stored(
-            1e-307,
-            1e-305,
-            Some(5.34874671009054e-310),
-            9.001069749342018e-306
-        ),
-        whole(Some(5.34874671009054e-310))
-    );
-    assert_eq!(
-        stored(9.999999979123458e-302, 5e-300, None, 2.5e-300),
-        whole(None)
-    );
-    assert_eq!(stored(1e-12, 1e260, Some(5e-12), 1e259), whole(Some(5e-12)));
-    // Just inside the range, all of it stored from a later time.
-    assert!(stored(1e-249, 1e-240, None, 5e-241).from_s.is_some());
 }

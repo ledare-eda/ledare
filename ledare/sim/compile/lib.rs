@@ -14,6 +14,7 @@ pub mod mismatch;
 pub mod netlister;
 pub mod readback;
 pub mod spice_writer;
+pub mod stored;
 pub mod stress;
 pub mod tolerances;
 
@@ -31,3 +32,5 @@ mod mismatch_tests;
 mod netlister_tests;
 #[cfg(test)]
 mod spice_writer_tests;
+#[cfg(test)]
+mod stored_tests;

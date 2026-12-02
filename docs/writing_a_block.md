@@ -735,10 +735,11 @@ The notes below say what each part of a spec states
   transient instead where `max_step` is unstated and `step` isn't below a
   fiftieth of `stop` (ngspice's default greatest step, which the deck otherwise
   states as the step), where the two steps reach back to 0 or are within
-  rounding of the period's start, and where a time is outside 1e-250 to 1e250 s.
-  A logic input, which a use drives from a gate, is driven in the activity by
-  gates, `COPIES` copies of the gate that it drives, between the bench's ideal
-  source and the input, a fixture's element `driver(dut())`, as the inverter's
+  rounding of the period's start, where a time is outside 1e-250 to 1e250 s, and
+  where the PDK's startup lines name `interp` or `nostepsizelimit`. A logic
+  input, which a use drives from a gate, is driven in the activity by gates,
+  `COPIES` copies of the gate that it drives, between the bench's ideal source
+  and the input, a fixture's element `driver(dut())`, as the inverter's
   `cycling` places it, or of a child of the block that the input drives,
   `driver(dut("X1"))`, as the buffer's places its first stage's; the tests'
   benches keep their ideal edges, from which their limits are stated.

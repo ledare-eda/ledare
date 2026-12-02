@@ -16,9 +16,9 @@ ledare/sim/simulator_test.py held of simulator.py's decks there until step
   span, a sample's noise, and an extraction's wiring's noise.
 - The integration methods, each a transient's alone, across analyses and
   seeds.
-- A transient that stores from a later time: its points the whole
+- A transient read from a later time: its stored points the whole
   transient's from there, to the bit, of a stated greatest step and of
-  ngspice's default stated as sign-off's planners state it.
+  ngspice's default, which the deck compiler states.
 - A gradient's tolerances, and that a gradient's operating point leaves
   the vntol of the requests that a session merges after it.
 - PDK circuits: an inverter's transfer on both PDKs, a net inside an
@@ -571,15 +571,15 @@ def _switching() -> Block:
     return netlist.build("testbench", [ground(GROUND)])
 
 
-def _stored_from(transient: Tran, from_s: float | None) -> Result:
-    """`transient` of `_switching`, which ngspice stores from `from_s`
-    (compile.proto's `Tran.store_from`, which the measurement API's `Tran`
-    has none of), simulated through the kernel."""
+def _read_from(transient: Tran, read_from_s: float | None) -> Result:
+    """`transient` of `_switching`, read from `read_from_s` (compile.proto's
+    `Tran.read_from`, which the measurement API's `Tran` has none of), which
+    the deck compiler stores from before it, simulated through the kernel."""
     bench = _switching()
     fixture = fixture_proto(bench)
     plan = simulation_proto(Simulation((transient,), probes=("DUT.mid",)))
-    if from_s is not None:
-        plan.analyses[0].tran.store_from.CopyFrom(Quantity(value=from_s, unit="s"))
+    if read_from_s is not None:
+        plan.analyses[0].tran.read_from.CopyFrom(Quantity(value=read_from_s, unit="s"))
     planned = measured.compiled(fixture, [plan], _NOMINAL)
     found = measured.simulated(planned, fixture, _GF, timeout=300)
     ((result,),) = results_of(found).sessions
@@ -592,31 +592,36 @@ def _bits(values: np.ndarray) -> np.ndarray:
 
 
 class StoredFromTest(unittest.TestCase):
-    def test_a_transient_stored_from_a_time_is_the_whole_ones_tail(self) -> None:
-        """ngspice stores each accepted point from the time on, the whole
-        transient's points to the bit, as the time changes neither its steps
-        nor its solution where the greatest step is stated: one stated, and
-        ngspice's default, the step, stated as sign-off's planners state it
-        (signoff/measure/em_plan.rs's `stored`), of a stored span a fiftieth
-        of which is above the step and of one a fiftieth of which is below
-        it, where ngspice's default for the stored span alone would be that
-        fiftieth."""
+    def test_a_transient_read_from_a_time_is_the_whole_ones_tail(self) -> None:
+        """The deck compiler has ngspice store a transient read from a time
+        from two greatest steps before it, and ngspice stores each accepted
+        point from there on, the whole transient's points to the bit, a
+        point before the time among them, as storing from a time changes
+        neither its steps nor its solution where the greatest step is
+        stated: one stated, and ngspice's default, the step, which the
+        compiler states (ledare/sim/compile/stored.rs), of a stored span a
+        fiftieth of which is above the step and of one a fiftieth of which
+        is below it, where ngspice's default for the stored span alone would
+        be that fiftieth."""
         step = 10e-12
-        for stop, from_s, whole, stored in (
-            (20e-9, 12e-9, Tran(step, 20e-9, 50e-12), Tran(step, 20e-9, 50e-12)),
-            (20e-9, 12e-9, Tran(step, 20e-9), Tran(step, 20e-9, step)),
-            (19e-9, 18.6e-9, Tran(step, 19e-9), Tran(step, 19e-9, step)),
+        for transient, read_from_s in (
+            (Tran(step, 20e-9, 50e-12), 12e-9),
+            (Tran(step, 20e-9), 12e-9),
+            (Tran(step, 19e-9), 18.6e-9),
         ):
-            with self.subTest(stop=stop, from_s=from_s, max_step=whole.max_step_s):
-                if whole.max_step_s is None:
-                    self.assertGreater(stop / 50, step)
-                full = _stored_from(whole, None)
-                tail = _stored_from(stored, from_s)
+            with self.subTest(transient=transient, read_from=read_from_s):
+                greatest = transient.max_step_s or step
+                if transient.max_step_s is None:
+                    self.assertGreater(transient.stop_s / 50, step)
+                from_s = read_from_s - 2 * greatest
+                full = _read_from(transient, None)
+                tail = _read_from(transient, read_from_s)
                 first = int(np.searchsorted(full.x, from_s))
                 self.assertGreater(first, 0)
                 self.assertGreaterEqual(tail.x[0], from_s)
-                # Within a greatest step of the time.
-                self.assertLess(tail.x[0], from_s + (stored.max_step_s or step))
+                # Within a greatest step of the time from which it stores.
+                self.assertLess(tail.x[0], from_s + greatest)
+                self.assertLess(tail.x[0], read_from_s)
                 np.testing.assert_array_equal(_bits(tail.x), _bits(full.x[first:]))
                 for net, inside in (("in", ()), ("mid", ("DUT",)), ("out", ())):
                     np.testing.assert_array_equal(

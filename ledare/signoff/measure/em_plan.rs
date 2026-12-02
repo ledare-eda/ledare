@@ -125,82 +125,9 @@ fn seconds(value: f64) -> Quantity {
     }
 }
 
-/// What of an activity's transient ngspice stores: from when
-/// (`Tran.store_from`), and the greatest step that the transient then
-/// states, in seconds.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Stored {
-    pub from_s: Option<f64>,
-    pub max_step_s: Option<f64>,
-}
-
-/// The relative error, with ample room, of ngspice's reading of a number
-/// that Ledare writes within `READ_RANGE`: a mantissa of at most 17 digits
-/// times a power of ten, each normal there (inpeval.c), within a few units
-/// of the last place of the number.
-const READ_ERROR: f64 = 1e-12;
-
-/// Where ngspice's reading of a number that Ledare writes is within
-/// `READ_ERROR` of it, which it isn't near the ends of a double's range:
-/// there its power of ten is subnormal, or the number itself, and its
-/// reading can be off by orders, or 0.
-const READ_RANGE: std::ops::RangeInclusive<f64> = 1e-250..=1e250;
-
-/// What ngspice stores of a transient of steps of `step_s`, stopping at
-/// `stop_s`, of steps of at most `max_step_s` where it states one, whose
-/// readers read it from `start_s` on: from two of its greatest steps
-/// before `start_s`, with the same solution as the whole transient's, or
-/// from 0 as it states it.
-///
-/// ngspice stores each accepted time point at or after the time from which
-/// it stores (dctran.c), and no step exceeds the greatest, so a point falls
-/// within a greatest step after it, before `start_s`, at which the readers
-/// interpolate (extract.rs's `period`). That holds of ngspice's readings of
-/// the numbers, which aren't exact (inpeval.c), so this stores from a later
-/// time only where every number is within `READ_RANGE` and holds by more
-/// than `READ_ERROR` of each; the second step is that margin. A transient
-/// that states no greatest step takes ngspice's, which depends on the time
-/// from which it stores: the step, where below a fiftieth of the stored
-/// span, else that fiftieth (traninit.c). Where the whole transient's is
-/// its step, by more than `READ_ERROR`, this states it as the step, which
-/// ngspice reads as it reads the step, to the bit; where it may be the
-/// fiftieth, which ngspice computes of its reading of the stop and no
-/// written number is sure to read back as, ngspice stores from 0, as it
-/// does where the margin doesn't hold.
-pub fn stored(step_s: f64, stop_s: f64, max_step_s: Option<f64>, start_s: f64) -> Stored {
-    let whole = Stored {
-        from_s: None,
-        max_step_s,
-    };
-    let read = |x: f64| READ_RANGE.contains(&x);
-    let (below, above) = (1.0 - READ_ERROR, 1.0 + READ_ERROR);
-    if !(read(step_s) && read(stop_s) && max_step_s.is_none_or(read)) {
-        return whole;
-    }
-    let greatest = match max_step_s {
-        Some(stated) => stated,
-        None if step_s * above < stop_s * below / 50.0 => step_s,
-        None => return whole,
-    };
-    let from = start_s - 2.0 * greatest;
-    // ngspice's first stored point is below its reading of `from` plus its
-    // reading of the greatest step, which is at most `start_s`; and it
-    // refuses a time from which it stores at or after its stop.
-    if !(read(from)
-        && (from + greatest) * (1.0 + 2.0 * READ_ERROR) <= start_s
-        && from * above < stop_s * below)
-    {
-        return whole;
-    }
-    Stored {
-        from_s: Some(from),
-        max_step_s: Some(greatest),
-    }
-}
-
 /// The activity `name` of `hooks` at `condition`, which the hooks refuse
 /// where its period isn't above 0 and within its transient, as `Activity`
-/// refuses it; its transient stores what its readers read (`stored`).
+/// refuses it; its transient read from its period's start (`transient`).
 pub fn period(hooks: &dyn HooksSource, name: &str, condition: &Condition) -> Result<Period, Fault> {
     let found = hooks.activity(name, &condition_proto(condition))?;
     let start_s = found.stop_s - found.period_s;
@@ -213,25 +140,25 @@ pub fn period(hooks: &dyn HooksSource, name: &str, condition: &Condition) -> Res
 }
 
 /// The transient of an activity of steps of `step_s`, stopping at
-/// `stop_s`, of steps of at most `max_step_s` where it states one, whose
-/// period starts at `start_s`, by the trapezoidal rule, storing what its
-/// readers read (`stored`).
+/// `stop_s`, of steps of at most `max_step_s` where it states one, by the
+/// trapezoidal rule, read from its period's start, `start_s`, where that
+/// is above 0, from which the deck compiler stores it (`Tran.read_from`,
+/// ledare/sim/compile/stored.rs).
 pub fn transient(
     step_s: f64,
     stop_s: f64,
     max_step_s: Option<f64>,
     start_s: f64,
 ) -> compile::Analysis {
-    let kept = stored(step_s, stop_s, max_step_s, start_s);
     let quantity =
         |s: Option<f64>| s.map_or_else(MessageField::none, |s| MessageField::some(seconds(s)));
     compile::Analysis {
         kind: Some(compile::analysis::Kind::Tran(Box::new(compile::Tran {
             step: MessageField::some(seconds(step_s)),
             stop: MessageField::some(seconds(stop_s)),
-            max_step: quantity(kept.max_step_s),
+            max_step: quantity(max_step_s),
             method: EnumValue::from(compile::tran::Method::TRAPEZOIDAL),
-            store_from: quantity(kept.from_s),
+            read_from: quantity((start_s > 0.0).then_some(start_s)),
             ..Default::default()
         }))),
         ..Default::default()
