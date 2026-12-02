@@ -197,13 +197,13 @@ framework-level layout baselines:
    extraction depend on the PDK's files that their tools read, ..."). `ciel_pdk`
    (`third_party/pdk/ciel.bzl`) makes its repository's filegroups, of its tree
    and of each tool's files; `REPOSITORIES` in `pdks.bzl` names the repository.
-   In `ledare/pdk/BUILD.bazel`, `:<pdk>_verification` carries its root and
-   Magic's and netgen's setup, which the extraction and LVS read, `:<pdk>` adds
-   Ledare's copies of its models, which the simulations include, and
+   In `ledare/pdk/BUILD.bazel`, `:<pdk>_physical_verification` carries its root
+   and Magic's and netgen's setup, which the extraction and LVS read, `:<pdk>`
+   adds Ledare's copies of its models, which the simulations include, and
    `:<pdk>_model_sources` its own models, for the tests that compare against
    them. The tests that hold programs to what they may carry name its targets:
-   `HEAVY` in `ledare/signoff/heavy.bzl`, and `_VERIFICATION_ALLOWED` and
-   `_NOT_VERIFICATION` in `ledare/layout/BUILD.bazel`; each block's
+   `HEAVY` in `ledare/signoff/heavy.bzl`, and `_PHYSICAL_VERIFICATION_ALLOWED`
+   and `_NOT_PHYSICAL_VERIFICATION` in `ledare/layout/BUILD.bazel`; each block's
    `name_check_imports_test` finds its tree by `REPOSITORIES`.
 3. Add the PDK to the layout tests, which list the PDKs they run on: the
    `for pdk in [...]` loops in `ledare/layout/BUILD.bazel` (`check_test_<pdk>`,
@@ -220,12 +220,12 @@ framework-level layout baselines:
    it publishes figures that the extraction can be held to, give them fixtures'
    data, `ledare/layout/extraction_rules/<pdk>.txtpb`, and their sources in its
    documentation in `_EXTRACTION_RULE_SOURCES` there
-   ([decisions/verification.md](decisions/verification.md), "Ledare's extraction
-   is tested against a PDK's extraction rules, ..."). Where its Magic tech file
+   ([decisions/signoff.md](decisions/signoff.md), "Ledare's extraction is tested
+   against a PDK's extraction rules, ..."). Where its Magic tech file
    contradicts them, a patch of the extraction's copy (`extraction_patches` of
    its `ciel_pdk`, and `extraction_magicrc` in its descriptor) may bring it to
-   them ([decisions/verification.md](decisions/verification.md), "The parasitic
-   extraction reads a copy of a PDK's Magic tech file, ...").
+   them ([decisions/signoff.md](decisions/signoff.md), "The parasitic extraction
+   reads a copy of a PDK's Magic tech file, ...").
 4. Run `//ledare/layout/...`: on the new PDK, the tests place rows of every
    kind, draw via stacks, resistors and capacitors and check them with its DRC
    decks and LVS, and check that DRC, LVS and extraction catch what they should.

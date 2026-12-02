@@ -1007,11 +1007,11 @@ to −0.057 V on gf180mcuD, 2.0 V and −0.033 V on sky130A, which put 5 items e
 over their figures on gf180mcuD and 9 each on sky130A, and on each 4 more, the
 latch's gates to their drains, between the two, as far in the mirror-image
 activities that kick one or the other, which either covers
-(decisions/verification.md, "A finding keeps every node that may put it where it
-is worst, ..."); its tail `tail2`, 4 on each, to 3.672 V and 2.02 V; and the
-input stage's outputs `fn` and `fp`, 5 each and 9 each, to 3.702 V and −0.020 V,
-2.017 V and −0.036 V, and on gf180mcuD one more each, M5's and M6's gate to
-drain, between `fn` and `outp` and between `fp` and `outn`. They depend on the
+(decisions/signoff.md, "A finding keeps every node that may put it where it is
+worst, ..."); its tail `tail2`, 4 on each, to 3.672 V and 2.02 V; and the input
+stage's outputs `fn` and `fp`, 5 each and 9 each, to 3.702 V and −0.020 V, 2.017
+V and −0.036 V, and on gf180mcuD one more each, M5's and M6's gate to drain,
+between `fn` and `outp` and between `fp` and `outn`. They depend on the
 activities' ideal clock edges, 2 % of a period, as no use states what drives
 `clk` and `clkb`, and a gate's edge adds items: driven by the buffer, before the
 dummy switches, the clocks gave 38 and 45 (a probe; proposals/done/signoff.md,

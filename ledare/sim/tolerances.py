@@ -6,7 +6,7 @@ decks: the options that the deck compiler's commands select
 (ledare/sim/compile/tolerances.rs), and what the checks that hold a
 simulated value to a figure, and their tests, read of them, in a module of
 its own, so that the tests, which read the reports alone, load neither the
-deck compiler nor ngspice (decisions/verification.md, "No action's program
+deck compiler nor ngspice (decisions/signoff.md, "No action's program
 contains a test's judging code"). decks_test.py, of
 ledare/spec/measurements/framework, holds the options to the decks."""
 

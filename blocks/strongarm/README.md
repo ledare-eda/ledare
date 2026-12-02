@@ -412,8 +412,8 @@ of 0.5 µm diffusion 1.3 µm long, narrower than M9's 0.7 µm on one side and M5
 2 µm on the other, its walls 0.2 µm deep on M9's side and 1.5 µm on M5's, and
 M8's and MD8's its mirror image, which the deck's SH.6 leaves out, as it reads a
 U only where both walls are at least as long as its mouth. The U-shaped
-diffusion's sign-off check reads every U (decisions/verification.md, "Every U of
-a block's own diffusion and taps ..."), finds these two, `M7/MD7` and `M8/MD8`,
+diffusion's sign-off check reads every U (decisions/signoff.md, "Every U of a
+block's own diffusion and taps ..."), finds these two, `M7/MD7` and `M8/MD8`,
 and the block declines them: the two fingers removed the deep U, and taking out
 the shallow one, as below, leaves the spec unable to run after layout. M9 and
 M10 at 0.5 µm, one width with the run, leave no U: measured through each
@@ -542,8 +542,8 @@ Magic extracted a transistor whose drain and source are on one net differently
 in the layout's two halves, one side's node and diffusion for another's, which
 made the symmetry test fail and gave the extracted netlist a systematic offset
 of up to 7.1 mV on gf180mcuD that the layout doesn't have; commit c52e2bd44
-patches it (decisions/verification.md, "A transistor with its source and drain
-on one net keeps a node on each side, ..." and "... has each side's diffusion").
+patches it (decisions/signoff.md, "A transistor with its source and drain on one
+net keeps a node on each side, ..." and "... has each side's diffusion").
 
 ## Layout
 
@@ -2336,15 +2336,15 @@ PDK, each with a bound on its overshoots, two pairs of mirror images and the
 tail: the outputs `outp` and `outn`, 6 items each on gf180mcuD and 11 each on
 sky130A, and 4 more, the latch's gates to their drains, between the two, as far
 in the mirror-image activities that kick one or the other, which either covers
-(decisions/verification.md, "A finding keeps every node that may put it where it
-is worst, ..."); the input pair's drains, `M1.d` and `M10.d`, 2 each and 10
-each, and 4 and 2 more that one of them shares with an output, kicked to −0.015
-and −0.029 V; and `tail`, 2 on each, to −0.026 and −0.039 V (each layout's
-report, with gf180mcuD's internal dummies at twice M9's width). They depend on
-the activities' ideal clock edges, 2 % of a period, as no use states what drives
-the clock, and a gate's edge adds items: driven by the buffer, the clock gave 31
-and 50 before the dummy switches (a probe; proposals/done/signoff.md, step 7),
-so the listing is no bound.
+(decisions/signoff.md, "A finding keeps every node that may put it where it is
+worst, ..."); the input pair's drains, `M1.d` and `M10.d`, 2 each and 10 each,
+and 4 and 2 more that one of them shares with an output, kicked to −0.015 and
+−0.029 V; and `tail`, 2 on each, to −0.026 and −0.039 V (each layout's report,
+with gf180mcuD's internal dummies at twice M9's width). They depend on the
+activities' ideal clock edges, 2 % of a period, as no use states what drives the
+clock, and a gate's edge adds items: driven by the buffer, the clock gave 31 and
+50 before the dummy switches (a probe; proposals/done/signoff.md, step 7), so
+the listing is no bound.
 
 ## Matching
 

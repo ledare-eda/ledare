@@ -30,7 +30,7 @@ from ledare.pdk import (
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import value_in
 from ledare.runfiles import own_path
-from ledare.signoff import local_pool, programs, verification_pb2
+from ledare.signoff import local_pool, programs, reports_pb2
 from ledare.signoff.electromigration.check import PROGRAM
 from ledare.signoff.electromigration.limits import limited
 from ledare.signoff.electromigration.testing import drawn_inverter, lifetime
@@ -141,7 +141,7 @@ class CommandTest(unittest.TestCase):
 
     def _report(
         self, descriptor: bytes | None = None
-    ) -> verification_pb2.ElectromigrationReport:
+    ) -> reports_pb2.ElectromigrationReport:
         """The report that the action writes, of the inverter whose spec
         declares no DC state and no activity, from the readings that the
         pool's readings action writes of its empty pool, which its planner
@@ -190,11 +190,11 @@ class CommandTest(unittest.TestCase):
         )["report"]
         report = self.directory / "electromigration_report.binpb"
         report.write_bytes(written)
-        return verification_pb2.ElectromigrationReport.FromString(written)
+        return reports_pb2.ElectromigrationReport.FromString(written)
 
     def _check(
         self, *extra: str
-    ) -> tuple[int, str, verification_pb2.ElectromigrationReport]:
+    ) -> tuple[int, str, reports_pb2.ElectromigrationReport]:
         """What the test returns and prints, of the report that the action
         wrote, and the report that it writes."""
         self._report()
@@ -212,7 +212,7 @@ class CommandTest(unittest.TestCase):
         )
         report = text_format.Parse(
             (outputs / "electromigration_report.txtpb").read_text(),
-            verification_pb2.ElectromigrationReport(),
+            reports_pb2.ElectromigrationReport(),
         )
         return status, printed, report
 

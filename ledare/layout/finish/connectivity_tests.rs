@@ -1684,7 +1684,7 @@ fn long_shapes_far_from_the_origin() {
 
 // connectivity_test.py's `FloatingTest`, ported (F-1a): a piece of a net
 // floats where it reaches no device's terminal and no pin
-// (decisions/verification.md, "No conductor floats").
+// (decisions/signoff.md, "No conductor floats").
 
 /// connectivity_test.py's `FloatingTest.source`: a source's diffusion, and
 /// li and m1 over it, joined by cuts.

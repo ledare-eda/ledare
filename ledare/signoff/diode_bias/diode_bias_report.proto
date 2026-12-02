@@ -6,7 +6,7 @@
 // anode's voltage less its cathode's, at the DC states and over the
 // activities' periods, against the voltage check's figure of its junction.
 // In a file of its own, as each check's readers load only theirs
-// (decisions/verification.md, "A report is in a file that only its readers
+// (decisions/signoff.md, "A report is in a file that only its readers
 // load").
 
 syntax = "proto3";

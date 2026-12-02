@@ -25,7 +25,7 @@ from ledare.pdk.pdk import Pdk
 from ledare.schematic import parts
 from ledare.schematic.intents import minimal_match, moderate_match, precise_match
 from ledare.schematic.schematic import Block, Netlist, ground, inout, inp
-from ledare.signoff import verification_pb2
+from ledare.signoff import reports_pb2
 from ledare.signoff.matching import judged_testing, matching_program
 
 # The same wiring, and a MIM capacitor's top plate.
@@ -129,7 +129,7 @@ def row(
         strip(cell, k * (WIDTH + gap), a, b, y=y, flipped=device in flipped)
 
 
-def _group(block: Block, cell: Cell, pdk: Pdk) -> verification_pb2.MatchingGroup:
+def _group(block: Block, cell: Cell, pdk: Pdk) -> reports_pb2.MatchingGroup:
     """`block`'s one group in `cell`, as the check's action measures it,
     the non-minimum size by the PDK's figure or Ledare's estimate of it."""
     cell.freeze()
@@ -141,9 +141,7 @@ def _group(block: Block, cell: Cell, pdk: Pdk) -> verification_pb2.MatchingGroup
     return group
 
 
-def _rules(
-    block: Block, cell: Cell, pdk: Pdk
-) -> dict[str, verification_pb2.MatchingRule]:
+def _rules(block: Block, cell: Cell, pdk: Pdk) -> dict[str, reports_pb2.MatchingRule]:
     return {rule.rule: rule for rule in _group(block, cell, pdk).rules}
 
 
@@ -235,7 +233,7 @@ class ResistorsTest(unittest.TestCase):
         alone, still passes."""
         block = _resistors(self.pdk, dummies=2)
 
-        def rules(*wells: Rect) -> dict[str, verification_pb2.MatchingRule]:
+        def rules(*wells: Rect) -> dict[str, reports_pb2.MatchingRule]:
             # R1's strips at x = 3 and 12 um, R2's at 6 and 9 um, each 2 um
             # wide.
             cell = self._cell(block, "DABBAD")
@@ -836,7 +834,7 @@ class CapacitorsTest(unittest.TestCase):
         the bottom plates, but not a member's own bottom plate's net's."""
         block = _capacitors(self.pdk, dummies=12)
 
-        def unrelated(*shapes: tuple[str, Rect, str]) -> verification_pb2.MatchingRule:
+        def unrelated(*shapes: tuple[str, Rect, str]) -> reports_pb2.MatchingRule:
             cell = Cell(block.name)
             array(cell, ["DDDD", "DABD", "DBAD", "DDDD"])
             for layer, rect, net in shapes:

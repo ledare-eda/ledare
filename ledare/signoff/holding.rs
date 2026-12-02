@@ -9,7 +9,7 @@
 //! its tolerance. A crate of its own, which depends on `signoff_numpy`'s
 //! arithmetic alone, which the pool's checks' programs and their judges'
 //! crates link, so that a judge links no measuring code (Decided 15;
-//! decisions/verification.md, "No action's program contains a test's
+//! decisions/signoff.md, "No action's program contains a test's
 //! judging code").
 //!
 //! The rule is written over a `Quantity`, a value at a time or at each, with

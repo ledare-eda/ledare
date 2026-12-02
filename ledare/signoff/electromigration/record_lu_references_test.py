@@ -51,7 +51,7 @@ TOLERANCE = 1e-7
 # |A x - e| of |A| |x| + 1 of the matrix in doubles that SciPy solved, the
 # largest of a column's, which an LU keeps near its doubles' rounding
 # whatever its BLAS: Decided 8's trial measured each solve's at most 3e-15
-# (decisions/verification.md), and the recorded are NEGATIVE 4.04e-17 and
+# (decisions/signoff.md), and the recorded are NEGATIVE 4.04e-17 and
 # GRID 2.74e-17. Of the chain's it bounds nothing, as above.
 BACKWARD = 1e-14
 

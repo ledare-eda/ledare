@@ -8,7 +8,7 @@ SPDX-License-Identifier: Apache-2.0
 What a layout is, resistors, capacitors and diodes, hierarchy and pins, GDS, and
 golden tests. The rows' placement is in [rows.md](rows.md), the routing on
 placed terminals and its clients in [routing.md](routing.md), and DRC, LVS and
-extraction in [verification.md](verification.md).
+extraction in [signoff.md](signoff.md).
 
 For a layout library change, also scan [The layout library](#the-layout-library)
 for applicable entries, including when a more specific topic applies.
@@ -282,10 +282,10 @@ rings and tap distances (the crate `latchup`), which orders its sets of
 rectangles deterministically by `(y0, x0, y1, x1)` (lower left corner first,
 then upper right), and in `near_taps` judges a diffusion run whose rectangles'
 midpoints fall on both sides of an n-well edge as both polarities, each side's
-rectangles against its own region's taps, whatever their order (verification.md,
-"A run of diffusion on both sides of an n-well's edge ..."). Then the
-intervening rows (the crate `intervening_rows`), of the cell's flat shapes and
-the descriptor's figures, which the Python reads from its message as it did, its
+rectangles against its own region's taps, whatever their order (signoff.md, "A
+run of diffusion on both sides of an n-well's edge ..."). Then the intervening
+rows (the crate `intervening_rows`), of the cell's flat shapes and the
+descriptor's figures, which the Python reads from its message as it did, its
 regions, boundaries, separations and words the Python's to the bit: a boundary's
 midpoints Python's floats, compared with ints exactly, a separation the portable
 `hypot` (`//third_party/cpython:portable_hypot`, CPython 3.12's algorithm kept
@@ -1133,22 +1133,22 @@ not, and a notch fill still covers no transistor's gate, waived or not
 (`_over_gate`), a guard of the fill's own apart from the keep-off. What G13 adds
 is the layout's own drawing's metal, as it runs before the subcells are
 flattened, so the layout's own waivers are the ones it reads, and a subcell's or
-a placed block's, which cover their own drawings alone (verification.md, "A
-drawing's waiver of a matched group's keep-off covers that drawing's conductors
-alone, ..."), never free its metal. It measures a space as DRC does, corner to
-corner. Free edges receive equal shares where possible; a mirrored pair, and a
-matched group of private lines, receive identical additions or none. The lines
-are decided in rounds, in each of which two lines that want the same room both
-move on to their next choice, so that neither the order of drawing nor a mirror
-of the cell changes what is added. At a DFM.2 pair with too little room for the
+a placed block's, which cover their own drawings alone (signoff.md, "A drawing's
+waiver of a matched group's keep-off covers that drawing's conductors alone,
+..."), never free its metal. It measures a space as DRC does, corner to corner.
+Free edges receive equal shares where possible; a mirrored pair, and a matched
+group of private lines, receive identical additions or none. The lines are
+decided in rounds, in each of which two lines that want the same room both move
+on to their next choice, so that neither the order of drawing nor a mirror of
+the cell changes what is added. At a DFM.2 pair with too little room for the
 full figure, the largest grid step that fits still improves the line. When a
 whole line cannot widen, a stretch of at least 1 µm may widen between already
 wide metal or a line end, without a new width step, notch or rule finding. The
 pass records why it leaves each line below the figure, which G13's check reads
-(verification.md, "G13's check reads the finished cell apart from the width
-pass, ..."). Each of G13's passes reads what is drawn in a canonical order, by
-layer, rectangle and net, and of the shapes or pins that stop an addition names
-the first by net, then layer, then the check that it fails, so that neither the
+(signoff.md, "G13's check reads the finished cell apart from the width pass,
+..."). Each of G13's passes reads what is drawn in a canonical order, by layer,
+rectangle and net, and of the shapes or pins that stop an addition names the
+first by net, then layer, then the check that it fails, so that neither the
 order of drawing nor a mirror of the cell changes what it records of why, which
 the cell's golden hash holds. GDS writes the union of a net's metal where G13
 added metal, so a polygon-level deck sees the new width or pad as the same
@@ -1300,7 +1300,7 @@ finished drawing still reads it, by the reading that judged it (the crate
 finds, so a pad drawn after an end was judged, which covers it or makes its line
 no narrow line's end, as a via2's pad does a via3's end on m3 at the same place,
 left an outcome of an end that the finished cell doesn't have, which the DRC
-test now refuses (verification.md, "G13's check reads the finished cell ...").
+test now refuses (signoff.md, "G13's check reads the finished cell ...").
 *Rejected:* keeping a withdrawn pad drawn, which the later readings read (it
 added shapes to the cells of 15 golden files, and the inverter's then failed
 DRC); withdrawing only a pad that faces its net's metal across a gap (a corner
@@ -1368,11 +1368,11 @@ that neither order nor a mirror of the cell changes what is drawn.
 
 G13's check finds each cut and each end cap that the finished cell leaves short
 with room for the figure, apart from the pairing and matching, as it finds lines
-(verification.md, "G13's check reads the finished cell apart from the width
-pass, ..."). A block states `least_enclosures` or `least_end_caps`, scoped by
-nets (and layers, for enclosures), with a reason, where its circuit needs the
-least. On the gf180mcuD blocks' cells, G13 draws 566 end caps, 28.4 µm² of poly,
-and its enclosure pads and their fills add 297 µm² of metal; 8 of 1,503 end pads
+(signoff.md, "G13's check reads the finished cell apart from the width pass,
+..."). A block states `least_enclosures` or `least_end_caps`, scoped by nets
+(and layers, for enclosures), with a reason, where its circuit needs the least.
+On the gf180mcuD blocks' cells, G13 draws 566 end caps, 28.4 µm² of poly, and
+its enclosure pads and their fills add 297 µm² of metal; 8 of 1,503 end pads
 lose their room to them, each with its blocker; no cell's box moves. *Rejected:*
 drawing the rows' end caps longer (moves the heads and every route that reaches
 them, which G13's pass doesn't); a figure of Ledare's own for DMF.6 (the PDK's
@@ -1450,21 +1450,21 @@ cut, the cell 4.22 um shorter for their missing pads, in 1316 solves rather than
 `finish` checks that shapes connect as their nets say (shapes on one layer that
 touch, cuts joining the layers they overlap), and reports shorts by the two
 nets' names and where they touch, opens by the net's pieces, a piece that
-reaches no device's terminal and no pin as floating (verification.md, "No
-conductor floats"), and a gap under a conductor's space between two shapes of
-one net, which nothing drawn fills, and a neck under its least width, by the two
-shapes (the crate `connectivity`'s `notch_sites`). It takes milliseconds and
-points at the code that drew the shape; DRC and LVS, which decide, report
-Magic's and netgen's view a minute later. An n-well carries the net of the taps
-in it, which `finish` gives it as its check of shorts through a well ties them
-(the crate `connectivity`'s `well_nets`), named as the cell names it, a placed
-block's other nets by their path; it joins nothing, reaches no label of the GDS,
-which labels metal alone, nor the extraction, and a check that reads a well's
-net reads it there, never again from the taps (verification.md, "A well on a net
-above the PDK's voltage, ..."). An n-well that no tap ties carries no net,
-whatever net its drawing gave it, so that no net stands in for a missing tap. A
-cell's `finish` gives its own n-wells their nets, its subcells' among them, and
-a placed block's carry the net of the taps that the block's own layout draws, as
+reaches no device's terminal and no pin as floating (signoff.md, "No conductor
+floats"), and a gap under a conductor's space between two shapes of one net,
+which nothing drawn fills, and a neck under its least width, by the two shapes
+(the crate `connectivity`'s `notch_sites`). It takes milliseconds and points at
+the code that drew the shape; DRC and LVS, which decide, report Magic's and
+netgen's view a minute later. An n-well carries the net of the taps in it, which
+`finish` gives it as its check of shorts through a well ties them (the crate
+`connectivity`'s `well_nets`), named as the cell names it, a placed block's
+other nets by their path; it joins nothing, reaches no label of the GDS, which
+labels metal alone, nor the extraction, and a check that reads a well's net
+reads it there, never again from the taps (signoff.md, "A well on a net above
+the PDK's voltage, ..."). An n-well that no tap ties carries no net, whatever
+net its drawing gave it, so that no net stands in for a missing tap. A cell's
+`finish` gives its own n-wells their nets, its subcells' among them, and a
+placed block's carry the net of the taps that the block's own layout draws, as
 its cell is data that no parent changes: `finish` refuses a cell whose taps
 alone tie a placed block's n-well, which would reach the checks on no net. The
 gap is one that DRC's space rule finds whatever the nets: a notch where the
@@ -1826,16 +1826,16 @@ plate and kept their bounding boxes. The PDK's KLayout LVS deck takes FuseTop
 for a capacitor only where it meets CAP_MK and MIM_L_MK, and compares it by its
 area and perimeter (mimcap_derivations.lvs, custom_classes.lvs), which
 `foundry_lvs_test_gf180mcuD` holds on a capacitor that Ledare draws, its `mim`
-fixture, with the marker and without it (verification.md, "The devices that
-Ledare draws are held to each PDK's rules of device recognition ..."); Magic
-reads the layer into none of its own (`templayer nolayer CAP_LENGTH`), so
-Ledare's own LVS is as it was. The package's own deck checks MIMTM.12: a top
-plate with no whole edge on the marker. *Rejected:* the strip along a side of
-the plate's length (the manual's words can be read so, but the generators, on
-the same axes, draw it across the width, and the pinned LVS deck can't tell the
-two apart); the marker over the whole plate (the package's reading allows it,
-but it says nothing of which side is the length); a check of Ledare's that reads
-the circuit for the length's side (no deck of the pinned PDK reads the side, and
+fixture, with the marker and without it (signoff.md, "The devices that Ledare
+draws are held to each PDK's rules of device recognition ..."); Magic reads the
+layer into none of its own (`templayer nolayer CAP_LENGTH`), so Ledare's own LVS
+is as it was. The package's own deck checks MIMTM.12: a top plate with no whole
+edge on the marker. *Rejected:* the strip along a side of the plate's length
+(the manual's words can be read so, but the generators, on the same axes, draw
+it across the width, and the pinned LVS deck can't tell the two apart); the
+marker over the whole plate (the package's reading allows it, but it says
+nothing of which side is the length); a check of Ledare's that reads the circuit
+for the length's side (no deck of the pinned PDK reads the side, and
 `passives_test` holds that Ledare draws it there).
 
 **A MIM top plate must not straddle the layers its descriptor names, whatever
@@ -2203,24 +2203,24 @@ direction, a padless one only where the assembled metal still reads its end,
 drawn by no drawing outside the one that judged it, a block that a subcell
 placed within the subcell's, as its scope records (`SubcellScope.instances`), so
 that a DMF.5 marker is explained only with evidence of each end at its cut
-(verification.md, "G13's check reads the finished cell ..."); the stated tables
-its statements by its path, and a least-width line by the statements of each
-drawing that drew it, stated only where each states it, the report giving each
-drawing's unstated line too, a placed block's in its parent's frame as well, so
-that a DFM.2 marker is waived only where each drawing whose line meets it states
-one there; and matching its allowance, reported with its path, as covering what
-it drew alone. The cell's lowering reads the cell's own statements alone, and
-keeps its routing off a subcell's matched gates whatever the subcell allows. A
-subcell turned a quarter is flattened as any other: its shapes, its records'
-places and directions, and its scope's frame turn with it, so each check reads
-it where its placement puts it, as it reads a turned child block (`cut_turned`).
-Its MIM capacitors and resistors do too: a subcell's own drawing records each
-that it draws, whatever its turn, with all of a capacitor's top plates
-(`Cell.turned`), and the flatten composes each record with the subcell's
-placement, its plates where it stood them, keeping every one in a placer that is
-a subcell itself, whose own placer composes it again, and in the block's cell
-those that stand turned a quarter, which LVS's reference and the extraction read
-("A cell records each MIM capacitor and resistor that it turns a quarter, ...";
+(signoff.md, "G13's check reads the finished cell ..."); the stated tables its
+statements by its path, and a least-width line by the statements of each drawing
+that drew it, stated only where each states it, the report giving each drawing's
+unstated line too, a placed block's in its parent's frame as well, so that a
+DFM.2 marker is waived only where each drawing whose line meets it states one
+there; and matching its allowance, reported with its path, as covering what it
+drew alone. The cell's lowering reads the cell's own statements alone, and keeps
+its routing off a subcell's matched gates whatever the subcell allows. A subcell
+turned a quarter is flattened as any other: its shapes, its records' places and
+directions, and its scope's frame turn with it, so each check reads it where its
+placement puts it, as it reads a turned child block (`cut_turned`). Its MIM
+capacitors and resistors do too: a subcell's own drawing records each that it
+draws, whatever its turn, with all of a capacitor's top plates (`Cell.turned`),
+and the flatten composes each record with the subcell's placement, its plates
+where it stood them, keeping every one in a placer that is a subcell itself,
+whose own placer composes it again, and in the block's cell those that stand
+turned a quarter, which LVS's reference and the extraction read ("A cell records
+each MIM capacitor and resistor that it turns a quarter, ...";
 `cut_turned_passives`, a capacitor turned 90 in a subcell turned 270 standing
 upright). What the subcells drew of each device is the cell's (the drawing's
 `drawn`, draw/draw_state.rs), which the golden tests hash with the cells.
@@ -2311,9 +2311,9 @@ one that a block's own tests check, of a module at a child's parameters, whose
 `name_<pdk>_gds` those tests check: the children test holds the schematic's
 modules to the children's parameters (schematics.md, "A parent names its
 children's targets, ..."), and the matching test fails for a cell placed that no
-block's own test checks (verification.md, "A cell placed that another block's
-code made ..."). Only tools and tests need cells that no target draws: a sweep
-of the parent varies a child's fields, and a test draws a block at other sizes
+block's own test checks (signoff.md, "A cell placed that another block's code
+made ..."). Only tools and tests need cells that no target draws: a sweep of the
+parent varies a child's fields, and a test draws a block at other sizes
 (`buffer_layout_test`). They are no block code, so they draw the children first,
 in their process, with the children's own layout generators, and give the parent
 their cells as data, as the build does (`child_cells.drawn`): a sweep and a
@@ -2331,7 +2331,7 @@ is the OTA's; where two children's targets do, the child whose field holds the
 block's parameters draws it. A parent's matching action reads the cells that
 blocks' own tests check as data too: those that its children's layout actions
 drew, at any depth, which its layout action placed, from the children in its
-LedareBlockInfo (`_tested_cells`; verification.md, "A cell placed that another
+LedareBlockInfo (`_tested_cells`; signoff.md, "A cell placed that another
 block's code made ..."), never drawing a child again. So a child's lowering
 solves once, in its own action, however many ancestors place it; drawn in each
 ancestor's matching action, as it was at first, a diagram child's solve ran once
@@ -3058,14 +3058,14 @@ as its output group `fill_removed`, not among its default files, and as
 of the checks: the program copies each placement that gave something up into the
 report (`SignoffReport.removed_fill`), each step of its path by its name and an
 array member's as `name[column,row]`, the steps joined by `/`, and the sign-off
-table prints them as a line of their own (verification.md, "A parent's sign-off
-lists each placement of a block whose fill gave way to its metal, ..."). A
-sweep, which reads none, gives the fill's program no `--removed`. *Rejected:* a
-line of the extracted netlist's header (it counts nodes, and the extraction
-doesn't know a placement's squares); text (only programs read it, and its
-printing is the sign-off's); counts of the whole layout alone (a parent's
-results say which placements gave way); the instance's name alone (an array's
-members, and the blocks below each, would share a path).
+table prints them as a line of their own (signoff.md, "A parent's sign-off lists
+each placement of a block whose fill gave way to its metal, ..."). A sweep,
+which reads none, gives the fill's program no `--removed`. *Rejected:* a line of
+the extracted netlist's header (it counts nodes, and the extraction doesn't know
+a placement's squares); text (only programs read it, and its printing is the
+sign-off's); counts of the whole layout alone (a parent's results say which
+placements gave way); the instance's name alone (an array's members, and the
+blocks below each, would share a path).
 
 ## GDS and rendering
 
@@ -4062,8 +4062,8 @@ bench and spec, ..."), whose golden is a variant's; one of another kind, the
 double tail's procedural layout, is a block's of its own, whose golden is that
 block's (blocks.md, "The double tail's procedural layout is a block of its own,
 ..."). When enabled, the test still recognises each layout's fingers
-(verification.md, "Every pinned layout golden test recognises its layouts'
-fingers"). *Rejected:* mandatory layout goldens on every `ledare_block` and
+(signoff.md, "Every pinned layout golden test recognises its layouts' fingers").
+*Rejected:* mandatory layout goldens on every `ledare_block` and
 `ledare_variant` (high ceremony and merge conflicts for downstream block
 authors); implicit opt-in by checking whether `<name>_layout_golden.txtpb`
 exists via `glob` (deleting or mistyping a golden file would silently disable
@@ -4350,7 +4350,7 @@ keeps flags of its own).
   drawn elsewhere (`ExternalGds`), whose GDS the framework would read for the
   block. Simulating a parent with its blocks' extracted netlists is deferred in
   netlists_and_simulation.md, and extracting large hierarchies cell by cell in
-  verification.md.
+  signoff.md.
 
 - **Cutting a cell drawn elsewhere's polygons.** `write` refuses a cell drawn
   elsewhere with a polygon of more than 199 vertices, which gdstk cut into

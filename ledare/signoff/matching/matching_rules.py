@@ -8,7 +8,7 @@ what its program (matching.py) and its test's verdict
 and the other tests of a layout's checks, which share its program
 (signoff/reading.py), load none of what measures, nor the PDK's sign-off
 file's
-messages, which the check's measuring reads (decisions/verification.md,
+messages, which the check's measuring reads (decisions/signoff.md,
 "No action's program contains a test's judging code")."""
 
 from __future__ import annotations

@@ -26,8 +26,8 @@ step 2 (`ledare/layout/fingers.py`). It takes up the gradient model that
 [decisions/](../../internal/decisions): "Gradients across a block are conditions
 of its spec, which measures what changes per unit of gradient" and the entries
 after it in specs.md; "An extracted netlist says where each transistor is" in
-verification.md; and "A clocked comparator's offset under a gradient is found
-from where its regeneration starts" and "The comparators keep their plain input
+signoff.md; and "A clocked comparator's offset under a gradient is found from
+where its regeneration starts" and "The comparators keep their plain input
 pairs, which their parameter files state" in blocks.md. The measurements below,
 but for As built's, are of `main` at e3aa89c, made by a scratch spike that the
 [appendix](#appendix-the-spike) describes.

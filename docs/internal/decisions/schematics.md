@@ -185,14 +185,14 @@ shapes change; the two blocks' explicit intents change module names and golden
 hashes.
 
 The SKY130 double tail's full post-layout spec runs under `bazel test //...`,
-its coupling ceilings with it, as no post-layout test is manual
-(verification.md, "A post-layout shortfall is listed by expectation, ..."). A
-separate test, `double_tail_sky130A_coupling_test`, still runs only
-`test_coupling` against the generated extraction, its passing LVS report and the
-actual GDS digest, through the runner's steps in process
-(ledare/spec/data_run.py) of that test alone, and holds what the spec doesn't:
-that the extracted coupling into each input is above zero, so that an extraction
-that lost the coupling capacitors, which the ceiling alone would pass, fails it.
+its coupling ceilings with it, as no post-layout test is manual (signoff.md, "A
+post-layout shortfall is listed by expectation, ..."). A separate test,
+`double_tail_sky130A_coupling_test`, still runs only `test_coupling` against the
+generated extraction, its passing LVS report and the actual GDS digest, through
+the runner's steps in process (ledare/spec/data_run.py) of that test alone, and
+holds what the spec doesn't: that the extracted coupling into each input is
+above zero, so that an extraction that lost the coupling capacitors, which the
+ceiling alone would pass, fails it.
 
 Shields and spacing are stack-local routing choices within `Plan.placement`:
 local axes and routing belong to `Stack`, while `Plan` retains object identities
@@ -318,9 +318,9 @@ latch-up rules. Which junctions a circuit forward-biases is the circuit's, as a
 speed-critical net is its use's, and a check reads it from the circuit, so it is
 an intent (`circuit_pb2.ForwardBiased`), module content that names the module;
 the layout and the voltage check read it (rows.md, "A stated forward-biased
-junction's diffusion is marked ..."; verification.md, "A block's statements of
-its forward-biased junctions ..."). A placed block's statement is its own, about
-its own devices. Validation refuses a part that isn't a MOSFET of the module, a
+junction's diffusion is marked ..."; signoff.md, "A block's statements of its
+forward-biased junctions ..."). A placed block's statement is its own, about its
+own devices. Validation refuses a part that isn't a MOSFET of the module, a
 terminal but "d" or "s", and an empty reason. A diode is no junction to state:
 G15's `diode_bias` holds every diode reverse-biased, so that 14.3.3's diode
 under DC forward bias is one that no block may have. The buck stage states one,
@@ -337,17 +337,17 @@ some may be in rows to ring).
 **A block states its speed-critical nets as intents, `SpeedCritical(net)`,
 module content that names the module, and only where its README, spec or
 requirements say that its use needs the net's edges fast.** GF180MCU's 14.1.4.1
-c asks that speed-critical circuits of high fanout be partitioned
-(verification.md, "Each net that a block states speed-critical ..."), and only
-the block's use knows which of its nets are. The statement is a property of the
-circuit that a check reads from the circuit, as `Sensitive` and `Aggressor` are,
-so it is an intent (`circuit_pb2.SpeedCritical`), expanded into the module's
-netlist, deduplicated and ordered by canonicalization, in a schematic's
-`intents` or `Netlist.add_intents`, with a `when` where a variant's nets differ.
-Validation refuses a net that the module doesn't have, and a supply or a ground,
-whose edges no use needs fast. No port's role implies it: a clock port is an
-aggressor by default, which selects a coupling measurement and renames nothing,
-but a clock is speed-critical only where the block's use says so. As content, a
+c asks that speed-critical circuits of high fanout be partitioned (signoff.md,
+"Each net that a block states speed-critical ..."), and only the block's use
+knows which of its nets are. The statement is a property of the circuit that a
+check reads from the circuit, as `Sensitive` and `Aggressor` are, so it is an
+intent (`circuit_pb2.SpeedCritical`), expanded into the module's netlist,
+deduplicated and ordered by canonicalization, in a schematic's `intents` or
+`Netlist.add_intents`, with a `when` where a variant's nets differ. Validation
+refuses a net that the module doesn't have, and a supply or a ground, whose
+edges no use needs fast. No port's role implies it: a clock port is an aggressor
+by default, which selects a coupling measurement and renames nothing, but a
+clock is speed-critical only where the block's use says so. As content, a
 statement renames the module that makes it and every module that places it, so
 their simulations rerun once. `describe_intents` lists it in a category of its
 own, `speed`, and `Block.speed_critical` gives the stated nets. A block states
@@ -375,7 +375,7 @@ doesn't have and a part that is no MOSFET; a PMOS may be stated, as the need is
 the block's whatever the polarity. A child's statement stays its own, held where
 the child is placed, by its path, `X1:M3`. `describe_intents` lists it under
 `aging`, and `Block.aging_critical` gives the stated devices. Today only the hot
-carrier check reads it (verification.md, "A MOSFET at its class's least channel
+carrier check reads it (signoff.md, "A MOSFET at its class's least channel
 length that ..."); NBTI and TDDB aren't checked. The author reviews each device
 that works in its linear region or whose transconductance sets a figure of the
 spec, and states those whose use needs them stable, with a comment beside each
@@ -388,8 +388,8 @@ drift with temperature, which no check here touches); a statement only where a
 block's documents call a device critical (a block whose documents never use the
 word would state nothing).
 
-`EqualWiring`, MP.6's, is decided beside its rule: verification.md, "A matched
-group from moderate up asks for the same wiring, ...".
+`EqualWiring`, MP.6's, is decided beside its rule: signoff.md, "A matched group
+from moderate up asks for the same wiring, ...".
 
 **A block states its resistance-critical nets as intents,
 `ResistanceCritical(net)`, and every transistor whose source or drain, and every
@@ -398,13 +398,13 @@ matched device's; no block states one.** GF180MCU's CO.6iii, Vn.3iii and Vn.4iii
 ask for 0.12 um of metal around a contact and a via "for minimum contact
 resistance variation", and SKY130's TCONOVLP for li around an mcon "for
 reproducible contact resistance", guidelines that Ledare holds on matched
-devices' cuts, where a cut's variation is mismatch (verification.md, "The
-matched cuts hold each matched device's contacts ..."). A net elsewhere whose
-cuts' variation matters, a sense resistor's, a reference's or a degeneration's,
-is the block's use's to say, as a speed-critical net is, so it is an intent of
-the same form (`circuit_pb2.ResistanceCritical`), module content, in a
-schematic's `intents` or `Netlist.add_intents`. The name is the field's: layout
-engineers mark the nets whose resistance a circuit's accuracy rests on as
+devices' cuts, where a cut's variation is mismatch (signoff.md, "The matched
+cuts hold each matched device's contacts ..."). A net elsewhere whose cuts'
+variation matters, a sense resistor's, a reference's or a degeneration's, is the
+block's use's to say, as a speed-critical net is, so it is an intent of the same
+form (`circuit_pb2.ResistanceCritical`), module content, in a schematic's
+`intents` or `Netlist.add_intents`. The name is the field's: layout engineers
+mark the nets whose resistance a circuit's accuracy rests on as
 resistance-critical, as they mark those whose delay matters speed-critical,
 which `SpeedCritical` names. A device is the unit, as the rows, the resistors
 and the check draw and hold a matched device's cuts together, and as the net's
@@ -435,7 +435,7 @@ a device's cuts as one, and its current passes through its cuts at both its
 ends); a statement of devices (the use says which signal's resistance matters, a
 net, as for a speed-critical one); a key of the block's BUILD.bazel (the reasons
 of `SpeedCritical`'s); Via2 to Via4 on every matched device's net at the figure,
-decision 4's other reading in proposals/done/pdk_rules.md (verification.md, "A
+decision 4's other reading in proposals/done/pdk_rules.md (signoff.md, "A
 matched device's vias above its first via1s keep ...": its cost, measured);
 every cut at the figure (proposals/done/signoff.md's decision 15).
 

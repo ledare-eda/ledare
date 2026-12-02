@@ -19,7 +19,7 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import extracted
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block
-from ledare.signoff import verification_pb2
+from ledare.signoff import reports_pb2
 
 _PDK = pdk_lib.load("gf180mcuD")
 
@@ -105,7 +105,7 @@ class CharacterizeTest(unittest.TestCase):
                 self.assertNotIn("* ledare:", spice)
                 self.assertIn(f".subckt {result.block.name} ", spice)
                 self.assertIn(f".ends {result.block.name}\n", spice)
-                lvs = verification_pb2.LvsReport(
+                lvs = reports_pb2.LvsReport(
                     cell=original.name,
                     netlists_match=True,
                     properties_match=True,
@@ -119,7 +119,7 @@ class CharacterizeTest(unittest.TestCase):
             directory = Path(temporary)
             gds = directory / "layout.gds"
             gds.write_bytes(b"another physical layout")
-            lvs = verification_pb2.LvsReport(gds_sha256=_FINGERPRINT)
+            lvs = reports_pb2.LvsReport(gds_sha256=_FINGERPRINT)
             with self.assertRaisesRegex(ValueError, "GDS sha256"):
                 verify_extraction(
                     _fixture(), directory / "extracted.spice", gds, lvs, _PDK

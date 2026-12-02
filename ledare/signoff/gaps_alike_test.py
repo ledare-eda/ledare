@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Tests the gaps held equal through the sign-off (decisions/verification.md,
+"""Tests the gaps held equal through the sign-off (decisions/signoff.md,
 "A layout's gaps held equal have a line of the sign-off table, ..."): the
 sign-off report reads each statement that a cell of the block records,
 a placed child's with its instance path (`measuring.measure`), with each

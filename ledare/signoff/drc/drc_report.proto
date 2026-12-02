@@ -4,7 +4,7 @@
 // DRC's report of a block's layout, which its action,
 // `<block>_<pdk>_drc_report`, writes and its test reads, in a file of its
 // own, so that a change to it reruns only DRC's actions and what reads its
-// report (decisions/verification.md, "A report is in a file that only its
+// report (decisions/signoff.md, "A report is in a file that only its
 // readers load").
 
 syntax = "proto3";
@@ -100,7 +100,7 @@ message DrcRule {
 // stacked ones too, the other gates and the diffusion that they reach among
 // it. So the figure is over all the gates of the piece, and `gate` is one of
 // them; a node that only a higher plane joins is a piece for each of its
-// parts at the lower ones (decisions/verification.md, "Magic is patched to
+// parts at the lower ones (decisions/signoff.md, "Magic is patched to
 // check each piece of a gate's node ...").
 message AntennaViolation {
   // Where the gate is, as Magic names it: the instance of a placed block

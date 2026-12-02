@@ -6,7 +6,7 @@
 // and the LVS test and the spec checks after layout read: in a file of its
 // own, which every spec check's runner and every layout generator load, so
 // that a change to another check's report reruns none of them
-// (decisions/verification.md, "A report is in a file that only its readers
+// (decisions/signoff.md, "A report is in a file that only its readers
 // load").
 
 syntax = "proto3";

@@ -106,7 +106,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/schematic",
-        "//ledare/signoff:verification_py_pb2",
+        "//ledare/signoff:reports_py_pb2",
     ],
 )
 

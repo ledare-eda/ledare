@@ -4,7 +4,7 @@
 // The voltage check's report of a block's layout on a PDK
 // (ledare/signoff/voltages/voltages.py): the voltages across each device's
 // terminals against the PDK's figures. In a file of its own, as each check's
-// readers load only theirs (decisions/verification.md, "A report is in a
+// readers load only theirs (decisions/signoff.md, "A report is in a
 // file that only its readers load").
 
 syntax = "proto3";
@@ -187,7 +187,7 @@ message VoltageFinding {
   // it stays past it in a period (`TimePast`), by which, with `beyond_v`,
   // which such a finding keeps too, its test holds it to a block's own
   // figure for its class's transients in place of the figure that holds it
-  // at DC (decisions/verification.md, "A block may hold its devices'
+  // at DC (decisions/signoff.md, "A block may hold its devices'
   // transients to a figure of its own, ..."). Unset of every other finding,
   // as none stays past its figure for any time.
   TimePast past = 22;

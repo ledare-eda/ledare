@@ -9,7 +9,7 @@
 // least width of a run whose DC drop is critical, each in an action of its
 // own. In a file of
 // its own, as each check's readers load only theirs
-// (decisions/verification.md, "A report is in a file that only its readers
+// (decisions/signoff.md, "A report is in a file that only its readers
 // load").
 
 syntax = "proto3";
@@ -149,7 +149,7 @@ message PolyRun {
   // drop, where they aren't the named cross-section's and state's own
   // above: where these are named among tied ones, which a solver's
   // rounding doesn't choose (electromigration/worst.py's `TIES`;
-  // decisions/verification.md, "Of tied places, the first is named").
+  // decisions/signoff.md, "Of tied places, the first is named").
   // Unset where they are the run's own.
   optional double judged_ma_per_um = 22;
   optional double judged_drop_mv = 23;

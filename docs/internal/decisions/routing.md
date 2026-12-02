@@ -1310,30 +1310,30 @@ computes it:
   drawn are a realization after the solve, as many as fit in the shapes that its
   pads and the existing metal leave (`contact_cuts`), and count for nothing
   here, so that the objective depends on no realization, as no realization is a
-  choice; the redundant cuts' check still reads the drawn layout
-  (verification.md, "The redundant cuts hold every connection to two cuts ...").
-  The lowering checks its result one way: every connection that the drawn layout
-  makes by one cut, among those that hold a cut that this lowering draws,
-  matched to its via by the cut's owner and its cut layer, is one that its solve
-  counted, but those at vias whose one cut's room a statement gives
-  (`single_cuts`), which the block accepts; where one isn't, it refuses the
-  result as its own fault, never drawing another optimum (`check_single_cuts`).
-  A connection that it counted and that the drawing joins by more, by the
-  realization's cuts or by shapes of one net that come to touch, is allowed, as
-  cuts beyond a via's room are at any via. Connections that the snapshot already
-  holds, as a cut that the layout draws directly, are the sign-off's redundant
-  cuts check's alone. Today's realization draws no cut beyond a room of two:
-  filling around those rooms too added 605 via1 cuts at five of the 59 layouts
-  and took none away, DRC, LVS and the symmetry tests holding, but it gave some
-  of the current DAC's matched vias more cuts than their partners, so that the
-  end pads, which a matched group's cuts take alike or not at all (layout
-  library, "A finished cell draws G13's wider metal lines ..."), left 26 of its
-  cuts on gf180mcuD without the pad that DMF.5 asks for, where none went
-  without. When it comes, the fill must keep the arrays' rule's selection, which
-  reads each via's cuts before the solve ("Where the lowering's cuts make a
-  cluster ..."): a via that it fills to a block of two by two cuts or more could
-  join a cluster that the rule doesn't hold, which the drawn cuts' check
-  refuses; or the rule must read each via at its pads' capacity.
+  choice; the redundant cuts' check still reads the drawn layout (signoff.md,
+  "The redundant cuts hold every connection to two cuts ..."). The lowering
+  checks its result one way: every connection that the drawn layout makes by one
+  cut, among those that hold a cut that this lowering draws, matched to its via
+  by the cut's owner and its cut layer, is one that its solve counted, but those
+  at vias whose one cut's room a statement gives (`single_cuts`), which the
+  block accepts; where one isn't, it refuses the result as its own fault, never
+  drawing another optimum (`check_single_cuts`). A connection that it counted
+  and that the drawing joins by more, by the realization's cuts or by shapes of
+  one net that come to touch, is allowed, as cuts beyond a via's room are at any
+  via. Connections that the snapshot already holds, as a cut that the layout
+  draws directly, are the sign-off's redundant cuts check's alone. Today's
+  realization draws no cut beyond a room of two: filling around those rooms too
+  added 605 via1 cuts at five of the 59 layouts and took none away, DRC, LVS and
+  the symmetry tests holding, but it gave some of the current DAC's matched vias
+  more cuts than their partners, so that the end pads, which a matched group's
+  cuts take alike or not at all (layout library, "A finished cell draws G13's
+  wider metal lines ..."), left 26 of its cuts on gf180mcuD without the pad that
+  DMF.5 asks for, where none went without. When it comes, the fill must keep the
+  arrays' rule's selection, which reads each via's cuts before the solve ("Where
+  the lowering's cuts make a cluster ..."): a via that it fills to a block of
+  two by two cuts or more could join a cluster that the rule doesn't hold, which
+  the drawn cuts' check refuses; or the rule must read each via at its pads'
+  capacity.
 - *Line ends.* Where the PDK asks for end pads at a via's cuts (its end-pad
   guideline's layers, `Tech::end_pad_layers`), the cuts of a room of two that
   stand across the line that the via lands on, counted: two cuts across a narrow
@@ -2421,9 +2421,9 @@ shapes make, the block's DRC of the composed cell; gf180mcuD's LU.3 and LU.4,
 whose most distant tap shortens from 50 um to 30 and to 15 um as an n-well comes
 within 2 and 1 um of NCOMP outside it, which another cell's well or a pair
 within it can do to cells clean alone, Ledare's own flat tap-distance check of
-the finished cell (`tap_distance`; verification.md, "The tap distance is the
-furthest point's, ..."), not DRC; and gf180mcuD's density, which a window of
-several cells sets, the whole die's verification, as the block's DRC runs the
+the finished cell (`tap_distance`; signoff.md, "The tap distance is the furthest
+point's, ..."), not DRC; and gf180mcuD's density, which a window of several
+cells sets, the whole die's physical verification, as the block's DRC runs the
 PDK's deck without it (third_party/drc/gf180mcuD/decks.txtpb,
 `decks=all,-density`). A seam floor for LU.3 and LU.4, nwell 2 um from COMP,
 wouldn't hold them: a pair within another cell, an n-well 0.8 um from NCOMP,
@@ -5316,15 +5316,15 @@ it refuses pinned images that the rows place at different widths
 records each with its gaps' widths as drawn, measured between the rows'
 envelopes as the rows finally stand in the cell, not the statement's or the
 solve's value (cell.proto's `gaps_alike`), and the sign-off table lists them in
-Rules beside Symmetry, on a line of their own, "Gaps held equal"
-(verification.md, "A layout's gaps held equal have a line of the sign-off table,
-..."). *Rejected:* the gaps by their places among the rows, as an argument of
-the lowering's (`alike`), as before (an argument that no request names, and an
-index that a placement's other rows shift); the statement by the picture's
-declaration (the lowering can't read a declaration, and no other client has
-one); a statement that only `draw` makes, which the sign-off leaves out (another
-client may hold gaps equal as well, and what the lowering held should be read
-where its result is).
+Rules beside Symmetry, on a line of their own, "Gaps held equal" (signoff.md, "A
+layout's gaps held equal have a line of the sign-off table, ..."). *Rejected:*
+the gaps by their places among the rows, as an argument of the lowering's
+(`alike`), as before (an argument that no request names, and an index that a
+placement's other rows shift); the statement by the picture's declaration (the
+lowering can't read a declaration, and no other client has one); a statement
+that only `draw` makes, which the sign-off leaves out (another client may hold
+gaps equal as well, and what the lowering held should be read where its result
+is).
 
 **A spacing keeps two sets of nets a whole number of each layer's least spacing
 apart, which the IR carries and the lowering keeps.** A picture states orders,
@@ -5583,8 +5583,8 @@ scale, and an image would need it twice); a multiple of the least width (`m3`'s
 least is twice `m2`'s on sky130A, and a current needs an absolute width); a
 width derived from a current and the PDK's electromigration limits (the lowering
 would choose a size that is the block's to state; the electromigration test
-holds the stated width to the limits instead, verification.md, "A layout's wires
-and cuts are held to the PDK's electromigration limits ..."); "at least" a width
+holds the stated width to the limits instead, signoff.md, "A layout's wires and
+cuts are held to the PDK's electromigration limits ..."); "at least" a width
 (the lowering would choose); arrays wherever a via's pads have room, without a
 stated width (every layout would change, and the routing wouldn't say it; a
 via's second cut, which the lowering makes room for, is the next entry's); for
@@ -5614,8 +5614,8 @@ and it draws as many cuts as fit where a via's shapes hold more, within the pin
 that holds the via where one does, placed by the redundant cuts' check's rule
 and by no order of the graph's, the vias that a correspondence pairs as many as
 each of them keeps.** The redundant cuts hold every connection to two cuts
-(verification.md, "The redundant cuts hold every connection to two cuts ..."),
-and the lowering makes room for the second by default, so that a single via is a
+(signoff.md, "The redundant cuts hold every connection to two cuts ..."), and
+the lowering makes room for the second by default, so that a single via is a
 choice that a block states (`single_cuts`, lowering.md, "Single cuts"), never
 what the routing left. Its single-cut pass solves the graph first with every via
 at one cut's room, proving nothing of what it would draw ("A clearance proof is
@@ -5786,9 +5786,9 @@ track 30 nm toward the room on one side alone, past the room's growth of 15 nm
 which the user accepted on 2026-11-22; at its crosses before, G13 had padded the
 16 via1 ends through the pads of the via2s stacked on them, which the pass's
 outcomes there, kept from its first reading, didn't say, so the OK hid nothing
-(verification.md, "G13's check reads the finished cell ..."); the low-offset
-OTA's 8 on m3, its findings from 14 to 22, an objective's trade-off (the later
-stages); others on m1, which keeps no room.
+(signoff.md, "G13's check reads the finished cell ..."); the low-offset OTA's 8
+on m3, its findings from 14 to 22, an objective's trade-off (the later stages);
+others on m1, which keeps no room.
 
 `no_end_pads(nets, layers, why)`, which G13 reads, releases the room of its nets
 on its metals, a paired net's covering its image, as the statements' check
@@ -5856,10 +5856,10 @@ G13's relaxed widths and enclosures themselves, beyond what the end pads need.
 The user's follow-up of 2026-11-22 to the current DAC's "Route end pads" Not OK,
 whether to adjust or fix the sign-off's rating of a cross's ends, is settled:
 the rating reads the deck's findings alone, and the pass's padless ends that the
-deck doesn't find fail the DRC test (verification.md, "G13's check reads the
-finished cell ..."). *Rejected:* an opt-in technique (the guideline would hold
-only where a block asks for it, where the PDK asks for it everywhere); a term of
-the objective alone (the rows' span ranked before it, so the solve took the room
+deck doesn't find fail the DRC test (signoff.md, "G13's check reads the finished
+cell ..."). *Rejected:* an opt-in technique (the guideline would hold only where
+a block asks for it, where the PDK asks for it everywhere); a term of the
+objective alone (the rows' span ranked before it, so the solve took the room
 whenever it shortened the rows, as the stick diagrams' ports showed, and the
 lengths' level, which replaced it, trades the room for K nm of wire a nm); a
 second lowering after G13 measured the pads (decides by failing and solving
@@ -6209,12 +6209,12 @@ for a matched device's cuts before the solve: their pads enclose the cut by the
 figure on every side, the cuts that they fill too, with the metal around them
 where it keeps its layer's space (commit 5e67809eb).** The user decided on
 2026-10-31 that a matched device's first via1s are every via1 on the Metal1 that
-joins its contacts (verification.md, "The matched cuts hold each matched
-device's contacts ..."), since a via past a strap's end carries the device's
-current as one on it does. GF180MCU's Vn.3iii and Vn.4iii, 0.12 um of Metal1 and
-Metal2 around a Via1, are drawn where the PDK gives them
-(`Tech.matched_enclosure`), from the pins that the rows mark as a matched
-device's metal (`NativeRows.matched`):
+joins its contacts (signoff.md, "The matched cuts hold each matched device's
+contacts ..."), since a via past a strap's end carries the device's current as
+one on it does. GF180MCU's Vn.3iii and Vn.4iii, 0.12 um of Metal1 and Metal2
+around a Via1, are drawn where the PDK gives them (`Tech.matched_enclosure`),
+from the pins that the rows mark as a matched device's metal
+(`NativeRows.matched`):
 
 - the vias are found in the graph before the solve, with no second lowering
   (`joined_vias`): from those pins along the graph's segments on their layer,
@@ -6612,35 +6612,35 @@ solver's path, and the tie-breaks would no longer decide it).
 asks for no unrelated conductors, within MP.10's 1 % of each member's gate area,
 shared by all of the member's intruders; a block waives it for a group by a
 statement with its reason.** A precise group asks for no unrelated conductors,
-GF180MCU's MP.10 (verification.md, "A precise group asks for no unrelated
-conductors, ..."), an intent that the schematic states and the lowering honours
-as its input ("The lowering's input, the IR and the statements, ..."). Each
-routed shape on a conductor that MP.10 counts as the matching test reads it, a
-metal (`statements::COVERING`, which a test holds to `matching.METALS`), or
-diffusion, a tap or poly of a net (`UNDER_COVERING`, held to its
-`UNDER_METALS`), of a net that isn't one of a member's terminals, is kept off
-the member's gates as a statement of the same metal keeps its metal ("A
-statement of the same metal over a matched group's gates, ..."): one that the
-differences hold across a band of gates, a column over its row or a track along
-it, stands beside them, between two where it fits, or across a gate's edge by a
-depth that the solve places (`$crossing.N`); any other on one side of each gate.
-All of a member's crossings together cover at most 1 % of its gate area, less
-what other nets' conductors drawn before the routing cover already where the
-pass places the rows (of a placed block's gates, only what moves with them), in
-one row of the solve a member, as MP.10 counts a member's whole area under every
-intruder (`kept_off`), and the drawn cell is checked against it where the
-drawing stands it, the union of every shape over the gates (`check_held`). One
-predicate selects what counts, here, at the drawing and in `finish`'s check of
-the same metal (`statements::counts_over_gate`). The members' gates are the
-layout's own and, of the blocks that its rows of cells place, the rows' records
-("The lowering keeps other nets' routing off a placed block's matched gates,
-..."). A crossing's depth stands on the grid, from the edge, so the lowering
-refuses an edge off the grid that the routing may cross, a restriction of the
-request ("The lowering's requests and its results, ..."). Where no place fits,
-the lowering's conflict names the group and the shape. A block whose group can't
-be kept so states `allow_unrelated_conductors(devices, why = ...)`, a statement
-of the layout's (lowering.md, "The lowering's choices and their statements") and
-of a stick diagram's (stick_format.md, "Other statements"): it names one matched
+GF180MCU's MP.10 (signoff.md, "A precise group asks for no unrelated conductors,
+..."), an intent that the schematic states and the lowering honours as its input
+("The lowering's input, the IR and the statements, ..."). Each routed shape on a
+conductor that MP.10 counts as the matching test reads it, a metal
+(`statements::COVERING`, which a test holds to `matching.METALS`), or diffusion,
+a tap or poly of a net (`UNDER_COVERING`, held to its `UNDER_METALS`), of a net
+that isn't one of a member's terminals, is kept off the member's gates as a
+statement of the same metal keeps its metal ("A statement of the same metal over
+a matched group's gates, ..."): one that the differences hold across a band of
+gates, a column over its row or a track along it, stands beside them, between
+two where it fits, or across a gate's edge by a depth that the solve places
+(`$crossing.N`); any other on one side of each gate. All of a member's crossings
+together cover at most 1 % of its gate area, less what other nets' conductors
+drawn before the routing cover already where the pass places the rows (of a
+placed block's gates, only what moves with them), in one row of the solve a
+member, as MP.10 counts a member's whole area under every intruder (`kept_off`),
+and the drawn cell is checked against it where the drawing stands it, the union
+of every shape over the gates (`check_held`). One predicate selects what counts,
+here, at the drawing and in `finish`'s check of the same metal
+(`statements::counts_over_gate`). The members' gates are the layout's own and,
+of the blocks that its rows of cells place, the rows' records ("The lowering
+keeps other nets' routing off a placed block's matched gates, ..."). A
+crossing's depth stands on the grid, from the edge, so the lowering refuses an
+edge off the grid that the routing may cross, a restriction of the request ("The
+lowering's requests and its results, ..."). Where no place fits, the lowering's
+conflict names the group and the shape. A block whose group can't be kept so
+states `allow_unrelated_conductors(devices, why = ...)`, a statement of the
+layout's (lowering.md, "The lowering's choices and their statements") and of a
+stick diagram's (stick_format.md, "Other statements"): it names one matched
 group by all its members, is refused unless they are a group whose intent asks
 for no unrelated conductors, and needs its reason. Its only effect is on the
 keep-off: the matching test still measures the group, the sign-off table lists
@@ -6690,7 +6690,7 @@ C):
 - **The budget is the group's.** Where every member is at 1 % or under before
   the routing, each member's crossings may cover 1 % less its own share, as a
   leaf's; where any member is over, no member's may cover anything (`zero`). So
-  the parent never makes a child's shortfall its own (verification.md, "A placed
+  the parent never makes a child's shortfall its own (signoff.md, "A placed
   block's groups are measured in the parent, ..."): a child at 2 % on M1 and 0 %
   on M2 is left so, where a budget per member would let M2 take 0.5 % and charge
   the group's shortfall to the parent. The drawing holds each member so where
@@ -8417,10 +8417,10 @@ the block's entry for it, which it reads in the block's exceptions file as
 extracted for the check (`name_exceptions`), as the sign-off test does, where
 `--diagram` tells it to (ledare/signoff/table/signoff.rs), a flag that reaches
 the table and the sign-off view's manual data action (`name_<pdk>_signoff_data`)
-alone, so that an edit of a reason reruns no check's action (verification.md,
-"The sign-off table ..."). A variant that the diagram's author didn't foresee,
-which needs another via at one cut, needs the diagram edited, or gets what the
-solve leaves. *Rejected:* a reason on each statement (written twice, beside the
+alone, so that an edit of a reason reruns no check's action (signoff.md, "The
+sign-off table ..."). A variant that the diagram's author didn't foresee, which
+needs another via at one cut, needs the diagram edited, or gets what the solve
+leaves. *Rejected:* a reason on each statement (written twice, beside the
 exceptions file's); `cuts(1, nets=)` (its `1` is its only value); for a strap's
 landing on a rail, a word of its own, `landing(rail, cuts = )` (a strap's joins
 read `via(rail)` as the rail already, and `via` is the word for a join's own

@@ -263,17 +263,16 @@ with less margin.
   gf180mcuD), and 0.6 mV without them (0.2 mV).
 
 At least width the wires would also break the PDKs' electromigration limits,
-which the block's electromigration test holds them to
-(decisions/verification.md, "The electromigration test"; at its widths it
-passes, at 0.80 of its limit at worst on gf180mcuD at 125 °C, and at 0.25 on
-sky130A at 90 °C, `vdd`'s 3 × 3 `via2` arrays where its column lands, 0.118 mA a
-cut, against SKY130's standard cells' tech LEF's 0.48). On gf180mcuD each `vvdd`
-track carries half the domain's current, 0.40 mA, 1.4 mA per µm of its 0.28 µm,
-and `vvdd`'s column all of it, 0.80 mA, 2.9 mA per µm, through one cut where
-they meet, and `vdd`'s landing 0.80 mA through one cut, against the design
-manual's 0.67 mA per µm of thin metal and 0.18 mA per via at 125 °C (section
-14.2). At 1.5 µm, 0.27 and 0.53 mA per µm, and 3 × 3 arrays, at most 0.09 mA a
-cut.
+which the block's electromigration test holds them to (decisions/signoff.md,
+"The electromigration test"; at its widths it passes, at 0.80 of its limit at
+worst on gf180mcuD at 125 °C, and at 0.25 on sky130A at 90 °C, `vdd`'s 3 × 3
+`via2` arrays where its column lands, 0.118 mA a cut, against SKY130's standard
+cells' tech LEF's 0.48). On gf180mcuD each `vvdd` track carries half the
+domain's current, 0.40 mA, 1.4 mA per µm of its 0.28 µm, and `vvdd`'s column all
+of it, 0.80 mA, 2.9 mA per µm, through one cut where they meet, and `vdd`'s
+landing 0.80 mA through one cut, against the design manual's 0.67 mA per µm of
+thin metal and 0.18 mA per via at 125 °C (section 14.2). At 1.5 µm, 0.27 and
+0.53 mA per µm, and 3 × 3 arrays, at most 0.09 mA a cut.
 
 |  | sky130A | gf180mcuD |
 | -- | -- | -- |

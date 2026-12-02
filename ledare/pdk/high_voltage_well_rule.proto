@@ -8,7 +8,7 @@
 // its own, which both import, so that the report's readers, the
 // high-voltage wells' test among them, load none of signoff.proto's code,
 // and a new hazard reruns none of them
-// (docs/internal/decisions/verification.md, "The tests of a layout's
+// (docs/internal/decisions/signoff.md, "The tests of a layout's
 // checks whose verdicts read the PDK's sign-off answers have a program of
 // their own, ..."). Its package is signoff.proto's, so that the message's
 // name, `ledare.HighVoltageWellRule`, and the sign-off files' text and

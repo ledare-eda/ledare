@@ -78,7 +78,7 @@ a model needs. decisions.md records "Ledare never chooses a figure that a PDK
 doesn't publish", so today each gap is unchecked:
 
 - a hazard that a PDK answers unchecked has no line in a block's sign-off table,
-  which neither lists nor counts it (decisions/verification.md, "A line of the
+  which neither lists nor counts it (decisions/signoff.md, "A line of the
   sign-off table is rated OK, Not OK, Unchecked or Unsupported, ...");
 - an effect that a PDK's models lack is in no simulation, so no spec's margin
   includes it. gf180mcuD's Monte Carlo samples vary no resistor: a statistic of
@@ -215,7 +215,7 @@ stated:
   gets one from the PDK's documented matching").
 - **SKY130's electromigration limits**, from its standard cells' tech LEF, whose
   figures' origin is undocumented, read per cut where the LEF format reads per
-  µm² (decisions/verification.md, "SKY130's limits are its standard cells' tech
+  µm² (decisions/signoff.md, "SKY130's limits are its standard cells' tech
   LEF's, ...").
 
 The last two are readings of figures that a PDK's files publish, which Ledare
@@ -264,7 +264,7 @@ What changes in the decisions, as the steps that build them land:
   [The design](#the-design),
   [How an estimate is written](#how-an-estimate-is-written) and
   [What reruns](#what-reruns).
-- **decisions/verification.md**:
+- **decisions/signoff.md**:
   - "A check's action measures, and its test judges by what the block lists":
     the same exception, and why;
   - "Reports and their tests": a report says whose each figure is, and what it
@@ -295,10 +295,10 @@ What changes in the decisions, as the steps that build them land:
   comments.
 
 Of the electromigration check's rejected alternatives for SKY130
-(decisions/verification.md, "SKY130's limits are its standard cells' tech LEF's,
-..." and "A current that reverses is held as the PDK's source holds it, ..."),
-only a column above 90 °C "derived with GF180's Ea and n" is a basis of an
-estimate ([The inventory](#the-inventory)):
+(decisions/signoff.md, "SKY130's limits are its standard cells' tech LEF's, ..."
+and "A current that reverses is held as the PDK's source holds it, ..."), only a
+column above 90 °C "derived with GF180's Ea and n" is a basis of an estimate
+([The inventory](#the-inventory)):
 
 - a bidirectional figure "derived from GF180MCU's ratio" would loosen what the
   check holds today, each direction's average to the steady limit;
@@ -412,8 +412,8 @@ Nor is a resistor's current in a transient, which neither PDK's figure says is
 an average, an RMS or a peak, so that the check reports it unchecked: holding
 the transient's peak to the DC figure is a stricter reading of the PDK's own
 figure, which needs no estimate. It belongs to the resistor current check
-(decisions/verification.md, "The resistor current check"), as a reading of a
-PDK's figure, of the MIM's kind, and to framework_feedback.md until it is built.
+(decisions/signoff.md, "The resistor current check"), as a reading of a PDK's
+figure, of the MIM's kind, and to framework_feedback.md until it is built.
 
 ### Notes on the bases
 
@@ -892,9 +892,9 @@ a block's own figure ([Overriding](#overriding)).
 
 The action measures against every estimate; whether the block declines or
 overrides one is a listing, which reaches the test and the table alone
-(decisions/verification.md, "A check's action measures, and its test judges by
-what the block lists"). So a decline or an override of a check's figure reruns
-no check.
+(decisions/signoff.md, "A check's action measures, and its test judges by what
+the block lists"). So a decline or an override of a check's figure reruns no
+check.
 
 Three figures are read by programs that draw or plan, which the descriptor holds
 (`IN_DESCRIPTOR`):
@@ -993,10 +993,10 @@ and the overrides' values, never their reasons. So adding or removing a decline,
 or changing an override's value, reruns the block's planning on that PDK, and
 the simulations whose requests it changes; editing a reason reruns the tests and
 the tables alone. decisions.md's "A check's reports are build outputs, ..." and
-decisions/verification.md's "A check's action measures, and its test judges by
-what the block lists" would name this as their one exception, and why: the
-simulation must change with the decline or the value, and nothing else about the
-listing may reach an action.
+decisions/signoff.md's "A check's action measures, and its test judges by what
+the block lists" would name this as their one exception, and why: the simulation
+must change with the decline or the value, and nothing else about the listing
+may reach an action.
 
 *Rejected:* simulating every block with and without each estimate (twice the
 Monte Carlo work for what few blocks decline); the decline in the block's
@@ -1585,8 +1585,8 @@ and facts, as the record of what was weighed.
       `known_violations`, and its opt-out a key of `unchecked`; no check adds an
       attribute of its own." `unchecked` names a check that has nothing to read
       in the block, and is refused where it has something, so that it can't go
-      stale (decisions/verification.md, "Reports and their tests"). A decline is
-      of an estimate that has something to read in the block, which the block
+      stale (decisions/signoff.md, "Reports and their tests"). A decline is of
+      an estimate that has something to read in the block, which the block
       refuses; an override gives a figure, which is one PDK's. The user decided
       that a block declines estimates one at a time, with a reason, and asked
       that writers may override them; the design first put to the user said "as
@@ -1653,7 +1653,7 @@ and facts, as the record of what was weighed.
       figure" where it is. A line of the sign-off table says what came of a
       check "in a few words". The voltage check now renders independently rated
       rows by quantity, each naming its own estimates, as
-      [the sign-off table decision](../../internal/decisions/verification.md#the-sign-off-table)
+      [the sign-off table decision](../../internal/decisions/signoff.md#the-sign-off-table)
       specifies; the historical examples above show the former combined line.
     - *Options.*
       - (a) Two: "Ledare's estimate", a measured figure of a like device within

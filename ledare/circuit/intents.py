@@ -36,14 +36,14 @@ ELECTRICAL = {
 }
 # Minimal's are the first three, the same well, MP.13's one connected
 # n-well, and the same contact positions, DFM.10's, which were added after
-# precise's (decisions/verification.md, "Every matched group asks for the
+# precise's (decisions/signoff.md, "Every matched group asks for the
 # same well, ..." and "Every matched group asks for the same contact
 # positions, ...").
 MINIMAL = (*tuple(GEOMETRY)[:3], G.SAME_WELL, G.SAME_CONTACT_POSITIONS)
 # Moderate's are minimal's, the five after its first three, no MIM above,
 # G.MIM's, the non-minimum size, MP.9's, and the same wiring, MP.6's, which
 # were added after precise's (proposals/done/signoff.md, steps 8b-1 and
-# 8b-4; decisions/verification.md, "A matched group from moderate up asks
+# 8b-4; decisions/signoff.md, "A matched group from moderate up asks
 # for the same wiring, ...").
 MODERATE = (
     *MINIMAL,

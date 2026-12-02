@@ -100,7 +100,7 @@ from ledare.signoff import (
     measuring,
     pool_program,
     report_pb2,
-    verification_pb2,
+    reports_pb2,
 )
 from ledare.signoff.drc import drc_check
 from ledare.signoff.electromigration import check as electromigration
@@ -1008,7 +1008,7 @@ def electromigration_report(
     filled: Limits,
     readings: Callable[[], Readings],
     target: str,
-) -> verification_pb2.ElectromigrationReport:
+) -> reports_pb2.ElectromigrationReport:
     """The current in the wires and cuts of a variant's layout, `cell`, the
     layout of `package`, against the PDK's limits filled from Ledare's
     estimates (`filled`, `limits`), at every DC state and over every
@@ -1026,7 +1026,7 @@ def electromigration_report(
             cell, package, Tech(filled.pdk), readings(), target, filled, in_process=True
         )
     except Exception:  # noqa: BLE001 - reported, and the variant checked.
-        return verification_pb2.ElectromigrationReport(
+        return reports_pb2.ElectromigrationReport(
             cell=cell.name, pdk=filled.pdk.name, error=traceback.format_exc()
         )
     return report
@@ -1560,7 +1560,7 @@ def _cell(report: spec_report_pb2.SpecReport, test: str, label: str) -> str:
     return "-"
 
 
-def _symmetry(report: verification_pb2.SymmetryReport) -> str:
+def _symmetry(report: reports_pb2.SymmetryReport) -> str:
     """Whether the mirror images of nets have the same parasitics, and the
     matched groups' members what their levels ask for: "ok", or how many
     parasitics differ ("2 off"), how many rules the groups fall short of,
@@ -1589,7 +1589,7 @@ def _symmetry(report: verification_pb2.SymmetryReport) -> str:
     return ", ".join(parts) or "ok"
 
 
-def _matching(report: verification_pb2.MatchingReport) -> str:
+def _matching(report: reports_pb2.MatchingReport) -> str:
     """How well the matched groups match: "ok", or how many rules they fall
     short of, over all groups, those of the blocks placed in the layout
     included; "-" if no group's rules are measured; "error" if the layout's
@@ -1604,7 +1604,7 @@ def _matching(report: verification_pb2.MatchingReport) -> str:
     return str(count) if count else "ok"
 
 
-def _electromigration(report: verification_pb2.ElectromigrationReport) -> str:
+def _electromigration(report: reports_pb2.ElectromigrationReport) -> str:
     """How many of the layout's nets' layers have a wire or a cut over its
     electromigration limit, at any state or activity and condition, as
     `known_violations` would list them, "vdd: m3", the block's known

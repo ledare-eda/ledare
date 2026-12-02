@@ -15,7 +15,7 @@
 //! meet at a corner alone. A piece with a hole is one polygon to gdstk too,
 //! its hole linked into its outline by a cut of no width, along which a
 //! later boolean of that polygon may split its pieces; the slabs read them
-//! whole, as the shapes are (decisions/verification.md, "The diffusions'
+//! whole, as the shapes are (decisions/signoff.md, "The diffusions'
 //! figures read the flat layout's booleans exactly, ...").
 
 use std::collections::BTreeSet;

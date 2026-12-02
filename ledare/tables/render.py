@@ -13,7 +13,7 @@ each at its package, so that <dir> mirrors the source tree, as
 <dir>/blocks/inverter/inverter_signoff.md. It prints each file that it
 wrote, and where. No table is in the source tree, and nothing is a rule to
 render: an agent renders when it judges it useful, as before and after a
-change, to say what the change moved (decisions/verification.md, "Ledare
+change, to say what the change moved (decisions/signoff.md, "Ledare
 renders every block's and variant's sign-off table, ...").
 
 It finds the launchers by their tag, builds them together, so that their

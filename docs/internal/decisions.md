@@ -26,8 +26,7 @@ SPDX-License-Identifier: Apache-2.0
   target records accepted shortfalls and opt-outs with reasons in its exceptions
   file. A layout must pass LVS before post-layout simulation. See
   [Schematics and circuits](#schematics-and-circuits),
-  [Specs and simulation](#specs-and-simulation) and
-  [Verification](#verification).
+  [Specs and simulation](#specs-and-simulation) and [Sign-off](#sign-off).
 - **Preserve layout behavior unless the change intends to alter it.** Authored
   layouts specify topology, layers and local order. Lowering draws within the
   declared freedoms. Preserve golden hashes when drawing should stay the same
@@ -44,7 +43,7 @@ where to look for the governing decisions.
 | Add a block, change parameters or requirements, or declare a variant | [Writing a block](../writing_a_block.md) | [All blocks](decisions/blocks.md#all-blocks), [Requirements](decisions/specs.md#requirements), [Quantities and units](decisions/specs.md#quantities-and-units) |
 | Write or edit a drawn schematic (`.schi`) | [Drawn schematics](../schematic_format.md), [Symbols](../schematic_symbols.md) | [Drawn schematics' files](decisions/schematics.md#drawn-schematics-files), [BUILD schematic](decisions/blocks.md#block-schematic) |
 | Write or edit a schematic script (`.schi.star`) | [Schematic scripts](../schematic_scripts.md) | [Scripts](decisions/schematics.md#scripts), [BUILD schematic](decisions/blocks.md#block-schematic) |
-| Declare symmetry, matching or coupling intent | [Intents](../intents.md) | [Intents](decisions/schematics.md#intents), [Symmetry and matching](decisions/schematics.md#symmetry-and-matching), [Verification](decisions/verification.md) for the corresponding checks |
+| Declare symmetry, matching or coupling intent | [Intents](../intents.md) | [Intents](decisions/schematics.md#intents), [Symmetry and matching](decisions/schematics.md#symmetry-and-matching), [Sign-off](decisions/signoff.md) for the corresponding checks |
 | Change the circuit format or netlister | [Drawn schematics](../schematic_format.md) where applicable | [Circuits and drawings](decisions/schematics.md#circuits-and-drawings), [Netlists](decisions/netlists_and_simulation.md#netlists) |
 | Change the simulator, solver kernel or mismatch | [Simulations](../simulations.md), [Simulation pool internals](simulations.md) | [The simulator](decisions/netlists_and_simulation.md#the-simulator), [Worker budgets](decisions/netlists_and_simulation.md#in-process-worker-budgets) |
 | Write a bench or spec | [Bench and spec format](../bench_format.md), [Simulations](../simulations.md) | [Bench and spec formats](decisions/specs.md#the-format-of-benches-and-specs), [Expectations](decisions/specs.md#expectations), [Spec hooks](decisions/specs.md#hooks-dc-states-and-activities) |
@@ -58,11 +57,11 @@ where to look for the governing decisions.
 | Change native rows, frames, fingers, taps or dummies | [Rows](../layout.md#rows), [Layout internals](layout.md) | [Native rows and frames](decisions/routing.md#native-rows-and-frames), [Rows' placement](decisions/rows.md#rows) |
 | Change the lowering or the draw program's lowering calls | [Lowering](../lowering.md), [Lowering internals](lowering.md) | [Routing on placed terminals](decisions/routing.md#routing-on-placed-terminals), [The lowering](decisions/routing.md#the-lowering) |
 | Review layout technique coverage or roadmap gaps | [Layout coverage](../layout_coverage.md), [Layout coverage review notes](layout_coverage.md) | [Techniques](decisions/layout_library.md#techniques) |
-| Change DRC, LVS, extraction, matching or another layout check in Ledare | [Layout checks](../layout.md#checks) | [Verification](decisions/verification.md) for the check and [report contract](decisions/verification.md#reports-and-their-tests) |
+| Change DRC, LVS, extraction, matching or another layout check in Ledare | [Layout checks](../layout.md#checks) | [Sign-off](decisions/signoff.md) for the check and [report contract](decisions/signoff.md#reports-and-their-tests) |
 | Explore parameters with a sweep | [Sweeps](../sweeps.md) | [Sweeps](decisions/specs.md#sweeps) |
-| Change sign-off or qualification tables, reported areas, or their renderer | [Rendering the tables](../writing_a_block.md#rendering-the-tables), [Sign-off tables](../writing_a_block.md#sign-off-tables), [Qualification tables](../writing_a_block.md#qualification-tables) | [Sign-off table](decisions/verification.md#the-sign-off-table), [Qualification tables](decisions/specs.md#qualification-tables) |
+| Change sign-off or qualification tables, reported areas, or their renderer | [Rendering the tables](../writing_a_block.md#rendering-the-tables), [Sign-off tables](../writing_a_block.md#sign-off-tables), [Qualification tables](../writing_a_block.md#qualification-tables) | [Sign-off table](decisions/signoff.md#the-sign-off-table), [Qualification tables](decisions/specs.md#qualification-tables) |
 | Change GDS reading or writing | [Layout](../layout.md) | [GDS and rendering](decisions/layout_library.md#gds-and-rendering) |
-| Change a view or its renderer | The guide for the artifact, such as [Looking at a layout](../writing_a_block.md#looking-at-a-layout) or [The interactive schematic view](../schematic_format.md#the-interactive-view) | As applicable, [GDS and rendering](decisions/layout_library.md#gds-and-rendering), [Drawn schematics' files](decisions/schematics.md#drawn-schematics-files), [All blocks](decisions/blocks.md#all-blocks) for block views, [The runner](decisions/specs.md#the-runner) for bench and spec views, or [The sign-off table](decisions/verification.md#the-sign-off-table) for the sign-off view |
+| Change a view or its renderer | The guide for the artifact, such as [Looking at a layout](../writing_a_block.md#looking-at-a-layout) or [The interactive schematic view](../schematic_format.md#the-interactive-view) | As applicable, [GDS and rendering](decisions/layout_library.md#gds-and-rendering), [Drawn schematics' files](decisions/schematics.md#drawn-schematics-files), [All blocks](decisions/blocks.md#all-blocks) for block views, [The runner](decisions/specs.md#the-runner) for bench and spec views, or [The sign-off table](decisions/signoff.md#the-sign-off-table) for the sign-off view |
 | Change PDK descriptors or EDA tooling | [Adding a PDK](layout.md#adding-a-pdk) | [PDKs and tools](decisions/pdks_and_tools.md) |
 | Change a block macro or a layout golden | [BUILD](../writing_a_block.md#build), [Changing what layout code draws](../layout.md#changing-what-layout-code-draws), [Internal golden suites](layout.md#internal-golden-suites-and-repo-block-updates) | [All blocks](decisions/blocks.md#all-blocks), [Golden tests](decisions/layout_library.md#golden-tests) |
 | Other changes | The guide for the area | [Decision areas](#decision-areas) |
@@ -83,8 +82,8 @@ where to look for the governing decisions.
   and frames, Stick and procedural layouts.
 - [Rows](decisions/rows.md) covers row placement, fingers, wells, taps and
   dummies.
-- [Verification](decisions/verification.md) covers extraction, DRC, LVS,
-  sign-off checks, exceptions, reports and tables.
+- [Sign-off](decisions/signoff.md) covers extraction, DRC, LVS, sign-off checks,
+  exceptions, reports and tables.
 - [PDKs and tools](decisions/pdks_and_tools.md) covers descriptors, estimates,
   rule coverage, toolchains and tool execution.
 
@@ -250,7 +249,7 @@ electrical checks read its extraction. Intentional shortfalls are listed with
 reasons, and checks reject both unlisted shortfalls and obsolete exceptions.
 [Intents](decisions/schematics.md#symmetry-and-matching),
 [blocks](decisions/blocks.md#all-blocks) ("Blocks declare their groups at the
-levels their targets ask for, ...") and [checks](decisions/verification.md).
+levels their targets ask for, ...") and [checks](decisions/signoff.md).
 
 **Code that branches on a device's kind matches every kind, ending in
 `assert_never`, and what is a kind's alone is in `devices.KINDS`,** so that ty
@@ -295,8 +294,8 @@ planning reads, is no check's listing and reaches the planning, as
 and the figures that it gives in their place, as what it simulates changes,
 never their reasons, so that an edit of a reason reruns no check's action.
 [Details](decisions/specs.md#qualification-tables);
-[the layout's checks](decisions/verification.md#reports-and-their-tests);
-[the sign-off table](decisions/verification.md#the-sign-off-table).
+[the layout's checks](decisions/signoff.md#reports-and-their-tests);
+[the sign-off table](decisions/signoff.md#the-sign-off-table).
 
 **Bench solver work is declared before checks run.** A test names each
 measurement that it reads in its `measures`, and reads its result by that name;
@@ -332,7 +331,7 @@ their draws across a layout change. Extraction writes the same netlist in every
 run, tools run in UTC, and no golden hash depends on the order of drawing or on
 `PYTHONHASHSEED`.
 [Simulation](decisions/netlists_and_simulation.md#the-simulator),
-[extraction](decisions/verification.md#extraction),
+[extraction](decisions/signoff.md#extraction),
 [tools](decisions/pdks_and_tools.md#tools) and
 [golden](decisions/layout_library.md#golden-tests) details.
 
@@ -383,7 +382,7 @@ in `BUILD.bazel`. In either case its tests stay green and its incomplete or
 failing checks explicit, while the build refuses any target that would hide that
 state. A shortfall of another check that it lists is a trade-off that a finished
 block accepts. [Spec](decisions/specs.md#a-block-without-a-spec) and
-[verification](decisions/verification.md#reports-and-their-tests) details.
+[sign-off](decisions/signoff.md#reports-and-their-tests) details.
 
 ## PDKs and tools
 
@@ -484,7 +483,7 @@ may complete over it. Until `leave_open` goes, a block may still leave a layer
 open, with no fill or mark there.
 [Details](decisions/layout_library.md#composition);
 [the lowering's](decisions/routing.md#the-lowering);
-[the extraction's](decisions/verification.md#extraction).
+[the extraction's](decisions/signoff.md#extraction).
 
 **Routing is authored on placed terminals, and automatic routing is to be
 rebuilt on top of it.** Stick diagrams, texts of a block's rows and routing, a
@@ -530,7 +529,7 @@ block's checks read what its layout action drew, so that they judge the same
 cells without drawing them again.
 [Details](decisions/layout_library.md#golden-tests).
 
-## Verification
+## Sign-off
 
 **A check's accepted shortfalls and opt-outs live in the target's exceptions
 file; no check adds an attribute of its own for either.** A target names its
@@ -555,13 +554,13 @@ checked at load against `ESTIMATES`, `CHECKS`' sibling, and refused where
 nothing in the block rests on the estimate), as does a block's own figure for a
 class's transients (`transient_figures`, by PDK), which states the figure that
 holds the items and accepts no shortfall.
-[Details](decisions/verification.md#reports-and-their-tests);
+[Details](decisions/signoff.md#reports-and-their-tests);
 [declines and overrides](decisions/blocks.md#all-blocks).
 
 **Every layout is checked by signoff DRC and LVS.** Post-layout results require
 passing LVS for the layout from which they were extracted; simulation alone
 cannot establish that the circuit is the intended one.
-[Details](decisions/verification.md#post-layout-specs).
+[Details](decisions/signoff.md#post-layout-specs).
 
 **A layout's wires and cuts are held to the PDK's electromigration limits**, and
 to Ledare's estimates of those that its source leaves out, at the DC states and
@@ -572,7 +571,7 @@ mesh of each net's drawn metal, and a wire held to its limit at its
 cross-sections, a current that reverses by the figures that the PDK's source
 gives, a block of blocks flat; a wire over its limit fails unless the block
 lists its net and layer, with the worst ratio accepted, in a child's cell too.
-[Details](decisions/verification.md#the-electromigration-test).
+[Details](decisions/signoff.md#the-electromigration-test).
 
 **A block's devices are held to the PDK's voltage figures at its use's
 supplies**: the highest supply that the use states against every class of its
@@ -585,9 +584,8 @@ GF180MCU's for a device's life, SKY130's where its models are valid, or, where
 it publishes none, Ledare's estimate, as sky130A's |V_GB|. So a sky130A use
 states supplies of at most 1.083 of nominal, 1.95 V, or lists the shortfall, and
 a supply that a spec's test states above the figure is simulated at it, which
-the spec's report states.
-[Details](decisions/verification.md#the-voltage-check), with "A block may hold
-its devices' transients to a figure of its own, ...";
+the spec's report states. [Details](decisions/signoff.md#the-voltage-check),
+with "A block may hold its devices' transients to a figure of its own, ...";
 [figures](decisions/pdks_and_tools.md#sign-off);
 [tests' supplies](decisions/specs.md#expectations).
 
@@ -602,7 +600,7 @@ which the sign-off table rates Not followed with the reason. A block drawn from
 a stick diagram states them in the diagram instead, its parameters' refused, and
 its exceptions file's `redundant_cuts` entries give the reasons, which its table
 gives.
-[Details](decisions/verification.md#the-tap-contacts-the-contact-coverage-the-redundant-cuts-and-the-matched-cuts);
+[Details](decisions/signoff.md#the-tap-contacts-the-contact-coverage-the-redundant-cuts-and-the-matched-cuts);
 [the lowering](decisions/routing.md#routing-statements),
 [the rows](decisions/rows.md#rows),
 [the statement](decisions/blocks.md#all-blocks),
@@ -611,4 +609,4 @@ gives.
 **The extracted netlist retains schematic net names and wiring parasitics.**
 Benches probe the circuit alike before and after layout; extraction retains
 coupling capacitance and wire resistance.
-[Details](decisions/verification.md#net-names).
+[Details](decisions/signoff.md#net-names).

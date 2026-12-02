@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Lumiary AB
 SPDX-License-Identifier: Apache-2.0
 -->
 
-# Ledare design decisions: verification
+# Ledare design decisions: sign-off
 
 DRC, LVS, extraction, post-layout specs, the symmetry, matching and
 electromigration tests, the voltage, resistor current (with its guideline), poly
@@ -538,17 +538,17 @@ signoff/resistor_currents/resistor_currents_report.proto, its guideline's too,
 the high-voltage wells'
 signoff/high_voltage_wells/high_voltage_wells_report.proto, the poly checks'
 signoff/poly_currents/poly_currents_report.proto, and the hot carrier check's
-signoff/hot_carriers/hot_carriers_report.proto. signoff/verification.proto
-imports them all publicly, so that Python that reads every check's report, the
-sweep among it, finds each as before, `verification_pb2.SymmetryReport`. A spec
-check's report is spec_report.proto's, which only the spec checks' programs and
-the readers of reports import; each measurement at its condition against its
-limit is measurement.proto's, which spec_report.proto imports, so that a field
-of the report, as `ChosenMismatch`'s, reruns no layout and no check of one
-(commit 9b1205e30), and block code carries neither, as it carries no spec
-library. Each check's program loads its own report alone and holds no other
-check's code: DRC's actions run the DRC package's `//third_party/drc:check` and
-the adapter signoff/drc/adapt.rs, LVS's signoff/lvs/lvs_main.rs, of its crate
+signoff/hot_carriers/hot_carriers_report.proto. signoff/reports.proto imports
+them all publicly, so that Python that reads every check's report, the sweep
+among it, finds each as before, `reports_pb2.SymmetryReport`. A spec check's
+report is spec_report.proto's, which only the spec checks' programs and the
+readers of reports import; each measurement at its condition against its limit
+is measurement.proto's, which spec_report.proto imports, so that a field of the
+report, as `ChosenMismatch`'s, reruns no layout and no check of one (commit
+9b1205e30), and block code carries neither, as it carries no spec library. Each
+check's program loads its own report alone and holds no other check's code:
+DRC's actions run the DRC package's `//third_party/drc:check` and the adapter
+signoff/drc/adapt.rs, LVS's signoff/lvs/lvs_main.rs, of its crate
 signoff/lvs/lvs.rs, the symmetry check's signoff/symmetry/symmetry_report.rs,
 the matching check's signoff/matching/matching_report.rs, the electromigration
 check's its package's signoff/electromigration/electromigration_report.rs, the

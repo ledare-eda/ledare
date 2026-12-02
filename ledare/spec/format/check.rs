@@ -3886,7 +3886,7 @@ impl Checker<'_> {
     /// resistors' size held by a spread of Monte Carlo samples, which reads
     /// `sigma`, and one on a supply's wiring by a value in V, as the
     /// expectation core holds them when it records one, which refuses what
-    /// else it can't hold (decisions/verification.md, "A guideline of the
+    /// else it can't hold (decisions/signoff.md, "A guideline of the
     /// PDK's that only a limit of the block's spec can hold ...").
     fn holds(&mut self, label: &str, holds: &Reference, valued: Option<&(String, bool)>) {
         let file = File::Spec;

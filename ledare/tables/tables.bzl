@@ -9,7 +9,7 @@ writer, a binary that prints it, or writes it to the path that its
 `--output` gives, and a launcher of the writer (`ledare_table`), tagged
 `ledare_table`, by which `//ledare/tables:render` finds it and writes
 the table into the directory that it is given, at the writer's package
-(decisions/verification.md, "Ledare renders every block's and variant's
+(decisions/signoff.md, "Ledare renders every block's and variant's
 sign-off table, ...").
 """
 

@@ -108,7 +108,7 @@ known_violation {
 }
 
 # What the activities' transients put beyond the voltage figures that hold DC
-# (decisions/verification.md, "A switching block lists each node that its
+# (decisions/signoff.md, "A switching block lists each node that its
 # activities kick past a rail, ..."), by PDK. The dummy switches keep every
 # PMOS junction's forward bias within its 0.1 V, so the overshoots are all
 # that is listed (README.md, "Dummy switches").
@@ -121,7 +121,7 @@ known_violation {
        "supply is the figure itself, and within it at 3.3 V; the design manual "
        "allows an excursion beyond its DC maximum at a duty cycle that it "
        "doesn't quantify, so it is listed, as the user decided (sign-off "
-       "decision 7; decisions/verification.md, \"A switching block lists each "
+       "decision 7; decisions/signoff.md, \"A switching block lists each "
        "node that its activities kick past a rail, ...\"); or it puts a poly "
        "resistor's voltage past 5.0 V, Ledare's rough estimate of it, which "
        "GF180MCU's electrical specifications give none of, from res_high_po's "
@@ -151,7 +151,7 @@ known_violation {
        "(ledare/pdk/sky130A_estimates.txtpb), worst at the use's highest "
        "supply; listed, as the user decided, rather than answered unchecked, "
        "since a result outside the models' range means nothing at a time as at "
-       "DC (sign-off decisions 3, 7 and 11; decisions/verification.md, \"A "
+       "DC (sign-off decisions 3, 7 and 11; decisions/signoff.md, \"A "
        "switching block lists each node that its activities kick past a rail, "
        "...\"); with the activities' ideal clock edges, 2 % of a period, as no "
        "use states what drives the clocks: a gate's edge adds items "

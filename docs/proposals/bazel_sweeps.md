@@ -1350,12 +1350,12 @@ Each in the step that makes it untrue:
   (:1290), narrowed to the sign-off fixtures' tests at step 3 (Decision 5); "A
   solver action runs the kernel alone, ..." (:1032), its key, at step 2;
   "Merging is a Rust program, ..." (:1257), its stages.py, at step 3.
-- [verification.md](../internal/decisions/verification.md): "A symmetry
-  calibration's populations are reduced by original sample index, ..." (:2806),
-  whose calibrations in process run in the loop of a pool's stages; and "The
-  checks that read the electromigration check's pool, ..." (:603), "A sweep and
-  a test write the same readings in process by the same programs" (:654-657). At
-  step 3.
+- [signoff.md](../internal/decisions/signoff.md): "A symmetry calibration's
+  populations are reduced by original sample index, ..." (:2806), whose
+  calibrations in process run in the loop of a pool's stages; and "The checks
+  that read the electromigration check's pool, ..." (:603), "A sweep and a test
+  write the same readings in process by the same programs" (:654-657). At step
+  3\.
 - [schematics.md](../internal/decisions/schematics.md): "A variant states its
   parameters as what differs from its block's, and outside the block's package
   only the fields that the block exposes." (:847), at step 1, for a sweep's

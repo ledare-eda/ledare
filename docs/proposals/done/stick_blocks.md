@@ -284,8 +284,8 @@ steps checked against their blocks.
      in the forms of today's statements, ..."): a block on Stick states them in
      its diagram, and the sign-off table gives the reason of its BUILD's
      `redundant_cuts` decline. decisions.md's entry "Every connection is two
-     cuts at least, ...", and decisions/blocks.md's and verification.md's that
-     it cites, say so.
+     cuts at least, ...", and decisions/blocks.md's and signoff.md's that it
+     cites, say so.
    - concepts.md's "Layout" and decisions.md's entry "Routing is authored on
      placed terminals, ..." name stick diagrams beside pictures and authored
      routing.

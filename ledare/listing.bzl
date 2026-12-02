@@ -5,7 +5,7 @@
 `estimate_overrides`, `transient_figures`).
 
 `CHECKS` names each check that a target's `exceptions` file may list
-(decisions/verification.md, "A check's accepted shortfalls are entries of the
+(decisions/signoff.md, "A check's accepted shortfalls are entries of the
 target's exceptions file, ..."), with whether it holds a PDK's figure, reads a
 layout, allows an opt-out, runs in DRC's action, reads the spec's reports, or
 marks the target unfinished. `GUIDELINE_CHECKS` and `GUIDELINE_MATCHING_RULES`
@@ -86,7 +86,7 @@ def _line_break(text):
 #   follows that check's, as both have nothing to read where nothing
 #   declares a DC state or an activity: a target names `electromigration`
 #   alone, an entry of the check's own is refused, and the extraction
-#   gives the check's file that entry's reason (decisions/verification.md,
+#   gives the check's file that entry's reason (decisions/signoff.md,
 #   "The checks that read the electromigration check's pool, ...");
 # - `deck`: whether DRC's action runs it, so that the DRC test reads it:
 #   `drc`, and a hazard of the catalogue (`Signoff` in
@@ -158,7 +158,7 @@ CHECKS = {
     # selects no model, and a passive one that the PDK's device details or
     # its generator refuse, so a listed shortfall marks the target
     # unfinished; where only a generator states the size, that is open for
-    # the user (decisions/verification.md, "A device's sizes are held to
+    # the user (decisions/signoff.md, "A device's sizes are held to
     # what its class allows, ...").
     "device_sizes": struct(
         figure = False,
@@ -198,7 +198,7 @@ CHECKS = {
         unfinished = True,
     ),
     # The matched groups' drops at the block's typical DC state, which the
-    # symmetry test takes (decisions/verification.md, "The symmetry test
+    # symmetry test takes (decisions/signoff.md, "The symmetry test
     # compares the members of matched groups, ..."): a check of its own,
     # as they alone read a DC state, which a spec may refuse, with an opt-out
     # of its own, as a spec that declares activities alone needs it.
@@ -1209,7 +1209,7 @@ def estimate_figure_arguments(estimate_overrides, pdks, reads = None, estimates 
     "core: pmos", or empty where the estimate has one figure. They reach
     the tests, the tables and the sign-off view's manual data action alone,
     never the check's action, which measured against the estimate
-    (decisions/verification.md, "A check's action measures, and its test
+    (decisions/signoff.md, "A check's action measures, and its test
     judges by what the block lists"); a mismatch's value reaches its
     planning (`estimate_arguments`), whose reports give it.
 
@@ -1263,7 +1263,7 @@ def transient_figure_problems(name, processes, transient_figures, layout = True)
     place of the voltage figures that hold them at DC: `peak`, a ratio to
     that figure above 1, `duty`, a fraction of a period above 0 and below 1,
     and `why`, which mustn't be blank or break a line, as each is a line of
-    the voltage test's arguments (decisions/verification.md, "A block may
+    the voltage test's arguments (decisions/signoff.md, "A block may
     hold its devices' transients to a figure of its own, ..."). It is no
     check's listing: it states the figure that holds the items, and accepts
     no shortfall. Only of a block with a layout, as only its layout's
@@ -1327,7 +1327,7 @@ def transient_figure_arguments(transient_figures, pdks):
     table and the sign-off view's manual data action alone, never the
     check's action, which measures each finding's peak and time past the
     figure that holds it at DC whatever the block gives
-    (decisions/verification.md, "A check's action measures, and its test
+    (decisions/signoff.md, "A check's action measures, and its test
     judges by what the block lists").
 
     Args:

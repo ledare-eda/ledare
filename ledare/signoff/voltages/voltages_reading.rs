@@ -8,7 +8,7 @@
 //! for its devices' transients (`own_figures`), and by its statements of
 //! its forward-biased junctions (`held_statements`); and the verdict's words
 //! (voltages_words.rs), with Python's sort of keys that may hold a NaN
-//! (signoff/python_sort.rs, a crate of its own). A judge's crate (decisions/verification.md, "No
+//! (signoff/python_sort.rs, a crate of its own). A judge's crate (decisions/signoff.md, "No
 //! action's program contains a test's judging code"), which the tests'
 //! program and the sign-off table link; its binding went with
 //! voltages_reading.py, which gave it (16i-15j).

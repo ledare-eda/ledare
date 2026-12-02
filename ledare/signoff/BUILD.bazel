@@ -173,7 +173,7 @@ py_binary(
     deps = [
         ":report_py_pb2",
         ":report_text_cases_py_pb2",
-        ":verification_py_pb2",
+        ":reports_py_pb2",
         "//ledare/signoff/voltages:voltages_report_py_pb2",
         "//third_party/python:protobuf",
     ],
@@ -382,7 +382,7 @@ no_target_test(
 # libraries, nor any PDK's files or Ledare's copies of the models
 # (heavy.bzl), so that each of those tests, about ten a block on each PDK,
 # starts without them and its runfiles hold thousands of files fewer
-# (decisions/verification.md, "No action's program contains a test's
+# (decisions/signoff.md, "No action's program contains a test's
 # judging code"); and each module's or library's own library, or a program
 # that needs it, carries it, so that a rename, or a library whose files
 # moved, can't pass the test silently. The test holds the programs as the
@@ -404,7 +404,7 @@ no_dependency_test(
         "//ledare/signoff/reading_tests:reading",
         "//ledare/spec:reading_program",
     ],
-    why = "The tests of a layout's checks and of the spec checks read reports alone, and may not carry what measures, which brings numpy, scipy, gdstk and ngspice into each of their runfiles, nor a PDK's files: what a check and its test share goes in a library of its own, as signoff/symmetry/mirror_rules.py and signoff/drc/klayout_report.py hold theirs (decisions/verification.md, \"No action's program contains a test's judging code\")",
+    why = "The tests of a layout's checks and of the spec checks read reports alone, and may not carry what measures, which brings numpy, scipy, gdstk and ngspice into each of their runfiles, nor a PDK's files: what a check and its test share goes in a library of its own, as signoff/symmetry/mirror_rules.py and signoff/drc/klayout_report.py hold theirs (decisions/signoff.md, \"No action's program contains a test's judging code\")",
 )
 
 no_dependency_test(
@@ -447,13 +447,13 @@ no_judging_test(
 
 # The checks' reports, each in a file of its own, which its check's action
 # and its readers load, so that a change to one reruns only its check's
-# actions and what reads it (decisions/verification.md, "A report is in a
+# actions and what reads it (decisions/signoff.md, "A report is in a
 # file that only its readers load"); and all of them, publicly imported,
 # for code that reads every check's report, as the tests' program and the
 # sweep do.
 proto_library(
-    name = "verification_proto",
-    srcs = ["verification.proto"],
+    name = "reports_proto",
+    srcs = ["reports.proto"],
     deps = [
         "//ledare/signoff/drc:drc_report_proto",
         "//ledare/signoff/electromigration:electromigration_report_proto",
@@ -464,8 +464,8 @@ proto_library(
 )
 
 py_proto_library(
-    name = "verification_py_pb2",
-    deps = [":verification_proto"],
+    name = "reports_py_pb2",
+    deps = [":reports_proto"],
 )
 
 # The units of a cell's PDK resistors and MIM capacitors, each of a device,
@@ -555,7 +555,7 @@ py_test(
 )
 
 # The sign-off report, in a file of its own, which only the sign-off
-# checks and their readers load (decisions/verification.md, "A report is in
+# checks and their readers load (decisions/signoff.md, "A report is in
 # a file that only its readers load").
 proto_library(
     name = "report_proto",
@@ -2379,7 +2379,7 @@ py_library(
             ":programs",
             ":report_py_pb2",
             ":signoff",
-            ":verification_py_pb2",
+            ":reports_py_pb2",
             "//ledare/layout:cells",
             "//ledare/layout:gds",
             "//ledare/pdk",
@@ -2411,7 +2411,7 @@ py_library(
             "//ledare/signoff/voltages:voltages_report_py_pb2",
             "//ledare/spec:conditions",
             "//ledare/pdk:" + pdk + "_signoff",
-            "//ledare/pdk:" + pdk + "_verification",
+            "//ledare/pdk:" + pdk + "_physical_verification",
             "//ledare/pdk:check_estimates",
             "//ledare/pdk:electromigration_estimates_listed",
             "//ledare/pdk:estimate_part_py_pb2",

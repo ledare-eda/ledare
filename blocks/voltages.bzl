@@ -3,7 +3,7 @@
 
 """The logic blocks' own figures for their devices' transients, in place of
 those that hold DC, each with its reason (`LOGIC_TRANSIENT_FIGURES`;
-decisions/verification.md, "A block may hold its devices' transients to a
+decisions/signoff.md, "A block may hold its devices' transients to a
 figure of its own, ...").
 
 It holds data and simple composition, as a .bzl file of blocks' values does
@@ -27,7 +27,7 @@ visibility(USERS)
 # gate that they drive. The forward bias isn't a quantity that it holds:
 # each block lists the node that puts it past its figure in its exceptions
 # file.
-_LOGIC_DECIDED = "decisions/verification.md, \"A block may hold its devices' transients to a figure of its own, ...\""
+_LOGIC_DECIDED = "decisions/signoff.md, \"A block may hold its devices' transients to a figure of its own, ...\""
 
 LOGIC_TRANSIENT_FIGURES = {
     "gf180mcuD": {

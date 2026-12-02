@@ -31,7 +31,7 @@ default, the lowering and the rows' heads making room for the second, a block
 stating the nets that keep single cuts, as the user decided on 2026-10-31
 (decision 19, Commit 725557e22). The four questions that step 1's probe raised
 are answered in decisions 3, 4, 7 and 11, and the decisions are recorded in
-decisions.md, decisions/verification.md, decisions/pdks_and_tools.md,
+decisions.md, decisions/signoff.md, decisions/pdks_and_tools.md,
 decisions/specs.md, decisions/blocks.md, decisions/rows.md and
 decisions/schematics.md. 8b-3's guideline is a hazard of its own,
 `preferred_resistor_currents`, rather than a second figure of
@@ -137,8 +137,8 @@ enough to check goes on a list of its own. What it proposes:
 
 - **Guidelines with a figure**: GF180MCU's LU.7, SKY130's licon.12 and li.2, and
   others. Each is a hazard of the catalogue, marked as a guideline. The current
-  decision is in verification.md, "Each process has separate Rules and
-  Guidelines parts".
+  decision is in signoff.md, "Each process has separate Rules and Guidelines
+  parts".
 
 - **A sign-off table per block and variant**, generated and checked as the
   qualification tables are, for a reader who doesn't know Ledare's checks. For
@@ -327,9 +327,9 @@ check cites its sources ([Floating conductors](#floating-conductors),
 - A deck of Ledare's own per PDK, in KLayout's language, for the rules that the
   PDK's decks don't code. It would write the same rule once per PDK, and each
   new PDK would write it again. It would also rebuild from the GDS the nets that
-  Ledare's cells and circuits already have. verification.md rejected checking
-  implant rules in Python as "Ledare's reading of the rules", but those are
-  rules that a deck checks; no deck checks the rules here.
+  Ledare's cells and circuits already have. signoff.md rejected checking implant
+  rules in Python as "Ledare's reading of the rules", but those are rules that a
+  deck checks; no deck checks the rules here.
 
 ### The generic checks
 
@@ -360,7 +360,7 @@ that read the cell and the circuit alone, and lists every hazard that is
 unchecked with the descriptor's reason. A check that reads the electromigration
 check's simulations writes a report of its own, with every item that it measured
 and what ran, as the voltage check's `VoltagesReport` does since step 6a
-(decisions/verification.md, "A check that reads the electromigration check's
+(decisions/signoff.md, "A check that reads the electromigration check's
 simulations writes a report of its own, ..."), which the table reads beside it.
 The rows' tap check (`rows/taps.py`) calls the tap distance's module, so that
 drawing and checking hold to one rule. The checks are built as the
@@ -389,9 +389,9 @@ tools that the layout tests get:
 
 A PDK update that renames a deck's rule, or a deck option that drops it (as
 `-density` drops the density rules), then fails a test, as "a test checks that
-narrow implants fail on both PDKs" does today (verification.md). This extends
-the PDK conformance suite (pdks_and_tools.md, "Every PDK passes a conformance
-suite") from simulation to sign-off.
+narrow implants fail on both PDKs" does today (signoff.md). This extends the PDK
+conformance suite (pdks_and_tools.md, "Every PDK passes a conformance suite")
+from simulation to sign-off.
 
 ### What a block author meets
 
@@ -527,9 +527,9 @@ ledare_block(
   shortfall that isn't listed, on a listed one that no longer falls short or
   exceeds its `at_most`, and on an entry that names nothing that it measures. A
   listing tags no test manual, so the block's other items stay checked:
-  verification.md rejected `known_asymmetries`' form, by PDK with the test
-  manual, for the matching and symmetry tests for this reason, and the same
-  reason holds for every check.
+  signoff.md rejected `known_asymmetries`' form, by PDK with the test manual,
+  for the matching and symmetry tests for this reason, and the same reason holds
+  for every check.
 - **`unchecked` names a check that has nothing to read**, the same on every PDK,
   as `no_electromigration_check` does today: the check requires it there,
   refuses it where it has something to read, so that it can't go stale, and
@@ -548,9 +548,9 @@ ledare_block(
   own, and none waits for another's verdict, but one: the post-layout spec
   simulates the extracted netlist only with a passing LVS report, as a netlist
   that doesn't match its schematic simulates a circuit that doesn't exist
-  (verification.md, "Post-layout results need a layout that passes LVS"). A
-  short, an open or a floating conductor stops the layout in `finish`, before
-  any check, as a short or an open does today, naming where it is.
+  (signoff.md, "Post-layout results need a layout that passes LVS"). A short, an
+  open or a floating conductor stops the layout in `finish`, before any check,
+  as a short or an open does today, naming where it is.
 - **A listing either accepts a trade-off or marks the block unfinished.** A
   shortfall of `drc`, of a hazard that a deck answers, of `tap_distance` or of
   `postlayout` is one that a foundry or the block's use rejects (decisions 10
@@ -559,7 +559,7 @@ ledare_block(
   running, so that the block can be worked on in main, but marks it unfinished:
   `name` and `name_<pdk>_gds` fail to build, printing the entries, so that no
   parent and no chip uses it, as `known_postlayout_failures` did until step 2d-3
-  (verification.md, "A block that lists what a foundry or its use rejects is
+  (signoff.md, "A block that lists what a foundry or its use rejects is
   unfinished, ..."). Its post-layout tests pass when exactly the listed
   expectations fall short, rather than being tagged manual, so that its other
   requirements stay checked, and its tables' checks run in `bazel test //...`. A
@@ -574,8 +574,8 @@ ledare_block(
   Ledare draws no diode to protect it.
 - **LVS and the invariants take no entries.** A layout that doesn't match its
   schematic is Ledare's error whatever API drew it, a gap in what `finish` or a
-  check before LVS catches, closed there (verification.md, "A generated layout
-  that fails LVS fails the build"): the post-layout spec fails to build, and the
+  check before LVS catches, closed there (signoff.md, "A generated layout that
+  fails LVS fails the build"): the post-layout spec fails to build, and the
   block's other checks still run. The invariants fail where the mistake is made,
   whoever made it, as an open does.
 
@@ -591,14 +591,14 @@ What moves:
   package, spec.py, child.py, children.py, requirements.py, the sweep), and the
   fixtures of Ledare's own tests that use them (`known_failure_test`,
   `variant_test`, `layout_size_test`, `block_info_test.bzl`);
-- in the docs: the decisions that state the old forms (verification.md's
-  "Shortfalls are listed by PDK, group and rule", "Shortfalls are listed by PDK,
-  net and layer", "The symmetry test reads the parasitic rules of
-  `known_mismatches`", "A known post-layout failure is a manual test, not a red
-  one" and "A block with a known post-layout failure can't be used by other
-  blocks"; the entries of specs.md, blocks.md, rows.md and schematics.md that
-  name them; electromigration.md's decisions 2, 6, 10, 11, 14 and 17), and the
-  guides that show them (writing_a_block.md, layout.md, sweeps.md, intents.md).
+- in the docs: the decisions that state the old forms (signoff.md's "Shortfalls
+  are listed by PDK, group and rule", "Shortfalls are listed by PDK, net and
+  layer", "The symmetry test reads the parasitic rules of `known_mismatches`",
+  "A known post-layout failure is a manual test, not a red one" and "A block
+  with a known post-layout failure can't be used by other blocks"; the entries
+  of specs.md, blocks.md, rows.md and schematics.md that name them;
+  electromigration.md's decisions 2, 6, 10, 11, 14 and 17), and the guides that
+  show them (writing_a_block.md, layout.md, sweeps.md, intents.md).
 
 So the second rule, for decisions.md:
 
@@ -651,7 +651,7 @@ checks that aren't built yet in their form, without figures, under its heading,
 | Spec: OK | All pass | Its requirements, before and after layout, at their conditions |
 
 The antenna's line gives no worst figure: its deck, as every deck, reports what
-breaks its rules alone (decisions/verification.md, "SKY130's antenna rules are
+breaks its rules alone (decisions/signoff.md, "SKY130's antenna rules are
 Magic's `antennacheck`, ...").
 
 **How it is made.** Every block and variant has one, `<name>_signoff.md`
@@ -1090,9 +1090,9 @@ which its deck checks) and states no rule by a well's voltage.
 and over the activities' periods at sky130A's stated supply, its nominal: the
 rule's 1.8 V names a supply's domain, whose wells the supplies' tolerance takes
 to 1.95 V at 1.083 of the supply, where every sky130A block's n-wells would
-otherwise fall short (decisions/verification.md, "A well on a net above the
-PDK's voltage, ..."). A well's net is its taps', as `finish` ties a well to
-them. No block falls short.
+otherwise fall short (decisions/signoff.md, "A well on a net above the PDK's
+voltage, ..."). A well's net is its taps', as `finish` ties a well to them. No
+block falls short.
 
 **Cost.** Nothing that the electromigration test's pool doesn't simulate
 already, and in a sweep with a layout, nothing that `em` doesn't, since
@@ -1146,21 +1146,21 @@ lists them. The voltage divider's are at 0.70, but 3.5 times the preferred 100
 
 **Built** in step 6c (commit 18ce8ad1d): a resistor's current is the larger of
 its ends', its width each strip's times their number, and each resistor's peak
-over the activities is reported unchecked (decisions/ verification.md, "A
-block's resistors are held to the PDK's current figure per µm of their width
-..."). The preamplifier's loads are three strips of 5.38 µm each, the same
-resistance: 386 µA per µm, 0.77 of the figure, with every expectation of its
-spec met. The voltage divider's are 0.69 of it at the use's 1.083 of the supply.
+over the activities is reported unchecked (decisions/ signoff.md, "A block's
+resistors are held to the PDK's current figure per µm of their width ..."). The
+preamplifier's loads are three strips of 5.38 µm each, the same resistance: 386
+µA per µm, 0.77 of the figure, with every expectation of its spec met. The
+voltage divider's are 0.69 of it at the use's 1.083 of the supply.
 
 **Built** in step 8b-3 (commit fb4d76562): SKY130's preferred 100 µA per µm, a
 hazard of its own, `preferred_resistor_currents`, as commit fb4d76562 proposed
 and the user approved with it, of the same message, marked a guideline and of a
 kind of its own, a preferred use, which the resistor current check's code holds
 in an action and a test of their own, gf180mcuD answering it unchecked
-(decisions/verification.md, "The current that a PDK prefers in a resistor is a
-hazard of its own, ..."). The voltage dividers' sky130A units are 19 µm, and the
-even chain's 14 µm, at 0.98 of it (decision 16); the preamplifier lists its
-loads at 3.9 of it (decision 17).
+(decisions/signoff.md, "The current that a PDK prefers in a resistor is a hazard
+of its own, ..."). The voltage dividers' sky130A units are 19 µm, and the even
+chain's 14 µm, at 0.98 of it (decision 16); the preamplifier lists its loads at
+3.9 of it (decision 17).
 
 ### Floating conductors
 
@@ -1192,7 +1192,7 @@ The pins that a piece may reach are the cell's own and those of the cells drawn
 elsewhere that it places, which stand for what those cells hold; a child's own
 pin isn't one in its parent, and the problem names it where a floating piece
 holds one. A top plate is a terminal only over metal of its bottom plate's layer
-(decisions/verification.md, "No conductor floats").
+(decisions/signoff.md, "No conductor floats").
 
 ### Floating gates
 
@@ -1248,27 +1248,26 @@ dummies and well distance. MP.12, an identical DC bias, is the symmetry test's
 drops in part. MP.3, MP.6, MP.7 and MP.8 have no threshold, and MP.9 (L and W 2
 to 3 times the least) gives a range, whose least, twice, gf180mcuD's answer
 holds. The current on-by-default verdict and separate Guidelines part are in
-verification.md, "Each process has separate Rules and Guidelines parts"
-(revising decision 5).
+signoff.md, "Each process has separate Rules and Guidelines parts" (revising
+decision 5).
 
 **Built** in step 8b-1 (commit 56136bbf9): the tap contacts and the contact
 coverage, each a hazard of its own with its conformance fixture, and G.MIM as
 the matching test's "no MIM above", the rule of a geometric intent of its own
 that the moderate and precise presets include, as the user decided (decision 18;
-decisions/verification.md, "A matched group from moderate up asks for no MIM
-above its gates, ..."). How far the matching rules hold the matched-pair
-guidelines is said on the sign-off table's matching line, from gf180mcuD's
-sign-off file (`left_out`). Step 8 gives 8b's probe and what the user decided on
-it.
+decisions/signoff.md, "A matched group from moderate up asks for no MIM above
+its gates, ..."). How far the matching rules hold the matched-pair guidelines is
+said on the sign-off table's matching line, from gf180mcuD's sign-off file
+(`left_out`). Step 8 gives 8b's probe and what the user decided on it.
 
 **Built** in step 8b-2 (commit ff33bfa9e): the redundant cuts, a hazard of its
 own with its conformance fixture, SKY130's x.18 and GF180MCU's notes on single
 cuts (decision 19) read as "a second cut fits": each connection by one cut where
 the shapes that it lands on have room for two, the single one moved if need be,
-Ledare's reading (decisions/verification.md, "The redundant cuts hold each
-connection by one cut ..."); and the rows' tap strips, which hold as many mcons
-as fit (decisions/rows.md, "A tap row's strips carry as many cuts between them
-as fit, ...").
+Ledare's reading (decisions/signoff.md, "The redundant cuts hold each connection
+by one cut ..."); and the rows' tap strips, which hold as many mcons as fit
+(decisions/rows.md, "A tap row's strips carry as many cuts between them as fit,
+...").
 
 **Built** in step 8b-3 (commit fb4d76562): SKY130's preferred 100 µA per µm, a
 hazard of its own, `preferred_resistor_currents`, rather than a second figure of
@@ -1284,21 +1283,21 @@ after the figure's. Step 8 gives what it moved.
 "non-minimum size", the rule of a geometric intent of its own, `NonMinimumSize`,
 that the moderate and precise presets include, at twice each class's least L and
 W from gf180mcuD's sign-off file, sky130A answering it unchecked (decision 20;
-decisions/verification.md, "A matched group from moderate up asks for
-non-minimum sizes, ..."); the sign-off table's matching line names its source on
-gf180mcuD, a guideline, and on sky130A why it isn't checked.
+decisions/signoff.md, "A matched group from moderate up asks for non-minimum
+sizes, ..."); the sign-off table's matching line names its source on gf180mcuD,
+a guideline, and on sky130A why it isn't checked.
 
 **Built** in step 8c (commit afbf3fa04): the matched cuts, a hazard of its own
 with its conformance fixture, GF180MCU's CO.6iii held on every contact of a
 matched transistor, on its sources, drains and gates, and of a matched resistor,
 on its heads, which the rows and the resistors draw at 0.12 µm there (decision
-15; decisions/verification.md, "The matched cuts hold each matched device's
-contacts ..."; decisions/rows.md, "A matched device's contacts are enclosed by
-the PDK's figure on every side, ..."). Its Vn.3iii and Vn.4iii, the same of a
-via, held no cut there with 8c, as the straps over a contact are Metal1; since
-commit 5e67809eb they hold every via1 on the Metal1 that joins a matched
-device's contacts, which the lowering draws at 0.12 µm (decisions/routing.md, "A
-matched device's first vias, ..."). Step 8 gives what each cost.
+15; decisions/signoff.md, "The matched cuts hold each matched device's contacts
+..."; decisions/rows.md, "A matched device's contacts are enclosed by the PDK's
+figure on every side, ..."). Its Vn.3iii and Vn.4iii, the same of a via, held no
+cut there with 8c, as the straps over a contact are Metal1; since commit
+5e67809eb they hold every via1 on the Metal1 that joins a matched device's
+contacts, which the lowering draws at 0.12 µm (decisions/routing.md, "A matched
+device's first vias, ..."). Step 8 gives what each cost.
 
 ## What the PDKs don't publish enough to check
 
@@ -1621,10 +1620,10 @@ which they're built, below the list.
      ledare/signoff/table.py on every check's report, the PDK's answers and what
      the target lists, judging each report with its test's verdict; no report
      gained a field, as what the lines say was in them, the PDK's answers or the
-     LedareBlockInfo already (decisions/verification.md, "Every block and
-     variant has a sign-off table, ..." and "A line of the sign-off table says
-     in a few words ..."). The resistor-load preamplifier's, the example's
-     block, is blocks/resistor_preamp/resistor_preamp_signoff.md;
+     LedareBlockInfo already (decisions/signoff.md, "Every block and variant has
+     a sign-off table, ..." and "A line of the sign-off table says in a few
+     words ..."). The resistor-load preamplifier's, the example's block, is
+     blocks/resistor_preamp/resistor_preamp_signoff.md;
    - `max_tap_distance_nm` moved to `signoff.tap_distance`, as one step per
      class at today's values, with the rows reading it there;
    - `Pdk.electromigration` moved to `signoff.electromigration`, and the use's
@@ -1656,16 +1655,15 @@ which they're built, below the list.
      manual, and a listed shortfall of any of the three marking the block
      unfinished, its `name` and its GDS on that PDK failing to build, printing
      the entries;
-   - the decisions in pdks_and_tools.md and verification.md, and the two rules
-     above in decisions.md, the second built in 2d-1.
+   - the decisions in pdks_and_tools.md and signoff.md, and the two rules above
+     in decisions.md, the second built in 2d-1.
 
    2a is **built** (commit 81455b22c): `Pdk.signoff` with its 15 hazards
    answered on both PDKs, `DescriptorTest`'s completeness, the tap distance and
    the electromigration limits moved into it, `SignoffReport` with its unchecked
    hazards (`ledare/signoff/report.py`), which the checks' findings join as they
-   are built, and the decisions in pdks_and_tools.md, rows.md and
-   verification.md, with decisions.md's first rule. It decided what the later
-   steps meet:
+   are built, and the decisions in pdks_and_tools.md, rows.md and signoff.md,
+   with decisions.md's first rule. It decided what the later steps meet:
 
    - The rows of
      [What the PDKs don't publish enough to check](#what-the-pdks-dont-publish-enough-to-check)
@@ -1726,7 +1724,7 @@ which they're built, below the list.
    checked each node once, from one of its gates, so that a piece that joins
    that gate only through a higher plane went unchecked at the lower ones, which
    GF180MCU's deck catches; 4b's review, that stacked contacts still joined the
-   plane checked to those above (decisions/verification.md, "Magic is patched to
+   plane checked to those above (decisions/signoff.md, "Magic is patched to
    check each piece of a gate's node ..."). The antenna fixture's least gate on
    its long `m1` wire is joined on `m3` alone, through stacked vias, to a gate
    eleven times its area in a cell of its own, which Magic visits first, so that
@@ -1745,8 +1743,8 @@ which they're built, below the list.
      of a diffusion to the nearest contact of a tap of its region, Euclidean,
      around wells, the furthest found by branch and bound within 5 nm (a grid
      step), and y as the least space from an n-well to n-diffusion within the
-     rule's reach, 50 µm on gf180mcuD (decisions/verification.md, "The tap
-     distance is the furthest point's, ..." and "y is the least space ...");
+     rule's reach, 50 µm on gf180mcuD (decisions/signoff.md, "The tap distance
+     is the furthest point's, ..." and "y is the least space ...");
    - the rows calling it as they place their taps, and the lowering's reach by
      the tap rows that hold a row, alone or two together (decisions/rows.md);
    - the sign-off checks' action, `:<block>_<pdk>_signoff_report`, and its test,
@@ -1999,9 +1997,9 @@ which they're built, below the list.
    6d is **built** (commit d5a1e6bc2): the four checks that read the
    electromigration check's pool share one pair of rules and one verdict on an
    opt-out, and the three that read it beside it one program's shape, with no
-   report, verdict or action's key changed (decisions/verification.md, "The
-   checks that read the electromigration check's pool, that check among them,
-   share one pair of rules, ...").
+   report, verdict or action's key changed (decisions/signoff.md, "The checks
+   that read the electromigration check's pool, that check among them, share one
+   pair of rules, ...").
 
 7. **Voltages in transients**: the pool's activity benches keep the terminals'
    voltages too.
@@ -2077,8 +2075,8 @@ which they're built, below the list.
    inverter's 2 nodes (`a`, `y`), 2 and 3 entries; the buffer's 3 (`a`, `mid`,
    `y`), 3 and 4; inverter_x3's 2 (`a`, `y`), 2 and 2; the StrongARM's 5
    (`outp`, `outn`, `M1.d`, `M10.d`, `tail`), 5 and 9; and the double tail's 5
-   (`outp`, `outn`, `tail2`, `fn`, `fp`), 5 and 10 (decisions/verification.md,
-   "A switching block lists each node that its activities kick past a rail, ..."
+   (`outp`, `outn`, `tail2`, `fn`, `fp`), 5 and 10 (decisions/signoff.md, "A
+   switching block lists each node that its activities kick past a rail, ..."
    and "A finding keeps every node that may put it where it is worst, ...").
 
 8. **Well bias and the guidelines** (decisions 5 and 6), each hazard with its
@@ -2094,8 +2092,8 @@ which they're built, below the list.
    - the check, ledare/signoff/well_bias/well_bias.py, in the sign-off checks'
      action, of the circuit alone, flat: each PMOS's body on a net of a `SUPPLY`
      port, each NMOS's and, beyond these words, each resistor's, the substrate,
-     on a `GROUND` port's (decisions/verification.md, "The well bias is held on
-     the circuit, ...");
+     on a `GROUND` port's (decisions/signoff.md, "The well bias is held on the
+     circuit, ...");
    - `well_bias` in `CHECKS`, its item a device, as the tap distance's, without
      `at_most`, a trade-off where listed, as no foundry rejects an uncoded
      guideline;
@@ -2147,15 +2145,15 @@ which they're built, below the list.
      ledare/signoff/tap_contacts/tap_contacts.py and contact_coverage.py, each
      region's contacts against its channels, a least
      (`SignoffFinding.at_least`), and each net's widest stretch of diffusion or
-     li that no contact reaches (decisions/verification.md, "The tap contacts
-     are held per region, ..." and "The contact coverage reads each net's runs
+     li that no contact reaches (decisions/signoff.md, "The tap contacts are
+     held per region, ..." and "The contact coverage reads each net's runs
      without a cut, ..."); their keys in `CHECKS`, a listed shortfall a
      trade-off, as both are guidelines; their conformance fixtures, an NMOS of
      30 least widths and lengths over its tap, about 1 % of its channel, and a
      source run on 10 µm beyond its contacts with a stub of li 20 widths long;
      G.MIM, "no MIM above", a geometric intent of its own in the moderate and
      precise presets, which renamed every module with such a group and reran its
-     simulations (decision 18; decisions/verification.md, "A matched group from
+     simulations (decision 18; decisions/signoff.md, "A matched group from
      moderate up asks for no MIM above its gates, ..."); the Miller OTA's third
      well tap on gf180mcuD, between M7's rows (decision 14); and the two lines
      of [The sign-off table](#the-sign-off-table) that 2e left unbuilt, from
@@ -2189,9 +2187,9 @@ which they're built, below the list.
      `Signoff.preferred_resistor_currents`, a hazard of its own of the message
      that answers `resistor_currents`, `ResistorCurrents`, as commit fb4d76562
      proposed and the user approved with it, rather than a second figure of
-     `resistor_currents` (decisions/verification.md, "The current that a PDK
-     prefers in a resistor is a hazard of its own, ..."): sky130A's 100 µA per
-     µm, res_high_po's "preferred use", `guideline` set, of a kind of its own,
+     `resistor_currents` (decisions/signoff.md, "The current that a PDK prefers
+     in a resistor is a hazard of its own, ..."): sky130A's 100 µA per µm,
+     res_high_po's "preferred use", `guideline` set, of a kind of its own,
      `PREFERRED_USE`, a preference that SkyWater states without a reason, within
      the range where its models are valid; and gf180mcuD's unchecked, as its
      manual states HRES.11's limit alone. Its check,
@@ -2223,9 +2221,9 @@ which they're built, below the list.
      `NonMinimumSize`, in the moderate and precise presets, every finger's L and
      W at least twice its class's least, from gf180mcuD's sign-off file
      (`MatchingFigures.sizes`, 10.6.2 MP.9), sky130A answering it unchecked
-     (decision 20; decisions/verification.md, "A matched group from moderate up
-     asks for non-minimum sizes, ..."); its conformance fixture, a moderate pair
-     of the least NMOS, found on gf180mcuD and unchecked on sky130A; gf180mcuD's
+     (decision 20; decisions/signoff.md, "A matched group from moderate up asks
+     for non-minimum sizes, ..."); its conformance fixture, a moderate pair of
+     the least NMOS, found on gf180mcuD and unchecked on sky130A; gf180mcuD's
      MP.9 omission gone. Of the 15 short groups from moderate up, the Miller
      OTA's input pair and the folded cascode's pair, mirror and tail's group are
      lengthened to 0.56 µm, W kept, every expectation of their specs passing
@@ -2268,8 +2266,8 @@ which they're built, below the list.
    against the least metal around its cuts, an item a device and a cut's layer,
    "M1: contact", a least that may equal its figure
    (`SignoffFinding.may_equal`), a listed one a trade-off
-   (decisions/verification.md); its conformance fixture, a moderately matched
-   pair drawn with the least metal, 20 nm, found on gf180mcuD, the same pair
+   (decisions/signoff.md); its conformance fixture, a moderately matched pair
+   drawn with the least metal, 20 nm, found on gf180mcuD, the same pair
    unmatched not held, unchecked on sky130A. On the layouts of main every
    matched transistor's contact had 20 nm on its narrowest side and the voltage
    divider's units' 60 nm; on 8c's none falls short. The first measure, every
@@ -2341,8 +2339,8 @@ which they're built, below the list.
    device's contacts, its straps and heads, the routing's Metal1 that leaves
    them and the tap rails that the routing joins them to, as the user decided on
    2026-10-31 over the narrow reading, the via1s on the straps and heads alone
-   (decisions/verification.md); the lowering draws those vias' pads, and the
-   cuts that it fills there, by the figure, finding them in its graph before it
+   (decisions/signoff.md); the lowering draws those vias' pads, and the cuts
+   that it fills there, by the figure, finding them in its graph before it
    solves (decisions/routing.md, "A matched device's first vias, ..."); the rows
    keep room for their pads beside a matched strap and at a mirrored row's axis,
    draw a matched resistor's head for two of them and a tap row's rail on a
@@ -2353,7 +2351,7 @@ which they're built, below the list.
    and `inp` and the preamplifier's `inn` and `inp`, pass its rule, room within
    the drawn conductors; the queued redundant vias' stricter reading, every
    connection at least two cuts with a net's opt-out, is where they would be
-   found (decisions/verification.md). Measured first, on the layouts of commit
+   found (decisions/signoff.md). Measured first, on the layouts of commit
    8995a488c, every one of the 616 via1s of 13 layouts that stand within 0.12 µm
    of a matched device's contact fell short, at worst none of Metal1 past a
    side, a cut flush with a strap's or a head's edge, and 10 nm of Metal2, a
@@ -2454,9 +2452,9 @@ and what else is in flight:
 | 2a (commit 81455b22c, built) | 2 | The catalogue: `Pdk.signoff`, `DeckRules`, `Unchecked` and `SignoffReport`; every hazard answered on both PDKs, "not built (step N)" where it isn't; `DescriptorTest`'s completeness; `max_tap_distance_nm` and `Pdk.electromigration` moved into it, the rows reading the first; pdks_and_tools.md's decision and decisions.md's first rule. No block changes | main |
 | 2b (commit 6221dc3e5, built) | 2 | The use's requirement, then `ledare.Electromigration`, renamed `ledare.Lifetime`: parameters.proto, requirements.py, children.py, the 14 block protos, the docs; then 2a's `ElectromigrationHazard` renamed `Electromigration`, the name that this proposal gives it, with its comment's note of the clash dropped | main, beside 2a |
 | 2c (commit 4042632f8, built) | 2 | DRC, matching, symmetry and electromigration as report actions, their tests reading the reports and judging them by what the block lists, which no action reads | commit 7a7faac7a merged |
-| 2d-1 (commit 5e1222aae, built) | 2 | `known_violations` and `unchecked` in the macros and providers, with the electromigration check's `known_overcurrents` and `no_electromigration_check` (and commit 7a7faac7a's new check) moved; decisions.md's second rule; verification.md's "Shortfalls are listed by PDK, net and layer", specs.md's entries that name them, electromigration.md's decisions 2, 6, 10, 11, 14 and 17, and the guides' passages (writing_a_block.md, layout.md, sweeps.md) | 2c |
-| 2d-2 (commit ea179842d, built) | 2 | Matching and symmetry: `known_mismatches` in nine blocks and the kept layouts' tests, `known_asymmetries`, and the drops a check of their own; verification.md's "Shortfalls are listed by PDK, group and rule" and "The symmetry test reads the parasitic rules of `known_mismatches`", the entries of schematics.md, rows.md, specs.md and blocks.md that name them, and the guides' passages (intents.md, layout.md, sweeps.md, writing_a_block.md); and the electromigration package's docstring (its `__init__.py`), which 2d-1 left naming `no_electromigration_check`, as 2d-2 reruns that check's programs anyway. It reruns no layout and no spec planning, so the other words that 2d-1 left go to 6a. And, as it reruns every check's actions anyway, each check's report in a file of its own and DRC's and LVS's programs without the symmetry check's code (verification.md, "A report is in a file that only its readers load"), so that a later step that changes one check's report reruns that check's actions alone | 2d-1 |
-| 2d-3 (commit 912a971ca, built) | 2 | The post-layout spec and DRC: `known_postlayout_failures`, the post-layout tests no longer manual, a listed shortfall marking the block unfinished; Ledare's fixtures; verification.md's "A known post-layout failure is a manual test, not a red one" and "A block with a known post-layout failure can't be used by other blocks", and writing_a_block.md's passage | 2d-2 |
+| 2d-1 (commit 5e1222aae, built) | 2 | `known_violations` and `unchecked` in the macros and providers, with the electromigration check's `known_overcurrents` and `no_electromigration_check` (and commit 7a7faac7a's new check) moved; decisions.md's second rule; signoff.md's "Shortfalls are listed by PDK, net and layer", specs.md's entries that name them, electromigration.md's decisions 2, 6, 10, 11, 14 and 17, and the guides' passages (writing_a_block.md, layout.md, sweeps.md) | 2c |
+| 2d-2 (commit ea179842d, built) | 2 | Matching and symmetry: `known_mismatches` in nine blocks and the kept layouts' tests, `known_asymmetries`, and the drops a check of their own; signoff.md's "Shortfalls are listed by PDK, group and rule" and "The symmetry test reads the parasitic rules of `known_mismatches`", the entries of schematics.md, rows.md, specs.md and blocks.md that name them, and the guides' passages (intents.md, layout.md, sweeps.md, writing_a_block.md); and the electromigration package's docstring (its `__init__.py`), which 2d-1 left naming `no_electromigration_check`, as 2d-2 reruns that check's programs anyway. It reruns no layout and no spec planning, so the other words that 2d-1 left go to 6a. And, as it reruns every check's actions anyway, each check's report in a file of its own and DRC's and LVS's programs without the symmetry check's code (signoff.md, "A report is in a file that only its readers load"), so that a later step that changes one check's report reruns that check's actions alone | 2d-1 |
+| 2d-3 (commit 912a971ca, built) | 2 | The post-layout spec and DRC: `known_postlayout_failures`, the post-layout tests no longer manual, a listed shortfall marking the block unfinished; Ledare's fixtures; signoff.md's "A known post-layout failure is a manual test, not a red one" and "A block with a known post-layout failure can't be used by other blocks", and writing_a_block.md's passage | 2d-2 |
 | 2e (commit e33974ea7, built) | 2 | The sign-off table of every block and variant, and its check. It reads each check's report (2c), which says what ran (DRC's decks with their options, `DrcDeck`; the electromigration check's conditions and the spec's refusals) and what it found, and what the block lists, and why, from its LedareBlockInfo, which no report carries. `SignoffReport` lacks what the table also says, each added where it first has something to say: whether a check of a rule that finds nothing passed or didn't run (added by 8a, commit c7b1782e0: `checked`, the hazards whose check ran without error); what a check left out, and why. The checks that read simulations have reports of their own, which say what ran and what they left out, the voltages' kind among it (`VoltagesReport`, since 6a). As built, no report gained a field: each says what its check left out already, and the electromigration line takes its limits' source from the PDK's answer, which the table loads | 2a, 2d-3 |
 | 3 (commit 8c1d24e53, built) | 3 | The invariants. They cost no block anything, and read no catalogue | main, beside step 2 |
 | 4 (commit 16f82bbb7, built) | 4 | Magic's antenna check in DRC's action, a deck of its report, parsing `antennacheck debug`; the conformance suite, with the antenna fixture on both PDKs. It costs no block anything | 2a, 2c |
@@ -2570,9 +2568,9 @@ matched groups.
     ([Latch-up: the tap distance by its context](#latch-up-the-tap-distance-by-its-context)).
 
 05. **Guidelines with figures follow the separate sign-off decision in
-    verification.md.** The current rule for on-by-default findings, declines and
-    the Guidelines part is there. This earlier decision established that
-    reporting them alone was insufficient
+    signoff.md.** The current rule for on-by-default findings, declines and the
+    Guidelines part is there. This earlier decision established that reporting
+    them alone was insufficient
     ([Guidelines with a figure](#guidelines-with-a-figure)).
 
 06. **GF180MCU's LU.9 and LU.10 are checked in their static form**: every n-well
@@ -2643,7 +2641,7 @@ matched groups.
 09. **The sign-off table tells a reader who doesn't know Ledare's checks what
     was checked**: a line per check that ran, with independently rated voltage
     rows by quantity under the same check key, as
-    [the sign-off table decision](../../internal/decisions/verification.md#the-sign-off-table)
+    [the sign-off table decision](../../internal/decisions/signoff.md#the-sign-off-table)
     specifies, in words, rather than every rule ("Magic's full DRC deck: no
     violations"), with detail only where there is more to say than that it
     passed, and a line for each hazard that nothing checked, with the reason
@@ -2695,8 +2693,8 @@ matched groups.
       could be something that a block author wants to know about. Showing them
       as unsupported could be helpful". No line of the chip's, and the
       Unsupported lines counted after a semicolon, were proposed with commit
-      78b1e0862, for the user to confirm (decisions/verification.md, "A line of
-      the sign-off table is rated OK, Not OK, Unchecked or Unsupported, ...").
+      78b1e0862, for the user to confirm (decisions/signoff.md, "A line of the
+      sign-off table is rated OK, Not OK, Unchecked or Unsupported, ...").
     - **The result comes before what checked it**, "Check | Result | What
       checked it", as it matters more.
     - **A package with more than one table puts each in `signoff/`**, by the
@@ -2713,9 +2711,9 @@ matched groups.
     author's geometry can be the cause, as authored routing is "not a complete
     DRC engine" (lowering.md), and an antenna is the wiring's. LVS takes no
     entries: a mismatch is Ledare's error whatever drew the layout, which
-    `finish` or a check before LVS should catch (verification.md, "A generated
-    layout that fails LVS fails the build"). *Rejected:* no entries for DRC, as
-    a framework bug (a block whose own geometry breaks a rule couldn't be worked
+    `finish` or a check before LVS should catch (signoff.md, "A generated layout
+    that fails LVS fails the build"). *Rejected:* no entries for DRC, as a
+    framework bug (a block whose own geometry breaks a rule couldn't be worked
     on in main); entries for LVS (its post-layout results would be of a circuit
     that doesn't exist) ([Exceptions and opt-outs](#exceptions-and-opt-outs)).
 

@@ -12,7 +12,7 @@ eda.py's ToolError, which the module's dependency on eda.py lets
 signoff/programs.py raise again. The program reads the caller's PDK's
 descriptor, as it holds it, not the stock one of its name. A module of its own, which loads LVS's report alone and
 none of the other checks' code, so that a change to another check's report
-or code reruns no LVS (decisions/verification.md, "A report is in a file
+or code reruns no LVS (decisions/signoff.md, "A report is in a file
 that only its readers load"), nor the schematic, the netlister or the
 extraction with parasitics, which verified.py runs after it
 (`extract_verified`).

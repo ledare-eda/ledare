@@ -484,12 +484,12 @@ Carlo are dealt by unit, as today.
 **The matching check doesn't change.** It measures a group of capacitors from
 the drawn cell, recognising each top plate over its bottom plate by the PDK's
 layout of it, and never asks the code what it drew
-([decisions/verification.md](../../internal/decisions/verification.md), "A group
-of resistors or of capacitors is measured by the same rules, ..."). So the
-precise group's rules, the common centroid, the dispersion, the dummies, the
-compactness and the same wiring, and the symmetry test's coupling per unit, read
-a unit row's plates as they read the Python's. What changes is what they find,
-which [the proof](#the-proof-a-stacked-cdac) holds to today's.
+([decisions/signoff.md](../../internal/decisions/signoff.md), "A group of
+resistors or of capacitors is measured by the same rules, ..."). So the precise
+group's rules, the common centroid, the dispersion, the dummies, the compactness
+and the same wiring, and the symmetry test's coupling per unit, read a unit
+row's plates as they read the Python's. What changes is what they find, which
+[the proof](#the-proof-a-stacked-cdac) holds to today's.
 
 **The lowering: no change is planned, and two things aren't known.** One channel
 draws clean in the probe. Not known:

@@ -1260,7 +1260,7 @@ and 0.24 of the 500 µA where the models are valid, and 199.4 µA per µm on
 gf180mcuD (sf, passives lh, 125 °C, 3.63 V), 0.20 of HRES.11's 1 mA. Neither
 check holds a peak: the tests report it unchecked, as neither PDK's source says
 whether its figure is an average, an RMS or a peak
-(`docs/internal/decisions/verification.md`, "A block's resistors are held to the
+(`docs/internal/decisions/signoff.md`, "A block's resistors are held to the
 PDK's current figure per µm of their width ...").
 
 ### The bottom rails on one line

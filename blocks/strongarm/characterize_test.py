@@ -12,7 +12,7 @@ from ledare.circuit import circuit_pb2, external_spice
 from ledare.layout import extracted, parasitics
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block
-from ledare.signoff import verification_pb2
+from ledare.signoff import reports_pb2
 
 _PDK = pdk_lib.load("gf180mcuD")
 
@@ -87,7 +87,7 @@ class DiagnosticTest(unittest.TestCase):
                 extracted.block(
                     original,
                     spice,
-                    verification_pb2.LvsReport(
+                    reports_pb2.LvsReport(
                         cell=original.name,
                         netlists_match=True,
                         properties_match=True,

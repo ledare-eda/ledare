@@ -199,29 +199,29 @@ or a variant of it at the sizes that it needs and with the requirements of its
 use (`ledare_variant`), as a child, and its `name_<pdk>_children` test fails for
 another block's module at parameters that no child has (schematics.md, "A parent
 names its children's targets, ..."), as its matching test does for a cell of
-another block's code that no test of its own checks (verification.md, "A cell
-placed that another block's code made ..."). So every cell placed is one whose
-own spec, layout and checks pass at those parameters, before and after layout,
-and its spec holds it to the use's conditions and limits: the buffer's second
-stage, three times the inverter, is drawn by no test of the inverter's, and
-fails the inverter's energy budget, which is for 10 fF, where it drives 100 fF.
-A module made by the parent's own code (an array's unit cell) is the parent's,
-which its tests check; sweeps, searches, scratch code and tests that draw a
-block at other sizes to check its layout generator aren't uses, and a sweep's
-winner becomes a target. It is a guideline: a package could bypass `children`
-with a plain `py_library`, which isn't the intended use. The parent judges
-whether a target's requirements cover its use, and says why in a comment beside
-its `children`, with what settles it: the use and its conditions are the
-parent's, and the comment stands where a reviewer reads the choice of target.
-The buffer's first stage drives 15.8 fF on gf180mcuD, against the inverter's 10
-fF, and is the inverter's own target, as at that load it meets the inverter's
-energy budget too, and the inverter's delay rule applied there, a quarter over
-what the stage takes, as the inverter's limit is at 10 fF; its second stage is
-`inverter_x3`, with the buffer's load and limits of its own there. Of what a use
-requires, the children test checks one thing itself: that each child's lifetime
-is no cooler than the parent's, and covers its supplies where it joins them
-(specs.md, "A child's use runs no cooler than its parent's, ..."), as a die has
-one temperature. *Rejected:* a qualified grid of a block's parameters, as for a
+another block's code that no test of its own checks (signoff.md, "A cell placed
+that another block's code made ..."). So every cell placed is one whose own
+spec, layout and checks pass at those parameters, before and after layout, and
+its spec holds it to the use's conditions and limits: the buffer's second stage,
+three times the inverter, is drawn by no test of the inverter's, and fails the
+inverter's energy budget, which is for 10 fF, where it drives 100 fF. A module
+made by the parent's own code (an array's unit cell) is the parent's, which its
+tests check; sweeps, searches, scratch code and tests that draw a block at other
+sizes to check its layout generator aren't uses, and a sweep's winner becomes a
+target. It is a guideline: a package could bypass `children` with a plain
+`py_library`, which isn't the intended use. The parent judges whether a target's
+requirements cover its use, and says why in a comment beside its `children`,
+with what settles it: the use and its conditions are the parent's, and the
+comment stands where a reviewer reads the choice of target. The buffer's first
+stage drives 15.8 fF on gf180mcuD, against the inverter's 10 fF, and is the
+inverter's own target, as at that load it meets the inverter's energy budget
+too, and the inverter's delay rule applied there, a quarter over what the stage
+takes, as the inverter's limit is at 10 fF; its second stage is `inverter_x3`,
+with the buffer's load and limits of its own there. Of what a use requires, the
+children test checks one thing itself: that each child's lifetime is no cooler
+than the parent's, and covers its supplies where it joins them (specs.md, "A
+child's use runs no cooler than its parent's, ..."), as a die has one
+temperature. *Rejected:* a qualified grid of a block's parameters, as for a
 pcell (most points sizes that nobody uses, at a whole suite each, and nothing
 between the points checked); composition with unqualified child parameters, as
 it was (no test of the child draws the cell placed, and the parent's spec checks
@@ -272,7 +272,7 @@ of `//blocks:users` (`//blocks/...`, `//framework_tests/private/...` and
 `//scratch/...`), and `framework_tests/private`'s are private, so the build
 refuses a dependency the other way. An unfinished target's `name_library`, which
 no other block can use, is visible here too, as these tests rely on none of a
-block's results (verification.md, "A block that lists what a foundry or its use
+block's results (signoff.md, "A block that lists what a foundry or its use
 rejects is unfinished, ..."). So the blocks stay examples of production blocks,
 and Ledare's tests stay independent of them. A change to a block's diagram, or
 to Ledare, can then fail a framework test that pins what the diagram means,
@@ -509,7 +509,7 @@ states, as every check of a block's is (the spec checks' pools,
 `spec_simulations`, and reports, `spec_report`, the layout's rule,
 `block_layout`, the symmetry test's pool, `symmetry_simulations`, and the rules
 that write the tests' arguments, the matching test's through an aspect too;
-verification.md, "A block's layout, LVS and extraction are rules that read its
+signoff.md, "A block's layout, LVS and extraction are rules that read its
 LedareBlockInfo, ..." and "The symmetry and matching tests' simulations and
 arguments are rules ..."), rather than a macro that formats arguments from its
 own, and a variant's `name` returns the same provider with its own files, so
@@ -956,7 +956,7 @@ spec follows the parent's alone, for its children's devices too (decided by the
 user: proposals/done/estimates.md, decisions 5 and 6).**
 `declined_estimates = {"<estimate>": "why"}` and `estimate_overrides`,
 `{"<pdk>": {"<estimate>": {"value": 2.5, "why": "..."}}}`, on `ledare_block` and
-`ledare_variant`, are no check's listings (verification.md, "A check's accepted
+`ledare_variant`, are no check's listings (signoff.md, "A check's accepted
 shortfalls and opt-outs live in the target's exceptions file; ..."), so that a
 writer may "make the call about how conservative they want to be", as the user
 asked. Each works as `unchecked` in the exceptions file does, a name and a
@@ -1341,8 +1341,8 @@ parameter file per PDK, a `ledare_variant`'s values (`"single_cuts": [...]`,
 which replace the block's, `[]` none), a sweep's variant (sweeps.md, "Things to
 know"), and the redundant cuts' check holds each to its own. A sweep's size that
 leaves a new single cut so fails the check, naming the via, until the variant
-states it: the user's strict default working (verification.md, "The redundant
-cuts hold every connection to two cuts ..."). *Rejected:* a table by PDK in the
+states it: the user's strict default working (signoff.md, "The redundant cuts
+hold every connection to two cuts ..."). *Rejected:* a table by PDK in the
 layout's code, as commit 725557e22 first had (above); a table by the variant's
 name (the layout doesn't know it, and a sweep's variants have none that a block
 could list); derived in the layout's code from the sizes (a rule per block of
@@ -1682,7 +1682,7 @@ gates; since the first via1s on the matched rows' metal enclose their cuts by
 jog's vias below the latch's outputs' vias by line instead, C's and E's pads no
 longer face, and the columns stood 0.56 um from it, against the tail's column,
 over the pair's gates: 9.33 % of each member's gate area under the clock's m3,
-past the matching test's 1 % of no unrelated conductors (verification.md).
+past the matching test's 1 % of no unrelated conductors (signoff.md).
 `spacing(["clk"], ["tail"], times = 3, when = gf180)` in its diagram stands them
 at 1.12 um again, over the drains, where both crossings pass their matching
 tests. *Rejected:* the columns over the gates (the matching test fails, and
@@ -1713,8 +1713,8 @@ enclosure without the statement too, in a cell 60 nm shorter, 322.9 rather than
 323.8 µm², but the relaxed line width falls Not OK there: 4 lines with room left
 at the least width, whose net's mirror image has no drawn line to widen alike;
 so the statement stays, for the guideline. *Rejected:* the rating left Not OK,
-which verification.md allows, as both findings carry their recorded blocker (the
-user preferred the guideline); dropping the outputs' `m2` end pads (it loses the
+which signoff.md allows, as both findings carry their recorded blocker (the user
+preferred the guideline); dropping the outputs' `m2` end pads (it loses the
 pads); two cuts at those vias (against the outputs' stated single cuts); a
 statement on the crossing's middle tracks alone (a `width` sizes a net's metal
 on a layer, and no statement sizes one track); the statement on the three
@@ -2185,8 +2185,8 @@ StrongARM changes M0; double tail changes M11 and its length-inheriting dummy
 MD11. The minimum-length guideline no longer applies to those devices, so their
 obsolete listings are removed. This does not quantify an aging margin: the check
 screens only devices exactly at the class minimum, and is not a lifetime model
-(verification.md, "The hot carrier check"). Remaining physical caps and listings
-stay fixed. *Rejected:* raising the tail-device caps to fit the longer clock;
+(signoff.md, "The hot carrier check"). Remaining physical caps and listings stay
+fixed. *Rejected:* raising the tail-device caps to fit the longer clock;
 decoupling MD11's length from its switch; claiming that 10 nm beyond minimum
 proves reliability.
 
@@ -3071,10 +3071,10 @@ in the top tap alone (`contact_rows`, which holds LU.7 but not LU.8).
 rows, its rail at its least, for GF180MCU's LU.7 (decided by the user,
 2026-10-30).** LU.7 asks that a region's tap contacts be more than 3 % of the
 area of the channels in it, a guideline that the sign-off check holds in each
-n-well (verification.md, "The tap contacts are held per region, ..."). M7's well
-held its 144 µm² of channel with the taps above and below its two rows, 80
-contacts, 2.69 %, 0.90 of the figure, the only region of any block that fell
-short (proposals/done/signoff.md, step 8b's probe). A well tap between the rows
+n-well (signoff.md, "The tap contacts are held per region, ..."). M7's well held
+its 144 µm² of channel with the taps above and below its two rows, 80 contacts,
+2.69 %, 0.90 of the figure, the only region of any block that fell short
+(proposals/done/signoff.md, step 8b's probe). A well tap between the rows
 (`well_mid`), its rail landing on `vdd`'s strap Q, gives it 120 contacts, 4.03
 %, 1.34 of it; the worst region is then the core's well, 3.26 %, as before, and
 M7's furthest point is nearer its taps (the tap distance's worst is M5's 9.19
@@ -3096,7 +3096,7 @@ tall as the others (0.52 µm taller for a rail that carries nothing).
 **The Miller OTA's input pair is 0.56 µm long on gf180mcuD, twice the least, as
 GF180MCU's MP.9 asks of a matched group from moderate up, its width kept
 (decided by the user, 2026-10-30).** The matching test holds MP.9 as its
-"non-minimum size" (verification.md, "A matched group from moderate up asks for
+"non-minimum size" (signoff.md, "A matched group from moderate up asks for
 non-minimum sizes, ..."), which the pair, 0.5 µm long, 1.79 times GF180MCU's
 0.28 µm, fell short of; the mirror, 1 µm, meets it, and the bias mirror is
 minimal, which doesn't ask for it. At 0.56 µm every expectation of the spec
@@ -3120,7 +3120,7 @@ M7 in the second stage's own well, which `stage_gap` keeps from the core's so
 that the input pair's well-edge sums match ("The Miller OTA's layout is its
 stick diagram, ..."), were the occasion for asking, not the reason: the user
 asked whether the intent was wrong rather than the layout. The same well is one
-connected n-well (verification.md, "Every matched group asks for the same well,
+connected n-well (signoff.md, "Every matched group asks for the same well,
 ..."). The intents are the circuit's, so sky130A, whose M7 stands in the core's
 well, asks the same. *Rejected:* the three at minimal, with the layout's wells
 joined by a band of n-well across the gap, made taller, or the gap closed, or
@@ -3321,16 +3321,16 @@ sides of the axis, up to about 280 µA where it lands on the tail's supply rail
 and the upper sinks', which need two cuts at each level at 0.18 mA a cut; the
 width's arrays hold two from 0.90 µm. The width is the block's to state, with
 its arithmetic in the parameter file, and the electromigration test checks it
-(verification.md, "A layout's wires and cuts are held to the PDK's
-electromigration limits ..."): at worst a strap joined at one end carries 0.622
-mA per µm on average over the spec's slewing, and a landing's `via1` 0.165 mA a
-cut, 0.93 and 0.92 of their limits at 125 °C, at ff and 1.1 of the supply, the
-most of every MOSFET corner, passive corner and supply of its use. The width
-sizes the tracks that collect the mirror's sources and the lower sink row's too,
-which a statement on nets can't leave narrower. *Rejected:* 0.84 µm, the strap's
-own need (each via where the supplies meet one cut at each level, up to 1.6
-times the limit); 0.42 µm, for the current split evenly between the two straps
-(a parent needn't join both); the least width, 0.28 µm, as the rows engine drew
+(signoff.md, "A layout's wires and cuts are held to the PDK's electromigration
+limits ..."): at worst a strap joined at one end carries 0.622 mA per µm on
+average over the spec's slewing, and a landing's `via1` 0.165 mA a cut, 0.93 and
+0.92 of their limits at 125 °C, at ff and 1.1 of the supply, the most of every
+MOSFET corner, passive corner and supply of its use. The width sizes the tracks
+that collect the mirror's sources and the lower sink row's too, which a
+statement on nets can't leave narrower. *Rejected:* 0.84 µm, the strap's own
+need (each via where the supplies meet one cut at each level, up to 1.6 times
+the limit); 0.42 µm, for the current split evenly between the two straps (a
+parent needn't join both); the least width, 0.28 µm, as the rows engine drew
 them (2.0 mA per µm in one strap; a design error, which the electromigration
 test now fails); taller rails (`rail_widths`), which leave a landing one cut at
 each level where the strap's width allows one.
@@ -3456,39 +3456,38 @@ selected ratio is eight, with 50 µA reference current; shorter bias devices
 reduce the loop's capacitance. Each load is three parallel 4.9 µm poly strips,
 about 2.01 kΩ by the descriptor, so that one load carries the whole tail, as the
 input pair steers it, within SKY130's 500 µA per µm of `res_high_po`
-(verification.md, "The resistor current check"); the strips' width is the
-class's fixed 0.35 µm, so only their number widens a load. The paired Magic/PDK
-update led to shorter loads and a 56/0.16 µm input pair to recover bandwidth
-without retaining the least-length hot-carrier shortfall; the README records
-that qualification. The former 5.38 µm loads matched the 2.19 kΩ of one 1.4 µm
-strip or two of 3.4 µm. Parallel strips also reduce modeled body/contact
-mismatch: the single 1.4 µm strip's hot-corner offset exceeded 15 mV. The
-model's `mult` scales mismatch; SPICE `m` scales conductance. The block's README
-gives the figures of each. Bias-node voltages are checked at balanced DC and
-throughout recovery, since an ideal reference source hides impossible
-compliance. Current and area exploration ceilings are 507 µA, 500 µA until the
-stress on the mobility (below), and 1000 µm², explicitly provisional rather than
-allocated ADC budgets. The width is limited by the capacitor-array column. The
-block's README records the verification and the passive-model and
-ADC-integration limits. *Rejected:* widening the input pair and plain mirror
-until the tail behaves (adds capacitance and loses recovery/bandwidth);
-accepting a schematic-only pass (extracted capacitance invalidated the first
-candidates); reducing the load or gain, or bypassing the recovery requirement
-instead of using its shared clock-derived deadline; widening the input pair
-alone to fix resistor-dominated offset at the cost of speed; calling a
-load-length sensitivity sweep a foundry resistor-process-corner validation; two
-strips a load with their 1.16 of the current figure listed in `known_violations`
-(a load over the figure wherever the tail is steered through it, for the 1.98 µm
-of height that a third strip costs).
+(signoff.md, "The resistor current check"); the strips' width is the class's
+fixed 0.35 µm, so only their number widens a load. The paired Magic/PDK update
+led to shorter loads and a 56/0.16 µm input pair to recover bandwidth without
+retaining the least-length hot-carrier shortfall; the README records that
+qualification. The former 5.38 µm loads matched the 2.19 kΩ of one 1.4 µm strip
+or two of 3.4 µm. Parallel strips also reduce modeled body/contact mismatch: the
+single 1.4 µm strip's hot-corner offset exceeded 15 mV. The model's `mult`
+scales mismatch; SPICE `m` scales conductance. The block's README gives the
+figures of each. Bias-node voltages are checked at balanced DC and throughout
+recovery, since an ideal reference source hides impossible compliance. Current
+and area exploration ceilings are 507 µA, 500 µA until the stress on the
+mobility (below), and 1000 µm², explicitly provisional rather than allocated ADC
+budgets. The width is limited by the capacitor-array column. The block's README
+records the verification and the passive-model and ADC-integration limits.
+*Rejected:* widening the input pair and plain mirror until the tail behaves
+(adds capacitance and loses recovery/bandwidth); accepting a schematic-only pass
+(extracted capacitance invalidated the first candidates); reducing the load or
+gain, or bypassing the recovery requirement instead of using its shared
+clock-derived deadline; widening the input pair alone to fix resistor-dominated
+offset at the cost of speed; calling a load-length sensitivity sweep a foundry
+resistor-process-corner validation; two strips a load with their 1.16 of the
+current figure listed in `known_violations` (a load over the figure wherever the
+tail is steered through it, for the 1.98 µm of height that a third strip costs).
 
 **The resistor-load preamplifier lists its loads for SKY130's preferred 100 µA
 per µm of `res_high_po`, a guideline, at 3.9 of it (decided by the user,
 proposals/done/signoff.md, decision 17).** Steered, a load carries the whole
 tail, 386 µA per µm of its three strips, 0.77 of the 500 µA that the models hold
 and 3.86 of the 100 µA that SKY130 prefers, which the guideline's check holds
-(verification.md, "The current that a PDK prefers in a resistor is a hazard of
-its own, ..."). The earlier comparison used twelve strips of 23.18 µm a load to
-keep the former loads' 2.19 kΩ at 96 µA per µm. The layout draws three, and that
+(signoff.md, "The current that a PDK prefers in a resistor is a hazard of its
+own, ..."). The earlier comparison used twelve strips of 23.18 µm a load to keep
+the former loads' 2.19 kΩ at 96 µA per µm. The layout draws three, and that
 probe measured the schematic's bandwidth with them at 786 MHz, where it is 980
 with three; their capacitance, which would cause it, would take the bandwidth
 after layout, as layout took the three strips' 980 to 779 MHz, to about 625 MHz,
@@ -3931,7 +3930,7 @@ the contacts as a gap in Ledare (the block states the length).
 proposals/done/signoff.md, decision 16; area, 2026-11-02).** With 5 µm units the
 chains carried 345 and 258 µA per µm at the use's highest supply and low
 resistances, 3.5 and 2.6 of what SKY130 prefers, a guideline that the
-guideline's check holds (verification.md, "The current that a PDK prefers in a
+guideline's check holds (signoff.md, "The current that a PDK prefers in a
 resistor is a hazard of its own, ..."). At 19 and 14 µm they carry 97.7 and 98.3
 µA per µm, 0.98 of it, at 1.083 of the supply, 90 °C and `ll`, and draw 28.5 and
 28.6 µA where they drew 99.6 and 74.2 µA, every expectation met, the ratio after

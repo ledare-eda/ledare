@@ -584,7 +584,7 @@ fn what_a_limit_holds_is_checked_when_it_is_stated() {
          (`sigma`, scaled or its absolute value), may hold resistors' size \
          (holds=RESISTOR_SIZE), not a mean, a shifted statistic or a plain value, as it says \
          that the limit bounds the spread that the resistors' mismatch gives \
-         (decisions/verification.md, \"A guideline of the PDK's that only a limit of the \
+         (decisions/signoff.md, \"A guideline of the PDK's that only a limit of the \
          block's spec can hold ...\")"
     );
     let mean = statistic(1.0, 0.8, 1.3, "V");

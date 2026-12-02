@@ -47,7 +47,7 @@ from ledare.signoff import (
     placed_rows,
     programs,
     report_pb2,
-    verification_pb2,
+    reports_pb2,
 )
 from ledare.signoff.electromigration.limits import limits_of
 from ledare.signoff.electromigration.testing import (
@@ -581,7 +581,7 @@ class ElectromigrationTest(unittest.TestCase):
             cls: type[Spec[Length, Use]],
             requirements: Use,
             without: str = "",
-        ) -> verification_pb2.ElectromigrationReport:
+        ) -> reports_pb2.ElectromigrationReport:
             instance = cls(drawn.schematic, pdk, p, requirements=requirements)
             pooled = sweep.Pool(
                 Path(tempfile.mkdtemp()),
@@ -645,7 +645,7 @@ class ElectromigrationTest(unittest.TestCase):
             "the shortfalls of lvs's report couldn't be counted: ValueError: "
             "--check=lvs: not one of",
         ):
-            sweep.shortfalls("lvs", verification_pb2.ElectromigrationReport(), {})
+            sweep.shortfalls("lvs", reports_pb2.ElectromigrationReport(), {})
 
     def test_a_count_stopped_by_a_signal_names_it(self) -> None:
         """A count whose program a signal stopped, or that exited saying
@@ -666,7 +666,7 @@ class ElectromigrationTest(unittest.TestCase):
         """A count whose temporary directory's name isn't UTF-8, as the
         system's may be, counts as any other, as the sweep's Python counted
         it in process."""
-        report = verification_pb2.MatchingReport(cell="pair")
+        report = reports_pb2.MatchingReport(cell="pair")
         group = report.groups.add(name="M1/M2")
         group.rules.add(rule="dummies", passed=False)
         root = os.fsencode(os.environ.get("TEST_TMPDIR", tempfile.gettempdir()))
@@ -695,7 +695,7 @@ class ElectromigrationTest(unittest.TestCase):
         """A count's program that wrote bytes of no UTF-8 before a signal
         stopped it, that isn't there, or that exited 0 and wrote no counts,
         is a SweepError that says so, its words as UTF-8 can show them."""
-        report = verification_pb2.MatchingReport(cell="pair")
+        report = reports_pb2.MatchingReport(cell="pair")
         directory = Path(os.environ.get("TEST_TMPDIR", tempfile.gettempdir()))
         crashed = directory / "crashed.sh"
         crashed.write_text("#!/bin/sh\nprintf 'a\\377b' >&2\nkill -TERM $$\n")
@@ -2050,7 +2050,7 @@ class TableTest(unittest.TestCase):
         report.variants[0].drc.violations = 2
         # Two nets' layers over their limits, one of them by two wires.
         report.variants[0].electromigration.CopyFrom(
-            verification_pb2.ElectromigrationReport(
+            reports_pb2.ElectromigrationReport(
                 nets=[
                     {
                         "net": "vdd",
@@ -2064,7 +2064,7 @@ class TableTest(unittest.TestCase):
             )
         )
         report.variants[1].electromigration.CopyFrom(
-            verification_pb2.ElectromigrationReport(
+            reports_pb2.ElectromigrationReport(
                 nets=[{"net": "vdd", "layers": [{"layer": "m1"}]}]
             )
         )
@@ -2225,7 +2225,7 @@ class TableTest(unittest.TestCase):
         """`ok` if the groups fall short of no rule; `-` if no group's rules
         are measured."""
 
-        def column(matching: verification_pb2.MatchingReport) -> str:
+        def column(matching: reports_pb2.MatchingReport) -> str:
             variant = sweep_pb2.VariantReport(name="v", matching=matching)
             variant.drc.violations = 0
             report = sweep_pb2.SweepReport(variants=[variant])
@@ -2233,14 +2233,10 @@ class TableTest(unittest.TestCase):
 
         ok = {"name": "M1/M2", "rules": [{"rule": "distance", "passed": True}]}
         unchecked = {"name": "C1/C2", "unchecked": "capacitors"}
-        self.assertEqual(column(verification_pb2.MatchingReport(groups=[ok])), "ok")
-        self.assertEqual(
-            column(verification_pb2.MatchingReport(groups=[unchecked])), "-"
-        )
-        self.assertEqual(column(verification_pb2.MatchingReport()), "-")
-        self.assertEqual(
-            column(verification_pb2.MatchingReport(error="fingers")), "error"
-        )
+        self.assertEqual(column(reports_pb2.MatchingReport(groups=[ok])), "ok")
+        self.assertEqual(column(reports_pb2.MatchingReport(groups=[unchecked])), "-")
+        self.assertEqual(column(reports_pb2.MatchingReport()), "-")
+        self.assertEqual(column(reports_pb2.MatchingReport(error="fingers")), "error")
 
     def test_electromigration_column(self) -> None:
         """`em` counts the nets' layers with a wire or a cut over its limit,
@@ -2248,7 +2244,7 @@ class TableTest(unittest.TestCase):
         `-` if nothing was measured; `error` if the check couldn't
         measure."""
 
-        def column(report: verification_pb2.ElectromigrationReport) -> str:
+        def column(report: reports_pb2.ElectromigrationReport) -> str:
             variant = sweep_pb2.VariantReport(name="v", electromigration=report)
             variant.drc.violations = 0
             return (
@@ -2258,7 +2254,7 @@ class TableTest(unittest.TestCase):
             )
 
         over = {"ratio": 1.5}
-        short = verification_pb2.ElectromigrationReport(
+        short = reports_pb2.ElectromigrationReport(
             nets=[
                 {"net": "vdd", "layers": [{"layer": "m1", "over": [over, over]}]},
                 {
@@ -2273,15 +2269,15 @@ class TableTest(unittest.TestCase):
         )
         self.assertEqual(column(short), "3")
         self.assertEqual(
-            column(verification_pb2.ElectromigrationReport(nets=[{"net": "vdd"}])),
+            column(reports_pb2.ElectromigrationReport(nets=[{"net": "vdd"}])),
             "ok",
         )
         self.assertEqual(
-            column(verification_pb2.ElectromigrationReport(unchecked="no DC state")),
+            column(reports_pb2.ElectromigrationReport(unchecked="no DC state")),
             "-",
         )
         self.assertEqual(
-            column(verification_pb2.ElectromigrationReport(error="no lifetime")),
+            column(reports_pb2.ElectromigrationReport(error="no lifetime")),
             "error",
         )
         # Without a layout, nothing.
@@ -2337,7 +2333,7 @@ class TableTest(unittest.TestCase):
                 voltages=voltages_report_pb2.VoltagesReport(
                     estimated=[gate_body, gate_body]
                 ),
-                matching=verification_pb2.MatchingReport(estimated=[idle]),
+                matching=reports_pb2.MatchingReport(estimated=[idle]),
                 hot_carriers=hot_carriers_report_pb2.HotCarriersReport(
                     estimated=[high_v_ds]
                 ),
@@ -2764,7 +2760,7 @@ class TableTest(unittest.TestCase):
             symmetric: bool = False,
             mismatches: int = 0,
         ) -> str:
-            report = verification_pb2.SymmetryReport(
+            report = reports_pb2.SymmetryReport(
                 symmetric=symmetric,
                 mismatches=[{"quantity": "q"}] * mismatches,
                 groups=groups,

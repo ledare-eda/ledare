@@ -285,7 +285,7 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         ":processes",
-        "//ledare/signoff:verification_py_pb2",
+        "//ledare/signoff:reports_py_pb2",
     ],
 )
 

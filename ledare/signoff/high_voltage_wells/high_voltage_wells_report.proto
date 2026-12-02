@@ -5,7 +5,7 @@
 // (ledare/signoff/high_voltage_wells/high_voltage_wells.py): each well's net's
 // voltage at the supply that the PDK's rule states, against the rule, and
 // whether the drawn marker covers its wells. In a file of its own, as each check's
-// readers load only theirs (decisions/verification.md, "A report is in a
+// readers load only theirs (decisions/signoff.md, "A report is in a
 // file that only its readers load").
 
 syntax = "proto3";

@@ -3,7 +3,7 @@
 
 // The matching check's report of a block's layout, which its action,
 // `<block>_<pdk>_matching_report`, writes and its test reads, in a file of
-// its own (decisions/verification.md, "A report is in a file that only its
+// its own (decisions/signoff.md, "A report is in a file that only its
 // readers load").
 
 syntax = "proto3";
@@ -98,7 +98,7 @@ message MatchingGroup {
   // the cell by its instance's path and ":", "X1:M1", "X1/X3:M1", as
   // `VoltageFinding.device` names one. So that the table places the group's
   // findings on the layout by its members, which nobody reads out of
-  // `name` (decisions/verification.md, "A layout's matched groups are
+  // `name` (decisions/signoff.md, "A layout's matched groups are
   // measured by a check per block and PDK, ..."). Every group has them,
   // one that isn't checked too.
   repeated string members = 10;

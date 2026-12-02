@@ -224,7 +224,7 @@ py_test(
 # `layout_view`, `bench_scenes`, `signoff_view`, and every check report) must
 # contain no judge, and each exempt program is verified to contain one and to
 # be reached by `actions` so the exemption cannot go stale
-# (decisions/verification.md, "No action's program contains a test's judging
+# (decisions/signoff.md, "No action's program contains a test's judging
 # code"). `signoff_view` is in `actions` and NOT in `exempt`, holding the
 # renderer to link no judging library of its own while its `signoff_data`
 # input stays exempt.

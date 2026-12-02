@@ -173,7 +173,7 @@ class SingleCuts:
     the second cut: the lowering and the rows don't make room for a second
     cut on them, and the redundant cuts' check takes their single cuts as
     shortfalls that the block accepts, which the sign-off table names with
-    `why` (decisions/verification.md, "The redundant cuts hold every
+    `why` (decisions/signoff.md, "The redundant cuts hold every
     connection to two cuts ..."). With `at`, the routing's vias of the nets
     that keep one cut, by name: the lowering makes room for a second cut at
     every other via of the nets, the rows' heads on them hold two, and the
@@ -372,7 +372,7 @@ class NoMatchedEnclosures:
     its spec or its picture forbids what the figure costs: the rows and the
     resistors draw those devices' cuts as any other device's, and the
     matched cuts' check takes their shortfalls as the block's stated answer,
-    which the sign-off table names with `why` (decisions/verification.md,
+    which the sign-off table names with `why` (decisions/signoff.md,
     "The matched cuts hold each matched device's contacts ..."). Empty
     `devices`, every matched device of the block. Not one of G13's
     minima (`LeastEnclosures` keeps G13's relaxed enclosures off a net)."""
@@ -608,7 +608,7 @@ def single_cuts(
     reason, which the sign-off table names: the routing lowering and the
     rows' gate heads don't make room for a second cut on them, and the
     redundant cuts' check takes their single cuts as the block's stated
-    answer (decisions/verification.md, "The redundant cuts hold every
+    answer (decisions/signoff.md, "The redundant cuts hold every
     connection to two cuts ..."). With `at` (a via, or vias), only the
     routing's vias that it names keep one cut, by the names of the routing
     objects, a diagram's as docs/stick_format.md, "Names", gives them: the

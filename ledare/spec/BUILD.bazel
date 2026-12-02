@@ -652,7 +652,7 @@ descriptor_set(
 # report written in protobuf's text format as Python's protobuf writes it,
 # on spec_report.proto's messages and their descriptors, a crate of its
 # own, as block code, which links :expectations_rust through spec.py, may
-# not carry the report's types (decisions/verification.md, "A report is in
+# not carry the report's types (decisions/signoff.md, "A report is in
 # a file that only its readers load"). It reads Python's `repr` of a
 # float and its "g" from the crate of Python's formats, the layout's
 # `python_format`.
@@ -935,7 +935,7 @@ no_dependency_test(
         "//ledare/layout:places",
         "//ledare/spec/dut",
     ],
-    why = "Readers of extracted netlist marks may not depend on eda.py, the tools' error, so that an edit of how DRC, LVS or extraction runs reruns no spec check's block under test (decisions/verification.md, \"An extracted netlist's marks live apart from the EDA tool runners\")",
+    why = "Readers of extracted netlist marks may not depend on eda.py, the tools' error, so that an edit of how DRC, LVS or extraction runs reruns no spec check's block under test (decisions/signoff.md, \"An extracted netlist's marks live apart from the EDA tool runners\")",
 )
 
 no_dependency_test(
@@ -964,7 +964,7 @@ no_dependency_test(
         "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/drawers:script_drawer",
     ],
-    why = "Block code's libraries (//ledare/spec, and the layout's drawers, //ledare/layout/drawers:diagram_drawer and //ledare/layout/drawers:script_drawer, which draw a block in a tool's or a test's process and take stick/'s and procedural/'s steps with them) may not depend on :spec_report_py_pb2, nor on :reports_extension, which links :spec_report_rust_proto, so that a field of a spec check's report reruns no layout and no check of one; they write what measurement.proto holds (decisions/verification.md, \"A report is in a file that only its readers load\")",
+    why = "Block code's libraries (//ledare/spec, and the layout's drawers, //ledare/layout/drawers:diagram_drawer and //ledare/layout/drawers:script_drawer, which draw a block in a tool's or a test's process and take stick/'s and procedural/'s steps with them) may not depend on :spec_report_py_pb2, nor on :reports_extension, which links :spec_report_rust_proto, so that a field of a spec check's report reruns no layout and no check of one; they write what measurement.proto holds (decisions/signoff.md, \"A report is in a file that only its readers load\")",
 )
 
 no_dependency_test(

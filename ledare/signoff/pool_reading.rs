@@ -7,7 +7,7 @@
 //! target's opt-out, the electromigration check's, which each of the others
 //! follows (`OPT_OUT`, `opt_out_problem`), and the verdict where the opt-out
 //! or the block's want of what the check holds decides it
-//! (`opt_out_verdict`). A judge's crate (decisions/verification.md, "No
+//! (`opt_out_verdict`). A judge's crate (decisions/signoff.md, "No
 //! action's program contains a test's judging code"), which the tests'
 //! program and the sign-off table link; its binding went with
 //! pool_reading.py, which gave it (16i-15j).

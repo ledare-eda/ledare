@@ -7,7 +7,7 @@
 //! target's opt-out (`judge`, through `pool_reading`), what kept the check
 //! from measuring, and each resistor over its figure against what the target
 //! lists (`known_problems`); and the report for people (`summary`). A judge's
-//! crate (decisions/verification.md, "No action's program contains a test's
+//! crate (decisions/signoff.md, "No action's program contains a test's
 //! judging code"), which the tests' program and the sign-off table link;
 //! its binding went with resistor_currents_reading.py, which gave it
 //! (16i-15j).

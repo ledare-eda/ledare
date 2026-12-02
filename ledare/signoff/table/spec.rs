@@ -11,7 +11,7 @@
 //! the PDK's voltage figures cap, each mismatch of Ledare's choosing with
 //! its tests (`_chosen`) and what the block declines or scales of Ledare's
 //! estimates of a finger's stress (`_stressed`), with the block's reasons
-//! (decisions/verification.md, "The spec's line names what its results rest
+//! (decisions/signoff.md, "The spec's line names what its results rest
 //! on that the PDK doesn't publish, ...").
 //!
 //! The spec's own words are the crate `reading`'s, which spec/reading.py

@@ -375,8 +375,8 @@ checked (the current mirror's five); the rest stay sweep points.
      `name` and what is chosen when BUILD files load: the names, the tests'
      sizes and PDK, and a known post-layout failure. The tools run with the
      arguments of before, and every GDS, netlist, extraction and report is as
-     before (decisions/verification.md, "A block's layout, LVS and extraction
-     are rules that read its LedareBlockInfo, ...").
+     before (decisions/signoff.md, "A block's layout, LVS and extraction are
+     rules that read its LedareBlockInfo, ...").
    - 5d, built (commit 93dec1937): the symmetry, matching and golden tests, and
      the sweep. The symmetry test's pool, `name_<pdk>_symmetry_simulations`
      (`symmetry_simulations` in ledare/spec/simulation.bzl), plans the
@@ -390,8 +390,8 @@ checked (the current mirror's five); the rest stay sweep points.
      `<test>_arguments` and `name_sweep_arguments` read the layout generator and
      the built files from the provider, so the size variants of
      `framework_tests` read their blocks' too. The tests get the arguments of
-     before, and every report is as before (decisions/verification.md, "The
-     symmetry and matching tests' simulations and arguments are rules ...", and
+     before, and every report is as before (decisions/signoff.md, "The symmetry
+     and matching tests' simulations and arguments are rules ...", and
      decisions/layout_library.md, "A golden test reads the layout generator and
      the parameters from the block's target"). Step 5 is complete:
      `_block_checks` makes every check of a block, and its sweep, from the
@@ -509,8 +509,8 @@ checked (the current mirror's five); the rest stay sweep points.
    without the tested cells and without whose code the modules are, keep
    reporting, every shortfall the parent's. Every block's matching report is as
    before, and every cell of another block's code that a block places is drawn
-   by its own tests (decisions/verification.md, "A cell placed that another
-   block's code made is one that a test of its own draws, ...", and
+   by its own tests (decisions/signoff.md, "A cell placed that another block's
+   code made is one that a test of its own draws, ...", and
    decisions/layout_library.md, "A block's layout is made in the process that
    needs it, ...", whose reason narrows to sweeps and tests).
 
@@ -616,8 +616,8 @@ use requires of a block is data").
   spec; since commit 4e04a0f00 any block may ("A block may lack a spec; ...").
 - **layout_library.md, "A block's layout is made in the process that needs it,
   not read from its GDS"**: its reason narrows to sweeps and tests.
-- **verification.md, "A placed block's groups are measured in the parent, …"**,
-  and its passages in layout.md and writing_a_block.md: step 9.
+- **signoff.md, "A placed block's groups are measured in the parent, …"**, and
+  its passages in layout.md and writing_a_block.md: step 9.
 - **blocks.md, "All blocks"**, gets the rule and the guideline for `.bzl` files,
   and decisions.md their summary, replacing the deferred "Running an inner
   block's spec at the sizes a parent gives it".

@@ -29,19 +29,19 @@ its schematic dummy MD, and the other blocks' `known_mismatches` say what they
 would cost them ([Step 6 as built](#step-6-as-built)). Their decisions are in
 [decisions/](../../internal/decisions): in schematics.md, "Matched groups say
 which parts must match, and how well, by a level" and the two after it; in
-verification.md, "A cell's transistor fingers are recognised from its shapes",
-"A layout's matched groups are measured by a test per block and PDK, from the
-drawn cell" and the two after it, "The symmetry test compares the members of
-matched groups, by their wiring at the block's operating point" and "The
-symmetry test reads the parasitic rules of `known_mismatches`, and the matching
-test the others"; in specs.md, "A spec names its block's operating point"; in
-rows.md, "A row's dummies are a statement of its declaration"; and in blocks.md,
-"Blocks declare their groups at the levels their targets ask for, and list what
-their layouts fall short of, each with why" and "The mirror bank's dummies are
-the rows'". Step 7, gates clear of columns, isn't built and won't be: the
-keep-out is groups.md's step 10, a group whose columns are clear, which is built
-(commit 13ce59872), so that there is one keep-out, on a group. The rest is a
-proposal; [Steps](#steps) says where the implementation differs from it.
+signoff.md, "A cell's transistor fingers are recognised from its shapes", "A
+layout's matched groups are measured by a test per block and PDK, from the drawn
+cell" and the two after it, "The symmetry test compares the members of matched
+groups, by their wiring at the block's operating point" and "The symmetry test
+reads the parasitic rules of `known_mismatches`, and the matching test the
+others"; in specs.md, "A spec names its block's operating point"; in rows.md, "A
+row's dummies are a statement of its declaration"; and in blocks.md, "Blocks
+declare their groups at the levels their targets ask for, and list what their
+layouts fall short of, each with why" and "The mirror bank's dummies are the
+rows'". Step 7, gates clear of columns, isn't built and won't be: the keep-out
+is groups.md's step 10, a group whose columns are clear, which is built (commit
+13ce59872), so that there is one keep-out, on a group. The rest is a proposal;
+[Steps](#steps) says where the implementation differs from it.
 
 It builds on [layout_coverage.md](../../layout_coverage.md) (commit 608ac3853)
 and on the rows plan of [rows_scaffolding.md](rows_scaffolding.md) (commit
@@ -831,11 +831,11 @@ The measurements point at two options of the plan (after commit d8808d15f's step
   check that compares the layout's devices with the schematic's must know them:
   LVS; the extraction's names check (`names.check`), which reports an extracted
   device that is no schematic device as a naming error, with which the
-  post-layout and symmetry tests fail (decisions/verification.md); and the
-  fingers' recognition (step 2), which takes a channel that matches no device as
-  an error. The layout reports its dummies, each with its nets, as
-  `Layout.drawn` reports each device's fingers, and each of those checks takes a
-  device that matches a reported dummy as one; the symmetry test's terminals
+  post-layout and symmetry tests fail (decisions/signoff.md); and the fingers'
+  recognition (step 2), which takes a channel that matches no device as an
+  error. The layout reports its dummies, each with its nets, as `Layout.drawn`
+  reports each device's fingers, and each of those checks takes a device that
+  matches a reported dummy as one; the symmetry test's terminals
   (`names.matched`) already skip devices that aren't the schematic's. How LVS
   should take them is an open question.
 - **Gates clear of columns**: a row whose gates no `m3` column crosses but its
@@ -966,7 +966,7 @@ are of capacitors and resistors, which aren't compared. The mirrors' step 4 was
 to declare their groups, name their operating points and list the mirror bank's
 bank for the same coupling (see below). With those groups added to their
 circuits by a scratch probe, the symmetry test gave the measurements above on
-both PDKs (decisions/verification.md has the numbers). Of the framework's test
+both PDKs (decisions/signoff.md has the numbers). Of the framework's test
 blocks, `mismatched` lists the same coupling beside its geometric shortfalls,
 and the same drops, which its spec, naming no operating point, leaves unchecked.
 The symmetry test differs from the table in these ways:
@@ -1180,7 +1180,7 @@ records the choice where it is made.
 
 **The numbers of one book.** The levels' names are Hastings's; what each asks
 for is set out above, and its tolerances come from Ledare's measurements, as
-decisions/verification.md's tolerances of the symmetry test do. A book's figures
+decisions/signoff.md's tolerances of the symmetry test do. A book's figures
 depend on its process, and would tie the vocabulary to it.
 
 **`known_asymmetries`' form for shortfalls** (by PDK only, the test tagged
@@ -1248,7 +1248,7 @@ for nothing that a gradient along either reaches.
   names (`Spec.operating_point`), and a Monte Carlo of two units in the symmetry
   test (decisions/specs.md, "A spec names its block's operating point", which
   rejects a bench and inputs named beside the spec in `ledare_block`, and
-  decisions/verification.md, "The symmetry test compares the members of matched
+  decisions/signoff.md, "The symmetry test compares the members of matched
   groups", which rejects a mismatch coefficient per device cell in the PDK
   descriptor, about 7 mV·µm for both PDKs' core NMOS as the probe measured it:
   the spread of a gate voltage depends on the bias as well as the device).
@@ -1266,11 +1266,11 @@ for nothing that a gradient along either reaches.
   exchange among themselves leaves it does: at the block's pin when it is drawn
   alone, where a parent connects the net in the parent (commit e50b94e83
   measured both). Decided with step 5: the pin, which stands in for the parent's
-  connection (decisions/verification.md, "The symmetry test compares the members
-  of matched groups"); a parent's symmetry test doesn't compare its children's
+  connection (decisions/signoff.md, "The symmetry test compares the members of
+  matched groups"); a parent's symmetry test doesn't compare its children's
   groups again with its own wiring, and rejects a `known_mismatches` entry for
-  one (decisions/verification.md, "The symmetry test reads the parasitic rules
-  of `known_mismatches`"). It could, as its matching test does their geometric
+  one (decisions/signoff.md, "The symmetry test reads the parasitic rules of
+  `known_mismatches`"). It could, as its matching test does their geometric
   rules, once a block places one with groups of MOSFETs.
 - **The cross term of dispersion, and odd terms in one row.** No quad of two
   rows cancels a gradient's xy term, and a one-row ABBA BAAB leaves a cubic one

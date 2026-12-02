@@ -403,7 +403,7 @@ where no row has transistors is relaxed for it.
 The schematic's intents and their checks don't change. The symmetry test
 compares the block's flat extracted netlist through the schematic's mirror map,
 whatever drew the cell
-([decisions/verification.md](../../internal/decisions/verification.md#the-symmetry-test)).
+([decisions/signoff.md](../../internal/decisions/signoff.md#the-symmetry-test)).
 What a diagram states is how the symmetry is built, and a cell is rigid: a
 statement can compare a cell's pins and can't move them.
 
@@ -666,11 +666,11 @@ PDK.
 - **A matched group across a cut** is the block's to waive. The block's own
   layout has authority over a group that several diagrams draw, and its waiver
   covers its own drawing's conductors over it, which matching measures on the
-  block's cell, each drawing's apart (decisions/verification.md, "A drawing's
-  waiver of a matched group's keep-off covers that drawing's conductors alone
-  ..."). A def's `allow_unrelated_conductors` applies only to a group that it
-  draws whole, and only to its own drawing, and the flatten keeps each waiver to
-  the geometry that its diagram owns, so that no waiver covers geometry drawn
+  block's cell, each drawing's apart (decisions/signoff.md, "A drawing's waiver
+  of a matched group's keep-off covers that drawing's conductors alone ..."). A
+  def's `allow_unrelated_conductors` applies only to a group that it draws
+  whole, and only to its own drawing, and the flatten keeps each waiver to the
+  geometry that its diagram owns, so that no waiver covers geometry drawn
   outside its scope. `no_matched_enclosures` comes from the block's parameters
   (rows/place_rows.rs), so it applies to the block's whole assembled drawing,
   the subcells' among it: the root's authority, not a waiver merged from a cut.

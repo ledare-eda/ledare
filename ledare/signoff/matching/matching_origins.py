@@ -7,7 +7,7 @@ block's code made, by name, with whose code each is, written by the
 block's `<block>_<pdk>_matching_origins` action, which imports the block's
 code to build its schematic, for the check's action, which imports none, so
 that an edit of the block's code reruns the check only where it changes
-what this writes (decisions/verification.md, "The matching check reads
+what this writes (decisions/signoff.md, "The matching check reads
 whose code each placed module is from a file of its own, ...").
 
     matching_origins origins --generator=<module:function>

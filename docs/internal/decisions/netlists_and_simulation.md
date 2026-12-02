@@ -103,18 +103,18 @@ mirror's ratio moves after layout because its output's fingers are at the row's
 ends and its input's in the middle, which no schematic states. The PDKs'
 subcircuits default sa and sb to 0, which leaves BSIM4's stress model off, the
 device as characterised at `saref` and `sbref`. Each finger's lengths come with
-its extraction (verification.md, "Each finger's sa and sb are ..."), so the same
+its extraction (signoff.md, "Each finger's sa and sb are ..."), so the same
 requirements judge them after layout, as they judge the wiring. The spec's
 sign-off line says so before layout on a PDK whose models have the stress, or
-where Ledare estimates it (verification.md, "The spec's line names what its
-results rest on ..."). *Rejected:* the lengths of a device alone in a row, as
-its junctions are estimated above (alone, each of the mirror's devices has
-fingers at both ends, so its ratio would move otherwise than its layout moves
-it, and SKY130's netlists write a device's fingers as parallel devices of one
-finger, "SKY130 fingers are simulated as parallel devices", alike); the drawn
-cell's fingers' lengths before layout, as a gradient's places are (each device
-would be written a finger at a time, and the schematic's results would be the
-layout's without its wiring, a third circuit that no requirement judges).
+where Ledare estimates it (signoff.md, "The spec's line names what its results
+rest on ..."). *Rejected:* the lengths of a device alone in a row, as its
+junctions are estimated above (alone, each of the mirror's devices has fingers
+at both ends, so its ratio would move otherwise than its layout moves it, and
+SKY130's netlists write a device's fingers as parallel devices of one finger,
+"SKY130 fingers are simulated as parallel devices", alike); the drawn cell's
+fingers' lengths before layout, as a gradient's places are (each device would be
+written a finger at a time, and the schematic's results would be the layout's
+without its wiring, a third circuit that no requirement judges).
 
 **Ledare's estimate of a PDK's diffusion's stress is written into the PDK's
 MOSFET subcircuits in Ledare's copies of its models, and each extracted finger
@@ -310,8 +310,8 @@ by card, by parameter and by value:
   it, as ngspice raises a resistance below 1e-12 Ω to it. Ledare's own reduction
   of an extraction's floating nodes writes a capacitance under 1e-21 F as 0, as
   Ledare's patch of Magic's writer writes one, so that it writes within the
-  grammar that Magic's text keeps to (verification.md, "A block's fill is
-  extracted as floating metal, ...").
+  grammar that Magic's text keeps to (signoff.md, "A block's fill is extracted
+  as floating metal, ...").
 
 The netlister refuses alike every subcircuit that it writes of those names, a
 netlist module's or a module of SPICE text's, naming the module
@@ -540,10 +540,10 @@ schematic's at every level, but each module's ports, and of an extracted block
 its schematic's (`Block.schematic`, which a measurement type's fixture carries
 too, a copy of the request's, `Annotated.schematic` in
 ledare/sim/compile/compile.proto) by the nodes that the extraction keeps their
-names on (verification.md, "Net names"), never the pieces of wire between them.
-The listing names device kinds, `m`, `d`, `b`, `v`, `i`, `e`, `g` and `l`, none
-of which an extraction makes, and never `r` or `c`, which would list every piece
-of its wiring, so it needs no names; a PDK resistor's current is its body's, a
+names on (signoff.md, "Net names"), never the pieces of wire between them. The
+listing names device kinds, `m`, `d`, `b`, `v`, `i`, `e`, `g` and `l`, none of
+which an extraction makes, and never `r` or `c`, which would list every piece of
+its wiring, so it needs no names; a PDK resistor's current is its body's, a
 behavioural source on both PDKs. The noise totals need names, as ngspice saves
 by exact name only (its `show` and `save` match no pattern): the netlister names
 each device line that it writes (`netlister.circuit`, `devices`), and of each
@@ -1322,13 +1322,13 @@ a test's) and a call answered alone (data_run.py, and measured.py's for the
 tests), and gives it to the kernel (`--timeout-s`), which a solver action's
 command line, and so its key, has none of ("A solver action runs the kernel
 alone, ..."). The report actions of a layout's checks have none either
-(verification.md, "A report action has no deadline of its own, ...").
-*Rejected:* deadlines measured per block (the deadline is in every action's key,
-so changing it reruns the block's simulations, and a heavier load still exceeds
-it); one generous fixed deadline (in every action's key too, and the outer
-timeout already stops a hang); reporting a timed-out simulation as a timeout (a
-build action that fails fails its test to build, whatever ends it); writing a
-result that says so, for the test to report (it would cache the failure).
+(signoff.md, "A report action has no deadline of its own, ..."). *Rejected:*
+deadlines measured per block (the deadline is in every action's key, so changing
+it reruns the block's simulations, and a heavier load still exceeds it); one
+generous fixed deadline (in every action's key too, and the outer timeout
+already stops a hang); reporting a timed-out simulation as a timeout (a build
+action that fails fails its test to build, whatever ends it); writing a result
+that says so, for the test to report (it would cache the failure).
 
 **A spec check is a build action per shard, which writes its report, and its
 test only reads the reports.** Each schematic or post-layout circuit has one
@@ -1344,16 +1344,16 @@ a layout whose fingers a gradient can't place (the cases that it records,
 ledare/spec/dut/block.py). What keeps the check from running at all fails the
 action, and so the test fails to build: arguments or files that it can't read or
 that don't check, a plan that isn't the spec's, a layout that fails LVS
-(verification.md, "A generated layout that fails LVS fails the build"), a block
-that can't be built, a spec without tests. So does an `OSError` or a
-`MemoryError` in the block under test's program (`TRANSIENT`, block.py), or a
-result that the filesystem fails to give the runner (`Unread::Io`): too many
-open files or a full memory says something of the machine, which a rerun may not
-repeat, and Bazel caches no failed action. The test, `<check>`, small, reads the
-shards' reports (ledare/spec/reading.py) and fails on any failure, printing the
-worst of each expectation, then each failed measurement with its condition,
-value and limit, and each error; its `--test` selects the methods that it
-judges, from reports that hold all of them, and judges the check's own errors
+(signoff.md, "A generated layout that fails LVS fails the build"), a block that
+can't be built, a spec without tests. So does an `OSError` or a `MemoryError` in
+the block under test's program (`TRANSIENT`, block.py), or a result that the
+filesystem fails to give the runner (`Unread::Io`): too many open files or a
+full memory says something of the machine, which a rerun may not repeat, and
+Bazel caches no failed action. The test, `<check>`, small, reads the shards'
+reports (ledare/spec/reading.py) and fails on any failure, printing the worst of
+each expectation, then each failed measurement with its condition, value and
+limit, and each error; its `--test` selects the methods that it judges, from
+reports that hold all of them, and judges the check's own errors
 (`reports.CHECKS`) whichever it selects. A report has no timestamps, and the
 errors that the block under test's program records name files by paths that
 don't say where the action ran and no object by its address (`portable`,
@@ -1420,8 +1420,8 @@ targets, never its sources, as a variant's do (blocks.md, "A variant is made
 from its block's target, ..."). The symmetry test's pool,
 `symmetry_simulations`, plans its calibration alike, with a schedule of its own
 and its planner, one Rust program for every block and PDK, which the rule gives
-the PDK's descriptor and estimates and the spec's hooks' file (verification.md,
-"The symmetry, matching and electromigration checks' simulations, reports and
+the PDK's descriptor and estimates and the spec's hooks' file (signoff.md, "The
+symmetry, matching and electromigration checks' simulations, reports and
 arguments are rules ..."). *Rejected:* the planners in the provider (a cycle,
 testonly, and their PDKs in the closure of everything that depends on a block:
 blocks.md, "A block's name is a rule that forwards its code and returns

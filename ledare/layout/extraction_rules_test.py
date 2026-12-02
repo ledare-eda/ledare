@@ -9,7 +9,7 @@ gives compared with the figure that the rule predicts, from the PDK's
 sources, within the file's tolerance. Each measure says whether the
 extraction holds it, and the test fails if that changes either way; the
 PDK's rules index answers each rule by its measures
-(decisions/verification.md, "Ledare's extraction is tested against a PDK's
+(decisions/signoff.md, "Ledare's extraction is tested against a PDK's
 extraction rules, ...").
 
 Usage: extraction_rules_test.py <pdk> <magic rlocation> <rules rlocation>

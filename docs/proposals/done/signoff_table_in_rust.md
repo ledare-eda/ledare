@@ -14,8 +14,8 @@ structure's gate, `gate::consistent`, stays, with C1's contract in it, held by
 each table's consistency test. What it left to later is no step of it: the
 families' copied helpers are shared (the crate's `places`, `worst`, `accepts`
 and `estimates`); the sign-off view, the end state's fourth point, is built
-(`ledare/view/signoff`, decisions/verification.md's entry on it); of the
-reports' places that it parked for the view's work
+(`ledare/view/signoff`, decisions/signoff.md's entry on it); of the reports'
+places that it parked for the view's work
 ([Risks and open questions](#9-risks-and-open-questions), 3), gaps 3 and 4 are
 closed, gap 1 in part, and gap 2 is open; and three comments that name table.py
 (ledare/pdk/signoff.proto, ledare/spec/holds.proto) wait for the next change of
@@ -56,10 +56,9 @@ Each claim below says how it is known: **(read)** from the code at `8c5643d32`,
    these MRs stay out of the Python that the layout_in_rust thread is changing.
    The layout_in_rust thread confirmed this shape on 2026-11-27.
 2. **The table links the judging crates as libraries.** It isn't an action, so
-   "No action's program contains a test's judging code" (verification.md)
-   doesn't apply to it. Decided 18's "modes for the table" drop out, and the
-   judges' programs need no structured mode for it (layout_in_rust thread,
-   2026-11-27).
+   "No action's program contains a test's judging code" (signoff.md) doesn't
+   apply to it. Decided 18's "modes for the table" drop out, and the judges'
+   programs need no structured mode for it (layout_in_rust thread, 2026-11-27).
 3. **Words and structure side by side.** Each line keeps its words as they were
    composed, beside the structure they were composed from. So the markdown can't
    change, and the view needs no parsing. Each composing function builds a
@@ -130,8 +129,8 @@ count; code lines exclude blank, comment and docstring lines):
 **Tables.** Main has 146 sign-off tables, not the 52 and 223 that the brief
 gives: 31 under `//blocks`, 113 under `//ledare` and 2 under `//framework_tests`
 (ran: `bazel query 'attr(tags, "ledare_table", //...)'`, 146
-`*_signoff_table_launcher` targets of 287 table launchers). verification.md's
-"52 sign-off tables" (line 5279) is an older count.
+`*_signoff_table_launcher` targets of 287 table launchers). signoff.md's "52
+sign-off tables" (line 5279) is an older count.
 
 **The table's own cost.** The Python table renders the inverter's, 92 rows on
 two PDKs, in 0.13 s warm, over five runs, and 6.3 s on the first, cold run (ran:
@@ -957,10 +956,9 @@ What the mock shows, or would, that the reports can't give today:
 4. **A DRC rule's places.** The DRC package's report has each violation's places
    (third_party/drc/report.proto:46-66); Ledare's adapter keeps the count alone
    (drc_report.proto:69-78). Adding them reruns the adapter's actions alone
-   (verification.md, 15i: "an edit of the adapter reruns the adapter alone").
-   The mock shows none; leave it until the view wants it. **Closed on
-   2026-11-28:** `DrcRule.places`, and the table gives a failing rule's item its
-   first 100.
+   (signoff.md, 15i: "an edit of the adapter reruns the adapter alone"). The
+   mock shows none; leave it until the view wants it. **Closed on 2026-11-28:**
+   `DrcRule.places`, and the table gives a failing rule's item its first 100.
 
 ### Words from structure
 
@@ -2190,9 +2188,9 @@ hold; checks the data's words against its structure; and compares table.py's
 rows with the crate's. On a difference it fails, naming each row on both sides,
 and writes both tables to the test's undeclared outputs. A test, not an action:
 table.py is tagged `judges`, which no action's program may contain, and
-verification.md rejected "an action that renders the table". No launcher is
-needed: a Rust launcher tagged `ledare_table` would write a second
-`<name>_signoff.md` for `//ledare/tables:render` until MR 14.
+signoff.md rejected "an action that renders the table". No launcher is needed: a
+Rust launcher tagged `ledare_table` would write a second `<name>_signoff.md` for
+`//ledare/tables:render` until MR 14.
 
 **While families are missing**: the crate's dispatcher (lines.rs, `slots`) gives
 every line of each process in table.py's order as a `Slot`: its family, key and
@@ -2256,7 +2254,7 @@ add what their structure holds.
 
 **What it costs**, as MR 2 ran it on main at `2d3baab53`: the 146 tests took 402
 s together, 2.8 s each on average and 6.3 s at most, against 10,096 s of a full
-test run (verification.md:5279); the Python table alone took 0.13 s warm on the
+test run (signoff.md:5279); the Python table alone took 0.13 s warm on the
 inverter, 6.3 s cold (ran, above). Their first run builds every table's reports,
 which the blocks' own tests build anyway: on this machine 452 s, 3,865 actions
 run, mostly of main's changes since the reports were cached, and 1,856 from the
@@ -2353,7 +2351,7 @@ Each place where Python's behaviour shapes the words, and what holds it in Rust
   whose modes and bindings name the table, and whose 16i-15 now waits on the
   sweep and the tests alone; "Decisions to revise", for "Ledare renders every
   block's and variant's sign-off table, ...". Each points here.
-- **docs/decisions/verification.md** (MR 14):
+- **docs/decisions/signoff.md** (MR 14):
   - "Ledare renders every block's and variant's sign-off table, ..."
     (5236-5308): table.py on a file of arguments, `signoff.load`, "the functions
     that the test calls: signoff/answers_reading.py's, ...". It becomes: a Rust
@@ -2465,5 +2463,5 @@ Each place where Python's behaviour shapes the words, and what holds it in Rust
 - **buffa's text format turned on.** It rebuilds every Rust proto crate, so
   every Rust program's actions rerun.
 - **A golden of each fixture's whole data message.** Every change of a figure
-  would move it, as verification.md rejected for the tables; the consistency
-  check holds the data to the words instead.
+  would move it, as signoff.md rejected for the tables; the consistency check
+  holds the data to the words instead.

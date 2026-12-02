@@ -7,7 +7,7 @@
 //! (matching_reading.rs; proposals/done/layout_in_rust.md, step 16i): `RULES`,
 //! `level_rules`, `meets`, `group_name`, `normal_name`, `three_digits` and
 //! `in_words`. It judges nothing, as matching_rules.py doesn't, so that the
-//! check's program may share it with the verdict (decisions/verification.md,
+//! check's program may share it with the verdict (decisions/signoff.md,
 //! "No action's program contains a test's judging code");
 //! matching_rules_test.py holds the two's rules alike. Names are UTF-8 strings.
 

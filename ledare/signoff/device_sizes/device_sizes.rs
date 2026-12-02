@@ -3,7 +3,7 @@
 
 //! The device sizes' check of a block's circuit: each device whose sizes its
 //! class doesn't allow, in the sign-off report's findings
-//! (decisions/verification.md, "A device's sizes are held to what its class
+//! (decisions/signoff.md, "A device's sizes are held to what its class
 //! allows, from the circuit, ..."). The sign-off program runs it on a block's
 //! circuit by the PDK's answer and its models' bins; its tests of circuits read
 //! this package's fixtures (device_sizes_fixtures_test.rs;

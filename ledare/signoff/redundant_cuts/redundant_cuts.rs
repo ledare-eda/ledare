@@ -4,7 +4,7 @@
 //! The redundant cuts' check of a finished cell: each connection by one cut, in
 //! the sign-off report's findings, but on the nets that the block states keep
 //! single cuts, shortfalls that it accepts, which the report lists apart
-//! (docs/internal/decisions/verification.md, "The redundant cuts hold every connection
+//! (docs/internal/decisions/signoff.md, "The redundant cuts hold every connection
 //! to two cuts ..."). The sign-off program runs it on a cell's shapes
 //! (signoff/cells, `Cells::redundant_cuts`); its tests of cells read this
 //! package's fixtures (redundant_cuts_fixtures_test.rs;

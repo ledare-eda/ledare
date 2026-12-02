@@ -507,7 +507,7 @@ fn inverse(nodes: usize, resistors: &[(usize, usize, f64)]) -> Vec<Vec<f64>> {
 }
 
 /// Whether each of `found`'s figures is within the tolerance that
-/// decisions/verification.md states: within 1e-7 of the largest of
+/// decisions/signoff.md states: within 1e-7 of the largest of
 /// `scipy`'s, base's, or, where base's own figure is farther than that from
 /// `exact`'s, no farther from it than base's.
 fn within(found: &[Vec<f64>], scipy: &[&[f64]], exact: &[&[f64]]) -> bool {

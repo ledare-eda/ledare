@@ -21,14 +21,14 @@ from pathlib import Path
 from google.protobuf import text_format
 from google.protobuf.message import Message
 
-from ledare.signoff import report_pb2, verification_pb2
+from ledare.signoff import report_pb2, reports_pb2
 from ledare.signoff.report_text_cases_pb2 import ReportTextCase, ReportTextCases
 from ledare.signoff.voltages import voltages_report_pb2
 
 
 def reports() -> list[Message]:
     """report_files_test.py's `test_reports_are_written_as_pythons`'s."""
-    em = verification_pb2.ElectromigrationReport(cell="inv", pdk="gf180mcuD")
+    em = reports_pb2.ElectromigrationReport(cell="inv", pdk="gf180mcuD")
     net = em.nets.add(net="vdd", amperes=-0.0)
     layer = net.layers.add(layer="m1", known='é "quoted"\n', at_most=math.nan)
     layer.worst.value_ma = math.inf
@@ -36,7 +36,7 @@ def reports() -> list[Message]:
     layer.over.add().shapes.extend(["(0, 0)-(1, 1) um", "\x00 "])
     voltages = voltages_report_pb2.VoltagesReport(cell="inv")
     signoff = report_pb2.SignoffReport(cell="inv", checked=["a\tb"])
-    return [em, voltages, signoff, verification_pb2.LvsReport()]
+    return [em, voltages, signoff, reports_pb2.LvsReport()]
 
 
 def cases() -> ReportTextCases:

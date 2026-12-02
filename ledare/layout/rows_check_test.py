@@ -55,7 +55,7 @@ from ledare.schematic.schematic import (
     no_connect,
     supply,
 )
-from ledare.signoff import verification_pb2
+from ledare.signoff import reports_pb2
 from ledare.signoff.drc import drc_check
 
 PDK = ""
@@ -1090,10 +1090,10 @@ class _Result:
 
     error: str = ""
     cell: Cell | None = None
-    drc: verification_pb2.DrcReport | None = None
+    drc: reports_pb2.DrcReport | None = None
     problems: tuple[str, ...] = ()
 
-    def broken(self) -> list[verification_pb2.DrcRule]:
+    def broken(self) -> list[reports_pb2.DrcRule]:
         """The DRC rules that the layout breaks, but "m1"'s least area
         (`_UNLANDED`), which no case's routing meets."""
         if self.drc is None:

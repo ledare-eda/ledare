@@ -9,7 +9,7 @@
 target: "buffer"
 
 # What the buffer's activity, from copies of its first stage, puts beyond the
-# voltage figures that hold DC (decisions/verification.md, "A switching block
+# voltage figures that hold DC (decisions/signoff.md, "A switching block
 # lists each node that its activities kick past a rail, ..."), that the logic
 # blocks' own figure for their core devices' transients (`transient_figures`)
 # doesn't hold: the overshoot is within that figure on both PDKs, while the
@@ -22,7 +22,7 @@ known_violation {
        "SKY130's models cover, worst at the use's highest supply; listed, as "
        "the user decided, rather than answered unchecked, since a result "
        "outside the models' range means nothing at a time as at DC (sign-off "
-       "decisions 3 and 7; decisions/verification.md, \"A switching block "
+       "decisions 3 and 7; decisions/signoff.md, \"A switching block "
        "lists each node that its activities kick past a rail, ...\"); with the "
        "activity's input driven from copies of the gate that it drives (its "
        "bench's driver(...)), in place of the driver that no use states"

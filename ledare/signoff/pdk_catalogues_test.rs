@@ -16,7 +16,7 @@
 //!   `drc`, which BUILD.bazel passes as `DECK_KEYS`, as Starlark can't read
 //!   a descriptor: the hazards that the descriptors answer by a deck
 //!   (`decked`), on every PDK, as the DRC test lists a hazard's rules under
-//!   its key (decisions/verification.md).
+//!   its key (decisions/signoff.md).
 //!
 //! BUILD.bazel names each PDK (`PDKS`) and gives each one's files by their
 //! paths in the runfiles, `<PDK>_DESCRIPTOR`, `<PDK>_SIGNOFF` and

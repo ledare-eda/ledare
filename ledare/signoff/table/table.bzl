@@ -9,7 +9,7 @@ of arguments, as `bazel run` runs it; and its consistency test,
 `name_signoff_table_consistency_test` (`signoff_table_consistency_test`),
 which runs that binary and holds its markdown and its data to the table
 that the crate composes, and the data's words to its structure
-(consistency_main.rs; decisions/verification.md, "The sign-off table is
+(consistency_main.rs; decisions/signoff.md, "The sign-off table is
 data: ...")."""
 
 load("//ledare:internal.bzl", "INTERNAL")

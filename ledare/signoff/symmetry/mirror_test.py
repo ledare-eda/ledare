@@ -38,7 +38,7 @@ from ledare.schematic.schematic import (
     out,
     supply,
 )
-from ledare.signoff import verification_pb2
+from ledare.signoff import reports_pb2
 from ledare.signoff.reading_tests import processes
 from ledare.signoff.symmetry import (
     group_comparisons,
@@ -63,11 +63,11 @@ class _Judged(NamedTuple):
     status: int
     summary: list[str]
     problems: list[str]
-    report: verification_pb2.SymmetryReport
+    report: reports_pb2.SymmetryReport
 
 
 def _judged(
-    report: verification_pb2.SymmetryReport,
+    report: reports_pb2.SymmetryReport,
     drops: Mapping[str, str] | None = None,
     rules: Mapping[tuple[str, str], str] | None = None,
     no_drops: str = "",
@@ -109,7 +109,7 @@ def _judged(
     summary, _, failed = said.partition("\n\nThe symmetry check fails:\n")
     written = text_format.Parse(
         (outputs / "symmetry_report.txtpb").read_text(),
-        verification_pb2.SymmetryReport(),
+        reports_pb2.SymmetryReport(),
     )
     return _Judged(
         status,
@@ -119,7 +119,7 @@ def _judged(
     )
 
 
-def _summary(report: verification_pb2.SymmetryReport) -> list[str]:
+def _summary(report: reports_pb2.SymmetryReport) -> list[str]:
     """The lines of the symmetry test's summary of `report`, of a target
     that lists nothing."""
     return _judged(report).summary
@@ -1970,7 +1970,7 @@ class GroupReportTest(unittest.TestCase):
         )
 
         def problems(
-            report: verification_pb2.SymmetryReport,
+            report: reports_pb2.SymmetryReport,
             drops: dict[str, str] | None = None,
             rules: dict[tuple[str, str], str] | None = None,
             no_drops: str = "",
@@ -2074,7 +2074,7 @@ class GroupReportTest(unittest.TestCase):
 
         def report(
             spec_class: type[Spec] | None, block: Block | None = None
-        ) -> verification_pb2.SymmetryReport:
+        ) -> reports_pb2.SymmetryReport:
             return symmetry_program.symmetry_report(
                 self.pdk,
                 self.spice,

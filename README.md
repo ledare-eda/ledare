@@ -74,7 +74,7 @@ right.*
 
 ## Verification, sweeps, and sign-off
 
-Once a block is declared in this form, Ledare runs an end-to-end verification
+Once a block is declared in this form, Ledare runs a verification and sign-off
 loop automatically:
 
 - **Physical and electrical sign-off:** DRC, LVS, opens/shorts/dangling metal,
@@ -96,13 +96,13 @@ loop automatically:
 *Qualification view of `miller_ota` on `sky130A` (left, comparing pre- and
 post-layout margins across PVT conditions with the Monte Carlo offset
 distribution expanded) alongside its sign-off view (right, summarizing physical,
-electrical, and intent-verification checks).*
+electrical, and intent checks).*
 
 ## Engineers and coding agents
 
 Ledare is intended for engineers designing real analog circuits with the help of
-coding agents. Explicit specs, declared intents, and reproducible end-to-end
-verification give agents an objective score to iterate against, while engineers
+coding agents. Explicit specs, declared intents, and reproducible verification
+and sign-off give agents an objective score to iterate against, while engineers
 set requirements, review diffs, and inspect results. Together, this makes
 non-trivial iterations fast—it becomes practical to explore topology variations
 and take them all the way through layout, extraction, and sign-off in a tight
@@ -125,6 +125,6 @@ goal.
   double-tail comparators, capacitor and current-steering DACs, and a buck power
   stage.
 - [`docs/concepts.md`](docs/concepts.md) — deeper overview of Ledare's design
-  model, intents, PDKs, and verification rules.
+  model, intents, PDKs, and sign-off rules.
 - [`docs/agents.md`](docs/agents.md) — task-oriented reading map of all user
   guides for both humans and coding agents.

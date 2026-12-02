@@ -11,7 +11,7 @@
 //! states `holds=SUPPLY_WIRING` (`_supply_wiring_line`); OK where such a limit
 //! holds it and is met, Not followed where it falls short, its test errs or
 //! the spec states it at only some of its evaluations, Unchecked where none
-//! does (decisions/verification.md, "A guideline of the PDK's that only a
+//! does (decisions/signoff.md, "A guideline of the PDK's that only a
 //! limit of the block's spec can hold ...").
 //!
 //! Each line sets its own basis and its purposes, as table.py's functions

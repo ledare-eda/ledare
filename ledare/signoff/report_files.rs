@@ -11,7 +11,7 @@
 //! `write_report`); and the refusal of a report that names no cell
 //! (`unnamed`). The tests' two programs, the reading program
 //! (signoff/reading_tests) and the answers program, use it, and neither
-//! contains the other (decisions/verification.md, "The tests of a layout's
+//! contains the other (decisions/signoff.md, "The tests of a layout's
 //! checks whose verdicts read the PDK's sign-off answers have a program of
 //! their own, ..."); its binding went with report_files.py, which gave it
 //! (16i-15k).

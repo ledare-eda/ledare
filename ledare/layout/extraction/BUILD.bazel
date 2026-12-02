@@ -107,7 +107,7 @@ rust_test(
 rust_binary(
     name = "extract_program",
     srcs = ["extract_main.rs"],
-    data = ["//ledare/pdk:%s_verification" % pdk for pdk in PDKS],
+    data = ["//ledare/pdk:%s_physical_verification" % pdk for pdk in PDKS],
     edition = RUST_EDITION,
     deps = [
         ":extraction",

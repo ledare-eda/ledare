@@ -4,7 +4,7 @@
 // The matching check's origins of a block's modules, which the block's
 // `<block>_<pdk>_matching_origins` action writes, importing the block's
 // code, and its `<block>_<pdk>_matching_report` action reads, which
-// imports none (decisions/verification.md, "The matching check reads
+// imports none (decisions/signoff.md, "The matching check reads
 // whose code each placed module is from a file of its own, ...").
 
 syntax = "proto3";

@@ -3,7 +3,7 @@
 
 // The electromigration check's report of a block's layout, which its
 // action, `<block>_<pdk>_electromigration_report`, writes and its test
-// reads, in a file of its own (decisions/verification.md, "A report is in a
+// reads, in a file of its own (decisions/signoff.md, "A report is in a
 // file that only its readers load").
 
 syntax = "proto3";
@@ -212,7 +212,7 @@ message WireCurrent {
   // is named among places tied with the judged one, or its state,
   // condition, set of resistances, exit or figure among tied ones, which a
   // solver's rounding doesn't choose (worst.py's `TIES`;
-  // decisions/verification.md, "Of tied places, the first is named").
+  // decisions/signoff.md, "Of tied places, the first is named").
   // Unset where they are the place's own.
   optional double judged_value_ma = 19;
   optional double judged_limit_ma = 20;

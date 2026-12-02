@@ -5,7 +5,7 @@
 measuring and its test's verdict (report.py) both name, in a module of its
 own, so that the test, and the other tests of a layout's checks, which
 share its program (ledare/signoff/reading.py), load none of what
-measures, nor numpy (decisions/verification.md, "No action's program
+measures, nor numpy (decisions/signoff.md, "No action's program
 contains a test's judging code")."""
 
 from __future__ import annotations

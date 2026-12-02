@@ -110,7 +110,7 @@ py_test(
     deps = [
         ":notch_fill_case",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_verification",
+        "//ledare/pdk:gf180mcuD_physical_verification",
         "//ledare/signoff/drc:drc_check",
     ],
 )
@@ -155,7 +155,7 @@ py_library(
             ":cells",
             ":plate_end_pad_case",
             "//ledare/pdk",
-            "//ledare/pdk:gf180mcuD_verification",
+            "//ledare/pdk:gf180mcuD_physical_verification",
             "//ledare/signoff/drc:drc_check",
         ],
     )
@@ -192,7 +192,7 @@ py_library(
             ":corner_cases",
             ":gds",
             "//ledare/pdk",
-            "//ledare/pdk:" + pdk + "_verification",
+            "//ledare/pdk:" + pdk + "_physical_verification",
             "//ledare/signoff/drc:drc_check",
         ],
     )
@@ -1035,7 +1035,7 @@ rust_test(
             ":extraction_check",
             ":gds",
             "//ledare/pdk",
-            "//ledare/pdk:" + pdk + "_verification",
+            "//ledare/pdk:" + pdk + "_physical_verification",
             "@pypi//gdstk",
             "@rules_python//python/runfiles",
         ],
@@ -1237,7 +1237,7 @@ py_test(
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic",
         "//ledare/schematic:parts",
-        "//ledare/signoff:verification_py_pb2",
+        "//ledare/signoff:reports_py_pb2",
         "//ledare/sim/compile:netlister_testing",
     ],
 )
@@ -1259,11 +1259,11 @@ py_test(
 # The extraction's, LVS's and DRC's programs carry, of the PDKs' files,
 # Magic's and netgen's setup alone, besides DRC's decks, which the PDK's
 # tree leaves out, and no copy of the models, so that a dependency that
-# brought the whole tree back, as `<pdk>_verification` held it, fails here,
+# brought the whole tree back, as `<pdk>_physical_verification` held it, fails here,
 # at analysis (decisions/pdks_and_tools.md, "DRC, LVS and extraction depend
 # on the PDK's files that their tools read, ..."); and what carries the
 # rest, so that the test can tell.
-_VERIFICATION_ALLOWED = [
+_PHYSICAL_VERIFICATION_ALLOWED = [
     "@gf180mcu//:gf180mcuD_magic",
     "@gf180mcu//:gf180mcuD_magic_extraction",
     "@gf180mcu//:gf180mcuD_netgen",
@@ -1272,7 +1272,7 @@ _VERIFICATION_ALLOWED = [
     "@sky130//:sky130A_netgen",
 ]
 
-_NOT_VERIFICATION = [
+_NOT_PHYSICAL_VERIFICATION = [
     "//ledare/pdk:gf180mcuD_mismatch_models",
     "//ledare/pdk:gf180mcuD_models",
     "//ledare/pdk:sky130A_mismatch_models",
@@ -1282,10 +1282,10 @@ _NOT_VERIFICATION = [
 ]
 
 no_dependency_test(
-    name = "verification_pdk_files_test",
+    name = "physical_verification_pdk_files_test",
     size = "small",
-    allowed = _VERIFICATION_ALLOWED,
-    forbidden_targets = _NOT_VERIFICATION,
+    allowed = _PHYSICAL_VERIFICATION_ALLOWED,
+    forbidden_targets = _NOT_PHYSICAL_VERIFICATION,
     programs = [
         "//third_party/drc:check",
         "//ledare/signoff/drc:drc_adapt",
@@ -1296,11 +1296,11 @@ no_dependency_test(
 )
 
 no_dependency_test(
-    name = "verification_pdk_files_found_test",
+    name = "physical_verification_pdk_files_found_test",
     size = "small",
-    allowed = _VERIFICATION_ALLOWED,
+    allowed = _PHYSICAL_VERIFICATION_ALLOWED,
     expected = True,
-    forbidden_targets = _NOT_VERIFICATION,
+    forbidden_targets = _NOT_PHYSICAL_VERIFICATION,
     programs = [
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:gf180mcuD_model_sources",
@@ -1311,7 +1311,7 @@ no_dependency_test(
 
 # DRC's, LVS's and the extraction's programs carry only what they use, so
 # that each starts without the rest and an edit of it reruns none of their
-# actions (decisions/verification.md, "LVS's program runs Magic and netgen
+# actions (decisions/signoff.md, "LVS's program runs Magic and netgen
 # alone, ..."): DRC's no gdstk, numpy or DRC ledger, whose classifications
 # it reads from the DRC package's table; LVS's none of what extracts with
 # parasitics, nor the schematic, the SPICE writer or the dummies; the
@@ -1356,7 +1356,7 @@ no_dependency_test(
         "@pypi//numpy",
     ],
     programs = ["//ledare/signoff/lvs:lvs_program"],
-    why = "LVS's program runs Magic and netgen alone (signoff/lvs/lvs.rs, eda.rs); what extracts with parasitics is the extraction's program, and what runs both, with the schematic and the dummies, verified.py's (decisions/verification.md, \"LVS's program runs Magic and netgen alone, ...\")",
+    why = "LVS's program runs Magic and netgen alone (signoff/lvs/lvs.rs, eda.rs); what extracts with parasitics is the extraction's program, and what runs both, with the schematic and the dummies, verified.py's (decisions/signoff.md, \"LVS's program runs Magic and netgen alone, ...\")",
 )
 
 no_dependency_test(
@@ -1368,11 +1368,11 @@ no_dependency_test(
         "@pypi//numpy",
     ],
     programs = ["//ledare/layout/extraction:extract_program"],
-    why = "The extraction's program, which the extraction's action runs, reads the cells' dummies from their library, without the cells' code, the SPICE writer, the schematic, the Python extraction or gdstk (decisions/verification.md, \"LVS's program runs Magic and netgen alone, ...\")",
+    why = "The extraction's program, which the extraction's action runs, reads the cells' dummies from their library, without the cells' code, the SPICE writer, the schematic, the Python extraction or gdstk (decisions/signoff.md, \"LVS's program runs Magic and netgen alone, ...\")",
 )
 
 no_dependency_test(
-    name = "verification_imports_found_test",
+    name = "physical_verification_imports_found_test",
     size = "small",
     expected = True,
     forbidden = _NOT_DRC + _NOT_LVS,
@@ -1559,7 +1559,7 @@ py_library(
         "//ledare/pdk",
         "//ledare/schematic",
         "//ledare/schematic:parts",
-        "//ledare/signoff:verification_py_pb2",
+        "//ledare/signoff:reports_py_pb2",
         "//ledare/signoff/drc:drc_check",
     ],
 )
@@ -1880,7 +1880,7 @@ py_test(
             "//ledare/circuit:external_spice",
             "//ledare/layout/rows:placed_py_pb2",
             "//ledare/pdk",
-            "//ledare/pdk:" + pdk + "_verification",
+            "//ledare/pdk:" + pdk + "_physical_verification",
             "//ledare/schematic",
             "//ledare/signoff/drc:drc_check",
             "//ledare/signoff/lvs:lvs_check",
@@ -1923,10 +1923,10 @@ py_test(
             "//ledare/layout/draw:draw_placed_py_pb2",
             "//ledare/layout/rows/taps:tap_distance_testing",
             "//ledare/pdk",
-            "//ledare/pdk:" + pdk + "_verification",
+            "//ledare/pdk:" + pdk + "_physical_verification",
             "//ledare/schematic",
             "//ledare/schematic:parts",
-            "//ledare/signoff:verification_py_pb2",
+            "//ledare/signoff:reports_py_pb2",
             "//ledare/signoff/drc:drc_check",
         ],
     )
@@ -1993,7 +1993,7 @@ py_test(
             "//ledare/circuit",
             "//ledare/layout/devices",
             "//ledare/pdk",
-            "//ledare/pdk:" + pdk + "_verification",
+            "//ledare/pdk:" + pdk + "_physical_verification",
             "//ledare/schematic",
             "//ledare/signoff/lvs:lvs_check",
             "@rules_python//python/runfiles",
@@ -2030,7 +2030,7 @@ _EXTRACTION_RULE_SOURCES = {
 
 # Ledare's extraction against each PDK's rules for its extraction, a
 # fixture a rule, and the rules index's answers to them
-# (decisions/verification.md, "Ledare's extraction is tested against a
+# (decisions/signoff.md, "Ledare's extraction is tested against a
 # PDK's extraction rules, ..."). It extracts 45 small layouts with Magic.
 # Medium: in runs of //ledare/... and //framework_tests/... on 32 cores
 # (2026-11-22), sky130A's took 57 s in one, 46.0 s in one that started at a
@@ -2080,7 +2080,7 @@ _EXTRACTION_RULE_SOURCES = {
             "//ledare/layout/devices",
             "//ledare/pdk",
             "//ledare/pdk:" + pdk + "_model_sources",
-            "//ledare/pdk:" + pdk + "_verification",
+            "//ledare/pdk:" + pdk + "_physical_verification",
             "//ledare/pdk:rules_index",
             "//ledare/pdk:rules_py_pb2",
             "//ledare/schematic",
@@ -2172,7 +2172,7 @@ _CHECK_SCRIPTS = [
             "//ledare/pdk:mismatch_estimates",
             "//ledare/signoff:hazard_fixtures",
             "//ledare/signoff:local_pool",
-            "//ledare/signoff:verification_py_pb2",
+            "//ledare/signoff:reports_py_pb2",
             "//ledare/signoff/fixture_specs",
             "//ledare/signoff/reading_tests:processes",
             "//ledare/signoff/symmetry:symmetry_program",

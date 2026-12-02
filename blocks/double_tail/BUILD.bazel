@@ -386,7 +386,7 @@ py_test(
         "//ledare/layout:extracted",
         "//ledare/pdk",
         "//ledare/pdk:sky130A",
-        "//ledare/signoff:verification_py_pb2",
+        "//ledare/signoff:reports_py_pb2",
         "//ledare/spec:data_run",
         "//ledare/spec:data_spec",
         "@rules_python//python/runfiles",

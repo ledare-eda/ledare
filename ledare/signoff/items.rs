@@ -7,7 +7,7 @@
 //! depends on nothing, with a binding of its own, `ledare.signoff._items`,
 //! so that the sign-off checks' program and the programs of the checks that
 //! read the pool, which carry neither the catalogue nor the sign-off
-//! report's crate, name a device one way (decisions/verification.md, "A
+//! report's crate, name a device one way (decisions/signoff.md, "A
 //! check's accepted shortfalls are entries of `known_violations`, ...").
 
 /// Device `name` of the module that `instances` place, as an item names

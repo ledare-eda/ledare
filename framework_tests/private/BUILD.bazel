@@ -393,7 +393,7 @@ py_test(
             "//ledare/layout:verified",
             "//ledare/signoff/drc:drc_check",
             "//ledare/signoff/lvs:lvs_check",
-            "//ledare/pdk:" + pdk + "_verification",
+            "//ledare/pdk:" + pdk + "_physical_verification",
             "@rules_python//python/runfiles",
         ],
     )
@@ -1540,7 +1540,7 @@ py_test(
             "//ledare/pdk",
             "//ledare/signoff/drc:drc_check",
             "//ledare/signoff/lvs:lvs_check",
-            "//ledare/pdk:" + pdk + "_verification",
+            "//ledare/pdk:" + pdk + "_physical_verification",
             "@rules_python//python/runfiles",
         ],
     )
@@ -2309,7 +2309,7 @@ no_dependency_test(
         for pdk in _PDKS
         for test in _READING_TESTS
     ],
-    why = "A block's tests that read its checks' reports, and its tables' writers, may not carry what measures, which brings numpy, scipy, gdstk and ngspice into each of their runfiles, nor a PDK's files (decisions/verification.md, \"No action's program contains a test's judging code\")",
+    why = "A block's tests that read its checks' reports, and its tables' writers, may not carry what measures, which brings numpy, scipy, gdstk and ngspice into each of their runfiles, nor a PDK's files (decisions/signoff.md, \"No action's program contains a test's judging code\")",
 )
 
 # The voltage check's holding of a block's statements of its forward-biased
@@ -2890,7 +2890,7 @@ _STICK_CHECK_SIZES = {
             "//ledare/layout:fingers",
             "//ledare/layout/routing:derived_gaps",
             "//ledare/layout/routing/lowering",
-            "//ledare/pdk:%s_verification" % pdk,
+            "//ledare/pdk:%s_physical_verification" % pdk,
             "@rules_python//python/runfiles",
         ] + _STICK_BLOCK_DEPS[block],
     )
@@ -3153,8 +3153,8 @@ py_binary(
         ":stick_draw_report_library",
         "//ledare:runfiles",
         "//ledare/layout/drawers:diagram_drawer",
-        "//ledare/pdk:gf180mcuD_verification",
-        "//ledare/pdk:sky130A_verification",
+        "//ledare/pdk:gf180mcuD_physical_verification",
+        "//ledare/pdk:sky130A_physical_verification",
     ],
 )
 

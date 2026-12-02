@@ -6,7 +6,7 @@
 // per um of its width against the PDK's figures, those of the hazard that
 // its action holds, `resistor_currents` or `preferred_resistor_currents`,
 // a guideline, each in an action of its own. In a file of its own, as
-// each check's readers load only theirs (decisions/verification.md, "A
+// each check's readers load only theirs (decisions/signoff.md, "A
 // report is in a file that only its readers load").
 
 syntax = "proto3";

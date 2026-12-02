@@ -15,7 +15,7 @@ from ledare.layout import extracted
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.intents import Aggressor, Sensitive, Symmetric
 from ledare.schematic.schematic import Block, Netlist, bias, clock, ground, inp, out
-from ledare.signoff import verification_pb2
+from ledare.signoff import reports_pb2
 from ledare.spec.dut import dut as dut_lib
 
 
@@ -27,7 +27,7 @@ def _extracted(source: Block, capacitors: str) -> Block:
     return extracted.block(
         source,
         spice,
-        verification_pb2.LvsReport(
+        reports_pb2.LvsReport(
             cell=source.name,
             gds_sha256="test",
             netlists_match=True,

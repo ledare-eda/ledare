@@ -15,7 +15,7 @@ package(
 # crates.io, which only this crate names, on one thread and by its
 # simplicial LU, its columns in SciPy's SuperLU's order and equilibrated
 # where a pivot rounds to zero, so that a figure is as accurate as the
-# Python's and its bits are the same in every run and on every machine (decisions/verification.md, "Resistances between
+# Python's and its bits are the same in every run and on every machine (decisions/signoff.md, "Resistances between
 # terminals come from a sparse factorization of the net's network.";
 # docs/proposals/done/layout_in_rust.md, step 16a, which chose the crate by
 # trial). The checks that solve resistor networks, the electromigration

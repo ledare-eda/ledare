@@ -107,9 +107,9 @@ step 1's to measure.
     that holds a value links), hazards.py's hazards, items.py's item. A binding
     is shared by every program that needs its crate, and links no crate that one
     of its readers mustn't load, so that no judge loads a measuring crate
-    (verification.md, "No action's program contains a test's judging code") and
-    no program the catalogue that it doesn't read; `no_target_test` holds what
-    each program links, through any extension.
+    (signoff.md, "No action's program contains a test's judging code") and no
+    program the catalogue that it doesn't read; `no_target_test` holds what each
+    program links, through any extension.
 16. The pool's planning, its benches and the reading of its results stay Python,
     ledare/spec's and ledare/sim's, until their proposal: the lowering of a
     testbench to a deck, the raw plots, the plan's identity and the spec built
@@ -1236,23 +1236,23 @@ Detailed into its MRs once Part A's step 7 is in. In order:
     - **11c-2: the diffusions,** the crate's `diffusions`: `_diffusions`,
       `_strips` and `_stretch`, each figure Python's floating point, its sums
       CPython 3.12's compensated `sum`, of the flat layout's booleans, exact by
-      slabs of intervals (`regions`; verification.md, "The diffusions' figures
-      read the flat layout's booleans exactly, ..."), as the probe found every
-      shape rectilinear on whole nm, 316 gates of gf180mcuD's not rectangles.
-      The program writes each transistor's nrd, nrs, sa and sb and the
-      estimate's mark. Gate: extract_parity.bzl holds every block's netlist
-      whole, 217 the same text; diffusion_parity.bzl each transistor's figures
-      to `_diffusions`' to the last bit, 3,675 of them, and its fixtures each
-      way that a diffusion lies. Every mutation of the figures fails the
-      fixtures or the parity: the cut as far as the next gate (`d <= gate`)
-      needs one on a branch of the drain that the gate doesn't cross, a fixture
-      that commit 45f58c1cc drew. A depth of 0 raises Python's
-      ZeroDivisionError, and the probe refuses a GDS of another unit than 1 nm
-      as the flat copy does. Commit 45f58c1cc refused a transistor whose figures
-      would read a boolean of a polygon with a hole, which gdstk links into its
-      outline by a cut that a later boolean may split pieces along; 11d-1 reads
-      the hole whole instead, the user's decided exception to "Python's answer
-      or a refusal" (verification.md, as above).
+      slabs of intervals (`regions`; signoff.md, "The diffusions' figures read
+      the flat layout's booleans exactly, ..."), as the probe found every shape
+      rectilinear on whole nm, 316 gates of gf180mcuD's not rectangles. The
+      program writes each transistor's nrd, nrs, sa and sb and the estimate's
+      mark. Gate: extract_parity.bzl holds every block's netlist whole, 217 the
+      same text; diffusion_parity.bzl each transistor's figures to
+      `_diffusions`' to the last bit, 3,675 of them, and its fixtures each way
+      that a diffusion lies. Every mutation of the figures fails the fixtures or
+      the parity: the cut as far as the next gate (`d <= gate`) needs one on a
+      branch of the drain that the gate doesn't cross, a fixture that commit
+      45f58c1cc drew. A depth of 0 raises Python's ZeroDivisionError, and the
+      probe refuses a GDS of another unit than 1 nm as the flat copy does.
+      Commit 45f58c1cc refused a transistor whose figures would read a boolean
+      of a polygon with a hole, which gdstk links into its outline by a cut that
+      a later boolean may split pieces along; 11d-1 reads the hole whole
+      instead, the user's decided exception to "Python's answer or a refusal"
+      (signoff.md, as above).
     - **11d: the switch,** in three MRs:
       - **11d-1, the switch itself:** `LedareExtract` runs the program
         (layout.bzl's `_extract`), and `extract_verified` and the tests run it
@@ -1436,7 +1436,7 @@ Detailed into its MRs once Part A's step 7 is in. In order:
 
 ### Part C: sign-off
 
-Each check stays a package of its own in `ledare/signoff` (verification.md,
+Each check stays a package of its own in `ledare/signoff` (signoff.md,
 "Finished-block checks live in `ledare/signoff`, ..."). Its measuring becomes a
 crate, which its Python calls through its program's extension until the program
 is Rust; then the program swaps, as the drawing's does (Decided 15). The checks
@@ -1696,7 +1696,7 @@ Each MR's hand-in bar, for its review's findings:
       the Python checks are deleted, but matching's, whose program swaps in 16g,
       which deletes its bridge. An MR a few packages, smallest first. The first,
       the taps' (the tap distance, the tap contacts and the butted taps), made
-      the fixtures' means, which the others reuse (verification.md, "A sign-off
+      the fixtures' means, which the others reuse (signoff.md, "A sign-off
       check's tests read fixtures that a test-only generator of its package
       writes as a build's action, ..."): a package's generator
       (signoff/fixture_files.py, signoff/check_fixtures.bzl), its Rust tests'
@@ -1741,7 +1741,7 @@ Each MR's hand-in bar, for its review's findings:
       check's resistor networks and matching's wiring give on every block,
       recorded once from the Python; each against SciPy's `splu`, by the
       figures' largest difference, its time and its memory. The MR takes one and
-      records it, with the rejected, in verification.md's entry on sparse
+      records it, with the rejected, in signoff.md's entry on sparse
       factorization. It moves nothing. It took faer's simplicial Cholesky; the
       ports' reviews then found it less accurate than SciPy where networks are
       ill-conditioned, and faer's simplicial LU, its columns in SuperLU's order,
@@ -1892,8 +1892,8 @@ Each MR's hand-in bar, for its review's findings:
       with what it asks, so that no simulation starts before the comparison asks
       for it and a simulation's error is raised as itself. The nearest
       comparison of a rule is named by the tie of the electromigration check
-      (verification.md, "Of tied places, the first is named"). Of every block's
-      217 reports, 179 are base's bytes and 37 differ in solved figures alone,
+      (signoff.md, "Of tied places, the first is named"). Of every block's 217
+      reports, 179 are base's bytes and 37 differ in solved figures alone,
       within 5e-11 of their unit's largest; mirror_bank on gf180mcuD names M0
       against M4 by the tie, where base's last bits named M2 against M4; no
       verdict changed. The runfiles test of the report's program forbids
@@ -1902,7 +1902,7 @@ Each MR's hand-in bar, for its review's findings:
       electromigration's report.py, pool_reading.py, catalogue.py,
       guidelines.py, report_files.py) a crate, then reading.py and
       answers_reading.py Rust programs, each the tests' that it is today and
-      apart from every action's program (verification.md, "No action's program
+      apart from every action's program (signoff.md, "No action's program
       contains a test's judging code"), with the modes that the sweep reads
       (Decided 18): the pool checks' shortfalls, which shortfalls.py counts
       today and which moves here. Gate: every check test's verdict and words the
@@ -2093,9 +2093,9 @@ Each MR's hand-in bar, for its review's findings:
     - **16j. The tests move,** as 15j's do. The tests of plain data moved into
       each check's crate first. The resistor currents' MR made the means of the
       fixtures of the checks that read the pool, which the others reuse
-      (verification.md, "A check that reads the electromigration check's pool
-      has fixtures of what its program reads, ..."): a fixture's readings and
-      the other files that the check's program reads, and the reports that each
+      (signoff.md, "A check that reads the electromigration check's pool has
+      fixtures of what its program reads, ..."): a fixture's readings and the
+      other files that the check's program reads, and the reports that each
       check's own program writes of them, run as its action runs it
       (fixture_files.py's `PoolFixture`, `pool_report`); the golden test of
       whole reports of a type that `--message` names (report_goldens.py, a field
@@ -3238,7 +3238,7 @@ Each MR's hand-in bar, for its review's findings:
       removed the `Stdout` CPython translation row from
       `third_party/licenses/README.md`; and recorded the native-Rust-programs
       decision in `docs/decisions/layout_library.md` and
-      `docs/decisions/verification.md`.
+      `docs/decisions/signoff.md`.
 
     - **Done in `19b` (`portable_hypot` rehomed):** moved
       `ledare/layout/compat/python_hypot.rs` to `ledare/portable_hypot.rs`
@@ -3819,7 +3819,7 @@ port are [cpython_shaped_helpers.md](../cpython_shaped_helpers.md)'s.
   carriers MR): signoff/hot_carriers/hot_carriers.rs's docstrings and its tests'
   name hot_carriers.py, its `HotCarriersError` and its extension throughout, the
   crate's opening pointing to the deleted module's docstring for what the check
-  holds, which verification.md's entry on the hot carrier check says meanwhile;
+  holds, which signoff.md's entry on the hot carrier check says meanwhile;
   hot_carriers_report.rs and hot_carriers_report.proto, signoff/python_int.rs,
   signoff/channels.py and hot_carriers_reading.py name it too, as do (commit
   fcb4c4edb's review) ledare/pdk/signoff.proto's `HotCarriers`, the PDKs'
@@ -4203,17 +4203,15 @@ Each closed in the step that made it untrue, or in step 18:
   the Python that hashes and updates: a block's own golden test's program at
   12a, golden_update's at 12b and the others' at 12c, done; golden.py's mentions
   in the past tense (18d).
-- verification.md, "The checks that read the electromigration check's pool,
-  ...", as its programs moved: at 16c, 16d and 16g, done; the pool's `Given` and
+- signoff.md, "The checks that read the electromigration check's pool, ...", as
+  its programs moved: at 16c, 16d and 16g, done; the pool's `Given` and
   `Simulations`, bound to their benches by signoff/pool_simulations.py (18a,
   Commit c2886da35).
-- verification.md, "Resistances between terminals come from a sparse
-  factorization of the net's network.", at 16a: done, every check that factors
-  with faer (18a).
-- verification.md, "The sign-off checks that read the cell or the circuit are
-  one action ...", at 15g, and "Ledare renders every block's and variant's
-  sign-off table, ...", by signoff_table_in_rust.md's last MR: done, as 18a
-  found.
+- signoff.md, "Resistances between terminals come from a sparse factorization of
+  the net's network.", at 16a: done, every check that factors with faer (18a).
+- signoff.md, "The sign-off checks that read the cell or the circuit are one
+  action ...", at 15g, and "Ledare renders every block's and variant's sign-off
+  table, ...", by signoff_table_in_rust.md's last MR: done, as 18a found.
 - specs.md, "Sweeps run the block's own spec, through layout." and "A sweep has
   two sign-off columns, ...", at 15g and 16i: done; the pool's `Given` read by
   each of its callers, and a sweep's layout drawn by the drawers' programs, in
@@ -4227,7 +4225,7 @@ view, and recorded JavaScript in pdks_and_tools.md, with its tools.
 
 Three stand. routing.md's "The lowering is a pure function from data to data, a
 program, ...": its caller is the drawing program, in Rust, and still runs the
-program (Decided 7). verification.md's "Finished-block checks live in
+program (Decided 7). signoff.md's "Finished-block checks live in
 `ledare/signoff`, ...": the extraction stays in `ledare/layout`, in a directory
 of its own. layout_library.md's "Layouts are rendered to PNG by KLayout's view,
 ...": the render stays (Decided 9).
@@ -4253,13 +4251,13 @@ of its own. layout_library.md's "Layouts are rendered to PNG by KLayout's view,
    tolerance, however small the figure's move. Step 16a answered the first part:
    faer, simplicial, on one thread, its LU with COLAMD and partial pivoting as
    SuperLU's, which
-   [verification.md](../../internal/decisions/verification.md#the-symmetry-test)
-   records with the rejected candidates ("Resistances between terminals come
-   from a sparse factorization of the net's network."), with the tolerance that
-   a port starts from: 1e-7 of the largest figure of its kind, about 23 times
-   the largest difference that the trial measured against SciPy, or no farther
-   from the exact figure than base's, where the network is so ill-conditioned
-   that base's own error passes 1e-7.
+   [signoff.md](../../internal/decisions/signoff.md#the-symmetry-test) records
+   with the rejected candidates ("Resistances between terminals come from a
+   sparse factorization of the net's network."), with the tolerance that a port
+   starts from: 1e-7 of the largest figure of its kind, about 23 times the
+   largest difference that the trial measured against SciPy, or no farther from
+   the exact figure than base's, where the network is so ill-conditioned that
+   base's own error passes 1e-7.
 
 ## Not chosen
 

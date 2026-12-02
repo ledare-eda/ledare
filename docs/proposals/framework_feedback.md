@@ -396,10 +396,10 @@ had isn't recorded: it comes back if it costs again.
 
 - **A tap row adds a resistor network to its net that carries next to no
   current** (commit 5f5f96911). Extraction gives every net between devices a
-  resistor network ("Extraction keeps every resistor", verification.md), a tap
-  row's rail and contacts among them, though the contacts carry only the well's
-  or the substrate's current, which the models leave at nothing, and a rail that
-  no source straps to carries only what flows along it beside the rails that its
+  resistor network ("Extraction keeps every resistor", signoff.md), a tap row's
+  rail and contacts among them, though the contacts carry only the well's or the
+  substrate's current, which the models leave at nothing, and a rail that no
+  source straps to carries only what flows along it beside the rails that its
   columns also join. On sky130A the low-offset OTA's two new tap rows, 85 µm
   long, added 3,696 resistors between them, about 1,850 each: vdd's network grew
   by 43 % and vss's by 46 %, the netlist by 28 % (16,962 resistors against

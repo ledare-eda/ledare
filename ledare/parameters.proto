@@ -85,7 +85,7 @@ message MosfetSize {
 
 // Nets of a block whose connections keep one cut where its layout would
 // draw two, and why, as a block's parameters state them for its variant
-// (decisions/verification.md, "The redundant cuts hold every connection to
+// (decisions/signoff.md, "The redundant cuts hold every connection to
 // two cuts ..."): the trade-off made in the open where space or a spec
 // forbids the second cut, which the sign-off table names. A block's
 // parameters hold them in one top-level repeated field, which the layout
@@ -109,7 +109,7 @@ message SingleCuts {
 // Matched devices of a block whose cuts keep their layers' own least
 // enclosures, where the PDK asks for more around a matched device's cuts,
 // and why, as a block's parameters state them for its variant on a PDK
-// (decisions/verification.md, "The matched cuts hold each matched device's
+// (decisions/signoff.md, "The matched cuts hold each matched device's
 // contacts ..."): the guideline declined in the open where the block's
 // spec or its picture forbids what the figure costs, which the sign-off
 // table names. A block's parameters hold them in one top-level repeated

@@ -9,7 +9,7 @@ layout and figured by the crate's diffusions of its flat copy
 (//ledare/layout/extraction:diffusion_probe, `--layout`). Where a tap is
 butted to a run's end, the extraction's run goes on through it to its far
 edge, as the active area does, where the finger's run of diffusion
-stops at the tap (decisions/verification.md, "Each finger's sa and sb
+stops at the tap (decisions/signoff.md, "Each finger's sa and sb
 are ...")."""
 
 from __future__ import annotations

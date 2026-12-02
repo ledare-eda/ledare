@@ -7,7 +7,7 @@
 //! (`listing_of`, `parasitic_problems`, `rule_problems`,
 //! `drops_opt_out_problem`, `drops_problems`), its report for people
 //! (`summary`, `measured_rules`, `describe`), and LVS's words (`lvs_lines`).
-//! A judge's crate (decisions/verification.md, "No action's program
+//! A judge's crate (decisions/signoff.md, "No action's program
 //! contains a test's judging code"), which the tests' program links
 //! (signoff/reading_tests); its binding went with reading.py, which gave
 //! it (16i-15h).

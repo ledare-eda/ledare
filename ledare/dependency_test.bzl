@@ -149,7 +149,7 @@ no_dependency_test = rule(
 )
 
 # The tag of a library that holds a test's judging code, which no action's
-# program may contain (decisions/verification.md, "No action's program
+# program may contain (decisions/signoff.md, "No action's program
 # contains a test's judging code"). A tag enters no action, so tagging a
 # library reruns nothing.
 JUDGES = "judges"
@@ -413,7 +413,7 @@ def _no_judging_test_impl(ctx):
         lines.append("echo %s >&2" % _shell_quoted(problem))
     if problems and not ctx.attr.expected:
         lines.append("echo %s >&2" % _shell_quoted(
-            "No action's program may contain a test's judging code, so that an edit of how a test judges reruns its tests alone: what a check and its test share goes in a library that judges nothing (decisions/verification.md, \"No action's program contains a test's judging code\")",
+            "No action's program may contain a test's judging code, so that an edit of how a test judges reruns its tests alone: what a check and its test share goes in a library that judges nothing (decisions/signoff.md, \"No action's program contains a test's judging code\")",
         ))
     lines.append("exit %d" % (1 if problems else 0))
     ctx.actions.write(script, "\n".join(lines) + "\n", is_executable = True)

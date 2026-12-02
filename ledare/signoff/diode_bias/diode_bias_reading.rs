@@ -8,7 +8,7 @@
 //! estimate of the figure, each diode held to the block's own figure where
 //! it gives one (`as_taken`), and each diode over its figure and each listed
 //! entry, which its rule accepts none of (`rule_problems`); and the report
-//! for people (`summary`). A judge's crate (decisions/verification.md, "No
+//! for people (`summary`). A judge's crate (decisions/signoff.md, "No
 //! action's program contains a test's judging code"), which the tests'
 //! program and the sign-off table link; its binding went with
 //! diode_bias_reading.py, which gave it (16i-15j).

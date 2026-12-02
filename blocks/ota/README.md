@@ -233,7 +233,7 @@ a transistor's W/L as its width over twice its length and adds them up in an
 integer, so fingers 2 µm wide and long count as 0. Ledare's Magic starts the
 network of a net without a driver from the net itself (see "Every net between
 devices gets a resistor network" in
-[decisions/verification.md](../../docs/internal/decisions/verification.md)).
+[decisions/signoff.md](../../docs/internal/decisions/signoff.md)).
 
 ## Variants
 

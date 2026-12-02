@@ -75,7 +75,7 @@ rust_test(
 rust_binary(
     name = "lvs_program",
     srcs = ["lvs_main.rs"],
-    data = ["//ledare/pdk:%s_verification" % pdk for pdk in PDKS],
+    data = ["//ledare/pdk:%s_physical_verification" % pdk for pdk in PDKS],
     edition = RUST_EDITION,
     deps = [
         ":lvs_rust",
@@ -128,7 +128,7 @@ py_test(
     deps = [
         ":lvs_check",
         "//ledare/pdk",
-        "//ledare/pdk:sky130A_verification",
+        "//ledare/pdk:sky130A_physical_verification",
         "//ledare/signoff:programs",
     ],
 )
@@ -196,7 +196,7 @@ py_proto_library(
             "//ledare/pdk",
             "//ledare/signoff:placed_rows",
             "//ledare/pdk:" + pdk + "_klayout_lvs",
-            "//ledare/pdk:" + pdk + "_verification",
+            "//ledare/pdk:" + pdk + "_physical_verification",
             "//ledare/schematic",
             "//ledare/sim/compile:subcircuits",
             "//third_party/python:protobuf",
