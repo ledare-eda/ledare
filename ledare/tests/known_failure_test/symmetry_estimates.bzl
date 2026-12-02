@@ -32,8 +32,9 @@ def symmetry_estimates_tests(name, of, library, exceptions, pdks, absent):
     `rules_for_tests.mismatch_estimate_files`), and the tests that every
     planning action of the pool and the readings' action read the
     extraction's file of what the block takes of a mismatch on the process
-    (`--taken-estimates`), none of its files of reasons nor the exceptions
-    file, and have no argument with any of the words that `absent` gives:
+    (`--taken-estimates`), and no other of its files, neither its other
+    kinds' nor its files of reasons, nor the exceptions file, and have no
+    argument with any of the words that `absent` gives:
     `name_<pdk>_symmetry_simulations_test` and
     `name_<pdk>_symmetry_readings_test`.
 
@@ -107,9 +108,9 @@ def symmetry_estimates_tests(name, of, library, exceptions, pdks, absent):
             pool_actions_test(
                 name = target + "_test",
                 absent = absent,
-                absent_inputs = [exceptions, "_exceptions_extract/%s/estimates_" % pdk],
+                absent_inputs = [exceptions],
                 containing = ["--taken-estimates=", "/" + taken],
-                inputs = [taken],
+                estimate_inputs = [taken],
                 mnemonic = mnemonic,
                 target_under_test = ":" + target,
             )

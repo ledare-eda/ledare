@@ -324,14 +324,17 @@ exceptions' extraction's files, one of each kind per process, which hold the
 names and figures alone
 ([symbolic_block_macros.md, Acceptance](../proposals/symbolic_block_macros.md#acceptance)).
 The manual tool `//tools/estimates_cache:estimates_cache_check` repeats the
-check that the change recorded: it builds a block's pools, readings, reports,
-blocks under test and compiled answers, edits its exceptions file and its BUILD
-file a step at a time, and fails where a rebuild reran an action that no value
-that it reads changed, or reran none after a value that it reads did. An action
-reruns where its action cache entry no longer holds, whether it runs or takes
-its outputs from the disk cache, which an edit that a former run made again
-finds. It restores both files at the end. On `rc_lowpass`, which has both PDKs,
-a layout and a spec:
+check that the change recorded: it builds a block's own pools, readings,
+reports, blocks under test and compiled answers, edits its exceptions file and
+the line of its call in the BUILD file that names it a step at a time, and fails
+where a rebuild reran an action that no value that it reads changed, or reran
+none after a value that it reads did. An action reruns where its action cache
+entry no longer holds, whether it runs or takes its outputs from the disk cache,
+which an edit that a former run made again finds. It restores both files at the
+end. Each kind's steps run where its flag names an estimate, so that a block on
+a process without a mismatch's or a stress's estimate, as `estimates_test`'s
+`transistor` on sky130A, takes `--planned` and `--unread` alone. On
+`rc_lowpass`, which has both PDKs, a layout and a spec:
 
 ```sh
 timeout -k 60 -s INT 7200 bazel run //tools/estimates_cache:estimates_cache_check -- \

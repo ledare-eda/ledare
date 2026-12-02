@@ -199,12 +199,11 @@ _ESTIMATE_FLAGS = [
     "--estimate-override",
 ]
 
-# What no action of a spec check reads: an exceptions file, and the
-# extraction's files of reasons, which the tests and tables read.
-_UNREAD = [
-    "_exceptions.txtpb",
-    "_exceptions_extract/gf180mcuD/estimates_",
-]
+# What no action of a spec check reads: an exceptions file. Of the
+# extraction's files, the tests hold the block under test to its mismatch's
+# and its stress's, and every other action to none, the files of reasons,
+# which the tests and tables read, among them.
+_UNREAD = ["_exceptions.txtpb"]
 
 # The short paths of each target's extraction's files of a mismatch and a
 # stress on gf180mcuD, which its block under test reads.

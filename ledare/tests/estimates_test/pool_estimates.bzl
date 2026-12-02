@@ -11,7 +11,7 @@ their arguments and inputs."""
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ledare:internal.bzl", "INTERNAL")
 load("//ledare:ledare.bzl", "rules_for_tests")
-load("//ledare:spec_check_test.bzl", "spec_simulations_test")
+load("//ledare:spec_check_test.bzl", "estimate_inputs", "spec_simulations_test")
 load("//ledare/spec:simulation.bzl", "channel_simulations", "electromigration_simulations")
 
 visibility(INTERNAL)
@@ -36,13 +36,16 @@ def _pool_actions_test_impl(ctx):
         for short_path in ctx.attr.inputs:
             found = [f for f in action.inputs.to_list() if f.short_path == short_path]
             asserts.true(env, len(found) > 0, "%s's %s takes %s as an input" % (target.label, action.mnemonic, short_path))
+        asserts.equals(env, sorted(ctx.attr.estimate_inputs), estimate_inputs(action), "%s's %s reads exactly its extraction's files of estimates" % (target.label, action.mnemonic))
     return analysistest.end(env)
 
 # Tests that each of `target_under_test`'s actions of `mnemonic` has every
 # argument of `arguments`, an argument with each of `containing`, none that
-# holds any of `absent`, every input of `inputs`, by its short path, and no
+# holds any of `absent`, every input of `inputs`, by its short path, no
 # input, its program's runfiles among them, whose path holds any of
-# `absent_inputs`.
+# `absent_inputs`, and of an extraction's files of estimates
+# (`estimate_inputs` in ledare/spec_check_test.bzl), those of
+# `estimate_inputs`, short paths, and no other, none where it names none.
 pool_actions_test = analysistest.make(
     _pool_actions_test_impl,
     attrs = {
@@ -50,6 +53,7 @@ pool_actions_test = analysistest.make(
         "absent_inputs": attr.string_list(),
         "arguments": attr.string_list(),
         "containing": attr.string_list(),
+        "estimate_inputs": attr.string_list(),
         "inputs": attr.string_list(),
         "mnemonic": attr.string(mandatory = True),
     },
@@ -125,8 +129,10 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
     report, `name_<check>_report`, by the checks' programs, then test that
     each answers action reads its extraction's file of what the planning
     reads on `pdk`, which holds the names and values of what it takes
-    (`taken_estimates_test`), and neither the exceptions file nor a file of
-    its reasons; that each pool's planning is given exactly the block's own files,
+    (`taken_estimates_test`), and no other of the extraction's files, nor
+    the exceptions file; that the planning, the readings and the reports
+    read none of them, as they read the compiled answers; that each pool's
+    planning is given exactly the block's own files,
     the PDK's descriptor, `of`'s circuit, parameters, spec's hooks and
     requirements, and the block's own answers of the pool's programs, never
     the PDK's, and no generator or spec's class; that the planning and the
@@ -177,9 +183,10 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
     )
     taken = "%s/%s_exceptions_extract/%s/planned_estimates.binpb" % (package, name, pdk)
 
-    # What no action reads: the exceptions file, and the files of its
-    # reasons, which the tests and tables read.
-    unread = [exceptions, "_exceptions_extract/%s/estimates_" % pdk]
+    # What no action reads: the exceptions file. Of the extraction's files,
+    # each action's are given exactly (`estimate_inputs`), as the files of
+    # its reasons, which the tests and tables read, reach none.
+    unread = [exceptions]
     for answers in ("pool", "electromigration"):
         target = "%s_%s_answers" % (name, answers)
         rules_for_tests.block_answers(target, ":" + name, pdk, answers)
@@ -188,7 +195,7 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
             absent = absent,
             absent_inputs = unread,
             containing = ["--taken-estimates=", "/" + taken],
-            inputs = [taken],
+            estimate_inputs = [taken],
             mnemonic = "LedareAnswers",
             target_under_test = ":" + target,
         )
